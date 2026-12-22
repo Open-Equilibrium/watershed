@@ -1,6 +1,6 @@
 use super::*;
 
-pub(super) async fn checkout_and_terminal(host: &remote::Host) {
+pub(super) async fn checkout_and_terminal(host: &remote::Host, home: &Path) {
     let (_dir, repo, _) = fixture();
     let pixel = include_bytes!("../fixtures/pixel.png");
     std::fs::write(repo.join("pixel.png"), pixel).unwrap();
@@ -75,4 +75,5 @@ pub(super) async fn checkout_and_terminal(host: &remote::Host) {
         assert_eq!(thread.read_media(media).await.unwrap(), image);
     }
     super::terminal::check(&thread).await;
+    super::terminal::page(&thread, home).await;
 }

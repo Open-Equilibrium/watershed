@@ -8,7 +8,7 @@ use crate::hosts::{Access, ClientKind};
 use crate::{
     GitActionRequest, HostSettingsPatch, ModelChoice, ModelFavorite, Outgoing, Permissions,
     ProjectSettingsPatch, PullRequestQuery, ReviewVerdict, Secret, StartThread, ThreadChange,
-    ThreadSummary, UsagePeriod, UsagePriceChange, UsageRead,
+    ThreadSummary, UsageAnswer, UsagePeriod, UsagePriceChange, UsageRead,
 };
 
 pub const CLIENT_HEADER: &str = "meta-harness-client";
@@ -17,7 +17,7 @@ pub const API_HEADER: &str = "meta-harness-api";
 
 pub const PAIRING_HEADER: &str = "meta-harness-pairing";
 
-pub const API_VERSION: u32 = 38;
+pub const API_VERSION: u32 = 41;
 
 pub const UNKNOWN_REQUEST: &str = "Meta-Harness does not understand this request";
 
@@ -136,7 +136,12 @@ pub(crate) enum HostCall {
     SetSourceControlWriterModel(Option<ModelChoice>),
     FallbackModel,
     SetFallbackModel(Option<ModelChoice>),
-    ModelFallback(ModelChoice),
+    ModelFallback {
+        #[serde(flatten)]
+        wanted: ModelChoice,
+        #[serde(default)]
+        root: Option<String>,
+    },
     Favorites,
     SetFavorites(Vec<ModelFavorite>),
     HostSettings,
@@ -151,6 +156,10 @@ pub(crate) enum HostCall {
     ProviderStatuses,
     UpdateProvider(String),
     ForceStop(String),
+    ChangeTask {
+        id: String,
+        change: crate::TaskChange,
+    },
     ToolApprovals,
     RevokeToolApprovals(Vec<crate::ToolApproval>),
     RefreshProvider(String),
@@ -164,6 +173,12 @@ pub(crate) enum HostCall {
     },
     UsagePrices,
     SetUsagePrices(Vec<UsagePriceChange>),
+    SetUsageAccess {
+        instance: String,
+        allowed: bool,
+        #[serde(default)]
+        how: UsageAnswer,
+    },
     UseResetCredit {
         instance: String,
         #[serde(default)]
@@ -272,6 +287,7 @@ pub(crate) enum ProjectCall {
         thread: Box<ThreadSummary>,
         worktree: bool,
     },
+    DeleteUnused(String),
     Archive {
         thread: String,
         archived: bool,
@@ -324,6 +340,7 @@ pub(crate) enum ThreadCall {
         #[serde(default)]
         thread: Option<String>,
     },
+    SideChat(Option<String>),
     SetPermissions(Permissions),
     SetModel(ModelChoice),
     SetTools {
@@ -445,8 +462,12 @@ pub(crate) enum ThreadCall {
     HandoffStart {
         environment_id: String,
         project_id: Option<String>,
+        #[serde(default)]
+        request: Option<String>,
     },
     HandoffCancel,
+    HandoffDecline(String),
+    LinkDecline(String),
     HandoffAdopt,
     CancelSetup,
 }
@@ -544,6 +565,12 @@ pub(crate) enum GitCall {
         commit: Option<String>,
     },
     PullRequestActivity(u64),
+    PullRequestArtifacts(crate::ArtifactPage),
+    PullRequestArtifactHtml {
+        at: crate::ArtifactPage,
+        artifact: u64,
+        updated: String,
+    },
     SubmitReview {
         number: u64,
         verdict: ReviewVerdict,
@@ -681,6 +708,7 @@ pub(crate) enum Stream {
     AgentAnnouncements,
     ThreadChanges,
     HostNotices,
+    ScheduledTasks,
     Servers {
         root: String,
         id: String,

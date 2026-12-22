@@ -22,6 +22,7 @@ import 'host_settings.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'project_settings.dart';
+import 'scheduled_tasks.dart';
 import 'terminal.dart';
 import 'thread.dart';
 import 'thread_tools.dart';
@@ -31,7 +32,7 @@ import 'usage.dart';
 import 'workflows.dart';
 
 // These functions are ignored because they are not marked as `pub`: `answers_devices`, `built_in_in`, `connect_remote_with`, `export_record_to`, `issue_link`, `new`, `outgoing_of`, `pump`, `range_diff`, `repeat`, `resubscribe`, `run`, `spawn_stream`, `start_built_in_in`, `subscribe_again`, `summary`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `drop`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `drop`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `agent_announcements_with`, `automations_with`, `events_with`, `follow`, `forward`, `lineage_with`, `servers_with`, `thread_changes_with`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<AgentHost>>
@@ -99,6 +100,11 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<List<BridgeAgent>> agents();
 
+  Future<bool> answerUsageAccess({
+    required String instance,
+    required bool allowed,
+  });
+
   Future<void> answerWorkflow({
     required String runId,
     required String name,
@@ -158,6 +164,11 @@ abstract class AgentHost implements RustOpaqueInterface {
     required BridgeToolChanges changes,
   });
 
+  Future<void> changeUsageAccess({
+    required String instance,
+    required bool allowed,
+  });
+
   Future<BridgeHostProject> cloneHostProject({
     required String remoteUrl,
     required String path,
@@ -173,9 +184,16 @@ abstract class AgentHost implements RustOpaqueInterface {
       .api
       .crateApiSessionAgentHostConnectRemote(address: address);
 
+  Future<void> deleteScheduledTask({required String id});
+
   Future<BridgeWorkflowWrite> deleteWorkflowDefinition({required String name});
 
   Future<void> discardAttachment({required String id});
+
+  Future<String?> editScheduledTask({
+    required String id,
+    required BridgeTaskEdit edit,
+  });
 
   Future<List<String>> editors();
 
@@ -188,8 +206,6 @@ abstract class AgentHost implements RustOpaqueInterface {
   Future<BridgeModelChoice?> fallbackModel();
 
   Future<List<BridgeModelFavorite>> favorites();
-
-  Future<BridgeForceStop> forceStop({required String thread});
 
   Future<GitCheckout> git({required String root});
 
@@ -209,6 +225,7 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<BridgeModelFallback?> modelFallback({
     required BridgeModelChoice wanted,
+    String? root,
   });
 
   Stream<BridgeHostNotices> notices();
@@ -231,10 +248,16 @@ abstract class AgentHost implements RustOpaqueInterface {
     required List<BridgeToolApproval> approvals,
   });
 
+  Future<void> runScheduledTask({required String id});
+
   Future<BridgeWorkflowWrite> saveWorkflowDefinition({
     required String name,
     required String source,
   });
+
+  Stream<List<BridgeScheduledTask>> scheduledTasks();
+
+  Future<void> scheduledTasksStop();
 
   Future<List<BridgeThreadMatch>> searchThreads({required String query});
 
@@ -251,7 +274,15 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<void> setGithubDefaultAccount({required String host, String? account});
 
-  Future<void> setGithubHost({required String host, required bool enabled});
+  Future<void> setScheduledTaskDelivery({
+    required String id,
+    required BridgeDelivery delivery,
+  });
+
+  Future<void> setScheduledTaskEnabled({
+    required String id,
+    required bool enabled,
+  });
 
   Future<void> setSourceControlWriterModel({BridgeModelChoice? choice});
 
@@ -320,6 +351,8 @@ abstract class AgentProject implements RustOpaqueInterface {
   });
 
   Future<void> delete({required String id, required bool worktree});
+
+  Future<bool> deleteUnused({required String id});
 
   Future<GitCheckout> git();
 
@@ -526,11 +559,14 @@ abstract class AgentSession implements RustOpaqueInterface {
 
   Future<void> handoffCancel();
 
+  Future<void> handoffDecline({required String request});
+
   Future<List<BridgeHandoffOption>> handoffOptions();
 
   Future<BridgeHandoff> handoffStart({
     required String environmentId,
     String? projectId,
+    String? request,
   });
 
   Future<BridgeHostResources> hostResources();
@@ -547,6 +583,8 @@ abstract class AgentSession implements RustOpaqueInterface {
   Future<void> lineageStop();
 
   Future<BridgeLineage> lineageSubscribe();
+
+  Future<void> linkDecline({required String request});
 
   Future<void> mergeBack();
 
@@ -591,6 +629,7 @@ abstract class AgentSession implements RustOpaqueInterface {
     required List<BridgeAttachment> attachments,
     required List<BridgeReviewComment> reviewComments,
     required List<BridgePreviewAnnotation> previewAnnotations,
+    required List<BridgeThreadReference> threads,
     required bool fresh,
     required bool compact,
   });
@@ -623,6 +662,8 @@ abstract class AgentSession implements RustOpaqueInterface {
     required BridgeSetChoice choice,
     required BridgeToolChanges changes,
   });
+
+  Future<void> sideChat({required String thread});
 
   Future<BridgeSnapshot> snapshot();
 
@@ -1099,6 +1140,8 @@ class BridgeProviderStatus {
   final String headline;
   final String? detail;
   final String? version;
+  final String driver;
+  final bool? usageAccess;
   final BridgeProviderUpdate? update;
   final BridgeProviderProblem? problem;
 
@@ -1110,6 +1153,8 @@ class BridgeProviderStatus {
     required this.headline,
     this.detail,
     this.version,
+    required this.driver,
+    this.usageAccess,
     this.update,
     this.problem,
   });
@@ -1123,6 +1168,8 @@ class BridgeProviderStatus {
       headline.hashCode ^
       detail.hashCode ^
       version.hashCode ^
+      driver.hashCode ^
+      usageAccess.hashCode ^
       update.hashCode ^
       problem.hashCode;
 
@@ -1138,6 +1185,8 @@ class BridgeProviderStatus {
           headline == other.headline &&
           detail == other.detail &&
           version == other.version &&
+          driver == other.driver &&
+          usageAccess == other.usageAccess &&
           update == other.update &&
           problem == other.problem;
 }
@@ -1458,8 +1507,33 @@ class BridgeThreadPullRequest {
           checks == other.checks;
 }
 
+class BridgeThreadReference {
+  final String environment;
+  final String thread;
+  final String title;
+
+  const BridgeThreadReference({
+    required this.environment,
+    required this.thread,
+    required this.title,
+  });
+
+  @override
+  int get hashCode => environment.hashCode ^ thread.hashCode ^ title.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeThreadReference &&
+          runtimeType == other.runtimeType &&
+          environment == other.environment &&
+          thread == other.thread &&
+          title == other.title;
+}
+
 class BridgeThreadSignals {
   final bool child;
+  final String? sideChatOf;
   final int subagents;
   final int terminals;
   final String? request;
@@ -1472,6 +1546,7 @@ class BridgeThreadSignals {
 
   const BridgeThreadSignals({
     required this.child,
+    this.sideChatOf,
     required this.subagents,
     required this.terminals,
     this.request,
@@ -1489,6 +1564,7 @@ class BridgeThreadSignals {
   @override
   int get hashCode =>
       child.hashCode ^
+      sideChatOf.hashCode ^
       subagents.hashCode ^
       terminals.hashCode ^
       request.hashCode ^
@@ -1505,6 +1581,7 @@ class BridgeThreadSignals {
       other is BridgeThreadSignals &&
           runtimeType == other.runtimeType &&
           child == other.child &&
+          sideChatOf == other.sideChatOf &&
           subagents == other.subagents &&
           terminals == other.terminals &&
           request == other.request &&

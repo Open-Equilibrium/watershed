@@ -87,20 +87,7 @@ class _ActionAreaState extends State<ActionArea> with Listening {
                   child: HandoffNotice(
                     state: state,
                     handoff: move,
-                    onRetry: () {
-                      final listed = state.thread.listed;
-                      if (listed != null) {
-                        unawaited(
-                          handoffSession(
-                            context,
-                            state,
-                            listed,
-                            nameOf: (address) =>
-                                state.hostLabel?.call(address) ?? 'Agent host',
-                          ),
-                        );
-                      }
-                    },
+                    onRetry: () => unawaited(handoffOpenThread(context, state)),
                   ),
                 );
               }

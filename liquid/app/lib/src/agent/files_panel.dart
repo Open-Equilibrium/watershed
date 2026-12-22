@@ -12,14 +12,17 @@ import '../shortcuts/keymap.dart' show Fixed;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'delimited_text.dart';
 import 'editor_links.dart';
 import 'file_breadcrumbs.dart';
 import 'file_editor.dart';
 import 'file_find.dart';
 import 'file_markdown.dart';
 import 'file_preview.dart';
+import 'file_table.dart';
 import 'file_text.dart';
 import 'file_tree.dart';
+import 'media_page.dart';
 import 'notebook_preview.dart';
 
 class FilesController extends ChangeNotifier {
@@ -28,7 +31,19 @@ class FilesController extends ChangeNotifier {
   int opens = 0;
   final edits = <String, FileEdit>{};
   final _written = <String, String>{};
+  final _notWritten = <String>{};
   Future<Object?> _writes = Future.value();
+  VoidCallback? _flush;
+
+  Future<Set<UnsavedFile>> saveEdits(Duration wait) async {
+    _notWritten.clear();
+    _flush?.call();
+    await _writes.then<void>((_) {}).timeout(wait, onTimeout: () {});
+    return {
+      for (final path in {...edits.keys, ..._notWritten})
+        (path: path, text: edits[path]?.text),
+    };
+  }
 
   void open(String path, {int? line}) {
     this.path = path;
@@ -45,6 +60,7 @@ class FilesController extends ChangeNotifier {
 }
 
 typedef FileEdit = ({String text, String baseline});
+typedef UnsavedFile = ({String path, String? text});
 
 final renderMarkdown = ValueNotifier(true);
 
@@ -163,8 +179,11 @@ class _FilesPanelState extends State<FilesPanel> {
     widget.files.addListener(_opened);
     _unsaved.addListener(_edited);
     _release = widget.session.hold();
+    widget.files._flush = _flush;
     if (widget.files.path != null) _opened();
   }
+
+  void _flush() => _editor?.flush();
 
   void _releaseOnceWritten() =>
       unawaited(widget.files._writes.whenComplete(_release));
@@ -174,7 +193,9 @@ class _FilesPanelState extends State<FilesPanel> {
     super.didUpdateWidget(old);
     if (old.files != widget.files) {
       old.files.removeListener(_opened);
+      if (old.files._flush == _flush) old.files._flush = null;
       widget.files.addListener(_opened);
+      widget.files._flush = _flush;
     }
     if (old.session != widget.session ||
         old.local != widget.local ||
@@ -182,7 +203,7 @@ class _FilesPanelState extends State<FilesPanel> {
       _links = _readLinks();
     }
     if (old.session != widget.session) {
-      _editor?.flush();
+      _flush();
       _releaseOnceWritten();
       _release = widget.session.hold();
       _folders.follow(widget.session);
@@ -197,6 +218,7 @@ class _FilesPanelState extends State<FilesPanel> {
   @override
   void dispose() {
     widget.files.removeListener(_opened);
+    if (widget.files._flush == _flush) widget.files._flush = null;
     _releaseOnceWritten();
     _find.dispose();
     _uncopied?.cancel();
@@ -254,7 +276,7 @@ class _FilesPanelState extends State<FilesPanel> {
     _find.close();
     _copied = false;
     if (path == null) {
-      _editor?.flush();
+      _flush();
       setState(() {
         _reading = null;
         _asset = null;
@@ -262,7 +284,7 @@ class _FilesPanelState extends State<FilesPanel> {
       });
       return;
     }
-    _editor?.flush();
+    _flush();
     _unsaved.value = false;
     final files = widget.files;
     files._writes = files._writes.then((_) => files._written.remove(path));
@@ -276,7 +298,11 @@ class _FilesPanelState extends State<FilesPanel> {
       });
       return;
     }
-    final binary = _isImage(path) || _isPdf(path) || _isNotebook(path);
+    final binary =
+        _isImage(path) ||
+        _isPdf(path) ||
+        _isNotebook(path) ||
+        mediaPageType(path) != null;
     final from = widget.session;
     final reading = binary
         ? null
@@ -370,6 +396,7 @@ class _FilesPanelState extends State<FilesPanel> {
         final current = await session.readFile(path);
         if (current.text != (files._written[path] ?? baseline)) {
           files._written.remove(path);
+          files._notWritten.add(path);
           tell(
             '$path changed on disk, so it shows the new version. Your last '
             'edits were not saved.',
@@ -382,6 +409,7 @@ class _FilesPanelState extends State<FilesPanel> {
         if (identical(session, _readFrom)) files._written[path] = text;
         return (written: true, disk: null);
       } on Object {
+        files._notWritten.add(path);
         tell(
           mounted && identical(session, widget.session)
               ? 'Could not save file. Please try again.'
@@ -483,11 +511,17 @@ class _FilesPanelState extends State<FilesPanel> {
     );
   }
 
+  bool _showsTable(String path) =>
+      tableDelimiter(path) != null &&
+      renderTable.value &&
+      widget.files.line == null;
+
   bool get _wraps => _wrap ?? widget.wrap;
 
   Widget _under(Widget child, {BridgeFileContents? file, bool saves = true}) {
     final path = widget.files.path!;
     final markdown = _isMarkdown(path);
+    final table = _showsTable(path);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -549,7 +583,7 @@ class _FilesPanelState extends State<FilesPanel> {
                   );
                 },
               ),
-              if (file != null && !(markdown && renderMarkdown.value))
+              if (file != null && !table && !(markdown && renderMarkdown.value))
                 LiquidIconButton(
                   icon: LucideIcons.textWrap,
                   tooltip: _wraps ? 'Disable word wrap' : 'Enable word wrap',
@@ -566,6 +600,16 @@ class _FilesPanelState extends State<FilesPanel> {
                       : 'Show rendered markdown',
                   onPressed: () {
                     renderMarkdown.value = !renderMarkdown.value;
+                    _opened();
+                  },
+                ),
+              if (file != null && tableDelimiter(path) != null)
+                LiquidIconButton(
+                  icon: table ? LucideIcons.code : LucideIcons.table,
+                  tooltip: table ? 'Show source' : 'Show table',
+                  onPressed: () {
+                    renderTable.value = !table;
+                    widget.files.line = null;
                     _opened();
                   },
                 ),
@@ -614,6 +658,15 @@ class _FilesPanelState extends State<FilesPanel> {
             : (task, done) => unawaited(_tick(from, file, task, done)),
       );
     }
+    if (_showsTable(file.path)) {
+      return FileTable(
+        key: ValueKey(file),
+        name: file.path,
+        text: widget.files.edits[file.path]?.text ?? file.text,
+        delimiter: tableDelimiter(file.path)!,
+        find: _find,
+      );
+    }
     final line = file.path == widget.files.path ? widget.files.line : null;
     if (file.truncated) {
       return FileText(
@@ -650,15 +703,26 @@ class _FilesPanelState extends State<FilesPanel> {
       FutureBuilder<BridgeFileAsset>(
         future: asset,
         builder: (context, snapshot) {
-          if (snapshot.hasError) return unavailableFilePreview(context);
+          if (snapshot.connectionState != ConnectionState.done) {
+            return const Center(child: LoadingRow());
+          }
           final file = snapshot.data;
-          if (file == null) return const Center(child: LoadingRow());
+          if (file == null) return unavailableFilePreview(context);
           if (_pdf) return PdfPreview(bytes: file.bytes);
           if (_notebook) {
             return NotebookPreview(
               key: ValueKey(file),
               text: utf8.decode(file.bytes, allowMalformed: true),
               size: file.bytes.length,
+            );
+          }
+          final path = widget.files.path!;
+          if (mediaPageType(path) case final type?) {
+            return MediaPage(
+              key: ValueKey(file),
+              name: path,
+              type: type,
+              bytes: file.bytes,
             );
           }
           return SingleChildScrollView(

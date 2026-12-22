@@ -1,8 +1,8 @@
 use super::*;
 use meta_harness_core::{
     AccountRule, AccountRuleKind, BlockState, ForceStopEnd, HostSettingsPatch, ModelAlias,
-    ModelChoice, ModelPrice, ProjectScriptConfig, ProjectSettingsPatch, UsagePriceChange,
-    UsageRead, current_period, default_snooze_presets,
+    ModelChoice, ModelPrice, ProjectScriptConfig, ProjectSettingsPatch, UsageAnswer,
+    UsagePriceChange, UsageRead, current_period, default_snooze_presets,
 };
 
 pub(super) async fn round_trip(host: &remote::Host, home: &Path) {
@@ -23,6 +23,7 @@ pub(super) async fn empty_usage(host: &remote::Host) {
         }
     }
     custom_prices(host).await;
+    usage_access(host).await;
     assert!(host.use_reset_credit("missing", None).await.is_err());
     for fresh in [false, true] {
         let limits = host.usage_limits(fresh).await.unwrap();
@@ -62,6 +63,31 @@ async fn custom_prices(host: &remote::Host) {
     .unwrap();
     let prices = host.usage_prices().await.unwrap();
     assert!(prices.models.is_empty() && prices.aliases.is_empty());
+}
+
+async fn usage_access(host: &remote::Host) {
+    let period = current_period(1).unwrap();
+    let asked = async || {
+        let summary = host.usage(&period, UsageRead::Complete).await.unwrap();
+        let requests = summary.access_requests.into_iter();
+        requests.map(|request| request.instance).collect::<Vec<_>>()
+    };
+    let instance = asked()
+        .await
+        .into_iter()
+        .next()
+        .expect("T3 asks about an agent nobody has answered for");
+    let answer =
+        async |instance: &str, allowed, how| host.set_usage_access(instance, allowed, how).await;
+    assert!(answer(&instance, false, UsageAnswer::First).await.unwrap());
+    assert!(!answer(&instance, true, UsageAnswer::First).await.unwrap());
+    assert!(!asked().await.contains(&instance));
+    let statuses = host.provider_statuses().await.unwrap();
+    let status = statuses.iter().find(|status| status.instance == instance);
+    assert_eq!(status.unwrap().usage_access, Some(false));
+    assert!(answer(&instance, true, UsageAnswer::Change).await.unwrap());
+    assert!(answer("missing", true, UsageAnswer::First).await.is_err());
+    assert!(answer("missing", true, UsageAnswer::Change).await.is_err());
 }
 
 fn remembered(tool: &str) -> serde_json::Value {
@@ -283,7 +309,7 @@ async fn settings(host: &remote::Host, home: &Path) {
     for chosen in [Some(&spare), None] {
         host.set_fallback_model(chosen).await.unwrap();
         assert_eq!(host.fallback_model().await.unwrap().as_ref(), chosen);
-        assert_eq!(host.model_fallback(&spare).await.unwrap(), None);
+        assert_eq!(host.model_fallback(&spare, None).await.unwrap(), None);
     }
 }
 

@@ -191,9 +191,15 @@ extension SessionLifecycle on SessionState {
     String draft = '',
     bool renameOnAttach = false,
     HostBackend? host,
+    bool inMain = false,
   }) async {
     if (main case final main?) {
       main.showThread?.call();
+      if (main.thread.session != null &&
+          main.open.value.thread == id &&
+          identical(main.thread.host, host)) {
+        return true;
+      }
       return main.openThread(
         id,
         address: address,
@@ -201,6 +207,7 @@ extension SessionLifecycle on SessionState {
         draft: draft,
         renameOnAttach: renameOnAttach,
         host: host,
+        inMain: inMain,
       );
     }
     agents.composing.value = false;
@@ -213,6 +220,10 @@ extension SessionLifecycle on SessionState {
     } on Object catch (error) {
       notify(NoticeLevel.error, '$openFailure: $error');
       return false;
+    }
+    if (!inMain && _openBeside(_listedAt(key))) {
+      if (draft.isNotEmpty) composerDrafts.merge(draftOfThread(key), draft);
+      return true;
     }
     final session = _select(key, on, address: address, root: root);
     session.renameOnAttach = renameOnAttach;
@@ -267,14 +278,18 @@ extension SessionLifecycle on SessionState {
     _updateSessionProblem();
   }
 
-  Future<bool> openListed(HostThread listed, {bool renameOnAttach = false}) =>
-      openThread(
-        listed.thread.id,
-        host: listed.host,
-        address: listed.address,
-        root: listed.root,
-        renameOnAttach: renameOnAttach,
-      );
+  Future<bool> openListed(
+    HostThread listed, {
+    bool renameOnAttach = false,
+    bool inMain = false,
+  }) => openThread(
+    listed.thread.id,
+    host: listed.host,
+    address: listed.address,
+    root: listed.root,
+    renameOnAttach: renameOnAttach,
+    inMain: inMain,
+  );
 
   bool isOpenThread(HostThread listed) {
     final key = open.value;
@@ -314,6 +329,7 @@ extension SessionLifecycle on SessionState {
     if (current.key.thread == id && current.key.environment == environment) {
       return;
     }
+    if (_openBeside(_listedAt((environment: environment, thread: id)))) return;
     final hosts = [
       for (final address in _agents.connected)
         if (environmentOf(address) == environment) address,

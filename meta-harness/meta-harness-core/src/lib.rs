@@ -24,6 +24,7 @@ mod store;
 mod t3;
 mod thread;
 pub mod thread_placement;
+mod thread_reference;
 mod thread_sets;
 pub mod thread_signals;
 pub mod thread_state;
@@ -48,25 +49,25 @@ pub use config::{
 pub use context::Context;
 pub use event::{
     AgentEvent, ApprovalOption, Attached, ChatEvent, ChatEventKind, ChatEventState, FileOperation,
-    HtmlRender, ItemDetail, ItemId, ItemKind, ItemStatus, MediaSize, PendingRequest, Question,
-    Request, RequestId, Secret, SecretField, SecretRequest, StepStatus, TaskStep, ToolAction,
-    ToolUse, TurnId, Usage,
+    HandoffRequest, HtmlRender, ItemDetail, ItemId, ItemKind, ItemStatus, MediaSize,
+    PendingRequest, Question, Request, RequestId, Secret, SecretField, SecretRequest, StepStatus,
+    TaskStep, ToolAction, ToolUse, TurnId, Usage,
+};
+pub use git::{
+    ArtifactPage, ChecksState, FileViewed, IssueAbilities, IssueCandidates, IssueComment,
+    IssueDetail, IssueEdit, IssueEvent, IssueLinkedPullRequest, IssueListing, IssueQuery, IssueRef,
+    IssueScope, IssueSummary, IssueThread, IssueTracker, LabelCandidate, LineComment, LinkedIssue,
+    LinkedPullRequest, PullRequestAbilities, PullRequestAction, PullRequestActivity,
+    PullRequestArtifact, PullRequestArtifacts, PullRequestAt, PullRequestCheck, PullRequestDetail,
+    PullRequestDiff, PullRequestEdit, PullRequestFile, PullRequestKey, PullRequestLabel,
+    PullRequestListing, PullRequestQuery, PullRequestStack, PullRequestState, PullRequestSummary,
+    Reaction, ReadProblem, ReviewPosition, ReviewThread, ReviewVerdict, ReviewerCandidate,
+    StackHeads, StackLayer, ThreadComment, ThreadPullRequest, TimelineEvent,
 };
 pub use git::{
     BranchChanges, BranchCommit, BranchCommits, BranchPullRequest, BranchPullRequests, ChangedFile,
     FileEntry, Git, GitAction, GitActionRequest, GitProgress, GitStatus, LineCount, Ref, Refs,
     RemoteBranch, RemoteBranches, ResolvedPullRequest,
-};
-pub use git::{
-    ChecksState, FileViewed, IssueAbilities, IssueCandidates, IssueComment, IssueDetail, IssueEdit,
-    IssueEvent, IssueLinkedPullRequest, IssueListing, IssueQuery, IssueRef, IssueScope,
-    IssueSummary, IssueThread, IssueTracker, LabelCandidate, LineComment, LinkedIssue,
-    LinkedPullRequest, PullRequestAbilities, PullRequestAction, PullRequestActivity, PullRequestAt,
-    PullRequestCheck, PullRequestDetail, PullRequestDiff, PullRequestEdit, PullRequestFile,
-    PullRequestKey, PullRequestLabel, PullRequestListing, PullRequestQuery, PullRequestStack,
-    PullRequestState, PullRequestSummary, Reaction, ReadProblem, ReviewPosition, ReviewThread,
-    ReviewVerdict, ReviewerCandidate, StackHeads, StackLayer, ThreadComment, ThreadPullRequest,
-    TimelineEvent,
 };
 pub use git::{GitHubRepository, GitHubRepositoryLookup, GitHubStatus};
 pub use git::{
@@ -89,12 +90,13 @@ pub use host::project_settings::{
 pub use host::projects::HostProject;
 pub use host::provider_status::{ProviderProblem, ProviderStatus, ProviderStatusKey};
 pub use host::provider_update::{ProviderUpdate, UpdateState};
+pub use host::scheduled_tasks::{ScheduledTask, TaskChange, TaskEdit};
 pub use host::tool_approvals::ToolApproval;
 pub use host::usage::{
     CategoryCost, ExternalUsage, LimitsAccount, ModelAlias, ModelPrice, ProviderLimits,
-    ResetCreditOption, ResetCreditUse, ResetCredits, TokenSplit, UsageBucket, UsagePeriod,
-    UsagePriceChange, UsagePrices, UsageRead, UsageSource, UsageSummary, current_period,
-    local_time_zone,
+    ResetCreditOption, ResetCreditUse, ResetCredits, TokenSplit, UsageAccessRequest, UsageAnswer,
+    UsageBucket, UsagePeriod, UsagePriceChange, UsagePrices, UsageRead, UsageSource, UsageSummary,
+    current_period, local_time_zone,
 };
 pub use host::workflows::{
     WorkflowChoice, WorkflowDefinitions, WorkflowFile, WorkflowInbox, WorkflowProblem,
@@ -112,7 +114,7 @@ pub use host_settings::{
 };
 pub use hosts::{Access, ClientInfo, ClientKind, DEFAULT_REMOTE_PORT, HostList, LinkedHostInfo};
 pub use instruction_sources::{InstructionOrigin, InstructionSource};
-pub use platform::write_atomic;
+pub use platform::{owner_only, write_atomic};
 pub use remote::LineageChanges;
 pub use review::ReviewComment;
 pub use service::{CONNECTION_FILE, Service, ServiceConfig, default_home};
@@ -133,6 +135,7 @@ pub use thread::{
     ThreadFailure, Turn, TurnFile, TurnStatus, UsageLimits, UsageWindow, WorktreeSetup,
 };
 pub use thread_placement::Placement;
+pub use thread_reference::ThreadReference;
 pub use thread_sets::{CarriedTools, ThreadSet, ThreadTools};
 pub use thread_signals::Signals;
 pub use thread_state::ThreadState;

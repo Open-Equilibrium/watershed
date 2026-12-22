@@ -132,6 +132,8 @@ pub enum ChatEventKind {
     Subagent,
     Notification,
     Questions,
+    HandoffRequest,
+    LinkRequest,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -158,6 +160,15 @@ pub struct ChatEvent {
     pub from: Vec<String>,
     pub to: Option<String>,
     pub source: Option<String>,
+    pub request: Option<HandoffRequest>,
+    pub link: Option<String>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct HandoffRequest {
+    pub id: String,
+    pub environment: Option<String>,
+    pub project: Option<String>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]

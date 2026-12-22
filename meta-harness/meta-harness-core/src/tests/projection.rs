@@ -3,6 +3,19 @@ use serde_json::json;
 use crate::t3::Projection;
 
 #[test]
+fn a_malformed_inherited_row_is_dropped_and_the_others_stay() {
+    let row = |item| json!({"visibility": "inherited", "item": item});
+    let projection = Projection::from_snapshot(json!({"visibleTurnItems": [
+        row(json!([1])), row(json!("text")), row(json!(null)), 7, row(json!({"id": "kept"})),
+        {"visibility": "local", "item": {"id": "own"}},
+    ]}));
+    assert_eq!(
+        projection.inherited,
+        [json!({"id": "kept", "inherited": true})]
+    );
+}
+
+#[test]
 fn a_subagent_keeps_its_prompt_and_result_across_consecutive_omitted_updates() {
     let mut projection = Projection::default();
     let update = |payload| json!({"type": "subagent.updated", "payload": payload});

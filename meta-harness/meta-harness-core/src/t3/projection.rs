@@ -61,7 +61,9 @@ impl Projection {
                 return false;
             }
             *row = take(row, "item");
-            true
+            row.as_object_mut()
+                .map(|item| item.insert("inherited".to_owned(), true.into()))
+                .is_some()
         });
         projection
     }

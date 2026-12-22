@@ -29,6 +29,7 @@ class ThreadSession {
   bool builtIn = false;
   bool renameOnAttach = false;
   final starting = ValueNotifier(false);
+  final startingSideChat = ValueNotifier(false);
   final sending = ValueNotifier(0);
   final openFailed = ValueNotifier(false);
   HostBackend? host;

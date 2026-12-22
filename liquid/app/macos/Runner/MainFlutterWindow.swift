@@ -59,6 +59,7 @@ class MainFlutterWindow: NSWindow {
     }
     notifications = ThreadNotifications(
       messenger: flutterViewController.engine.binaryMessenger, window: self)
+    incomingLinks.attach(flutterViewController.engine.binaryMessenger)
     logKeysIfAsked()
 
     super.awakeFromNib()
@@ -68,6 +69,11 @@ class MainFlutterWindow: NSWindow {
         [weak self] _ in self?.placeWindowButtons()
       }
     }
+  }
+
+  @objc func windowShouldClose(_ sender: NSWindow) -> Bool {
+    NSApp.terminate(sender)
+    return false
   }
 
   private func titleBarCall(_ call: FlutterMethodCall) {

@@ -86,6 +86,7 @@ pub(super) async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Val
         ThreadCall::StopSubagent(id) => to(thread.stop_subagent(&id).await?),
         ThreadCall::Snapshot
         | ThreadCall::Fork { .. }
+        | ThreadCall::SideChat(_)
         | ThreadCall::SetTools { .. }
         | ThreadCall::HandoffStart { .. } => Err("The service answers this itself.".to_owned()),
         call => thread.forward(call).await,
@@ -164,6 +165,14 @@ pub(super) async fn git_call(git: &crate::Git, call: GitCall) -> Result<Value, S
             to(git.pull_request_files(number, commit.as_deref()).await?)
         }
         GitCall::PullRequestActivity(number) => to(git.pull_request_activity(number).await?),
+        GitCall::PullRequestArtifacts(at) => to(git.pull_request_artifacts(&at).await?),
+        GitCall::PullRequestArtifactHtml {
+            at,
+            artifact,
+            updated,
+        } => to(git
+            .pull_request_artifact_html(&at, artifact, &updated)
+            .await?),
         GitCall::SubmitReview {
             number,
             verdict,

@@ -13,6 +13,7 @@ import 'focus_kit.dart';
 BridgeProviderStatus _status(BridgeProviderProblem? problem) =>
     BridgeProviderStatus(
       instance: choiceOf('claude-opus-5-5').instance,
+      driver: 'claudeAgent',
       name: 'Claude',
       enabled: true,
       status: problem == null

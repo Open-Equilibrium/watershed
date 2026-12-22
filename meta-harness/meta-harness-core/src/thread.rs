@@ -306,10 +306,14 @@ impl Thread {
         &self,
         environment_id: &str,
         project_id: Option<&str>,
+        request: Option<&str>,
     ) -> Result<Handoff, String> {
         let mut payload = json!({"threadId": self.id, "environmentId": environment_id});
         if let Some(project) = project_id {
             payload["projectId"] = json!(project);
+        }
+        if let Some(request) = request {
+            payload["turnItemId"] = json!(request);
         }
         decode(self.client.call("threadHandoff.start", payload).await?)
     }
@@ -541,10 +545,10 @@ impl Thread {
         json!(self.state().projection)
     }
 
-    fn branch_command(&self, kind: &str, target: &str, run: Value) -> Value {
+    fn branch_command(&self, kind: &str, target: &str, point: Value) -> Value {
         json!({"type":kind, "createdBy":"user","creationSource":"web",
             "sourceThreadId": self.id,"targetThreadId": target,
-            "sourcePoint":{"type":"run","runId":run}})
+            "sourcePoint":point})
     }
 
     pub async fn fork(&self, turn: u64, thread: Option<String>) -> Result<String, String> {
@@ -559,9 +563,29 @@ impl Thread {
                     .to_owned(),
             )
         };
+        let point = json!({"type": "run", "runId": run});
+        self.branch_off(thread, &format!("{title} fork"), point, false)
+            .await
+    }
+
+    pub async fn side_chat(&self, thread: Option<String>) -> Result<String, String> {
+        let point = json!({"type": "latest_stable"});
+        self.branch_off(thread, "Side chat", point, true).await
+    }
+
+    async fn branch_off(
+        &self,
+        thread: Option<String>,
+        title: &str,
+        point: Value,
+        side_chat: bool,
+    ) -> Result<String, String> {
         let target = crate::host::pick_thread_id(&self.client, thread.as_deref()).await?;
-        let mut command = self.branch_command("thread.fork", &target, run);
-        command["title"] = json!(format!("{title} fork"));
+        let mut command = self.branch_command("thread.fork", &target, point);
+        command["title"] = json!(title);
+        if side_chat {
+            command["sideChat"] = json!(true);
+        }
         self.client.dispatch(command).await?;
         Ok(target)
     }

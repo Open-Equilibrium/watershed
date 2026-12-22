@@ -1,12 +1,8 @@
-import 'dart:convert';
-
 import 'package:flutter/foundation.dart';
 
 import '../rust/api/git.dart';
 import '../rust/api/session.dart';
 import 'git_state.dart';
-
-const _savedBytes = 60 * 1024;
 
 typedef PullRequestPlace = ({String? environment, String url});
 
@@ -22,29 +18,39 @@ class ReviewDrafts
         if (key != place) key: value,
       if (drafts.isNotEmpty) place: drafts,
     };
-    saveTo?.call(toJson());
+    save();
   }
 
-  Map<String, Object?> toJson() {
-    final saved = [
+  void retain(ReviewDrafts current) {
+    final open = {
+      for (final MapEntry(:key, :value) in current.value.entries)
+        key: [...value],
+    };
+    value = {
+      for (final MapEntry(:key, :value) in value.entries)
+        if (value.where((entry) => open[key]?.remove(entry) ?? false).toList()
+            case final left when left.isNotEmpty)
+          key: left,
+    };
+  }
+
+  void save() => saveTo?.call(toJson());
+
+  Map<String, Object?> toJson() => {
+    'pullRequests': [
       for (final MapEntry(:key, :value) in value.entries)
         {
           'environment': key.environment,
           'url': key.url,
           'comments': value.map(_comment).toList(),
         },
-    ];
-    while (saved.isNotEmpty &&
-        utf8.encode(jsonEncode(saved)).length > _savedBytes) {
-      saved.removeAt(0);
-    }
-    return {'pullRequests': saved};
-  }
+    ],
+  };
 
   void restore(Map<String, Object?>? json) {
     final saved = json?['pullRequests'];
     if (saved is! List) return;
-    value = {
+    final restored = {
       for (final entry in saved.whereType<Map<String, Object?>>())
         if (entry case {
           'environment': final String environment,
@@ -55,6 +61,15 @@ class ReviewDrafts
             for (final comment in comments.whereType<Map<String, Object?>>())
               ?_pending(comment),
           ],
+    };
+    value = {
+      ...restored,
+      for (final MapEntry(:key, :value) in value.entries)
+        key: [
+          ...?restored[key],
+          for (final comment in value)
+            if (!(restored[key]?.contains(comment) ?? false)) comment,
+        ],
     };
   }
 }
@@ -145,5 +160,3 @@ PendingLineComment? _pending(Map<String, Object?> json) {
   }
   return null;
 }
-
-final pullRequestDrafts = ReviewDrafts();

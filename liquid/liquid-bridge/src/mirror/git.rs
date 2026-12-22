@@ -1,30 +1,32 @@
 use std::path::PathBuf;
 
 use meta_harness_core::{
-    BranchCommit, BranchCommits, FileEntry, FileViewed, GitAction, GitHubRepository,
+    ArtifactPage, BranchCommit, BranchCommits, FileEntry, FileViewed, GitAction, GitHubRepository,
     GitHubRepositoryLookup, GitHubStatus, GitProgress, IssueCandidates, IssueComment, IssueDetail,
     IssueEdit, IssueEvent, IssueLinkedPullRequest, IssueListing, IssueQuery, IssueRef, IssueScope,
     IssueSummary, IssueThread, IssueTracker, LabelCandidate, LineComment, LineCount, LinkedIssue,
-    LinkedPullRequest, PullRequestAbilities, PullRequestActivity, PullRequestAt, PullRequestDiff,
-    PullRequestEdit, PullRequestFile, PullRequestKey, PullRequestLabel, PullRequestListing,
-    PullRequestQuery, PullRequestStack, PullRequestSummary, Reaction, ReadProblem, Ref, Refs,
-    RemoteBranch, RemoteBranches, ResolvedPullRequest, ReviewPosition, ReviewVerdict,
-    ReviewerCandidate, StackHeads, StackLayer, ThreadComment, TimelineEvent,
+    LinkedPullRequest, PullRequestAbilities, PullRequestActivity, PullRequestArtifact,
+    PullRequestArtifacts, PullRequestAt, PullRequestDiff, PullRequestEdit, PullRequestFile,
+    PullRequestKey, PullRequestLabel, PullRequestListing, PullRequestQuery, PullRequestStack,
+    PullRequestSummary, Reaction, ReadProblem, Ref, Refs, RemoteBranch, RemoteBranches,
+    ResolvedPullRequest, ReviewPosition, ReviewVerdict, ReviewerCandidate, StackHeads, StackLayer,
+    ThreadComment, TimelineEvent,
 };
 
 use super::visible::Visible;
 use super::{Mirror, fitting, mirrors, same_fields, same_kinds};
 use crate::api::git::{
-    BridgeBranchCommit, BridgeBranchCommits, BridgeCheckedOut, BridgeFileViewed, BridgeGitAction,
-    BridgeGitProgress, BridgeGitProgressKind, BridgeIssueCandidates, BridgeIssueChoice,
-    BridgeIssueComment, BridgeIssueCommentPage, BridgeIssueCursor, BridgeIssueDetail,
-    BridgeIssueEdit, BridgeIssueEvent, BridgeIssueLinkedPullRequest, BridgeIssueListing,
-    BridgeIssueProject, BridgeIssueQuery, BridgeIssueRef, BridgeIssueScope, BridgeIssueSummary,
-    BridgeIssueThread, BridgeIssueTracker, BridgeLabelCandidate, BridgeLabelCandidates,
-    BridgeLineComment, BridgeLineCount, BridgeLineSide, BridgeLinkedIssue, BridgeLinkedPullRequest,
-    BridgeListCursor, BridgePathEntry, BridgePullRequestAbilities, BridgePullRequestActivity,
-    BridgePullRequestAt, BridgePullRequestDiff, BridgePullRequestEdit, BridgePullRequestFile,
-    BridgePullRequestFilter, BridgePullRequestKey, BridgePullRequestLabel,
+    BridgeArtifactPage, BridgeBranchCommit, BridgeBranchCommits, BridgeCheckedOut,
+    BridgeFileViewed, BridgeGitAction, BridgeGitProgress, BridgeGitProgressKind,
+    BridgeIssueCandidates, BridgeIssueChoice, BridgeIssueComment, BridgeIssueCommentPage,
+    BridgeIssueCursor, BridgeIssueDetail, BridgeIssueEdit, BridgeIssueEvent,
+    BridgeIssueLinkedPullRequest, BridgeIssueListing, BridgeIssueProject, BridgeIssueQuery,
+    BridgeIssueRef, BridgeIssueScope, BridgeIssueSummary, BridgeIssueThread, BridgeIssueTracker,
+    BridgeLabelCandidate, BridgeLabelCandidates, BridgeLineComment, BridgeLineCount,
+    BridgeLineSide, BridgeLinkedIssue, BridgeLinkedPullRequest, BridgeListCursor, BridgePathEntry,
+    BridgePullRequestAbilities, BridgePullRequestActivity, BridgePullRequestArtifact,
+    BridgePullRequestArtifacts, BridgePullRequestAt, BridgePullRequestDiff, BridgePullRequestEdit,
+    BridgePullRequestFile, BridgePullRequestFilter, BridgePullRequestKey, BridgePullRequestLabel,
     BridgePullRequestListing, BridgePullRequestStack, BridgePullRequestSummary, BridgeReaction,
     BridgeReadProblem, BridgeRef, BridgeRefs, BridgeRemoteBranch, BridgeRemoteBranches,
     BridgeResolvedPullRequest, BridgeReviewPosition, BridgeReviewVerdict, BridgeReviewer,
@@ -105,7 +107,16 @@ mirrors! {
     (can: PullRequestAbilities) -> BridgePullRequestAbilities {
         edit, maintainer_edits, label, request_reviewers, search_reviewers, react, comment,
         verdicts, approval_advisory, workflow_approvals, stacks, stack_actions, stack_auto_merge,
-        stack_rebase,
+        stack_rebase, artifacts,
+    }
+    (artifact: PullRequestArtifact) -> BridgePullRequestArtifact {
+        number, name: artifact.name.name(), author: artifact.author.name(), commit,
+        markdown: artifact.markdown.lines(), html_updated,
+    }
+    (read: PullRequestArtifacts) -> BridgePullRequestArtifacts { items, more }
+    (at: BridgeArtifactPage) -> ArtifactPage {
+        number: unsigned(at.number), head,
+        page: u32::try_from(at.page).unwrap_or(1),
     }
     (edit: BridgePullRequestEdit) -> PullRequestEdit { title, body, maintainer_edits }
     (person: ReviewerCandidate) -> BridgeReviewerCandidate {

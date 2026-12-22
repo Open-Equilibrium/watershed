@@ -92,6 +92,16 @@ def prompt(mid, sid, script):
             f.write("# news-bot\n\nRead the feeds three times.\n")
         cancelled[sid].wait()
         reason = "cancelled"
+    elif script == "rewrite-task-wait":
+        listed = call_t3(sid, "list_scheduled_tasks", {})["structuredContent"]["tasks"]
+        task = next(task["scheduledTaskId"] for task in listed if task["title"] == "Feeds")
+        call_t3(sid, "schedule_task", {"scheduledTaskId": task, "title": "All feeds", "prompt": "Read everything.",
+                                       "schedule": {"type": "interval", "everyMs": 7200000}})
+        cancelled[sid].wait()
+        reason = "cancelled"
+    elif script.startswith("link "):
+        say(sid, call_t3(sid, "t3_environment_link", {"environmentId": script[len("link "):], "hint": "desk",
+                                                      "reason": "To run the tests there"})["structuredContent"]["status"])
     elif script.startswith("append "):
         path = os.path.join(sessions[sid], "contract.txt")
         update(sid, {"sessionUpdate": "tool_call", "toolCallId": f"t{mid}", "title": "Append contract.txt",
@@ -188,7 +198,7 @@ for raw in sys.stdin:
             instructions[sid] = named.group(1)
         lines = [line.split("<")[0].strip() for line in text.splitlines()]
         handoff = "Imported conversation history from the previous host" in text
-        script = "" if handoff else next((line for line in reversed(lines) if line.startswith(("append ", "stream ")) or line in ("ask", "secret", "secrets", "wait", "plan", "fill", "instruct", "reinstruct", "rename", "rewrite-wait", "redirect", "servers", "offered", "tools", "tools-unnamed", "spawn", "spawn-silent", "delegate")), "")
+        script = "" if handoff else next((line for line in reversed(lines) if line.startswith(("append ", "stream ", "link ")) or line in ("ask", "secret", "secrets", "wait", "plan", "fill", "instruct", "reinstruct", "rename", "rewrite-wait", "rewrite-task-wait", "redirect", "servers", "offered", "tools", "tools-unnamed", "spawn", "spawn-silent", "delegate")), "")
         threading.Thread(target=prompt, args=(mid, sid, script)).start()
     elif method == "session/cancel":
         cancelled[params["sessionId"]].set()

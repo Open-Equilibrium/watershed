@@ -51,20 +51,16 @@ void main() {
     expect(saved.last, {'pullRequests': <Object?>[]});
   });
 
-  test(
-    'the oldest pull requests are dropped when the drafts would not fit',
-    () {
-      final saved = <Map<String, Object?>>[];
-      final drafts = ReviewDrafts()..saveTo = (json) async => saved.add(json);
-      final big = 'x' * 20000;
-      for (final number in [1, 2, 3, 4]) {
-        drafts.set(placeOf(number), [pendingOf('#$number', diff: big)]);
-      }
-      expect(utf8.encode(jsonEncode(saved.last)).length, lessThan(64 * 1024));
-      final kept = ReviewDrafts()..restore(saved.last);
-      expect(kept.value.keys, [placeOf(2), placeOf(3), placeOf(4)]);
-    },
-  );
+  test('no pull request is dropped, however large its drafts are', () {
+    final saved = <Map<String, Object?>>[];
+    final drafts = ReviewDrafts()..saveTo = (json) async => saved.add(json);
+    final big = 'x' * 20000;
+    for (final number in [1, 2, 3, 4]) {
+      drafts.set(placeOf(number), [pendingOf('#$number', diff: big)]);
+    }
+    final kept = ReviewDrafts()..restore(saved.last);
+    expect(kept.value, drafts.value);
+  });
 
   test('pending line comments belong to the host they were written on, and '
       'those saved without a host are not restored', () {

@@ -156,6 +156,18 @@ extension SessionHosts on SessionState {
     return null;
   }
 
+  Future<HostThread?> findThread(String environment, String id) async {
+    final found = hostIn(environment);
+    if (found == null) return null;
+    final (:address, :host) = found;
+    return listedThread(id, host) ??
+        (await _listSessions(
+          address,
+          host,
+          environment,
+        )).where((listed) => listed.thread.id == id).firstOrNull;
+  }
+
   Future<bool> loadThreads() async {
     if (main case final main?) return main.loadThreads();
     final listing = ++_listings;
@@ -211,14 +223,16 @@ extension SessionHosts on SessionState {
   Future<void> _standIn(ThreadSession draft, HostBackend host) async {
     final wanted = draft.wantedModel;
     if (wanted == null || !draft.draft || draft._modelPicked) return;
+    final root = draft.startRoot.value;
     final BridgeModelFallback? found;
     try {
-      found = await host.modelFallback(wanted);
+      found = await host.modelFallback(wanted, root);
     } on Object catch (_) {
       return;
     }
     if (!draft.draft ||
         draft._modelPicked ||
+        draft.startRoot.value != root ||
         !identical(draft.wantedModel, wanted)) {
       return;
     }

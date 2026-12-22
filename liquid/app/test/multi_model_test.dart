@@ -456,7 +456,7 @@ void main() {
   testWidgets('no model of several gives way to a fallback', (tester) async {
     final chat = await show(tester);
     final thread = chat.state.thread;
-    BridgeModelFallback? standIn(BridgeModelChoice wanted) =>
+    BridgeModelFallback? standIn(BridgeModelChoice wanted, String? _) =>
         wanted.model == 'claude-opus-5-5'
         ? BridgeModelFallback(choice: _gpt, provider: 'Claude')
         : null;

@@ -39,6 +39,14 @@ impl Thread {
                 )?));
             }
             HandoffCancel => ("threadHandoff.cancel", json!({"threadId":id})),
+            HandoffDecline(request) => (
+                "threadHandoff.cancel",
+                json!({"threadId":id,"turnItemId":request}),
+            ),
+            LinkDecline(request) => (
+                "peerLinks.answerRequest",
+                json!({"threadId":id,"turnItemId":request,"answer":{"type":"decline"}}),
+            ),
             HandoffAdopt => ("threadHandoff.adopt", json!({"threadId":id})),
             StopServer { pid, port } => ("preview.stopLocalServer", json!({"pid":pid,"port":port})),
             SetAutomationEnabled { id, enabled } => (
