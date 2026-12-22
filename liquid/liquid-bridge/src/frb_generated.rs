@@ -27071,7 +27071,8 @@ impl SseDecode for crate::api::linked_thread::BridgeLinkedThreadProblem {
             4 => crate::api::linked_thread::BridgeLinkedThreadProblem::Unreachable,
             5 => crate::api::linked_thread::BridgeLinkedThreadProblem::ThreadNotFound,
             6 => crate::api::linked_thread::BridgeLinkedThreadProblem::Incompatible,
-            7 => crate::api::linked_thread::BridgeLinkedThreadProblem::Unknown,
+            7 => crate::api::linked_thread::BridgeLinkedThreadProblem::TooLarge,
+            8 => crate::api::linked_thread::BridgeLinkedThreadProblem::Unknown,
             _ => unreachable!("Invalid variant for BridgeLinkedThreadProblem: {}", inner),
         };
     }
@@ -44547,7 +44548,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::linked_thread::BridgeLinkedTh
             Self::Unreachable => 4.into_dart(),
             Self::ThreadNotFound => 5.into_dart(),
             Self::Incompatible => 6.into_dart(),
-            Self::Unknown => 7.into_dart(),
+            Self::TooLarge => 7.into_dart(),
+            Self::Unknown => 8.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -54634,7 +54636,8 @@ impl SseEncode for crate::api::linked_thread::BridgeLinkedThreadProblem {
                 crate::api::linked_thread::BridgeLinkedThreadProblem::Unreachable => 4,
                 crate::api::linked_thread::BridgeLinkedThreadProblem::ThreadNotFound => 5,
                 crate::api::linked_thread::BridgeLinkedThreadProblem::Incompatible => 6,
-                crate::api::linked_thread::BridgeLinkedThreadProblem::Unknown => 7,
+                crate::api::linked_thread::BridgeLinkedThreadProblem::TooLarge => 7,
+                crate::api::linked_thread::BridgeLinkedThreadProblem::Unknown => 8,
                 _ => {
                     unimplemented!("");
                 }

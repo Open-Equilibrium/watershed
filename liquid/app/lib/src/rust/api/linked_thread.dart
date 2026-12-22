@@ -94,6 +94,7 @@ enum BridgeLinkedThreadProblem {
   unreachable,
   threadNotFound,
   incompatible,
+  tooLarge,
   unknown,
 }
 
