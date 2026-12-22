@@ -556,6 +556,8 @@ abstract class AgentSession implements RustOpaqueInterface {
 
   Future<BridgeModelChoice?> model();
 
+  Future<void> moveQueued({required PlatformInt64 turn, PlatformInt64? before});
+
   Future<void> openInEditor({required String editor});
 
   Future<void> openPath({

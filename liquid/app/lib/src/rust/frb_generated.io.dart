@@ -554,6 +554,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeQuery dco_decode_box_autoadd_bridge_query(dynamic raw);
 
   @protected
+  BridgeQueuedMessage dco_decode_box_autoadd_bridge_queued_message(dynamic raw);
+
+  @protected
   BridgeReadProblem dco_decode_box_autoadd_bridge_read_problem(dynamic raw);
 
   @protected
@@ -1567,6 +1570,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeQuestionAnswer dco_decode_bridge_question_answer(dynamic raw);
+
+  @protected
+  BridgeQueuedMessage dco_decode_bridge_queued_message(dynamic raw);
+
+  @protected
+  BridgeQueuedSource dco_decode_bridge_queued_source(dynamic raw);
 
   @protected
   BridgeRan dco_decode_bridge_ran(dynamic raw);
@@ -3013,6 +3022,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   dco_decode_opt_box_autoadd_bridge_pull_request_summary(dynamic raw);
 
   @protected
+  BridgeQueuedMessage? dco_decode_opt_box_autoadd_bridge_queued_message(
+    dynamic raw,
+  );
+
+  @protected
   BridgeReadProblem? dco_decode_opt_box_autoadd_bridge_read_problem(
     dynamic raw,
   );
@@ -3787,6 +3801,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeQuery sse_decode_box_autoadd_bridge_query(SseDeserializer deserializer);
+
+  @protected
+  BridgeQueuedMessage sse_decode_box_autoadd_bridge_queued_message(
+    SseDeserializer deserializer,
+  );
 
   @protected
   BridgeReadProblem sse_decode_box_autoadd_bridge_read_problem(
@@ -5130,6 +5149,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeQuestionAnswer sse_decode_bridge_question_answer(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeQueuedMessage sse_decode_bridge_queued_message(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeQueuedSource sse_decode_bridge_queued_source(
     SseDeserializer deserializer,
   );
 
@@ -7094,6 +7123,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeQueuedMessage? sse_decode_opt_box_autoadd_bridge_queued_message(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeReadProblem? sse_decode_opt_box_autoadd_bridge_read_problem(
     SseDeserializer deserializer,
   );
@@ -8036,6 +8070,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_bridge_query(
     BridgeQuery self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_bridge_queued_message(
+    BridgeQueuedMessage self,
     SseSerializer serializer,
   );
 
@@ -9824,6 +9864,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_question_answer(
     BridgeQuestionAnswer self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_queued_message(
+    BridgeQueuedMessage self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_queued_source(
+    BridgeQueuedSource self,
     SseSerializer serializer,
   );
 
@@ -12353,6 +12405,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_bridge_pull_request_summary(
     BridgePullRequestSummary? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_bridge_queued_message(
+    BridgeQueuedMessage? self,
     SseSerializer serializer,
   );
 
