@@ -134,6 +134,14 @@ extension SessionLifecycle on SessionState {
     unawaited(loadStart());
   }
 
+  void newThreadOnBranch(HostThread listed) {
+    newSession(start: (address: listed.address, root: listed.root));
+    thread
+      ..worktree.value = listed.thread.worktree
+      ..newWorktree.value = false
+      ..base.value = listed.thread.branch;
+  }
+
   ThreadSession? _unsentDraft(
     String? address,
     String? environment,

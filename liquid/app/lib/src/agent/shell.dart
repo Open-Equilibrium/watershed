@@ -914,11 +914,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
     onNewBuiltInThread: _newBuiltInThread,
     onShowSession: _showSession,
     onProjectSettings: _showProjectSettings,
-    onMove: widget.state == null
-        ? null
-        : (listed) => unawaited(
-            handoffSession(context, widget.state!, listed, nameOf: _hostName),
-          ),
+    onMove: widget.state == null ? null : _continueElsewhere,
   );
 
   Widget _content() => switch (widget.workspaces?.missing) {
@@ -1022,6 +1018,10 @@ class _AgentShellState extends State<AgentShell> with Listening {
   (SettingsSection?, String?, String, HostBackend)? _hosted;
 
   ProjectPlace? _settingsAt;
+
+  void _continueElsewhere(HostThread listed) => unawaited(
+    handoffSession(context, widget.state!, listed, nameOf: _hostName),
+  );
 
   void _showProjectSettings(ProjectPlace project) {
     _settingsAt = project;
@@ -1242,6 +1242,10 @@ class _AgentShellState extends State<AgentShell> with Listening {
           card: _card,
           toggleFocus: _cardToggleFocus,
           onDetails: _toggleCard,
+          onFind: () => _finding.value = true,
+          onNewThread: _composerFocus.requestFocus,
+          onMove: _continueElsewhere,
+          onProjectSettings: _showProjectSettings,
         ),
         Expanded(
           child: Stack(

@@ -18,6 +18,7 @@ class RowAction {
     this.disabledReason,
     this.detail,
     this.checked = false,
+    this.icon,
   }) : children = null;
 
   const RowAction.submenu(this.label, List<RowAction?> this.children)
@@ -26,9 +27,11 @@ class RowAction {
       enabled = true,
       disabledReason = null,
       detail = null,
-      checked = false;
+      checked = false,
+      icon = null;
 
   final String label;
+  final IconData? icon;
   final VoidCallback onSelected;
   final bool danger;
 
@@ -60,6 +63,7 @@ List<MenuEntry> menuEntries(
     else
       MenuRow(
         label: action.label,
+        icon: action.icon,
         danger: action.danger,
         detail: action.detail,
         checked: action.checked,

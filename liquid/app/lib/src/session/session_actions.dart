@@ -211,10 +211,31 @@ extension SessionActions on SessionState {
     HostThread listed,
     BridgeThreadChange change, {
     bool undoable = true,
-  }) => act(() async {
-    await _change(listed, change, undoable: undoable);
-    await loadStart();
-  }, 'change the thread');
+  }) => act(
+    () async {
+      await _change(listed, change, undoable: undoable);
+      await loadStart();
+    },
+    switch (change) {
+      BridgeThreadChange.autoSettle ||
+      BridgeThreadChange.neverAutoSettle => 'update auto-settle',
+      BridgeThreadChange.turnIntoProject => 'turn the thread into a project',
+      _ => 'change the thread',
+    },
+  );
+
+  Future<void> turnIntoProject(HostThread listed) async {
+    if (!await changeThread(listed, BridgeThreadChange.turnIntoProject)) return;
+    notify(NoticeLevel.info, 'Project created: ${listed.thread.title}');
+    await _reopenMoved(listed);
+  }
+
+  Future<void> _reopenMoved(HostThread listed) async {
+    final moved = listedThread(listed.thread.id, listed.host);
+    if (moved != null && isOpenThread(moved) && thread.root != moved.root) {
+      await openListed(moved);
+    }
+  }
 
   Future<void> _change(
     HostThread listed,
@@ -315,10 +336,7 @@ extension SessionActions on SessionState {
     }
     notify(NoticeLevel.info, 'Thread workspace updated');
     await loadStart();
-    final moved = listedThread(id, host);
-    if (moved != null && isOpenThread(moved) && thread.root != moved.root) {
-      await openListed(moved);
-    }
+    await _reopenMoved(listed);
     return true;
   }
 
