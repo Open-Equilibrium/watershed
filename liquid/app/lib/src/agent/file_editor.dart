@@ -20,6 +20,8 @@ import 'files_panel.dart' show FileEdit;
 const _saveAfter = Duration(milliseconds: 500);
 
 typedef FileWrite = ({bool written, String? disk});
+typedef OpenEditor = ({VoidCallback flush, ValueGetter<String> text});
+
 const _gutter = 44.0;
 const _cursor = 2.0;
 
@@ -53,8 +55,8 @@ class FileEditor extends StatefulWidget {
   final int opens;
   final Future<FileWrite> Function(String text, String baseline) write;
   final ValueNotifier<bool> unsaved;
-  final ValueChanged<VoidCallback> register;
-  final ValueChanged<VoidCallback> unregister;
+  final ValueChanged<OpenEditor> register;
+  final ValueChanged<OpenEditor> unregister;
 
   @override
   State<FileEditor> createState() => _FileEditorState();
@@ -68,7 +70,9 @@ class _FileEditorState extends State<FileEditor> {
   final _vertical = ScrollController();
   final _horizontal = ScrollController();
   final _pointer = ValueNotifier(false);
+  late final OpenEditor _open = (flush: _flush, text: () => _text.text);
   CodeLines? _lines;
+  double? _wrapAt;
   LineRange? _commenting;
   TextSelection? _dismissed;
   var _within = false;
@@ -85,7 +89,7 @@ class _FileEditorState extends State<FileEditor> {
     _text.addListener(_changed);
     widget.find.addListener(_found);
     afterBuild(() => widget.find.read([_text.text]));
-    widget.register(_flush);
+    widget.register(_open);
     _jumpLater();
     if (widget.edit != null) {
       afterBuild(() => widget.unsaved.value = _text.text != _saved);
@@ -109,7 +113,7 @@ class _FileEditorState extends State<FileEditor> {
   @override
   void dispose() {
     _flush();
-    widget.unregister(_flush);
+    widget.unregister(_open);
     widget.find.removeListener(_found);
     _text.dispose();
     _vertical.dispose();
@@ -162,6 +166,9 @@ class _FileEditorState extends State<FileEditor> {
 
   void _changed() {
     if (_text.text == _seen) return;
+    if (_commenting case final range?) {
+      _commenting = movedRange(range, _seen, _text.text);
+    }
     _seen = _text.text;
     widget.find.read([_seen]);
     widget.unsaved.value = _text.text != _saved;
@@ -191,7 +198,8 @@ class _FileEditorState extends State<FileEditor> {
     );
   }
 
-  CodeLines _linesFor(double? width) {
+  CodeLines get _shown {
+    final width = _wrapAt;
     final style = monoStyle(context);
     final known = _lines;
     return known != null && known.matches(_text.text, width)
@@ -245,7 +253,7 @@ class _FileEditorState extends State<FileEditor> {
     builder: (context, _) {
       if (_commenting case final range?) {
         const height = 150.0;
-        final top = _lines!.tops[range.end] - _vertical.offset;
+        final top = _shown.tops[range.end] - _vertical.offset;
         final last = _vertical.position.viewportDimension - height;
         return Positioned(
           top: top.clamp(0.0, math.max(0.0, last)),
@@ -316,6 +324,7 @@ class _FileEditorState extends State<FileEditor> {
     final ws = context.ws;
     final style = monoStyle(context);
     final text = widget.wrap ? width - _gutter - WsMetrics.space3 : null;
+    _wrapAt = text == null ? null : text - _cursor - 1;
     _text
       ..found = widget.find.inText(0)
       ..mark = ws.warning;
@@ -341,7 +350,7 @@ class _FileEditorState extends State<FileEditor> {
               child: ListenableBuilder(
                 listenable: _text,
                 builder: (context, _) => Text(
-                  _linesFor(text == null ? null : text - _cursor - 1).numbers,
+                  _shown.numbers,
                   textAlign: TextAlign.right,
                   style: style.copyWith(color: ws.textFaint),
                 ),

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
@@ -12,6 +14,41 @@ typedef LineRange = ({int start, int end});
 String fileRangeLabel(LineRange lines) => lines.start == lines.end
     ? 'L${lines.start}'
     : 'L${lines.start} to L${lines.end}';
+
+LineRange movedRange(LineRange lines, String before, String after) {
+  final shorter = math.min(before.length, after.length);
+  var head = 0;
+  while (head < shorter && before[head] == after[head]) {
+    head++;
+  }
+  var tail = 0;
+  while (tail < shorter - head &&
+      before[before.length - 1 - tail] == after[after.length - 1 - tail]) {
+    tail++;
+  }
+  final changedTo = before.length - tail;
+  final shift = after.length - before.length;
+  final starts = [
+    0,
+    for (final end in '\n'.allMatches(before)) end.end,
+    before.length + 1,
+  ];
+  final from = starts[lines.start - 1];
+  final to = starts[lines.end] - 1;
+  final start = from < head
+      ? from
+      : from >= changedTo
+      ? from + shift
+      : head;
+  final end = to <= head
+      ? to
+      : to >= changedTo
+      ? to + shift
+      : after.length - tail;
+  int lineAt(int offset) =>
+      '\n'.allMatches(after.substring(0, offset)).length + 1;
+  return (start: lineAt(start), end: math.max(lineAt(start), lineAt(end)));
+}
 
 BridgeReviewComment fileReviewComment(
   String path,

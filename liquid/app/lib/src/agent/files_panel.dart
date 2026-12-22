@@ -144,7 +144,7 @@ class _FilesPanelState extends State<FilesPanel> {
   final _unsaved = ValueNotifier(false);
   late SessionBackend _readFrom = widget.session;
   late VoidCallback _release;
-  VoidCallback? _flushEditor;
+  OpenEditor? _editor;
   int _diskVersion = 0;
   late Future<EditorLinks?> _links = _readLinks();
 
@@ -182,7 +182,7 @@ class _FilesPanelState extends State<FilesPanel> {
       _links = _readLinks();
     }
     if (old.session != widget.session) {
-      _flushEditor?.call();
+      _editor?.flush();
       _releaseOnceWritten();
       _release = widget.session.hold();
       _folders.follow(widget.session);
@@ -254,7 +254,7 @@ class _FilesPanelState extends State<FilesPanel> {
     _find.close();
     _copied = false;
     if (path == null) {
-      _flushEditor?.call();
+      _editor?.flush();
       setState(() {
         _reading = null;
         _asset = null;
@@ -262,7 +262,7 @@ class _FilesPanelState extends State<FilesPanel> {
       });
       return;
     }
-    _flushEditor?.call();
+    _editor?.flush();
     _unsaved.value = false;
     final files = widget.files;
     files._writes = files._writes.then((_) => files._written.remove(path));
@@ -574,7 +574,11 @@ class _FilesPanelState extends State<FilesPanel> {
                   icon: _copied ? LucideIcons.check : LucideIcons.copy,
                   tooltip: _copied ? 'Copied' : 'Copy contents',
                   onPressed: () => unawaited(
-                    _copyContents(widget.files.edits[path]?.text ?? file.text),
+                    _copyContents(
+                      _editor?.text() ??
+                          widget.files.edits[path]?.text ??
+                          file.text,
+                    ),
                   ),
                 ),
               if (saves)
@@ -632,9 +636,9 @@ class _FilesPanelState extends State<FilesPanel> {
       opens: widget.files.opens,
       write: (text, baseline) => _saveEdit(from, file, text, baseline),
       unsaved: _unsaved,
-      register: (flush) => _flushEditor = flush,
-      unregister: (flush) {
-        if (_flushEditor == flush) _flushEditor = null;
+      register: (editor) => _editor = editor,
+      unregister: (editor) {
+        if (_editor == editor) _editor = null;
       },
       find: _find,
       wrap: _wraps,

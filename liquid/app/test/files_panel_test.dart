@@ -711,6 +711,21 @@ void main() {
     expect(tester.getSize(numbers).height, wrapped.height);
   });
 
+  testWidgets('Copy contents copies the text as edited, before and after it is '
+      'saved', (tester) async {
+    final copied = recordClipboard(tester);
+    final session = FakeSession()..files['a.dart'] = 'a\n';
+    await _pump(tester, session, FilesController()..open('a.dart'));
+    await tester.enterText(find.byKey(const Key('file editor')), 'b\n');
+    await tester.pump();
+    await tap(tester, find.byTooltip('Copy contents'));
+    await tester.pump(const Duration(seconds: 2));
+    expect(session.files['a.dart'], 'b\n');
+    await tap(tester, find.byTooltip('Copy contents'));
+    expect(copied, ['b\n', 'b\n']);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
   testWidgets('Find in file steps through the matches of code and of rendered '
       'Markdown', (tester) async {
     final session = FakeSession()
@@ -813,6 +828,57 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
     expectNone(find.text('Quote'));
+  });
+
+  testWidgets('a comment follows its lines while the file is edited under it', (
+    tester,
+  ) async {
+    final comments = <BridgeReviewComment>[];
+    final session = FakeSession()
+      ..files['a.dart'] = [for (var n = 1; n <= 10; n++) 'line $n'].join('\n');
+    await _pump(
+      tester,
+      session,
+      FilesController()..open('a.dart'),
+      onComment: comments.add,
+    );
+    final text = tester
+        .widget<TextField>(find.byKey(const Key('file editor')))
+        .controller!;
+    Future<void> comment(String from, String to, List<String> edits) async {
+      await tester.tap(find.byKey(const Key('file editor')));
+      text.selection = TextSelection(
+        baseOffset: text.text.indexOf(from),
+        extentOffset: text.text.indexOf(to) + to.length,
+      );
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('Comment'));
+      await tester.enterText(
+        find.byKey(const Key('diff-comment-field')),
+        'Why?',
+      );
+      for (final edited in edits) {
+        text.text = edited;
+        await tester.pumpAndSettle();
+      }
+      await tap(tester, find.text('Comment'));
+    }
+
+    await comment('line 5', 'line 6', ['new\nnewer\n${text.text}']);
+    expect(comments.last.rangeLabel, 'L7 to L8');
+    expect(comments.last.diff, 'line 5\nline 6');
+
+    final added = text.text.replaceFirst('line 6', 'added\nline 6');
+    await comment('line 5', 'line 6', [
+      added,
+      added.replaceFirst('line 6', 'line 6\nafter'),
+    ]);
+    expect(comments.last.diff, 'line 5\nadded\nline 6');
+
+    await comment('line 7', 'line 10', ['line 1\nline 2', 'line 1']);
+    expect(comments.last.rangeLabel, 'L1');
+    expect(comments, hasLength(3));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('the file explorer beside a file can be hidden', (tester) async {
