@@ -21,6 +21,7 @@ import 'usage_limits_view.dart';
 import 'usage_providers.dart';
 
 const _maxBodyHeight = 384.0;
+const _minHeight = 96.0;
 const _labelWidth = 144.0;
 const _resetWidth = 128.0;
 
@@ -244,9 +245,10 @@ class _AccountName extends StatelessWidget {
 }
 
 class UsageLimitsBanner extends StatelessWidget {
-  const UsageLimitsBanner({super.key, required this.panel});
+  const UsageLimitsBanner({super.key, required this.panel, required this.room});
 
   final UsageLimitsPanel panel;
+  final double room;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -262,54 +264,67 @@ class UsageLimitsBanner extends StatelessWidget {
           : accounts.isNotEmpty
           ? _nameOf(accounts.single)
           : _unreadName(unread.single);
-      return Container(
-        margin: const EdgeInsets.only(bottom: WsMetrics.space2),
-        padding: const EdgeInsets.all(WsMetrics.space3),
-        decoration: roundedBox(ws.card, border: ws.border),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: WsMetrics.space2,
-          children: [
-            Row(
-              spacing: WsMetrics.space2,
-              children: [
-                Icon(LucideIcons.gauge, size: 16, color: ws.textFaint),
-                Text(
-                  'Usage limits',
-                  style: compactStyle(ws.text, FontWeight.w600),
-                ),
-                Expanded(
-                  child: Align(alignment: Alignment.centerLeft, child: summary),
-                ),
-                LiquidIconButton(
-                  icon: LucideIcons.x,
-                  tooltip: 'Dismiss usage limits',
-                  onPressed: panel.close,
-                ),
-              ],
-            ),
-            ConstrainedBox(
-              constraints: BoxConstraints(
-                maxHeight: math.min(
-                  _maxBodyHeight,
-                  MediaQuery.sizeOf(context).height * 0.4,
+      return ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: math.max(_minHeight, room)),
+        child: Container(
+          margin: const EdgeInsets.only(bottom: WsMetrics.space2),
+          padding: const EdgeInsets.all(WsMetrics.space3),
+          decoration: roundedBox(ws.card, border: ws.border),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: WsMetrics.space2,
+            children: [
+              Row(
+                spacing: WsMetrics.space2,
+                children: [
+                  Icon(LucideIcons.gauge, size: 16, color: ws.textFaint),
+                  Text(
+                    'Usage limits',
+                    style: compactStyle(ws.text, FontWeight.w600),
+                  ),
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: summary,
+                    ),
+                  ),
+                  LiquidIconButton(
+                    icon: LucideIcons.x,
+                    tooltip: 'Dismiss usage limits',
+                    onPressed: panel.close,
+                  ),
+                ],
+              ),
+              Flexible(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: math.min(
+                      _maxBodyHeight,
+                      MediaQuery.sizeOf(context).height * 0.4,
+                    ),
+                  ),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: WsMetrics.space3,
+                      children: [
+                        for (final account in accounts)
+                          _account(
+                            context,
+                            account,
+                            shown.now,
+                            several: count > 1,
+                          ),
+                        for (final entry in unread)
+                          _unread(context, entry, several: count > 1),
+                      ],
+                    ),
+                  ),
                 ),
               ),
-              child: SingleChildScrollView(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: WsMetrics.space3,
-                  children: [
-                    for (final account in accounts)
-                      _account(context, account, shown.now, several: count > 1),
-                    for (final entry in unread)
-                      _unread(context, entry, several: count > 1),
-                  ],
-                ),
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       );
     },

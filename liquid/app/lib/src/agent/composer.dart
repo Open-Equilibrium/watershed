@@ -753,41 +753,46 @@ class _ComposerState extends State<Composer> with Listening {
         ),
       ),
     );
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AnchoredMenu(
-          controller: _stash.menu,
-          above: true,
-          end: true,
-          onTapOutside: (_) => _stash.close(),
-          menu: (context) => StashMenu(stash: _stash, now: state.clock()),
-          child: StashBadge(
-            stash: _stash,
-            onTap: () {
-              widget.focusNode?.requestFocus();
-              _stash.toggle();
-            },
+    return LayoutBuilder(
+      builder: (context, space) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AnchoredMenu(
+            controller: _stash.menu,
+            above: true,
+            end: true,
+            onTapOutside: (_) => _stash.close(),
+            menu: (context) => StashMenu(stash: _stash, now: state.clock()),
+            child: StashBadge(
+              stash: _stash,
+              onTap: () {
+                widget.focusNode?.requestFocus();
+                _stash.toggle();
+              },
+            ),
           ),
-        ),
-        UsageLimitsBanner(panel: _usage),
-        Flexible(
-          child: ValueListenableBuilder(
-            valueListenable: _thread.sessionBuiltIn,
-            builder: (context, opened, _) => card(opened || _thread.builtIn),
+          UsageLimitsBanner(
+            panel: _usage,
+            room: space.maxHeight - actionAreaHeight,
           ),
-        ),
-        ListenableBuilder(
-          listenable: _thread.items,
-          builder: (context, _) => _thread.items.value.isEmpty
-              ? Padding(
-                  padding: const EdgeInsets.only(top: WsMetrics.space2),
-                  child: StartStrip(state: state, menus: _menus),
-                )
-              : const SizedBox.shrink(),
-        ),
-      ],
+          Flexible(
+            child: ValueListenableBuilder(
+              valueListenable: _thread.sessionBuiltIn,
+              builder: (context, opened, _) => card(opened || _thread.builtIn),
+            ),
+          ),
+          ListenableBuilder(
+            listenable: _thread.items,
+            builder: (context, _) => _thread.items.value.isEmpty
+                ? Padding(
+                    padding: const EdgeInsets.only(top: WsMetrics.space2),
+                    child: StartStrip(state: state, menus: _menus),
+                  )
+                : const SizedBox.shrink(),
+          ),
+        ],
+      ),
     );
   }
 }

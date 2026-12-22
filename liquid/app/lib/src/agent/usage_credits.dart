@@ -28,8 +28,10 @@ final _uses = Expando<CreditUses>();
 class CreditUses extends ChangeNotifier {
   CreditUses._(this._state);
 
-  factory CreditUses.of(SessionState state) =>
-      _uses[state] ??= CreditUses._(state);
+  factory CreditUses.of(SessionState state) {
+    final owner = state.main ?? state;
+    return _uses[owner] ??= CreditUses._(owner);
+  }
 
   final SessionState _state;
 
