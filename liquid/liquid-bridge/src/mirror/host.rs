@@ -136,7 +136,9 @@ mirrors! {
         answer: mention.answer.text(),
     }
     (added: AddedRoutine) -> BridgeAddedRoutine { id, webhook }
-    (attachment: Attachment) -> BridgeAttachment { kind, id, name, mime_type, size_bytes }
+    (attachment: Attachment) -> BridgeAttachment {
+        kind, id, shown: attachment.name.clone().name(), name, mime_type, size_bytes,
+    }
     (attachment: BridgeAttachment) -> Attachment {
         kind, id, name, mime_type,
         size_bytes: u64::try_from(attachment.size_bytes).unwrap_or_default(),

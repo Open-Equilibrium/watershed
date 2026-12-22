@@ -67,5 +67,12 @@ pub(super) async fn checkout_and_terminal(host: &remote::Host) {
     let image = thread.read_asset("pixel.png").await.unwrap();
     assert_eq!(image.mime_type, "image/png");
     assert_eq!(image.bytes, pixel);
+    for path in [
+        "pixel.png".to_owned(),
+        format!("{}/pixel.png", shell.folder),
+    ] {
+        let media = meta_harness_core::Media::File(path);
+        assert_eq!(thread.read_media(media).await.unwrap(), image);
+    }
     super::terminal::check(&thread).await;
 }

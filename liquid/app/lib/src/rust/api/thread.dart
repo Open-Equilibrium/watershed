@@ -4,12 +4,14 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import 'attachments.dart';
 import 'events.dart';
 import 'handoff.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'thread_tools.dart';
+import 'timeline.dart';
 
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
@@ -65,6 +67,7 @@ class BridgeSnapshot {
   final BridgeHandoff? handoff;
   final BridgeThreadTools? tools;
   final List<BridgeInstructionSource> instructions;
+  final BridgeThreadActivity activity;
 
   const BridgeSnapshot({
     required this.sequence,
@@ -74,6 +77,7 @@ class BridgeSnapshot {
     this.handoff,
     this.tools,
     required this.instructions,
+    required this.activity,
   });
 
   @override
@@ -84,7 +88,8 @@ class BridgeSnapshot {
       requests.hashCode ^
       handoff.hashCode ^
       tools.hashCode ^
-      instructions.hashCode;
+      instructions.hashCode ^
+      activity.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -97,7 +102,8 @@ class BridgeSnapshot {
           requests == other.requests &&
           handoff == other.handoff &&
           tools == other.tools &&
-          instructions == other.instructions;
+          instructions == other.instructions &&
+          activity == other.activity;
 }
 
 class BridgeStatistics {

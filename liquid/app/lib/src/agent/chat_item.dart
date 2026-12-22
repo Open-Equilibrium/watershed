@@ -2,11 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../diff/revert_dialog.dart';
-import '../format.dart';
 import '../rust/api/events.dart';
 import '../session/assistant_citation.dart';
 import '../session/session_state.dart';
@@ -19,12 +17,19 @@ import '../workspace/workspace_state.dart';
 import 'app_embed.dart';
 import 'work_rows.dart';
 import 'citation_text.dart';
+import 'event_rows.dart';
+import 'folded_text.dart';
+import 'host_picture.dart';
 import 'html_render.dart';
 import 'html_render_webkit.dart';
 import 'agent_chat.dart';
+import 'message_actions.dart';
 import 'plan_card.dart';
+import 'sent_files.dart';
 import 'sent_text.dart';
 import 'task_list_row.dart';
+
+const _pictureBound = 480.0;
 
 class ItemTile extends StatelessWidget {
   const ItemTile({
@@ -46,25 +51,37 @@ class ItemTile extends StatelessWidget {
 
   static HtmlRenderView renderView = webKitHtmlRenderView;
 
-  void _cite(String selected) {
+  AssistantCitation? _citation(String selected, String source) {
     final thread = state.thread.session?.id;
     final environment = state.thread.key.environment;
     final message = item.messageId;
-    if (thread == null || environment == null) return;
-    final cite = message == null
-        ? null
-        : citationOf(
-            environmentId: environment,
-            threadId: thread,
-            messageId: message,
-            source: chatMarkdownPlainText(item.text.value),
-            selected: selected,
-          );
+    if (thread == null || environment == null || message == null) return null;
+    return citationOf(
+      environmentId: environment,
+      threadId: thread,
+      messageId: message,
+      source: source,
+      selected: selected,
+    );
+  }
+
+  void _cite(String selected) {
+    final cite = _citation(selected, chatMarkdownPlainText(item.text.value));
     if (cite == null) {
       state.notify(NoticeLevel.info, 'That selection cannot be cited.');
       return;
     }
     state.addCitation(cite);
+  }
+
+  void _reply() {
+    final source = chatMarkdownPlainText(item.text.value);
+    final cite = _citation(quotedStart(source), source);
+    if (cite == null) {
+      state.notify(NoticeLevel.info, 'That response cannot be replied to.');
+      return;
+    }
+    state.composerDrafts.replyTo(cite);
   }
 
   Widget _sentText(String text, TextStyle? prose) {
@@ -112,12 +129,37 @@ class ItemTile extends StatelessWidget {
     };
   }
 
+  Widget? _time(int? atMs) =>
+      atMs == null ? null : MessageTime(atMs, now: state.clock());
+
+  Widget _picture(String source, String name) {
+    final session = state.thread.session;
+    final path = hostPath(source);
+    if (session == null || path == null) return PictureUnavailable(name);
+    final size = item.facts.value.sizes
+        .where((size) => size.source == source)
+        .firstOrNull;
+    return PictureView(
+      name: name,
+      picture: HostPicture(
+        session,
+        '${item.id} $path',
+        (session) => session.fileMedia(path),
+      ),
+      bound: _pictureBound,
+      size: size == null
+          ? null
+          : Size(size.width.toDouble(), size.height.toDouble()),
+    );
+  }
+
   Widget _markdown(String text, {ValueChanged<String>? onCite}) {
     final workspace = this.workspace;
     return MarkdownView(
       text: text,
       chat: true,
       onCite: onCite,
+      picture: _picture,
       embed: workspace == null
           ? null
           : (page, block, link) => AppEmbed(
@@ -144,6 +186,7 @@ class ItemTile extends StatelessWidget {
         item.render,
         item.sent,
         item.steer,
+        item.facts,
       ]),
       builder: (context, _) {
         final text = item.text.value;
@@ -176,71 +219,83 @@ class ItemTile extends StatelessWidget {
           return OpeningLine(state: state, item: item);
         }
         return switch (item.kind) {
-          BridgeItemKind.userMessage => _HoverActions(
+          BridgeItemKind.userMessage => HoverActions(
             end: true,
             message: Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 if (!continuesSteer)
                   if (item.steer.value case final steer?) _SteerMarker(steer),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: Container(
-                    constraints: const BoxConstraints(
-                      maxWidth: readingWidth * 0.8,
+                if (item.facts.value.files.isNotEmpty)
+                  Padding(
+                    padding: EdgeInsets.only(
+                      bottom: text.trim().isEmpty ? 0 : WsMetrics.space1,
                     ),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: WsMetrics.space5,
-                      vertical: WsMetrics.space4,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: readingWidth * 0.8,
+                      ),
+                      child: SentFiles(
+                        state: state,
+                        files: item.facts.value.files,
+                      ),
                     ),
-                    decoration: roundedBox(ws.hover),
-                    child: _sentText(text, prose),
                   ),
-                ),
+                if (text.trim().isNotEmpty || item.facts.value.files.isEmpty)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: Container(
+                      constraints: const BoxConstraints(
+                        maxWidth: readingWidth * 0.8,
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: WsMetrics.space5,
+                        vertical: WsMetrics.space4,
+                      ),
+                      decoration: roundedBox(ws.hover),
+                      child: FoldedText(
+                        color: ws.hover,
+                        child: _sentText(text, prose),
+                      ),
+                    ),
+                  ),
               ],
             ),
             actions: [
-              GhostButton(
-                label: 'Edit from here',
+              ?_time(item.facts.value.atMs),
+              LiquidIconButton(
+                icon: LucideIcons.pencil,
+                tooltip: 'Edit from here',
                 onPressed: () =>
                     unawaited(confirmRevert(context, thread, item.turn)),
               ),
-              GhostButton(
-                label: 'Copy message',
-                onPressed: () =>
-                    unawaited(Clipboard.setData(ClipboardData(text: text))),
-              ),
+              CopyMessage(text),
             ],
           ),
           BridgeItemKind.assistantMessage => switch (replyPlace) {
             null => _markdown(text, onCite: _cite),
-            final place => _HoverActions(
+            final place => HoverActions(
               end: false,
               alwaysVisible: place.alwaysVisible,
               message: _markdown(text, onCite: _cite),
               actions: [
-                LiquidIconButton(
-                  icon: LucideIcons.copy,
-                  tooltip: 'Copy message',
-                  onPressed: () =>
-                      unawaited(Clipboard.setData(ClipboardData(text: text))),
-                ),
+                CopyMessage(text),
                 if (item.outcome.value != null) ...[
-                  LiquidIconButton(
-                    icon: LucideIcons.reply,
-                    tooltip: 'Reply to this response',
-                    onPressed: () =>
-                        state.composerDrafts.replace(_quoted(text)),
-                  ),
                   LiquidIconButton(
                     icon: LucideIcons.gitFork,
                     tooltip: 'Fork from this response',
                     onPressed: () => unawaited(thread.fork(item.turn)),
                   ),
+                  LiquidIconButton(
+                    icon: LucideIcons.reply,
+                    tooltip: 'Reply to this response',
+                    onPressed: _reply,
+                  ),
+                  ?_time(
+                    item.facts.value.atMs ??
+                        (place.last ? _endedAt(state, item.turn) : null),
+                  ),
                 ],
-                if (place.last)
-                  if (_endedAt(state, item.turn) case final ended?)
-                    Text(formatClockMs(ended), style: smallStyle(ws.textMuted)),
               ],
             ),
           },
@@ -252,6 +307,10 @@ class ItemTile extends StatelessWidget {
           BridgeItemKind.error => _ErrorRow(text: text),
           BridgeItemKind.taskList => TaskListRow(item: item),
           BridgeItemKind.proposedPlan => PlanCard(text: text),
+          BridgeItemKind.event => EventRow(
+            item: item,
+            onOpenThread: (id) => unawaited(thread.openRelated(id)),
+          ),
           _ => ToolRow(item: item),
         };
       },
@@ -292,59 +351,11 @@ class _SteerMarker extends StatelessWidget {
   }
 }
 
-String _quoted(String text) =>
-    '${text.trimRight().split('\n').map((line) => line.isEmpty ? '>' : '> $line').join('\n')}\n\n';
-
 int? _endedAt(SessionState state, int turn) => state.thread.turns.value
     .where((item) => item.number.toInt() == turn)
     .firstOrNull
     ?.endedMs
     ?.toInt();
-
-class _HoverActions extends StatefulWidget {
-  const _HoverActions({
-    required this.end,
-    required this.message,
-    required this.actions,
-    this.alwaysVisible = false,
-  });
-
-  final bool end;
-  final Widget message;
-  final List<Widget> actions;
-  final bool alwaysVisible;
-
-  @override
-  State<_HoverActions> createState() => _HoverActionsState();
-}
-
-class _HoverActionsState extends State<_HoverActions> {
-  bool _hovered = false;
-
-  @override
-  Widget build(BuildContext context) => MouseRegion(
-    onEnter: (_) => setState(() => _hovered = true),
-    onExit: (_) => setState(() => _hovered = false),
-    child: Column(
-      crossAxisAlignment: widget.end
-          ? CrossAxisAlignment.end
-          : CrossAxisAlignment.start,
-      children: [
-        widget.message,
-        Opacity(
-          opacity: _hovered || widget.alwaysVisible ? 1 : 0,
-          child: IgnorePointer(
-            ignoring: !_hovered && !widget.alwaysVisible,
-            child: Wrap(
-              alignment: widget.end ? WrapAlignment.end : WrapAlignment.start,
-              children: widget.actions,
-            ),
-          ),
-        ),
-      ],
-    ),
-  );
-}
 
 class _ErrorRow extends StatelessWidget {
   const _ErrorRow({required this.text});

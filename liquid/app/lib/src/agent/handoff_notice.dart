@@ -7,7 +7,7 @@ import '../rust/api/handoff.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
-import '../theme/tokens.g.dart';
+import 'notice_box.dart';
 
 class HandoffNotice extends StatelessWidget {
   const HandoffNotice({
@@ -23,7 +23,6 @@ class HandoffNotice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ws = context.ws;
     final machine = handoff.label;
     final thread = state.thread;
     final String title;
@@ -50,32 +49,15 @@ class HandoffNotice extends StatelessWidget {
         action = onRetry;
     }
     final failed = handoff.state == BridgeHandoffState.failed;
-    return Container(
-      padding: const EdgeInsets.all(WsMetrics.space3),
-      decoration: roundedBox(ws.subtle),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(
-            failed ? LucideIcons.triangleAlert : LucideIcons.monitor,
-            size: 16,
-            color: failed ? ws.danger : ws.textFaint,
-          ),
-          const SizedBox(width: WsMetrics.space3),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: compactStyle(ws.text, FontWeight.w600)),
-                if (description case final text?)
-                  Text(text, style: smallStyle(ws.textMuted)),
-              ],
-            ),
-          ),
-          if (actionLabel != null && action != null)
-            GhostButton(label: actionLabel, onPressed: action),
-        ],
-      ),
+    return NoticeBox(
+      icon: failed ? LucideIcons.triangleAlert : LucideIcons.monitor,
+      iconColor: failed ? context.ws.danger : null,
+      title: title,
+      description: description,
+      actions: [
+        if (actionLabel != null && action != null)
+          GhostButton(label: actionLabel, onPressed: action),
+      ],
     );
   }
 }

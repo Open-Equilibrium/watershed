@@ -166,4 +166,12 @@ abstract final class LucideIcons {
   static const trendingUp = IconData(0xe191, fontFamily: _family);
   static const gauge = IconData(0xe1bf, fontFamily: _family);
   static const ticket = IconData(0xe20f, fontFamily: _family);
+  static const squarePen = IconData(0xe172, fontFamily: _family);
+  static const circleAlert = IconData(0xe077, fontFamily: _family);
+  static const hammer = IconData(0xe0ec, fontFamily: _family);
+  static const smartphone = IconData(0xe163, fontFamily: _family);
+  static const arrowRightLeft = IconData(0xe417, fontFamily: _family);
+  static const circleStop = IconData(0xe083, fontFamily: _family);
+  static const imageOff = IconData(0xe1c0, fontFamily: _family);
+  static const messageCircle = IconData(0xe116, fontFamily: _family);
 }

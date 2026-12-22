@@ -117,6 +117,8 @@ fn a_thread_keeps_its_place_and_each_of_its_states() {
             text: String::new(),
             status: None,
             duration_ms: None,
+            at_ms: None,
+            attached: Default::default(),
         });
         same(shown.item.kind, kind);
     }

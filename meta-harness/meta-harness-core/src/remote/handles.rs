@@ -12,7 +12,7 @@ use crate::{
     ContentSearch, Context, FileAsset, FileContents, FileEntry, FileShell, FileViewed,
     GitActionRequest, GitProgress, GitStatus, Handoff, HandoffOption, HostResources,
     IssueCandidates, IssueComment, IssueDetail, IssueEdit, IssueListing, IssueQuery, IssueRef,
-    IssueScope, IssueThread, LineComment, Lineage, LineageChanges, Listing, LocalServer,
+    IssueScope, IssueThread, LineComment, Lineage, LineageChanges, Listing, LocalServer, Media,
     ModelChoice, Outgoing, Permissions, ProjectScript, PullRequestDetail, PullRequestDiff,
     PullRequestListing, PullRequestQuery, Refs, RemoteBranches, Repository, RequestId,
     ResolvedPullRequest, ReviewGuideState, ReviewThread, ReviewVerdict, ServerBrowserTab,
@@ -258,6 +258,9 @@ impl Thread {
         open_path(path: &str, editor: &str, reveal: bool) -> () =>
             ThreadCall::OpenPath { path: path.to_owned(), editor: editor.to_owned(), reveal };
         read_asset(path: &str) -> FileAsset => ThreadCall::ReadAsset(path.to_owned());
+        read_media(media: Media) -> FileAsset => ThreadCall::ReadMedia(media);
+        recover_from_limit(resume: Option<bool>, snooze: Option<bool>) -> () =>
+            ThreadCall::RecoverFromLimit { resume, snooze };
         search_files(query: ContentQuery) -> ContentSearch => ThreadCall::SearchFiles(query);
         stop_server(pid: u32, port: u16) -> () => ThreadCall::StopServer { pid, port };
         set_automation_enabled(id: &str, enabled: bool) -> () =>
