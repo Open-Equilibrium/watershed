@@ -82,13 +82,13 @@ pub(super) fn settings(task: &Value) -> Option<WebhookSettings> {
 pub(super) fn schedule(schedule: &Schedule, filters: Option<&[WebhookFilter]>) -> Value {
     let mut sent = schedule_json(schedule);
     if schedule.kind == ScheduleKind::Webhook {
-        set_filters(&mut sent, filters.unwrap_or_default());
+        sent["filters"] = self::filters(filters.unwrap_or_default());
     }
     sent
 }
 
-pub(super) fn set_filters(schedule: &mut Value, filters: &[WebhookFilter]) {
-    schedule["filters"] = filters.iter().map(WebhookFilter::to_t3).collect();
+pub(super) fn filters(filters: &[WebhookFilter]) -> Value {
+    filters.iter().map(WebhookFilter::to_t3).collect()
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]

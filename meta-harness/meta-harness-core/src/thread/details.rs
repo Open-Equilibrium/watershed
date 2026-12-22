@@ -343,27 +343,24 @@ impl Thread {
         agent: &crate::agents::Agent,
         routine: &crate::agents::NewRoutine,
     ) -> Result<Value, String> {
-        let project = self.state().projection.thread["projectId"].clone();
-        let answer = self
-            .client
-            .call(
-                "scheduledTasks.upsert",
-                json!({
-                    "title": routine.title,
-                    "prompt": routine.prompt,
-                    "enabled": true,
-                    "schedule": schedule_json(&routine.schedule),
-                    "projectId": project,
-                    "threadId": self.id,
-                    "threadMode": "continue",
-                    "sendMode": routine.delivery.mode(),
-                    "workspaceStrategy": {"type": "root"},
-                    "modelSelection": agent.model.to_t3(),
-                    "runtimeMode": agent.permissions.mode(),
-                    "interactionMode": "default",
-                }),
-            )
-            .await?;
+        let mut task = json!({
+            "title": routine.title,
+            "prompt": routine.prompt,
+            "enabled": true,
+            "schedule": schedule_json(&routine.schedule),
+            "projectId": self.state().projection.thread["projectId"],
+            "threadId": self.id,
+            "threadMode": "continue",
+            "sendMode": routine.delivery.mode(),
+            "workspaceStrategy": {"type": "root"},
+            "modelSelection": agent.model.to_t3(),
+            "runtimeMode": agent.permissions.mode(),
+            "interactionMode": "default",
+        });
+        if let Some(id) = &routine.id {
+            task["id"] = json!(id);
+        }
+        let answer = self.client.call("scheduledTasks.upsert", task).await?;
         Ok(answer["task"].clone())
     }
 

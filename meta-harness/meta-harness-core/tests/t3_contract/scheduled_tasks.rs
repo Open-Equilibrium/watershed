@@ -1,7 +1,7 @@
 use super::*;
 
 use meta_harness_core::{
-    FilterTest, NewTask, TaskDestination, TaskSetup, TaskWorkspace, WebhookDelivery, WebhookFilter,
+    FilterTest, TaskDestination, TaskSetup, TaskWorkspace, WebhookDelivery, WebhookFilter,
 };
 
 const SIGNING: &str = "contract-signing-secret";
@@ -9,6 +9,7 @@ const SIGNING: &str = "contract-signing-secret";
 fn webhook(project: String) -> NewTask {
     let hourly = every_hour("Triage", "Handle {{body.title}}");
     NewTask {
+        id: Some("contract-webhook".to_owned()),
         title: hourly.title,
         prompt: hourly.prompt,
         schedule: Schedule {
@@ -70,7 +71,12 @@ pub(crate) async fn without_an_agent(host: &remote::Host, home: &Path) {
     };
 
     let added = host.add_task(webhook(listed.id.clone())).await.unwrap();
+    let again = host.add_task(webhook(listed.id.clone())).await.unwrap();
+    assert_eq!(again, added);
     let id = added.id.as_str();
+    let saved = t3_tasks(home).await;
+    let same = saved.iter().filter(|task| task["title"] == "Triage");
+    assert_eq!(same.count(), 1, "a repeated save makes no second task");
     let live = async || {
         let tasks = host.watch_scheduled_tasks().await.unwrap().current();
         let mut tasks = tasks.into_iter();
@@ -143,4 +149,53 @@ pub(crate) async fn without_an_agent(host: &remote::Host, home: &Path) {
     assert_eq!(post(&address, "opened").await, 404);
     assert_eq!(host.task_webhook(id).await.unwrap(), renewed);
     host.change_task(id, TaskChange::Delete).await.unwrap();
+    moved_off_its_thread(host, home, &listed.id).await;
+}
+
+async fn moved_off_its_thread(host: &remote::Host, home: &Path, project: &str) {
+    let dir = tempdir::Dir::new();
+    let repo = dir.path().join("moved-to");
+    seed_repo(&repo);
+    host.project(&repo).await.unwrap();
+    let projects = host.task_projects().await.unwrap();
+    let other = projects.iter().find(|project| project.title == "moved-to");
+    let other = other.unwrap().id.clone();
+    let mut task = webhook(project.to_owned());
+    task.id = Some("contract-moved".to_owned());
+    task.schedule = every_hour("", "").schedule;
+    task.filters = Vec::new();
+    task.prompt = "Go".to_owned();
+    task.setup.destination = TaskDestination::Continue;
+    let id = host.add_task(task).await.unwrap().id;
+    let stored = async || {
+        let tasks = t3_tasks(home).await;
+        tasks.into_iter().find(|task| task["id"] == *id).unwrap()
+    };
+    let bound = async || {
+        host.change_task(&id, TaskChange::RunNow).await.unwrap();
+        settle("the run binds a thread", async || {
+            stored().await["threadId"].as_str().map(str::to_owned)
+        })
+        .await
+    };
+    let first = bound().await;
+    let edit = async |edit: TaskEdit| {
+        let changed = host.change_task(&id, TaskChange::Edit(edit.into())).await;
+        changed.unwrap();
+        stored().await["threadId"].clone()
+    };
+    let to = |destination| TaskEdit {
+        destination: Some(destination),
+        ..TaskEdit::default()
+    };
+    assert_eq!(edit(to(TaskDestination::FreshSession)).await, first);
+    let moved = TaskEdit {
+        project: Some(other),
+        ..TaskEdit::default()
+    };
+    assert!(edit(moved).await.is_null());
+    assert_ne!(bound().await, first);
+    assert!(edit(to(TaskDestination::NewThread)).await.is_null());
+    assert!(edit(to(TaskDestination::Continue)).await.is_null());
+    host.change_task(&id, TaskChange::Delete).await.unwrap();
 }

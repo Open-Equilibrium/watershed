@@ -128,9 +128,57 @@ pub(crate) fn find(list: &Value, id: &str) -> Result<Value, String> {
         .ok_or_else(|| "This scheduled task no longer exists.".to_owned())
 }
 
+const IN_SCHEDULE: [&str; 1] = ["filters"];
+
+fn set(task: &mut Value, fields: &Map<String, Value>) {
+    let (inner, outer): (Vec<_>, Vec<_>) = fields
+        .iter()
+        .partition(|(key, _)| IN_SCHEDULE.contains(&key.as_str()));
+    for (key, value) in outer {
+        task[key] = value.clone();
+    }
+    if task["schedule"]["type"] != "webhook" {
+        return;
+    }
+    for (key, value) in inner {
+        match (value, task["schedule"].as_object_mut()) {
+            (Value::Null, Some(schedule)) => drop(schedule.remove(key)),
+            _ => task["schedule"][key] = value.clone(),
+        }
+    }
+}
+
 pub(crate) enum Changed {
     Fields(Map<String, Value>),
     Removed,
+}
+
+impl Changed {
+    pub(crate) fn saved(touched: Map<String, Value>, saved: &Value) -> Self {
+        Self::Fields(
+            touched
+                .into_iter()
+                .map(|(key, _)| {
+                    let value = match IN_SCHEDULE.contains(&key.as_str()) {
+                        true => saved["schedule"][&key].clone(),
+                        false => saved[&key].clone(),
+                    };
+                    (key, value)
+                })
+                .collect(),
+        )
+    }
+
+    pub(crate) fn absorb(&self, id: &str, routines: &mut Vec<Value>) {
+        match self {
+            Self::Fields(fields) => {
+                for routine in routines.iter_mut().filter(|routine| routine["id"] == id) {
+                    set(routine, fields);
+                }
+            }
+            Self::Removed => routines.retain(|routine| routine["id"] != id),
+        }
+    }
 }
 
 pub(crate) async fn change(
@@ -172,11 +220,7 @@ pub(crate) async fn change(
     } else {
         host.webhook_address(saved).await
     };
-    let fields = touched
-        .into_iter()
-        .map(|(key, _)| (key.clone(), saved[key].clone()))
-        .collect();
-    Ok((Changed::Fields(fields), address))
+    Ok((Changed::saved(touched, saved), address))
 }
 
 pub(crate) fn touched(task: &Value, edit: TaskEdit) -> Result<Map<String, Value>, String> {
@@ -188,21 +232,19 @@ pub(crate) fn touched(task: &Value, edit: TaskEdit) -> Result<Map<String, Value>
     if edit.delivery.is_some() && !continues {
         return Err("Each run of this task starts anew, so it has no delivery.".to_owned());
     }
-    let mut schedule = edit.schedule.map(|schedule| match &kept {
+    let schedule = edit.schedule.map(|schedule| match &kept {
         Some(kept) if kept.schedule == schedule => task["schedule"].clone(),
         _ => webhook::schedule(&schedule, None),
     });
-    if let Some(filters) = &edit.filters {
-        let schedule = schedule.get_or_insert_with(|| task["schedule"].clone());
-        if schedule["type"] != "webhook" {
-            return Err("Only a webhook task has filters.".to_owned());
-        }
-        webhook::set_filters(schedule, filters);
+    let kind = &schedule.as_ref().unwrap_or(&task["schedule"])["type"];
+    if edit.filters.is_some() && kind != "webhook" {
+        return Err("Only a webhook task has filters.".to_owned());
     }
     Ok([
         ("title", edit.title.map(Value::from)),
         ("prompt", edit.prompt.map(Value::from)),
         ("schedule", schedule),
+        ("filters", edit.filters.as_deref().map(webhook::filters)),
         ("sendMode", edit.delivery.map(|to| to.mode().into())),
         ("projectId", edit.project.map(Value::from)),
         ("threadMode", edit.destination.map(|to| to.mode().into())),
@@ -222,8 +264,13 @@ pub(crate) fn edited(task: &Value, touched: &Map<String, Value>) -> Value {
             copy[key] = value.clone();
         }
     }
-    for (key, value) in touched {
-        copy[key] = value.clone();
+    set(&mut copy, touched);
+    let leaves = copy["projectId"] != task["projectId"]
+        || copy["threadMode"] == "new_thread"
+        || task["threadMode"] == "new_thread";
+    if leaves && !task["threadId"].is_null() {
+        copy["threadId"] = Value::Null;
+        copy["unbindThread"] = json!(true);
     }
     copy["requireExisting"] = json!(true);
     copy

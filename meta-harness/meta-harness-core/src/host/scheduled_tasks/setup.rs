@@ -89,6 +89,8 @@ pub(super) fn setup(task: &Value) -> Option<TaskSetup> {
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct NewTask {
+    #[serde(default)]
+    pub id: Option<String>,
     pub title: String,
     pub prompt: String,
     pub schedule: Schedule,
@@ -101,7 +103,7 @@ pub struct NewTask {
 
 impl NewTask {
     pub(crate) fn to_t3(&self) -> Value {
-        json!({
+        let mut task = json!({
             "title": self.title,
             "prompt": self.prompt,
             "enabled": true,
@@ -114,7 +116,11 @@ impl NewTask {
             "modelSelection": self.setup.model.to_t3(),
             "runtimeMode": self.setup.permissions.mode(),
             "interactionMode": "default",
-        })
+        });
+        if let Some(id) = &self.id {
+            task["id"] = json!(id);
+        }
+        task
     }
 }
 

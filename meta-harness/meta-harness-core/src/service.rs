@@ -796,7 +796,7 @@ impl Session {
             HostCall::ChangeTask { id, change } => {
                 agents::change_task(&self.shared, &id, change).await
             }
-            HostCall::AddTask(task) => to(host.add_task(&task).await?),
+            HostCall::AddTask(task) => agents::add_task(&self.shared, &task).await,
             HostCall::TaskProjects => to(host.task_projects().await?),
             HostCall::TaskWebhook(id) => to(host.task_webhook(&id).await?),
             HostCall::RenewTaskWebhook(id) => to(host.renew_task_webhook(&id).await?),

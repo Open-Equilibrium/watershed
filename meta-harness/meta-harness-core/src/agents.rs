@@ -85,6 +85,8 @@ pub struct Agent {
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct NewRoutine {
+    #[serde(default)]
+    pub id: Option<String>,
     pub title: String,
     pub prompt: String,
     pub schedule: crate::thread::Schedule,

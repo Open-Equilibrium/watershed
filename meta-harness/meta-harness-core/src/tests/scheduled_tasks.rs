@@ -1,6 +1,8 @@
 use serde_json::json;
 
-use crate::host::scheduled_tasks::{address, edited, projects, request, scheduled_task, touched};
+use crate::host::scheduled_tasks::{
+    Changed, address, edited, projects, request, scheduled_task, touched,
+};
 use crate::{
     AddedRoutine, Delivery, FilterTest, ModelChoice, NewTask, Permissions, RunStatus, Schedule,
     ScheduleKind, TaskDestination, TaskEdit, TaskProject, TaskSetup, TaskWorkspace, WebhookFilter,
@@ -93,11 +95,17 @@ fn a_task_shows_what_its_runs_start_with_and_what_its_webhook_checks() {
     let newer = json!({"type": "webhook", "filters": [{"path": "body", "op": "matches"}]});
     let newer = scheduled_task(&unattended(newer)).unwrap();
     assert_eq!(newer.webhook, None, "an unknown filter is never dropped");
+    let mut mixed = signed();
+    let filters = mixed["filters"].as_array_mut().unwrap();
+    filters.push(json!({"path": "body", "op": "matches"}));
+    let mixed = scheduled_task(&unattended(mixed)).unwrap();
+    assert_eq!(mixed.webhook, None, "nor beside filters that are known");
 }
 
 #[test]
 fn a_new_task_sends_its_project_model_permissions_and_workspace() {
-    let task = NewTask {
+    let mut task = NewTask {
+        id: None,
         title: "Triage".into(),
         prompt: "Look at {{body}}".into(),
         schedule: Schedule {
@@ -133,6 +141,64 @@ fn a_new_task_sends_its_project_model_permissions_and_workspace() {
             "runtimeMode": "auto-accept-edits",
         })
     );
+    task.id = Some("task-1".into());
+    assert_eq!(task.to_t3()["id"], "task-1");
+}
+
+#[test]
+fn editing_only_filters_leaves_what_the_agent_changed_in_the_schedule_unabsorbed() {
+    let before = unattended(signed());
+    let mut live = before.clone();
+    live["schedule"]["maxDeliveryAgeMinutes"] = json!(60);
+    let absorbed = |filters: Vec<WebhookFilter>, mut baseline: Vec<serde_json::Value>| {
+        let edit = TaskEdit {
+            filters: Some(filters),
+            ..TaskEdit::default()
+        };
+        let touched = touched(&live, edit).unwrap();
+        let mut saved = edited(&live, &touched);
+        let schedule = saved["schedule"].as_object_mut().unwrap();
+        schedule.retain(|key, value| key != "filters" || value != &json!([]));
+        Changed::saved(touched, &saved).absorb("t1", &mut baseline);
+        baseline.remove(0)
+    };
+    let mut expected = before.clone();
+    expected["schedule"]["filters"] =
+        json!([{"path": "body.kind", "op": "equals", "value": "bug"}]);
+    let bug = filter("body.kind", FilterTest::Equals, &["bug"]);
+    assert_eq!(absorbed(vec![bug.clone()], vec![before.clone()]), expected);
+    let schedule = expected["schedule"].as_object_mut().unwrap();
+    schedule.remove("filters");
+    assert_eq!(absorbed(Vec::new(), vec![before]), expected);
+    let hourly = unattended(json!({"type": "interval", "everyMs": 3_600_000}));
+    assert_eq!(absorbed(vec![bug], vec![hourly.clone()]), hourly);
+}
+
+#[test]
+fn a_task_that_moves_or_starts_new_threads_lets_go_of_its_thread() {
+    let mut bound = unattended(json!({"type": "interval", "everyMs": 3_600_000}));
+    bound["threadId"] = json!("thread-1");
+    bound["threadMode"] = json!("continue");
+    let sent = |task: &serde_json::Value, edit| {
+        let sent = edited(task, &touched(task, edit).unwrap());
+        (sent["threadId"].clone(), sent["unbindThread"] == true)
+    };
+    let project = |id: &str| TaskEdit {
+        project: Some(id.into()),
+        ..TaskEdit::default()
+    };
+    let to = |destination| TaskEdit {
+        destination: Some(destination),
+        ..TaskEdit::default()
+    };
+    let kept = (json!("thread-1"), false);
+    let gone = (json!(null), true);
+    assert_eq!(sent(&bound, project("project-1")), kept);
+    assert_eq!(sent(&bound, to(TaskDestination::FreshSession)), kept);
+    assert_eq!(sent(&bound, project("project-2")), gone);
+    assert_eq!(sent(&bound, to(TaskDestination::NewThread)), gone);
+    bound["threadMode"] = json!("new_thread");
+    assert_eq!(sent(&bound, to(TaskDestination::Continue)), gone);
 }
 
 #[test]

@@ -183,6 +183,7 @@ fn routine(mut args: &[&str]) -> Result<NewRoutine, String> {
         .filter(|text| !text.trim().is_empty())
         .ok_or("meta agent routine add needs a non-empty --prompt TEXT")?;
     Ok(NewRoutine {
+        id: None,
         title: title.unwrap_or_else(|| {
             prompt
                 .lines()

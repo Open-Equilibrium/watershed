@@ -13,8 +13,8 @@ use crate::handoff::Handoff;
 use crate::host::scheduled_tasks::{self, Changed};
 use crate::thread::TurnStatus;
 use crate::{
-    AgentEvent, Permissions, SetChoice, StartThread, TaskChange, Thread, Workspace, arrival,
-    handoff, thread_sets,
+    AgentEvent, NewTask, Permissions, SetChoice, StartThread, TaskChange, Thread, Workspace,
+    arrival, handoff, thread_sets,
 };
 
 pub(super) const RETRY: Duration = Duration::from_secs(10);
@@ -180,6 +180,36 @@ pub(super) async fn change_automation(
     Ok(answer)
 }
 
+fn woken(shared: &Shared, task: &Value) -> Result<Option<Agent>, String> {
+    match task["threadId"].as_str() {
+        Some(thread) => agents::of_thread(&shared.store.db(), &shared.home, thread),
+        None => Ok(None),
+    }
+}
+
+fn set_on_agent(agent: &Agent) -> String {
+    format!(
+        "This task wakes the persistent agent {}, whose project, model, permissions and \
+         workspace it uses. Change them on the agent.",
+        agent.name
+    )
+}
+
+async fn saved_earlier(shared: &Shared, id: Option<&str>) -> Result<Option<Value>, String> {
+    let Some(id) = id else { return Ok(None) };
+    Ok(scheduled_tasks::find(&shared.host.scheduled_tasks().await?, id).ok())
+}
+
+pub(super) async fn add_task(shared: &Shared, task: &NewTask) -> Result<Value, String> {
+    let _serial = shared.agents.serial.lock().await;
+    if let Some(earlier) = saved_earlier(shared, task.id.as_deref()).await?
+        && let Some(agent) = woken(shared, &earlier)?
+    {
+        return Err(set_on_agent(&agent));
+    }
+    to(shared.host.add_task(task).await?)
+}
+
 pub(super) async fn change_task(
     shared: &Shared,
     id: &str,
@@ -187,17 +217,10 @@ pub(super) async fn change_task(
 ) -> Result<Value, String> {
     let _serial = shared.agents.serial.lock().await;
     let task = scheduled_tasks::find(&shared.host.scheduled_tasks().await?, id)?;
-    let agent = match task["threadId"].as_str() {
-        Some(thread) => agents::of_thread(&shared.store.db(), &shared.home, thread)?,
-        None => None,
-    };
+    let agent = woken(shared, &task)?;
     if let Some(agent) = &agent {
         if change.sets_up() {
-            return Err(format!(
-                "This task wakes the persistent agent {}, whose project, model, permissions and \
-                 workspace it uses. Change them on the agent.",
-                agent.name
-            ));
+            return Err(set_on_agent(agent));
         }
         staying(shared, &agent.id).await?;
     }
@@ -210,16 +233,7 @@ pub(super) async fn change_task(
 }
 
 fn absorb_task(shared: &Shared, agent: &Agent, id: &str, changed: &Changed) -> Result<(), String> {
-    absorb_routines(shared, agent, |routines| match changed {
-        Changed::Fields(fields) => {
-            for routine in routines.iter_mut().filter(|routine| routine["id"] == id) {
-                for (key, value) in fields {
-                    routine[key] = value.clone();
-                }
-            }
-        }
-        Changed::Removed => routines.retain(|routine| routine["id"] != id),
-    })
+    absorb_routines(shared, agent, |routines| changed.absorb(id, routines))
 }
 
 pub(super) async fn call(shared: &Arc<Shared>, call: AgentsCall) -> Result<Value, String> {
@@ -279,6 +293,11 @@ pub(super) async fn call(shared: &Arc<Shared>, call: AgentsCall) -> Result<Value
         AgentsCall::AddRoutine { name, routine } => {
             let agent = staying(shared, &name).await?;
             let thread = current(shared, &agent).await?;
+            if let Some(earlier) = saved_earlier(shared, routine.id.as_deref()).await?
+                && earlier["threadId"] != thread.id()
+            {
+                return Err("Another scheduled task has this id.".to_owned());
+            }
             let saved = thread.add_routine(&agent, &routine).await?;
             let added = shared.host.added_task(&saved).await?;
             let task = thread
@@ -286,7 +305,10 @@ pub(super) async fn call(shared: &Arc<Shared>, call: AgentsCall) -> Result<Value
                 .await?
                 .into_iter()
                 .find(|task| task["id"] == added.id.as_str());
-            absorb_routines(shared, &agent, |routines| routines.extend(task.clone()))?;
+            absorb_routines(shared, &agent, |routines| {
+                routines.retain(|routine| routine["id"] != added.id.as_str());
+                routines.extend(task.clone());
+            })?;
             announce(shared);
             to(added)
         }
