@@ -11,8 +11,7 @@ import 'css_lines.dart';
 import 'css_shape.dart';
 import 'css_style.dart';
 import 'css_value.dart';
-
-const _balanced = 6;
+import 'css_wrap.dart';
 
 typedef HostAt = InlineHost Function(double width);
 
@@ -54,15 +53,22 @@ final class TextFlow {
   }
 
   List<Line> _broken(InlineHost host, double width, double indent) {
-    List<Line> at(double room) => _breaker(host).lines(room, indent: indent);
-    final usual = at(width);
+    final breaker = _breaker(host);
+    final usual = breaker.lines(width, indent: indent);
     final count = usual.length;
-    if (_base.str('text-wrap-style') != 'balance' ||
-        _base.nowrap ||
-        count < 2 ||
-        count > _balanced) {
-      return usual;
+    if (_base.nowrap || count < 2) return usual;
+    final wrapping = Wrapping(breaker, _base, width);
+    switch (_base.str('text-wrap-style')) {
+      case 'pretty':
+        return wrapping.pretty(usual, indent: indent);
+      case 'balance':
+        final lines = wrapping.balanced(usual, indent);
+        if (lines != null) return lines;
+      default:
+        return usual;
     }
+    if (count > Wrapping.balancedLines) return usual;
+    List<Line> at(double room) => _breaker(host).lines(room, indent: indent);
     var (least, most, best) = (0.0, width, usual);
     while (most - least > 1 / 64) {
       final middle = (least + most) / 2;

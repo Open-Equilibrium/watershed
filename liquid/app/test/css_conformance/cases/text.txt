@@ -456,3 +456,34 @@ pre { margin: 0; font: 16px/1.4 Hand; } code { font: 13.5px/1.6 Ahem; white-spac
   <pre className="l"><code>{"ab\ncd"}</code> x</pre>
   <p>x<code>{"ab\ncd"}</code></p>
 </div>
+
+=== last-words-kept-company widths=300,230,170,140,120
+@font-face { font-family: Read; src: url("./liquid-serif-bold.ttf") format("truetype"); }
+.page { font: 10px/1.4 Read; text-wrap: pretty; hyphens: manual; } .page > * { margin: 0 0 6px; background: #eef; } .f { font-family: Ahem; } .j { text-align: justify; } .i { text-indent: 24px; }
+.h { hyphens: auto; } b { padding: 0 4px; background: #fc9; } .d::first-letter { float: left; font-size: 30px; line-height: 1; padding-right: 4px; } .k { display: inline-block; width: 30px; height: 8px; background: #9cf; }
+---
+<div className="page" lang="en">
+  <p>Every pretty paragraph keeps the last word from standing alone on its line, so readers see it.</p>
+  <p className="f">aaaa bbb cc ddddd eee ffff gg hhhhh iii jjj kkkk ll</p>
+  <p className="j">Every pretty paragraph keeps the last word from standing alone on its line, so readers see it.</p>
+  <p className="i">Every pretty paragraph keeps the last <b>word from</b> standing alone on its line, so readers see it.</p>
+  <p className="h">Extraordinary typography considerations accompany representative paragraphs containing uncharacteristically complicated words everywhere.</p>
+  <p className="h j">Extraordinary typography considerations accompany representative paragraphs containing uncharacteristically complicated words everywhere.</p>
+  <p>One line first, then more words to fill the lines until the end of it<br />Every pretty paragraph keeps the last word from standing alone on its line, readers.</p>
+  <p className="d">Every pretty paragraph keeps the last word from standing alone on its line, so that all the readers see it and nobody is left to wonder where it went, or why it stands there now.</p>
+  <p>Every <i className="k" /> paragraph keeps the last <i className="k" /> from standing alone on its line, so readers see <i className="k" /></p>
+</div>
+
+=== balanced-lines-of-many-kinds widths=300,230,170,140,120
+@font-face { font-family: Read; src: url("./liquid-serif-bold.ttf") format("truetype"); }
+.page { font: 10px/1.4 Read; text-wrap: balance; } .page > * { margin: 0 0 6px; background: #eef; } .f { font-family: Ahem; } .j { text-align: justify; } .i { text-indent: 24px; }
+.h { hyphens: auto; } b { padding: 0 4px; background: #fc9; }
+---
+<div className="page" lang="en">
+  <h2 className="f">aaaa bbb cc ddddd eee ffff gg hhhhh iii jjj kkkk ll</h2>
+  <p>Every balanced paragraph has lines of the same width.</p>
+  <p className="j">Every balanced paragraph has lines of the same width, or near it.</p>
+  <p className="i">Every balanced <b>paragraph has</b> lines of the same width, or near it.</p>
+  <p className="h">Extraordinary typography considerations accompany representative paragraphs.</p>
+  <p>One line first, then more words to fill the lines until the end of it<br />Every balanced paragraph has lines of the same width, readers.</p>
+</div>

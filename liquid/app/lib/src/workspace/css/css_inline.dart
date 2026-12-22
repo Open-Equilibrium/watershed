@@ -30,6 +30,7 @@ final class Unit {
     this.level = 0,
     this.back = false,
     this.hangs = false,
+    this.torn = false,
   });
 
   Unit _but({
@@ -43,6 +44,7 @@ final class Unit {
     bool closing = false,
     String? sign,
     bool hangs = false,
+    bool torn = false,
   }) => Unit(
     piece,
     from: from ?? this.from,
@@ -60,6 +62,7 @@ final class Unit {
     level: level,
     back: back,
     hangs: hangs,
+    torn: torn || this.torn,
   );
 
   Unit withDash(String sign) => _but(width: width + dash, dash: 0, sign: sign);
@@ -86,6 +89,7 @@ final class Unit {
   final int level;
   final bool back;
   final bool hangs;
+  final bool torn;
 }
 
 typedef Sizes = double Function(int piece);
@@ -344,7 +348,9 @@ final class LineBreaker {
   final Sizes sizes;
   final List<Unit> _units;
 
-  double _wide(Unit unit, double x) {
+  Unit unit(int at) => _units[at];
+
+  double wide(Unit unit, double x) {
     if (unit.tab) return tabAt(shaper, pieces[unit.piece].style, x);
     return switch (pieces[unit.piece].kind) {
       PieceKind.text => unit.width,
@@ -387,17 +393,23 @@ final class LineBreaker {
         ends: true,
         kern: 0,
         dash: 0,
+        torn: true,
       )
       ..insert(index + 1, unit._but(from: at, width: unit.width - head));
   }
 
-  List<Line> lines(double room, {bool least = false, double indent = 0}) {
+  List<Line> lines(
+    double room, {
+    bool least = false,
+    double indent = 0,
+    int from = 0,
+  }) {
     final made = <Line>[];
-    var start = 0;
+    var start = from;
     while (start < _units.length) {
       final before = start == 0 ? indent : 0.0;
       final end = _lineEnd(start, room, least: least, before: before);
-      made.add(_line(start, end, before));
+      made.add(line(start, end, before));
       start = end;
     }
     return made;
@@ -413,7 +425,7 @@ final class LineBreaker {
       before: before,
       floated: floated,
     );
-    return (end, _line(start, end, before));
+    return (end, line(start, end, before));
   }
 
   int _lineEnd(
@@ -423,7 +435,7 @@ final class LineBreaker {
     required double before,
     Floating? floated,
   }) {
-    var wide = room;
+    var limit = room;
     var x = before;
     var filled = false;
     int? fit;
@@ -433,19 +445,19 @@ final class LineBreaker {
       final kind = pieces[unit.piece].kind;
       if (kind == PieceKind.float) {
         if (fit == at) fit = at + 1;
-        if (floated != null) wide = floated(unit.piece, at, x, filled: filled);
+        if (floated != null) limit = floated(unit.piece, at, x, filled: filled);
         continue;
       }
       if (kind == PieceKind.close && fit == at) {
         fit = at + 1;
-        x += _wide(unit, x);
+        x += wide(unit, x);
         continue;
       }
-      final long = _wide(unit, x);
-      if (x + long > wide + _slack && !unit.forced) {
+      final long = wide(unit, x);
+      if (x + long > limit + _slack && !unit.forced) {
         if (fit != null) return fit;
         if (_tears(unit, least: least)) {
-          final cut = _torn(unit, wide - x, some: !filled);
+          final cut = _torn(unit, limit - x, some: !filled);
           if (cut <= unit.from) return at;
           if (cut < unit.to && unit.width > 0) {
             _tear(at, cut);
@@ -458,7 +470,7 @@ final class LineBreaker {
       if (unit.forced) return _closed(at + 1);
       if (!unit.ends || unit.closing && whole) continue;
       whole = whole || !unit.guessed;
-      if (unit.dash == 0 || fit == null || x + unit.dash <= wide + _slack) {
+      if (unit.dash == 0 || fit == null || x + unit.dash <= limit + _slack) {
         fit = at + 1;
       }
     }
@@ -474,7 +486,7 @@ final class LineBreaker {
     return end;
   }
 
-  Line _line(int start, int end, double before) {
+  Line line(int start, int end, double before) {
     final units = _units.sublist(start, end);
     final back = units.any((unit) => unit.back);
     for (var at = units.length - 1; at >= 0; at--) {
@@ -491,7 +503,7 @@ final class LineBreaker {
               );
         if (unit.width == 0) continue;
       } else if (end < _units.length && !unit.tab) {
-        units[at] = _closing(unit);
+        units[at] = closing(unit);
       }
       if (unit.dash > 0 && end < _units.length) {
         units[at] = unit.withDash(shaper.hyphen(piece.style));
@@ -502,7 +514,7 @@ final class LineBreaker {
     int? piece;
     for (final unit in units) {
       if (unit.piece != piece) (piece, from, own) = (unit.piece, x, 0);
-      own += _wide(unit, x) + (unit.hangs ? 0 : unit.space);
+      own += wide(unit, x) + (unit.hangs ? 0 : unit.space);
       final worded = pieces[unit.piece].kind == PieceKind.text;
       x = from + (worded ? shaper.raised(own, pieces[unit.piece].style) : own);
     }
@@ -514,7 +526,7 @@ final class LineBreaker {
     );
   }
 
-  Unit _closing(Unit unit) {
+  Unit closing(Unit unit) {
     final Piece(:text, :style, :kind) = pieces[unit.piece];
     if (kind != PieceKind.text || unit.to < 1) return unit;
     if (unit.to >= text.length) {

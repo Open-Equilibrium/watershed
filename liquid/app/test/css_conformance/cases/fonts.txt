@@ -235,3 +235,10 @@ p { margin: 0; }
   <p className="a k">x</p><p className="a l">x</p><p className="a i">x</p>
   <p className="x k">x</p><p className="x l">x</p><p className="x o">x</p><p className="x i">x</p>
 </div>
+
+=== strong-in-heavy-text
+@font-face { font-family: Mix; src: url("./liquid-serif-bold.ttf") format("truetype"); font-weight: 100 700; }
+@font-face { font-family: Mix; src: url("./excalifont.ttf") format("truetype"); font-weight: 800 900; }
+.page { font: 400 20px/1.5 Mix; } .page > div { width: max-content; } .h { font-weight: 600; } .x { font-weight: 800; } .t { font-weight: 300; }
+---
+<div className="page"><div>Water <b>100</b> <strong>200</strong></div><div className="h">Water <b>100</b> <strong>200</strong></div><div className="x">Water <b>100</b></div><div className="t">Water <strong><b>100</b></strong></div></div>

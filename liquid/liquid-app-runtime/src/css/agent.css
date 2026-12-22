@@ -31,7 +31,7 @@ fieldset { margin: 0 2px; padding: 0.35em 0.75em 0.625em; border: 2px groove #ef
 pre { white-space: pre; font-family: monospace; margin-block: 1em; }
 code, kbd, samp { font-family: monospace; }
 hr { margin: 0.5em auto; border: 1px inset; color: #808080; overflow: hidden; }
-strong, b { font-weight: 700; }
+strong, b { font-weight: bolder; }
 em, i, cite, var, dfn { font-style: italic; }
 abbr[title] { text-decoration: underline dotted; }
 q::before { content: open-quote; }

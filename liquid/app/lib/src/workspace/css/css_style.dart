@@ -423,7 +423,7 @@ final class CssStyle {
     final tracks = !strange
         ? ''
         : families.first == CssFonts.system
-        ? tracksOf(code)
+        ? fonts.tracksFor(code)
         : null;
     final track = switch (tracks) {
       null => 0.0,

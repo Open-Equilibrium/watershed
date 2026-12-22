@@ -200,17 +200,25 @@ final class CssFonts {
   }
 
   static bool _lettered(int code) =>
-      code >= 0x180 && code < 0x530 || code >= 0x1e00 && code < 0x2000;
+      code >= 0xa0 && code < 0x530 || code >= 0x1e00 && code < 0x2e00;
+
+  static const _others = ['Helvetica', 'Hiragino Sans', 'Apple Symbols'];
 
   static final _covered = <(String, int), bool>{};
 
   static bool _covers(String family, int code) {
     if (_covered.length > maxShapes) _covered.clear();
     final sample = String.fromCharCode(code);
-    return _covered[(family, code)] ??=
-        _wide(family, 'Menlo', sample: sample) ==
-        _wide(family, 'Helvetica', sample: sample);
+    return _covered[(family, code)] ??= () {
+      final wide = _wide(family, 'Menlo', sample: sample);
+      return _others.every(
+        (other) => _wide(family, other, sample: sample) == wide,
+      );
+    }();
   }
+
+  String? tracksFor(int code) =>
+      tracksOf(code) ?? (_lettered(code) && _covers(system, code) ? '' : null);
 
   static bool _exists(String family) {
     if (_present.length > maxShapes) _present.clear();
@@ -291,7 +299,10 @@ final class CssFonts {
       }
     }
     final later = families.indexOf(system);
-    if (later > 0 && _lettered(code) && !_covers(families.first, code)) {
+    if (later > 0 &&
+        _lettered(code) &&
+        _covers(system, code) &&
+        !families.take(later).any((family) => _covers(family, code))) {
       families.removeRange(0, later);
     }
     if (!emoji) {
