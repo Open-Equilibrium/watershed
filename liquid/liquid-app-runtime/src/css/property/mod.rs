@@ -201,7 +201,20 @@ fn length(value: &[Token], flags: u8, allowed: &str, context: &Context) -> Outco
         }
         return Ok(json!(0));
     }
-    Ok(expr.json())
+    let whole = expr.plain().is_some() && shares(value);
+    Ok(if whole {
+        json!([expr.json(), 0])
+    } else {
+        expr.json()
+    })
+}
+
+fn shares(value: &[Token]) -> bool {
+    value.iter().any(|token| match token {
+        Token::Percent(_) => true,
+        Token::Function(_, inner) | Token::Group(_, inner) => shares(inner),
+        _ => false,
+    })
 }
 
 pub fn expression(value: &[Token], percent: bool, context: &Context) -> Outcome<Expr> {

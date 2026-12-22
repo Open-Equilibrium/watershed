@@ -470,6 +470,14 @@ final class _Run {
 
 final _blank = CssStyle(const {'display': 'inline-block'});
 
-const _whole = {'img', 'canvas', 'svg', 'input', 'textarea', 'select'};
+const _whole = {
+  'img',
+  'canvas',
+  'svg',
+  'input',
+  'textarea',
+  'select',
+  'button',
+};
 
 bool _isKit(String tag) => tag.startsWith(RegExp('[A-Z]'));

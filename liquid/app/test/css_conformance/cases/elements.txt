@@ -180,3 +180,19 @@ a:visited { width: 50px; }
 a:not(:link) { width: 60px; }
 ---
 <div className="page"><a href="#x">x</a><a>x</a><a href="">x</a></div>
+
+=== odd-blocks paint=5
+.page { font: 10px/1.4 Ahem; width: 200px; }
+fieldset { border: none; padding: 0; margin: 0 0 8px; min-width: 0; background: #dddddd; }
+legend { padding: 0; margin-bottom: 5px; }
+label { display: block; margin-bottom: 6px; }
+button { all: unset; color: #883300; }
+button span { margin-left: 4px; opacity: 0.6; }
+.tight { font: 150px/0.82 Ahem; width: max-content; }
+---
+<div className="page">
+  <fieldset><legend>xxx</legend><label>xx</label></fieldset>
+  <fieldset><label>xx</label></fieldset>
+  <div>xx <button>xxx<span>x</span></button> xx</div>
+  <div className="tight">x</div>
+</div>

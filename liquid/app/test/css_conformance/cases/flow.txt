@@ -124,3 +124,18 @@
 .c { background: #ff0; width: 10px; height: 10px; }
 ---
 <div className="page">x<span className="a" /><span className="b"><span className="c" /></span></div>
+
+=== only-inline-children paint=5
+.page { font: 14px/1.5 Ahem; }
+p { margin: 0 0 4px; }
+small { font-size: 10px; }
+.pre { white-space: pre-wrap; padding: 4px; }
+---
+<div className="page">
+  <p><small>xx x</small></p>
+  <p>x<small>xx x</small></p>
+  <p><small><b>x</b> xx</small></p>
+  <div className="pre">{" "}</div>
+  <div className="pre">{"\n"}</div>
+  <div className="pre">{""}</div>
+</div>

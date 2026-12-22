@@ -81,3 +81,33 @@ ol, ul { margin: 0; padding-left: 80px; }
 .a { list-style-type: lower-greek; } .b { list-style-type: upper-alpha; }
 ---
 <div className="page"><ol className="a" start={24}><li>x</li><li>xx</li></ol><ol className="b" start={26}><li>x</li><li>xx</li></ol></div>
+
+=== inline-layers paint=5
+.page { font: 10px/2 Ahem; width: 120px; }
+p { margin: 0 0 6px; color: #003366; }
+b { font-weight: normal; }
+.a { opacity: 0.5; }
+.b { position: relative; color: #aa2200; }
+.c { position: relative; top: 3px; left: 4px; background: #ffcc00; }
+.d { transform: translate(20px, 10px); }
+.e { transition: all 0.2s; padding: 0 3px; background: #ccddee; }
+.f { position: relative; z-index: 1; background: #ffffff; }
+.g { position: absolute; left: 20px; width: 40px; height: 20px; background: #66cc99; }
+.h { filter: invert(1); }
+.i { font-size: 8px; opacity: 0.6; }
+.k { width: 12px; height: 12px; background: #ff0000; display: inline-block; }
+.box { position: relative; }
+---
+<div className="page">
+  <p>xx <b className="a">xxx xxxx xx xxx</b> xx</p>
+  <p>xx <b className="b">xxx xxxx xx xxx</b> xx</p>
+  <p>xx <b className="c">xxx xxxx xx xxx</b> xx</p>
+  <p>xx <b className="d">xxx xxxx xx xxx</b> xx</p>
+  <p>xx <b className="e">xxx xxxx xx xxx</b> xx</p>
+  <p className="box"><i className="g" /> xx <b className="f">xxx xxxx xx xxx</b> xx</p>
+  <p className="box"><i className="g" /> xx <b className="b">xxx xxxx xx xxx</b> xx</p>
+  <p>xx <b className="h">xxx xxxx xx xxx</b> xx</p>
+  <p><small className="i">xxx xxxx xx xxx xx</small></p>
+  <p>xx <b className="a">xxx <i className="k" /> xx xxx</b> xx</p>
+  <p>xx <b className="c">xxx <i className="k" /> xx xxx</b> xx</p>
+</div>

@@ -4,6 +4,7 @@ use crate::limits::{self, Limits};
 use crate::replaced::{Ask, Natural, shares};
 use crate::seen::{self, Seen};
 use crate::table::Part;
+use crate::units::{cut, nearest, raised};
 use crate::{MAX_BOX_DEPTH, MAX_BOXES, MAX_LAYOUT_STEPS, style};
 use serde_json::{Map, Value};
 use taffy::prelude::*;
@@ -18,8 +19,6 @@ use taffy::{
 
 pub const FIELDS: usize = 17;
 const MEASURE_STEPS: usize = 20;
-const UNITS: f32 = 64.0;
-const WHOLE: f32 = 131_072.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Available {
@@ -482,7 +481,7 @@ impl Pass<'_, '_, '_> {
         if inputs.run_mode == RunMode::PerformHiddenLayout {
             return compute_hidden_layout(self, id);
         }
-        inputs.known_dimensions = inputs.known_dimensions.map(|px| px.map(unit));
+        inputs.known_dimensions = inputs.known_dimensions.map(|px| px.map(nearest));
         if let Some(output) = self.replaced(id, inputs) {
             return output;
         }
@@ -554,8 +553,8 @@ impl Pass<'_, '_, '_> {
         };
         let across = |px: f32| hold(px, least.width, most.width, edges.width);
         let down = |px: f32| hold(px, least.height, most.height, edges.height);
-        let wide = |height: f32| floored((height - extra.height) * ratio) + extra.width;
-        let tall = |width: f32| floored((width - extra.width) / ratio) + extra.height;
+        let wide = |height: f32| cut((height - extra.height) * ratio) + extra.width;
+        let tall = |width: f32| cut((width - extra.width) / ratio) + extra.height;
         let size = resolve(style.size.maybe_resolve(parent, calc));
         let grows = |least: Option<f32>, overflow: Overflow| {
             least.is_none() && matches!(overflow, Overflow::Visible | Overflow::Clip)
@@ -716,7 +715,7 @@ impl Pass<'_, '_, '_> {
                 };
                 placed = measured.floats;
                 Size {
-                    width: known.width.unwrap_or(extent(measured.width)),
+                    width: known.width.unwrap_or(raised(extent(measured.width))),
                     height: known.height.unwrap_or(deep),
                 }
             },
@@ -740,14 +739,6 @@ impl Pass<'_, '_, '_> {
         }
         output
     }
-}
-
-fn unit(px: f32) -> f32 {
-    if px.abs() < WHOLE { (px * UNITS).round() / UNITS } else { px }
-}
-
-fn floored(px: f32) -> f32 {
-    if px.abs() < WHOLE { (px * UNITS + 1e-2).floor() / UNITS } else { px }
 }
 
 fn extent(px: f32) -> f32 {

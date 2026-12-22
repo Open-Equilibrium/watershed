@@ -1,3 +1,4 @@
+use crate::units::cut;
 use serde_json::Value;
 use taffy::CalcHandle;
 use taffy::style_helpers::{FromLength, FromPercent};
@@ -9,7 +10,7 @@ const TAG_BITS: u32 = 3;
 
 #[derive(Clone, Debug, PartialEq)]
 enum Expr {
-    Linear { px: f32, share: f32 },
+    Linear { px: f32, share: Option<f32> },
     Min(Vec<Expr>),
     Max(Vec<Expr>),
     Sum(Vec<Expr>),
@@ -22,7 +23,7 @@ pub fn number(value: &Value) -> Option<f32> {
 
 impl Expr {
     fn fixed(px: f32) -> Self {
-        Self::Linear { px, share: 0.0 }
+        Self::Linear { px, share: None }
     }
 
     fn read(value: &Value, depth: usize) -> Option<Self> {
@@ -30,7 +31,7 @@ impl Expr {
             return Some(Self::fixed(px));
         }
         if let Some([px, percent]) = value.as_array().map(Vec::as_slice) {
-            let (px, share) = (number(px)?, number(percent)? / 100.0);
+            let (px, share) = (number(px)?, Some(number(percent)? / 100.0));
             return Some(Self::Linear { px, share });
         }
         let (name, args) = value.as_object()?.iter().next()?;
@@ -51,7 +52,7 @@ impl Expr {
             all.reduce(fold).unwrap_or(0.0)
         };
         match self {
-            Self::Linear { px, share } => px + share * basis,
+            Self::Linear { px, share } => px + share.map_or(0.0, |share| share * basis),
             Self::Min(args) => each(args, f32::min),
             Self::Max(args) => each(args, f32::max),
             Self::Sum(args) => each(args, |sum, part| sum + part),
@@ -86,7 +87,7 @@ impl Calcs {
         let expr = (place as usize)
             .checked_sub(1)
             .and_then(|index| self.held.get(index));
-        expr.map_or(0.0, |expr| expr.resolve(basis))
+        expr.map_or(0.0, |expr| cut(expr.resolve(basis)))
     }
 
     pub fn length<T: FromLength + FromPercent>(
@@ -103,8 +104,11 @@ impl Calcs {
         calc: impl FnOnce(CalcHandle) -> T,
     ) -> Option<T> {
         let expr = match Expr::read(value, 0)? {
-            Expr::Linear { px, share: 0.0 } => Expr::fixed(px.max(0.0)),
-            Expr::Linear { px: 0.0, share } if share > 0.0 => Expr::Linear { px: 0.0, share },
+            Expr::Linear { px, share: None } => Expr::fixed(px.max(0.0)),
+            expr @ Expr::Linear {
+                px: 0.0,
+                share: Some(0.0..),
+            } => expr,
             expr => Expr::Max(vec![Expr::fixed(0.0), expr]),
         };
         self.place(expr, calc)
@@ -116,8 +120,11 @@ impl Calcs {
         calc: impl FnOnce(CalcHandle) -> T,
     ) -> Option<T> {
         Some(match expr {
-            Expr::Linear { px, share: 0.0 } => T::from_length(px),
-            Expr::Linear { px: 0.0, share } => T::from_percent(share),
+            Expr::Linear { px, share: None } => T::from_length(cut(px)),
+            Expr::Linear {
+                px: 0.0,
+                share: Some(share),
+            } => T::from_percent(share),
             _ if self.held.len() + 1 >= 1 << CALC_BITS => return None,
             expr => calc(self.keep(expr)),
         })

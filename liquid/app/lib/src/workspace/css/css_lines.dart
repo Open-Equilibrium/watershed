@@ -223,7 +223,7 @@ final class LinePlacer {
       );
 
   (double, double) _leading(CssStyle style, Shaped strut) {
-    final tall = (shaper.lineHeight(style) * 64).floorToDouble() / 64;
+    final tall = (shaper.lineHeight(style) * 64 + 1e-3).floorToDouble() / 64;
     final half = ((tall - strut.ascent - strut.descent) / 2).floorToDouble();
     final above = strut.ascent + half;
     return (above, tall - above);
@@ -506,8 +506,8 @@ final class LinePlacer {
       }
       final to = _fitting(part, limit - part.rect.left);
       if (to > part.from || at == start) model = part;
-      part.to = to;
       end = part.rect.left + placeIn(shaper, pieces, part, to);
+      part.to = to;
       part.rect = Rect.fromLTRB(
         part.rect.left,
         part.rect.top,
@@ -550,6 +550,7 @@ double placeIn(
   TextPart part,
   int offset,
 ) {
+  if (offset == part.to) return part.rect.width;
   if (part.ellipsis) return offset > part.from ? part.rect.width : 0;
   if (part.dashed && offset > part.to) return part.rect.width;
   final piece = pieces[part.piece];
