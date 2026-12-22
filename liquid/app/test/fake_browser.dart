@@ -24,13 +24,15 @@ class FakeBrowserEngine implements BrowserEngine {
   final styles = <(String, String)>[];
   var stopPicks = 0;
   var reloads = 0;
+  var hardReloads = 0;
   var stops = 0;
   var backs = 0;
   var forwards = 0;
   var disposed = false;
   var cacheClears = 0;
   var cookieClears = 0;
-  var inspectable = false;
+  var inspections = 0;
+  var opensInspector = true;
   Object? findError;
   Object? pickError;
   Object? inspectError;
@@ -39,7 +41,6 @@ class FakeBrowserEngine implements BrowserEngine {
   var snapshots = 0;
   final crops = <({Rect crop, bool picking})>[];
   Completer<void>? snapshotGate;
-  Completer<void>? cacheGate;
 
   @override
   Widget get view => const SizedBox.expand(key: Key('browser view'));
@@ -49,6 +50,9 @@ class FakeBrowserEngine implements BrowserEngine {
 
   @override
   Future<void> reload() async => reloads++;
+
+  @override
+  Future<void> reloadFromOrigin() async => hardReloads++;
 
   @override
   Future<void> stop() async => stops++;
@@ -81,18 +85,16 @@ class FakeBrowserEngine implements BrowserEngine {
   Future<void> clearFind() async => clears++;
 
   @override
-  Future<void> clearCache() async {
-    cacheClears++;
-    await cacheGate?.future;
-  }
+  Future<void> clearCache() async => cacheClears++;
 
   @override
   Future<void> clearCookies() async => cookieClears++;
 
   @override
-  Future<void> inspect() async {
+  Future<bool> inspect() async {
     if (inspectError case final error?) throw error;
-    inspectable = true;
+    inspections++;
+    return opensInspector;
   }
 
   @override

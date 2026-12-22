@@ -29,9 +29,6 @@ Uri? browserAddressOf(String input, {String search = duckDuckGoSearch}) {
   return _search(text, search);
 }
 
-bool browserMayShow(Uri uri) =>
-    _isWeb(uri) || (uri.scheme == 'about' && uri.path == 'blank');
-
 bool browserIsLoopback(Uri uri) {
   final host = uri.host.toLowerCase();
   if (host == 'localhost' || host.endsWith('.localhost')) return true;

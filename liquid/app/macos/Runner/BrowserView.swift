@@ -1,0 +1,248 @@
+import Cocoa
+import WebKit
+
+let browserWorld = WKContentWorld.world(name: "liquid")
+private let inspectorDocked = "__WebInspectorPageGroupLevel1__.WebKit2InspectorStartsAttached"
+private let blankPage = "about:blank"
+private let stoppedPage = "The page stopped working."
+
+func isWeb(_ url: URL) -> Bool {
+  ["http", "https"].contains(url.scheme?.lowercased() ?? "") && url.host?.isEmpty == false
+}
+
+func mayShow(_ url: URL?) -> Bool {
+  url.map { isWeb($0) || $0.absoluteString.lowercased() == blankPage } ?? false
+}
+
+struct BrowserFailure: Equatable {
+  let url: String?
+  let code: Int
+  let reason: String
+}
+
+struct BrowserStatus: Equatable {
+  var url: String?
+  var title: String?
+  var loading: Bool
+  var back: Bool
+  var forward: Bool
+  var finished = false
+  var failure: BrowserFailure?
+
+  var arguments: [String: Any] {
+    var told: [String: Any] = [
+      "loading": loading, "back": back, "forward": forward, "finished": finished,
+    ]
+    told["url"] = url
+    told["title"] = title
+    if let failure {
+      told["code"] = failure.code
+      told["reason"] = failure.reason
+      told["failed"] = failure.url
+    }
+    return told
+  }
+}
+
+enum BrowserEvent: Equatable {
+  case status(BrowserStatus)
+  case message(String, String)
+  case request(BrowserRequest)
+}
+
+private final class PageMessages: NSObject, WKScriptMessageHandler {
+  func userContentController(
+    _ controller: WKUserContentController, didReceive message: WKScriptMessage
+  ) {
+    guard let view = message.webView as? BrowserView else { return }
+    if message.name == "press" { return view.guardian.press.landed(in: PageFrame(message.frameInfo)) }
+    guard message.frameInfo.isMainFrame, let text = message.body as? String else { return }
+    view.tell(.message(message.name, text))
+  }
+}
+
+private let safariVersion =
+  Bundle(path: "/Applications/Safari.app")?.infoDictionary?["CFBundleShortVersionString"]
+  as? String ?? "\(ProcessInfo.processInfo.operatingSystemVersion.majorVersion).0"
+
+final class BrowserView: WKWebView {
+  let guardian: BrowserGuard
+  private let events: (BrowserEvent) -> Void
+  private var watched: [NSKeyValueObservation] = []
+  private var busy = false
+
+  static func configuration(store: WKWebsiteDataStore) -> WKWebViewConfiguration {
+    let made = WKWebViewConfiguration()
+    made.websiteDataStore = store
+    made.applicationNameForUserAgent = "Version/\(safariVersion) Safari/605.1.15"
+    made.preferences.javaScriptCanOpenWindowsAutomatically = false
+    let content = made.userContentController
+    let messages = PageMessages()
+    for name in ["press", "keys", "pick"] {
+      content.add(messages, contentWorld: browserWorld, name: name)
+    }
+    content.addUserScript(
+      WKUserScript(
+        source: pressScript, injectionTime: .atDocumentStart, forMainFrameOnly: false,
+        in: browserWorld))
+    return made
+  }
+
+  var zoom: CGFloat = 1 { didSet { fit() } }
+  var layoutWidth: CGFloat? { didSet { fit() } }
+
+  init(
+    frame: NSRect = .zero, configuration: WKWebViewConfiguration,
+    events: @escaping (BrowserEvent) -> Void
+  ) {
+    self.events = events
+    guardian = BrowserGuard { events(.request($0)) }
+    super.init(frame: frame, configuration: configuration)
+    guardian.watch(self)
+    let changed = { [weak self] in
+      guard let self else { return }
+      self.tell(.status(self.status))
+    }
+    watched = [
+      observe(\.url) { [weak self] _, _ in
+        guard let self else { return }
+        var now = self.status
+        now.loading = self.busy || self.isLoading
+        self.tell(.status(now))
+      }, observe(\.title) { _, _ in changed() },
+      observe(\.canGoBack) { _, _ in changed() }, observe(\.canGoForward) { _, _ in changed() },
+    ]
+  }
+
+  required init?(coder: NSCoder) { nil }
+
+  override func setFrameSize(_ size: NSSize) {
+    super.setFrameSize(size)
+    fit()
+  }
+
+  var layoutSize: NSSize {
+    let scale = layoutWidth.map { frame.width > 0 ? frame.width / $0 : 1 } ?? 1
+    return NSSize(width: frame.width / scale, height: frame.height / scale)
+  }
+
+  private func fit() {
+    guard frame.width > 0 else { return }
+    let fitted = zoom * (layoutWidth.map { frame.width / $0 } ?? 1)
+    if abs(fitted - pageZoom) > 0.0001 { pageZoom = fitted }
+  }
+
+  private var status: BrowserStatus {
+    BrowserStatus(
+      url: url?.absoluteString, title: title, loading: busy, back: canGoBack,
+      forward: canGoForward)
+  }
+
+  func tell(_ event: BrowserEvent) { events(event) }
+
+  func started() {
+    busy = true
+    tell(.status(status))
+  }
+
+  func stop() {
+    stopLoading()
+    busy = false
+    tell(.status(status))
+  }
+
+  func finished(_ failure: BrowserFailure? = nil) {
+    busy = false
+    var now = status
+    now.finished = true
+    now.failure = failure
+    tell(.status(now))
+  }
+
+  func failed(_ error: Error) {
+    let error = error as NSError
+    finished(
+      BrowserFailure(
+        url: (error.userInfo[NSURLErrorFailingURLErrorKey] as? URL)?.absoluteString,
+        code: error.code, reason: error.localizedDescription))
+  }
+
+  func crashed() {
+    failed(
+      NSError(
+        domain: WKErrorDomain, code: WKError.webContentProcessTerminated.rawValue,
+        userInfo: [NSLocalizedDescriptionKey: stoppedPage]))
+  }
+
+  func run(_ script: String, done: @escaping (Result<Any?, Error>) -> Void) {
+    evaluateJavaScript(script, in: nil, in: browserWorld) { result in
+      switch result {
+      case .success(let value): done(.success(value is NSNull ? nil : value))
+      case .failure(let error as WKError) where error.code == .javaScriptResultTypeIsUnsupported:
+        done(.success(nil))
+      case .failure(let error): done(.failure(error))
+      }
+    }
+  }
+
+  func picture(of crop: CGRect?, done: @escaping (Data?, String?) -> Void) {
+    let configuration = WKSnapshotConfiguration()
+    if let crop {
+      let visible = crop.applying(CGAffineTransform(scaleX: pageZoom, y: pageZoom))
+        .intersection(bounds)
+      guard !visible.isNull, !visible.isEmpty else {
+        return done(nil, "The marked area is not on screen.")
+      }
+      configuration.rect = visible
+    }
+    takeSnapshot(with: configuration) { image, error in
+      guard let png = image.flatMap(pngOnWhite) else {
+        return done(nil, error?.localizedDescription ?? "WebKit returned no picture.")
+      }
+      done(png, nil)
+    }
+  }
+
+  func inspect() -> Bool {
+    if #available(macOS 13.3, *) { isInspectable = true }
+    let inspector = Selector(("_inspector"))
+    let extras = Selector(("_setDeveloperExtrasEnabled:"))
+    guard responds(to: inspector), configuration.preferences.responds(to: extras) else {
+      return false
+    }
+    configuration.preferences.setValue(true, forKey: "developerExtrasEnabled")
+    let show = Selector(("show"))
+    guard let shown = value(forKey: "_inspector") as? NSObject, shown.responds(to: show) else {
+      return false
+    }
+    UserDefaults.standard.set(false, forKey: inspectorDocked)
+    shown.perform(show)
+    return true
+  }
+}
+
+func focusPage(_ webView: WKWebView, tries: Int = 50) {
+  if let window = webView.window {
+    window.makeFirstResponder(webView)
+    return
+  }
+  guard tries > 0 else { return }
+  DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) { [weak webView] in
+    if let webView { focusPage(webView, tries: tries - 1) }
+  }
+}
+
+private func pngOnWhite(_ image: NSImage) -> Data? {
+  guard let picture = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
+    let space = CGColorSpace(name: CGColorSpace.sRGB),
+    let context = CGContext(
+      data: nil, width: picture.width, height: picture.height, bitsPerComponent: 8,
+      bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+  else { return nil }
+  let frame = CGRect(x: 0, y: 0, width: picture.width, height: picture.height)
+  context.setFillColor(.white)
+  context.fill(frame)
+  context.draw(picture, in: frame)
+  guard let flat = context.makeImage() else { return nil }
+  return NSBitmapImageRep(cgImage: flat).representation(using: .png, properties: [:])
+}

@@ -115,7 +115,7 @@ const pickScript = r'''(function (palette) {
     return html.slice(0, cut);
   }
   function post(message) {
-    if (window.LiquidPick) window.LiquidPick.postMessage(JSON.stringify(message));
+    webkit.messageHandlers.pick.postMessage(JSON.stringify(message));
   }
   function report() {
     if (queued) return;

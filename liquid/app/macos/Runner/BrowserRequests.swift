@@ -8,8 +8,7 @@ private let menuPressCounts: TimeInterval = 60
 private let mostAsked = 32
 private let cannotResume =
   "only the page itself can ask for it. Use the page's own button to download it."
-private let guardWorld = WKContentWorld.world(name: "liquid")
-private let pressScript = """
+let pressScript = """
   for (const kind of ['pointerdown', 'keydown']) {
     addEventListener(kind, (event) => {
       if (event.isTrusted) webkit.messageHandlers.press.postMessage(null)
@@ -89,10 +88,6 @@ enum BrowserRequest: Equatable {
 func opensAsTab(_ request: URLRequest) -> Bool {
   request.url.map(isWeb) == true
     && (request.httpMethod ?? "GET").uppercased() == "GET"
-}
-
-private func isWeb(_ url: URL) -> Bool {
-  ["http", "https"].contains(url.scheme?.lowercased() ?? "")
 }
 
 func isAttachment(_ response: URLResponse) -> Bool {
@@ -219,41 +214,20 @@ final class BrowserDownloads {
 
 let browserDownloads = BrowserDownloads()
 
-private final class PressListener: NSObject, WKScriptMessageHandler {
-  private weak var press: PersonPress?
-
-  init(_ press: PersonPress) { self.press = press }
-
-  func userContentController(
-    _ controller: WKUserContentController, didReceive message: WKScriptMessage
-  ) { press?.landed(in: PageFrame(message.frameInfo)) }
-}
-
 final class BrowserGuard: NSObject, WKUIDelegate, WKNavigationDelegate {
   let press = PersonPress()
-  private weak var webView: WKWebView?
-  private weak var ui: (NSObjectProtocol & WKUIDelegate)?
-  private weak var navigation: (NSObjectProtocol & WKNavigationDelegate)?
+  private weak var view: BrowserView?
   private let report: (BrowserRequest) -> Void
   private var monitor: Any?
   private var asked: [(url: URL?, main: Bool, frame: PageFrame?, resumable: Bool)] = []
   private var explained = false
 
-  init(_ webView: WKWebView, report: @escaping (BrowserRequest) -> Void) {
-    self.webView = webView
-    self.report = report
-    ui = webView.uiDelegate
-    navigation = webView.navigationDelegate
-    super.init()
-    webView.configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
-    webView.uiDelegate = self
-    webView.navigationDelegate = self
-    let content = webView.configuration.userContentController
-    content.add(PressListener(press), contentWorld: guardWorld, name: "press")
-    content.addUserScript(
-      WKUserScript(
-        source: pressScript, injectionTime: .atDocumentStart, forMainFrameOnly: false,
-        in: guardWorld))
+  init(report: @escaping (BrowserRequest) -> Void) { self.report = report }
+
+  func watch(_ view: BrowserView) {
+    self.view = view
+    view.uiDelegate = self
+    view.navigationDelegate = self
     monitor = NSEvent.addLocalMonitorForEvents(
       matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown, .keyDown]
     ) { [weak self] event in
@@ -267,27 +241,17 @@ final class BrowserGuard: NSObject, WKUIDelegate, WKNavigationDelegate {
   }
 
   func reaches(_ event: NSEvent) -> Bool {
-    guard let webView, let window = webView.window, event.window === window else { return false }
+    guard let view, let window = view.window, event.window === window else { return false }
     if event.type == .keyDown {
-      return (window.firstResponder as? NSView)?.isDescendant(of: webView) ?? false
+      return (window.firstResponder as? NSView)?.isDescendant(of: view) ?? false
     }
     guard let content = window.contentView else { return false }
     let at = content.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow
-    return content.hitTest(at)?.isDescendant(of: webView) ?? false
-  }
-
-  override func responds(to selector: Selector!) -> Bool {
-    super.responds(to: selector) || forwardingTarget(for: selector) != nil
-  }
-
-  override func forwardingTarget(for selector: Selector!) -> Any? {
-    if let navigation, navigation.responds(to: selector) { return navigation }
-    if let ui, ui.responds(to: selector) { return ui }
-    return nil
+    return content.hitTest(at)?.isDescendant(of: view) ?? false
   }
 
   func start(_ url: URL) {
-    webView?.startDownload(using: URLRequest(url: url)) { [weak self] in self?.follow($0) }
+    view?.startDownload(using: URLRequest(url: url)) { [weak self] in self?.follow($0) }
   }
 
   private func follow(_ download: WKDownload) { browserDownloads.follow(download, report: report) }
@@ -308,8 +272,24 @@ final class BrowserGuard: NSObject, WKUIDelegate, WKNavigationDelegate {
   func webView(_ webView: WKWebView, didCommit committed: WKNavigation!) {
     press.end()
     explained = false
-    navigation?.webView?(webView, didCommit: committed)
   }
+
+  func webView(_ webView: WKWebView, didStartProvisionalNavigation started: WKNavigation!) {
+    view?.started()
+  }
+
+  func webView(_ webView: WKWebView, didFinish finished: WKNavigation!) { view?.finished() }
+
+  func webView(_ webView: WKWebView, didFail failed: WKNavigation!, withError error: Error) {
+    view?.failed(error)
+  }
+
+  func webView(
+    _ webView: WKWebView, didFailProvisionalNavigation failed: WKNavigation!,
+    withError error: Error
+  ) { view?.failed(error) }
+
+  func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { view?.crashed() }
 
   func webView(
     _ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
@@ -356,12 +336,10 @@ final class BrowserGuard: NSObject, WKUIDelegate, WKNavigationDelegate {
       let may = mayDownload(request.url, name: nil, by: source, resumable: opensAsTab(request))
       return decisionHandler(may ? .download : .cancel)
     }
+    guard mayShow(request.url) else { return decisionHandler(.cancel) }
     let main = navigationAction.targetFrame?.isMainFrame ?? false
     asked = asked.suffix(mostAsked - 1) + [(request.url, main, source, opensAsTab(request))]
-    guard let navigation,
-      navigation.webView?(
-        webView, decidePolicyFor: navigationAction, decisionHandler: decisionHandler) != nil
-    else { return decisionHandler(.cancel) }
+    decisionHandler(.allow)
   }
 
   func webView(
@@ -379,10 +357,7 @@ final class BrowserGuard: NSObject, WKUIDelegate, WKNavigationDelegate {
         resumable: ask?.resumable ?? false)
       return decisionHandler(may ? .download : .cancel)
     }
-    guard let navigation,
-      navigation.webView?(
-        webView, decidePolicyFor: navigationResponse, decisionHandler: decisionHandler) != nil
-    else { return decisionHandler(.allow) }
+    decisionHandler(.allow)
   }
 
   func webView(
@@ -393,27 +368,4 @@ final class BrowserGuard: NSObject, WKUIDelegate, WKNavigationDelegate {
     _ webView: WKWebView, navigationResponse: WKNavigationResponse,
     didBecome download: WKDownload
   ) { follow(download) }
-}
-
-private var guardKey = 0
-
-func guardBrowser(_ webView: WKWebView, report: @escaping (BrowserRequest) -> Void) {
-  guard browserGuard(of: webView) == nil else { return }
-  let made = BrowserGuard(webView, report: report)
-  objc_setAssociatedObject(webView, &guardKey, made, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
-}
-
-func browserGuard(of webView: WKWebView) -> BrowserGuard? {
-  objc_getAssociatedObject(webView, &guardKey) as? BrowserGuard
-}
-
-func focusPage(_ webView: WKWebView, tries: Int = 50) {
-  if let window = webView.window {
-    window.makeFirstResponder(webView)
-    return
-  }
-  guard tries > 0 else { return }
-  DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) { [weak webView] in
-    if let webView { focusPage(webView, tries: tries - 1) }
-  }
 }

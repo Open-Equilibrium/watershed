@@ -189,6 +189,8 @@ abstract interface class BrowserEngine {
 
   Future<void> reload();
 
+  Future<void> reloadFromOrigin();
+
   Future<void> stop();
 
   Future<void> back();
@@ -205,7 +207,7 @@ abstract interface class BrowserEngine {
 
   Future<void> clearCookies();
 
-  Future<void> inspect();
+  Future<bool> inspect();
 
   Stream<String> get pageMessages;
 
@@ -380,6 +382,9 @@ class BrowserPage extends ChangeNotifier {
 
   Future<void> reload() => _call('reload the page', _engine.reload);
 
+  Future<void> hardReload() =>
+      _call('reload the page', _engine.reloadFromOrigin);
+
   Future<void> setAppearance(BrowserAppearance appearance) async {
     _appearance = appearance;
     notifyListeners();
@@ -402,7 +407,11 @@ class BrowserPage extends ChangeNotifier {
   Future<void> clearCookies() =>
       _call('clear the cookies', _engine.clearCookies);
 
-  Future<bool> inspect() => _call('open DevTools', _engine.inspect);
+  Future<bool?> inspect() async {
+    bool? opened;
+    await _call('open DevTools', () async => opened = await _engine.inspect());
+    return opened;
+  }
 
   Future<void> stop() => _call('stop the load', _engine.stop);
 

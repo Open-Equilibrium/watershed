@@ -3,11 +3,8 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
-import 'package:webview_flutter/webview_flutter.dart';
-import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
 import '../rust/api/browser.dart';
-import 'browser_address.dart';
 import 'browser_engine.dart';
 import 'browser_failure.dart';
 import 'browser_pick.dart';
@@ -56,7 +53,7 @@ const shortcutScript = r'''(function () {
   if (window.__liquidShortcuts) return;
   window.__liquidShortcuts = true;
   window.addEventListener('keydown', function (event) {
-    if (event.defaultPrevented || event.repeat || !event.metaKey || event.ctrlKey || event.altKey || !window.LiquidKeys) return;
+    if (event.defaultPrevented || event.repeat || !event.metaKey || event.ctrlKey || event.altKey) return;
     var message = null;
     if (event.key === '=' || event.key === '+') message = 'zoom-in';
     else if (event.key === '-' && !event.shiftKey) message = 'zoom-out';
@@ -66,112 +63,59 @@ const shortcutScript = r'''(function () {
     else if (event.key === 'l' && !event.shiftKey) message = 'address';
     if (!message) return;
     event.preventDefault();
-    window.LiquidKeys.postMessage(message);
+    webkit.messageHandlers.keys.postMessage(message);
   });
 })()''';
 
-NavigationDecision browserNavigation(NavigationRequest request) {
-  final uri = Uri.tryParse(request.url);
-  return uri != null && browserMayShow(uri)
-      ? NavigationDecision.navigate
-      : NavigationDecision.prevent;
-}
-
 class WebKitBrowserEngine implements BrowserEngine {
-  WebKitBrowserEngine(this._report) {
-    unawaited(_controller.setJavaScriptMode(JavaScriptMode.unrestricted));
-    _guarded = _controller
-        .setNavigationDelegate(
-          NavigationDelegate(
-            onNavigationRequest: browserNavigation,
-            onPageStarted: (url) {
-              _failure = null;
-              unawaited(_changed(url: url, loading: true));
-            },
-            onPageFinished: (url) {
-              unawaited(_controller.runJavaScript(shortcutScript));
-              unawaited(_changed(url: url, loading: false, finished: true));
-            },
-            onWebResourceError: (error) {
-              if (error.isForMainFrame ?? false) {
-                final failure = browserFailureOf(
-                  error.errorCode,
-                  error.description,
-                );
-                _failure = failure;
-                unawaited(
-                  _changed(
-                    url: failure == null ? null : error.url,
-                    loading: false,
-                    finished: true,
-                  ),
-                );
-              }
-            },
-            onUrlChange: (change) => _changed(url: change.url),
-          ),
-        )
-        .then((_) => _guard());
-    _guarded.ignore();
-    unawaited(
-      _controller.addJavaScriptChannel(
-        'LiquidKeys',
-        onMessageReceived: (message) {
-          if (!_pageMessages.isClosed) _pageMessages.add(message.message);
-        },
-      ),
-    );
-    unawaited(
-      _controller.addJavaScriptChannel(
-        'LiquidPick',
-        onMessageReceived: (message) {
-          if (!_pickMessages.isClosed) _pickMessages.add(message.message);
-        },
-      ),
-    );
+  WebKitBrowserEngine(this._report) : _id = _next++ {
+    _native.setMethodCallHandler(_fromNative);
+    _engines[_id] = this;
+    _call<void>('open').ignore();
   }
+
+  static const _native = MethodChannel('liquid/browser');
+  static final _engines = <int, WebKitBrowserEngine>{};
+  static var _next = 1;
 
   final BrowserReport _report;
-  late final Future<void> _guarded;
+  final int _id;
   final _requests = StreamController<BrowserRequest>.broadcast();
-  final _controller = WebViewController();
   final _pageMessages = StreamController<String>.broadcast();
   final _pickMessages = StreamController<String>.broadcast();
-  var _loading = false;
+  final _separateClosed = StreamController<void>.broadcast();
   BrowserFailure? _failure;
 
-  @override
-  Widget get view => WebViewWidget(controller: _controller);
+  Future<T?> _call<T>(String method, [Map<String, Object?> args = const {}]) =>
+      _native.invokeMethod<T>(method, {'id': _id, ...args});
+
+  Future<Object?> _run(String script) =>
+      _call<Object>('run', {'script': script});
 
   @override
-  Future<void> load(Uri url) async {
-    await _guarded;
-    await _controller.loadRequest(url);
-  }
+  Widget get view => AppKitView(
+    key: ObjectKey(this),
+    viewType: 'liquid/browser',
+    creationParams: _id,
+    creationParamsCodec: const StandardMessageCodec(),
+  );
+
+  @override
+  Future<void> load(Uri url) => _call('load', {'url': '$url'});
 
   @override
   Stream<BrowserRequest> get requests => _requests.stream;
 
   @override
-  Future<void> download(Uri url) =>
-      _native.invokeMethod<void>('download', {'id': _id, 'url': '$url'});
+  Future<void> download(Uri url) => _call('download', {'url': '$url'});
 
   @override
-  Future<void> focus() => _native.invokeMethod<void>('focus', {'id': _id});
-
-  static final _engines = <int, WeakReference<WebKitBrowserEngine>>{};
-
-  Future<void> _guard() async {
-    final id = _id;
-    _native.setMethodCallHandler(_fromNative);
-    _engines[id] = WeakReference(this);
-    await _native.invokeMethod<void>('guard', {'id': id});
-  }
+  Future<void> focus() => _call('focus');
 
   static Future<void> _asked(Map<Object?, Object?> asked) async {
     if (await _endOf(asked) case final end?) return BrowserDownloads.end(end);
     final request = _requestOf(asked);
-    final engine = _engines[asked['id']]?.target;
+    final engine = _engines[asked['id']];
     if (request == null || engine == null || engine._requests.isClosed) return;
     engine._requests.add(request);
   }
@@ -217,131 +161,135 @@ class WebKitBrowserEngine implements BrowserEngine {
   }
 
   @override
-  Future<void> reload() => _controller.reload();
+  Future<void> reload() => _call('reload');
 
   @override
-  Future<void> stop() async {
-    await _controller.runJavaScript('window.stop()');
-    await _changed(loading: false);
-  }
+  Future<void> reloadFromOrigin() => _call('reloadFromOrigin');
 
   @override
-  Future<void> back() => _controller.goBack();
+  Future<void> stop() => _call('stop');
 
   @override
-  Future<void> forward() => _controller.goForward();
+  Future<void> back() => _call('back');
 
   @override
-  Future<void> zoom(double factor) => _controller.runJavaScript(
-    'document.documentElement.style.zoom = "$factor"',
-  );
+  Future<void> forward() => _call('forward');
 
   @override
-  Future<BrowserFind> find(String query, BrowserFindStep step) async {
-    final result = await _controller.runJavaScriptReturningResult(
-      '($_findScript)(${jsonEncode(query)}, ${step.delta})',
-    );
-    return browserFindOf('$result');
-  }
+  Future<void> zoom(double factor) => _call('zoom', {'factor': factor});
 
   @override
-  Future<void> clearFind() => _controller.runJavaScript(_clearFindScript);
+  Future<BrowserFind> find(String query, BrowserFindStep step) async =>
+      browserFindOf(
+        '${await _run('($_findScript)(${jsonEncode(query)}, ${step.delta})')}',
+      );
 
   @override
-  Future<void> clearCache() => _controller.clearCache();
+  Future<void> clearFind() => _run(_clearFindScript);
 
   @override
-  Future<void> clearCookies() => WebViewCookieManager().clearCookies();
+  Future<void> clearCache() => _call('clear', {'what': 'cache'});
 
   @override
-  Future<void> inspect() async {
-    if (_controller.platform case final WebKitWebViewController webKit) {
-      await webKit.setInspectable(true);
-    }
-  }
+  Future<void> clearCookies() => _call('clear', {'what': 'cookies'});
+
+  @override
+  Future<bool> inspect() async => await _call<bool>('inspect') ?? false;
 
   @override
   Stream<String> get pageMessages => _pageMessages.stream;
 
   @override
   Future<void> startPick(BrowserPickPalette palette) =>
-      _controller.runJavaScript('($pickScript)(${jsonEncode(_css(palette))})');
+      _run('($pickScript)(${jsonEncode(_css(palette))})');
 
   @override
-  Future<void> stopPick() => _controller.runJavaScript(stopPickScript);
+  Future<void> stopPick() => _run(stopPickScript);
 
   @override
   Future<void> pickStyle(String property, String value) =>
-      _controller.runJavaScript(pickStyleScript(property, value));
+      _run(pickStyleScript(property, value));
 
   @override
-  Future<void> pickTool(BrowserPickTool tool) =>
-      _controller.runJavaScript(pickToolScript(tool));
+  Future<void> pickTool(BrowserPickTool tool) => _run(pickToolScript(tool));
 
   @override
   Stream<String> get pickMessages => _pickMessages.stream;
 
-  static const _native = MethodChannel('liquid/browser');
-
-  int get _id => switch (_controller.platform) {
-    final WebKitWebViewController webKit => webKit.webViewIdentifier,
-    _ => throw UnsupportedError('This browser has no WebKit view.'),
-  };
-
   @override
-  Future<void> appearance(BrowserAppearance appearance) => _native
-      .invokeMethod<void>('appearance', {'id': _id, 'scheme': appearance.name});
+  Future<void> appearance(BrowserAppearance appearance) =>
+      _call('appearance', {'scheme': appearance.name});
 
   @override
   Future<Uint8List> snapshot([Rect? crop]) async {
-    final png = await _native.invokeMethod<Uint8List>('snapshot', {
-      'id': _id,
+    final png = await _call<Uint8List>('snapshot', {
       if (crop != null) 'rect': [crop.left, crop.top, crop.width, crop.height],
     });
     if (png == null) throw StateError('WebKit returned no picture.');
     return png;
   }
 
-  static final _separated = <int, WebKitBrowserEngine>{};
-  final _separateClosed = StreamController<void>.broadcast();
-
   @override
   Stream<void> get separateClosed => _separateClosed.stream;
 
   @override
-  Future<void> separate({required bool open, String? title}) async {
-    final id = _id;
-    if (open) {
-      _separated[id] = this;
-    } else {
-      _separated.remove(id);
-    }
-    try {
-      await _native.invokeMethod<void>('separate', {
-        'id': id,
-        'open': open,
-        'title': ?title,
-      });
-    } on Object {
-      if (open) _separated.remove(id);
-      rethrow;
+  Future<void> separate({required bool open, String? title}) =>
+      _call('separate', {'open': open, 'title': ?title});
+
+  static Future<void> _fromNative(MethodCall call) async {
+    if (call.arguments case final Map<Object?, Object?> told) {
+      if (call.method == 'request') return _asked(told);
+      final engine = _engines[told['id']];
+      if (engine == null || engine._requests.isClosed) return;
+      switch (call.method) {
+        case 'status':
+          engine._told(told);
+        case 'message':
+          if (told case {
+            'channel': final String channel,
+            'text': final String text,
+          }) {
+            (channel == 'pick' ? engine._pickMessages : engine._pageMessages)
+                .add(text);
+          }
+        case 'separateClosed':
+          engine._separateClosed.add(null);
+      }
     }
   }
 
-  static Future<void> _fromNative(MethodCall call) async {
-    if (call.method == 'request' && call.arguments is Map) {
-      return _asked(call.arguments as Map<Object?, Object?>);
+  void _told(Map<Object?, Object?> told) {
+    final loading = told['loading'] == true;
+    final finished = told['finished'] == true;
+    final code = told['code'];
+    if (loading) _failure = null;
+    if (code is int) _failure = browserFailureOf(code, '${told['reason']}');
+    if (_failure != null && code == null) return;
+    if (finished && _failure == null) {
+      _run(shortcutScript).ignore();
     }
-    if (call.method != 'separateClosed') return;
-    if (call.arguments case {'id': final int id}) {
-      _separated.remove(id)?._separateClosed.add(null);
-    }
+    final url = _failure == null ? told['url'] : told['failed'];
+    final title = told['title'];
+    _report(
+      BrowserStatus(
+        url: url is String ? Uri.tryParse(url) : null,
+        loading: loading,
+        canGoBack: told['back'] == true,
+        canGoForward: told['forward'] == true,
+        title:
+            !loading && _failure == null && title is String && title.isNotEmpty
+            ? title
+            : null,
+        failure: _failure,
+      ),
+      finished: finished,
+    );
   }
 
   @override
   void dispose() {
-    _separated.removeWhere((_, engine) => identical(engine, this));
-    _engines.removeWhere((_, engine) => engine.target == this);
+    _engines.remove(_id);
+    _call<void>('close').ignore();
     unawaited(_requests.close());
     unawaited(_pageMessages.close());
     unawaited(_pickMessages.close());
@@ -356,29 +304,4 @@ class WebKitBrowserEngine implements BrowserEngine {
   static String _rgba(Color color) =>
       'rgba(${(color.r * 255).round()}, ${(color.g * 255).round()}, '
       '${(color.b * 255).round()}, ${color.a.toStringAsFixed(3)})';
-
-  Future<void> _changed({
-    String? url,
-    bool? loading,
-    bool finished = false,
-  }) async {
-    _loading = loading ?? _loading;
-    final canGoBack = await _controller.canGoBack();
-    final canGoForward = await _controller.canGoForward();
-    final address = url ?? await _controller.currentUrl();
-    final title = finished && _failure == null
-        ? await _controller.getTitle()
-        : null;
-    _report(
-      BrowserStatus(
-        url: address == null ? null : Uri.tryParse(address),
-        loading: _loading,
-        canGoBack: canGoBack,
-        canGoForward: canGoForward,
-        title: title == null || title.isEmpty ? null : title,
-        failure: _failure,
-      ),
-      finished: finished,
-    );
-  }
 }

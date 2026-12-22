@@ -153,32 +153,36 @@ void main() {
       'cookies and the cache without reloading', (tester) async {
     await show(tester);
     await choose(tester, 'Hard reload');
-    expect(engine.cacheClears, 0);
+    expect(engine.hardReloads, 0);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
     await typeAddress(tester, 'example.com');
     await choose(tester, 'Hard reload');
-    expect((engine.cacheClears, engine.reloads), (1, 1));
+    expect((engine.hardReloads, engine.cacheClears), (1, 0));
     await choose(tester, 'Clear cookies');
     await choose(tester, 'Clear cache');
     expect(
-      (engine.cookieClears, engine.cacheClears, engine.reloads),
-      (1, 2, 1),
+      (engine.cookieClears, engine.cacheClears, engine.hardReloads),
+      (1, 1, 1),
     );
   });
 
-  testWidgets('Open DevTools lets Safari inspect the page and says where', (
-    tester,
-  ) async {
-    await openExample(tester);
-    await choose(tester, 'Open DevTools');
-    expect(engine.inspectable, isTrue);
-    expect(notes.single, contains("Safari's Develop menu"));
-    engine.inspectError = UnsupportedError('macOS 13.2');
-    await choose(tester, 'Open DevTools');
-    expect(notes, hasLength(1));
-    expect(errors.single, startsWith('Could not open DevTools'));
-  });
+  testWidgets(
+    'Open DevTools opens the inspector, or says where Safari has it',
+    (tester) async {
+      await openExample(tester);
+      await choose(tester, 'Open DevTools');
+      expect(engine.inspections, 1);
+      expect(notes, isEmpty);
+      engine.opensInspector = false;
+      await choose(tester, 'Open DevTools');
+      expect(notes.single, contains("Safari's Develop menu"));
+      engine.inspectError = UnsupportedError('macOS 13.2');
+      await choose(tester, 'Open DevTools');
+      expect(notes, hasLength(1));
+      expect(errors.single, startsWith('Could not open DevTools'));
+    },
+  );
 
   bool pageShown() =>
       find.byKey(const Key('browser view')).evaluate().isNotEmpty;
@@ -812,6 +816,24 @@ void main() {
     expect(engine.loads.last, Uri.parse('http://localhost:9200/_shutdown'));
   });
 
+  testWidgets('a hard reload through the relay opens the relay first and goes '
+      'past the cache', (tester) async {
+    final relay = FakeSession();
+    await show(tester, remote: true, relay: relay);
+    await typeAddress(tester, 'localhost:3000');
+    engine.navigated(BrowserStatus(url: Uri.parse('http://localhost:3000')));
+    await tester.pumpAndSettle();
+    relay.calls.clear();
+    final loads = engine.loads.length;
+    final opening = relay.gates['preview open'] = Completer<void>();
+    await choose(tester, 'Hard reload');
+    expect(engine.hardReloads, 0);
+    opening.complete();
+    await tester.pumpAndSettle();
+    expect(relay.calls, ['preview open 3000']);
+    expect((engine.hardReloads, engine.loads.length), (1, loads));
+  });
+
   testWidgets('a tab keeps its port until the person opens another address, '
       'and a hard reload opens only the address it was pressed on', (
     tester,
@@ -826,10 +848,8 @@ void main() {
     expect(relay.calls, isEmpty);
 
     await typeAddress(tester, 'example.com');
-    final clearing = engine.cacheGate = Completer<void>();
     await choose(tester, 'Hard reload');
     engine.navigated(BrowserStatus(url: Uri.parse('http://localhost:9200')));
-    clearing.complete();
     await tester.pumpAndSettle();
     expect(relay.calls, isEmpty);
     await choose(tester, 'Hard reload');
@@ -1706,14 +1726,16 @@ void main() {
   });
 
   for (final (name, replace) in [('page', true), ('relay', false)]) {
-    testWidgets('a hard reload whose cache clears after the $name changed '
+    testWidgets('a hard reload whose relay opens after the $name changed '
         'reloads nothing', (tester) async {
       await show(tester);
       final relay = FakeSession();
       await showTab(tester, page, remote: true, relay: relay);
-      await page.load(Uri.parse('https://example.com/docs'));
+      await typeAddress(tester, 'localhost:3000');
+      engine.navigated(BrowserStatus(url: Uri.parse('http://localhost:3000')));
       await tester.pumpAndSettle();
-      final clearing = engine.cacheGate = Completer<void>();
+      final loads = engine.loads.length;
+      final opening = relay.gates['preview open'] = Completer<void>();
       await choose(tester, 'Hard reload');
       late FakeBrowserEngine otherEngine;
       final other = BrowserPage(
@@ -1727,9 +1749,10 @@ void main() {
         remote: true,
         relay: replace ? relay : FakeSession(),
       );
-      clearing.complete();
+      opening.complete();
       await tester.pumpAndSettle();
-      expect((engine.reloads, otherEngine.reloads), (0, 0));
+      expect((engine.hardReloads, otherEngine.hardReloads), (0, 0));
+      if (replace) expect(engine.loads, hasLength(loads));
     });
   }
 }

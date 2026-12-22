@@ -164,8 +164,13 @@ class _BrowserTabState extends State<BrowserTab> {
     if (relay != null) _closeOn(relay);
   }
 
-  Future<void> _openRelay(SessionBackend relay, Uri address) async {
+  Future<void> _openRelay(
+    SessionBackend relay,
+    Uri address, {
+    bool pastCache = false,
+  }) async {
     final page = widget.page;
+    final shown = page.unloadedUrl == null && page.status.failure == null;
     try {
       await relay.previewOpen(address.port);
     } catch (error) {
@@ -181,7 +186,7 @@ class _BrowserTabState extends State<BrowserTab> {
     }
     if (!identical(_relayed, relay)) _closeRelay();
     _relayed = relay;
-    await page.load(address);
+    await (pastCache && shown ? page.hardReload() : page.load(address));
   }
 
   Uri? _handedOver;
@@ -310,17 +315,19 @@ class _BrowserTabState extends State<BrowserTab> {
     );
   }
 
-  Future<void> _hardReload() async {
-    final BrowserTab(:page, :relay) = widget;
+  void _hardReload() {
     final url = _status.url;
-    if (url != null && relay != null && _viaRelay(url)) page.allowRelay(url);
-    await page.clearCache();
-    if (!mounted ||
-        !identical(page, widget.page) ||
-        !identical(relay, widget.relay)) {
-      return;
+    if (url == null) return;
+    if (_viaRelay(url)) {
+      final relay = widget.relay;
+      if (relay == null) return widget.onError(_noSession);
+      widget.page.allowRelay(url);
+      unawaited(_openRelay(relay, url, pastCache: true));
+    } else if (_status.failure != null) {
+      _load(url);
+    } else {
+      unawaited(widget.page.hardReload());
     }
-    _reload();
   }
 
   String? _captured;
@@ -351,7 +358,7 @@ class _BrowserTabState extends State<BrowserTab> {
   }
 
   Future<void> _inspect() async {
-    if (await widget.page.inspect() && mounted) {
+    if (await widget.page.inspect() == false && mounted) {
       widget.onInfo(browserInspectHint);
     }
   }
@@ -542,11 +549,7 @@ class _BrowserTabState extends State<BrowserTab> {
                       key: const Key('browser find'),
                       detail: Fixed.browserFind.display,
                     ),
-                    onPage(
-                      choose,
-                      'Hard reload',
-                      () => unawaited(_hardReload()),
-                    ),
+                    onPage(choose, 'Hard reload', _hardReload),
                     onPage(
                       choose,
                       'Open DevTools',
