@@ -943,6 +943,18 @@ class GitBackend {
       (await _git).generateReviewGuide(number: number);
   Future<BridgePullRequestActivity> pullRequestActivity(int number) async =>
       (await _git).pullRequestActivity(number: number);
+  Future<BridgePullRequestArtifacts> pullRequestArtifacts(
+    BridgeArtifactPage at,
+  ) async => (await _git).pullRequestArtifacts(at: at);
+  Future<BridgeArtifactHtml?> pullRequestArtifactHtml(
+    BridgeArtifactPage at,
+    int artifact,
+    String updated,
+  ) async => (await _git).pullRequestArtifactHtml(
+    at: at,
+    artifact: artifact,
+    updated: updated,
+  );
   Future<List<BridgeLineCount?>> pullRequestSizes(
     List<BridgePullRequestAt> pulls,
   ) async => (await _git).pullRequestSizes(pulls: pulls);

@@ -3,11 +3,11 @@ use meta_harness_core::{
     BranchPullRequest, ChangedFile, ChatEvent, ChatEventKind, Context, FileAsset, FileOperation,
     GitStatus, GuideAttention, GuideExcerpt, GuideFile, GuideNote, GuideRun, GuideStop, HtmlRender,
     ItemDetail, ItemId, ItemKind, ItemStatus, LineCount, ModelChoice, ModelUsage, OptionValue,
-    PendingRequest, PullRequestCheck, PullRequestDetail, PullRequestFile, PullRequestLabel,
-    PullRequestSummary, Question, Reaction, Request, RequestId, ReviewGuide, ReviewGuideState,
-    ReviewPosition, ReviewThread, SecretField, SecretRequest, Statistics, StepStatus, TaskStep,
-    ThreadComment, ThreadEvent, TimelineEvent, ToolAction, ToolCalls, ToolUse, TurnId,
-    TurnStatistics, Usage,
+    PendingRequest, PullRequestArtifact, PullRequestCheck, PullRequestDetail, PullRequestFile,
+    PullRequestLabel, PullRequestSummary, Question, Reaction, Request, RequestId, ReviewGuide,
+    ReviewGuideState, ReviewPosition, ReviewThread, SecretField, SecretRequest, Statistics,
+    StepStatus, TaskStep, ThreadComment, ThreadEvent, TimelineEvent, ToolAction, ToolCalls,
+    ToolUse, TurnId, TurnStatistics, Usage,
 };
 
 use crate::api::events::{
@@ -18,13 +18,14 @@ use crate::api::events::{
 use crate::api::files::BridgeFileAsset;
 use crate::api::git::{
     BridgeBranchPullRequest, BridgeGitStatus, BridgeGuideExcerpt, BridgeGuideRun, BridgeLineCount,
-    BridgeLineSide, BridgePullRequestCheck, BridgePullRequestFile, BridgePullRequestSummary,
-    BridgeReaction, BridgeReviewPosition, BridgeTimelineEvent,
+    BridgeLineSide, BridgePullRequestArtifact, BridgePullRequestCheck, BridgePullRequestFile,
+    BridgePullRequestSummary, BridgeReaction, BridgeReviewPosition, BridgeTimelineEvent,
 };
 use crate::api::session::BridgeSecretValue;
 use crate::api::thread::{BridgeContext, BridgeModelUsage, BridgeToolCalls, BridgeTurnStatistics};
 use crate::api::timeline::{BridgeChatEventKind, BridgeFileOperation, BridgeToolAction};
 use crate::convert;
+use crate::mirror::Mirror;
 
 fn sequenced(sequence: u64, event: AgentEvent) -> BridgeEvent {
     BridgeEvent::from(ThreadEvent { sequence, event })
@@ -1023,4 +1024,25 @@ fn a_model_choice_keeps_which_options_are_switched_on_or_off() {
     let shown = convert::model_choice(&choice);
     assert_eq!(shown.values, ["true", "false"]);
     assert_eq!(convert::to_model_choice(shown).unwrap(), choice);
+}
+
+#[test]
+fn an_artifact_shows_hidden_characters_and_keeps_the_page_as_sent() {
+    let artifact = PullRequestArtifact {
+        number: 3,
+        name: "Re\u{202e}port".to_owned(),
+        author: Some("an\u{200b}n".to_owned()),
+        commit: Some("abc".to_owned()),
+        markdown: Some("one\ntw\u{200b}o".to_owned()),
+        html_updated: None,
+    };
+    let shown: BridgePullRequestArtifact = artifact.mirror();
+    assert_eq!(shown.name, "Re<U+202E>port");
+    assert_eq!(shown.author.as_deref(), Some("an<U+200B>n"));
+    assert_eq!(shown.markdown.as_deref(), Some("one\ntw<U+200B>o"));
+    let html = convert::artifact_html("<b>\u{202e}</b>".to_owned());
+    assert_eq!(
+        (html.source.as_str(), html.page.as_str()),
+        ("<b><U+202E></b>", "<b>\u{202e}</b>")
+    );
 }

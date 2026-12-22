@@ -2230,6 +2230,30 @@ class FakeGit with CallHooks implements GitBackend {
         truncated: activityTruncated,
       );
 
+  @override
+  Future<BridgePullRequestArtifacts> pullRequestArtifacts(
+    BridgeArtifactPage at,
+  ) async {
+    calls.add('artifacts ${at.page} of ${at.head}');
+    await hook('pullRequestArtifacts');
+    return artifacts[at.page - 1];
+  }
+
+  @override
+  Future<BridgeArtifactHtml?> pullRequestArtifactHtml(
+    BridgeArtifactPage at,
+    int artifact,
+    String updated,
+  ) async {
+    calls.add('artifact $artifact of page ${at.page} from $updated');
+    await hook('pullRequestArtifactHtml');
+    return artifactHtml;
+  }
+
+  List<BridgePullRequestArtifacts> artifacts = const [
+    BridgePullRequestArtifacts(items: [], more: false),
+  ];
+  BridgeArtifactHtml? artifactHtml;
   List<BridgeReaction> bodyReactions = [];
   bool activityTruncated = false;
   final sizes = <int, BridgeLineCount>{};
@@ -2876,6 +2900,7 @@ BridgePullRequestAbilities abilitiesOf({
   bool stacks = false,
   bool stackAutoMerge = false,
   bool stackRebase = false,
+  bool artifacts = false,
 }) => BridgePullRequestAbilities(
   edit: edit,
   maintainerEdits: maintainerEdits,
@@ -2891,6 +2916,7 @@ BridgePullRequestAbilities abilitiesOf({
   stackActions: stacks,
   stackAutoMerge: stackAutoMerge,
   stackRebase: stackRebase,
+  artifacts: artifacts,
 );
 
 BridgePullRequestFile pullFileOf(String path) => BridgePullRequestFile(

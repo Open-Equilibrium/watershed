@@ -533,6 +533,12 @@ pub(crate) enum GitCall {
         commit: Option<String>,
     },
     PullRequestActivity(u64),
+    PullRequestArtifacts(crate::ArtifactPage),
+    PullRequestArtifactHtml {
+        at: crate::ArtifactPage,
+        artifact: u64,
+        updated: String,
+    },
     SubmitReview {
         number: u64,
         verdict: ReviewVerdict,

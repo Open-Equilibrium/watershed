@@ -24,8 +24,8 @@ use crate::api::events::{
 };
 use crate::api::files::BridgeFileAsset;
 use crate::api::git::{
-    BridgeBranchPullRequest, BridgeGitStatus, BridgeGuide, BridgeGuideExcerpt, BridgeGuideFile,
-    BridgeGuideNote, BridgeGuideRun, BridgeGuideStop, BridgePullRequestCheck,
+    BridgeArtifactHtml, BridgeBranchPullRequest, BridgeGitStatus, BridgeGuide, BridgeGuideExcerpt,
+    BridgeGuideFile, BridgeGuideNote, BridgeGuideRun, BridgeGuideStop, BridgePullRequestCheck,
     BridgePullRequestDetail, BridgePullRequestFile, BridgePullRequestSummary, BridgeReviewGuide,
     BridgeReviewThread, BridgeThreadComment, BridgeTimelineEvent,
 };
@@ -483,6 +483,13 @@ pub(crate) fn statistics(statistics: Statistics) -> BridgeStatistics {
             .collect(),
         started_ms: statistics.started_ms.map(int),
         ended_ms: statistics.ended_ms.map(int),
+    }
+}
+
+pub(crate) fn artifact_html(html: String) -> BridgeArtifactHtml {
+    BridgeArtifactHtml {
+        source: visible_lines(&html),
+        page: html,
     }
 }
 

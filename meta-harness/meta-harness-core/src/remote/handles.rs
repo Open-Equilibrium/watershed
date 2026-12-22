@@ -8,18 +8,18 @@ use serde_json::Value;
 use super::{Host, Stream};
 use crate::api::{self, Call, Checkout, GitCall, ProjectCall, ThreadCall};
 use crate::{
-    Automation, BranchCommits, BranchPullRequests, BrowserAdjust, BrowserViewItem, BrowserViewport,
-    ContentQuery, ContentSearch, Context, FileAsset, FileContents, FileEntry, FileShell,
-    FileViewed, GitActionRequest, GitProgress, GitStatus, Handoff, HandoffOption, HostResources,
-    IssueCandidates, IssueComment, IssueDetail, IssueEdit, IssueListing, IssueQuery, IssueRef,
-    IssueScope, IssueThread, LabelCandidate, LineComment, LineCount, Lineage, LineageChanges,
-    Listing, LocalServer, Media, ModelChoice, Outgoing, Permissions, ProjectScript,
-    PullRequestAction, PullRequestActivity, PullRequestAt, PullRequestDetail, PullRequestDiff,
-    PullRequestEdit, PullRequestListing, PullRequestQuery, PullRequestStack, Refs, RemoteBranches,
-    Repository, RequestId, ResolvedPullRequest, ReviewGuideState, ReviewThread, ReviewVerdict,
-    ReviewerCandidate, ServerBrowserTab, SetChoice, Snapshot, StartThread, Statistics,
-    TerminalEvent, ThreadChange, ThreadComment, ThreadEvent, ThreadSummary, ToolChanges, Turn,
-    UsageLimits, Watch,
+    ArtifactPage, Automation, BranchCommits, BranchPullRequests, BrowserAdjust, BrowserViewItem,
+    BrowserViewport, ContentQuery, ContentSearch, Context, FileAsset, FileContents, FileEntry,
+    FileShell, FileViewed, GitActionRequest, GitProgress, GitStatus, Handoff, HandoffOption,
+    HostResources, IssueCandidates, IssueComment, IssueDetail, IssueEdit, IssueListing, IssueQuery,
+    IssueRef, IssueScope, IssueThread, LabelCandidate, LineComment, LineCount, Lineage,
+    LineageChanges, Listing, LocalServer, Media, ModelChoice, Outgoing, Permissions, ProjectScript,
+    PullRequestAction, PullRequestActivity, PullRequestArtifacts, PullRequestAt, PullRequestDetail,
+    PullRequestDiff, PullRequestEdit, PullRequestListing, PullRequestQuery, PullRequestStack, Refs,
+    RemoteBranches, Repository, RequestId, ResolvedPullRequest, ReviewGuideState, ReviewThread,
+    ReviewVerdict, ReviewerCandidate, ServerBrowserTab, SetChoice, Snapshot, StartThread,
+    Statistics, TerminalEvent, ThreadChange, ThreadComment, ThreadEvent, ThreadSummary,
+    ToolChanges, Turn, UsageLimits, Watch,
 };
 
 fn text_path(path: &Path) -> Result<String, String> {
@@ -446,6 +446,13 @@ impl Git {
             GitCall::PullRequestFiles { number, commit: commit.map(str::to_owned) };
         pull_request_activity(number: u64) -> PullRequestActivity =>
             GitCall::PullRequestActivity(number);
+        pull_request_artifacts(at: &ArtifactPage) -> PullRequestArtifacts =>
+            GitCall::PullRequestArtifacts(at.clone());
+        pull_request_artifact_html(at: &ArtifactPage, artifact: u64, updated: &str)
+            -> Option<String> =>
+            GitCall::PullRequestArtifactHtml {
+                at: at.clone(), artifact, updated: updated.to_owned(),
+            };
         submit_review(
             number: u64,
             verdict: ReviewVerdict,
