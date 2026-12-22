@@ -26,6 +26,7 @@ import 'assistant_citation.dart';
 import 'composer_drafts.dart';
 import 'composer_menu.dart';
 import 'model_favorites.dart';
+import 'model_names.dart';
 import 'agents_state.dart';
 import 'projects.dart';
 import 'prompt_stash.dart';
@@ -46,6 +47,7 @@ export 'chat_items.dart';
 export 'git_state.dart';
 export 'sidebar_settings.dart' show ProjectPlace;
 
+part 'multi_model.dart';
 part 'session_actions.dart';
 part 'session_events.dart';
 part 'session_handoff.dart';

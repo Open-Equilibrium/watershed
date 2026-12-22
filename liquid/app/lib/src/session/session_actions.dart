@@ -565,6 +565,15 @@ extension ThreadActions on ThreadSession {
         _state.notify(NoticeLevel.error, 'No model is available.');
         return false;
       }
+      if (models.value case final several?) {
+        return await _sendToEach(
+          several,
+          text,
+          attachments: attachments,
+          reviewComments: reviewComments,
+          previewAnnotations: previewAnnotations,
+        );
+      }
       final project = startRoot.value != null;
       final mode = permissions.value;
       final fromBase = project && newWorktree.value ? base.value : null;
@@ -693,11 +702,12 @@ extension ThreadActions on ThreadSession {
   Future<void> _linkIssue(
     HostBackend host,
     String root,
-    BridgeIssueSummary picked,
-  ) => _state.act(
+    BridgeIssueSummary picked, {
+    String? thread,
+  }) => _state.act(
     () => host.linkIssue(
       root,
-      key.thread,
+      thread ?? key.thread,
       picked.reference,
       url: picked.url,
       displayKey: picked.displayKey,
@@ -715,34 +725,44 @@ extension ThreadActions on ThreadSession {
     base.value = picked.before.base;
   }
 
-  Future<BridgeHostThread?> _listedOn(HostBackend host) async =>
+  Future<BridgeHostThread?> _listedOn(HostBackend host, String thread) async =>
       (await host.threads())
-          .where((listed) => listed.thread.id == key.thread)
+          .where((listed) => listed.thread.id == thread)
           .firstOrNull;
 
-  Future<SessionBackend?> _startedOn(HostBackend host) async {
-    final listed = await _listedOn(host);
+  Future<({String root, SessionBackend? started})?> _lookUp(
+    HostBackend host,
+    String thread,
+  ) async {
+    final listed = await _listedOn(host, thread);
     if (listed == null) return null;
-    final left = await host.open(listed.root, key.thread);
+    final left = await host.open(listed.root, thread);
     try {
       if ((await left.turns()).isNotEmpty) {
-        root = listed.root;
-        return left;
+        return (root: listed.root, started: left);
       }
     } on Object {
       left.close();
       rethrow;
     }
     left.close();
-    if (listed.root != root) {
+    return (root: listed.root, started: null);
+  }
+
+  Future<SessionBackend?> _startedOn(HostBackend host) async {
+    final found = await _lookUp(host, key.thread);
+    if (found == null) return null;
+    if (found.started != null) {
+      root = found.root;
+    } else if (found.root != root) {
       _state.rekeyDraft(this, key.environment, thread: _newThreadId());
     }
-    return null;
+    return found.started;
   }
 
   Future<bool> _recorded() async {
     try {
-      return host != null && await _listedOn(host!) != null;
+      return host != null && await _listedOn(host!, key.thread) != null;
     } on Object {
       return false;
     }
@@ -874,8 +894,10 @@ extension ThreadActions on ThreadSession {
     final session = _session;
     if (session == null) {
       if (!_refuses('apply the model selection')) {
+        final several = models.value;
         _startWith(next);
         _modelPicked = true;
+        models.value = several == null ? null : [next, ...several.skip(1)];
       }
       return;
     }

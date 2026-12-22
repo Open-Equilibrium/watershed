@@ -11,6 +11,8 @@ import 'package:liquid/src/agent/chat_view.dart';
 import 'package:liquid/src/agent/conversation_block.dart';
 import 'package:liquid/src/agent/conversation_blocks.dart';
 import 'package:liquid/src/agent/held_list.dart';
+import 'package:liquid/src/agent/model_picker.dart';
+import 'package:liquid/src/agent/permissions_menu.dart' show StartChip;
 import 'package:liquid/src/agent/rail.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/workspace/document_find.dart';
@@ -184,6 +186,33 @@ ScrollPosition chatScroll(WidgetTester tester) =>
     tester.widget<HeldList>(find.byType(HeldList)).controller!.position;
 
 void main() {
+  testWidgets('a new thread in a Conversation Block takes one model', (
+    tester,
+  ) async {
+    final kit = _Kit(tester);
+    kit.host.providerList = [
+      providerOf(
+        models: [modelOf('opus', 'Opus'), modelOf('sonnet', 'Sonnet')],
+      ),
+    ];
+    await kit.show([null]);
+    final chip = find.descendant(of: tiles, matching: find.byType(ModelMenu));
+    await tester.tap(chip);
+    await tester.pumpAndSettle();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.tap(find.byKey(const Key('model claudeAgent sonnet')));
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<StartChip>(
+            find.descendant(of: chip, matching: find.byType(StartChip)).first,
+          )
+          .label,
+      'Sonnet',
+    );
+  });
+
   testWidgets(
     'a conversation on a Page answers, asks and stops like in Messages',
     (tester) async {

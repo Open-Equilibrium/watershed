@@ -66,12 +66,15 @@ class ThreadSession {
   final handoff = ValueNotifier<BridgeHandoff?>(null);
   final activity = ValueNotifier(idleActivity);
   final model = ValueNotifier<BridgeModelChoice?>(null);
+  final models = ValueNotifier<List<BridgeModelChoice>?>(null);
+  final _tried = <(String, String), _Tried>{};
   final fallback = ValueNotifier<ModelStandIn?>(null);
   var _modelPicked = false;
 
   BridgeModelChoice? get wantedModel => fallback.value?.wanted ?? model.value;
 
   void _startWith(BridgeModelChoice? choice) {
+    models.value = null;
     model.value = choice;
     fallback.value = null;
     _modelPicked = false;
