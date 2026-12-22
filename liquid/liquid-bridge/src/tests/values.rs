@@ -3,11 +3,12 @@ use std::fmt::Debug;
 use meta_harness_core::{
     Agent, AgentChange, AgentChangeKind, BrowserViewport, CategoryCost, ChatItem, ChecksState,
     GitHubStatus, Group, HostResources, IssueLinkedPullRequest, ItemDetail, ItemId, ItemKind,
-    LimitsAccount, Lineage, LineageRow, ModelAlias, ModelChoice, ModelPrice, Pace, Permissions,
-    Placement, PreviewAnnotation, ProjectScript, ProviderLimits, PullRequestState, Refs, Relation,
-    RemoteBranches, Repository, ServerBrowserTab, ServerBrowserTabState, ThreadPullRequest,
-    ThreadState, ThreadSummary, TokenSplit, TurnId, UsageBucket, UsageLimits, UsagePriceChange,
-    UsageSource, UsageSummary, UsageWindow, WorkflowStepEntry,
+    LimitsAccount, Lineage, LineageRow, LinkedIssue, ModelAlias, ModelChoice, ModelPrice, Pace,
+    Permissions, Placement, PreviewAnnotation, ProjectScript, ProviderLimits, PullRequestState,
+    Refs, Relation, RemoteBranches, Repository, ServerBrowserTab, ServerBrowserTabState, Signals,
+    ThreadChange, ThreadPullRequest, ThreadState, ThreadSummary, TokenSplit, TurnId, Undoable,
+    UsageBucket, UsageLimits, UsagePriceChange, UsageSource, UsageSummary, UsageWindow,
+    WorkflowStepEntry,
 };
 
 use crate::api::agents::{BridgeAgent, BridgeAgentChange};
@@ -16,7 +17,7 @@ use crate::api::git::{BridgeIssueLinkedPullRequest, BridgeRefs, BridgeRemoteBran
 use crate::api::github::BridgeGitHubStatus;
 use crate::api::session::{
     BridgePreviewAnnotation, BridgePreviewElement, BridgePreviewRect, BridgeStyleChange,
-    BridgeThreadChange,
+    BridgeThreadChange, BridgeThreadUndo,
 };
 use crate::api::usage::{
     BridgeModelAlias, BridgeModelPrice, BridgeProviderLimits, BridgeUsagePriceChanges,
@@ -49,10 +50,14 @@ fn a_thread_keeps_its_place_and_each_of_its_states() {
     let states = [
         ThreadState::PendingApproval,
         ThreadState::AwaitingInput,
-        ThreadState::Working,
+        ThreadState::NeedsYou,
+        ThreadState::SettingUp,
         ThreadState::Connecting,
+        ThreadState::Working,
         ThreadState::Waiting,
+        ThreadState::Limited,
         ThreadState::Failed,
+        ThreadState::PlanReady,
         ThreadState::Completed,
     ];
     for (at, state) in states.into_iter().enumerate() {
@@ -76,6 +81,10 @@ fn a_thread_keeps_its_place_and_each_of_its_states() {
                 snoozed_until_ms: Some(8),
                 raised_hand: true,
                 active_order_key: "a1".into(),
+                ordered: true,
+                unsettled_ms: Some(9),
+                snoozed_ms: Some(10),
+                raised_ms: Some(11),
                 ..Placement::default()
             },
             regenerating_title: true,
@@ -84,8 +93,37 @@ fn a_thread_keeps_its_place_and_each_of_its_states() {
                 state: pull,
                 checks,
             }),
+            signals: Signals {
+                subagents: 2,
+                terminals: 3,
+                issues: vec![LinkedIssue {
+                    display_key: "#7".into(),
+                    title: "Crash".into(),
+                    url: "https://github.com/acme/api/issues/7".into(),
+                }],
+                request: Some("request-1".into()),
+                run: Some("run-1".into()),
+                finished_ms: Some(12),
+                auto_settle_off: true,
+                ..Signals::default()
+            },
         };
-        same(convert::thread_summary(summary.clone()), summary);
+        let shown = convert::thread_summary(summary.clone());
+        same(shown.clone(), summary.clone());
+        for (action, undoable) in [
+            (BridgeThreadUndo::Settle, Undoable::Settle),
+            (BridgeThreadUndo::Snooze, Undoable::Snooze),
+            (BridgeThreadUndo::Unpin, Undoable::Unpin),
+        ] {
+            let before = summary.placement.clone();
+            assert_eq!(
+                convert::thread_undo(action, shown.placement.clone()),
+                ThreadChange::Undo {
+                    action: undoable,
+                    before
+                }
+            );
+        }
     }
     for change in [
         BridgeThreadChange::Pin,
@@ -97,6 +135,22 @@ fn a_thread_keeps_its_place_and_each_of_its_states() {
         BridgeThreadChange::RegenerateTitle,
     ] {
         same(change, convert::thread_change(change));
+    }
+    for (change, core) in [
+        (
+            BridgeThreadChange::AutoSettle,
+            ThreadChange::AutoSettle(true),
+        ),
+        (
+            BridgeThreadChange::NeverAutoSettle,
+            ThreadChange::AutoSettle(false),
+        ),
+        (
+            BridgeThreadChange::TurnIntoProject,
+            ThreadChange::TurnIntoProject,
+        ),
+    ] {
+        assert_eq!(convert::thread_change(change), core);
     }
     for kind in [
         ItemKind::UserMessage,

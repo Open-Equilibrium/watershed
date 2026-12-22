@@ -4,9 +4,9 @@ use meta_harness_core::{
     LocalServer, ModelChoice, OptionValue, Pace, PendingRequest, Placement, ProjectScript,
     Provider, PullRequestCheck, PullRequestDetail, PullRequestFile, PullRequestState,
     PullRequestSummary, Question, Relation, Repository, Request, ReviewGuideState, ReviewThread,
-    RunStatus, ScheduleKind, Snapshot, Statistics, StepStatus, ThreadChange, ThreadComment,
-    ThreadEvent, ThreadPullRequest, ThreadState, ThreadSummary, TimelineEvent, Turn, TurnStatus,
-    Usage, UsageLimits, visible, visible_lines, visible_name,
+    RunStatus, ScheduleKind, Signals, Snapshot, Statistics, StepStatus, ThreadChange,
+    ThreadComment, ThreadEvent, ThreadPullRequest, ThreadState, ThreadSummary, TimelineEvent, Turn,
+    TurnStatus, Undoable, Usage, UsageLimits, visible, visible_lines, visible_name,
 };
 
 use crate::api::details::{
@@ -29,9 +29,10 @@ use crate::api::git::{
     BridgeReviewThread, BridgeThreadComment, BridgeTimelineEvent,
 };
 use crate::api::session::{
-    BridgeChecksState, BridgeModel, BridgeModelChoice, BridgeModelOption, BridgeProvider,
-    BridgePullRequestState, BridgeThreadChange, BridgeThreadPlacement, BridgeThreadPullRequest,
-    BridgeThreadState, BridgeThreadSummary,
+    BridgeChecksState, BridgeLinkedIssue, BridgeModel, BridgeModelChoice, BridgeModelOption,
+    BridgeProvider, BridgePullRequestState, BridgeThreadChange, BridgeThreadPlacement,
+    BridgeThreadPullRequest, BridgeThreadSignals, BridgeThreadState, BridgeThreadSummary,
+    BridgeThreadUndo,
 };
 use crate::api::thread::{
     BridgeContext, BridgeModelUsage, BridgeSnapshot, BridgeStatistics, BridgeToolCalls,
@@ -600,6 +601,61 @@ pub(crate) fn thread_summary(thread: ThreadSummary) -> BridgeThreadSummary {
         placement: placement(thread.placement),
         regenerating_title: thread.regenerating_title,
         pull_request: thread.pull_request.map(thread_pull_request),
+        signals: thread_signals(thread.signals),
+    }
+}
+
+fn thread_signals(signals: Signals) -> BridgeThreadSignals {
+    BridgeThreadSignals {
+        child: signals.child,
+        subagents: signals.subagents,
+        terminals: signals.terminals,
+        issues: signals
+            .issues
+            .into_iter()
+            .map(|issue| BridgeLinkedIssue {
+                display_key: visible_name(&issue.display_key),
+                title: visible_name(&issue.title),
+                url: issue.url,
+            })
+            .collect(),
+        request: signals.request,
+        run: signals.run,
+        failed_run: signals.failed_run,
+        finished_ms: signals.finished_ms.map(int),
+        quiet: signals.quiet,
+        background_wake: signals.background_wake,
+        auto_settle_off: signals.auto_settle_off,
+    }
+}
+
+pub(crate) fn thread_undo(action: BridgeThreadUndo, before: BridgeThreadPlacement) -> ThreadChange {
+    let ms = |at: Option<i64>| at.and_then(|at| u64::try_from(at).ok());
+    ThreadChange::Undo {
+        action: match action {
+            BridgeThreadUndo::Settle => Undoable::Settle,
+            BridgeThreadUndo::Snooze => Undoable::Snooze,
+            BridgeThreadUndo::Unpin => Undoable::Unpin,
+        },
+        before: Placement {
+            pinned: before.pinned,
+            pin_order_key: before.pin_order_key,
+            created_ms: ms(before.created_ms),
+            inbox_ms: ms(before.inbox_ms),
+            sent_ms: ms(before.sent_ms),
+            working: before.working,
+            working_since_ms: ms(before.working_since_ms),
+            settled: before.settled,
+            settled_ms: ms(before.settled_ms),
+            snoozed_until_ms: ms(before.snoozed_until_ms),
+            raised_hand: before.raised_hand,
+            completed_run: before.completed_run,
+            active_order_key: before.active_order_key,
+            ordered: before.ordered,
+            unsettled_ms: ms(before.unsettled_ms),
+            snoozed_ms: ms(before.snoozed_ms),
+            raised_ms: ms(before.raised_ms),
+        },
     }
 }
 
@@ -630,6 +686,9 @@ pub(crate) fn thread_change(change: BridgeThreadChange) -> ThreadChange {
         BridgeThreadChange::Unsnooze => ThreadChange::Unsnooze,
         BridgeThreadChange::MarkUnread => ThreadChange::MarkUnread,
         BridgeThreadChange::RegenerateTitle => ThreadChange::RegenerateTitle,
+        BridgeThreadChange::AutoSettle => ThreadChange::AutoSettle(true),
+        BridgeThreadChange::NeverAutoSettle => ThreadChange::AutoSettle(false),
+        BridgeThreadChange::TurnIntoProject => ThreadChange::TurnIntoProject,
     }
 }
 
@@ -648,6 +707,10 @@ fn placement(placement: Placement) -> BridgeThreadPlacement {
         raised_hand: placement.raised_hand,
         active_order_key: placement.active_order_key,
         completed_run: placement.completed_run,
+        ordered: placement.ordered,
+        unsettled_ms: placement.unsettled_ms.map(int),
+        snoozed_ms: placement.snoozed_ms.map(int),
+        raised_ms: placement.raised_ms.map(int),
     }
 }
 
@@ -655,10 +718,14 @@ fn thread_state(state: ThreadState) -> BridgeThreadState {
     match state {
         ThreadState::PendingApproval => BridgeThreadState::PendingApproval,
         ThreadState::AwaitingInput => BridgeThreadState::AwaitingInput,
+        ThreadState::NeedsYou => BridgeThreadState::NeedsYou,
+        ThreadState::SettingUp => BridgeThreadState::SettingUp,
         ThreadState::Working => BridgeThreadState::Working,
         ThreadState::Connecting => BridgeThreadState::Connecting,
         ThreadState::Waiting => BridgeThreadState::Waiting,
+        ThreadState::Limited => BridgeThreadState::Limited,
         ThreadState::Failed => BridgeThreadState::Failed,
+        ThreadState::PlanReady => BridgeThreadState::PlanReady,
         ThreadState::Completed => BridgeThreadState::Completed,
     }
 }

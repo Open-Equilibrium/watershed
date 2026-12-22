@@ -6,6 +6,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_view.dart';
+import 'package:liquid/src/agent/draft_rows.dart';
 import 'package:liquid/src/agent/rail.dart';
 import 'package:liquid/src/agent/shell_menus.dart';
 import 'package:liquid/src/agent/tabs/new_tab_page.dart';
@@ -13,7 +14,10 @@ import 'package:liquid/src/agent/tabs/tab_strip.dart';
 import 'package:liquid/src/diff/diff_view.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/agents.dart';
+import 'package:liquid/src/rust/api/conversation.dart';
+import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/git.dart';
+import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/session_state.dart';
@@ -27,7 +31,7 @@ import 'package:liquid/src/workspace/repository_rows.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
-import 'focus_kit.dart' hide key;
+import 'focus_kit.dart';
 import 'issues_page_test.dart' show detailOf, issueOf;
 import 'page_kit.dart';
 import 'repository_kit.dart';
@@ -179,6 +183,13 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  final composer = find.byKey(const Key('composer'));
+
+  Future<void> type(WidgetTester tester, String text) async {
+    await tester.enterText(composer, text);
+    await tester.pumpAndSettle();
+  }
+
   Future<void> ask(
     WidgetTester tester,
     String thread, {
@@ -221,6 +232,138 @@ void main() {
     expect(bar(tester), ['Notes', 'Ideas', 'Plan', '[Later]']);
     await tap(tester, row('Notes'));
     expect(bar(tester), ['[Notes]', 'Ideas', 'Plan', 'Later']);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets('threads and drafts open in the current tab or one of their own, '
+      'and ⇧-click, then ⌘-click, selects threads without a tab', (
+    tester,
+  ) async {
+    await show(tester, ['Plan']);
+    await tap(tester, find.bySemanticsLabel('Messages'));
+    await tap(tester, row('Fix login'));
+    expect(bar(tester), ['[Fix login]']);
+    await tap(tester, row('Add tests'), buttons: kMiddleMouseButton);
+    expect(bar(tester), ['Fix login', '[Add tests]']);
+    await press(tester, LogicalKeyboardKey.keyW);
+
+    await tap(tester, row('Add tests'), buttons: kSecondaryButton);
+    await tap(tester, find.text('Open in new tab'));
+    expect(bar(tester), ['Fix login', '[Add tests]']);
+    await press(tester, LogicalKeyboardKey.keyW);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tap(tester, row('Add tests'));
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await commandTap(tester, row('Fix login'));
+    await commandTap(tester, row('Fix login'));
+    expect(bar(tester), ['[Fix login]']);
+    await tap(tester, row('Add tests'), buttons: kSecondaryButton);
+    expectOne(find.text('Settle (2)'));
+    await key(tester, LogicalKeyboardKey.escape);
+    await tap(tester, row('Add tests'));
+    expect(bar(tester), ['[Add tests]']);
+
+    session.newSession(start: (address: null, root: acmeRoot));
+    await tester.pumpAndSettle();
+    await type(tester, 'Write the notes');
+    await tap(tester, row('Fix login'));
+    final draft = find.descendant(
+      of: find.byType(DraftRows),
+      matching: find.text('Write the notes'),
+    );
+    await commandTap(tester, draft);
+    expect(bar(tester), ['Fix login', '[New thread]']);
+    expect(session.composerDrafts.composer.text, 'Write the notes');
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets('a found message opens its thread from a Page and jumps to the '
+      'text; ⌘F and ⌘Z act on the tab that shows', (tester) async {
+    await show(tester, ['Plan']);
+    for (final thread in host.sessions.values) {
+      thread.current = snapshotOf(
+        transcript: [
+          chatItem(item(1, BridgeItemKind.userMessage), 1, 'wait and retry'),
+        ],
+      );
+    }
+    host.matches = {
+      'retry': const [
+        BridgeThreadMatch(
+          threadId: 'thread-2',
+          snippet: 'wait and retry',
+          fromPerson: true,
+        ),
+      ],
+    };
+    final found = find.byKey(const Key('document find field'));
+    await press(tester, LogicalKeyboardKey.keyF);
+    expectNone(found);
+
+    await tap(tester, find.bySemanticsLabel('Messages'));
+    expect(bar(tester), ['[Plan]']);
+    await tap(tester, row('Fix login'), buttons: kSecondaryButton);
+    await tap(tester, find.text('Settle thread'));
+    await press(tester, LogicalKeyboardKey.keyZ);
+    expect(host.calls, contains('undo settle thread-1'));
+    expect(kit.fake.undos, 0);
+    await tap(tester, row('Fix login'), buttons: kSecondaryButton);
+    await tap(tester, find.text('Settle thread'));
+    await key(tester, LogicalKeyboardKey.arrowDown);
+    await press(tester, LogicalKeyboardKey.keyZ);
+    expect(kit.fake.undos, 1);
+
+    await tester.enterText(find.byKey(const Key('thread-search')), 'retry');
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    await commandTap(tester, find.byKey(const Key('session-thread-2')));
+    expect(bar(tester), ['Plan', '[Add tests]']);
+    expect(tester.widget<TextField>(found).controller?.text, 'retry');
+    expectOne(find.text('1/1'));
+    await tap(tester, find.byTooltip('Clear thread search'));
+    await tap(tester, find.byKey(const Key('shelf-settled')));
+    await tap(tester, row('Fix login'));
+    expect(bar(tester), ['Plan', '[Fix login]']);
+    expectNone(found);
+    await press(tester, LogicalKeyboardKey.keyF);
+    expect(tester.widget<TextField>(found).controller?.text, isEmpty);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets('⌘Z takes back the newer of a thread action and a Page edit', (
+    tester,
+  ) async {
+    await show(tester, ['Plan']);
+    await tap(tester, find.bySemanticsLabel('Messages'));
+    Future<void> settle() async {
+      await tap(tester, row('Fix login'), buttons: kSecondaryButton);
+      await tap(tester, find.text('Settle thread'));
+    }
+
+    Future<void> edit(BridgeMutationKind kind) async {
+      await kit.workspace.apply(
+        mutation(kind, page: 'page-Plan', block: 'chat', text: 'Map'),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    kit.fake.conversations['chat'] = const BridgeConversation(
+      thread: BridgeConversationThread(
+        environment: 'env-mac',
+        thread: 'thread-2',
+        title: 'Add tests',
+      ),
+    );
+    await settle();
+    await edit(BridgeMutationKind.followConversationTitle);
+    await press(tester, LogicalKeyboardKey.keyZ);
+    expect(host.calls, contains('undo settle thread-1'));
+    expect(kit.fake.undos, 0);
+
+    host.calls.clear();
+    await settle();
+    await edit(BridgeMutationKind.renamePage);
+    await press(tester, LogicalKeyboardKey.keyZ);
+    expect(host.calls, isNot(contains('undo settle thread-1')));
+    expect(kit.fake.undos, 1);
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
   testWidgets('one list holds Pages and threads, and selecting a tab brings '
@@ -492,13 +635,6 @@ void main() {
     }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
   }
 
-  final composer = find.byKey(const Key('composer'));
-
-  Future<void> type(WidgetTester tester, String text) async {
-    await tester.enterText(composer, text);
-    await tester.pumpAndSettle();
-  }
-
   const command = LogicalKeyboardKey.metaLeft;
 
   testWidgets('⌘⌥⏎ sends in the thread and starts the next one in its tab, and '
@@ -548,7 +684,7 @@ void main() {
     open();
     await tester.pumpAndSettle();
     expect(bar(tester), ['Plan', '[New thread]', 'New thread']);
-    expectOne(find.text('Write the notes'));
+    expect(session.composerDrafts.composer.text, 'Write the notes');
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
   for (final (name, held) in [

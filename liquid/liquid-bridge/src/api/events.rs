@@ -10,6 +10,7 @@ pub enum BridgeEventKind {
     ThreadChanged,
     ActivityChanged,
     AgentChanged,
+    ThreadsChanged,
     RolledBack,
     ItemStarted,
     ContentDelta,

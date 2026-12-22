@@ -7,6 +7,7 @@ import '../agent/model_picker.dart' show ModelMenu;
 import '../agent/permissions_menu.dart' show permissionsText;
 import '../controls.dart';
 import '../diff/diff_settings.dart';
+import '../notifications/notification_settings.dart';
 import '../rust/api/session.dart';
 import '../session/session_state.dart';
 import 'host_settings_pane.dart';
@@ -142,6 +143,67 @@ class ChatPane extends StatelessWidget {
   );
 }
 
+class NotificationsSection extends StatefulWidget {
+  const NotificationsSection({super.key, required this.settings});
+
+  final NotificationSettingsController settings;
+
+  @override
+  State<NotificationsSection> createState() => _NotificationsSectionState();
+}
+
+class _NotificationsSectionState extends State<NotificationsSection> {
+  String? _refusal;
+  var _asking = false;
+
+  Future<void> _choose(NotificationMode mode) async {
+    if (_asking) return;
+    _asking = true;
+    setState(() => _refusal = null);
+    final refusal = await widget.settings.choose(mode);
+    _asking = false;
+    if (mounted) setState(() => _refusal = refusal);
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.settings,
+    builder: (context, _) {
+      final settings = widget.settings.value;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SettingsSectionTitle('Notifications'),
+          _choice(
+            switch (_refusal) {
+              null => threadNotificationsText,
+              final refusal => SettingText(
+                threadNotificationsText.title,
+                refusal,
+              ),
+            },
+            value: settings.mode,
+            defaultValue: NotificationMode.off,
+            resetLabel: 'Reset thread notifications to default',
+            options: [
+              for (final mode in NotificationMode.values) (mode, mode.label),
+            ],
+            onChanged: (mode) => unawaited(_choose(mode)),
+          ),
+          switchSetting(
+            inAppNotificationsText,
+            value: settings.inApp,
+            resetLabel: 'Reset in-app notifications to default',
+            defaultValue: false,
+            onChanged: (on) =>
+                widget.settings.change(settings.copyWith(inApp: on)),
+          ),
+        ],
+      );
+    },
+  );
+}
+
 class DiffsPane extends StatelessWidget {
   const DiffsPane({super.key, required this.settings});
 
@@ -190,6 +252,16 @@ class DiffsPane extends StatelessWidget {
     },
   );
 }
+
+const threadNotificationsText = SettingText(
+  'Thread notifications',
+  'System alerts when a thread finishes, fails, or needs input or approval. Applies to this device while Liquid is open.',
+);
+const inAppNotificationsText = SettingText(
+  'In-app notifications',
+  'Show a notice when another thread finishes, fails, or needs input or approval while this app has focus.',
+);
+const notificationsTexts = [threadNotificationsText, inAppNotificationsText];
 
 const followUpBehaviorText = SettingText(
   'Follow-up behavior',

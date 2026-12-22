@@ -31,15 +31,60 @@ class ChatFind {
   void search(
     String query,
     List<ItemView> items,
-    bool Function(ItemView) past,
-  ) {
+    bool Function(ItemView) past, {
+    FoundNear? near,
+  }) {
     final needle = query.trim();
     pattern = needle.isEmpty
         ? null
         : RegExp(RegExp.escape(needle), caseSensitive: false, unicode: true);
     _matches = _find(items);
-    final from = _matches.indexWhere((match) => !past(match.item));
+    final from = near == null
+        ? _matches.indexWhere((match) => !past(match.item))
+        : _nearest(items, near);
     _at = from < 0 ? 0 : from;
+  }
+
+  int _nearest(List<ItemView> items, FoundNear near) {
+    final before = _bare(near.before);
+    final after = _bare(near.after);
+    var best = -1;
+    var at = -1;
+    var index = 0;
+    for (final item in items) {
+      final said = (item.kind == BridgeItemKind.userMessage) == near.fromPerson;
+      for (final block in _blocks(item)) {
+        for (final match in pattern!.allMatches(block)) {
+          if (said) {
+            final shared =
+                _shared(
+                  _bare(block.substring(0, match.start)).reversed.toList(),
+                  before.reversed.toList(),
+                ) +
+                _shared(_bare(block.substring(match.end)), after);
+            if (shared >= best) {
+              best = shared;
+              at = index;
+            }
+          }
+          index++;
+        }
+      }
+    }
+    return at;
+  }
+
+  static List<String> _bare(String text) => text
+      .toLowerCase()
+      .replaceAll(RegExp(r'[^\p{L}\p{N}]', unicode: true), '')
+      .split('');
+
+  static int _shared(List<String> left, List<String> right) {
+    var at = 0;
+    while (at < left.length && at < right.length && left[at] == right[at]) {
+      at++;
+    }
+    return at;
   }
 
   void refresh(List<ItemView> items) {

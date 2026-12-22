@@ -72,9 +72,10 @@ Use these names consistently. For behavior see the [topic index](README.md#topic
 [Interaction patterns](docs/design/guidelines.md#patterns) and [session boundaries](SECURITY.md#meta-harness-agent-sessions) govern these controls.
 
 - **Agent surface** — Liquid's session UI. **Start page** — recent threads and new-thread setup before the first message. **Input area** — composer or agent question.
-- **Thread list** — sidebar combining responding hosts. **Thread list section** — Snoozed, Settled, Pinned, Working or active grouping. **Thread card** — row with project, title and host. **State word** — status shown in place of time.
+- **Thread list** — sidebar combining responding hosts. **Thread list section** — Snoozed, Settled, Pinned, Working or active grouping. **Thread card** — row with project, title and host. **State word** — status shown in place of time. **Woke** — back from Snooze and not opened since. **Sidebar scope** — chosen projects and agent hosts whose threads the sidebar shows.
 - **Pin** keeps a thread near the top. **Settle** shelves finished work. **Archive** removes it from the list until restored. **Mark unread** moves the read mark before the last finished run.
 - **Snooze** hides a thread until wake time or a request for the person. **Snooze option** — configurable duration or scheduled wake time.
+- **Thread notification** — a macOS alert, sound or notice in the app when a thread finishes, fails or needs the person.
 - **Thread details** — session information and controls beside the Chat or in a popover. **Lineage** — parent, forks and subagents. **Machine load** — host CPU, memory and disk usage.
 - **Context window** — tokens a model accepts per request. **Thread statistics** — reported tokens, working and tool time and tool outcomes per turn.
 - **Provider status** — T3 instance headline, detail, version and state. **Text generation model** — T3's selection for generated text. **Source control writer model** — optional override for commit, PR and branch text.

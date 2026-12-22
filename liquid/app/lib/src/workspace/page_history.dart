@@ -144,7 +144,9 @@ class _PageHistoryDialogState extends State<PageHistoryDialog> {
 
   Future<void> _restore(BridgeVersion version) async {
     try {
-      await _state.workspace.restore(page: widget.page, to: version.after);
+      await _state.edited(
+        _state.workspace.restore(page: widget.page, to: version.after),
+      );
     } on Object catch (error) {
       _state.report('Liquid did not restore this version: $error');
       return;

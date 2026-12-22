@@ -9,7 +9,7 @@ use meta_harness_core::{
     Attachment, Automation, LineageChanges, LocalServer, ModelFavorite, Outgoing,
     PreviewAnnotation, PreviewElement, PreviewRect, PreviewStyleChange, ProviderStatusKey,
     ReviewComment, StartThread, ThreadChange, ThreadEvent, ThreadSummary, TurnStatus, Watch,
-    Workspace, default_home, visible_name,
+    Workspace, default_home, visible, visible_name,
 };
 use tokio::runtime::{Runtime, RuntimeFlavor};
 
@@ -290,6 +290,29 @@ pub struct BridgeThreadSummary {
     pub placement: BridgeThreadPlacement,
     pub regenerating_title: bool,
     pub pull_request: Option<BridgeThreadPullRequest>,
+    pub signals: BridgeThreadSignals,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BridgeThreadSignals {
+    pub child: bool,
+    pub subagents: u32,
+    pub terminals: u32,
+    pub issues: Vec<BridgeLinkedIssue>,
+    pub request: Option<String>,
+    pub run: Option<String>,
+    pub failed_run: bool,
+    pub finished_ms: Option<i64>,
+    pub quiet: bool,
+    pub background_wake: bool,
+    pub auto_settle_off: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeLinkedIssue {
+    pub display_key: String,
+    pub title: String,
+    pub url: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -330,6 +353,10 @@ pub struct BridgeThreadPlacement {
     pub raised_hand: bool,
     pub completed_run: bool,
     pub active_order_key: String,
+    pub ordered: bool,
+    pub unsettled_ms: Option<i64>,
+    pub snoozed_ms: Option<i64>,
+    pub raised_ms: Option<i64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -341,22 +368,37 @@ pub enum BridgeThreadChange {
     Unsnooze,
     MarkUnread,
     RegenerateTitle,
+    AutoSettle,
+    NeverAutoSettle,
+    TurnIntoProject,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeThreadUndo {
+    Settle,
+    Snooze,
+    Unpin,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeThreadMatch {
     pub thread_id: String,
     pub snippet: String,
+    pub from_person: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeThreadState {
     PendingApproval,
     AwaitingInput,
-    Working,
+    NeedsYou,
+    SettingUp,
     Connecting,
+    Working,
     Waiting,
+    Limited,
     Failed,
+    PlanReady,
     Completed,
 }
 
@@ -395,11 +437,15 @@ pub(crate) fn run<T: Send>(future: impl Future<Output = T> + Send) -> T {
     }
 }
 
+type Opener =
+    fn(Host) -> std::pin::Pin<Box<dyn Future<Output = Result<Stream<()>, String>> + Send>>;
+
 #[flutter_rust_bridge::frb(opaque)]
 pub struct AgentHost {
     pub(crate) host: Host,
     pub(crate) local: bool,
     announcements: stream::Generation,
+    thread_changes: stream::Generation,
 }
 
 impl AgentHost {
@@ -414,6 +460,7 @@ impl AgentHost {
             host,
             local: true,
             announcements: stream::Generation::default(),
+            thread_changes: stream::Generation::default(),
         })
     }
 
@@ -430,6 +477,7 @@ impl AgentHost {
             host,
             local: false,
             announcements: stream::Generation::default(),
+            thread_changes: stream::Generation::default(),
         })
     }
 
@@ -446,31 +494,74 @@ impl AgentHost {
         &self,
         mut deliver: impl FnMut(BridgeEvent) -> bool + Send + 'static,
     ) -> Result<(), String> {
+        let open: Opener = |host| Box::pin(async move { host.agent_announcements().await });
+        self.repeat(&self.announcements, open, move || {
+            deliver(convert::event(BridgeEventKind::AgentChanged, 0))
+        });
+        Ok(())
+    }
+
+    pub fn thread_changes(&self, sink: StreamSink<BridgeEvent>) -> Result<(), String> {
+        attach(sink, |deliver| self.thread_changes_with(deliver))
+    }
+
+    #[flutter_rust_bridge::frb(ignore)]
+    pub fn thread_changes_with(
+        &self,
+        mut deliver: impl FnMut(BridgeEvent) -> bool + Send + 'static,
+    ) -> Result<(), String> {
+        let open: Opener = |host| Box::pin(async move { host.thread_changes().await });
+        self.repeat(&self.thread_changes, open, move || {
+            deliver(convert::event(BridgeEventKind::ThreadsChanged, 0))
+        });
+        Ok(())
+    }
+
+    fn repeat(
+        &self,
+        generation: &stream::Generation,
+        open: Opener,
+        mut deliver: impl FnMut() -> bool + Send + 'static,
+    ) {
         let host = self.host.clone();
-        let mut ended = self.announcements.replace();
+        let mut ended = generation.replace();
         RUNTIME.spawn(async move {
-            let Some(Ok(mut announcements)) =
-                stream::reconnect(&mut ended, || host.agent_announcements()).await
+            let Some(Ok(mut signals)) = stream::reconnect(&mut ended, || open(host.clone())).await
             else {
                 return;
             };
             loop {
-                match stream::until_ended(&mut ended, announcements.recv()).await {
+                match stream::until_ended(&mut ended, signals.recv()).await {
                     None => return,
                     Some(Ok(Some(()))) => {}
                     Some(Ok(None) | Err(_)) => {
-                        match stream::reconnect(&mut ended, || host.agent_announcements()).await {
-                            Some(Ok(reopened)) => announcements = reopened,
+                        match stream::reconnect(&mut ended, || open(host.clone())).await {
+                            Some(Ok(reopened)) => signals = reopened,
                             _ => return,
                         }
                     }
                 }
-                if !deliver(convert::event(BridgeEventKind::AgentChanged, 0)) {
+                if !deliver() {
                     return;
                 }
             }
         });
-        Ok(())
+    }
+
+    pub fn thread_changes_stop(&self) {
+        self.thread_changes.stop();
+    }
+
+    pub fn search_threads(&self, query: String) -> Result<Vec<BridgeThreadMatch>, String> {
+        let found = run(self.host.search_threads(&query))?;
+        Ok(found
+            .into_iter()
+            .map(|found| BridgeThreadMatch {
+                thread_id: found.thread_id,
+                snippet: visible(&found.snippet),
+                from_person: found.from_person,
+            })
+            .collect())
     }
 
     pub fn agent_announcements_stop(&self) {
@@ -856,15 +947,15 @@ impl AgentProject {
         run(self.project.change(&id, &ThreadChange::Snooze { until_ms }))
     }
 
-    pub fn search_threads(&self, query: String) -> Result<Vec<BridgeThreadMatch>, String> {
-        let found = run(self.project.search(&query))?;
-        Ok(found
-            .into_iter()
-            .map(|found| BridgeThreadMatch {
-                thread_id: found.thread_id,
-                snippet: found.snippet,
-            })
-            .collect())
+    pub fn undo_thread(
+        &self,
+        id: String,
+        action: BridgeThreadUndo,
+        before: BridgeThreadPlacement,
+    ) -> Result<(), String> {
+        run(self
+            .project
+            .change(&id, &convert::thread_undo(action, before)))
     }
 
     pub fn git(&self) -> GitCheckout {

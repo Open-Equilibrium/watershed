@@ -69,6 +69,7 @@ const _groups = [
 ];
 
 const _settingTexts = {
+  SettingsSection.general: notificationsTexts,
   SettingsSection.appearance: [
     SettingText(timeFormatTitle, timeFormatNote),
     SettingText(usageConsumedTitle, usageConsumedNote),
