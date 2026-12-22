@@ -102,13 +102,17 @@ BridgeProviderSetup _signs(
 BridgeProviderSetup _waits(BridgeSignInStep? step, {String? message}) =>
     _signs(BridgeSignInPhase.waiting, step: step, message: message);
 
-BridgeSignInStep _browser({bool consent = false, String url = _signInPage}) =>
-    BridgeSignInStep(
-      kind: BridgeSignInStepKind.browser,
-      id: 'step-1',
-      url: url,
-      consent: consent,
-    );
+BridgeSignInStep _browser({
+  bool consent = false,
+  String url = _signInPage,
+  BridgePastedBack? paste,
+}) => BridgeSignInStep(
+  kind: BridgeSignInStepKind.browser,
+  id: 'step-1',
+  url: url,
+  consent: consent,
+  paste: paste,
+);
 
 const _idleInstall = BridgeInstallPhase.idle;
 const _idleSignIn = BridgeSignInPhase.idle;
@@ -487,7 +491,76 @@ void main() {
       expectOne(find.text(refused));
     });
 
-    testWidgets('that needs something typed has no field and names the '
+    testWidgets('that shows a code takes it once in a field that hides it, '
+        'next to the page', (tester) async {
+      await show(tester, [
+        _status(_signedOut),
+      ], setup: _waits(_browser(paste: BridgePastedBack.code)));
+      final field = find.widgetWithText(TextField, 'Paste the code');
+      expect(tester.widget<TextField>(field).obscureText, isTrue);
+      expectOne(find.text('Never paste a password or a key.'));
+      expectOne(find.text('Open browser'));
+      expect(enabled(tester, 'Continue the sign-in'), isFalse);
+
+      await tester.enterText(field, ' one#time ');
+      await tester.pump();
+      final gate = host.gates['finishSignIn'] = Completer<void>();
+      await tester.tap(find.text('Continue'));
+      await tester.pump();
+      expect(host.calls, contains('finish sign-in codex flow-1 one#time'));
+      expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+      gate.completeError('the code has expired');
+      await tester.pumpAndSettle();
+      expectOne(
+        find.text('Could not finish the sign-in: the code has expired'),
+      );
+      expectNone(find.textContaining('one#time'));
+    });
+
+    testWidgets('that ends on a page that does not load takes its address', (
+      tester,
+    ) async {
+      await show(tester, [
+        _status(_signedOut),
+      ], setup: _waits(_browser(paste: BridgePastedBack.address)));
+      const landed = 'http://localhost:1455/auth/callback?code=c1';
+      await tester.enterText(
+        find.widgetWithText(
+          TextField,
+          'If the final localhost page does not load, paste its full URL here.',
+        ),
+        landed,
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(host.calls, contains('finish sign-in codex flow-1 $landed'));
+    });
+
+    testWidgets('that starts again or ends forgets what was pasted', (
+      tester,
+    ) async {
+      await show(tester, [
+        _status(_signedOut),
+      ], setup: _waits(_browser(paste: BridgePastedBack.code)));
+      final field = find.widgetWithText(TextField, 'Paste the code');
+      await tester.enterText(field, 'one#time');
+      await now(
+        tester,
+        _signs(
+          BridgeSignInPhase.waiting,
+          flow: 'flow-2',
+          step: _browser(paste: BridgePastedBack.code),
+        ),
+      );
+      final next = tester.widget<TextField>(field).controller!;
+      expect(next.text, isEmpty);
+      await tester.enterText(field, 'two#time');
+      await now(tester, _signs(BridgeSignInPhase.cancelled, flow: null));
+      expect(next.text, isEmpty);
+      expect(find.byType(TextField), findsNothing);
+    });
+
+    testWidgets('that asks for a password or key has no field and names the '
         'command instead', (tester) async {
       await show(
         tester,

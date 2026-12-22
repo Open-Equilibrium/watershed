@@ -7,11 +7,11 @@ import 'package:flutter/services.dart';
 import '../agent/session_menus.dart' show systemOpen;
 import '../controls.dart';
 import '../copied.dart';
-import '../link_address.dart';
 import '../menu.dart';
 import '../rust/api/provider_setup.dart';
 import '../rust/api/session.dart';
 import '../session/backend.dart';
+import '../sign_in_page.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'setting_menu.dart';
@@ -48,6 +48,7 @@ class _ProviderSetupLinesState extends State<ProviderSetupLines> {
   String? _lost;
   String? _problem;
   String? _method;
+  final _pasted = TextEditingController();
   var _asking = false;
   var _finishing = false;
 
@@ -74,6 +75,9 @@ class _ProviderSetupLinesState extends State<ProviderSetupLines> {
   @override
   void dispose() {
     unawaited(_following?.cancel());
+    _pasted
+      ..clear()
+      ..dispose();
     super.dispose();
   }
 
@@ -82,6 +86,7 @@ class _ProviderSetupLinesState extends State<ProviderSetupLines> {
     _following = null;
     _setup = null;
     _lost = null;
+    _pasted.clear();
     if (!_offered) return;
     _following = widget.host
         .providerSetup(_instance)
@@ -103,6 +108,7 @@ class _ProviderSetupLinesState extends State<ProviderSetupLines> {
         setup.signIn?.phase == BridgeSignInPhase.succeeded &&
         before?.signIn?.phase != BridgeSignInPhase.succeeded &&
         (before != null || !_offer.signedIn);
+    if (_pasteOf(setup) != _pasteOf(before)) _pasted.clear();
     setState(() {
       _setup = setup;
       _lost = null;
@@ -196,6 +202,16 @@ class _ProviderSetupLinesState extends State<ProviderSetupLines> {
           : step == null
           ? 'Could not open $url.'
           : _notOpened,
+    );
+  }
+
+  Future<void> _finish(String flow) async {
+    final pasted = _pasted.text.trim();
+    if (_asking || pasted.isEmpty) return;
+    _pasted.clear();
+    await _ask(
+      'finish the sign-in',
+      () => widget.host.finishSignIn(_instance, flow, pasted),
     );
   }
 
@@ -420,14 +436,14 @@ class _ProviderSetupLinesState extends State<ProviderSetupLines> {
           if (outside) ..._docs(),
         ],
       ),
-      if (step != null) ..._step(step),
+      if (step != null) ..._step(step, flow),
       if (signIn?.message case final message?
           when phase == BridgeSignInPhase.failed)
         WarningNotice(message, danger: true),
     ];
   }
 
-  List<Widget> _step(BridgeSignInStep step) {
+  List<Widget> _step(BridgeSignInStep step, String? flow) {
     if (step.kind == BridgeSignInStepKind.unsafeLink) {
       return const [WarningNotice(_unsafeLink, danger: true)];
     }
@@ -435,7 +451,7 @@ class _ProviderSetupLinesState extends State<ProviderSetupLines> {
       return [
         _OnHost(
           lead:
-              'This sign-in asks for something typed, which Liquid has no '
+              'This sign-in asks for a password or key, which Liquid has no '
               'field for. Sign in on ${widget.place} instead'
               '${_offer.signInCommand == null ? '.' : ' with:'}',
           command: _offer.signInCommand,
@@ -453,31 +469,50 @@ class _ProviderSetupLinesState extends State<ProviderSetupLines> {
           onError: _copyFailed,
         ),
       if (url != null)
-        Row(
-          spacing: WsMetrics.space2,
-          children: [
-            Flexible(
-              child: LinkAddress(
-                url: url,
-                onOpen: _asking ? null : () => unawaited(_open(url, step)),
-              ),
-            ),
-            CopyButton(
-              label: 'Copy sign-in link',
-              copy: () => _copyLink(url, step),
-              onError: _copyFailed,
-            ),
-            const SizedBox(width: WsMetrics.space2),
-            SecondaryButton(
-              focusable: true,
-              label: 'Open browser',
-              onPressed: _asking ? null : () => unawaited(_open(url, step)),
-              disabledReason: _waiting,
-            ),
-          ],
+        SignInPage(
+          url: url,
+          open: 'Open browser',
+          onOpen: _asking ? null : () => unawaited(_open(url, step)),
+          copy: () => _copyLink(url, step),
+          onError: _copyFailed,
+          disabledReason: _waiting,
         ),
+      if ((step.paste, flow) case (final paste?, final flow?))
+        _pasteBack(paste, flow),
     ];
   }
+
+  Widget _pasteBack(BridgePastedBack paste, String flow) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: WsMetrics.space3,
+    children: [
+      Expanded(
+        child: PastedBackField(
+          label: switch (paste) {
+            BridgePastedBack.code => 'Paste the code',
+            BridgePastedBack.address =>
+              'If the final localhost page does not load, paste its full '
+                  'URL here.',
+          },
+          controller: _pasted,
+          code: paste == BridgePastedBack.code,
+          onSubmitted: () => unawaited(_finish(flow)),
+        ),
+      ),
+      ValueListenableBuilder(
+        valueListenable: _pasted,
+        builder: (context, pasted, _) => SecondaryButton(
+          focusable: true,
+          label: 'Continue',
+          semanticsLabel: 'Continue the sign-in',
+          onPressed: _asking || pasted.text.trim().isEmpty
+              ? null
+              : () => unawaited(_finish(flow)),
+          disabledReason: _asking ? _waiting : 'Paste it first',
+        ),
+      ),
+    ],
+  );
 
   List<Widget> _docs() => [
     if (_offer.docs case final docs?)
@@ -493,6 +528,11 @@ class _ProviderSetupLinesState extends State<ProviderSetupLines> {
 }
 
 const _waiting = 'Wait until the agent host answers';
+
+(String?, String?, BridgePastedBack?) _pasteOf(BridgeProviderSetup? setup) {
+  final signIn = setup?.signIn;
+  return (signIn?.flow, signIn?.step?.id, signIn?.step?.paste);
+}
 
 String _downloading(BridgeProviderInstall install) {
   String megabytes(int bytes) => '${(bytes / 1000000).toStringAsFixed(1)} MB';

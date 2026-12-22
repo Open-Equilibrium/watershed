@@ -932,6 +932,10 @@ class FakeAgentHost with CallHooks implements HostBackend {
       _asked('acceptSignIn', 'accept sign-in $instance $flow $step');
 
   @override
+  Future<void> finishSignIn(String instance, String flow, String pasted) =>
+      _asked('finishSignIn', 'finish sign-in $instance $flow $pasted');
+
+  @override
   Future<void> cancelSignIn(String instance, String flow) =>
       _asked('cancelSignIn', 'cancel sign-in $instance $flow');
 
@@ -1557,6 +1561,25 @@ class FakeSession with CallHooks, HeldOpen implements SessionBackend {
       'answerSecret $request ${[for (final v in values) '${v.field}=${v.value}'].join(' ')}',
     );
     await hook('answerSecret $request');
+  }
+
+  BridgeMcpSignInPage mcpSignInPage = const BridgeMcpSignInPage(
+    url: 'https://mcp.example/authorize?state=s1',
+  );
+  int mcpSignedInMs = 0;
+
+  @override
+  Future<BridgeMcpSignInPage> startMcpSignIn(String server) async {
+    calls.add('startMcpSignIn $server');
+    await hook('startMcpSignIn $server');
+    return mcpSignInPage;
+  }
+
+  @override
+  Future<int> finishMcpSignIn(String server, String address) async {
+    calls.add('finishMcpSignIn $server $address');
+    await hook('finishMcpSignIn $server');
+    return mcpSignedInMs;
   }
 
   @override
@@ -2993,6 +3016,7 @@ BridgeItem item(
   List<BridgeAttachment> files = const [],
   List<BridgeMediaSize> sizes = const [],
   bool freshSession = false,
+  BridgeMcpSignIn? mcpSignIn,
 }) => BridgeItem(
   id: id,
   kind: kind,
@@ -3018,6 +3042,7 @@ BridgeItem item(
   files: files,
   sizes: sizes,
   freshSession: freshSession,
+  mcpSignIn: mcpSignIn,
 );
 
 BridgeTaskStep step(String text, BridgeStepStatus status) =>
