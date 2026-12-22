@@ -740,11 +740,11 @@ fn a_moved_thread_keeps_a_set_its_new_host_knows_and_otherwise_says_that_it_has_
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_failed_launch_restores_the_earlier_set_only_while_the_thread_is_unused() {
+async fn a_failed_launch_restores_the_earlier_set_only_while_its_own_choice_stands_unused() {
     use super::thread::{SUBSCRIBE, run};
     let fake = Fake::start(|tag, payload, id| match tag {
         SHELL => {
-            let threads = ["unused", "running", "unreadable"]
+            let threads = ["unused", "switched", "running", "unreadable"]
                 .map(|thread| json!({"id": thread, "projectId": "p", "title": "Old"}));
             vec![chunk(
                 id,
@@ -779,13 +779,21 @@ async fn a_failed_launch_restores_the_earlier_set_only_while_the_thread_is_unuse
     let tools = ThreadSets::default();
     for (thread, kept) in [
         ("unused", Some(to("earlier"))),
+        ("switched", Some(to("newer"))),
         ("running", Some(to("chosen"))),
         ("unreadable", Some(to("chosen"))),
         ("missing", None),
     ] {
-        thread_sets::set(&store.db(), thread, Some(&to("chosen"))).unwrap();
-        let earlier = Some(to("earlier"));
-        let outcome = tools.unlaunched(&store, &project, thread, earlier).await;
+        let now = if thread == "switched" {
+            "newer"
+        } else {
+            "chosen"
+        };
+        thread_sets::set(&store.db(), thread, Some(&to(now))).unwrap();
+        let (tried, earlier) = (to("chosen"), Some(to("earlier")));
+        let outcome = tools
+            .unlaunched(&store, &project, thread, Some(&tried), earlier)
+            .await;
         assert_eq!(outcome.is_err(), thread == "unreadable");
         let bound = thread_sets::bound(&store.db(), thread).unwrap();
         assert_eq!(bound, kept, "{thread}");

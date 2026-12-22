@@ -55,6 +55,7 @@ impl ThreadSets {
         store: &Store,
         project: &Project,
         thread: &str,
+        tried: Option<&Binding>,
         earlier: Option<Binding>,
     ) -> Result<(), String> {
         match (project.is_listed(thread).await, earlier) {
@@ -63,8 +64,11 @@ impl ThreadSets {
                 thread_sets::forget(&store.db(), thread)?;
             }
             (Ok(true), Some(earlier)) => {
-                if project.open(thread).await?.unused() {
-                    thread_sets::set(&store.db(), thread, Some(&earlier))?;
+                let unused = project.open(thread).await?.unused();
+                let _switching = self.threads.lock().await;
+                let db = store.db();
+                if unused && thread_sets::bound(&db, thread)?.as_ref() == tried {
+                    thread_sets::set(&db, thread, Some(&earlier))?;
                 }
             }
             (Ok(true), None) => {}
@@ -370,7 +374,7 @@ pub(super) async fn start(
     shared.thread_sets.wake();
     let tools = tools(shared, &id)?;
     if let Err(error) = project.launch(&id, left, start, &tools).await {
-        unlaunched(shared, project, &id, earlier).await;
+        unlaunched(shared, project, &id, binding.as_ref(), earlier).await;
         return Err(error);
     }
     let thread = match project.open_started(&id).await {
@@ -485,10 +489,11 @@ pub(super) async fn unlaunched(
     shared: &Shared,
     project: &Project,
     thread: &str,
+    tried: Option<&Binding>,
     earlier: Option<Binding>,
 ) {
     let sets = &shared.thread_sets;
-    let restored = sets.unlaunched(&shared.store, project, thread, earlier);
+    let restored = sets.unlaunched(&shared.store, project, thread, tried, earlier);
     if let Err(error) = restored.await {
         eprintln!("meta: thread {thread} keeps the set of a launch that failed: {error}");
     }
