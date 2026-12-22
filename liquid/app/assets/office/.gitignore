@@ -1,4 +1,3 @@
-/.install-*
 /engine/*
 /fonts/*
 !LICENSE

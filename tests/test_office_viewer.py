@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import unittest
 import zipfile
 from pathlib import Path
@@ -46,9 +47,10 @@ VALUES = {
     "new", "new_from_slice", "new_with_length", "prototypesetcall", "push", "set", "set_name", "static_accessor_GLOBAL",
     "static_accessor_GLOBAL_THIS", "static_accessor_SELF", "static_accessor_WINDOW", "warn"}
 ANSWERS = {
-    "globalThis.fetch = async () => new Response('forged')": "failed SHA-512 verification",
-    "globalThis.fetch = async () => new Response('gone', { status: 404 })": "404",
-    "globalThis.fetch = async () => { throw new TypeError('offline') }": "download https://packages.invalid/"}
+    "forged": "globalThis.fetch = async () => new Response('forged')",
+    "gone": "globalThis.fetch = async () => new Response('gone', { status: 404 })",
+    "offline": "globalThis.fetch = async () => { throw new TypeError('offline') }"}
+REASONS = {"forged": "failed SHA-512 verification", "gone": "404", "offline": "download https://packages.invalid/"}
 
 
 PACKAGES = ("docx", "xlsx", "pptx", "fonts", "fonts-latin", "fonts-cjk")
@@ -142,56 +144,84 @@ class OfficeViewer(unittest.TestCase):
         (root / "liquid/office.lock").write_text("".join(
             f"@betteroffice/{name} 1 https://packages.invalid/{name}.tgz "
             f"{base64.b64encode(hashlib.sha512(archives[f'/{name}.tgz']).digest()).decode()}\n" for name in PACKAGES))
+        served = json.dumps({path: base64.b64encode(data).decode() for path, data in archives.items()})
+        answers = {"whole": f"const held = {served}; globalThis.fetch = async (url) => "
+                            "new Response(Buffer.from(held[new URL(url).pathname], 'base64'))", **ANSWERS}
+        for name, answer in answers.items():
+            (root / f"{name}.mjs").write_text(answer)
 
-        def install(answer=None):
-            served = {path: base64.b64encode(data).decode() for path, data in archives.items()}
-            answer = answer or f"const held = {json.dumps(served)}; globalThis.fetch = async (url) => " \
-                "new Response(Buffer.from(held[new URL(url).pathname], 'base64'))"
-            (root / "answer.mjs").write_text(answer)
-            command = ["node", "--import", (root / "answer.mjs").as_uri(), root / "scripts/install-office-viewer.mjs"]
-            return self.enterContext(subprocess.Popen(command, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE))
+        def start(answer="whole"):
+            run = subprocess.Popen(["node", "--import", (root / f"{answer}.mjs").as_uri(), root / "scripts/install-office-viewer.mjs"],
+                                   text=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+            self.addCleanup(run.communicate)
+            self.addCleanup(run.kill)
+            return run
+
+        def install(answer="whole"):
+            run = start(answer)
+            said = run.communicate(timeout=60)[1]
+            return run.returncode, said
 
         def files():
-            return {str(path.relative_to(office)): path.read_bytes() for path in office.rglob("*") if path.is_file()}
-        return office, install, files
+            return {path.relative_to(office).as_posix(): path.read_bytes() for path in office.rglob("*") if path.is_file()}
+        return office, start, install, files
 
     def test_a_failed_download_keeps_what_was_installed_and_says_why(self):
-        office, install, files = self.installer()
-        before = files()
+        office, _, install, files = self.installer()
         for installs in (False, True):
             if installs:
-                self.assertEqual(install().wait(60), 0)
-                before = {**files(), "engine/docx.pack": b"changed"}
+                self.assertEqual(install(), (0, ""))
                 (office / "engine/docx.pack").write_bytes(b"changed")
-            for answer, reason in ANSWERS.items():
-                failed = install(answer)
-                self.assertIn(reason, failed.communicate(timeout=60)[1])
-                self.assertNotEqual(failed.returncode, 0)
+            before = files()
+            for answer, reason in REASONS.items():
+                failed, said = install(answer)
+                self.assertNotEqual(failed, 0)
+                self.assertIn(reason, said)
                 self.assertEqual(files(), before)
 
-    def test_an_installation_is_whole_and_repaired_when_a_file_is_missing_or_changed(self):
-        office, install, files = self.installer()
-        self.assertEqual(install().wait(60), 0)
+    def test_an_installation_is_whole_and_repaired_when_a_file_is_missing_changed_or_unlisted(self):
+        office, _, install, files = self.installer()
+        self.assertEqual(install(), (0, ""))
         whole = files()
         self.assertEqual(set(whole), {"engine/LICENSE", "engine/installed.txt", "engine/docx.pack", "engine/xlsx.pack", "engine/pptx.pack",
                                       "fonts/LICENSE", "fonts/fonts.zst", "fonts/fonts-latin.zst", "fonts/fonts-cjk.zst"})
-        offline = next(answer for answer in ANSWERS if "offline" in answer)
-        self.assertEqual(install(offline).wait(60), 0)
-        (office / "fonts/fonts-cjk.zst").unlink()
-        self.assertNotEqual(install(offline).wait(60), 0)
-        self.assertEqual(install().wait(60), 0)
-        (office / "engine/xlsx.pack").write_bytes(b"changed")
-        self.assertEqual(install().wait(60), 0)
-        self.assertEqual(files(), whole)
+        self.assertEqual(install("offline"), (0, ""))
+        inputs_only = b"".join(whole["engine/installed.txt"].splitlines(keepends=True)[:2])
+        for damage in ({"fonts/fonts-cjk.zst": None}, {"engine/xlsx.pack": b"changed"}, {"fonts/left-over.zst": b"old"},
+                       {"engine/installed.txt": inputs_only},
+                       {path: inputs_only if path.endswith(".txt") else None for path in whole if not path.endswith("LICENSE")}):
+            for path, content in damage.items():
+                (office / path).write_bytes(content) if content else (office / path).unlink()
+            self.assertNotEqual(install("offline")[0], 0)
+            self.assertEqual(install(), (0, ""))
+            self.assertEqual(files(), whole)
 
-    def test_installers_that_run_at_once_leave_one_whole_installation(self):
-        office, install, files = self.installer()
-        (office / ".install-claim").write_text("99999999")
-        for _ in range(3):
-            running = [install() for _ in range(4)]
-            self.assertEqual([run.wait(60) for run in running], [0] * 4, [run.stderr.read() for run in running])
-            self.assertEqual(len(files()), 9)
+    def test_installers_that_run_at_once_or_are_killed_leave_one_whole_installation(self):
+        office, start, install, files = self.installer()
+        self.assertEqual(install(), (0, ""))
+        whole = files()
+        for alive in range(5):
             (office / "fonts/fonts.zst").unlink()
+            running = [start() for _ in range(4)]
+            for killed in running[alive:]:
+                time.sleep(0.05)
+                killed.kill()
+            for run in running[:alive]:
+                self.assertEqual((run.communicate(timeout=60)[1], run.returncode), ("", 0))
+            self.assertEqual(install(), (0, ""))
+            self.assertEqual(files(), whole)
+
+    def test_an_input_changed_while_it_installs_is_not_taken_for_installed(self):
+        office, start, install, files = self.installer()
+        lock = office / "../../../office.lock"
+        changed = f"const from = globalThis.fetch; let first = true; globalThis.fetch = async (url) => {{ if (first) " \
+                  f"(await import('node:fs')).appendFileSync({json.dumps(str(lock.resolve()))}, '# later\\n'); first = false; return from(url); }}"
+        root = office.parents[3]
+        (root / "changing.mjs").write_text((root / "whole.mjs").read_text() + ";" + changed)
+        self.assertEqual(install("changing"), (0, ""))
+        self.assertNotEqual(install("offline")[0], 0)
+        self.assertEqual(install(), (0, ""))
+        self.assertEqual(install("offline"), (0, ""))
 
     @unittest.skipUnless(sys.platform == "darwin" and APP.is_dir(), "needs the built macOS app")
     def test_the_app_ships_the_viewer_with_its_licenses(self):
