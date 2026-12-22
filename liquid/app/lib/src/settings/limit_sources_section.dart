@@ -4,10 +4,10 @@ import 'package:flutter/material.dart';
 
 import '../after_build.dart';
 import '../agent/secret_box.dart';
-import '../agent_hosts/agent_hosts.dart' show messageOf;
 import '../controls.dart';
 import '../owned_subtree.dart';
 import '../rust/api/usage.dart';
+import '../text.dart';
 import '../theme/tokens.g.dart';
 import 'host_settings_pane.dart';
 

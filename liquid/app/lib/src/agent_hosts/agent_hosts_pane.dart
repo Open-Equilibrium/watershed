@@ -9,7 +9,6 @@ import '../entry_switch.dart';
 import '../menu.dart';
 import '../rust/api/capabilities.dart';
 import '../rust/api/hosts.dart';
-import '../settings/host_settings_pane.dart' show SettingsSectionTitle;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';

@@ -1,16 +1,17 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter_rust_bridge/flutter_rust_bridge.dart';
 
 import '../rust/api/capabilities.dart';
 import '../rust/api/github.dart';
 import '../rust/api/hosts.dart';
 import '../rust/api/thread_tools.dart';
 import '../settings_file.dart';
+import '../text.dart';
 import '../workspace/workspace_switcher.dart' show unnamedWorkspace;
 import '../workspace/workspaces.dart';
+
+export '../text.dart' show messageOf;
 
 const thisMacName = 'This Mac';
 
@@ -197,15 +198,6 @@ class AgentHostsError implements Exception {
 
   @override
   String toString() => message;
-}
-
-String messageOf(Object error) {
-  final text = switch (error) {
-    AnyhowException() => error.message,
-    FileSystemException() => error.message,
-    _ => '$error',
-  };
-  return text.endsWith('.') ? text : '$text.';
 }
 
 String hostProblem(String? address, Object error) => address == null

@@ -228,21 +228,6 @@ class SettingsPane extends StatelessWidget {
   );
 }
 
-class SettingsSectionTitle extends StatelessWidget {
-  const SettingsSectionTitle(this.title, {super.key});
-
-  final String title;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: WsMetrics.space3),
-    child: Text(
-      title,
-      style: smallStyle(context.ws.textMuted, WsMetrics.fwMedium),
-    ),
-  );
-}
-
 class SettingText {
   const SettingText(this.title, this.description);
 
