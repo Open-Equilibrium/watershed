@@ -87,7 +87,7 @@ Use these names consistently. For behavior see the [topic index](README.md#topic
 - **HTML render** — isolated inline agent-authored page. **Browser tab** — local WebKit preview. **Server browser tab** — streamed agent-host browser with human takeover.
 - **Browser annotation** — marked elements, regions, strokes, styles and screenshot sent as `preview-annotation`. **Separate preview window** — floating panel holding the live Browser page.
 - **Device toolbar** — responsive, preset or custom page sizing. **Aspect-ratio lock** — preserves proportions when one dimension changes.
-- **Pull requests page** — project PR list. **Pull request tab** — branch PR details and review controls. **Review guide** — requested agent tour of a change.
+- **Pull requests page** — project PR list. **Pull request tab** — branch PR details and review controls. **Linked items** — right-panel tab with the issues and PRs linked to a thread. **Review guide** — requested agent tour of a change.
 - **Issues page** — project issue list and details. **Workflows page** — host runs and steps. **Usage page** — cost or tokens by provider and time window.
 
 ## Apps and extensions
