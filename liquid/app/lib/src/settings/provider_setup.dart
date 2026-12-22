@@ -49,6 +49,7 @@ class _ProviderSetupLinesState extends State<ProviderSetupLines> {
   String? _problem;
   String? _method;
   var _asking = false;
+  var _finishing = false;
 
   String get _instance => widget.status.instance;
   String get _name => widget.status.name;
@@ -111,6 +112,7 @@ class _ProviderSetupLinesState extends State<ProviderSetupLines> {
   }
 
   Future<void> _finished() async {
+    _finishing = true;
     try {
       await widget.host.refreshProvider(_instance);
     } on Object catch (error) {
@@ -119,6 +121,7 @@ class _ProviderSetupLinesState extends State<ProviderSetupLines> {
       }
     }
     if (mounted) await widget.onChanged();
+    if (mounted) setState(() => _finishing = false);
   }
 
   Future<bool> _ask(String what, Future<void> Function() call) async {
@@ -198,7 +201,11 @@ class _ProviderSetupLinesState extends State<ProviderSetupLines> {
   );
 
   List<Widget> _installation(BridgeProviderInstall? install) {
-    final phase = install?.phase ?? BridgeInstallPhase.idle;
+    final phase = switch (install?.phase) {
+      null => BridgeInstallPhase.idle,
+      BridgeInstallPhase.succeeded when !_finishing => BridgeInstallPhase.idle,
+      final phase => phase,
+    };
     final running = switch (phase) {
       BridgeInstallPhase.downloading ||
       BridgeInstallPhase.extracting ||

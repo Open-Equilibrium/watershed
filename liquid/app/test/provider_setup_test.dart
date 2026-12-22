@@ -216,6 +216,17 @@ void main() {
       expect(host.calls, contains('install codex'));
     });
 
+    testWidgets('is offered again when the program is gone after an earlier '
+        'installation', (tester) async {
+      await show(tester, [
+        _status(_notInstalled),
+      ], setup: _installs(BridgeInstallPhase.succeeded));
+      expect(host.refreshedProviders, ['codex']);
+      expectOne(find.text('Not installed.'));
+      await tap(tester, find.text('Install Codex'));
+      expect(host.calls, contains('install codex'));
+    });
+
     testWidgets('asks once while the answer is open and tells a lost one', (
       tester,
     ) async {
