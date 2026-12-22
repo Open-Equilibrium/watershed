@@ -246,6 +246,33 @@ button { font: inherit; } select { font: inherit; border: 1px solid #333; paddin
   <div className="o"><table><tbody><tr><td>1.</td><td><input type="text" /></td><td>ab cd ef gh</td><td>12</td></tr></tbody></table></div>
 </div>
 
+=== rows-that-stay-in-view scroll=.box,30
+.box { width: 100px; height: 100px; overflow: auto; scrollbar-width: none; font: 10px Ahem; color: #369; }
+table { border-collapse: separate; border-spacing: 0; width: 160px; }
+th, td { padding: 5px; background: #dff; text-align: left; }
+thead th { position: sticky; top: 0; z-index: 2; background: #fc9; }
+tbody th { position: sticky; left: 0; z-index: 1; background: #9cf; }
+tfoot th, tfoot td { position: sticky; bottom: 0; z-index: 2; background: #c9f; border-top: 2px solid #333; }
+tfoot th { z-index: 3; }
+---
+<div className="page">
+  <div className="box">
+    <table>
+      <thead><tr><th>aa</th><th>bb</th><th>cc</th></tr></thead>
+      <tbody>
+        <tr><th>a</th><td>bbb</td><td>c</td></tr>
+        <tr><th>a</th><td>bbb</td><td>c</td></tr>
+        <tr><th>a</th><td>bbb</td><td>c</td></tr>
+        <tr><th>a</th><td>bbb</td><td>c</td></tr>
+        <tr><th>a</th><td>bbb</td><td>c</td></tr>
+        <tr><th>a</th><td>bbb</td><td>c</td></tr>
+        <tr><th>a</th><td>bbb</td><td>c</td></tr>
+      </tbody>
+      <tfoot><tr><th>xx</th><td>yy</td><td>zz</td></tr></tfoot>
+    </table>
+  </div>
+</div>
+
 === cells-of-their-own-over-shared-lines paint=1
 .page { padding: 5px; font: 10px Ahem; color: transparent; } table { border-collapse: collapse; margin-bottom: 6px; } td, th { padding: 6px; border: 3px solid #369; background: #fc6; } .a { position: relative; } .b { position: sticky; top: 0; box-shadow: inset 0 -2px 0 red; } .c { opacity: 0.5; } .d { position: relative; z-index: 1; background: linear-gradient(red, blue); border-width: 5px; } .e { overflow: hidden; border-radius: 6px; }
 ---

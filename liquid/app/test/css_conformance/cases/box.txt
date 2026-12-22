@@ -280,3 +280,17 @@
   <div /><div /><div /><div /><div /><div /><div /><div /><div /><div /><div /><div />
   <div className="tall"><i /></div>
 </div>
+
+=== boxes-in-lines-as-wide-as-their-content-asks
+.page { width: 120px; font: 10px Ahem; line-height: 12px; }
+.a { width: min-content; } .b { width: max-content; } .c { width: fit-content; } .d { width: stretch; padding: 0 3px; margin: 0 2px; }
+.i > * { display: inline-block; background: #def; } .f > * { float: left; clear: left; background: #fed; }
+.f { overflow: hidden; }
+---
+<div className="page"><div className="i"><p className="a">xx xxx x</p> <p className="b">xx xxx xxxxxx xxxx</p> <p className="c">xx xxxx xxxxxx xx</p> <p className="d">xx x</p></div><div className="f"><p className="a">xx xxx x</p><p className="b">xx xxx xxxxxx xxxx</p><p className="c">xx xxxx xxxxxx xx</p><p className="d">xx x</p></div></div>
+
+=== shares-of-a-shape-that-grows
+.page { width: 200px; font: 10px/12px Ahem; } p { margin: 0; }
+.r { width: 60px; aspect-ratio: 2; background: #def; } .h { height: 100%; padding: 20px 0; } .k { height: 50%; min-height: 40px; }
+---
+<div className="page"><div className="r"><div className="h">x</div></div><p>x</p><div className="r"><p>x</p><div className="h">x</div></div><p>x</p><div className="r"><div className="k">x</div><div className="k">x</div></div><p>x</p></div>

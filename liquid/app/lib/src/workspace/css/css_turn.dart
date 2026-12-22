@@ -1,7 +1,7 @@
 import 'css_box.dart';
 import 'css_inline.dart';
 
-typedef Act = ({int piece, Unit? unit, bool enters, bool edge});
+typedef Act = ({int piece, Unit? unit, bool enters, bool edge, bool back});
 
 final class _Atom {
   _Atom(this.unit, this.level, this.within);
@@ -79,6 +79,12 @@ final class TurnedLine {
       if (!_blank(atom)) break;
       atom.level = _base;
     }
+    for (var at = _atoms.length - 2; at >= 0; at--) {
+      final (atom, next) = (_atoms[at], _atoms[at + 1]);
+      final spot =
+          atom.unit != null && pieces[atom.unit!.piece].kind == PieceKind.spot;
+      if (spot && next.level < atom.level) atom.level = next.level;
+    }
     final levels = _atoms.map((atom) => atom.level);
     final most = levels.fold(0, (most, level) => level > most ? level : most);
     for (var level = most; level > 0; level--) {
@@ -113,6 +119,7 @@ final class TurnedLine {
           unit: null,
           enters: false,
           edge: index > seen.last && ends,
+          back: false,
         ));
       }
     }
@@ -130,11 +137,23 @@ final class TurnedLine {
         final seen = _seen[piece]!;
         final starts = pieces[piece].style.rtl ? seen.closes : seen.opens;
         final edge = index == seen.first && starts;
-        acts.add((piece: piece, unit: null, enters: true, edge: edge));
+        acts.add((
+          piece: piece,
+          unit: null,
+          enters: true,
+          edge: edge,
+          back: false,
+        ));
         open.add(piece);
       }
       if (atom.unit case final unit?) {
-        acts.add((piece: unit.piece, unit: unit, enters: false, edge: false));
+        acts.add((
+          piece: unit.piece,
+          unit: unit,
+          enters: false,
+          edge: false,
+          back: atom.level.isOdd,
+        ));
       }
     }
     leave(0, _atoms.length);

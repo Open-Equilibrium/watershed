@@ -132,8 +132,12 @@ double lettersWide(
       : (letter * (count - 1) + widest).ceilToDouble();
 }
 
-double textHeight(CssStyle style, TextShaper shaper) =>
-    math.max(shaper.lineHeight(style), shaper.strut(style).tall);
+double textHeight(CssStyle style, TextShaper shaper) {
+  final line = shaper.lineHeight(style);
+  return (line + 1e-3).floor() > style.fontSize
+      ? line
+      : shaper.strut(style).tall;
+}
 
 (Size, double) controlSize(Box box, Control control, TextShaper shaper) {
   final style = box.style;
@@ -218,7 +222,7 @@ double? controlBaseline(Box box, Control control, TextShaper shaper) {
       if (swatch == null) return null;
       return (swatch.global - box.global).dy + swatch.size.height;
     case Control.push:
-      return box.children.isEmpty ? box.contentRect.bottom : null;
+      return box.contentRect.bottom;
     case _:
       return null;
   }

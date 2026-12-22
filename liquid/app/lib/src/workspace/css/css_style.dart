@@ -7,6 +7,8 @@ import 'package:vector_math/vector_math_64.dart' show Matrix4;
 import 'css_caps.dart';
 import 'css_case.dart';
 import 'css_fonts.dart';
+import 'css_halves.dart';
+import 'css_justify.dart';
 import 'css_path.dart';
 import 'css_symbols.dart';
 import 'css_transform.dart';
@@ -240,6 +242,14 @@ final class CssStyle {
     'end' => rtl ? 0 : 1,
     _ => rtl ? 1 : 0,
   };
+  late final bool raggedEnd =
+      str('text-align') != 'justify' &&
+      leaning == (rtl ? 1 : 0) &&
+      const {'auto', 'start'}.contains(str('text-align-last', 'auto'));
+
+  late final bool filled =
+      (background?.a ?? 0) > 0 || list('background-image').isNotEmpty;
+
   late final Color inked = colourOf(map['-webkit-text-fill-color']) ?? colour;
   late final double strokeWidth = n('-webkit-text-stroke-width');
   late final Color strokeColour =
@@ -432,16 +442,17 @@ final class CssStyle {
     bool emoji = false,
     bool strange = false,
     bool small = false,
-    double drift = 0,
+    bool wide = false,
+    (double, double) drift = (0, 0),
   }) {
     final (:families, :face, :wish, :scale) = fonts.pick(
       faces,
       code,
       emoji: emoji,
     );
-    final fontSize = small
-        ? (this.fontSize * smallCap).roundToDouble()
-        : this.fontSize;
+    final fontSize = CssFonts.cast(
+      small ? (this.fontSize * smallCap).roundToDouble() : this.fontSize,
+    );
     final size = fontSize / zoom;
     final weight = wish?.weight ?? n('font-weight', 400);
     final (thick, leaning) = switch ((face, wish)) {
@@ -458,7 +469,8 @@ final class CssStyle {
         : null;
     final track = switch (tracks) {
       null => 0.0,
-      '' => fonts.track(families.first, size) + drift,
+      '' => fonts.track(families.first, size) + drift.$1,
+      indian => fonts.track(indian, size) + drift.$2,
       _ => fonts.track(tracks, size),
     };
     return TextStyle(
@@ -488,8 +500,9 @@ final class CssStyle {
           : FontStyle.normal,
       height: height,
       leadingDistribution: TextLeadingDistribution.even,
-      letterSpacing: tracking + track * fontSize,
-      wordSpacing: resolve(map['word-spacing'], this.fontSize) + spread,
+      letterSpacing: tracking + track * fontSize + (wide ? spread : 0),
+      wordSpacing:
+          resolve(map['word-spacing'], this.fontSize) + (wide ? 0 : spread),
       textBaseline: TextBaseline.alphabetic,
       locale: locale,
       fontFeatures: [
@@ -500,9 +513,14 @@ final class CssStyle {
           ),
       ],
       fontVariations: [
-        FontVariation('wght', weight),
-        if (families.first == CssFonts.system)
-          FontVariation('opsz', CssFonts.opticalSize(size)),
+        if (strange && families.first == CssFonts.system) ...[
+          FontVariation('wght', cutOf(code, weight)),
+          FontVariation('opsz', size.clamp(17, isCursive(code) ? 80 : 27.99)),
+        ] else ...[
+          FontVariation('wght', weight),
+          if (families.first == CssFonts.system)
+            FontVariation('opsz', CssFonts.opticalSize(size)),
+        ],
         if (wish != null) ...[
           FontVariation('wdth', wish.stretch),
           FontVariation('slnt', -wish.lean),
@@ -524,11 +542,10 @@ final class CssStyle {
     double spread = 0,
     bool stroked = false,
     Paint? brush,
-    double drift = 0,
+    (double, double) drift = (0, 0),
     Set<int> strangers = const {},
-  }) sync* {
-    var first = true;
-    for (final (run, font) in _spans(
+  }) {
+    final made = _spans(
       text,
       fonts,
       ink: ink,
@@ -537,7 +554,47 @@ final class CssStyle {
       brush: brush,
       drift: drift,
       strangers: strangers,
-    )) {
+    );
+    return tracking == 0 || !text.runes.any(isCursive)
+        ? _widened(made)
+        : _joinedApart(text, made);
+  }
+
+  Iterable<(String, TextStyle)> _joinedApart(
+    String text,
+    Iterable<(String, TextStyle)> made,
+  ) sync* {
+    final flows = flowing(text);
+    var offset = 0;
+    for (final (part, style) in made) {
+      final word = style.copyWith(wordSpacing: style.wordSpacing! + tracking);
+      TextStyle apart(int gaps) => style.copyWith(
+        letterSpacing: style.letterSpacing! + (gaps - 1) * tracking,
+      );
+      final beside = [apart(0), style, apart(2)];
+      bool blank(int index) =>
+          index >= 0 && index < text.length && text[index] == ' ';
+      TextStyle at(int index) => !flows[offset + index]
+          ? style
+          : part[index] == ' ' || isCursive(part.codeUnitAt(index))
+          ? word
+          : beside[(blank(offset + index - 1) ? 1 : 0) +
+                (blank(offset + index + 1) ? 1 : 0)];
+      var start = 0;
+      for (var end = 1; end <= part.length; end++) {
+        if (end < part.length && identical(at(end), at(start))) continue;
+        yield (part.substring(start, end), at(start));
+        start = end;
+      }
+      offset += part.length;
+    }
+  }
+
+  Iterable<(String, TextStyle)> _widened(
+    Iterable<(String, TextStyle)> made,
+  ) sync* {
+    var first = true;
+    for (final (run, font) in made) {
       final more = font.wordSpacing ?? 0;
       if (more == 0 || !run.contains(_blanks)) {
         yield (run, font);
@@ -567,14 +624,16 @@ final class CssStyle {
   Iterable<(String, TextStyle)> _spans(
     String text,
     CssFonts fonts, {
-    Color? ink,
-    double spread = 0,
-    bool stroked = false,
-    Paint? brush,
-    double drift = 0,
-    Set<int> strangers = const {},
+    required Color? ink,
+    required double spread,
+    required bool stroked,
+    required Paint? brush,
+    required (double, double) drift,
+    required Set<int> strangers,
   }) sync* {
     final cursive = strangers.any(isCursive);
+    final wide = spread != 0 && stretches(text);
+    final bare = strangers.any(isDanda) && leadsWithDanda(text);
     TextStyle at(int code, bool emoji, {bool small = false}) => this.text(
       fonts,
       ink: ink,
@@ -585,6 +644,7 @@ final class CssStyle {
       emoji: emoji,
       strange: strangers.contains(code),
       small: small,
+      wide: wide,
       drift: drift,
     );
     final caps = this.caps;
@@ -592,19 +652,31 @@ final class CssStyle {
       String run,
       int code, {
       bool emoji = false,
+      bool half = false,
     }) sync* {
-      final plain = at(code, emoji);
+      final plain = half ? _half(at(code, emoji), fonts) : at(code, emoji);
       final style = cursive && !strangers.contains(code)
           ? _apart(plain)
           : plain;
       if (strangers.contains(code) && tracksOf(code) == indian) {
         final rest = style.copyWith(letterSpacing: 0);
+        if (bare && isDanda(code)) {
+          final size = CssFonts.opticalSize(fontSize / zoom);
+          yield (
+            run,
+            style.copyWith(
+              letterSpacing:
+                  style.letterSpacing! - dandaGap(size) * style.fontSize!,
+            ),
+          );
+          return;
+        }
         for (final word in _spaces.allMatches(run).map((word) => word[0]!)) {
           final letters = word.characters;
-          final stacked = letters.any((letter) => letter.runes.length > 2);
-          if (stacked || word.runes.any(isLeading)) {
-            final early = letters.first.runes.any(isLeading) ? 1 : 0;
-            final share = (letters.length + early) / fonts.gaps(word);
+          if (word.runes.any(isLeading) ||
+              letters.any((it) => isReph(it) || it.runes.length > 2) ||
+              word.runes.first >= 0xc00) {
+            final share = tracksIn(letters) / fonts.gaps(word);
             yield (
               word,
               style.copyWith(letterSpacing: style.letterSpacing! * share),
@@ -621,6 +693,24 @@ final class CssStyle {
         }
         return;
       }
+      if (caps == null &&
+          style.letterSpacing != 0 &&
+          run.runes.any(isAccented)) {
+        final family = style.fontFamily!;
+        for (final part in _accented.allMatches(run).map((part) => part[0]!)) {
+          final letter = part.runes.first;
+          final gaps = isAccented(letter) ? fonts.gaps(part, family) : 1;
+          final borrowed =
+              gaps == 1 && family == CssFonts.system && isPolytonic(letter);
+          yield (
+            part,
+            style.copyWith(
+              letterSpacing: borrowed ? tracking : style.letterSpacing! / gaps,
+            ),
+          );
+        }
+        return;
+      }
       if (caps == null || fonts.shapes(style.fontFamily!, caps)) {
         yield (run, style);
         return;
@@ -631,13 +721,15 @@ final class CssStyle {
       }
     }
 
-    if (strangers.isEmpty && !fonts.varies(faces, text)) {
+    final halves = halved(text);
+    if (strangers.isEmpty && halves.isEmpty && !fonts.varies(faces, text)) {
       yield* cased(text, 0x20);
       return;
     }
     final run = StringBuffer();
     FontPick? held;
-    var (first, shown) = (0x20, false);
+    var (first, shown, half) = (0x20, false, false);
+    var offset = 0;
     final codes = text.runes.toList();
     for (final (index, code) in codes.indexed) {
       final emoji = index + 1 < codes.length && codes[index + 1] == 0xfe0f;
@@ -647,15 +739,30 @@ final class CssStyle {
           same(held.families, pick.families) &&
               strangers.contains(first) == strangers.contains(code);
       final joined = index > 0 && codes[index - 1] == 0x200d;
-      if (!joins && !joined && !attached(code)) {
-        yield* cased('$run', first, emoji: shown);
+      final parted = bare && isDanda(code) != isDanda(first);
+      final thin = halves.contains(offset);
+      if ((parted || thin != half || !joins && !joined && !attached(code)) &&
+          run.isNotEmpty) {
+        yield* cased('$run', first, emoji: shown, half: half);
         run.clear();
       }
-      if (run.isEmpty) (first, held, shown) = (code, pick, emoji);
+      if (run.isEmpty) {
+        (first, held, shown, half) = (code, pick, emoji, thin);
+      }
       run.writeCharCode(code);
+      offset += code > 0xffff ? 2 : 1;
     }
-    yield* cased('$run', first, emoji: shown);
+    yield* cased('$run', first, emoji: shown, half: half);
   }
+
+  static final _accented = RegExp(r'[\u1e00-\u1fff]|[^\u1e00-\u1fff]+');
+
+  static TextStyle _half(TextStyle style, CssFonts fonts) =>
+      fonts.shapes(style.fontFamily!, 'halt', sample: '、。')
+      ? style.copyWith(
+          fontFeatures: [...?style.fontFeatures, const FontFeature('halt')],
+        )
+      : style;
 
   static TextStyle _apart(TextStyle style) =>
       style.copyWith(fontSize: style.fontSize! * (1 + 1e-6));

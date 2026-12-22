@@ -6,7 +6,7 @@ use taffy::prelude::*;
 use taffy::tree::{LayoutInput, LayoutOutput, RequestedAxis, RunMode};
 use taffy::{
     DetailedGridInfo, DetailedGridTracksInfo, DetailedLayoutInfo, Direction, LengthPercentageAuto,
-    ResolveOrZero, compute_grid_layout,
+    MaybeResolve, ResolveOrZero, compute_grid_layout,
 };
 
 pub(crate) const ACROSS: usize = 0;
@@ -632,6 +632,44 @@ impl Pass<'_, '_, '_> {
         if self.leads(id) || self.follows(id).contains(&true) {
             return self.leading(id, inputs).unwrap_or(LayoutOutput::HIDDEN);
         }
+        self.bare(id);
+        if self.any_turns(id) {
+            return self.turned(id, inputs);
+        }
+        self.gridded(id, inputs)
+    }
+
+    pub(crate) fn any_turns(&self, id: NodeId) -> bool {
+        let mut kids = self.node(id).children.iter();
+        kids.any(|kid| self.tree.nodes[*kid].turns())
+    }
+
+    fn turned(&mut self, id: NodeId, mut inputs: LayoutInput) -> LayoutOutput {
+        let node = self.node(id);
+        let kids = node.children.clone();
+        let own = node.style.size;
+        let calc = |handle, basis| self.tree.resolve(handle, basis);
+        let sized = own.maybe_resolve(inputs.parent_size, calc);
+        let known = Size {
+            width: inputs.known_dimensions.width.or(sized.width).is_some(),
+            height: inputs.known_dimensions.height.or(sized.height).is_some(),
+        };
+        if inputs.run_mode != RunMode::PerformLayout {
+            if known.width || !known.height {
+                return self.gridded(id, inputs);
+            }
+            let found = self.probe(id, inputs, kids, false);
+            return found.map_or(LayoutOutput::HIDDEN, |found| found.output);
+        }
+        if !known.height {
+            let asked = LayoutInput {
+                run_mode: RunMode::ComputeSize,
+                axis: RequestedAxis::Both,
+                ..inputs
+            };
+            let size = self.gridded(id, asked).size;
+            inputs.known_dimensions.height = Some(size.height);
+        }
         self.gridded(id, inputs)
     }
 
@@ -720,6 +758,11 @@ impl Node {
         }
         shares.cached = Some((gap, [across.clone(), down.clone()]));
         self.cache.clear();
+    }
+
+    fn turns(&self) -> bool {
+        let sizing = self.seen.as_deref().and_then(|seen| seen.sizing.as_ref());
+        sizing.is_some_and(|style| !style.size.width.is_auto())
     }
 
     pub(crate) fn item(&self) -> &Style {

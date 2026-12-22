@@ -236,3 +236,15 @@ i { display: inline-block; width: 14px; height: 8px; background: #393; }
   <input className="c" type="color" defaultValue="#ff0000" />
   <select className="l" multiple={true}><option>one</option><option>two</option><optgroup label="more"><option>three</option></optgroup></select>
 </div>
+
+=== places-of-held-boxes widths=300
+@font-face { font-family: "Ahem RTL"; src: url("./ahem-rtl.ttf"); }
+.page { font-family: "Ahem RTL"; font-size: 10px; } i { position: absolute; width: 7px; height: 3px; } em { position: absolute; display: block; width: 7px; height: 3px; margin: 0 2px 0 3px; }
+.m { text-align: center; } .l { text-align: left; }
+---
+<div className="page" dir="rtl">
+  <div>one <i />twooo</div><div>one twooo<i /></div><div><i />one twooo</div><div>one <i />ש</div><div>שלו <i />שם</div>
+  <div><i /></div><div className="m"><i /></div><div className="l"><i /></div><div className="m">שלום<i /></div>
+  <div dir="ltr">one <i dir="rtl" />twooo</div><div dir="ltr"><i dir="rtl" /></div><div><b dir="ltr">one<i />x</b></div>
+  <div><em /></div><div>one <em />twooo</div><div className="l"><em /></div><div className="m"><b>x<em />y</b></div>
+</div>

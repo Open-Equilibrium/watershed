@@ -555,6 +555,49 @@ pre { margin: 0; font: 16px/1.4 Hand; } code { font: 13.5px/1.6 Ahem; white-spac
   <div><span>xx-<i></i></span></div>
 </div>
 
+=== line-heights-a-hair-too-small
+.page { padding: 10px; } p { font: 20px Ahem; margin: 0 0 6px; color: #369; background: #dff; } .a { line-height: 19.985px; } .b { line-height: 13.985px; } .c { line-height: 13.97px; } .d { line-height: 25.985px; } span { background: #fc9; }
+---
+<div className="page"><p className="a">x<span>x</span></p><p className="b">x<span>x</span></p><p className="c">x<span>x</span></p><p className="d">x<span>x</span></p></div>
+
+=== balance-around-long-words
+.page { width: 180px; }
+p { margin: 0 0 6px; text-wrap: balance; overflow-wrap: anywhere; line-height: 20px; }
+.b { overflow-wrap: break-word; }
+.l { word-break: break-all; }
+.v { width: 160px; } .t { width: 140px; }
+---
+<div className="page">
+  <p>xxxxxxxx x xx</p><p className="b">xxxxxxxx x xx</p><p className="l">xxxxxxxx x xx</p>
+  <p className="v">xx x xxxxxxxx</p><p className="t">xxxxxxxx x xx</p><p className="t">xx x xxxxxxxx</p>
+  <p className="v">xxxxxxxx x xx xxx x</p><p className="v">xxxxxxxx x xx xxx x xxxxxxx</p>
+</div>
+
+=== single-letters-cut-from-kerned-words
+@font-face { font-family: Stout; src: url("./liquid-serif-bold.ttf"); }
+.page { width: 300px; font: 40px Stout; text-align: center; }
+.a { display: inline-block; word-break: break-all; width: min-content; background: #def; }
+---
+<div className="page"><span className="a">AVAVA</span> <span className="a">TaTa</span></div>
+
+=== justified-ideographs
+.page { width: 95px; font: 10px/14px Ahem; text-align: justify; }
+p { margin: 0 0 4px; }
+.last { text-align-last: justify; }
+i { display: inline-block; width: 7px; height: 5px; background: #369; }
+b { font-weight: inherit; background: #def; }
+---
+<div className="page"><p>日本語日本語日本語日本語日本</p><p>日本xx日本 xx日本語日本語日本</p><p className="last">日本語</p><p className="last">xx日本</p><p className="last">日<b>本</b>x<b>本x</b></p><p className="last">日<i />本</p><p className="last">日 x <b>日本</b> </p></div>
+
+=== lines-that-start-inside-kerned-words
+@font-face { font-family: Stout; src: url("./liquid-serif-bold.ttf"); }
+.page { width: 300px; font: 40px Stout; }
+p { margin: 0; word-break: break-all; }
+.a { width: 55px; } .b { width: 80px; }
+span { background: #def; }
+---
+<div className="page"><p className="a"><span>TaTaTaTa</span></p><p className="b"><span>AVAVAVAVA</span></p><p className="b"><span>xAVATaTa</span></p></div>
+
 === word-spacing-after-an-inline-box widths=300 paint=1
 p { margin: 0; word-spacing: 10px; font: 16px/24px Ahem; } i { font-style: normal; }
 ---

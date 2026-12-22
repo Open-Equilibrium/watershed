@@ -105,8 +105,11 @@ void placeSpots(Box text) {
     final inline = style.display.startsWith('inline');
     final standing = part.stood != null;
     final rect = part.place;
+    final back = inline ? part.back : text.style.rtl;
     final start = inline
         ? rect.topLeft
+        : back && !standing
+        ? Offset(text.size.width, part.fresh ? rect.top : rect.bottom)
         : standing
         ? Offset(part.fresh ? rect.right : rect.left, 0)
         : Offset(0, part.fresh ? rect.top : rect.bottom);
@@ -115,7 +118,7 @@ void placeSpots(Box text) {
         resolve(style.map['margin-$side'], around.size.width);
     box.pos = Offset(
       free('left', 'right')
-          ? standing
+          ? standing || back
                 ? at.dx - margin('right') - box.size.width
                 : at.dx + margin('left')
           : box.pos.dx,

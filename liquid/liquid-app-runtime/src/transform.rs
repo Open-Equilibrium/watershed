@@ -40,6 +40,8 @@ const LOCALES: &str = concat!(
     include_str!("sdk/intl.js"),
 );
 
+const ORDER: &str = concat!(include_str!("sdk/order.js"), include_str!("sdk/collate.js"));
+
 pub type Modules = BTreeMap<String, Rc<Built>>;
 
 #[derive(Clone, Debug, Default)]
@@ -51,9 +53,15 @@ pub struct Built {
 
 pub fn sdk_for(modules: &Modules) -> Cow<'static, str> {
     let speaks = |built: &Rc<Built>| built.code.contains("toLocale") || built.code.contains("Intl");
-    match modules.values().any(speaks) {
-        true => Cow::Owned([SDK_SOURCE, LOCALES].concat()),
-        false => Cow::Borrowed(SDK_SOURCE),
+    let sorts = |built: &Rc<Built>| {
+        ["localeCompare", "Collator"]
+            .iter()
+            .any(|name| built.code.contains(name))
+    };
+    match (modules.values().any(sorts), modules.values().any(speaks)) {
+        (true, _) => Cow::Owned([SDK_SOURCE, LOCALES, ORDER].concat()),
+        (false, true) => Cow::Owned([SDK_SOURCE, LOCALES].concat()),
+        _ => Cow::Borrowed(SDK_SOURCE),
     }
 }
 

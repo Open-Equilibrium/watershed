@@ -70,11 +70,15 @@ final class TextFlow {
     }
     if (count > Wrapping.balancedLines) return usual;
     List<Line> at(double room) => _breaker(host).lines(room, indent: indent);
-    var (least, most, best) = (0.0, width, usual);
-    while (most - least > 1 / 64) {
+    final whole = usual.fold(0.0, (sum, line) => sum + line.width);
+    bool torn(Line line) => line.units.any((unit) => unit.torn);
+    var (least, most, best) = (whole / count * 0.8, width, usual);
+    while (least + _base.zoom < most) {
       final middle = (least + most) / 2;
       final tried = at(middle);
-      if (tried.length > count || LineBreaker.widest(tried) > middle + 0.01) {
+      if (tried.length > count ||
+          tried.any(torn) ||
+          LineBreaker.widest(tried) > middle + 0.01) {
         least = middle;
       } else {
         (most, best) = (middle, tried);
@@ -83,16 +87,21 @@ final class TextFlow {
     return best;
   }
 
-  LineBreaker _breaker(InlineHost host) =>
-      LineBreaker(box.pieces!, shaper, (index) {
-        final piece = box.pieces![index];
-        if (piece.atomic) return host.atomic(piece.host).size.width;
-        if (!piece.edge) return 0;
-        final (:margin, :border, :padding) = host.sides(piece.host);
-        final all = margin + border + padding;
-        final starts = piece.kind == PieceKind.open;
-        return starts != piece.style.rtl ? all.left : all.right;
-      }, _units);
+  LineBreaker _breaker(InlineHost host) => LineBreaker(
+    box.pieces!,
+    shaper,
+    (index) {
+      final piece = box.pieces![index];
+      if (piece.atomic) return host.atomic(piece.host).size.width;
+      if (!piece.edge) return 0;
+      final (:margin, :border, :padding) = host.sides(piece.host);
+      final all = margin + border + padding;
+      final starts = piece.kind == PieceKind.open;
+      return starts != piece.style.rtl ? all.left : all.right;
+    },
+    _units,
+    _base,
+  );
 
   InlineLines at(double width) {
     final bands = around ?? const <Band>[];

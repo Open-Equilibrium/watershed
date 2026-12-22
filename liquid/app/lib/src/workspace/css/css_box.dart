@@ -58,6 +58,9 @@ final class Piece {
 
   bool get holds => atomic || kind == PieceKind.float;
 
+  bool get leans =>
+      kind == PieceKind.spot &&
+      (host.base.display.startsWith('inline') || host.parent!.flat);
   bool get fills => atomic || kind == PieceKind.text;
 
   CssStyle get style => atomic ? host.parent!.style : host.style;

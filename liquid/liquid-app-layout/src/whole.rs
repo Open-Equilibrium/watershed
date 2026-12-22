@@ -137,10 +137,22 @@ impl Pass<'_, '_, '_> {
         let Some(mut info) = info else {
             return LayoutOutput::HIDDEN;
         };
-        let columns = self.whole(id, ACROSS, &info.columns);
-        let rows = self.whole(id, DOWN, &info.rows).filter(|_| fills);
+        let mut columns = self.whole(id, ACROSS, &info.columns);
+        let mut rows = self.whole(id, DOWN, &info.rows).filter(|_| fills);
+        if columns.is_none() && rows.is_some() && self.any_turns(id) {
+            let plain = info.columns.negative_implicit_tracks == 0;
+            match plain && info.columns.collapsed_tracks.is_empty() {
+                true => columns = Some(info.columns.clone()),
+                false => rows = None,
+            }
+        }
         if columns.is_none() && rows.is_none() {
             return compute_grid_layout(self, id, inputs);
+        }
+        if columns.is_some() {
+            for kid in &self.node(id).children {
+                self.tree.nodes[*kid].sized.set(true);
+            }
         }
         let held = Box::new(self.node(id).style.clone());
         for (axis, tracks) in [(ACROSS, columns), (DOWN, rows)] {
@@ -165,7 +177,7 @@ impl Pass<'_, '_, '_> {
         output
     }
 
-    fn bare(&mut self, id: NodeId) {
+    pub(crate) fn bare(&mut self, id: NodeId) {
         for at in 0..self.node(id).children.len() {
             let kid = self.node(id).children[at];
             self.tree.nodes[kid].guise = None;

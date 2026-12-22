@@ -51,14 +51,24 @@ pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut
             Ok(())
         }
         "columns" => {
-            let (mut width, mut count) = (json!("auto"), json!("auto"));
+            let (mut width, mut count) = (None, None);
+            let mut open = 2;
             for word in words(value) {
                 let word = std::slice::from_ref(word);
-                match evaluate(word, context) {
-                    Ok(Quantity::Number(many)) if many >= 1.0 => count = json!(many),
-                    _ => width = length(word, 0, "auto", context)?,
+                open -= 1;
+                let twice = match evaluate(word, context) {
+                    Ok(Quantity::Number(many)) if many >= 1.0 => count.replace(json!(many)),
+                    _ => match length(word, 0, "auto", context)? {
+                        auto if auto == "auto" => None,
+                        wide => width.replace(wide),
+                    },
+                };
+                if twice.is_some() || open < 0 {
+                    return Err("it takes one width and one count".into());
                 }
             }
+            let or_auto = |given: Option<Json>| given.unwrap_or(json!("auto"));
+            let (width, count) = (or_auto(width), or_auto(count));
             out.extend([("column-width", width), ("column-count", count)]);
             Ok(())
         }

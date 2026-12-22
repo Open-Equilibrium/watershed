@@ -1,13 +1,15 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:flutter/painting.dart';
+import 'package:flutter/widgets.dart';
 
 import 'css_fonts.dart';
+import 'css_halves.dart';
 import 'css_ink.dart';
 import 'css_limits.dart';
 import 'css_standing.dart';
 import 'css_style.dart';
+import 'css_symbols.dart';
 import 'css_weight.dart';
 
 const _probe = 1000.0;
@@ -168,7 +170,7 @@ final class TextShaper {
 
   final _metrics =
       <(String?, ui.FontWeight?, ui.FontStyle?, String), Metrics>{};
-  final _drifts = <(double, double, ui.FontStyle?, int), double>{};
+  final _drifts = <(double, double, ui.FontStyle?, String), double>{};
 
   void clear() {
     _shapes.clear();
@@ -274,7 +276,9 @@ final class TextShaper {
         emoji: emoji,
         sample: pick.face != null ? ' ' : _sample(code),
       );
-      if ((metrics.ascent - own.ascent).abs() > 1e-3 ||
+      if (pick.families.first == CssFonts.system &&
+              (isPolytonic(code) || ink.fonts.tracksFor(code) != '') ||
+          (metrics.ascent - own.ascent).abs() > 1e-3 ||
           (metrics.descent - own.descent).abs() > 1e-3) {
         found[code] = (metrics, pick.scale);
       }
@@ -282,52 +286,78 @@ final class TextShaper {
     return found;
   }
 
-  double _drift(String text, CssStyle style) {
-    if (text.isEmpty || !ink.fonts.isSystem(style.faces)) return 0;
+  (double, double) _drift(String text, CssStyle style, Set<int> strangers) {
+    if (text.isEmpty || !ink.fonts.isSystem(style.faces)) return (0, 0);
     if (_drifts.length > maxShapes) _drifts.clear();
-    final weight = style.n('font-weight', 400);
-    final size = CssFonts.opticalSize(style.fontSize / style.zoom);
-    TextStyle? font;
-    var (all, count) = (0.0, 0);
-    for (final code in text.runes) {
-      count++;
-      if (code <= 0x20 || code > 0x2100) continue;
-      all += _drifts[(weight, size, style.slant, code)] ??= () {
-        font ??= style
-            .text(ink.fonts)
-            .copyWith(
-              fontSize: CssFonts.systemUnits,
-              letterSpacing: 0,
-              wordSpacing: 0,
-            );
-        final units = _set([(String.fromCharCode(code), font!)])
-            .getBoxesForRange(0, 1)
-            .fold(0.0, (sum, box) => sum + box.right - box.left);
-        return (units.roundToDouble() - units) / CssFonts.systemUnits;
-      }();
+    bool odd(int code) => strangers.contains(code);
+    final own = [
+      for (final code in text.runes)
+        if (!odd(code)) String.fromCharCode(code),
+    ];
+    final others = [
+      for (final letter
+          in strangers.isEmpty ? const <String>[] : text.characters)
+        if (odd(letter.runes.first) && tracksOf(letter.runes.first) == indian)
+          letter,
+    ];
+    double mean(List<String> letters, double units, {bool strange = false}) {
+      final drifts = [
+        for (final letter in letters)
+          if (letter.codeUnitAt(0) > 0x20 && letter.codeUnitAt(0) <= 0x2100)
+            _rounding(letter, style, units, strange: strange),
+      ];
+      return drifts.isEmpty
+          ? 0
+          : drifts.reduce((sum, one) => sum + one) / letters.length;
     }
-    return all / count;
+
+    return (
+      mean(own, CssFonts.systemUnits),
+      mean(others, CssFonts.indianUnits, strange: true),
+    );
   }
 
-  TextSpan written(String text, CssStyle style, TextStyle look) => TextSpan(
-    style: look,
-    children: [
-      for (final (part, font) in style.spans(
-        text,
-        ink.fonts,
-        drift: _drift(text, style),
-        strangers: _strangers(text, style).keys.toSet(),
-      ))
-        TextSpan(
-          text: part,
-          style: font.copyWith(
-            color: look.color,
-            height: look.height,
-            fontSize: math.max(font.fontSize!, look.fontSize!),
+  double _rounding(
+    String letter,
+    CssStyle style,
+    double units, {
+    required bool strange,
+  }) {
+    final weight = style.n('font-weight', 400);
+    final size = CssFonts.opticalSize(style.fontSize / style.zoom);
+    return _drifts[(weight, size, style.slant, letter)] ??= () {
+      final font = style
+          .text(ink.fonts, code: letter.runes.first, strange: strange)
+          .copyWith(fontSize: units, letterSpacing: 0, wordSpacing: 0);
+      final wide = _set([(letter, font)])
+          .getBoxesForRange(0, letter.length)
+          .fold(0.0, (sum, box) => sum + box.right - box.left);
+      return (wide.roundToDouble() - wide) / units;
+    }();
+  }
+
+  TextSpan written(String text, CssStyle style, TextStyle look) {
+    final strangers = _strangers(text, style).keys.toSet();
+    return TextSpan(
+      style: look,
+      children: [
+        for (final (part, font) in style.spans(
+          text,
+          ink.fonts,
+          drift: _drift(text, style, strangers),
+          strangers: strangers,
+        ))
+          TextSpan(
+            text: part,
+            style: font.copyWith(
+              color: look.color,
+              height: look.height,
+              fontSize: math.max(font.fontSize!, look.fontSize!),
+            ),
           ),
-        ),
-    ],
-  );
+      ],
+    );
+  }
 
   Shaped shape(
     String text,
@@ -357,8 +387,9 @@ final class TextShaper {
       return _standing[(text, style, spread, colour, stroked, rtl)] ??= stand();
     }
     Shaped made() {
-      final strangers = _strangers(text, style);
-      final drift = _drift(text, style);
+      final others = _strangers(text, style);
+      final strangers = others.keys.toSet();
+      final drift = _drift(text, style, strangers);
       final inks = brush != null || stroked
           ? const <Coat>[]
           : coatsOf(text, colour ?? style.inked);
@@ -371,7 +402,7 @@ final class TextShaper {
           stroked: stroked,
           brush: brush,
           drift: drift,
-          strangers: strangers.keys.toSet(),
+          strangers: strangers,
         ),
       ];
       final spans = spansIn(inks.firstOrNull?.ink.color ?? colour, brush);
@@ -385,7 +416,7 @@ final class TextShaper {
           for (final (:ink, :over) in inks.skip(1))
             (_set(spansIn(null, ink), rtl: rtl), over),
         ],
-        others: strangers.values,
+        others: others.values,
       );
     }
 
@@ -400,19 +431,24 @@ final class TextShaper {
     Shaped Function(String text, CssStyle style) lay,
   ) {
     final runs = <StandingRun>[];
+    final halves = halved(text);
     var at = 0.0;
     final upright = style.str('text-orientation') == 'upright';
     for (final (from, to, stands) in standingRuns(text, upright: upright)) {
       final own = text.substring(from, to);
       final shaped = lay(own, stands ? style.upright : style.across);
       final (tall, rise) = stands ? _upright(own, style) : (0.0, 0.0);
-      final wide = stands ? tall + style.tracking : shaped.width;
+      final less = stands && halves.contains(from)
+          ? math.min(tall, style.fontSize) / 2
+          : 0.0;
+      final leads = opensWide(own.codeUnitAt(0));
+      final wide = stands ? tall - less + style.tracking : shaped.width;
       runs.add((
         from: from,
         to: to,
         at: at,
         wide: wide,
-        rise: rise,
+        rise: leads ? rise - less : rise,
         upright: stands,
         shaped: shaped,
       ));
@@ -442,9 +478,15 @@ final class TextShaper {
       (own.ascent * size).roundToDouble(),
       (own.descent * size).roundToDouble(),
     );
-    final packed = ink.fonts.pick(style.faces, code).face != null;
-    if (packed || !standsUp(code) && own != kana) return (up + down, up);
-    return (size, 0.88 * size);
+    final fonts = ink.fonts;
+    final packed = fonts.pick(style.faces, code).face != null;
+    final drawn = fonts.owns(style.faces, code);
+    if (packed || drawn || !standsUp(code) && own != kana) {
+      return (up + down, up);
+    }
+    final tall =
+        size * fonts.tallness(style.faces, code, style.str('font-locale'));
+    return (tall, tall / 2 + 0.38 * size);
   }
 
   Shaped strut(CssStyle style) => shape('x', style);

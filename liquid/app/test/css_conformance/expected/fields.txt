@@ -4233,6 +4233,40 @@ div.page 0 0 400 539.99
 2x fff*2 -*41 fff*9 -*11
 9x fff*2 - 757575*39 - fff*9 - 757575*9 -
 1x fff*2 -*41 fff*9 -*11
+=== fields-with-lines-lower-than-their-letters dcad64c9
+# 400
+div.page 0 0 300 117
+ input.a 0 0 100 25
+ input.b 0 25 100 25
+ input.c 0 50 100 21
+ input.d 0 71 100 22
+ input.e 0 93 100 11
+ input.f 0 104 100 13
+# 400 2x
+div.page 0 0 300 113.4
+ input.a 0 0 100 25
+ input.b 0 25 100 20.9
+ input.c 0 45.9 100 21
+ input.d 0 66.9 100 22
+ input.e 0 88.9 100 11
+ input.f 0 99.9 100 13.5
+=== moments-as-wide-as-their-letters 7712dda6
+# 400
+div.page 0 0 380 162
+ input 0 0 178 27
+ input 0 27 132 27
+ input 0 54 210 27
+ input 0 81 196 27
+ input 0 108 288 27
+ input 0 135 209 27
+# 400 2x
+div.page 0 0 380 162
+ input 0 0 178 27
+ input 0 27 131.5 27
+ input 0 54 210 27
+ input 0 81 196 27
+ input 0 108 287.5 27
+ input 0 135 208.5 27
 === corner-to-pull 08e7f725
 # 400
 div.page 0 3 400 136.89
