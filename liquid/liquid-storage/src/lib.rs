@@ -184,6 +184,12 @@ fn write_chunks(db: &Connection, writes: &[Write]) -> Result<(), Error> {
             }
             Write::Remove { document } => {
                 remove(document)?;
+                if let Document::Source(source) = document {
+                    for table in ["source_paths", "source_hosts"] {
+                        let sql = format!("DELETE FROM {table} WHERE source = ?1");
+                        execute(db, &sql, [source.as_str()])?;
+                    }
+                }
                 continue;
             }
             Write::Forget { attachment } => {
@@ -370,7 +376,16 @@ impl Store for Sqlite {
         }
         tx.commit().map_err(failed)?;
         if erased {
-            let _ = scalar::<i64>(&self.connection, "PRAGMA wal_checkpoint(TRUNCATE)", []);
+            let _ = self.clear_log();
+        }
+        Ok(())
+    }
+
+    fn clear_log(&mut self) -> Result<(), Error> {
+        let busy: i64 =
+            scalar(&self.connection, "PRAGMA wal_checkpoint(TRUNCATE)", []).map_err(failed)?;
+        if busy != 0 {
+            return Err(failed("the log is still read"));
         }
         Ok(())
     }
@@ -528,22 +543,10 @@ impl Store for Sqlite {
         lookup(&self.connection, sql, [source.as_str()])
     }
 
-    fn locate(&mut self, source: &SourceId, path: Option<&str>) -> Result<(), Error> {
-        let db = &self.connection;
-        match path {
-            Some(path) => execute(
-                db,
-                "INSERT INTO source_paths (source, path) VALUES (?1, ?2)
-                 ON CONFLICT (source) DO UPDATE SET path = excluded.path",
-                [source.as_str(), path],
-            ),
-            None => execute(
-                db,
-                "DELETE FROM source_paths WHERE source = ?1",
-                [source.as_str()],
-            ),
-        }
-        .map(drop)
+    fn locate(&mut self, source: &SourceId, path: &str) -> Result<(), Error> {
+        let sql = "INSERT INTO source_paths (source, path) VALUES (?1, ?2)
+                   ON CONFLICT (source) DO UPDATE SET path = excluded.path";
+        execute(&self.connection, sql, [source.as_str(), path]).map(drop)
     }
 
     fn read_through(&mut self, source: &SourceId) -> Result<Option<String>, Error> {
@@ -608,5 +611,27 @@ impl Store for Sqlite {
 
     fn search(&mut self, words: &[String], found: Found, limit: usize) -> Result<Vec<Hit>, Error> {
         search::search(&self.connection, words, found, limit)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn a_log_that_cannot_be_cleared_is_an_error_until_it_can() {
+        let home = std::path::PathBuf::from(std::env::var_os("WATERSHED_TEST_USER_HOME").unwrap());
+        let path = home.join("held-log.db");
+        let mut store = Sqlite::open(&path, &[7; 32]).unwrap();
+        store.remember("draft", Some("held"), 1).unwrap();
+        let log = || std::fs::metadata(path.with_extension("db-wal")).map_or(0, |log| log.len());
+        store.connection.execute_batch("BEGIN").unwrap();
+        store.remembered("draft").unwrap();
+        assert!(matches!(store.clear_log(), Err(Error::Storage(_))));
+        assert!(log() > 0);
+        store.connection.execute_batch("COMMIT").unwrap();
+        store.clear_log().unwrap();
+        assert_eq!(log(), 0);
     }
 }

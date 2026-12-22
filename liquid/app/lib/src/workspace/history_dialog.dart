@@ -237,11 +237,7 @@ class _HistoryDialogState extends State<HistoryDialog> {
                 'deleted Page”.',
     );
     if (!confirmed || !mounted) return;
-    try {
-      await _state.workspace.purge(page: page, table: table, source: source);
-    } on Object catch (error) {
-      _state.report('Liquid did not delete it for good: $error');
-    }
+    await _state.purge('it for good', page: page, table: table, source: source);
     await _read(fresh: true);
   }
 

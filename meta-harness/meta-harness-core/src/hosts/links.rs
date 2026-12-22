@@ -157,7 +157,7 @@ impl Links {
         let mut host = LinkedHost {
             name: name.clone(),
             address: address.to_owned(),
-            token: paired.token,
+            token: paired.token.to_string(),
             access,
             environment: String::new(),
             client: client.clone(),
@@ -301,7 +301,9 @@ impl Links {
         };
         Ok(T3Pairing {
             url,
-            code: t3::pairing_code(&self.t3, &self.t3_home, access).await?,
+            code: t3::pairing_code(&self.t3, &self.t3_home, access)
+                .await?
+                .into(),
             environment,
             label,
         })

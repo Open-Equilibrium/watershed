@@ -445,3 +445,44 @@ async fn threads_and_agents_follow_their_capability_set_through_every_change() {
     on_set(&next, ThreadSet::None, &[]).await;
     service.stop().await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_launch_gives_a_thread_its_earlier_capability_set_back() {
+    let (dir, repo, _) = fixture();
+    let (_service, host) = start_service(dir.path()).await;
+    let sets = vec![set_of("everyday", &["alpha"]), set_of("hiring", &["beta"])];
+    apply_sets(&host, "w1", sets).await;
+    let project = host.project(&repo).await.unwrap();
+    let id = "thread-0123456789abcdef01234567".to_owned();
+    let too_long = "x".repeat(200_000);
+    let failing = |set: &str| StartThread {
+        thread: Some(id.clone()),
+        set: SetChoice::Id(set.to_owned()),
+        ..start(&too_long, Workspace::Checkout, Permissions::FullAccess)
+    };
+    assert!(project.start(failing("hiring")).await.is_err());
+    let thread = project.open(&id).await.unwrap();
+    on_set(&thread, ThreadSet::Id("hiring".to_owned()), &["beta"]).await;
+    assert!(project.start(failing("everyday")).await.is_err());
+    on_set(&thread, ThreadSet::Id("hiring".to_owned()), &["beta"]).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_whose_thread_started_stays_when_what_follows_the_start_fails() {
+    let (dir, repo, _) = fixture();
+    let (_service, host) = start_service(dir.path()).await;
+    let store = rusqlite::Connection::open(dir.path().join("meta-harness.sqlite")).unwrap();
+    store
+        .execute_batch(
+            "CREATE TRIGGER refuse_sources BEFORE INSERT ON thread_start
+             BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+        )
+        .unwrap();
+    let created = host.agent_create(news_bot(&repo)).await.unwrap();
+    store.execute_batch("DROP TRIGGER refuse_sources").unwrap();
+    assert_eq!(host.agents().await.unwrap()[0].id, created.id);
+    assert!(created.memory.join("instructions.md").is_file());
+    let project = host.project(&repo).await.unwrap();
+    let thread = project.open(&created.thread).await.unwrap();
+    wait(&thread, completed(1)).await;
+}

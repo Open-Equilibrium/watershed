@@ -311,6 +311,7 @@ pub fn set_agent_role(w: &mut Workspace, role: RoleId) {
 pub fn allow_role(w: &mut Workspace, role: RoleId) {
     set_agent_role(w, role.clone());
     let grant = Mutation::AllowAgentGrant {
+        host: "desk".into(),
         thread: "t".into(),
         profile: AgentProfileId::new("scribe"),
         role,
@@ -330,6 +331,7 @@ pub fn allow_grant(
     apply(
         w,
         Mutation::AllowAgentGrant {
+            host: "desk".into(),
             thread: thread.into(),
             profile: AgentProfileId::new("scribe"),
             role: template.id(),
@@ -342,8 +344,13 @@ pub fn allow_grant(
 
 pub fn scribe(w: &mut Workspace, template: Template) -> Actor {
     allow_grant(w, "t", template, None, None);
-    w.agent_actor("t", Some(&AgentProfileId::new("scribe")), &mut vec![])
-        .unwrap()
+    w.agent_actor(
+        "desk",
+        "t",
+        Some(&AgentProfileId::new("scribe")),
+        &mut vec![],
+    )
+    .unwrap()
 }
 
 pub fn chart_block(w: &mut Workspace, page: &PageId) -> BlockId {

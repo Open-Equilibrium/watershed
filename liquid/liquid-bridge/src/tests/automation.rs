@@ -5,7 +5,9 @@ use crate::api::automation::{
     BridgeAttention, BridgeAttentionKind, BridgeAutomationSetup, BridgeStep, BridgeStepCell,
     BridgeStepKind, BridgeTrigger, BridgeTriggerKind, BridgeWorkspaceAutomation,
 };
-use crate::api::database::{BridgeCellKind, BridgeFieldKind, BridgeFilter, BridgeMatch};
+use crate::api::database::{
+    BridgeCell, BridgeCellKind, BridgeFieldKind, BridgeFilter, BridgeLinkedRow, BridgeMatch,
+};
 use crate::api::workspace::{BridgeDependent, BridgeDependentKind, BridgeResourceKind};
 use crate::mirror::Mirror;
 
@@ -39,6 +41,60 @@ pub(super) fn when(
         conditions: Vec::new(),
         steps,
     }
+}
+
+#[test]
+fn an_automation_saved_as_read_keeps_its_linked_rows() {
+    let space = Space::new("linked-values");
+    let (table, trips) = (space.table("Expenses"), space.table("Trips"));
+    let trip = space.field(&table, "Trip", BridgeFieldKind::Link);
+    let amount = space.field(&table, "Amount", BridgeFieldKind::Number);
+    space.make(mutation!(
+        SetFieldLink,
+        block = &table,
+        field = &trip,
+        link = &trips
+    ));
+    let lisbon = BridgeCell {
+        links: vec![BridgeLinkedRow {
+            id: space.row(&trips),
+            name: String::new(),
+        }],
+        ..cell(BridgeCellKind::Links)
+    };
+    let set = BridgeStep {
+        field: Some(trip.clone()),
+        value: Some(lisbon.clone()),
+        ..step(BridgeStepKind::Set)
+    };
+    let add = BridgeStep {
+        table: Some(table.clone()),
+        cells: vec![BridgeStepCell {
+            field: trip,
+            value: Some(lisbon),
+            from: None,
+        }],
+        ..step(BridgeStepKind::AddRow)
+    };
+    let setup = when(
+        BridgeTriggerKind::FieldChanged,
+        &table,
+        Some(&amount),
+        vec![set, add],
+    );
+    let create = mutation!(CreateAutomation, automation_setup = setup.clone());
+    let automation = space.make(create).automation.unwrap();
+    let read = || space.find(query!(Automations)).automations.remove(0).setup;
+    space.make(mutation!(
+        SetAutomation,
+        automation = &automation,
+        automation_setup = BridgeAutomationSetup {
+            name: "Renamed".into(),
+            ..read()
+        }
+    ));
+    let saved = read();
+    assert_eq!((saved.name.as_str(), saved.steps), ("Renamed", setup.steps));
 }
 
 #[test]
@@ -119,6 +175,13 @@ fn an_automation_keeps_its_setup_and_reports_its_runs() {
     assert_eq!(press(&flag).unwrap().len(), 1);
     assert!(press(&amount).is_err());
     assert_eq!(space.test(automation.clone()).unwrap().failure, None);
+    let version = space.versions(space.page.clone()).unwrap().remove(0).after;
+    let preview = space.preview(space.page.clone(), version).unwrap();
+    let read_only = "a version is read-only";
+    let refused = preview.press(table.clone(), row.clone(), flag.clone());
+    assert_eq!(refused.unwrap_err(), read_only);
+    let refused = preview.test(automation.clone());
+    assert_eq!(refused.unwrap_err(), read_only);
     space.make(mutation!(SetAutomationOn, automation = &automation));
     assert!(!read().unwrap().on);
     space.make(mutation!(RemoveField, block = &table, field = &flag));
