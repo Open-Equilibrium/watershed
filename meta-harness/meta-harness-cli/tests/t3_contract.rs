@@ -310,9 +310,12 @@ async fn an_agent_cannot_use_the_commands_that_act_for_a_person() {
     let (dir, _repo, home) = fixture();
     let service = Service::start(service_config(&home)).await.unwrap();
     let unserved = dir.path().join("unserved");
+    let typed = dir.path().join("typed");
+    std::fs::write(&typed, "typed by a person\n").unwrap();
+    let value = || std::fs::File::open(&typed).unwrap();
     let meta = |args: &[&str], thread: Option<&str>| {
         let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_meta"));
-        command.args(args);
+        command.args(args).stdin(value());
         match thread {
             Some(thread) => command
                 .env("T3CODE_THREAD_ID", thread)
@@ -331,11 +334,13 @@ async fn an_agent_cannot_use_the_commands_that_act_for_a_person() {
     };
     assert_eq!(meta(&["status"], None).0, Some(0));
     let change = dir.path().join("change.json");
-    let text = r#"[{"instruction": {"name": "rules", "text": "Run the tests."}}]"#;
+    let server = r#"{"command": "gh-mcp", "env": {"GITHUB_TOKEN": null}}"#;
+    let text = format!(r#"[{{"mcp_server": {{"name": "github", "server": {server}}}}}]"#);
     std::fs::write(&change, text).unwrap();
     let (code, proposal) = meta(&["config", "propose", change.to_str().unwrap()], None);
     assert_eq!(code, Some(0), "{proposal}");
     let approve = ["config", "approve", proposal.trim()];
+    let set_env = ["config", "mcp", "set-env", "github", "GITHUB_TOKEN"];
     for args in [["config", "show"], ["config", "pending"], ["config", "log"]] {
         assert_eq!(meta(&args, None).0, Some(0), "{args:?}");
     }
@@ -349,6 +354,8 @@ async fn an_agent_cannot_use_the_commands_that_act_for_a_person() {
         &["metrics"],
         &approve,
         &["config", "reject", proposal.trim()],
+        &set_env,
+        &["config", "mcp", "set-header", "github", "Authorization"],
     ] {
         for thread in [None, Some("thread-1")] {
             let (code, error) = meta(args, thread);
@@ -371,7 +378,7 @@ async fn an_agent_cannot_use_the_commands_that_act_for_a_person() {
     tokio::time::timeout(Duration::from_secs(60), ready)
         .await
         .unwrap();
-    for args in [&["schedule", "list"][..], &approve] {
+    for args in [&["schedule", "list"][..], &approve, &set_env] {
         let (code, told) = meta(args, None);
         assert_eq!(code, Some(0), "{args:?}: {told}");
     }

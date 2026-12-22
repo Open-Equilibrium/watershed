@@ -38,7 +38,7 @@ meta sessions answer THREAD REQUEST accept   # printed after exit code 2
 meta attach THREAD
 ```
 
-Leave out `--model` to see which models this host offers. Permissions start at `approval-required`. [Agents cannot use these commands](../SECURITY.md#meta-harness-service-and-configuration).
+Leave out `--model` to see which models this host offers. Permissions start at `approval-required`. [Agents cannot use these commands](../SECURITY.md#meta-harness-service-and-configuration), nor `meta config approve`, `reject` and `mcp`.
 
 ## Remote access and host links
 

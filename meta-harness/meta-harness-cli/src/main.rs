@@ -34,7 +34,8 @@ usage: meta <command>
   config log                print the append-only configuration log
   config mcp set-env SERVER KEY | set-header SERVER KEY
                             set this host's value for an MCP server's variable or header from
-                            standard input; values stay on this host and never show
+                            standard input; values stay on this host and never show; not for
+                            agents
   remote on [--port N]      listen for other hosts and devices on the Tailscale addresses
                             (port 3774 by default); it stays on across restarts
   remote off                stop listening there
@@ -174,7 +175,7 @@ async fn run(args: &[&str]) -> Result<ExitCode, sessions::Refused> {
             println!("{}", status_text(&status));
             Ok(())
         }
-        ["config", "approve" | "reject", ..] => {
+        ["config", "approve" | "reject", ..] | ["config", "mcp", "set-env" | "set-header", ..] => {
             config(&guard::person(&home).await?, &args[1..]).await
         }
         ["config", rest @ ..] => config(&connect(&home).await?, rest).await,
