@@ -66,6 +66,9 @@ final _capitals = RegExp('[A-Z]{2}');
 final _digit = RegExp(r'\d');
 const _longestLine = 512;
 
+const keysOnAnotherHost =
+    'These keys are saved on another agent host. Remove them to send.';
+
 class PastedKey {
   PastedKey({
     required this.name,

@@ -142,6 +142,16 @@ class ComposerStash extends ChangeNotifier {
     return waits;
   }
 
+  Set<String?>? _keyHosts(String prompt) {
+    final hosts = _state.composerDrafts.hostsOfKeys(
+      prompt,
+      _state.composerEnvironment,
+    );
+    if (hosts.length < 2) return hosts;
+    _refuse(keysOnAnotherHost);
+    return null;
+  }
+
   Future<bool> stashQueued(BridgeTurn turn) async {
     final queued = turn.queued;
     if (_working || queued == null || queued.hasContext || _keysWait()) {
@@ -157,6 +167,8 @@ class ComposerStash extends ChangeNotifier {
         identical(_state.composerDrafts.composer, composer) &&
         composer.text.trimRight() == prompt;
     if (prompt.isEmpty && queued.files.isEmpty) return false;
+    final hosts = _keyHosts(prompt);
+    if (hosts == null) return false;
     _working = true;
     try {
       if (!await _opened() || !same()) return false;
@@ -171,7 +183,7 @@ class ComposerStash extends ChangeNotifier {
       final entry = StashedPrompt(
         stashedMs: _state.clock().millisecondsSinceEpoch,
         prompt: prompt,
-        environment: _state.composerEnvironment,
+        environment: hosts.firstOrNull,
         files: [
           for (final file in queued.files)
             (
@@ -244,6 +256,8 @@ class ComposerStash extends ChangeNotifier {
       if (entries.length == 1) return restore(entries.single);
       return toggle();
     }
+    final hosts = _keyHosts(prompt);
+    if (hosts == null) return;
     if (attachments.failed) {
       return _refuse(
         'Retry or remove failed file uploads before stashing this prompt',
@@ -271,7 +285,7 @@ class ComposerStash extends ChangeNotifier {
       final entry = StashedPrompt(
         stashedMs: _state.clock().millisecondsSinceEpoch,
         prompt: prompt,
-        environment: _state.composerEnvironment,
+        environment: hosts.firstOrNull,
         files: files,
         reply: reply,
         reviews: reviews,

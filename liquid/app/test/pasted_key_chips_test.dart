@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/draft_rows.dart';
 import 'package:liquid/src/rust/api/events.dart';
+import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/pasted_keys.dart';
 import 'package:liquid/src/session/prompt_stash.dart';
 import 'package:liquid/src/session/session_state.dart';
@@ -23,6 +24,9 @@ void main() {
   setUp(readPlainMarkdown);
 
   final secure = find.text('Secure key');
+  final elsewhere = find.text(
+    'These keys are saved on another agent host. Remove them to send.',
+  );
 
   testWidgets('a pasted key waits beside the draft, and once secured the '
       'message carries only where it is kept', (tester) async {
@@ -372,6 +376,75 @@ void main() {
     expect(chat.draft.text, prompt);
   });
 
+  testWidgets('a prompt stashed while its thread points at another host goes '
+      'back only where its key is', (tester) async {
+    final chat = await showChat(tester);
+    await chat.startDraft();
+    final home = chat.state.composerEnvironment;
+    await chat.type(fakeKey());
+    await tap(tester, secure);
+    final prompt = chat.draft.text.trimRight();
+    chat.state.thread.startEnvironment = 'elsewhere';
+    await chat.press(LogicalKeyboardKey.keyS);
+    expect(chat.state.stash.value.single.environment, home);
+    await chat.press(LogicalKeyboardKey.keyS);
+    expect(chat.draft.text, isEmpty);
+
+    chat.state.thread.startEnvironment = home;
+    await chat.press(LogicalKeyboardKey.keyS);
+    expect(chat.draft.text, prompt);
+    chat.state.stash.value = [
+      StashedPrompt(stashedMs: 1, prompt: prompt, environment: 'elsewhere'),
+    ];
+    await chat.type('');
+    chat.state.thread.startEnvironment = 'elsewhere';
+    await chat.press(LogicalKeyboardKey.keyS);
+    expect(chat.draft.text, prompt);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expectOne(elsewhere);
+  });
+
+  testWidgets('a prompt with keys on two hosts is not stashed, and a queued '
+      'one keeps the host of its key', (tester) async {
+    final chat = await showChat(
+      tester,
+      turns: [
+        runningTurn(1),
+        turnOf(
+          2,
+          status: BridgeTurnStatus.queued,
+          prompt: 'Later',
+          queued: const BridgeQueuedMessage(
+            source: BridgeQueuedSource.user,
+            files: [],
+            hasContext: false,
+          ),
+        ),
+      ],
+    );
+    chat.state.composerDrafts.keepsKeys(_saved(8), 'elsewhere');
+    chat.state.composerDrafts.keepsKeys(
+      _saved(9),
+      chat.state.composerEnvironment,
+    );
+    final both = '${_saved(8)} ${_saved(9)}';
+    await chat.type(both);
+    await chat.press(LogicalKeyboardKey.keyS);
+    expectOne(elsewhere);
+    expect(chat.draft.text, both);
+    await chat.type('');
+
+    await tap(tester, find.byTooltip('Edit in the composer'));
+    await chat.type(both);
+    await chat.press(LogicalKeyboardKey.keyS);
+    expect(chat.state.stash.value, isEmpty);
+    expect(chat.actions, isEmpty);
+    await chat.type(_saved(8));
+    await chat.press(LogicalKeyboardKey.keyS);
+    expect(chat.state.stash.value.single.environment, 'elsewhere');
+  });
+
   testWidgets('a key secured on one host is not sent to an agent on another', (
     tester,
   ) async {
@@ -383,11 +456,7 @@ void main() {
     await chat.type('${chat.draft.text}go');
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
-    expectOne(
-      find.text(
-        'These keys are saved on another agent host. Remove them to send.',
-      ),
-    );
+    expectOne(elsewhere);
     expect(chat.host.calls, isNot(contains(startsWith('start'))));
   });
 

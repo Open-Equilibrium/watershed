@@ -147,16 +147,14 @@ class ComposerDrafts extends ChangeNotifier {
     }
   }
 
-  bool keysElsewhere(String text, String? environment) =>
-      securedKeysIn(text).any(
-        (key) =>
-            _kept.keyHosts.containsKey(key.file) &&
-            _kept.keyHosts[key.file] != environment,
-      );
+  Set<String?> hostsOfKeys(String text, String? environment) => {
+    for (final key in securedKeysIn(text))
+      _kept.keyHosts[key.file] ?? environment,
+  };
 
   void keepsKeys(String text, String? environment) {
     for (final key in securedKeysIn(text)) {
-      _kept.keyHosts[key.file] = environment;
+      _kept.keyHosts.putIfAbsent(key.file, () => environment);
     }
   }
 

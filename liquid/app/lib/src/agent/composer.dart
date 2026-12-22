@@ -198,8 +198,10 @@ class _ComposerState extends State<Composer> with Listening {
     final state = widget.state;
     final refusal =
         _keys.sendRefusal(text) ??
-        (state.composerDrafts.keysElsewhere(text, state.composerEnvironment)
-            ? 'These keys are saved on another agent host. Remove them to send.'
+        (state.composerDrafts
+                .hostsOfKeys(text, state.composerEnvironment)
+                .any((host) => host != state.composerEnvironment)
+            ? keysOnAnotherHost
             : null);
     if (refusal != null) state.notify(NoticeLevel.error, refusal);
     return refusal == null;
