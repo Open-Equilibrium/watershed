@@ -796,3 +796,23 @@ fn layers_markers_and_closed_details_reach_flutter_with_their_style() {
     let content = refused("details::details-content { height: 0 }");
     assert!(content.contains("<div>"), "{content}");
 }
+
+#[test]
+fn html_and_body_size_and_colour_apart() {
+    let css = "
+        :root { font-size: 20px; color: red; padding: 3px; }
+        body { font-size: 0.5em; color: blue; line-height: 2rem; }
+        .a { width: 1rem; height: 1em; }
+    ";
+    let made = styled(css, &node("div", "a", json!([])), &Surroundings::default()).unwrap();
+    let body = at(&made, &[]).clone();
+    let page = &made["css"]["styles"][made["s"].as_u64().unwrap() as usize];
+    assert_eq!(
+        (&page["font-size"], &page["color"], &page["padding-left"]),
+        (&json!(10.0), &json!("#0000ffff"), &json!(3.0))
+    );
+    assert_eq!(
+        (&body["width"], &body["height"]),
+        (&json!(20.0), &json!(10.0))
+    );
+}

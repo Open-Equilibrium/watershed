@@ -310,7 +310,7 @@ final class NativePainter {
     final colour = box.host.disabled ? theme.accent[3] : accent;
     _fill(
       colour ?? theme.accent[_state],
-      (paint) => canvas.drawOval(rect, paint),
+      (paint) => canvas.drawOval(rect.deflate(0.5 / box.style.zoom), paint),
     );
   }
 
