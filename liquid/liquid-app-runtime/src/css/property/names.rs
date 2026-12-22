@@ -227,6 +227,7 @@ pub const KEYWORDS: &[(&str, &str)] = &[
         "auto pixelated crisp-edges -webkit-optimize-contrast",
     ),
     ("vector-effect", "none non-scaling-stroke"),
+    ("mask-type", "luminance alpha"),
     (
         "transform-box",
         "content-box border-box fill-box stroke-box view-box",

@@ -6,6 +6,7 @@ use serde_json::{Value as Json, json};
 const DIRECTIONS: &str = "normal reverse alternate alternate-reverse";
 const FILLS: &str = "none forwards backwards both";
 const STATES: &str = "running paused";
+const UNMOVED: &str = "points x1 y1 x2 y2 dx dy fx fy";
 
 pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut Props) -> Outcome {
     let json = match name {
@@ -99,6 +100,7 @@ fn transitioned(value: &[Token]) -> Outcome<Json> {
         [Token::Ident(custom)] if custom.starts_with("--") => {
             Err("custom properties cannot be animated; name the property that uses it".into())
         }
+        [Token::Ident(name)] if UNMOVED.split(' ').any(|still| still == name) => Ok(json!([])),
         [Token::Ident(name)] => longhands(name)
             .map(|names| json!(names))
             .ok_or_else(|| unknown(name)),

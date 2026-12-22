@@ -5,6 +5,7 @@ import 'css_kinds.dart';
 import 'css_layers.dart';
 import 'css_marker.dart';
 import 'css_style.dart';
+import 'css_svg_shape.dart';
 import 'css_table.dart';
 import 'css_value.dart';
 
@@ -150,7 +151,9 @@ final class _Builder implements BoxMaker {
   void _shapes(Box box, List<Object?> children) {
     for (final child in children) {
       if (child is! Json) {
-        if ('$child'.trim().isEmpty) continue;
+        if ('$child'.trim().isEmpty && !wordedShapes.contains(box.tag)) {
+          continue;
+        }
         _adopt(box, Box('#text', {'text': '$child'}, box.base)..shape = true);
         continue;
       }

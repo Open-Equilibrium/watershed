@@ -89,7 +89,7 @@ final class SceneParts {
         box.isWidget || input.focusable(box) && !isRegion(box);
     void visit(Box box) {
       if (unspoken(box)) return;
-      final named = box.props['aria-label'] ?? box.props['alt'];
+      final named = box.props['aria-label'] ?? box.props['alt'] ?? titleOf(box);
       if (input.focusable(box) && isRegion(box)) {
         box.children.forEach(visit);
         return;

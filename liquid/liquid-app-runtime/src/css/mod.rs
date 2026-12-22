@@ -6,6 +6,7 @@ mod computed;
 mod condition;
 mod container;
 mod controls;
+mod copies;
 mod counting;
 mod elements;
 mod faces;

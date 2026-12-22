@@ -9,12 +9,8 @@ import 'css_ink.dart';
 import 'css_limits.dart';
 import 'css_style.dart';
 import 'css_svg_shape.dart';
+import 'css_svg_transfer.dart';
 import 'css_value.dart';
-
-final _reference = RegExp(r'''^url\(\s*["']?#([^"')]+)["']?\s*\)$''');
-
-String? filterNamed(Box shape) =>
-    _reference.firstMatch('${shape.props['filter'] ?? ''}'.trim())?.group(1);
 
 void paintFiltered(
   Canvas canvas,
@@ -165,6 +161,8 @@ final class _SvgFilter {
         return filter == null
             ? input
             : () => _layer(Paint()..colorFilter = filter, input);
+      case 'feComponentTransfer':
+        return transferred(step, _layer, input);
       case 'feMorphology':
         final (x, y) = _pair(step.props['radius'], 0);
         if (x <= 0 && y <= 0) return input;

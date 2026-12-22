@@ -13,21 +13,20 @@ import 'css_value.dart';
 typedef DrawShape = void Function(Canvas canvas, Box shape);
 
 final class SvgServers {
-  SvgServers(this.ink, this.view, this.draw);
+  SvgServers(this.ink, this.draw);
 
   final AppInk ink;
-  final Rect view;
   final DrawShape draw;
   final _open = <Box>{};
 
-  ui.Shader? shader(Box server, Rect bounds, double density) =>
+  ui.Shader? shader(Box server, Rect bounds, Rect view, double density) =>
       switch (server.tag) {
-        'pattern' => _pattern(server, bounds, density),
-        'linearGradient' || 'radialGradient' => _gradient(server, bounds),
+        'pattern' => _pattern(server, bounds, view, density),
+        'linearGradient' || 'radialGradient' => _gradient(server, bounds, view),
         _ => null,
       };
 
-  ui.Shader? _gradient(Box box, Rect bounds) {
+  ui.Shader? _gradient(Box box, Rect bounds, Rect view) {
     final user = box.props['gradientUnits'] == 'userSpaceOnUse';
     if (!user && bounds.isEmpty) return null;
     double at(String name, double fallback, double basis) =>
@@ -88,7 +87,7 @@ final class SvgServers {
     );
   }
 
-  ui.Shader? _pattern(Box box, Rect bounds, double density) {
+  ui.Shader? _pattern(Box box, Rect bounds, Rect view, double density) {
     final tile = unitRect(box, 'patternUnits', bounds, view, Rect.zero);
     if (tile.isEmpty || !tile.isFinite) return null;
     if (!ink.spendMarks(box.all.length) || !_open.add(box)) return null;

@@ -52,6 +52,8 @@ const ATTRIBUTES: &[&str] = &[
     "flood-color",
     "flood-opacity",
     "filter",
+    "clip-path",
+    "mask",
 ];
 const ZOOMED: [&str; 12] = [
     "font-size",
@@ -131,6 +133,12 @@ impl Computed {
 
     pub fn masks(&self) -> bool {
         self.has_effect("mask-image")
+    }
+
+    pub fn refers(&self, name: &str) -> bool {
+        let value = self.values.get(name).and_then(Json::as_array);
+        let named = |part: &Json| part == "url" || part[0] == "url";
+        value.is_some_and(|parts| parts.iter().any(named))
     }
 
     pub fn has_effect(&self, name: &str) -> bool {
@@ -360,7 +368,6 @@ impl Pass<'_, '_> {
         let mut attributes = String::new();
         for name in ATTRIBUTES {
             match &props[camel(name).as_str()] {
-                Json::String(value) if *name == "filter" && value.trim().starts_with("url(") => {}
                 Json::String(value) => attributes += &format!("{name}:{value};"),
                 Json::Number(value) => attributes += &format!("{name}:{value};"),
                 _ => {}
@@ -643,7 +650,9 @@ impl Pass<'_, '_> {
             .unwrap_or("");
         let offers = |scheme: &str| schemes.split(' ').any(|word| word == scheme);
         context.dark = offers("dark") && (self.screen.dark || !offers("light"));
-        let shape = matches!(self.elements.nodes[self.at].tag, tag if tag != "svg" && ELEMENTS.contains(&tag));
+        let tag = self.elements.nodes[self.at].tag;
+        let inner = !self.copying.is_empty() || self.elements.within_drawing(self.at);
+        let shape = ELEMENTS.contains(&tag) && (tag != "svg" || inner);
         let own = values.get("zoom").and_then(Json::as_f64).unwrap_or(1.0);
         context.zoom = match shape {
             true => 1.0,

@@ -1,6 +1,6 @@
 use super::gradient::gradient;
 use super::position::position;
-use super::{Outcome, Props, choice, expression, is, layers};
+use super::{Outcome, Props, choice, expression, is, layers, reference};
 use crate::css::assets;
 use crate::css::colour::{self, hex};
 use crate::css::tokens::{Token, print, split, words};
@@ -20,7 +20,7 @@ pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut
     let json = match part {
         "" => return whole(mask, value, context, out),
         "image" => {
-            let mut found = layers(value, |layer| image(layer, context))?;
+            let mut found = layers(value, |layer| pictured(layer, mask, context))?;
             if found.iter().all(Json::is_null) {
                 found.clear();
             }
@@ -100,7 +100,7 @@ fn layer(part: &[Token], mask: bool, context: &Context) -> Outcome<Layer> {
         let alone = std::slice::from_ref(word);
         match word {
             Token::Delim('/') => after_slash = true,
-            Token::Url(_) => layer.image = image(alone, context)?,
+            Token::Url(_) => layer.image = pictured(alone, mask, context)?,
             Token::Function(name, _) if is_image(name) || name == "-liquid-icon" => {
                 layer.image = image(alone, context)?
             }
@@ -246,6 +246,13 @@ fn size(value: &[Token], context: &Context) -> Outcome<Json> {
         }
     };
     Ok(json!([side(parts.first())?, side(parts.get(1))?]))
+}
+
+fn pictured(value: &[Token], mask: bool, context: &Context) -> Outcome<Json> {
+    match value {
+        [Token::Url(url)] if mask && url.starts_with('#') => reference(url, "a <mask>"),
+        value => image(value, context),
+    }
 }
 
 fn image(value: &[Token], context: &Context) -> Outcome<Json> {

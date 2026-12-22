@@ -91,6 +91,7 @@ pub struct Pass<'s, 't> {
     pub at: usize,
     pub containers: Vec<Held>,
     pub letter: Option<usize>,
+    pub copying: Vec<usize>,
     counting: Counting,
     sizes: &'t BTreeMap<u32, (f64, f64)>,
     canvases: Vec<Json>,
@@ -122,6 +123,7 @@ pub fn style(styles: &Styles, root: &Json, around: &Surroundings) -> Result<Json
         at: 0,
         containers: Vec::new(),
         letter: None,
+        copying: Vec::new(),
         counting: Counting::default(),
         sizes: &around.containers,
         canvases: Vec::new(),
@@ -152,7 +154,7 @@ pub fn style(styles: &Styles, root: &Json, around: &Surroundings) -> Result<Json
 }
 
 impl Pass<'_, '_> {
-    fn element(&mut self, index: usize, parent: &Computed) -> Result<Json, AppError> {
+    pub fn element(&mut self, index: usize, parent: &Computed) -> Result<Json, AppError> {
         let node = &self.elements.nodes[index];
         let live = self.live;
         let computed = self.styled(index, None, parent)?;
@@ -226,6 +228,9 @@ impl Pass<'_, '_> {
                 made["off"] = json!(true);
             }
             children.push(made);
+        }
+        if node.tag == "use" {
+            children = self.copied(index, &computed)?.into_iter().collect();
         }
         if let Some(after) = self.generated(index, Generated::After, "::after", &computed)? {
             children.push(after);
@@ -348,6 +353,10 @@ impl Pass<'_, '_> {
             ("mask-image", "mask-image")
         } else if computed.blends() {
             ("mix-blend-mode", "mix-blend-mode")
+        } else if computed.refers("filter") {
+            ("filter", "filter: url()")
+        } else if computed.refers("clip-path") {
+            ("clip-path", "clip-path: url()")
         } else if shadowed("filter") || shadowed("animation-frames") {
             ("filter", "filter: drop-shadow()")
         } else {

@@ -41,7 +41,7 @@ async function mount({ css, view }) {
   const problem = source.querySelector("parsererror");
   if (problem) throw new Error(problem.textContent);
   const SVG = "http://www.w3.org/2000/svg";
-  const camel = /^(viewBox|preserveAspectRatio|spreadMethod|pathLength|stdDeviation|filterUnits|(gradient|pattern)\w+|marker(Width|Height|Units)|ref[XY]|tabIndex)$/;
+  const camel = /^(viewBox|preserveAspectRatio|spreadMethod|pathLength|stdDeviation|filterUnits|(clipPath|mask|maskContent)Units|startOffset|tableValues|(gradient|pattern)\w+|marker(Width|Height|Units)|ref[XY]|tabIndex)$/;
   const names = { className: "class", htmlFor: "for", defaultValue: "value", defaultChecked: "checked" };
   const attribute = (name, drawn) => {
     if (names[name] || !drawn) return names[name] ?? name.toLowerCase();

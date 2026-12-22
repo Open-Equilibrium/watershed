@@ -8,4 +8,5 @@ void main() => conform(const [
   'hyphens',
   'parts',
   'snap',
+  'drawing',
 ]);

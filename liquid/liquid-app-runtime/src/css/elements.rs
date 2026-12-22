@@ -1,10 +1,11 @@
 use super::cascade::Surroundings;
 use super::parts;
 use super::selector::Element;
+use super::svg::ELEMENTS;
 use crate::MAX_CSS_SEARCHES;
 use serde_json::Value as Json;
 use std::cell::Cell;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 const FIELDS: [&str; 7] = [
     "button", "input", "select", "textarea", "optgroup", "option", "fieldset",
@@ -26,6 +27,8 @@ pub struct Elements<'t> {
     around: &'t Surroundings,
     within: BTreeSet<usize>,
     pub searches: Cell<usize>,
+    pub copied: Cell<usize>,
+    names: BTreeMap<&'t str, usize>,
     pub native: Cell<Option<usize>>,
 }
 
@@ -179,12 +182,31 @@ impl Element for At<'_, '_> {
 }
 
 impl<'t> Elements<'t> {
+    pub fn named(&self, link: &str) -> Option<usize> {
+        self.names.get(link.strip_prefix('#')?).copied()
+    }
+
+    pub fn within_drawing(&self, index: usize) -> bool {
+        let parent = self.nodes[index].parent;
+        parent.is_some_and(|parent| ELEMENTS.contains(&self.nodes[parent].tag))
+    }
+
+    pub fn holds(&self, outer: usize, inner: usize) -> bool {
+        let mut at = Some(inner);
+        while let Some(index) = at.filter(|index| *index != outer) {
+            at = self.nodes[index].parent;
+        }
+        at.is_some()
+    }
+
     pub fn new(root: &'t Json, around: &'t Surroundings) -> Self {
         let mut elements = Self {
             nodes: Vec::new(),
             around,
             within: BTreeSet::new(),
             searches: Cell::new(MAX_CSS_SEARCHES),
+            copied: Cell::new(0),
+            names: BTreeMap::new(),
             native: Cell::new(None),
         };
         let mut waiting = Vec::new();
@@ -213,6 +235,9 @@ impl<'t> Elements<'t> {
         waiting: &mut Vec<(&'t Json, usize)>,
     ) -> usize {
         let id = self.nodes.len();
+        if let Some(name) = json["props"]["id"].as_str() {
+            self.names.entry(name).or_insert(id);
+        }
         self.nodes.push(Node {
             json,
             tag: json["type"].as_str().unwrap_or(""),

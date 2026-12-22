@@ -24,6 +24,8 @@ const maxGlows = 400;
 const maxSvgPlaces = 1000;
 const maxFilterLayers = 512;
 const maxFilterSteps = 24;
+const maxClipParts = 256;
+const maxTransferLevels = 32;
 const maxTileSide = 4096;
 const maxTilePixels = 16777216.0;
 const maxCanvasSide = 16384;
@@ -95,7 +97,7 @@ int _parts(Json tree) {
       final int style => heavy[style],
       _ => false,
     };
-    if (heavily || (node['props'] as Json?)?['filter'] != null) {
+    if (heavily) {
       if (++effects > maxEffects) {
         throw const AppRefused('Too many of its elements use effects.');
       }

@@ -10,17 +10,15 @@ const KIT = new Set([Stack, Row, Card, Heading, Text, Button, TextField, NumberF
 export const Fragment = Symbol.for("liquid.fragment");
 
 const words = (text) => new Set(text.split(" "));
-const SHAPES = words("svg g path rect circle ellipse line polyline polygon text defs linearGradient radialGradient stop marker pattern filter feGaussianBlur feOffset feDropShadow feFlood feMerge feMergeNode feComposite feBlend feColorMatrix feMorphology");
+const SHAPES = words("svg g path rect circle ellipse line polyline polygon text tspan textPath title desc symbol use clipPath mask defs linearGradient radialGradient stop marker pattern filter feGaussianBlur feOffset feDropShadow feFlood feMerge feMergeNode feComposite feBlend feColorMatrix feMorphology feComponentTransfer feFuncR feFuncG feFuncB feFuncA");
 const TAGS = words("div span a p h1 h2 h3 h4 h5 h6 hgroup ul ol menu li dl dt dd button input textarea select option optgroup datalist label legend output img br wbr hr strong b em i u s big del ins small sub sup code pre kbd samp var dfn abbr cite q data mark bdi blockquote section article search header footer main nav aside form figure figcaption fieldset address canvas progress meter time table caption colgroup col thead tbody tfoot tr td th details summary dialog");
 const HINTS = {
   style: "put CSS in a .css file and import it", link: "import \"./styles.css\" in ui.tsx", script: "import the file in ui.tsx",
   iframe: "Apps cannot show web pages", video: "video is not supported yet; animate with @keyframes or <canvas>",
-  audio: "sound is not supported yet", use: "write the shape where you need it", clipPath: "use the CSS property clip-path",
-  mask: "use the CSS property mask-image",
-  tspan: "write one <text> for each part", ruby: "write the reading as text beside the word", bdo: "Apps write from left to right",
+  audio: "sound is not supported yet", ruby: "write the reading as text beside the word", bdo: "Apps write from left to right",
   picture: "use <img>", map: "use an <svg> with onClick on its shapes", noscript: "Apps always run", template: "write a component",
   slot: "write a component with children", feTurbulence: "put a picture with the noise in the App's files", feImage: "draw the picture as a shape under this one",
-  feComponentTransfer: "use <feColorMatrix>", feTile: "use <pattern>", feDisplacementMap: "draw the bent shape as a <path>",
+  feTile: "use <pattern>", feDisplacementMap: "draw the bent shape as a <path>",
   feDiffuseLighting: "use a gradient or <feDropShadow>", feSpecularLighting: "use a gradient or <feDropShadow>", feConvolveMatrix: "use <feGaussianBlur> or <feMorphology>",
 };
 const COMMON = words("ref className style id title role tabIndex key hidden autoFocus lang translate spellCheck autoCapitalize autoCorrect inputMode enterKeyHint suppressHydrationWarning");
@@ -38,14 +36,20 @@ const PROPS = {
   q: words("cite"), blockquote: words("cite"), td: words("colSpan rowSpan headers"), th: words("colSpan rowSpan headers scope abbr"),
   col: words("span"), colgroup: words("span"),
 };
-const SHAPE = words("d x y x1 y1 x2 y2 cx cy r rx ry width height viewBox preserveAspectRatio points transform fill stroke strokeWidth strokeLinecap strokeLinejoin strokeDasharray strokeDashoffset strokeMiterlimit fillOpacity strokeOpacity fillRule clipRule opacity textAnchor dominantBaseline fontSize fontWeight fontFamily letterSpacing offset stopColor stopOpacity gradientUnits gradientTransform spreadMethod fx fy dx dy pathLength vectorEffect xmlns markerStart markerMid markerEnd markerWidth markerHeight markerUnits refX refY orient filter patternUnits patternContentUnits patternTransform filterUnits in in2 result stdDeviation floodColor floodOpacity type values operator radius mode colorInterpolationFilters shapeRendering paintOrder");
+const SHAPE = words("d x y x1 y1 x2 y2 cx cy r rx ry width height viewBox preserveAspectRatio points transform fill stroke strokeWidth strokeLinecap strokeLinejoin strokeDasharray strokeDashoffset strokeMiterlimit fillOpacity strokeOpacity fillRule clipRule opacity textAnchor dominantBaseline fontSize fontWeight fontFamily letterSpacing offset stopColor stopOpacity gradientUnits gradientTransform spreadMethod fx fy dx dy pathLength vectorEffect xmlns markerStart markerMid markerEnd markerWidth markerHeight markerUnits refX refY orient filter patternUnits patternContentUnits patternTransform filterUnits in in2 result stdDeviation floodColor floodOpacity type values operator radius mode colorInterpolationFilters shapeRendering paintOrder href startOffset clipPath clipPathUnits mask maskUnits maskContentUnits slope intercept tableValues amplitude exponent");
 const SPACES = "userSpaceOnUse objectBoundingBox";
 const MANNERS = {
-  gradientUnits: SPACES, patternUnits: SPACES, patternContentUnits: SPACES, filterUnits: SPACES, spreadMethod: "pad reflect repeat",
+  gradientUnits: SPACES, patternUnits: SPACES, patternContentUnits: SPACES, filterUnits: SPACES, clipPathUnits: SPACES, maskUnits: SPACES, maskContentUnits: SPACES, spreadMethod: "pad reflect repeat",
   vectorEffect: "none non-scaling-stroke", shapeRendering: "auto crispEdges optimizeSpeed geometricPrecision", colorInterpolationFilters: "auto sRGB linearRGB",
-  type: "matrix saturate hueRotate luminanceToAlpha", mode: "normal multiply screen overlay darken lighten color-dodge color-burn hard-light soft-light difference exclusion hue saturation color luminosity",
+  mode: "normal multiply screen overlay darken lighten color-dodge color-burn hard-light soft-light difference exclusion hue saturation color luminosity",
 };
-const COMPOSERS = { feComposite: "over in out atop xor lighter", feMorphology: "erode dilate" };
+const TRANSFERS = { type: "identity linear discrete table gamma" };
+const OWN_MANNERS = {
+  feComposite: { operator: "over in out atop xor lighter" }, feMorphology: { operator: "erode dilate" },
+  feColorMatrix: { type: "matrix saturate hueRotate luminanceToAlpha" },
+  feFuncR: TRANSFERS, feFuncG: TRANSFERS, feFuncB: TRANSFERS, feFuncA: TRANSFERS,
+};
+const MOST_LEVELS = 32;
 const PROP_HINTS = {
   class: "use className", for: "use htmlFor", onclick: "use onClick", href: "put it on an <a>, or use onClick", download: "an App saves no files; show the text for people to copy",
   dangerouslySetInnerHTML: "write the elements as TSX", autofocus: "use autoFocus",
@@ -65,7 +69,7 @@ const INPUT_HINTS = {
 };
 const KEPT = words("checked open");
 const UNITLESS = words("opacity zIndex flex flexGrow flexShrink order fontWeight lineHeight lineClamp WebkitLineClamp gridRow gridColumn gridRowStart gridRowEnd gridColumnStart gridColumnEnd gridArea aspectRatio scale strokeWidth fillOpacity strokeOpacity stopOpacity floodOpacity animationIterationCount strokeDashoffset strokeDasharray");
-const PAINT = words("fill stroke strokeWidth strokeLinecap strokeLinejoin strokeDasharray strokeDashoffset fillOpacity strokeOpacity fillRule opacity textAnchor fontSize fontWeight fontFamily stopColor stopOpacity markerStart markerMid markerEnd floodColor floodOpacity strokeMiterlimit clipRule vectorEffect dominantBaseline letterSpacing paintOrder shapeRendering");
+const PAINT = words("fill stroke strokeWidth strokeLinecap strokeLinejoin strokeDasharray strokeDashoffset fillOpacity strokeOpacity fillRule opacity textAnchor fontSize fontWeight fontFamily stopColor stopOpacity markerStart markerMid markerEnd floodColor floodOpacity strokeMiterlimit clipRule vectorEffect dominantBaseline letterSpacing paintOrder shapeRendering filter clipPath mask");
 const checked = new Map();
 
 const kebab = (name) => name.startsWith("--") ? name
@@ -102,8 +106,9 @@ function painted(type, name, value) {
 
 function drawn(type, name, value) {
   if (PAINT.has(name)) return painted(type, name, value);
-  if (name === "filter") return /^\s*url\(\s*["']?#[^"')]+["']?\s*\)\s*$/.test(value) ? value : painted(type, name, value);
-  const choices = name === "operator" ? COMPOSERS[type] : MANNERS[name];
+  if (name === "href" && !/^#./.test(value)) throw new Error(`<${type} href="${value}"> is not supported; name an element of this App, for example href="#icon"`);
+  if (name === "tableValues" && `${value}`.trim().split(/[\s,]+/).length > MOST_LEVELS) throw new Error(`<${type}> tableValues has at most ${MOST_LEVELS} numbers`);
+  const choices = OWN_MANNERS[type]?.[name] ?? MANNERS[name];
   if (choices && !choices.split(" ").includes(`${value}`)) {
     const hint = value === "arithmetic" ? 'for an inner shadow use operator="out"; ' : "";
     throw new Error(`<${type}> ${name}="${value}" is not supported; ${hint}use ${choices.replaceAll(" ", ", ")}`);

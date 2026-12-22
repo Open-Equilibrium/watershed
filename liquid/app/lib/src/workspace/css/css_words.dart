@@ -5,7 +5,16 @@ String labelOf(Box box) {
   for (final name in ['aria-label', 'alt', 'title', 'placeholder']) {
     if (box.word(name) case final label?) return label;
   }
-  return wordsOf(box);
+  return titleOf(box) ?? wordsOf(box);
+}
+
+String? titleOf(Box box) {
+  if (box.tag != 'svg') return null;
+  final title = box.children.where((child) => child.tag == 'title').firstOrNull;
+  final words = [
+    for (final child in title?.children ?? const <Box>[]) child.props['text'],
+  ].join().trim();
+  return words.isEmpty ? null : words;
 }
 
 String wordsOf(Box box) {

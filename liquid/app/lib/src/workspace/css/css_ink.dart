@@ -54,6 +54,15 @@ final class AppInk {
     return Upright(whole.storage, scale);
   }
 
+  void beneath(Matrix4? place, void Function() paint) {
+    final (outer, space) = (under, _space);
+    under = place;
+    _space = null;
+    paint();
+    under = outer;
+    _space = space;
+  }
+
   Upright? leave() {
     final space = _space;
     under = _space = null;

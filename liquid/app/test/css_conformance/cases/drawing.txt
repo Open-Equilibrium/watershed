@@ -1,0 +1,270 @@
+=== clip-shapes paint=2
+svg { width: 200px; height: 100px; display: block; }
+.round { clip-path: url(#round); }
+---
+<div className="page">
+  <svg viewBox="0 0 200 100">
+    <defs>
+      <clipPath id="round"><circle cx="30" cy="30" r="20" /></clipPath>
+      <clipPath id="two"><rect x="60" y="10" width="15" height="40" /><rect x="70" y="20" width="30" height="10" /></clipPath>
+      <clipPath id="box" clipPathUnits="objectBoundingBox"><rect x="0.25" y="0" width="0.5" height="0.75" /></clipPath>
+      <clipPath id="ring"><path d="M150 10h40v40h-40zM160 20h20v20h-20z" clipRule="evenodd" /></clipPath>
+      <clipPath id="cut" clipPath="url(#round)"><rect x="10" y="30" width="40" height="40" /></clipPath>
+      <clipPath id="turned" transform="translate(60 60)"><rect width="20" height="20" transform="rotate(45)" /></clipPath>
+      <clipPath id="none" />
+    </defs>
+    <rect className="round" width="60" height="60" fill="#f00" />
+    <g clipPath="url(#two)"><rect x="50" width="60" height="60" fill="#0a0" /><circle cx="80" cy="30" r="8" fill="#00f" /></g>
+    <rect x="110" y="10" width="40" height="40" fill="#f80" clipPath="url(#box)" />
+    <rect x="145" y="5" width="50" height="50" fill="#808" clipPath="url(#ring)" />
+    <rect y="0" width="60" height="100" fill="#088" clipPath="url(#cut)" transform="translate(0 40)" />
+    <rect x="40" y="60" width="40" height="40" fill="#444" clipPath="url(#turned)" />
+    <rect x="90" y="60" width="30" height="30" fill="#f00" clipPath="url(#none)" />
+    <rect x="130" y="60" width="30" height="30" fill="#00f" clipPath="url(#lost)" />
+  </svg>
+</div>
+
+=== clip-basic-shapes paint=2
+svg { width: 200px; height: 100px; display: block; }
+.a { clip-path: circle(15px at 20px 20px); }
+.b { clip-path: inset(10% 20%); }
+.c { clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.d { clip-path: inset(10px) fill-box; }
+.e { clip-path: inset(10px) view-box; }
+---
+<div className="page">
+  <svg viewBox="0 0 200 100">
+    <rect className="a" x="10" y="10" width="40" height="40" fill="#f00" />
+    <rect className="b" x="60" y="10" width="40" height="40" fill="#0a0" stroke="#000" strokeWidth="4" />
+    <g className="c"><rect x="110" y="10" width="20" height="40" fill="#00f" /><rect x="130" y="10" width="20" height="30" fill="#f80" /></g>
+    <rect className="d" x="10" y="55" width="40" height="40" fill="#808" />
+    <rect className="e" x="150" y="60" width="50" height="40" fill="#088" />
+  </svg>
+</div>
+
+=== clip-html paint=2
+.a, .b, .c { width: 50px; height: 50px; background: #06c; border: 5px solid #f80; float: left; margin: 5px; }
+.a { clip-path: url(#user); }
+.b { clip-path: url(#share); }
+.c { clip-path: url(#lost); }
+svg { position: absolute; }
+---
+<div className="page">
+  <svg width="0" height="0">
+    <clipPath id="user"><circle cx="30" cy="30" r="25" /></clipPath>
+    <clipPath id="share" clipPathUnits="objectBoundingBox"><path d="M0.5 0L1 1H0z" /></clipPath>
+  </svg>
+  <div className="a" /><div className="b" /><div className="c" />
+</div>
+
+=== clip-text paint=5
+svg { width: 200px; height: 50px; display: block; }
+---
+<div className="page">
+  <svg viewBox="0 0 200 50">
+    <defs><clipPath id="words"><text x="10" y="35" fontSize="30">xpx</text></clipPath></defs>
+    <g clipPath="url(#words)"><rect width="200" height="25" fill="#f00" /><rect y="25" width="200" height="25" fill="#00f" /></g>
+  </svg>
+</div>
+
+=== mask-shapes paint=5
+svg { width: 200px; height: 100px; display: block; }
+.alpha { mask-type: alpha; }
+.styled { mask: url(#hole); }
+---
+<div className="page">
+  <svg viewBox="0 0 200 100">
+    <defs>
+      <mask id="hole"><rect width="60" height="60" fill="#fff" /><circle cx="30" cy="30" r="12" fill="#000" /></mask>
+      <linearGradient id="fade"><stop offset="0" stopColor="#fff" /><stop offset="1" stopColor="#000" /></linearGradient>
+      <mask id="soft"><rect x="60" width="60" height="60" fill="url(#fade)" /></mask>
+      <mask id="grey"><rect x="120" width="60" height="60" fill="#808080" /></mask>
+      <mask id="alpha" className="alpha"><rect y="50" width="60" height="60" fill="#000" fillOpacity="0.5" /></mask>
+      <mask id="share" maskContentUnits="objectBoundingBox"><rect x="0.25" y="0.25" width="0.5" height="0.5" fill="#fff" /></mask>
+      <mask id="area" maskUnits="userSpaceOnUse" x="130" y="65" width="20" height="20"><rect width="200" height="100" fill="#fff" /></mask>
+    </defs>
+    <rect className="styled" x="10" y="10" width="40" height="40" fill="#f00" />
+    <rect x="65" y="5" width="50" height="40" fill="#00f" mask="url(#soft)" />
+    <g mask="url(#grey)"><rect x="125" y="5" width="50" height="40" fill="#0a0" /></g>
+    <rect x="10" y="60" width="40" height="30" fill="#f00" mask="url(#alpha)" />
+    <rect x="70" y="60" width="40" height="30" fill="#808" mask="url(#share)" />
+    <rect x="120" y="60" width="40" height="30" fill="#088" mask="url(#area)" />
+    <rect x="165" y="60" width="30" height="30" fill="#f80" mask="url(#lost)" />
+  </svg>
+</div>
+
+=== mask-html paint=5
+.a, .b { width: 50px; height: 50px; background: #06c; float: left; margin: 5px; }
+.a { mask: url(#user); }
+.b { mask-image: url(#share); }
+svg { position: absolute; }
+---
+<div className="page">
+  <svg width="0" height="0">
+    <mask id="user"><circle cx="25" cy="25" r="20" fill="#fff" /><circle cx="25" cy="25" r="10" fill="#777" /></mask>
+    <mask id="share" maskContentUnits="objectBoundingBox"><path d="M0.5 0L1 1H0z" fill="#fff" /></mask>
+  </svg>
+  <div className="a" /><div className="b" />
+</div>
+
+=== use-symbol paint=5
+.icon { width: 40px; height: 40px; color: #f00; }
+.blue { color: #00f; }
+.hidden { display: none; }
+symbol .dot { fill: #0a0; }
+#dash { stroke-width: 4; }
+---
+<div className="page">
+  <svg className="hidden">
+    <symbol id="mark" viewBox="0 0 20 20"><rect width="20" height="10" fill="currentColor" /><circle className="dot" cx="10" cy="15" r="5" /></symbol>
+    <g id="dash"><path d="M2 5h16" /></g>
+  </svg>
+  <svg className="icon"><use href="#mark" /></svg>
+  <svg className="icon blue"><use href="#mark" x="10" y="10" width="20" height="20" /></svg>
+  <svg className="icon" viewBox="0 0 20 20"><use href="#dash" stroke="#00f" /><use href="#dash" y="8" stroke="#f0f" transform="translate(0 2)" /></svg>
+  <svg className="icon"><use href="#lost" /><use href="#self" id="self" /></svg>
+</div>
+
+=== use-local paint=5
+svg { width: 200px; height: 100px; display: block; }
+.warm { fill: #f80; }
+.cold { fill: #00f; }
+---
+<div className="page">
+  <svg viewBox="0 0 200 100">
+    <defs><rect id="tile" width="20" height="20" /><g id="pair"><use href="#tile" /><use href="#tile" x="25" y="10" opacity="0.5" /></g></defs>
+    <use href="#tile" x="5" y="5" fill="#f00" />
+    <use href="#pair" x="40" y="5" className="warm" />
+    <use href="#pair" x="100" y="5" className="cold" />
+    <circle id="own" cx="20" cy="70" r="10" fill="#0a0" stroke="#000" />
+    <use href="#own" x="30" fill="#f00" />
+  </svg>
+</div>
+
+=== nested-svg paint=5
+.outer { width: 200px; height: 100px; display: block; }
+.open { overflow: visible; }
+---
+<div className="page">
+  <svg className="outer" viewBox="0 0 200 100">
+    <svg x="10" y="10" width="40" height="40" viewBox="0 0 10 10"><rect width="100%" height="5" fill="#f00" /><circle cx="8" cy="8" r="4" fill="#00f" /></svg>
+    <svg x="70" y="10" width="40" height="20"><rect width="50%" height="50%" fill="#0a0" /><circle cx="35" cy="15" r="10" fill="#808" /></svg>
+    <svg className="open" x="130" y="10" width="40" height="20"><circle cx="40" cy="20" r="10" fill="#f80" /></svg>
+    <svg x="50%" y="60"><rect width="20" height="20" fill="#088" /></svg>
+  </svg>
+</div>
+
+=== text-spans paint=5
+svg { width: 200px; height: 120px; display: block; }
+.big { font-size: 24px; fill: #00f; }
+.none { display: none; }
+---
+<div className="page">
+  <svg viewBox="0 0 200 120" fontSize="16">
+    <text x="10" y="20">xx <tspan fill="#f00">xx</tspan> xx</text>
+    <text x="10" y="45">
+      x
+      <tspan className="big">x</tspan>
+      <tspan dy="5" dx="4">x<tspan fill="#0a0">xx</tspan></tspan>
+      <tspan className="none">xxxx</tspan>
+      <tspan dy="-5">x</tspan>
+    </text>
+    <text x="10" y="65"><tspan x="10">xxx</tspan><tspan x="20" dy="1em">xx</tspan><tspan x="30 60" dy="1em">xx</tspan></text>
+    <text x="150" y="60" textAnchor="middle"><tspan x="150">xxxx</tspan><tspan x="150" dy="20">xx</tspan><tspan fill="#f80">x</tspan></text>
+    <text x="190" y="115" textAnchor="end">xx<tspan opacity="0.5" transform="rotate(20)">x</tspan></text>
+  </svg>
+</div>
+
+=== text-path paint=5
+svg { width: 200px; height: 200px; display: block; }
+.wide { letter-spacing: 4px; }
+---
+<div className="page">
+  <svg viewBox="0 0 200 200" fontSize="16">
+    <defs><path id="arc" d="M20 80A60 60 0 0 1 140 80" /><path id="bend" d="M10 110H60V160" /></defs>
+    <text fill="#f00"><textPath href="#arc">xxxxxx</textPath></text>
+    <text fill="#00f"><textPath href="#arc" startOffset="50%" textAnchor="middle">xx xx</textPath></text>
+    <text className="wide" fill="#0a0"><textPath href="#bend" startOffset="20">xxxxxxxxxxxxx</textPath></text>
+    <text x="90" y="110">x<textPath href="#lost">xxx</textPath></text>
+    <text fill="#808" dy="-4"><textPath href="#bend"><tspan fill="#f80">x</tspan>x</textPath></text>
+  </svg>
+</div>
+
+=== component-transfer paint=2
+svg { width: 200px; height: 100px; display: block; }
+---
+<div className="page">
+  <svg viewBox="0 0 200 100">
+    <defs>
+      <g id="ramp"><rect x="10" width="20" height="15" fill="#000000" /><rect x="30" width="20" height="15" fill="#11ee11" /><rect x="50" width="20" height="15" fill="#282828" /><rect x="70" width="20" height="15" fill="#46b946" /><rect x="90" width="20" height="15" fill="#646464" /><rect x="110" width="20" height="15" fill="#807f80" /><rect x="130" width="20" height="15" fill="#aaaaaa" /><rect x="150" width="20" height="15" fill="#d22dd2" /><rect x="170" width="20" height="15" fill="#ffffff" /></g>
+      <filter id="f0" colorInterpolationFilters="sRGB"><feComponentTransfer><feFuncR type="linear" slope="0.5" intercept="0.25" /><feFuncG type="identity" /><feFuncB type="linear" slope="-1" intercept="1" /></feComponentTransfer></filter>
+      <filter id="f1" colorInterpolationFilters="sRGB"><feComponentTransfer><feFuncR type="discrete" tableValues="0 0.5 1" /><feFuncG type="discrete" tableValues="1 0" /><feFuncB type="table" tableValues="1 0 1" /></feComponentTransfer></filter>
+      <filter id="f2" colorInterpolationFilters="sRGB"><feComponentTransfer><feFuncR type="gamma" amplitude="0.8" exponent="2" offset="0.1" /><feFuncA type="linear" slope="0.5" /></feComponentTransfer></filter>
+      <filter id="f3"><feComponentTransfer><feFuncR type="linear" slope="0.5" /><feFuncG type="table" tableValues="0 0.2 1" /></feComponentTransfer></filter>
+      <filter id="f4"><feComponentTransfer /></filter>
+    </defs>
+    <use href="#ramp" y="5" filter="url(#f0)" />
+    <use href="#ramp" y="25" filter="url(#f1)" />
+    <use href="#ramp" y="45" filter="url(#f2)" />
+    <use href="#ramp" y="65" filter="url(#f3)" />
+    <use href="#ramp" y="85" filter="url(#f4)" />
+  </svg>
+</div>
+
+=== filter-html paint=5
+.a, .b, .c { width: 50px; height: 50px; background: #c60; float: left; margin: 10px; }
+.a { filter: url(#swap); }
+.b { filter: url(#drop) opacity(0.5); }
+.c { filter: url(#lost); }
+.a i { display: block; width: 20px; height: 20px; background: #06c; }
+svg { position: absolute; }
+---
+<div className="page">
+  <svg width="0" height="0">
+    <filter id="swap" colorInterpolationFilters="sRGB"><feComponentTransfer><feFuncR type="linear" slope="-1" intercept="1" /></feComponentTransfer></filter>
+    <filter id="drop" x="-20%" y="-20%" width="150%" height="150%"><feDropShadow dx="6" dy="6" stdDeviation="0" floodColor="#00f" /></filter>
+  </svg>
+  <div className="a"><i /></div><div className="b" /><div className="c" />
+</div>
+
+=== other-drawings paint=10
+.box { width: 60px; height: 60px; }
+.away { position: absolute; width: 0; height: 0; }
+---
+<div className="page">
+  <svg className="away">
+    <defs>
+      <linearGradient id="sky"><stop offset="0" stopColor="#f00" /><stop offset="1" stopColor="#00f" /></linearGradient>
+      <marker id="tip" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="4" markerHeight="4"><rect width="10" height="10" fill="#0a0" /></marker>
+    </defs>
+  </svg>
+  <svg className="box" viewBox="0 0 60 60"><title>Sky</title><desc>Two colours</desc><rect width="60" height="40" fill="url(#sky)" /><path d="M10 50H40" stroke="#000" strokeWidth="3" markerEnd="url(#tip)" /></svg>
+</div>
+
+=== effects-on-shapes paint=5
+svg { width: 200px; height: 100px; display: block; }
+.cast { filter: drop-shadow(4px 4px 0 #00f); }
+.pale { filter: brightness(0.5) url(#swap) opacity(0.5); }
+.fade { mask-image: linear-gradient(90deg, #000, transparent); }
+.cut { mask: linear-gradient(#000, #000) 10px 10px / 20px 20px no-repeat; }
+---
+<div className="page">
+  <svg viewBox="0 0 200 100">
+    <filter id="swap" colorInterpolationFilters="sRGB"><feColorMatrix values="0 0 1 0 0 0 1 0 0 0 1 0 0 0 0 0 0 0 1 0" /></filter>
+    <filter id="edge" colorInterpolationFilters="sRGB"><feComponentTransfer><feFuncA type="discrete" tableValues="0 1" /></feComponentTransfer></filter>
+    <g className="cast"><rect x="10" y="10" width="20" height="20" fill="#f00" /><circle cx="45" cy="20" r="10" fill="#0a0" /></g>
+    <rect className="pale" x="70" y="10" width="30" height="30" fill="#f00" />
+    <rect className="fade" x="110" y="10" width="40" height="30" fill="#808" />
+    <rect className="cut" x="155" y="10" width="40" height="30" fill="#088" />
+    <g filter="url(#edge)"><rect x="10" y="60" width="20" height="20" fill="#f00" fillOpacity="0.4" /><rect x="40" y="60" width="20" height="20" fill="#f00" fillOpacity="0.6" /></g>
+    <g className="cast" clipPath="url(#lost)" opacity="0.5"><rect x="80" y="60" width="20" height="20" fill="#f80" /></g>
+  </svg>
+</div>
+
+=== lost-mask paint=5
+.a, .b { width: 50px; height: 50px; background: #06c; float: left; margin: 5px; }
+.a { mask: url(#lost); }
+.b { mask: url(#lost), linear-gradient(90deg, #000 50%, transparent 50%); }
+---
+<div className="page"><div className="a" /><div className="b" /></div>
+

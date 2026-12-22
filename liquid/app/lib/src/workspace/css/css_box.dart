@@ -154,6 +154,24 @@ final class Box {
     'inline-grid',
   }.contains(parent?.base.display);
 
+  Box get top {
+    var box = this;
+    while (box.parent != null && box.parent!.tag != 'img') {
+      box = box.parent!;
+    }
+    return box;
+  }
+
+  late final Map<String, Box> named = () {
+    final found = <String, Box>{};
+    for (final box in all) {
+      if (box.props['id'] case final Object id) {
+        found.putIfAbsent('$id', () => box);
+      }
+    }
+    return found;
+  }();
+
   late final bool alone = atomic || parent == null || _item || base.floats;
 
   int? get z => isRoom

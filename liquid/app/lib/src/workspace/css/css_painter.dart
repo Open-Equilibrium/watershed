@@ -16,6 +16,8 @@ import 'css_ink.dart';
 import 'css_record.dart';
 import 'css_space.dart';
 import 'css_style.dart';
+import 'css_svg.dart';
+import 'css_svg_effects.dart';
 import 'css_value.dart';
 
 final class ScenePainter {
@@ -87,6 +89,16 @@ final class ScenePainter {
     final style = box.style;
     void clipped(PaintingContext context, Offset at) {
       final path = clipPath(box, at & box.size);
+      if (path != null && (namedClip(box, box.rect)?.worded ?? false)) {
+        return _named(context, at, box, (effects, space) {
+          effects.clip(
+            context.canvas,
+            box,
+            space,
+            () => ink.beneath(null, () => _filtered(context, at, box)),
+          );
+        });
+      }
       if (path == null) return _filtered(context, at, box);
       context.pushClipPath(
         box.heavy,
@@ -98,11 +110,19 @@ final class ScenePainter {
     }
 
     void masked(PaintingContext context, Offset at) {
-      if (!style.masked || box.heavy) return clipped(context, at);
+      if (!SvgEffects.masking(box) || box.heavy) return clipped(context, at);
       context.canvas.saveLayer(null, Paint());
       clipped(context, at);
       context.canvas.saveLayer(null, Paint()..blendMode = BlendMode.dstIn);
-      paintMask(context.canvas, at & box.size, box, ink);
+      _named(context, at, box, (effects, space) {
+        paintMask(
+          context.canvas,
+          at & box.size,
+          box,
+          ink,
+          (canvas, id, mode) => effects.masked(canvas, box, id, mode, space),
+        );
+      });
       context.canvas
         ..restore()
         ..restore();
@@ -138,11 +158,35 @@ final class ScenePainter {
     context.canvas.restore();
   }
 
+  void _named(
+    PaintingContext context,
+    Offset at,
+    Box box,
+    void Function(SvgEffects effects, SvgSpace space) paint,
+  ) {
+    final zoom = box.style.zoom;
+    final area = Offset.zero & box.size / zoom;
+    final painter = SvgPainter(box, content.measure.shaper, area);
+    final place = Matrix4.translationValues(at.dx, at.dy, 0)
+      ..scaleByDouble(zoom, zoom, 1, 1);
+    final here = Matrix4.fromFloat64List(context.canvas.getTransform())
+      ..translateByDouble(at.dx, at.dy, 0, 1);
+    final back = Matrix4.tryInvert(here);
+    if (back == null) return;
+    ink.beneath(
+      placeOf(_root, box).multiplied(back),
+      () => paint(painter.effects, (bounds: area, view: area, place: place)),
+    );
+  }
+
   bool _folded(CssStyle style) =>
       style.opacity < 1 &&
       !style.masked &&
       changes(style.filters) &&
-      !style.filters.any((filter) => (filter! as List).first == 'drop-shadow');
+      !style.filters.any(
+        (filter) =>
+            (filter! as List).first == 'drop-shadow' || namesFilter(filter),
+      );
 
   double _veil(CssStyle style) => _folded(style) ? 1 : style.opacity;
 
@@ -150,6 +194,17 @@ final class ScenePainter {
     final style = box.style;
     final filters = style.filters;
     if (filters.isEmpty) return _backed(context, at, box);
+    if (filters.any(namesFilter) && !box.heavy) {
+      return _named(context, at, box, (effects, space) {
+        effects.filter(
+          context.canvas,
+          box,
+          filters,
+          space,
+          () => ink.beneath(null, () => _content(context, at, box)),
+        );
+      });
+    }
     final space = ink.upright(placeOf(_root, box).storage);
     final filter = imageFilter([
       ...filters,

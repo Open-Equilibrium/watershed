@@ -40,6 +40,7 @@ final class Scene extends ChangeNotifier {
   List<Box> canvases = [];
   List<Box> widgetBoxes = [];
   List<Box> containers = [];
+  List<Box> drawings = [];
   bool relayout = true;
   double view = 0;
   double tall = 0;
@@ -75,11 +76,13 @@ final class Scene extends ChangeNotifier {
     canvases = [];
     widgetBoxes = [];
     containers = [];
+    drawings = [];
     for (final box in next.all) {
       _move(box);
       if (box.canvas != null) canvases.add(box);
       if (box.isWidget) widgetBoxes.add(box);
       if (box.contains) containers.add(box);
+      if (box.tag == 'svg') drawings.add(box);
     }
     arrange(next);
     if (old == null || _layout == null || !keepLayout(old, next)) {
@@ -125,6 +128,14 @@ final class Scene extends ChangeNotifier {
           motion.touched.isEmpty ||
           motion.touched.any((name) => !compositing.contains(name));
       if (deep || box.shape) box.owner.record = null;
+      if (box.shape && _lent(box)) {
+        for (final held in root!.named.values) {
+          if (held.tag == 'clipPath') held.shapeCache = null;
+        }
+        for (final svg in drawings) {
+          svg.owner.record = null;
+        }
+      }
       if (deep && !box.shape && !same(before.layout, next.layout)) {
         box.layout?.restyle(box);
         _unsettle(box);
@@ -141,6 +152,13 @@ final class Scene extends ChangeNotifier {
       }
     }
     notifyListeners();
+  }
+
+  bool _lent(Box shape) {
+    for (Box? up = shape; up != null && up.shape; up = up.parent) {
+      if (up.props['id'] != null) return true;
+    }
+    return false;
   }
 
   void resized(Box box) {

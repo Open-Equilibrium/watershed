@@ -151,10 +151,16 @@ void main() {
     ),
     'a drawing with too many filtered shapes': (
       el('svg', 0, 0, [
-        for (var id = 1; id <= maxEffects + 1; id++)
-          el('g', id, 0, const [], {'filter': 'url(#soft)'}),
+        for (var id = 1; id <= maxEffects + 1; id++) el('g', id, 1),
       ]),
-      [_block],
+      [
+        _block,
+        {
+          'filter': [
+            ['url', 'soft'],
+          ],
+        },
+      ],
       null,
     ),
     'a filter with too many steps': (

@@ -296,6 +296,7 @@ fn hostile_files_are_refused() {
             "<svg><filter id='a'><feComposite operator='arithmetic'/></filter></svg>",
             "arithmetic",
         ),
+        ("<svg><use xlink:href='b.svg#a'/></svg>", "same file"),
         (&"<svg>".repeat(40), "too large"),
         (
             &format!("<svg>{}</svg>", "<g/>".repeat(MAX_VIEW_NODES)),

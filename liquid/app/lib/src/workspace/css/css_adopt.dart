@@ -17,7 +17,9 @@ void adopt(Box old, Box next, double now) {
     ..drawing = old.drawing
     ..bitmap = old.bitmap
     ..child = old.child;
-  if (next.shape && same(old.props, next.props) && sameOutline(old, next)) {
+  if (outlinedShapes.contains(next.tag) &&
+      same(old.props, next.props) &&
+      sameOutline(old, next)) {
     next.shapeCache = old.shapeCache;
   }
   if (old.motion == null && next.base.list('transition-property').isNotEmpty) {
