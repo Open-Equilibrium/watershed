@@ -221,6 +221,7 @@ pub(crate) enum HostCall {
         repository: String,
     },
     Threads,
+    ThreadsSince(Option<String>),
     SearchThreads {
         query: String,
     },

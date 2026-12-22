@@ -727,7 +727,7 @@ fn threads_of(snapshot: &Value) -> Vec<HostThread> {
             })
         })
         .collect();
-    threads.sort_by_key(|listed| std::cmp::Reverse(listed.thread.updated_ms));
+    crate::thread_list::in_order(&mut threads);
     threads
 }
 

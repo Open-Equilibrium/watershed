@@ -333,6 +333,7 @@ async fn serve(
                 caller,
                 projects: Mutex::default(),
                 threads: Mutex::default(),
+                told: Mutex::default(),
                 previews: preview::Previews::default(),
                 viewers: browser::Viewers::default(),
             });
@@ -542,6 +543,7 @@ struct Session {
     caller: Caller,
     projects: Mutex<HashMap<String, Project>>,
     threads: Mutex<Vec<(String, Thread)>>,
+    told: Mutex<crate::thread_list::ThreadList>,
     previews: preview::Previews,
     viewers: browser::Viewers,
 }
@@ -752,6 +754,10 @@ impl Session {
                 to(host.lookup_repository(&repository).await?)
             }
             HostCall::Threads => to(host.threads().await?),
+            HostCall::ThreadsSince(since) => {
+                let mut told = self.told.lock().await;
+                to(told.news(host.threads().await?, since.as_deref()))
+            }
             HostCall::SearchThreads { query } => to(host.search_threads(&query).await?),
             HostCall::CloneProject { remote_url, path } => {
                 to(host.clone_project(&remote_url, &path).await?)

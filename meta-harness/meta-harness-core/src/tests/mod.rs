@@ -42,6 +42,7 @@ mod shell;
 mod statistics;
 mod t3_server;
 mod thread;
+mod thread_list;
 mod thread_sets;
 mod timeline;
 mod timeouts;

@@ -40,6 +40,18 @@ impl Host {
         self.watch(api::Stream::ScheduledTasks).await
     }
 
+    pub async fn threads(&self) -> Result<Vec<HostThread>, String> {
+        let mut known = self.inner.threads.lock().await;
+        let since = HostCall::ThreadsSince(known.revision());
+        match self.call(Call::Host(since)).await {
+            Ok(news) => Ok(known.take(news)),
+            Err(error) if error.starts_with(api::UNKNOWN_REQUEST) => {
+                self.call(Call::Host(HostCall::Threads)).await
+            }
+            Err(error) => Err(error),
+        }
+    }
+
     calls! {
         change_task(id: &str, change: crate::TaskChange) -> Option<String> =>
             Call::Host(HostCall::ChangeTask { id: id.to_owned(), change });
@@ -49,7 +61,6 @@ impl Host {
                 data: base64::engine::general_purpose::STANDARD.encode(bytes),
             });
         status() -> api::Status => Call::Host(HostCall::Status);
-        threads() -> Vec<HostThread> => Call::Host(HostCall::Threads);
         search_threads(query: &str) -> Vec<ThreadMatch> =>
             Call::Host(HostCall::SearchThreads { query: query.to_owned() });
         providers() -> Vec<Provider> => Call::Host(HostCall::Providers);
