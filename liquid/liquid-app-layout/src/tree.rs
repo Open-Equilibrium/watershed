@@ -602,6 +602,7 @@ impl Pass<'_, '_, '_> {
         inputs: LayoutInput,
         block: Option<&mut BlockContext<'_>>,
     ) -> LayoutOutput {
+        let inputs = self.fitting(id, inputs);
         let node = self.node(id);
         match (node.style.display, node.children.is_empty()) {
             (Display::None, _) => compute_hidden_layout(self, id),
@@ -617,6 +618,39 @@ impl Pass<'_, '_, '_> {
             (Display::FlowRoot, false) => compute_block_layout(self, id, inputs, None),
             (_, true) => self.leaf(id, inputs, block),
         }
+    }
+
+    fn fitting(&mut self, id: NodeId, mut inputs: LayoutInput) -> LayoutInput {
+        let style = &self.node(id).style;
+        let calc = |handle, basis| self.tree.resolve(handle, basis);
+        let sized = style
+            .size
+            .width
+            .maybe_resolve(inputs.parent_size.width, calc);
+        let known = inputs.known_dimensions.width.or(sized);
+        let (AvailableSpace::Definite(room), Display::Flex | Display::Grid, None) =
+            (inputs.available_space.width, style.display, known)
+        else {
+            return inputs;
+        };
+        let mut wide = |width: AvailableSpace| {
+            let available_space = Size {
+                width,
+                ..inputs.available_space
+            };
+            let inputs = LayoutInput {
+                available_space,
+                run_mode: RunMode::ComputeSize,
+                ..inputs
+            };
+            self.child(id, inputs, None).size.width
+        };
+        let most = wide(AvailableSpace::MaxContent);
+        inputs.known_dimensions.width = Some(match most <= room {
+            true => most,
+            false => wide(AvailableSpace::MinContent).max(room),
+        });
+        inputs
     }
 
     fn direction(&self, node: &Node) -> Direction {

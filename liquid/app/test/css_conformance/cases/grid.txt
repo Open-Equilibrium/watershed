@@ -459,3 +459,8 @@ button { aspect-ratio: 1; padding: 0; border: 1px solid; font: inherit; }
   <div className="f u"><b /><i>ab</i></div>
   <div className="f u n"><b /><i>ab<br />cd</i></div>
 </div>
+
+=== grids-that-fit-their-content
+.page { width: 200px; font: 10px Ahem; display: flex; flex-direction: column; gap: 4px; align-items: flex-end; } .w { display: grid; gap: 8px; padding: 2px; margin: 0; } .c { grid-template-columns: auto auto; } .d { grid-template-columns: 1fr 1fr; } .e { grid-template-columns: repeat(auto-fit, minmax(60px, 1fr)); } .f { float: left; } .i { display: inline-grid; } .b { width: 200px; display: flow-root; } .n { grid-template-columns: 30px minmax(0, 1fr); }
+---
+<div className="page"><p className="w">XXXXXX XXXXXX XXXXXX XXXXXX</p><p className="w c"><span>XXXXXX XXXXXX XXXXXX XX</span><b>XXX XXX</b></p><p className="w d"><span>XXXXXX XXXXXX XXXXXX XX</span><b>XXX</b></p><p className="w d"><span>XXXXXX</span><b>XXX</b></p><p className="w e"><span>XXXXXX XXXXXX</span><b>XXX XXXX XXXXXX</b></p><div className="b"><p className="w c f"><span>XXXXXX XXXXXX XXXXXX XX</span><b>XXX</b></p></div><div className="b"><p className="w c i"><span>XXXXXX XXXXXX XXXXXX XX</span><b>XXX</b></p></div><p className="w n"><i>X</i><span>XXXXXX XXXXXX XXXXXX XXXXXXX</span></p></div>

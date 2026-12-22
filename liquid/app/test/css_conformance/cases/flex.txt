@@ -426,3 +426,8 @@ span { padding: 0 0.45em; background: #ffffff; }
   <div className="col a"><div>xx</div></div><div className="col b"><div>xx</div></div><div className="col c"><div>xx</div></div>
   <div className="col d"><div>xx</div></div><div className="col e"><div>xx</div></div><div className="col f"><div>xx</div></div><div className="col g"><div>xx</div></div>
 </div>
+
+=== rows-that-fit-their-content
+.page { width: 200px; font: 10px Ahem; display: flex; flex-direction: column; gap: 4px; align-items: flex-end; } .w { display: flex; gap: 8px; padding: 2px; } .r { flex-wrap: wrap; } .r > *, .w > * { min-width: 0; } .o { position: absolute; top: 0; left: 0; max-width: 120px; } .f { float: left; } .b { width: 200px; display: flow-root; }
+---
+<div className="page"><p className="w r">XXXXXX XXXXXX XXXXXX XXXXXX</p><p className="w r"><span>XXXXXX XXXXXX XXXXXX XX</span><b>XXX</b></p><p className="w"><span>XXXXXX XXXXXX XXXXXX XX</span><b>XXX</b></p><p className="w r"><span>XXXXXX XX</span><b>XXX</b></p><p className="w r"><span>XXXXXXXXXXXXXXXXXXXXXXXXX</span><b>XX</b></p><div className="b"><p className="w r f"><span>XXXXXX XXXXXX XXXXXX XX</span><b>XXX</b></p></div><div className="b"><p className="w r f"><i>XXXXXXXXX</i><i>XXXXXXXX</i><i>XX</i></p></div><p className="w r o"><span>XXXXXX XXXXXX</span><b>XXX</b></p></div>
