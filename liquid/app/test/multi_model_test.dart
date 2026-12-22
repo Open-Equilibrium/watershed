@@ -34,6 +34,23 @@ const _annotation = BridgePreviewAnnotation(
   styleChanges: [],
 );
 
+const _reference = BridgeThreadReference(
+  environment: 'local',
+  thread: 'thread-2',
+  title: 'Side chat',
+);
+const _comment = BridgeReviewComment(
+  sectionId: 'turn:1',
+  sectionTitle: 'Turn 1',
+  filePath: 'src/app.rs',
+  startIndex: 0,
+  endIndex: 0,
+  rangeLabel: '+1',
+  text: 'Rename this.',
+  diff: '+a',
+  fenceLanguage: 'diff',
+);
+
 void main() {
   late FakeAgentHost host;
 
@@ -451,6 +468,76 @@ void main() {
     final files = chat.state.composerDrafts.attachments;
     await files.remove(files.items.single.key);
     expect(host.discarded, ['att-2', 'att-1']);
+  });
+
+  testWidgets('what the stash gave back reaches each model once, and the one '
+      'that could not start keeps all of it', (tester) async {
+    final chat = await show(tester);
+    final state = chat.state;
+    final thread = state.thread;
+    Future<void> stash() async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+      await tester.pumpAndSettle();
+    }
+
+    void expectContext(int count) {
+      expect(state.composerDrafts.attachments.items, hasLength(count));
+      expect(thread.diff.comments.value, hasLength(count));
+      expect(state.annotations.value, hasLength(count));
+      expect(thread.intent.threads.value, hasLength(count));
+    }
+
+    void expectStarted(int times) {
+      expect(starts(), hasLength(times));
+      expect(host.startReviewComments, hasLength(times));
+      expect(host.startPreviewAnnotations, hasLength(times));
+      expect(host.startReferences, List.filled(times, _reference));
+    }
+
+    await choose(tester, [_sonnet]);
+    await attach(tester, chat);
+    thread.diff.comments.value = [_comment];
+    thread.intent.threads.value = [_reference];
+    thread.annotate(_annotation, send: false, screenshot: Uint8List(3));
+    await chat.type('Fix login');
+    await stash();
+    expectContext(0);
+    await stash();
+    expectContext(1);
+
+    host.failures['start'] = 'the host is busy';
+    await chat.press(LogicalKeyboardKey.enter);
+    expectStarted(2);
+    expectContext(1);
+    expect(chat.draft.text, 'Fix login');
+
+    await stash();
+    expectContext(0);
+    await stash();
+    expectContext(1);
+    await chat.press(LogicalKeyboardKey.enter);
+    expectStarted(3);
+    expect(starts().last, contains('Fix login claude-opus-5-5'));
+    expectContext(0);
+    expect(state.stash.value, isEmpty);
+  });
+
+  testWidgets('a new thread takes the threads its prompt refers to, and Tide '
+      'refuses them', (tester) async {
+    final chat = await show(tester);
+    final state = chat.state;
+    state.thread.intent.threads.value = [_reference];
+    state.agents.composing.value = true;
+    await chat.submit('Ask it');
+    expect(starts(), isEmpty);
+    expectOne(find.textContaining('Side chats do not go to another agent'));
+    expect(state.thread.intent.threads.value, [_reference]);
+    state.agents.composing.value = false;
+    await tester.pumpAndSettle();
+    await chat.submit('Use it');
+    expect(host.startReferences, [_reference]);
   });
 
   testWidgets('no model of several gives way to a fallback', (tester) async {

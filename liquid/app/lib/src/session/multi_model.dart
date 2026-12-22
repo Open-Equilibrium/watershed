@@ -39,6 +39,7 @@ extension MultiModelSend on ThreadSession {
     required List<BridgeAttachment> attachments,
     required List<BridgeReviewComment> reviewComments,
     required List<BridgePreviewAnnotation> previewAnnotations,
+    required List<BridgeThreadReference> threads,
   }) async {
     final root = startRoot.value;
     final from = base.value;
@@ -80,6 +81,7 @@ extension MultiModelSend on ThreadSession {
       for (final attachment in attachments) attachment.id,
       ...reviewComments,
       ...previewAnnotations,
+      ...threads,
     ];
     final shots = <BridgeAttachment>[];
     final failed = <BridgeModelChoice, Object>{};
@@ -112,6 +114,7 @@ extension MultiModelSend on ThreadSession {
               attachments: uploaded,
               reviewComments: reviewComments,
               previewAnnotations: previewAnnotations,
+              threads: threads,
               choice: choice,
               changes: changes,
             ),

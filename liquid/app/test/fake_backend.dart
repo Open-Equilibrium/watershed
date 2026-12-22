@@ -203,6 +203,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
     List<BridgeAttachment> attachments = const [],
     List<BridgeReviewComment> reviewComments = const [],
     List<BridgePreviewAnnotation> previewAnnotations = const [],
+    List<BridgeThreadReference> threads = const [],
     BridgeSetChoice choice = defaultSet,
     BridgeToolChanges changes = noToolChanges,
   }) async {
@@ -214,6 +215,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
     );
     startReviewComments.addAll(reviewComments);
     startPreviewAnnotations.addAll(previewAnnotations);
+    startReferences.addAll(threads);
     await hook('start');
     final gate = hold;
     final next = session;
@@ -222,6 +224,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
     return next.._openOn(this, thread);
   }
 
+  final startReferences = <BridgeThreadReference>[];
   final startTools = <(BridgeSetChoice, BridgeToolChanges)>[];
 
   final discarded = <String>[];

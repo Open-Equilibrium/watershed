@@ -322,6 +322,7 @@ class HostBackend {
     List<BridgeAttachment> attachments = const [],
     List<BridgeReviewComment> reviewComments = const [],
     List<BridgePreviewAnnotation> previewAnnotations = const [],
+    List<BridgeThreadReference> threads = const [],
     BridgeSetChoice choice = defaultSet,
     BridgeToolChanges changes = noToolChanges,
   }) async => SessionBackend._of(
@@ -339,6 +340,7 @@ class HostBackend {
               attachments: attachments,
               reviewComments: reviewComments,
               previewAnnotations: previewAnnotations,
+              threads: threads,
             )
           : project.start(
               thread: thread,
@@ -352,6 +354,7 @@ class HostBackend {
               attachments: attachments,
               reviewComments: reviewComments,
               previewAnnotations: previewAnnotations,
+              threads: threads,
               choice: choice,
               changes: changes,
             ),

@@ -603,6 +603,7 @@ extension ThreadActions on ThreadSession {
           attachments,
           reviewComments,
           previewAnnotations,
+          threads,
         );
         if (refusal != null) {
           _state.notify(NoticeLevel.error, refusal);
@@ -622,6 +623,7 @@ extension ThreadActions on ThreadSession {
           attachments: attachments,
           reviewComments: reviewComments,
           previewAnnotations: previewAnnotations,
+          threads: threads,
         );
       }
       final project = startRoot.value != null;
@@ -679,6 +681,7 @@ extension ThreadActions on ThreadSession {
               ),
               reviewComments: reviewComments,
               previewAnnotations: previewAnnotations,
+              threads: threads,
               choice: tools.given.choice,
               changes: tools.given.changes,
             );
