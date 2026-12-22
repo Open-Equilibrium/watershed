@@ -514,6 +514,8 @@ class _HistoryDialogState extends State<HistoryDialog> {
           'Automations',
           'It started none. Only a person’s own change or click does.',
         ),
+      if (entry.stopped case final reason?)
+        ('Stopped', 'Its steps changed nothing: $reason'),
       if (entry.skipped.isNotEmpty)
         (
           'Skipped',

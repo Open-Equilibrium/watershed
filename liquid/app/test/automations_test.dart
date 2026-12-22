@@ -763,6 +763,37 @@ void main() {
     expect(kit.fake.tested, ['a1']);
   });
 
+  testWidgets('Last run says why the run stopped', (tester) async {
+    final kit = PageKit(statusBar: true);
+    final table = await showBudget(tester, kit);
+    kit.fake.automations.add(
+      BridgeWorkspaceAutomation(
+        id: 'a1',
+        setup: flagLarge(table),
+        on_: true,
+        owner: table,
+        role: canEdit,
+        last: const BridgeLastRun(
+          at: 0,
+          set_: 0,
+          added: 0,
+          pages: 0,
+          notified: 0,
+          stopped: 'its condition uses a field that was deleted',
+        ),
+      ),
+    );
+    await turnOn(tester, kit);
+    await openAutomations(tester);
+    await tap(tester, find.text('Flag large expenses'));
+    expectOne(
+      find.textContaining(
+        'stopped: its condition uses a field that was deleted',
+      ),
+    );
+    expectNone(find.textContaining('changed nothing'));
+  });
+
   const parts = ['Name', 'Amount', 'Paid'];
 
   Future<PageKit> showHeld(WidgetTester tester) async {

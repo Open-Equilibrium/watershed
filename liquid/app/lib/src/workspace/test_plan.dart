@@ -28,30 +28,33 @@ class TestPlanSteps extends StatelessWidget {
           WarningNotice('This run would stop and change nothing: $failure.'),
         for (final (index, step) in plan.steps.indexed)
           if (plan.failure == null || step.skipped != null)
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: WsMetrics.space3,
-            children: [
-              SizedBox(
-                width: 64,
-                child: Text(
-                  step.skipped == null ? 'Runs' : 'Skipped',
-                  style: TextStyle(
-                    color: step.skipped == null ? ws.text : ws.textMuted,
-                    fontWeight: WsMetrics.fwMedium,
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: WsMetrics.space3,
+              children: [
+                SizedBox(
+                  width: 64,
+                  child: Text(
+                    step.skipped == null ? 'Runs' : 'Skipped',
+                    style: TextStyle(
+                      color: step.skipped == null ? ws.text : ws.textMuted,
+                      fontWeight: WsMetrics.fwMedium,
+                    ),
                   ),
                 ),
-              ),
-              Expanded(
-                child: Text(
-                  ['Step ${index + 1}, ${step.what}', ?step.skipped].join(': '),
-                  style: TextStyle(
-                    color: step.skipped == null ? ws.text : ws.textMuted,
+                Expanded(
+                  child: Text(
+                    [
+                      'Step ${index + 1}, ${step.what}',
+                      ?step.skipped,
+                    ].join(': '),
+                    style: TextStyle(
+                      color: step.skipped == null ? ws.text : ws.textMuted,
+                    ),
                   ),
                 ),
-              ),
-            ],
-          ),
+              ],
+            ),
       ],
     );
   }

@@ -29,6 +29,7 @@ BridgeEntry entry(
   bool quiet = false,
   BridgeActor? keptBy,
   List<BridgeSkippedStep> skipped = const [],
+  String? stopped,
 }) => BridgeEntry(
   actions: [id],
   at: DateTime.now().millisecondsSinceEpoch,
@@ -48,6 +49,7 @@ BridgeEntry entry(
   quiet: quiet,
   keptBy: keptBy,
   skipped: skipped,
+  stopped: stopped,
 );
 
 Finder inHistory(Finder finder) =>
@@ -113,6 +115,17 @@ Future<PageKit> revertDialog(
 }
 
 void main() {
+  testWidgets('a stopped run says why', (tester) async {
+    final kit = PageKit();
+    await kit.show(tester, const [TextPart('October')]);
+    const reason = 'its condition uses a field that was deleted';
+    kit.fake.entries.add(
+      entry('r1', 'Stopped “Route tickets”', stopped: reason),
+    );
+    await tap(tester, find.byKey(const Key('sidebar history')));
+    expectOne(find.text('Its steps changed nothing: $reason'));
+  });
+
   testWidgets('a run says which of its steps it skipped and why', (
     tester,
   ) async {

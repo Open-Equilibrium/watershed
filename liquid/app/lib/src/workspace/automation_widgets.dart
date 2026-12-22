@@ -21,7 +21,12 @@ String lastRun(BridgeLastRun? last) {
   ];
   return [
     '$day ${formatClock(at)}',
-    if (did.isEmpty) 'changed nothing' else did.join(' · '),
+    if (last.stopped case final reason?)
+      'stopped: $reason'
+    else if (did.isEmpty)
+      'changed nothing'
+    else
+      did.join(' · '),
   ].join(' · ');
 }
 
