@@ -267,6 +267,7 @@ class BrowserPage extends ChangeNotifier {
   DeviceViewport? _viewport;
   var _appearance = BrowserAppearance.system;
   var _muted = false;
+  var _silenced = false;
   var _audible = false;
   var _picking = false;
   var _capturingPick = false;
@@ -350,10 +351,16 @@ class BrowserPage extends ChangeNotifier {
     if (_disposed || muted == _muted) return;
     _muted = muted;
     notifyListeners();
-    await _call(
+    final done = await _call(
       muted ? 'mute the tab' : 'unmute the tab',
       () => _engine.mute(on: muted),
     );
+    if (done) {
+      _silenced = muted;
+    } else if (!_disposed && _muted != _silenced) {
+      _muted = _silenced;
+      notifyListeners();
+    }
   }
 
   Uri? get unloadedUrl => _unloaded;

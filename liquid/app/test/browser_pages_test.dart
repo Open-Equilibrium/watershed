@@ -137,6 +137,30 @@ void main() {
     },
   );
 
+  test('a page that cannot be muted is not shown as muted', () async {
+    final page = pages.pageOf('t0');
+    final failures = <String>[];
+    page.failures.listen(failures.add);
+    final told = <bool>[];
+    page.addListener(() => told.add(page.muted));
+    engines.single.muteError = StateError('This macOS cannot mute a page.');
+    await page.setMuted(true);
+    await pumpEventQueue();
+    expect(
+      (page.muted, page.memo.muted, pages.muted('t0')),
+      (false, false, false),
+    );
+    expect(told.last, isFalse);
+    expect(failures.single, contains('Could not mute the tab'));
+
+    await Future.wait([page.setMuted(true), page.setMuted(false)]);
+    expect(page.muted, isFalse);
+
+    engines.single.muteError = null;
+    await page.setMuted(true);
+    expect(page.muted, isTrue);
+  });
+
   test('a muted page stays muted when it is shown again', () async {
     final first = pages.pageOf('t0');
     await first.load(Uri.parse('https://example.com/0'));

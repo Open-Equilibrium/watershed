@@ -36,6 +36,7 @@ class FakeBrowserEngine implements BrowserEngine {
   Object? inspectError;
   final appearances = <BrowserAppearance>[];
   final mutes = <bool>[];
+  Object? muteError;
   final _audible = StreamController<bool>.broadcast();
   Object? snapshotError;
   var snapshots = 0;
@@ -107,7 +108,10 @@ class FakeBrowserEngine implements BrowserEngine {
   void sound({required bool on}) => _audible.add(on);
 
   @override
-  Future<void> mute({required bool on}) async => mutes.add(on);
+  Future<void> mute({required bool on}) async {
+    mutes.add(on);
+    if (muteError case final error?) throw error;
+  }
 
   @override
   Future<Uint8List> snapshot([Rect? crop]) async {
