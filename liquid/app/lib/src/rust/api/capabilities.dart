@@ -11,7 +11,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'thread_tools.dart';
 
 // These functions are ignored because they are not marked as `pub`: `capabilities_apply_in`, `keep_built_in_threads_without_a_set`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeApplyReport {
   final List<BridgeBlockReport> blocks;
@@ -95,12 +95,14 @@ class BridgeCapabilities {
   final List<BridgeSkill> skills;
   final List<BridgeCapabilityText> mcpServers;
   final BridgeHostSets? sets;
+  final BridgeSent? sent;
 
   const BridgeCapabilities({
     required this.instructions,
     required this.skills,
     required this.mcpServers,
     this.sets,
+    this.sent,
   });
 
   @override
@@ -108,7 +110,8 @@ class BridgeCapabilities {
       instructions.hashCode ^
       skills.hashCode ^
       mcpServers.hashCode ^
-      sets.hashCode;
+      sets.hashCode ^
+      sent.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -118,7 +121,8 @@ class BridgeCapabilities {
           instructions == other.instructions &&
           skills == other.skills &&
           mcpServers == other.mcpServers &&
-          sets == other.sets;
+          sets == other.sets &&
+          sent == other.sent;
 }
 
 class BridgeCapabilityText {
@@ -203,6 +207,44 @@ class BridgeFollows {
           runtimeType == other.runtimeType &&
           workspace == other.workspace &&
           name == other.name;
+}
+
+class BridgeSent {
+  final String workspace;
+  final List<BridgeSentBlock> blocks;
+
+  const BridgeSent({required this.workspace, required this.blocks});
+
+  @override
+  int get hashCode => workspace.hashCode ^ blocks.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeSent &&
+          runtimeType == other.runtimeType &&
+          workspace == other.workspace &&
+          blocks == other.blocks;
+}
+
+class BridgeSentBlock {
+  final BridgeBlock block;
+  final String? id;
+  final bool own;
+
+  const BridgeSentBlock({required this.block, this.id, required this.own});
+
+  @override
+  int get hashCode => block.hashCode ^ id.hashCode ^ own.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeSentBlock &&
+          runtimeType == other.runtimeType &&
+          block == other.block &&
+          id == other.id &&
+          own == other.own;
 }
 
 class BridgeSkill {

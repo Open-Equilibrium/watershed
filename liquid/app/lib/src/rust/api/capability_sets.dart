@@ -11,7 +11,7 @@ import 'history.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `blocks`
+// These functions are ignored because they are not marked as `pub`: `block`, `named`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeCapabilityFolder {
@@ -114,22 +114,22 @@ class BridgeCliEntry {
 
 enum BridgeFolderKind { skill, mcpServer, cli }
 
-class BridgeGone {
-  final List<BridgeBlock> removed;
-  final List<BridgeBlock> undone;
+class BridgeForHost {
+  final List<BridgeBlock> keep;
+  final BridgeSent sent;
 
-  const BridgeGone({required this.removed, required this.undone});
+  const BridgeForHost({required this.keep, required this.sent});
 
   @override
-  int get hashCode => removed.hashCode ^ undone.hashCode;
+  int get hashCode => keep.hashCode ^ sent.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is BridgeGone &&
+      other is BridgeForHost &&
           runtimeType == other.runtimeType &&
-          removed == other.removed &&
-          undone == other.undone;
+          keep == other.keep &&
+          sent == other.sent;
 }
 
 class BridgeSetLeft {
