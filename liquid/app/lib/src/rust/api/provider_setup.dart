@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `provider_setup_with`
 
 enum BridgeInstallPhase {
@@ -54,6 +54,8 @@ class BridgeNewProvider {
           home == other.home &&
           shadowHome == other.shadowHome;
 }
+
+enum BridgePastedBack { code, address }
 
 class BridgeProviderInstall {
   final BridgeInstallPhase phase;
@@ -236,6 +238,7 @@ class BridgeSignInStep {
   final String? url;
   final String? code;
   final bool consent;
+  final BridgePastedBack? paste;
 
   const BridgeSignInStep({
     required this.kind,
@@ -243,6 +246,7 @@ class BridgeSignInStep {
     this.url,
     this.code,
     required this.consent,
+    this.paste,
   });
 
   @override
@@ -251,7 +255,8 @@ class BridgeSignInStep {
       id.hashCode ^
       url.hashCode ^
       code.hashCode ^
-      consent.hashCode;
+      consent.hashCode ^
+      paste.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -262,7 +267,8 @@ class BridgeSignInStep {
           id == other.id &&
           url == other.url &&
           code == other.code &&
-          consent == other.consent;
+          consent == other.consent &&
+          paste == other.paste;
 }
 
 enum BridgeSignInStepKind { browser, deviceCode, typed, unsafeLink }

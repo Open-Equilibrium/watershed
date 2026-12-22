@@ -495,6 +495,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeLineSetup dco_decode_box_autoadd_bridge_line_setup(dynamic raw);
 
   @protected
+  BridgeMcpSignIn dco_decode_box_autoadd_bridge_mcp_sign_in(dynamic raw);
+
+  @protected
   BridgeMedia dco_decode_box_autoadd_bridge_media(dynamic raw);
 
   @protected
@@ -517,6 +520,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgePace dco_decode_box_autoadd_bridge_pace(dynamic raw);
+
+  @protected
+  BridgePastedBack dco_decode_box_autoadd_bridge_pasted_back(dynamic raw);
 
   @protected
   BridgePermissions dco_decode_box_autoadd_bridge_permissions(dynamic raw);
@@ -1406,6 +1412,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeMatch dco_decode_bridge_match(dynamic raw);
 
   @protected
+  BridgeMcpSignIn dco_decode_bridge_mcp_sign_in(dynamic raw);
+
+  @protected
+  BridgeMcpSignInPage dco_decode_bridge_mcp_sign_in_page(dynamic raw);
+
+  @protected
   BridgeMedia dco_decode_bridge_media(dynamic raw);
 
   @protected
@@ -1479,6 +1491,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgePasted dco_decode_bridge_pasted(dynamic raw);
+
+  @protected
+  BridgePastedBack dco_decode_bridge_pasted_back(dynamic raw);
 
   @protected
   BridgePastedKind dco_decode_bridge_pasted_kind(dynamic raw);
@@ -3097,6 +3112,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeLineSetup? dco_decode_opt_box_autoadd_bridge_line_setup(dynamic raw);
 
   @protected
+  BridgeMcpSignIn? dco_decode_opt_box_autoadd_bridge_mcp_sign_in(dynamic raw);
+
+  @protected
   BridgeMedia? dco_decode_opt_box_autoadd_bridge_media(dynamic raw);
 
   @protected
@@ -3119,6 +3137,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgePace? dco_decode_opt_box_autoadd_bridge_pace(dynamic raw);
+
+  @protected
+  BridgePastedBack? dco_decode_opt_box_autoadd_bridge_pasted_back(dynamic raw);
 
   @protected
   BridgePermissions? dco_decode_opt_box_autoadd_bridge_permissions(dynamic raw);
@@ -3883,6 +3904,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeMcpSignIn sse_decode_box_autoadd_bridge_mcp_sign_in(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeMedia sse_decode_box_autoadd_bridge_media(SseDeserializer deserializer);
 
   @protected
@@ -3917,6 +3943,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgePace sse_decode_box_autoadd_bridge_pace(SseDeserializer deserializer);
+
+  @protected
+  BridgePastedBack sse_decode_box_autoadd_bridge_pasted_back(
+    SseDeserializer deserializer,
+  );
 
   @protected
   BridgePermissions sse_decode_box_autoadd_bridge_permissions(
@@ -5074,6 +5105,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeMatch sse_decode_bridge_match(SseDeserializer deserializer);
 
   @protected
+  BridgeMcpSignIn sse_decode_bridge_mcp_sign_in(SseDeserializer deserializer);
+
+  @protected
+  BridgeMcpSignInPage sse_decode_bridge_mcp_sign_in_page(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeMedia sse_decode_bridge_media(SseDeserializer deserializer);
 
   @protected
@@ -5165,6 +5204,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgePasted sse_decode_bridge_pasted(SseDeserializer deserializer);
+
+  @protected
+  BridgePastedBack sse_decode_bridge_pasted_back(SseDeserializer deserializer);
 
   @protected
   BridgePastedKind sse_decode_bridge_pasted_kind(SseDeserializer deserializer);
@@ -7375,6 +7417,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeMcpSignIn? sse_decode_opt_box_autoadd_bridge_mcp_sign_in(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeMedia? sse_decode_opt_box_autoadd_bridge_media(
     SseDeserializer deserializer,
   );
@@ -7401,6 +7448,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgePace? sse_decode_opt_box_autoadd_bridge_pace(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgePastedBack? sse_decode_opt_box_autoadd_bridge_pasted_back(
     SseDeserializer deserializer,
   );
 
@@ -8333,6 +8385,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_bridge_mcp_sign_in(
+    BridgeMcpSignIn self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_bridge_media(
     BridgeMedia self,
     SseSerializer serializer,
@@ -8377,6 +8435,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_bridge_pace(
     BridgePace self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_bridge_pasted_back(
+    BridgePastedBack self,
     SseSerializer serializer,
   );
 
@@ -9920,6 +9984,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_bridge_match(BridgeMatch self, SseSerializer serializer);
 
   @protected
+  void sse_encode_bridge_mcp_sign_in(
+    BridgeMcpSignIn self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_mcp_sign_in_page(
+    BridgeMcpSignInPage self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_media(BridgeMedia self, SseSerializer serializer);
 
   @protected
@@ -10038,6 +10114,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_bridge_pasted(BridgePasted self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_bridge_pasted_back(
+    BridgePastedBack self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_bridge_pasted_kind(
@@ -12896,6 +12978,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_bridge_mcp_sign_in(
+    BridgeMcpSignIn? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_bridge_media(
     BridgeMedia? self,
     SseSerializer serializer,
@@ -12928,6 +13016,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_bridge_pace(
     BridgePace? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_bridge_pasted_back(
+    BridgePastedBack? self,
     SseSerializer serializer,
   );
 
