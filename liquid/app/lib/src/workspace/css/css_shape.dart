@@ -306,6 +306,26 @@ final class TextShaper {
     return all / count;
   }
 
+  TextSpan written(String text, CssStyle style, TextStyle look) => TextSpan(
+    style: look,
+    children: [
+      for (final (part, font) in style.spans(
+        text,
+        ink.fonts,
+        drift: _drift(text, style),
+        strangers: _strangers(text, style).keys.toSet(),
+      ))
+        TextSpan(
+          text: part,
+          style: font.copyWith(
+            color: look.color,
+            height: look.height,
+            fontSize: math.max(font.fontSize!, look.fontSize!),
+          ),
+        ),
+    ],
+  );
+
   Shaped shape(
     String text,
     CssStyle style, {

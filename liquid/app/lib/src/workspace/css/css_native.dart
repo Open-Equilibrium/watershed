@@ -248,11 +248,13 @@ final class NativePainter {
 
   Rect get _square {
     final zoom = box.style.zoom;
-    final side = (rect.shortestSide + 1e-3).floorToDouble();
+    double whole(double size) =>
+        (size.roundToDouble() / zoom + 1e-3).floorToDouble();
+    final (wide, tall) = (whole(box.size.width), whole(box.size.height));
+    final side = math.min(wide, tall);
     double spare(double room) =>
         ((room - side) * zoom / 2 + 1e-3).floorToDouble() / zoom;
-    return rect.topLeft + Offset(spare(rect.width), spare(rect.height)) &
-        Size.square(side);
+    return rect.topLeft + Offset(spare(wide), spare(tall)) & Size.square(side);
   }
 
   void _check(_Palette own) {
@@ -282,7 +284,7 @@ final class NativePainter {
       );
       canvas.drawRRect(
         RRect.fromRectAndRadius(dash, corner).scaleRadii(),
-        Paint()..color = off ? theme.markOff : theme.mark,
+        Paint()..color = off ? own.markOff : own.mark,
       );
       return;
     }

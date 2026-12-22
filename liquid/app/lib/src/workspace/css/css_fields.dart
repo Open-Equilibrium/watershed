@@ -90,7 +90,7 @@ class _Text extends StatefulWidget {
 }
 
 class _TextState extends State<_Text> implements CssTextControl {
-  late final _text = TextEditingController(text: _value);
+  late final _text = _Written(this, _value);
   late final _focus = widget.input.focusOf(widget.box);
   late final _offers = Suggestions(
     offered: () => suggestionsOf(_input.now(widget.box), _text.text),
@@ -315,9 +315,8 @@ class _TextState extends State<_Text> implements CssTextControl {
     if (text == null) return null;
     return Padding(
       padding: EdgeInsets.only(right: caretGap + box.style.zoom),
-      child: Text(
-        text,
-        style: style,
+      child: Text.rich(
+        widget.shaper.written(text, box.placeholder!, style!),
         textDirection: _way(box),
         textAlign: _side(box),
         maxLines: long ? null : 1,
@@ -338,6 +337,25 @@ class _TextState extends State<_Text> implements CssTextControl {
       hint: box.placeholder?.text(fonts, height: height),
     );
   }
+}
+
+final class _Written extends TextEditingController {
+  _Written(this.field, String text) : super(text: text);
+
+  final _TextState field;
+
+  @override
+  TextSpan buildTextSpan({
+    required BuildContext context,
+    TextStyle? style,
+    required bool withComposing,
+  }) => style == null || withComposing && value.isComposingRangeValid
+      ? super.buildTextSpan(
+          context: context,
+          style: style,
+          withComposing: withComposing,
+        )
+      : field.widget.shaper.written(text, field.widget.box.style, style);
 }
 
 const _least = 1 / 64;
