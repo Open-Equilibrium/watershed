@@ -9,6 +9,7 @@ import 'package:liquid/src/rust/api/host_settings.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings/client_pages.dart';
 import 'package:liquid/src/settings/host_pages.dart';
+import 'package:liquid/src/settings/host_settings_pane.dart';
 import 'package:liquid/src/settings/source_control_pane.dart';
 import 'package:liquid/src/settings/worktrees_pane.dart';
 
@@ -282,4 +283,22 @@ void main() {
       expect(host.hostSettingsValue.customInstructions, 'Use short titles.');
     },
   );
+
+  testWidgets('suggested prompts can be turned off for a host', (tester) async {
+    final host = FakeAgentHost()
+      ..hostSettingsValue = applyHostSettingsPatch(
+        fakeHostSettings(),
+        const BridgeHostSettingsPatch(
+          settleAfterOff: false,
+          suggestPrompts: true,
+        ),
+      );
+    await show(tester, ThreadsPane(host: host));
+    final row = find.byKey(const Key('suggest-prompts'));
+    await tester.ensureVisible(row);
+    await tap(tester, row);
+    expect(host.hostSettingsValue.suggestPrompts, isFalse);
+    await tap(tester, find.byTooltip('Reset suggest next prompt to default'));
+    expect(host.hostSettingsValue.suggestPrompts, isTrue);
+  });
 }

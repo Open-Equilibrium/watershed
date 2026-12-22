@@ -7,12 +7,14 @@ import 'package:flutter/services.dart';
 import '../browser/browser_pick.dart';
 import '../controls.dart';
 import '../diff/review_comments.dart';
+import '../format.dart';
 import '../listening.dart';
 import '../menu.dart';
 import '../rust/api/attachments.dart';
 import '../rust/api/events.dart';
 import '../rust/api/session.dart';
 import '../rust/api/thread.dart';
+import '../rust/api/timeline.dart';
 import '../session/assistant_citation.dart';
 import '../session/composer_drafts.dart';
 import '../session/session_state.dart';
@@ -42,6 +44,8 @@ import 'start_page.dart';
 import 'usage_limits_panel.dart';
 
 const double actionAreaHeight = 150;
+
+const _narrowComposer = 480.0;
 
 const double composerFieldMaxHeight = 208;
 
@@ -77,7 +81,7 @@ class _ComposerState extends State<Composer> with Listening {
   var _submitting = 0;
   final _menus = ComposerMenus();
   late final _usage = UsageLimitsPanel(widget.state);
-  late final _next = NextSend(_thread);
+  late final _next = NextSend(widget.state);
   late final _mentions = MentionOffers(
     widget.state,
     onModel: () => _menus.model.currentState?.show(),
@@ -224,6 +228,42 @@ class _ComposerState extends State<Composer> with Listening {
     }
     _edit(latest);
     return KeyEventResult.handled;
+  }
+
+  BridgePromptSuggestion? get _suggestion =>
+      _plainDraft && !widget.state.agents.composing.value
+      ? _next.suggestion
+      : null;
+
+  void _useSuggestion() {
+    final suggestion = _suggestion;
+    if (suggestion == null || widget.controller.text.isNotEmpty) return;
+    _mentions.write(textAtEnd(suggestion.text));
+    widget.focusNode?.requestFocus();
+  }
+
+  bool _suggested(KeyEvent event) {
+    final suggestion = _suggestion;
+    final keyboard = HardwareKeyboard.instance;
+    if (event is! KeyDownEvent ||
+        suggestion == null ||
+        widget.controller.text.isNotEmpty ||
+        keyboard.isShiftPressed ||
+        keyboard.isAltPressed ||
+        keyboard.isMetaPressed ||
+        keyboard.isControlPressed) {
+      return false;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.escape) {
+      _next.intent.dismissSuggestion(suggestion.run);
+      return true;
+    }
+    if (event.logicalKey != LogicalKeyboardKey.tab &&
+        event.logicalKey != LogicalKeyboardKey.arrowRight) {
+      return false;
+    }
+    _useSuggestion();
+    return true;
   }
 
   bool _recall(KeyEvent event) {
@@ -389,9 +429,9 @@ class _ComposerState extends State<Composer> with Listening {
     final prompt = typed.isEmpty && !issued ? attachmentOnlyPrompt : typed;
     final text = editing == null ? drafts.withReply(prompt) : prompt;
     final from = _attachments;
-    final fresh = widget.state.agents.isMention(_thread, text)
-        ? null
-        : _next.fresh;
+    final mention = widget.state.agents.isMention(_thread, text);
+    final fresh = mention ? null : _next.fresh;
+    final compact = !mention && editing == null && _next.compacts(typed);
     final taken = drafts.takeSent(withReply: editing == null);
     if (target != null) setState(() => _editing = null);
     if (editing != null) {
@@ -406,6 +446,7 @@ class _ComposerState extends State<Composer> with Listening {
       text,
       steer: steer && fresh == null,
       fresh: fresh,
+      compact: compact,
       decline: _waitingApprovals,
       taken: taken,
       from: from,
@@ -435,6 +476,7 @@ class _ComposerState extends State<Composer> with Listening {
     String text, {
     required bool steer,
     required Object? fresh,
+    required bool compact,
     List<BridgeRequest> decline = const [],
     required TakenDraft taken,
     required ComposerAttachments from,
@@ -456,6 +498,7 @@ class _ComposerState extends State<Composer> with Listening {
       previewAnnotations: previewAnnotations,
       decline: decline,
       fresh: fresh != null,
+      compact: compact,
       openFailed: openFailed,
     );
     _submitting--;
@@ -463,6 +506,7 @@ class _ComposerState extends State<Composer> with Listening {
     from.release(attachments, delivered: sent);
     if (sent) {
       if (fresh != null) owner.intent.keepSession(fresh);
+      owner.intent.keepHistory = false;
       _usage.clearFor(owner);
       return true;
     }
@@ -497,7 +541,7 @@ class _ComposerState extends State<Composer> with Listening {
     final state = widget.state;
     final controller = widget.controller;
     final keys = Keymap.of(context);
-    Widget card(bool tide) => DragTarget<FileMention>(
+    Widget card(bool tide, {required bool narrow}) => DragTarget<FileMention>(
       onWillAcceptWithDetails: (_) => !state.agents.earlier,
       onAcceptWithDetails: (details) {
         final text = withMention(controller.text, details.data.text);
@@ -529,6 +573,7 @@ class _ComposerState extends State<Composer> with Listening {
             state.startRoot,
             controller,
             _attachments,
+            _next,
           ]),
           builder: (context, _) {
             if (state.agents.earlier) {
@@ -582,6 +627,8 @@ class _ComposerState extends State<Composer> with Listening {
             final editing = queued
                 .where((turn) => turn.number == _editing?.number)
                 .firstOrNull;
+            final suggestion = controller.text.isEmpty ? _suggestion : null;
+            final cold = editing == null ? _next.coldTokens : null;
             return Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -668,6 +715,7 @@ class _ComposerState extends State<Composer> with Listening {
                                 _stash.key(event) == KeyEventResult.handled ||
                                     _mentions.key(event) ==
                                         KeyEventResult.handled ||
+                                    _suggested(event) ||
                                     _recall(event)
                                 ? KeyEventResult.handled
                                 : event is KeyRepeatEvent &&
@@ -686,48 +734,62 @@ class _ComposerState extends State<Composer> with Listening {
                                           )
                                 ? KeyEventResult.handled
                                 : KeyEventResult.ignored,
-                            child: AnchoredMenu(
-                              controller: _mentions.menu,
-                              height: MentionMenu.heightFor(_mentions.choices),
-                              menu: (context) => MentionMenu(
-                                choices: _mentions.choices,
-                                chosen: _mentions.chosen,
-                                onChoose: _mentions.take,
-                                onHover: _mentions.choose,
-                              ),
-                              child: composingField(
-                                controller,
-                                ConstrainedBox(
-                                  constraints: const BoxConstraints(
-                                    maxHeight: composerFieldMaxHeight,
-                                  ),
-                                  child: TextField(
-                                    key: const Key('composer'),
-                                    controller: controller,
-                                    focusNode: widget.focusNode,
-                                    minLines: 2,
-                                    maxLines: null,
-                                    style: TextStyle(
-                                      fontSize: WsMetrics.fsUi,
-                                      height:
-                                          WsMetrics.lhComposer / WsMetrics.fsUi,
-                                      color: ws.text,
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(
+                                  child: AnchoredMenu(
+                                    controller: _mentions.menu,
+                                    height: MentionMenu.heightFor(
+                                      _mentions.choices,
                                     ),
-                                    decoration: InputDecoration.collapsed(
-                                      hintText: approving
-                                          ? 'Send a message to decline and redirect the agent'
-                                          : state.agents.composing.value
-                                          ? 'Describe the agent’s job…'
-                                          : tide
-                                          ? 'Ask Tide. @ mention, / commands'
-                                          : 'Ask anything. @ files, \$ skills, / commands',
-                                      hintStyle: TextStyle(
-                                        color: ws.textPlaceholder,
+                                    menu: (context) => MentionMenu(
+                                      choices: _mentions.choices,
+                                      chosen: _mentions.chosen,
+                                      onChoose: _mentions.take,
+                                      onHover: _mentions.choose,
+                                    ),
+                                    child: composingField(
+                                      controller,
+                                      ConstrainedBox(
+                                        constraints: const BoxConstraints(
+                                          maxHeight: composerFieldMaxHeight,
+                                        ),
+                                        child: TextField(
+                                          key: const Key('composer'),
+                                          controller: controller,
+                                          focusNode: widget.focusNode,
+                                          minLines: 2,
+                                          maxLines: null,
+                                          style: TextStyle(
+                                            fontSize: WsMetrics.fsUi,
+                                            height:
+                                                WsMetrics.lhComposer /
+                                                WsMetrics.fsUi,
+                                            color: ws.text,
+                                          ),
+                                          decoration: InputDecoration.collapsed(
+                                            hintText: approving
+                                                ? 'Send a message to decline and redirect the agent'
+                                                : state.agents.composing.value
+                                                ? 'Describe the agent’s job…'
+                                                : suggestion != null
+                                                ? suggestion.text
+                                                : tide
+                                                ? 'Ask Tide. @ mention, / commands'
+                                                : 'Ask anything. @ files, \$ skills, / commands',
+                                            hintStyle: TextStyle(
+                                              color: ws.textPlaceholder,
+                                            ),
+                                          ),
+                                        ),
                                       ),
                                     ),
                                   ),
                                 ),
-                              ),
+                                if (suggestion != null)
+                                  SuggestionHint(onUse: _useSuggestion),
+                              ],
                             ),
                           ),
                         ),
@@ -743,6 +805,14 @@ class _ComposerState extends State<Composer> with Listening {
                       child: ComposerChips(state: state, menus: _menus),
                     ),
                     const SizedBox(width: WsMetrics.space3),
+                    if (cold != null) ...[
+                      CompactToggle(
+                        intent: _next.intent,
+                        tokens: cold,
+                        narrow: narrow,
+                      ),
+                      const SizedBox(width: WsMetrics.space2),
+                    ],
                     PrimaryAction(
                       key: _primary,
                       thread: _thread,
@@ -758,6 +828,10 @@ class _ComposerState extends State<Composer> with Listening {
                       sending: _thread.starting.value || submitting,
                       steerFirst: steerFirst,
                       blocked: blocked,
+                      compacts: cold != null && _next.compacts(controller.text)
+                          ? 'Summarize ${formatTokens(cold)} tokens of history, '
+                                'then send'
+                          : null,
                       onSend: _send,
                       onStop: () => unawaited(_thread.stop()),
                     ),
@@ -796,7 +870,10 @@ class _ComposerState extends State<Composer> with Listening {
           Flexible(
             child: ValueListenableBuilder(
               valueListenable: _thread.sessionBuiltIn,
-              builder: (context, opened, _) => card(opened || _thread.builtIn),
+              builder: (context, opened, _) => card(
+                opened || _thread.builtIn,
+                narrow: space.maxWidth < _narrowComposer,
+              ),
             ),
           ),
           ListenableBuilder(

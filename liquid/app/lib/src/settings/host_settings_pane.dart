@@ -47,6 +47,7 @@ BridgeHostSettings applyHostSettingsPatch(
   worktreeUnchanged: patch.worktreeUnchanged ?? settings.worktreeUnchanged,
   worktreePolicyOverrides: settings.worktreePolicyOverrides,
   workflows: patch.workflows ?? settings.workflows,
+  suggestPrompts: patch.suggestPrompts ?? settings.suggestPrompts,
 );
 
 class LiveHost extends InheritedWidget {
