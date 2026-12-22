@@ -283,7 +283,7 @@ void main() {
     );
     texts.comments.set(placeOf(8), [large]);
     await pumpEventQueue();
-    expect(store.files[_comments], same(saved));
+    expect(store.files[_comments], saved);
     expect(texts.comments.value.keys, [placeOf(7), placeOf(8)]);
     expect(notices, [
       'Could not save the unsent line comments: they are larger than 4 MB '
@@ -295,6 +295,38 @@ void main() {
     final (texts: again, notices: _) = await _open(store);
     expect(again.comments.value, texts.comments.value);
     expect(notices, hasLength(1));
+  });
+
+  test('a comment that goes away while all are over 4 MB does not come back '
+      'after a restart', () async {
+    final store = FakePrivateText();
+    final (:texts, :notices) = await _open(store);
+    final rename = pendingOf('Rename it');
+    final drop = pendingOf('Drop it');
+    texts.comments
+      ..set(placeOf(7), [rename, rename, drop])
+      ..set(placeOf(8), [drop]);
+    await pumpEventQueue();
+
+    final (texts: later, notices: _) = await _open(store);
+    final large = pendingOf('Large', diff: 'x' * PrivateText.mostCommentBytes);
+    later.comments
+      ..set(placeOf(9), [large])
+      ..set(placeOf(7), [rename, large]);
+    await pumpEventQueue();
+    final (texts: again, notices: _) = await _open(store);
+    expect(again.comments.value, {
+      placeOf(7): [rename],
+      placeOf(8): [drop],
+    });
+
+    later.comments
+      ..set(placeOf(7), [large])
+      ..set(placeOf(8), const []);
+    await pumpEventQueue();
+    expect(store.files, isEmpty);
+    expect(later.comments.value.keys, [placeOf(9), placeOf(7)]);
+    expect(notices, isEmpty);
   });
 
   group('the plain file of unsent comments', () {

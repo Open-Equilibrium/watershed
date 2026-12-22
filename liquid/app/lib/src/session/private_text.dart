@@ -46,6 +46,7 @@ class PrivateText {
   Future<LiquidPrivateText>? _opening;
   LiquidPrivateText? _store;
   Object? _unkept;
+  _Json? _keptComments;
   var _movesPlain = false;
 
   Future<void> load() async {
@@ -121,6 +122,7 @@ class PrivateText {
   void _restoreComments(_Json? saved, _Json? plain) {
     final written = comments.value.isNotEmpty;
     _movesPlain = plain != null;
+    _keptComments = saved;
     comments
       ..removeListener(_warn)
       ..restore(saved)
@@ -209,16 +211,13 @@ class PrivateText {
     );
   }
 
-  Future<void> _keep(String name, _Json json) async {
+  Future<void> _keep(String name, _Json json, {int? most}) async {
     final store = _store ?? await _opened();
     if (json.values.single case List(isEmpty: true)) {
       return store.remove(name: name);
     }
     final text = utf8.encode(jsonEncode(json));
-    if (name == _comments && text.length > mostCommentBytes) {
-      throw 'they are larger than ${mostCommentBytes ~/ (1024 * 1024)} MB '
-          'together, so the newest last only until Liquid quits';
-    }
+    if (most != null && text.length > most) throw const _TooLarge();
     await store.write(name: name, text: text);
   }
 
@@ -232,7 +231,16 @@ class PrivateText {
   }
 
   Future<void> _keepComments(_Json json) async {
-    await _keep(_comments, json);
+    try {
+      await _keep(_comments, json, most: mostCommentBytes);
+      _keptComments = json;
+    } on _TooLarge {
+      final left = ReviewDrafts()
+        ..restore(_keptComments)
+        ..retain(ReviewDrafts()..restore(json));
+      await _keep(_comments, _keptComments = left.toJson());
+      rethrow;
+    }
     final plain = plainComments;
     if (!_movesPlain || plain == null) return;
     await for (final file in plain.parent.list()) {
@@ -244,6 +252,15 @@ class PrivateText {
     await plain.delete();
     _movesPlain = false;
   }
+}
+
+class _TooLarge implements Exception {
+  const _TooLarge();
+
+  @override
+  String toString() =>
+      'they are larger than ${PrivateText.mostCommentBytes ~/ (1024 * 1024)} '
+      'MB together, so the newest last only until Liquid quits';
 }
 
 _Json? _object(Uint8List text) {

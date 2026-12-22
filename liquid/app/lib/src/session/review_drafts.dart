@@ -21,6 +21,19 @@ class ReviewDrafts
     save();
   }
 
+  void retain(ReviewDrafts current) {
+    final open = {
+      for (final MapEntry(:key, :value) in current.value.entries)
+        key: [...value],
+    };
+    value = {
+      for (final MapEntry(:key, :value) in value.entries)
+        if (value.where((entry) => open[key]?.remove(entry) ?? false).toList()
+            case final left when left.isNotEmpty)
+          key: left,
+    };
+  }
+
   void save() => saveTo?.call(toJson());
 
   Map<String, Object?> toJson() => {
