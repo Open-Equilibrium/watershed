@@ -176,6 +176,9 @@ class _HistoryDialogState extends State<HistoryDialog> {
   Future<void> _readChanges(BridgeEntry entry) async {
     final read = ++_changing;
     try {
+      if (entry.page case final page? when _state.areaOfPage(page) == null) {
+        await _state.rowPages.find(page);
+      }
       final changes = await _state.workspace.entryChanges(
         actions: entry.actions,
       );
@@ -223,8 +226,8 @@ class _HistoryDialogState extends State<HistoryDialog> {
       title: 'Delete it for good?',
       action: 'Delete for good',
       text: table != null
-          ? 'The deleted Table’s rows and every earlier version of it '
-                'leave this device for good. Its deletion can no longer '
+          ? 'The deleted Table’s rows, their Pages and every earlier version '
+                'of it leave this device for good. Its deletion can no longer '
                 'be reverted, and History keeps its entries as “a deleted '
                 'Table”.'
           : source != null
@@ -483,13 +486,9 @@ class _HistoryDialogState extends State<HistoryDialog> {
       );
     }
     final page = entry.page;
-    final pageTitle = page == null
+    final pageTitle = page == null || _state.areaOfPage(page) == null
         ? null
-        : [
-            for (final area in _state.areas.value)
-              for (final shown in _state.pages(area.id).value)
-                if (shown.id == page) shown.title,
-          ].firstOrNull;
+        : _state.titleOf(page);
     final at = timeOf(entry);
     final facts = [
       (
