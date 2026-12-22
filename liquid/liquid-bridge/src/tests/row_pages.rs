@@ -1,0 +1,159 @@
+use super::automation::{step, when};
+use super::space::{Space, cell, every_entry, mutation, query, written};
+use crate::api::automation::{BridgeStep, BridgeStepKind, BridgeTriggerKind};
+use crate::api::database::{
+    BridgeCell, BridgeCellKind, BridgeFieldKind, BridgeFilter, BridgeLinkedRow, BridgeMatch,
+};
+use crate::api::history::{BridgeEntryQuery, BridgeRowVersion};
+use crate::api::workspace::{BridgeFound, BridgeRowPage};
+
+struct Epics {
+    space: Space,
+    epics: String,
+    tickets: String,
+    name: String,
+    epic: String,
+    exports: String,
+    page: String,
+}
+
+fn epics(name: &str) -> Epics {
+    let space = Space::new(name);
+    let (epics, tickets) = (space.table("Epics"), space.table("Tickets"));
+    let database = space.find(query!(Database, block = &epics)).database;
+    let name = database.unwrap().fields.remove(0).id;
+    let epic = space.field(&tickets, "Epic", BridgeFieldKind::Link);
+    let to = mutation!(SetFieldLink, block = &tickets, field = &epic, link = &epics);
+    space.make(to);
+    let exports = space.row(&epics);
+    let title = written(BridgeCellKind::Text, "Reliable exports");
+    space.fill(&epics, &exports, &name, title);
+    let place = space.find(query!(RowPage, block = &epics, row = &exports));
+    let page = place.row_page.unwrap().page;
+    Epics {
+        space,
+        epics,
+        tickets,
+        name,
+        epic,
+        exports,
+        page,
+    }
+}
+
+#[test]
+fn a_row_names_its_page_and_shows_that_it_is_written() {
+    let e = epics("row-page");
+    let place = |written| BridgeRowPage {
+        page: e.page.clone(),
+        area: e.space.area.clone(),
+        table: e.epics.clone(),
+        row: e.exports.clone(),
+        title: "Reliable exports".into(),
+        written,
+    };
+    let asked = || e.space.find(query!(RowPage, page = &e.page));
+    assert_eq!((asked().row_page, asked().text), (Some(place(false)), None));
+    let ordinary = e.space.find(query!(RowPage, page = &e.space.page));
+    assert_eq!(ordinary.row_page, None);
+
+    let linking = e.space.row(&e.tickets);
+    let link = BridgeCell {
+        links: vec![BridgeLinkedRow {
+            id: e.exports.clone(),
+            name: String::new(),
+            page: false,
+        }],
+        ..cell(BridgeCellKind::Links)
+    };
+    e.space.fill(&e.tickets, &linking, &e.epic, link);
+    e.space.row(&e.tickets);
+    let text = "Customers cannot open the file";
+    e.space
+        .make(mutation!(AddSection, page = &e.page, text = text));
+    assert_eq!(
+        (asked().row_page, asked().text),
+        (Some(place(true)), Some(text.into()))
+    );
+    let one = e
+        .space
+        .find(query!(Rows, block = &e.epics, row = &e.exports));
+    assert_eq!(one.rows.len(), 1);
+    assert!(one.rows[0].page);
+
+    let filter = BridgeFilter {
+        field: e.epic.clone(),
+        matches: BridgeMatch::ThisRow,
+        value: None,
+        until: None,
+    };
+    let related = query!(
+        Rows,
+        block = &e.tickets,
+        page = &e.page,
+        filters = vec![filter]
+    );
+    let rows = e.space.find(related).rows;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].id, linking);
+    let shown = rows[0].cells.iter().find(|cell| cell.field == e.epic);
+    assert!(shown.unwrap().value.links[0].page);
+
+    for (search, found) in [
+        ("Reliable", BridgeFound::Row),
+        ("Customers", BridgeFound::Text),
+    ] {
+        let hits = e.space.find(query!(Search, search = search)).hits;
+        let place = Some(place(true));
+        assert!(
+            hits.iter()
+                .any(|hit| hit.found == found && hit.row_page == place)
+        );
+    }
+    let dependents = e.space.find(query!(TableDependents, block = &e.epics));
+    assert_eq!(dependents.count, 1);
+    let of_row = query!(TableDependents, block = &e.epics, row = &e.exports);
+    assert!(e.space.find(of_row).dependents.is_empty());
+}
+
+#[test]
+fn an_earlier_version_of_a_row_page_returns_its_text_or_its_fields() {
+    let e = epics("row-version");
+    e.space
+        .make(mutation!(AddSection, page = &e.page, text = "First"));
+    let of_page = BridgeEntryQuery {
+        page: Some(e.page.clone()),
+        ..every_entry()
+    };
+    let to = e.space.entries(of_page).remove(0).actions.remove(0);
+    let renamed = written(BridgeCellKind::Text, "Exports");
+    e.space.fill(&e.epics, &e.exports, &e.name, renamed);
+    let version = || e.space.row_version(e.page.clone(), to.clone()).unwrap();
+    let differ = |text, fields| BridgeRowVersion { text, fields };
+    assert_eq!(version(), differ(false, true));
+    e.space
+        .make(mutation!(AddSection, page = &e.page, text = "Second"));
+    assert_eq!(version(), differ(true, true));
+    e.space.restore_fields(e.page.clone(), to.clone()).unwrap();
+    assert_eq!(version(), differ(true, false));
+}
+
+#[test]
+fn a_step_that_fills_the_row_itself_is_read_as_it_was_saved() {
+    let e = epics("row-step");
+    let template = mutation!(CreatePage, area = &e.space.area, text = "Report");
+    let template = e.space.make(template).page.unwrap();
+    let as_template = mutation!(DuplicatePage, page = &template, on = true);
+    let template = e.space.make(as_template).page.unwrap();
+    let fill = BridgeStep {
+        template: Some(template),
+        area: Some(e.space.area.clone()),
+        row: true,
+        ..step(BridgeStepKind::CreatePage)
+    };
+    let setup = when(BridgeTriggerKind::RowAdded, &e.epics, None, vec![fill]);
+    let create = mutation!(CreateAutomation, automation_setup = setup.clone());
+    e.space.make(create);
+    let kept = e.space.find(query!(Automations)).automations.remove(0);
+    assert_eq!(kept.setup.steps, setup.steps);
+}
