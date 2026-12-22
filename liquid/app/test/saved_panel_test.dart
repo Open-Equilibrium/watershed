@@ -5,6 +5,7 @@ import 'package:flterm/flterm.dart' show TerminalView;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/files_panel.dart';
+import 'package:liquid/src/agent/right_panels.dart' show popupLimit;
 import 'package:liquid/src/agent/tabs/sliding_tabs.dart';
 import 'package:liquid/src/browser/browser_engine.dart';
 import 'package:liquid/src/rust/api/private_text.dart';
@@ -94,6 +95,33 @@ void main() {
     await tap(tester, chat.tab('example.com'));
     expect(chat.addressText, contains('example.com/a'));
     expect(chat.engines.single.loads, [Uri.parse('https://example.com/a')]);
+  });
+
+  testWidgets('tabs a page opened come back as the person’s own: they load '
+      'when shown and leave a page its full number of new ones', (
+    tester,
+  ) async {
+    final before = await start(tester);
+    await before.openPanel('Browser');
+    await before.browseTo('a.dev');
+    final opener = before.engines.single;
+    for (var number = 1; number <= popupLimit; number++) {
+      opener.ask(BrowserPopup(Uri.parse('https://b$number.dev/')));
+    }
+    await tester.pumpAndSettle();
+
+    final chat = await start(tester);
+    expect(tabs(tester), [
+      'a.dev',
+      for (var number = 1; number < popupLimit; number++) 'b$number.dev',
+      '[b$popupLimit.dev]',
+    ]);
+    final page = chat.engines.single;
+    expect(page.loads, [Uri.parse('https://b$popupLimit.dev/')]);
+    page.ask(BrowserPopup(Uri.parse('https://c.dev/')));
+    await tester.pumpAndSettle();
+    expect(tabs(tester).last, '[c.dev]');
+    expect(chat.engines.last.loads, [Uri.parse('https://c.dev/')]);
   });
 
   testWidgets('each thread gets back its own tabs, and a hidden panel stays '
