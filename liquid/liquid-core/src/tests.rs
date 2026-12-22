@@ -3577,3 +3577,35 @@ fn a_formula_column_reads_its_columns_from_the_store_once_for_all_rows() {
     assert_eq!(reads[0].0 * 2, reads[1].0);
     assert_eq!(reads[0].1, reads[1].1, "{reads:?}");
 }
+
+#[test]
+fn the_indexed_text_of_a_section_is_its_paragraphs_as_shown() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    let (block, _) = add_text(&mut workspace, &page, None, "\u{1f6b2} one\n\ntwo\nthree");
+    let value = |at, formula: &str| crate::SectionEdit::Value {
+        at,
+        formula: formula.into(),
+    };
+    let edit = Mutation::EditSection {
+        page: page.clone(),
+        block: block.clone(),
+        edits: vec![
+            value(16, "20 + 2"),
+            value(13, "40 + 2"),
+            value(13, "40 + 2"),
+            crate::SectionEdit::Mark {
+                start: 3,
+                end: 15,
+                mark: crate::TextMark::Bold,
+            },
+            value(1, "UPPER(\"a\")"),
+        ],
+    };
+    apply(&mut workspace, edit).unwrap();
+    let shown = text_of(&mut workspace, &page, &block).unwrap();
+    assert_eq!(shown.matches("42").count(), 2);
+    assert_eq!(shown.split('\n').count(), 4);
+    let doc = workspace.doc(&Document::Page(page)).unwrap();
+    assert_eq!(crate::model::section_text(doc, block.as_str()), Some(shown));
+}

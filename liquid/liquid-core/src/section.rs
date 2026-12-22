@@ -638,11 +638,21 @@ pub(crate) fn migrate_texts(
 }
 
 pub(crate) fn plain(doc: &AutoCommit, text: &ObjId) -> Result<String, Error> {
-    Ok(paragraphs(doc, text)?
-        .iter()
-        .map(Paragraph::text)
-        .collect::<Vec<_>>()
-        .join("\n"))
+    let mut values = value_runs(doc, text)?.into_iter().peekable();
+    let mut plain = String::new();
+    let mut at = 0;
+    for unit in doc.text(text)?.chars() {
+        while values.next_if(|value| value.end <= at).is_some() {}
+        if !VALUE.starts_with(unit) {
+            plain.push(unit);
+        } else if let Some(value) = values.peek().filter(|value| value.start <= at) {
+            plain.push_str(&value.stored);
+        } else if at > 0 {
+            plain.push('\n');
+        }
+        at += unit.len_utf16();
+    }
+    Ok(plain)
 }
 
 pub(crate) fn write_lines(
