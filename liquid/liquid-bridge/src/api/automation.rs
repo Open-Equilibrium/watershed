@@ -192,8 +192,12 @@ impl LiquidWorkspace {
         self.ask(|workspace| workspace.starts()).map(Mirror::mirror)
     }
 
-    pub fn confirm_starts(&self, starts: Vec<String>) -> Result<(), String> {
-        self.change_start(|workspace| workspace.confirm_starts(&starts))
+    pub fn confirm_starts(
+        &self,
+        confirmed: Vec<String>,
+        declined: Vec<String>,
+    ) -> Result<(), String> {
+        self.change_start(|workspace| workspace.confirm_starts(&confirmed, &declined))
     }
 
     pub fn start_order(&self, start: String) -> Result<Option<BridgeOrder>, String> {

@@ -88,6 +88,16 @@ impl Kept {
         }
     }
 
+    fn given_up(mut self) -> Result<Write, Error> {
+        match self.thread {
+            None => Ok(self.removal()),
+            Some(_) => {
+                self.state = StartState::Canceled;
+                self.write()
+            }
+        }
+    }
+
     fn settled(&self, worker: &Worker) -> Result<Vec<Write>, Error> {
         let row = AssignedRow {
             table: self.table.clone(),
@@ -216,10 +226,19 @@ impl<S: Store> Workspace<S> {
         self.store.migrate(&[kept.write()?])
     }
 
-    pub fn confirm_starts(&mut self, ids: &[String]) -> Result<(), Error> {
+    pub fn confirm_starts(
+        &mut self,
+        confirmed: &[String],
+        declined: &[String],
+    ) -> Result<(), Error> {
         let mut writes = Vec::new();
         for mut kept in self.kept_starts()? {
-            if kept.state == StartState::Asked && ids.contains(&kept.id) {
+            if kept.state != StartState::Asked {
+                continue;
+            }
+            if declined.contains(&kept.id) {
+                writes.push(kept.given_up()?);
+            } else if confirmed.contains(&kept.id) {
                 kept.state = StartState::Ready;
                 writes.push(kept.write()?);
             }
@@ -313,14 +332,12 @@ impl<S: Store> Workspace<S> {
     }
 
     pub fn cancel_start(&mut self, id: &str) -> Result<bool, Error> {
-        match self.current(id)?.map(|kept| kept.state) {
-            Some(StartState::Asked | StartState::Ready) => self.drop_start(id),
-            Some(StartState::Sending) => self.advance(id, |kept| {
-                kept.state = StartState::Canceled;
-                true
-            }),
-            Some(StartState::Canceled | StartState::Refused(_)) | None => Ok(false),
-        }
+        let kept = self.current(id)?;
+        let Some(kept) = kept.filter(|kept| kept.state != StartState::Canceled) else {
+            return Ok(false);
+        };
+        self.store.migrate(&[kept.given_up()?])?;
+        Ok(true)
     }
 
     pub fn drop_start(&mut self, id: &str) -> Result<bool, Error> {
