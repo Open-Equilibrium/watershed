@@ -450,6 +450,11 @@ pub(crate) enum ThreadCall {
         reveal: bool,
     },
     ReadAsset(String),
+    ReadAssetPart {
+        path: String,
+        offset: u64,
+        length: u32,
+    },
     ReadMedia(crate::Media),
     RecoverFromLimit {
         resume: Option<bool>,

@@ -8,13 +8,13 @@ use serde_json::Value;
 use super::{Host, Stream};
 use crate::api::{self, Call, Checkout, GitCall, ProjectCall, ThreadCall};
 use crate::{
-    ArtifactPage, Automation, BranchCommits, BranchPullRequests, BrowserAdjust, BrowserFile,
-    BrowserViewItem, BrowserViewport, CommandOutputFrame, ContentQuery, ContentSearch, Context,
-    FileAsset, FileContents, FileEntry, FileShell, FileViewed, GitActionRequest, GitProgress,
-    GitStatus, Handoff, HandoffOption, HostResources, IssueCandidates, IssueComment, IssueDetail,
-    IssueEdit, IssueListing, IssueQuery, IssueRef, IssueScope, IssueThread, ItemId, LabelCandidate,
-    LineComment, LineCount, Lineage, LineageChanges, Listing, LocalServer, Media, ModelChoice,
-    Outgoing, Permissions, ProjectScript, PullRequestAction, PullRequestActivity,
+    ArtifactPage, AssetPart, Automation, BranchCommits, BranchPullRequests, BrowserAdjust,
+    BrowserFile, BrowserViewItem, BrowserViewport, CommandOutputFrame, ContentQuery, ContentSearch,
+    Context, FileAsset, FileContents, FileEntry, FileShell, FileViewed, GitActionRequest,
+    GitProgress, GitStatus, Handoff, HandoffOption, HostResources, IssueCandidates, IssueComment,
+    IssueDetail, IssueEdit, IssueListing, IssueQuery, IssueRef, IssueScope, IssueThread, ItemId,
+    LabelCandidate, LineComment, LineCount, Lineage, LineageChanges, Listing, LocalServer, Media,
+    ModelChoice, Outgoing, Permissions, ProjectScript, PullRequestAction, PullRequestActivity,
     PullRequestArtifacts, PullRequestAt, PullRequestDetail, PullRequestDiff, PullRequestEdit,
     PullRequestListing, PullRequestQuery, PullRequestStack, Refs, RemoteBranches, Repository,
     RequestId, ResolvedPullRequest, ReviewGuideState, ReviewThread, ReviewVerdict,
@@ -290,6 +290,8 @@ impl Thread {
         open_path(path: &str, editor: &str, reveal: bool) -> () =>
             ThreadCall::OpenPath { path: path.to_owned(), editor: editor.to_owned(), reveal };
         read_asset(path: &str) -> FileAsset => ThreadCall::ReadAsset(path.to_owned());
+        read_asset_part(path: &str, offset: u64, length: u32) -> AssetPart =>
+            ThreadCall::ReadAssetPart { path: path.to_owned(), offset, length };
         read_media(media: Media) -> FileAsset => ThreadCall::ReadMedia(media);
         recover_from_limit(resume: Option<bool>, snooze: Option<bool>) -> () =>
             ThreadCall::RecoverFromLimit { resume, snooze };

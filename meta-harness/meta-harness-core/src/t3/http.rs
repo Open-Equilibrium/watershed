@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use futures_util::future::BoxFuture;
-use reqwest::header::CONTENT_TYPE;
+use reqwest::header::{CONTENT_RANGE, CONTENT_TYPE, RANGE};
 use reqwest::redirect::Policy;
 use reqwest::{Method, Response, StatusCode, Url};
 use serde_json::Value;
@@ -28,9 +28,16 @@ pub(crate) struct Fetched {
     pub bytes: Vec<u8>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct FilePart {
+    pub offset: u64,
+    pub length: u32,
+}
+
 #[derive(Clone, Copy)]
 enum Body<'a> {
     Empty,
+    EmptyForPart(FilePart),
     Json(&'a Value),
     Form(&'a Form),
 }
@@ -64,6 +71,22 @@ impl Http {
         self.fetch(self.route(path)?, MAX_BYTES).await
     }
 
+    pub async fn get_part(&self, path: &str, part: FilePart) -> Result<(u64, Vec<u8>), String> {
+        let response = self
+            .request(Method::GET, self.route(path)?, Body::EmptyForPart(part))
+            .await?;
+        let refused = || "T3 did not send the part of the file asked for.".to_owned();
+        let size = response
+            .headers()
+            .get(CONTENT_RANGE)
+            .and_then(|value| value.to_str().ok()?.rsplit('/').next()?.parse().ok())
+            .filter(|_| response.status() == StatusCode::PARTIAL_CONTENT)
+            .ok_or_else(refused)?;
+        let limit = (part.length as usize).min(MAX_BYTES);
+        let bytes = read_capped(response, limit).await?.ok_or_else(refused)?;
+        Ok((size, bytes))
+    }
+
     async fn fetch(&self, url: Url, limit: usize) -> Result<Fetched, String> {
         let response = self.request(Method::GET, url, Body::Empty).await?;
         let mime_type = response
@@ -72,14 +95,19 @@ impl Http {
             .and_then(|value| value.to_str().ok())
             .unwrap_or("application/octet-stream")
             .to_owned();
-        let bytes = read_capped(response, limit).await?;
+        let bytes = read_capped(response, limit).await?.ok_or_else(|| {
+            let limit = limit / (1024 * 1024);
+            format!("This file is too large to read here: the limit is {limit} MB.")
+        })?;
         Ok(Fetched { mime_type, bytes })
     }
 
     pub async fn post(&self, path: &str, body: &Value) -> Result<Value, String> {
         let url = self.route(path)?;
         let response = self.request(Method::POST, url, Body::Json(body)).await?;
-        let bytes = read_capped(response, MAX_BYTES).await?;
+        let bytes = read_capped(response, MAX_BYTES)
+            .await?
+            .ok_or_else(|| format!("T3 answered with more than {MAX_BYTES} bytes"))?;
         serde_json::from_slice(&bytes).map_err(|e| format!("T3 answered with no JSON: {e}"))
     }
 
@@ -113,6 +141,10 @@ impl Http {
             .bearer_auth(token);
         request = match body {
             Body::Empty => request,
+            Body::EmptyForPart(FilePart { offset, length }) => {
+                let last = offset.saturating_add(u64::from(length).saturating_sub(1));
+                request.header(RANGE, format!("bytes={offset}-{last}"))
+            }
             Body::Json(body) => request.json(body),
             Body::Form(form) => request
                 .header(CONTENT_TYPE, &form.content_type)
@@ -291,7 +323,7 @@ async fn read_refusal(mut response: Response) -> String {
     String::from_utf8_lossy(&bytes).into_owned()
 }
 
-async fn read_capped(mut response: Response, limit: usize) -> Result<Vec<u8>, String> {
+async fn read_capped(mut response: Response, limit: usize) -> Result<Option<Vec<u8>>, String> {
     let mut bytes = Vec::new();
     while let Some(chunk) = response
         .chunk()
@@ -299,11 +331,11 @@ async fn read_capped(mut response: Response, limit: usize) -> Result<Vec<u8>, St
         .map_err(|e| format!("T3 stopped answering: {}", e.without_url()))?
     {
         if bytes.len() + chunk.len() > limit {
-            return Err(format!("T3 answered with more than {limit} bytes"));
+            return Ok(None);
         }
         bytes.extend_from_slice(&chunk);
     }
-    Ok(bytes)
+    Ok(Some(bytes))
 }
 
 #[cfg(test)]
@@ -314,7 +346,7 @@ mod tests {
     use serde_json::json;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-    use super::{Http, Issue};
+    use super::{FilePart, Http, Issue};
 
     const REFUSED: &str =
         "HTTP/1.1 401 Unauthorized\r\ncontent-length: 0\r\nconnection: close\r\n\r\n";
@@ -353,6 +385,59 @@ mod tests {
         };
         let (reply, ()) = tokio::join!(http.get("/api/assets/test"), server);
         assert!(reply.unwrap_err().contains("302"));
+    }
+
+    #[tokio::test]
+    async fn an_asset_past_the_limit_is_refused_while_it_arrives() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let http = Http::new(&origin, numbered_sessions().1).unwrap();
+        let server = async {
+            let (mut client, _) = asked(&listener).await;
+            client
+                .write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n")
+                .await
+                .unwrap();
+            let part = vec![0u8; 1024 * 1024];
+            while client.write_all(&part).await.is_ok() {}
+        };
+        let (reply, ()) = tokio::join!(http.get("/api/assets/endless"), server);
+        assert_eq!(
+            reply.unwrap_err(),
+            "This file is too large to read here: the limit is 50 MB."
+        );
+    }
+
+    #[tokio::test]
+    async fn a_part_of_a_file_says_how_large_the_file_is_and_a_whole_answer_is_refused() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let http = Http::new(&origin, numbered_sessions().1).unwrap();
+        let server = async {
+            for reply in [
+                "HTTP/1.1 206 Partial Content\r\ncontent-range: bytes 5-7/9000000000\r\ncontent-length: 3\r\nconnection: close\r\n\r\nabc",
+                "HTTP/1.1 206 Partial Content\r\ncontent-range: bytes 5-8/9\r\ncontent-length: 4\r\nconnection: close\r\n\r\nabcd",
+                "HTTP/1.1 200 OK\r\ncontent-length: 3\r\nconnection: close\r\n\r\nabc",
+            ] {
+                let (mut client, request) = asked(&listener).await;
+                assert!(request.contains("range: bytes=5-7\r\n"), "{request}");
+                client.write_all(reply.as_bytes()).await.unwrap();
+            }
+        };
+        let part = FilePart {
+            offset: 5,
+            length: 3,
+        };
+        let client = async {
+            assert_eq!(
+                http.get_part("/api/assets/disk.dmg", part).await,
+                Ok((9_000_000_000, b"abc".to_vec()))
+            );
+            for _ in 0..2 {
+                assert!(http.get_part("/api/assets/disk.dmg", part).await.is_err());
+            }
+        };
+        tokio::join!(client, server);
     }
 
     #[tokio::test]
