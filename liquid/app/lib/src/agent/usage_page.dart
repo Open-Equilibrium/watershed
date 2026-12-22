@@ -505,12 +505,14 @@ class _UsagePageState extends State<UsagePage> with Listening {
           label: _data.label(host),
           detail: _onLimits ? null : status(host),
           checked: selected.contains(host),
+          pin: pin,
           onTap: () {
             final next = {...selected};
             if (!next.remove(host)) next.add(host);
             _select(next.length == hosts.length ? null : next);
           },
         ),
+      ),
       if (!_onLimits &&
           selected.any((host) => _data.scan(host, days) == UsageScan.scanning))
         const MenuHeading(

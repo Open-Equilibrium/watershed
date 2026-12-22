@@ -523,8 +523,21 @@ class HostBackend {
       _host.changeUsageAccess(instance: instance, allowed: allowed);
   Future<BridgeResetCreditUse> useResetCredit(
     String instance,
-    String? creditId,
-  ) => _host.useResetCredit(instance: instance, creditId: creditId);
+    String? creditId, {
+    String? source,
+  }) => _host.useResetCredit(
+    instance: instance,
+    creditId: creditId,
+    source: source,
+  );
+  Future<List<BridgeSavedLimitSource>> limitSources() => _host.limitSources();
+  Future<void> addLimitSource({
+    required BridgeLimitSourceKind kind,
+    required String? label,
+    required String url,
+    required String key,
+  }) => _host.addLimitSource(kind: kind, label: label, url: url, key: key);
+  Future<void> removeLimitSource(String id) => _host.removeLimitSource(id: id);
   Future<BridgeWorkflowInbox> workflowRuns() => _host.workflowRuns();
   Future<BridgeWorkflowDetail> workflowRun(String runId) =>
       _host.workflowRun(runId: runId);
@@ -817,6 +830,7 @@ class SessionBackend with HeldOpen {
   Future<void> restartSession() => _session.restartSession();
   Future<void> stopSubagent(String id) => _session.stopSubagent(id: id);
   Future<BridgeUsageLimits?> usageLimits() => _session.usageLimits();
+  Future<List<BridgeProviderLimits>> sourceLimits() => _session.sourceLimits();
   Future<List<String>> editors() => _session.editors();
   Future<void> openInEditor(String editor) =>
       _session.openInEditor(editor: editor);

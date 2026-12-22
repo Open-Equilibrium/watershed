@@ -632,6 +632,41 @@ class FakeAgentHost with CallHooks implements HostBackend {
     return resetCreditUse;
   }
 
+  final savedLimitSources = <BridgeSavedLimitSource>[];
+
+  @override
+  Future<List<BridgeSavedLimitSource>> limitSources() async {
+    await hook('limitSources');
+    return [...savedLimitSources];
+  }
+
+  @override
+  Future<void> addLimitSource({
+    required BridgeLimitSourceKind kind,
+    required String? label,
+    required String url,
+    required String key,
+  }) async {
+    calls.add('add source ${kind.name} $label $url $key');
+    await hook('addLimitSource');
+    savedLimitSources.add(
+      BridgeSavedLimitSource(
+        id: url,
+        kind: kind,
+        label: label,
+        url: url,
+        enabled: true,
+      ),
+    );
+  }
+
+  @override
+  Future<void> removeLimitSource(String id) async {
+    calls.add('remove source $id');
+    await hook('removeLimitSource');
+    savedLimitSources.removeWhere((source) => source.id == id);
+  }
+
   List<BridgeProviderLimits> limitsList = [];
 
   @override
@@ -1885,6 +1920,11 @@ class FakeSession with CallHooks, HeldOpen implements SessionBackend {
 
   @override
   Future<BridgeUsageLimits?> usageLimits() async => limits;
+
+  List<BridgeProviderLimits> sources = const [];
+
+  @override
+  Future<List<BridgeProviderLimits>> sourceLimits() async => sources;
 
   @override
   Future<List<String>> editors() async => editorList;

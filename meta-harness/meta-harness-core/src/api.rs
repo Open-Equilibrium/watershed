@@ -192,7 +192,12 @@ pub(crate) enum HostCall {
         instance: String,
         #[serde(default)]
         credit_id: Option<String>,
+        #[serde(default)]
+        source: Option<String>,
     },
+    LimitSources,
+    AddLimitSource(crate::NewLimitSource),
+    RemoveLimitSource(String),
     Workflows,
     WorkflowRun(String),
     AnswerWorkflow {
@@ -479,6 +484,7 @@ pub(crate) enum ThreadCall {
     Visit,
     RestartSession,
     UsageLimits,
+    SourceLimits,
     Editors,
     OpenInEditor(String),
     HostResources,

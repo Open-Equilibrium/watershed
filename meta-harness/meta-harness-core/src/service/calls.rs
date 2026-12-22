@@ -90,6 +90,7 @@ pub(super) async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Val
         }
         ThreadCall::SearchFiles(query) => to(thread.search_files(&query).await?),
         ThreadCall::UsageLimits => to(thread.usage_limits().await?),
+        ThreadCall::SourceLimits => to(thread.source_limits().await?),
         ThreadCall::Repositories => to(thread.repositories().await?),
         ThreadCall::ProjectScripts => to(thread.project_scripts().await?),
         ThreadCall::Lineage => to(thread.lineage().await?),

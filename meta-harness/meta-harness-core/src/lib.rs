@@ -79,6 +79,7 @@ pub use host::github_accounts::{
     AccountCandidate, AccountOverride, AccountProject, AccountRule, AccountRuleKind, BrokenAccount,
     GitHubAccountHost,
 };
+pub use host::limit_sources::{LimitSource, LimitSourceKind, NewLimitSource, SavedLimitSource};
 pub use host::model_fallback::ModelFallback;
 pub use host::notices::{
     ForceStop, ForceStopEnd, HostNotices, HostPressure, MacMemory, PressureAgent, PressureKind,

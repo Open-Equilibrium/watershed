@@ -216,6 +216,7 @@ impl Thread {
         record() -> Value => ThreadCall::Record;
         stop() -> () => ThreadCall::Stop;
         usage_limits() -> Option<UsageLimits> => ThreadCall::UsageLimits;
+        source_limits() -> Vec<ProviderLimits> => ThreadCall::SourceLimits;
         editors() -> Vec<String> => ThreadCall::Editors;
         host_resources() -> HostResources => ThreadCall::HostResources;
         repositories() -> Vec<Repository> => ThreadCall::Repositories;

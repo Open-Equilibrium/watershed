@@ -140,7 +140,8 @@ impl Http {
         let url = self
             .origin
             .join(&format!(
-                "/ws?orchestrationProtocol={ORCHESTRATION_PROTOCOL}"
+                "/ws?orchestrationProtocol={ORCHESTRATION_PROTOCOL}\
+                 &clientCapabilities=httpUsageLimitSources"
             ))
             .map_err(|e| e.to_string())?;
         self.socket(url)

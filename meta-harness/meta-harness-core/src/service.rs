@@ -823,9 +823,13 @@ impl Session {
             HostCall::UseResetCredit {
                 instance,
                 credit_id,
+                source,
             } => to(host
-                .use_reset_credit(&instance, credit_id.as_deref())
+                .use_reset_credit(&instance, credit_id.as_deref(), source.as_deref())
                 .await?),
+            HostCall::LimitSources => to(host.limit_sources().await?),
+            HostCall::AddLimitSource(source) => to(host.add_limit_source(&source).await?),
+            HostCall::RemoveLimitSource(id) => to(host.remove_limit_source(&id).await?),
             HostCall::Workflows => to(host.workflow_runs().await?),
             HostCall::WorkflowRun(run_id) => to(host.workflow_run(&run_id).await?),
             HostCall::AnswerWorkflow {

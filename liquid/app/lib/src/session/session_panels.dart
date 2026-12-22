@@ -201,5 +201,10 @@ extension ThreadPanels on ThreadSession {
     }
     await _fill('the context window', session.context, contextWindow);
     await _fill('the usage limits', session.usageLimits, limits);
+    await _fill(
+      'the limits of the usage providers',
+      session.sourceLimits,
+      sourceLimits,
+    );
   }
 }

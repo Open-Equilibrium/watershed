@@ -1,6 +1,8 @@
 use serde_json::{Value, json};
 
 use super::Thread;
+use crate::host::limit_sources;
+use crate::host::usage::{ProviderLimits, host_limits};
 use crate::store::now_ms;
 use crate::t3::{Watch, millis};
 
@@ -238,20 +240,21 @@ pub(crate) fn usage_limits(config: &Value, instance: &str, now_ms: u64) -> Optio
         .iter()
         .find(|p| p["instanceId"] == instance)?;
     let limits = &provider["usageLimits"];
-    if limits.is_null() {
-        return None;
-    }
+    (!limits.is_null()).then(|| limits_of(limits, now_ms))
+}
+
+pub(crate) fn limits_of(limits: &Value, now_ms: u64) -> UsageLimits {
     let windows = limits["windows"]
         .as_array()
         .into_iter()
         .flatten()
         .filter_map(|window| usage_window(window, now_ms))
         .collect();
-    Some(UsageLimits {
+    UsageLimits {
         notice: notice(limits),
         needs_access: limits["needsUsageAccess"] == true,
         windows,
-    })
+    }
 }
 
 fn notice(limits: &Value) -> Option<String> {
@@ -548,5 +551,17 @@ impl Thread {
             .thread_text("/modelSelection/instanceId")
             .unwrap_or_default();
         Ok(usage_limits(&config, &instance, now_ms()))
+    }
+
+    pub async fn source_limits(&self) -> Result<Vec<ProviderLimits>, String> {
+        let config = self.client.call("server.getConfig", json!({})).await?;
+        let now = now_ms();
+        let sources = limit_sources::limits(&self.client, &config, now).await?;
+        if sources.is_empty() {
+            return Ok(sources);
+        }
+        let mut limits = host_limits(&config, now);
+        limits.extend(sources);
+        Ok(limits)
     }
 }

@@ -17,6 +17,7 @@ import 'usage_credits.dart';
 import 'usage_limits.dart';
 import 'usage_overview.dart';
 import 'usage_providers.dart';
+import 'usage_quotas.dart';
 
 const _headlineWidth = 176.0;
 const _segmentHeight = 32.0;
@@ -186,6 +187,7 @@ class _UsageLimitsViewState extends State<UsageLimitsView> {
     );
     final notices = limitNotices(widget.hosts);
     final links = externalUsageLinks(widget.hosts);
+    final quotas = quotaSources(widget.hosts);
     final unplaced = [
       for (final link in links)
         if (!pools.any((pool) => pool.driver == link.driver)) link,
@@ -198,13 +200,14 @@ class _UsageLimitsViewState extends State<UsageLimitsView> {
         WsMetrics.space4,
       ),
       children: [
-        if (pools.isEmpty && notices.isEmpty && links.isEmpty)
+        if (pools.isEmpty && notices.isEmpty && links.isEmpty && quotas.isEmpty)
           Text(
             'No provider on the selected agent hosts reports subscription '
             'limits.',
             style: muted,
           ),
         for (final pool in pools) _pool(context, pool, links),
+        for (final source in quotas) _quotas(context, source),
         for (final link in unplaced) _external(context, link),
         if (notices.isNotEmpty) _notices(context, notices, ws.warning),
         if (widget.failures.isNotEmpty)
@@ -238,6 +241,49 @@ class _UsageLimitsViewState extends State<UsageLimitsView> {
           ],
         ),
       );
+
+  Widget _quotas(BuildContext context, QuotaSource source) {
+    final ws = context.ws;
+    final muted = smallStyle(ws.textMuted);
+    return Container(
+      key: ValueKey('quota:${source.key}'),
+      margin: const EdgeInsets.only(bottom: WsMetrics.space4),
+      padding: const EdgeInsets.all(WsMetrics.space4),
+      decoration: roundedBox(null, border: ws.border),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: WsMetrics.space3,
+        children: [
+          Text(source.label, style: compactStyle(ws.text, WsMetrics.fwMedium)),
+          for (final account in source.accounts)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: WsMetrics.space1,
+              children: [
+                Text(account.provider, style: smallStyle(ws.text)),
+                for (final window in account.limits.windows)
+                  MergeSemantics(
+                    child: Row(
+                      spacing: WsMetrics.space3,
+                      children: [
+                        Expanded(child: Text(window.label, style: muted)),
+                        Text(
+                          [
+                            '${shownUsage(remainingOf(window))}% '
+                                '$shownUsageWord',
+                            ?resetsIn(resetOf(window), widget.now),
+                          ].join(' · '),
+                          style: muted,
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
 
   Widget _pool(BuildContext context, LimitPool pool, List<ExternalLink> links) {
     final ws = context.ws;
@@ -654,10 +700,9 @@ class _SegmentDetails extends StatelessWidget {
     final at = resetOf(window);
     final timeLeft = timeLeftPercent(window, now);
     final shown = shownUsage(remainingOf(window));
-    final credits = account.credits;
-    final choices = credits == null || credits.available == 0
+    final choices = (account.credits?.available ?? 0) == 0
         ? const <ResetChoice>[]
-        : resetCreditChoices(credits, now, compact: true);
+        : account.choices(now, compact: true);
     Widget row(String label, String value) => Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: WsMetrics.space3,
@@ -678,7 +723,9 @@ class _SegmentDetails extends StatelessWidget {
           const Divider(height: 1),
           if (account.plan case final plan?) row('Plan', plan),
           if (account.hosts.isNotEmpty)
-            row('Signed in', account.hosts.join(', ')),
+            row('Signed in', account.hosts.join(', '))
+          else if (account.sourceLabel case final via?)
+            row('Via', via),
           row(usageShownAsUsed ? 'Used' : 'Left', '$shown%'),
           if (at != null)
             row(

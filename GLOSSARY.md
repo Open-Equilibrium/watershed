@@ -89,8 +89,8 @@ Use these names consistently. For behavior see the [topic index](README.md#topic
 - **HTML render** — isolated inline agent-authored page. **Browser tab** — local WebKit preview. **Server browser tab** — streamed agent-host browser with human takeover.
 - **Browser annotation** — marked elements, regions, strokes, styles and screenshot sent as `preview-annotation`. **Separate preview window** — floating panel holding the live Browser page.
 - **Device toolbar** — responsive, preset or custom page sizing. **Aspect-ratio lock** — preserves proportions when one dimension changes.
-- **Pull requests page** — project PR list. **Pull request tab** — branch PR details and review controls. **Linked items** — right-panel tab with the issues and PRs linked to a thread. **Review guide** — requested agent tour of a change.
-- **Issues page** — project issue list and details. **Workflows page** — host runs and steps. **Usage page** — cost or tokens by provider and time window, and subscription limits. **Reset credit** — provider-granted, one-time reset of a subscription limit. **Usage access** — T3's per provider instance permission to read that agent's usage on its host.
+- **Pull requests page** — project PR list. **Pull request tab** — branch PR details and review controls. **Linked items** — right-panel tab with the issues and PRs linked to a thread. **Watched pull request** — linked PR whose finished checks, comments and conflicts wake the thread's agent. **Review guide** — requested agent tour of a change.
+- **Issues page** — project issue list and details. **Workflows page** — host runs and steps. **Usage page** — cost or tokens by provider and time window, and subscription limits. **Reset credit** — provider-granted, one-time reset of a subscription limit. **Usage access** — T3's per provider instance permission to read that agent's usage on its host. **Usage-limit source** — address a host reads further limits from: a **usage hub** (CLIProxyAPI), which pools provider accounts, or an HTTP quota source; headed Usage providers in Settings.
 
 ## Apps and extensions
 

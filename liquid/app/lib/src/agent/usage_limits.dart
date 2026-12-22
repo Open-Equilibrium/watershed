@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import '../rust/api/details.dart';
 import '../rust/api/usage.dart';
 import 'usage_providers.dart';
+import 'usage_sources.dart';
 
 typedef HostLimits = ({
   String? host,
@@ -11,7 +12,12 @@ typedef HostLimits = ({
   List<BridgeProviderLimits> limits,
 });
 
-typedef Redeem = ({String? host, String? environment, String instance});
+typedef Redeem = ({
+  String? host,
+  String? environment,
+  String instance,
+  String? source,
+});
 
 enum UsagePace { ahead, on, under }
 
@@ -24,7 +30,9 @@ class LimitAccount {
     required this.plan,
     required this.accentColor,
     required this.hosts,
+    required this.sourceLabel,
     required this.redeem,
+    required this.hubCredit,
     required this.redeems,
     required this.identity,
     required this.workspace,
@@ -42,7 +50,9 @@ class LimitAccount {
   final String? plan;
   final String? accentColor;
   final List<String> hosts;
+  final String? sourceLabel;
   final Redeem redeem;
+  final String? hubCredit;
   final Set<Redeem> redeems;
   final String identity;
   final String? workspace;
@@ -53,6 +63,43 @@ class LimitAccount {
   final String? usageUrl;
 
   String get title => name ?? driverName(driver);
+
+  LimitAccount redeemedBy(
+    LimitAccount by, {
+    required BridgeResetCredits? credits,
+    required String? plan,
+  }) => LimitAccount(
+    key: key,
+    driver: driver,
+    name: name,
+    email: email,
+    plan: plan,
+    accentColor: accentColor,
+    hosts: hosts,
+    sourceLabel: sourceLabel,
+    redeem: by.redeem,
+    hubCredit: by.hubCredit,
+    redeems: redeems,
+    identity: identity,
+    workspace: workspace,
+    windows: windows,
+    checkedAt: checkedAt,
+    credits: credits,
+    zeroSpendCap: zeroSpendCap,
+    usageUrl: usageUrl,
+  );
+
+  List<ResetChoice> choices(int now, {bool compact = false}) =>
+      switch (credits) {
+        final credits? when redeem.source == null || hubCredit != null =>
+          resetCreditChoices(
+            credits,
+            now,
+            compact: compact,
+            single: redeem.source != null,
+          ),
+        _ => const [],
+      };
 
   bool sharesSubscription(LimitAccount other) =>
       redeems.any(other.redeems.contains) ||
@@ -70,114 +117,159 @@ String _identity(BridgeLimitsAccount account) {
   return print == null ? '' : '${account.driver}:credential:$print';
 }
 
-List<LimitAccount> collectLimitAccounts(List<HostLimits> hosts) {
-  final workspaces = <String, Set<String>>{};
-  for (final host in hosts) {
-    for (final entry in host.limits) {
-      final account = entry.account;
-      if (account == null) continue;
-      final identity = _identity(account);
-      if (account.workspaceId case final workspace? when identity.isNotEmpty) {
-        (workspaces[identity] ??= {}).add(workspace);
+class LimitKeys {
+  LimitKeys(List<HostLimits> hosts) {
+    for (final host in hosts) {
+      for (final entry in host.limits) {
+        final account = entry.account;
+        if (account == null) continue;
+        final identity = _identity(account);
+        if (account.workspaceId case final workspace?
+            when identity.isNotEmpty) {
+          (_workspaces[identity] ??= {}).add(workspace);
+        }
       }
     }
   }
-  String? keyOf(BridgeLimitsAccount account) {
-    final identity = _identity(account);
+
+  final _workspaces = <String, Set<String>>{};
+
+  String? login(BridgeProviderLimits entry) {
+    final account = entry.account;
+    final identity = account == null ? '' : _identity(account);
     if (identity.isEmpty) return null;
-    if (account.workspaceId case final workspace?) {
+    if (account!.workspaceId case final workspace?) {
       return '$identity:$workspace';
     }
-    final known = workspaces[identity];
+    final known = _workspaces[identity];
     if (known == null) return identity;
     return known.length == 1 ? '$identity:${known.single}' : null;
   }
 
+  String row(HostLimits host, BridgeProviderLimits entry) =>
+      login(entry) ?? _ownKey(host, entry);
+}
+
+String _ownKey(HostLimits host, BridgeProviderLimits entry) {
+  final instance = entry.account?.instance ?? entry.provider;
+  return switch (entry.source) {
+    null => '${host.host}:$instance',
+    final source =>
+      '${sourceIdentity(host.host, source)}:$instance:'
+          '${entry.account?.workspaceId ?? ''}',
+  };
+}
+
+LimitAccount _accountOf(
+  HostLimits host,
+  BridgeProviderLimits entry, {
+  required bool several,
+}) {
+  final account = entry.account;
+  final source = entry.source;
+  final redeem = (
+    host: host.host,
+    environment: host.environment,
+    instance: account?.instance ?? entry.provider,
+    source: source?.id,
+  );
+  return LimitAccount(
+    key: _ownKey(host, entry),
+    driver: account?.driver ?? entry.provider,
+    name: account == null || source != null && account.email == null
+        ? entry.provider
+        : account.name,
+    email: account?.email,
+    plan: account?.plan,
+    accentColor: account?.accentColor,
+    hosts: [if (source == null) host.label],
+    sourceLabel: source == null
+        ? null
+        : several
+        ? '${host.label} · ${source.label}'
+        : source.label,
+    redeem: redeem,
+    hubCredit: source == null ? null : account?.resetCredits?.nextCreditId,
+    redeems: {redeem},
+    identity: account == null ? '' : _identity(account),
+    workspace: account?.workspaceId,
+    windows: entry.limits.windows,
+    checkedAt: account?.checkedAtMs ?? 0,
+    credits: account?.resetCredits,
+    zeroSpendCap: account?.zeroSpendCap ?? false,
+    usageUrl: account?.external_?.url,
+  );
+}
+
+LimitAccount _merged(LimitAccount had, LimitAccount next) {
+  final winner = next.checkedAt > had.checkedAt ? next : had;
+  final hosts = {...had.hosts, ...next.hosts}.toList();
+  final namedByHub = [
+    had,
+    next,
+  ].any((account) => account.hosts.isEmpty && account.email != null);
+  final name = had.name ?? next.name;
+  return LimitAccount(
+    key: had.key,
+    driver: had.driver,
+    name:
+        namedByHub &&
+            name?.toLowerCase() == driverName(had.driver).toLowerCase()
+        ? null
+        : name,
+    email: had.email ?? next.email,
+    plan: had.plan ?? next.plan,
+    accentColor: had.accentColor ?? next.accentColor,
+    hosts: hosts,
+    sourceLabel: hosts.isEmpty ? had.sourceLabel ?? next.sourceLabel : null,
+    redeem: winner.redeem,
+    hubCredit: winner.hubCredit,
+    redeems: {...had.redeems, ...next.redeems},
+    identity: had.identity,
+    workspace: had.workspace ?? next.workspace,
+    windows: winner.windows,
+    checkedAt: winner.checkedAt,
+    credits: winner.credits,
+    zeroSpendCap: winner.zeroSpendCap,
+    usageUrl: winner.usageUrl,
+  );
+}
+
+List<LimitAccount> collectLimitAccounts(
+  List<HostLimits> hosts, {
+  List<HostLimits>? known,
+}) {
+  final keys = LimitKeys(known ?? hosts);
   final accounts = <String, LimitAccount>{};
   final credited = <String, LimitAccount>{};
   final planned = <String, LimitAccount>{};
-  for (final host in hosts) {
-    for (final entry in host.limits) {
-      final account = entry.account;
-      if (entry.limits.notice != null) continue;
-      final driver = account?.driver ?? entry.provider;
-      final instance = account?.instance ?? entry.provider;
-      final redeem = (
-        host: host.host,
-        environment: host.environment,
-        instance: instance,
-      );
-      final next = LimitAccount(
-        key: '${host.host}:$instance',
-        driver: driver,
-        name: account == null ? entry.provider : account.name,
-        email: account?.email,
-        plan: account?.plan,
-        accentColor: account?.accentColor,
-        hosts: [host.label],
-        redeem: redeem,
-        redeems: {redeem},
-        identity: account == null ? '' : _identity(account),
-        workspace: account?.workspaceId,
-        windows: entry.limits.windows,
-        checkedAt: account?.checkedAtMs ?? 0,
-        credits: account?.resetCredits,
-        zeroSpendCap: account?.zeroSpendCap ?? false,
-        usageUrl: account?.external_?.url,
-      );
-      final key = (account == null ? null : keyOf(account)) ?? next.key;
-      void freshest(Map<String, LimitAccount> of) {
-        final had = of[key];
-        if (had == null || next.checkedAt > had.checkedAt) of[key] = next;
-      }
+  final byHub = <String, LimitAccount>{};
+  for (final hub in [false, true]) {
+    for (final host in hosts) {
+      for (final entry in host.limits) {
+        if (entry.limits.notice != null) continue;
+        if (hub ? !ofHub(entry) : entry.source != null) continue;
+        final next = _accountOf(host, entry, several: hosts.length > 1);
+        final key = keys.row(host, entry);
+        void freshest(Map<String, LimitAccount> of) {
+          final had = of[key];
+          if (had == null || next.checkedAt > had.checkedAt) of[key] = next;
+        }
 
-      if (next.credits != null) freshest(credited);
-      if (next.plan != null) freshest(planned);
-      final had = accounts[key];
-      if (had == null) {
-        accounts[key] = next;
-        continue;
+        if (next.credits != null) freshest(credited);
+        if (next.plan != null) freshest(planned);
+        if (next.hubCredit != null) freshest(byHub);
+        final had = accounts[key];
+        accounts[key] = had == null ? next : _merged(had, next);
       }
-      final winner = next.checkedAt > had.checkedAt ? next : had;
-      accounts[key] = LimitAccount(
-        key: had.key,
-        driver: had.driver,
-        name: had.name ?? next.name,
-        email: had.email ?? next.email,
-        plan: had.plan ?? next.plan,
-        accentColor: had.accentColor ?? next.accentColor,
-        hosts: [...had.hosts, if (!had.hosts.contains(host.label)) host.label],
-        redeem: winner.redeem,
-        redeems: {...had.redeems, redeem},
-        identity: had.identity,
-        workspace: had.workspace ?? next.workspace,
-        windows: winner.windows,
-        checkedAt: winner.checkedAt,
-        credits: winner.credits,
-        zeroSpendCap: winner.zeroSpendCap,
-        usageUrl: winner.usageUrl,
-      );
     }
   }
   return [
     for (final MapEntry(:key, value: account) in accounts.entries)
-      LimitAccount(
-        key: account.key,
-        driver: account.driver,
-        name: account.name,
-        email: account.email,
-        plan: planned[key]?.plan ?? account.plan,
-        accentColor: account.accentColor,
-        hosts: account.hosts,
-        redeem: credited[key]?.redeem ?? account.redeem,
-        redeems: account.redeems,
-        identity: account.identity,
-        workspace: account.workspace,
-        windows: account.windows,
-        checkedAt: account.checkedAt,
+      account.redeemedBy(
+        byHub[key] ?? credited[key] ?? account,
         credits: credited[key]?.credits,
-        zeroSpendCap: account.zeroSpendCap,
-        usageUrl: account.usageUrl,
+        plan: planned[key]?.plan ?? account.plan,
       ),
   ];
 }
@@ -269,38 +361,76 @@ typedef LimitsReport = ({
 bool reportsDriver(BridgeProviderLimits entry, String driver) =>
     (entry.account?.driver ?? entry.provider) == driver;
 
-LimitsReport limitsReport(HostLimits host, String driver) {
+LimitsReport limitsReport(
+  HostLimits host,
+  String driver, {
+  String? instance,
+  String? model,
+}) {
+  final keys = LimitKeys([host]);
+  final hubs = hubsOf(
+    host.limits
+        .where(
+          (entry) =>
+              entry.source == null && entry.account?.instance == instance,
+        )
+        .firstOrNull,
+    host.limits,
+  );
+  final reached = hubAccounts(host.limits, hubs.isEmpty ? null : hubs);
+  final routed = reached
+      .where(
+        hubs.isEmpty
+            ? (entry) => reportsDriver(entry, driver)
+            : hubRoutes(reached, driver, model),
+      )
+      .toList();
+  final drivers = routed.isEmpty
+      ? {driver}
+      : {for (final entry in routed) entry.account!.driver};
+  final logins = {for (final entry in routed) ?keys.login(entry)};
   final entries = [
     for (final entry in host.limits)
-      if (reportsDriver(entry, driver)) entry,
+      if (entry.source == null &&
+          drivers.any((driver) => reportsDriver(entry, driver)) &&
+          (hubs.isEmpty || logins.contains(keys.login(entry))))
+        entry,
+    ...routed,
   ];
-  final accounts = collectLimitAccounts([
-    (
-      host: host.host,
-      environment: host.environment,
-      label: host.label,
-      limits: entries,
-    ),
-  ]);
-  bool shown(BridgeProviderLimits entry) {
-    final account = entry.account;
-    if (account == null) return false;
-    final identity = _identity(account);
-    return accounts.any(
-      (known) =>
-          known.redeem.instance == account.instance ||
-          identity.isNotEmpty && known.identity == identity,
-    );
-  }
-
+  final accounts = collectLimitAccounts(
+    [
+      (
+        host: host.host,
+        environment: host.environment,
+        label: host.label,
+        limits: entries,
+      ),
+    ],
+    known: [host],
+  );
+  final shown = {
+    for (final entry in entries)
+      if (entry.limits.notice == null) keys.row(host, entry),
+  };
   return (
     accounts: accounts,
     unread: [
       for (final entry in entries)
-        if (entry.limits.notice != null && !shown(entry)) entry,
+        if (entry.limits.notice != null && shown.add(keys.row(host, entry)))
+          entry,
+      for (final entry in host.limits)
+        if (_failedHub(entry) &&
+            (hubs.isEmpty || hubs.contains(entry.source!.id)))
+          entry,
     ],
   );
 }
+
+bool _failedHub(BridgeProviderLimits entry) =>
+    ofHub(entry) && entry.source!.failed;
+
+bool reportsLimits(BridgeProviderLimits entry, String driver) =>
+    reportsDriver(entry, driver) || _failedHub(entry);
 
 int _kindRank(String kind) => _kinds[kind] ?? 3;
 
@@ -633,16 +763,27 @@ List<PoolWindow> displayWindows(LimitPool pool) {
       : (label: details.label, description: details.description);
 }
 
-List<String> limitNotices(List<HostLimits> hosts) => [
-  ...{
+List<String> limitNotices(List<HostLimits> hosts) {
+  final keys = LimitKeys(hosts);
+  final shown = {
     for (final host in hosts)
       for (final entry in host.limits)
-        if (entry.limits.notice case final notice?
-            when !(entry.account?.quiet ?? false))
-          '${hosts.length > 1 ? '${host.label} · ' : ''}${entry.provider}: '
-              '$notice',
-  },
-];
+        if (entry.limits.notice == null) keys.row(host, entry),
+  };
+  return [
+    ...{
+      for (final host in hosts)
+        for (final entry in host.limits)
+          if (entry.limits.notice case final notice?
+              when !(entry.account?.quiet ?? false) &&
+                  (entry.source?.account == null ||
+                      shown.add(keys.row(host, entry))))
+            '${hosts.length > 1 ? '${host.label} · ' : ''}'
+                '${entry.source == null ? entry.provider : hubAccountLabel(entry)}: '
+                '$notice',
+    },
+  ];
+}
 
 class ExternalLink {
   ExternalLink(this.driver, this.label, this.url, this.message, this.accounts);
@@ -704,9 +845,10 @@ List<ResetChoice> resetCreditChoices(
   BridgeResetCredits credits,
   int now, {
   bool compact = false,
+  bool single = false,
 }) {
   String? expiry(int? at) => at == null ? null : countdown(at - now);
-  if (credits.options case final options?) {
+  if (credits.options case final options? when !single) {
     return [
       for (final option in options)
         (

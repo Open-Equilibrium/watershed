@@ -30,6 +30,7 @@ use crate::api::record::{README, THREAD_FILE, download_dir, record_name, write_f
 use crate::api::terminal::{BridgeTerminalEvent, grid};
 use crate::api::thread::{BridgeContext, BridgeSnapshot, BridgeStatistics, BridgeTurn};
 use crate::api::thread_tools::{BridgeSetChoice, BridgeToolChanges};
+use crate::api::usage::BridgeProviderLimits;
 use crate::convert;
 use crate::frb_generated::StreamSink;
 use crate::keys::{DeviceTokens, Tokens};
@@ -1715,6 +1716,10 @@ impl AgentSession {
 
     pub fn usage_limits(&self) -> Result<Option<BridgeUsageLimits>, String> {
         Ok(run(self.thread.usage_limits())?.map(convert::usage_limits))
+    }
+
+    pub fn source_limits(&self) -> Result<Vec<BridgeProviderLimits>, String> {
+        run(self.thread.source_limits()).map(Mirror::mirror)
     }
 
     pub fn editors(&self) -> Result<Vec<String>, String> {

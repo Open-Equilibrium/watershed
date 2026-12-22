@@ -64,6 +64,7 @@ class ThreadSession {
   final automations = ValueNotifier<List<BridgeAutomation>>(const []);
   final lineage = ValueNotifier<BridgeLineage?>(null);
   final limits = ValueNotifier<BridgeUsageLimits?>(null);
+  final sourceLimits = ValueNotifier<List<BridgeProviderLimits>?>(null);
   final hostName = ValueNotifier<String?>(null);
   final totals = ValueNotifier(const SessionTotals());
   final handoff = ValueNotifier<BridgeHandoff?>(null);

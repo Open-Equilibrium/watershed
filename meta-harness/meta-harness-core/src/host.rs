@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 
 mod attachments;
 pub(crate) mod github_accounts;
+pub(crate) mod limit_sources;
 pub(crate) mod model_fallback;
 pub(crate) mod notices;
 pub(crate) mod project_settings;
