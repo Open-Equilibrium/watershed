@@ -168,6 +168,10 @@ impl Host {
     ) -> Result<(), String> {
         cancel(&self.client, &self.sign_ins, instance, flow, client).await
     }
+
+    pub async fn sign_out(&self, instance: &str, client: &SetupClient) -> Result<(), String> {
+        sign_out(&self.client, &self.sign_ins, instance, client).await
+    }
 }
 
 pub(crate) async fn install(client: &Client, instance: &str) -> Result<(), String> {
@@ -252,6 +256,22 @@ pub(crate) async fn cancel(
     )
     .await
     .map(|_| ())
+}
+
+pub(crate) async fn sign_out(
+    t3: &Client,
+    signs: &SignIns,
+    instance: &str,
+    client: &SetupClient,
+) -> Result<(), String> {
+    let _start = signs.starting.lock().await;
+    let (state, _) = opened(t3, AUTH, instance).await.map_err(why)?;
+    if sign_in_of(&state, client.same_machine).phase.active() {
+        signs.check(instance, client)?;
+    }
+    t3.call("provider.auth.logout", json!({"instanceId": instance}))
+        .await
+        .map(|_| ())
 }
 
 async fn opened(t3: &Client, tag: &str, instance: &str) -> Result<(Value, Subscription), Failure> {

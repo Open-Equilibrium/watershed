@@ -7,7 +7,7 @@ use super::fake_t3::{Fake, chunk, fail, ok};
 use super::within;
 use crate::host::provider_setup::{
     InstallPhase, ProviderSetup, SetupClient, SignInPhase, SignInStep, SignIns, accept, cancel,
-    cancel_install, follow, install, start,
+    cancel_install, follow, install, sign_out, start,
 };
 
 const INSTALL: &str = "provider.install.subscribe";
@@ -397,4 +397,26 @@ async fn a_started_sign_in_belongs_to_the_client_that_started_it() {
     cancel(&client, &signs, "codex", "flow-1", &liquid)
         .await
         .unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_sign_out_waits_for_the_sign_in_of_another_client() {
+    let fake = host_showing(auth("waiting", Value::Null)).await;
+    let client = fake.client().await;
+    let (signs, liquid) = (SignIns::default(), here("liquid"));
+    signs.claim("codex", &liquid);
+    let refused = sign_out(&client, &signs, "codex", &here("other")).await;
+    assert!(refused.unwrap_err().contains("another client"));
+    assert!(fake.payloads("provider.auth.logout").is_empty());
+    sign_out(&client, &signs, "codex", &liquid).await.unwrap();
+    let idle = host_showing(auth("idle", Value::Null)).await;
+    sign_out(&idle.client().await, &signs, "codex", &away("ipad"))
+        .await
+        .unwrap();
+    for fake in [fake, idle] {
+        assert_eq!(
+            fake.payloads("provider.auth.logout"),
+            [json!({"instanceId": "codex"})]
+        );
+    }
 }

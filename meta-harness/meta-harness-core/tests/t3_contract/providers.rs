@@ -9,6 +9,7 @@ const SIGNED_OUT_CLAUDE: &str = r#"#!/bin/sh
 page=https://claude.ai/oauth/authorize
 case "$*" in
   "auth status"*) echo '{"loggedIn": false}'; exit 1 ;;
+  "auth logout"*) exit 0 ;;
   "auth login"*)
     "$BROWSER" "$page?redirect_uri=http%3A%2F%2Flocalhost%3A54545%2Fcallback"
     echo "$page?code=true"
@@ -38,6 +39,8 @@ pub(super) async fn setup(local: &remote::Host, device: &remote::Host, home: &Pa
     })
     .await;
     sign_in(local, device).await;
+    local.sign_out("fake").await.unwrap();
+    device.sign_out("fake").await.unwrap();
     let refused = local.install_provider("fake").await;
     assert_refused(refused, "custom executable");
 }
@@ -143,6 +146,7 @@ async fn sign_in(local: &remote::Host, device: &remote::Host) {
     assert_refused(device.start_sign_in("fake", None).await, "another client");
     let flow = shown.flow.unwrap();
     assert_refused(device.cancel_sign_in("fake", &flow).await, "another client");
+    assert_refused(device.sign_out("fake").await, "another client");
     local.cancel_sign_in("fake", &flow).await.unwrap();
     until(&mut here, |sign_in| !sign_in.phase.active()).await;
 
@@ -163,6 +167,7 @@ pub(super) async fn refused_to_hosts(host: &remote::Host) {
     assert_refused(host.start_sign_in("codex", None).await, refused);
     assert_refused(host.accept_sign_in("codex", "f", "s").await, refused);
     assert_refused(host.cancel_sign_in("codex", "f").await, refused);
+    assert_refused(host.sign_out("fake").await, refused);
     let change = InstanceChange::Enable(false);
     assert_refused(host.change_provider("codex", change).await, refused);
 }

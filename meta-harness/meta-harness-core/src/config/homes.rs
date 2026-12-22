@@ -51,6 +51,26 @@ impl Homes {
         Ok(())
     }
 
+    pub async fn sign_out_codex(
+        &self,
+        person_codex: &Path,
+        signed_out: impl Future<Output = Result<(), String>>,
+    ) -> Result<(), String> {
+        let (login, person) = (
+            self.codex.join(CODEX_LOGIN[0]),
+            person_codex.join(CODEX_LOGIN[0]),
+        );
+        let shared = std::fs::read_link(&login).is_ok_and(|target| target == person);
+        let done = signed_out.await;
+        if shared {
+            if done.is_ok() {
+                remove(&person)?;
+            }
+            link(&login, &person)?;
+        }
+        done
+    }
+
     pub fn retire_servers(&self) -> Result<(), String> {
         remove(&self.claude.join("mcp.json"))?;
         let config = self.codex.join("config.toml");

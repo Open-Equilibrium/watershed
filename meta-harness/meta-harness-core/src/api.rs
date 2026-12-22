@@ -177,6 +177,7 @@ pub(crate) enum HostCall {
         instance: String,
         flow: String,
     },
+    SignOut(String),
     ForceStop(String),
     ChangeTask {
         id: String,

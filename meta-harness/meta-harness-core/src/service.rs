@@ -551,6 +551,16 @@ impl Session {
         &self.shared.host
     }
 
+    async fn sign_out(&self, host: &Host, instance: &str) -> Result<(), String> {
+        let client = self.setup_client();
+        let signed_out = host.sign_out(instance, &client);
+        if instance != "codex" {
+            return signed_out.await;
+        }
+        let (homes, person) = (&self.shared.homes, &self.shared.person_codex);
+        homes.sign_out_codex(person, signed_out).await
+    }
+
     fn setup_client(&self) -> crate::SetupClient {
         crate::SetupClient {
             name: self.client.clone(),
@@ -824,6 +834,7 @@ impl Session {
             HostCall::CancelSignIn { instance, flow } => to(host
                 .cancel_sign_in(&instance, &flow, &self.setup_client())
                 .await?),
+            HostCall::SignOut(instance) => to(self.sign_out(host, &instance).await?),
             HostCall::ForceStop(thread) => to(host.force_stop(&thread).await?),
             HostCall::ChangeTask { id, change } => {
                 agents::change_task(&self.shared, &id, change).await

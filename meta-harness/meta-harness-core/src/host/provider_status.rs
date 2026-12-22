@@ -59,6 +59,8 @@ pub struct SetupOffer {
     pub install_command: Option<String>,
     pub sign_in_command: Option<String>,
     pub docs: Option<String>,
+    #[serde(default)]
+    pub can_sign_out: bool,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -121,6 +123,9 @@ fn offer_of(provider: &Value, stored: &Value, system: &Value) -> Option<SetupOff
             .map(str::to_owned),
         sign_in_command: sign_in_command(provider, stored).map(str::to_owned),
         docs: docs.and_then(safe_address),
+        can_sign_out: provider["auth"]["canLogout"]
+            .as_bool()
+            .unwrap_or(can_sign_in),
     })
 }
 
@@ -436,8 +441,21 @@ mod tests {
         assert_eq!(elsewhere, None);
         provider["enabled"] = json!(false);
         assert_eq!(offer_of(&provider, &none, &mac).unwrap().missing, None);
-        let off = setup(true, "disabled", "unauthenticated");
+        let mut off = setup(true, "disabled", "unauthenticated");
         assert_eq!(offer_of(&off, &none, &mac).unwrap().missing, None);
+        off["status"] = json!("ready");
+        off["auth"]["canLogout"] = json!(false);
+        for (can_authenticate, can_logout, offered) in [
+            (true, json!(null), true),
+            (true, json!(false), false),
+            (false, json!(null), false),
+            (false, json!(true), true),
+        ] {
+            off["setup"]["canAuthenticate"] = json!(can_authenticate);
+            off["auth"]["canLogout"] = can_logout;
+            let offer = offer_of(&off, &none, &mac).unwrap();
+            assert_eq!(offer.can_sign_out, offered, "{off}");
+        }
         assert_eq!(offer_of(&json!({"driver": "pi"}), &none, &mac), None);
     }
 

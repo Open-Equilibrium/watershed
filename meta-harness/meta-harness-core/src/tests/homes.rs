@@ -327,3 +327,44 @@ fn a_write_that_cannot_replace_its_file_leaves_no_temporary_file() {
         .collect();
     assert!(leftover.is_empty(), "{leftover:?}");
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_sign_out_of_codex_ends_the_login_it_shares_with_the_person() {
+    let dir = Dir::new();
+    let homes = Homes::under(&dir.join("meta"));
+    let person = dir.join("person");
+    let (own, linked) = (person.join("auth.json"), homes.codex.join("auth.json"));
+    put(&own, "login");
+    write(&homes, &Blocks::default(), &dir);
+    let codex_signs_out = |answer: Result<(), String>| {
+        let linked = linked.clone();
+        async move {
+            std::fs::remove_file(linked).unwrap();
+            answer
+        }
+    };
+
+    let failed = homes
+        .sign_out_codex(&person, codex_signs_out(Err("offline".to_owned())))
+        .await;
+    assert_eq!(failed, Err("offline".to_owned()));
+    assert_eq!(read(&linked), "login");
+
+    homes
+        .sign_out_codex(&person, codex_signs_out(Ok(())))
+        .await
+        .unwrap();
+    assert!(!own.exists());
+    std::fs::write(&linked, "next login").unwrap();
+    assert_eq!(read(&own), "next login");
+
+    std::fs::remove_file(&linked).unwrap();
+    std::fs::write(&linked, "a login of its own").unwrap();
+    homes
+        .sign_out_codex(&person, codex_signs_out(Ok(())))
+        .await
+        .unwrap();
+    assert_eq!(read(&own), "next login");
+    assert!(!linked.exists());
+}

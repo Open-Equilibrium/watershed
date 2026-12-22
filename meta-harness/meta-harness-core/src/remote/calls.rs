@@ -144,6 +144,8 @@ impl Host {
                 instance: instance.to_owned(),
                 flow: flow.to_owned(),
             });
+        sign_out(instance: &str) -> () =>
+            Call::Host(HostCall::SignOut(instance.to_owned()));
         force_stop(thread: &str) -> crate::ForceStop =>
             Call::Host(HostCall::ForceStop(thread.to_owned()));
         tool_approvals() -> Vec<ToolApproval> => Call::Host(HostCall::ToolApprovals);
