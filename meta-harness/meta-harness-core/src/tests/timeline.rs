@@ -192,6 +192,31 @@ fn what_happened_between_turns_is_an_event_and_an_unknown_kind_keeps_its_name() 
             json!({"kind": "HandoffRequest", "state": "Stopped", "source": "declined"}),
         ),
         (
+            json!({"id": "ask", "type": "link_request", "status": "waiting", "title": "Link an environment",
+                "linkStatus": "pending", "url": "https://desk.example.com/pair?token=x#token=y", "hint": "vps",
+                "environmentId": "b", "label": "Bank", "reason": "To run\n\nthe tests there"}),
+            json!({"kind": "LinkRequest", "state": "Waiting", "title": "Link an environment",
+                "to": "https://desk.example.com/pair", "note": "To run the tests there", "source": "pending",
+                "link": "ask"}),
+        ),
+        (
+            json!({"id": "ask", "type": "link_request", "status": "waiting", "linkStatus": "pending", "hint": "vps",
+                "reason": "To run the tests there"}),
+            json!({"kind": "LinkRequest", "state": "Waiting", "to": "vps", "note": "To run the tests there",
+                "source": "pending", "link": "ask"}),
+        ),
+        (
+            json!({"id": "ask", "type": "link_request", "status": "waiting", "linkStatus": "pending", "hint": "vps",
+                "reason": "To run the tests there", "inherited": true}),
+            json!({"kind": "LinkRequest", "state": "Waiting", "to": "vps", "note": "To run the tests there",
+                "source": "pending"}),
+        ),
+        (
+            json!({"id": "ask", "type": "link_request", "status": "failed", "linkStatus": "failed",
+                "environmentId": "b", "reason": "To run the tests there", "failure": "It refused"}),
+            json!({"kind": "LinkRequest", "state": "Failed", "to": "b", "note": "It refused", "source": "failed"}),
+        ),
+        (
             json!({"type": "moon_phase", "status": "completed"}),
             json!({"kind": "Other", "state": "Completed", "title": "moon phase"}),
         ),

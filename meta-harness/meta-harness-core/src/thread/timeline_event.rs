@@ -68,6 +68,7 @@ pub(super) fn chat_event(item: &Value) -> Option<ChatEvent> {
         "notification" => notification(item, plain)?,
         "user_input_request" => questions(item, plain)?,
         "handoff_request" => handoff_request(item, plain),
+        "link_request" => link_request(item, plain),
         unknown => ChatEvent {
             title: plain
                 .title
@@ -106,6 +107,34 @@ fn handoff_request(item: &Value, plain: ChatEvent) -> ChatEvent {
             .or(failure),
         source: status,
         request,
+        ..plain
+    }
+}
+
+fn link_request(item: &Value, plain: ChatEvent) -> ChatEvent {
+    let status = text(&item["linkStatus"]);
+    let pending = status.as_deref() == Some("pending");
+    let named = || {
+        ["url", "hint", "environmentId"]
+            .into_iter()
+            .find_map(|key| text(&item[key]))
+            .map(|named| {
+                named
+                    .split(['?', '#'])
+                    .next()
+                    .unwrap_or_default()
+                    .to_owned()
+            })
+    };
+    ChatEvent {
+        kind: ChatEventKind::LinkRequest,
+        to: text(&item["linkedLabel"]).or_else(named),
+        note: text(&item[if pending { "reason" } else { "failure" }])
+            .map(|note| note.split_whitespace().collect::<Vec<_>>().join(" ")),
+        source: status,
+        link: (pending && item["inherited"] != true)
+            .then(|| text(&item["id"]))
+            .flatten(),
         ..plain
     }
 }

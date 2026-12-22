@@ -1027,6 +1027,12 @@ class FakeAgentHost with CallHooks implements HostBackend {
   }
 
   @override
+  Future<void> linkDecline(String root, String id, String request) async {
+    calls.add('link decline $id $request');
+    await hook('linkDecline');
+  }
+
+  @override
   Future<void> handoffCancel(String root, String id) async {
     calls.add('handoff cancel $id');
     session.handoff = null;

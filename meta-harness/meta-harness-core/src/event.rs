@@ -132,6 +132,7 @@ pub enum ChatEventKind {
     Notification,
     Questions,
     HandoffRequest,
+    LinkRequest,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -159,6 +160,7 @@ pub struct ChatEvent {
     pub to: Option<String>,
     pub source: Option<String>,
     pub request: Option<HandoffRequest>,
+    pub link: Option<String>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]

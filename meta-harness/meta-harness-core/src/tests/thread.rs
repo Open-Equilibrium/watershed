@@ -624,6 +624,11 @@ async fn handoff_commands_stay_on_the_open_thread_and_other_calls_are_refused() 
     ] {
         assert_eq!(fake.payloads(tag), [json!({"threadId":"thread-1"})]);
     }
+    thread.forward(LinkDecline("link".into())).await.unwrap();
+    assert_eq!(
+        fake.payloads("peerLinks.answerRequest"),
+        [json!({"threadId":"thread-1","turnItemId":"link","answer":{"type":"decline"}})]
+    );
     thread.forward(HandoffDecline("ask".into())).await.unwrap();
     assert_eq!(
         fake.payloads("threadHandoff.cancel")[1..],

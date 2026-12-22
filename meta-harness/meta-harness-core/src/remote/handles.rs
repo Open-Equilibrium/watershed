@@ -221,6 +221,7 @@ impl Thread {
             };
         handoff_cancel() -> () => ThreadCall::HandoffCancel;
         handoff_decline(request: &str) -> () => ThreadCall::HandoffDecline(request.to_owned());
+        link_decline(request: &str) -> () => ThreadCall::LinkDecline(request.to_owned());
         handoff_adopt() -> () => ThreadCall::HandoffAdopt;
         send_with(text: &str, steer: bool, outgoing: Outgoing) -> () =>
             ThreadCall::Send { text: text.to_owned(), steer, outgoing };

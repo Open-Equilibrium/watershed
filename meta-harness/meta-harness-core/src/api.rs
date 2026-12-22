@@ -453,6 +453,7 @@ pub(crate) enum ThreadCall {
     },
     HandoffCancel,
     HandoffDecline(String),
+    LinkDecline(String),
     HandoffAdopt,
 }
 

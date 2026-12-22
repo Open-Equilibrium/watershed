@@ -90,6 +90,13 @@ class HostBackend {
             (await project.open(id: id)).handoffDecline(request: request),
       );
 
+  Future<void> linkDecline(String root, String id, String request) =>
+      _projects.use(
+        root,
+        (project) async =>
+            (await project.open(id: id)).linkDecline(request: request),
+      );
+
   Future<void> handoffCancel(String root, String id) => _projects.use(
     root,
     (project) async => (await project.open(id: id)).handoffCancel(),

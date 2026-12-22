@@ -925,6 +925,7 @@ fn a_step_an_event_and_a_declined_end_cross_with_what_they_did() {
                 environment: Some("b".to_owned()),
                 project: None,
             }),
+            link: Some("link".to_owned()),
             ..ChatEvent::default()
         })),
     )
@@ -939,6 +940,7 @@ fn a_step_an_event_and_a_declined_end_cross_with_what_they_did() {
     assert_eq!(compacted.to.as_deref(), Some("Claude<U+200B>"));
     assert_eq!(compacted.note.as_deref(), Some("Then<U+202E> push"));
     assert_eq!(compacted.request.expect("the request").id, "ask");
+    assert_eq!(compacted.link.as_deref(), Some("link"));
     let declined = sequenced(
         2,
         AgentEvent::ItemCompleted {

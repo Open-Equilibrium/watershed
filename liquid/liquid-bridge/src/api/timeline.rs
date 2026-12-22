@@ -41,6 +41,7 @@ pub enum BridgeChatEventKind {
     Notification,
     Questions,
     HandoffRequest,
+    LinkRequest,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -74,6 +75,7 @@ pub struct BridgeChatEvent {
     pub to: Option<String>,
     pub source: Option<String>,
     pub request: Option<BridgeHandoffRequest>,
+    pub link: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

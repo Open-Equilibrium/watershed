@@ -101,6 +101,10 @@ impl AgentSession {
         run(self.thread.handoff_decline(&request))
     }
 
+    pub fn link_decline(&self, request: String) -> Result<(), String> {
+        run(self.thread.link_decline(&request))
+    }
+
     pub fn handoff_cancel(&self) -> Result<(), String> {
         run(self.thread.handoff_cancel())
     }

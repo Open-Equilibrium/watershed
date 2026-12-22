@@ -361,6 +361,9 @@ class SessionState {
 
   final lastCitation = ValueNotifier<AssistantCitation?>(null);
   final ReviewDrafts reviewDrafts;
+  late final ValueNotifier<Set<String>> dismissedLinks =
+      main?.dismissedLinks ?? ValueNotifier(const {});
+
   late final PromptStash stash = main?.stash ?? PromptStash();
 
   final replyDrafts = <(PullRequestPlace, String), String>{};

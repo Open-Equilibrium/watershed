@@ -10,6 +10,7 @@ class NoticeBox extends StatelessWidget {
     required this.title,
     this.iconColor,
     this.description,
+    this.body,
     this.actions = const [],
   });
 
@@ -17,6 +18,7 @@ class NoticeBox extends StatelessWidget {
   final Color? iconColor;
   final String title;
   final String? description;
+  final Widget? body;
   final List<Widget> actions;
 
   @override
@@ -37,6 +39,7 @@ class NoticeBox extends StatelessWidget {
                 Text(title, style: compactStyle(ws.text, FontWeight.w600)),
                 if (description case final text?)
                   Text(text, style: smallStyle(ws.textMuted)),
+                ?body,
               ],
             ),
           ),

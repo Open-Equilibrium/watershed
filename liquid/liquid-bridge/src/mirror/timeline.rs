@@ -18,7 +18,7 @@ same_kinds! {
     BridgeFileOperation = FileOperation { Create, Edit }
     BridgeChatEventKind = ChatEventKind {
         Other, Compaction, Interrupted, Handoff, Fork, ForkedFrom, ThreadCreated, Subagent,
-        Notification, Questions, HandoffRequest,
+        Notification, Questions, HandoffRequest, LinkRequest,
     }
     BridgeChatEventState = ChatEventState {
         Queued, Running, Waiting, Idle, Completed, Failed, Stopped,
@@ -37,7 +37,7 @@ mirrors! {
         kind, state, title: event.title.name(), note: event.note.text(), thread,
         tokens_before: event.tokens.and_then(|(before, _)| i64::try_from(before).ok()),
         tokens_after: event.tokens.and_then(|(_, after)| i64::try_from(after).ok()),
-        from: event.from.name(), to: event.to.name(), source, request,
+        from: event.from.name(), to: event.to.name(), source, request, link,
     }
     (request: HandoffRequest) -> BridgeHandoffRequest { id, environment, project }
     (size: MediaSize) -> BridgeMediaSize { source, width, height }
