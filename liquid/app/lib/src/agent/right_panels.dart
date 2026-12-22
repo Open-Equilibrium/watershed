@@ -343,6 +343,14 @@ class RightPanels extends ChangeNotifier {
     takeFocus();
   }
 
+  bool canClose(Iterable<String> terminalIds) {
+    if (terminalIds.isEmpty || terminals != null) return true;
+    _fail(
+      'This thread is not connected, so its terminals cannot be closed yet.',
+    );
+    return false;
+  }
+
   void closeTerminal(String id) {
     unawaited(terminals?.close(id));
     for (final tab in tabs.all.whereType<TerminalPanelTab>()) {

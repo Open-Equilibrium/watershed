@@ -119,6 +119,29 @@ void main() {
     expectNone(find.byType(ChatView));
   });
 
+  testWidgets('a terminal of a thread that is not connected stays, and the '
+      'reason is told', (tester) async {
+    final chat = await showTwoThreads(tester);
+    await chat.openPanel('Terminal');
+    await chat.pick('Add tests', FakeSession(id: 'thread-2'));
+    final connects = chat.host.hold = Completer<void>();
+    final back = FakeSession();
+    await chat.pick('Fix login', back);
+    expect(tabs(tester), ['[Terminal 1]']);
+
+    await menuOf(tester, chat.tab('Terminal 1'), 'Close');
+    expectNone(find.text('Close terminal "Terminal 1"?'));
+    expectOne(find.textContaining('is not connected'));
+    expect(tabs(tester), ['[Terminal 1]']);
+
+    connects.complete();
+    await tester.pumpAndSettle();
+    await menuOf(tester, chat.tab('Terminal 1'), 'Close');
+    await tap(tester, find.text('Close terminal'));
+    expect(back.calls, contains('terminal close term-1'));
+    expectNone(_panel);
+  });
+
   for (final fails in [false, true]) {
     testWidgets('an edit typed just before a thread switch '
         '${fails ? 'that cannot be written is told and kept' : 'is written'}', (

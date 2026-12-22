@@ -20,8 +20,9 @@ void closePanelTabs(
     for (final tab in closing())
       if (tab is TerminalPanelTab) ...tab.terminals,
   ];
+  if (!panels.canClose(ends)) return;
   _confirm(context, ends, () {
-    if (!identical(tabs, panels.tabs)) return;
+    if (!identical(tabs, panels.tabs) || !panels.canClose(ends)) return;
     final closed = [...closing()];
     tabs.close(ids);
     panels.release(closed);
@@ -36,8 +37,9 @@ void closePanelTerminal(
   required VoidCallback onClosed,
 }) {
   final tabs = panels.tabs;
+  if (!panels.canClose([id])) return;
   _confirm(context, [id], () {
-    if (!identical(tabs, panels.tabs)) return;
+    if (!identical(tabs, panels.tabs) || !panels.canClose([id])) return;
     panels.closeTerminal(id);
     onClosed();
   });
