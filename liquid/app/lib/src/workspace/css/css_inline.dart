@@ -337,13 +337,25 @@ final class _Text {
     if (at <= 0 || at >= chars.length) return false;
     final (piece, _, before) = chars[at - 1];
     final (other, _, _) = chars[at];
-    final style = pieces[piece].style;
-    if (style.nowrap) return false;
-    if (!isBlank(before) && piece != other && pieces[other].style.nowrap) {
+    if (pieces[piece].style.nowrap &&
+        (isBlank(before) || !_frees(pieces[piece], pieces[other]))) {
       return false;
     }
     return breaksAt(_codes, at, words: _words, by: _by[piece] ??= _byOf(piece));
   }
+
+  static bool _frees(Piece piece, Piece next) {
+    final around = {for (var up = _holder(next); up != null; up = up.parent) up};
+    var up = _holder(piece);
+    while (up != null && !around.contains(up)) {
+      up = up.parent;
+      if (up != null && !up.style.nowrap) return true;
+    }
+    return false;
+  }
+
+  static Box? _holder(Piece piece) =>
+      piece.atomic ? piece.host.parent : piece.host;
 
   final _by = <int, Breaks>{};
 

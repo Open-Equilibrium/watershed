@@ -521,3 +521,26 @@ pre { margin: 0; font: 16px/1.4 Hand; } code { font: 13.5px/1.6 Ahem; white-spac
 .page { font: 10px Ahem; } p { margin: 0; width: max-content; text-transform: capitalize; }
 ---
 <div className="page"><p>one-two (so) three a.b</p><p>one<b>two</b> <b>t</b>hree f<b>our</b></p></div>
+
+=== breaks-beside-unbroken-parts
+.page { padding: 4px; display: flex; flex-wrap: wrap; gap: 4px; align-items: start; font: 10px Ahem; color: #369; } .page > div { width: 1px; margin-right: 50px; background: #dff; } span { white-space: nowrap; } i { display: inline-block; width: 10px; height: 5px; background: #c33; } b { font-weight: 400; } u { white-space: normal; text-decoration: none; }
+---
+<div className="page">
+  <div>xx<span>yy</span></div>
+  <div>xx-<span>yy</span></div>
+  <div><i></i><span>yy</span></div>
+  <div><i></i><span><i></i>yy</span></div>
+  <div>xx<span><i></i>yy</span></div>
+  <div><span>xx-</span>yy</div>
+  <div><span><i></i></span>yy</div>
+  <div><span>xx</span><i></i></div>
+  <div><span>yy<i></i></span><span><i></i>yy</span></div>
+  <div><span>xx-</span><span>yy</span></div>
+  <div><b>xx-</b><b><span>yy</span></b></div>
+  <div><span>xx </span>yy</div>
+  <div><span>xx</span> yy</div>
+  <div>xx<span> yy</span></div>
+  <div><span>xx-<u>yy</u></span></div>
+  <div><span><u>yy-</u>xx</span></div>
+  <div><span>xx-<i></i></span></div>
+</div>
