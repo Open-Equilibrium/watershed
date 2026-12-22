@@ -88,7 +88,7 @@ fn poor_contrast_is_noted_for_light_and_dark_where_the_ground_is_known() {
   <div className=\"stack\"><i className=\"back\" /><p className=\"pale\">On a layer</p></div>
   <button className=\"pale\" disabled>Off</button><p className=\"night\">Themed words</p>
 </main>;";
-    let css = ".pale { color: #8a8a8a } h1 { font-size: 40px }
+    let css = "main { background: #fff } .pale { color: #8a8a8a } h1 { font-size: 40px }
       .glow { background: linear-gradient(red, blue) }
       .stack { position: relative } .back { position: absolute; inset: 0; background: #000 }
       .night { color: #333; background: #fff }
@@ -112,4 +112,37 @@ fn poor_contrast_is_noted_for_light_and_dark_where_the_ground_is_known() {
         "{notes:?}"
     );
     assert!(!notes.concat().contains("Large"), "{notes:?}");
+}
+
+#[test]
+fn a_value_that_a_control_does_not_write_out_has_no_contrast() {
+    let ui = "export default () => <main>
+  <input aria-label=\"a\" type=\"range\" value=\"7\" /><input aria-label=\"b\" type=\"color\" value=\"#123456\" />
+  <input aria-label=\"c\" type=\"checkbox\" value=\"on\" /><input aria-label=\"d\" type=\"radio\" value=\"one\" />
+  <input type=\"hidden\" value=\"held\" /><input aria-label=\"e\" type=\"number\" value=\"42\" />
+</main>;";
+    let css = "main { background: #fff } input { color: #fff; background: #fff }";
+    let (_, notes) = reviewed(ui, css);
+    assert_eq!(notes.len(), 2, "{notes:?}");
+    for note in &notes {
+        assert!(note.contains("“42”") && !note.contains(';'), "{note}");
+    }
+}
+
+#[test]
+fn a_draft_is_checked_in_the_colours_of_liquid() {
+    let ui = "export default () => <main><p>Plain words</p></main>;";
+    let css = "p { color: var(--liquid-background) } main { background: var(--liquid-surface) }";
+    let (_, notes) = reviewed(ui, css);
+    let tokens = include_str!("../../../app/lib/src/theme/tokens.g.dart");
+    for (note, theme) in notes.iter().zip(["light", "dark"]) {
+        let start = tokens.find(&format!("const {theme} = WsPalette(")).unwrap();
+        let token = |name: &str| {
+            let from = tokens[start..].split_once(&format!(" {name}: Color(0xFF"));
+            format!("#{}", from.unwrap().1[..6].to_lowercase())
+        };
+        let pair = format!("{} on {}", token("card"), token("surface"));
+        assert!(note.contains(&pair), "{note} without {pair}");
+    }
+    assert_eq!(notes.len(), 2, "{notes:?}");
 }

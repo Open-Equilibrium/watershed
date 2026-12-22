@@ -48,6 +48,12 @@ fn hex(colour: Colour) -> String {
     format!("#{red:02x}{green:02x}{blue:02x}")
 }
 
+fn writes(node: &Value) -> bool {
+    let kind = node["props"]["type"].as_str().unwrap_or("text");
+    let silent = ["checkbox", "color", "hidden", "radio", "range"];
+    node["type"] != "button" && !silent.contains(&kind)
+}
+
 fn pictured(style: &Value) -> bool {
     let layers = style["background-image"].as_array();
     layers.is_some_and(|layers| layers.iter().any(|layer| layer != "none"))
@@ -107,9 +113,7 @@ impl Reader<'_> {
         if let Some(ground) = ground
             && style["visibility"] != "hidden"
         {
-            let typed = node["props"]["value"]
-                .as_str()
-                .filter(|_| node["type"] != "button");
+            let typed = node["props"]["value"].as_str().filter(|_| writes(node));
             let words = children(node).filter_map(Value::as_str).chain(typed);
             let words: String = words.collect::<Vec<_>>().join(" ");
             self.judge(words.trim(), &style, ground);

@@ -20,18 +20,18 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 
 const THEME: &[(&str, &str, &str)] = &[
-    ("accent", "#0e7490", "#22d3ee"),
-    ("text", "#1c1c1e", "#ececee"),
-    ("text-muted", "#63636b", "#a0a0a8"),
-    ("background", "#ffffff", "#17171a"),
-    ("surface", "#f6f6f7", "#212125"),
-    ("border", "#dcdce0", "#38383e"),
-    ("success", "#15803d", "#4ade80"),
-    ("warning", "#b45309", "#fbbf24"),
-    ("danger", "#b91c1c", "#f87171"),
-    ("data1", "#2563eb", "#60a5fa"),
-    ("data2", "#c2410c", "#fb923c"),
-    ("data3", "#7c3aed", "#a78bfa"),
+    ("accent", "#0052ad", "#3d9bff"),
+    ("text", "#1d2026", "#e6e8eb"),
+    ("text-muted", "#444950", "#b3b8c0"),
+    ("background", "#fefaf0", "#1e2126"),
+    ("surface", "#ffffff", "#262a30"),
+    ("border", "#e6dfd1", "#2d3138"),
+    ("success", "#2f5e44", "#4dab9a"),
+    ("warning", "#854400", "#ffa344"),
+    ("danger", "#86201e", "#ffb6ae"),
+    ("data1", "#0064d2", "#3d9bff"),
+    ("data2", "#3d7a58", "#4dab9a"),
+    ("data3", "#8a5fad", "#b48ce6"),
 ];
 
 pub fn page(dark: bool) -> &'static str {
