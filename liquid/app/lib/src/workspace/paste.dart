@@ -12,6 +12,7 @@ class Pasted {
     this.language = '',
     this.text,
     this.linkTitle,
+    this.html,
     this.change,
   });
 
@@ -25,6 +26,8 @@ class Pasted {
   final String? text;
 
   final String? linkTitle;
+
+  final String? html;
 
   final int? change;
 }
@@ -75,6 +78,7 @@ Pasted pastedFrom(Map<String, Object?> read) {
     language: pasted.language,
     text: pasted.text,
     linkTitle: _linkTitle(read),
+    html: read['html'] as String?,
     change: change,
   );
 }

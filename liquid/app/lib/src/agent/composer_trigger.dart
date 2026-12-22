@@ -2,16 +2,16 @@ import 'package:flutter/services.dart';
 
 typedef ComposerTrigger = ({String sign, String query, int start, int end});
 
-const _scriptPunctuation = r'(?=[　-〿＀-￯،؛؟۔])[\p{P}\p{S}]';
+const scriptPunctuation = r'(?=[　-〿＀-￯،؛؟۔])[\p{P}\p{S}]';
 const _amount = r'[0-9][0-9,._]*(?:[kK]|[mMbBtT]n?|[eE][0-9]+)?';
 
 final _pathSeparator = RegExp(r'[/\\]');
 final _skill = RegExp(
-  '(?:^|(?<=$_scriptPunctuation))\\p{Sc}((?:(?!$_scriptPunctuation)\\S)*)\$',
+  '(?:^|(?<=$scriptPunctuation))\\p{Sc}((?:(?!$scriptPunctuation)\\S)*)\$',
   unicode: true,
 );
 final _path = RegExp(
-  '(?:^|(?<=$_scriptPunctuation))@((?:(?!$_scriptPunctuation@)\\S)*)\$',
+  '(?:^|(?<=$scriptPunctuation))@((?:(?!$scriptPunctuation@)\\S)*)\$',
   unicode: true,
 );
 final _money = RegExp(

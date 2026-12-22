@@ -35,13 +35,33 @@ class PastedKeyFormatter extends TextInputFormatter {
     return true;
   }
 
+  bool get plain => _plain;
+
   Future<void> _pastePlain(FocusNode? field) async {
-    final editor = field?.context?.findAncestorStateOfType<EditableTextState>();
+    const cause = SelectionChangedCause.keyboard;
+    final context = field?.context;
+    if (context == null) return;
+    final editor = context.findAncestorStateOfType<EditableTextState>();
     _plain = true;
     try {
-      await editor?.pasteText(SelectionChangedCause.keyboard);
+      if (editor != null) {
+        await editor.pasteText(cause);
+      } else if (Actions.invoke(context, const PasteTextIntent(cause))
+          case final Future<void> pasted) {
+        await pasted;
+      }
     } finally {
       _plain = false;
+    }
+  }
+
+  void asIs(VoidCallback write) {
+    final before = _plain;
+    _plain = true;
+    try {
+      write();
+    } finally {
+      _plain = before;
     }
   }
 
@@ -74,13 +94,8 @@ class _KeepsPlain<T extends Intent> extends Action<T> {
 
   @override
   Object? invoke(T intent) {
-    final plain = formatter._plain;
-    formatter._plain = true;
-    try {
-      return callingAction?.invoke(intent);
-    } finally {
-      formatter._plain = plain;
-    }
+    formatter.asIs(() => callingAction?.invoke(intent));
+    return null;
   }
 }
 

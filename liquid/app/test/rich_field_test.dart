@@ -1,0 +1,447 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/citation_text.dart';
+import 'package:liquid/src/agent/pasted_key_chips.dart';
+import 'package:liquid/src/agent/rich_text/rich_field.dart';
+import 'package:liquid/src/editing/line_field.dart';
+import 'package:liquid/src/editing/line_history.dart';
+import 'package:liquid/src/theme/theme.dart';
+import 'package:liquid/src/workspace/paste.dart';
+
+const _keys = {
+  '⌫': LogicalKeyboardKey.backspace,
+  '⌦': LogicalKeyboardKey.delete,
+  '⇥': LogicalKeyboardKey.tab,
+  '←': LogicalKeyboardKey.arrowLeft,
+  '→': LogicalKeyboardKey.arrowRight,
+  '↑': LogicalKeyboardKey.arrowUp,
+  '↓': LogicalKeyboardKey.arrowDown,
+};
+const _marks = {
+  'ⓑ': LogicalKeyboardKey.keyB,
+  'ⓘ': LogicalKeyboardKey.keyI,
+  'ⓔ': LogicalKeyboardKey.keyE,
+};
+
+class _Bench {
+  _Bench(this.tester);
+
+  final WidgetTester tester;
+  final focus = FocusNode();
+  final field = GlobalKey<RichFieldState>();
+  var history = LineHistory(together: const Duration(seconds: 1), byKind: true);
+  late CitationText text;
+  final keys = PastedKeyFormatter(onKeys: (_) {}, fillSecret: (_) => false);
+
+  Future<void> show(String marked) async {
+    text = CitationText.fromValue(_valueOf(marked), onOpen: (_) {});
+    final shown = text;
+    addTearDown(shown.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: liquidTheme(Brightness.light),
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: 500,
+              height: 400,
+              child: Focus(
+                canRequestFocus: false,
+                onKeyEvent: (_, event) =>
+                    field.currentState?.key(event) ?? false
+                    ? KeyEventResult.handled
+                    : KeyEventResult.ignored,
+                child: RichField(
+                  key: field,
+                  controller: text,
+                  focusNode: focus,
+                  keys: keys,
+                  history: history,
+                  chip: (chip, _) => Text('<${chip.value}>'),
+                  isSkill: (name) => name == 'review',
+                  style: const TextStyle(fontSize: 14, height: 1.5),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    focus.requestFocus();
+    await tester.pump();
+    await tester.pump();
+  }
+
+  Future<void> send(TextEditingValue value) async {
+    tester.testTextInput.updateEditingValue(value);
+    await tester.pump();
+  }
+
+  Future<void> insert(String typed) {
+    final TextEditingValue(:text, :selection) = this.text.value;
+    return send(
+      TextEditingValue(
+        text: selection.textBefore(text) + typed + selection.textAfter(text),
+        selection: TextSelection.collapsed(
+          offset: selection.start + typed.length,
+        ),
+      ),
+    );
+  }
+
+  Future<void> chord(LogicalKeyboardKey key, {bool shift = false}) async {
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    if (shift) await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(key);
+    if (shift) await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.pump();
+  }
+
+  Future<void> type(String script) async {
+    for (final char in script.characters) {
+      if (_keys[char] case final key?) {
+        await tester.sendKeyEvent(key);
+      } else if (_marks[char] case final key?) {
+        await chord(key);
+      } else if (char == '⇤') {
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      } else {
+        await insert(char);
+      }
+      await tester.pump();
+    }
+  }
+
+  Future<void> paste(String plain, {String? html, bool asPlain = false}) async {
+    final read = readClipboard;
+    addTearDown(() => readClipboard = read);
+    readClipboard = () async => Pasted(text: plain, html: html);
+    Future<void> invoke() async => await (Actions.invoke(
+      focus.context!,
+      const PasteTextIntent(SelectionChangedCause.keyboard),
+    ) as Future<void>?);
+    if (asPlain) {
+      const held = [LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.shiftLeft];
+      for (final key in held) {
+        await tester.sendKeyDownEvent(key);
+      }
+      keys.pastesPlain(
+        const KeyDownEvent(
+          physicalKey: PhysicalKeyboardKey.keyV,
+          logicalKey: LogicalKeyboardKey.keyV,
+          timeStamp: Duration.zero,
+        ),
+        focus,
+      );
+      for (final key in held) {
+        await tester.sendKeyUpEvent(key);
+      }
+    } else {
+      await invoke();
+    }
+    await tester.pump();
+  }
+
+  String get marked {
+    final TextEditingValue(:text, :selection) = this.text.value;
+    return selection.isCollapsed
+        ? text.replaceRange(selection.start, selection.start, '|')
+        : '${selection.textBefore(text)}[${selection.textInside(text)}]'
+              '${selection.textAfter(text)}';
+  }
+
+  List<String> get shown {
+    final lines = <String>[];
+    void visit(Element element) {
+      if (element.widget case final RichText line) {
+        lines.add(line.text.toPlainText(includePlaceholders: false));
+      }
+      element.visitChildren(visit);
+    }
+
+    tester.element(find.byType(LineField)).visitChildren(visit);
+    return lines;
+  }
+}
+
+TextEditingValue _valueOf(String marked) {
+  final open = marked.indexOf('⟦');
+  if (open >= 0) {
+    final close = marked.indexOf('⟧') - 1;
+    return TextEditingValue(
+      text: marked.replaceAll(RegExp('[⟦⟧]'), ''),
+      selection: TextSelection(baseOffset: open, extentOffset: close),
+    );
+  }
+  final caret = marked.indexOf('|');
+  return TextEditingValue(
+    text: marked.replaceFirst('|', ''),
+    selection: TextSelection.collapsed(
+      offset: caret < 0 ? marked.length : caret,
+    ),
+  );
+}
+
+void main() {
+  void cases(
+    String name,
+    List<(String start, String typed, String expected)> all,
+  ) => testWidgets(name, (tester) async {
+    final bench = _Bench(tester);
+    addTearDown(bench.focus.dispose);
+    final wrong = <String>[];
+    for (final (start, typed, expected) in all) {
+      bench.history = LineHistory();
+      await bench.show(start);
+      await bench.type(typed);
+      if (bench.marked != expected) {
+        wrong.add(
+          '"$start" + "$typed"\n  want "$expected"\n  got  "${bench.marked}"',
+        );
+      }
+      await tester.pump(const Duration(seconds: 1));
+    }
+    expect(wrong, isEmpty, reason: wrong.join('\n'));
+  });
+
+  cases('typing is written as typed, with what a list or a block needs', [
+    ('', '* one\ntwo\n\nthree', '* one\n* two\n\nthree|'),
+    ('', '- one\ntwo', '- one\n- two|'),
+    ('', '- [x] done\nnext', '- [x] done\n- [ ] next|'),
+    ('', '1. one\ntwo\n', '1. one\n2. two\n3. |'),
+    ('text', '\n2. b', 'text\n\n2. b|'),
+    ('text', '\n1. b', 'text\n1. b|'),
+    ('', '> one\ntwo\n\nend', '> one\n> two\n\nend|'),
+    ('', '# Title\ntext', '# Title\ntext|'),
+    ('', '--- x', '---\n x|'),
+    ('text', '\n---', 'text\n\n---\n|'),
+    ('', '```ts\nlet a\n', '```ts\nlet a\n|\n```'),
+    ('', '```dart x', '```dart\nx|\n```'),
+    ('', '**bold** and *soft*', '**bold** and *soft*|'),
+    ('clean _build and node', '_', 'clean _build and node_|'),
+    ('|existing', '- ', '- |existing'),
+    ('|existing', '4. ', '4. |existing'),
+    ('', 'a - b', 'a - b|'),
+    ('', '-x', '-x|'),
+    ('- a\n- |\n- b', 'x', '- a\n- x|\n- b'),
+  ]);
+
+  cases('Enter continues, splits and leaves', [
+    ('- a\n- |', '\n', '- a\n|'),
+    ('- a\n  - |', '\n', '- a\n- |'),
+    ('9. Bu|ild\n   - Test', '\n', '9. Bu\n10. |ild\n    - Test'),
+    ('> a\n> |', '\n', '> a\n|'),
+    ('**bo|ld** after', '\n', '**bo**\n|**ld** after'),
+    ('- **bo|ld** after', '\n', '- **bo**\n- |**ld** after'),
+    ('', '`Test`\nf', '`Test`\nf|'),
+    ('', '**Test**\nf', '**Test**\nf|'),
+    ('', '**Test**ⓑ\nf', '**Test**\n**f|**'),
+    ('```\n  a|\n```', '\nb', '```\n  a\n  b|\n```'),
+    ('```\na|\n```', '\n\n\nb', '```\na\n```\nb|'),
+    ('```\na|', '\n```\nb', '```\na\n```\nb|'),
+    ('# Ti|tle', '\n', '# Ti\n|tle'),
+  ]);
+
+  cases('Backspace and Delete take back blocks, not their marks', [
+    ('', '+ ⌫', '+ |'),
+    ('', '1. ⌫x', '1. x|'),
+    ('# |Title', '⌫', '|Title'),
+    ('> |quote', '⌫', '|quote'),
+    ('1. a\n2. |b\n3. c', '⌫', '1. a\n\n|b\n\n3. c'),
+    ('1. |a\n2. b\n3. c', '⌫', '|a\n\n2. b\n3. c'),
+    ('- a\n- |b', '⌫', '- a\n\n|b'),
+    (
+      '9. a\n   - x\n   - |y\n   - z\n     - deep',
+      '⌫',
+      '9. a\n   - x\n10. |y\n    - z\n      - deep',
+    ),
+    ('1. a\n\n|b', '⌫', '1. a|b'),
+    ('p\n```ts\n|l1\n```', '⌫', 'p\n|l1'),
+    ('- a|\n- b', '⌦', '- a|b'),
+    ('a|\n---\nb', '⌦', 'a|\nb'),
+    ('a\n---\n|b', '⌫', 'a\n|b'),
+    ('**b|** x', '⌫', '| x'),
+    ('**|bold** after', '⌫⌫', '|bold** after'),
+    ('`code|`', '→⌫', '`code|'),
+  ]);
+
+  cases('Tab nests and never leaves a list or a block', [
+    ('- a\n- b|', '⇥', '- a\n  - b|'),
+    ('- a\n  - b|', '⇤', '- a\n- b|'),
+    ('- a|', '⇥', '- a|'),
+    ('1. a\n   - b|\n   - c\n2. d', '⇤', '1. a\n2. b|\n   - c\n3. d'),
+    ('```\na|\n```', '⇥b', '```\na  b|\n```'),
+    ('```\n    a|\n```', '⇤', '```\n  a|\n```'),
+  ]);
+
+  cases('marks are put around what is chosen or typed next', [
+    ('ship it', ' ⓘnowⓘ done', 'ship it *now* done|'),
+    ('⟦word⟧ x', 'ⓑ', '**[word]** x'),
+    ('**⟦word⟧** x', 'ⓑ', '[word] x'),
+    ('a ⟦b⟧', 'ⓔ', 'a `[b]`'),
+    ('⟦word⟧', '*', '*[word]*'),
+    ('⟦word⟧', '(', '([word])'),
+    ('⟦word⟧', 'x', 'x|'),
+  ]);
+
+  testWidgets('what is pasted goes into the list, block or line it is put in', (
+    tester,
+  ) async {
+    final bench = _Bench(tester);
+    addTearDown(bench.focus.dispose);
+    final wrong = <String>[];
+    for (final (start, pasted, expected) in [
+      (
+        '- test\n- |\n- test',
+        '- a\n- b\n- c',
+        '- test\n- a\n- b\n- c|\n- test',
+      ),
+      ('- test\n- |\n- test', '- a\n- b\n', '- test\n- a\n- b\n- |\n- test'),
+      ('- test\n- |\n- test', 'One.\nTwo.', '- test\n- One.\n- Two.|\n- test'),
+      (
+        '8. x\n9. |\n10. y\n    - z',
+        '1. a\n2. b\n   - c',
+        '8. x\n9. a\n10. b\n    - c|\n11. y\n    - z',
+      ),
+      ('- verbose\n- |-help', '-', '- verbose\n- -|-help'),
+      ('1. Intro\n2. |May', '2026. ', '1. Intro\n2. 2026. |May'),
+      ('before |after', 'foo\nbar', 'before foo\nbar|after'),
+      ('```\n|\n```', '- a\n- **b**', '```\n- a\n- **b**|\n```'),
+      ('', 'signal = (7 * 2**3 * 5)**4', 'signal = (7 * 2**3 * 5)**4|'),
+      ('', '\uFEFFa\r\nb', 'a\nb|'),
+      ('see|', r'$review', r'see $review |'),
+    ]) {
+      await bench.show(start);
+      await bench.paste(pasted);
+      if (bench.marked != expected) {
+        wrong.add(
+          '"$start" + "$pasted"\n  want "$expected"\n  got  "${bench.marked}"',
+        );
+      }
+      await bench.chord(LogicalKeyboardKey.keyZ);
+      expect(bench.text.text, start.replaceFirst('|', ''));
+    }
+    expect(wrong, isEmpty, reason: wrong.join('\n'));
+
+    await bench.show('');
+    await bench.paste(
+      'Read the docs.',
+      html: 'Read <a href="https://a.example/x">the docs</a>.',
+    );
+    expect(bench.text.text, 'Read [the docs](https://a.example/x).');
+    await bench.show('- |');
+    await bench.paste('- a\n- b', asPlain: true);
+    expect(bench.text.text, '- - a\n- b');
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets('marks are hidden until the caret is beside them', (
+    tester,
+  ) async {
+    final bench = _Bench(tester);
+    addTearDown(bench.focus.dispose);
+    await bench.show('**bold** and `code`\n# Title\n- one\n[a](https://b.c)|');
+    expect(bench.shown, containsAllInOrder(['bold and code', 'Title', '•']));
+    expect(bench.shown, contains('[a](https://b.c)'));
+    bench.text.selection = const TextSelection.collapsed(offset: 4);
+    await tester.pump();
+    expect(bench.shown, contains('**bold** and code'));
+  });
+
+  testWidgets('composed text waits for its end before it becomes a block, and '
+      'a dead key leaves marks as they are', (tester) async {
+    final bench = _Bench(tester);
+    addTearDown(bench.focus.dispose);
+    await bench.show('');
+    TextEditingValue composed(String text, int from) => TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+      composing: TextRange(start: from, end: text.length),
+    );
+    await bench.send(composed('- に', 0));
+    await bench.send(composed('- 日本', 0));
+    expect(bench.shown, contains('- 日本'));
+    await bench.send(composed('- 日本', 0).copyWith(composing: TextRange.empty));
+    expect((bench.shown.contains('日本'), bench.text.text), (true, '- 日本'));
+
+    await bench.show('**bo|ld**');
+    await bench.send(
+      const TextEditingValue(
+        text: '**bo¨ld**',
+        selection: TextSelection.collapsed(offset: 5),
+        composing: TextRange(start: 4, end: 5),
+      ),
+    );
+    await bench.send(
+      const TextEditingValue(
+        text: '**boöld**',
+        selection: TextSelection.collapsed(offset: 5),
+      ),
+    );
+    expect(bench.marked, '**boö|ld**');
+  });
+
+  testWidgets('a step back is typing, deleting or a paste, and stays with its '
+      'draft', (tester) async {
+    final bench = _Bench(tester);
+    addTearDown(bench.focus.dispose);
+    await bench.show('');
+    await bench.type('* a⌫⌫');
+    await bench.paste('one\ntwo');
+    Future<void> undo() => bench.chord(LogicalKeyboardKey.keyZ);
+    final kept = bench.text.text;
+    await undo();
+    expect(bench.text.text, '');
+    await undo();
+    expect(bench.text.text, '* a');
+    final (history, text) = (bench.history, bench.text.text);
+    bench.history = LineHistory();
+    await bench.show('other');
+    await undo();
+    expect(bench.text.text, 'other');
+    bench.history = history;
+    await bench.show(text);
+    await bench.chord(LogicalKeyboardKey.keyZ, shift: true);
+    await bench.chord(LogicalKeyboardKey.keyZ, shift: true);
+    expect(bench.text.text, kept);
+    await bench.show('changed elsewhere');
+    await undo();
+    expect(bench.text.text, 'changed elsewhere');
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets('a key in a prompt of 2,000 lines draws one line', (
+    tester,
+  ) async {
+    final bench = _Bench(tester);
+    addTearDown(bench.focus.dispose);
+    const block = [
+      '## Part',
+      'Some **bold** text with `code`, @lib/main.dart and \$review here.',
+      '- one',
+      '  - [x] two',
+      '1. three',
+      '> quoted *text*',
+      '```dart',
+      'final a = 1;',
+      '```',
+      '',
+    ];
+    final text = [for (var at = 0; at < 200; at++) ...block].join('\n');
+    final caret = text.indexOf('Some', text.length ~/ 2) + 4;
+    await bench.show(text.replaceRange(caret, caret, '|'));
+    for (var at = 0; at < 3; at++) {
+      await bench.insert('x');
+    }
+    await tester.pumpAndSettle();
+    final field = tester.state<LineFieldState>(find.byType(LineField));
+    field.linesLaidOut = 0;
+    for (var at = 0; at < 50; at++) {
+      await bench.insert('x');
+    }
+    expect(field.linesLaidOut, 50);
+  });
+}

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
+import '../editing/line_field.dart';
 import '../session/assistant_citation.dart';
 import '../session/pasted_keys.dart';
 import '../text.dart';
@@ -33,7 +34,7 @@ class CitationText extends TextEditingController {
     TextStyle? style,
     required bool withComposing,
   }) {
-    final tokens = _tokensIn(text);
+    final tokens = promptTokensIn(text);
     if (tokens.isEmpty) {
       return super.buildTextSpan(
         context: context,
@@ -64,16 +65,7 @@ class CitationText extends TextEditingController {
             alignment: PlaceholderAlignment.middle,
             child: citation == null
                 ? SecuredKeyChip(secured!)
-                : CitationChip(
-                    citation,
-                    onOpen: () => onOpen(citation),
-                    onEdit: (context) => _editComment(context, citation),
-                    onBack: (context) => _placeCaret(
-                      this,
-                      context.findAncestorStateOfType<EditableTextState>(),
-                      end,
-                    ),
-                  ),
+                : chipOf(citation, (_) => end),
           ),
         )
         ..add(
@@ -84,6 +76,16 @@ class CitationText extends TextEditingController {
     _plainSpans(children, at, text.length, composing, underlined);
     return TextSpan(style: style, children: children);
   }
+
+  CitationChip chipOf(
+    AssistantCitation citation,
+    int Function(BuildContext chip) end,
+  ) => CitationChip(
+    citation,
+    onOpen: () => onOpen(citation),
+    onEdit: (context) => _editComment(context, citation),
+    onBack: (context) => _placeCaret(_fieldOf(context), end(context)),
+  );
 
   void _plainSpans(
     List<InlineSpan> out,
@@ -114,14 +116,14 @@ class CitationText extends TextEditingController {
 }
 
 List<({int start, int end, AssistantCitation? citation, String? secured})>
-_tokensIn(String text) => [
+promptTokensIn(String text) => [
   for (final cite in assistantCitationsIn(text))
     (start: cite.start, end: cite.end, citation: cite.citation, secured: null),
   for (final key in securedKeysIn(text))
     (start: key.start, end: key.end, citation: null, secured: key.name),
 ]..sort((a, b) => a.start.compareTo(b.start));
 
-class CitationChip extends StatelessWidget {
+class CitationChip extends StatefulWidget {
   const CitationChip(
     this.cite, {
     super.key,
@@ -136,10 +138,22 @@ class CitationChip extends StatelessWidget {
   final void Function(BuildContext context)? onBack;
 
   @override
+  State<CitationChip> createState() => _CitationChipState();
+}
+
+class _CitationChipState extends State<CitationChip> {
+  final _pencil = FocusNode();
+
+  @override
+  void dispose() {
+    _pencil.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final edit = onEdit;
-    final back = onBack;
+    final CitationChip(:cite, onEdit: edit, onBack: back) = widget;
     final tip = cite.comment == null
         ? 'Add comment to citation'
         : 'Edit citation comment';
@@ -162,7 +176,7 @@ class CitationChip extends StatelessWidget {
                   shortcuts: activateKeys,
                   child: InkWell(
                     borderRadius: BorderRadius.circular(WsMetrics.radius),
-                    onTap: onOpen,
+                    onTap: widget.onOpen,
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -203,6 +217,7 @@ class CitationChip extends StatelessWidget {
                       shortcuts: activateKeys,
                       child: InkWell(
                         borderRadius: BorderRadius.circular(WsMetrics.radius),
+                        focusNode: _pencil,
                         onTap: () => edit(context),
                         child: Icon(
                           LucideIcons.pencil,
@@ -222,6 +237,25 @@ class CitationChip extends StatelessWidget {
   }
 }
 
+bool focusCitationPencil(BuildContext field, String source) {
+  var found = false;
+  void visit(Element element) {
+    if (found) return;
+    if (element
+        case StatefulElement(
+          state: _CitationChipState(:final widget, :final _pencil),
+        )
+        when assistantCitationLink(widget.cite) == source) {
+      _pencil.requestFocus();
+      found = true;
+    }
+    element.visitChildren(visit);
+  }
+
+  field.visitChildElements(visit);
+  return found;
+}
+
 bool replaceDraft(TextEditingController controller, TextEditingValue value) {
   if (controller is! CitationText || controller.text == value.text) {
     return writeText(controller, value);
@@ -231,11 +265,11 @@ bool replaceDraft(TextEditingController controller, TextEditingValue value) {
 }
 
 void _editComment(BuildContext context, AssistantCitation citation) {
-  final field = context.findAncestorStateOfType<EditableTextState>();
+  final field = _fieldOf(context);
   if (field == null) return;
   askCitationComment(context, citation.comment, (comment) {
-    if (!field.mounted) return;
-    final controller = field.widget.controller;
+    if (!field.state.mounted) return;
+    final controller = field.draft();
     final link = assistantCitationLink(citation);
     final cited = assistantCitationsIn(controller.text)
         .where((cite) => assistantCitationLink(cite.citation) == link)
@@ -253,17 +287,39 @@ void _editComment(BuildContext context, AssistantCitation citation) {
         selection: TextSelection.collapsed(offset: caret),
       ),
     );
-    _placeCaret(controller, field, caret);
+    _placeCaret(field, caret);
   });
 }
 
-void _placeCaret(
-  TextEditingController controller,
-  EditableTextState? field,
-  int offset,
-) {
-  controller.selection = TextSelection.collapsed(offset: offset);
-  if (field != null && field.mounted) field.requestKeyboard();
+typedef _Field = ({
+  State state,
+  TextEditingController Function() draft,
+  VoidCallback focus,
+});
+
+_Field? _fieldOf(BuildContext context) {
+  final editable = context.findAncestorStateOfType<EditableTextState>();
+  if (editable != null) {
+    return (
+      state: editable,
+      draft: () => editable.widget.controller,
+      focus: editable.requestKeyboard,
+    );
+  }
+  final lines = context.findAncestorStateOfType<LineFieldState>();
+  return lines == null
+      ? null
+      : (
+          state: lines,
+          draft: () => lines.widget.controller,
+          focus: () => lines.widget.focusNode.requestFocus(),
+        );
+}
+
+void _placeCaret(_Field? field, int offset) {
+  if (field == null || !field.state.mounted) return;
+  field.draft().selection = TextSelection.collapsed(offset: offset);
+  field.focus();
 }
 
 bool _plainTab(KeyEvent event) =>
@@ -281,7 +337,7 @@ TextEditingValue _guarded(TextEditingValue before, TextEditingValue next) {
   final edit = _editedAt(before, next) ?? _diffed(old, text);
   var start = edit.from;
   var end = edit.oldEnd;
-  for (final token in _tokensIn(old)) {
+  for (final token in promptTokensIn(old)) {
     if (start < token.end && end > token.start) {
       start = math.min(start, token.start);
       end = math.max(end, token.end);
@@ -350,7 +406,7 @@ TextRange insertedRange(TextEditingValue before, TextEditingValue next) {
 TextEditingValue _settled(TextEditingValue next, TextSelection before) {
   final selection = next.selection;
   if (!selection.isValid) return next;
-  final tokens = _tokensIn(next.text);
+  final tokens = promptTokensIn(next.text);
   int settle(int offset) {
     for (final token in tokens) {
       if (offset > token.start && offset < token.end) {
