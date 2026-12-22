@@ -10,7 +10,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'timeline.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeApproval {
   final String kind;
@@ -73,6 +73,32 @@ class BridgeApprovalOption {
 
 enum BridgeChangeStatus { added, modified, deleted, renamed }
 
+class BridgeDiffFiles {
+  final List<BridgeFileChange> files;
+  final BridgeDiffSource source;
+  final bool incomplete;
+
+  const BridgeDiffFiles({
+    required this.files,
+    required this.source,
+    required this.incomplete,
+  });
+
+  @override
+  int get hashCode => files.hashCode ^ source.hashCode ^ incomplete.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeDiffFiles &&
+          runtimeType == other.runtimeType &&
+          files == other.files &&
+          source == other.source &&
+          incomplete == other.incomplete;
+}
+
+enum BridgeDiffKind { workingTree, branch, commit }
+
 class BridgeDiffSection {
   final String? repositoryPath;
   final String name;
@@ -102,6 +128,26 @@ class BridgeDiffSection {
           name == other.name &&
           folder == other.folder &&
           files == other.files;
+}
+
+class BridgeDiffSource {
+  final BridgeDiffKind kind;
+  final String? reference;
+  final String? mergeBase;
+
+  const BridgeDiffSource({required this.kind, this.reference, this.mergeBase});
+
+  @override
+  int get hashCode => kind.hashCode ^ reference.hashCode ^ mergeBase.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeDiffSource &&
+          runtimeType == other.runtimeType &&
+          kind == other.kind &&
+          reference == other.reference &&
+          mergeBase == other.mergeBase;
 }
 
 class BridgeEvent {
@@ -177,6 +223,7 @@ enum BridgeEventKind {
 
 class BridgeFileChange {
   final String path;
+  final String? previousPath;
   final String shown;
   final BridgeChangeStatus status;
   final PlatformInt64 added;
@@ -184,6 +231,7 @@ class BridgeFileChange {
 
   const BridgeFileChange({
     required this.path,
+    this.previousPath,
     required this.shown,
     required this.status,
     required this.added,
@@ -193,6 +241,7 @@ class BridgeFileChange {
   @override
   int get hashCode =>
       path.hashCode ^
+      previousPath.hashCode ^
       shown.hashCode ^
       status.hashCode ^
       added.hashCode ^
@@ -204,10 +253,29 @@ class BridgeFileChange {
       other is BridgeFileChange &&
           runtimeType == other.runtimeType &&
           path == other.path &&
+          previousPath == other.previousPath &&
           shown == other.shown &&
           status == other.status &&
           added == other.added &&
           removed == other.removed;
+}
+
+class BridgeFilePatch {
+  final String text;
+  final bool cut;
+
+  const BridgeFilePatch({required this.text, required this.cut});
+
+  @override
+  int get hashCode => text.hashCode ^ cut.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeFilePatch &&
+          runtimeType == other.runtimeType &&
+          text == other.text &&
+          cut == other.cut;
 }
 
 class BridgeHtmlRender {
@@ -571,6 +639,24 @@ class BridgeTaskStep {
           runtimeType == other.runtimeType &&
           text == other.text &&
           status == other.status;
+}
+
+class BridgeTurnDiff {
+  final List<BridgeDiffSection> sections;
+  final bool incomplete;
+
+  const BridgeTurnDiff({required this.sections, required this.incomplete});
+
+  @override
+  int get hashCode => sections.hashCode ^ incomplete.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeTurnDiff &&
+          runtimeType == other.runtimeType &&
+          sections == other.sections &&
+          incomplete == other.incomplete;
 }
 
 class BridgeUsage {
