@@ -7,15 +7,19 @@ import 'package:liquid/src/workspace/markdown_view.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/chat_view.dart';
+import 'package:liquid/src/agent/command_output.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/agent/tabs/sliding_tabs.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/notifications/notification_settings.dart';
+import 'package:liquid/src/rust/api/command_output.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
+import 'package:liquid/src/rust/api/timeline.dart';
+import 'package:liquid/src/session/private_text.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/shortcuts/keymap.dart';
 import 'package:liquid/src/shortcuts/shortcut_store.dart';
@@ -63,6 +67,13 @@ BridgeTranscriptItem thought(int id, String text) =>
 void readPlainMarkdown() {
   SectionMarkdown.read = plainMarkdown;
   ChatMarkdown.read = (text) => plainMarkdown(text, true);
+  StoredCommandOutput.read = (output) => BridgeCommandOutput(
+    text: output,
+    styles: const [],
+    firstLine: 0,
+    truncated: false,
+    running: false,
+  );
 }
 
 void runIdleTasksAtOnce(WidgetTester tester) {
@@ -90,6 +101,7 @@ Future<ChatBench> showChat(
   String? open = 'thread-1',
   void Function(FakeAgentHost host)? prepare,
   DateTime Function()? clock,
+  PrivateText? privateText,
 }) async {
   await tester.pumpWidget(const SizedBox());
   runIdleTasksAtOnce(tester);
@@ -112,8 +124,11 @@ Future<ChatBench> showChat(
     ..sessionTitle = 'Login work'
     ..isBuiltIn = builtIn;
   prepare?.call(host);
-  final bench = ChatBench(tester, host, SessionState(host, chatSettings: chat))
-    ..shortcuts = shortcuts;
+  final bench = ChatBench(
+    tester,
+    host,
+    SessionState(host, chatSettings: chat, privateText: privateText),
+  )..shortcuts = shortcuts;
   if (clock != null) bench.state.clock = clock;
   await tester.pump();
   bench.state.chooseStartRoot(root);
@@ -202,6 +217,14 @@ class ChatBench {
   Future<void> setTurns(List<BridgeTurn> turns) {
     session.turnList = turns;
     return emit(BridgeEventKind.turnsChanged);
+  }
+
+  Future<void> setActivity(BridgeThreadActivity activity) async {
+    session.emit(
+      event(BridgeEventKind.activityChanged, ++_sequence, activity: activity),
+    );
+    await tester.pump();
+    await tester.pump();
   }
 
   Future<void> setGit(BridgeGitStatus status) async {
@@ -362,6 +385,17 @@ class ChatBench {
     await pickElement(comment);
     await tap(tester, find.byKey(const Key('browser annotation attach')));
     await tester.pumpAndSettle();
+  }
+}
+
+Future<void> pumpUntil(WidgetTester tester, bool Function() done) async {
+  final waited = Stopwatch()..start();
+  while (!done()) {
+    expect(waited.elapsed, lessThan(const Duration(seconds: 20)));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 5)),
+    );
+    await tester.pump();
   }
 }
 

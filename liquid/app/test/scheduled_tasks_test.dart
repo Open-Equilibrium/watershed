@@ -16,35 +16,7 @@ import 'package:liquid/src/settings_page.dart';
 import 'chat_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
-
-BridgeScheduledTask _task(
-  String id,
-  String title, {
-  bool enabled = true,
-  String? thread,
-  String? failure,
-  BridgeDelivery? delivery = BridgeDelivery.queue,
-  BridgeRunStatus lastRun = BridgeRunStatus.never,
-  BridgeSchedule? schedule,
-  String? policy,
-  BridgeTaskSetup? setup,
-  BridgeWebhookSettings? webhook,
-}) => BridgeScheduledTask(
-  automation: BridgeAutomation(
-    id: id,
-    title: title,
-    schedule: schedule ?? _at('07:30', const [1, 3]),
-    enabled: enabled,
-    lastRun: lastRun,
-    delivery: delivery,
-    blockedByPolicy: policy,
-  ),
-  prompt: 'Read the feeds of $title.',
-  thread: thread,
-  failure: failure,
-  setup: setup,
-  webhook: webhook,
-);
+import 'scheduled_tasks_kit.dart';
 
 BridgeTaskSetup _setup({
   BridgeTaskDestination destination = BridgeTaskDestination.newThread,
@@ -73,12 +45,6 @@ const _site = BridgeTaskProject(
 final _onWebhook = BridgeSchedule(
   kind: BridgeScheduleKind.webhook,
   weekdays: Int64List(0),
-);
-
-BridgeSchedule _at(String time, List<int> days) => BridgeSchedule(
-  kind: BridgeScheduleKind.fixedTime,
-  timeOfDay: time,
-  weekdays: Int64List.fromList(days),
 );
 
 void main() {
@@ -132,9 +98,9 @@ void main() {
       'own host', (tester) async {
     await show(
       tester,
-      [_task('a', 'Morning', thread: 'thread-1')],
+      [scheduledTaskOf('a', 'Morning', thread: 'thread-1')],
       [
-        _task(
+        scheduledTaskOf(
           'b',
           'Digest',
           lastRun: BridgeRunStatus.failed,
@@ -156,14 +122,16 @@ void main() {
     );
     expect(mac.calls.where((call) => call.endsWith(' a')), isEmpty);
 
-    mini.taskNews.add([_task('b', 'Digest', lastRun: BridgeRunStatus.queued)]);
+    mini.taskNews.add([
+      scheduledTaskOf('b', 'Digest', lastRun: BridgeRunStatus.queued),
+    ]);
     await tester.pumpAndSettle();
     expectOne(find.text('Queued'));
     expectNone(find.text('No model'));
   });
 
   testWidgets('a task is deleted only after a confirmation', (tester) async {
-    await show(tester, [_task('a', 'Morning')]);
+    await show(tester, [scheduledTaskOf('a', 'Morning')]);
     await choose(tester, 'Morning', 'Delete');
     await tap(tester, find.text('Cancel'));
     expect(mac.calls, isNot(contains('delete a')));
@@ -180,8 +148,8 @@ void main() {
       weekdays: Int64List(0),
     );
     await show(tester, [
-      _task('a', 'Morning', schedule: once, delivery: null),
-      _task('b', 'Digest'),
+      scheduledTaskOf('a', 'Morning', schedule: once, delivery: null),
+      scheduledTaskOf('b', 'Digest'),
     ]);
     await choose(tester, 'Morning', 'Edit');
     expectNone(find.text('Steer or start'));
@@ -190,8 +158,13 @@ void main() {
       'Read the news.',
     );
     mac.taskNews.add([
-      _task('a', 'Evening', schedule: _at('19:00', const []), delivery: null),
-      _task('b', 'Digest'),
+      scheduledTaskOf(
+        'a',
+        'Evening',
+        schedule: scheduleAt('19:00', const []),
+        delivery: null,
+      ),
+      scheduledTaskOf('b', 'Digest'),
     ]);
     await tester.pumpAndSettle();
     await tap(tester, find.text('Save'));
@@ -235,7 +208,7 @@ void main() {
     expectOne(find.textContaining('T3 is too old.'));
     mac
       ..failures.clear()
-      ..scheduledTaskList = [_task('a', 'Morning')];
+      ..scheduledTaskList = [scheduledTaskOf('a', 'Morning')];
     await tap(tester, find.text('Try again'));
     expectOne(find.text('Morning'));
   });
@@ -248,7 +221,7 @@ void main() {
       agentOf('news-bot', title: 'Avalon', thread: 'agent-thread'),
     ];
     await state.agents.load();
-    mac.taskNews.add([_task('a', 'Morning', thread: 'agent-thread')]);
+    mac.taskNews.add([scheduledTaskOf('a', 'Morning', thread: 'agent-thread')]);
     await tester.pumpAndSettle();
     await tap(tester, find.text('Avalon'));
     expect(left, 1);
@@ -262,7 +235,7 @@ void main() {
     await tap(tester, find.text('Cancel'));
 
     mac.taskNews.add([
-      _task('a', 'Morning', thread: 'agent-thread', setup: _setup()),
+      scheduledTaskOf('a', 'Morning', thread: 'agent-thread', setup: _setup()),
     ]);
     await tester.pumpAndSettle();
     await choose(tester, 'Morning', 'Edit');
@@ -368,8 +341,8 @@ void main() {
   testWidgets('editing the setup sends what changed, and a task that keeps its '
       'thread uses the model and permissions of that thread', (tester) async {
     await show(tester, [
-      _task('a', 'Morning', delivery: null, setup: _setup()),
-      _task(
+      scheduledTaskOf('a', 'Morning', delivery: null, setup: _setup()),
+      scheduledTaskOf(
         'b',
         'Digest',
         thread: 'thread-1',
@@ -406,7 +379,7 @@ void main() {
   testWidgets('a webhook task shows its address and signature, asks before the '
       'address changes, and checks its filters', (tester) async {
     await show(tester, [
-      _task(
+      scheduledTaskOf(
         'a',
         'Triage',
         schedule: _onWebhook,
@@ -489,7 +462,7 @@ void main() {
       values: ['Smith, Jane', ' Lee'],
     );
     await show(tester, [
-      _task(
+      scheduledTaskOf(
         'a',
         'Triage',
         schedule: _onWebhook,
@@ -587,7 +560,7 @@ void main() {
       prefix: '',
     );
     await show(tester, [
-      _task(
+      scheduledTaskOf(
         'a',
         'Triage',
         schedule: _onWebhook,
@@ -648,7 +621,7 @@ void main() {
   testWidgets('a webhook whose settings cannot be read asks before another '
       'schedule, since that may end a signature check', (tester) async {
     await show(tester, [
-      _task(
+      scheduledTaskOf(
         'a',
         'Triage',
         schedule: _onWebhook,
@@ -675,7 +648,7 @@ void main() {
   testWidgets('the deliveries of a webhook task say what became of each '
       'request and open it', (tester) async {
     await show(tester, [
-      _task('a', 'Triage', schedule: _onWebhook, delivery: null),
+      scheduledTaskOf('a', 'Triage', schedule: _onWebhook, delivery: null),
     ]);
     BridgeWebhookRequest request(
       String id,
@@ -735,15 +708,15 @@ void main() {
 
   testWidgets('a task that cannot run says why in the list', (tester) async {
     await show(tester, [
-      _task(
+      scheduledTaskOf(
         'a',
         'Moved',
         enabled: false,
         lastRun: BridgeRunStatus.failed,
         failure: 'Its thread moved to another host.',
       ),
-      _task('b', 'Blocked', policy: 'Webhooks are off here.'),
-      _task('c', 'Idle'),
+      scheduledTaskOf('b', 'Blocked', policy: 'Webhooks are off here.'),
+      scheduledTaskOf('c', 'Idle'),
     ]);
     expectOne(find.textContaining('· paused'));
     expectOne(find.text('Failed'));
@@ -759,8 +732,9 @@ void main() {
       tester,
       size: const Size(1200, 900),
       threads: [threadOf('thread-2', title: 'Read the news')],
-      prepare: (host) =>
-          host.scheduledTaskList = [_task('a', 'Morning', thread: 'thread-2')],
+      prepare: (host) => host.scheduledTaskList = [
+        scheduledTaskOf('a', 'Morning', thread: 'thread-2'),
+      ],
     );
     Finder shown(String text) =>
         inside(find.byType(SettingsPage), find.text(text));

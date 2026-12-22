@@ -1,12 +1,8 @@
-import 'dart:convert';
-
 import 'package:flutter/foundation.dart';
 
 import '../rust/api/git.dart';
-import '../rust/api/session.dart';
+import 'draft_context.dart';
 import 'git_state.dart';
-
-const _savedBytes = 60 * 1024;
 
 typedef PullRequestPlace = ({String? environment, String url});
 
@@ -22,29 +18,39 @@ class ReviewDrafts
         if (key != place) key: value,
       if (drafts.isNotEmpty) place: drafts,
     };
-    saveTo?.call(toJson());
+    save();
   }
 
-  Map<String, Object?> toJson() {
-    final saved = [
+  void retain(ReviewDrafts current) {
+    final open = {
+      for (final MapEntry(:key, :value) in current.value.entries)
+        key: [...value],
+    };
+    value = {
+      for (final MapEntry(:key, :value) in value.entries)
+        if (value.where((entry) => open[key]?.remove(entry) ?? false).toList()
+            case final left when left.isNotEmpty)
+          key: left,
+    };
+  }
+
+  void save() => saveTo?.call(toJson());
+
+  Map<String, Object?> toJson() => {
+    'pullRequests': [
       for (final MapEntry(:key, :value) in value.entries)
         {
           'environment': key.environment,
           'url': key.url,
           'comments': value.map(_comment).toList(),
         },
-    ];
-    while (saved.isNotEmpty &&
-        utf8.encode(jsonEncode(saved)).length > _savedBytes) {
-      saved.removeAt(0);
-    }
-    return {'pullRequests': saved};
-  }
+    ],
+  };
 
   void restore(Map<String, Object?>? json) {
     final saved = json?['pullRequests'];
     if (saved is! List) return;
-    value = {
+    final restored = {
       for (final entry in saved.whereType<Map<String, Object?>>())
         if (entry case {
           'environment': final String environment,
@@ -56,23 +62,23 @@ class ReviewDrafts
               ?_pending(comment),
           ],
     };
+    value = {
+      ...restored,
+      for (final MapEntry(:key, :value) in value.entries)
+        key: [
+          ...?restored[key],
+          for (final comment in value)
+            if (!(restored[key]?.contains(comment) ?? false)) comment,
+        ],
+    };
   }
 }
 
 Map<String, Object?> _comment(PendingLineComment entry) {
-  final shown = entry.shown;
   final sent = entry.sent;
   return {
     'path': entry.path,
-    'sectionId': shown.sectionId,
-    'sectionTitle': shown.sectionTitle,
-    'filePath': shown.filePath,
-    'startIndex': shown.startIndex,
-    'endIndex': shown.endIndex,
-    'rangeLabel': shown.rangeLabel,
-    'text': shown.text,
-    'diff': shown.diff,
-    'fenceLanguage': shown.fenceLanguage,
+    ...reviewCommentJson(entry.shown),
     'key': sent.key,
     'position': _position(sent.position),
     'start': sent.start == null ? null : _position(sent.start!),
@@ -105,36 +111,20 @@ PendingLineComment? _pending(Map<String, Object?> json) {
   final position = _positionOf(json['position']);
   final start = json['start'];
   final startPosition = start == null ? null : _positionOf(start);
-  if (position == null || (start != null && startPosition == null)) {
+  final shown = reviewCommentOf(json);
+  if (shown == null ||
+      position == null ||
+      (start != null && startPosition == null)) {
     return null;
   }
   if (json case {
     'path': final String path,
-    'sectionId': final String sectionId,
-    'sectionTitle': final String sectionTitle,
-    'filePath': final String filePath,
-    'startIndex': final int startIndex,
-    'endIndex': final int endIndex,
-    'rangeLabel': final String rangeLabel,
-    'text': final String text,
-    'diff': final String diff,
-    'fenceLanguage': final String? fenceLanguage,
     'key': final String key,
     'body': final String body,
   }) {
     return (
       path: path,
-      shown: BridgeReviewComment(
-        sectionId: sectionId,
-        sectionTitle: sectionTitle,
-        filePath: filePath,
-        startIndex: startIndex,
-        endIndex: endIndex,
-        rangeLabel: rangeLabel,
-        text: text,
-        diff: diff,
-        fenceLanguage: fenceLanguage,
-      ),
+      shown: shown,
       sent: BridgeLineComment(
         key: key,
         position: position,
@@ -145,5 +135,3 @@ PendingLineComment? _pending(Map<String, Object?> json) {
   }
   return null;
 }
-
-final pullRequestDrafts = ReviewDrafts();

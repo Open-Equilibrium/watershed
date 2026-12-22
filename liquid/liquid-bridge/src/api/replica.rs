@@ -11,7 +11,7 @@ use crate::app_view::ViewMsg;
 use crate::channel::Channel;
 use crate::frb_generated::StreamSink;
 use crate::given::given;
-use crate::keys::Keychain;
+use crate::keys::REPLICA_KEYS;
 use crate::message::message;
 use crate::mirror::Mirror;
 use crate::state::Inner;
@@ -39,7 +39,7 @@ impl LiquidWorkspace {
     pub fn open(dir: String) -> Result<LiquidWorkspace, String> {
         let dir = Path::new(&dir);
         std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
-        let mut workspace = Self::open_with(dir, &Keychain)?;
+        let mut workspace = Self::open_with(dir, &REPLICA_KEYS)?;
         workspace.serve_or_note(liquid_channel::socket_path());
         workspace.point_liq();
         Ok(workspace)
@@ -59,11 +59,11 @@ impl LiquidWorkspace {
     }
 
     pub fn missing_file(dir: String) -> Result<Option<String>, String> {
-        Self::missing_with(Path::new(&dir), &Keychain)
+        Self::missing_with(Path::new(&dir), &REPLICA_KEYS)
     }
 
     pub fn adopt_file(dir: String, file: String) -> Result<(), String> {
-        Self::adopt_with(Path::new(&dir), Path::new(&file), &Keychain)
+        Self::adopt_with(Path::new(&dir), Path::new(&file), &REPLICA_KEYS)
     }
 
     pub fn apply(&self, mutation: BridgeMutation) -> Result<BridgeApplied, String> {

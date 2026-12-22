@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../rust/api/host_notices.dart';
+import '../session/host_notices.dart';
 import '../session/session_state.dart';
 import '../settings/provider_updates.dart' show versionLabel;
 import '../theme/icons.dart';
@@ -19,10 +20,8 @@ typedef UpdateNotice = ({
   String title,
   String description,
   String? address,
-  Set<String> keys,
+  Set<UpdateKey> keys,
 });
-
-typedef HostUpdates = Map<String?, List<BridgeProviderUpdate>>;
 
 const updateSuccessShown = Duration(seconds: 3);
 
@@ -30,34 +29,18 @@ bool _active(BridgeProviderUpdate update) =>
     update.state == BridgeUpdateState.queued ||
     update.state == BridgeUpdateState.running;
 
-bool _finished(BridgeProviderUpdate update) => switch (update.state) {
-  BridgeUpdateState.succeeded ||
-  BridgeUpdateState.failed ||
-  BridgeUpdateState.unchanged => true,
-  _ => false,
-};
-
-String _keyOf(String? address, BridgeProviderUpdate update) =>
-    '${address ?? ''} ${update.instance} ${update.state.name} '
-    '${update.finishedMs}';
-
-Set<String> finishedUpdates(String? address, HostUpdates hosts) => {
-  for (final update in hosts[address] ?? const <BridgeProviderUpdate>[])
-    if (_finished(update)) _keyOf(address, update),
-};
-
-UpdateNotice? updateNotice(HostUpdates hosts, Set<String> dismissed) {
+UpdateNotice? updateNotice(HostUpdates hosts, Set<UpdateKey> dismissed) {
   final active = <String, (String?, BridgeProviderUpdate)>{};
   final finished = <String, (String?, BridgeProviderUpdate)>{};
   for (final MapEntry(key: address, value: updates) in hosts.entries) {
     for (final update in updates) {
-      final key = _keyOf(address, update);
       if (_active(update)) {
         final known = active[update.driver]?.$2;
         if (known == null || (!_default(known) && _default(update))) {
           active[update.driver] = (address, update);
         }
-      } else if (_finished(update) && !dismissed.contains(key)) {
+      } else if (updateEnded(update) &&
+          !dismissed.contains(updateKey(address, update))) {
         final known = finished[update.driver]?.$2;
         if (known == null || _outranks(update, known)) {
           finished[update.driver] = (address, update);
@@ -82,7 +65,7 @@ UpdateNotice? updateNotice(HostUpdates hosts, Set<String> dismissed) {
     latest.state,
     [for (final (_, update) in group) update],
     group.first.$1,
-    {for (final (address, update) in group) _keyOf(address, update)},
+    {for (final (address, update) in group) updateKey(address, update)},
   );
 }
 
@@ -121,7 +104,7 @@ UpdateNotice _ended(
   BridgeUpdateState state,
   List<BridgeProviderUpdate> updates,
   String? address,
-  Set<String> keys,
+  Set<UpdateKey> keys,
 ) {
   final first = updates.first;
   final one = updates.length == 1;
@@ -187,23 +170,22 @@ class ProviderUpdatePill extends StatefulWidget {
 }
 
 class _ProviderUpdatePillState extends State<ProviderUpdatePill> {
-  final _dismissed = <String>{};
-  var _known = <String?>{};
   UpdateNotice? _notice;
   Timer? _leaving;
 
-  late final _updates = widget.state.hostNotices.updates;
+  late final _notices = widget.state.hostNotices;
+  late final _news = Listenable.merge([_notices.updates, _notices.dismissed]);
 
   @override
   void initState() {
     super.initState();
-    _updates.addListener(_changed);
+    _news.addListener(_changed);
     _read();
   }
 
   @override
   void dispose() {
-    _updates.removeListener(_changed);
+    _news.removeListener(_changed);
     _leaving?.cancel();
     super.dispose();
   }
@@ -211,15 +193,11 @@ class _ProviderUpdatePillState extends State<ProviderUpdatePill> {
   void _changed() => setState(_read);
 
   void _read() {
-    final hosts = _updates.value;
-    for (final address in hosts.keys) {
-      if (!_known.contains(address)) {
-        _dismissed.addAll(finishedUpdates(address, hosts));
-      }
-    }
-    _known = {...hosts.keys};
-    final notice = updateNotice(hosts, _dismissed);
     final before = _notice;
+    final notice = updateNotice(
+      _notices.updates.value,
+      _notices.dismissed.value,
+    );
     _notice = notice;
     if (before != null &&
         notice != null &&
@@ -232,10 +210,7 @@ class _ProviderUpdatePillState extends State<ProviderUpdatePill> {
     }
   }
 
-  void _dismiss() => setState(() {
-    _dismissed.addAll(_notice?.keys ?? const {});
-    _read();
-  });
+  void _dismiss() => _notices.dismiss(_notice?.keys ?? const {});
 
   @override
   Widget build(BuildContext context) {

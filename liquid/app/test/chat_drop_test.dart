@@ -35,13 +35,14 @@ void main() {
     expectNone(overlay);
 
     await dragFilesTo(tester, inChat(tester));
-    await tester.runAsync(() async {
-      await nativeDrop(tester, 'performOperation', [file.path]);
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-    });
+    await tester.runAsync(
+      () => nativeDrop(tester, 'performOperation', [file.path]),
+    );
+    final attached = find.text('notes.txt');
+    await pumpUntil(tester, () => attached.evaluate().isNotEmpty);
     await tester.pumpAndSettle();
     expectNone(overlay);
-    expectOne(find.text('notes.txt'));
+    expectOne(attached);
     expect(chat.state.composerDrafts.attachments.items, hasLength(1));
   });
 
@@ -91,8 +92,8 @@ void main() {
       await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
       await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
-      await Future<void>.delayed(const Duration(milliseconds: 50));
     });
+    await pumpUntil(tester, () => find.text('notes.txt').evaluate().isNotEmpty);
     await tester.pumpAndSettle();
     expect(
       chat.state.composerDrafts.attachments.items.map((item) => item.name),

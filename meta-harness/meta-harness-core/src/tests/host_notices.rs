@@ -2,7 +2,9 @@ use serde_json::{Value, json};
 
 use super::fake_t3::{Fake, chunk};
 use super::within;
-use crate::host::notices::{HostNotices, PressureKind::*, after, notices};
+use crate::host::notices::{
+    ForceStop, ForceStopEnd, HostNotices, PressureKind::*, after, force_stop_of, notices,
+};
 use crate::host::provider_update::{UpdateState, provider_updates};
 
 fn sample(levels: Value) -> Value {
@@ -40,6 +42,25 @@ fn only_a_stalling_host_warns_and_the_most_actionable_cause_comes_first() {
 }
 
 #[test]
+fn a_forced_stop_says_how_the_agent_ended_and_who_keeps_its_process() {
+    let ended = |outcome: &str, shared: Value| {
+        force_stop_of(&json!({"outcome": outcome, "sharedWithThreadIds": shared}))
+    };
+    let stop = |end, shared_with| Ok(ForceStop { end, shared_with });
+    assert_eq!(ended("killed", json!([])), stop(ForceStopEnd::Stopped, 0));
+    assert_eq!(ended("released", json!([])), stop(ForceStopEnd::Stopped, 0));
+    assert_eq!(
+        ended("releasing", json!([])),
+        stop(ForceStopEnd::ShuttingDown, 0)
+    );
+    assert_eq!(
+        ended("shared", json!(["t2", "t3"])),
+        stop(ForceStopEnd::Shared, 2)
+    );
+    assert!(ended("unknown", json!([])).is_err());
+}
+
+#[test]
 fn a_provider_update_is_offered_only_when_its_latest_version_works() {
     let provider = |more: Value| {
         let mut provider = json!({"instanceId": "codex", "driver": "codex", "enabled": true,
@@ -52,9 +73,6 @@ fn a_provider_update_is_offered_only_when_its_latest_version_works() {
     };
     let updates = provider_updates(&json!([
         provider(json!({})),
-        provider(json!({"enabled": false})),
-        provider(json!({"compatibilityAdvisory": {"latestVersionStatus": "broken"}})),
-        provider(json!({"versionAdvisory": {"status": "current"}})),
         provider(json!({"driver": "claudeAgent", "installedVersion": "2.0.0",
             "versionAdvisory": {"status": "current"},
             "updateState": {"status": "succeeded", "finishedAt": "2026-12-01T00:00:00.000Z",
@@ -79,6 +97,15 @@ fn a_provider_update_is_offered_only_when_its_latest_version_works() {
         ]
     );
     assert!(updates[1].finished_ms.is_some());
+    for excluded in [
+        json!({"enabled": false}),
+        json!({"compatibilityAdvisory": {"latestVersionStatus": "broken"}}),
+        json!({"compatibilityAdvisory": {"latestVersionStatus": "unsupported"}}),
+        json!({"versionAdvisory": {"status": "current"}}),
+    ] {
+        let offered = provider_updates(&json!([provider(excluded.clone())]));
+        assert!(offered.is_empty(), "{excluded}");
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

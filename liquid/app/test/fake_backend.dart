@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import 'package:liquid/src/rust/api/agents.dart';
 import 'package:liquid/src/rust/api/browser.dart';
 import 'package:liquid/src/rust/api/capabilities.dart';
+import 'package:liquid/src/rust/api/command_output.dart';
 import 'package:liquid/src/rust/api/host_settings.dart';
 import 'package:liquid/src/rust/api/attachments.dart';
 import 'package:liquid/src/rust/api/details.dart';
@@ -202,6 +203,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
     List<BridgeAttachment> attachments = const [],
     List<BridgeReviewComment> reviewComments = const [],
     List<BridgePreviewAnnotation> previewAnnotations = const [],
+    List<BridgeThreadReference> threads = const [],
     BridgeSetChoice choice = defaultSet,
     BridgeToolChanges changes = noToolChanges,
   }) async {
@@ -213,6 +215,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
     );
     startReviewComments.addAll(reviewComments);
     startPreviewAnnotations.addAll(previewAnnotations);
+    startReferences.addAll(threads);
     await hook('start');
     final gate = hold;
     final next = session;
@@ -221,6 +224,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
     return next.._openOn(this, thread);
   }
 
+  final startReferences = <BridgeThreadReference>[];
   final startTools = <(BridgeSetChoice, BridgeToolChanges)>[];
 
   final discarded = <String>[];
@@ -268,6 +272,20 @@ class FakeAgentHost with CallHooks implements HostBackend {
   @override
   Future<void> delete(String root, String id, {required bool worktree}) async =>
       calls.add('delete $id worktree=$worktree');
+
+  final used = <String>{};
+
+  @override
+  Future<bool> deleteUnused(String root, String id) async {
+    calls.add('delete unused $id');
+    await hook('deleteUnused');
+    if (used.contains(id)) return false;
+    threadList = [
+      for (final listed in threadList)
+        if (listed.id != id) listed,
+    ];
+    return true;
+  }
 
   @override
   Future<String> environmentId() async {
@@ -517,6 +535,14 @@ class FakeAgentHost with CallHooks implements HostBackend {
   Future<List<BridgeProviderStatus>> providerStatuses() async =>
       providerStatusList;
 
+  final refreshedProviders = <String>[];
+
+  @override
+  Future<void> refreshProvider(String instance) async {
+    refreshedProviders.add(instance);
+    await hook('refreshProvider');
+  }
+
   BridgeUsageSummary usageSummary = summaryOf();
   BridgeUsageSummary? usageFollowUp;
   BridgeUsagePrices prices = const BridgeUsagePrices(models: [], aliases: []);
@@ -540,6 +566,45 @@ class FakeAgentHost with CallHooks implements HostBackend {
     calls.add('set prices');
     await hook('setUsagePrices');
     priceChanges.add(changes);
+  }
+
+  final usageAnsweredElsewhere = <String>{};
+
+  @override
+  Future<bool> answerUsageAccess(
+    String instance, {
+    required bool allowed,
+  }) async {
+    calls.add('access $instance $allowed');
+    await hook('answerUsageAccess');
+    return !usageAnsweredElsewhere.contains(instance);
+  }
+
+  @override
+  Future<void> changeUsageAccess(
+    String instance, {
+    required bool allowed,
+  }) async {
+    calls.add('change access $instance $allowed');
+    await hook('changeUsageAccess');
+    providerStatusList = [
+      for (final status in providerStatusList)
+        status.instance != instance
+            ? status
+            : BridgeProviderStatus(
+                instance: status.instance,
+                name: status.name,
+                enabled: status.enabled,
+                status: status.status,
+                headline: status.headline,
+                detail: status.detail,
+                version: status.version,
+                driver: status.driver,
+                usageAccess: allowed,
+                update: status.update,
+                problem: status.problem,
+              ),
+    ];
   }
 
   @override
@@ -877,6 +942,18 @@ class FakeAgentHost with CallHooks implements HostBackend {
     await hook('updateProvider');
   }
 
+  BridgeForceStop forceStopped = const BridgeForceStop(
+    end: BridgeForceStopEnd.stopped,
+    sharedWith: 0,
+  );
+
+  @override
+  Future<BridgeForceStop> forceStop(String thread) async {
+    calls.add('force stop $thread');
+    await hook('forceStop');
+    return forceStopped;
+  }
+
   List<BridgeToolApproval> toolApprovalList = [];
 
   @override
@@ -901,6 +978,12 @@ class FakeAgentHost with CallHooks implements HostBackend {
   Future<List<BridgeGitHubAccountHost>> githubAccounts() async {
     await hook('githubAccounts');
     return accountHosts;
+  }
+
+  @override
+  Future<void> setGithubHost(String host, {required bool enabled}) async {
+    calls.add('github account $host ${enabled ? 'on' : 'off'}');
+    await hook('setGithubAccount');
   }
 
   @override
@@ -1329,6 +1412,7 @@ class FakeSession with CallHooks, HeldOpen implements SessionBackend {
 
   final reviewComments = <BridgeReviewComment>[];
   final previewAnnotations = <BridgePreviewAnnotation>[];
+  final threads = <BridgeThreadReference>[];
 
   @override
   Future<void> send(
@@ -1337,12 +1421,33 @@ class FakeSession with CallHooks, HeldOpen implements SessionBackend {
     List<BridgeAttachment> attachments = const [],
     List<BridgeReviewComment> reviewComments = const [],
     List<BridgePreviewAnnotation> previewAnnotations = const [],
+    List<BridgeThreadReference> threads = const [],
+    bool fresh = false,
+    bool compact = false,
   }) async {
-    calls.add('${steer ? 'steer' : 'send'} $text${_attached(attachments)}');
+    calls.add(
+      '${steer ? 'steer' : 'send'}${fresh ? ' fresh' : ''}'
+      '${compact ? ' compact' : ''} $text${_attached(attachments)}',
+    );
     await hook('send');
     if (sendError case final error?) throw error;
     this.reviewComments.addAll(reviewComments);
     this.previewAnnotations.addAll(previewAnnotations);
+    this.threads.addAll(threads);
+  }
+
+  bool setupCancelled = true;
+
+  @override
+  Future<bool> cancelSetup() async {
+    calls.add('cancelSetup');
+    return setupCancelled;
+  }
+
+  @override
+  Future<void> retrySetup(int turn) async {
+    calls.add('retry setup $turn');
+    await hook('retry setup');
   }
 
   @override
@@ -1385,6 +1490,26 @@ class FakeSession with CallHooks, HeldOpen implements SessionBackend {
     calls.add('fork $turn');
     forks.add(thread);
     await hook('fork');
+  }
+
+  final sideChats = <String>[];
+  String? asideError;
+
+  @override
+  Future<void> sideChat(String thread) async {
+    calls.add('side chat');
+    await hook('sideChat');
+    sideChats.add(thread);
+    final host = _host!;
+    host.sessions[thread] = FakeSession(id: thread)..sendError = asideError;
+    host.threadList = [
+      ...host.threadList,
+      threadOf(
+        thread,
+        title: 'Side chat',
+        signals: signalsOf(sideChatOf: id),
+      ),
+    ];
   }
 
   @override
@@ -1487,7 +1612,19 @@ class FakeSession with CallHooks, HeldOpen implements SessionBackend {
   }
 
   @override
-  Future<void> cancelQueued(int turn) async => calls.add('cancel $turn');
+  Future<void> cancelQueued(int turn) async {
+    calls.add('cancel $turn');
+    await hook('cancelQueued');
+  }
+
+  @override
+  bool outcomeUnknown(Object error) => '$error'.contains('before it answered');
+
+  @override
+  Future<void> moveQueued(int turn, int? before) async {
+    calls.add('move $turn before $before');
+    await hook('moveQueued');
+  }
 
   @override
   Future<String> title() async {
@@ -1719,6 +1856,21 @@ class FakeSession with CallHooks, HeldOpen implements SessionBackend {
         diskFreeBytes: 107374182400,
         diskTotalBytes: 214748364800,
       );
+
+  final commandOutputs = <int, StreamController<BridgeCommandOutput>>{};
+
+  @override
+  Stream<BridgeCommandOutput> commandOutput(int item) {
+    calls.add('output $item');
+    return commandOutputs
+        .putIfAbsent(
+          item,
+          () => StreamController<BridgeCommandOutput>.broadcast(
+            onCancel: () => _stopStream('output stop $item'),
+          ),
+        )
+        .stream;
+  }
 
   final terminalOutput = <String, StreamController<BridgeTerminalEvent>>{};
 
@@ -2723,6 +2875,7 @@ BridgeThreadSummary copyThread(
 
 BridgeThreadSignals signalsOf({
   bool child = false,
+  String? sideChatOf,
   int subagents = 0,
   int terminals = 0,
   String? request,
@@ -2733,7 +2886,8 @@ BridgeThreadSignals signalsOf({
   bool backgroundWake = false,
   bool autoSettleOff = false,
 }) => BridgeThreadSignals(
-  child: child,
+  child: child || sideChatOf != null,
+  sideChatOf: sideChatOf,
   subagents: subagents,
   terminals: terminals,
   request: request,
@@ -2846,6 +3000,7 @@ BridgeItem item(
   int? atMs,
   List<BridgeAttachment> files = const [],
   List<BridgeMediaSize> sizes = const [],
+  bool freshSession = false,
 }) => BridgeItem(
   id: id,
   kind: kind,
@@ -2870,6 +3025,7 @@ BridgeItem item(
   atMs: atMs,
   files: files,
   sizes: sizes,
+  freshSession: freshSession,
 );
 
 BridgeTaskStep step(String text, BridgeStepStatus status) =>
@@ -2906,6 +3062,8 @@ BridgeTurn turnOf(
   int added = 0,
   int removed = 0,
   bool checkpoint = true,
+  bool retryable = false,
+  BridgeQueuedMessage? queued,
   int? startedMs,
   int? endedMs,
 }) => BridgeTurn(
@@ -2918,6 +3076,8 @@ BridgeTurn turnOf(
   added: added,
   removed: removed,
   checkpoint: checkpoint,
+  retryable: retryable,
+  queued: queued,
 );
 
 BridgeRequest approvalOf(
@@ -3402,7 +3562,11 @@ BridgeGitHubAccountHost accountHostOf({
       account: 'home',
     ),
   ],
+  List<BridgeAccountProject> projects = const [],
+  bool off = false,
 }) => BridgeGitHubAccountHost(
+  off: off,
+  projects: projects,
   host: host,
   active: active,
   defaultAccount: defaultAccount,

@@ -2,6 +2,8 @@ part of 'session_state.dart';
 
 const _mentionsTakeNoAttachments =
     'Attachments do not go to another agent yet. Remove them to send.';
+const _mentionsTakeNoThreads =
+    'Side chats do not go to another agent yet. Remove them to send.';
 const _mentionsTakeNoReviews =
     'Diff comments do not go to another agent yet. Remove them to send.';
 const _mentionsTakeNoAnnotations =
@@ -27,8 +29,10 @@ extension SessionActions on SessionState {
     Uint8List bytes,
   ) async => _in(environment).uploadAttachment(kind, name, mimeType, bytes);
 
-  Future<void> discardAttachment(String? environment, String id) async =>
-      _in(environment).discardAttachment(id);
+  Future<void> discardAttachment(String? environment, String id) async {
+    if (_startedWith.contains(id)) return;
+    await _in(environment).discardAttachment(id);
+  }
 
   Future<List<BridgeAttachment>> _withShots(
     List<BridgeAttachment> attachments,
@@ -68,8 +72,10 @@ extension SessionActions on SessionState {
   String? _agentRefusal(
     List<BridgeAttachment> attachments,
     List<BridgeReviewComment> reviewComments,
-    List<BridgePreviewAnnotation> previewAnnotations,
-  ) {
+    List<BridgePreviewAnnotation> previewAnnotations, [
+    List<BridgeThreadReference> threads = const [],
+  ]) {
+    if (threads.isNotEmpty) return _mentionsTakeNoThreads;
     if (attachments.isNotEmpty) return _mentionsTakeNoAttachments;
     if (reviewComments.isNotEmpty) return _mentionsTakeNoReviews;
     if (previewAnnotations.isNotEmpty) return _mentionsTakeNoAnnotations;
@@ -347,6 +353,33 @@ extension SessionActions on SessionState {
     return true;
   }
 
+  Future<void> forceStop(
+    String? address,
+    String environment,
+    String thread,
+  ) async {
+    final BridgeForceStop stop;
+    try {
+      stop = await liveHost(address, environment).forceStop(thread);
+    } on Object catch (error) {
+      notify(NoticeLevel.error, 'Could not force stop the agent: $error');
+      return;
+    }
+    final text = switch (stop.end) {
+      BridgeForceStopEnd.stopped => null,
+      BridgeForceStopEnd.shuttingDown =>
+        'Turn stopped; the agent is still shutting down',
+      BridgeForceStopEnd.shared =>
+        'Turn stopped; the agent process kept running. It is shared with '
+            '${switch (stop.sharedWith) {
+              0 => 'other working threads. Stop those',
+              1 => '1 working thread. Stop that thread',
+              final others => '$others working threads. Stop those',
+            }} to free it.',
+    };
+    if (text != null) notify(NoticeLevel.info, text);
+  }
+
   Future<bool> archive(HostThread listed, {required bool archived}) =>
       main?.archive(listed, archived: archived) ??
       act(() async {
@@ -443,6 +476,24 @@ extension ThreadActions on ThreadSession {
     await _state.act(() => host.setFavorites(next), 'save the favorite models');
   }
 
+  Future<void> cancelSetup() async {
+    final session = _session;
+    if (session == null) return;
+    await _state.act(session.cancelSetup, 'cancel the worktree setup');
+  }
+
+  Future<void> retrySetup(int turn) async {
+    if (!_retryingSetup.add(turn)) return;
+    try {
+      await _state.act(() => _open.retrySetup(turn), 'retry the setup');
+    } finally {
+      _retryingSetup.remove(turn);
+    }
+  }
+
+  Stream<BridgeCommandOutput> commandOutput(int item) =>
+      _session?.commandOutput(item) ?? const Stream.empty();
+
   Future<void> openRelated(String id) async {
     if (_refuses('open the related thread')) return;
     final root = _state.listedThread(id, host)?.root ?? this.root;
@@ -459,7 +510,10 @@ extension ThreadActions on ThreadSession {
     List<BridgeAttachment> attachments = const [],
     List<BridgeReviewComment> reviewComments = const [],
     List<BridgePreviewAnnotation> previewAnnotations = const [],
+    List<BridgeThreadReference> threads = const [],
     List<BridgeRequest> decline = const [],
+    bool fresh = false,
+    bool compact = false,
     void Function()? openFailed,
   }) async {
     sending.value++;
@@ -470,7 +524,10 @@ extension ThreadActions on ThreadSession {
         attachments: attachments,
         reviewComments: reviewComments,
         previewAnnotations: previewAnnotations,
+        threads: threads,
         decline: decline,
+        fresh: fresh,
+        compact: compact,
         openFailed: openFailed,
       );
     } finally {
@@ -484,7 +541,10 @@ extension ThreadActions on ThreadSession {
     required List<BridgeAttachment> attachments,
     required List<BridgeReviewComment> reviewComments,
     required List<BridgePreviewAnnotation> previewAnnotations,
+    required List<BridgeThreadReference> threads,
     required List<BridgeRequest> decline,
+    required bool fresh,
+    required bool compact,
     required void Function()? openFailed,
   }) async {
     final shots = <BridgeAttachment>[];
@@ -498,6 +558,7 @@ extension ThreadActions on ThreadSession {
             attachments,
             reviewComments,
             previewAnnotations,
+            threads,
           );
           if (refusal != null) {
             _state.notify(NoticeLevel.error, refusal);
@@ -529,6 +590,9 @@ extension ThreadActions on ThreadSession {
           attachments: uploaded,
           reviewComments: reviewComments,
           previewAnnotations: previewAnnotations,
+          threads: threads,
+          fresh: fresh,
+          compact: compact,
         );
         return true;
       }
@@ -539,6 +603,7 @@ extension ThreadActions on ThreadSession {
           attachments,
           reviewComments,
           previewAnnotations,
+          threads,
         );
         if (refusal != null) {
           _state.notify(NoticeLevel.error, refusal);
@@ -550,6 +615,16 @@ extension ThreadActions on ThreadSession {
       if (chosen == null) {
         _state.notify(NoticeLevel.error, 'No model is available.');
         return false;
+      }
+      if (models.value case final several?) {
+        return await _sendToEach(
+          several,
+          text,
+          attachments: attachments,
+          reviewComments: reviewComments,
+          previewAnnotations: previewAnnotations,
+          threads: threads,
+        );
       }
       final project = startRoot.value != null;
       final mode = permissions.value;
@@ -569,8 +644,20 @@ extension ThreadActions on ThreadSession {
         try {
           host = this.host = hostToStart(address);
           _state.rekeyDraft(this, _state.environmentOf(address));
-          final started = startAttempted ? await _startedOn(host) : null;
-          if (started != null) {
+          if (_tried[MultiModelSend._nameOf(chosen)] case final tried?
+              when tried.at == _startHost) {
+            _tried.remove(MultiModelSend._nameOf(chosen));
+            _state.rekeyDraft(this, key.environment, thread: tried.thread);
+            startAttempted = true;
+          }
+          final earlier = startAttempted
+              ? await _lookUp(host, key.thread, root!)
+              : null;
+          if (earlier != null) {
+            root = earlier.root;
+            _state.rekeyDraft(this, key.environment, thread: earlier.thread);
+          }
+          if (earlier?.started case final started?) {
             resumed = true;
             next = started;
           } else {
@@ -594,6 +681,7 @@ extension ThreadActions on ThreadSession {
               ),
               reviewComments: reviewComments,
               previewAnnotations: previewAnnotations,
+              threads: threads,
               choice: tools.given.choice,
               changes: tools.given.changes,
             );
@@ -679,11 +767,12 @@ extension ThreadActions on ThreadSession {
   Future<void> _linkIssue(
     HostBackend host,
     String root,
-    BridgeIssueSummary picked,
-  ) => _state.act(
+    BridgeIssueSummary picked, {
+    String? thread,
+  }) => _state.act(
     () => host.linkIssue(
       root,
-      key.thread,
+      thread ?? key.thread,
       picked.reference,
       url: picked.url,
       displayKey: picked.displayKey,
@@ -701,34 +790,38 @@ extension ThreadActions on ThreadSession {
     base.value = picked.before.base;
   }
 
-  Future<BridgeHostThread?> _listedOn(HostBackend host) async =>
+  Future<BridgeHostThread?> _listedOn(HostBackend host, String thread) async =>
       (await host.threads())
-          .where((listed) => listed.thread.id == key.thread)
+          .where((listed) => listed.thread.id == thread)
           .firstOrNull;
 
-  Future<SessionBackend?> _startedOn(HostBackend host) async {
-    final listed = await _listedOn(host);
-    if (listed == null) return null;
-    final left = await host.open(listed.root, key.thread);
+  Future<({String thread, String root, SessionBackend? started})> _lookUp(
+    HostBackend host,
+    String thread,
+    String root,
+  ) async {
+    final listed = await _listedOn(host, thread);
+    if (listed == null) return (thread: thread, root: root, started: null);
+    final left = await host.open(listed.root, thread);
     try {
       if ((await left.turns()).isNotEmpty) {
-        root = listed.root;
-        return left;
+        return (thread: thread, root: listed.root, started: left);
       }
     } on Object {
       left.close();
       rethrow;
     }
     left.close();
-    if (listed.root != root) {
-      _state.rekeyDraft(this, key.environment, thread: _newThreadId());
-    }
-    return null;
+    return (
+      thread: listed.root == root ? thread : _newThreadId(),
+      root: root,
+      started: null,
+    );
   }
 
   Future<bool> _recorded() async {
     try {
-      return host != null && await _listedOn(host!) != null;
+      return host != null && await _listedOn(host!, key.thread) != null;
     } on Object {
       return false;
     }
@@ -780,6 +873,11 @@ extension ThreadActions on ThreadSession {
   Future<void> cancelQueued(BridgeTurn turn) => _state.act(
     () => _open.cancelQueued(turn.number),
     'remove the queued message',
+  );
+
+  Future<void> moveQueued(BridgeTurn turn, BridgeTurn? before) => _state.act(
+    () => _open.moveQueued(turn.number, before?.number),
+    'move the queued message',
   );
 
   Future<bool> respond(BridgeRequest request, String decision) => _state.act(
@@ -860,8 +958,10 @@ extension ThreadActions on ThreadSession {
     final session = _session;
     if (session == null) {
       if (!_refuses('apply the model selection')) {
+        final several = models.value;
         _startWith(next);
         _modelPicked = true;
+        models.value = several == null ? null : [next, ...several.skip(1)];
       }
       return;
     }
@@ -942,10 +1042,7 @@ extension ThreadActions on ThreadSession {
       picks()?.remove(_state);
       return true;
     }
-    final shown = permissions.value;
-    if (shown.index > applied.index && picks()?[_state] != shown) {
-      permissions.value = applied;
-    }
+    permissions.value = _permissionsOver(applied);
     var settled = permissions.value;
     while (settled != applied) {
       final next = settled;

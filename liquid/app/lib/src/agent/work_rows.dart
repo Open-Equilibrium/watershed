@@ -13,6 +13,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/markdown_view.dart';
 import '../workspace/section/section_paragraph.dart' show markedStyle;
+import 'command_output.dart';
 import 'work_wording.dart';
 
 const workRowHeight = 28.0;
@@ -177,12 +178,14 @@ class WorkGroup extends StatefulWidget {
   const WorkGroup({
     super.key,
     required this.items,
+    required this.output,
     this.root,
     this.live = false,
     this.waiting = false,
   });
 
   final List<ItemView> items;
+  final OpenOutput output;
   final String? root;
   final bool live;
   final bool waiting;
@@ -265,6 +268,7 @@ class _WorkGroupState extends State<WorkGroup> {
       : ToolRow(
           key: ValueKey(item.id),
           item: item,
+          output: widget.output,
           root: widget.root,
           sole: sole,
         );
@@ -378,9 +382,16 @@ class ThinkingRow extends StatelessWidget {
 }
 
 class ToolRow extends StatefulWidget {
-  const ToolRow({super.key, required this.item, this.root, this.sole = false});
+  const ToolRow({
+    super.key,
+    required this.item,
+    required this.output,
+    this.root,
+    this.sole = false,
+  });
 
   final ItemView item;
+  final OpenOutput output;
   final String? root;
   final bool sole;
 
@@ -463,16 +474,14 @@ class _ToolRowState extends State<ToolRow> {
           if (target.isNotEmpty || files.isNotEmpty)
             Text(about, style: monoStyle(context)),
           if (output.trim().isNotEmpty)
-            Text(
-              output.trimRight(),
-              style: monoStyle(context, color: context.ws.textMuted),
+            StoredCommandOutput(
+              output,
+              resizable: item.kind == BridgeItemKind.commandExecution,
             )
+          else if (item.kind == BridgeItemKind.commandExecution)
+            LiveCommandOutput(() => widget.output(item.id))
           else if (item.outcome.value != null)
-            Text(
-              'No output.',
-              style: smallStyle(context.ws.textMuted)
-                  .copyWith(fontStyle: FontStyle.italic),
-            ),
+            const OutputNote('No output.'),
         ],
       ),
     );

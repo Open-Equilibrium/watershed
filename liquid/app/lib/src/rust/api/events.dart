@@ -227,6 +227,7 @@ class BridgeItem {
   final BridgeChatEvent? event;
   final List<BridgeAttachment> files;
   final List<BridgeMediaSize> sizes;
+  final bool freshSession;
   final List<BridgeTaskStep> steps;
   final String? routine;
   final BridgeOpening opening;
@@ -252,6 +253,7 @@ class BridgeItem {
     this.event,
     required this.files,
     required this.sizes,
+    this.freshSession = false,
     required this.steps,
     this.routine,
     required this.opening,
@@ -279,6 +281,7 @@ class BridgeItem {
       event.hashCode ^
       files.hashCode ^
       sizes.hashCode ^
+      freshSession.hashCode ^
       steps.hashCode ^
       routine.hashCode ^
       opening.hashCode ^
@@ -308,6 +311,7 @@ class BridgeItem {
           event == other.event &&
           files == other.files &&
           sizes == other.sizes &&
+          freshSession == other.freshSession &&
           steps == other.steps &&
           routine == other.routine &&
           opening == other.opening &&

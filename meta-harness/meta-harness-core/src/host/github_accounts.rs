@@ -28,6 +28,13 @@ pub struct AccountCandidate {
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct AccountProject {
+    pub root: String,
+    pub repository: String,
+    pub inherited: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct BrokenAccount {
     pub account: String,
     pub error: Option<String>,
@@ -43,6 +50,10 @@ pub struct GitHubAccountHost {
     pub environment_variable: Option<String>,
     pub overrides: Vec<AccountOverride>,
     pub candidates: Vec<AccountCandidate>,
+    #[serde(default)]
+    pub projects: Vec<AccountProject>,
+    #[serde(default)]
+    pub off: bool,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -68,7 +79,21 @@ impl Host {
     }
 
     pub async fn set_github_account(&self, rule: &AccountRule) -> Result<(), String> {
-        let hosts = with_rule(saved_hosts(&self.config().await?), rule)?;
+        self.edit_account_hosts(|saved| with_rule(saved, rule))
+            .await
+    }
+
+    pub async fn set_github_host(&self, host: &str, on: bool) -> Result<(), String> {
+        self.edit_account_hosts(|saved| with_host(saved, host, on))
+            .await
+    }
+
+    async fn edit_account_hosts(
+        &self,
+        edit: impl FnOnce(Value) -> Result<Value, String>,
+    ) -> Result<(), String> {
+        let _edit = self.account_edits.lock().await;
+        let hosts = edit(saved_hosts(&self.config().await?))?;
         self.update_settings(json!({"sourceControlHosts": {"github": {"hosts": hosts}}}))
             .await
     }
@@ -109,9 +134,11 @@ pub(crate) fn account_hosts(
         }
     }
     for (host, choice) in saved.as_object().into_iter().flatten() {
-        let ruled =
-            !rules_of(choice, "owners").is_empty() || !rules_of(choice, "repositories").is_empty();
-        if ruled && !hosts.contains(host) {
+        let saved = choice["account"].is_string()
+            || ["owners", "repositories"]
+                .iter()
+                .any(|key| !rules_of(choice, key).is_empty());
+        if saved && !hosts.contains(host) {
             hosts.push(host.clone());
         }
     }
@@ -177,8 +204,19 @@ fn account_host(
             .find_map(|entry| entry["environmentVariable"].as_str().map(str::to_owned)),
         overrides,
         candidates: candidates(host, choice, &logins, projects),
+        projects: each(projects)
+            .filter_map(|project| {
+                let (owner, name) = repository_on(host, project)?;
+                Some(AccountProject {
+                    root: text(&project["workspaceRoot"]),
+                    repository: format!("{owner}/{name}"),
+                    inherited: effective_account(choice, &logins, &owner),
+                })
+            })
+            .collect(),
         active: logins.active,
         logins: logins.selectable,
+        off: choice["enabled"] == false,
     }
 }
 
@@ -250,50 +288,68 @@ fn effective_account(choice: &Value, logins: &Logins, repository: &str) -> Optio
     .or_else(|| logins.active.clone())
 }
 
-pub(crate) fn with_rule(saved: Value, rule: &AccountRule) -> Result<Value, String> {
-    let named = |value: &str| {
-        let value = value.trim();
-        (!value.is_empty()).then(|| value.to_owned())
-    };
-    let host = named(&rule.host)
+fn named(value: &str) -> Option<String> {
+    let value = value.trim();
+    (!value.is_empty()).then(|| value.to_owned())
+}
+
+fn edited(
+    saved: Value,
+    host: &str,
+    edit: impl FnOnce(&mut Map<String, Value>) -> Result<(), String>,
+) -> Result<Value, String> {
+    let host = named(host)
         .ok_or("An account choice needs a GitHub host.")?
         .to_lowercase();
-    let account = match &rule.account {
-        Some(account) => Some(named(account).ok_or("An account choice needs a login.")?),
-        None => None,
-    };
     let mut hosts = saved.as_object().cloned().unwrap_or_default();
     let mut choice = hosts
         .get(&host)
         .and_then(Value::as_object)
         .cloned()
         .unwrap_or_default();
-    match &rule.scope {
-        None => put(&mut choice, "account", account.map(Value::String)),
-        Some((kind, name)) => {
-            let name = named(name)
-                .ok_or("An override needs an owner or a repository.")?
-                .to_lowercase();
-            let key = match kind {
-                AccountRuleKind::Owner => "owners",
-                AccountRuleKind::Repository => "repositories",
-            };
-            let mut rules = choice
-                .get(key)
-                .and_then(Value::as_object)
-                .cloned()
-                .unwrap_or_default();
-            put(&mut rules, &name, account.map(Value::String));
-            let rules = (!rules.is_empty()).then_some(Value::Object(rules));
-            put(&mut choice, key, rules);
-        }
-    }
+    edit(&mut choice)?;
     let ruled = ["account", "owners", "repositories"]
         .iter()
         .any(|key| choice.contains_key(*key));
     let kept = ruled || choice.get("enabled") == Some(&Value::Bool(false));
     put(&mut hosts, &host, kept.then_some(Value::Object(choice)));
     Ok(Value::Object(hosts))
+}
+
+pub(crate) fn with_host(saved: Value, host: &str, on: bool) -> Result<Value, String> {
+    edited(saved, host, |choice| {
+        choice.insert("enabled".to_owned(), Value::Bool(on));
+        Ok(())
+    })
+}
+
+pub(crate) fn with_rule(saved: Value, rule: &AccountRule) -> Result<Value, String> {
+    let account = match &rule.account {
+        Some(account) => Some(named(account).ok_or("An account choice needs a login.")?),
+        None => None,
+    };
+    edited(saved, &rule.host, |choice| {
+        let Some((kind, name)) = &rule.scope else {
+            put(choice, "account", account.map(Value::String));
+            return Ok(());
+        };
+        let name = named(name)
+            .ok_or("An override needs an owner or a repository.")?
+            .to_lowercase();
+        let key = match kind {
+            AccountRuleKind::Owner => "owners",
+            AccountRuleKind::Repository => "repositories",
+        };
+        let mut rules = choice
+            .get(key)
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+        put(&mut rules, &name, account.map(Value::String));
+        let rules = (!rules.is_empty()).then_some(Value::Object(rules));
+        put(choice, key, rules);
+        Ok(())
+    })
 }
 
 fn put(map: &mut Map<String, Value>, key: &str, value: Option<Value>) {

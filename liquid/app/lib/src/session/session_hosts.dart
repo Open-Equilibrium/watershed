@@ -156,6 +156,18 @@ extension SessionHosts on SessionState {
     return null;
   }
 
+  Future<HostThread?> findThread(String environment, String id) async {
+    final found = hostIn(environment);
+    if (found == null) return null;
+    final (:address, :host) = found;
+    return listedThread(id, host) ??
+        (await _listSessions(
+          address,
+          host,
+          environment,
+        )).where((listed) => listed.thread.id == id).firstOrNull;
+  }
+
   Future<bool> loadThreads() async {
     if (main case final main?) return main.loadThreads();
     final listing = ++_listings;

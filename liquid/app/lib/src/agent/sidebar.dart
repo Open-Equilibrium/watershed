@@ -248,7 +248,7 @@ class Sidebar extends StatelessWidget {
         ),
         page(LucideIcons.barChart3, 'Usage', AgentPage.usage),
         page(LucideIcons.gitBranch, 'Workflows', AgentPage.workflows),
-        HostPressureRow(state: state, onShow: onShowSession),
+        HostPressureRow(state: state, onShow: onShowSession, onMove: onMove),
         ProviderUpdatePill(state: state, onProviders: onProviders),
       ],
     );

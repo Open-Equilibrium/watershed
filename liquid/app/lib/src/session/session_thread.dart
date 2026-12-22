@@ -23,12 +23,14 @@ class ThreadSession {
   bool draft;
   bool startAttempted = false;
   int _issuePicks = 0;
+  final _retryingSetup = <int>{};
   Future<bool>? _modelChange;
   BridgeModelChoice? _modelInEffect;
   bool newAgent = false;
   bool builtIn = false;
   bool renameOnAttach = false;
   final starting = ValueNotifier(false);
+  final startingSideChat = ValueNotifier(false);
   final sending = ValueNotifier(0);
   final openFailed = ValueNotifier(false);
   HostBackend? host;
@@ -39,6 +41,7 @@ class ThreadSession {
     comments: _state.composerDrafts.reviewsOf(draftOfThread(key)),
     hideWhitespace: _state.hideWhitespace,
   );
+  late final intent = _state.composerDrafts.intentOf(draftOfThread(key));
   final status = ValueNotifier(RunStatus.idle);
   final items = ValueNotifier<List<ItemView>>(const []);
   final readingChat = ValueNotifier(false);
@@ -65,12 +68,15 @@ class ThreadSession {
   final handoff = ValueNotifier<BridgeHandoff?>(null);
   final activity = ValueNotifier(idleActivity);
   final model = ValueNotifier<BridgeModelChoice?>(null);
+  final models = ValueNotifier<List<BridgeModelChoice>?>(null);
+  final _tried = <(String, String), _Tried>{};
   final fallback = ValueNotifier<ModelStandIn?>(null);
   var _modelPicked = false;
 
   BridgeModelChoice? get wantedModel => fallback.value?.wanted ?? model.value;
 
   void _startWith(BridgeModelChoice? choice) {
+    models.value = null;
     model.value = choice;
     fallback.value = null;
     _modelPicked = false;

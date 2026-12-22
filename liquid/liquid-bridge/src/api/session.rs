@@ -8,8 +8,8 @@ use meta_harness_core::remote::{Host, Preview, Project, Stream, Thread};
 use meta_harness_core::{
     Attachment, Automation, LineageChanges, LocalServer, ModelFavorite, Outgoing,
     PreviewAnnotation, PreviewElement, PreviewRect, PreviewStyleChange, ProviderStatusKey,
-    ReviewComment, StartThread, ThreadChange, ThreadEvent, ThreadSummary, TurnStatus, Watch,
-    Workspace, default_home, visible, visible_name,
+    ReviewComment, StartThread, ThreadChange, ThreadEvent, ThreadReference, ThreadSummary,
+    TurnStatus, Watch, Workspace, default_home, visible, visible_lines, visible_name,
 };
 use tokio::runtime::{Runtime, RuntimeFlavor};
 
@@ -67,6 +67,13 @@ impl From<BridgeReviewComment> for ReviewComment {
             fence_language: comment.fence_language,
         }
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeThreadReference {
+    pub environment: String,
+    pub thread: String,
+    pub title: String,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -196,7 +203,17 @@ pub struct BridgeProviderStatus {
     pub headline: String,
     pub detail: Option<String>,
     pub version: Option<String>,
+    pub driver: String,
+    pub usage_access: Option<bool>,
     pub update: Option<BridgeProviderUpdate>,
+    pub problem: Option<BridgeProviderProblem>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeProviderProblem {
+    pub title: String,
+    pub message: String,
+    pub warning: bool,
 }
 
 #[flutter_rust_bridge::frb]
@@ -307,6 +324,7 @@ pub struct BridgeThreadSummary {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct BridgeThreadSignals {
     pub child: bool,
+    pub side_chat_of: Option<String>,
     pub subagents: u32,
     pub terminals: u32,
     pub request: Option<String>,
@@ -602,9 +620,20 @@ impl AgentHost {
                 headline: status.headline,
                 detail: status.detail,
                 version: status.version,
+                driver: status.driver,
+                usage_access: status.usage_access,
                 update: status.update.mirror(),
+                problem: status.problem.map(|problem| BridgeProviderProblem {
+                    title: visible_name(&problem.title),
+                    message: visible_lines(&problem.message),
+                    warning: problem.warning,
+                }),
             })
             .collect())
+    }
+
+    pub fn refresh_provider(&self, instance: String) -> Result<(), String> {
+        run(self.host.refresh_provider(&instance))
     }
 
     pub fn environment_name(&self) -> Result<String, String> {
@@ -775,6 +804,7 @@ fn outgoing_of(
     attachments: Vec<BridgeAttachment>,
     review_comments: Vec<BridgeReviewComment>,
     preview_annotations: Vec<BridgePreviewAnnotation>,
+    threads: Vec<BridgeThreadReference>,
 ) -> Outgoing {
     Outgoing {
         attachments: attachments.into_iter().map(Attachment::from).collect(),
@@ -786,6 +816,15 @@ fn outgoing_of(
             .into_iter()
             .map(PreviewAnnotation::from)
             .collect(),
+        threads: threads
+            .into_iter()
+            .map(|thread| ThreadReference {
+                environment: thread.environment,
+                thread: thread.thread,
+                title: thread.title,
+            })
+            .collect(),
+        ..Outgoing::default()
     }
 }
 
@@ -804,6 +843,7 @@ impl AgentProject {
         attachments: Vec<BridgeAttachment>,
         review_comments: Vec<BridgeReviewComment>,
         preview_annotations: Vec<BridgePreviewAnnotation>,
+        threads: Vec<BridgeThreadReference>,
         choice: BridgeSetChoice,
         changes: BridgeToolChanges,
     ) -> Result<AgentSession, String> {
@@ -821,7 +861,7 @@ impl AgentProject {
             title,
             set: choice.to_core()?,
             changes: changes.mirror(),
-            outgoing: outgoing_of(attachments, review_comments, preview_annotations),
+            outgoing: outgoing_of(attachments, review_comments, preview_annotations, threads),
         }))?;
         Ok(AgentSession::new(thread, self.root.clone()))
     }
@@ -838,6 +878,7 @@ impl AgentProject {
         attachments: Vec<BridgeAttachment>,
         review_comments: Vec<BridgeReviewComment>,
         preview_annotations: Vec<BridgePreviewAnnotation>,
+        threads: Vec<BridgeThreadReference>,
     ) -> Result<AgentSession, String> {
         self.start_built_in_in(
             &threads::folder()?,
@@ -850,6 +891,7 @@ impl AgentProject {
             attachments,
             review_comments,
             preview_annotations,
+            threads,
         )
     }
 
@@ -866,6 +908,7 @@ impl AgentProject {
         attachments: Vec<BridgeAttachment>,
         review_comments: Vec<BridgeReviewComment>,
         preview_annotations: Vec<BridgePreviewAnnotation>,
+        threads: Vec<BridgeThreadReference>,
     ) -> Result<AgentSession, String> {
         threads::remember(folder, &thread, LIQUID_AI)?;
         self.start(
@@ -880,6 +923,7 @@ impl AgentProject {
             attachments,
             review_comments,
             preview_annotations,
+            threads,
             BridgeSetChoice::no_set(),
             BridgeToolChanges::default(),
         )
@@ -914,6 +958,10 @@ impl AgentProject {
             let summary = self.summary(&id).await?;
             self.project.delete(&summary, worktree).await
         })
+    }
+
+    pub fn delete_unused(&self, id: String) -> Result<bool, String> {
+        run(self.project.delete_unused(&id))
     }
 
     pub fn archive(&self, id: String, archived: bool) -> Result<(), String> {
@@ -1051,6 +1099,11 @@ pub struct BridgeSubscription {
 
 const UNSTREAMED: usize = 4;
 
+#[flutter_rust_bridge::frb(sync)]
+pub fn call_unanswered(error: String) -> bool {
+    meta_harness_core::remote::may_pass(&error)
+}
+
 #[flutter_rust_bridge::frb(opaque)]
 pub struct AgentSession {
     pub(crate) thread: Thread,
@@ -1064,6 +1117,7 @@ pub struct AgentSession {
     servers_generation: stream::Generation,
     automations_generation: stream::Generation,
     terminal_generations: Mutex<HashMap<String, stream::Generation>>,
+    pub(crate) command_outputs: Mutex<HashMap<i64, stream::Generation>>,
     lineage: Mutex<Option<LineageChanges>>,
     events_generation: stream::Generation,
     lineage_generation: stream::Generation,
@@ -1096,6 +1150,7 @@ impl AgentSession {
             servers_generation: stream::Generation::default(),
             automations_generation: stream::Generation::default(),
             terminal_generations: Mutex::default(),
+            command_outputs: Mutex::default(),
             lineage: Mutex::default(),
             events_generation: stream::Generation::default(),
             lineage_generation: stream::Generation::default(),
@@ -1240,6 +1295,7 @@ impl AgentSession {
         snapshot
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn send(
         &self,
         text: String,
@@ -1247,12 +1303,29 @@ impl AgentSession {
         attachments: Vec<BridgeAttachment>,
         review_comments: Vec<BridgeReviewComment>,
         preview_annotations: Vec<BridgePreviewAnnotation>,
+        threads: Vec<BridgeThreadReference>,
+        fresh: bool,
+        compact: bool,
     ) -> Result<(), String> {
-        run(self.thread.send_with(
-            &text,
-            steer,
-            outgoing_of(attachments, review_comments, preview_annotations),
-        ))
+        let outgoing = Outgoing {
+            fresh,
+            compact,
+            ..outgoing_of(attachments, review_comments, preview_annotations, threads)
+        };
+        run(self.thread.send_with(&text, steer, outgoing))
+    }
+
+    pub fn cancel_setup(&self) -> Result<bool, String> {
+        run(self.thread.cancel_setup())
+    }
+
+    pub fn retry_setup(&self, turn: i64) -> Result<(), String> {
+        run(self.thread.retry_setup(u64::try_from(turn).unwrap_or(0)))
+    }
+
+    pub fn move_queued(&self, turn: i64, before: Option<i64>) -> Result<(), String> {
+        let number = |turn: i64| u64::try_from(turn).unwrap_or(0);
+        run(self.thread.move_queued(number(turn), before.map(number)))
     }
 
     pub fn stop(&self) -> Result<(), String> {
@@ -1311,6 +1384,10 @@ impl AgentSession {
     pub fn fork(&self, turn: i64, thread: String) -> Result<(), String> {
         let turn = u64::try_from(turn).map_err(|_| "Turns start at 1.".to_owned())?;
         run(self.thread.fork(turn, Some(thread))).map(drop)
+    }
+
+    pub fn side_chat(&self, thread: String) -> Result<(), String> {
+        run(self.thread.side_chat(Some(thread))).map(drop)
     }
 
     pub fn respond(&self, request: String, decision: String) -> Result<(), String> {

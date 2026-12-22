@@ -324,7 +324,8 @@ class _SessionCardState extends State<SessionCard> {
         'figures': (divided) =>
             _StatisticsSection(state: state, divided: divided),
       if (limits != null && hasUsage)
-        'usage': (divided) => UsageSection(limits: limits, divided: divided),
+        'usage': (divided) =>
+            UsageSection(state: state, limits: limits, divided: divided),
       if (window != null)
         'context': (divided) => CardSection(
           divided: divided,

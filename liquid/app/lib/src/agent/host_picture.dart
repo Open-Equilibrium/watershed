@@ -160,9 +160,14 @@ class PictureView extends StatelessWidget {
 }
 
 class PictureUnavailable extends StatelessWidget {
-  const PictureUnavailable(this.name, {super.key});
+  const PictureUnavailable(
+    this.name, {
+    super.key,
+    this.what = 'Image unavailable',
+  });
 
   final String name;
+  final String what;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -178,7 +183,7 @@ class PictureUnavailable extends StatelessWidget {
         Icon(LucideIcons.triangleAlert, size: 14, color: context.ws.textMuted),
         Flexible(
           child: Text(
-            ['Image unavailable', if (name.isNotEmpty) name].join(' · '),
+            [what, if (name.isNotEmpty) name].join(' · '),
             style: smallStyle(context.ws.textMuted),
           ),
         ),

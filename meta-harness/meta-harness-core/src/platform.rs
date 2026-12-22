@@ -1,7 +1,7 @@
 use std::path::Path;
 
 #[cfg(unix)]
-pub(crate) fn owner_only(path: &Path, folder: bool) -> Result<(), String> {
+pub fn owner_only(path: &Path, folder: bool) -> Result<(), String> {
     use std::os::unix::fs::PermissionsExt;
     let mode = if folder { 0o700 } else { 0o600 };
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
@@ -9,7 +9,7 @@ pub(crate) fn owner_only(path: &Path, folder: bool) -> Result<(), String> {
 }
 
 #[cfg(windows)]
-pub(crate) fn owner_only(path: &Path, folder: bool) -> Result<(), String> {
+pub fn owner_only(path: &Path, folder: bool) -> Result<(), String> {
     windows::owner_only(path, folder)
         .map_err(|code| format!("Could not protect {}: Windows error {code}", path.display()))
 }

@@ -4,6 +4,15 @@ import '../workspace/document_find.dart';
 
 typedef FileMatch = ({int text, TextRange range});
 
+int lowerBound(int length, bool Function(int at) before) {
+  var from = 0, to = length;
+  while (from < to) {
+    final middle = (from + to) ~/ 2;
+    before(middle) ? from = middle + 1 : to = middle;
+  }
+  return from;
+}
+
 class FileFind extends ChangeNotifier {
   final _field = TextEditingController();
   final _focus = FocusNode(debugLabel: 'find in file');
@@ -21,10 +30,14 @@ class FileFind extends ChangeNotifier {
   ({List<TextRange> ranges, int active}) inText(int text) {
     final ranges = <TextRange>[];
     var active = -1;
-    for (final (index, match) in _matches.indexed) {
-      if (match.text != text) continue;
+    final first = lowerBound(_matches.length, (at) => _matches[at].text < text);
+    for (
+      var index = first;
+      index < _matches.length && _matches[index].text == text;
+      index++
+    ) {
       if (index == _at) active = ranges.length;
-      ranges.add(match.range);
+      ranges.add(_matches[index].range);
     }
     return (ranges: ranges, active: active);
   }

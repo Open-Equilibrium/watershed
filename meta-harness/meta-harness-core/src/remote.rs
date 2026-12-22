@@ -63,6 +63,20 @@ pub fn connection_lost(error: &str) -> bool {
         .any(|start| error.starts_with(start))
 }
 
+const T3_CONNECTION_ERRORS: [&str; 3] = [
+    "T3 closed the connection",
+    "T3 connection is closed",
+    "T3 is reconnecting",
+];
+
+pub fn may_pass(error: &str) -> bool {
+    connection_lost(error)
+        || error == BEHIND
+        || T3_CONNECTION_ERRORS
+            .iter()
+            .any(|start| error.starts_with(start))
+}
+
 fn refused_version(response: &Response<Option<Vec<u8>>>) -> String {
     let speaks = match response
         .headers()

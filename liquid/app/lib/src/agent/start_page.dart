@@ -108,6 +108,8 @@ class ComposerChips extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([
       state.thread.model,
+      state.thread.models,
+      state.agents.composing,
       state.thread.providers,
       state.thread.favorites,
       state.thread.permissions,
@@ -118,6 +120,7 @@ class ComposerChips extends StatelessWidget {
     builder: (context, _) {
       final thread = state.thread;
       final permissions = thread.permissions.value;
+      final several = thread.takesSeveralModels;
       final note = _permissionsNote(state);
       final root = thread.root;
       final usual = state.defaultPermissionsFor(
@@ -140,6 +143,8 @@ class ComposerChips extends StatelessWidget {
                 permissionsNote: note,
                 onPermissions: (next) => unawaited(thread.setPermissions(next)),
                 docked: true,
+                several: several ? thread.models.value : null,
+                onSeveral: several ? thread.chooseModels : null,
               ),
             ),
             if (thread.tools.sets != null)
@@ -305,12 +310,14 @@ class WorkspaceMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([
+      state.thread.models,
       state.thread.newWorktree,
       state.thread.base,
       state.thread.worktree,
     ]),
     builder: (context, _) {
-      final worktree = state.thread.newWorktree.value;
+      final several = state.thread.models.value != null;
+      final worktree = several || state.thread.newWorktree.value;
       final base = state.thread.base.value;
       final current = state.thread.worktree.value == null
           ? 'Current checkout'
@@ -319,20 +326,29 @@ class WorkspaceMenu extends StatelessWidget {
         spacing: WsMetrics.space2,
         runSpacing: WsMetrics.space2,
         children: [
-          MenuButton<bool>(
-            key: menus.workspace,
-            tooltip: 'Workspace',
-            onSelected: (next) => state.thread.newWorktree.value = next,
-            entries: (choose) => [
-              MenuRow(label: current, onTap: () => choose(false)),
-              MenuRow(label: 'New worktree', onTap: () => choose(true)),
-            ],
-            child: StartChip(
-              icon: worktree ? LucideIcons.gitBranch : LucideIcons.folder,
-              label: worktree ? 'New worktree' : current,
-              menu: true,
+          if (several)
+            const Tooltip(
+              message: 'Each model starts in its own worktree.',
+              child: StartChip(
+                icon: LucideIcons.gitBranch,
+                label: 'New worktree',
+              ),
+            )
+          else
+            MenuButton<bool>(
+              key: menus.workspace,
+              tooltip: 'Workspace',
+              onSelected: (next) => state.thread.newWorktree.value = next,
+              entries: (choose) => [
+                MenuRow(label: current, onTap: () => choose(false)),
+                MenuRow(label: 'New worktree', onTap: () => choose(true)),
+              ],
+              child: StartChip(
+                icon: worktree ? LucideIcons.gitBranch : LucideIcons.folder,
+                label: worktree ? 'New worktree' : current,
+                menu: true,
+              ),
             ),
-          ),
           if (worktree) BasePicker(key: menus.base, state: state, base: base),
         ],
       );

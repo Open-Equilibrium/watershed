@@ -13,7 +13,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'thread_tools.dart';
 import 'timeline.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeContext {
   final PlatformInt64? tokens;
@@ -58,6 +58,51 @@ class BridgeModelUsage {
           usage == other.usage &&
           responses == other.responses;
 }
+
+class BridgeQueuedMessage {
+  final BridgeQueuedSource source;
+  final String? routine;
+  final String? thread;
+  final String? environment;
+  final String? title;
+  final List<BridgeAttachment> files;
+  final bool hasContext;
+
+  const BridgeQueuedMessage({
+    required this.source,
+    this.routine,
+    this.thread,
+    this.environment,
+    this.title,
+    required this.files,
+    required this.hasContext,
+  });
+
+  @override
+  int get hashCode =>
+      source.hashCode ^
+      routine.hashCode ^
+      thread.hashCode ^
+      environment.hashCode ^
+      title.hashCode ^
+      files.hashCode ^
+      hasContext.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeQueuedMessage &&
+          runtimeType == other.runtimeType &&
+          source == other.source &&
+          routine == other.routine &&
+          thread == other.thread &&
+          environment == other.environment &&
+          title == other.title &&
+          files == other.files &&
+          hasContext == other.hasContext;
+}
+
+enum BridgeQueuedSource { user, routine, agent, host, completion }
 
 class BridgeSnapshot {
   final PlatformInt64 sequence;
@@ -214,6 +259,8 @@ class BridgeTurn {
   final PlatformInt64 added;
   final PlatformInt64 removed;
   final bool checkpoint;
+  final bool retryable;
+  final BridgeQueuedMessage? queued;
 
   const BridgeTurn({
     required this.number,
@@ -225,6 +272,8 @@ class BridgeTurn {
     required this.added,
     required this.removed,
     required this.checkpoint,
+    required this.retryable,
+    this.queued,
   });
 
   @override
@@ -237,7 +286,9 @@ class BridgeTurn {
       files.hashCode ^
       added.hashCode ^
       removed.hashCode ^
-      checkpoint.hashCode;
+      checkpoint.hashCode ^
+      retryable.hashCode ^
+      queued.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -252,7 +303,9 @@ class BridgeTurn {
           files == other.files &&
           added == other.added &&
           removed == other.removed &&
-          checkpoint == other.checkpoint;
+          checkpoint == other.checkpoint &&
+          retryable == other.retryable &&
+          queued == other.queued;
 }
 
 class BridgeTurnStatistics {

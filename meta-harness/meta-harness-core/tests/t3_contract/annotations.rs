@@ -1,5 +1,5 @@
 use super::*;
-use meta_harness_core::{AttachmentKind, Outgoing, ReviewComment};
+use meta_harness_core::{AttachmentKind, Outgoing, ReviewComment, ThreadReference};
 use serde_json::Value;
 const PIXEL: &[u8] = b"\x89PNG\r\n\x1a\nattachment";
 
@@ -36,9 +36,22 @@ pub(super) async fn stored_records(host: &remote::Host, home: &Path) {
     );
 
     let mut start = start("Read the picture", worktree(), Permissions::FullAccess);
-    start.outgoing.attachments = vec![attachment];
+    start.outgoing.attachments = vec![attachment.clone()];
     let thread = project.start(start).await.unwrap();
     wait(&thread, completed(1)).await;
+    let record = thread.record().await.unwrap();
+    let own = user_message(&record, "Read the picture")["attachments"][0]["id"]
+        .as_str()
+        .unwrap();
+    assert_ne!(own, attachment.id);
+    for id in [attachment.id.as_str(), own] {
+        host.discard_attachment(id).await.unwrap();
+    }
+    assert!(!stored_under(home, &format!("{}.png", attachment.id)));
+    assert!(
+        stored_under(home, &format!("{own}.png")),
+        "the thread keeps its own copy of a discarded upload"
+    );
     let shot = host
         .upload_attachment(AttachmentKind::Image, "pixel.png", "image/png", PIXEL)
         .await
@@ -79,6 +92,12 @@ pub(super) async fn stored_records(host: &remote::Host, home: &Path) {
                 review_comments: vec![comment.clone()],
                 preview_annotations: vec![annotation, bare],
                 attachments: vec![shot.clone()],
+                threads: vec![ThreadReference {
+                    environment: host.environment_id().await.unwrap(),
+                    thread: thread.id().to_owned(),
+                    title: "Side chat".into(),
+                }],
+                ..Outgoing::default()
             },
         )
         .await
@@ -88,8 +107,9 @@ pub(super) async fn stored_records(host: &remote::Host, home: &Path) {
     let record = thread.record().await.unwrap();
     let message = user_message(&record, "Please fix it");
     let records = message["context"]["records"].as_array().unwrap();
-    assert_eq!(records.len(), 4);
+    assert_eq!(records.len(), 5);
     let find = |kind: &str| records.iter().find(|r| r["kind"] == kind).unwrap();
+    assert_eq!(find("thread")["threadId"], thread.id());
     let image = find("image");
     let stored = find("preview-annotation");
     assert_eq!(

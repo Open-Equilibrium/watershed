@@ -12,6 +12,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'page_notice.dart';
+import 'usage_access.dart';
 import 'usage_credits.dart';
 import 'usage_data.dart';
 import 'usage_format.dart';
@@ -58,6 +59,7 @@ class _UsagePageState extends State<UsagePage> with Listening {
   final _focus = FocusNode(debugLabel: 'usage page');
   late final _data = UsageData(widget.state);
   late final _credits = CreditUses.of(widget.state);
+  late final StreamSubscription<UsageAccessChange> _access;
   CreditRead? _taken;
   Set<String?>? _selected;
   int? _shownDays;
@@ -90,6 +92,9 @@ class _UsagePageState extends State<UsagePage> with Listening {
     listen(widget.state.hostProblems, _hostsChanged);
     _taken = _credits.read;
     listen(_credits, _takeRead);
+    _access = widget.state.usageAccessChanges.listen(
+      (change) => _accessAnswered([change]),
+    );
     _load();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _focus.requestFocus();
@@ -98,6 +103,7 @@ class _UsagePageState extends State<UsagePage> with Listening {
 
   @override
   void dispose() {
+    unawaited(_access.cancel());
     _credits.forgetAnswered();
     _focus.dispose();
     _data.dispose();
@@ -111,12 +117,21 @@ class _UsagePageState extends State<UsagePage> with Listening {
     }
   }
 
-  void _load({bool refresh = false}) {
+  void _load({bool refresh = false, bool missing = false}) {
     if (_onLimits) {
       unawaited(_data.loadLimits(_hosts, fresh: refresh));
-    } else {
-      unawaited(_data.load(_preferences.days, refresh: refresh));
+      if (refresh) return;
     }
+    unawaited(
+      _data.load(_preferences.days, refresh: refresh, missing: missing),
+    );
+  }
+
+  void _accessAnswered(Iterable<UsageAccessChange> saved) {
+    if (!mounted) return;
+    _data.accessAnswered(saved);
+    unawaited(_data.load(_preferences.days));
+    unawaited(_data.loadLimits(_hosts, fresh: true));
   }
 
   void _change({UsageMetric? metric, int? days, Set<String>? hidden}) {
@@ -126,12 +141,14 @@ class _UsagePageState extends State<UsagePage> with Listening {
         usagePreferences.change(metric: metric, days: days, hidden: hidden),
       );
     });
-    if (before != (_onLimits, _preferences.days)) _load();
+    if (before != (_onLimits, _preferences.days)) {
+      _load(missing: before.$2 == _preferences.days);
+    }
   }
 
   void _select(Set<String?>? hosts) {
     setState(() => _selected = hosts);
-    if (_onLimits) _load();
+    if (_onLimits) _load(missing: true);
   }
 
   KeyEventResult _key(FocusNode node, KeyEvent event) {
@@ -280,6 +297,14 @@ class _UsagePageState extends State<UsagePage> with Listening {
             : 'Select an agent host to see $kind.',
       );
     }
+    final prompts = _data.accessPrompts(hosts);
+    if (prompts.isNotEmpty) {
+      return UsageAccessQuestion(
+        state: widget.state,
+        prompts: prompts,
+        onSaved: (saved) => _accessAnswered(saved.map(usageAccessChange)),
+      );
+    }
     String named(String? host, String error) =>
         hosts.length > 1 ? '${_data.label(host)}: $error' : error;
     if (_onLimits) {
@@ -288,6 +313,7 @@ class _UsagePageState extends State<UsagePage> with Listening {
         for (final host in hosts)
           if (_data.limitError(host) case final error?)
             named(host, 'Could not read limits. $error'),
+        ..._data.accessProblems(hosts),
       ];
       if (limits.isEmpty) {
         return _data.limitsAnswered(hosts)
@@ -325,11 +351,14 @@ class _UsagePageState extends State<UsagePage> with Listening {
       dimmed:
           days != _preferences.days ||
           hosts.any((host) => _data.loading(host, days)),
-      sourceMessages: usageSourceMessages([
-        for (final host in summaries)
-          for (final source in host.summary.sources)
-            if (!hidden.contains(source.provider)) source,
-      ]),
+      sourceMessages: [
+        ..._data.accessProblems(hosts),
+        ...usageSourceMessages([
+          for (final host in summaries)
+            for (final source in host.summary.sources)
+              if (!hidden.contains(source.provider)) source,
+        ]),
+      ],
       pricing: summaries
           .map((host) => host.summary)
           .where((summary) => summary.pricingSource != null)

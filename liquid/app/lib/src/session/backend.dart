@@ -7,6 +7,7 @@ import '../rust/api/host_settings.dart';
 import '../rust/api/attachments.dart';
 import '../rust/api/browser.dart';
 import '../rust/api/capabilities.dart';
+import '../rust/api/command_output.dart';
 import '../rust/api/details.dart';
 import '../rust/api/events.dart';
 import '../rust/api/files.dart';
@@ -294,6 +295,9 @@ class HostBackend {
   Future<void> updateProvider(String instance) =>
       _host.updateProvider(instance: instance);
 
+  Future<BridgeForceStop> forceStop(String thread) =>
+      _host.forceStop(thread: thread);
+
   Future<List<BridgeToolApproval>> toolApprovals() => _host.toolApprovals();
 
   Future<void> revokeToolApprovals(List<BridgeToolApproval> approvals) =>
@@ -301,6 +305,9 @@ class HostBackend {
 
   Future<List<BridgeGitHubAccountHost>> githubAccounts() =>
       _host.githubAccounts();
+
+  Future<void> setGithubHost(String host, {required bool enabled}) =>
+      _host.setGithubHost(host: host, enabled: enabled);
 
   Future<void> setGithubDefaultAccount(String host, String? account) =>
       _host.setGithubDefaultAccount(host: host, account: account);
@@ -334,6 +341,7 @@ class HostBackend {
     List<BridgeAttachment> attachments = const [],
     List<BridgeReviewComment> reviewComments = const [],
     List<BridgePreviewAnnotation> previewAnnotations = const [],
+    List<BridgeThreadReference> threads = const [],
     BridgeSetChoice choice = defaultSet,
     BridgeToolChanges changes = noToolChanges,
   }) async => SessionBackend._of(
@@ -351,6 +359,7 @@ class HostBackend {
               attachments: attachments,
               reviewComments: reviewComments,
               previewAnnotations: previewAnnotations,
+              threads: threads,
             )
           : project.start(
               thread: thread,
@@ -364,6 +373,7 @@ class HostBackend {
               attachments: attachments,
               reviewComments: reviewComments,
               previewAnnotations: previewAnnotations,
+              threads: threads,
               choice: choice,
               changes: changes,
             ),
@@ -395,6 +405,8 @@ class HostBackend {
         root,
         (project) => project.delete(id: id, worktree: worktree),
       );
+  Future<bool> deleteUnused(String root, String id) =>
+      _projects.use(root, (project) => project.deleteUnused(id: id));
   Future<void> archive(String root, String id, {required bool archived}) =>
       _projects.use(
         root,
@@ -483,6 +495,8 @@ class HostBackend {
   Future<List<BridgeProvider>> providers() => _host.providers();
   Future<List<BridgeProviderStatus>> providerStatuses() =>
       _host.providerStatuses();
+  Future<void> refreshProvider(String instance) =>
+      _host.refreshProvider(instance: instance);
   BridgeUsagePeriod usagePeriod(int days) => _host.usagePeriod(days: days);
   Future<BridgeUsageSummary> usage(
     BridgeUsagePeriod period,
@@ -493,6 +507,10 @@ class HostBackend {
   Future<BridgeUsagePrices> usagePrices() => _host.usagePrices();
   Future<void> setUsagePrices(BridgeUsagePriceChanges changes) =>
       _host.setUsagePrices(changes: changes);
+  Future<bool> answerUsageAccess(String instance, {required bool allowed}) =>
+      _host.answerUsageAccess(instance: instance, allowed: allowed);
+  Future<void> changeUsageAccess(String instance, {required bool allowed}) =>
+      _host.changeUsageAccess(instance: instance, allowed: allowed);
   Future<BridgeResetCreditUse> useResetCredit(
     String instance,
     String? creditId,
@@ -619,13 +637,21 @@ class SessionBackend with HeldOpen {
     List<BridgeAttachment> attachments = const [],
     List<BridgeReviewComment> reviewComments = const [],
     List<BridgePreviewAnnotation> previewAnnotations = const [],
+    List<BridgeThreadReference> threads = const [],
+    bool fresh = false,
+    bool compact = false,
   }) => _session.send(
     text: text,
     steer: steer,
     attachments: attachments,
     reviewComments: reviewComments,
     previewAnnotations: previewAnnotations,
+    threads: threads,
+    fresh: fresh,
+    compact: compact,
   );
+  Future<bool> cancelSetup() => _session.cancelSetup();
+  Future<void> retrySetup(int turn) => _session.retrySetup(turn: turn);
   Future<void> stop() => _session.stop();
   Future<List<BridgeTurn>> turns() => _session.turns();
   Future<List<BridgeFileChange>> turnChanges(
@@ -649,6 +675,7 @@ class SessionBackend with HeldOpen {
       _session.revert(turn: turn, restoreFiles: restoreFiles);
   Future<void> fork(int turn, String thread) =>
       _session.fork(turn: turn, thread: thread);
+  Future<void> sideChat(String thread) => _session.sideChat(thread: thread);
   Future<void> respond(String request, String decision) =>
       _session.respond(request: request, decision: decision);
   Future<void> answer(String request, List<BridgeQuestionAnswer> answers) =>
@@ -672,6 +699,9 @@ class SessionBackend with HeldOpen {
   Future<void> editQueued(int turn, String text) =>
       _session.editQueued(turn: turn, text: text);
   Future<void> cancelQueued(int turn) => _session.cancelQueued(turn: turn);
+  bool outcomeUnknown(Object error) => callUnanswered(error: '$error');
+  Future<void> moveQueued(int turn, int? before) =>
+      _session.moveQueued(turn: turn, before: before);
   Future<String> title() => _session.title();
   Future<bool> builtIn() => _session.builtIn();
   Future<String?> worktree() => _session.worktree();
@@ -767,6 +797,16 @@ class SessionBackend with HeldOpen {
   Future<void> openInEditor(String editor) =>
       _session.openInEditor(editor: editor);
   Future<BridgeHostResources> hostResources() => _session.hostResources();
+
+  static var _outputViews = 0;
+
+  Stream<BridgeCommandOutput> commandOutput(int item) {
+    final view = _outputViews++;
+    return _sessionStream(
+      (session) => session.commandOutput(view: view, item: item),
+      (session) => session.commandOutputStop(view: view),
+    );
+  }
 
   Future<void> terminalOpen(
     String terminal, {

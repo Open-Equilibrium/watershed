@@ -25,6 +25,13 @@ pub struct BridgeAccountCandidate {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeAccountProject {
+    pub root: String,
+    pub repository: String,
+    pub inherited: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeBrokenAccount {
     pub account: String,
     pub error: Option<String>,
@@ -40,11 +47,17 @@ pub struct BridgeGitHubAccountHost {
     pub environment_variable: Option<String>,
     pub overrides: Vec<BridgeAccountOverride>,
     pub candidates: Vec<BridgeAccountCandidate>,
+    pub projects: Vec<BridgeAccountProject>,
+    pub off: bool,
 }
 
 impl AgentHost {
     pub fn github_accounts(&self) -> Result<Vec<BridgeGitHubAccountHost>, String> {
         run(self.host.github_accounts()).map(Mirror::mirror)
+    }
+
+    pub fn set_github_host(&self, host: String, enabled: bool) -> Result<(), String> {
+        run(self.host.set_github_host(&host, enabled))
     }
 
     pub fn set_github_default_account(

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_view.dart';
 import 'package:liquid/src/agent/sidebar.dart';
+import 'package:liquid/src/links/thread_link.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
@@ -317,6 +318,13 @@ void main() {
       await run(tester, 'Restart agent session');
       expect(host.session.calls, contains('restart session'));
       expect(state.notice.value!.text, contains('conversation is kept'));
+    });
+
+    testWidgets('copies the thread as a link that opens it', (tester) async {
+      await show(tester);
+      final link = await copied(tester, () => run(tester, 'Copy thread'));
+      expect(state.notice.value!.text, 'Thread copied');
+      expect(parseThreadLink(link!)?.thread, 'thread-1');
     });
 
     testWidgets('shows the subagents only in a thread that has some', (

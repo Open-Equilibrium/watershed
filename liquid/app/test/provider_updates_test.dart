@@ -34,6 +34,7 @@ BridgeProviderStatus _status(BridgeProviderUpdate update) =>
     BridgeProviderStatus(
       instance: update.instance,
       name: update.name,
+      driver: 'codex',
       enabled: true,
       status: BridgeProviderStatusKey.ready,
       headline: 'Ready',
@@ -94,6 +95,27 @@ void main() {
 
     await tap(tester, inside(_pill, find.textContaining('update failed')));
     expectOne(find.byType(ProvidersPane));
+  });
+
+  testWidgets('an update that failed while the sidebar was hidden is told when '
+      'it opens, and stays through hiding it again', (tester) async {
+    final host = await showSidebar(tester);
+    await tell(tester, host, [_update(_running)]);
+    Future<void> toggle() =>
+        tap(tester, find.byTooltip(RegExp('(Hide|Show) sidebar')));
+    await toggle();
+    expectNone(_pill);
+    await tell(tester, host, [_update(_failed, at: 2)]);
+    for (var times = 0; times < 2; times++) {
+      await toggle();
+      expectOne(inside(_pill, find.text('Codex v1.4.0 update failed')));
+      await toggle();
+    }
+    await toggle();
+    await tap(tester, find.byTooltip('Dismiss until provider status changes'));
+    await toggle();
+    await toggle();
+    expectNone(_pill);
   });
 
   test('updates of several providers are told together, a provider once', () {
@@ -163,6 +185,35 @@ void main() {
       host.failures['updateProvider'] = 'offline';
       await tap(tester, find.text('Update now'));
       expectOne(find.text('Could not update Codex: offline'));
+    });
+
+    testWidgets('forgets a lost answer once the host tells how the update '
+        'went on', (tester) async {
+      await show(tester, _update(_idle));
+      host.failures['updateProvider'] = 'offline';
+      await tap(tester, find.text('Update now'));
+      expectOne(find.text('Could not update Codex: offline'));
+      host.providerStatusList = [_status(_update(_done, at: 5))];
+      news.value++;
+      await tester.pumpAndSettle();
+      expectNone(find.textContaining('Could not update'));
+    });
+
+    testWidgets('keeps a text generation model that is being saved while the '
+        'state of an update changes', (tester) async {
+      await show(tester, _update(_idle));
+      final gate = host.textGenerationGates['claude-opus-5-5'] =
+          Completer<void>();
+      await tap(tester, find.text('Choose model'));
+      await tap(tester, find.text('Claude Opus 5.5').last);
+      host.providerStatusList = [_status(_update(_running))];
+      news.value++;
+      await tester.pumpAndSettle();
+      expectOne(find.text('Updating'));
+      expectOne(find.text('Claude Opus 5.5'));
+      gate.complete();
+      await tester.pumpAndSettle();
+      expectOne(find.text('Claude Opus 5.5'));
     });
 
     testWidgets('follows an update that runs on the host', (tester) async {

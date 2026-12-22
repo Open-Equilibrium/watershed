@@ -1,13 +1,15 @@
 use meta_harness_core::{
     AgentEvent, ApprovalOption, Attached, Attachment, AttachmentKind, BranchChanges,
-    BranchPullRequest, ChangedFile, ChatEvent, ChatEventKind, Context, FileAsset, FileOperation,
-    GitStatus, GuideAttention, GuideExcerpt, GuideFile, GuideNote, GuideRun, GuideStop,
-    HandoffRequest, HtmlRender, ItemDetail, ItemId, ItemKind, ItemStatus, LineCount, ModelChoice,
-    ModelUsage, OptionValue, PendingRequest, PullRequestArtifact, PullRequestCheck,
-    PullRequestDetail, PullRequestFile, PullRequestLabel, PullRequestSummary, Question, Reaction,
-    Request, RequestId, ReviewGuide, ReviewGuideState, ReviewPosition, ReviewThread, SecretField,
-    SecretRequest, Statistics, StepStatus, TaskStep, ThreadComment, ThreadEvent, TimelineEvent,
-    ToolAction, ToolCalls, ToolUse, TurnId, TurnStatistics, Usage,
+    BranchPullRequest, ChangedFile, ChatEvent, ChatEventKind, CompactFirst, Context, FileAsset,
+    FileOperation, GitStatus, GuideAttention, GuideExcerpt, GuideFile, GuideNote, GuideRun,
+    GuideStop, HandoffRequest, HtmlRender, ItemDetail, ItemId, ItemKind, ItemStatus, LineCount,
+    ModelChoice, ModelUsage, OptionValue, PendingRequest, PromptSuggestion, PullRequestArtifact,
+    PullRequestCheck, PullRequestDetail, PullRequestFile, PullRequestLabel, PullRequestSummary,
+    Question, Reaction, Request, RequestId, ReviewGuide, ReviewGuideState, ReviewPosition,
+    ReviewThread, SecretField, SecretRequest, SetupPhase, SetupScript, SetupStage, SetupStageKind,
+    SetupStatus, Statistics, StepStatus, TaskStep, ThreadActivity, ThreadComment, ThreadEvent,
+    ThreadFailure, TimelineEvent, ToolAction, ToolCalls, ToolUse, TurnId, TurnStatistics, Usage,
+    WorktreeSetup,
 };
 
 use crate::api::events::{
@@ -159,12 +161,20 @@ fn approvals_and_questions_write_out_the_hidden_characters_the_chat_shows() {
             kind: "command".to_owned(),
             prompt: "rm\u{202E}x\nls".to_owned(),
             reason: Some("why\u{2066}".to_owned()),
-            options: vec![ApprovalOption {
-                decision: "accept".to_owned(),
-                label: "Allow\u{200B}".to_owned(),
-                warning: Some("careful\u{202E}\nnow".to_owned()),
-                scope: Some("project".to_owned()),
-            }],
+            options: vec![
+                ApprovalOption {
+                    decision: "accept".to_owned(),
+                    label: "Allow\u{200B}".to_owned(),
+                    warning: Some("careful\u{202E}\nnow".to_owned()),
+                    scope: Some("project".to_owned()),
+                },
+                ApprovalOption {
+                    decision: "acceptForSession".to_owned(),
+                    label: "Always allow".to_owned(),
+                    warning: None,
+                    scope: None,
+                },
+            ],
         },
     });
     let approval = request.approval.expect("the approval");
@@ -174,6 +184,7 @@ fn approvals_and_questions_write_out_the_hidden_characters_the_chat_shows() {
     );
     assert_eq!(approval.reason.as_deref(), Some("why<U+2066>"));
     assert!(approval.options[0].for_project);
+    assert!(!approval.options[1].for_project);
     assert_eq!(approval.options[0].label, "Allow<U+200B>");
     assert_eq!(
         approval.options[0].warning.as_deref(),
@@ -960,11 +971,13 @@ fn a_step_an_event_and_a_declined_end_cross_with_what_they_did() {
                     size_bytes: 1,
                 }],
                 sizes: Vec::new(),
+                fresh_session: true,
             },
         },
     )
     .item
     .expect("the declined item");
+    assert!(declined.fresh_session);
     let file = declined.files[0].clone();
     assert_eq!(
         (&*file.name, &*file.shown),
@@ -1057,4 +1070,66 @@ fn an_artifact_shows_hidden_characters_and_keeps_the_page_as_sent() {
         (html.source.as_str(), html.page.as_str()),
         ("<b><U+202E></b>", "<b>\u{202e}</b>")
     );
+}
+
+#[test]
+fn what_a_thread_waits_on_or_failed_with_crosses_with_its_hidden_characters_shown() {
+    let activity = ThreadActivity {
+        suggestion: Some(PromptSuggestion {
+            run: "r".to_owned(),
+            text: "Run\nit\u{202E}".to_owned(),
+        }),
+        compact_first: Some(CompactFirst {
+            tokens: 210_000,
+            from_ms: 5,
+        }),
+        setup: Some(WorktreeSetup {
+            phase: SetupPhase::Failed,
+            started_ms: Some(1),
+            ended_ms: Some(2),
+            branch: Some("t3/a\u{200B}".to_owned()),
+            base: Some("main".to_owned()),
+            worktree: None,
+            script: Some(SetupScript {
+                name: "Install".to_owned(),
+                command: "npm ci".to_owned(),
+                terminal: "setup-1".to_owned(),
+            }),
+            stages: vec![SetupStage {
+                kind: SetupStageKind::Script,
+                status: SetupStatus::Failed,
+                started_ms: Some(1),
+                ended_ms: None,
+                percent: Some(40),
+                detail: None,
+                tail: vec!["no\u{202E}".to_owned()],
+            }],
+            error: Some("Exit 1".to_owned()),
+            handed_off: true,
+        }),
+        failure: Some(ThreadFailure {
+            message: "No credit\u{202E}".to_owned(),
+            detail: None,
+            source: "e@1".to_owned(),
+        }),
+        revision: 3,
+        ..ThreadActivity::default()
+    };
+    let shown = sequenced(
+        1,
+        AgentEvent::ActivityChanged {
+            activity: Box::new(activity),
+        },
+    )
+    .activity
+    .expect("the activity");
+    assert_eq!(shown.revision, 3);
+    assert_eq!(shown.suggestion.unwrap().text, "Run\nit<U+202E>");
+    assert_eq!(shown.compact_first.unwrap().from_ms, 5);
+    assert_eq!(shown.failure.unwrap().message, "No credit<U+202E>");
+    let setup = shown.setup.unwrap();
+    assert_eq!(setup.branch.as_deref(), Some("t3/a<U+200B>"));
+    assert_eq!(setup.script.unwrap().terminal, "setup-1");
+    assert_eq!(setup.stages[0].tail, ["no<U+202E>"]);
+    assert!(setup.handed_off);
 }

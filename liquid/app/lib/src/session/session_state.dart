@@ -9,6 +9,7 @@ import '../agent_hosts/agent_hosts.dart';
 import 'turn_scope.dart';
 import '../rust/api/agents.dart';
 import '../rust/api/attachments.dart';
+import '../rust/api/command_output.dart';
 import '../rust/api/host_settings.dart';
 import '../rust/api/details.dart';
 import '../rust/api/events.dart';
@@ -17,6 +18,7 @@ import '../rust/api/github.dart';
 import '../rust/api/handoff.dart';
 import 'host_link.dart';
 import 'host_notices.dart';
+import '../rust/api/host_notices.dart';
 import '../rust/api/session.dart';
 import '../rust/api/source.dart';
 import '../rust/api/thread.dart';
@@ -26,8 +28,10 @@ import 'assistant_citation.dart';
 import 'composer_drafts.dart';
 import 'composer_menu.dart';
 import 'model_favorites.dart';
+import 'model_names.dart';
 import 'agents_state.dart';
 import 'projects.dart';
+import 'private_text.dart';
 import 'prompt_stash.dart';
 import 'thread_folders.dart';
 import 'thread_undo.dart';
@@ -46,6 +50,7 @@ export 'chat_items.dart';
 export 'git_state.dart';
 export 'sidebar_settings.dart' show ProjectPlace;
 
+part 'multi_model.dart';
 part 'session_actions.dart';
 part 'session_events.dart';
 part 'session_handoff.dart';
@@ -54,6 +59,7 @@ part 'session_lifecycle.dart';
 part 'session_panels.dart';
 part 'session_thread.dart';
 part 'session_tools.dart';
+part 'side_chats.dart';
 
 enum RunStatus { idle, running, waitingForYou }
 
@@ -62,6 +68,10 @@ enum NoticeLevel { info, warning, error }
 typedef ThreadKey = ({String? environment, String thread});
 
 typedef FoundNear = ({String before, String after, bool fromPerson});
+
+typedef MessageAsked = ({ThreadKey thread, String message});
+
+typedef TaskAsked = ({String? address, String task});
 
 typedef FindAsked = ({ThreadKey thread, String text, FoundNear? near});
 
@@ -94,6 +104,12 @@ class Notice {
   final VoidCallback? open;
   final String? openLabel;
 }
+
+typedef UsageAccessChange = ({
+  String? host,
+  String? environment,
+  String instance,
+});
 
 @immutable
 class ModelStandIn {
@@ -136,12 +152,14 @@ class SessionState {
     String? startsOn,
     ProjectList? projects,
     this.folders,
-    ReviewDrafts? reviewDrafts,
+    PrivateText? privateText,
     this.chatSettings,
     OtherGitHosts? otherGitHosts,
     SidebarSettingsController? sidebar,
   }) : projects = projects ?? ProjectList(),
-       reviewDrafts = reviewDrafts ?? ReviewDrafts(),
+       reviewDrafts = privateText?.comments ?? ReviewDrafts(),
+       stash = privateText?.stash ?? PromptStash(),
+       recentSearches = privateText?.searches ?? RecentSearches(),
        otherGitHosts = otherGitHosts ?? OtherGitHosts(),
        sidebar = sidebar ?? SidebarSettingsController(),
        main = null {
@@ -157,6 +175,8 @@ class SessionState {
       projects = shown.projects,
       folders = shown.folders,
       reviewDrafts = shown.reviewDrafts,
+      stash = shown.stash,
+      recentSearches = shown.recentSearches,
       chatSettings = shown.chatSettings,
       otherGitHosts = shown.otherGitHosts,
       sidebar = shown.sidebar,
@@ -191,6 +211,8 @@ class SessionState {
   VoidCallback? showThread;
 
   VoidCallback? revealThread;
+  SideChats? sideChats;
+  final startingSideChats = ValueNotifier(const <String>{});
   ValueChanged<ThreadKey>? leaving;
 
   void _start() {
@@ -213,6 +235,9 @@ class SessionState {
   void _syncDraftKey() => composerDrafts.moveTo(
     agents.composing.value ? newAgentDraft : draftOfThread(thread.key),
   );
+
+  late final ValueNotifier<Set<String>> dismissedProblems =
+      main?.dismissedProblems ?? ValueNotifier(const {});
 
   late final AgentHostSet _agents =
       main?._agents ?? AgentHostSet(_agentsAnnounced, _rereadThreads);
@@ -364,7 +389,7 @@ class SessionState {
   late final ValueNotifier<Set<String>> dismissedLinks =
       main?.dismissedLinks ?? ValueNotifier(const {});
 
-  late final PromptStash stash = main?.stash ?? PromptStash();
+  final PromptStash stash;
 
   final replyDrafts = <(PullRequestPlace, String), String>{};
 
@@ -378,18 +403,28 @@ class SessionState {
   final _pending = <ThreadKey, List<BridgePreviewAnnotation>>{};
   final _sending = <ThreadKey, Object>{};
   final _shots = Expando<Uint8List>();
+  final _startedWith = <String>{};
+  Uint8List? screenshotOf(BridgePreviewAnnotation annotation) =>
+      _shots[annotation];
 
   final scrollChatTo = ValueNotifier<int?>(null);
   final findAsked = ValueNotifier<FindAsked?>(null);
+  final messageAsked = ValueNotifier<MessageAsked?>(null);
+  late final ValueNotifier<TaskAsked?> taskAsked =
+      main?.taskAsked ?? ValueNotifier(null);
   final scrollChatToEnd = ValueNotifier<int>(0);
   final stepChat = ValueNotifier<int?>(null);
 
   late final ValueNotifier<List<HostThread>> recent =
       main?.recent ?? ValueNotifier(const []);
-  final recentSearches = RecentSearches();
+  final RecentSearches recentSearches;
   late final StreamController<ThreadMove> _moves =
       main?._moves ?? StreamController.broadcast(sync: true);
   Stream<ThreadMove> get threadMoves => _moves.stream;
+  late final StreamController<UsageAccessChange> _usageAccess =
+      main?._usageAccess ?? StreamController.broadcast(sync: true);
+  Stream<UsageAccessChange> get usageAccessChanges => _usageAccess.stream;
+  void tellUsageAccess(UsageAccessChange change) => _usageAccess.add(change);
   late final ValueNotifier<List<BridgeSnoozePreset>?> snoozePresets =
       main?.snoozePresets ?? ValueNotifier(null);
 
@@ -467,6 +502,7 @@ class SessionState {
       await beside.dispose();
     }
     unawaited(_moves.close());
+    unawaited(_usageAccess.close());
     _agents.closeAll();
   }
 }

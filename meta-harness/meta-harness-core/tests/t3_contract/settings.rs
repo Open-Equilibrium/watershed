@@ -1,8 +1,8 @@
 use super::*;
 use meta_harness_core::{
-    AccountRule, AccountRuleKind, BlockState, HostSettingsPatch, ModelAlias, ModelChoice,
-    ModelPrice, ProjectScriptConfig, ProjectSettingsPatch, UsagePriceChange, UsageRead,
-    current_period, default_snooze_presets,
+    AccountRule, AccountRuleKind, BlockState, ForceStopEnd, HostSettingsPatch, ModelAlias,
+    ModelChoice, ModelPrice, ProjectScriptConfig, ProjectSettingsPatch, UsageAnswer,
+    UsagePriceChange, UsageRead, current_period, default_snooze_presets,
 };
 
 pub(super) async fn round_trip(host: &remote::Host, home: &Path) {
@@ -23,6 +23,7 @@ pub(super) async fn empty_usage(host: &remote::Host) {
         }
     }
     custom_prices(host).await;
+    usage_access(host).await;
     assert!(host.use_reset_credit("missing", None).await.is_err());
     for fresh in [false, true] {
         let limits = host.usage_limits(fresh).await.unwrap();
@@ -64,6 +65,31 @@ async fn custom_prices(host: &remote::Host) {
     assert!(prices.models.is_empty() && prices.aliases.is_empty());
 }
 
+async fn usage_access(host: &remote::Host) {
+    let period = current_period(1).unwrap();
+    let asked = async || {
+        let summary = host.usage(&period, UsageRead::Complete).await.unwrap();
+        let requests = summary.access_requests.into_iter();
+        requests.map(|request| request.instance).collect::<Vec<_>>()
+    };
+    let instance = asked()
+        .await
+        .into_iter()
+        .next()
+        .expect("T3 asks about an agent nobody has answered for");
+    let answer =
+        async |instance: &str, allowed, how| host.set_usage_access(instance, allowed, how).await;
+    assert!(answer(&instance, false, UsageAnswer::First).await.unwrap());
+    assert!(!answer(&instance, true, UsageAnswer::First).await.unwrap());
+    assert!(!asked().await.contains(&instance));
+    let statuses = host.provider_statuses().await.unwrap();
+    let status = statuses.iter().find(|status| status.instance == instance);
+    assert_eq!(status.unwrap().usage_access, Some(false));
+    assert!(answer(&instance, true, UsageAnswer::Change).await.unwrap());
+    assert!(answer("missing", true, UsageAnswer::First).await.is_err());
+    assert!(answer("missing", true, UsageAnswer::Change).await.is_err());
+}
+
 fn remembered(tool: &str) -> serde_json::Value {
     json!({"projectId": "gone", "instanceId": "codex", "server": "t3-code", "tool": tool})
 }
@@ -81,16 +107,38 @@ async fn tool_approvals(host: &remote::Host, home: &Path) {
 }
 
 async fn github_accounts(host: &remote::Host) {
-    let rule = |account: Option<&str>| AccountRule {
+    let rule_of = |owner: &str, account: Option<&str>| AccountRule {
         host: "github.com".into(),
-        scope: Some((AccountRuleKind::Owner, "Acme".into())),
+        scope: Some((AccountRuleKind::Owner, owner.into())),
         account: account.map(str::to_owned),
     };
+    let rule = |account: Option<&str>| rule_of("Acme", account);
+    let owners = ["one", "two", "three", "four"];
+    for account in [Some("work"), None] {
+        let [one, two, three, four] = owners.map(|owner| rule_of(owner, account));
+        let saved = tokio::join!(
+            host.set_github_account(&one),
+            host.set_github_account(&two),
+            host.set_github_account(&three),
+            host.set_github_account(&four),
+        );
+        assert_eq!(saved, (Ok(()), Ok(()), Ok(()), Ok(())));
+        let hosts = host.github_accounts().await.unwrap();
+        let kept: usize = hosts.iter().map(|known| known.overrides.len()).sum();
+        assert_eq!(kept, if account.is_some() { owners.len() } else { 0 });
+    }
     host.set_github_account(&rule(Some("work"))).await.unwrap();
     let hosts = host.github_accounts().await.unwrap();
     let github = hosts.iter().find(|known| known.host == "github.com");
     let saved = &github.unwrap().overrides[0];
     assert_eq!((&*saved.name, &*saved.account), ("acme", "work"));
+    for on in [false, true] {
+        host.set_github_host("github.com", on).await.unwrap();
+        let hosts = host.github_accounts().await.unwrap();
+        let github = hosts.iter().find(|known| known.host == "github.com");
+        assert_eq!(github.unwrap().off, !on);
+        assert_eq!(github.unwrap().overrides.len(), 1);
+    }
     host.set_github_account(&rule(None)).await.unwrap();
     let hosts = host.github_accounts().await.unwrap();
     assert!(hosts.iter().all(|known| known.overrides.is_empty()));
@@ -103,19 +151,28 @@ async fn notices(host: &remote::Host) {
         "{notices:?}"
     );
     assert!(host.update_provider("no-such-provider").await.is_err());
+    assert!(host.force_stop("no-such-thread").await.is_err());
+    let resting = host.threads().await.unwrap();
+    let resting = resting.iter().find(|listed| !listed.thread.running);
+    let stopped = host.force_stop(&resting.unwrap().thread.id).await.unwrap();
+    assert_eq!(stopped.end, ForceStopEnd::Stopped);
 }
 
 async fn workflows(host: &remote::Host) {
     let inbox = host.workflow_runs().await.unwrap();
     assert!(inbox.runs.is_empty());
     assert!(inbox.questions.is_empty());
+    assert!(host.host_settings().await.unwrap().suggest_prompts);
     host.update_host_settings(&HostSettingsPatch {
         workflows: Some(true),
+        suggest_prompts: Some(false),
         ..HostSettingsPatch::default()
     })
     .await
     .unwrap();
-    assert!(host.host_settings().await.unwrap().workflows);
+    let changed = host.host_settings().await.unwrap();
+    assert!(changed.workflows && !changed.suggest_prompts);
+    host.refresh_provider("claudeAgent").await.unwrap();
     let saved = host
         .save_workflow_definition("liquid-check.ts", "export const notAWorkflow = 1;\n")
         .await
@@ -170,7 +227,12 @@ async fn project_settings(host: &remote::Host, home: &Path, repo: &Path) {
     );
     let saved = json_file(&home.join("t3/userdata/settings.json"));
     let entry = &saved["projectSettingsOverrides"];
-    let project = entry.as_object().unwrap().values().next().unwrap();
+    let project = entry
+        .as_object()
+        .unwrap()
+        .values()
+        .find(|project| project["defaultProjectScripts"][0]["name"] == "Unit tests")
+        .unwrap();
     assert_eq!(project["defaultAutoPull"], true);
     assert_eq!(project["defaultProjectScripts"][0]["icon"], "test");
     assert_eq!(project["defaultProjectScripts"][0]["async"], false);
@@ -188,7 +250,7 @@ async fn settings(host: &remote::Host, home: &Path) {
         "worktree_on_delete":false,"worktree_on_merge":false,"worktree_unchanged":false,
         "worktree_policy_overrides":false,"workflows":false,"auto_update_providers":false,"merge_method":"last_selected",
         "remove_agent_credits":false,"git_fetch_seconds":30,"continue_after_restarts":true,
-        "keep_awake":true
+        "keep_awake":true,"suggest_prompts":true
     });
     assert_eq!(json!(host.host_settings().await.unwrap()), expected);
     let patch = json!({

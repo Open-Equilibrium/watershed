@@ -25,6 +25,7 @@ class PrimaryAction extends StatefulWidget {
     required this.sending,
     required this.steerFirst,
     required this.blocked,
+    this.compacts,
     required this.onSend,
     required this.onStop,
   });
@@ -37,6 +38,7 @@ class PrimaryAction extends StatefulWidget {
   final bool sending;
   final bool steerFirst;
   final String blocked;
+  final String? compacts;
   final void Function({required bool steer}) onSend;
   final VoidCallback onStop;
 
@@ -143,7 +145,9 @@ class PrimaryActionState extends State<PrimaryAction> {
       label: widget.editing
           ? 'Update queued message'
           : !dispatches
-          ? 'Submit message'
+          ? widget.compacts == null
+                ? 'Submit message'
+                : 'Compact and send'
           : steers
           ? 'Steer message'
           : 'Queue message',
@@ -154,8 +158,10 @@ class PrimaryActionState extends State<PrimaryAction> {
           : steers
           ? LucideIcons.cornerUpRight
           : LucideIcons.listPlus,
-      tooltip: !dispatches
+      tooltip: widget.editing
           ? null
+          : !dispatches
+          ? widget.compacts
           : widget.steerFirst
           ? 'Click to steer, $other to queue'
           : 'Click to queue, $other to steer',

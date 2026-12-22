@@ -9,8 +9,11 @@ import 'package:flutter/widgets.dart' show FocusNode;
 import '../rust/api/terminal.dart';
 import '../session/backend.dart';
 
+String? terminalNumber(String id) =>
+    RegExp(r'^term(?:inal)?-(\d+)').firstMatch(id)?.group(1);
+
 String terminalLabel(String id) {
-  final number = RegExp(r'^term(?:inal)?-(\d+)').firstMatch(id)?.group(1);
+  final number = terminalNumber(id);
   return number == null ? id : 'Terminal $number';
 }
 

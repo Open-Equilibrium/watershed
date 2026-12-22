@@ -7,12 +7,12 @@ use meta_harness_core::{
     ProjectFileStatus, ProjectScriptConfig, ProjectSettings, ProjectSettingsPatch, ProviderLimits,
     ResetCreditOption, ResetCreditUse, ResetCredits, Retention, Schedule, ScheduleKind,
     ScheduledTask, Secret, SettleAfter, SnoozeDay, SnoozePreset, Span, TaskDestination,
-    TaskProject, TaskSetup, TaskWorkspace, TokenSplit, UsageBucket, UsageLimits, UsagePeriod,
-    UsagePrices, UsageRead, UsageSource, UsageSummary, WebhookDelivery, WebhookFilter,
-    WebhookRequest, WebhookSettings, WebhookSignature, WorkflowChoice, WorkflowDefinitions,
-    WorkflowFile, WorkflowInbox, WorkflowProblem, WorkflowQuestion, WorkflowRunDetail,
-    WorkflowRunSummary, WorkflowStepEntry, WorkflowWrite, WorktreeSubmodules, WritingMode,
-    WritingStylePatch,
+    TaskProject, TaskSetup, TaskWorkspace, TokenSplit, UsageAccessRequest, UsageBucket,
+    UsageLimits, UsagePeriod, UsagePrices, UsageRead, UsageSource, UsageSummary, WebhookDelivery,
+    WebhookFilter, WebhookRequest, WebhookSettings, WebhookSignature, WorkflowChoice,
+    WorkflowDefinitions, WorkflowFile, WorkflowInbox, WorkflowProblem, WorkflowQuestion,
+    WorkflowRunDetail, WorkflowRunSummary, WorkflowStepEntry, WorkflowWrite, WorktreeSubmodules,
+    WritingMode, WritingStylePatch,
 };
 
 use super::visible::Visible;
@@ -47,8 +47,8 @@ use crate::api::session::{BridgeModelFallback, BridgePermissions};
 use crate::api::usage::{
     BridgeCategoryCost, BridgeExternalUsage, BridgeLimitsAccount, BridgeModelAlias,
     BridgeModelPrice, BridgeProviderLimits, BridgeResetCreditOption, BridgeResetCreditUse,
-    BridgeResetCredits, BridgeTokenSplit, BridgeUsageBucket, BridgeUsagePeriod, BridgeUsagePrices,
-    BridgeUsageRead, BridgeUsageSource, BridgeUsageSummary,
+    BridgeResetCredits, BridgeTokenSplit, BridgeUsageAccessRequest, BridgeUsageBucket,
+    BridgeUsagePeriod, BridgeUsagePrices, BridgeUsageRead, BridgeUsageSource, BridgeUsageSummary,
 };
 use crate::api::workflows::{
     BridgeWorkflowChoice, BridgeWorkflowDefinitions, BridgeWorkflowDetail, BridgeWorkflowFile,
@@ -245,7 +245,7 @@ mirrors! {
         branch_name_instructions, worktree_keep_when, worktree_after, worktree_settled_after,
         worktree_on_delete, worktree_on_merge, worktree_unchanged, worktree_policy_overrides,
         workflows, auto_update_providers, merge_method, remove_agent_credits,
-        git_fetch_seconds, continue_after_restarts, keep_awake,
+        git_fetch_seconds, continue_after_restarts, keep_awake, suggest_prompts,
     }
     (patch: BridgeHostSettingsPatch) -> HostSettingsPatch {
         settle_on_merge,
@@ -268,11 +268,14 @@ mirrors! {
         worktree_on_delete, worktree_on_merge, worktree_unchanged, workflows,
         auto_update_providers,
         merge_method, remove_agent_credits, git_fetch_seconds, continue_after_restarts,
-        keep_awake,
+        keep_awake, suggest_prompts,
     }
     (summary: UsageSummary) -> BridgeUsageSummary {
         read_at_ms, buckets, sources, pricing_source: summary.pricing_source.name(), priced_at_ms,
-        chatgpt_sharing,
+        chatgpt_sharing, access_requests, access_problem: summary.access_problem.text(),
+    }
+    (request: UsageAccessRequest) -> BridgeUsageAccessRequest {
+        instance, driver: request.driver.name(), name: request.name.name(),
     }
     (bucket: UsageBucket) -> BridgeUsageBucket {
         day, hour_start, provider: bucket.provider.name(), model: bucket.model.name(),

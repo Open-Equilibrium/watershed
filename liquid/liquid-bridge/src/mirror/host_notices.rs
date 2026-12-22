@@ -1,23 +1,25 @@
 use meta_harness_core::{
-    AccountCandidate, AccountOverride, AccountRuleKind, BrokenAccount, GitHubAccountHost,
-    HostNotices, HostPressure, PressureAgent, PressureKind, PressureWarning, ProviderUpdate,
-    ToolApproval, UpdateState,
+    AccountCandidate, AccountOverride, AccountProject, AccountRuleKind, BrokenAccount, ForceStop,
+    ForceStopEnd, GitHubAccountHost, HostNotices, HostPressure, PressureAgent, PressureKind,
+    PressureWarning, ProviderUpdate, ToolApproval, UpdateState,
 };
 
 use super::visible::Visible;
 use super::{fitting, mirrors, same_kinds};
 use crate::api::github_accounts::{
-    BridgeAccountCandidate, BridgeAccountOverride, BridgeAccountRuleKind, BridgeBrokenAccount,
-    BridgeGitHubAccountHost,
+    BridgeAccountCandidate, BridgeAccountOverride, BridgeAccountProject, BridgeAccountRuleKind,
+    BridgeBrokenAccount, BridgeGitHubAccountHost,
 };
 use crate::api::host_notices::{
-    BridgeHostNotices, BridgeHostPressure, BridgePressureAgent, BridgePressureKind,
-    BridgePressureWarning, BridgeProviderUpdate, BridgeUpdateState,
+    BridgeForceStop, BridgeForceStopEnd, BridgeHostNotices, BridgeHostPressure,
+    BridgePressureAgent, BridgePressureKind, BridgePressureWarning, BridgeProviderUpdate,
+    BridgeUpdateState,
 };
 use crate::api::tool_approvals::BridgeToolApproval;
 
 same_kinds! {
     BridgeAccountRuleKind = AccountRuleKind { Owner, Repository }
+    BridgeForceStopEnd = ForceStopEnd { Stopped, ShuttingDown, Shared }
     BridgePressureKind = PressureKind { Memory, Disk, Cpu, Io }
     BridgeUpdateState = UpdateState { Idle, Queued, Running, Succeeded, Failed, Unchanged }
 }
@@ -33,10 +35,13 @@ mirrors! {
     }
     (rule: AccountOverride) -> BridgeAccountOverride { kind, name, account, signed_in }
     (candidate: AccountCandidate) -> BridgeAccountCandidate { kind, name, account }
+    (project: AccountProject) -> BridgeAccountProject { root, repository, inherited }
     (broken: BrokenAccount) -> BridgeBrokenAccount { account, error: broken.error.text() }
     (host: GitHubAccountHost) -> BridgeGitHubAccountHost {
         host, active, default_account, logins, broken, environment_variable, overrides, candidates,
+        projects, off,
     }
+    (stop: ForceStop) -> BridgeForceStop { end, shared_with }
     (warning: PressureWarning) -> BridgePressureWarning {
         kind, since_ms: fitting(warning.since_ms),
     }

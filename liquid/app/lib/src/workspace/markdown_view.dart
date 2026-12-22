@@ -15,6 +15,8 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../controls.dart';
+import 'chat_code.dart';
+import 'chat_table.dart';
 import 'section/section_editor.dart';
 import 'section/section_links.dart';
 import 'section/section_paragraph.dart';
@@ -101,12 +103,16 @@ class MarkdownView extends StatefulWidget {
     this.openCode,
     this.openSource,
     this.onCite,
+    this.askAside,
     this.picture,
+    this.runnable = false,
   });
 
   final String text;
 
   final ValueChanged<String>? onCite;
+
+  final ValueGetter<ValueChanged<String>?>? askAside;
 
   final Widget Function(String page, String block, Widget link)? embed;
 
@@ -117,6 +123,8 @@ class MarkdownView extends StatefulWidget {
   final OpenSourceTab? openSource;
 
   final bool chat;
+
+  final bool runnable;
 
   final Widget Function(List<MarkdownPicture> pictures, int index)? picture;
 
@@ -168,20 +176,23 @@ class _MarkdownViewState extends State<MarkdownView> {
         anchor: _anchor,
         tooLong: _selected.length > assistantCitationMaxLength,
         focus: _citeFocus,
-        onCite: () => _cite(region),
+        onCite: () => _act(region, widget.onCite),
+        onAskAside: switch (widget.askAside?.call()) {
+          final ask? => () => _act(region, ask),
+          null => null,
+        },
         onDismiss: _dismissToolbar,
       ),
     );
     Overlay.of(context).insert(_toolbar!);
   }
 
-  void _cite(SelectableRegionState? region) {
-    final cite = widget.onCite;
+  void _act(SelectableRegionState? region, ValueChanged<String>? act) {
     final selected = _selected;
     _dismissToolbar();
     region?.clearSelection();
     region?.hideToolbar();
-    if (cite != null) cite(selected);
+    act?.call(selected);
   }
 
   void _drop() {
@@ -291,35 +302,11 @@ class _MarkdownViewState extends State<MarkdownView> {
                 ),
                 BridgePastedKind.code => _framed(
                   ws,
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (widget.chat)
-                        Row(
-                          children: [
-                            Text(
-                              item.language,
-                              style: smallStyle(ws.textMuted),
-                            ),
-                            const Spacer(),
-                            GhostButton(
-                              label: 'Copy',
-                              onPressed: () => unawaited(
-                                Clipboard.setData(
-                                  ClipboardData(text: item.text),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      _marks.text(
-                        highlight(context, item.text, language: item.language),
-                        style: const TextStyle(
-                          fontFamilyFallback: WsMetrics.fontMono,
-                          fontSize: WsMetrics.fsCompact,
-                        ),
-                      ),
-                    ],
+                  _code(
+                    item,
+                    runnable:
+                        widget.runnable &&
+                        (index < items.length - 1 || endsInFence(widget.text)),
                   ),
                 ),
                 BridgePastedKind.image when _onWeb(item.source ?? '') =>
@@ -368,35 +355,56 @@ class _MarkdownViewState extends State<MarkdownView> {
 
   Widget _table(WsPalette ws, String text) {
     final rows = _tableRows(text);
+    final table = Table(
+      border: TableBorder.all(color: ws.border),
+      defaultColumnWidth: const IntrinsicColumnWidth(),
+      children: [
+        for (final (index, row) in rows.indexed)
+          TableRow(
+            children: [
+              for (final cell in row)
+                Padding(
+                  padding: const EdgeInsets.all(WsMetrics.space2),
+                  child: _marks.text(
+                    TextSpan(text: cell),
+                    style: TextStyle(
+                      fontWeight: index == 0
+                          ? WsMetrics.fwSemibold
+                          : WsMetrics.fwRegular,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+      ],
+    );
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: WsMetrics.space2),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Table(
-          border: TableBorder.all(color: ws.border),
-          defaultColumnWidth: const IntrinsicColumnWidth(),
-          children: [
-            for (final (index, row) in rows.indexed)
-              TableRow(
-                children: [
-                  for (final cell in row)
-                    Padding(
-                      padding: const EdgeInsets.all(WsMetrics.space2),
-                      child: _marks.text(
-                        TextSpan(text: cell),
-                        style: TextStyle(
-                          fontWeight: index == 0
-                              ? WsMetrics.fwSemibold
-                              : WsMetrics.fwRegular,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-          ],
-        ),
+      child: widget.chat
+          ? ChatTable(rows: rows, table: table)
+          : SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: table,
+            ),
+    );
+  }
+
+  Widget _code(BridgePasted item, {required bool runnable}) {
+    final code = _marks.text(
+      highlight(context, item.text, language: item.language),
+      style: const TextStyle(
+        fontFamilyFallback: WsMetrics.fontMono,
+        fontSize: WsMetrics.fsCompact,
       ),
     );
+    return widget.chat
+        ? ChatCode(
+            code: item.text,
+            language: item.language,
+            runnable: runnable,
+            child: code,
+          )
+        : code;
   }
 
   Widget _framed(WsPalette ws, Widget child) => Container(
@@ -520,6 +528,7 @@ class _CiteToolbar extends StatelessWidget {
     required this.tooLong,
     required this.focus,
     required this.onCite,
+    required this.onAskAside,
     required this.onDismiss,
   });
 
@@ -527,6 +536,7 @@ class _CiteToolbar extends StatelessWidget {
   final bool tooLong;
   final FocusNode focus;
   final VoidCallback onCite;
+  final VoidCallback? onAskAside;
   final VoidCallback onDismiss;
 
   @override
@@ -545,11 +555,22 @@ class _CiteToolbar extends StatelessWidget {
       },
       child: FloatingPanel(
         padding: const EdgeInsets.all(WsMetrics.space1),
-        child: GhostButton(
-          label: tooLong ? 'Shorten selection' : 'Cite',
-          icon: LucideIcons.textQuote,
-          focusNode: focus,
-          onPressed: tooLong ? () {} : onCite,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            GhostButton(
+              label: tooLong ? 'Shorten selection' : 'Cite',
+              icon: LucideIcons.textQuote,
+              focusNode: focus,
+              onPressed: tooLong ? () {} : onCite,
+            ),
+            if (onAskAside case final ask? when !tooLong)
+              GhostButton(
+                label: 'Ask in side chat',
+                icon: LucideIcons.messagesSquare,
+                onPressed: ask,
+              ),
+          ],
         ),
       ),
     ),

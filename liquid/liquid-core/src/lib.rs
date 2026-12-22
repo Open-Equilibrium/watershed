@@ -41,6 +41,7 @@ mod model;
 mod mutation;
 mod order;
 mod patch;
+mod private_text;
 mod proposal;
 mod purge;
 mod repository_link;
@@ -145,6 +146,7 @@ pub use mutation::{
     Actor, Applied, Cell, Changed, Created, Error, FieldKind, Limit, Mutation, Origin, Place,
     Request, TextStyle,
 };
+pub use private_text::{MAX_PRIVATE_TEXT, PrivateText, PrivateTextStore};
 pub use proposal::Proposal;
 pub use repository_link::{GithubView, github_view};
 pub use review::{
