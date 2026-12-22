@@ -298,6 +298,12 @@ impl Thread {
         (snapshot(&mut state), receiver)
     }
 
+    pub(crate) fn watched(&self) -> bool {
+        let state = self.state();
+        state.lineage.receiver_count() > 0
+            || state.subscribers.iter().any(|sender| !sender.is_closed())
+    }
+
     pub fn ended(&self) -> bool {
         self.state().ended
     }

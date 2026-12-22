@@ -39,13 +39,13 @@ pub(super) fn run(id: &str, ordinal: u64, status: &str, message: &str) -> Value 
 }
 
 pub(super) async fn attach(fake: &Fake) -> Thread {
-    Thread::follow(
-        fake.client().await,
-        "thread-1".to_owned(),
-        "/repo".to_owned(),
-    )
-    .await
-    .unwrap()
+    attach_as(fake.client().await, "thread-1").await
+}
+
+async fn attach_as(client: crate::t3::Client, id: &str) -> Thread {
+    Thread::follow(client, id.to_owned(), "/repo".to_owned())
+        .await
+        .unwrap()
 }
 
 pub(super) async fn follow(projection: Value, sequence: u64) -> (Fake, Thread) {
@@ -103,6 +103,40 @@ pub(super) fn command(fake: &Fake) -> Value {
         command.as_object_mut().unwrap().remove(id);
     }
     command
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_client_keeps_the_threads_it_watches_and_only_the_last_few_it_left() {
+    let snapshot =
+        json!({"kind": "snapshot", "snapshotSequence": 1, "projection": projection(json!({}))});
+    let fake = Fake::start(move |tag, _, id| match tag {
+        SUBSCRIBE => vec![chunk(id, vec![snapshot.clone()])],
+        _ => vec![ok(id, json!({}))],
+    })
+    .await;
+    let client = fake.client().await;
+    let mut threads = Vec::new();
+    let mut watched = Vec::new();
+    let mut left = String::new();
+    for n in 0..12 {
+        let thread = attach_as(client.clone(), &format!("thread-{n}")).await;
+        match n {
+            1 => watched.push(thread.subscribe().1),
+            2 => {
+                left = fake.request_id(SUBSCRIBE);
+                drop(thread.subscribe());
+            }
+            _ => {}
+        }
+        crate::service::keep(&mut threads, thread);
+    }
+    let kept: Vec<&str> = threads.iter().map(|(id, _)| id.as_str()).collect();
+    assert_eq!(kept, ["thread-1", "thread-9", "thread-10", "thread-11"]);
+    within(
+        "the end of the thread that was left",
+        fake.interrupted(&left),
+    )
+    .await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
