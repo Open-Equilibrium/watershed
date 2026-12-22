@@ -225,15 +225,7 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn rows_listed(&mut self, call: &Call) -> Answer {
         let (table, database) = self.table_named(call)?;
         let holds = format!("A page holds at most {ROWS_MAX} rows.");
-        let limit = call.limit("table rows", holds, ROWS_MAX, ROWS_DEFAULT)?;
-        if limit == 0 {
-            return Err(usage("table rows --limit takes at least 1 row."));
-        }
-        let start = call.text("cursor").map_or(Ok(0), |cursor| {
-            cursor
-                .parse::<usize>()
-                .map_err(|_| usage("The cursor is not one from table rows."))
-        })?;
+        let window = call.window("table rows", holds, ROWS_MAX, ROWS_DEFAULT)?;
         let hidden = self.hidden_fields(call.permission, &table, &database, &[])?;
         let mut filters = Vec::new();
         for pair in call.strings("where")? {
@@ -256,22 +248,22 @@ impl<S: Store> Workspace<S> {
             filters,
             unit: GroupUnit::default(),
             within: None,
-            start,
-            limit,
+            start: window.start,
+            limit: window.limit,
             search: None,
             totals: Vec::new(),
         };
         let page = self.rows(&table, &query)?;
-        let next = start + page.rows.len();
         let rows = page
             .rows
             .iter()
             .map(|row| row_json(&table, &database, row, &hidden));
-        Ok(json!({
+        let mut listed = json!({
             "rows": rows.collect::<Vec<_>>(),
             "count": page.count,
-            "cursor": (next < page.count).then(|| next.to_string()),
-        }))
+        });
+        window.mark(&mut listed, window.end() < page.count);
+        Ok(listed)
     }
 
     pub(crate) fn row_add(&mut self, call: &mut Call) -> Answer {

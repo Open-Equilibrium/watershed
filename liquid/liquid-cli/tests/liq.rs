@@ -210,7 +210,8 @@ fn command_payloads_and_import_boundaries() -> std::io::Result<()> {
     });
     let cases = json!({
         "status": ["", {}],
-        "pages": ["", {}],
+        "pages": ["--search budget --under P --limit 3 --cursor 3",
+            {"search":"budget","under":"P","limit":3,"cursor":"3"}],
         "page read": ["P", {"page":"P"}],
         "page new": ["Trip", {"title":"Trip","under":null}],
         "page import": ["trip --under P", {"under":"P"}],

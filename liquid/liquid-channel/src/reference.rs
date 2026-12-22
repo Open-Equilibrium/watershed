@@ -37,7 +37,8 @@ macro_rules! commands {
 
 commands! {
     "status" => "", [], [], [];
-    "pages" => "", [], [], [];
+    "pages" => " [--search words] [--under <page>] [--limit n] [--cursor c]",
+        [], ["search", "under", "limit", "cursor"], [];
     "page read" => " <page>", ["page"], [], [];
     "page new" => " <title> [--under <page>]", ["title"], ["under"], [];
     "page import" => " <file-or-folder>... [--under <page>]", ["paths"], ["under"], [];
@@ -96,7 +97,7 @@ bad_request: the channel could not read the request
 forbidden: only the account that runs Liquid may use the channel
 closed: the Workspace is closed
 stopped: Liquid stopped serving the Workspace
-A change that waits for the person returns {\"proposal\": id}; the person allows or denies it in Liquid. Deletions, permission, grant and automation changes wait when the Role marks them sensitive.\nPages and text are Markdown: page read returns a Page as Markdown, page import takes Markdown files or folders.\nA Code document (a skill's file or an MCP server's config) is read with code read; code set takes its full new text on stdin. An agent's change to one waits in Liquid: a review change the person keeps or reverts, or a proposal the person allows or denies.\nliq sources lists the GitHub repository Sources only: id, name, repository (owner/name) and View tabs with id, list, name, link, url (the tab on GitHub) and partly (true when a filter has no GitHub qualifier). It never lists rows; read them on GitHub, for example with gh.\n";
+A change that waits for the person returns {\"proposal\": id}; the person allows or denies it in Liquid. Deletions, permission, grant and automation changes wait when the Role marks them sensitive.\nliq pages lists the Pages you may read, and --search finds them by the words of their titles and text (the start of a word is enough); a hit in the text comes with the text around it. --under keeps to the Pages below one Page. It returns a cursor while more Pages remain: pass it back as --cursor with the same options.\nPages and text are Markdown: page read returns a Page as Markdown, page import takes Markdown files or folders.\nA Code document (a skill's file or an MCP server's config) is read with code read; code set takes its full new text on stdin. An agent's change to one waits in Liquid: a review change the person keeps or reverts, or a proposal the person allows or denies.\nliq sources lists the GitHub repository Sources only: id, name, repository (owner/name) and View tabs with id, list, name, link, url (the tab on GitHub) and partly (true when a filter has no GitHub qualifier). It never lists rows; read them on GitHub, for example with gh.\n";
 
 const TABLES: &str = "\
 Rows are read with table rows (filters, sorts, a limit and a cursor) and changed with row add, row set and row rm.

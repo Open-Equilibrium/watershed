@@ -3,7 +3,10 @@
 mod common;
 
 use common::*;
-use liquid_core::{Actor, FieldKind, Grant, Mutation, Repository, Target, Template};
+use liquid_core::{
+    Actor, AgentProfileId, AreaId, Cell, Created, FieldKind, Grant, Mutation, PageId, Repository,
+    Target, Template,
+};
 use serde_json::{Value, json};
 
 #[test]
@@ -86,7 +89,9 @@ fn liq_refuses_with_a_code_an_agent_can_act_on_and_changes_nothing() {
             set_agent_role(&mut w, narrow);
         }
         let others = usize::from(!narrowed);
-        for (command, count) in [("pages", 1), ("tables", others), ("sources", others)] {
+        let (listed, _) = w.cli(actor.clone(), "pages", json!({})).unwrap();
+        assert_eq!(listed["count"], 1);
+        for (command, count) in [("tables", others), ("sources", others)] {
             let (listed, _) = w.cli(actor.clone(), command, json!({})).unwrap();
             assert_eq!(listed.as_array().unwrap().len(), count, "{command}");
         }
@@ -109,4 +114,109 @@ fn liq_refuses_with_a_code_an_agent_can_act_on_and_changes_nothing() {
     let (own, _) = w.cli(actor, "proposals", json!({})).unwrap();
     let (none, _) = w.cli(other, "proposals", json!({})).unwrap();
     assert_eq!((&own[0]["id"], none), (&answer["proposal"], json!([])));
+}
+
+fn below(w: &mut Workspace, area: &AreaId, parent: &PageId, title: &str) -> PageId {
+    let Created::Page(page) = created(
+        w,
+        Mutation::CreatePage {
+            id: None,
+            area: area.clone(),
+            parent: Some(parent.clone()),
+            title: title.into(),
+        },
+    ) else {
+        panic!("a Page")
+    };
+    page
+}
+
+fn titles(listed: &Value) -> Vec<&str> {
+    let pages = listed["pages"].as_array().unwrap();
+    pages
+        .iter()
+        .map(|page| page["title"].as_str().unwrap())
+        .collect()
+}
+
+#[test]
+fn an_agent_finds_a_page_by_its_title_or_text_and_learns_nothing_of_the_others() {
+    let (mut w, area, home) = private_page("Home");
+    let hidden = common::area(&mut w, "Payroll");
+    for number in 0..40 {
+        let secret = page(&mut w, &hidden, &format!("Budget {number}"));
+        section(&mut w, &secret, None, "The budget nobody may see.");
+    }
+    let trips = below(&mut w, &area, &home, "Trips");
+    let lisbon = below(&mut w, &area, &trips, "Lisbon");
+    section(&mut w, &lisbon, None, "Flights fit the budget of May.");
+    let budget = page(&mut w, &area, "Budget");
+    let (table, _) = table(&mut w, &home, "Tickets");
+    let row = row(&mut w, &table);
+    let name = w.database(&table).unwrap().unwrap().fields[0].id.clone();
+    set_cell(&mut w, &table, &row, &name, Cell::Text("Refund".into()));
+    let note = w.row_page(&table, &row).unwrap();
+    section(&mut w, &note, None, "Goes back to the budget.");
+    allow_grant(&mut w, "t", Template::CanView, Some(area.clone()), None);
+    let actor = w
+        .agent_actor(
+            "desk",
+            "t",
+            Some(&AgentProfileId::new("scribe")),
+            &mut vec![],
+        )
+        .unwrap();
+    let mut pages = |args: Value| {
+        w.cli(actor.clone(), "pages", args)
+            .map(|(listed, _)| listed)
+    };
+
+    let found = pages(json!({"search": "budg"})).unwrap();
+    assert!(found.get("cursor").is_none(), "{found}");
+    let mut names = titles(&found);
+    assert_eq!(names.remove(0), "Budget", "a title comes before a text");
+    names.sort();
+    assert_eq!(names, ["Lisbon", "Refund"]);
+    let entries = found["pages"].as_array().unwrap();
+    let entry = |id: &PageId| entries.iter().find(|entry| entry["id"] == id.as_str());
+    assert_eq!(entry(&budget).unwrap().get("text"), None);
+    let text = entry(&lisbon).unwrap()["text"].as_str().unwrap();
+    assert!(text.contains("budget"), "{text}");
+    assert_eq!(entry(&note).unwrap()["table"], table.as_str());
+
+    let mut seen = Vec::new();
+    let mut cursor = Value::Null;
+    for left in (0..3).rev() {
+        let args = json!({"search": "budget", "limit": 1, "cursor": cursor});
+        let page = pages(args).unwrap();
+        seen.push(titles(&page).concat());
+        cursor = page.get("cursor").cloned().unwrap_or_default();
+        assert_eq!(cursor.is_null(), left == 0, "{page}");
+    }
+    seen.sort();
+    assert_eq!(seen, ["Budget", "Lisbon", "Refund"]);
+
+    let under = pages(json!({"search": "budget", "under": "Home"})).unwrap();
+    assert_eq!(titles(&under), ["Lisbon"]);
+    let under = pages(json!({"under": "Home"})).unwrap();
+    assert_eq!(
+        (titles(&under), &under["count"]),
+        (vec!["Trips", "Lisbon"], &json!(2))
+    );
+    let first = pages(json!({"limit": 1})).unwrap();
+    assert_eq!(
+        (&first["count"], &first["cursor"]),
+        (&json!(4), &json!("1"))
+    );
+    let rest = pages(json!({"cursor": "1"})).unwrap();
+    assert_eq!(titles(&rest).len(), 3);
+    assert!(rest.get("cursor").is_none());
+    for (args, code) in [
+        (json!({"search": "?!"}), "usage"),
+        (json!({"limit": 0}), "usage"),
+        (json!({"limit": 501}), "limit"),
+        (json!({"under": "Budget 1"}), "not_found"),
+    ] {
+        assert_eq!(pages(args.clone()).unwrap_err().code, code, "{args}");
+    }
 }
