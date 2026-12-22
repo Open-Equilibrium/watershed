@@ -218,6 +218,12 @@ class HostBackend {
   Stream<BridgeEvent> agentAnnouncements() =>
       stopOnCancel(_host.agentAnnouncements(), _host.agentAnnouncementsStop);
 
+  Stream<BridgeEvent> threadChanges() =>
+      stopOnCancel(_host.threadChanges(), _host.threadChangesStop);
+
+  Future<List<BridgeThreadMatch>> searchThreads(String query) =>
+      _host.searchThreads(query: query);
+
   Future<SessionBackend> start(
     String root,
     String text,
@@ -347,6 +353,16 @@ class HostBackend {
     root,
     (project) => project.changeThread(id: id, change: change),
   );
+  Future<void> undoThread(
+    String root,
+    String id,
+    BridgeThreadUndo action,
+    BridgeThreadPlacement before,
+  ) => _projects.use(
+    root,
+    (project) => project.undoThread(id: id, action: action, before: before),
+  );
+
   Future<void> snoozeThread(String root, String id, {required int untilMs}) =>
       _projects.use(
         root,

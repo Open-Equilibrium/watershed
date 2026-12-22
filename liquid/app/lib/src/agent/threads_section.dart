@@ -21,6 +21,7 @@ List<HostThread> _visibleThreads(SessionState state) {
   return [
     for (final listed in state.recent.value)
       if (!listed.thread.archived &&
+          !listed.thread.signals.child &&
           !agentThreads.contains((listed.host, listed.thread.id)))
         listed,
   ];

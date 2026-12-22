@@ -135,7 +135,7 @@ class SessionState {
     agents.composing.value ? newAgentDraft : draftOfThread(thread.key),
   );
 
-  late final _agents = AgentHostSet(_agentsAnnounced);
+  late final _agents = AgentHostSet(_agentsAnnounced, _rereadThreads);
 
   late final agents = AgentsState(this);
 
@@ -286,6 +286,8 @@ class SessionState {
   final snoozePresets = ValueNotifier<List<BridgeSnoozePreset>?>(null);
 
   int _listings = 0;
+  int _threadReads = 0;
+  final _threadLists = <String?, ({int read, List<HostThread> threads})>{};
 
   void notify(
     NoticeLevel level,

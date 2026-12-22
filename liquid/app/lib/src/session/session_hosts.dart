@@ -149,18 +149,11 @@ extension SessionHosts on SessionState {
         ).onError((_, _) => const []),
       );
     }
-    final lists = await Future.wait([
-      for (final address in _agents.connected) _listSessions(address),
+    await Future.wait([
+      for (final address in _agents.connected) _readThreads(address),
     ]);
     if (listing == _listings) {
-      final sorted = [for (final list in lists) ...list].indexed.toList()
-        ..sort((left, right) {
-          final newer = (right.$2.thread.updatedMs ?? 0).compareTo(
-            left.$2.thread.updatedMs ?? 0,
-          );
-          return newer != 0 ? newer : left.$1.compareTo(right.$1);
-        });
-      recent.value = [for (final (_, listed) in sorted) listed];
+      _showThreads();
       unawaited(agents.load());
     }
     final draft = thread;
@@ -186,9 +179,41 @@ extension SessionHosts on SessionState {
     }
   }
 
-  Future<List<HostThread>> _listSessions(String? address) async {
+  void _showThreads() {
+    final sorted =
+        [
+          for (final address in _agents.connected)
+            ...?_threadLists[address]?.threads,
+        ].indexed.toList()..sort((left, right) {
+          final newer = (right.$2.thread.updatedMs ?? 0).compareTo(
+            left.$2.thread.updatedMs ?? 0,
+          );
+          return newer != 0 ? newer : left.$1.compareTo(right.$1);
+        });
+    recent.value = [for (final (_, listed) in sorted) listed];
+  }
+
+  Future<void> _rereadThreads(String? address) async {
+    await _readThreads(address);
+    _showThreads();
+  }
+
+  Future<void> _readThreads(String? address) async {
     final host = _agents[address];
-    if (host == null) return const [];
+    if (host == null) return;
+    final read = ++_threadReads;
+    final threads = await _listSessions(address, host);
+    if (!identical(_agents[address], host) ||
+        read < (_threadLists[address]?.read ?? 0)) {
+      return;
+    }
+    _threadLists[address] = (read: read, threads: threads);
+  }
+
+  Future<List<HostThread>> _listSessions(
+    String? address,
+    HostBackend host,
+  ) async {
     if (!_agents.hasName(address)) {
       try {
         _agents.setName(address, await host.environmentName());

@@ -7,16 +7,17 @@ import '../rust/api/events.dart';
 import 'backend.dart';
 
 class AgentHostSet {
-  AgentHostSet(this._announced);
+  AgentHostSet(this._announced, this._threadsChanged);
 
   final void Function() _announced;
+  final void Function(String? address) _threadsChanged;
   final _hosts =
       <
         String?,
         ({
           HostBackend backend,
           String environment,
-          StreamSubscription<BridgeEvent> announcements,
+          List<StreamSubscription<BridgeEvent>> heard,
         })
       >{};
   final _machines = <String?, String>{};
@@ -69,7 +70,10 @@ class AgentHostSet {
     _hosts[address] = (
       backend: host,
       environment: environment,
-      announcements: host.agentAnnouncements().listen((_) => _announced()),
+      heard: [
+        host.agentAnnouncements().listen((_) => _announced()),
+        host.threadChanges().listen((_) => _threadsChanged(address)),
+      ],
     );
     if (machine == null) {
       _machines.remove(address);
@@ -80,8 +84,11 @@ class AgentHostSet {
 
   void close(String? address) {
     final host = _hosts.remove(address);
-    host?.announcements.cancel();
-    host?.backend.close();
+    if (host == null) return;
+    for (final heard in host.heard) {
+      heard.cancel();
+    }
+    host.backend.close();
   }
 
   void closeAll() => connected.forEach(close);

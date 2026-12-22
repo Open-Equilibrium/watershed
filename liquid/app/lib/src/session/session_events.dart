@@ -161,7 +161,7 @@ extension ThreadEvents on ThreadSession {
           view.update(event.item!);
           items.value = [...items.value];
         }
-      case BridgeEventKind.agentChanged:
+      case BridgeEventKind.agentChanged || BridgeEventKind.threadsChanged:
         return;
       case BridgeEventKind.itemCompleted:
         if (event.item!.kind == BridgeItemKind.dynamicToolCall) {
