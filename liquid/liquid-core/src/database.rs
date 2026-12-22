@@ -100,14 +100,16 @@ impl Row {
     }
 
     pub(crate) fn number(&self, field: &FieldId) -> Option<f64> {
-        match self.cell(field) {
-            Some(Cell::Number(number)) => Some(*number),
-            Some(_) => None,
-            None => match self.computed(field)? {
-                crate::Value::Number(number) => Some(*number),
-                _ => None,
-            },
+        number(self.cell(field), self.computed(field))
+    }
+}
+
+pub(crate) fn number(cell: Option<&Cell>, computed: Option<&crate::Value>) -> Option<f64> {
+    match (cell, computed) {
+        (Some(Cell::Number(number)), _) | (None, Some(crate::Value::Number(number))) => {
+            Some(*number)
         }
+        _ => None,
     }
 }
 

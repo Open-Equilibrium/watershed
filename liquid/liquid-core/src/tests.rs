@@ -75,6 +75,7 @@ fn text_of<S: Store>(
 }
 
 mod start;
+mod table_reads;
 
 #[derive(Default)]
 struct Flaky {

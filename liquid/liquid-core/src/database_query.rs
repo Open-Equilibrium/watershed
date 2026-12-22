@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use automerge::AutoCommit;
 use serde::{Deserialize, Serialize};
 
-use crate::database::{Database, Index, Indexed, OPTIONS, Row, field, map, read, valid_date};
+use crate::database::{self, Database, Index, Indexed, OPTIONS, Row, field, map, read, valid_date};
 use crate::model;
 use crate::{BlockId, Cell, Error, FieldId, FieldKind, RowId};
 
@@ -159,6 +159,36 @@ pub(crate) fn rows(
     })
 }
 
+pub(crate) fn columns(
+    doc: &AutoCommit,
+    index: &Index,
+    block: &BlockId,
+    database: &Database,
+    query: &RowQuery,
+    read: &[FieldId],
+) -> Vec<Row> {
+    let read: Vec<&FieldId> = read.iter().collect();
+    matching(database, &usable(doc, block, query), index.rows.iter())
+        .into_iter()
+        .map(|row| shown(&read, row))
+        .collect()
+}
+
+pub(crate) fn totals(
+    doc: &AutoCommit,
+    index: &Index,
+    block: &BlockId,
+    database: &Database,
+    query: &RowQuery,
+) -> Vec<(FieldId, crate::Value)> {
+    let query = RowQuery {
+        limit: usize::MAX,
+        ..usable(doc, block, query)
+    };
+    let rows = matching(database, &query, index.rows.iter());
+    crate::total::compute(&rows, &database.fields, &query.totals)
+}
+
 pub(crate) fn indexed_groups(
     doc: &AutoCommit,
     index: &Index,
@@ -178,15 +208,28 @@ pub(crate) fn indexed_groups(
 
 pub(crate) trait QueryRow {
     const COMPUTED: bool;
+    fn stored(&self, field: &FieldId) -> Option<&Cell>;
+    fn computed(&self, field: &FieldId) -> Option<&crate::Value>;
     fn value(&self, field: &FieldId) -> Option<Cow<'_, Cell>>;
+    fn number(&self, field: &FieldId) -> Option<f64> {
+        database::number(self.stored(field), self.computed(field))
+    }
     fn into_row(self, live: &[&FieldId]) -> Row;
 }
 
 impl QueryRow for &Indexed {
     const COMPUTED: bool = false;
 
+    fn stored(&self, field: &FieldId) -> Option<&Cell> {
+        self.cells.get(field.as_str())
+    }
+
+    fn computed(&self, _: &FieldId) -> Option<&crate::Value> {
+        None
+    }
+
     fn value(&self, field: &FieldId) -> Option<Cow<'_, Cell>> {
-        self.cells.get(field.as_str()).map(Cow::Borrowed)
+        self.stored(field).map(Cow::Borrowed)
     }
 
     fn into_row(self, live: &[&FieldId]) -> Row {
@@ -196,6 +239,14 @@ impl QueryRow for &Indexed {
 
 impl QueryRow for Row {
     const COMPUTED: bool = true;
+
+    fn stored(&self, field: &FieldId) -> Option<&Cell> {
+        self.cell(field)
+    }
+
+    fn computed(&self, field: &FieldId) -> Option<&crate::Value> {
+        self.computed(field)
+    }
 
     fn value(&self, field: &FieldId) -> Option<Cow<'_, Cell>> {
         match self.computed(field) {
@@ -221,11 +272,11 @@ fn member(kind: FieldKind, cell: Option<&Cell>, unit: GroupUnit) -> Option<Cell>
     }
 }
 
-pub(crate) fn groups(
+pub(crate) fn groups<R: QueryRow>(
     database: &Database,
     query: &RowQuery,
     field: &FieldId,
-    rows: Vec<impl QueryRow>,
+    rows: Vec<R>,
 ) -> Result<Vec<Group>, Error> {
     let grouped = database
         .fields
@@ -233,12 +284,7 @@ pub(crate) fn groups(
         .find(|f| f.id == *field)
         .ok_or(Error::NotFound)?;
     let live: Vec<_> = database.fields.iter().map(|field| &field.id).collect();
-    let new_group = |value| Group {
-        value,
-        count: 0,
-        rows: Vec::new(),
-        totals: Vec::new(),
-    };
+    let new_group = |value| (value, 0, Vec::<R>::new());
     let mut groups = vec![new_group(Cell::Empty)];
     let mut positions = HashMap::new();
     let dynamic = match grouped.kind {
@@ -278,29 +324,38 @@ pub(crate) fn groups(
                 }),
             },
         };
-        let group = &mut groups[at];
-        if !query.totals.is_empty()
-            || (group.count >= query.start && group.rows.len() < query.limit)
-        {
-            group.rows.push(row.into_row(&live));
+        let (_, count, members) = &mut groups[at];
+        if !query.totals.is_empty() || (*count >= query.start && members.len() < query.limit) {
+            members.push(row);
         }
-        group.count += 1;
+        *count += 1;
     }
-    groups.retain(|group| group.value != Cell::Empty || group.count > 0);
+    groups.retain(|(value, count, _)| *value != Cell::Empty || *count > 0);
     if dynamic {
-        groups.sort_by(|a, b| compare(&a.value, &b.value, &HashMap::new()));
+        groups.sort_by(|(a, ..), (b, ..)| compare(a, b, &HashMap::new()));
     }
-    if !query.totals.is_empty() {
-        for group in &mut groups {
-            group.totals = crate::total::compute(&group.rows, &database.fields, &query.totals);
-            group.rows = std::mem::take(&mut group.rows)
-                .into_iter()
-                .skip(query.start)
-                .take(query.limit)
-                .collect();
-        }
-    }
-    Ok(groups)
+    Ok(groups
+        .into_iter()
+        .map(|(value, count, members)| {
+            let totals = crate::total::compute(&members, &database.fields, &query.totals);
+            let before = if query.totals.is_empty() {
+                0
+            } else {
+                query.start
+            };
+            Group {
+                value,
+                count,
+                rows: members
+                    .into_iter()
+                    .skip(before)
+                    .take(query.limit)
+                    .map(|row| row.into_row(&live))
+                    .collect(),
+                totals,
+            }
+        })
+        .collect())
 }
 
 fn usable(doc: &AutoCommit, block: &BlockId, query: &RowQuery) -> RowQuery {
@@ -486,12 +541,19 @@ pub(crate) fn search_rows(index: &Index, live: &[&FieldId], only: Option<&[RowId
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    pub(crate) static COPIED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 fn shown(live: &[&FieldId], row: &Indexed) -> Row {
     let mut cells: Vec<(FieldId, Cell)> = live
         .iter()
         .filter_map(|field| Some(((*field).clone(), row.cells.get(field.as_str())?.clone())))
         .collect();
     cells.sort_by(|(a, _), (b, _)| a.cmp(b));
+    #[cfg(test)]
+    COPIED.set(COPIED.get() + cells.len());
     Row {
         id: row.id.clone(),
         cells,
@@ -509,14 +571,17 @@ pub(crate) fn is_formula(database: &Database, field: &FieldId) -> bool {
         .any(|known| known.id == *field && known.kind == FieldKind::Formula)
 }
 
-pub(crate) fn by_formula(database: &Database, query: &RowQuery) -> bool {
+pub(crate) fn compared(query: &RowQuery) -> impl Iterator<Item = &FieldId> {
     query
         .sorts
         .iter()
         .map(|sort| &sort.field)
         .chain(query.filters.iter().map(|filter| &filter.field))
         .chain(query.within.iter().map(|filter| &filter.field))
-        .any(|field| is_formula(database, field))
+}
+
+pub(crate) fn by_formula(database: &Database, query: &RowQuery) -> bool {
+    compared(query).any(|field| is_formula(database, field))
 }
 
 pub(crate) fn value_cell(value: &crate::Value) -> Option<Cell> {
