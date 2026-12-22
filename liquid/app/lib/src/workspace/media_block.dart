@@ -9,6 +9,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../media_type.dart';
 import '../menu.dart';
 import '../rust/api/media.dart';
 import '../rust/api/workspace.dart';
@@ -50,25 +51,6 @@ abstract final class MediaPlatform {
       (await getSaveLocation(suggestedName: name))?.path;
 }
 
-const _mediaTypes = {
-  'png': 'image/png',
-  'jpg': 'image/jpeg',
-  'jpeg': 'image/jpeg',
-  'gif': 'image/gif',
-  'webp': 'image/webp',
-  'bmp': 'image/bmp',
-  'heic': 'image/heic',
-  'pdf': 'application/pdf',
-  'txt': 'text/plain',
-  'csv': 'text/csv',
-  'md': 'text/markdown',
-  'eml': 'message/rfc822',
-  'zip': 'application/zip',
-  'mov': 'video/quicktime',
-  'mp4': 'video/mp4',
-  'mp3': 'audio/mpeg',
-};
-
 const _shownImages = {
   'image/png',
   'image/jpeg',
@@ -76,13 +58,6 @@ const _shownImages = {
   'image/webp',
   'image/bmp',
 };
-
-String _extension(String name) {
-  final dot = name.lastIndexOf('.');
-  return dot <= 0 ? '' : name.substring(dot + 1).toLowerCase();
-}
-
-String mediaTypeOf(String name) => _mediaTypes[_extension(name)] ?? '';
 
 String sizeLabel(int bytes) {
   const units = ['bytes', 'KB', 'MB', 'GB', 'TB'];
@@ -98,7 +73,7 @@ String sizeLabel(int bytes) {
 }
 
 String kindLabel(String name, String mediaType) {
-  final extension = _extension(name).toUpperCase();
+  final extension = fileExtension(name).toUpperCase();
   if (extension.isEmpty) return 'File';
   return mediaType.startsWith('image/') ? '$extension image' : extension;
 }

@@ -1,7 +1,7 @@
 import 'package:file_selector/file_selector.dart';
 
+import '../media_type.dart';
 import '../rust/api/browser.dart';
-import '../workspace/media_block.dart' show mediaTypeOf;
 
 const _families = {
   'image/*': 'public.image',
