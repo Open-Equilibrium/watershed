@@ -343,6 +343,16 @@ async fn a_pasted_code_shows_in_no_error_and_no_debug_output() {
             None,
         ),
         (slash, "token request failed: \"4\\/fake-AbC+d/E\"", None),
+        (
+            slash,
+            "token request failed: 100%25252525252541 of 4/other",
+            Some("was not accepted"),
+        ),
+        (
+            "fake-%2525252525253d",
+            "Another code was sent.",
+            Some("was not accepted"),
+        ),
         ("fake-#s", "invalid_grant fake-", None),
         (
             "http://localhost/callback?state=s&code=fake-",
@@ -356,10 +366,13 @@ async fn a_pasted_code_shows_in_no_error_and_no_debug_output() {
         ),
     ] {
         let one_time = code("flow-1", "i-1", PastedBack::Code, text);
-        let t3 = answers(detail).await;
-        let t3 = t3.client().await;
+        let fake = answers(detail).await;
+        let t3 = fake.client().await;
         let refused = finish(&t3, &signs, "codex", &one_time, &client).await;
         let error = refused.unwrap_err();
+        let sent = fake.payloads("provider.auth.complete");
+        assert_eq!(sent.len(), 1, "{detail}");
+        assert_eq!(sent[0]["callbackUrl"], text);
         assert!(!error.contains("fake-"), "{error}");
         assert!(shown.is_none_or(|shown| error.contains(shown)), "{error}");
     }

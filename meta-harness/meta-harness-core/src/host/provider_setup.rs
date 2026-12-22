@@ -22,6 +22,8 @@ const LONG_REBUILD_PAUSE: Duration = Duration::from_secs(1);
 const CODE_FIELD: &str = "code";
 const PASTED_LENGTH: usize = 16_384;
 
+const DECODING_ROUNDS: usize = 4;
+
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum InstallPhase {
@@ -335,21 +337,26 @@ pub(crate) fn unsaid(error: String, pasted: &str) -> String {
         .filter(|part| part.len() > 5);
     let whole = pasted.split('#').take(1).chain([pasted]).map(str::to_owned);
     let mut parts = parts.chain(code).chain(whole);
-    if parts.any(|part| !part.is_empty() && said.contains(&plain(&part))) {
+    let told = |part: &str| match (&said, plain(part)) {
+        (Some(said), Some(part)) => said.contains(&part),
+        _ => true,
+    };
+    if parts.any(|part| !part.is_empty() && told(&part)) {
         return "What you pasted was not accepted. Start the sign-in again.".to_owned();
     }
     error
 }
 
-fn plain(text: &str) -> String {
+fn plain(text: &str) -> Option<String> {
     let mut plain = text.replace('\\', "");
-    loop {
+    for _ in 0..DECODING_ROUNDS {
         let decoded = percent_decoded(&plain);
         if decoded == plain {
-            return plain.replace('+', " ");
+            return Some(plain.replace('+', " "));
         }
         plain = decoded;
     }
+    None
 }
 
 fn percent_decoded(text: &str) -> String {
