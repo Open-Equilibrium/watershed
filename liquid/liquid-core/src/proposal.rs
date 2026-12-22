@@ -274,6 +274,7 @@ impl<S: Store> Workspace<S> {
             heads: Vec::new(),
             at: 0,
             approver: None,
+            quiet: false,
         };
         self.record(action, &[Document::Workspace], Vec::new(), Vec::new())?;
         Ok(Applied {
@@ -405,6 +406,7 @@ impl<S: Store> Workspace<S> {
             heads: Vec::new(),
             at: 0,
             approver: Some(approver.clone()),
+            quiet: false,
         };
         self.record(action, &written.touched, Vec::new(), Vec::new())?;
         Ok(Applied {

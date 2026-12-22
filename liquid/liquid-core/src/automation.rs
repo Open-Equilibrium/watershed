@@ -684,23 +684,48 @@ impl<S: Store> Workspace<S> {
         Ok(())
     }
 
-    pub(crate) fn run_triggered(
+    fn triggered(&mut self, trigger: &Trigger) -> Vec<Automation> {
+        let mut listed = self.automations().unwrap_or_default();
+        listed.retain(|automation| {
+            automation.on
+                && automation.attention.is_none()
+                && automation.setup.trigger.as_ref() == Some(trigger)
+        });
+        listed
+    }
+
+    pub(crate) fn stays_quiet(&mut self, actor: &Actor, fired: &[(Trigger, RowId)]) -> bool {
+        !starts_automations(actor)
+            && fired.iter().any(|(trigger, row)| {
+                self.triggered(trigger)
+                    .iter()
+                    .any(|automation| self.meets(&automation.setup, row) == Ok(true))
+            })
+    }
+
+    pub(crate) fn run_fired(
+        &mut self,
+        actor: &Actor,
+        fired: &[(Trigger, RowId)],
+        cause: &ActionId,
+    ) -> Vec<Ran> {
+        if !starts_automations(actor) {
+            return Vec::new();
+        }
+        fired
+            .iter()
+            .flat_map(|(trigger, row)| self.run_triggered(trigger, row, Some(cause)))
+            .collect()
+    }
+
+    fn run_triggered(
         &mut self,
         trigger: &Trigger,
         row: &RowId,
         cause: Option<&ActionId>,
     ) -> Vec<Ran> {
-        let Ok(automations) = self.automations() else {
-            return Vec::new();
-        };
         let mut ran = Vec::new();
-        for automation in automations {
-            if !automation.on
-                || automation.attention.is_some()
-                || automation.setup.trigger.as_ref() != Some(trigger)
-            {
-                continue;
-            }
+        for automation in self.triggered(trigger) {
             match self.meets(&automation.setup, row) {
                 Ok(true) => ran.push(self.run(&automation, row, cause.cloned())),
                 Ok(false) => {}
@@ -899,6 +924,7 @@ impl<S: Store> Workspace<S> {
             heads: Vec::new(),
             at: 0,
             approver: None,
+            quiet: false,
         };
         self.record(action, &touched, Vec::new(), writes)?;
         Ok(id)
@@ -962,6 +988,10 @@ impl<S: Store> Workspace<S> {
         text.push_str(rest);
         Ok(text)
     }
+}
+
+fn starts_automations(actor: &Actor) -> bool {
+    matches!(actor, Actor::Person(_))
 }
 
 fn turn_off(doc: &mut AutoCommit, entry: &ObjId, attention: &Attention) -> Result<(), Error> {

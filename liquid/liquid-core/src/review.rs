@@ -273,6 +273,7 @@ impl<S: Store> Workspace<S> {
             heads: Vec::new(),
             at: 0,
             approver: None,
+            quiet: false,
         };
         self.record(action, &[], Vec::new(), Vec::new())?;
         Ok(crate::Applied {

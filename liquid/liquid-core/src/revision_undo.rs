@@ -151,6 +151,7 @@ impl<S: Store> Workspace<S> {
             heads: Vec::new(),
             at: 0,
             approver: None,
+            quiet: false,
         };
         let message = header(&action);
         let mut documents = Vec::new();

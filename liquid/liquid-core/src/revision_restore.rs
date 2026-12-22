@@ -292,6 +292,7 @@ impl<S: Store> Workspace<S> {
             heads: Vec::new(),
             at: 0,
             approver: None,
+            quiet: false,
         };
         let (mut changed, index) = self.reindex(&touched, before)?;
         changed.append(&mut linked_changes);

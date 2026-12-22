@@ -160,9 +160,10 @@ impl<S: Store> Workspace<S> {
                 return Err(error);
             }
         };
+        let quiet = self.stays_quiet(&actor, &fired);
         let action = Action {
             id: id.clone(),
-            actor,
+            actor: actor.clone(),
             origin,
             permission,
             operation: Operation::Mutation(mutation.recorded()),
@@ -170,15 +171,13 @@ impl<S: Store> Workspace<S> {
             heads: Vec::new(),
             at: 0,
             approver,
+            quiet,
         };
         if crate::reviewable(&action) {
             written.changed.push(crate::Changed::Reviews);
         }
         self.record(action, &written.touched, Vec::new(), index)?;
-        let mut ran = Vec::new();
-        for (trigger, row) in &fired {
-            ran.extend(self.run_triggered(trigger, row, Some(&id)));
-        }
+        let ran = self.run_fired(&actor, &fired, &id);
         Ok(Applied {
             action: id,
             created: written.created,
