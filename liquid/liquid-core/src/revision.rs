@@ -45,6 +45,7 @@ pub struct Entry {
     pub deleted_source: Option<SourceId>,
     pub review: Option<crate::ReviewState>,
     pub skipped: Vec<crate::SkippedStep>,
+    pub stopped: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -301,6 +302,13 @@ impl<S: Store> Workspace<S> {
                     Operation::Run { skipped, .. } => self.skipped_steps(skipped)?,
                     _ => Vec::new(),
                 },
+                stopped: match &action.operation {
+                    Operation::Run { stopped, .. } => stopped
+                        .as_ref()
+                        .map(|broken| self.broken_text(broken))
+                        .transpose()?,
+                    _ => None,
+                },
             });
             last = Some(action);
         }
@@ -397,14 +405,19 @@ impl<S: Store> Workspace<S> {
                 format!("Restored a version of {}", page(target))
             }
             Operation::App { action, .. } => format!("Ran the App action {}", quoted(action)),
-            Operation::Run { automation, .. } => {
+            Operation::Run {
+                automation,
+                stopped,
+                ..
+            } => {
                 let name = self
                     .automations()
                     .ok()
                     .and_then(|all| all.into_iter().find(|kept| kept.id == *automation))
                     .map(|kept| kept.setup.name);
                 format!(
-                    "Ran {}",
+                    "{} {}",
+                    if stopped.is_some() { "Stopped" } else { "Ran" },
                     name.map_or("an Automation".into(), |name| quoted(&name))
                 )
             }

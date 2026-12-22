@@ -13,7 +13,7 @@ use crate::step_condition::holds;
 use crate::store::Store;
 use crate::workspace::Written;
 use crate::{
-    Action, ActionId, Actor, AreaId, AutomationId, AutomationStep, BlockId, Cell, Changed,
+    Action, ActionId, Actor, AreaId, AutomationId, AutomationStep, BlockId, Broken, Cell, Changed,
     Document, Error, FieldId, FieldKind, Filter, Match, Mutation, Operation, OptionId, Origin,
     PageId, Permission, Place, RowId, Skipped, StepKind, Workspace, database,
 };
@@ -113,6 +113,14 @@ pub struct LastRun {
     pub assigned: usize,
     #[serde(default)]
     pub skipped: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stopped: Option<Broken>,
+}
+
+#[derive(Default)]
+pub(crate) struct Told {
+    pub(crate) skipped: Vec<Skipped>,
+    pub(crate) stopped: Option<Broken>,
 }
 
 pub(crate) struct Assigned {
@@ -857,19 +865,80 @@ impl<S: Store> Workspace<S> {
     ) -> Vec<Ran> {
         let mut ran = Vec::new();
         for automation in self.triggered(trigger) {
+            let top = self.broken_condition(&automation);
+            if let Some(stopped) = self.stopped(&automation, cause, top) {
+                ran.push(stopped);
+                continue;
+            }
             match self.meets(&automation.setup, row) {
                 Ok(true) => ran.push(self.run(&automation, row, cause.cloned(), false)),
                 Ok(false) => {}
-                Err(error) => ran.push(Ran {
-                    automation: automation.id,
-                    name: automation.setup.name,
-                    notices: Vec::new(),
-                    changed: Vec::new(),
-                    outcome: Err(error),
-                }),
+                Err(error) => ran.push(failed(&automation, error)),
             }
         }
         ran
+    }
+
+    fn stopped(
+        &mut self,
+        automation: &Automation,
+        cause: Option<&ActionId>,
+        broken: Result<Option<Broken>, Error>,
+    ) -> Option<Ran> {
+        let recorded = match broken {
+            Ok(None) => return None,
+            Ok(Some(broken)) => self.record_stop(automation, cause, &broken),
+            Err(error) => Err(error),
+        };
+        Some(match recorded {
+            Ok(reason) => Ran {
+                changed: vec![Changed::Automations],
+                ..failed(automation, Error::Refused(reason))
+            },
+            Err(error) => {
+                self.rollback();
+                failed(automation, error)
+            }
+        })
+    }
+
+    fn record_stop(
+        &mut self,
+        automation: &Automation,
+        cause: Option<&ActionId>,
+        broken: &Broken,
+    ) -> Result<String, Error> {
+        let told = self.note_stop(automation, broken)?;
+        let role = Permission::Role(automation.role.clone());
+        let touched = vec![Document::Workspace];
+        self.record_run(
+            &automation.id,
+            role,
+            cause.cloned(),
+            touched,
+            Vec::new(),
+            told,
+        )?;
+        self.broken_text(broken)
+    }
+
+    pub(crate) fn note_stop(
+        &mut self,
+        automation: &Automation,
+        broken: &Broken,
+    ) -> Result<Told, Error> {
+        let doc = self.doc(&Document::Workspace)?;
+        let entry = entry(doc, &automation.id)?;
+        let last = LastRun {
+            at: now(),
+            stopped: Some(broken.clone()),
+            ..LastRun::default()
+        };
+        doc.put(&entry, LAST, encode(&last)?)?;
+        Ok(Told {
+            stopped: Some(broken.clone()),
+            ..Told::default()
+        })
     }
 
     pub(crate) fn meets(&mut self, setup: &AutomationSetup, row: &RowId) -> Result<bool, Error> {
@@ -911,7 +980,9 @@ impl<S: Store> Workspace<S> {
         self.permit(actor)?;
         let automation = self.automation(automation)?;
         let (_, row) = self.test_row(&automation)?;
-        Ok(self.run(&automation, &row, None, true))
+        let top = self.broken_condition(&automation);
+        let stopped = self.stopped(&automation, None, top);
+        Ok(stopped.unwrap_or_else(|| self.run(&automation, &row, None, true)))
     }
 
     pub fn test_without_agent(
@@ -922,7 +993,9 @@ impl<S: Store> Workspace<S> {
         self.permit(actor)?;
         let automation = self.automation(automation)?;
         let (_, row) = self.test_row(&automation)?;
-        Ok(self.run_steps(&automation, &row, None, None))
+        let top = self.broken_condition(&automation);
+        let stopped = self.stopped(&automation, None, top);
+        Ok(stopped.unwrap_or_else(|| self.run_steps(&automation, &row, None, None)))
     }
 
     pub(crate) fn test_row(&mut self, automation: &Automation) -> Result<(BlockId, RowId), Error> {
@@ -944,13 +1017,7 @@ impl<S: Store> Workspace<S> {
         match self.starts_agent(automation, row) {
             Ok(true) => self.run_start(automation, row, cause, test),
             Ok(false) => self.run_steps(automation, row, cause, None),
-            Err(error) => Ran {
-                automation: automation.id.clone(),
-                name: automation.setup.name.clone(),
-                notices: Vec::new(),
-                changed: Vec::new(),
-                outcome: Err(error),
-            },
+            Err(error) => failed(automation, error),
         }
     }
 
@@ -1038,7 +1105,7 @@ impl<S: Store> Workspace<S> {
             let triggering =
                 triggering.ok_or_else(|| Error::Refused("its row was deleted".into()))?;
             let started = matches!(step.act, Step::Assign(_)) && assigned.is_some();
-            if !started && let Some(reason) = self.unmet(&role, &table, row, (at, step))? {
+            if !started && let Some(reason) = self.unmet(automation, &table, row, (at, step))? {
                 last.skipped += 1;
                 skipped.push(Skipped {
                     table: table.clone(),
@@ -1152,7 +1219,11 @@ impl<S: Store> Workspace<S> {
         changed.dedup();
         let role = Permission::Role(run.automation.role.clone());
         let id = &run.automation.id;
-        let action = self.record_run(id, role, cause, run.touched, run.writes, run.skipped)?;
+        let told = Told {
+            skipped: run.skipped,
+            stopped: None,
+        };
+        let action = self.record_run(id, role, cause, run.touched, run.writes, told)?;
         Ok((action, run.notices, changed))
     }
 
@@ -1163,7 +1234,7 @@ impl<S: Store> Workspace<S> {
         cause: Option<ActionId>,
         mut touched: Vec<Document>,
         writes: Vec<crate::IndexWrite>,
-        skipped: Vec<Skipped>,
+        told: Told,
     ) -> Result<ActionId, Error> {
         touched.sort_by_key(Document::key);
         touched.dedup();
@@ -1176,7 +1247,8 @@ impl<S: Store> Workspace<S> {
             operation: Operation::Run {
                 automation: automation.clone(),
                 cause,
-                skipped,
+                skipped: told.skipped,
+                stopped: told.stopped,
             },
             changes: Vec::new(),
             heads: Vec::new(),
@@ -1251,6 +1323,16 @@ pub(crate) fn field_text(field: &crate::Field, shown: &crate::Row) -> String {
             .map(ToString::to_string)
             .unwrap_or_default(),
         _ => crate::calculation::value_of(shown.cell(&field.id), field).to_string(),
+    }
+}
+
+fn failed(automation: &Automation, error: Error) -> Ran {
+    Ran {
+        automation: automation.id.clone(),
+        name: automation.setup.name.clone(),
+        notices: Vec::new(),
+        changed: Vec::new(),
+        outcome: Err(error),
     }
 }
 

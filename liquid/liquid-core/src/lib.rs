@@ -10,6 +10,7 @@ mod app_tables;
 mod assign;
 mod attachment;
 mod automation;
+mod broken_reference;
 mod calculation;
 mod capability;
 mod capability_edit;
@@ -101,6 +102,7 @@ pub use automation::{
     Attention, Automation, AutomationSetup, CellInput, LastRun, MAX_AUTOMATION_TEXT,
     MAX_AUTOMATIONS, MAX_CONDITIONS, MAX_STEPS, Ran, Step, Trigger,
 };
+pub use broken_reference::{Broken, Part, Problem};
 pub use calculation::{
     Calculation, Line, LineSetup, LineStyle, MAX_DEPTH, MAX_LABEL, MAX_LINES, Used,
 };

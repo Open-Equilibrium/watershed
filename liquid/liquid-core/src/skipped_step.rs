@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use crate::assign::known as known_or_none;
 use crate::step_condition::{condition_text, known, quoted};
 use crate::store::Store;
 use crate::{
@@ -65,10 +66,10 @@ pub struct SkippedStep {
 }
 
 impl<S: Store> Workspace<S> {
-    pub(crate) fn fields_of(&mut self, table: &BlockId) -> Vec<Field> {
-        let doc = self.doc(&Document::Table(table.clone())).ok();
-        let read = doc.and_then(|doc| database::read(doc, table).ok().flatten());
-        read.map(|database| database.fields).unwrap_or_default()
+    pub(crate) fn fields_of(&mut self, table: &BlockId) -> Result<Vec<Field>, Error> {
+        let doc = self.doc(&Document::Table(table.clone()));
+        let read = known_or_none(doc.and_then(|doc| database::read(doc, table)))?.flatten();
+        Ok(read.map(|database| database.fields).unwrap_or_default())
     }
 
     pub(crate) fn step_text(&mut self, fields: &[Field], kind: &StepKind) -> Result<String, Error> {
@@ -106,7 +107,7 @@ impl<S: Store> Workspace<S> {
         let Some(first) = skipped.first() else {
             return Ok(Vec::new());
         };
-        let fields = self.fields_of(&first.table);
+        let fields = self.fields_of(&first.table)?;
         let mut shown = Vec::new();
         for skip in skipped {
             shown.push(SkippedStep {

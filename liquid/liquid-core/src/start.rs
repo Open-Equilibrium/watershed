@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::assign::{MAX_NAME, agent_field, fingerprint, known, on_one_line};
-use crate::automation::{Assigned, encode};
+use crate::automation::{Assigned, Told, encode};
 use crate::skipped_step::{SkipReason, StepKind};
 use crate::store::{Store, Write};
 use crate::{
@@ -267,12 +267,9 @@ impl<S: Store> Workspace<S> {
             Some(automation) if !kept.test && !automation.on => {
                 Some("the Automation was turned off".to_owned())
             }
-            Some(automation) => match known(self.meets(&automation.setup, &kept.row))? {
-                Some(true) => self.denial(automation, &kept)?,
-                Some(false) if kept.test && self.row_cells(&kept)?.is_some() => {
-                    self.denial(automation, &kept)?
-                }
-                _ => Some("the row no longer meets the conditions".to_owned()),
+            Some(automation) => match self.denial(automation, &kept)? {
+                Some(denied) => Some(denied),
+                None => self.unfit(automation, &kept)?,
             },
         };
         let (Some(automation), None) = (automation, &stale) else {
@@ -288,13 +285,23 @@ impl<S: Store> Workspace<S> {
         Ok(Some(order))
     }
 
+    fn unfit(&mut self, automation: &Automation, kept: &Kept) -> Result<Option<String>, Error> {
+        if let Some(broken) = known(self.broken_condition(automation))?.flatten() {
+            return Ok(Some(self.broken_text(&broken)?));
+        }
+        Ok(match known(self.meets(&automation.setup, &kept.row))? {
+            Some(true) => None,
+            Some(false) if kept.test && self.row_cells(kept)?.is_some() => None,
+            _ => Some("the row no longer meets the conditions".to_owned()),
+        })
+    }
+
     fn ordered(&mut self, automation: &Automation, kept: &Kept) -> Result<(String, String), Error> {
         let (table, row) = (&kept.table, &kept.row);
         let (at, step) = automation.setup.assign_step().ok_or(Error::NotFound)?;
-        let role = Permission::Role(automation.role.clone());
         self.rehearse(automation, table, row, at, |this| {
-            if let Some(reason) = this.unmet(&role, table, row, (at, step))? {
-                let fields = this.fields_of(table);
+            if let Some(reason) = this.unmet(automation, table, row, (at, step))? {
+                let fields = this.fields_of(table)?;
                 let what = this.step_text(&fields, &StepKind::of(&step.act))?;
                 let does = match reason {
                     SkipReason::NotMet(_) => "runs",
@@ -470,7 +477,7 @@ impl<S: Store> Workspace<S> {
             kept.cause.clone(),
             vec![Document::Table(kept.table.clone())],
             Vec::new(),
-            Vec::new(),
+            Told::default(),
         )?;
         Ok(())
     }

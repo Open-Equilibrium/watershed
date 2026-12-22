@@ -156,6 +156,27 @@ impl Desk {
             .collect()
     }
 
+    fn stops(&mut self, ran: Ran, reason: &str) {
+        assert_eq!(refusal(&ran.outcome.unwrap_err()), reason);
+        assert!(ran.notices.is_empty());
+        let entry = self.latest();
+        let told = (entry.title.as_str(), entry.stopped.as_deref());
+        assert_eq!(told, ("Stopped “Triage”", Some(reason)));
+        let kept = self.w.automations().unwrap().remove(0);
+        assert_eq!(self.w.stop_reason(&kept).unwrap().as_deref(), Some(reason));
+        assert_eq!(kept.last.unwrap().set, 0);
+    }
+
+    fn top(&mut self, field: &FieldId, matches: Match, steps: Vec<AutomationStep>) {
+        let field = field.clone();
+        let setup = Box::new(AutomationSetup {
+            conditions: vec![Filter { field, matches }],
+            ..self.setup(steps)
+        });
+        let automation = self.automation.clone().unwrap();
+        apply(&mut self.w, SetAutomation { automation, setup }).unwrap();
+    }
+
     fn added(&mut self, mutation: Mutation) -> (Created, ActionId) {
         let applied = apply(&mut self.w, mutation).unwrap();
         (applied.created.unwrap(), applied.action)
@@ -356,6 +377,74 @@ fn a_condition_on_something_deleted_stops_the_whole_run_and_says_so() {
         "the condition of step 2 uses a field that was deleted"
     );
     assert_eq!(d.cell(&d.priority.clone()), Empty);
+}
+
+#[test]
+fn the_top_condition_on_something_deleted_stops_the_run_and_says_so() {
+    let mut d = Desk::new();
+    let extra = AddField {
+        block: d.table.clone(),
+        place: liquid_core::Place::Last,
+        name: "Extra".into(),
+        kind: Kind::Text,
+    };
+    let (Created::Field(extra), field_added) = d.added(extra) else {
+        panic!("a field")
+    };
+    let urgent = AddOption {
+        block: d.table.clone(),
+        field: d.priority.clone(),
+        name: "Urgent".into(),
+        color: 0,
+    };
+    let (Created::Option(urgent), option_added) = d.added(urgent) else {
+        panic!("an option")
+    };
+    let steps = vec![d.rank(&d.high).into()];
+    d.save(steps.clone()).unwrap();
+    d.top(&d.priority.clone(), Is(Select(urgent)), steps.clone());
+    d.w.revert(&owner(), &[option_added]).unwrap();
+    let ran = d.press();
+    let gone = "its condition uses an option of “Priority” that was deleted";
+    d.stops(ran, gone);
+
+    d.top(&extra, NotEmpty, steps.clone());
+    let unmet = d.w.press(&owner(), &d.table, &d.row, &d.button).unwrap();
+    assert!(unmet.is_empty(), "an unmet condition starts nothing");
+    d.w.revert(&owner(), &[field_added]).unwrap();
+    let gone = "its condition uses a field that was deleted";
+    let ran = d.press();
+    d.stops(ran, gone);
+    let automation = d.automation.clone().unwrap();
+    let ran = d.w.test(&owner(), &automation).unwrap();
+    d.stops(ran, gone);
+    let plan = d.w.test_plan(&automation).unwrap();
+    assert_eq!(refusal(&plan.failure.unwrap()), gone);
+    assert_eq!(d.cell(&d.priority.clone()), Empty);
+}
+
+#[test]
+fn the_top_condition_on_a_field_the_role_may_not_read_stops_the_run() {
+    let mut d = Desk::new();
+    let salary = d.salary();
+    let assign = vec![d.assign().into()];
+    d.save(assign.clone()).unwrap();
+    d.top(&salary, Above(Number(5000.)), assign);
+    d.on();
+    assert_eq!(d.press().outcome, Ok(None));
+    let start = d.w.starts().unwrap().remove(0).id;
+    let role = d.only_here();
+    let automation = d.automation.clone().unwrap();
+    apply(&mut d.w, SetAutomationRole { automation, role }).unwrap();
+    let hidden = "its condition uses “Salary”, which its Role may not read";
+    let ran = d.press();
+    d.stops(ran, hidden);
+    d.w.drop_start(&start).unwrap();
+
+    let steps = vec![d.rank(&d.high).into()];
+    d.top(&salary, Below(Number(5000.)), steps);
+    let ran = d.press();
+    d.stops(ran, hidden);
 }
 
 #[test]
