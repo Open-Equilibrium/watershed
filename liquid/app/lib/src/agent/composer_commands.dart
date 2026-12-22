@@ -5,6 +5,11 @@ import '../session/session_state.dart';
 
 bool isForkCommand(String typed) => typed.trim().toLowerCase() == '/fork';
 
+const clearCommand = 'clear';
+
+bool isClearCommand(String typed) =>
+    typed.trim().toLowerCase() == '/$clearCommand';
+
 const usageLimitsCommand = 'usage-limits';
 
 bool isUsageLimitsCommand(String typed) =>

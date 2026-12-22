@@ -460,6 +460,8 @@ extension ThreadActions on ThreadSession {
     List<BridgeReviewComment> reviewComments = const [],
     List<BridgePreviewAnnotation> previewAnnotations = const [],
     List<BridgeRequest> decline = const [],
+    bool fresh = false,
+    bool compact = false,
     void Function()? openFailed,
   }) async {
     sending.value++;
@@ -471,6 +473,8 @@ extension ThreadActions on ThreadSession {
         reviewComments: reviewComments,
         previewAnnotations: previewAnnotations,
         decline: decline,
+        fresh: fresh,
+        compact: compact,
         openFailed: openFailed,
       );
     } finally {
@@ -485,6 +489,8 @@ extension ThreadActions on ThreadSession {
     required List<BridgeReviewComment> reviewComments,
     required List<BridgePreviewAnnotation> previewAnnotations,
     required List<BridgeRequest> decline,
+    required bool fresh,
+    required bool compact,
     required void Function()? openFailed,
   }) async {
     final shots = <BridgeAttachment>[];
@@ -529,6 +535,8 @@ extension ThreadActions on ThreadSession {
           attachments: uploaded,
           reviewComments: reviewComments,
           previewAnnotations: previewAnnotations,
+          fresh: fresh,
+          compact: compact,
         );
         return true;
       }

@@ -2458,6 +2458,7 @@ BridgeItem item(
   int? atMs,
   List<BridgeAttachment> files = const [],
   List<BridgeMediaSize> sizes = const [],
+  bool freshSession = false,
 }) => BridgeItem(
   id: id,
   kind: kind,
@@ -2482,6 +2483,7 @@ BridgeItem item(
   atMs: atMs,
   files: files,
   sizes: sizes,
+  freshSession: freshSession,
 );
 
 BridgeTaskStep step(String text, BridgeStepStatus status) =>

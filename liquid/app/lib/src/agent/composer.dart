@@ -34,6 +34,7 @@ import 'files_panel.dart';
 import 'issue_picker.dart';
 import 'mention_menu.dart';
 import 'mention_offers.dart';
+import 'next_send.dart';
 import 'next_thread.dart';
 import 'primary_action.dart';
 import 'prompt_history.dart';
@@ -76,10 +77,12 @@ class _ComposerState extends State<Composer> with Listening {
   var _submitting = 0;
   final _menus = ComposerMenus();
   late final _usage = UsageLimitsPanel(widget.state);
+  late final _next = NextSend(_thread);
   late final _mentions = MentionOffers(
     widget.state,
     onModel: () => _menus.model.currentState?.show(),
     usage: _usage,
+    next: _next,
     plainDraft: () => _plainDraft,
   );
   late final _stash = ComposerStash(widget.state, write: _mentions.write);
@@ -203,6 +206,7 @@ class _ComposerState extends State<Composer> with Listening {
     _stash.dispose();
     super.dispose();
     _usage.dispose();
+    _next.dispose();
   }
 
   KeyEventResult _keyEvent(FocusNode node, KeyEvent event) {
@@ -352,6 +356,11 @@ class _ComposerState extends State<Composer> with Listening {
       if (opened == UsageOpen.opened) drafts.replace('');
       if (opened != UsageOpen.notOffered) return false;
     }
+    if (_plainDraft && _next.offersClear && isClearCommand(typed)) {
+      drafts.replace('');
+      _next.intent.startFresh();
+      return false;
+    }
     final files = _attachments.ready;
     final reviews = _thread.diff.comments.value;
     final annotations = widget.state.annotations.value;
@@ -380,6 +389,9 @@ class _ComposerState extends State<Composer> with Listening {
     final prompt = typed.isEmpty && !issued ? attachmentOnlyPrompt : typed;
     final text = editing == null ? drafts.withReply(prompt) : prompt;
     final from = _attachments;
+    final fresh = widget.state.agents.isMention(_thread, text)
+        ? null
+        : _next.fresh;
     final taken = drafts.takeSent(withReply: editing == null);
     if (target != null) setState(() => _editing = null);
     if (editing != null) {
@@ -392,7 +404,8 @@ class _ComposerState extends State<Composer> with Listening {
     return _deliver(
       _thread,
       text,
-      steer: steer,
+      steer: steer && fresh == null,
+      fresh: fresh,
       decline: _waitingApprovals,
       taken: taken,
       from: from,
@@ -421,6 +434,7 @@ class _ComposerState extends State<Composer> with Listening {
     ThreadSession owner,
     String text, {
     required bool steer,
+    required Object? fresh,
     List<BridgeRequest> decline = const [],
     required TakenDraft taken,
     required ComposerAttachments from,
@@ -441,12 +455,14 @@ class _ComposerState extends State<Composer> with Listening {
       reviewComments: reviewComments,
       previewAnnotations: previewAnnotations,
       decline: decline,
+      fresh: fresh != null,
       openFailed: openFailed,
     );
     _submitting--;
     if (mounted) setState(() {});
     from.release(attachments, delivered: sent);
     if (sent) {
+      if (fresh != null) owner.intent.keepSession(fresh);
       _usage.clearFor(owner);
       return true;
     }
@@ -776,6 +792,7 @@ class _ComposerState extends State<Composer> with Listening {
             panel: _usage,
             room: space.maxHeight - actionAreaHeight,
           ),
+          FreshSessionBanner(next: _next),
           Flexible(
             child: ValueListenableBuilder(
               valueListenable: _thread.sessionBuiltIn,

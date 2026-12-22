@@ -15,6 +15,7 @@ import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
+import 'package:liquid/src/rust/api/timeline.dart';
 import 'package:liquid/src/session/session_state.dart';
 
 import 'fake_backend.dart';
@@ -178,6 +179,14 @@ class ChatBench {
   Future<void> setTurns(List<BridgeTurn> turns) {
     session.turnList = turns;
     return emit(BridgeEventKind.turnsChanged);
+  }
+
+  Future<void> setActivity(BridgeThreadActivity activity) async {
+    session.emit(
+      event(BridgeEventKind.activityChanged, ++_sequence, activity: activity),
+    );
+    await tester.pump();
+    await tester.pump();
   }
 
   Future<void> setGit(BridgeGitStatus status) async {

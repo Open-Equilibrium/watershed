@@ -5,6 +5,7 @@ import '../agent/composer_attachments.dart';
 import '../rust/api/session.dart';
 import '../text.dart';
 import 'assistant_citation.dart';
+import 'send_intent.dart';
 
 typedef TakenDraft = ({DraftKey key, String text, AssistantCitation? reply});
 
@@ -29,6 +30,7 @@ class _KeptDrafts {
   final files = <DraftKey, ComposerAttachments>{};
   final reviews = <DraftKey, ValueNotifier<List<BridgeReviewComment>>>{};
   final replies = <DraftKey, AssistantCitation>{};
+  final intents = <DraftKey, SendIntent>{};
   final dropped = <DraftKey>{};
   final live = <ComposerDrafts>{};
 }
@@ -101,6 +103,9 @@ class ComposerDrafts extends ChangeNotifier {
 
   ValueNotifier<List<BridgeReviewComment>> reviewsOf(DraftKey key) =>
       _reviews.putIfAbsent(key, () => ValueNotifier(const []));
+
+  SendIntent intentOf(DraftKey key) =>
+      _kept.intents.putIfAbsent(key, SendIntent.new);
 
   AssistantCitation? get reply => _replies[_key];
 
@@ -222,11 +227,15 @@ class ComposerDrafts extends ChangeNotifier {
     _storedFiles.remove(key)?.clear();
     _reviews.remove(key);
     _replies.remove(key);
+    _kept.intents.remove(key);
   }
 
   void rekey(DraftKey from, DraftKey to) {
     if (from == to) return;
     if (_replies.remove(from) case final reply?) _replies[to] = reply;
+    if (_kept.intents.remove(from) case final intent?) {
+      _kept.intents[to] = intent;
+    }
     if (_reviews.remove(from) case final reviews?) _reviews[to] = reviews;
     if (_key == from) {
       _stored.remove(to);

@@ -520,7 +520,14 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
                                       group(row)
                                     else ...[
                                       if (extras.divider.contains(item.id))
-                                        const SinceLastVisit(),
+                                        const ChatDivider(
+                                          label: 'Since your last visit',
+                                        ),
+                                      if (item.freshSession)
+                                        const ChatDivider(
+                                          label: 'New session',
+                                          icon: LucideIcons.eraser,
+                                        ),
                                       if (item.routine != null)
                                         RoutineHeading(
                                           state: state,
