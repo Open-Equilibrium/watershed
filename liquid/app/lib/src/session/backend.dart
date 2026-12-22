@@ -395,6 +395,8 @@ class HostBackend {
   Future<List<BridgeProvider>> providers() => _host.providers();
   Future<List<BridgeProviderStatus>> providerStatuses() =>
       _host.providerStatuses();
+  Future<void> refreshProvider(String instance) =>
+      _host.refreshProvider(instance: instance);
   BridgeUsagePeriod usagePeriod(int days) => _host.usagePeriod(days: days);
   Future<BridgeUsageSummary> usage(
     BridgeUsagePeriod period,
@@ -529,13 +531,18 @@ class SessionBackend with HeldOpen {
     List<BridgeAttachment> attachments = const [],
     List<BridgeReviewComment> reviewComments = const [],
     List<BridgePreviewAnnotation> previewAnnotations = const [],
+    bool fresh = false,
+    bool compact = false,
   }) => _session.send(
     text: text,
     steer: steer,
     attachments: attachments,
     reviewComments: reviewComments,
     previewAnnotations: previewAnnotations,
+    fresh: fresh,
+    compact: compact,
   );
+  Future<bool> cancelSetup() => _session.cancelSetup();
   Future<void> stop() => _session.stop();
   Future<List<BridgeTurn>> turns() => _session.turns();
   Future<List<BridgeFileChange>> turnChanges(

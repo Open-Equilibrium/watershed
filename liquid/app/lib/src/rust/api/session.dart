@@ -28,7 +28,7 @@ import 'usage.dart';
 import 'workflows.dart';
 
 // These functions are ignored because they are not marked as `pub`: `answers_devices`, `built_in_in`, `connect_remote_with`, `export_record_to`, `issue_link`, `new`, `outgoing_of`, `pump`, `range_diff`, `repeat`, `resubscribe`, `run`, `spawn_stream`, `start_built_in_in`, `subscribe_again`, `summary`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `drop`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `drop`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `agent_announcements_with`, `automations_with`, `events_with`, `follow`, `forward`, `lineage_with`, `servers_with`, `thread_changes_with`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<AgentHost>>
@@ -210,6 +210,8 @@ abstract class AgentHost implements RustOpaqueInterface {
   Future<List<BridgeProviderStatus>> providerStatuses();
 
   Future<List<BridgeProvider>> providers();
+
+  Future<void> refreshProvider({required String instance});
 
   Future<void> resumeWorkflow({required String runId});
 
@@ -439,6 +441,8 @@ abstract class AgentSession implements RustOpaqueInterface {
 
   Future<void> cancelQueued({required PlatformInt64 turn});
 
+  Future<bool> cancelSetup();
+
   Future<void> confirmApplied({required PlatformInt64 applied});
 
   Future<BridgeContext?> context();
@@ -556,6 +560,8 @@ abstract class AgentSession implements RustOpaqueInterface {
     required List<BridgeAttachment> attachments,
     required List<BridgeReviewComment> reviewComments,
     required List<BridgePreviewAnnotation> previewAnnotations,
+    required bool fresh,
+    required bool compact,
   });
 
   Future<void> sendQueuedNow({required PlatformInt64 turn});
@@ -1007,6 +1013,30 @@ class BridgeProvider {
           models == other.models;
 }
 
+class BridgeProviderProblem {
+  final String title;
+  final String message;
+  final bool warning;
+
+  const BridgeProviderProblem({
+    required this.title,
+    required this.message,
+    required this.warning,
+  });
+
+  @override
+  int get hashCode => title.hashCode ^ message.hashCode ^ warning.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeProviderProblem &&
+          runtimeType == other.runtimeType &&
+          title == other.title &&
+          message == other.message &&
+          warning == other.warning;
+}
+
 class BridgeProviderSkill {
   final String name;
   final String description;
@@ -1033,6 +1063,7 @@ class BridgeProviderStatus {
   final String headline;
   final String? detail;
   final String? version;
+  final BridgeProviderProblem? problem;
 
   const BridgeProviderStatus({
     required this.instance,
@@ -1042,6 +1073,7 @@ class BridgeProviderStatus {
     required this.headline,
     this.detail,
     this.version,
+    this.problem,
   });
 
   @override
@@ -1052,7 +1084,8 @@ class BridgeProviderStatus {
       status.hashCode ^
       headline.hashCode ^
       detail.hashCode ^
-      version.hashCode;
+      version.hashCode ^
+      problem.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1065,7 +1098,8 @@ class BridgeProviderStatus {
           status == other.status &&
           headline == other.headline &&
           detail == other.detail &&
-          version == other.version;
+          version == other.version &&
+          problem == other.problem;
 }
 
 enum BridgeProviderStatusKey { disabled, neutral, ready, warning, error }

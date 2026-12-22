@@ -17,7 +17,7 @@ pub const API_HEADER: &str = "meta-harness-api";
 
 pub const PAIRING_HEADER: &str = "meta-harness-pairing";
 
-pub const API_VERSION: u32 = 36;
+pub const API_VERSION: u32 = 37;
 
 pub const UNKNOWN_REQUEST: &str = "Meta-Harness does not understand this request";
 
@@ -149,6 +149,7 @@ pub(crate) enum HostCall {
         patch: ProjectSettingsPatch,
     },
     ProviderStatuses,
+    RefreshProvider(String),
     Usage {
         period: UsagePeriod,
         #[serde(default)]
@@ -433,6 +434,7 @@ pub(crate) enum ThreadCall {
     },
     HandoffCancel,
     HandoffAdopt,
+    CancelSetup,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]

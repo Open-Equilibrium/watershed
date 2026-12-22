@@ -39,6 +39,7 @@ class ThreadSession {
     comments: _state.composerDrafts.reviewsOf(draftOfThread(key)),
     hideWhitespace: _state.hideWhitespace,
   );
+  late final intent = _state.composerDrafts.intentOf(draftOfThread(key));
   final status = ValueNotifier(RunStatus.idle);
   final items = ValueNotifier<List<ItemView>>(const []);
   final readingChat = ValueNotifier(false);

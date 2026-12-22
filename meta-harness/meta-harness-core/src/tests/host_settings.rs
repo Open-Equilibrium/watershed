@@ -30,6 +30,8 @@ fn the_cleanup_policy_t3_applies_decides_which_retention_settings_show() {
     assert!(stored.worktree_on_merge && !stored.worktree_policy_overrides);
     assert!(stored.settle_on_merge && stored.start_from_remote);
     assert_eq!(stored.branch_name_prefix, "t3");
+    assert!(!stored.suggest_prompts);
+    assert!(HostSettings::from_t3(&json!({"promptSuggestionsEnabled": true})).suggest_prompts);
 }
 
 #[test]
@@ -39,11 +41,12 @@ fn a_settings_patch_writes_only_the_fields_it_names_into_t3s_shape() {
         worktree_keep_when: Some(KeepWhen::UncommittedChanges),
         worktree_after: Some(Retention::Off),
         worktree_on_delete: Some(true),
+        suggest_prompts: Some(false),
         ..Default::default()
     };
     assert_eq!(
         patch.to_t3(),
-        json!({"sidebarAutoSettleAfterDays": 4, "storageCleanup": {
+        json!({"sidebarAutoSettleAfterDays": 4, "promptSuggestionsEnabled": false, "storageCleanup": {
             "worktreeKeepWhen": "uncommitted-changes", "worktreeAfterDays": null,
             "worktreeOnDelete": true}})
     );

@@ -15,6 +15,8 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../controls.dart';
+import 'chat_code.dart';
+import 'chat_table.dart';
 import 'section/section_editor.dart';
 import 'section/section_links.dart';
 import 'section/section_paragraph.dart';
@@ -102,6 +104,7 @@ class MarkdownView extends StatefulWidget {
     this.openSource,
     this.onCite,
     this.picture,
+    this.runnable = false,
   });
 
   final String text;
@@ -117,6 +120,8 @@ class MarkdownView extends StatefulWidget {
   final OpenSourceTab? openSource;
 
   final bool chat;
+
+  final bool runnable;
 
   final Widget Function(List<MarkdownPicture> pictures, int index)? picture;
 
@@ -291,35 +296,11 @@ class _MarkdownViewState extends State<MarkdownView> {
                 ),
                 BridgePastedKind.code => _framed(
                   ws,
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (widget.chat)
-                        Row(
-                          children: [
-                            Text(
-                              item.language,
-                              style: smallStyle(ws.textMuted),
-                            ),
-                            const Spacer(),
-                            GhostButton(
-                              label: 'Copy',
-                              onPressed: () => unawaited(
-                                Clipboard.setData(
-                                  ClipboardData(text: item.text),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      _marks.text(
-                        highlight(context, item.text, language: item.language),
-                        style: const TextStyle(
-                          fontFamilyFallback: WsMetrics.fontMono,
-                          fontSize: WsMetrics.fsCompact,
-                        ),
-                      ),
-                    ],
+                  _code(
+                    item,
+                    runnable:
+                        widget.runnable &&
+                        (index < items.length - 1 || endsInFence(widget.text)),
                   ),
                 ),
                 BridgePastedKind.image when _onWeb(item.source ?? '') =>
@@ -368,35 +349,56 @@ class _MarkdownViewState extends State<MarkdownView> {
 
   Widget _table(WsPalette ws, String text) {
     final rows = _tableRows(text);
+    final table = Table(
+      border: TableBorder.all(color: ws.border),
+      defaultColumnWidth: const IntrinsicColumnWidth(),
+      children: [
+        for (final (index, row) in rows.indexed)
+          TableRow(
+            children: [
+              for (final cell in row)
+                Padding(
+                  padding: const EdgeInsets.all(WsMetrics.space2),
+                  child: _marks.text(
+                    TextSpan(text: cell),
+                    style: TextStyle(
+                      fontWeight: index == 0
+                          ? WsMetrics.fwSemibold
+                          : WsMetrics.fwRegular,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+      ],
+    );
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: WsMetrics.space2),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Table(
-          border: TableBorder.all(color: ws.border),
-          defaultColumnWidth: const IntrinsicColumnWidth(),
-          children: [
-            for (final (index, row) in rows.indexed)
-              TableRow(
-                children: [
-                  for (final cell in row)
-                    Padding(
-                      padding: const EdgeInsets.all(WsMetrics.space2),
-                      child: _marks.text(
-                        TextSpan(text: cell),
-                        style: TextStyle(
-                          fontWeight: index == 0
-                              ? WsMetrics.fwSemibold
-                              : WsMetrics.fwRegular,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-          ],
-        ),
+      child: widget.chat
+          ? ChatTable(rows: rows, table: table)
+          : SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: table,
+            ),
+    );
+  }
+
+  Widget _code(BridgePasted item, {required bool runnable}) {
+    final code = _marks.text(
+      highlight(context, item.text, language: item.language),
+      style: const TextStyle(
+        fontFamilyFallback: WsMetrics.fontMono,
+        fontSize: WsMetrics.fsCompact,
       ),
     );
+    return widget.chat
+        ? ChatCode(
+            code: item.text,
+            language: item.language,
+            runnable: runnable,
+            child: code,
+          )
+        : code;
   }
 
   Widget _framed(WsPalette ws, Widget child) => Container(

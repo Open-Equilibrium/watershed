@@ -68,13 +68,7 @@ void main() {
   final surface = find.byKey(const Key('drawing surface'));
 
   Future<void> until(WidgetTester tester, bool Function() reached) async {
-    for (var turn = 0; !reached() && turn < 500; turn++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 10)),
-      );
-      await tester.pump();
-    }
-    expect(reached(), isTrue);
+    await pumpUntil(tester, reached);
     await tester.pumpAndSettle();
   }
 
