@@ -3,12 +3,11 @@ use serde::{Deserialize, Serialize};
 use crate::assign::plain;
 use crate::automation::{Run, tokens};
 use crate::calculation::value_of;
-use crate::database::Database;
+use crate::skipped_step::{SkipReason, StepKind};
 use crate::store::Store;
 use crate::{
-    Assignee, Automation, AutomationId, AutomationSetup, BlockId, Cell, CellInput, Error, Field,
-    FieldId, FieldKind, Filter, Match, Permission, Row, RowId, Step, Value, Workspace,
-    database_query,
+    Automation, AutomationId, AutomationSetup, BlockId, Cell, CellInput, Error, Field, FieldId,
+    FieldKind, Filter, Match, Permission, Row, RowId, Step, Value, Workspace, database_query,
 };
 
 const LONGEST_VALUE: usize = 80;
@@ -28,14 +27,6 @@ impl From<Step> for AutomationStep {
             only_if: Vec::new(),
         }
     }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Skipped {
-    pub table: BlockId,
-    pub step: usize,
-    pub what: String,
-    pub reason: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -92,11 +83,11 @@ fn reads(act: &Step) -> Vec<FieldId> {
     }
 }
 
-fn known<'a>(database: &'a Database, field: &FieldId) -> Option<&'a Field> {
-    database.fields.iter().find(|known| known.id == *field)
+pub(crate) fn known<'a>(fields: &'a [Field], field: &FieldId) -> Option<&'a Field> {
+    fields.iter().find(|known| known.id == *field)
 }
 
-fn quoted(text: &str) -> String {
+pub(crate) fn quoted(text: &str) -> String {
     let more = match text.chars().count() > LONGEST_VALUE {
         true => "…",
         false => "",
@@ -104,8 +95,8 @@ fn quoted(text: &str) -> String {
     format!("“{}{more}”", plain(text))
 }
 
-pub(crate) fn condition_text(database: &Database, condition: &Filter) -> String {
-    let Some(field) = known(database, &condition.field) else {
+pub(crate) fn condition_text(fields: &[Field], condition: &Filter) -> String {
+    let Some(field) = known(fields, &condition.field) else {
         return "a deleted field is met".into();
     };
     let shown = |value: &Cell| quoted(&value_of(Some(value), field).to_string());
@@ -128,10 +119,10 @@ pub(crate) fn condition_text(database: &Database, condition: &Filter) -> String 
     format!("{} {said}", quoted(&field.name))
 }
 
-pub(crate) fn only_if_text(database: &Database, conditions: &[Filter]) -> String {
+fn only_if_text(fields: &[Field], conditions: &[Filter]) -> String {
     let said: Vec<_> = conditions
         .iter()
-        .map(|condition| condition_text(database, condition))
+        .map(|condition| condition_text(fields, condition))
         .collect();
     format!("only if {}", said.join(" and "))
 }
@@ -162,35 +153,13 @@ impl<S: Store> Workspace<S> {
         }
     }
 
-    pub(crate) fn step_name(&mut self, table: &BlockId, act: &Step) -> Result<String, Error> {
-        Ok(match act {
-            Step::Set { field, .. } => {
-                let database = self.database(table)?.ok_or(Error::NotFound)?;
-                match known(&database, field) {
-                    Some(field) => format!("set {}", quoted(&field.name)),
-                    None => "set a deleted field".into(),
-                }
-            }
-            Step::AddRow { table: to, .. } => match self.table_name(to)? {
-                Some(name) => format!("add a row to {}", quoted(&name)),
-                None => "add a row to a deleted Table".into(),
-            },
-            Step::CreatePage { .. } => "create a Page".into(),
-            Step::Notify { .. } => "show a notification".into(),
-            Step::Assign(assign) => match &assign.to {
-                Assignee::Agent(agent) => format!("assign to {}", quoted(&agent.name)),
-                Assignee::Thread(_) => "assign to a new thread".into(),
-            },
-        })
-    }
-
     pub(crate) fn unmet(
         &mut self,
         role: &Permission,
         table: &BlockId,
         row: &RowId,
         (at, step): (usize, &AutomationStep),
-    ) -> Result<Option<String>, Error> {
+    ) -> Result<Option<SkipReason>, Error> {
         let number = at + 1;
         let used = reads(&step.act);
         if used.is_empty() && step.only_if.is_empty() {
@@ -203,7 +172,7 @@ impl<S: Store> Workspace<S> {
                 let refuse = |why: String| {
                     Error::Refused(format!("the condition of step {number} uses {why}"))
                 };
-                let Some(field) = known(&database, &condition.field) else {
+                let Some(field) = known(&database.fields, &condition.field) else {
                     return Err(refuse("a field that was deleted".into()));
                 };
                 let name = quoted(&field.name);
@@ -223,16 +192,17 @@ impl<S: Store> Workspace<S> {
             let shown = self.calculated_row(table, row)?;
             for condition in &step.only_if {
                 if matches!(shown.computed(&condition.field), Some(Value::Error(_))) {
-                    let name = known(&database, &condition.field).map_or("", |field| &field.name);
-                    return Ok(Some(format!("{} shows an error", quoted(name))));
+                    return Ok(Some(SkipReason::FormulaError(condition.field.clone())));
                 }
                 if !holds(&shown, condition) {
-                    let said = only_if_text(&database, std::slice::from_ref(condition));
-                    return Ok(Some(said));
+                    return Ok(Some(SkipReason::NotMet(condition.clone())));
                 }
             }
         }
-        if used.iter().any(|field| known(&database, field).is_none()) {
+        if used
+            .iter()
+            .any(|field| known(&database.fields, field).is_none())
+        {
             return Err(Error::Refused(format!(
                 "step {number} uses a field that was deleted"
             )));
@@ -246,13 +216,13 @@ impl<S: Store> Workspace<S> {
         table: &BlockId,
         row: &RowId,
         until: usize,
-        look: impl FnOnce(&mut Self, &Run) -> Result<T, Error>,
+        look: impl FnOnce(&mut Self) -> Result<T, Error>,
     ) -> Result<T, Error> {
         let mut run = Run::new(automation, table.clone(), row, None);
         let seen = self
             .permitted(automation, table)
             .and_then(|()| self.take_steps(&mut run, 0..until))
-            .and_then(|()| look(self, &run));
+            .and_then(|()| look(self));
         self.rollback();
         seen
     }
@@ -269,7 +239,7 @@ impl<S: Store> Workspace<S> {
             Some((_, step)) if step.only_if.is_empty() => Ok(true),
             Some((at, step)) => {
                 let role = Permission::Role(automation.role.clone());
-                self.rehearse(automation, &table, row, at, |this, _| {
+                self.rehearse(automation, &table, row, at, |this| {
                     Ok(this.unmet(&role, &table, row, (at, step))?.is_none())
                 })
             }
@@ -284,35 +254,35 @@ impl<S: Store> Workspace<S> {
             return Ok(String::new());
         }
         let database = self.database(trigger.table())?.ok_or(Error::NotFound)?;
-        Ok(format!(", {}", only_if_text(&database, &step.only_if)))
+        Ok(format!(
+            ", {}",
+            only_if_text(&database.fields, &step.only_if)
+        ))
     }
 
     pub fn test_plan(&mut self, automation: &AutomationId) -> Result<TestPlan, Error> {
         let automation = self.automation(automation)?;
         let (table, row) = self.test_row(&automation)?;
+        let fields = self.fields_of(&table);
         let mut steps = Vec::new();
         for step in &automation.setup.steps {
             steps.push(PlannedStep {
-                what: self.step_name(&table, &step.act)?,
+                what: self.step_text(&fields, &StepKind::of(&step.act))?,
                 skipped: None,
             });
         }
-        let skipped = self.rehearse(&automation, &table, &row, steps.len(), |_, run| {
-            Ok(run.skipped.clone())
-        });
-        let failure = match skipped {
-            Ok(skipped) => {
-                for skip in skipped {
-                    steps[skip.step - 1].skipped = Some(skip.reason);
-                }
-                None
-            }
-            Err(error) => Some(error),
-        };
+        let mut run = Run::new(&automation, table.clone(), &row, None);
+        let tried = self
+            .permitted(&automation, &table)
+            .and_then(|()| self.take_steps(&mut run, 0..steps.len()));
+        self.rollback();
+        for skip in run.skipped {
+            steps[skip.step - 1].skipped = Some(skip.reason.text(&fields));
+        }
         Ok(TestPlan {
             title: self.title_for(&automation.role, &table, &row)?,
             steps,
-            failure,
+            failure: tried.err(),
         })
     }
 }

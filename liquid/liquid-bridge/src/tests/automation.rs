@@ -239,7 +239,7 @@ fn a_step_keeps_its_condition_and_says_why_it_was_skipped() {
     let row = space.row(&table);
 
     let reason = "only if “Points” is more than “5”";
-    let plan = space.test_plan(automation).unwrap();
+    let plan = space.test_plan(automation.clone()).unwrap();
     let shown: Vec<_> = plan
         .steps
         .iter()
@@ -254,7 +254,10 @@ fn a_step_keeps_its_condition_and_says_why_it_was_skipped() {
     );
     assert_eq!(plan.failure, None);
 
-    let ran = space.press(table, row, button).unwrap().remove(0);
+    let ran = space
+        .press(table.clone(), row.clone(), button.clone())
+        .unwrap()
+        .remove(0);
     assert_eq!((ran.failure, ran.notices), (None, Vec::new()));
     assert_eq!(listed().last.unwrap().skipped, 1);
     let run = space.history(every_entry()).unwrap().entries.remove(0);
@@ -263,6 +266,22 @@ fn a_step_keeps_its_condition_and_says_why_it_was_skipped() {
         (skipped.step, skipped.what.as_str(), skipped.reason.as_str()),
         (2, "show a notification", reason)
     );
+
+    let mut enough = setup;
+    enough.steps[0].value = Some(number(7.0));
+    let change = mutation!(
+        SetAutomation,
+        automation = &automation,
+        automation_setup = enough
+    );
+    space.make(change);
+    let plan = space.test_plan(automation).unwrap();
+    assert!(plan.steps.iter().all(|step| step.skipped.is_none()));
+    let ran = space.press(table, row, button).unwrap().remove(0);
+    assert_eq!((ran.failure, ran.notices), (None, vec!["Large".to_owned()]));
+    assert_eq!(listed().last.unwrap().skipped, 0);
+    let run = space.history(every_entry()).unwrap().entries.remove(0);
+    assert!(run.skipped.is_empty());
 }
 
 #[test]

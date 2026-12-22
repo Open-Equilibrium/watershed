@@ -44,7 +44,7 @@ pub struct Entry {
     pub deleted_page: Option<PageId>,
     pub deleted_source: Option<SourceId>,
     pub review: Option<crate::ReviewState>,
-    pub skipped: Vec<crate::Skipped>,
+    pub skipped: Vec<crate::SkippedStep>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -298,7 +298,7 @@ impl<S: Store> Workspace<S> {
                         .map(|actor| crate::ReviewState::Kept((*actor).clone()))
                 },
                 skipped: match &action.operation {
-                    Operation::Run { skipped, .. } => skipped.clone(),
+                    Operation::Run { skipped, .. } => self.skipped_steps(skipped)?,
                     _ => Vec::new(),
                 },
             });

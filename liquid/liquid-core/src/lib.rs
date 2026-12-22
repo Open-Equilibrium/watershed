@@ -57,6 +57,7 @@ mod search;
 mod section;
 mod section_value;
 mod skill_file;
+mod skipped_step;
 mod sort_key;
 mod source;
 mod source_file;
@@ -168,6 +169,7 @@ pub use search::{
     Found, Hit, INDEX_VERSION, IndexEntry, IndexWrite, block_of, is_chunk_of, search_words,
 };
 pub use section::{Paragraph, Run, SectionEdit, TextMark};
+pub use skipped_step::{SkipReason, Skipped, SkippedStep, StepKind};
 pub use source::{SourceEntry, SourceKind, SourceUser};
 pub use source_file::{
     Column, FileEntry, MAX_SOURCE_FILE, Shown, SourceFile, SourceTable, list_source, read_source,
@@ -175,7 +177,7 @@ pub use source_file::{
 pub use source_repository::Repository;
 pub use source_tab::{SourceFilter, SourceList, SourceTab, SourceTabSetup};
 pub use start::{AssignedRow, Order, Start, StartState};
-pub use step_condition::{AutomationStep, PlannedStep, Skipped, TestPlan};
+pub use step_condition::{AutomationStep, PlannedStep, TestPlan};
 pub use store::{Commit, MemoryStore, Store, Write};
 pub use tab::{Layout, MAX_TABS, Tab, TabSetup};
 pub use total::{FieldTotal, Total};

@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::assign::{MAX_NAME, agent_field, fingerprint, known, on_one_line};
 use crate::automation::{Assigned, encode};
+use crate::skipped_step::{SkipReason, StepKind};
 use crate::store::{Store, Write};
 use crate::{
     ActionId, AgentProfileId, Assign, Assignee, Automation, AutomationId, BlockId, Cell, Changed,
@@ -291,10 +292,16 @@ impl<S: Store> Workspace<S> {
         let (table, row) = (&kept.table, &kept.row);
         let (at, step) = automation.setup.assign_step().ok_or(Error::NotFound)?;
         let role = Permission::Role(automation.role.clone());
-        self.rehearse(automation, table, row, at, |this, _| {
+        self.rehearse(automation, table, row, at, |this| {
             if let Some(reason) = this.unmet(&role, table, row, (at, step))? {
-                let what = this.step_name(table, &step.act)?;
-                return Err(Error::Refused(format!("“{what}” runs {reason}")));
+                let fields = this.fields_of(table);
+                let what = this.step_text(&fields, &StepKind::of(&step.act))?;
+                let does = match reason {
+                    SkipReason::NotMet(_) => "runs",
+                    SkipReason::FormulaError(_) => "was skipped:",
+                };
+                let reason = reason.text(&fields);
+                return Err(Error::Refused(format!("“{what}” {does} {reason}")));
             }
             let title = this.title_for(&automation.role, table, row)?;
             Ok((

@@ -15,7 +15,7 @@ use crate::workspace::Written;
 use crate::{
     Action, ActionId, Actor, AreaId, AutomationId, AutomationStep, BlockId, Cell, Changed,
     Document, Error, FieldId, FieldKind, Filter, Match, Mutation, Operation, OptionId, Origin,
-    PageId, Permission, Place, RowId, Skipped, Workspace, database,
+    PageId, Permission, Place, RowId, Skipped, StepKind, Workspace, database,
 };
 
 const AUTOMATIONS: &str = "automations";
@@ -1043,7 +1043,7 @@ impl<S: Store> Workspace<S> {
                 skipped.push(Skipped {
                     table: table.clone(),
                     step: at + 1,
-                    what: self.step_name(&table, &step.act)?,
+                    kind: StepKind::of(&step.act),
                     reason,
                 });
                 continue;

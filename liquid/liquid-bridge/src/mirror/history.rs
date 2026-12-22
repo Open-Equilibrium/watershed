@@ -1,6 +1,6 @@
 use liquid_core::{
     ActionId, Actor, BlockId, Entry, EntryQuery, ObjectChange, Origin, Pending, Permission,
-    ReviewMarks, ReviewState, Role, RoleId, Skipped, Version, VersionMarks,
+    ReviewMarks, ReviewState, Role, RoleId, SkippedStep, Version, VersionMarks,
 };
 
 use super::{Mirror, mirrors};
@@ -14,7 +14,7 @@ use crate::given::given;
 mirrors! {
     (change: ObjectChange) -> BridgeObjectChange { kind, name, before, after }
     (pending: Pending) -> BridgePending { action, at, actor, title, pages }
-    (step: Skipped) -> BridgeSkippedStep { step, what, reason }
+    (step: SkippedStep) -> BridgeSkippedStep { step, what, reason }
     (version: Version) -> BridgeVersion { after, at, actor, save_point }
     (marks: VersionMarks) -> BridgeVersionMarks { returning, changing, leaving }
     (found: ReviewMarks) -> BridgeReviewMarks {

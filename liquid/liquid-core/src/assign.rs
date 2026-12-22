@@ -305,7 +305,7 @@ impl<S: Store> Workspace<S> {
         let automation = self.automation(automation)?;
         let (table, row) = self.test_row(&automation)?;
         let (at, _) = automation.setup.assign_step().ok_or(Error::NotFound)?;
-        self.rehearse(&automation, &table, &row, at, |this, _| {
+        self.rehearse(&automation, &table, &row, at, |this| {
             let title = this.title_for(&automation.role, &table, &row)?;
             Ok((title, this.assign_message(&automation, &table, &row, "")?))
         })

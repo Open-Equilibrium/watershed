@@ -656,6 +656,98 @@ fn an_agent_starts_only_when_its_step_runs() {
 }
 
 #[test]
+fn a_step_runs_only_when_every_one_of_its_conditions_is_met() {
+    let mut d = Desk::new();
+    let mut both = only_if(notify("Yes"), &d.priority, d.is(&d.high));
+    both.only_if.push(Filter {
+        field: d.points.clone(),
+        matches: Above(Number(5.)),
+    });
+    d.save(vec![both]).unwrap();
+    let (priority, points) = (d.priority.clone(), d.points.clone());
+    let (high, low) = (Select(d.high.clone()), Select(d.low.clone()));
+    for (rank, score, unmet) in [
+        (&high, 9., None),
+        (&low, 8., Some("only if “Priority” is “High”")),
+        (&high, 1., Some("only if “Points” is more than “5”")),
+    ] {
+        d.set(&priority, rank.clone());
+        d.set(&points, Number(score));
+        let ran = d.press();
+        ran.outcome.unwrap();
+        assert_eq!(ran.notices.len(), usize::from(unmet.is_none()));
+        let reasons: Vec<_> = d.skipped().into_iter().map(|skip| skip.2).collect();
+        assert_eq!(reasons, Vec::from_iter(unmet));
+    }
+}
+
+#[test]
+fn a_test_keeps_the_reasons_it_knows_when_a_later_step_stops() {
+    let mut d = Desk::new();
+    let salary = d.salary();
+    d.save(vec![
+        only_if(notify("Low"), &d.priority, d.is(&d.low)),
+        only_if(notify("Rich"), &salary, NotEmpty),
+    ])
+    .unwrap();
+    let role = d.only_here();
+    let automation = d.automation.clone().unwrap();
+    let change = SetAutomationRole {
+        automation: automation.clone(),
+        role,
+    };
+    apply(&mut d.w, change).unwrap();
+    let plan = d.w.test_plan(&automation).unwrap();
+    let why = "the condition of step 2 uses “Salary”, which its Role may not read";
+    assert_eq!(refusal(&plan.failure.unwrap()), why);
+    let skipped: Vec<_> = plan.steps.iter().map(|s| s.skipped.as_deref()).collect();
+    assert_eq!(skipped, [Some("only if “Priority” is “Low”"), None]);
+}
+
+#[test]
+fn a_waiting_start_says_that_its_formula_shows_an_error() {
+    let mut d = Desk::new();
+    let ratio = field(&mut d.w, &d.table, "Ratio", Kind::Formula);
+    let formula = SetFieldFormula {
+        block: d.table.clone(),
+        field: ratio.clone(),
+        formula: format!("1 / {{{}}}", d.points),
+    };
+    apply(&mut d.w, formula).unwrap();
+    d.set(&d.points.clone(), Number(1.));
+    d.save(vec![only_if(d.assign(), &ratio, Is(Number(1.)))])
+        .unwrap();
+    d.on();
+    assert_eq!(d.press().outcome, Ok(None));
+    let start = d.w.starts().unwrap().remove(0).id;
+    d.set(&d.points.clone(), Number(0.));
+    let order = d.w.start_order(&start).unwrap().unwrap();
+    let stale = "“assign to a new thread” was skipped: “Ratio” shows an error";
+    assert_eq!(order.stale.as_deref(), Some(stale));
+}
+
+#[test]
+fn delete_for_good_leaves_no_name_of_the_table_a_skipped_step_adds_to() {
+    let mut d = Desk::new();
+    let payroll = table_in_area(&mut d.w, &d.area, "Payroll");
+    let add = Step::AddRow {
+        table: payroll.clone(),
+        cells: Vec::new(),
+    };
+    d.runs(vec![only_if(add, &d.points, NotEmpty)]);
+    assert_eq!(d.skipped()[0].1, "add a row to “Payroll”");
+    let run = d.latest().actions;
+    let block = payroll.clone();
+    apply(&mut d.w, DeleteTable { block }).unwrap();
+    d.w.purge(&owner(), &Purge::Table(payroll)).unwrap();
+    let kept = d.w.history(None, 200).unwrap();
+    assert!(!serde_json::to_string(&kept).unwrap().contains("Payroll"));
+    let entry = entries(&mut d.w).into_iter().find(|e| e.actions == run);
+    let skipped = entry.unwrap().skipped.remove(0);
+    assert_eq!(skipped.what, "add a row to a deleted Table");
+}
+
+#[test]
 fn a_changed_condition_ends_the_consent_to_start_agents() {
     let mut d = Desk::new();
     let is_high = d.is(&d.high);
