@@ -17,6 +17,7 @@ pub enum BridgeEarlierTurns {
     More,
     Loading,
     Failed,
+    Full,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

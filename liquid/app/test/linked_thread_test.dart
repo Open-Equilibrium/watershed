@@ -209,6 +209,25 @@ void main() {
     expectOne(_in(find.text('Build the app')));
   });
 
+  testWidgets('a thread longer than its host keeps says where the rest is', (
+    tester,
+  ) async {
+    final chat = await open(tester);
+    await tell(
+      tester,
+      chat,
+      _view(
+        [userMessage(2, 'And test it')],
+        turns: [turnOf(1), turnOf(2)],
+        earlier: BridgeEarlierTurns.full,
+      ),
+    );
+    expectOne(
+      _in(find.text('No more turns fit here. The earlier ones are on studio.')),
+    );
+    expectNone(_in(find.text('Load earlier turns')));
+  });
+
   testWidgets('the output of a command is read when its row opens', (
     tester,
   ) async {

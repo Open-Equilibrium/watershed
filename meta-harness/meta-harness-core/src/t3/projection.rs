@@ -74,7 +74,77 @@ impl Projection {
         before(&mut self.turn_items, own);
         before(&mut self.inherited, inherited(other));
         before(&mut self.messages, list("messages"));
-        before(&mut self.subagents, list("subagents"));
+        let mut subagents = list("subagents");
+        for older in &mut subagents {
+            if let Some(held) = self.subagents.iter_mut().find(|it| it["id"] == older["id"]) {
+                keep_omitted(held, older);
+            }
+        }
+        before(&mut self.subagents, subagents);
+    }
+
+    pub fn weight(&self) -> usize {
+        [
+            &self.inherited,
+            &self.turn_items,
+            &self.messages,
+            &self.subagents,
+        ]
+        .into_iter()
+        .flatten()
+        .map(size)
+        .sum()
+    }
+
+    pub fn weight_of(&self, event: &str, id: &Value) -> usize {
+        let list = match event {
+            "turn-item.updated" => &self.turn_items,
+            "message.updated" => &self.messages,
+            "subagent.updated" => &self.subagents,
+            _ => return 0,
+        };
+        find(list, id).map_or(0, size)
+    }
+
+    pub fn keep_newest(&mut self, items: usize, bytes: usize) {
+        let named = |list: &[Value]| -> HashMap<String, usize> {
+            list.iter()
+                .filter_map(|record| Some((record["id"].as_str()?.to_owned(), size(record))))
+                .collect()
+        };
+        let (messages, subagents) = (named(&self.messages), named(&self.subagents));
+        let of = |sizes: &HashMap<String, usize>, id: &Value| {
+            id.as_str().and_then(|id| sizes.get(id)).copied()
+        };
+        let mut weight = 0;
+        let kept = self
+            .inherited
+            .iter()
+            .chain(&self.turn_items)
+            .rev()
+            .take(items)
+            .take_while(|item| {
+                let first = weight == 0;
+                weight += size(item)
+                    + of(&messages, &item["messageId"]).unwrap_or_default()
+                    + of(&subagents, &item["subagentId"]).unwrap_or_default();
+                first || weight <= bytes
+            })
+            .count();
+        let own = kept.min(self.turn_items.len());
+        self.turn_items.drain(..self.turn_items.len() - own);
+        let inherited = self.inherited.len() - (kept - own);
+        self.inherited.drain(..inherited);
+        let named: HashSet<&str> = self
+            .inherited
+            .iter()
+            .chain(&self.turn_items)
+            .flat_map(|item| [&item["messageId"], &item["subagentId"]])
+            .filter_map(Value::as_str)
+            .collect();
+        let held = |record: &Value| record["id"].as_str().is_some_and(|id| named.contains(id));
+        self.messages.retain(held);
+        self.subagents.retain(held);
     }
 
     pub fn apply(&mut self, mut event: Value) -> Change {
@@ -108,17 +178,7 @@ impl Projection {
             "subagent.updated" => {
                 let update = upsert(&mut self.subagents, payload);
                 if let Some(mut before) = update.before {
-                    let agent = &mut self.subagents[update.index];
-                    for (omitted, body) in
-                        [("promptOmitted", "prompt"), ("resultOmitted", "result")]
-                    {
-                        if agent[omitted] == true && before[omitted] != true {
-                            agent[body] = take(&mut before, body);
-                            if let Some(fields) = agent.as_object_mut() {
-                                fields.remove(omitted);
-                            }
-                        }
-                    }
+                    keep_omitted(&mut self.subagents[update.index], &mut before);
                 }
                 return Change::Other;
             }
@@ -214,6 +274,21 @@ fn before(list: &mut Vec<Value>, mut older: Vec<Value>) {
     let held: HashSet<&str> = list.iter().filter_map(|held| held["id"].as_str()).collect();
     older.retain(|record| record["id"].as_str().is_none_or(|id| !held.contains(id)));
     list.splice(0..0, older);
+}
+
+fn keep_omitted(agent: &mut Value, before: &mut Value) {
+    for (omitted, body) in [("promptOmitted", "prompt"), ("resultOmitted", "result")] {
+        if agent[omitted] == true && before[omitted] != true {
+            agent[body] = take(before, body);
+            if let Some(fields) = agent.as_object_mut() {
+                fields.remove(omitted);
+            }
+        }
+    }
+}
+
+pub(crate) fn size(value: &Value) -> usize {
+    value.to_string().len()
 }
 
 fn find<'a>(list: &'a [Value], id: &Value) -> Option<&'a Value> {

@@ -275,6 +275,11 @@ class EarlierTurnsRow extends StatelessWidget {
             load,
           ],
         ),
+        BridgeEarlierTurns.full => Text(
+          'No more turns fit here. The earlier ones are on ${linked.label}.',
+          textAlign: TextAlign.center,
+          style: small,
+        ),
       };
     },
   );

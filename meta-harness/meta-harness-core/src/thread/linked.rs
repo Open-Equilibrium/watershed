@@ -13,7 +13,7 @@ use super::stream::{apply, restore, snapshot};
 use super::{BACKLOG, CommandOutputFrame, CommandOutputKind, Snapshot, State, Thread, ThreadEvent};
 use super::{Projection, Turn};
 use crate::event::{AgentEvent, ItemId};
-use crate::t3::{Client, Failure, Subscription};
+use crate::t3::{Client, Failure, Subscription, size};
 use crate::util::lock;
 
 const RETRY: Duration = Duration::from_secs(15);
@@ -28,6 +28,7 @@ pub enum EarlierTurns {
     More,
     Loading,
     Failed,
+    Full,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -120,38 +121,40 @@ impl Thread {
         let mut read = lock(&self.linked);
         read.retain(|_, asks| asks.strong_count() > 0);
         let key = (environment.to_owned(), thread.to_owned());
-        let asks = read
-            .get(&key)
-            .and_then(mpsc::WeakUnboundedSender::upgrade)
-            .unwrap_or_else(|| {
-                let (asks, asked) = mpsc::unbounded_channel();
-                let reader = Reader::new(self.client.clone(), environment, thread, retry);
-                tokio::spawn(reader.run(asked));
-                read.insert(key, asks.downgrade());
-                asks
-            });
         let (frames, receiver) = mpsc::channel(BACKLOG);
-        let _ = asks.send(Ask::Follow { frames, through });
+        let mut follow = Ask::Follow { frames, through };
+        if let Some(asks) = read.get(&key).and_then(mpsc::WeakUnboundedSender::upgrade) {
+            match asks.send(follow) {
+                Ok(()) => {
+                    return Ok(LinkedThreadFrames {
+                        frames: receiver,
+                        _asks: asks,
+                    });
+                }
+                Err(unread) => follow = unread.0,
+            }
+        }
+        let (asks, asked) = mpsc::unbounded_channel();
+        let _ = asks.send(follow);
+        let reader = Reader::new(self.client.clone(), environment, thread, retry);
+        tokio::spawn(reader.run(asked));
+        read.insert(key, asks.downgrade());
         Ok(LinkedThreadFrames {
             frames: receiver,
             _asks: asks,
         })
     }
 
-    fn read_now(
-        &self,
-        environment: &str,
-        thread: &str,
-    ) -> Result<mpsc::UnboundedSender<Ask>, String> {
+    fn ask(&self, environment: &str, thread: &str, ask: Ask) -> Result<(), String> {
         lock(&self.linked)
             .get(&(environment.to_owned(), thread.to_owned()))
             .and_then(mpsc::WeakUnboundedSender::upgrade)
+            .and_then(|asks| asks.send(ask).ok())
             .ok_or_else(|| "This subagent is not open.".to_owned())
     }
 
     pub fn linked_thread_earlier(&self, environment: &str, thread: &str) -> Result<(), String> {
-        let _ = self.read_now(environment, thread)?.send(Ask::Earlier);
-        Ok(())
+        self.ask(environment, thread, Ask::Earlier)
     }
 
     pub async fn linked_command_output(
@@ -161,9 +164,7 @@ impl Thread {
         item: ItemId,
     ) -> Result<CommandOutputFrame, String> {
         let (reply, answer) = oneshot::channel();
-        let _ = self
-            .read_now(environment, thread)?
-            .send(Ask::Item(item, reply));
+        self.ask(environment, thread, Ask::Item(item, reply))?;
         let (thread, item) = answer
             .await
             .ok()
@@ -215,9 +216,7 @@ impl Link {
 
 struct Page {
     answer: BoxFuture<'static, Result<Value, String>>,
-    pages: usize,
-    items: usize,
-    bytes: usize,
+    since: u64,
 }
 
 struct Reader {
@@ -229,12 +228,16 @@ struct Reader {
     changes: mpsc::Receiver<ThreadEvent>,
     viewers: Vec<mpsc::Sender<LinkedThreadFrame>>,
     read: bool,
-    window: u64,
+    since: u64,
     latest: Option<u64>,
     partial: bool,
     cursor: Option<String>,
+    page: Option<Page>,
+    pages: usize,
+    bytes: usize,
+    full: bool,
     earlier: EarlierTurns,
-    oldest: Option<String>,
+    wanted: Vec<String>,
     hash: Option<String>,
     failure: Option<LinkedThreadFailure>,
 }
@@ -252,36 +255,37 @@ impl Reader {
             changes,
             viewers: Vec::new(),
             read: false,
-            window: 0,
+            since: 0,
             latest: None,
             partial: false,
             cursor: None,
+            page: None,
+            pages: 0,
+            bytes: 0,
+            full: false,
             earlier: EarlierTurns::None,
-            oldest: None,
+            wanted: Vec::new(),
             hash: None,
             failure: None,
         }
     }
 
     async fn run(mut self, mut asks: mpsc::UnboundedReceiver<Ask>) {
-        let mut link = self.open().await;
-        let mut page: Option<Page> = None;
+        let mut link = Link::Ended;
         loop {
             tokio::select! {
                 ask = asks.recv() => match ask {
                     None => return,
                     Some(Ask::Follow { frames, through }) => {
-                        if !self.read {
-                            self.oldest = self.oldest.take().or(through);
-                        }
+                        self.reach(through);
                         self.meet(frames);
                         if !matches!(link, Link::Open(_)) {
                             link = self.open().await;
                         }
                     }
                     Some(Ask::Earlier) => {
-                        if page.is_none() {
-                            page = self.turn_back(0, 0, 0);
+                        if self.page.is_none() {
+                            self.turn_back();
                             self.tell(&LinkedThreadFrame::Earlier(self.earlier));
                         }
                     }
@@ -291,7 +295,7 @@ impl Reader {
                     Step::Again => link = self.open().await,
                     Step::Item(Some(message)) => {
                         if self.take(message) {
-                            page = self.recover();
+                            self.recover();
                             self.show();
                         }
                     }
@@ -304,9 +308,9 @@ impl Reader {
                         link = self.lost(failure_of(failure));
                     }
                 },
-                answer = async { page.as_mut()?.answer.as_mut().await.into() }, if page.is_some() => {
-                    let (Some(answer), Some(asked)) = (answer, page.take()) else { continue };
-                    page = self.turned(answer, &asked);
+                answer = async { Some(self.page.as_mut()?.answer.as_mut().await) }, if self.page.is_some() => {
+                    let (Some(answer), Some(asked)) = (answer, self.page.take()) else { continue };
+                    self.turned(answer, asked.since);
                 }
             }
         }
@@ -365,7 +369,7 @@ impl Reader {
             title: self.title(),
             snapshot: snapshot(&mut self.state),
             earlier: self.earlier,
-            oldest: self.oldest.clone(),
+            oldest: self.oldest(),
         }
     }
 
@@ -400,17 +404,24 @@ impl Reader {
         restore(&mut self.state, message);
         self.changes = attended(&mut self.state);
         self.hash = text_at(message, "snapshotHash");
-        self.window = self.state.sequence;
+        self.since = self.state.sequence;
         self.latest = message["latestLocalTurnOrdinal"].as_u64();
         self.partial = message["hasMoreHistory"] == true || message["historyCursor"].is_string();
         self.cursor = next_cursor(message, "historyCursor");
+        self.page = None;
+        self.pages = 0;
+        self.bytes = self.state.projection.weight();
+        self.full = false;
+        self.trim();
         self.earlier = self.rest();
         self.failure = None;
         self.read = true;
     }
 
     fn rest(&self) -> EarlierTurns {
-        if self.cursor.is_some() {
+        if self.full {
+            EarlierTurns::Full
+        } else if self.cursor.is_some() {
             EarlierTurns::More
         } else {
             EarlierTurns::None
@@ -422,12 +433,17 @@ impl Reader {
         if self.before_the_window(&message["event"]) {
             let sequence = message["sequence"].as_u64().unwrap_or_default();
             self.state.sequence = self.state.sequence.max(sequence);
+            self.since = self.since.max(sequence);
             return;
         }
         if let Some(ordinal) = item_ordinal(&message["event"]) {
             self.latest = self.latest.max(Some(ordinal));
         }
+        let kind = message["event"]["type"].as_str().unwrap_or_default();
+        let (kind, id) = (kind.to_owned(), message["event"]["payload"]["id"].clone());
+        let before = self.state.projection.weight_of(&kind, &id);
         apply(&mut self.state, message);
+        self.bytes = self.bytes + self.state.projection.weight_of(&kind, &id) - before;
         let (mut again, mut turned) = (false, false);
         while let Ok(change) = self.changes.try_recv() {
             match change.event {
@@ -449,6 +465,29 @@ impl Reader {
             let turns = turns(&self.state.projection);
             self.tell(&LinkedThreadFrame::Turns(turns));
         }
+        if self.trim() {
+            self.settle();
+            self.tell(&LinkedThreadFrame::Earlier(self.earlier));
+        }
+    }
+
+    fn items(&self) -> impl Iterator<Item = &Value> {
+        let projection = &self.state.projection;
+        projection.inherited.iter().chain(&projection.turn_items)
+    }
+
+    fn trim(&mut self) -> bool {
+        if self.items().count() <= MOST_ITEMS && self.bytes <= MOST_BYTES {
+            return false;
+        }
+        self.state
+            .projection
+            .keep_newest(MOST_ITEMS / 4 * 3, MOST_BYTES / 4 * 3);
+        self.bytes = self.state.projection.weight();
+        self.page = None;
+        self.partial = true;
+        self.full = true;
+        true
     }
 
     fn before_the_window(&self, event: &Value) -> bool {
@@ -473,77 +512,102 @@ impl Reader {
     }
 
     fn holds(&self, id: &str) -> bool {
-        let projection = &self.state.projection;
-        projection
-            .inherited
-            .iter()
-            .chain(&projection.turn_items)
-            .any(|item| item["id"] == id)
+        self.items().any(|item| item["id"] == id)
     }
 
-    fn recover(&mut self) -> Option<Page> {
-        let wanted = self.oldest.as_deref()?;
-        if self.holds(wanted) {
-            return None;
+    fn missing(&self) -> Option<&String> {
+        self.wanted.iter().find(|id| !self.holds(id))
+    }
+
+    fn oldest(&self) -> Option<String> {
+        self.missing().cloned().or_else(|| {
+            self.items()
+                .filter_map(|item| text_at(item, "id"))
+                .find(|id| self.wanted.contains(id))
+        })
+    }
+
+    fn reach(&mut self, through: Option<String>) {
+        let Some(id) = through else { return };
+        if !self.wanted.contains(&id) {
+            self.wanted.push(id);
         }
-        self.turn_back(0, 0, 0)
+        if self.read && self.page.is_none() && self.recover() {
+            self.tell(&LinkedThreadFrame::Earlier(self.earlier));
+        }
     }
 
-    fn turn_back(&mut self, pages: usize, items: usize, bytes: usize) -> Option<Page> {
-        let cursor = self.cursor.clone()?;
-        self.earlier = EarlierTurns::Loading;
-        let client = self.client.clone();
+    fn recover(&mut self) -> bool {
+        if self.missing().is_none() {
+            return false;
+        }
+        let asked = self.turn_back();
+        if !asked {
+            self.settle();
+        }
+        asked
+    }
+
+    fn turn_back(&mut self) -> bool {
+        if self.full {
+            return false;
+        }
+        let Some(cursor) = &self.cursor else {
+            return false;
+        };
         let asked = json!({
             "environmentId": self.environment,
             "threadId": self.thread,
             "cursor": cursor,
         });
-        let answer = async move { client.call("peerLinks.threadHistoryPage", asked).await }.boxed();
-        Some(Page {
-            answer,
-            pages,
-            items,
-            bytes,
-        })
+        let client = self.client.clone();
+        self.page = Some(Page {
+            answer: async move { client.call("peerLinks.threadHistoryPage", asked).await }.boxed(),
+            since: self.since,
+        });
+        self.earlier = EarlierTurns::Loading;
+        true
     }
 
-    fn turned(&mut self, answer: Result<Value, String>, asked: &Page) -> Option<Page> {
+    fn turned(&mut self, answer: Result<Value, String>, since: u64) {
         let page = answer.ok().filter(|page| {
-            page["snapshotSequence"].as_u64() >= Some(self.window)
-                && !(page["hasMoreHistory"] == true
-                    && page["nextCursor"].as_str() == self.cursor.as_deref())
+            !(page["hasMoreHistory"] == true
+                && page["nextCursor"].as_str() == self.cursor.as_deref())
         });
-        let Some(mut page) = page else {
-            self.earlier = EarlierTurns::Failed;
-            self.show();
-            return None;
+        let sequence = page
+            .as_ref()
+            .and_then(|page| page["snapshotSequence"].as_u64());
+        let Some(mut page) = page.filter(|_| sequence >= Some(self.since)) else {
+            if sequence < Some(since) || !self.turn_back() {
+                self.earlier = EarlierTurns::Failed;
+                self.show();
+            }
+            return;
         };
-        self.cursor = next_cursor(&page, "nextCursor");
-        let pages = asked.pages + 1;
         let rows = page["items"].as_array().map_or(&[][..], Vec::as_slice);
-        let items = asked.items + rows.len();
-        let bytes = asked.bytes + page["items"].to_string().len();
         let unmet = page["detached"] != true
-            && (page["hasEarlierUserMessage"] == true || !rows.iter().any(opens_a_turn))
-            && pages < MOST_PAGES
-            && items < MOST_ITEMS
-            && bytes < MOST_BYTES;
-        self.state.projection.prepend(&mut page);
-        let recovering = self.oldest.as_deref().is_some_and(|id| !self.holds(id));
-        if (recovering || unmet)
-            && let Some(next) = self.turn_back(pages, items, bytes)
-        {
-            return Some(next);
+            && (page["hasEarlierUserMessage"] == true || !rows.iter().any(opens_a_turn));
+        let next = next_cursor(&page, "nextCursor");
+        self.full =
+            self.items().count() + rows.len() > MOST_ITEMS || self.bytes + size(&page) > MOST_BYTES;
+        if !self.full {
+            self.state.projection.prepend(&mut page);
+            self.bytes = self.state.projection.weight();
+            self.pages += 1;
+            self.full = self.pages == MOST_PAGES && next.is_some();
+            self.cursor = next;
         }
-        let projection = &self.state.projection;
-        self.oldest = projection
-            .inherited
-            .iter()
-            .chain(&projection.turn_items)
-            .find_map(|item| text_at(item, "id"));
-        self.earlier = self.rest();
+        if (self.missing().is_some() || unmet) && self.turn_back() {
+            return;
+        }
+        self.settle();
         self.show();
-        None
+    }
+
+    fn settle(&mut self) {
+        let first = self.items().find_map(|item| text_at(item, "id"));
+        self.wanted = first.into_iter().collect();
+        self.earlier = self.rest();
     }
 
     fn command(&self, item: ItemId) -> Option<(Value, Value)> {
