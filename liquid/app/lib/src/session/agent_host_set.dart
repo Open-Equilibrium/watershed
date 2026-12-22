@@ -22,6 +22,7 @@ class AgentHostSet {
       >{};
   final _machines = <String?, String>{};
   final _names = <String?, String>{};
+  final _environments = <String?, String>{};
 
   final problems = ValueNotifier<Map<String?, String>>(const {});
 
@@ -40,6 +41,8 @@ class AgentHostSet {
       {..._hosts.keys, ...problems.value.keys}.toList();
 
   String? environmentOf(String? address) => _hosts[address]?.environment;
+
+  String? lastEnvironmentOf(String? address) => _environments[address];
 
   String? environmentAt(HostBackend host) => _hosts.values
       .where((known) => identical(known.backend, host))
@@ -67,6 +70,7 @@ class AgentHostSet {
     String environment,
   ) {
     close(address);
+    _environments[address] = environment;
     _hosts[address] = (
       backend: host,
       environment: environment,

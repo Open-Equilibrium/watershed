@@ -202,6 +202,7 @@ class _FlowSlotState extends State<FlowSlot> {
     BridgeBlockKind.chart => 'Chart',
     BridgeBlockKind.math => 'Math',
     BridgeBlockKind.app => 'App',
+    BridgeBlockKind.conversation => 'Conversation',
     _ => 'Block',
   };
 

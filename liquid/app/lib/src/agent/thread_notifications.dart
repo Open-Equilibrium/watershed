@@ -13,6 +13,7 @@ class ThreadNotifications {
   ThreadNotifications(
     this._state,
     this._settings, {
+    required this.shown,
     required this.isShown,
     required this.onOpen,
   }) {
@@ -22,13 +23,14 @@ class ThreadNotifications {
     _state.recent.addListener(_observe);
     _state.hostProblems.addListener(_observe);
     _state.sidebar.addListener(_scopeChanged);
-    _state.open.addListener(_threadOpened);
+    shown.addListener(_shownChanged);
     _settings.addListener(_settingsChanged);
     _observe();
   }
 
   final SessionState _state;
   final NotificationSettingsController _settings;
+  final Listenable shown;
   final bool Function(HostThread listed) isShown;
   final void Function(HostThread listed) onOpen;
 
@@ -51,7 +53,7 @@ class ThreadNotifications {
     _state.recent.removeListener(_observe);
     _state.hostProblems.removeListener(_observe);
     _state.sidebar.removeListener(_scopeChanged);
-    _state.open.removeListener(_threadOpened);
+    shown.removeListener(_shownChanged);
     _settings.removeListener(_settingsChanged);
     _lifecycle.dispose();
     _unwatch(const {});
@@ -220,6 +222,7 @@ class ThreadNotifications {
   }
 
   void _open(NotifiedThread thread) {
+    _closeNotices((notified) => notified == thread);
     final rows = _rows(thread);
     if (rows.isNotEmpty) onOpen(_answering(rows));
   }
@@ -255,12 +258,8 @@ class ThreadNotifications {
     _observe();
   }
 
-  void _threadOpened() {
-    final ThreadKey(:environment, :thread) = _state.open.value;
-    _closeNotices(
-      (notified) => notified == (environment: environment, thread: thread),
-    );
-  }
+  void _shownChanged() =>
+      _closeNotices((notified) => _rows(notified).any(isShown));
 
   void _closeNotices(bool Function(NotifiedThread thread) test) =>
       _notices.removeWhere((thread, notice) {

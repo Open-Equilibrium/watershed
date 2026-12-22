@@ -1,16 +1,22 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/tabs/tab_strip.dart';
 import 'package:liquid/src/notifications/notification_gate.dart';
 import 'package:liquid/src/notifications/notification_settings.dart';
 import 'package:liquid/src/notifications/system_notifications.dart';
+import 'package:liquid/src/rust/api/conversation.dart';
 import 'package:liquid/src/rust/api/session.dart';
+import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings_page.dart';
+import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'chat_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'page_kit.dart';
 
 class _System implements SystemNotifications {
   final log = <String>[];
@@ -224,6 +230,103 @@ void main() {
       threadOf('two', title: 'Write docs', running: true),
     ]);
     expect(bench.state.notice.value, isNull);
+  });
+
+  testWidgets('an alert opens its thread in a tab of its own, and none shows '
+      'for a thread in the shown tab or on the shown Page', (tester) async {
+    final kit = PageKit();
+    final host = FakeAgentHost()
+      ..threadList = [
+        threadOf('one', title: 'Fix login', running: true),
+        threadOf('two', title: 'Write docs', running: true),
+      ]
+      ..sessions['one'] = (FakeSession()..sessionTitle = 'Fix login')
+      ..sessions['two'] = (FakeSession()..sessionTitle = 'Write docs');
+    final state = SessionState(host);
+    addTearDown(state.dispose);
+    await tester.pump();
+    await state.loadStart();
+    await kit.show(
+      tester,
+      const [TextPart('Plan')],
+      session: state,
+      notifications: NotificationSettingsController(
+        system,
+        const NotificationSettings(inApp: true),
+      ),
+    );
+    await kit.workspace.apply(
+      mutation(
+        BridgeMutationKind.addConversationBlock,
+        page: kit.page,
+        conversation: BridgeConversationThread(
+          environment: host.environment,
+          thread: 'two',
+          title: 'Write docs',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    state.dismissNotice();
+    var run = 0;
+    Future<void> failed(String id) async {
+      host.announceThreads([
+        for (final (known, title) in [
+          ('one', 'Fix login'),
+          ('two', 'Write docs'),
+        ])
+          known == id
+              ? threadOf(
+                  known,
+                  title: title,
+                  state: BridgeThreadState.failed,
+                  signals: signalsOf(run: 'run-${++run}'),
+                )
+              : threadOf(known, title: title, running: true),
+      ]);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pumpAndSettle();
+    }
+
+    await failed('two');
+    expect(state.notice.value, isNull);
+    await failed('one');
+    expect(state.notice.value?.text, 'Thread failed: Fix login');
+    state.notice.value!.open!();
+    await tester.pumpAndSettle();
+    expect(state.thread.key.thread, 'one');
+    expectOne(
+      find.descendant(
+        of: find.byType(TabStrip),
+        matching: find.text('Fix login'),
+      ),
+    );
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Semantics && widget.properties.role == SemanticsRole.tab,
+      ),
+      findsNWidgets(2),
+    );
+    expect(state.notice.value, isNull);
+    await failed('one');
+    expect(state.notice.value, isNull);
+    await failed('two');
+    expect(state.notice.value?.text, 'Thread failed: Write docs');
+    state.dismissNotice();
+
+    kit.workspace.open.value = OpenPage(
+      kit.workspace.areas.value.first.id,
+      kit.page,
+    );
+    await tester.pumpAndSettle();
+    await failed('one');
+    expect(state.notice.value?.text, 'Thread failed: Fix login');
+    state.notice.value!.open!();
+    await tester.pumpAndSettle();
+    expect(state.thread.key.thread, 'one');
+    expect(state.notice.value, isNull);
   });
 
   testWidgets('a host that was lost tells what happened meanwhile', (

@@ -188,6 +188,34 @@ void main() {
     }
   });
 
+  testWidgets('a long queue shows its first messages until asked for all, or '
+      'until a hidden one is edited', (tester) async {
+    Future<ChatBench> show(int count) => showChat(
+      tester,
+      transcript: [_ask],
+      turns: [
+        runningTurn(1),
+        for (var at = 1; at <= count; at++) queuedTurn(at + 1, 'Follow-up $at'),
+      ],
+    );
+    await show(3);
+    expect(find.textContaining('Follow-up'), findsNWidgets(3));
+    expectNone(find.textContaining('Show all'));
+
+    final chat = await show(5);
+    expect(find.textContaining('Follow-up'), findsNWidgets(2));
+    expectOne(find.text('Queued message 2 of 5, not sent'));
+    await tap(tester, find.text('Show all 5 queued'));
+    expect(find.textContaining('Follow-up'), findsNWidgets(5));
+    await tap(tester, find.text('Show fewer'));
+    expect(find.textContaining('Follow-up'), findsNWidgets(2));
+
+    await tap(tester, chat.composer);
+    await chord(tester, LogicalKeyboardKey.altLeft, LogicalKeyboardKey.arrowUp);
+    expectOne(find.text('Editing in the composer'));
+    expectOne(find.text('Show fewer'));
+  });
+
   testWidgets('Escape in the composer stops the running turn once and keeps '
       'the draft', (tester) async {
     final chat = await showChat(
@@ -242,7 +270,7 @@ void main() {
     final chat = await showApprovals(tester);
     final origin = chat.session;
     final declined = origin.gates['respond a1'] = Completer<void>();
-    await tap(tester, find.byTooltip('Attach files'));
+    await chat.attachFiles();
     await chat.type('Use the other flag');
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();
@@ -276,7 +304,7 @@ void main() {
       await chat.type(
         [for (var line = 0; line < 30; line++) 'line'].join('\n'),
       );
-      await tap(tester, find.byTooltip('Attach files'));
+      await chat.attachFiles();
       expectOne(find.text('notes.txt'));
       expect(tester.takeException(), isNull);
       expect(tester.getSize(chat.composer).height, lessThanOrEqualTo(208));

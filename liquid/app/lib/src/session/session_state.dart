@@ -23,9 +23,11 @@ import '../rust/api/thread_tools.dart';
 import 'agent_host_set.dart';
 import 'assistant_citation.dart';
 import 'composer_drafts.dart';
+import 'composer_menu.dart';
 import 'model_favorites.dart';
 import 'agents_state.dart';
 import 'projects.dart';
+import 'prompt_stash.dart';
 import 'thread_folders.dart';
 import 'thread_undo.dart';
 import 'backend.dart';
@@ -123,12 +125,58 @@ class SessionState {
   }) : projects = projects ?? ProjectList(),
        reviewDrafts = reviewDrafts ?? ReviewDrafts(),
        otherGitHosts = otherGitHosts ?? OtherGitHosts(),
-       sidebar = sidebar ?? SidebarSettingsController() {
+       sidebar = sidebar ?? SidebarSettingsController(),
+       main = null {
     _current = _newDraft(address: startsOn, environment: null, root: null);
-    _lastDraft = _current;
+    _start();
     if (thisMac != null) {
       unawaited(addHost(null, thisMac).catchError((Object _) {}));
     }
+  }
+
+  SessionState.beside(SessionState shown)
+    : main = shown,
+      projects = shown.projects,
+      folders = shown.folders,
+      reviewDrafts = shown.reviewDrafts,
+      chatSettings = shown.chatSettings,
+      otherGitHosts = shown.otherGitHosts,
+      sidebar = shown.sidebar,
+      openHost = shown.openHost,
+      hostLabel = shown.hostLabel,
+      clock = shown.clock {
+    final root = shown.startRoot.value;
+    _current = _newDraft(
+      address: shown.startAddress,
+      environment: shown._startDraft.startEnvironment,
+      root: root,
+    );
+    _current.permissions.value = defaultPermissionsFor(root);
+    shown._beside.add(this);
+    _start();
+    composerDrafts;
+  }
+
+  final SessionState? main;
+
+  final _beside = <SessionState>{};
+
+  List<SessionState> get together => [this, ..._beside];
+
+  List<ThreadSession> viewsOf(ThreadSession thread) => [
+    thread,
+    for (final SessionState(thread: other) in (main ?? this).together)
+      if (!identical(other, thread) && !other.draft && other.key == thread.key)
+        other,
+  ];
+
+  VoidCallback? showThread;
+
+  VoidCallback? revealThread;
+  ValueChanged<ThreadKey>? leaving;
+
+  void _start() {
+    _lastDraft = _current;
     hideWhitespace.addListener(() => unawaited(thread.readChanges()));
     _permissionSetting = chatSettings?.value.newThreadPermissions;
     _modelSetting = chatSettings?.value.newThreadModel;
@@ -136,17 +184,19 @@ class SessionState {
     agents.composing.addListener(_syncDraftKey);
   }
 
-  late final composerDrafts = ComposerDrafts(
+  late final ComposerDrafts composerDrafts = ComposerDrafts(
     upload: uploadAttachment,
     discard: discardAttachment,
     start: draftOfThread(thread.key),
+    beside: main?.composerDrafts,
   );
 
   void _syncDraftKey() => composerDrafts.moveTo(
     agents.composing.value ? newAgentDraft : draftOfThread(thread.key),
   );
 
-  late final _agents = AgentHostSet(_agentsAnnounced, _rereadThreads);
+  late final AgentHostSet _agents =
+      main?._agents ?? AgentHostSet(_agentsAnnounced, _rereadThreads);
 
   late final agents = AgentsState(this);
 
@@ -162,14 +212,16 @@ class SessionState {
 
   final SidebarSettingsController sidebar;
 
-  final githubProjects = ValueNotifier<bool>(false);
+  late final ValueNotifier<bool> githubProjects =
+      main?.githubProjects ?? ValueNotifier(false);
 
-  final _gitProjects = <String?, List<String>>{};
+  late final Map<String?, List<String>> _gitProjects = main?._gitProjects ?? {};
   late final repositoryPages = GitPages(this);
-  final _gitProjectReads = <String?, int>{};
+  late final Map<String?, int> _gitProjectReads = main?._gitProjectReads ?? {};
 
   final _drafts = <ThreadSession>[];
-  final _pendingPermissions = <ThreadKey, BridgePermissions>{};
+  late final Map<ThreadKey, Map<SessionState, BridgePermissions>>
+  _permissionPicks = main?._permissionPicks ?? {};
 
   ValueNotifier<String?> get startRoot => _startDraft.startRoot;
 
@@ -277,16 +329,21 @@ class SessionState {
 
   final hideWhitespace = ValueNotifier(false);
 
-  final notice = ValueNotifier<Notice?>(null);
-  final notices = ValueNotifier<List<Notice>>(const []);
+  late final ValueNotifier<Notice?> notice =
+      main?.notice ?? ValueNotifier(null);
+  late final ValueNotifier<List<Notice>> notices =
+      main?.notices ?? ValueNotifier(const []);
 
   final lastCitation = ValueNotifier<AssistantCitation?>(null);
   final ReviewDrafts reviewDrafts;
+  late final PromptStash stash = main?.stash ?? PromptStash();
 
   final replyDrafts = <(PullRequestPlace, String), String>{};
 
   final annotationSend = ValueNotifier<int>(0);
-  final toolsChanged = ValueNotifier<int>(0);
+  late final ValueNotifier<int> toolsChanged =
+      main?.toolsChanged ?? ValueNotifier(0);
+  final composerMenu = ValueNotifier<ComposerMenu?>(null);
   final attachPaths = ValueNotifier<List<String>>(const []);
   final statisticsOpen = ValueNotifier(false);
   final annotations = ValueNotifier<List<BridgePreviewAnnotation>>(const []);
@@ -298,11 +355,14 @@ class SessionState {
   final findAsked = ValueNotifier<({ThreadKey thread, String text})?>(null);
   final scrollChatToEnd = ValueNotifier<int>(0);
 
-  final recent = ValueNotifier<List<HostThread>>(const []);
+  late final ValueNotifier<List<HostThread>> recent =
+      main?.recent ?? ValueNotifier(const []);
   final recentSearches = RecentSearches();
-  final _moves = StreamController<ThreadMove>.broadcast(sync: true);
+  late final StreamController<ThreadMove> _moves =
+      main?._moves ?? StreamController.broadcast(sync: true);
   Stream<ThreadMove> get threadMoves => _moves.stream;
-  final snoozePresets = ValueNotifier<List<BridgeSnoozePreset>?>(null);
+  late final ValueNotifier<List<BridgeSnoozePreset>?> snoozePresets =
+      main?.snoozePresets ?? ValueNotifier(null);
 
   int _listings = 0;
   int _threadReads = 0;
@@ -368,11 +428,16 @@ class SessionState {
   }
 
   Future<void> dispose() async {
+    if (main case final main? when !main._beside.remove(this)) return;
     chatSettings?.removeListener(_chatDefaultsChanged);
     _recoveryTimer?.cancel();
-    unawaited(_moves.close());
     _current.leave();
     repositoryPages.close();
+    if (main != null) return composerDrafts.close();
+    for (final beside in [..._beside]) {
+      await beside.dispose();
+    }
+    unawaited(_moves.close());
     _agents.closeAll();
   }
 }

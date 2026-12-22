@@ -509,7 +509,7 @@ class BoardSurfaceState extends State<BoardSurface> {
         if (text.isNotEmpty) {
           unawaited(Clipboard.setData(ClipboardData(text: text)));
         }
-      case LogicalKeyboardKey.keyA when meta:
+      case LogicalKeyboardKey.keyA when meta && !keys.isShiftPressed:
         tools.tool = BoardTool.lasso;
         board.select({
           for (final element in board.elements)

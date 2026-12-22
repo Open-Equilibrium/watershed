@@ -39,13 +39,6 @@ extension SessionLifecycle on SessionState {
         : sidebar.value.shows((address: draft.startAddress, root: root));
   }
 
-  void openDraft(ThreadSession draft) {
-    agents.composing.value = false;
-    _adopt(draft);
-    _showStartCheckout();
-    unawaited(loadStart());
-  }
-
   void discardDraft(ThreadSession draft) {
     final content = composerDrafts.take(draftOfThread(draft.key));
     threadUndo.offer(
@@ -65,7 +58,7 @@ extension SessionLifecycle on SessionState {
     _drafts.remove(started);
   }
 
-  void _rekeyDraft(ThreadSession draft, String? environment, {String? thread}) {
+  void rekeyDraft(ThreadSession draft, String? environment, {String? thread}) {
     final from = draft.key;
     draft.key = (environment: environment, thread: thread ?? from.thread);
     if (draft.key == from) return;
@@ -74,15 +67,26 @@ extension SessionLifecycle on SessionState {
     open.value = this.thread.key;
   }
 
-  void newSession({
+  ThreadSession newSession({
     bool builtIn = false,
     bool agent = false,
     ({String? address, String? root})? start,
     String? environment,
+    ThreadSession? from,
   }) {
+    if (main case final main?) {
+      main.showThread?.call();
+      return main.newSession(
+        builtIn: builtIn,
+        agent: agent,
+        start: start,
+        environment: environment,
+        from: from ?? thread,
+      );
+    }
     agents.composing.value = false;
-    final previous = thread;
-    final source = _startDraft;
+    final previous = from ?? thread;
+    final source = previous.draft ? previous : _startDraft;
     final chosen = start?.root;
     final root = start == null
         ? source.startRoot.value
@@ -121,8 +125,8 @@ extension SessionLifecycle on SessionState {
       next.permissions.value = left || start != null
           ? defaultPermissionsFor(root)
           : kept;
-      final from = left ? previous.address : source.startHostAddress;
-      if (from != next.startHostAddress) {
+      final before = left ? previous.address : source.startHostAddress;
+      if (before != next.startHostAddress) {
         next.model.value = null;
       } else if (_offeredDefault(source.providers.value) case final choice?) {
         next.model.value = choice;
@@ -132,11 +136,19 @@ extension SessionLifecycle on SessionState {
     }
     _showStartCheckout();
     unawaited(loadStart());
+    return thread;
+  }
+
+  void openDraft(ThreadSession draft) {
+    if (!_drafts.contains(draft)) return;
+    agents.composing.value = false;
+    _adopt(draft);
+    _showStartCheckout();
+    unawaited(loadStart());
   }
 
   void newThreadOnBranch(HostThread listed) {
-    newSession(start: (address: listed.address, root: listed.root));
-    thread
+    newSession(start: (address: listed.address, root: listed.root))
       ..worktree.value = listed.thread.worktree
       ..newWorktree.value = false
       ..base.value = listed.thread.branch;
@@ -160,6 +172,18 @@ extension SessionLifecycle on SessionState {
     return null;
   }
 
+  bool showDraft(ThreadKey key) {
+    final draft = _drafts.where((draft) => draft.key == key).firstOrNull;
+    if (draft == null) return false;
+    agents.composing.value = false;
+    _adopt(draft);
+    if (!draft.starting.value) {
+      _showStartCheckout();
+      unawaited(loadStart());
+    }
+    return true;
+  }
+
   Future<bool> openThread(
     String id, {
     String? address,
@@ -168,6 +192,17 @@ extension SessionLifecycle on SessionState {
     bool renameOnAttach = false,
     HostBackend? host,
   }) async {
+    if (main case final main?) {
+      main.showThread?.call();
+      return main.openThread(
+        id,
+        address: address,
+        root: root,
+        draft: draft,
+        renameOnAttach: renameOnAttach,
+        host: host,
+      );
+    }
     agents.composing.value = false;
     final ThreadKey key;
     final HostBackend on;
@@ -257,7 +292,20 @@ extension SessionLifecycle on SessionState {
   bool isNoProjectRoot(String root) =>
       (folders?.holds(root) ?? false) || ThreadFolders.isNoProjectFolder(root);
 
+  Future<bool> place(HostThread listed) => _load(
+    _select(
+      _keyOn(listed.host, listed.thread.id),
+      listed.host,
+      address: listed.address,
+      root: listed.root,
+    ),
+  );
+
   Future<void> openSource(String id, {required String environment}) async {
+    if (main case final main?) {
+      main.showThread?.call();
+      return main.openSource(id, environment: environment);
+    }
     final current = thread;
     if (current.key.thread == id && current.key.environment == environment) {
       return;

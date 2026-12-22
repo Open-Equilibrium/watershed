@@ -16,6 +16,7 @@ import 'draft_rows.dart';
 import 'side_row.dart';
 import 'thread_card.dart';
 import 'thread_list.dart';
+import 'thread_menu.dart';
 import 'thread_scope.dart';
 import 'threads_section.dart';
 

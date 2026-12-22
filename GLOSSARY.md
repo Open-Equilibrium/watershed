@@ -48,6 +48,7 @@ Use these names consistently. For behavior see the [topic index](README.md#topic
 
 ## Pages and navigation
 
+- **Open tab** — one open Page, Source or thread in the bar above the content, listed per Workspace and device. **New tab** — open tab in which nothing is open yet.
 - **Rail** — column switching sidebar content. **Library** lists Areas, Tables and Templates. **Messages** lists agents and threads. **Explorer** — navigation treating Pages and Sources as peers.
 - **Command Center** — ⌘K search, navigation, actions and Tide. **Slash commands** — Block insertion choices under `/` there or in an empty Paragraph.
 - **Liquid key** — optional Caps Lock shortcut modifier and launcher. **Reveal key** — hold for contextual shortcuts, Liquid key when enabled and ⌘ otherwise.
@@ -64,7 +65,7 @@ Use these names consistently. For behavior see the [topic index](README.md#topic
 - **Media Block** — displayed image or file. **Attachment** — encrypted file parts in the replica deduplicated by SHA-256.
 - **Whiteboard Block** — unbounded canvas. **Drawing** — independently mergeable elements on a Whiteboard or annotated Media Block.
 - **Sticky note** — square with auto-fitting text. **Picture** — aspect-preserving image Attachment. **Shape binding** — arrow endpoint or centered text that moves with a shape.
-- **Chat** — conversation Block for people or agents. **Inbox** — cross-Chat and Table queue for approvals, questions, mentions, messages and upcoming tasks.
+- **Conversation** — one exchange in Messages, among people or with an agent; as a Block it shows on a Page. The Block shows an agent thread and stores only its reference: agent host, thread ID and last seen title. **Inbox** — cross-Conversation and Table queue for approvals, questions, mentions, messages and upcoming tasks.
 
 ## Agent surface
 
@@ -82,7 +83,7 @@ Use these names consistently. For behavior see the [topic index](README.md#topic
 - **Project (Liquid)** — folder for thread execution. **No project** — thread with a dedicated scratch folder. **Project action** — named T3 project script.
 - **Git thread** — T3 reports its folder as a repository. **Git project** — last-known host project with a remote, even offline. **Git integration** — [T3 operations presented in Liquid](SECURITY.md#mvp-vcs-boundary).
 - **Diff panel** — file changes by turn. **Review comment** — line feedback attached to the next message as `review-comment`.
-- **Composer attachment** — file uploaded to T3's store and referenced by ID in a message. **Citation** — quoted assistant text linked with `t3-citation://`. **Secret request** — T3 prompt to supply or decline values outside Chat.
+- **Composer attachment** — file uploaded to T3's store and referenced by ID in a message. **Prompt stash** — prompts and their files set aside for any thread, up to 100, until Liquid quits. **Citation** — quoted assistant text linked with `t3-citation://`. **Secret request** — T3 prompt to supply or decline values outside Chat.
 - **Thread terminal** — shell in the thread's working directory. **Files tab** — checkout tree and preview. **File picker** searches names. **Project search** searches contents.
 - **HTML render** — isolated inline agent-authored page. **Browser tab** — local WebKit preview. **Server browser tab** — streamed agent-host browser with human takeover.
 - **Browser annotation** — marked elements, regions, strokes, styles and screenshot sent as `preview-annotation`. **Separate preview window** — floating panel holding the live Browser page.

@@ -9,7 +9,7 @@ use crate::workspace::{Loaded, Workspace, Written};
 use crate::{
     AreaId, BlockId, BlockKind, Cell, Changed, Created, Document, Error, FieldKind, Layout, Media,
     Mutation, PageId, Permission, Place, SourceId, SourceList, SourceTabId, TextMark, View, ViewId,
-    section,
+    conversation, section,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -763,6 +763,9 @@ impl<S: Store> Workspace<S> {
                         .media(page, &view.block)?
                         .map(|media| media.name)
                         .unwrap_or_default(),
+                    BlockKind::Conversation => {
+                        conversation::title(self.page_doc(page)?, &view.block)
+                    }
                     _ => view.title.clone(),
                 };
                 left_out.push(LeftOut { kind, name });

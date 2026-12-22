@@ -10,6 +10,7 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../workspace/open_aside.dart';
 import 'session_menus.dart';
 import 'side_row.dart';
 
@@ -94,8 +95,15 @@ class _DraftRow extends StatelessWidget {
     final preview = firstLine.isEmpty
         ? plural(unsent.preview.attachments, 'attachment')
         : firstLine;
+    void open() {
+      state.openDraft(draft);
+      onShow();
+    }
+
     return RowMenu(
       actions: [
+        openInNewTab(context, open),
+        null,
         if (path != null)
           RowAction.submenu('Copy', [
             RowAction('Path', () => _copy(path)),
@@ -124,10 +132,7 @@ class _DraftRow extends StatelessWidget {
         label: 'Unsent draft',
         child: SideTap(
           key: Key('draft-${draft.key.thread}'),
-          onTap: () {
-            state.openDraft(draft);
-            onShow();
-          },
+          onTap: open,
           child: Ink(
             decoration: ShapeDecoration(
               color: selected ? ws.hover : null,

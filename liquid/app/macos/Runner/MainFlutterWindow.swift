@@ -77,6 +77,7 @@ class MainFlutterWindow: NSWindow {
       case "None": break
       default: zoom(nil)
       }
+    case "close": performClose(nil)
     default: break
     }
   }

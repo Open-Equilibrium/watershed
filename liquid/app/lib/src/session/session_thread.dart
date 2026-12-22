@@ -29,6 +29,7 @@ class ThreadSession {
   bool builtIn = false;
   bool renameOnAttach = false;
   final starting = ValueNotifier(false);
+  final sending = ValueNotifier(0);
   final openFailed = ValueNotifier(false);
   HostBackend? host;
   String? address;
@@ -168,13 +169,7 @@ class ThreadSession {
 
   bool _activate(SessionBackend next, _Opened opened) {
     _session = next;
-    if (opened.mode case final mode?) permissions.value = mode;
-    if (_state.agents.hostedOf(this) case final hosted?) {
-      permissions.value = hosted.agent.permissions;
-    }
-    if (_state._pendingPermissions[key] case final pending?) {
-      permissions.value = pending;
-    }
+    permissions.value = _startingPermissions(opened.mode);
     _state._updateSessionProblem();
     readingChat.value = true;
     lastVisit.value = listed?.thread.visitedMs;

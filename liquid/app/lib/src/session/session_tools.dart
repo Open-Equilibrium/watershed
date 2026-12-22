@@ -199,7 +199,13 @@ class ThreadTools extends ChangeNotifier {
         await session.setTools(next.choice, next.changes);
       }, 'change the capability set');
       final sets = _found?.sets;
-      if (sent && sets != null) _reported = _resolve(sets, next);
+      if (sent && sets != null) {
+        final reported = _resolve(sets, next);
+        for (final ThreadSession(:tools) in _state.viewsOf(_thread)) {
+          tools._reported = reported;
+          if (!identical(tools, this)) tools._changed();
+        }
+      }
       if (next == _wanted) _wanted = null;
     }
     _changing = null;

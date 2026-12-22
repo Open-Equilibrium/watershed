@@ -52,6 +52,22 @@ void main() {
     expectOne(_row('Plan it all'));
   });
 
+  testWidgets('a stashed prompt leaves the open draft without a row', (
+    tester,
+  ) async {
+    final bench = await showDrafts(tester);
+    await tap(tester, _row('Build the page'));
+    await bench.press(LogicalKeyboardKey.keyS);
+    expect(bench.draft.text, isEmpty);
+    expectNone(_row('Build the page'));
+    expectOne(_row('Plan the release'));
+
+    await bench.press(LogicalKeyboardKey.keyS);
+    expect(bench.draft.text, 'Build the page');
+    await bench.open('one');
+    expectOne(_row('Build the page'));
+  });
+
   testWidgets('a discarded draft comes back with undo unless a new one was '
       'written in its place', (tester) async {
     final bench = await showDrafts(tester);

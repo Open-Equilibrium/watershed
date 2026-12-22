@@ -9,6 +9,7 @@ import '../settings/snooze_options.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../theme/icons.dart';
+import '../workspace/open_aside.dart';
 import 'custom_snooze_dialog.dart';
 import 'move_thread_dialog.dart';
 import 'session_menus.dart';
@@ -33,6 +34,11 @@ List<RowAction?> snoozeActions(
   null,
   RowAction('Custom…', custom),
 ];
+
+void openCard(SessionState state, HostThread listed, VoidCallback? onShow) {
+  if (!state.isOpenThread(listed)) unawaited(state.openListed(listed));
+  onShow?.call();
+}
 
 class ThreadMenu {
   const ThreadMenu({
@@ -198,6 +204,8 @@ class ThreadMenu {
   );
 
   List<RowAction?> get actions => [
+    openInNewTab(context, () => openCard(state, listed, onShow)),
+    null,
     _pin,
     _settle,
     _snooze,

@@ -130,10 +130,13 @@ extension SessionHosts on SessionState {
 
   void _agentsAnnounced() {
     unawaited(agents.agentChanged());
-    if (thread.draft) unawaited(thread.tools.read());
+    for (final SessionState(:thread) in together) {
+      if (thread.draft) unawaited(thread.tools.read());
+    }
   }
 
   Future<void> readSnoozePresets() async {
+    if (main != null) return;
     final host = startHost;
     if (host == null) return;
     try {
@@ -141,8 +144,20 @@ extension SessionHosts on SessionState {
     } on Object catch (_) {}
   }
 
-  Future<void> loadStart() async {
-    unawaited(readSnoozePresets());
+  bool lastAnsweredAt(String? address, String environment) =>
+      _agents.lastEnvironmentOf(address) == environment;
+
+  ({String? address, HostBackend host})? hostIn(String environment) {
+    for (final address in _agents.connected) {
+      if (hostOf(address, environment) case final host?) {
+        return (address: address, host: host);
+      }
+    }
+    return null;
+  }
+
+  Future<bool> loadThreads() async {
+    if (main case final main?) return main.loadThreads();
     final listing = ++_listings;
     for (final address in _agents.connected) {
       unawaited(
@@ -159,6 +174,16 @@ extension SessionHosts on SessionState {
       _showThreads();
       unawaited(agents.load());
     }
+    return listing == _listings;
+  }
+
+  Future<void> loadStart() async {
+    unawaited(readSnoozePresets());
+    await loadThreads();
+    await _readStart();
+  }
+
+  Future<void> _readStart() async {
     final draft = thread;
     if (draft.draft) unawaited(draft.tools.read());
     try {
@@ -264,25 +289,32 @@ extension SessionHosts on SessionState {
       _threadLists.remove(address);
     }
     _agents.put(address, host, machine, environment);
+    _setProblem(address, null);
+    for (final state in together) {
+      state._hostAnswers(address, host, environment);
+    }
+    await loadStart();
+    for (final state in _beside) {
+      unawaited(state._readStart());
+    }
+  }
+
+  void _hostAnswers(String? address, HostBackend host, String environment) {
     for (final draft in _drafts) {
       if (draft.startHostAddress == address) {
         draft.startEnvironment ??= environment;
       }
     }
-    _setProblem(address, null);
     _checkoutIfIdle(address);
     final current = thread;
     if (current.session != null && address == current.address) {
       if (environment == current.key.environment) {
         final ThreadSession(:key, :root) = current;
-        unawaited(
-          openThread(key.thread, host: host, address: address, root: root!),
-        );
+        unawaited(_load(_select(key, host, address: address, root: root)));
       } else {
         current._end('Another agent host answers at this address now.');
       }
     }
-    await loadStart();
   }
 
   Future<List<String>> _readGitProjects(
@@ -356,6 +388,7 @@ extension SessionHosts on SessionState {
   }
 
   void failHost(String? address, String problem) {
+    if (main case final main?) return main.failHost(address, problem);
     _agents.close(address);
     final reconnects = onHostLost?.call(address) ?? false;
     _reconnecting = {
@@ -364,7 +397,9 @@ extension SessionHosts on SessionState {
     };
     _setProblem(address, problem);
     recent.value = [...recent.value];
-    _checkoutIfIdle(address);
+    for (final state in together) {
+      state._checkoutIfIdle(address);
+    }
   }
 
   Future<void> removeHost(String? address) async {
@@ -374,7 +409,9 @@ extension SessionHosts on SessionState {
     _setProblem(address, null);
     _gitProjects.remove(address);
     unawaited(otherGitHosts.mark(address, false));
-    _checkoutIfIdle(address);
+    for (final state in together) {
+      state._checkoutIfIdle(address);
+    }
     await loadStart();
   }
 
@@ -399,7 +436,9 @@ extension SessionHosts on SessionState {
 
   void _setProblem(String? address, String? problem) {
     _agents.setProblem(address, problem);
-    _updateSessionProblem();
+    for (final state in together) {
+      state._updateSessionProblem();
+    }
   }
 
   void _updateSessionProblem() => sessionProblem.value = thread.session == null

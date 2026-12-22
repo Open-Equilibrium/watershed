@@ -14,7 +14,7 @@ import 'handoff_dialog.dart';
 import 'handoff_notice.dart';
 import 'question_card.dart';
 
-bool _asksQuestions(BridgeRequest? request) =>
+bool asksQuestions(BridgeRequest? request) =>
     request != null && request.approval == null;
 
 class ActionArea extends StatefulWidget {
@@ -24,6 +24,7 @@ class ActionArea extends StatefulWidget {
     required this.composer,
     this.composerFocus,
     this.chatSettings,
+    this.shown,
   });
 
   final SessionState state;
@@ -31,6 +32,8 @@ class ActionArea extends StatefulWidget {
   final FocusNode? composerFocus;
 
   final ChatSettingsController? chatSettings;
+
+  final bool Function()? shown;
 
   @override
   State<ActionArea> createState() => _ActionAreaState();
@@ -42,13 +45,13 @@ class _ActionAreaState extends State<ActionArea> with Listening {
   @override
   void initState() {
     super.initState();
-    _questioning = _asksQuestions(widget.state.thread.request.value);
+    _questioning = asksQuestions(widget.state.thread.request.value);
     listen(widget.state.thread.request, _changed);
   }
 
   void _changed() {
-    final questioning = _asksQuestions(widget.state.thread.request.value);
-    if (_questioning && !questioning) {
+    final questioning = asksQuestions(widget.state.thread.request.value);
+    if (_questioning && !questioning && (widget.shown?.call() ?? true)) {
       afterBuild(() => widget.composerFocus?.requestFocus());
     }
     _questioning = questioning;
@@ -108,6 +111,7 @@ class _ActionAreaState extends State<ActionArea> with Listening {
                       controller: widget.composer,
                       focusNode: widget.composerFocus,
                       chatSettings: widget.chatSettings,
+                      shown: widget.shown,
                     );
             },
           ),

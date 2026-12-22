@@ -305,11 +305,6 @@ class ThreadCard extends StatelessWidget {
   }
 }
 
-void openCard(SessionState state, HostThread listed, VoidCallback? onShow) {
-  if (!state.isOpenThread(listed)) unawaited(state.openListed(listed));
-  onShow?.call();
-}
-
 class _PinMark extends StatelessWidget {
   const _PinMark({required this.onPressed});
 
