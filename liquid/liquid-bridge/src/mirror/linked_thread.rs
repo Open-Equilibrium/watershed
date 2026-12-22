@@ -7,6 +7,6 @@ same_kinds! {
     BridgeEarlierTurns = EarlierTurns { None, More, Loading, Failed, Full }
     BridgeLinkedThreadProblem = LinkedThreadProblem {
         Disabled, UnknownLink, Expired, Rejected, Unreachable, ThreadNotFound, Incompatible,
-        Unknown,
+        TooLarge, Unknown,
     }
 }

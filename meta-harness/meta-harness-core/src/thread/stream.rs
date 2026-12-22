@@ -14,8 +14,8 @@ use super::{ChatItem, Snapshot, State, ThreadActivity, ThreadEvent};
 use crate::event::{AgentEvent, ItemDetail, ItemId, RequestId, TurnId};
 use crate::t3::{Change, Projection};
 
-fn item_id(items: &mut HashMap<String, ItemId>, id: &Value) -> ItemId {
-    let next = ItemId(items.len() as u64 + 1);
+fn item_id(items: &mut HashMap<String, ItemId>, forgotten: u64, id: &Value) -> ItemId {
+    let next = ItemId(forgotten + items.len() as u64 + 1);
     *items
         .entry(id.as_str().unwrap_or_default().to_owned())
         .or_insert(next)
@@ -86,12 +86,13 @@ fn update_activity(state: &mut State) -> bool {
     let State {
         projection,
         items,
+        forgotten,
         around,
         ..
     } = &mut *state;
     let now = ThreadActivity {
         revision,
-        ..activity(projection, around, |id| item_id(items, id))
+        ..activity(projection, around, |id| item_id(items, *forgotten, id))
     };
     let changed = state.activity != now;
     if changed {
@@ -178,7 +179,7 @@ fn translate(state: &mut State, change: Change) -> Vec<AgentEvent> {
                     .collect();
             };
             let turn = turn_of(&state.projection, payload);
-            let item = item_id(&mut state.items, &payload["id"]);
+            let item = item_id(&mut state.items, state.forgotten, &payload["id"]);
             let mut events = Vec::new();
             let ends = ended(payload) && !before.as_ref().is_some_and(ended);
             let attached = attached_to(payload);
@@ -283,7 +284,10 @@ pub(super) fn snapshot(state: &mut State) -> Snapshot {
     let sequence = state.sequence;
     update_activity(state);
     let State {
-        projection, items, ..
+        projection,
+        items,
+        forgotten,
+        ..
     } = state;
     let transcript = projection
         .inherited
@@ -297,7 +301,7 @@ pub(super) fn snapshot(state: &mut State) -> Snapshot {
         .filter_map(|item| {
             let (kind, detail) = describe(item)?;
             Some(ChatItem {
-                id: item_id(items, &item["id"]),
+                id: item_id(items, *forgotten, &item["id"]),
                 turn: turn_of(projection, item),
                 kind,
                 detail,

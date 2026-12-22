@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -9,11 +9,12 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::time::Instant;
 
 use super::record::{ended, turns};
+use super::requests::pending;
 use super::stream::{apply, restore, snapshot};
 use super::{BACKLOG, CommandOutputFrame, CommandOutputKind, Snapshot, State, Thread, ThreadEvent};
 use super::{Projection, Turn};
 use crate::event::{AgentEvent, ItemId};
-use crate::t3::{Client, Failure, Subscription, size};
+use crate::t3::{Client, Failure, Subscription, size, unfinished};
 use crate::util::lock;
 
 const RETRY: Duration = Duration::from_secs(15);
@@ -49,6 +50,7 @@ pub enum LinkedThreadProblem {
     Unreachable,
     ThreadNotFound,
     Incompatible,
+    TooLarge,
     #[serde(other)]
     Unknown,
 }
@@ -214,9 +216,12 @@ impl Link {
     }
 }
 
-struct Page {
-    answer: BoxFuture<'static, Result<Value, String>>,
-    since: u64,
+type Page = BoxFuture<'static, Result<Value, String>>;
+
+struct Late {
+    sequence: u64,
+    event: Value,
+    size: usize,
 }
 
 struct Reader {
@@ -233,9 +238,11 @@ struct Reader {
     partial: bool,
     cursor: Option<String>,
     page: Option<Page>,
+    late: HashMap<String, Late>,
     pages: usize,
     bytes: usize,
     full: bool,
+    edge: Option<u64>,
     earlier: EarlierTurns,
     wanted: Vec<String>,
     hash: Option<String>,
@@ -260,9 +267,11 @@ impl Reader {
             partial: false,
             cursor: None,
             page: None,
+            late: HashMap::new(),
             pages: 0,
             bytes: 0,
             full: false,
+            edge: None,
             earlier: EarlierTurns::None,
             wanted: Vec::new(),
             hash: None,
@@ -294,7 +303,15 @@ impl Reader {
                 step = link.step() => match step {
                     Step::Again => link = self.open().await,
                     Step::Item(Some(message)) => {
-                        if self.take(message) {
+                        let restored = self.take(message);
+                        if self.over() {
+                            self.release();
+                            link = self.lost(LinkedThreadFailure {
+                                problem: LinkedThreadProblem::TooLarge,
+                                label: None,
+                                message: "This thread is too large to read here.".to_owned(),
+                            });
+                        } else if restored {
                             self.recover();
                             self.show();
                         }
@@ -308,9 +325,9 @@ impl Reader {
                         link = self.lost(failure_of(failure));
                     }
                 },
-                answer = async { Some(self.page.as_mut()?.answer.as_mut().await) }, if self.page.is_some() => {
-                    let (Some(answer), Some(asked)) = (answer, self.page.take()) else { continue };
-                    self.turned(answer, asked.since);
+                answer = async { Some(self.page.as_mut()?.await) }, if self.page.is_some() => {
+                    self.page = None;
+                    self.turned(answer.and_then(Result::ok));
                 }
             }
         }
@@ -409,10 +426,13 @@ impl Reader {
         self.partial = message["hasMoreHistory"] == true || message["historyCursor"].is_string();
         self.cursor = next_cursor(message, "historyCursor");
         self.page = None;
+        self.late.clear();
         self.pages = 0;
-        self.bytes = self.state.projection.weight();
+        self.weigh();
         self.full = false;
+        self.edge = None;
         self.trim();
+        self.forget();
         self.earlier = self.rest();
         self.failure = None;
         self.read = true;
@@ -430,22 +450,56 @@ impl Reader {
 
     fn event(&mut self, message: &mut Value) {
         self.hash = None;
-        if self.before_the_window(&message["event"]) {
-            let sequence = message["sequence"].as_u64().unwrap_or_default();
-            self.state.sequence = self.state.sequence.max(sequence);
-            self.since = self.since.max(sequence);
+        let sequence = message["sequence"].as_u64().unwrap_or_default();
+        if sequence <= self.state.sequence {
             return;
         }
-        if let Some(ordinal) = item_ordinal(&message["event"]) {
+        let event = &message["event"];
+        if self.before_the_window(event) {
+            self.state.sequence = sequence;
+            if self.page.is_some() {
+                let id = text_at(&event["payload"], "id").unwrap_or_default();
+                let event = message["event"].take();
+                let size = size(&event);
+                self.late.insert(
+                    id,
+                    Late {
+                        sequence,
+                        event,
+                        size,
+                    },
+                );
+                self.make_room();
+            } else {
+                self.since = sequence;
+            }
+            return;
+        }
+        if let Some(ordinal) = item_ordinal(event) {
             self.latest = self.latest.max(Some(ordinal));
         }
-        let kind = message["event"]["type"].as_str().unwrap_or_default();
-        let (kind, id) = (kind.to_owned(), message["event"]["payload"]["id"].clone());
-        let before = self.state.projection.weight_of(&kind, &id);
+        let (kind, id) = (
+            text_at(event, "type").unwrap_or_default(),
+            event["payload"]["id"].clone(),
+        );
+        let before = self.state.projection.weight_at(&kind, &id);
         apply(&mut self.state, message);
-        self.bytes = self.bytes + self.state.projection.weight_of(&kind, &id) - before;
+        self.bytes = self.bytes + self.state.projection.weight_at(&kind, &id) - before;
+        let moved = kind == "turn-item.updated" && self.state.projection.arrange();
+        let changes: Vec<_> = std::iter::from_fn(|| self.changes.try_recv().ok()).collect();
+        if self.make_room() {
+            self.settle();
+        } else if !moved {
+            return self.pass_on(changes);
+        }
+        if !self.over() {
+            self.show();
+        }
+    }
+
+    fn pass_on(&mut self, changes: Vec<ThreadEvent>) {
         let (mut again, mut turned) = (false, false);
-        while let Ok(change) = self.changes.try_recv() {
+        for change in changes {
             match change.event {
                 AgentEvent::RolledBack => again = true,
                 AgentEvent::TurnStarted { .. }
@@ -465,10 +519,6 @@ impl Reader {
             let turns = turns(&self.state.projection);
             self.tell(&LinkedThreadFrame::Turns(turns));
         }
-        if self.trim() {
-            self.settle();
-            self.tell(&LinkedThreadFrame::Earlier(self.earlier));
-        }
     }
 
     fn items(&self) -> impl Iterator<Item = &Value> {
@@ -476,18 +526,83 @@ impl Reader {
         projection.inherited.iter().chain(&projection.turn_items)
     }
 
+    fn weigh(&mut self) {
+        let texts = [&self.cursor, &self.hash];
+        self.bytes = self.state.projection.weight()
+            + texts.into_iter().flatten().map(String::len).sum::<usize>();
+    }
+
+    fn over(&self) -> bool {
+        self.items().count() > MOST_ITEMS || self.bytes > MOST_BYTES
+    }
+
+    fn fits(&self, items: usize, bytes: usize) -> bool {
+        let late: usize = self.late.values().map(|late| late.size).sum();
+        self.items().count() + self.late.len() + items <= MOST_ITEMS
+            && self.bytes + late + bytes <= MOST_BYTES
+    }
+
+    fn make_room(&mut self) -> bool {
+        if !self.fits(0, 0) && self.page.take().is_some() {
+            self.late.clear();
+            self.since = self.state.sequence;
+            self.earlier = EarlierTurns::Failed;
+            self.tell(&LinkedThreadFrame::Earlier(self.earlier));
+        }
+        self.over() && self.trim()
+    }
+
     fn trim(&mut self) -> bool {
-        if self.items().count() <= MOST_ITEMS && self.bytes <= MOST_BYTES {
+        if !self.over() {
             return false;
         }
-        self.state
+        let projection = &self.state.projection;
+        let open: HashSet<String> = projection
+            .turn_items
+            .iter()
+            .filter(|item| pending(projection, item).is_some())
+            .filter_map(|item| text_at(item, "id"))
+            .collect();
+        let room = MOST_BYTES.saturating_sub(projection.fixed_weight()) / 4 * 3;
+        let edge = self
+            .state
             .projection
-            .keep_newest(MOST_ITEMS / 4 * 3, MOST_BYTES / 4 * 3);
-        self.bytes = self.state.projection.weight();
-        self.page = None;
+            .keep_newest(MOST_ITEMS / 4 * 3, room, &open);
+        self.edge = self.edge.max(edge);
+        self.weigh();
         self.partial = true;
         self.full = true;
+        self.forget();
         true
+    }
+
+    fn forget(&mut self) {
+        if self.state.items.len() <= 2 * MOST_ITEMS {
+            return;
+        }
+        let known = self.state.items.len();
+        let projection = &self.state.projection;
+        let held: HashSet<&str> = projection
+            .inherited
+            .iter()
+            .chain(&projection.turn_items)
+            .filter_map(|item| item["id"].as_str())
+            .collect();
+        self.state.items.retain(|id, _| held.contains(id.as_str()));
+        self.state.forgotten += (known - self.state.items.len()) as u64;
+    }
+
+    fn release(&mut self) {
+        let wanted = std::mem::take(&mut self.wanted);
+        let viewers = std::mem::take(&mut self.viewers);
+        let client = self.client.clone();
+        let shown = self.state.forgotten + self.state.items.len() as u64;
+        *self = Self {
+            wanted,
+            viewers,
+            ..Self::new(client, &self.environment, &self.thread, self.retry)
+        };
+        self.state.forgotten = shown;
     }
 
     fn before_the_window(&self, event: &Value) -> bool {
@@ -496,19 +611,24 @@ impl Reader {
         };
         let item = &event["payload"];
         let projection = &self.state.projection;
-        let unfinished = projection.run(&item["runId"]).is_some_and(|run| {
-            matches!(
-                run["status"].as_str(),
-                Some("preparing" | "queued" | "starting" | "running" | "waiting")
-            )
-        });
+        if projection
+            .turn_items
+            .iter()
+            .any(|held| held["id"] == item["id"])
+        {
+            return false;
+        }
+        if self.edge.is_some_and(|edge| ordinal < edge) {
+            return true;
+        }
         let follows = projection.turn_items.iter().any(|held| {
-            held["id"] == item["id"]
-                || item["runId"].is_string()
-                    && held["runId"] == item["runId"]
-                    && held["ordinal"].as_u64() <= Some(ordinal)
+            item["runId"].is_string()
+                && held["runId"] == item["runId"]
+                && held["ordinal"].as_u64() <= Some(ordinal)
         });
-        !unfinished && !follows && self.latest.is_some_and(|latest| ordinal <= latest)
+        !projection.run(&item["runId"]).is_some_and(unfinished)
+            && !follows
+            && self.latest.is_some_and(|latest| ordinal <= latest)
     }
 
     fn holds(&self, id: &str) -> bool {
@@ -561,41 +681,50 @@ impl Reader {
             "cursor": cursor,
         });
         let client = self.client.clone();
-        self.page = Some(Page {
-            answer: async move { client.call("peerLinks.threadHistoryPage", asked).await }.boxed(),
-            since: self.since,
-        });
+        let answer = async move { client.call("peerLinks.threadHistoryPage", asked).await };
+        self.page = Some(answer.boxed());
         self.earlier = EarlierTurns::Loading;
         true
     }
 
-    fn turned(&mut self, answer: Result<Value, String>, since: u64) {
-        let page = answer.ok().filter(|page| {
-            !(page["hasMoreHistory"] == true
-                && page["nextCursor"].as_str() == self.cursor.as_deref())
+    fn turned(&mut self, page: Option<Value>) {
+        let read = page.filter(|page| {
+            page["snapshotSequence"].as_u64() >= Some(self.since)
+                && !(page["hasMoreHistory"] == true
+                    && page["nextCursor"].as_str() == self.cursor.as_deref())
         });
-        let sequence = page
-            .as_ref()
-            .and_then(|page| page["snapshotSequence"].as_u64());
-        let Some(mut page) = page.filter(|_| sequence >= Some(self.since)) else {
-            if sequence < Some(since) || !self.turn_back() {
-                self.earlier = EarlierTurns::Failed;
-                self.show();
-            }
+        let Some(mut page) = read else {
+            self.late.clear();
+            self.since = self.state.sequence;
+            self.earlier = EarlierTurns::Failed;
+            self.show();
             return;
         };
         let rows = page["items"].as_array().map_or(&[][..], Vec::as_slice);
         let unmet = page["detached"] != true
             && (page["hasEarlierUserMessage"] == true || !rows.iter().any(opens_a_turn));
         let next = next_cursor(&page, "nextCursor");
-        self.full =
-            self.items().count() + rows.len() > MOST_ITEMS || self.bytes + size(&page) > MOST_BYTES;
+        self.full = !self.fits(rows.len(), size(&page));
+        let mut late: Vec<_> = self.late.drain().map(|(_, late)| late).collect();
         if !self.full {
+            late.retain(|late| Some(late.sequence) > page["snapshotSequence"].as_u64());
+            late.sort_by_key(|late| late.sequence);
             self.state.projection.prepend(&mut page);
-            self.bytes = self.state.projection.weight();
+            for Late {
+                sequence, event, ..
+            } in late
+            {
+                if self.before_the_window(&event) {
+                    self.since = self.since.max(sequence);
+                } else {
+                    self.state.projection.apply(event);
+                }
+            }
+            self.state.projection.arrange();
             self.pages += 1;
             self.full = self.pages == MOST_PAGES && next.is_some();
             self.cursor = next;
+            self.weigh();
         }
         if (self.missing().is_some() || unmet) && self.turn_back() {
             return;

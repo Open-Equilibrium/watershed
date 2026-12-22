@@ -57,6 +57,11 @@ _Failed _failed(BridgeLinkedThreadFailure failure, String label, String via) {
       detail: text,
       retryable: false,
     ),
+    BridgeLinkedThreadProblem.tooLarge => (
+      title: 'This thread is too large to read here',
+      detail: 'Open it on $label.',
+      retryable: false,
+    ),
     BridgeLinkedThreadProblem.unreachable => (
       title: '$label is not answering $via',
       detail: text,

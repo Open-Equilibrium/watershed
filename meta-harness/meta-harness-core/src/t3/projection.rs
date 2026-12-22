@@ -75,76 +75,138 @@ impl Projection {
         before(&mut self.inherited, inherited(other));
         before(&mut self.messages, list("messages"));
         let mut subagents = list("subagents");
+        let mut held: HashMap<String, &mut Value> = self
+            .subagents
+            .iter_mut()
+            .filter_map(|held| Some((held["id"].as_str()?.to_owned(), held)))
+            .collect();
         for older in &mut subagents {
-            if let Some(held) = self.subagents.iter_mut().find(|it| it["id"] == older["id"]) {
+            if let Some(held) = older["id"].as_str().and_then(|id| held.get_mut(id)) {
                 keep_omitted(held, older);
             }
         }
         before(&mut self.subagents, subagents);
+        self.arrange();
+    }
+
+    pub fn arrange(&mut self) -> bool {
+        let ordinal = |item: &Value| item["ordinal"].as_u64();
+        let arranged = self.turn_items.is_sorted_by_key(ordinal);
+        if !arranged {
+            self.turn_items.sort_by_key(ordinal);
+        }
+        !arranged
+    }
+
+    fn list(&mut self, event: &str) -> Option<&mut Vec<Value>> {
+        Some(match event {
+            "run.created" | "run.updated" => &mut self.runs,
+            "run-attempt.created" | "run-attempt.updated" => &mut self.attempts,
+            "provider-thread.updated" => &mut self.provider_threads,
+            "provider-turn.updated" => &mut self.provider_turns,
+            "runtime-request.updated" => &mut self.runtime_requests,
+            "message.updated" => &mut self.messages,
+            "turn-item.updated" => &mut self.turn_items,
+            "checkpoint.captured" => &mut self.checkpoints,
+            "checkpoint-scope.created" => &mut self.scopes,
+            "subagent.updated" => &mut self.subagents,
+            "provider-session.attached" | "provider-session.updated" => &mut self.provider_sessions,
+            "context-transfer.created" | "context-transfer.updated" => &mut self.context_transfers,
+            _ => return None,
+        })
+    }
+
+    pub fn weight_at(&mut self, event: &str, id: &Value) -> usize {
+        if let Some(list) = self.list(event) {
+            find(list, id).map_or(0, size)
+        } else if event == "provider-session.detached" {
+            weigh(&self.provider_sessions)
+        } else {
+            size(&self.thread)
+        }
     }
 
     pub fn weight(&self) -> usize {
-        [
+        let lists = [
             &self.inherited,
             &self.turn_items,
             &self.messages,
             &self.subagents,
-        ]
-        .into_iter()
-        .flatten()
-        .map(size)
-        .sum()
+        ];
+        self.fixed_weight() + lists.map(|list| weigh(list)).iter().sum::<usize>()
     }
 
-    pub fn weight_of(&self, event: &str, id: &Value) -> usize {
-        let list = match event {
-            "turn-item.updated" => &self.turn_items,
-            "message.updated" => &self.messages,
-            "subagent.updated" => &self.subagents,
-            _ => return 0,
-        };
-        find(list, id).map_or(0, size)
+    pub fn fixed_weight(&self) -> usize {
+        let lists = [
+            &self.runs,
+            &self.attempts,
+            &self.provider_threads,
+            &self.provider_turns,
+            &self.runtime_requests,
+            &self.checkpoints,
+            &self.scopes,
+            &self.provider_sessions,
+            &self.context_transfers,
+        ];
+        size(&self.thread) + lists.map(|list| weigh(list)).iter().sum::<usize>()
     }
 
-    pub fn keep_newest(&mut self, items: usize, bytes: usize) {
-        let named = |list: &[Value]| -> HashMap<String, usize> {
-            list.iter()
-                .filter_map(|record| Some((record["id"].as_str()?.to_owned(), size(record))))
-                .collect()
-        };
-        let (messages, subagents) = (named(&self.messages), named(&self.subagents));
-        let of = |sizes: &HashMap<String, usize>, id: &Value| {
-            id.as_str().and_then(|id| sizes.get(id)).copied()
-        };
-        let mut weight = 0;
-        let kept = self
-            .inherited
+    pub fn keep_newest(
+        &mut self,
+        items: usize,
+        bytes: usize,
+        open: &HashSet<String>,
+    ) -> Option<u64> {
+        let is_open = |item: &Value| item["id"].as_str().is_some_and(|id| open.contains(id));
+        let queued = self
+            .runs
             .iter()
-            .chain(&self.turn_items)
-            .rev()
-            .take(items)
-            .take_while(|item| {
-                let first = weight == 0;
-                weight += size(item)
-                    + of(&messages, &item["messageId"]).unwrap_or_default()
-                    + of(&subagents, &item["subagentId"]).unwrap_or_default();
-                first || weight <= bytes
-            })
-            .count();
-        let own = kept.min(self.turn_items.len());
-        self.turn_items.drain(..self.turn_items.len() - own);
-        let inherited = self.inherited.len() - (kept - own);
-        self.inherited.drain(..inherited);
-        let named: HashSet<&str> = self
-            .inherited
-            .iter()
-            .chain(&self.turn_items)
-            .flat_map(|item| [&item["messageId"], &item["subagentId"]])
-            .filter_map(Value::as_str)
-            .collect();
-        let held = |record: &Value| record["id"].as_str().is_some_and(|id| named.contains(id));
-        self.messages.retain(held);
-        self.subagents.retain(held);
+            .filter(|run| unfinished(run))
+            .map(|run| &run["userMessageId"]);
+        let mut messages = Named::new(&self.messages);
+        let mut subagents = Named::new(&self.subagents);
+        let mut weight: usize = queued.map(|id| messages.keep(id)).sum();
+        let all: Vec<&Value> = self.inherited.iter().chain(&self.turn_items).collect();
+        for item in all.iter().filter(|item| is_open(item)) {
+            weight += size(item)
+                + messages.keep(&item["messageId"])
+                + subagents.keep(&item["subagentId"]);
+        }
+        let mut count = all.iter().filter(|item| is_open(item)).count();
+        let mut cut = all.len();
+        for (index, item) in all.iter().enumerate().rev() {
+            if !is_open(item) {
+                let more = size(item)
+                    + messages.missing(&item["messageId"])
+                    + subagents.missing(&item["subagentId"]);
+                let newest = cut == all.len();
+                if !newest && (count == items || weight + more > bytes) {
+                    break;
+                }
+                weight += more;
+                count += 1;
+                messages.keep(&item["messageId"]);
+                subagents.keep(&item["subagentId"]);
+            }
+            cut = index;
+        }
+        let edge = (cut >= self.inherited.len())
+            .then(|| all[cut..].iter().find_map(|item| item["ordinal"].as_u64()))
+            .flatten();
+        let (messages, subagents) = (messages.kept, subagents.kept);
+        let named = |kept: &HashSet<String>, record: &Value| {
+            record["id"].as_str().is_some_and(|id| kept.contains(id))
+        };
+        let mut index = 0;
+        for list in [&mut self.inherited, &mut self.turn_items] {
+            list.retain(|item| {
+                index += 1;
+                index > cut || is_open(item)
+            });
+        }
+        self.messages.retain(|record| named(&messages, record));
+        self.subagents.retain(|record| named(&subagents, record));
+        edge
     }
 
     pub fn apply(&mut self, mut event: Value) -> Change {
@@ -199,14 +261,11 @@ impl Projection {
                 self.thread = payload;
                 return Change::Thread;
             }
-            "run-attempt.created" | "run-attempt.updated" => &mut self.attempts,
-            "provider-thread.updated" => &mut self.provider_threads,
-            "checkpoint-scope.created" => &mut self.scopes,
-            "provider-session.attached" | "provider-session.updated" => &mut self.provider_sessions,
-            "context-transfer.created" | "context-transfer.updated" => &mut self.context_transfers,
-            _ => return Change::Other,
+            _ => self.list(kind),
         };
-        upsert(list, payload);
+        if let Some(list) = list {
+            upsert(list, payload);
+        }
         Change::Other
     }
 
@@ -278,7 +337,7 @@ fn before(list: &mut Vec<Value>, mut older: Vec<Value>) {
 
 fn keep_omitted(agent: &mut Value, before: &mut Value) {
     for (omitted, body) in [("promptOmitted", "prompt"), ("resultOmitted", "result")] {
-        if agent[omitted] == true && before[omitted] != true {
+        if agent[omitted] == true && before[omitted] != true && !before[body].is_null() {
             agent[body] = take(before, body);
             if let Some(fields) = agent.as_object_mut() {
                 fields.remove(omitted);
@@ -289,6 +348,49 @@ fn keep_omitted(agent: &mut Value, before: &mut Value) {
 
 pub(crate) fn size(value: &Value) -> usize {
     value.to_string().len()
+}
+
+fn weigh(list: &[Value]) -> usize {
+    list.iter().map(size).sum()
+}
+
+struct Named {
+    sizes: HashMap<String, usize>,
+    kept: HashSet<String>,
+}
+
+impl Named {
+    fn new(list: &[Value]) -> Self {
+        let sizes = list
+            .iter()
+            .filter_map(|record| Some((record["id"].as_str()?.to_owned(), size(record))))
+            .collect();
+        Self {
+            sizes,
+            kept: HashSet::new(),
+        }
+    }
+
+    fn missing(&self, id: &Value) -> usize {
+        id.as_str()
+            .filter(|id| !self.kept.contains(*id))
+            .and_then(|id| self.sizes.get(id))
+            .copied()
+            .unwrap_or_default()
+    }
+
+    fn keep(&mut self, id: &Value) -> usize {
+        let more = self.missing(id);
+        self.kept.extend(id.as_str().map(str::to_owned));
+        more
+    }
+}
+
+pub(crate) fn unfinished(run: &Value) -> bool {
+    matches!(
+        run["status"].as_str(),
+        Some("preparing" | "queued" | "starting" | "running" | "waiting")
+    )
 }
 
 fn find<'a>(list: &'a [Value], id: &Value) -> Option<&'a Value> {

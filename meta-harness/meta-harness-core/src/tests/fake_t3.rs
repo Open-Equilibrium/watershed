@@ -112,8 +112,7 @@ impl Fake {
                                     socket.send(chunk(&id, values)).await.unwrap();
                                 }
                             }
-                            Some(Out::Answer(tag, value)) => {
-                                let id = shared.lock().unwrap().latest[&tag].clone();
+                            Some(Out::Answer(id, value)) => {
                                 socket.send(ok(&id, value)).await.unwrap();
                             }
                             Some(Out::Disconnect) => {
@@ -151,8 +150,8 @@ impl Fake {
         let _ = self.out.send(Out::Chunk(tag.to_owned(), values));
     }
 
-    pub fn answer(&self, tag: &str, value: Value) {
-        let _ = self.out.send(Out::Answer(tag.to_owned(), value));
+    pub fn answer(&self, id: String, value: Value) {
+        let _ = self.out.send(Out::Answer(id, value));
     }
 
     pub fn request_id(&self, tag: &str) -> String {

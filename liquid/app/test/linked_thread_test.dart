@@ -169,6 +169,12 @@ void main() {
     expectOne(_in(find.textContaining('to studio expired')));
     expectNone(_in(find.text('Try again')));
 
+    await tell(tester, chat, _failure(BridgeLinkedThreadProblem.tooLarge));
+    expectOne(_in(find.text('This thread is too large to read here')));
+    expectOne(
+      _in(find.text('Open it on studio. Showing what was read before.')),
+    );
+
     chat = await open(tester);
     chat.session.linkedThreads['far']!.addError('It does not know this.');
     await tester.pumpAndSettle();

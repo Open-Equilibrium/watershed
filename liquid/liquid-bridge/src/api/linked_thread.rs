@@ -29,6 +29,7 @@ pub enum BridgeLinkedThreadProblem {
     Unreachable,
     ThreadNotFound,
     Incompatible,
+    TooLarge,
     Unknown,
 }
 

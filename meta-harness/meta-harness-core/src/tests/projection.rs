@@ -1,4 +1,6 @@
-use serde_json::json;
+use std::collections::HashSet;
+
+use serde_json::{Value, json};
 
 use crate::t3::Projection;
 
@@ -31,6 +33,80 @@ fn an_earlier_page_fills_what_a_live_update_of_a_subagent_left_out() {
             json!({"id": "s1", "prompt": "P", "result": "Now", "progress": "2"}),
         ]
     );
+}
+
+#[test]
+fn a_body_stays_marked_as_left_out_until_a_page_brings_it() {
+    let mut projection = Projection::default();
+    let left_out = json!({"id": "s1", "result": null, "resultOmitted": true});
+    projection.apply(json!({"type": "subagent.updated", "payload": left_out}));
+    projection.prepend(&mut json!({"subagents": [{"id": "s1", "result": null}]}));
+    assert_eq!(projection.subagents, [left_out]);
+    projection.prepend(&mut json!({"subagents": [{"id": "s1", "result": "Done"}]}));
+    assert_eq!(
+        projection.subagents,
+        [json!({"id": "s1", "result": "Done"})]
+    );
+}
+
+#[test]
+fn what_a_thread_weighs_counts_every_record_of_every_list_once() {
+    let mut projection = Projection::default();
+    let empty = projection.weight();
+    let mut before = empty;
+    for kind in [
+        "run.created",
+        "run-attempt.created",
+        "provider-thread.updated",
+        "provider-turn.updated",
+        "runtime-request.updated",
+        "message.updated",
+        "turn-item.updated",
+        "checkpoint.captured",
+        "checkpoint-scope.created",
+        "subagent.updated",
+        "provider-session.attached",
+        "context-transfer.created",
+        "thread.updated",
+    ] {
+        let payload = json!({"id": "x", "text": "x".repeat(1_000)});
+        let was = projection.weight_at(kind, &json!("x"));
+        projection.apply(json!({"type": kind, "payload": payload}));
+        let now = projection.weight();
+        assert!(now > before + 900, "{kind}");
+        assert_eq!(
+            before + projection.weight_at(kind, &json!("x")) - was,
+            now,
+            "{kind}"
+        );
+        before = now;
+    }
+}
+
+#[test]
+fn the_newest_items_stay_with_the_records_they_name_and_what_must_stay() {
+    let long = "x".repeat(1_000);
+    let mut projection = Projection::from_snapshot(json!({
+        "runs": [{"id": "r", "status": "queued", "userMessageId": "queued"}],
+        "turnItems": [
+            {"id": "open", "ordinal": 1},
+            {"id": "old", "ordinal": 2, "messageId": "gone"},
+            {"id": "one", "ordinal": 3, "subagentId": "same", "text": long},
+            {"id": "two", "ordinal": 4, "subagentId": "same", "text": long},
+        ],
+        "messages": [{"id": "gone"}, {"id": "same"}, {"id": "queued"}],
+        "subagents": [{"id": "same", "prompt": long}, {"id": "gone"}],
+    }));
+    let edge = projection.keep_newest(3, 3_500, &HashSet::from(["open".to_owned()]));
+    let ids = |list: &[Value]| -> Vec<String> {
+        list.iter()
+            .map(|it| it["id"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    assert_eq!(edge, Some(3));
+    assert_eq!(ids(&projection.turn_items), ["open", "one", "two"]);
+    assert_eq!(ids(&projection.messages), ["queued"]);
+    assert_eq!(ids(&projection.subagents), ["same"]);
 }
 
 #[test]
