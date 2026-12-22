@@ -18,7 +18,7 @@ import 'timeline.dart';
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 // These functions are ignored (category: IgnoreBecauseNotAllowedOwner): `next`
 
-enum BridgeEarlierTurns { none, more, loading, failed }
+enum BridgeEarlierTurns { none, more, loading, failed, full }
 
 class BridgeLinkedThreadFailure {
   final BridgeLinkedThreadProblem problem;

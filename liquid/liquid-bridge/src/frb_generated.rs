@@ -24834,6 +24834,7 @@ impl SseDecode for crate::api::linked_thread::BridgeEarlierTurns {
             1 => crate::api::linked_thread::BridgeEarlierTurns::More,
             2 => crate::api::linked_thread::BridgeEarlierTurns::Loading,
             3 => crate::api::linked_thread::BridgeEarlierTurns::Failed,
+            4 => crate::api::linked_thread::BridgeEarlierTurns::Full,
             _ => unreachable!("Invalid variant for BridgeEarlierTurns: {}", inner),
         };
     }
@@ -41709,6 +41710,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::linked_thread::BridgeEarlierT
             Self::More => 1.into_dart(),
             Self::Loading => 2.into_dart(),
             Self::Failed => 3.into_dart(),
+            Self::Full => 4.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -52989,6 +52991,7 @@ impl SseEncode for crate::api::linked_thread::BridgeEarlierTurns {
                 crate::api::linked_thread::BridgeEarlierTurns::More => 1,
                 crate::api::linked_thread::BridgeEarlierTurns::Loading => 2,
                 crate::api::linked_thread::BridgeEarlierTurns::Failed => 3,
+                crate::api::linked_thread::BridgeEarlierTurns::Full => 4,
                 _ => {
                     unimplemented!("");
                 }
