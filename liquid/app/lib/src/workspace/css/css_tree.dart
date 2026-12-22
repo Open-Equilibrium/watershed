@@ -1,4 +1,5 @@
 import 'css_box.dart';
+import 'css_case.dart';
 import 'css_columns.dart';
 import 'css_control.dart';
 import 'css_crossed.dart';
@@ -338,6 +339,7 @@ final class _Run {
   var inlines = <Box>[];
   final open = <Box>[];
   var spaced = true;
+  String? last;
 
   void text(String raw, Box host) {
     final style = host.base;
@@ -355,15 +357,15 @@ final class _Run {
       if (text.isEmpty) return;
       spaced = text.endsWith(' ') || text.endsWith('\n');
     }
+    final given = text;
+    final spoken = style.map['font-locale'] as String?;
     text = switch (style.str('text-transform')) {
-      'uppercase' => text.toUpperCase(),
-      'lowercase' => text.toLowerCase(),
-      'capitalize' => text.replaceAllMapped(
-        RegExp(r'(^|[\s-])(\p{L})', unicode: true),
-        (found) => '${found[1]}${found[2]!.toUpperCase()}',
-      ),
+      'uppercase' => inUpper(text, spoken),
+      'lowercase' => inLower(text, spoken),
+      'capitalize' => inTitle(text, spoken, before: last),
       _ => text,
     };
+    if (given.isNotEmpty) last = String.fromCharCode(given.runes.last);
     pieces.add(Piece(PieceKind.text, host, text: text));
   }
 
@@ -482,6 +484,7 @@ final class _Run {
     pieces = [];
     inlines = [];
     spaced = true;
+    last = null;
     if (!list.any((piece) => piece.fills || piece.edge)) return;
     final made = Box('#text', const {}, box.base, pieces: list)
       ..inlines = held

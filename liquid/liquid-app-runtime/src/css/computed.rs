@@ -340,6 +340,7 @@ impl Pass<'_, '_> {
                 text.push_str(&written);
                 text.push('|');
             }
+            text.push_str(self.spoken(index));
             ordered(&mut matched);
         }
         let personal = |held: &Match| is_personal(&held.declaration.value);
@@ -366,6 +367,10 @@ impl Pass<'_, '_> {
         let kind = node.json["props"]["type"].as_str().unwrap_or("");
         let (decorated, dark) = (computed.decorated, computed.dark);
         settle(node.tag, kind, &mut computed.values, decorated, dark);
+        let spoken = self.spoken(index);
+        if generated.is_none() && !spoken.is_empty() {
+            computed.values.insert("font-locale", json!(spoken));
+        }
         computed.id = self.table.len();
         let values = shown(&computed.values, computed.zoom);
         self.bytes += values.to_string().len();
@@ -378,6 +383,11 @@ impl Pass<'_, '_> {
         let computed = Rc::new(computed);
         self.memo.insert(key, computed.clone());
         Ok(computed)
+    }
+
+    fn spoken(&self, index: usize) -> &str {
+        let lang = self.elements.nodes[index].json["props"]["lang"].as_str();
+        lang.filter(|lang| lang.len() <= 35).unwrap_or("")
     }
 
     fn placed(&self, index: usize) -> String {

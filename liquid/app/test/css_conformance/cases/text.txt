@@ -510,3 +510,14 @@ pre { margin: 0; font: 16px/1.4 Hand; } code { font: 13.5px/1.6 Ahem; white-spac
 .page { padding: 4px; font: 20px Ahem; line-height: 50px; color: rgba(0, 0, 0, 0.2); } .t { text-decoration: line-through #c33; } .o { text-decoration: overline #369; } .page b, .page p { font-size: 40px; font-weight: 400; margin: 0; } sub { font-size: 30px; }
 ---
 <div className="page"><div className="t">X<b>X</b></div><div className="t">X<p>X<b>X</b></p></div><div className="o">X<b>X</b></div><div className="o">X<sub>X</sub><p>X</p></div><span className="t">X<b>X</b></span></div>
+
+=== capitals-of-languages
+@font-face { font-family: Hand; src: url("./excalifont.ttf"); }
+.page { font: 20px/24px Hand; } p { margin: 0; width: max-content; } .u { text-transform: uppercase; } .l { text-transform: lowercase; } .c { text-transform: capitalize; }
+---
+<div className="page"><p className="u">fiili ılık straße</p><p className="u" lang="tr">fiili ılık</p><p className="u" lang="az">fiili ılık</p><p className="l" lang="tr">FIİLI ILIK</p><p className="l">FIILI ILIK</p><p className="c" lang="nl">ijs ijzer island</p><p className="c" lang="tr">iki ılık</p><p className="c">ijs ijzer</p><p className="u" lang="de-AT">größe iff</p><div lang="tr"><p className="u">bitti</p><p className="u" lang="en">bitti</p></div></div>
+
+=== capitals-of-words
+.page { font: 10px Ahem; } p { margin: 0; width: max-content; text-transform: capitalize; }
+---
+<div className="page"><p>one-two o'neil "said" (so) 3rd x_y a.b c/d don't</p><p>one<b>two</b> <b>t</b>hree f<b>our</b></p></div>

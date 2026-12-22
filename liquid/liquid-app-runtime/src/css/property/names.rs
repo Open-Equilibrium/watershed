@@ -6,6 +6,7 @@ pub const INHERITED: &[&str] = &[
     "font-family",
     "font-size",
     "font-size-kind",
+    "font-locale",
     "font-style",
     "font-weight",
     "font-stretch",
