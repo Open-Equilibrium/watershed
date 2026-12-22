@@ -73,9 +73,18 @@ class SavedAgentHost {
   };
 }
 
+List<String?> pinnedFirst(Iterable<String?> addresses, Set<String?> pinned) => [
+  ...addresses.where(pinned.contains),
+  ...addresses.where((address) => !pinned.contains(address)),
+];
+
 @immutable
 class AgentHostsSettings {
-  const AgentHostsSettings([this.hosts = const [], this.areas = const {}]);
+  const AgentHostsSettings([
+    this.hosts = const [],
+    this.areas = const {},
+    this.pinned = const {},
+  ]);
 
   factory AgentHostsSettings.fromJson(Map<String, Object?> json) {
     final hosts = json['hosts'];
@@ -90,6 +99,11 @@ class AgentHostsSettings {
           for (final MapEntry(:key, :value) in areas.entries)
             if (value is String) key: value,
       },
+      {
+        if (json['pinned'] case final List<Object?> pinned)
+          for (final address in pinned)
+            if (address is String?) address,
+      },
     );
   }
 
@@ -100,33 +114,53 @@ class AgentHostsSettings {
 
   final Map<String, String> areas;
 
+  final Set<String?> pinned;
+
   String? get activeAddress =>
       hosts.where((host) => host.active).firstOrNull?.address;
 
   AgentHostsSettings added(SavedAgentHost host) =>
-      AgentHostsSettings([...hosts, host], areas);
+      AgentHostsSettings([...hosts, host], areas, pinned);
 
-  AgentHostsSettings without(String address) => AgentHostsSettings([
-    for (final host in hosts)
-      if (host.address != address) host,
-  ], areas);
+  AgentHostsSettings without(String address) => AgentHostsSettings(
+    [
+      for (final host in hosts)
+        if (host.address != address) host,
+    ],
+    areas,
+    {...pinned}..remove(address),
+  );
 
-  AgentHostsSettings withActive(String? address) => AgentHostsSettings([
-    for (final host in hosts) host.copyWith(active: host.address == address),
-  ], areas);
+  AgentHostsSettings withPin(String? address, {required bool pinned}) =>
+      AgentHostsSettings(hosts, areas, {
+        for (final other in this.pinned)
+          if (other != address) other,
+        if (pinned) address,
+      });
+
+  AgentHostsSettings withActive(String? address) => AgentHostsSettings(
+    [for (final host in hosts) host.copyWith(active: host.address == address)],
+    areas,
+    pinned,
+  );
 
   AgentHostsSettings withFollows(String address, BridgeFollows follows) =>
-      AgentHostsSettings([
-        for (final host in hosts)
-          host.address == address ? host.copyWith(follows: follows) : host,
-      ], areas);
+      AgentHostsSettings(
+        [
+          for (final host in hosts)
+            host.address == address ? host.copyWith(follows: follows) : host,
+        ],
+        areas,
+        pinned,
+      );
 
   AgentHostsSettings withArea(String dir, String area) =>
-      AgentHostsSettings(hosts, {...areas, dir: area});
+      AgentHostsSettings(hosts, {...areas, dir: area}, pinned);
 
   Map<String, Object?> toJson() => {
     'hosts': [for (final host in hosts) host.toJson()],
     if (areas.isNotEmpty) 'areas': areas,
+    if (pinned.isNotEmpty) 'pinned': [...pinned],
   };
 }
 
@@ -425,6 +459,9 @@ class AgentHostsController extends ValueNotifier<AgentHostsSettings> {
       }
     }
   }
+
+  Future<void> pin(String? address, {required bool pinned}) =>
+      _write((current) => current.withPin(address, pinned: pinned));
 
   Future<void> rememberArea(String dir, String area) async {
     if (value.areas[dir] == area) return;

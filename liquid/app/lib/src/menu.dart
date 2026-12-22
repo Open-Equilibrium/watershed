@@ -11,6 +11,8 @@ import 'theme/icons.dart';
 import 'theme/theme.dart';
 import 'theme/tokens.g.dart';
 
+typedef MenuPin = ({String name, bool on, VoidCallback toggle});
+
 sealed class MenuEntry {
   const MenuEntry();
 }
@@ -29,6 +31,7 @@ final class MenuRow extends MenuEntry {
     this.danger = false,
     this.disabledReason,
     this.wrap = false,
+    this.pin,
   }) : child = null,
        submenu = null;
 
@@ -46,6 +49,7 @@ final class MenuRow extends MenuEntry {
        checked = false,
        danger = false,
        wrap = false,
+       pin = null,
        child = null;
 
   const MenuRow.custom({
@@ -62,12 +66,14 @@ final class MenuRow extends MenuEntry {
        description = null,
        danger = false,
        wrap = false,
+       pin = null,
        submenu = null;
 
   final Key? key;
   final String? label;
   final Widget? child;
   final VoidCallback? onTap;
+  final MenuPin? pin;
   final IconData? icon;
   final Widget? leading;
   final String? detail;
@@ -331,9 +337,50 @@ class _MenuState extends State<Menu> {
           _activate(at);
         }
       default:
-        return KeyEventResult.ignored;
+        final at = _at;
+        final entry = at == null || at >= _shown.length
+            ? null
+            : _shown[at].entry;
+        if (entry is! MenuRow || entry.pin == null || event is! KeyDownEvent) {
+          return KeyEventResult.ignored;
+        }
+        final keys = Keymap.of(context).bindings(Command.pinThread);
+        if (!keys.any(
+          (keys) => keys.activator.accepts(event, HardwareKeyboard.instance),
+        )) {
+          return KeyEventResult.ignored;
+        }
+        entry.pin!.toggle();
     }
     return KeyEventResult.handled;
+  }
+
+  Widget _pin(MenuPin pin) {
+    final keys = Keymap.of(context).label(Command.pinThread);
+    final action = '${pin.on ? 'Unpin' : 'Pin'} ${pin.name}';
+    return Tooltip(
+      message: keys.isEmpty ? action : '$action ($keys)',
+      excludeFromSemantics: true,
+      child: Semantics(
+        container: true,
+        button: true,
+        label: action,
+        onTap: pin.toggle,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          excludeFromSemantics: true,
+          onTap: pin.toggle,
+          child: SizedBox.square(
+            dimension: 20,
+            child: Icon(
+              pin.on ? LucideIcons.pinOff : LucideIcons.pin,
+              size: WsMetrics.iconSm,
+              color: context.ws.textMuted,
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _row(
@@ -403,6 +450,8 @@ class _MenuState extends State<Menu> {
                   )
                 else
                   ?row.trailing,
+                if (row.pin case final pin? when pin.on || highlighted)
+                  _pin(pin),
                 if (row.checked)
                   Icon(
                     LucideIcons.check,

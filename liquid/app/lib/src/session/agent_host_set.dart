@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../agent_hosts/agent_hosts.dart';
 import 'backend.dart';
 import 'host_notices.dart';
+import 'host_pins.dart';
 
 class AgentHostSet {
   AgentHostSet(this._announced, this._threadsChanged);
@@ -26,6 +27,8 @@ class AgentHostSet {
 
   final notices = HostNotices();
 
+  final pins = HostPins();
+
   final problems = ValueNotifier<Map<String?, String>>(const {});
 
   HostBackend? operator [](String? address) => _hosts[address]?.backend;
@@ -40,7 +43,7 @@ class AgentHostSet {
   List<String?> get connected => _hosts.keys.toList();
 
   List<String?> get addresses =>
-      {..._hosts.keys, ...problems.value.keys}.toList();
+      pins.first({..._hosts.keys, ...problems.value.keys});
 
   String? environmentOf(String? address) => _hosts[address]?.environment;
 

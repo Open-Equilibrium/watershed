@@ -18,6 +18,7 @@ abstract final class LucideIcons {
   static const arrowDown = IconData(0xe042, fontFamily: _family);
   static const arrowUpLeft = IconData(0xe04b, fontFamily: _family);
   static const pin = IconData(0xe259, fontFamily: _family);
+  static const pinOff = IconData(0xe2b6, fontFamily: _family);
   static const alarmClock = IconData(0xe03a, fontFamily: _family);
   static const folderPlus = IconData(0xe0d9, fontFamily: _family);
   static const plus = IconData(0xe13d, fontFamily: _family);

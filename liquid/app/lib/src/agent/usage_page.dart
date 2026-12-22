@@ -11,6 +11,7 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'host_rows.dart';
 import 'page_notice.dart';
 import 'usage_access.dart';
 import 'usage_credits.dart';
@@ -429,6 +430,8 @@ class _UsagePageState extends State<UsagePage> with Listening {
     focusable: true,
   );
 
+  final _hostOrder = HostOrder();
+
   Widget _hostFilter(BuildContext context, MergedUsage merged, int days) {
     final ws = context.ws;
     final hosts = _data.hosts;
@@ -446,7 +449,9 @@ class _UsagePageState extends State<UsagePage> with Listening {
       children: [
         Flexible(
           child: MenuButton<void>(
-            listenable: _data,
+            listenable: Listenable.merge([_data, _data.state.hostPins]),
+            onOpen: () => _hostOrder.hold(_data.state),
+            onClose: _hostOrder.release,
             width: 280,
             trigger: (open) => _trigger(label, open),
             entries: (_) => _hostEntries(hosts, merged, days),
@@ -493,8 +498,10 @@ class _UsagePageState extends State<UsagePage> with Listening {
         checked: _selected == null,
         onTap: () => _select(_selected == null ? {} : null),
       ),
-      for (final host in hosts)
-        MenuRow(
+      ...hostRows(
+        _data.state,
+        _hostOrder,
+        (host, pin) => MenuRow(
           label: _data.label(host),
           detail: _onLimits ? null : status(host),
           checked: selected.contains(host),

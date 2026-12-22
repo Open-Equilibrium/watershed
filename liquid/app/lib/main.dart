@@ -154,6 +154,7 @@ Future<void> main() async {
     links: links,
     workspaces: () => followable(workspaces, hosts.value.areas),
   );
+  launch.state.hostPins.follow(hosts);
   runApp(
     LiquidApp(
       launch: surface,

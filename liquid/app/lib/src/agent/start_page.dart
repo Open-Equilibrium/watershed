@@ -14,6 +14,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'branch_menu.dart';
 import 'git_actions.dart';
+import 'host_rows.dart';
 import 'input_lane.dart';
 import 'issue_picker.dart';
 import 'model_picker.dart';
@@ -231,26 +232,40 @@ class StartStrip extends StatelessWidget {
   }
 }
 
-class RunOnMenu extends StatelessWidget {
+class RunOnMenu extends StatefulWidget {
   const RunOnMenu({super.key, required this.state, this.menu});
 
   final SessionState state;
   final GlobalKey<MenuButtonState<String?>>? menu;
 
   @override
+  State<RunOnMenu> createState() => _RunOnMenuState();
+}
+
+class _RunOnMenuState extends State<RunOnMenu> {
+  final _order = HostOrder();
+
+  SessionState get state => widget.state;
+
+  @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: state.startRoot,
+    listenable: Listenable.merge([state.startRoot, state.hostPins]),
     builder: (context, _) => MenuButton<String?>(
-      key: menu,
+      key: widget.menu,
       tooltip: 'Agent host',
-      entries: (choose) => [
-        for (final address in state.hostAddresses)
-          MenuRow(
-            label: state.hostNameOf(address),
-            checked: address == state.startAddress,
-            onTap: () => choose(address),
-          ),
-      ],
+      listenable: state.hostPins,
+      onOpen: () => _order.hold(state),
+      onClose: _order.release,
+      entries: (choose) => hostRows(
+        state,
+        _order,
+        (address, pin) => MenuRow(
+          label: state.hostNameOf(address),
+          checked: address == state.startAddress,
+          pin: pin,
+          onTap: () => choose(address),
+        ),
+      ),
       onSelected: (address) => unawaited(state.startOn(address)),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
