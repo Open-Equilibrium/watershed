@@ -847,6 +847,50 @@ fn review_marks_of_a_row_page_are_about_its_own_row() {
 }
 
 #[test]
+fn exported_files_and_folders_never_share_a_name_and_links_name_their_page() {
+    let mut t = tickets();
+    let table = Mutation::RenameDatabase {
+        block: t.table.clone(),
+        name: "Tasks.md".into(),
+    };
+    apply(&mut t.w, table).unwrap();
+    let under = Mutation::CreatePage {
+        id: None,
+        area: t.area.clone(),
+        parent: Some(t.board.clone()),
+        title: "Tasks".into(),
+    };
+    created(&mut t.w, under);
+    let second = row(&mut t.w, &t.table);
+    set_cell(&mut t.w, &t.table, &second, &t.name, text_cell("Login"));
+    let page = t.w.row_page(&t.table, &t.row).unwrap();
+    let login = t.w.row_page(&t.table, &second).unwrap();
+    section(&mut t.w, &login, None, "Steps");
+    let (_, view) = section(&mut t.w, &page, None, "");
+    let paste = Mutation::PasteMarkdown {
+        id: None,
+        page: page.clone(),
+        view,
+        at: 0,
+        text: format!("see [it](liquid://page/{login})"),
+    };
+    apply(&mut t.w, paste).unwrap();
+    let all = t.w.export_markdown(&t.board, true).unwrap();
+    let paths: Vec<&str> = all.files.iter().map(|file| file.path.as_str()).collect();
+    let expected = [
+        "Ticket board.md",
+        "Ticket board/Tasks.md",
+        "Ticket board/Tasks.md 2/CSV export breaks.md",
+        "Ticket board/Tasks.md 2/Login.md",
+    ];
+    assert_eq!(paths, expected);
+    let linked = "# CSV export breaks\n\nsee [it](Login.md)\n\n---\n";
+    assert_eq!(all.files[2].text, linked);
+    let alone = t.w.export_markdown(&page, false).unwrap();
+    assert_eq!(alone.files[0].text, linked);
+}
+
+#[test]
 fn reading_across_tables_leaves_nothing_loaded() {
     let mut t = tickets();
     let page = t.w.row_page(&t.table, &t.row).unwrap();

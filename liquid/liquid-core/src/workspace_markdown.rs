@@ -8,8 +8,8 @@ use crate::store::Store;
 use crate::workspace::{Loaded, Workspace, Written};
 use crate::{
     AreaId, BlockId, BlockKind, Cell, Changed, Created, Document, Error, FieldKind, Layout, Media,
-    Mutation, PageId, Permission, Place, RowId, SourceId, SourceList, SourceTabId, TextMark, View,
-    ViewId, conversation, section,
+    Mutation, PageEntry, PageId, Permission, Place, RowId, SourceId, SourceList, SourceTabId,
+    TextMark, View, ViewId, conversation, section,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -41,6 +41,73 @@ fn file_name(title: &str) -> String {
     } else {
         name.into()
     }
+}
+
+#[derive(Default)]
+struct Names {
+    files: HashSet<String>,
+    folders: HashSet<String>,
+}
+
+struct TableText {
+    names: Vec<String>,
+    at: HashMap<RowId, usize>,
+    rows: Vec<Vec<String>>,
+}
+
+impl TableText {
+    fn lines(self) -> Vec<Vec<String>> {
+        std::iter::once(self.names).chain(self.rows).collect()
+    }
+}
+
+impl Names {
+    fn free(base: String, taken: impl Fn(&str) -> bool) -> String {
+        let mut path = base.clone();
+        let mut count = 1;
+        while taken(&path.to_lowercase()) {
+            count += 1;
+            path = format!("{base} {count}");
+        }
+        path
+    }
+
+    fn file(&mut self, folder: &str, title: &str) -> String {
+        let path = Self::free(format!("{folder}{}", file_name(title)), |path| {
+            let file = format!("{path}.md");
+            self.files.contains(&file) || self.folders.contains(&file) || self.files.contains(path)
+        });
+        self.files.insert(format!("{}.md", path.to_lowercase()));
+        self.folders.insert(path.to_lowercase());
+        path
+    }
+
+    fn folder(&mut self, folder: &str, name: &str) -> String {
+        let path = Self::free(format!("{folder}{}", file_name(name)), |path| {
+            self.files.contains(path)
+        });
+        self.folders.insert(path.to_lowercase());
+        format!("{path}/")
+    }
+}
+
+fn linked_page(url: &str) -> Option<&str> {
+    url.strip_prefix(PAGE_LINK)?.split('/').next()
+}
+
+fn linked_pages(items: &[Item]) -> impl Iterator<Item = &str> {
+    items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Line(line) => Some(&line.runs),
+            _ => None,
+        })
+        .flatten()
+        .flat_map(|(_, marks)| marks)
+        .filter_map(|mark| match mark {
+            TextMark::Link(url) => linked_page(url),
+            _ => None,
+        })
 }
 
 fn relative(from: &str, to: &str) -> String {
@@ -592,76 +659,116 @@ impl<S: Store> Workspace<S> {
         page: &PageId,
         subpages: bool,
     ) -> Result<Export, Error> {
+        self.scanning(|w| w.export_of(by, page, subpages))
+    }
+
+    fn export_of(
+        &mut self,
+        by: &Permission,
+        page: &PageId,
+        subpages: bool,
+    ) -> Result<Export, Error> {
         let area = self.area_of(page)?;
         let all = self.pages(&area)?;
         let title = match all.iter().find(|entry| &entry.id == page) {
             Some(root) => root.title.clone(),
             None => self.row_page_title(page)?.ok_or(Error::NotFound)?,
         };
-        let mut paths: Vec<(PageId, String, String)> = Vec::new();
-        let name = file_name(&title);
-        paths.push((page.clone(), title, format!("{name}.md")));
-        let mut used: HashSet<String> = HashSet::new();
+        let mut names = Names::default();
+        let root = names.file("", &title);
+        let mut paths = vec![(page.clone(), title, root)];
+        let mut scheduled = HashSet::from([page.clone()]);
+        let mut expanded: HashSet<BlockId> = HashSet::new();
+        let mut children: HashMap<&PageId, Vec<&PageEntry>> = HashMap::new();
+        for entry in &all {
+            if let Some(parent) = &entry.parent {
+                children.entry(parent).or_default().push(entry);
+            }
+        }
         let mut at = 0;
         while subpages && at < paths.len() {
             let (parent, _, path) = paths[at].clone();
-            let folder = path.strip_suffix(".md").unwrap_or(&path).to_string();
-            let mut children: Vec<(PageId, String, String)> = all
-                .iter()
-                .filter(|entry| entry.parent.as_ref() == Some(&parent))
-                .map(|child| (child.id.clone(), child.title.clone(), folder.clone()))
-                .collect();
-            for (table, name) in self.shown_tables(&parent, by)? {
-                let folder = format!("{folder}/{}", file_name(&name));
+            let folder = format!("{path}/");
+            for child in children.get(&parent).into_iter().flatten() {
+                if scheduled.insert(child.id.clone()) {
+                    let path = names.file(&folder, &child.title);
+                    paths.push((child.id.clone(), child.title.clone(), path));
+                }
+            }
+            let shown = Document::Page(parent.clone());
+            for (table, name) in self.visiting(shown, |w| w.shown_tables(&parent, by))? {
+                if !expanded.insert(table.clone()) {
+                    continue;
+                }
+                let folder = names.folder(&folder, &name);
                 for (row_page, title) in self.titled_row_pages(&table)? {
-                    if !paths.iter().any(|(known, _, _)| *known == row_page) {
-                        children.push((row_page, title, folder.clone()));
+                    if scheduled.insert(row_page.clone()) {
+                        let path = names.file(&folder, &title);
+                        paths.push((row_page, title, path));
                     }
                 }
             }
-            for (id, title, folder) in children {
-                let base = format!("{folder}/{}", file_name(&title));
-                let mut path = base.clone();
-                let mut count = 1;
-                while used.contains(&path.to_lowercase()) {
-                    count += 1;
-                    path = format!("{base} {count}");
-                }
-                used.insert(path.to_lowercase());
-                paths.push((id, title, format!("{path}.md")));
-            }
             at += 1;
         }
-        let titles: HashMap<String, String> = all
+        let mut places: HashMap<String, String> = all
             .iter()
             .map(|entry| (entry.id.to_string(), file_name(&entry.title)))
+            .collect();
+        let exported: HashMap<String, String> = paths
+            .iter()
+            .map(|(id, _, path)| (id.to_string(), format!("{path}.md")))
             .collect();
         let mut export = Export {
             files: Vec::new(),
             left_out: Vec::new(),
         };
+        let mut fields = None;
         for (id, title, path) in &paths {
-            let mut items = self.row_items(id, by)?;
-            items.extend(self.page_items(id, by, &mut export.left_out)?);
+            let left_out = &mut export.left_out;
+            let items = self.visiting(Document::Page(id.clone()), |w| {
+                let mut items = w.row_items(id, by, &mut fields)?;
+                items.extend(w.page_items(id, by, left_out)?);
+                Ok::<_, Error>(items)
+            })?;
+            for target in linked_pages(&items) {
+                if !exported.contains_key(target)
+                    && !places.contains_key(target)
+                    && let Some(title) = self.readable_row_title(target, by)?
+                {
+                    places.insert(target.to_owned(), file_name(&title));
+                }
+            }
             let link = |url: &str| -> String {
-                let Some(target) = url.strip_prefix(PAGE_LINK) else {
+                let Some(target) = linked_page(url) else {
                     return url.to_string();
                 };
-                let target = target.split('/').next().unwrap_or(target);
-                match paths.iter().find(|(other, _, _)| other.as_str() == target) {
-                    Some((_, _, to)) => relative(path, to),
+                match exported.get(target) {
+                    Some(to) => relative(path, to),
                     None => format!(
                         "{}.md",
-                        titles.get(target).map_or("Untitled", String::as_str)
+                        places.get(target).map_or("Untitled", String::as_str)
                     ),
                 }
             };
             export.files.push(MarkdownFile {
-                path: path.clone(),
+                path: format!("{path}.md"),
                 text: markdown::write(Some(title), &items, &link),
             });
         }
         Ok(export)
+    }
+
+    fn readable_row_title(&mut self, page: &str, by: &Permission) -> Result<Option<String>, Error> {
+        let Some(page) = PageId::parse(page) else {
+            return Ok(None);
+        };
+        let Some(table) = self.live_row_page(&page)? else {
+            return Ok(None);
+        };
+        if !self.permission_allows(by, &Scope::Table(table))?.read {
+            return Ok(None);
+        }
+        self.row_page_title(&page)
     }
 
     fn shown_tables(
@@ -684,16 +791,28 @@ impl<S: Store> Workspace<S> {
         Ok(tables)
     }
 
-    fn row_items(&mut self, page: &PageId, by: &Permission) -> Result<Vec<Item>, Error> {
+    fn row_items(
+        &mut self,
+        page: &PageId,
+        by: &Permission,
+        known: &mut Option<(BlockId, TableText)>,
+    ) -> Result<Vec<Item>, Error> {
         let Some((table, row)) = self.row_of(page)? else {
             return Ok(Vec::new());
         };
-        let mut rows = self.table_rows(&table, by, Some(&row))?;
-        for cells in &mut rows {
-            cells.drain(..1.min(cells.len()));
+        if known.as_ref().is_none_or(|(known, _)| *known != table) {
+            *known = Some((table.clone(), self.table_text(&table, by)?));
         }
-        Ok(match rows.first() {
-            Some(names) if !names.is_empty() => vec![Item::Table(rows)],
+        let Some((_, text)) = known else {
+            return Ok(Vec::new());
+        };
+        Ok(match (text.names.get(1..), text.at.get(&row)) {
+            (Some(names), Some(&at)) if !names.is_empty() => {
+                vec![Item::Table(vec![
+                    names.to_vec(),
+                    text.rows[at][1..].to_vec(),
+                ])]
+            }
             _ => Vec::new(),
         })
     }
@@ -790,7 +909,7 @@ impl<S: Store> Workspace<S> {
                     .permission_allows(by, &Scope::Table(view.block.clone()))?
                     .read
                 {
-                    items.push(Item::Table(self.table_rows(&view.block, by, None)?));
+                    items.push(Item::Table(self.table_text(&view.block, by)?.lines()));
                 } else {
                     left_out.push(LeftOut {
                         kind: BlockKind::Database,
@@ -833,12 +952,7 @@ impl<S: Store> Workspace<S> {
         Ok(markdown::write(None, &items, &|url: &str| url.to_string()))
     }
 
-    fn table_rows(
-        &mut self,
-        table: &BlockId,
-        by: &Permission,
-        only: Option<&RowId>,
-    ) -> Result<Vec<Vec<String>>, Error> {
+    fn table_text(&mut self, table: &BlockId, by: &Permission) -> Result<TableText, Error> {
         let database = self.database(table)?;
         let hidden = match &database {
             Some(database) => self.hidden_fields(by, table, database, &[])?,
@@ -855,16 +969,10 @@ impl<S: Store> Workspace<S> {
             search: None,
             totals: Vec::new(),
         };
-        let mut rows = vec![fields.iter().map(|field| field.name.clone()).collect()];
-        let shown = match only {
-            Some(row) => {
-                let mut shown = vec![self.calculated_row(table, row)?];
-                self.link_names(table, &mut shown)?;
-                shown
-            }
-            None => self.rows(table, &query)?.rows,
-        };
-        for row in shown {
+        let mut at = HashMap::new();
+        let mut rows = Vec::new();
+        for row in self.rows(table, &query)?.rows {
+            at.insert(row.id.clone(), rows.len());
             rows.push(
                 fields
                     .iter()
@@ -898,6 +1006,10 @@ impl<S: Store> Workspace<S> {
                     .collect(),
             );
         }
-        Ok(rows)
+        Ok(TableText {
+            names: fields.into_iter().map(|field| field.name).collect(),
+            at,
+            rows,
+        })
     }
 }
