@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
+import '../agent/end_page.dart';
 import '../rust/api/browser.dart';
 import 'browser_address.dart';
 import 'browser_engine.dart';
@@ -134,7 +135,7 @@ class WebKitBrowserEngine implements BrowserEngine {
   final BrowserReport _report;
   late final Future<void> _guarded;
   final _requests = StreamController<BrowserRequest>.broadcast();
-  final _controller = WebViewController();
+  final _controller = openPage();
   final _pageMessages = StreamController<String>.broadcast();
   final _pickMessages = StreamController<String>.broadcast();
   var _loading = false;
@@ -342,6 +343,7 @@ class WebKitBrowserEngine implements BrowserEngine {
   void dispose() {
     _separated.removeWhere((_, engine) => identical(engine, this));
     _engines.removeWhere((_, engine) => engine.target == this);
+    forgetPage(_controller);
     unawaited(_requests.close());
     unawaited(_pageMessages.close());
     unawaited(_pickMessages.close());

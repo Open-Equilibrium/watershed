@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+import 'end_page.dart';
 import 'sealed_navigation.dart';
 
 const _minHeight = 80.0;
@@ -32,7 +33,7 @@ class _NotebookHtmlView extends StatefulWidget {
 class _NotebookHtmlViewState extends State<_NotebookHtmlView> {
   var _loaded = false;
   var _height = _minHeight;
-  final _controller = WebViewController();
+  final _controller = openPage();
 
   Future<void> _load() {
     _loaded = false;
@@ -61,6 +62,12 @@ class _NotebookHtmlViewState extends State<_NotebookHtmlView> {
   void didUpdateWidget(_NotebookHtmlView old) {
     super.didUpdateWidget(old);
     if (old.document != widget.document) unawaited(_load());
+  }
+
+  @override
+  void dispose() {
+    unawaited(endPage(_controller));
+    super.dispose();
   }
 
   Future<void> _measure() async {

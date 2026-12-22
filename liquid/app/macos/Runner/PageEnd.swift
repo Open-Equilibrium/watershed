@@ -15,13 +15,20 @@ func pageProcessIdentifier(of webView: WKWebView) -> pid_t? {
   return process
 }
 
-func endPage(_ webView: WKWebView, tries: Int = 25) {
+func endPage(
+  _ webView: WKWebView, tries: Int = 25,
+  processOf: @escaping (WKWebView) -> pid_t? = pageProcessIdentifier,
+  sparing open: @escaping () -> [WKWebView]
+) {
   webView.stopLoading()
-  if let process = pageProcessIdentifier(of: webView) {
-    kill(process, SIGKILL)
-  } else if !webView.responds(to: NSSelectorFromString(pageProcess)) {
-    webView.loadHTMLString("", baseURL: nil)
-  } else if tries > 0 {
-    DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { endPage(webView, tries: tries - 1) }
+  let process = processOf(webView)
+  if process == nil, tries > 0, webView.responds(to: NSSelectorFromString(pageProcess)) {
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+      endPage(webView, tries: tries - 1, processOf: processOf, sparing: open)
+    }
+    return
   }
+  let shared = open().contains { $0 !== webView && processOf($0) == process }
+  if let process, !shared, kill(process, SIGKILL) == 0 { return }
+  webView.loadHTMLString("", baseURL: nil)
 }

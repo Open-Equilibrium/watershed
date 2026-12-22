@@ -49,7 +49,7 @@ class _WebKitHtmlRenderView extends StatefulWidget {
 
 class _WebKitHtmlRenderViewState extends State<_WebKitHtmlRenderView> {
   var _loaded = false;
-  late final WebViewController _controller = WebViewController()
+  late final WebViewController _controller = openPage()
     ..setJavaScriptMode(JavaScriptMode.unrestricted)
     ..addJavaScriptChannel('LiquidRenderSize', onMessageReceived: _size)
     ..setNavigationDelegate(

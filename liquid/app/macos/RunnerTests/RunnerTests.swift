@@ -104,6 +104,17 @@ class RunnerTests: XCTestCase {
         all.reduce((offset, part) => (bytes.set(part, offset), offset + part.length), 0);
         return bytes;
       };
+      const blank = async (width, height) => {
+        const rows = new Blob([new Uint8Array(height * (1 + Math.ceil(width / 8)))]).stream();
+        const data = await new Response(rows.pipeThrough(new CompressionStream('deflate'))).arrayBuffer();
+        const number = (value) => [24, 16, 8, 0].map((shift) => (value >>> shift) & 255);
+        const parts = [['IHDR', [...number(width), ...number(height), 1, 0, 0, 0, 0]],
+          ['IDAT', new Uint8Array(data)], ['IEND', []]];
+        return Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10, ...parts.flatMap(([name, content]) => {
+          const named = Uint8Array.from([...new TextEncoder().encode(name), ...content]);
+          return [...number(content.length), ...named, ...number(crc32(named))];
+        })]);
+      };
       (async () => { \(check) })().catch((cause) => report(`${cause}`)).then(() => report('done'));
       </script>
       """, baseURL: nil)
@@ -113,7 +124,7 @@ class RunnerTests: XCTestCase {
 
   func testAHostileBookIsShownWithoutRunningOrLoadingAnything() throws {
     let told = try sealedPage(
-      ["unpack", "epub_media", "epub", "reader"],
+      ["unpack", "image_size", "epub_media", "epub", "reader"],
       #"""
       const away = 'http://127.0.0.1:9/';
       const bytes = zipped([
@@ -262,13 +273,13 @@ class RunnerTests: XCTestCase {
       #"""
       const canvas = Object.assign(document.createElement('canvas'), { width: 30, height: 20 });
       const picture = fromBase64(canvas.toDataURL('image/png').split(',')[1]);
-      const huge = picture.slice();
-      new DataView(huge.buffer).setUint32(16, 60000);
-      new DataView(huge.buffer).setUint32(20, 60000);
+      const huge = await blank(5000, 5000);
+      report(`${(await createImageBitmap(new Blob([huge]))).width}`);
       const bytes = zipped([['../notes/a.txt', 'one'], ['b.txt', 'two'], ['c.png', picture], ['d.png', huge],
         ['e.png', picture.slice(0, 40)]]);
       const engine = startArchive({ name: 'a.zip', bytes, size: bytes.length }, tell);
-      report((await next()).entries.map(({ path, size }) => `${path} ${size}`).join(', '));
+      const { entries } = await next();
+      report(entries.map(({ path, size }) => `${path} ${size}`).slice(0, 2).join(', ') + ` of ${entries.length}`);
       engine.read(1);
       report(atob((await next()).content));
       for (const at of [2, 3, 4, 1]) {
@@ -279,32 +290,151 @@ class RunnerTests: XCTestCase {
       }
       """#)
     XCTAssertEqual(
-      told.dropFirst(),
+      told,
       [
-        "two", "true 30x20", "picture-unreadable undefinedxundefined",
-        "picture-unreadable undefinedxundefined", "two undefinedxundefined",
+        "5000", "notes/a.txt 3, b.txt 3 of 5", "two", "true 30x20",
+        "picture-unreadable undefinedxundefined", "picture-unreadable undefinedxundefined",
+        "two undefinedxundefined",
       ])
-    XCTAssertTrue(told.first?.hasPrefix("notes/a.txt 3, b.txt 3, c.png ") ?? false)
+  }
+
+  func testAPictureLeftWhileItLoadedNeverReplacesTheNext() throws {
+    let told = try sealedPage(
+      ["unpack", "disk", "image_size", "archive"],
+      #"""
+      let arrive;
+      const slow = new Promise((resolve) => (arrive = resolve));
+      const pictures = [['slow.png', () => slow], ['quick.png', async () => blank(30, 20)]];
+      readArchive = () => pictures.map(([path, read]) => ({ path, size: 1, read }));
+      const engine = startArchive({ name: 'a.zip', bytes: new Uint8Array(1) }, tell);
+      await next();
+      engine.read(0);
+      engine.read(1);
+      report(`${(await next()).at}`);
+      arrive(await blank(8, 8));
+      report(`${(await next()).at} ${document.querySelector('img').naturalWidth}`);
+      """#)
+    XCTAssertEqual(told, ["1", "0 30"])
+  }
+
+  func testABookShowsNoPictureItCannotMeasure() throws {
+    let told = try sealedPage(
+      ["unpack", "image_size", "epub_media", "epub", "reader"],
+      #"""
+      const hex = (bytes) => Array.from(bytes, (byte) => `%${byte.toString(16).padStart(2, '0')}`).join('');
+      const escaped = (text) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;');
+      const ways = (bytes) => {
+        const plain = `data:image/png;base64,${toBase64(bytes)}`;
+        const drawing = `<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><image href="${plain}"/></svg>`;
+        const inside = `<svg xmlns="http://www.w3.org/2000/svg"><style>rect{fill:url(\\64 ata:image/png;base64,${toBase64(bytes)})}</style></svg>`;
+        return [`url("${plain}")`, `url(data:image/png,${hex(bytes)})`, `url("data:,${hex(bytes)}")`,
+          `url("DATA:image/svg+xml;base64,${btoa(drawing)}")`, `url(data:image/svg+xml,${encodeURIComponent(inside).replaceAll("'", '%27').replaceAll('(', '%28').replaceAll(')', '%29')})`,
+          `image-set("${plain}" 1x)`, `u\\72l("${plain}")`];
+      };
+      const small = ways(await blank(3, 3));
+      const huge = ways(await blank(5000, 5000));
+      const chapter = (name, styles) => [`${name}.xhtml`, `<html xmlns="http://www.w3.org/1999/xhtml"><head><title>${name}</title>
+        ${styles.map((value, at) => `<style>#p${at}{background-image:${escaped(value)}}</style>`).join('')}</head><body>
+        ${styles.map((_, at) => `<p id="p${at}">Text</p>`).join('')}
+        ${styles.slice(0, 5).map((value) => `<img src="${escaped(value.slice(4, -1).replace(/^"|"$/g, ''))}"/>`).join('')}
+        <img src="${name}.svg"/></body></html>`];
+      const picture = (bytes) => `<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9">
+        <image width="9" height="9" href="&#100;ata:image/png;base64,${toBase64(bytes)}"/></svg>`;
+      const item = (name) => `<item id="${name}" href="${name}.xhtml" media-type="application/xhtml+xml"/>`;
+      const bytes = zipped([
+        ['META-INF/container.xml', '<container><rootfile full-path="book.opf"/></container>'],
+        ['book.opf', `<package><manifest>${item('small')}${item('huge')}</manifest>
+          <spine><itemref idref="small"/><itemref idref="huge"/></spine></package>`],
+        chapter('small', small), chapter('huge', huge),
+        ['small.svg', picture(await blank(3, 3))], ['huge.svg', picture(await blank(5000, 5000))],
+      ]);
+      const engine = startReader({ bytes, name: 'Book', look: { dark: false } }, tell);
+      await next();
+      const shown = () => {
+        const page = document.querySelector('iframe').contentDocument;
+        const behind = [...page.querySelectorAll('p')].map((line) => page.defaultView.getComputedStyle(line).backgroundImage);
+        return [...behind, ...[...page.querySelectorAll('img')].map((image) => image.getAttribute('src') ?? 'none')]
+          .map((value) => (/blob:/.test(value) ? 'blob' : /data:image/.test(value) ? 'data' : 'none')).join(' ');
+      };
+      await next();
+      report(shown());
+      engine.show(1, null);
+      await next();
+      report(shown());
+      """#)
+    XCTAssertEqual(
+      Array(told.prefix(2)),
+      [
+        "blob blob blob blob blob data data blob blob blob blob blob blob",
+        "none none none none none none none none none none none none none",
+      ])
   }
 
   func testAClosedPreviewEndsAPageThatNeverStops() throws {
+    final class Listener: NSObject, WKScriptMessageHandler {
+      var heard = false
+      func userContentController(
+        _ controller: WKUserContentController, didReceive message: WKScriptMessage
+      ) { heard = true }
+    }
     for script in ["", "for (;;);"] {
-      let webView = WKWebView(frame: .zero)
-      webView.loadHTMLString("<p>Text", baseURL: nil)
-      spin(until: { !webView.isLoading && pageProcessIdentifier(of: webView) != nil })
+      let listener = Listener()
+      let configuration = WKWebViewConfiguration()
+      configuration.userContentController.add(listener, name: "begun")
+      let webView = WKWebView(frame: .zero, configuration: configuration)
+      webView.loadHTMLString(
+        "<script>setTimeout(() => { webkit.messageHandlers.begun.postMessage(0); \(script) })</script>",
+        baseURL: nil)
+      spin(until: { listener.heard })
       let process = try XCTUnwrap(pageProcessIdentifier(of: webView))
-      webView.evaluateJavaScript("setTimeout(() => { \(script) }); 0")
-      RunLoop.main.run(until: Date().addingTimeInterval(0.5))
-      endPage(webView)
+      endPage(webView) { [] }
       spin(until: { kill(process, 0) != 0 })
       XCTAssertNotEqual(kill(process, 0), 0)
       XCTAssertNil(pageProcessIdentifier(of: webView))
     }
     let early = WKWebView(frame: .zero)
     early.loadHTMLString("<script>for (;;);</script>", baseURL: nil)
-    endPage(early)
+    endPage(early) { [] }
     RunLoop.main.run(until: Date().addingTimeInterval(3))
     XCTAssertNil(pageProcessIdentifier(of: early))
+  }
+
+  func testAClosedPreviewSparesAPageThatSharesItsProcess() throws {
+    final class Opener: NSObject, WKUIDelegate {
+      var opened: WKWebView?
+      func webView(
+        _ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+        for action: WKNavigationAction, windowFeatures: WKWindowFeatures
+      ) -> WKWebView? {
+        opened = WKWebView(frame: .zero, configuration: configuration)
+        return opened
+      }
+    }
+    let opener = Opener()
+    let staying = WKWebView(frame: .zero)
+    staying.configuration.preferences.javaScriptCanOpenWindowsAutomatically = true
+    staying.uiDelegate = opener
+    staying.loadHTMLString("<script>open('about:blank')</script>", baseURL: nil)
+    spin(until: { opener.opened.flatMap(pageProcessIdentifier) != nil })
+    let closing = try XCTUnwrap(opener.opened)
+    let process = try XCTUnwrap(pageProcessIdentifier(of: staying))
+    XCTAssertEqual(pageProcessIdentifier(of: closing), process)
+    endPage(closing) { [staying, closing] }
+    RunLoop.main.run(until: Date().addingTimeInterval(1))
+    XCTAssertEqual(kill(process, 0), 0)
+    endPage(staying) { [] }
+    spin(until: { kill(process, 0) != 0 })
+    XCTAssertNotEqual(kill(process, 0), 0)
+  }
+
+  func testAClosedPreviewIsEmptiedWhenItsProcessCannotBeEnded() throws {
+    for unreachable: pid_t? in [nil, pid_t.max] {
+      let webView = WKWebView(frame: .zero)
+      webView.loadHTMLString("<title>Text</title>", baseURL: nil)
+      spin(until: { webView.title == "Text" })
+      endPage(webView, tries: 1, processOf: { _ in unreachable }) { [] }
+      spin(until: { webView.title == "" && !webView.isLoading })
+    }
   }
 
   func testAPageTellsNothingLongerThanItsLimit() throws {

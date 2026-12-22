@@ -119,7 +119,7 @@ class _WebKitEngine implements SealedEngine {
     unawaited(_controller.loadHtmlString(document));
   }
 
-  final _controller = WebViewController();
+  final _controller = openPage();
   var _loaded = false;
   var _closed = false;
 

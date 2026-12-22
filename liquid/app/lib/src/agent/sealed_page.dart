@@ -30,7 +30,7 @@ class SealedPage extends StatefulWidget {
 
 class _SealedPageState extends State<SealedPage> {
   var _loaded = false;
-  late final _controller = WebViewController()
+  late final _controller = openPage()
     ..setJavaScriptMode(JavaScriptMode.unrestricted)
     ..addJavaScriptChannel(
       sealedPageFailure,

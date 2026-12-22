@@ -657,7 +657,13 @@ private func browserCall(
     }
     result(nil)
   case "end":
-    endPage(webView)
+    let open = args["open"] as? [Int64] ?? []
+    endPage(webView) {
+      open.compactMap {
+        FWFWebViewFlutterWKWebViewExternalAPI.webView(
+          forIdentifier: $0, withPluginRegistry: registry)
+      }
+    }
     result(nil)
   case "focus":
     focusPage(webView)

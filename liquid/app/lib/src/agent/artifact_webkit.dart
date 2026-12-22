@@ -43,7 +43,7 @@ class _ArtifactView extends StatefulWidget {
 
 class _ArtifactViewState extends State<_ArtifactView> {
   var _loaded = false;
-  final _controller = WebViewController();
+  final _controller = openPage();
 
   @override
   void initState() {
