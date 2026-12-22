@@ -76,6 +76,8 @@ GATES = {
     "Build the Liquid macOS app": ("macos-liquid", MAC_APP, "flutter build macos --debug"),
     "Check the Liquid app worker": (
         "macos-liquid", MAC_APP, "node scripts/run-python.mjs -m unittest discover -s tests -p test_macos_app_worker.py"),
+    "Check that the app ships no test entry": ("macos-liquid", MAC_APP, "node scripts/run-python.mjs scripts/check_release_bundle.py "
+                                               "liquid/app/build/macos/Build/Products/Debug/Liquid.app"),
     "Run the Liquid macOS app tests": ("macos-liquid", MAC_APP,
                                        "xcodebuild test -workspace macos/Runner.xcworkspace -scheme Runner -destination 'platform=macOS'"),
 }
@@ -152,7 +154,8 @@ class CiWorkflowContractTest(unittest.TestCase):
         self.assertIn("lychee --no-progress --offline --include-fragments -- @docs",
                       step_run(workflow, "Check documentation links", "checks"))
         app = list(steps["macos-liquid"])
-        self.assertLess(app.index("Build the Liquid macOS app"), app.index("Run the Liquid macOS app tests"))
+        for later in ("Check that the app ships no test entry", "Run the Liquid macOS app tests"):
+            self.assertLess(app.index("Build the Liquid macOS app"), app.index(later))
         self.assertIn(f"  COVERAGE_EXCLUSIONS: '{EXCLUSIONS}'\n", workflow)
 
     def test_every_shard_reports_to_the_job_that_judges_the_merged_coverage(self) -> None:
