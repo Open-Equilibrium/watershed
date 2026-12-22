@@ -203,6 +203,11 @@ double? givenLength(Box box, String name, Size view) {
       : lengthOf(raw, basis, box.style.fontSize);
 }
 
+bool sharpBox(Box box) =>
+    box.tag == 'rect' &&
+    (givenLength(box, 'rx', Size.zero) ?? 0) <= 0 &&
+    (givenLength(box, 'ry', Size.zero) ?? 0) <= 0;
+
 Path _pathOf(Box box, Size view) {
   double? given(String name) => givenLength(box, name, view);
   double at(String name) => given(name) ?? 0;

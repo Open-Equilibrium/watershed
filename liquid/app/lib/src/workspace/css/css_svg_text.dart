@@ -227,8 +227,10 @@ final class SvgText implements Bounded {
     final flat = across.abs() < 1e-6 && matrix[4].abs() < 1e-6 && down != 0;
     final grown = math.sqrt((matrix[0] * down - across * matrix[4]).abs());
     final base = at.dy + _shift(owner.style, grown > 0 ? grown : 1);
-    final level = flat
-        ? ((top + down * base).roundToDouble() - top) / down
+    final along = matrix[0].abs() < 1e-6 && down.abs() < 1e-6;
+    final (lean, start) = along ? (matrix[4], matrix[12]) : (down, top);
+    final level = flat || along && lean != 0
+        ? ((start + lean * base).roundToDouble() - start) / lean
         : base;
     for (final name in paintOrder(owner.style)) {
       final paint = brush(owner, name, bounds);
