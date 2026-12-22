@@ -4642,3 +4642,84 @@ div.page 0 0 208.59 63.08
 1x fff*8 -*17
 1x fff*9 -*14
 1x fff*11 -*10
+=== sliders-without-dots da666eda
+# 400
+div.page 0 0 400 48
+ input 7 7 200 16
+ input 7 25 200 16
+:
+6x fff
+1x fff*105 -*4
+1x fff*102 -*10
+1x fff*101 -*12
+1x fff*100 -*4 cbcbcb*6 -*4
+1x fff*9 -*94 cbcbcb*8 -*94
+1x fff*8 -*94 cbcbcb*10 -*94
+1x fff*7 -*94 cbcbcb*12 -*94
+1x fff*7 -*4 cbcbcb*102 -*2 fafafa*88 -*4
+2x fff*7 -*3 cbcbcb*103 -*2 fafafa*89 -*3
+1x fff*7 -*4 cbcbcb*102 -*2 fafafa*88 -*4
+1x fff*7 -*94 cbcbcb*12 -*94
+1x fff*8 -*94 cbcbcb*10 -*94
+1x fff*9 -*94 cbcbcb*8 -*94
+1x fff*100 -*4 cbcbcb*6 -*4
+1x fff*101 -*12
+1x fff*102 -*10
+1x fff*105 -*4
+1x fff*103 -*8
+1x fff*102 -*10
+1x fff*100 -*14
+1x fff*100 -*5 0075ff*4 -*5
+1x fff*8 -*96 0075ff*6 -*95
+1x fff*7 -*96 0075ff*8 -*95
+1x fff*7 -*95 0075ff*10 -*95
+1x fff*7 -*5 0075ff*101 -*3 efefef*86 -*5
+2x fff*7 -*4 0075ff*102 -*3 efefef*87 -*4
+1x fff*7 -*5 0075ff*101 -*3 efefef*86 -*5
+1x fff*7 -*95 0075ff*10 -*95
+1x fff*7 -*96 0075ff*8 -*95
+1x fff*8 -*96 0075ff*6 -*95
+1x fff*100 -*5 0075ff*4 -*5
+1x fff*100 -*14
+1x fff*102 -*10
+1x fff*103 -*8
+# 400 2x
+div.page 0 0 400 48
+ input 7 7 200 16
+ input 7 25 200 16
+:
+6x fff
+1x fff*106 -*2
+1x fff*102 -*9
+1x fff*101 -*3 cbcbcb*6 -*2
+1x fff*100 -*2 cbcbcb*9 -*2
+1x fff*9 -*92 cbcbcb*11 -*92
+1x fff*8 -*92 cbcbcb*14 -*92
+1x fff*7 -*3 cbcbcb*104 - fafafa*88 -*3
+1x fff*7 -*2 cbcbcb*105 - fafafa*89 -*3
+1x fff*7 -*2 cbcbcb*105 - fafafa*90 -*2
+2x fff*7 -*2 cbcbcb*105 - fafafa*89 -*3
+1x fff*7 -*93 cbcbcb*14 -*92
+1x fff*8 -*93 cbcbcb*12 -*92
+1x fff*100 -*2 cbcbcb*10 -*2
+1x fff*101 -*2 cbcbcb*8 -*2
+1x fff*102 -*3 cbcbcb*4 -*3
+1x fff*103 -*7
+1x fff
+1x fff*104 -*5
+1x fff*102 -*9
+1x fff*101 -*3 0075ff*6 -*3
+1x fff*100 -*2 0075ff*9 -*3
+1x fff*9 -*92 0075ff*11 -*92
+1x fff*7 -*94 0075ff*12 -*93
+1x fff*7 -*4 0075ff*102 -*2 efefef*88 -*3
+1x fff*7 -*2 0075ff*105 - efefef*89 -*3
+1x fff*7 -*2 0075ff*105 - efefef*90 -*2
+1x fff*7 -*2 0075ff*105 - efefef*89 -*3
+1x fff*7 -*3 0075ff*103 -*2 efefef*89 -*3
+1x fff*7 -*93 0075ff*13 -*93
+1x fff*8 -*93 0075ff*11 -*93
+1x fff*100 -*2 0075ff*10 -*2
+1x fff*100 -*3 0075ff*7 -*3
+1x fff*101 -*4 0075ff*3 -*4
+1x fff*103 -*8

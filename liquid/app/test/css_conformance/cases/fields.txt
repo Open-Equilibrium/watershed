@@ -401,3 +401,8 @@ body { background: #888; } textarea { display: block; width: 40px; height: 30px;
 .page { display: flex; flex-wrap: wrap; gap: 6.3px; width: 200px; padding: 4.3px; } input { margin: 0; flex: none; } .a { width: 17.6px; height: 17.6px; } .b { width: 16.4px; height: 16.4px; } .c { width: 22.7px; height: 15.6px; } .d { width: 15.3px; height: 23.6px; } .e { zoom: 1.5; }
 ---
 <div className="page"><input type="checkbox" className="a" defaultChecked={true} /><input type="checkbox" className="b" /><input type="checkbox" className="c" defaultChecked={true} /><input type="checkbox" className="d" /><input type="radio" className="a" defaultChecked={true} /><input type="radio" className="b" /><input type="radio" className="c" defaultChecked={true} /><input type="radio" className="d" /><input type="radio" className="b e" defaultChecked={true} /></div>
+
+=== sliders-without-dots paint=1
+.page { padding: 5px; } input { width: 200px; display: block; }
+---
+<div className="page"><input type="range" step="10" disabled={true} /><input type="range" step="10" /></div>

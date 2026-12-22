@@ -82,7 +82,14 @@ final class ContentPainter {
       paintDecor(canvas, ink, rect, box, gap: words);
     } else if (paintsOf(box.style) > 0) {
       final collapsed = (box.grid ?? box.cell?.grid)?.collapsed ?? false;
+      final apart = collapsed && box.cell != null && box.layered;
+      if (apart) {
+        canvas
+          ..save()
+          ..clipRect(box.border.deflateRect(rect));
+      }
       paintDecor(canvas, ink, rect, box, bordered: !collapsed);
+      if (apart) canvas.restore();
     }
     if (box.picked) {
       canvas.drawRect(rect, Paint()..color = const Color(0x803297fd));
