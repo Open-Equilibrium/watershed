@@ -35,7 +35,7 @@ final class ContentPainter {
       : paintOutline(canvas, ink, _snapped(at, box, box.rect), box);
 
   Rect _snapped(Offset at, Box box, Rect rect) =>
-      ink.snap(rect.shift(at), seatOf(box) - at);
+      snapped(rect.shift(at), seatOf(box) - at);
 
   RRect _filled(Offset at, Box box) => insetShape(
     box.style.shape(_snapped(at, box, box.rect)),

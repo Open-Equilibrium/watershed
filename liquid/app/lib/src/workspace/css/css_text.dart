@@ -90,7 +90,7 @@ final class TextInk {
   }
 
   Rect _snapped(Offset at, Box text, Rect rect) =>
-      ink.snap(rect.shift(at), seatOf(text) - at);
+      snapped(rect.shift(at), seatOf(text) - at);
 
   Map<Box, List<BoxPart>> _fragments(Box text) {
     final made = Map<Box, List<BoxPart>>.identity();
