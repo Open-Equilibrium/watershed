@@ -179,8 +179,9 @@ impl<'a> Asked<'a> {
             }
             Kind::Groups => {
                 let field: FieldId = given(&self.query.field, "field")?;
-                let groups = workspace.groups(&self.block()?, &self.rows()?, &field)?;
-                answer.groups = groups.mirror();
+                let found = workspace.groups(&self.block()?, &self.rows()?, &field)?;
+                answer.groups = found.groups.mirror();
+                answer.follows = found.uses.mirror();
             }
             Kind::Tables => (answer.count, answer.tables) = self.part(workspace.tables()?),
             Kind::Automations => {

@@ -389,6 +389,45 @@ fn rows_read_in_sorted_filtered_grouped_windows_with_their_totals() {
     assert_eq!(left, ["groceries", "Flat", "Train"]);
 }
 
+#[test]
+fn groups_and_totals_follow_the_tables_their_formulas_use() {
+    let space = Space::new("grouped");
+    let rates = space.table("Rates");
+    let rate = space.field(&rates, "Rate", BridgeFieldKind::Number);
+    let table = space.table("Expenses");
+    let name = first_field(&space, &table);
+    let cost = space.field(&table, "Cost", BridgeFieldKind::Formula);
+    space.make(mutation!(
+        SetFieldFormula,
+        block = &table,
+        field = &cost,
+        text = &format!("SUM({{{rates}.{rate}}})")
+    ));
+    space.make(mutation!(AddRow, block = &table));
+    let total = BridgeFieldTotal {
+        field: cost.clone(),
+        total: BridgeTotal::Sum,
+        formula: None,
+    };
+    for asked in [
+        query!(Groups, block = &table, field = &name),
+        query!(Groups, block = &table, field = &cost),
+        query!(
+            Groups,
+            block = &table,
+            field = &name,
+            totals = vec![total.clone()],
+            limit = 0
+        ),
+        query!(Rows, block = &table, totals = vec![total], limit = 0),
+    ] {
+        let told = format!("{asked:?}");
+        let follows = space.find(asked).follows;
+        let tables: Vec<_> = follows.iter().map(|used| used.block.as_deref()).collect();
+        assert_eq!(tables, [Some(rates.as_str())], "{told}");
+    }
+}
+
 fn shown(space: &Space, table: &str) -> BridgeView {
     let mut views = space.views().into_iter();
     views.find(|view| view.block == table).unwrap()
