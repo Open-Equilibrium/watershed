@@ -90,10 +90,10 @@ Watershed-authored files remain licensed under `AGPL-3.0-only` unless otherwise 
 
 ## BetterOffice
 
-- Purpose: the engines of Liquid's Office previews (ADR-0379): files of `@betteroffice/docx`, `xlsx` and `pptx` 0.6.1 and `@betteroffice/fonts` 0.5.0, unchanged, repacked by `scripts/install-office-viewer.mjs`.
+- Purpose: the engines of Liquid's Office previews (ADR-0379): files of `@betteroffice/docx`, `xlsx` and `pptx` 0.6.1 and `@betteroffice/fonts` 0.5.0, unchanged, repacked by `scripts/install-viewers.mjs`.
 - License: Apache-2.0; the WebAssembly includes ruzstd, twox-hash and wuff (MIT), lol_alloc (MIT) and Zstandard (BSD-3-Clause).
 - License text: `liquid/app/assets/office/engine/LICENSE`, shipped as an app asset and shown in Settings → General → Licenses.
-- Upstream/source: `openooxml/betteroffice`, the versions that `liquid/office.lock` pins.
+- Upstream/source: `openooxml/betteroffice`, the versions that `liquid/viewers.lock` pins.
 
 ## Office fonts
 

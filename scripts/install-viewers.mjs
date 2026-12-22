@@ -25,8 +25,8 @@ const KINDS = {
 };
 const IMPORT = /(?:(?:^|[;}\s])(?:import|export)\s*(?:[\w*{}\s,$]+?\s*from\s*)?|\bimport\(\s*)["']([^"'\n]+)["']/g;
 const office = fileURLToPath(new URL("../liquid/app/assets/office/", import.meta.url));
-const lock = join(office, "../../../office.lock");
-const INPUTS = ["../../../office.lock", "../../../../scripts/install-office-viewer.mjs"];
+const lock = join(office, "../../../viewers.lock");
+const INPUTS = ["../../../viewers.lock", "../../../../scripts/install-viewers.mjs"];
 const LEFT_OUT = "NotoSerifSC-Regular.otf.zst";
 const INVENTORY = "engine/installed.txt";
 const packs = Object.keys(KINDS).map(kind => `engine/${kind}.pack`);

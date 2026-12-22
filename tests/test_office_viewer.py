@@ -170,7 +170,7 @@ class OfficeViewer(unittest.TestCase):
 
     def installer(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        for name in ("scripts/install-office-viewer.mjs", "scripts/locked-download.mjs"):
+        for name in ("scripts/install-viewers.mjs", "scripts/locked-download.mjs"):
             (root / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(ROOT / name, root / name)
         office = root / "liquid/app/assets/office"
@@ -178,7 +178,7 @@ class OfficeViewer(unittest.TestCase):
             (office / part).mkdir(parents=True)
             (office / part / "LICENSE").write_text(part)
         archives = {f"/{name}.tgz": package(name) for name in PACKAGES}
-        (root / "liquid/office.lock").write_text("".join(
+        (root / "liquid/viewers.lock").write_text("".join(
             f"@betteroffice/{name} 1 https://packages.invalid/{name}.tgz "
             f"{base64.b64encode(hashlib.sha512(archives[f'/{name}.tgz']).digest()).decode()}\n" for name in PACKAGES))
         served = json.dumps({path: base64.b64encode(data).decode() for path, data in archives.items()})
@@ -188,7 +188,7 @@ class OfficeViewer(unittest.TestCase):
             (root / f"{name}.mjs").write_text(answer)
 
         def start(answer="whole"):
-            run = subprocess.Popen(["node", "--import", (root / f"{answer}.mjs").as_uri(), root / "scripts/install-office-viewer.mjs"],
+            run = subprocess.Popen(["node", "--import", (root / f"{answer}.mjs").as_uri(), root / "scripts/install-viewers.mjs"],
                                    text=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
             self.addCleanup(run.communicate)
             self.addCleanup(run.kill)
@@ -250,7 +250,7 @@ class OfficeViewer(unittest.TestCase):
 
     def test_an_input_changed_while_it_installs_is_not_taken_for_installed(self):
         office, start, install, files = self.installer()
-        lock = office / "../../../office.lock"
+        lock = office / "../../../viewers.lock"
         changed = f"const from = globalThis.fetch; let first = true; globalThis.fetch = async (url) => {{ if (first) " \
                   f"(await import('node:fs')).appendFileSync({json.dumps(str(lock.resolve()))}, '# later\\n'); first = false; return from(url); }}"
         root = office.parents[3]
