@@ -50,12 +50,12 @@ async fn a_probe_ends_a_dead_connection_soon_and_leaves_a_live_one() {
     tokio::spawn(async move {
         let (socket, _) = listener.accept().await.unwrap();
         let mut socket = tokio_tungstenite::accept_async(socket).await.unwrap();
-        while let Some(Ok(message)) = socket.next().await {
-            if message.is_text() {
+        for _ in ["ping", "call"] {
+            if socket.next().await.unwrap().unwrap().is_text() {
                 let answer = json!({"id": 1, "error": "no"}).to_string();
                 socket.send(Message::Text(answer.into())).await.unwrap();
-                break;
             }
+            socket.flush().await.unwrap();
         }
         std::future::pending::<()>().await;
     });
@@ -64,10 +64,14 @@ async fn a_probe_ends_a_dead_connection_soon_and_leaves_a_live_one() {
     let answer = super::within("an answer after the pong", host.status()).await;
     assert_eq!(answer.unwrap_err(), "no");
     tokio::time::pause();
-    let answer = async || tokio::time::timeout(Duration::from_secs(20), host.status()).await;
-    assert!(answer().await.is_err(), "a live connection stays");
-    host.probe().await;
-    let error = answer().await.expect("the dead connection ends");
+    let twenty = Duration::from_secs(20);
+    let quiet = tokio::time::timeout(twenty, host.status()).await;
+    assert!(quiet.is_err(), "a live connection stays");
+    let probed = tokio::time::timeout(twenty, async {
+        host.probe().await;
+        host.status().await
+    });
+    let error = probed.await.expect("the dead connection ends");
     let error = error.unwrap_err();
     assert!(connection_lost(&error), "{error}");
 }

@@ -1,3 +1,5 @@
+use std::sync::{Arc, Mutex};
+
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
@@ -44,8 +46,13 @@ fn a_client_told_only_the_news_holds_the_same_list_as_the_host() {
     let news = host.news(now.clone(), client.revision().as_deref());
     assert_eq!((news.threads.len(), news.removed.len()), (0, 0));
     client.take(news);
-    let lost = host.news(now.clone(), client.revision().as_deref());
-    drop(lost);
+    for change in [listed(7_000, 9_000), listed(7_001, 9_001)] {
+        now.push(change);
+        now.remove(0);
+        in_order(&mut now);
+        let lost = host.news(now.clone(), client.revision().as_deref());
+        drop(lost);
+    }
     let news = host.news(now.clone(), client.revision().as_deref());
     assert!(!news.partial, "a lost answer is followed by the whole list");
     assert_eq!(client.take(news), now);
@@ -55,12 +62,15 @@ fn a_client_told_only_the_news_holds_the_same_list_as_the_host() {
 async fn a_host_that_knows_no_news_still_lists_its_threads_and_finds_projects() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("ws://{}", listener.local_addr().unwrap());
+    let asked: Arc<Mutex<Vec<String>>> = Arc::default();
+    let log = asked.clone();
     tokio::spawn(async move {
         let (socket, _) = listener.accept().await.unwrap();
         let mut socket = tokio_tungstenite::accept_async(socket).await.unwrap();
         while let Some(Ok(Message::Text(text))) = socket.next().await {
             let request: Value = serde_json::from_str(&text).unwrap();
             let id = &request["id"];
+            log.lock().unwrap().push(request["call"].to_string());
             let reply = match request.to_string() {
                 asked if asked.contains("_since") || asked.contains("find") => {
                     json!({"id": id, "error": format!("{UNKNOWN_REQUEST}: unknown variant")})
@@ -76,5 +86,11 @@ async fn a_host_that_knows_no_news_still_lists_its_threads_and_finds_projects() 
     for _ in 0..2 {
         assert_eq!(host.threads().await.unwrap(), [listed(1, 1_000)]);
     }
-    host.project(std::path::Path::new("/repo")).await.unwrap();
+    for _ in 0..2 {
+        host.project(std::path::Path::new("/repo")).await.unwrap();
+    }
+    let asked = asked.lock().unwrap().join("\n");
+    assert_eq!(asked.matches("_since").count(), 1, "{asked}");
+    assert_eq!(asked.matches("find").count(), 1, "{asked}");
+    assert_eq!(asked.matches("project").count(), 3, "{asked}");
 }

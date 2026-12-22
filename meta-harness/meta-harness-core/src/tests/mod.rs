@@ -27,6 +27,7 @@ mod issue;
 mod lineage;
 mod listener;
 mod notices;
+mod probe;
 mod projection;
 mod pull_request;
 mod queue;
