@@ -1,6 +1,6 @@
 use super::*;
 use meta_harness_core::{
-    BlockState, HostSettingsPatch, ProjectScriptConfig, ProjectSettingsPatch,
+    BlockState, HostSettingsPatch, ModelChoice, ProjectScriptConfig, ProjectSettingsPatch,
     default_snooze_presets,
 };
 
@@ -162,6 +162,15 @@ async fn settings(host: &remote::Host, home: &Path) {
         saved["storageCleanup"]["worktreeAfterDays"],
         serde_json::Value::Null
     );
+    let spare: ModelChoice = serde_json::from_value(
+        json!({"instance": "claudeAgent", "model": "claude-sonnet-5-5", "options": []}),
+    )
+    .unwrap();
+    for chosen in [Some(&spare), None] {
+        host.set_fallback_model(chosen).await.unwrap();
+        assert_eq!(host.fallback_model().await.unwrap().as_ref(), chosen);
+        assert_eq!(host.model_fallback(&spare).await.unwrap(), None);
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -71,6 +71,7 @@ pub use git::{
     ReviewGuideState,
 };
 pub use handoff::{Handoff, HandoffOption, ProjectChoice};
+pub use host::model_fallback::ModelFallback;
 pub use host::project_settings::{
     ProjectFile, ProjectFileStatus, ProjectScriptConfig, ProjectSettings, ProjectSettingsPatch,
 };

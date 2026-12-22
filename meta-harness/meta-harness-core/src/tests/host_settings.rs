@@ -1,5 +1,7 @@
 use serde_json::json;
 
+use crate::ModelChoice;
+use crate::host::model_fallback::{ModelFallback, fallback_for};
 use crate::host_settings::{
     DefaultMergeMethod, HostSettings, HostSettingsPatch, KeepWhen, Retention, SettleAfter,
 };
@@ -99,3 +101,130 @@ fn git_and_restart_settings_start_and_are_written_as_t3_has_them() {
     assert_eq!(patch.to_t3(), written);
 }
 
+fn chosen(instance: &str, model: &str) -> ModelChoice {
+    ModelChoice {
+        instance: instance.to_owned(),
+        model: model.to_owned(),
+        options: Vec::new(),
+    }
+}
+
+fn used(id: &str, percent: u32) -> serde_json::Value {
+    json!({"id": id, "usedPercent": percent, "resetsAt": "1970-01-01T00:00:10.000Z"})
+}
+
+fn provider(driver: &str, windows: Vec<serde_json::Value>) -> serde_json::Value {
+    json!({"instanceId": driver, "driver": driver, "displayName": format!("{driver} name"),
+        "enabled": true, "installed": true, "auth": {"status": "authenticated"},
+        "usageLimits": {"windows": windows}})
+}
+
+fn falls_back(limited: serde_json::Value, model: &str, now_ms: i64) -> bool {
+    let instance = limited["instanceId"].as_str().unwrap().to_owned();
+    let config = json!({"providers": [limited, provider("spare", vec![])],
+        "settings": {"fallbackModelSelection": {"instanceId": "spare", "model": "spare-1"}}});
+    fallback_for(&config, &chosen(&instance, model), now_ms).is_some()
+}
+
+#[test]
+fn a_model_falls_back_only_while_its_own_allowance_is_used_up() {
+    let opus = "claude-opus-5-5";
+    let claude = |windows| provider("claudeAgent", windows);
+    assert!(falls_back(claude(vec![used("five_hour", 100)]), opus, 0));
+    assert!(!falls_back(claude(vec![used("five_hour", 99)]), opus, 0));
+    assert!(!falls_back(
+        claude(vec![used("five_hour", 100)]),
+        opus,
+        10_000
+    ));
+    assert!(falls_back(
+        claude(vec![used("seven_day_opus", 100)]),
+        opus,
+        0
+    ));
+    assert!(!falls_back(
+        claude(vec![used("seven_day_sonnet", 100)]),
+        opus,
+        0
+    ));
+    let spent = vec![used("five_hour", 1), used("monthly_spend", 100)];
+    assert!(!falls_back(claude(spent), opus, 0));
+    assert!(falls_back(
+        claude(vec![used("monthly_spend", 100)]),
+        opus,
+        0
+    ));
+
+    let credits = vec![used("primary", 5), used("individual", 100)];
+    assert!(!falls_back(provider("codex", credits), "gpt-6-1", 0));
+    assert!(falls_back(
+        provider("codex", vec![used("individual", 100)]),
+        "gpt-6-1",
+        0
+    ));
+
+    let api = vec![used("apiPercentUsed", 100), used("autoPercentUsed", 5)];
+    assert!(falls_back(
+        provider("cursor", api.clone()),
+        "claude-opus-5-5",
+        0
+    ));
+    assert!(!falls_back(provider("cursor", api), "composer-2", 0));
+
+    let pools = vec![used("3p-weekly", 100), used("gemini-weekly", 5)];
+    assert!(falls_back(
+        provider("antigravity", pools.clone()),
+        "claude-opus-5-5",
+        0
+    ));
+    assert!(!falls_back(
+        provider("antigravity", pools),
+        "gemini-4-pro",
+        0
+    ));
+
+    let go = provider("opencode", vec![used("go_weekly", 100)]);
+    assert!(falls_back(go.clone(), "opencode-go/glm", 0));
+    assert!(!falls_back(go, "anthropic/claude", 0));
+
+    let mut scoped = used("weekly", 100);
+    scoped["modelIds"] = json!(["other"]);
+    assert!(!falls_back(provider("other", vec![scoped]), "mine", 0));
+}
+
+#[test]
+fn a_fallback_that_cannot_run_is_not_offered() {
+    let wanted = chosen("claudeAgent", "claude-opus-5-5");
+    let with = |changes: serde_json::Value| {
+        let mut spare = provider("spare", vec![]);
+        for (key, value) in changes.as_object().unwrap() {
+            spare[key] = value.clone();
+        }
+        json!({"providers": [provider("claudeAgent", vec![used("five_hour", 100)]), spare],
+            "settings": {"fallbackModelSelection": {"instanceId": "spare", "model": "spare-1"}}})
+    };
+    assert_eq!(
+        fallback_for(&with(json!({})), &wanted, 0),
+        Some(ModelFallback {
+            choice: chosen("spare", "spare-1"),
+            provider: "claudeAgent name".to_owned(),
+            resets_ms: Some(10_000),
+        })
+    );
+    for changes in [
+        json!({"enabled": false}),
+        json!({"installed": false}),
+        json!({"auth": {"status": "unauthenticated"}}),
+        json!({"availability": "unavailable"}),
+        json!({"usageLimits": {"windows": [used("weekly", 100)]}}),
+    ] {
+        assert_eq!(
+            fallback_for(&with(changes.clone()), &wanted, 0),
+            None,
+            "{changes}"
+        );
+    }
+    let mut unset = with(json!({}));
+    unset["settings"]["fallbackModelSelection"] = serde_json::Value::Null;
+    assert_eq!(fallback_for(&unset, &wanted, 0), None);
+}

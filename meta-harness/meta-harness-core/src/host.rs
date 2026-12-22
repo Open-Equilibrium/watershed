@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{Value, json};
 
 mod attachments;
+pub(crate) mod model_fallback;
 pub(crate) mod project_settings;
 pub(crate) mod projects;
 pub(crate) mod provider_status;
