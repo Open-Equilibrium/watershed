@@ -19,7 +19,7 @@ use crate::{
     Repository, RequestId, ResolvedPullRequest, ReviewGuideState, ReviewThread, ReviewVerdict,
     ReviewerCandidate, ServerBrowserTab, SetChoice, Snapshot, StartThread, Statistics,
     TerminalEvent, ThreadChange, ThreadComment, ThreadEvent, ThreadSummary, ToolChanges, Turn,
-    UsageLimits, Watch,
+    TurnDiff, UsageLimits, Watch,
 };
 
 fn text_path(path: &Path) -> Result<String, String> {
@@ -230,7 +230,7 @@ impl Thread {
         cancel_setup() -> bool => ThreadCall::CancelSetup;
         send_with(text: &str, steer: bool, outgoing: Outgoing) -> () =>
             ThreadCall::Send { text: text.to_owned(), steer, outgoing };
-        diff(from: u64, to: u64, ignore_whitespace: bool) -> String =>
+        diff(from: u64, to: u64, ignore_whitespace: bool) -> TurnDiff =>
             ThreadCall::Diff { from, to, ignore_whitespace };
         revert(turn: u64, restore_files: bool) -> String =>
             ThreadCall::Revert { turn, restore_files };

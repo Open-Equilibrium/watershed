@@ -38,6 +38,7 @@ pub(super) async fn revert_worktree(host: &remote::Host) {
                 .diff(number, number, false)
                 .await
                 .unwrap()
+                .diff
                 .contains(&format!("+{word}"))
         );
         let changed = thread.git().status().await.unwrap().changes;

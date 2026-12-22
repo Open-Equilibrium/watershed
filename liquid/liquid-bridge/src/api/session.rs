@@ -9,7 +9,7 @@ use meta_harness_core::{
     Attachment, Automation, LineageChanges, LocalServer, ModelFavorite, Outgoing,
     PreviewAnnotation, PreviewElement, PreviewRect, PreviewStyleChange, ProviderStatusKey,
     ReviewComment, StartThread, ThreadChange, ThreadEvent, ThreadReference, ThreadSummary,
-    TurnStatus, Watch, Workspace, default_home, visible, visible_lines, visible_name,
+    TurnDiff, TurnStatus, Watch, Workspace, default_home, visible, visible_lines, visible_name,
 };
 use tokio::runtime::{Runtime, RuntimeFlavor};
 
@@ -19,7 +19,7 @@ use crate::api::details::{
     BridgeAutomation, BridgeDelivery, BridgeHostResources, BridgeLineage, BridgeLocalServer,
     BridgeProjectScript, BridgeRepository, BridgeUsageLimits,
 };
-use crate::api::events::{BridgeEvent, BridgeEventKind, BridgeFileChange};
+use crate::api::events::{BridgeDiffSection, BridgeEvent, BridgeEventKind};
 use crate::api::files::{
     BridgeContentSearch, BridgeFileAsset, BridgeFileContents, BridgeFileListing,
 };
@@ -1318,11 +1318,11 @@ impl AgentSession {
         from: i64,
         to: i64,
         hide_whitespace: bool,
-    ) -> Result<Vec<BridgeFileChange>, String> {
+    ) -> Result<Vec<BridgeDiffSection>, String> {
         let diff = self.range_diff(from, to, hide_whitespace)?;
-        Ok(convert::diff_files(&diff)
+        Ok(convert::diff_sections(diff)
             .into_iter()
-            .map(|(file, _)| file)
+            .map(|(section, _)| section)
             .collect())
     }
 
@@ -1334,14 +1334,15 @@ impl AgentSession {
         hide_whitespace: bool,
     ) -> Result<String, String> {
         let diff = self.range_diff(from, to, hide_whitespace)?;
-        Ok(convert::diff_files(&diff)
+        Ok(convert::diff_sections(diff)
             .into_iter()
+            .flat_map(|(section, patches)| section.files.into_iter().zip(patches))
             .find(|(file, _)| file.path == path)
             .map(|(_, patch)| patch)
             .unwrap_or_default())
     }
 
-    fn range_diff(&self, from: i64, to: i64, hide_whitespace: bool) -> Result<String, String> {
+    fn range_diff(&self, from: i64, to: i64, hide_whitespace: bool) -> Result<TurnDiff, String> {
         let from = u64::try_from(from)
             .ok()
             .filter(|turn| *turn > 0)

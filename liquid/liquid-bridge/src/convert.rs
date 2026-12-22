@@ -6,8 +6,8 @@ use meta_harness_core::{
     PullRequestSummary, Question, Relation, Repository, Request, ReviewGuideState, ReviewThread,
     RunStatus, ScheduleKind, Signals, Snapshot, Statistics, StepStatus, SubagentAsk, SubagentRow,
     SubagentState, ThreadChange, ThreadComment, ThreadEvent, ThreadPullRequest, ThreadState,
-    ThreadSummary, TimelineEvent, Turn, TurnStatus, Undoable, Usage, UsageLimits, visible,
-    visible_lines, visible_name,
+    ThreadSummary, TimelineEvent, Turn, TurnDiff, TurnStatus, Undoable, Usage, UsageLimits,
+    visible, visible_lines, visible_name,
 };
 
 use crate::api::details::{
@@ -17,10 +17,10 @@ use crate::api::details::{
     BridgeSubagentAsk, BridgeSubagentState, BridgeUsageLimits, BridgeUsageWindow,
 };
 use crate::api::events::{
-    BridgeApproval, BridgeApprovalOption, BridgeChangeStatus, BridgeEvent, BridgeEventKind,
-    BridgeFileChange, BridgeHtmlRender, BridgeItem, BridgeItemKind, BridgeOpening, BridgeQuestion,
-    BridgeRenderHeight, BridgeRequest, BridgeSecretField, BridgeSecretRequest, BridgeSteer,
-    BridgeStepStatus, BridgeTaskStep, BridgeUsage,
+    BridgeApproval, BridgeApprovalOption, BridgeChangeStatus, BridgeDiffSection, BridgeEvent,
+    BridgeEventKind, BridgeFileChange, BridgeHtmlRender, BridgeItem, BridgeItemKind, BridgeOpening,
+    BridgeQuestion, BridgeRenderHeight, BridgeRequest, BridgeSecretField, BridgeSecretRequest,
+    BridgeSteer, BridgeStepStatus, BridgeTaskStep, BridgeUsage,
 };
 use crate::api::files::BridgeFileAsset;
 use crate::api::git::{
@@ -447,6 +447,7 @@ pub(crate) fn turn(turn: Turn) -> BridgeTurn {
         added: int(turn.added),
         removed: int(turn.removed),
         checkpoint: turn.checkpoint,
+        repositories_changed: turn.repositories_changed,
     }
 }
 
@@ -1047,6 +1048,44 @@ pub(crate) fn diff_files(diff: &str) -> Vec<(BridgeFileChange, String)> {
                 },
                 visible_lines(patch),
             )
+        })
+        .collect()
+}
+
+pub(crate) fn diff_sections(diff: TurnDiff) -> Vec<(BridgeDiffSection, Vec<String>)> {
+    let own = BridgeDiffSection {
+        repository_path: None,
+        name: String::new(),
+        folder: String::new(),
+        files: Vec::new(),
+    };
+    let others = diff.repositories.into_iter().map(|repository| {
+        let folder = match repository.relative_path.as_str() {
+            "." => String::new(),
+            folder => folder.to_owned(),
+        };
+        let section = BridgeDiffSection {
+            repository_path: Some(repository.repository_path),
+            name: visible_name(&repository.name),
+            folder,
+            files: Vec::new(),
+        };
+        (section, repository.diff)
+    });
+    std::iter::once((own, diff.diff))
+        .chain(others)
+        .filter_map(|(mut section, diff)| {
+            let mut patches = Vec::new();
+            for (mut file, patch) in diff_files(&diff) {
+                if !section.folder.is_empty() {
+                    file.path = format!("{}/{}", section.folder, file.path);
+                    file.shown = visible_name(&file.path);
+                }
+                section.files.push(file);
+                patches.push(patch);
+            }
+            section.folder = visible_name(&section.folder);
+            (!section.files.is_empty()).then_some((section, patches))
         })
         .collect()
 }

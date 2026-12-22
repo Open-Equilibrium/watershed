@@ -32,12 +32,16 @@ pub(super) fn run_at(projection: &Projection, turn: u64) -> Result<&Value, Strin
         .ok_or_else(|| format!("Turn {turn} is not in this thread."))
 }
 
-pub(super) fn checkpoints(projection: &Projection) -> std::collections::HashMap<u64, &Value> {
+pub(super) fn checkpoints<'a>(
+    projection: &'a Projection,
+    statuses: &[&str],
+) -> std::collections::HashMap<u64, &'a Value> {
     projection
         .checkpoints
         .iter()
         .rev()
-        .filter(|c| c["status"] == "ready")
+        .filter(|c| statuses.iter().any(|status| c["status"] == *status))
+        .filter(|c| !of_repository(projection, c))
         .filter_map(|c| {
             let ordinal = match c["appRunOrdinal"].as_u64() {
                 Some(0) => return None,
@@ -48,6 +52,13 @@ pub(super) fn checkpoints(projection: &Projection) -> std::collections::HashMap<
             Some((ordinal, c))
         })
         .collect()
+}
+
+fn of_repository(projection: &Projection, checkpoint: &Value) -> bool {
+    projection
+        .scopes
+        .iter()
+        .any(|scope| scope["id"] == checkpoint["scopeId"] && scope["repositoryPath"].is_string())
 }
 
 pub(super) fn predecessor(
@@ -76,7 +87,7 @@ pub(super) fn turn_status(run: &Value) -> TurnStatus {
 
 pub(super) fn turns(projection: &Projection) -> Vec<Turn> {
     let prompts = projection.prompts();
-    let ready = checkpoints(projection);
+    let ready = checkpoints(projection, &["ready"]);
     projection
         .runs
         .iter()
@@ -105,6 +116,12 @@ pub(super) fn turns(projection: &Projection) -> Vec<Turn> {
                 removed: files.iter().map(|f| f.removed).sum(),
                 files,
                 checkpoint: checkpoint.is_some(),
+                repositories_changed: projection.checkpoints.iter().any(|c| {
+                    c["runId"] == run["id"]
+                        && c["status"] == "ready"
+                        && c["files"].as_array().is_some_and(|files| !files.is_empty())
+                        && of_repository(projection, c)
+                }),
             }
         })
         .collect()

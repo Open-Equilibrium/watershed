@@ -1,7 +1,7 @@
 use serde_json::json;
 
 use super::fake_t3::{chunk, ok};
-use super::thread::{follow_answering, projection};
+use super::thread::{follow_answering, projection, run};
 
 #[tokio::test]
 async fn a_thread_reports_its_other_checkouts_in_last_change_order_and_its_own_scripts() {
@@ -64,4 +64,58 @@ async fn a_thread_reports_its_other_checkouts_in_last_change_order_and_its_own_s
             {"id":"dev","name":"Dev server","icon":"play","command":"pnpm dev"}
         ])
     );
+}
+
+#[tokio::test]
+async fn a_turn_diff_of_a_plain_folder_reaches_the_repositories_the_turn_changed() {
+    let turn = |scope: &str, ordinal: u64, status: &str, files: serde_json::Value| {
+        json!({"id":format!("{scope}-{ordinal}"),"scopeId":scope,"runId":format!("r{ordinal}"),
+            "appRunOrdinal":if scope=="root" {json!(ordinal)} else {json!(null)},
+            "ordinalWithinScope":ordinal,"status":status,"files":files})
+    };
+    let records = projection(json!({
+        "runs":[run("r1",1,"completed","m1"),run("r2",2,"completed","m2")],
+        "checkpointScopes":[
+            {"id":"root","cwd":"/p"},
+            {"id":"api","cwd":"/p/api","repositoryPath":"/p/api","label":"api"}
+        ],
+        "checkpoints":[
+            {"id":"api-0","scopeId":"api","runId":null,"appRunOrdinal":null,
+                "ordinalWithinScope":0,"status":"ready","files":[]},
+            turn("root",1,"missing",json!([])),
+            turn("root",2,"missing",json!([])),
+            turn("api",2,"ready",json!([{"path":"a.rs","kind":"modified","additions":1,"deletions":0}])),
+        ]
+    }));
+    let (fake, thread) = follow_answering(records, 1, |tag, _, id| match tag {
+        "orchestration.getTurnDiff" => vec![ok(
+            id,
+            json!({"diff":"","repositories":[
+                {"name":"api","repositoryPath":"/p/api","relativePath":"api","diff":"diff --git a/a.rs b/a.rs\n"}
+            ]}),
+        )],
+        _ => panic!("unexpected request {tag}"),
+    })
+    .await;
+    let turns = thread.turns();
+    assert_eq!(
+        turns
+            .iter()
+            .map(|turn| (turn.checkpoint, turn.repositories_changed))
+            .collect::<Vec<_>>(),
+        [(false, false), (false, true)]
+    );
+    let diff = thread.diff(2, 2, true).await.unwrap();
+    assert_eq!(diff.diff, "");
+    assert_eq!(diff.repositories.len(), 1);
+    assert_eq!(diff.repositories[0].name, "api");
+    assert_eq!(diff.repositories[0].repository_path, "/p/api");
+    assert_eq!(diff.repositories[0].relative_path, "api");
+    assert!(diff.repositories[0].diff.contains("a.rs"));
+    let asked = &fake.payloads("orchestration.getTurnDiff")[0];
+    assert_eq!(
+        (&asked["fromTurnCount"], &asked["toTurnCount"]),
+        (&json!(1), &json!(2))
+    );
+    assert!(thread.revert(2, true).await.is_err());
 }
