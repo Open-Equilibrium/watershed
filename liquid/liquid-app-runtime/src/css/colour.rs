@@ -32,6 +32,20 @@ pub fn parse(token: &Token, context: &Context) -> Result<Rgba, String> {
     }
 }
 
+pub fn modern(token: &Token) -> bool {
+    let Token::Function(name, args) = token else {
+        return false;
+    };
+    match name.as_str() {
+        "light-dark" => words(args).into_iter().any(modern),
+        "rgb" | "rgba" | "hsl" | "hsla" | "hwb" => {
+            matches!(words(args).first(), Some(Token::Ident(from)) if from == "from")
+        }
+        "contrast-color" => false,
+        _ => true,
+    }
+}
+
 pub fn from_hex(digits: &str) -> Option<Rgba> {
     let digits = digits.as_bytes();
     let nibble = |index: usize| (*digits.get(index)? as char).to_digit(16);

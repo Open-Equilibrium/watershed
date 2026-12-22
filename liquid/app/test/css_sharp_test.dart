@@ -135,4 +135,36 @@ void main() {
     expect(await white(10), isEmpty);
     expect(await white(10, half: false), isNotEmpty);
   });
+
+  test('a gradient shares the dots at the edges of its box', () async {
+    const rect = Rect.fromLTRB(1.25, 0, 4.5, 1);
+    const ends = [Color(0xff000000), Color(0xff000000)];
+    final paint = Paint()
+      ..shader = Gradient.linear(rect.topLeft, rect.topRight, ends);
+    final seen = await _alphas((canvas) {
+      expect(fillSharp(canvas, rect, paint), isTrue);
+    }, 6);
+    expect(seen, [0, 191, 255, 255, 128, 0]);
+  });
+
+  test('a stroke under one dot fades instead of growing', () {
+    final canvas = Canvas(PictureRecorder())..scale(2);
+    final line = ink()..strokeWidth = 0.25;
+    expect(thinned(canvas, line), isTrue);
+    expect(line.strokeWidth, 0.5);
+    expect(line.color.a, closeTo(0.5, 1e-3));
+    line.strokeWidth = 0.75;
+    expect(thinned(canvas, line), isFalse);
+    expect(line.strokeWidth, 0.75);
+  });
+
+  test('straight lines enclose nothing', () {
+    final path = Path()
+      ..moveTo(0, 0)
+      ..lineTo(9, 4)
+      ..moveTo(0, 5)
+      ..lineTo(9, 5);
+    expect(lineOnly(path), isTrue);
+    expect(lineOnly(path..lineTo(9, 9)), isFalse);
+  });
 }

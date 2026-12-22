@@ -239,3 +239,8 @@ html { background: #ff0; }
 .v5 { background: conic-gradient(in hsl longer hue, #0c0 0 100%); }
 ---
 <div className="page"><div className="row v1" /><div className="row v2" /><div className="row v3" /><div className="row v4" /><div className="row v5" /></div>
+
+=== gradients-between-mixed-colours widths=300 paint=1
+div { height: 60px; } .a { background: linear-gradient(90deg, color-mix(in srgb, #1d6a79 70%, white), #c31d26); } .b { background: linear-gradient(90deg, #558e99, #c31d26); } .c { background: linear-gradient(90deg, rgb(from #1d6a79 r g b), #fc2 40%, #c31d26); } .d { background: linear-gradient(in srgb 90deg, oklch(.6 .2 150), #c31d26); }
+---
+<main><div className="a" /><div className="b" /><div className="c" /><div className="d" /></main>

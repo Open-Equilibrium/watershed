@@ -28,6 +28,7 @@ final class SvgPainter {
   final Offset away;
   Rect view;
   var _solid = false;
+  var _grown = 1.0;
   late final _servers = SvgServers(ink, _shape);
   late final effects = SvgEffects(ink, _shape, _silhouette);
   final _drawing = <Box>{};
@@ -60,6 +61,7 @@ final class SvgPainter {
   void _shape(Canvas canvas, Box box) {
     final style = box.style;
     if (undrawnShapes.contains(box.tag) || style.display == 'none') return;
+    _grown = math.max(_density(canvas), 1e-3);
     final matrix = shapeMatrix(box, view, worded: _worded);
     final dressed = SvgEffects.on(box);
     final grouped =
@@ -133,7 +135,8 @@ final class SvgPainter {
 
   Rect? _bounds(Box box) => boundsOf(box, view, _worded);
 
-  Rect _worded(Box text) => SvgText(shaper, text, view.size).bounds;
+  Rect _worded(Box text) =>
+      SvgText(shaper, text, view.size, scale: _grown).bounds;
 
   void _marks(Canvas canvas, Box shape) {
     final outer = _context;
@@ -253,10 +256,11 @@ final class SvgPainter {
           final fill = _filled(canvas, box, bounds, alpha);
           if (fill == null) continue;
           fill.isAntiAlias = !crisp;
-          if (sharpBox(box) && fillSharp(canvas, bounds, fill, away: away)) {
+          final straight = sharpBox(box) || fill.shader != null && framed(path);
+          if (straight && fillSharp(canvas, bounds, fill, away: away)) {
             continue;
           }
-          canvas.drawPath(path, fill);
+          if (!lineOnly(path)) canvas.drawPath(path, fill);
         case 'stroke':
           final stroke = _stroked(canvas, box, bounds, alpha);
           if (stroke == null) continue;
@@ -296,6 +300,7 @@ final class SvgPainter {
   }
 
   void _line(Canvas canvas, Box box, Path path, Paint stroke, double zoom) {
+    var hair = stroke.isAntiAlias && thinned(canvas, stroke);
     final style = box.style;
     final basis = diagonal(view.size);
     var pattern = [
@@ -317,7 +322,7 @@ final class SvgPainter {
       ], resolve(style.map['stroke-dashoffset'], basis) * scale);
     }
     final bands = stroke.shader == null ? straightLines(line, stroke) : null;
-    if (bands != null) {
+    if (bands != null && _upright(canvas)) {
       final fill = Paint()
         ..color = stroke.color
         ..isAntiAlias = stroke.isAntiAlias;
@@ -343,11 +348,34 @@ final class SvgPainter {
         return;
       }
     }
+    if (!stroke.isAntiAlias) hair = thinned(canvas, stroke);
+    if (hair && box.tag == 'circle' && pattern.isEmpty) {
+      canvas.drawPath(
+        ringOf(line.getBounds(), stroke.strokeWidth),
+        stroke..style = PaintingStyle.fill,
+      );
+      return;
+    }
+    if (leaningLines(line, stroke, hair: hair) case final lines?) {
+      canvas.drawPath(lines, stroke..style = PaintingStyle.fill);
+      return;
+    }
     canvas.drawPath(line, stroke);
   }
 
+  bool _upright(Canvas canvas) {
+    final m = canvas.getTransform();
+    return m[1] == 0 && m[4] == 0;
+  }
+
   void _text(Canvas canvas, Box box, double alpha) {
-    final text = SvgText(shaper, box, view.size);
+    final text = SvgText(
+      shaper,
+      box,
+      view.size,
+      scale: math.max(_density(canvas), 1e-3),
+      away: away,
+    );
     box.shapeCache = text;
     text.paint(canvas, (owner, name, bounds) {
       var clear = alpha;

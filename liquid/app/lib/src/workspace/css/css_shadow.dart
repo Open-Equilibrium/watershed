@@ -54,10 +54,8 @@ void drawInsetShadows(Canvas canvas, Box box, RRect shape) {
   final inner = insetShape(shape, box.border);
   for (final raw in box.style.list('box-shadow').reversed) {
     if (raw case [num x, num y, num blur, num spread, final colour, true]) {
-      final hole = _spread(
-        inner.shift(Offset(x.toDouble(), y.toDouble())),
-        -spread.toDouble(),
-      );
+      final offset = Offset(x.toDouble(), y.toDouble());
+      final hole = _spread(inner.shift(offset), -spread.toDouble());
       final paint = Paint()
         ..color = colourOf(colour) ?? const Color(0x00000000);
       canvas
@@ -66,11 +64,14 @@ void drawInsetShadows(Canvas canvas, Box box, RRect shape) {
       if (hole.width <= 0 || hole.height <= 0) {
         canvas.drawRect(inner.outerRect, paint);
       } else if (blur > 0) {
+        final around = inner.outerRect.inflate(
+          blurOf(blur) + math.max(0, -spread),
+        );
         final shader = CssShaders.shadow(
           hole,
           sigma(blur),
           paint.color,
-          inset: true,
+          around: around.expandToInclude(around.shift(offset)),
         );
         canvas.drawRect(inner.outerRect, Paint()..shader = shader);
       } else {

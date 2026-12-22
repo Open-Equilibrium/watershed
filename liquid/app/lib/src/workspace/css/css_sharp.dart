@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/painting.dart';
 
 const _whole = 1 / 256;
@@ -12,7 +14,7 @@ bool fillSharp(
   Offset away = Offset.zero,
 }) {
   final m = canvas.getTransform();
-  if (paint.shader != null || paint.maskFilter != null) return false;
+  if (paint.maskFilter != null) return false;
   if (paint.imageFilter != null || paint.colorFilter != null) return false;
   if (m[1] != 0 || m[4] != 0 || m[3] != 0 || m[7] != 0) return false;
   m[12] += away.dx;
@@ -51,6 +53,7 @@ bool fillSharp(
   }
   final part = Paint()
     ..isAntiAlias = false
+    ..shader = paint.shader
     ..blendMode = paint.blendMode;
   for (var y = 1; y < down.length; y++) {
     for (var x = 1; x < across.length; x++) {
@@ -88,17 +91,19 @@ double _share(Rect? shape, Rect cell) {
 }
 
 ({Rect outer, Rect inner})? straightFrame(Path path, Paint paint) {
-  if (paint.strokeJoin != StrokeJoin.miter) return null;
+  if (paint.strokeJoin != StrokeJoin.miter || !framed(path)) return null;
   final bounds = path.getBounds();
-  final metrics = path.computeMetrics().iterator;
-  if (!metrics.moveNext() || !metrics.current.isClosed) return null;
-  final length = metrics.current.length;
-  final around = 2 * (bounds.width + bounds.height);
-  if ((length - around).abs() > around * 1e-4 || metrics.moveNext()) {
-    return null;
-  }
   final half = paint.strokeWidth / 2;
   return (outer: bounds.inflate(half), inner: bounds.deflate(half));
+}
+
+bool framed(Path path) {
+  final bounds = path.getBounds();
+  final metrics = path.computeMetrics().iterator;
+  if (!metrics.moveNext() || !metrics.current.isClosed) return false;
+  final length = metrics.current.length;
+  final around = 2 * (bounds.width + bounds.height);
+  return (length - around).abs() <= around * 1e-4 && !metrics.moveNext();
 }
 
 List<Rect>? straightLines(Path path, Paint paint) {
@@ -128,3 +133,65 @@ List<Rect>? straightLines(Path path, Paint paint) {
   if (bands.isEmpty || bands.length > 1 && clear) return null;
   return bands;
 }
+
+bool thinned(Canvas canvas, Paint stroke) {
+  final m = canvas.getTransform();
+  double dots(double x, double y) {
+    final (across, down) = (x.abs(), y.abs());
+    final long = math.max(across, down) + math.min(across, down) / 2;
+    return stroke.strokeWidth * long;
+  }
+
+  if (m[3] != 0 || m[7] != 0) return false;
+  final (wide, high) = (dots(m[0], m[1]), dots(m[4], m[5]));
+  final share = (wide + high) / 2;
+  if (wide > 1 || high > 1 || share <= 0) return false;
+  final colour = stroke.color;
+  stroke
+    ..color = colour.withValues(alpha: colour.a * share)
+    ..strokeWidth /= share;
+  return true;
+}
+
+bool lineOnly(Path path) {
+  for (final metric in path.computeMetrics()) {
+    final start = metric.getTangentForOffset(0)?.position;
+    final end = metric.getTangentForOffset(metric.length)?.position;
+    if (metric.isClosed || start == null || end == null) return false;
+    if ((metric.length - (end - start).distance).abs() > 1e-3) return false;
+  }
+  return true;
+}
+
+Path? leaningLines(Path path, Paint paint, {bool hair = false}) {
+  if (paint.strokeCap == StrokeCap.round) return null;
+  final half = paint.strokeWidth / 2;
+  final more = paint.strokeCap == StrokeCap.square ? half : 0.0;
+  final lines = Path();
+  var count = 0;
+  for (final metric in path.computeMetrics()) {
+    final start = metric.getTangentForOffset(0)?.position;
+    final end = metric.getTangentForOffset(metric.length)?.position;
+    if (metric.isClosed || start == null || end == null) return null;
+    final way = end - start;
+    if ((metric.length - way.distance).abs() > 1e-3 || way == Offset.zero) {
+      return null;
+    }
+    if (++count > _bands) return null;
+    final along = way / way.distance;
+    final narrow = hair ? math.max(along.dx.abs(), along.dy.abs()) : 1.0;
+    final side = Offset(-along.dy, along.dx) * half * narrow;
+    final (from, to) = (start - along * more, end + along * more);
+    final middle = (from + to) / 2;
+    for (final (first, last) in [(from, middle), (middle, to)]) {
+      final corners = [first + side, last + side, last - side, first - side];
+      lines.addPolygon(corners, true);
+    }
+  }
+  return count == 0 ? null : lines;
+}
+
+Path ringOf(Rect oval, double width) => Path()
+  ..fillType = PathFillType.evenOdd
+  ..addOval(oval.inflate(width / 2))
+  ..addOval(oval.deflate(math.min(width / 2, oval.shortestSide / 2)));

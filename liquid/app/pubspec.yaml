@@ -51,6 +51,7 @@ flutter:
     - assets/licenses/LICENSE-roughjs
     - assets/licenses/LICENSE-ghostty
   shaders:
+    - shaders/gradient.frag
     - shaders/mirror.frag
     - shaders/shadow.frag
   fonts:

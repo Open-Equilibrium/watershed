@@ -247,7 +247,9 @@ void _layer(
       canvas.restore();
       return;
     }
-    paint.shader = gradient(layer, whole);
+    paint
+      ..color = const Color(0xff000000)
+      ..shader = gradient(layer, whole, alpha);
     if (covers) {
       canvas.drawRRect(area, paint);
     } else {

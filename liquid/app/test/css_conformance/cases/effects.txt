@@ -273,3 +273,8 @@
 .h { padding-top: .27px; } .a, .b, .c { height: 31.4px; border: 3px solid #a50; background: linear-gradient(90deg, #3b4248 50%, #fff 50%); margin-bottom: 4px; } .a { filter: grayscale(1) brightness(1.5) contrast(1.4); } .b { filter: contrast(1.4) brightness(1.5) opacity(.6) sepia(.4); } .c { filter: invert(1) hue-rotate(50deg); will-change: transform; opacity: .7; }
 ---
 <div className="h"><div className="a" /><div className="b" /><div className="c" /></div>
+
+=== wide-shadows-fall-off-as-three-passes widths=300 paint=1
+main { position: relative; height: 380px; background: #fff; } i { position: absolute; left: 10px; width: 280px; height: 70px; } .a { box-shadow: 0 30px 28px #000; } .b { top: 125px; border-radius: 12px; box-shadow: 0 30px 28px #000; } .c { top: 250px; left: 40px; width: 90px; border-radius: 12px; box-shadow: 0 60px 28px -20px #000; } .d { top: 250px; left: 180px; width: 90px; height: 120px; box-shadow: inset 0 0 40px #000; }
+---
+<main><i className="a" /><i className="b" /><i className="c" /><i className="d" /></main>

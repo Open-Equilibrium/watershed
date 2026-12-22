@@ -19,16 +19,23 @@ pub fn gradient(name: &str, args: &[Token], context: &Context) -> Outcome<Json> 
     let mut parts = split(args, &Token::Comma);
     let first = words(parts.first().copied().unwrap_or(&[]));
     let coloured = |token: &&Token| colour::parse(token, context).is_ok();
-    let (mut head, mut way) = (Vec::new(), Way::new("srgb"));
+    let (mut head, mut way) = (Vec::new(), None);
     if !first.is_empty() && !first.first().is_some_and(coloured) {
         head = first;
         parts.remove(0);
     }
     if let Some(at) = named(&head, "in") {
         let (found, used) = Way::read(&head[at + 1..])?;
-        way = found;
+        way = Some(found);
         head.drain(at..=at + used);
     }
+    let way = way.unwrap_or_else(|| {
+        let modern = parts.iter().filter_map(|part| words(part).first().copied());
+        Way::new(match modern.into_iter().any(colour::modern) {
+            true => "oklab",
+            false => "srgb",
+        })
+    });
     let middle = named(&head, "at").map_or_else(Vec::new, |at| head.split_off(at));
     let mut made = json!({"g": kind});
     if name
@@ -151,7 +158,14 @@ fn stops(parts: &[&[Token]], conic: bool, way: &Way, context: &Context) -> Outco
     if found.len() > MAX_CSS_STOPS {
         return Err(format!("a gradient has at most {MAX_CSS_STOPS} stops"));
     }
-    if !way.is_srgb() {
+    let wide = found
+        .iter()
+        .filter_map(|(colour, _)| *colour)
+        .any(|colour| {
+            let held = -1.0 / 512.0..=1.0 + 1.0 / 512.0;
+            colour.iter().any(|value| !held.contains(value))
+        });
+    if wide || !way.is_srgb() {
         found = subdivided(found, way)?;
     }
     Ok(found
@@ -191,7 +205,8 @@ fn subdivided(found: Vec<Stop>, way: &Way) -> Outcome<Vec<Stop>> {
             places[index] = Some(between(before, after, 1.0 / (ahead - index + 1) as f64));
         }
     }
-    let steps = ((MAX_CSS_STOPS - 1) / (count - 1)).clamp(1, 96);
+    let most = ((MAX_CSS_STOPS - 1) / (count - 1)).max(1);
+    let steps = most.min(if way.turns() { 96 } else { 32 });
     let mut made = Vec::new();
     for index in 0..count - 1 {
         let Some(first) = found[index].0 else {

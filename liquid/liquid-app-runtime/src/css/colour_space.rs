@@ -315,6 +315,10 @@ impl Way {
         }
     }
 
+    pub fn turns(&self) -> bool {
+        matches!(self.space.as_str(), "oklch" | "lch" | "hsl" | "hwb")
+    }
+
     pub fn is_srgb(&self) -> bool {
         self.space == "srgb"
     }
