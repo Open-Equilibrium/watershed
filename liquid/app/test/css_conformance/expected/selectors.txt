@@ -570,3 +570,22 @@ div.page 0 0 120 60
 1x fff*8 -*43
 1x fff*9 -*2 005fcc*37 -*3
 1x fff*10 -*40
+=== booleans-as-words 792fc126
+# 400
+div.page 0 0 400 30
+ i 5 0 20 10
+ i 5 10 20 10
+ i 5 20 20 10
+:
+2x fff 369*4
+2x fff 933*4
+2x fff 369*4
+# 400 2x
+div.page 0 0 400 30
+ i 5 0 20 10
+ i 5 10 20 10
+ i 5 20 20 10
+:
+2x fff 369*4
+2x fff 933*4
+2x fff 369*4

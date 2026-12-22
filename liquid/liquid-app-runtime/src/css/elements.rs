@@ -31,6 +31,14 @@ pub struct Elements<'t> {
     pub copied: Cell<usize>,
     names: BTreeMap<&'t str, usize>,
     pub native: Cell<Option<usize>>,
+    pub guise: Cell<Guise>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Guise {
+    Both,
+    Html,
+    Body,
 }
 
 #[derive(Clone, Copy)]
@@ -55,6 +63,10 @@ impl<'t> At<'_, 't> {
 impl Element for At<'_, '_> {
     fn is(self, tag: &str) -> bool {
         let held = self.node().tag;
+        if self.1 == 0 && self.0.guise.get() != Guise::Both {
+            let html = self.0.guise.get() == Guise::Html;
+            return tag == if html { "html" } else { "body" };
+        }
         held == tag
             || (self.1 == 0 && tag == "body")
             || (held.eq_ignore_ascii_case(tag) && held.is_ascii())
@@ -77,7 +89,7 @@ impl Element for At<'_, '_> {
         {
             (_, Json::String(text)) => Some(text.clone()),
             (_, Json::Number(number)) => Some(number.to_string()),
-            (held, Json::Bool(set)) if held.starts_with("aria-") => Some(set.to_string()),
+            (held, Json::Bool(set)) if spelled(held) => Some(set.to_string()),
             (_, Json::Bool(true)) => Some(String::new()),
             _ => None,
         }
@@ -213,6 +225,7 @@ impl<'t> Elements<'t> {
             copied: Cell::new(0),
             names: BTreeMap::new(),
             native: Cell::new(None),
+            guise: Cell::new(Guise::Both),
         };
         let mut waiting = Vec::new();
         elements.add(root, None, None, 0, &mut waiting);
@@ -274,4 +287,10 @@ impl<'t> Elements<'t> {
         waiting.extend(parts.into_iter().rev());
         id
     }
+}
+
+fn spelled(prop: &str) -> bool {
+    prop.starts_with("aria-")
+        || prop.starts_with("data-")
+        || matches!(prop, "draggable" | "contentEditable" | "spellCheck")
 }

@@ -26,7 +26,7 @@ final class Unit {
     this.dash = 0,
     this.guessed = false,
     this.closing = false,
-    this.dashed = false,
+    this.sign = '',
     this.level = 0,
     this.back = false,
   });
@@ -40,7 +40,7 @@ final class Unit {
     double? kern,
     double? dash,
     bool closing = false,
-    bool dashed = false,
+    String? sign,
   }) => Unit(
     piece,
     from: from ?? this.from,
@@ -54,12 +54,12 @@ final class Unit {
     dash: dash ?? this.dash,
     guessed: guessed,
     closing: closing || this.closing,
-    dashed: dashed || this.dashed,
+    sign: sign ?? this.sign,
     level: level,
     back: back,
   );
 
-  Unit withDash() => _but(width: width + dash, dash: 0, dashed: true);
+  Unit withDash(String sign) => _but(width: width + dash, dash: 0, sign: sign);
 
   Unit kerned(double kern) => space > 0
       ? _but(space: space + kern)
@@ -79,7 +79,7 @@ final class Unit {
   final double dash;
   final bool guessed;
   final bool closing;
-  final bool dashed;
+  final String sign;
   final int level;
   final bool back;
 }
@@ -215,7 +215,7 @@ void _split(
       : piece.style.str('hyphens', 'manual');
   final dash = hyphens == 'none' || !_soft(piece.text, hyphens)
       ? 0.0
-      : shaper.shape(hyphenSign, piece.style).width;
+      : shaper.shape(shaper.hyphen(piece.style), piece.style).width;
   double dashAt(int at) {
     final head = piece.text.substring(offset(start), offset(at));
     return dash +
@@ -483,12 +483,18 @@ final class LineBreaker {
       } else if (end < _units.length && !unit.tab) {
         units[at] = _closing(unit);
       }
-      if (unit.dash > 0 && end < _units.length) units[at] = unit.withDash();
+      if (unit.dash > 0 && end < _units.length) {
+        units[at] = unit.withDash(shaper.hyphen(piece.style));
+      }
       break;
     }
-    var x = before;
+    var (x, from, own) = (before, before, 0.0);
+    int? piece;
     for (final unit in units) {
-      x += _wide(unit, x) + unit.space;
+      if (unit.piece != piece) (piece, from, own) = (unit.piece, x, 0);
+      own += _wide(unit, x) + unit.space;
+      final worded = pieces[unit.piece].kind == PieceKind.text;
+      x = from + (worded ? shaper.raised(own, pieces[unit.piece].style) : own);
     }
     return Line(
       units,

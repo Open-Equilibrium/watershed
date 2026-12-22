@@ -1,6 +1,8 @@
 use super::arrangement::four;
 use super::names::{SIDES, known};
-use super::{Outcome, Props, declare_known, expression, keywords, length, paint_colour};
+use super::{
+    Outcome, Props, declare_known, expression, keywords, length, paint_colour, whole_dots,
+};
 use crate::css::colour;
 use crate::css::tokens::{Token, print, trimmed, words};
 use crate::css::value::{Context, Quantity, evaluate};
@@ -102,7 +104,7 @@ fn line(name: &'static str, value: &[Token], context: &Context, out: &mut Props)
         ) {
             style = json!(found);
         } else if let Ok(found) = length(word, 0, "thin medium thick", context) {
-            width = found;
+            width = whole_dots(found);
         } else {
             colour = paint_colour("border-color", word, context).map_err(|_| {
                 format!(

@@ -143,10 +143,26 @@ final class CssFonts {
   bool shapes(String family, String feature) {
     if (_shaped.length > maxShapes) _shaped.clear();
     return _shaped[(family, feature)] ??=
-        _wide(family, last, feature) != _wide(family, last);
+        _wide(family, last, feature: feature) != _wide(family, last);
   }
 
-  static double _wide(String family, String other, [String? feature]) {
+  static final _hyphens = <String, String>{};
+
+  String hyphen(String family) {
+    if (_hyphens.length > maxShapes) _hyphens.clear();
+    return _hyphens[family] ??=
+        _wide(family, 'Menlo', sample: '\u2010') ==
+            _wide(family, 'Helvetica', sample: '\u2010')
+        ? '\u2010'
+        : '-';
+  }
+
+  static double _wide(
+    String family,
+    String other, {
+    String? feature,
+    String sample = 'mmmmiiiiilW0',
+  }) {
     final builder = ui.ParagraphBuilder(ui.ParagraphStyle())
       ..pushStyle(
         ui.TextStyle(
@@ -156,7 +172,7 @@ final class CssFonts {
           fontFeatures: [if (feature != null) ui.FontFeature(feature)],
         ),
       )
-      ..addText('mmmmiiiiilW0');
+      ..addText(sample);
     final made = builder.build()
       ..layout(const ui.ParagraphConstraints(width: double.infinity));
     final width = made.maxIntrinsicWidth;
@@ -232,7 +248,7 @@ final class CssFonts {
       if (own && symbol == interfaceFont) scale = interfaceScale;
     }
     return (
-      families: families..add(last),
+      families: families.isEmpty ? [last] : families,
       face: first,
       wish: wish,
       scale: scale,

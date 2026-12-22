@@ -103,6 +103,7 @@ CssStyle _made(Box item, CssStyle style, CssStyle? own) => CssStyle({
   for (final MapEntry(:key, :value) in style.map.entries)
     if (_isFont(key) ||
         key == 'direction' ||
+        key == 'zoom' ||
         key == 'list-style-type' ||
         key.endsWith('-spacing'))
       key: value,

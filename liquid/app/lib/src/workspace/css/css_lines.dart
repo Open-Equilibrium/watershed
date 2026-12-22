@@ -6,7 +6,6 @@ import 'package:flutter/widgets.dart' show EdgeInsets, StringCharacters;
 import 'css_beside.dart';
 import 'css_box.dart';
 import 'css_break.dart';
-import 'css_hyphens.dart';
 import 'css_inline.dart';
 import 'css_shape.dart';
 import 'css_style.dart';
@@ -80,7 +79,7 @@ final class TextPart extends Part {
   double baseline = 0;
   double around = 0;
   double spread = 0;
-  bool dashed = false;
+  String sign = '';
 
   @override
   void lower(double by) {
@@ -91,9 +90,8 @@ final class TextPart extends Part {
 
   bool get ellipsis => piece < 0;
 
-  String text(List<Piece> pieces) => ellipsis
-      ? '…'
-      : '${pieces[piece].text.substring(from, to)}${dashed ? hyphenSign : ''}';
+  String text(List<Piece> pieces) =>
+      ellipsis ? '…' : '${pieces[piece].text.substring(from, to)}$sign';
 }
 
 final class InlineLines {
@@ -166,6 +164,7 @@ final class LinePlacer {
   final _spots = <SpotPart>[];
   var _filled = false;
   double _x = 0;
+  double _own = 0;
   double _y = 0;
 
   InlineLines place(
@@ -493,29 +492,34 @@ final class LinePlacer {
         (last.rtl ? last.from == unit.to : last.to == unit.from) &&
         !unit.tab &&
         last.rect.right == _x) {
+      _own += wide;
       last
         ..from = math.min(last.from, unit.from)
         ..to = math.max(last.to, unit.to)
-        ..dashed = last.dashed || unit.dashed
+        ..sign = unit.sign.isEmpty ? last.sign : unit.sign
         ..rect = Rect.fromLTRB(
           last.rect.left,
           last.rect.top,
-          _x + wide,
+          _x = last.rect.left + shaper.raised(_own, piece.style),
           last.rect.bottom,
         );
     } else if (!unit.tab && unit.to > unit.from) {
+      _own = wide;
       final part = TextPart(unit.piece, unit.from, unit.to)
         ..spread = spread
         ..rtl = unit.level.isOdd
-        ..dashed = unit.dashed
+        ..sign = unit.sign
         ..baseline = state.shift
         ..rect = Rect.fromLTRB(
           _x,
           state.shift - state.strut.ascent,
-          _x + wide,
+          _x + shaper.raised(wide, piece.style),
           state.shift + state.strut.descent,
         );
+      _x = part.rect.right;
       _keep(part, state.group);
+    } else {
+      _x += wide;
     }
     if (piece.style.lineHeight == null && unit.to > unit.from) {
       var shaped = shaper.shape(piece.text, piece.style);
@@ -525,7 +529,6 @@ final class LinePlacer {
       }
       state.group.hold(state.shift - shaped.above, state.shift + shaped.below);
     }
-    _x += wide;
   }
 
   double _tabbed(CssStyle style) => tabAt(shaper, style, _x);
@@ -658,7 +661,7 @@ double _along(
 }) {
   if (whole && offset == part.to) return part.rect.width;
   if (part.ellipsis) return offset > part.from ? part.rect.width : 0;
-  if (part.dashed && offset > part.to) return part.rect.width;
+  if (part.sign.isNotEmpty && offset > part.to) return part.rect.width;
   final piece = pieces[part.piece];
   final blanks = part.spread == 0
       ? 0

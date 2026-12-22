@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/painting.dart';
 import 'package:vector_math/vector_math_64.dart' show Matrix4;
 
+import 'css_border.dart';
 import 'css_box.dart';
 import 'css_path.dart';
 import 'css_style.dart';
@@ -212,15 +213,16 @@ Path _pathOf(Box box, Size view) {
       final (width, height) = (at('width'), at('height'));
       if (width <= 0 || height <= 0) return Path();
       final (rx, ry) = (given('rx'), given('ry'));
-      return Path()..addRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(at('x'), at('y'), width, height),
-          Radius.elliptical(
-            math.min(math.max(0, rx ?? ry ?? 0), width / 2),
-            math.min(math.max(0, ry ?? rx ?? 0), height / 2),
-          ),
+      final shape = RRect.fromRectAndRadius(
+        Rect.fromLTWH(at('x'), at('y'), width, height),
+        Radius.elliptical(
+          math.min(math.max(0, rx ?? ry ?? 0), width / 2),
+          math.min(math.max(0, ry ?? rx ?? 0), height / 2),
         ),
       );
+      return box.style.list('stroke-dasharray').isEmpty
+          ? (Path()..addRRect(shape))
+          : roundPath(shape);
     case 'circle':
       return Path()..addOval(
         Rect.fromCircle(center: Offset(at('cx'), at('cy')), radius: at('r')),

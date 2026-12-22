@@ -25,7 +25,7 @@ export function themeOf(name) {
     [liquid, `#${palette.match(new RegExp(`\\b${token}: Color\\(0xFF(\\w{6})\\)`))[1].toLowerCase()}`]));
 }
 const variables = name => Object.entries(themeOf(name)).map(([key, value]) => `--liquid-${key}: ${value};`).join(" ");
-const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>App</title><style>
+const PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>App</title><style>
 :root { color-scheme: light dark; ${variables("light")} }
 @media (prefers-color-scheme: dark) { :root { ${variables("dark")} } }
 html { font-family: system-ui; font-size: 16px; line-height: 1.4; color: var(--liquid-text); background: var(--liquid-background); }

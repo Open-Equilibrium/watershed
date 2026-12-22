@@ -67,6 +67,7 @@ const INPUT_HINTS = {
   file: "Apps read files only through Liquid; keep them in a file() field", image: "use <button> with an <img> inside",
   datetime: "use datetime-local",
 };
+const WORDY = /^(aria|data)-/;
 const KEPT = words("checked open");
 const UNITLESS = words("opacity zIndex flex flexGrow flexShrink order fontWeight lineHeight lineClamp WebkitLineClamp gridRow gridColumn gridRowStart gridRowEnd gridColumnStart gridColumnEnd gridArea aspectRatio scale strokeWidth fillOpacity strokeOpacity stopOpacity floodOpacity animationIterationCount strokeDashoffset strokeDasharray");
 const PAINT = words("fill stroke strokeWidth strokeLinecap strokeLinejoin strokeDasharray strokeDashoffset fillOpacity strokeOpacity fillRule opacity textAnchor fontSize fontWeight fontFamily stopColor stopOpacity markerStart markerMid markerEnd floodColor floodOpacity strokeMiterlimit clipRule vectorEffect dominantBaseline letterSpacing paintOrder shapeRendering filter clipPath mask");
@@ -132,8 +133,8 @@ function element(type, props) {
     if (name === "ref") made.ref = referring(type, value);
     else if (name === "style") made.style = inline(type, value);
     else if (name === "className") made.className = Array.isArray(value) ? value.filter(Boolean).join(" ") : value === false ? "" : `${value}`;
-    else if (shape && value !== false && !name.startsWith("aria-") && !EVENTS.has(name)) made[name] = drawn(type, name, value);
-    else if (value !== false || KEPT.has(name) || name.startsWith("aria-")) made[name] = value;
+    else if (shape && value !== false && !WORDY.test(name) && !EVENTS.has(name)) made[name] = drawn(type, name, value);
+    else if (value !== false || KEPT.has(name) || WORDY.test(name)) made[name] = value;
   }
   return made;
 }

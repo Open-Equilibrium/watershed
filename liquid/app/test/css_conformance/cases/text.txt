@@ -422,3 +422,14 @@ b { font-weight: normal; color: #cc3300; }
   <p className="gap">A<b>V</b>AT<b>o</b>y Te<b>a</b>, W<b>a</b>ter</p>
   <p>To<b>day</b> we<b> Tell </b>A <b>V</b>, and one Water<b>AV</b> VAT<b>.</b> AVAVA T<b>o</b></p>
 </div>
+
+=== words-in-64ths paint=5
+@font-face { font-family: "Hand Test"; src: url("./excalifont.ttf"); }
+.page { font: 11.3px/1.5 "Hand Test"; }
+b { font-weight: inherit; }
+.row { display: flex; }
+---
+<div className="page">
+  <p>one<b>two</b>one<b>two</b>one<b>two</b>one<b>two</b>one<b>two</b>one<b>two</b>one<b>two</b>one<b>two</b>one<b>two</b>one</p>
+  <div className="row"><span>one<b>two</b>one<b>two</b>one<b>two</b>one<b>two</b>one<b>two</b>one<b>two</b>one<b>two</b>one</span><i>x</i></div>
+</div>

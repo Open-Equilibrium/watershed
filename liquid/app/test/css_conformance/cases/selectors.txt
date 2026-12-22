@@ -321,3 +321,11 @@ button:focus { height: 30px; }
 .b { width: 40px; height: 20px; }
 ---
 <div className="page"><div className="b" tabIndex={0} /></div>
+
+=== booleans-as-words paint=5
+i { display: block; width: 20px; height: 10px; background: #cccccc; }
+[data-on=true] { background: #336699; }
+[data-on=false] { background: #993333; }
+[data-on] { margin-left: 5px; }
+---
+<div className="page"><i data-on={true} /><i data-on={false} /><i data-on="true" /></div>

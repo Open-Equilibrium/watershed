@@ -1,14 +1,15 @@
 use super::computed::{Computed, MemoKey};
 use super::container::Held;
 use super::counting::Counting;
-use super::elements::{At, Elements};
+use super::elements::{At, Elements, Guise};
 use super::font_face::Descriptors;
 use super::letter::out_of_flow;
 use super::media::Screen;
 use super::parts::is_part;
+use super::property::{INHERITED, longhands};
 use super::selector::{Element, Generated, closest};
 use super::sheet::Declarations;
-use super::styles::{Match, Styles};
+use super::styles::{Match, Origin, Styles};
 use super::tokens::{Scanner, print};
 use super::value::Metrics;
 use crate::error::{limit, run};
@@ -157,13 +158,18 @@ impl Pass<'_, '_> {
     pub fn element(&mut self, index: usize, parent: &Computed) -> Result<Json, AppError> {
         let node = &self.elements.nodes[index];
         let live = self.live;
+        let html = if index == 0 {
+            self.elements.guise.set(Guise::Html);
+            let html = self.computed(index, None, parent)?;
+            self.elements.guise.set(Guise::Both);
+            let by = html.zoom;
+            self.root = html.face.metrics(html.size / by, html.line / by);
+            Some(html)
+        } else {
+            None
+        };
+        let parent = html.as_deref().unwrap_or(parent);
         let computed = self.styled(index, None, parent)?;
-        if index == 0 {
-            let by = computed.zoom;
-            self.root = computed
-                .face
-                .metrics(computed.size / by, computed.line / by);
-        }
         let props = node.json["props"].as_object();
         if node.json["type"] == "canvas" {
             let variables = computed.variables.iter();
@@ -479,7 +485,32 @@ impl Pass<'_, '_> {
             screen: self.screen,
             containers: &self.containers,
         };
-        self.styles
-            .matched(at, tags, &node.classes, generated, &around)
+        let found = || {
+            self.styles
+                .matched(at, tags, &node.classes, generated, &around)
+        };
+        let both = found();
+        if index != 0 || generated.is_some() || self.elements.guise.get() != Guise::Both {
+            return both;
+        }
+        self.elements.guise.set(Guise::Body);
+        let body = found();
+        self.elements.guise.set(Guise::Both);
+        let ids: BTreeSet<_> = body.iter().map(|held| held.declaration.id).collect();
+        let outer = both
+            .into_iter()
+            .filter(|held| !ids.contains(&held.declaration.id) && !descends(&held.declaration.name))
+            .map(|held| Match {
+                important: false,
+                origin: held.origin.min(Origin::Attribute),
+                ..held
+            });
+        outer.chain(body).collect()
     }
+}
+
+fn descends(name: &str) -> bool {
+    name.starts_with("--")
+        || name == "zoom"
+        || longhands(name).is_some_and(|names| names.iter().any(|name| INHERITED.contains(name)))
 }

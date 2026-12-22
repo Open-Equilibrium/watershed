@@ -88,12 +88,11 @@ fn declare_known(name: &str, value: &[Token], context: &Context, out: &mut Props
             true => json!("normal"),
             false => length(value, *flags, allowed, context)?,
         };
-        if (name.starts_with("border-")
+        if name.starts_with("border-")
             || name.starts_with("outline-w")
-            || *name == "column-rule-width")
-            && let Some(width) = json.as_f64().filter(|width| *width > 0.0)
+            || *name == "column-rule-width"
         {
-            json = json!(width.floor().max(1.0));
+            json = whole_dots(json);
         }
         out.push((name, json));
         return Ok(());
@@ -223,6 +222,13 @@ fn length(value: &[Token], flags: u8, allowed: &str, context: &Context) -> Outco
     } else {
         expr.json()
     })
+}
+
+fn whole_dots(width: Json) -> Json {
+    match width.as_f64() {
+        Some(px) if px > 0.0 => json!(px.floor().max(1.0)),
+        _ => width,
+    }
 }
 
 fn shares(value: &[Token]) -> bool {

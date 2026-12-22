@@ -1704,3 +1704,62 @@ div.page 0 0 400 190
 1x fff*4 -*5 fff*15 -*2
 1x fff*3 -*3 fff*15 -*2 fff*14 - fff -*2 fff*2 -
 1x fff*20 - fff*16 -*7
+=== dashed-corners 4c0681c0
+# 400
+svg 0 0 140 70
+:
+1x fff
+1x fff*4 -*7 fff -*4 fff -*4 fff -*4 fff -*2
+1x fff*4 -*7 fff -*4 fff -*4 fff -*4 fff -*4 fff*7 -*2 fff*2 -*4 fff*2 -*5 fff*2 -*5
+1x fff*2 -*4 fff*22 -*3 fff*5 -*5 fff -*4 fff*2 -*5 fff*2 -*5 fff -*2
+1x fff -*3 fff*25 -*2 fff*4 -*5 fff*21 -*3
+1x fff -*3 fff*26 -*3 fff*2 -*3 fff*23 -*4
+1x fff -*2 fff*27 -*3 fff*29 -*3
+1x fff -*2 fff*27 -*3 fff*2 -*2 fff*26 -*2
+1x fff -*2 fff*28 -*2 fff*2 -*2 fff*26 -*2
+1x fff -*2 fff*32 -*2
+3x fff -*2 fff*28 -*2 fff*2 -*2 fff*26 -*2
+1x fff -*2 fff*28 -*2 fff*30 -*2
+1x fff -*2 fff*32 -*2 fff*26 -*2
+1x fff -*2 fff*28 -*2 fff*2 -*2 fff*26 -*2
+1x fff -*2 fff*28 -*2 fff*2 -*2
+2x fff -*2 fff*28 -*2 fff*2 -*2 fff*26 -*2
+1x fff -*2 fff*32 -*2 fff*26 -*2
+1x fff -*3 fff*25 -*3 fff*31 -*2
+1x fff -*3 fff*24 -*4 fff*3 -*2 fff*26 -*2
+1x fff*4 -*4 fff*18 -*5 fff*4 -*2 fff*26 -*2
+1x fff*4 -*4 fff -*4 fff -*4 fff -*4 fff -*4 fff - fff*5 -*2
+1x fff*5 -*3 fff -*4 fff -*4 fff -*4 fff -*4 fff*7 -*3 fff*24 -*3
+1x fff*35 -*3 fff*23 -*4
+1x fff*36 -*2 fff -*3 fff*17 -*5
+1x fff*38 -*6 fff*2 -*5 fff*2 -*5 fff -*4
+1x fff*39 -*5 fff*2 -*5 fff*2 -*5
+# 400 2x
+svg 0 0 140 70
+:
+1x fff
+1x fff*5 -*6 fff*2 -*3 fff*2 -*3 fff*2 -*3
+1x fff*4 -*7 fff*2 -*3 fff*2 -*3 fff*2 -*3 fff - 369 - fff*12 -*4 fff*2 -*5 fff*2 -*5
+1x fff*4 - fff*23 -*3 fff*6 -*3 fff*2 -*4 fff*2 -*5 fff*2 -*5
+1x fff*2 -*2 fff*32 -*3 fff*23 -*2
+1x fff -*2 fff*28 - fff*3 -*3 fff*24 -*2
+1x fff -*2 fff*28 -*2 fff*30 -*2
+1x fff*31 -*2 fff*30 -*2
+1x fff*31 -*2 fff*2 -*2
+1x fff -*2 fff*32 -*2
+2x fff -*2 fff*28 -*2 fff*2 -*2 fff*26 -*2
+1x fff*31 -*2 fff*2 -*2 fff*26 -*2
+1x fff*31 -*2 fff*30 -*2
+1x fff -*2 fff*60 -*2
+2x fff -*2 fff*28 -*2 fff*2 -*2
+2x fff*31 -*2 fff*2 -*2 fff*26 -*2
+1x fff -*2 fff*32 -*2 fff*26 -*2
+1x fff - 369 - fff*26 -*2 fff*31 -*2
+1x fff*2 -*2 fff*25 -*3 fff*31 -*2
+1x fff*5 - fff*23 -*2 fff*4 -*2
+1x fff*4 -*4 fff -*4 fff -*4 fff -*4 fff -*4 fff*7 -*2
+1x fff*6 -*2 fff -*4 fff -*4 fff -*4 fff -*4 fff*7 -*2 fff*26 -*2
+1x fff*35 - 369 - fff*24 -*2
+1x fff*36 -*2 fff*22 -*4
+1x fff*39 - 369 -*3 fff*2 -*5 fff*2 -*5 fff*2 -*2
+1x fff*40 -*4 fff*2 -*5 fff*2 -*5

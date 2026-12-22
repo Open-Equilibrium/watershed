@@ -596,3 +596,10 @@ text { font: 13px "Hand Test"; fill: #0f172a; }
     <text className="map" x="220" y="180">Harbour</text>
   </svg>
 </div>
+
+=== dashed-corners paint=2
+svg { display: block; fill: none; stroke: #336699; stroke-width: 2; }
+.a { stroke-dasharray: 6 4; }
+.b { stroke-dasharray: 9 5; stroke-dashoffset: 3; }
+---
+<svg width="140" height="70"><rect className="a" x="4" y="4" width="60" height="44" rx="12" /><rect className="b" x="72" y="6" width="56" height="50" rx="14" ry="8" /></svg>
