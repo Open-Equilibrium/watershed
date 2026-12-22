@@ -42,6 +42,8 @@ class LineHistory {
     _composing = false;
   }
 
+  void endComposition() => _composing = false;
+
   void single(void Function() edits) {
     seal();
     _single = true;
