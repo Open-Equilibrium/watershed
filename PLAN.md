@@ -17,7 +17,7 @@ Follow ADR-0350 for Liquid's agent surface.
 - **Voice and files.** Add T3's microphone and speech models to composer and annotation editor. Resolve [Office previews](docs/decisions/open-decisions.html#d-123).
 - **Workflows.** Live updates, a feed with references and linked threads, Needs you shortcuts, external edit warning and remaining Labs settings.
 - **Recent searches.** Keep them across starts only once the maintainer decides how private text is stored on disk.
-- **Sidebar.** Supply provider badges plus model and handoff hover details through Meta-Harness. Add Copy link once the maintainer decides what the link opens.
+- **Sidebar.** Supply provider badges plus model and handoff hover details through Meta-Harness.
 - **Composer.** Queued messages need their images, source and order from Meta-Harness, and stashing one while it is edited needs to know its attachments. The stash leaves a pending reply, review comments and Browser annotations in the composer.
 - **Prompt stash.** Keep stashed prompts and their files over a restart, once the maintainer decides how to store them.
 - **Chat.** Sound and video. Provider setup banners need installation, authentication and setup fields through service and bridge. HTML renders need links, images and `htmlPreviewWidth`. Defer Markdown Mermaid while HTML renders suffice and merman requires unmaintained fonts.
@@ -62,7 +62,7 @@ Repeat the Section typing spike on a real Mac, including previously passing case
 
 #### After M3a
 
-- Bring Linux, Windows and Android clients with native keystores, Windows and Android Automerge CI, desktop folder selection, link clipboard readers and native PDF rendering (Windows.Data.Pdf, Android PdfRenderer, Linux choice pending).
+- Bring Linux, Windows and Android clients with native keystores, Windows and Android Automerge CI, desktop folder selection, link clipboard readers, the `liquid` link scheme and native PDF rendering (Windows.Data.Pdf, Android PdfRenderer, Linux choice pending).
 - **Left from tabs (ADR-0368).** Mock up and sequence side-by-side splits, Tide's tab and the Inbox rail entry. Until Inbox, offscreen agent questions show Waiting. Decide wall time versus zoned instant for tasks. Calls and meetings follow core functionality.
 - Localize Liquid text. Remove pre-release Block/database migration and its tests before release.
 - Add Automation notifications using Source column formulas. Decide cross-Page storage for synchronized Chart and Calculation Views and [row Pages](docs/decisions/open-decisions.html#d-115) across Views.
