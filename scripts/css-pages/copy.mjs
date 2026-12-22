@@ -1,7 +1,7 @@
 import { cpSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-const FRAMES = 8;
+const [FRAMES, SOON] = [8, 100];
 const FIXED = `const Real = globalThis.Date;
 const now = new Real(2026, 4, 14, 10, 24, 0).getTime();
 globalThis.Date = class extends Real {
@@ -17,24 +17,37 @@ Math.random = () => {
 };
 export {};
 `;
-const DRAWN = `let turn = 0;
+const DRAWN = `let [turn, asked, fired] = [0, 0, 0];
 const drawing = new Set<unknown>();
+const [later, never] = [globalThis.setTimeout, globalThis.clearTimeout];
+function soon(run: () => void) {
+  const id = later(() => {
+    drawing.delete(id);
+    run();
+  }, 0);
+  drawing.add(id);
+  return id;
+}
+function gone(id: number) {
+  if (drawing.delete(id)) never(id);
+}
 Object.assign(globalThis, {
   calmFrame: globalThis.calmFrame ?? globalThis.requestAnimationFrame,
   performance: { now: () => turn * 16 },
   drawing,
   requestAnimationFrame(run: (time: number) => void) {
-    if (turn + drawing.size >= ${FRAMES}) return 0;
-    const id = setTimeout(() => {
-      drawing.delete(id);
-      run(++turn * 16);
-    }, 0);
-    drawing.add(id);
-    return id;
+    return ++asked > ${FRAMES} ? 0 : soon(() => run(++turn * 16));
   },
   cancelAnimationFrame(id: number) {
-    if (drawing.delete(id)) clearTimeout(id);
+    if (drawing.has(id)) asked--;
+    gone(id);
   },
+  setTimeout(run: (...given: unknown[]) => void, ms = 0, ...given: unknown[]) {
+    return ms > ${SOON} || ++fired > ${FRAMES} ? 0 : soon(() => run(...given));
+  },
+  clearTimeout: gone,
+  setInterval: () => 0,
+  clearInterval: () => {},
 });
 export {};
 `;
