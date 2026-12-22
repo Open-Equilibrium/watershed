@@ -156,11 +156,10 @@ class RenderLineText extends RenderProxyBox {
 
   @override
   void performLayout() {
+    final room = max(0.0, constraints.maxWidth - caretWidth - _caretGap);
     paragraph.layout(
       _wrap
-          ? BoxConstraints(
-              maxWidth: max(0, constraints.maxWidth - caretWidth - _caretGap),
-            )
+          ? BoxConstraints(minWidth: room.isFinite ? room : 0, maxWidth: room)
           : BoxConstraints(minWidth: constraints.minWidth),
       parentUsesSize: true,
     );
@@ -204,6 +203,13 @@ class RenderLineText extends RenderProxyBox {
   }
 
   TextPosition positionAt(Offset local) {
+    final end = caretRect(map.text.length);
+    final beyond = paragraph.textDirection == TextDirection.rtl
+        ? local.dx < end.left
+        : local.dx > end.right;
+    if (beyond && local.dy >= end.top) {
+      return TextPosition(offset: map.text.length);
+    }
     final at = paragraph.getPositionForOffset(
       Offset(local.dx, local.dy.clamp(0, size.height - 0.1)) - shift,
     );
