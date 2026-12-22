@@ -82,7 +82,7 @@ class _FileEditorState extends State<FileEditor> {
 
   void _jump(int line) {
     if (!mounted || !_vertical.hasClients) return;
-    final offset = (line - 1) * WsMetrics.lhMono;
+    final offset = (line - 1) * monoLineHeight(context);
     _vertical.jumpTo(
       offset.clamp(0.0, _vertical.position.maxScrollExtent).toDouble(),
     );

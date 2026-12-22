@@ -105,13 +105,8 @@ class UnifiedLineRow extends StatelessWidget {
 
   static const height = 22.0;
 
-  static double heightIn(BuildContext context) {
-    final style = monoStyle(context);
-    return math.max(
-      height,
-      MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!,
-    );
-  }
+  static double heightIn(BuildContext context) =>
+      math.max(height, monoLineHeight(context));
 
   static const gutter = 44.0 + 44.0 + 20.0;
 

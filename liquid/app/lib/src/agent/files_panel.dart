@@ -845,10 +845,12 @@ class _FilesPanelState extends State<FilesPanel> {
     final lines = file.text.split('\n');
     final language = languageOf(file.path);
     final style = monoStyle(context);
+    final rowHeight = monoLineHeight(context);
     final longest = lines.reduce((a, b) => b.length > a.length ? b : a);
     final measure = TextPainter(
       text: TextSpan(text: longest, style: style),
       textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
     )..layout();
     final width = _gutter + WsMetrics.space3 + measure.width + WsMetrics.space3;
     measure.dispose();
@@ -857,7 +859,7 @@ class _FilesPanelState extends State<FilesPanel> {
     if (line != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!_code.hasClients) return;
-        final offset = (line - 1) * WsMetrics.lhMono;
+        final offset = (line - 1) * rowHeight;
         _code.jumpTo(
           offset.clamp(0.0, _code.position.maxScrollExtent).toDouble(),
         );
@@ -869,7 +871,7 @@ class _FilesPanelState extends State<FilesPanel> {
         width: width,
         child: ListView.builder(
           controller: _code,
-          itemExtent: WsMetrics.lhMono,
+          itemExtent: rowHeight,
           itemCount: lines.length,
           itemBuilder: (context, index) => ColoredBox(
             color: index + 1 == line ? ws.accentSubtle : Colors.transparent,
