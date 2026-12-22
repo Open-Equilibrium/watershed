@@ -13,8 +13,8 @@ Validate orchestration with technical teams first, then adopt the [integrated wo
 Follow ADR-0350 for Liquid's agent surface.
 
 - **Browser.** For screen recording, choose between WebKit snapshots and ScreenCaptureKit with macOS Screen Recording permission. Server tabs need downloads, file choosers, popups, sign-in dialogs, load failure pages, keyboard selection, floating preview on panel close and moves between hosts.
-- **Right panel.** The side chat and the Devices tab. Keep panel tabs over a restart, drag several at once, open a subagent beside the Chat and one on another agent host, show file comments between the lines and a Diff over all repositories.
-- **Voice and files.** Add T3's microphone and speech models to composer and annotation editor. Resolve [Office previews](docs/decisions/open-decisions.html#d-123).
+- **Right panel.** The Devices tab. Keep panel tabs over a restart, drag several at once, open a subagent beside the Chat and one on another agent host, show file comments between the lines and a Diff over all repositories.
+- **Voice and files.** Add T3's microphone and speech models to composer and annotation editor. Resolve [Office and EPUB previews](docs/decisions/open-decisions.html#d-123). Preview archives and SQLite files.
 - **Workflows.** Live updates, a feed with references and linked threads, Needs you shortcuts, external edit warning and remaining Labs settings.
 - **Recent searches.** Keep them across starts only once the maintainer decides how private text is stored on disk.
 - **Sidebar.** Supply provider badges plus model and handoff hover details through Meta-Harness. Add linked issues and PRs in the right panel, and Copy link once the maintainer decides what the link opens.
