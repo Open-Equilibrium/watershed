@@ -18467,12 +18467,14 @@ impl SseDecode for crate::api::attachments::BridgeAttachment {
             <crate::api::attachments::BridgeAttachmentKind>::sse_decode(deserializer);
         let mut var_id = <String>::sse_decode(deserializer);
         let mut var_name = <String>::sse_decode(deserializer);
+        let mut var_shown = <String>::sse_decode(deserializer);
         let mut var_mimeType = <String>::sse_decode(deserializer);
         let mut var_sizeBytes = <i64>::sse_decode(deserializer);
         return crate::api::attachments::BridgeAttachment {
             kind: var_kind,
             id: var_id,
             name: var_name,
+            shown: var_shown,
             mime_type: var_mimeType,
             size_bytes: var_sizeBytes,
         };
@@ -30894,6 +30896,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::attachments::BridgeAttachment
             self.kind.into_into_dart().into_dart(),
             self.id.into_into_dart().into_dart(),
             self.name.into_into_dart().into_dart(),
+            self.shown.into_into_dart().into_dart(),
             self.mime_type.into_into_dart().into_dart(),
             self.size_bytes.into_into_dart().into_dart(),
         ]
@@ -40141,6 +40144,7 @@ impl SseEncode for crate::api::attachments::BridgeAttachment {
         <crate::api::attachments::BridgeAttachmentKind>::sse_encode(self.kind, serializer);
         <String>::sse_encode(self.id, serializer);
         <String>::sse_encode(self.name, serializer);
+        <String>::sse_encode(self.shown, serializer);
         <String>::sse_encode(self.mime_type, serializer);
         <i64>::sse_encode(self.size_bytes, serializer);
     }

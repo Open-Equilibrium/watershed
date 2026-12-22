@@ -16285,14 +16285,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeAttachment dco_decode_bridge_attachment(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 5)
-      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
     return BridgeAttachment(
       kind: dco_decode_bridge_attachment_kind(arr[0]),
       id: dco_decode_String(arr[1]),
       name: dco_decode_String(arr[2]),
-      mimeType: dco_decode_String(arr[3]),
-      sizeBytes: dco_decode_i_64(arr[4]),
+      shown: dco_decode_String(arr[3]),
+      mimeType: dco_decode_String(arr[4]),
+      sizeBytes: dco_decode_i_64(arr[5]),
     );
   }
 
@@ -24185,12 +24186,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_kind = sse_decode_bridge_attachment_kind(deserializer);
     var var_id = sse_decode_String(deserializer);
     var var_name = sse_decode_String(deserializer);
+    var var_shown = sse_decode_String(deserializer);
     var var_mimeType = sse_decode_String(deserializer);
     var var_sizeBytes = sse_decode_i_64(deserializer);
     return BridgeAttachment(
       kind: var_kind,
       id: var_id,
       name: var_name,
+      shown: var_shown,
       mimeType: var_mimeType,
       sizeBytes: var_sizeBytes,
     );
@@ -34739,6 +34742,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bridge_attachment_kind(self.kind, serializer);
     sse_encode_String(self.id, serializer);
     sse_encode_String(self.name, serializer);
+    sse_encode_String(self.shown, serializer);
     sse_encode_String(self.mimeType, serializer);
     sse_encode_i_64(self.sizeBytes, serializer);
   }
