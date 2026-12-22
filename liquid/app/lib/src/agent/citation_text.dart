@@ -300,10 +300,10 @@ TextEditingValue _guarded(TextEditingValue before, TextEditingValue next) {
   );
 }
 
-String insertedText(TextEditingValue before, TextEditingValue next) {
+TextRange insertedRange(TextEditingValue before, TextEditingValue next) {
   final edit = _editedAt(before, next) ?? _diffed(before.text, next.text);
   final end = next.text.length - (before.text.length - edit.oldEnd);
-  return end <= edit.from ? '' : next.text.substring(edit.from, end);
+  return TextRange(start: edit.from, end: math.max(edit.from, end));
 }
 
 ({int from, int oldEnd})? _editedAt(

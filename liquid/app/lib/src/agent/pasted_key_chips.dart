@@ -23,6 +23,10 @@ class PastedKeyFormatter extends TextInputFormatter {
 
   final ValueChanged<List<PastedKey>> onKeys;
   final bool Function(String value) fillSecret;
+  late final actions = <Type, Action<Intent>>{
+    UndoTextIntent: _KeepsPlain<UndoTextIntent>(this),
+    RedoTextIntent: _KeepsPlain<RedoTextIntent>(this),
+  };
   var _plain = false;
 
   bool pastesPlain(KeyEvent event, FocusNode? field) {
@@ -47,23 +51,36 @@ class PastedKeyFormatter extends TextInputFormatter {
     TextEditingValue newValue,
   ) {
     if (_plain) return newValue;
-    final inserted = insertedText(oldValue, newValue);
-    if (inserted.length < _shortestKey) return newValue;
-    final pasted = splitPastedKeys(inserted);
+    final range = insertedRange(oldValue, newValue);
+    if (range.end - range.start < _shortestKey) return newValue;
+    final pasted = splitPastedKeys(range.textInside(newValue.text));
     if (pasted == null) return newValue;
     final (:keys, :text) = pasted;
     if (keys.length == 1 && text.isEmpty && fillSecret(keys.single.value)) {
       return oldValue;
     }
     onKeys(keys);
-    final end = newValue.selection.isValid
-        ? newValue.selection.end
-        : newValue.text.length;
-    final from = end - inserted.length;
     return TextEditingValue(
-      text: newValue.text.replaceRange(from, end, text),
-      selection: TextSelection.collapsed(offset: from + text.length),
+      text: newValue.text.replaceRange(range.start, range.end, text),
+      selection: TextSelection.collapsed(offset: range.start + text.length),
     );
+  }
+}
+
+class _KeepsPlain<T extends Intent> extends Action<T> {
+  _KeepsPlain(this.formatter);
+
+  final PastedKeyFormatter formatter;
+
+  @override
+  Object? invoke(T intent) {
+    final plain = formatter._plain;
+    formatter._plain = true;
+    try {
+      return callingAction?.invoke(intent);
+    } finally {
+      formatter._plain = plain;
+    }
   }
 }
 

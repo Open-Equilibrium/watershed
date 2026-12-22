@@ -255,19 +255,22 @@ class _QuestionCardState extends State<QuestionCard> with ReadDelay {
                                 _pastedKeys.pastesPlain(event, _field)
                                 ? KeyEventResult.handled
                                 : KeyEventResult.ignored,
-                            child: TextField(
-                              key: const Key('answer'),
-                              controller: _textOf(question),
-                              focusNode: _field,
-                              inputFormatters: [_pastedKeys],
-                              onEditingComplete: () {},
-                              onChanged: (value) =>
-                                  setState(() => _typed[question.id] = value),
-                              decoration: InputDecoration.collapsed(
-                                hintText: question.options.isEmpty
-                                    ? 'Type your answer'
-                                    : 'Type your own answer, or leave this blank to use the selected option',
-                                hintStyle: TextStyle(color: ws.textFaint),
+                            child: Actions(
+                              actions: _pastedKeys.actions,
+                              child: TextField(
+                                key: const Key('answer'),
+                                controller: _textOf(question),
+                                focusNode: _field,
+                                inputFormatters: [_pastedKeys],
+                                onEditingComplete: () {},
+                                onChanged: (value) =>
+                                    setState(() => _typed[question.id] = value),
+                                decoration: InputDecoration.collapsed(
+                                  hintText: question.options.isEmpty
+                                      ? 'Type your answer'
+                                      : 'Type your own answer, or leave this blank to use the selected option',
+                                  hintStyle: TextStyle(color: ws.textFaint),
+                                ),
                               ),
                             ),
                           ),

@@ -15,10 +15,37 @@ import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'pasted_keys_kit.dart';
 
+final _answer = find.byKey(const Key('answer'));
 final _macOS = TargetPlatformVariant.only(TargetPlatform.macOS);
 
 String _saved(int stored, [String name = 'GITHUB_TOKEN']) =>
     securedKeyReference(name, keyFile(stored));
+
+const _secretRequest = BridgeRequest(
+  id: 'secret',
+  turn: 1,
+  questions: [],
+  secret: BridgeSecretRequest(
+    label: 'GITHUB_TOKEN',
+    reason: 'To push.',
+    file: false,
+    fields: [
+      BridgeSecretField(
+        name: 'GITHUB_TOKEN',
+        label: 'GITHUB_TOKEN',
+        secret: true,
+        optional: false,
+      ),
+    ],
+  ),
+);
+
+String _secretField(WidgetTester tester) => tester
+    .widgetList<TextField>(find.byType(TextField))
+    .where((field) => field.obscureText)
+    .single
+    .controller!
+    .text;
 
 void main() {
   setUp(readPlainMarkdown);
@@ -27,6 +54,7 @@ void main() {
   final elsewhere = find.text(
     'These keys are saved on another agent host. Remove them to send.',
   );
+  const pause = Duration(seconds: 1);
 
   testWidgets('a pasted key waits beside the draft, and once secured the '
       'message carries only where it is kept', (tester) async {
@@ -72,6 +100,49 @@ void main() {
     expect(chat.draft.text, isEmpty);
     expect(chat.keys, hasLength(1));
   }, variant: _macOS);
+
+  testWidgets('undo and redo keep a key that was pasted as plain text', (
+    tester,
+  ) async {
+    final chat = await showChat(
+      tester,
+      transcript: [command(1, 1, 'git push')],
+      turns: [runningTurn(1)],
+      requests: [_secretRequest],
+    );
+    await chat.type('');
+    await tester.pump(pause);
+    await chat.paste(fakeKey(), plain: true);
+    await tester.pump(pause);
+    await undo(tester);
+    expect(chat.draft.text, isEmpty);
+    await chat.press(LogicalKeyboardKey.keyZ, shift: true);
+    expect(chat.draft.text, fakeKey());
+
+    await tester.pump(pause);
+    await chat.type('');
+    await tester.pump(pause);
+    await undo(tester);
+    expect(chat.draft.text, fakeKey());
+    expect(chat.keys, isEmpty);
+    expect(_secretField(tester), isEmpty);
+  }, variant: _macOS);
+
+  testWidgets('a key is cut out where it was inserted, wherever the caret is', (
+    tester,
+  ) async {
+    final chat = await showChat(tester);
+    await chat.type('');
+    tester.testTextInput.updateEditingValue(
+      TextEditingValue(
+        text: 'use\n${fakeKey()}\nand go',
+        selection: const TextSelection.collapsed(offset: 0),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(chat.draft.text, 'use\nand go');
+    expect(chat.keys, hasLength(1));
+  });
 
   testWidgets('nothing is sent or stashed while a key waits', (tester) async {
     final chat = await showChat(tester);
@@ -271,39 +342,12 @@ void main() {
       tester,
       transcript: [command(1, 1, 'git push')],
       turns: [runningTurn(1)],
-      requests: [
-        const BridgeRequest(
-          id: 'secret',
-          turn: 1,
-          questions: [],
-          secret: BridgeSecretRequest(
-            label: 'GITHUB_TOKEN',
-            reason: 'To push.',
-            file: false,
-            fields: [
-              BridgeSecretField(
-                name: 'GITHUB_TOKEN',
-                label: 'GITHUB_TOKEN',
-                secret: true,
-                optional: false,
-              ),
-            ],
-          ),
-        ),
-      ],
+      requests: [_secretRequest],
     );
     await chat.type(fakeKey());
     expect(chat.draft.text, isEmpty);
     expect(chat.keys, isEmpty);
-    expect(
-      tester
-          .widgetList<TextField>(find.byType(TextField))
-          .where((field) => field.obscureText)
-          .single
-          .controller!
-          .text,
-      fakeKey(),
-    );
+    expect(_secretField(tester), fakeKey());
     await chat.type(fakeKey('2'));
     expect(chat.keys.single.value, fakeKey('2'));
   });
@@ -469,9 +513,8 @@ void main() {
       ],
     );
     await tester.pump(const Duration(milliseconds: 500));
-    final answer = find.byKey(const Key('answer'));
-    await typeInto(tester, answer, 'This one');
-    await tester.enterText(answer, 'This one\n${fakeKey()}');
+    await typeInto(tester, _answer, 'This one');
+    await tester.enterText(_answer, 'This one\n${fakeKey()}');
     await tester.pumpAndSettle();
     await tap(tester, find.text('Submit answer'));
     expect(chat.actions, isEmpty);
@@ -486,12 +529,31 @@ void main() {
       request: questionsOf('q2', [questionOf('token', 'Which token?')]),
     );
     await tester.pump(const Duration(milliseconds: 500));
-    await typeInto(tester, answer, fakeKey('2'));
+    await typeInto(tester, _answer, fakeKey('2'));
     await tap(tester, find.byTooltip('Close'));
     await chat.emit(BridgeEventKind.requestResolved, requestId: 'q2');
     expect(chat.keys.single.value, fakeKey('2'));
     expectOne(keyChip('GITHUB_TOKEN'));
   });
+
+  testWidgets('undo keeps a key pasted as plain text into an answer', (
+    tester,
+  ) async {
+    final chat = await showChat(
+      tester,
+      requests: [
+        questionsOf('q1', [questionOf('token', 'Which token?')]),
+      ],
+    );
+    await tester.pump(pause);
+    await chat.paste(fakeKey(), plain: true, into: _answer);
+    await tester.pump(pause);
+    await typeInto(tester, _answer, '');
+    await tester.pump(pause);
+    await undo(tester);
+    expectNone(keyChip('GITHUB_TOKEN'));
+    expect(tester.widget<TextField>(_answer).controller!.text, fakeKey());
+  }, variant: _macOS);
 
   testWidgets('keys fit a narrow composer', (tester) async {
     final chat = await showChat(tester, size: const Size(700, 600));

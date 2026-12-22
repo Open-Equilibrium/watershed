@@ -880,36 +880,43 @@ class _ComposerState extends State<Composer> with Listening {
                                         constraints: const BoxConstraints(
                                           maxHeight: composerFieldMaxHeight,
                                         ),
-                                        child: TextField(
-                                          key: const Key('composer'),
-                                          controller: controller,
-                                          focusNode: widget.focusNode,
-                                          inputFormatters: [_pastedKeys],
-                                          minLines: 2,
-                                          maxLines: null,
-                                          style: TextStyle(
-                                            fontFamily: font.family.isEmpty
-                                                ? null
-                                                : font.family,
-                                            fontSize: font.size,
-                                            height:
-                                                WsMetrics.lhComposer /
-                                                WsMetrics.fsUi,
-                                            color: ws.text,
-                                          ),
-                                          decoration: InputDecoration.collapsed(
-                                            hintText: approving
-                                                ? 'Send a message to decline and redirect the agent'
-                                                : state.agents.composing.value
-                                                ? 'Describe the agent’s job…'
-                                                : suggestion != null
-                                                ? suggestion.text
-                                                : tide
-                                                ? 'Ask Tide. @ mention, / commands'
-                                                : 'Ask anything. @ files, \$ skills, / commands',
-                                            hintStyle: TextStyle(
-                                              color: ws.textPlaceholder,
+                                        child: Actions(
+                                          actions: _pastedKeys.actions,
+                                          child: TextField(
+                                            key: const Key('composer'),
+                                            controller: controller,
+                                            focusNode: widget.focusNode,
+                                            inputFormatters: [_pastedKeys],
+                                            minLines: 2,
+                                            maxLines: null,
+                                            style: TextStyle(
+                                              fontFamily: font.family.isEmpty
+                                                  ? null
+                                                  : font.family,
+                                              fontSize: font.size,
+                                              height:
+                                                  WsMetrics.lhComposer /
+                                                  WsMetrics.fsUi,
+                                              color: ws.text,
                                             ),
+                                            decoration:
+                                                InputDecoration.collapsed(
+                                                  hintText: approving
+                                                      ? 'Send a message to decline and redirect the agent'
+                                                      : state
+                                                            .agents
+                                                            .composing
+                                                            .value
+                                                      ? 'Describe the agent’s job…'
+                                                      : suggestion != null
+                                                      ? suggestion.text
+                                                      : tide
+                                                      ? 'Ask Tide. @ mention, / commands'
+                                                      : 'Ask anything. @ files, \$ skills, / commands',
+                                                  hintStyle: TextStyle(
+                                                    color: ws.textPlaceholder,
+                                                  ),
+                                                ),
                                           ),
                                         ),
                                       ),

@@ -18,7 +18,7 @@ Finder keyChip(String name) => find.bySemanticsLabel('$name, pasted key');
 extension PastedKeysBench on ChatBench {
   List<PastedKey> get keys => state.composerDrafts.keys.items;
 
-  Future<void> paste(String text, {bool plain = false}) async {
+  Future<void> paste(String text, {bool plain = false, Finder? into}) async {
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
       SystemChannels.platform,
       (call) async => switch (call.method) {
@@ -30,7 +30,7 @@ extension PastedKeysBench on ChatBench {
     final read = readClipboard;
     readClipboard = () async => Pasted(text: text);
     addTearDown(() => readClipboard = read);
-    await tap(tester, composer);
+    await tap(tester, into ?? composer);
     await press(LogicalKeyboardKey.keyV, shift: plain);
   }
 }
