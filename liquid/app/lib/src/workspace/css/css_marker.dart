@@ -98,7 +98,10 @@ CssStyle markerStyle(Box item, CssStyle style) {
 
 CssStyle _made(Box item, CssStyle style, CssStyle? own) => CssStyle({
   for (final MapEntry(:key, :value) in style.map.entries)
-    if (_isFont(key) || key == 'list-style-type' || key.endsWith('-spacing'))
+    if (_isFont(key) ||
+        key == 'zoom' ||
+        key == 'list-style-type' ||
+        key.endsWith('-spacing'))
       key: value,
   if (own != null)
     for (final MapEntry(:key, :value) in own.map.entries)

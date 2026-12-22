@@ -251,9 +251,12 @@ void _stroked(
   List<String> lines,
   int side,
 ) {
-  final widths = [insets.left, insets.top, insets.right, insets.bottom];
-  final even = widths.toSet().length == 1;
-  if (!even) {
+  final widths = [
+    for (final each in [insets.left, insets.top, insets.right, insets.bottom])
+      each.round(),
+  ];
+  final clipped = widths.toSet().length > 1 || widths.any((each) => each.isOdd);
+  if (clipped) {
     canvas
       ..save()
       ..clipPath(
@@ -266,17 +269,19 @@ void _stroked(
   strokePath(
     canvas,
     ink,
-    _outline(insetShape(shape, insets / 2)),
+    _outline(insetShape(shape, insets ~/ 2)),
     colours[side],
     width,
     lines[side],
     closed: true,
-    drawn: math.max(
-      width,
-      math.max(widths[(side + 1) % 4], widths[(side + 3) % 4]),
-    ),
+    drawn:
+        math.max(
+          width,
+          math.max(widths[(side + 1) % 4], widths[(side + 3) % 4]).toDouble(),
+        ) *
+        (clipped && !(lines[side] == 'dotted' && width > 3) ? 2 : 1),
   );
-  if (!even) canvas.restore();
+  if (clipped) canvas.restore();
 }
 
 void _double(Canvas canvas, RRect shape, EdgeInsets insets, Color colour) {

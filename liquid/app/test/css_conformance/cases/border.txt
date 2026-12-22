@@ -275,3 +275,24 @@
 .d { outline: .5pt solid #693; }
 ---
 <div className="page"><div className="a">x</div><div className="b">x</div><div className="c">x</div><div className="d">x</div></div>
+
+=== small-dashes paint=1
+.page { display: flex; gap: 4px; padding: 4px; }
+i { width: 13px; height: 13px; border-radius: 3px; border: 1.5px dashed #b6bcc6; box-sizing: border-box; }
+.b { width: 14px; height: 14px; border-radius: 4px; }
+.c { width: 11px; height: 11px; border-radius: 2px; }
+.d { width: 20px; height: 12px; border-radius: 3px; border-width: 1px; }
+.e { width: 12px; height: 12px; border-radius: 3px; border-width: 1px; }
+.f { width: 12px; height: 12px; border-width: 1.5px; }
+---
+<div className="page"><i /><i className="b" /><i className="c" /><i className="d" /><i className="e" /><i className="f" /></div>
+
+=== odd-round-lines paint=1
+.page { display: flex; gap: 4px; padding: 4px; }
+i { width: 40px; height: 34px; border-radius: 6px; border: 3px dashed #336699; box-sizing: border-box; }
+.b { border-width: 5px; border-radius: 12px; }
+.c { border: 5px dotted #336699; border-radius: 12px; }
+.d { border: 3px dotted #336699; border-radius: 12px; }
+.e { border: 1px dashed #336699; border-radius: 8px; }
+---
+<div className="page"><i /><i className="b" /><i className="c" /><i className="d" /><i className="e" /></div>

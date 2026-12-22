@@ -57,6 +57,10 @@ const _footed = {
 const _typed =
     '↔↕↖↗↘↙↩↪⌨⏏▪▫▶◀◻◼☀☁☂☃☄☎☑☘☠☢☣☦☪☮☯☸☹☺♀♂♟♠♣♥♦♨♻♾⚒⚔⚕⚖⚗⚙⚛⚜⚠⚰⚱✂✈✉✏✒✔✖✝✡✳✴❄❇❣❤';
 
+const _typedGreek =
+    '͵ͺ΄ΆΈΉΊΌΎΐΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΪΫάέήίΰαβγδεζηθικλμνξορςστυφχψωϊϋόύώϲϳ'
+    'ⅣⅥⅦⅧⅨⅪⅫⅳⅵⅶⅷⅸⅺⅻ';
+
 Map<int, String> _sorted(Map<String, String> fonts) => {
   for (final MapEntry(:key, :value) in {..._always, ...fonts}.entries)
     for (final code in value.runes) code: key,
@@ -65,7 +69,11 @@ Map<int, String> _sorted(Map<String, String> fonts) => {
 };
 
 final _systems = _sorted(_system);
-final _typeds = {..._plains, for (final code in _typed.runes) code: 'Menlo'};
+final _typeds = {
+  ..._plains,
+  for (final code in _typed.runes) code: 'Menlo',
+  for (final code in _typedGreek.runes) code: 'Times',
+};
 final _plains = _sorted(_plain);
 final _serifs = _sorted(_footed);
 
@@ -75,8 +83,8 @@ bool tracked(int code) =>
     code >= 0x10a0 && code < 0x1100;
 
 bool isSymbol(int code) =>
-    code >= 0x203c &&
-    (_plains.containsKey(code) || code == 0x3000 || code == 0xfe0f);
+    code >= 0x370 &&
+    (_typeds.containsKey(code) || code == 0x3000 || code == 0xfe0f);
 
 String? symbolFont(int code, String family, {required bool system}) => (system
     ? _systems

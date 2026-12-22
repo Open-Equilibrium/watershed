@@ -76,7 +76,7 @@ impl Element for At<'_, '_> {
         {
             (_, Json::String(text)) => Some(text.clone()),
             (_, Json::Number(number)) => Some(number.to_string()),
-            (held, Json::Bool(set)) if held.starts_with("aria-") => Some(set.to_string()),
+            (held, Json::Bool(set)) if spelled(held) => Some(set.to_string()),
             (_, Json::Bool(true)) => Some(String::new()),
             _ => None,
         }
@@ -269,4 +269,10 @@ impl<'t> Elements<'t> {
         waiting.extend(parts.into_iter().rev());
         id
     }
+}
+
+fn spelled(prop: &str) -> bool {
+    prop.starts_with("aria-")
+        || prop.starts_with("data-")
+        || matches!(prop, "draggable" | "contentEditable" | "spellCheck")
 }

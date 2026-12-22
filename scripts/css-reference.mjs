@@ -36,7 +36,7 @@ function asset(url) {
 
 async function mount({ css, view }) {
   const kept = view.replace(/\{"(.*?)"\}/g, (_, text) => JSON.parse(`"${text}"`).replace(/ /g, "\ue000").replace(/\n/g, "\ue001").replace(/\t/g, "\ue002"));
-  const xml = kept.replace(/=\{true\}/g, '=""').replace(/=\{(.*?)\}/g, '="$1"');
+  const xml = kept.replace(/((?:data|aria)-[a-z-]+)=\{(true|false)\}/g, '$1="$2"').replace(/=\{true\}/g, '=""').replace(/=\{(.*?)\}/g, '="$1"');
   const source = new DOMParser().parseFromString(xml, "text/xml");
   const problem = source.querySelector("parsererror");
   if (problem) throw new Error(problem.textContent);
