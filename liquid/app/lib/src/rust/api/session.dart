@@ -22,6 +22,7 @@ import 'host_settings.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'project_settings.dart';
+import 'provider_setup.dart';
 import 'scheduled_tasks.dart';
 import 'terminal.dart';
 import 'thread.dart';
@@ -37,7 +38,20 @@ import 'workflows.dart';
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<AgentHost>>
 abstract class AgentHost implements RustOpaqueInterface {
+  Future<void> acceptSignIn({
+    required String instance,
+    required String flow,
+    required String step,
+  });
+
   Future<BridgeHostProject> addHostProject({required String root});
+
+  Future<void> addProvider({required BridgeNewProvider provider});
+
+  Future<void> addProviderModel({
+    required String instance,
+    required String model,
+  });
 
   Stream<BridgeEvent> agentAnnouncements();
 
@@ -116,6 +130,13 @@ abstract class AgentHost implements RustOpaqueInterface {
     required AgentHost from,
     required BridgeConfigChanges shown,
   });
+
+  Future<void> cancelInstall({
+    required String instance,
+    required String operation,
+  });
+
+  Future<void> cancelSignIn({required String instance, required String flow});
 
   Future<void> cancelWorkflow({required String runId});
 
@@ -221,6 +242,8 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<BridgeHostSettings> hostSettings();
 
+  Future<void> installProvider({required String instance});
+
   Future<BridgeGitHubRepositoryLookup> lookupGithubRepository({
     required String repository,
   });
@@ -238,11 +261,22 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<BridgeProjectSettings> projectSettings({required String root});
 
+  Stream<BridgeProviderSetup> providerSetup({required String instance});
+
+  Future<void> providerSetupStop({required String instance});
+
   Future<List<BridgeProviderStatus>> providerStatuses();
 
   Future<List<BridgeProvider>> providers();
 
   Future<void> refreshProvider({required String instance});
+
+  Future<void> removeProvider({required String instance});
+
+  Future<void> removeProviderModel({
+    required String instance,
+    required String model,
+  });
 
   Future<void> resumeWorkflow({required String runId});
 
@@ -278,6 +312,11 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<void> setGithubHost({required String host, required bool enabled});
 
+  Future<void> setProviderEnabled({
+    required String instance,
+    required bool enabled,
+  });
+
   Future<void> setScheduledTaskDelivery({
     required String id,
     required BridgeDelivery delivery,
@@ -295,6 +334,8 @@ abstract class AgentHost implements RustOpaqueInterface {
   Future<void> setUsagePrices({required BridgeUsagePriceChanges changes});
 
   Future<BridgeModelChoice?> sourceControlWriterModel();
+
+  Future<void> startSignIn({required String instance, String? method});
 
   Future<BridgeModelChoice?> textGenerationModel();
 
@@ -1148,6 +1189,9 @@ class BridgeProviderStatus {
   final bool? usageAccess;
   final BridgeProviderUpdate? update;
   final BridgeProviderProblem? problem;
+  final BridgeSetupOffer? setup;
+  final List<String>? customModels;
+  final bool removable;
 
   const BridgeProviderStatus({
     required this.instance,
@@ -1161,6 +1205,9 @@ class BridgeProviderStatus {
     this.usageAccess,
     this.update,
     this.problem,
+    this.setup,
+    this.customModels,
+    this.removable = false,
   });
 
   @override
@@ -1175,7 +1222,10 @@ class BridgeProviderStatus {
       driver.hashCode ^
       usageAccess.hashCode ^
       update.hashCode ^
-      problem.hashCode;
+      problem.hashCode ^
+      setup.hashCode ^
+      customModels.hashCode ^
+      removable.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1192,7 +1242,10 @@ class BridgeProviderStatus {
           driver == other.driver &&
           usageAccess == other.usageAccess &&
           update == other.update &&
-          problem == other.problem;
+          problem == other.problem &&
+          setup == other.setup &&
+          customModels == other.customModels &&
+          removable == other.removable;
 }
 
 enum BridgeProviderStatusKey { disabled, neutral, ready, warning, error }
