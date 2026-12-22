@@ -1,34 +1,64 @@
 import 'package:flutter/painting.dart';
 
-typedef _Span = ({double from, double to, double cover});
+const _whole = 1 / 256;
 
-bool fillSharp(Canvas canvas, Rect rect, Paint paint) {
+bool fillSharp(Canvas canvas, Rect rect, Paint paint, {Rect? hole}) {
   final m = canvas.getTransform();
   if (paint.shader != null || paint.maskFilter != null) return false;
   if (paint.imageFilter != null || paint.colorFilter != null) return false;
   if (m[1] != 0 || m[4] != 0 || m[3] != 0 || m[7] != 0) return false;
-  if (m[0] <= 0 || m[5] <= 0 || !paint.isAntiAlias) return false;
-  if (rect.isEmpty || !rect.isFinite) return false;
-  final across = _spans(rect.left * m[0] + m[12], rect.right * m[0] + m[12]);
-  final down = _spans(rect.top * m[5] + m[13], rect.bottom * m[5] + m[13]);
-  if (across.length + down.length == 2 &&
-      across.first.cover == 1 &&
-      down.first.cover == 1) {
-    return false;
+  if (m[0] <= 0 || m[5] <= 0 || rect.isEmpty || !rect.isFinite) return false;
+  Rect dots(Rect given) {
+    final placed = Rect.fromLTRB(
+      given.left * m[0] + m[12],
+      given.top * m[5] + m[13],
+      given.right * m[0] + m[12],
+      given.bottom * m[5] + m[13],
+    );
+    double near(double edge) {
+      final whole = edge.roundToDouble();
+      return !paint.isAntiAlias
+          ? (edge + 0.5).floorToDouble()
+          : (edge - whole).abs() < _whole
+          ? whole
+          : edge;
+    }
+
+    return Rect.fromLTRB(
+      near(placed.left),
+      near(placed.top),
+      near(placed.right),
+      near(placed.bottom),
+    );
   }
-  final colour = paint.color;
+
+  final outer = dots(rect);
+  final inner = hole == null || hole.isEmpty ? null : dots(hole);
+  final across = _cuts([outer.left, outer.right, ?inner?.left, ?inner?.right]);
+  final down = _cuts([outer.top, outer.bottom, ?inner?.top, ?inner?.bottom]);
+  if (paint.isAntiAlias && inner == null && across.length + down.length == 4) {
+    if (outer.width >= 1 && outer.height >= 1) return false;
+  }
   final part = Paint()
     ..isAntiAlias = false
     ..blendMode = paint.blendMode;
-  for (final y in down) {
-    for (final x in across) {
-      part.color = colour.withValues(alpha: colour.a * x.cover * y.cover);
+  for (var y = 1; y < down.length; y++) {
+    for (var x = 1; x < across.length; x++) {
+      final cell = Rect.fromLTRB(
+        across[x - 1],
+        down[y - 1],
+        across[x],
+        down[y],
+      );
+      final share = _share(outer, cell) - _share(inner, cell);
+      if (share <= 0) continue;
+      part.color = paint.color.withValues(alpha: paint.color.a * share);
       canvas.drawRect(
         Rect.fromLTRB(
-          (x.from - m[12]) / m[0],
-          (y.from - m[13]) / m[5],
-          (x.to - m[12]) / m[0],
-          (y.to - m[13]) / m[5],
+          (cell.left - m[12]) / m[0],
+          (cell.top - m[13]) / m[5],
+          (cell.right - m[12]) / m[0],
+          (cell.bottom - m[13]) / m[5],
         ),
         part,
       );
@@ -37,25 +67,28 @@ bool fillSharp(Canvas canvas, Rect rect, Paint paint) {
   return true;
 }
 
-const _whole = 1 / 256;
+List<double> _cuts(List<double> edges) => {
+  for (final edge in edges) ...[edge.floorToDouble(), edge.ceilToDouble()],
+}.toList()..sort();
 
-List<_Span> _spans(double from, double to) {
-  final (first, last) = (
-    (from + _whole).floorToDouble(),
-    (to - _whole).ceilToDouble(),
-  );
-  if (last - first <= 1) {
-    return [(from: first, to: first + 1, cover: to - from)];
+double _share(Rect? shape, Rect cell) {
+  final both = shape?.intersect(cell);
+  if (both == null || both.width <= 0 || both.height <= 0) return 0;
+  return both.width * both.height / (cell.width * cell.height);
+}
+
+({Rect outer, Rect inner})? straightFrame(Path path, Paint paint) {
+  if (paint.strokeJoin != StrokeJoin.miter) return null;
+  final bounds = path.getBounds();
+  final metrics = path.computeMetrics().iterator;
+  if (!metrics.moveNext() || !metrics.current.isClosed) return null;
+  final length = metrics.current.length;
+  final around = 2 * (bounds.width + bounds.height);
+  if ((length - around).abs() > around * 1e-4 || metrics.moveNext()) {
+    return null;
   }
-  final (inner, outer) = (
-    from - first > _whole ? first + 1 : first,
-    last - to > _whole ? last - 1 : last,
-  );
-  return [
-    if (inner > first) (from: first, to: inner, cover: inner - from),
-    if (outer > inner) (from: inner, to: outer, cover: 1),
-    if (last > outer) (from: outer, to: last, cover: to - outer),
-  ];
+  final half = paint.strokeWidth / 2;
+  return (outer: bounds.inflate(half), inner: bounds.deflate(half));
 }
 
 Rect? straightLine(Path path, Paint paint) {

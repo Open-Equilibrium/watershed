@@ -140,6 +140,16 @@ final class CssStyle {
     return values.isEmpty ? null : values[index % values.length];
   }
 
+  String cased(String text) => switch (str('text-transform')) {
+    'uppercase' => text.toUpperCase(),
+    'lowercase' => text.toLowerCase(),
+    'capitalize' => text.replaceAllMapped(
+      RegExp(r'(^|[\s-])(\p{L})', unicode: true),
+      (found) => '${found[1]}${found[2]!.toUpperCase()}',
+    ),
+    _ => text,
+  };
+
   late final String display = str('display', 'inline');
   late final String position = str('position', 'static');
   late final Color colour = colourOf(map['color']) ?? const Color(0xff000000);

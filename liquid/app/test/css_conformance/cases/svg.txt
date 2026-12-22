@@ -624,3 +624,18 @@ svg { display: block; fill: none; stroke: #336699; stroke-width: 2; }
 svg { display: block; width: 120px; height: 90px; } text { font: 0.5px Ahem; fill: #369; paint-order: stroke; stroke: #c33; stroke-width: 0.1px; } .b { stroke: none; font-size: 0.5px; }
 ---
 <div className="page"><svg viewBox="0 0 4 3" preserveAspectRatio="none"><text x="1" y="1" textAnchor="middle">X</text><text x="2.5" y="1" className="b">XX</text><text x="1" y="2" className="b" textAnchor="middle">X</text></svg></div>
+
+=== words-in-other-cases paint=1
+.page { padding: 4px; } text { font: 20px Ahem; fill: #222; } .u { text-transform: uppercase; } .l { text-transform: lowercase; } .c { text-transform: capitalize; }
+---
+<div className="page"><svg width="160" height="90"><text className="u" x="4" y="24">XppX pX</text><text className="l" x="4" y="50">PPxx PX</text><text className="c" x="4" y="76">ppx <tspan fill="#c33">pxp</tspan></text></svg></div>
+
+=== spaced-words-along-a-ring paint=1
+.page { padding: 4px; } text { font: 9px Ahem; fill: #222; letter-spacing: 0.3em; }
+---
+<div className="page"><svg width="140" height="140" viewBox="0 0 120 120"><path id="r" d="M60 18 A42 42 0 1 1 59.9 18" fill="none" /><text><textPath href="#r">XpXX pX XXpXX</textPath></text></svg></div>
+
+=== hard-edges-side-by-side paint=1
+.page { padding: 4.3px; } .m { shape-rendering: crispEdges; } .k rect { fill: rgba(200, 30, 60, 0.4); stroke: #246; stroke-width: 1.3; }
+---
+<div className="page"><svg className="m" width="87" height="45" viewBox="0 0 6 3"><rect x="0" y="0" width="1" height="1" /><rect x="1" y="0" width="1" height="1" /><rect x="2" y="1" width="1" height="1" /><rect x="3" y="1" width="1.02" height="1" /><rect x="4" y="1" width="1" height="1" /><rect x="4" y="2" width="1" height="1" /></svg><svg className="k" width="90" height="50"><rect x="4.4" y="3.2" width="30" height="20" /><rect x="50.1" y="8.7" width="22.3" height="31" /></svg></div>

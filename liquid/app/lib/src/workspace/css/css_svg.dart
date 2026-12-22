@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/painting.dart';
 import 'package:vector_math/vector_math_64.dart' show Matrix4;
 
@@ -312,6 +314,15 @@ final class SvgPainter {
     }
     final band = straightLine(line, stroke);
     if (band != null && fillSharp(canvas, band, stroke)) return;
+    if (sharpBox(box) &&
+        pattern.isEmpty &&
+        style.n('stroke-miterlimit', 4) > math.sqrt2) {
+      final frame = straightFrame(line, stroke);
+      if (frame != null &&
+          fillSharp(canvas, frame.outer, stroke, hole: frame.inner)) {
+        return;
+      }
+    }
     canvas.drawPath(line, stroke);
   }
 

@@ -355,15 +355,7 @@ final class _Run {
       if (text.isEmpty) return;
       spaced = text.endsWith(' ') || text.endsWith('\n');
     }
-    text = switch (style.str('text-transform')) {
-      'uppercase' => text.toUpperCase(),
-      'lowercase' => text.toLowerCase(),
-      'capitalize' => text.replaceAllMapped(
-        RegExp(r'(^|[\s-])(\p{L})', unicode: true),
-        (found) => '${found[1]}${found[2]!.toUpperCase()}',
-      ),
-      _ => text,
-    };
+    text = style.cased(text);
     pieces.add(Piece(PieceKind.text, host, text: text));
   }
 

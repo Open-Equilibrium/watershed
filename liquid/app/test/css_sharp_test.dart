@@ -36,6 +36,27 @@ void main() {
     expect(seen, [0, 102, 0]);
   });
 
+  test('a frame between dots shares them between its sides', () async {
+    final line = ink()..strokeWidth = 1;
+    final path = Path()..addRect(const Rect.fromLTRB(1.25, -4, 3.75, 4));
+    final seen = await _alphas((canvas) {
+      final frame = straightFrame(path, line)!;
+      expect(fillSharp(canvas, frame.outer, line, hole: frame.inner), isTrue);
+    }, 6);
+    expect(seen, [64, 191, 0, 191, 64, 0]);
+  });
+
+  test('a shape without soft edges covers a dot by its middle', () async {
+    final hard = ink()..isAntiAlias = false;
+    final seen = await _alphas((canvas) {
+      expect(
+        fillSharp(canvas, const Rect.fromLTRB(1.4, 0, 3.4, 1), hard),
+        isTrue,
+      );
+    }, 5);
+    expect(seen, [0, 255, 255, 0, 0]);
+  });
+
   test('turned, shaded and whole shapes are left to the canvas', () {
     final canvas = Canvas(PictureRecorder());
     expect(fillSharp(canvas, const Rect.fromLTRB(1, 1, 3, 3), ink()), isFalse);
