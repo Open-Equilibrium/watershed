@@ -893,14 +893,22 @@ extension ThreadActions on ThreadSession {
     return signedIn != null && signedIn >= (asked.atMs ?? 0);
   }
 
-  Future<String?> startMcpSignIn(BridgeMcpSignIn asked) async {
+  Future<BridgeMcpSignInPage> startMcpSignIn(BridgeMcpSignIn asked) async {
     final page = await _open.startMcpSignIn(asked.server);
-    if (page.url == null) _signedInTo(asked, page.signedInMs ?? 0);
-    return page.url;
+    if (page.signedInMs case final at? when page.url == null) {
+      _signedInTo(asked, at);
+    }
+    return page;
   }
 
-  Future<void> finishMcpSignIn(BridgeMcpSignIn asked, String address) async =>
-      _signedInTo(asked, await _open.finishMcpSignIn(asked.server, address));
+  Future<void> finishMcpSignIn(
+    BridgeMcpSignIn asked,
+    BridgeMcpSignInPage page,
+    String address,
+  ) async => _signedInTo(
+    asked,
+    await _open.finishMcpSignIn(asked.server, page.providerThread, address),
+  );
 
   void _signedInTo(BridgeMcpSignIn asked, int atMs) =>
       _state.mcpSignedIn.value = {

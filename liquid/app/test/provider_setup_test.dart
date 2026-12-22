@@ -507,7 +507,10 @@ void main() {
       final gate = host.gates['finishSignIn'] = Completer<void>();
       await tester.tap(find.text('Continue'));
       await tester.pump();
-      expect(host.calls, contains('finish sign-in codex flow-1 one#time'));
+      expect(
+        host.calls,
+        contains('finish sign-in codex flow-1 step-1 code one#time'),
+      );
       expect(tester.widget<TextField>(field).controller!.text, isEmpty);
       gate.completeError('the code has expired');
       await tester.pumpAndSettle();
@@ -533,7 +536,10 @@ void main() {
       );
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
-      expect(host.calls, contains('finish sign-in codex flow-1 $landed'));
+      expect(
+        host.calls,
+        contains('finish sign-in codex flow-1 step-1 address $landed'),
+      );
     });
 
     testWidgets('that starts again or ends forgets what was pasted', (

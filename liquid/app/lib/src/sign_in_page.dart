@@ -1,15 +1,35 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'agent/session_menus.dart' show systemOpen;
 import 'controls.dart';
 import 'copied.dart';
 import 'link_address.dart';
 import 'theme/tokens.g.dart';
 
+const unsafeSignInLink =
+    'This sign-in link is not a web address, so it was not opened.';
+const _notOpened =
+    'Could not open the sign-in page. Copy the link and open it in your '
+    'browser.';
 const _pastedLength = 16384;
 const _neverSecrets = 'Never paste a password or a key.';
+
+Future<String?> openSignInPage(String url) async {
+  if (Uri.tryParse(url)?.isScheme('https') != true) return unsafeSignInLink;
+  return await openedInBrowser(url) ? null : _notOpened;
+}
+
+Future<bool> openedInBrowser(String url) async {
+  try {
+    return (await systemOpen(url)).exitCode == 0;
+  } on ProcessException catch (_) {
+    return false;
+  }
+}
 
 class SignInPage extends StatelessWidget {
   const SignInPage({

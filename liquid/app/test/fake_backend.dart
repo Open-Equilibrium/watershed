@@ -932,8 +932,11 @@ class FakeAgentHost with CallHooks implements HostBackend {
       _asked('acceptSignIn', 'accept sign-in $instance $flow $step');
 
   @override
-  Future<void> finishSignIn(String instance, String flow, String pasted) =>
-      _asked('finishSignIn', 'finish sign-in $instance $flow $pasted');
+  Future<void> finishSignIn(String instance, BridgeSignInCode code) => _asked(
+    'finishSignIn',
+    'finish sign-in $instance ${code.flow} ${code.step} ${code.asked.name} '
+        '${code.pasted}',
+  );
 
   @override
   Future<void> cancelSignIn(String instance, String flow) =>
@@ -1564,6 +1567,7 @@ class FakeSession with CallHooks, HeldOpen implements SessionBackend {
   }
 
   BridgeMcpSignInPage mcpSignInPage = const BridgeMcpSignInPage(
+    providerThread: 'started',
     url: 'https://mcp.example/authorize?state=s1',
   );
   int mcpSignedInMs = 0;
@@ -1576,8 +1580,12 @@ class FakeSession with CallHooks, HeldOpen implements SessionBackend {
   }
 
   @override
-  Future<int> finishMcpSignIn(String server, String address) async {
-    calls.add('finishMcpSignIn $server $address');
+  Future<int> finishMcpSignIn(
+    String server,
+    String providerThread,
+    String address,
+  ) async {
+    calls.add('finishMcpSignIn $server $providerThread $address');
     await hook('finishMcpSignIn $server');
     return mcpSignedInMs;
   }

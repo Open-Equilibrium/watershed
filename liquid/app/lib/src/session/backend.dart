@@ -293,8 +293,8 @@ class HostBackend {
   Future<void> acceptSignIn(String instance, String flow, String step) =>
       _host.acceptSignIn(instance: instance, flow: flow, step: step);
 
-  Future<void> finishSignIn(String instance, String flow, String pasted) =>
-      _host.finishSignIn(instance: instance, flow: flow, pasted: pasted);
+  Future<void> finishSignIn(String instance, BridgeSignInCode code) =>
+      _host.finishSignIn(instance: instance, code: code);
 
   Future<void> cancelSignIn(String instance, String flow) =>
       _host.cancelSignIn(instance: instance, flow: flow);
@@ -707,8 +707,15 @@ class SessionBackend with HeldOpen {
       _session.declineSecret(request: request);
   Future<BridgeMcpSignInPage> startMcpSignIn(String server) =>
       _session.startMcpSignIn(server: server);
-  Future<int> finishMcpSignIn(String server, String address) =>
-      _session.finishMcpSignIn(server: server, address: address);
+  Future<int> finishMcpSignIn(
+    String server,
+    String providerThread,
+    String address,
+  ) => _session.finishMcpSignIn(
+    server: server,
+    providerThread: providerThread,
+    address: address,
+  );
   Future<BridgeStatistics> statistics() => _session.statistics();
   Future<BridgeContext?> context() => _session.context();
   Future<BridgeModelChoice?> model() => _session.model();

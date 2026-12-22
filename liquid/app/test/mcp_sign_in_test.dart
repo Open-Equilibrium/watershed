@@ -107,7 +107,7 @@ void main() {
     session.mcpSignedInMs = 2000;
     await paste(tester, ' $_landed ');
     await tester.pumpAndSettle();
-    expect(session.calls, contains('finishMcpSignIn linear $_landed'));
+    expect(session.calls, contains('finishMcpSignIn linear started $_landed'));
     expect(find.byType(ActionDialog), findsNothing);
     expectOne(find.text('Signed in to linear'));
     expectNone(find.text('Sign in'));
@@ -139,11 +139,37 @@ void main() {
     expectOne(find.text('the server is unreachable'));
     expect(find.byType(TextField), findsNothing);
 
-    session.mcpSignInPage = const BridgeMcpSignInPage();
+    session.mcpSignInPage = const BridgeMcpSignInPage(providerThread: 'now');
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expectOne(find.text('T3 did not confirm the sign-in.'));
+    expectNone(find.text('Signed in to linear'));
+
+    session.mcpSignInPage = const BridgeMcpSignInPage(
+      providerThread: 'now',
+      signedInMs: 2000,
+    );
     await tester.tap(find.text('Try again'));
     await tester.pumpAndSettle();
     expect(find.byType(ActionDialog), findsNothing);
     expectOne(find.text('Signed in to linear'));
+  });
+
+  testWidgets('a page the system cannot open says so in the dialog, without '
+      'its address', (tester) async {
+    await show(tester);
+    await begin(tester);
+    runOpener = (_, _) async => ProcessResult(0, 1, '', 'no browser');
+    await tester.tap(find.text('Open sign-in page'));
+    await tester.pumpAndSettle();
+    expectOne(
+      find.descendant(
+        of: find.byType(ActionDialog),
+        matching: find.textContaining('Could not open the sign-in page.'),
+      ),
+    );
+    expectNone(find.textContaining('state=s1'));
+    expect(state.notice.value, isNull);
   });
 
   testWidgets('a page that arrives after Cancel opens nothing', (tester) async {

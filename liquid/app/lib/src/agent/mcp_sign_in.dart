@@ -5,12 +5,12 @@ import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../rust/api/events.dart';
+import '../rust/api/session.dart';
 import '../session/session_state.dart';
 import '../sign_in_page.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'session_menus.dart';
 
 class McpSignInNotice extends StatelessWidget {
   const McpSignInNotice({
@@ -128,7 +128,7 @@ class _McpSignInDialog extends StatefulWidget {
 
 class _McpSignInDialogState extends State<_McpSignInDialog> {
   final _address = TextEditingController();
-  String? _url;
+  BridgeMcpSignInPage? _page;
   String? _problem;
   var _asking = false;
 
@@ -147,18 +147,27 @@ class _McpSignInDialogState extends State<_McpSignInDialog> {
   }
 
   Future<void> _start() => _ask(() async {
-    final url = await widget.thread.startMcpSignIn(widget.asked);
-    if (url == null) return true;
-    _url = url;
-    return false;
+    final page = await widget.thread.startMcpSignIn(widget.asked);
+    if (page.url != null) {
+      _page = page;
+      return false;
+    }
+    if (page.signedInMs == null) throw 'T3 did not confirm the sign-in.';
+    return true;
   });
+
+  Future<void> _open(String url) async {
+    final problem = await openSignInPage(url);
+    if (mounted) setState(() => _problem = problem);
+  }
 
   Future<void> _finish() async {
     final address = _address.text.trim();
-    if (_asking || address.isEmpty) return;
+    final page = _page;
+    if (_asking || address.isEmpty || page == null) return;
     _address.clear();
     await _ask(() async {
-      await widget.thread.finishMcpSignIn(widget.asked, address);
+      await widget.thread.finishMcpSignIn(widget.asked, page, address);
       return true;
     });
   }
@@ -194,7 +203,7 @@ class _McpSignInDialogState extends State<_McpSignInDialog> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _address,
     builder: (context, _) {
-      final url = _url;
+      final url = _page?.url;
       final failedStart = url == null && !_asking;
       return ActionDialog(
         title: 'Sign in to ${widget.asked.server}',
@@ -226,7 +235,7 @@ class _McpSignInDialogState extends State<_McpSignInDialog> {
             SignInPage(
               url: url,
               open: 'Open sign-in page',
-              onOpen: () => unawaited(openInBrowser(widget.state, url)),
+              onOpen: () => unawaited(_open(url)),
               copy: () => Clipboard.setData(ClipboardData(text: url)),
               onError: (problem) => setState(() => _problem = problem),
             ),

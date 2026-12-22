@@ -1,10 +1,8 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../agent/session_menus.dart' show systemOpen;
 import '../controls.dart';
 import '../copied.dart';
 import '../menu.dart';
@@ -15,12 +13,6 @@ import '../sign_in_page.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'setting_menu.dart';
-
-const _unsafeLink =
-    'This sign-in link is not a web address, so it was not opened.';
-const _notOpened =
-    'Could not open the sign-in page. Copy the link and open it in your '
-    'browser.';
 
 class ProviderSetupLines extends StatefulWidget {
   const ProviderSetupLines({
@@ -187,31 +179,28 @@ class _ProviderSetupLinesState extends State<ProviderSetupLines> {
 
   Future<void> _open(String url, [BridgeSignInStep? step]) async {
     if (Uri.tryParse(url)?.isScheme('https') != true) {
-      setState(() => _problem = _unsafeLink);
+      setState(() => _problem = unsafeSignInLink);
       return;
     }
     if (step != null && !await _accept(step)) return;
-    var opened = false;
-    try {
-      opened = (await systemOpen(url)).exitCode == 0;
-    } on ProcessException catch (_) {}
-    if (!mounted) return;
-    setState(
-      () => _problem = opened
-          ? null
-          : step == null
-          ? 'Could not open $url.'
-          : _notOpened,
-    );
+    final problem = step != null
+        ? await openSignInPage(url)
+        : await openedInBrowser(url)
+        ? null
+        : 'Could not open $url.';
+    if (mounted) setState(() => _problem = problem);
   }
 
-  Future<void> _finish(String flow) async {
+  Future<void> _finish(String flow, String step, BridgePastedBack asked) async {
     final pasted = _pasted.text.trim();
     if (_asking || pasted.isEmpty) return;
     _pasted.clear();
     await _ask(
       'finish the sign-in',
-      () => widget.host.finishSignIn(_instance, flow, pasted),
+      () => widget.host.finishSignIn(
+        _instance,
+        BridgeSignInCode(flow: flow, step: step, asked: asked, pasted: pasted),
+      ),
     );
   }
 
@@ -445,7 +434,7 @@ class _ProviderSetupLinesState extends State<ProviderSetupLines> {
 
   List<Widget> _step(BridgeSignInStep step, String? flow) {
     if (step.kind == BridgeSignInStepKind.unsafeLink) {
-      return const [WarningNotice(_unsafeLink, danger: true)];
+      return const [WarningNotice(unsafeSignInLink, danger: true)];
     }
     if (step.kind == BridgeSignInStepKind.typed) {
       return [
@@ -478,11 +467,11 @@ class _ProviderSetupLinesState extends State<ProviderSetupLines> {
           disabledReason: _waiting,
         ),
       if ((step.paste, flow) case (final paste?, final flow?))
-        _pasteBack(paste, flow),
+        _pasteBack(flow, step.id ?? '', paste),
     ];
   }
 
-  Widget _pasteBack(BridgePastedBack paste, String flow) => Row(
+  Widget _pasteBack(String flow, String step, BridgePastedBack paste) => Row(
     crossAxisAlignment: CrossAxisAlignment.start,
     spacing: WsMetrics.space3,
     children: [
@@ -496,7 +485,7 @@ class _ProviderSetupLinesState extends State<ProviderSetupLines> {
           },
           controller: _pasted,
           code: paste == BridgePastedBack.code,
-          onSubmitted: () => unawaited(_finish(flow)),
+          onSubmitted: () => unawaited(_finish(flow, step, paste)),
         ),
       ),
       ValueListenableBuilder(
@@ -507,7 +496,7 @@ class _ProviderSetupLinesState extends State<ProviderSetupLines> {
           semanticsLabel: 'Continue the sign-in',
           onPressed: _asking || pasted.text.trim().isEmpty
               ? null
-              : () => unawaited(_finish(flow)),
+              : () => unawaited(_finish(flow, step, paste)),
           disabledReason: _asking ? _waiting : 'Paste it first',
         ),
       ),
