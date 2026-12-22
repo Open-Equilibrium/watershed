@@ -84,6 +84,7 @@ import 'side_pages.dart';
 import 'sidebar.dart';
 import 'statistics_panel.dart';
 import 'status_bar.dart';
+import 'thread_list.dart';
 import 'threads_section.dart';
 import 'thread_undo_keys.dart';
 import 'title_bar.dart';
@@ -1197,8 +1198,12 @@ class _AgentShellState extends State<AgentShell> with Listening {
                 finds: _skillFinds,
                 threads: () => [
                   if (widget.state case final state?)
-                    for (final listed in sidebarThreads(state))
+                    for (final listed in partitionThreads(
+                      unscopedThreads(state),
+                      state.clock(),
+                    ).ordered)
                       (
+                        listed: listed,
                         title: listed.thread.title,
                         project: projectName(listed.root),
                         open: () async {
