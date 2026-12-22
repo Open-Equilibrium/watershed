@@ -305,6 +305,39 @@ void main() {
     expect(bench.started, isEmpty);
   });
 
+  testWidgets('a row that goes on in its earlier thread is not called '
+      'completed before the agent began', (tester) async {
+    final bench = await _bench(tester);
+    final said = <String>[];
+    bench.agents.announce = said.add;
+    Future<void> goes(BridgeThreadState state, int updatedMs) async {
+      bench.host.threadList = [
+        threadOf(
+          'earlier',
+          state: state,
+          running: state == BridgeThreadState.working,
+          updatedMs: updatedMs,
+        ),
+      ];
+      await bench.session.loadThreads();
+      await tester.pumpAndSettle();
+    }
+
+    bench.fake.previousWorker = workerOf('earlier', row: 'before');
+    await goes(BridgeThreadState.completed, 1);
+    bench.fake.ask([startOf('r1')]);
+    await _settle(tester);
+    expect(bench.fake.startCalls.last, 'accept m-r1');
+    expect(said, isEmpty);
+    RowWork work() => bench.agents.of('t', 'r1', workerOf('earlier'))!;
+    expect((work().stage, work().busy), (RowStage.starting, true));
+
+    await goes(BridgeThreadState.working, 2);
+    expect(work().stage, RowStage.working);
+    await goes(BridgeThreadState.completed, 3);
+    expect(said, ['“Ticket r1”: Completed']);
+  });
+
   testWidgets('rows whose first start failed count towards the question too', (
     tester,
   ) async {
