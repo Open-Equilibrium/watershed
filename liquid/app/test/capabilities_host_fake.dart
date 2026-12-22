@@ -318,6 +318,8 @@ class FakeArea implements CapabilitiesModel {
   Map<CapabilityBlock, Object> config;
   BridgeHostSets? sets;
   final deletedSets = <String>{};
+  final removed = <CapabilityBlock>{};
+  final undone = <CapabilityBlock>{};
   List<BridgeSetLeft> left = const [];
   bool refusesSets = false;
   final log = <String>[];
@@ -384,6 +386,10 @@ class FakeArea implements CapabilitiesModel {
   @override
   Future<bool> untouched() async =>
       log.isEmpty && config.isEmpty && sets == null;
+
+  @override
+  Future<GoneBlocks> gone() async =>
+      (removed: {...removed}, undone: {...undone});
 
   @override
   Future<Set<String>> unknownSets(Set<String> ids) async => ids.difference({
