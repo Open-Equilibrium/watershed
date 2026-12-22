@@ -17,7 +17,7 @@ ACTION_PINS = {
     "actions/setup-node": "8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
     "actions/cache/restore": CACHE,
     "actions/cache/save": CACHE,
-    "taiki-e/install-action": "b1bff72f9b577aab3eca17ec2d85fb5926c2c457",
+    "taiki-e/install-action": "501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c",
 }
 UBUNTU, MAC = "matrix.os == 'ubuntu-24.04'", "matrix.os == 'xcode-27'"
 RUST = "needs.scope.outputs.rust == 'true'"
