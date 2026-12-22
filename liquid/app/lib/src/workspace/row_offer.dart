@@ -39,7 +39,8 @@ class RowOffer extends StatefulWidget {
 class RowOfferState extends State<RowOffer> {
   final _shown = OverlayPortalController();
   var _hits = const <BridgeHit>[];
-  var _at = 0;
+  int? _at;
+  var _entered = false;
   _Word? _word;
   var _place = Rect.zero;
   (int, int)? _left;
@@ -108,11 +109,15 @@ class RowOfferState extends State<RowOffer> {
     final from = (para: before.para, offset: start);
     final place = editor?.caretRect(from);
     if (place == null || editor?.linkAt(from) != null) return close();
+    final word = (para: before.para, start: start, end: end, text: id);
     setState(() {
+      if (word != _word) {
+        _entered = id.contains('-');
+        _at = _entered ? 0 : null;
+      }
       _place = place;
-      _word = (para: before.para, start: start, end: end, text: id);
+      _word = word;
       _hits = known;
-      _at = 0;
     });
     _shown.show();
   }
@@ -139,17 +144,20 @@ class RowOfferState extends State<RowOffer> {
     );
   }
 
-  Picker get _picker => Picker(
+  Picker _picker({bool byKey = false}) => Picker(
     count: _hits.length + 1,
-    chosen: _at,
-    onChoose: (index) => setState(() => _at = index),
+    chosen: byKey && !_entered ? null : _at,
+    onChoose: (index) => setState(() {
+      _at = index;
+      _entered |= byKey;
+    }),
     onTake: _take,
     onEscape: _leave,
     width: 360,
   );
 
   KeyEventResult key(KeyEvent event) => _shown.isShowing && _current
-      ? _picker.key(event)
+      ? _picker(byKey: true).key(event)
       : KeyEventResult.ignored;
 
   @override
@@ -174,14 +182,16 @@ class RowOfferState extends State<RowOffer> {
         child: TextFieldTapRegion(
           child: KeyedSubtree(
             key: const Key('row offer'),
-            child: _picker.menu(
+            child: _picker().menu(
               framed: true,
               (index, take) => index < _hits.length
                   ? MenuRow(
                       icon: LucideIcons.fileText,
                       lead: _hits[index].shownId,
                       label: titled(_hits[index].rowPage!.title),
-                      trailing: index == _at ? Text('⏎', style: faint) : null,
+                      trailing: _entered && index == _at
+                          ? Text('⏎', style: faint)
+                          : null,
                       onTap: take,
                     )
                   : MenuRow(

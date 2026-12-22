@@ -955,7 +955,7 @@ final class Picker {
   });
 
   final int count;
-  final int chosen;
+  final int? chosen;
   final ValueChanged<int> onChoose;
   final ValueChanged<int> onTake;
   final Map<int, MenuEntry> before;
@@ -964,7 +964,7 @@ final class Picker {
   final TextEditingController? field;
   final VoidCallback? onEscape;
 
-  int get _at => chosen.clamp(0, count == 0 ? 0 : count - 1);
+  int? get _at => chosen?.clamp(0, count == 0 ? 0 : count - 1);
 
   bool get _chorded =>
       HardwareKeyboard.instance.isShiftPressed ||
@@ -988,14 +988,15 @@ final class Picker {
     final at = _at;
     switch (event.logicalKey) {
       case LogicalKeyboardKey.arrowDown when !_chorded:
-        onChoose((at + 1) % count);
+        onChoose(((at ?? -1) + 1) % count);
       case LogicalKeyboardKey.arrowUp when !_chorded:
-        onChoose((at - 1 + count) % count);
-      case LogicalKeyboardKey.home when !_chorded:
+        onChoose(((at ?? 0) - 1 + count) % count);
+      case LogicalKeyboardKey.home when !_chorded && at != null:
         onChoose(0);
-      case LogicalKeyboardKey.end when !_chorded:
+      case LogicalKeyboardKey.end when !_chorded && at != null:
         onChoose(count - 1);
-      case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
+      case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter
+          when at != null:
         if (event is! KeyRepeatEvent) onTake(at);
       default:
         return KeyEventResult.ignored;
@@ -1021,7 +1022,7 @@ final class Picker {
     return Menu(
       width: width,
       framed: framed,
-      highlight: entryOf[_at] ?? 0,
+      highlight: _at == null ? -1 : entryOf[_at] ?? 0,
       onHighlight: (entry) {
         if (itemAt[entry] case final item?) onChoose(item);
       },

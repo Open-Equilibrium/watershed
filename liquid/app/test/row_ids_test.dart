@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -333,6 +334,35 @@ void _inTexts() {
     await typeIn(tester, '1');
     expectNone(offer);
     expect(editorOf(tester, 0).model.paras.single.text, 'We wait APP-1');
+  });
+
+  testWidgets('Enter goes on writing after an ID written without a hyphen, '
+      'until an arrow key moves into the offer', (tester) async {
+    List<String> texts() => [
+      for (final para in editorOf(tester, 0).model.paras) para.text,
+    ];
+    final enters = inside(offer, find.text('⏎'));
+
+    await show(tester);
+    await typeIn(tester, ' app 2');
+    expectOne(inside(offer, find.text('APP-2  Quotes are lost')));
+    expectNone(enters);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(tester.getCenter(offer));
+    await tester.pumpAndSettle();
+    expectNone(enters);
+    await key(tester, LogicalKeyboardKey.enter);
+    expect(texts(), ['We wait app 2', '']);
+    expectNone(offer);
+
+    await typeIn(tester, 'app2');
+    expectNone(enters);
+    await key(tester, LogicalKeyboardKey.arrowDown);
+    expectOne(enters);
+    await key(tester, LogicalKeyboardKey.enter);
+    expect(texts(), ['We wait app 2', 'APP-2 Quotes are lost']);
   });
 
   testWidgets('Enter links only the ID that stands at the caret now', (
