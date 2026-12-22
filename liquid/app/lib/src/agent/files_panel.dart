@@ -12,8 +12,11 @@ import '../shortcuts/keymap.dart' show Fixed;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'archive_preview.dart';
+import 'database_preview.dart';
 import 'delimited_text.dart';
 import 'editor_links.dart';
+import 'epub_preview.dart';
 import 'file_breadcrumbs.dart';
 import 'file_editor.dart';
 import 'file_find.dart';
@@ -82,25 +85,6 @@ bool _isPdf(String path) => path.toLowerCase().endsWith('.pdf');
 
 bool _isNotebook(String path) => path.toLowerCase().endsWith('.ipynb');
 
-const _officeExtensions = [
-  'docx',
-  'xlsx',
-  'pptx',
-  'odt',
-  'ods',
-  'odp',
-  'rtf',
-  'epub',
-];
-
-String? _officeExtension(String path) {
-  final name = baseName(path);
-  final dot = name.lastIndexOf('.');
-  if (dot <= 0) return null;
-  final extension = name.substring(dot + 1);
-  return _officeExtensions.contains(extension.toLowerCase()) ? extension : null;
-}
-
 class FilesPanel extends StatefulWidget {
   const FilesPanel({
     super.key,
@@ -156,7 +140,7 @@ class _FilesPanelState extends State<FilesPanel> {
   Future<BridgeFileAsset>? _asset;
   bool _pdf = false;
   bool _notebook = false;
-  String? _noPreview;
+  Widget? _own;
   final _unsaved = ValueNotifier(false);
   late SessionBackend _readFrom = widget.session;
   late VoidCallback _release;
@@ -210,7 +194,7 @@ class _FilesPanelState extends State<FilesPanel> {
       widget.files._written.clear();
       _reading = null;
       _asset = null;
-      _noPreview = null;
+      _own = null;
       if (widget.files.path != null) _opened();
     }
   }
@@ -248,7 +232,7 @@ class _FilesPanelState extends State<FilesPanel> {
   );
 
   void _openFind() {
-    if (_reading != null) _find.open();
+    if (_reading != null || _own != null) _find.open();
   }
 
   void _closeFind() {
@@ -280,7 +264,7 @@ class _FilesPanelState extends State<FilesPanel> {
       setState(() {
         _reading = null;
         _asset = null;
-        _noPreview = null;
+        _own = null;
       });
       return;
     }
@@ -289,12 +273,11 @@ class _FilesPanelState extends State<FilesPanel> {
     final files = widget.files;
     files._writes = files._writes.then((_) => files._written.remove(path));
     _readFrom = widget.session;
-    final office = _officeExtension(path);
-    if (office != null) {
+    if (_ownPreview(path) case final own?) {
       setState(() {
         _reading = null;
         _asset = null;
-        _noPreview = office;
+        _own = own;
       });
       return;
     }
@@ -313,10 +296,36 @@ class _FilesPanelState extends State<FilesPanel> {
     setState(() {
       _reading = reading;
       _asset = asset;
-      _noPreview = null;
+      _own = null;
       _pdf = _isPdf(path);
       _notebook = _isNotebook(path);
     });
+  }
+
+  Widget? _ownPreview(String path) {
+    final session = widget.session;
+    final key = ValueKey((session, path, widget.files.opens));
+    if (isDatabase(path)) {
+      return DatabasePreview(
+        key: key,
+        name: path,
+        open: () => session.openDatabase(path),
+        find: _find,
+      );
+    }
+    if (isArchive(path)) {
+      return ArchivePreview(
+        key: key,
+        session: session,
+        path: path,
+        find: _find,
+        wrap: _wraps,
+      );
+    }
+    if (isEpub(path)) {
+      return EpubPreview(key: key, session: session, path: path);
+    }
+    return null;
   }
 
   void _showDisk(SessionBackend from, BridgeFileContents file, String disk) {
@@ -472,9 +481,7 @@ class _FilesPanelState extends State<FilesPanel> {
   Widget _preview(BuildContext context) {
     final reading = _reading;
     final asset = _asset;
-    if (_noPreview case final extension?) {
-      return _under(_noPreviewFor(context, extension), saves: false);
-    }
+    if (_own case final own?) return _under(_withFind(own));
     if (asset != null) return _under(_assetPreview(asset));
     if (reading == null) return const SizedBox.shrink();
     return FutureBuilder<({SessionBackend from, BridgeFileContents file})>(
@@ -484,32 +491,31 @@ class _FilesPanelState extends State<FilesPanel> {
         final read = snapshot.data;
         if (read == null) return _under(const Center(child: LoadingRow()));
         final (:from, :file) = read;
-        return _under(
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ListenableBuilder(
-                listenable: _find,
-                builder: (context, _) => _find.shown
-                    ? Align(
-                        alignment: Alignment.centerRight,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: WsMetrics.space3,
-                          ),
-                          child: FileFindBar(find: _find, onClose: _closeFind),
-                        ),
-                      )
-                    : const SizedBox.shrink(),
-              ),
-              Expanded(child: _contents(from, file)),
-            ],
-          ),
-          file: file,
-        );
+        return _under(_withFind(_contents(from, file)), file: file);
       },
     );
   }
+
+  Widget _withFind(Widget contents) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      ListenableBuilder(
+        listenable: _find,
+        builder: (context, _) => _find.shown
+            ? Align(
+                alignment: Alignment.centerRight,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: WsMetrics.space3,
+                  ),
+                  child: FileFindBar(find: _find, onClose: _closeFind),
+                ),
+              )
+            : const SizedBox.shrink(),
+      ),
+      Expanded(child: contents),
+    ],
+  );
 
   bool _showsTable(String path) =>
       tableDelimiter(path) != null &&
@@ -737,32 +743,4 @@ class _FilesPanelState extends State<FilesPanel> {
           );
         },
       );
-
-  Widget _noPreviewFor(BuildContext context, String extension) {
-    final ws = context.ws;
-    final path = widget.files.path;
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        spacing: WsMetrics.space1,
-        children: [
-          Text(
-            'No preview for this file',
-            style: TextStyle(fontWeight: WsMetrics.fwMedium, color: ws.text),
-          ),
-          Text(
-            'Save it to open in an app that supports $extension files.',
-            style: smallStyle(ws.textMuted),
-          ),
-          const SizedBox(height: WsMetrics.space2),
-          if (path != null)
-            SecondaryButton(
-              label: 'Save file',
-              icon: LucideIcons.download,
-              onPressed: () => unawaited(_save(path)),
-            ),
-        ],
-      ),
-    );
-  }
 }

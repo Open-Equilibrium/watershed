@@ -645,21 +645,6 @@ void main() {
     }
   });
 
-  testWidgets('an Office file says it has no preview yet and can be saved', (
-    tester,
-  ) async {
-    final session = FakeSession()..files['report.docx'] = 'PK';
-    final files = FilesController();
-    await _pump(tester, session, files);
-    files.open('report.docx');
-    await tester.pumpAndSettle();
-    expect(session.calls, isNot(contains('read file report.docx')));
-    expectOne(find.text('No preview for this file'));
-    expectOne(find.text('Save it to open in an app that supports docx files.'));
-    await tap(tester, find.text('Save file'));
-    expect(session.calls, contains('save file report.docx'));
-  });
-
   testWidgets('a PDF file is drawn page by page', (tester) async {
     final page = (await tester.runAsync(() {
       final drawn = Completer<ui.Image>();

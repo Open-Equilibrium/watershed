@@ -8,6 +8,7 @@ import '../highlight.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/markdown_view.dart';
+import 'file_preview.dart';
 import 'html_render.dart';
 import 'notebook_html.dart';
 import 'notebook_html_webkit.dart';
@@ -226,29 +227,14 @@ class _NotebookPreviewState extends State<NotebookPreview> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Container(
-          padding: const EdgeInsets.symmetric(
-            horizontal: WsMetrics.space3,
-            vertical: WsMetrics.space2,
-          ),
-          decoration: ruledBox(ws),
+        PreviewBar(
           child: Text(
             '${plural(cells.length, 'cell')} · ${notebook.language} · '
             '${widget.size == 0 ? '0 bytes' : formatBytes(widget.size)}',
             style: muted,
           ),
         ),
-        Container(
-          padding: const EdgeInsets.symmetric(
-            horizontal: WsMetrics.space3,
-            vertical: WsMetrics.space2,
-          ),
-          color: ws.subtle,
-          child: Text(
-            'Saved outputs only. Code is never executed.',
-            style: muted,
-          ),
-        ),
+        const PreviewNotice('Saved outputs only. Code is never executed.'),
         Expanded(
           child: cells.isEmpty
               ? Center(child: Text('This notebook is empty.', style: muted))

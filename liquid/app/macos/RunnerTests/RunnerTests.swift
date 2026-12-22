@@ -25,6 +25,153 @@ class RunnerTests: XCTestCase {
       threadNotificationIdentifier(thread), threadNotificationIdentifier(elsewhere))
   }
 
+  private func sealedPage(_ scripts: [String], office: Bool = false, _ check: String) throws
+    -> [String]
+  {
+    final class Page: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
+      var told: [String] = []
+      var asked: [String] = []
+      let assets = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        .appendingPathComponent("../../assets")
+      func userContentController(
+        _ controller: WKUserContentController, didReceive message: WKScriptMessage
+      ) {
+        let said = "\(message.body)"
+        guard said.hasPrefix("part:") else { return told.append(said) }
+        let part = String(said.dropFirst(5))
+        let file = assets.appendingPathComponent(part.hasPrefix("previews/") ? part : "office/\(part)")
+        let content = (try? Data(contentsOf: file))?.base64EncodedString() ?? ""
+        message.webView?.evaluateJavaScript("engine.part('\(part)', '\(content)'); 0")
+      }
+      func webView(
+        _ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+        decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void
+      ) {
+        let url = action.request.url?.absoluteString ?? ""
+        if url != "about:blank" { asked.append(url) }
+        decisionHandler(["about:blank", "about:srcdoc"].contains(url) ? .allow : .cancel)
+      }
+    }
+    let page = Page()
+    let source = try (["seal"] + scripts).map {
+      try String(
+        contentsOf: page.assets.appendingPathComponent("previews/\($0).js"), encoding: .utf8)
+    }.joined(separator: "\n")
+    let sources = office ? "blob: 'wasm-unsafe-eval'" : ""
+    let policy = "script-src 'nonce-n' \(sources); " + (office ? "worker-src blob:" : "media-src blob:")
+    let configuration = WKWebViewConfiguration()
+    configuration.websiteDataStore = .nonPersistent()
+    configuration.userContentController.add(page, name: "told")
+    let webView = WKWebView(
+      frame: NSRect(x: 0, y: 0, width: 400, height: 400), configuration: configuration)
+    webView.navigationDelegate = page
+    webView.loadHTMLString(
+      """
+      <!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy"
+      content="default-src 'none'; \(policy); img-src blob: data:; font-src blob: data:;
+      style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><body>
+      <script nonce="n">\(source)
+      sealPage("\(sources)");
+      const report = (line) => webkit.messageHandlers.told.postMessage(line);
+      const told = [], waiting = [];
+      const tell = (message) => (waiting.length ? waiting.shift()(message) : told.push(message));
+      const next = () => new Promise((resolve) =>
+        told.length ? resolve(told.shift()) : waiting.push(resolve));
+      const zipped = (files) => {
+        const parts = [], names = [];
+        let at = 0;
+        const add = (list, name, body, signature, lead) => {
+          const label = new TextEncoder().encode(name), sum = crc32(body), size = body.length;
+          const fields = [20, 0, 0, 0, 0, sum & 65535, sum >>> 16, size & 65535, size >>> 16,
+            size & 65535, size >>> 16, label.length, 0];
+          if (lead) fields.unshift(20);
+          if (lead) fields.push(0, 0, 0, 0, 0, at & 65535, at >>> 16);
+          const head = new Uint16Array([0x4b50, signature, ...fields]);
+          list.push(new Uint8Array(head.buffer), label);
+          return head.byteLength + label.length;
+        };
+        for (const [name, text] of files) {
+          const body = new TextEncoder().encode(text);
+          add(names, name, body, 0x0201, true);
+          at += add(parts, name, body, 0x0403, false) + body.length;
+          parts.push(body);
+        }
+        const size = names.reduce((sum, part) => sum + part.length, 0);
+        const end = new Uint16Array([0x4b50, 0x0605, 0, 0, files.length, files.length,
+          size & 65535, size >>> 16, at & 65535, at >>> 16, 0]);
+        const all = [...parts, ...names, new Uint8Array(end.buffer)];
+        const bytes = new Uint8Array(all.reduce((sum, part) => sum + part.length, 0));
+        all.reduce((offset, part) => (bytes.set(part, offset), offset + part.length), 0);
+        return bytes;
+      };
+      (async () => { \(check) })().catch((cause) => report(`${cause}`)).then(() => report('done'));
+      </script>
+      """, baseURL: nil)
+    spin(until: { page.told.last == "done" })
+    return page.told.dropLast() + page.asked
+  }
+
+  func testAHostileBookIsShownWithoutRunningOrLoadingAnything() throws {
+    let told = try sealedPage(
+      ["unpack", "epub_media", "epub", "reader"],
+      #"""
+      const away = 'http://127.0.0.1:9/';
+      const bytes = zipped([
+        ['META-INF/container.xml', '<container><rootfile full-path="book.opf"/></container>'],
+        ['book.opf', '<package><manifest><item id="a" href="a.xhtml" ' +
+          'media-type="application/xhtml+xml"/><item id="b" href="b.xhtml" ' +
+          'media-type="application/xhtml+xml"/></manifest><spine><itemref idref="a"/>' +
+          '<itemref idref="b"/></spine></package>'],
+        ['a.css', `p { color: rgb(1, 2, 3); background: url(${away}c.png) } @import url(${away}d.css);`],
+        ['a.xhtml', `<html xmlns="http://www.w3.org/1999/xhtml"><head><title>One</title>
+          <link rel="stylesheet" href="a.css"/><script>parent.ran = 'head'</` + `script>
+          <meta http-equiv="refresh" content="0;url=${away}"/><base href="${away}"/></head>
+          <body onload="parent.ran = 'load'"><p id="p">Text</p>
+          <img src="none.png" onerror="parent.ran = 'image'"/><img src="${away}a.png"/>
+          <iframe src="${away}"></iframe><a id="run" href="javascript:parent.ran = 'link'">run</a>
+          <svg xmlns="http://www.w3.org/2000/svg"><script>parent.ran = 'svg'</` + `script></svg>
+          <a id="next" href="b.xhtml">next</a><a id="out" href="https://example.com/">out</a>
+          </body></html>`],
+        ['b.xhtml', '<p>Tag soup<br><b>bold'],
+      ]);
+      const engine = startReader({ bytes, name: 'Book', look: { dark: false } }, tell);
+      const book = await next();
+      report(`${book.type} ${book.chapters.length} ${(await next()).title}`);
+      const inner = () => document.querySelector('iframe').contentDocument;
+      const view = inner().defaultView;
+      report(view.getComputedStyle(inner().getElementById('p')).color);
+      report(`${inner().querySelectorAll('script, iframe, base, link, [onload], [onerror]').length}`);
+      report(`${inner().getElementById('run').hasAttribute('href')}`);
+      for (const link of ['next', 'out']) inner().getElementById(link).click();
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      report(`${self.ran} ${view.performance.getEntriesByType('resource').length}`);
+      engine.follow(1);
+      report((await next()).url);
+      engine.follow(0);
+      report(`${(await next()).index} ${inner().body.textContent}`);
+      """#)
+    XCTAssertEqual(
+      told,
+      [
+        "book 2 One", "rgb(1, 2, 3)", "0", "false", "undefined 0", "https://example.com/",
+        "1 Tag soupbold", "about:srcdoc", "about:blank#link-0", "about:blank#link-1",
+        "about:srcdoc",
+      ])
+  }
+
+  func testAnArchiveOpensInsideTheSealedPage() throws {
+    let told = try sealedPage(
+      ["unpack", "disk", "archive"],
+      #"""
+      const bytes = zipped([['../notes/a.txt', 'one'], ['b.txt', 'two']]);
+      const engine = startArchive({ name: 'a.zip', bytes, size: bytes.length }, tell);
+      report((await next()).entries.map(({ path, size }) => `${path} ${size}`).join(', '));
+      engine.read(1);
+      report(atob((await next()).content));
+      """#)
+    XCTAssertEqual(told, ["notes/a.txt 3, b.txt 3", "two"])
+  }
+
   func testALinkWaitsUntilLiquidListensAndLaterOnesArriveAtOnce() throws {
     let links = IncomingLinks()
     let link = try XCTUnwrap(URL(string: "liquid://thread/env-1/one"))

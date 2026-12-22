@@ -1,3 +1,5 @@
+import 'package:intl/intl.dart';
+
 String formatDuration(int ms) {
   if (ms < 1000) return '$ms ms';
   if (ms < 59950) return '${(ms / 1000).toStringAsFixed(1)} s';
@@ -121,6 +123,8 @@ String formatDayAware(DateTime at, DateTime now) {
   };
 }
 
+String formatDate(DateTime at) => '${at.day} ${shortMonth(at)} ${at.year}';
+
 String formatFullTime(DateTime at) =>
     '${formatClock(at)}, ${at.day} ${monthNames[at.month - 1]} ${at.year}';
 
@@ -144,6 +148,13 @@ String formatAgo(int ms, DateTime now) {
     _ => count(ago.inDays ~/ 365, 'year'),
   };
 }
+
+final _grouped = NumberFormat.decimalPattern('en_US');
+
+String grouped(int count) => _grouped.format(count);
+
+String counted(int count, String noun, [String? nouns]) =>
+    '${grouped(count)} ${count == 1 ? noun : nouns ?? '${noun}s'}';
 
 String plural(int count, String noun, [String? nouns]) =>
     '$count ${count == 1 ? noun : nouns ?? '${noun}s'}';

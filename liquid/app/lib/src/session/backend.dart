@@ -10,6 +10,7 @@ import '../rust/api/capabilities.dart';
 import '../rust/api/command_output.dart';
 import '../rust/api/details.dart';
 import '../rust/api/events.dart';
+import '../rust/api/file_database.dart';
 import '../rust/api/files.dart';
 import '../rust/api/git.dart';
 import '../rust/api/github.dart';
@@ -847,6 +848,10 @@ class SessionBackend with HeldOpen {
       _session.filesRead(path: path);
   Future<BridgeFileAsset> readAsset(String path) =>
       _session.filesAsset(path: path);
+  Future<BridgeFilePart> readAssetPart(String path, int offset, int length) =>
+      _session.filesAssetPart(path: path, offset: offset, length: length);
+  Future<FileDatabase> openDatabase(String path) =>
+      _session.fileDatabase(path: path);
   Future<void> writeFile(String path, String contents) =>
       _session.filesWrite(path: path, contents: contents);
   Future<BridgeFileShell> fileShell() => _session.fileShell();

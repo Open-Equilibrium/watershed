@@ -48,6 +48,7 @@ flutter:
     - assets/fonts/LICENSE-liquid-serif
     - assets/licenses/LICENSE-roughjs
     - assets/licenses/LICENSE-ghostty
+    - assets/previews/
   fonts:
     - family: Lucide
       fonts:
