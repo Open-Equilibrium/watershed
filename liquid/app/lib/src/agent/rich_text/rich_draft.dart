@@ -14,6 +14,7 @@ import 'prompt_chips.dart';
 
 part 'rich_edits.dart';
 part 'rich_typing.dart';
+part 'whole_lines.dart';
 
 class RichDraft extends ChangeNotifier implements TextInputFormatter {
   RichDraft({this.isSkill = _none});
@@ -98,6 +99,7 @@ class RichDraft extends ChangeNotifier implements TextInputFormatter {
       final committed = old.composing.isValid && !next.composing.isValid;
       return committed ? _committed(next, apart) : next;
     }
+    if (_keepingNext(old, next) case final kept?) (:old, :next) = kept;
     final range = insertedRange(old, next);
     final typed = range.textInside(next.text);
     final replaced = TextRange(

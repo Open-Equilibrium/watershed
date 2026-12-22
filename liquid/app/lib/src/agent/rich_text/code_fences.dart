@@ -50,6 +50,14 @@ extension CodeFences on MarkdownLines {
     final below = replaced.isCollapsed ? above : _around(lines, replaced.end);
     if (above == null && below == null) return next;
     final moved = next.text.length - lines.text.length;
+    final opened = below == null || above?.first == below.first
+        ? null
+        : _reopened(lines, below, replaced.end);
+    if (opened != null) {
+      final end = replaced.end + moved;
+      final closing = above == null ? '' : '\n${this[above.first].fence!}';
+      return _spliced(next, end, end, '$closing\n$opened');
+    }
     if (above != null && below != null && above.first == below.first) {
       return _fitted(lines, above, next, moved);
     }
@@ -76,6 +84,18 @@ extension CodeFences on MarkdownLines {
       lines.endOf(below.last) + moved,
       fence,
     );
+  }
+
+  String? _reopened(
+    Lines lines,
+    ({int first, int last, bool closed}) block,
+    int end,
+  ) {
+    final line = lines.lineAt(end);
+    final code = block.closed ? block.last - 1 : block.last;
+    return line < code && end == lines.endOf(line)
+        ? lines.raw(block.first)
+        : null;
   }
 
   TextEditingValue _fitted(

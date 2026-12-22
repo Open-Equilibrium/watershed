@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/citation_text.dart';
 import 'package:liquid/src/agent/key_pastes.dart';
+import 'package:liquid/src/agent/rich_text/markdown_lines.dart';
 import 'package:liquid/src/agent/rich_text/rich_field.dart';
 import 'package:liquid/src/editing/line_field.dart';
 import 'package:liquid/src/editing/line_history.dart';
@@ -196,6 +197,27 @@ TextEditingValue _valueOf(String marked) {
       offset: caret < 0 ? marked.length : caret,
     ),
   );
+}
+
+typedef _Shown = ({String raw, int lead, (int, (String, String))? block});
+
+(String, List<int>) _written(List<_Shown> lines) {
+  final text = StringBuffer();
+  final starts = <int>[];
+  for (final (at, line) in lines.indexed) {
+    final block = line.block;
+    if (at > 0) text.write('\n');
+    if (block != null && (at == 0 || lines[at - 1].block != block)) {
+      text.write('${block.$2.$1}\n');
+    }
+    starts.add(text.length);
+    text.write(line.raw);
+    if (block != null &&
+        (at + 1 == lines.length || lines[at + 1].block != block)) {
+      text.write('\n${block.$2.$2}');
+    }
+  }
+  return ('$text', starts);
 }
 
 void main() {
@@ -616,6 +638,11 @@ void main() {
           var (first, last, typed) = (caret, chosen, '');
           if (change < 5) {
             typed = ['a', '\n', 'é', '👍'][random.nextInt(4)];
+            final wholeLines =
+                last > first &&
+                text.codeUnitAt(last - 1) == 0x0a &&
+                (first == 0 || text.codeUnitAt(first - 1) == 0x0a);
+            if (typed != '\n' && wholeLines) last--;
             await (typed == '\n' && from == code[0] + 4
                 ? bench.paste(typed)
                 : bench.insert(typed));
@@ -655,6 +682,107 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     }
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets(
+    'replacing or deleting whole visible lines leaves the Markdown of '
+    'every other line as it is, however the selection ends',
+    (tester) async {
+      final bench = _Bench(tester);
+      addTearDown(bench.focus.dispose);
+      const kinds = [
+        '',
+        'text',
+        '# Title',
+        '> quote',
+        '- item',
+        '- [x] done',
+        '  - nested',
+        '1. first',
+        '---',
+        '```\na\n```',
+        '```dart\nb\n\nc\n```',
+        '~~~\n- d\ne\n~~~',
+      ];
+      final wrong = <String>{};
+      for (var seed = 0; seed < 600; seed++) {
+        final random = Random(seed);
+        final lines = <_Shown>[];
+        for (var part = random.nextInt(4) + 2; part > 0; part--) {
+          final rows = kinds[random.nextInt(kinds.length)].split('\n');
+          final fences = rows.length == 1 ? null : (rows.first, rows.last);
+          final block = fences == null ? null : (part, fences);
+          for (final raw
+              in block == null ? rows : rows.sublist(1, rows.length - 1)) {
+            lines.add((
+              raw: raw,
+              lead: block == null ? MarkdownLine.of(raw).lead : 0,
+              block: block,
+            ));
+          }
+        }
+        final (text, starts) = _written(lines);
+        final first = random.nextInt(lines.length);
+        final last = first + random.nextInt(min(3, lines.length - first));
+        final start = starts[first] + lines[first].lead;
+        final close = starts[last] + lines[last].raw.length;
+        final end = [
+          close,
+          if (last + 1 < lines.length) ...[
+            close + 1,
+            starts[last + 1] + lines[last + 1].lead,
+          ],
+        ][random.nextInt(last + 1 < lines.length ? 3 : 1)];
+        if (start == end) continue;
+        final typed = random.nextBool() ? 'X' : '';
+        final kept = (
+          raw: lines[first].raw.substring(0, lines[first].lead) + typed,
+          lead: lines[first].lead,
+          block: lines[first].block,
+        );
+        const blank = (raw: '', lead: 0, block: null);
+        final above = lines.sublist(0, first);
+        final apart = above.isNotEmpty && above.last.raw.isEmpty;
+        final atStart = end == starts[last] + lines[last].lead;
+        final right = {
+          for (final below in [
+            lines.sublist(last + 1),
+            if (last > first && atStart) lines.sublist(last),
+          ]) ...[
+            _written([...above, kept, ...below]).$1,
+            if (typed.isEmpty) _written([...above, ...below]).$1,
+            if (typed.isEmpty && apart)
+              _written([...above.sublist(0, first - 1), kept, ...below]).$1,
+            if (lines[first].raw.isEmpty)
+              _written([...above, blank, kept, ...below]).$1,
+          ],
+        };
+        final marked = text.replaceRange(
+          start,
+          end,
+          '⟦${text.substring(start, end)}⟧',
+        );
+        bench.history = LineHistory();
+        await bench.show(marked);
+        await bench.type(typed.isEmpty ? '⌫' : typed);
+        final got = bench.text.text;
+        if (!right.contains(got)) {
+          wrong.add(
+            [
+              '$seed $marked + "$typed"',
+              'want ${right.first}',
+              'got $got',
+            ].join('   ').replaceAll('\n', '⏎'),
+          );
+        }
+        await tester.pump(const Duration(seconds: 1));
+      }
+      expect(
+        wrong,
+        isEmpty,
+        reason: '${wrong.length}:\n${wrong.take(20).join('\n')}',
+      );
+    },
+  );
 
   testWidgets('a key in a prompt of 2,000 lines draws one line', (
     tester,
