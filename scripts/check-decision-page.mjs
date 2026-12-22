@@ -43,10 +43,10 @@ export async function assertDecisionPage(page) {
     }, id);
     return first.getByRole("link", { name: id.toUpperCase(), exact: true });
   }
-  const linkToSecond = await addLink("d-115");
+  const linkToSecond = await addLink("d-123");
   await linkToSecond.click();
-  assert.equal(new URL(page.url()).hash, "#d-115", "question links update the address");
-  const second = page.locator("#d-115");
+  assert.equal(new URL(page.url()).hash, "#d-123", "question links update the address");
+  const second = page.locator("#d-123");
   assert.equal(await second.locator("p").first().isVisible(), true, "in-page links reveal their question");
   await second.locator("summary").press("Space");
   assert.equal(await second.locator("p").first().isVisible(), false);
@@ -60,7 +60,7 @@ export async function assertDecisionPage(page) {
   await second.locator("summary").press("Enter");
   assert.equal(await second.locator("p").first().isVisible(), false);
   await page.goForward();
-  assert.equal(new URL(page.url()).hash, "#d-115", "forward navigation restores the question address");
+  assert.equal(new URL(page.url()).hash, "#d-123", "forward navigation restores the question address");
   await second.locator("p").first().waitFor({ state: "visible" });
 
   await page.goto(url);

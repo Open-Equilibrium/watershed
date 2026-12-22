@@ -23,7 +23,7 @@ Future<TableChoice?> pickTable(
   WorkspaceState state,
   BridgeLayout layout,
 ) async {
-  final choice = await _pickTable(context, state);
+  final choice = await pickTableChoice(context, state);
   if (choice == null || !context.mounted) return null;
   final table = choice.item;
   if (table == null) {
@@ -63,7 +63,7 @@ Future<TableChoice?> pickTable(
   return (table: table, tabs: offered);
 }
 
-Future<Choice<BridgeTable>?> _pickTable(
+Future<Choice<BridgeTable>?> pickTableChoice(
   BuildContext context,
   WorkspaceState state,
 ) => chooseOne<BridgeTable>(

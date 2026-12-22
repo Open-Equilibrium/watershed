@@ -99,14 +99,15 @@ class NewRowEntry extends StatefulWidget {
 }
 
 class _NewRowEntryState extends State<NewRowEntry> {
-  final _title = TextEditingController();
+  late TextEditingController _title = _entry();
   late final _focus = FocusNode(debugLabel: 'New row', onKeyEvent: _key);
   final _list = OverlayPortalController();
   String? _table;
   int? _pointed;
   String? _refused;
   String _refusedText = '';
-  final _returned = <String>[];
+  final _sent = <TextEditingController>[];
+  final _returned = <TextEditingController>[];
   Future<void> _adding = Future.value();
 
   JoinedData get _data => widget.data;
@@ -116,7 +117,6 @@ class _NewRowEntryState extends State<NewRowEntry> {
   @override
   void initState() {
     super.initState();
-    _title.addListener(_typed);
     afterBuild(_focus.requestFocus);
     unawaited(_recall());
   }
@@ -129,9 +129,9 @@ class _NewRowEntryState extends State<NewRowEntry> {
 
   @override
   void dispose() {
-    _title
-      ..removeListener(_typed)
-      ..dispose();
+    for (final entry in [_title, ..._sent, ..._returned]) {
+      entry.dispose();
+    }
     _focus.dispose();
     super.dispose();
   }
@@ -181,9 +181,17 @@ class _NewRowEntryState extends State<NewRowEntry> {
     }
   }
 
-  void _giveBack() {
-    if (!mounted || _title.text.isNotEmpty || _returned.isEmpty) return;
-    writeText(_title, TextEditingValue(text: _returned.removeAt(0)));
+  TextEditingController _entry() =>
+      TextEditingController()..addListener(_typed);
+
+  void _settle(TextEditingController sent, {required bool added}) {
+    if (!mounted) return;
+    _sent.remove(sent);
+    added ? afterBuild(sent.dispose) : _returned.add(sent);
+    if (_title.text.isNotEmpty || _returned.isEmpty) return;
+    final empty = _title;
+    setState(() => _title = _returned.removeAt(0));
+    afterBuild(empty.dispose);
   }
 
   void _add() {
@@ -198,9 +206,14 @@ class _NewRowEntryState extends State<NewRowEntry> {
         _refused = data.titleRefusal(table);
       });
     }
-    writeText(_title, TextEditingValue.empty);
+    final sent = _title;
+    setState(() {
+      _sent.add(sent);
+      _title = _entry();
+    });
     final cells = {...?widget.offered[table], ...named};
     _adding = _adding.then((_) async {
+      var added = true;
       try {
         await data.addTo(table, cells, widget.filters, last: true);
         data.views.state.workspace
@@ -208,9 +221,9 @@ class _NewRowEntryState extends State<NewRowEntry> {
             .ignore();
         widget.onAdded?.call();
       } on Object {
-        _returned.add(title);
+        added = false;
       }
-      _giveBack();
+      _settle(sent, added: added);
     });
   }
 

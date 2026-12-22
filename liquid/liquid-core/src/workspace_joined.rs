@@ -15,6 +15,7 @@ use crate::{
 };
 
 type Pick = (usize, usize);
+type Totalled = Vec<(FieldId, Value)>;
 
 impl<S: Store> Workspace<S> {
     pub fn joined_tables(
@@ -409,7 +410,7 @@ impl<S: Store> Workspace<S> {
         plan: &Plan,
         totals: &[FieldTotal],
         groups: &[Vec<Pick>],
-    ) -> Result<(Vec<Vec<(FieldId, Value)>>, Vec<Used>), Error> {
+    ) -> Result<(Vec<Totalled>, Vec<Used>), Error> {
         let totals: Vec<FieldTotal> = totals
             .iter()
             .filter(|total| {
