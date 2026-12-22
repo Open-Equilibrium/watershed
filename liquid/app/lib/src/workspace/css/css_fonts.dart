@@ -248,7 +248,7 @@ final class CssFonts {
       if (own && symbol == interfaceFont) scale = interfaceScale;
     }
     return (
-      families: families..add(last),
+      families: families.isEmpty ? [last] : families,
       face: first,
       wish: wish,
       scale: scale,

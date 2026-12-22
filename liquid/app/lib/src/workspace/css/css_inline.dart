@@ -471,9 +471,13 @@ final class LineBreaker {
       }
       break;
     }
-    var x = before;
+    var (x, from, own) = (before, before, 0.0);
+    int? piece;
     for (final unit in units) {
-      x += _wide(unit, x) + unit.space;
+      if (unit.piece != piece) (piece, from, own) = (unit.piece, x, 0);
+      own += _wide(unit, x) + unit.space;
+      final worded = pieces[unit.piece].kind == PieceKind.text;
+      x = from + (worded ? shaper.raised(own, pieces[unit.piece].style) : own);
     }
     return Line(
       units,

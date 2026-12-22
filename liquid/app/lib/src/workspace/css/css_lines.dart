@@ -155,6 +155,7 @@ final class LinePlacer {
   final _spots = <SpotPart>[];
   var _filled = false;
   double _x = 0;
+  double _own = 0;
   double _y = 0;
 
   InlineLines place(
@@ -449,16 +450,18 @@ final class LinePlacer {
         last.to == unit.from &&
         !unit.tab &&
         last.rect.right == _x) {
+      _own += wide;
       last
         ..to = unit.to
         ..sign = unit.sign
         ..rect = Rect.fromLTRB(
           last.rect.left,
           last.rect.top,
-          _x + wide,
+          _x = last.rect.left + shaper.raised(_own, piece.style),
           last.rect.bottom,
         );
     } else if (!unit.tab && unit.to > unit.from) {
+      _own = wide;
       final part = TextPart(unit.piece, unit.from, unit.to)
         ..spread = spread
         ..sign = unit.sign
@@ -466,10 +469,13 @@ final class LinePlacer {
         ..rect = Rect.fromLTRB(
           _x,
           state.shift - state.strut.ascent,
-          _x + wide,
+          _x + shaper.raised(wide, piece.style),
           state.shift + state.strut.descent,
         );
+      _x = part.rect.right;
       _keep(part, state.group);
+    } else {
+      _x += wide;
     }
     if (piece.style.lineHeight == null && unit.to > unit.from) {
       var shaped = shaper.shape(piece.text, piece.style);
@@ -479,7 +485,6 @@ final class LinePlacer {
       }
       state.group.hold(state.shift - shaped.above, state.shift + shaped.below);
     }
-    _x += wide;
   }
 
   double _tabbed(CssStyle style) => tabAt(shaper, style, _x);

@@ -11,11 +11,12 @@ import 'css_weight.dart';
 
 const _probe = 1000.0;
 
-double snapped(double px) => (px * 64 - 1e-3).ceilToDouble() / 64;
+double _held(double size) => (size * 1024).floorToDouble() / 1024;
 
 typedef Metrics = ({double ascent, double descent, double gap, bool raised});
 
-(double, double) _reach(Metrics font, double size) {
+(double, double) _reach(Metrics font, double given) {
+  final size = _held(given);
   var up = (font.ascent * size).roundToDouble();
   final down = (font.descent * size).roundToDouble();
   if (font.raised) up += (0.15 * (up + down)).roundToDouble();
@@ -35,10 +36,10 @@ final class Shaped {
     Iterable<(Metrics, double)> others = const [],
   }) : exactAscent = font.ascent * size,
        exactDescent = font.descent * size,
-       descent = (font.descent * size).roundToDouble(),
+       descent = (font.descent * _held(size)).roundToDouble(),
        gap = font.gap * size,
        baseline = (paragraph.alphabeticBaseline + 0.5).floorToDouble() {
-    ascent = exactAscent.roundToDouble();
+    ascent = (font.ascent * _held(size)).roundToDouble();
     if (font.raised) ascent += (0.15 * (ascent + descent)).roundToDouble();
     var (most, least) = _reach(font, size);
     for (final (other, scale) in others) {
@@ -91,6 +92,11 @@ final class TextShaper {
   TextShaper(this.ink);
 
   final AppInk ink;
+
+  double raised(double px, CssStyle style) {
+    final slack = ink.fonts.isSystem(style.faces) ? 0.1 : 1e-3;
+    return (px * 64 - slack).ceilToDouble() / 64;
+  }
 
   String hyphen(CssStyle style) =>
       ink.fonts.hyphen(ink.fonts.pick(style.faces, 0x2010).families.first);
