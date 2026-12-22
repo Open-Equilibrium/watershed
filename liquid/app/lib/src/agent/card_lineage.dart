@@ -11,7 +11,9 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'chat_settings.dart';
 import 'session_card_rows.dart';
+import 'side_thread_trigger.dart';
 
 bool showsLineage(BridgeLineage lineage) =>
     lineage.running > 0 ||
@@ -194,43 +196,53 @@ class _LineageRow extends StatelessWidget {
       fontWeight: WsMetrics.fwRegular,
     );
     final stop = row.stopSubagent;
+    final beside =
+        row.relation == BridgeLineageRelation.subagent ||
+        row.relation == BridgeLineageRelation.sideChat;
+    void open([SideThreadIntent? intent]) =>
+        unawaited(thread.openRelated(row.threadId, intent: intent));
     return Tooltip(
-      message: '${row.title}\nOpen ${relation.toLowerCase()} in this chat',
-      child: CardRow(
-        onTap: () => unawaited(thread.openRelated(row.threadId)),
-        children: [
-          Icon(_relationIcon(row.relation), size: 16, color: ws.textFaint),
-          Flexible(
-            child: Text(
-              row.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+      message:
+          '${row.title}\nOpen ${relation.toLowerCase()}'
+          '${beside ? '' : ' in this chat'}',
+      child: SideThreadTrigger(
+        onOpen: beside ? open : null,
+        builder: (context, openBeside) => CardRow(
+          onTap: openBeside ?? open,
+          children: [
+            Icon(_relationIcon(row.relation), size: 16, color: ws.textFaint),
+            Flexible(
+              child: Text(
+                row.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
-          ),
-          Text(
-            _outcome(row),
-            style: row.failed
-                ? small.copyWith(color: ws.danger)
-                : small.copyWith(color: ws.textMuted),
-          ),
-          if (row.mergeTarget)
-            LiquidIconButton(
-              icon: LucideIcons.gitMerge,
-              tooltip: _mergeTip(lineage),
-              semanticsLabel: _mergeLabel(lineage),
-              onPressed: lineage.canMerge
-                  ? () => unawaited(thread.mergeBack())
-                  : null,
-              disabledReason: _mergeTip(lineage),
+            Text(
+              _outcome(row),
+              style: row.failed
+                  ? small.copyWith(color: ws.danger)
+                  : small.copyWith(color: ws.textMuted),
             ),
-          if (stop != null)
-            LiquidIconButton(
-              icon: LucideIcons.square,
-              tooltip: 'Stop subagent',
-              semanticsLabel: 'Stop subagent ${row.title}',
-              onPressed: () => unawaited(thread.stopSubagent(stop)),
-            ),
-        ],
+            if (row.mergeTarget)
+              LiquidIconButton(
+                icon: LucideIcons.gitMerge,
+                tooltip: _mergeTip(lineage),
+                semanticsLabel: _mergeLabel(lineage),
+                onPressed: lineage.canMerge
+                    ? () => unawaited(thread.mergeBack())
+                    : null,
+                disabledReason: _mergeTip(lineage),
+              ),
+            if (stop != null)
+              LiquidIconButton(
+                icon: LucideIcons.square,
+                tooltip: 'Stop subagent',
+                semanticsLabel: 'Stop subagent ${row.title}',
+                onPressed: () => unawaited(thread.stopSubagent(stop)),
+              ),
+          ],
+        ),
       ),
     );
   }

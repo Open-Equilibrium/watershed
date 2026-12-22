@@ -13,6 +13,7 @@ import 'composer.dart';
 import 'handoff_dialog.dart';
 import 'handoff_notice.dart';
 import 'model_stand_in_notice.dart';
+import 'provider_subagent_bar.dart';
 import 'question_card.dart';
 import 'reply_chip.dart';
 
@@ -78,6 +79,7 @@ class _ActionAreaState extends State<ActionArea> with Listening {
             listenable: Listenable.merge([
               state.thread.request,
               state.thread.handoff,
+              (state.main ?? state).recent,
             ]),
             builder: (context, _) {
               final move = state.thread.handoff.value;
@@ -103,6 +105,10 @@ class _ActionAreaState extends State<ActionArea> with Listening {
                     },
                   ),
                 );
+              }
+              if (state.thread.listed?.thread.signals.providerSubagent ??
+                  false) {
+                return ProviderSubagentBar(state: state);
               }
               final request = state.thread.request.value;
               return request != null && request.approval == null

@@ -6,6 +6,8 @@ import '../rust/api/timeline.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
+import 'chat_settings.dart';
+import 'side_thread_trigger.dart';
 import 'ticking.dart';
 import 'work_rows.dart';
 
@@ -117,7 +119,7 @@ class EventRow extends StatefulWidget {
   const EventRow({super.key, required this.item, required this.onOpenThread});
 
   final ItemView item;
-  final ValueChanged<String> onOpenThread;
+  final void Function(String thread, [SideThreadIntent? intent]) onOpenThread;
 
   @override
   State<EventRow> createState() => _EventRowState();
@@ -174,9 +176,14 @@ class _EventRowState extends State<EventRow> {
           Semantics(
             label: action.spoken,
             excludeSemantics: action.spoken != action.shown,
-            child: GhostButton(
-              label: action.shown,
-              onPressed: () => widget.onOpenThread(event.thread!),
+            child: SideThreadTrigger(
+              onOpen: event.kind == BridgeChatEventKind.subagent
+                  ? (intent) => widget.onOpenThread(event.thread!, intent)
+                  : null,
+              builder: (context, open) => GhostButton(
+                label: action.shown,
+                onPressed: open ?? () => widget.onOpenThread(event.thread!),
+              ),
             ),
           ),
       ],

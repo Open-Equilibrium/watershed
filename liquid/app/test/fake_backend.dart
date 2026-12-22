@@ -2682,6 +2682,7 @@ BridgeThreadSummary copyThread(
 BridgeThreadSignals signalsOf({
   bool child = false,
   String? sideChatOf,
+  bool providerSubagent = false,
   int subagents = 0,
   int terminals = 0,
   String? request,
@@ -2694,6 +2695,7 @@ BridgeThreadSignals signalsOf({
 }) => BridgeThreadSignals(
   child: child || sideChatOf != null,
   sideChatOf: sideChatOf,
+  providerSubagent: providerSubagent,
   subagents: subagents,
   terminals: terminals,
   request: request,

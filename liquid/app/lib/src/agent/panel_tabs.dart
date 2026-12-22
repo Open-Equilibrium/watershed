@@ -84,9 +84,10 @@ final class FilePanelTab extends PanelTab {
 }
 
 final class ThreadPanelTab extends PanelTab {
-  const ThreadPanelTab(this.thread);
+  const ThreadPanelTab(this.thread, {this.subagent = false});
 
   final String thread;
+  final bool subagent;
 
   @override
   PanelKind get kind => PanelKind.sideChat;

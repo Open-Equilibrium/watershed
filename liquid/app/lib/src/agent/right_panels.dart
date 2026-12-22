@@ -295,7 +295,7 @@ class RightPanels extends ChangeNotifier implements SideChats {
   ThreadKey _besideCurrent(String thread) =>
       (environment: state.thread.key.environment, thread: thread);
 
-  SideChat _sideOf(String thread) {
+  SideChat _sideOf(String thread, {required bool subagent}) {
     final key = _besideCurrent(thread);
     return _sides.putIfAbsent(key, () {
       late final SideChat side;
@@ -304,7 +304,7 @@ class RightPanels extends ChangeNotifier implements SideChats {
         BridgeConversationThread(
           environment: key.environment!,
           thread: thread,
-          title: newSideChat,
+          title: subagent ? newSubagent : newSideChat,
           address: state.thread.address,
         ),
         () {
@@ -325,9 +325,9 @@ class RightPanels extends ChangeNotifier implements SideChats {
   }
 
   @override
-  void openSideChat(ThreadKey of, String thread) {
+  void openSideChat(ThreadKey of, String thread, {bool subagent = false}) {
     if (of == state.thread.key) onShowThread();
-    _panelOf(of).tabs.open(ThreadPanelTab(thread));
+    _panelOf(of).tabs.open(ThreadPanelTab(thread, subagent: subagent));
     _sideAwaitsFocus = thread;
     takeFocus();
   }
@@ -743,8 +743,9 @@ class ThreadRightPanel extends StatelessWidget {
       },
       TerminalPanelTab(:final active) => terminalLabel(active),
       FilePanelTab(:final name) => name,
-      ThreadPanelTab(:final thread) => sideChatTitle(
+      ThreadPanelTab(:final thread, :final subagent) => sideChatTitle(
         panels._listedSide(thread),
+        subagent: subagent,
       ),
       SinglePanelTab(:final kind) => kind.label,
     },
@@ -755,8 +756,9 @@ class ThreadRightPanel extends StatelessWidget {
     icon: (context, selected) {
       final color = selected ? context.ws.textMuted : context.ws.textFaint;
       return switch (tab) {
-        ThreadPanelTab(:final thread) => SideChatIcon(
+        ThreadPanelTab(:final thread, :final subagent) => SideChatIcon(
           panels._listedSide(thread),
+          subagent: subagent,
           color: color,
         ),
         _ => Icon(
@@ -787,10 +789,11 @@ class ThreadRightPanel extends StatelessWidget {
             onTap: () => choose(() => panels.duplicate(page)),
           ),
         ],
-        ThreadPanelTab(:final thread) => [
+        ThreadPanelTab(:final thread, :final subagent) => [
           MenuRow(
             label: 'Open in main view',
-            disabledReason: 'The side chat is not loaded yet.',
+            disabledReason:
+                'The ${subagent ? 'subagent' : 'side chat'} is not loaded yet.',
             onTap: switch (panels._listedSide(thread)) {
               final side? => () => choose(
                 () => unawaited(panels.state.openListed(side, inMain: true)),
@@ -889,8 +892,8 @@ class ThreadRightPanel extends StatelessWidget {
             comment,
           ],
         );
-      case ThreadPanelTab(thread: final id):
-        final side = panels._sideOf(id);
+      case ThreadPanelTab(thread: final id, :final subagent):
+        final side = panels._sideOf(id, subagent: subagent);
         return SideChatPane(
           key: ObjectKey(side),
           side: side,
@@ -904,6 +907,10 @@ class ThreadRightPanel extends StatelessWidget {
           onOpenTerminal: (id) =>
               unawaited(_inMain(side, () => panels.openTerminal(id))),
           onClose: () => onClose([tab.id]),
+          subagent: subagent,
+          onBack: thread.lineage.value?.subagents.isNotEmpty ?? false
+              ? () => panels.show(PanelKind.subagents)
+              : null,
           cards: cards,
           chatSettings: panels.chatSettings,
           openCode: openCode,

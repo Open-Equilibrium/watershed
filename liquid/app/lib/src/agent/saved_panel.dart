@@ -24,7 +24,10 @@ SavedPanel? savedPanel(PanelTabs tabs, BrowserPages pages) => tabs.all.isEmpty
                   'path': path,
                   if (!kept) 'preview': true,
                 },
-                ThreadPanelTab(:final thread) => {'thread': thread},
+                ThreadPanelTab(:final thread, :final subagent) => {
+                  'thread': thread,
+                  if (subagent) 'subagent': true,
+                },
                 TerminalPanelTab() => {
                   'first': tab.first,
                   'terminals': tab.terminals,
@@ -98,7 +101,7 @@ PanelTab? _tabOf(
     case {'kind': 'files', 'path': final String path}:
       return FilePanelTab(path, kept: json['preview'] != true);
     case {'kind': 'sideChat', 'thread': final String thread}:
-      return ThreadPanelTab(thread);
+      return ThreadPanelTab(thread, subagent: json['subagent'] == true);
     case {
       'kind': 'terminal',
       'first': final String first,
