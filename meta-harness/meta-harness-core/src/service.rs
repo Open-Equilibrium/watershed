@@ -43,6 +43,7 @@ pub const CONNECTION_FILE: &str = "connection.json";
 const OUTGOING: usize = 256;
 
 const FOLLOWED: usize = 32;
+const RESTING: usize = 3;
 
 const HANDSHAKES: usize = 32;
 
@@ -536,6 +537,20 @@ fn watch_items<T: Clone + Serialize + Send + Sync + 'static>(
     })
 }
 
+pub(super) fn keep(threads: &mut Vec<(String, Thread)>, thread: Thread) {
+    threads.retain(|(known, _)| known != thread.id());
+    threads.push((thread.id().to_owned(), thread));
+    let resting = threads.iter().filter(|(_, thread)| !thread.watched());
+    let mut excess = resting.count().saturating_sub(RESTING);
+    threads.retain(|(_, thread)| {
+        let goes = excess > 0 && !thread.watched();
+        excess -= usize::from(goes);
+        !goes
+    });
+    let excess = threads.len().saturating_sub(FOLLOWED);
+    threads.drain(..excess);
+}
+
 struct Session {
     shared: Arc<Shared>,
     client: String,
@@ -581,11 +596,7 @@ impl Session {
     }
 
     async fn keep(&self, thread: Thread) {
-        let mut threads = self.threads.lock().await;
-        threads.retain(|(known, _)| known != thread.id());
-        threads.push((thread.id().to_owned(), thread));
-        let excess = threads.len().saturating_sub(FOLLOWED);
-        threads.drain(..excess);
+        keep(&mut *self.threads.lock().await, thread);
     }
 
     async fn git(&self, checkout: &Checkout) -> Result<crate::Git, String> {

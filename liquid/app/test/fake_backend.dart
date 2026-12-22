@@ -968,6 +968,9 @@ class FakeAgentHost with CallHooks implements HostBackend {
   @override
   Future<String> environmentMachine() async => 'server';
 
+  @override
+  Future<void> probe() async => calls.add('probe');
+
   BridgeFollows? follows;
 
   @override

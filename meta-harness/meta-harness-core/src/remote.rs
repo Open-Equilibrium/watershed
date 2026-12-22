@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
 use serde::de::DeserializeOwned;
@@ -40,6 +41,8 @@ impl LineageChanges {
 }
 
 const BACKLOG: usize = 4096;
+
+const PROBE: Duration = Duration::from_secs(5);
 
 const LOST_CALL: &str =
     "Meta-Harness closed the connection before it answered; the call was not sent again";
@@ -146,6 +149,7 @@ impl Waiter {
 }
 
 struct Link {
+    probe: Arc<tokio::sync::Notify>,
     out: mpsc::UnboundedSender<Message>,
     waiters: Arc<Mutex<Option<HashMap<u64, Waiter>>>>,
 }
@@ -256,8 +260,26 @@ impl Host {
         });
         let read = waiters.clone();
         let cancel = out.downgrade();
+        let probe = Arc::new(tokio::sync::Notify::new());
+        let probed = probe.clone();
         tokio::spawn(async move {
-            while let Ok(Some(Ok(frame))) = tokio::time::timeout(IDLE, frames.next()).await {
+            let mut silence = Box::pin(tokio::time::sleep(IDLE));
+            loop {
+                let frame = tokio::select! {
+                    frame = frames.next() => frame,
+                    () = &mut silence => break,
+                    () = probed.notified() => {
+                        if let Some(out) = cancel.upgrade() {
+                            let _ = out.send(Message::Ping(Vec::new().into()));
+                        }
+                        let soon = tokio::time::Instant::now() + PROBE;
+                        let earlier = silence.deadline().min(soon);
+                        silence.as_mut().reset(earlier);
+                        continue;
+                    }
+                };
+                let Some(Ok(frame)) = frame else { break };
+                silence.as_mut().reset(tokio::time::Instant::now() + IDLE);
                 if let Message::Text(text) = frame
                     && let Ok(reply) = serde_json::from_str::<Reply>(&text)
                 {
@@ -269,9 +291,19 @@ impl Host {
                 waiter.fail(None);
             }
         });
-        let link = Arc::new(Link { out, waiters });
+        let link = Arc::new(Link {
+            probe,
+            out,
+            waiters,
+        });
         *slot = Some(link.clone());
         Ok(link)
+    }
+
+    pub async fn probe(&self) {
+        if let Some(link) = self.inner.link.lock().await.as_ref() {
+            link.probe.notify_one();
+        }
     }
 
     async fn call<T: DeserializeOwned>(&self, call: Call) -> Result<T, String> {
