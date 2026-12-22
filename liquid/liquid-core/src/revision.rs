@@ -316,7 +316,7 @@ impl<S: Store> Workspace<S> {
                 continue;
             };
             let deps = change.deps().to_vec();
-            let keys = crate::patch::touched(&doc.diff(&deps, &[*hash]));
+            let keys = crate::patch::touched(&doc.diff(&deps, [*hash]));
             undoes.entry(document.clone()).or_default().extend(keys);
         }
         for action in recent[..oldest].iter().rev() {
@@ -332,7 +332,7 @@ impl<S: Store> Workspace<S> {
                     continue;
                 };
                 let deps = change.deps().to_vec();
-                if crate::patch::touched(&doc.diff(&deps, &[*hash]))
+                if crate::patch::touched(&doc.diff(&deps, [*hash]))
                     .iter()
                     .any(|key| keys.contains(key))
                 {
