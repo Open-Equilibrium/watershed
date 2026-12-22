@@ -70,6 +70,11 @@ async fn a_pull_request_names_the_merge_method_its_project_starts_with() {
             json!({"pullRequestMergeMethod": "squash", "projectSettingsOverrides": own(Value::Null)}),
             None,
         ),
+        (
+            json!({"pullRequestMergeMethod": "squash", "projectSettingsOverrides":
+                {"project-2": {"pullRequestMergeMethod": "rebase"}}}),
+            Some("squash"),
+        ),
     ] {
         let (_fake, pull) = read_with(detail(json!({})), checks(&[]), settings).await;
         assert_eq!(pull.default_merge_method.as_deref(), method);
@@ -824,6 +829,15 @@ async fn what_the_viewer_may_change_needs_both_the_host_and_their_permission() {
         json!(["Ann", "ann", ["bo"], [{"name": "bug", "color": "d73a4a"}], "review-required"])
     );
 
+    for (pulled, checked, approvals) in [(20, 10, 1), (10, 20, 2)] {
+        let (_fake, read_aged) = read(
+            extended(pull.clone(), json!({"observedAt": pulled})),
+            extended(waiting.clone(), json!({"observedAt": checked})),
+        )
+        .await;
+        assert_eq!(read_aged.abilities.workflow_approvals, approvals);
+    }
+
     let closed = extended(waiting, json!({"state": "closed"}));
     let (_fake, read_closed) = read(pull.clone(), closed).await;
     let can = read_closed.abilities;
@@ -907,6 +921,14 @@ fn a_pull_request_is_known_by_the_address_its_host_gives_it() {
         (
             "https://codeberg.org/owner/pull/pulls/3",
             Some(("codeberg.org", "owner/pull", 3)),
+        ),
+        (
+            "https://gitlab.example/a/pull/42/repo/-/merge_requests/7",
+            Some(("gitlab.example", "a/pull/42/repo", 7)),
+        ),
+        (
+            "https://gitlab.example/a/b/pull/42/-/merge_requests/7/pulls/new",
+            Some(("gitlab.example", "a/b/pull/42", 7)),
         ),
         ("https://github.com/owner/repo/issues/42", None),
         ("https://github.com/owner/repo/pull/new", None),

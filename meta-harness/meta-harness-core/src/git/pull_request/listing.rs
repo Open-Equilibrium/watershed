@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use serde_json::{Value, json};
 
@@ -224,13 +224,21 @@ impl Git {
                 stats.extend(read);
             }
         }
+        let read: HashMap<_, _> = stats
+            .iter()
+            .map(|stat| {
+                let key = (
+                    stat["projectId"].as_str(),
+                    stat["repository"].as_str(),
+                    stat["number"].as_u64(),
+                );
+                (key, LineCount::of(stat, "additions", "deletions"))
+            })
+            .collect();
         let size = |(pull, id): (&PullRequestAt, &&Value)| {
-            let stat = stats.iter().find(|stat| {
-                stat["projectId"] == **id
-                    && stat["number"] == pull.number
-                    && stat["repository"] == pull.repository
-            })?;
-            Some(LineCount::of(stat, "additions", "deletions"))
+            let project = Some(id.as_str()?);
+            read.get(&(project, Some(pull.repository.as_str()), Some(pull.number)))
+                .cloned()
         };
         Ok(pulls.iter().zip(&ids).map(size).collect())
     }

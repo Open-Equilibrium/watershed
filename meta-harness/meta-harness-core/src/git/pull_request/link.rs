@@ -31,16 +31,20 @@ impl PullRequestKey {
     pub fn of_url(url: &str) -> Option<Self> {
         let (host, path) = url.trim().split_once("://")?.1.split_once('/')?;
         let path = format!("/{}", path.split(['?', '#']).next()?);
-        PULL_REQUEST_PATHS.iter().find_map(|marker| {
-            let (repository, rest) = path.rsplit_once(marker)?;
-            let repository = repository.trim_matches('/');
-            let number = rest.split('/').next()?.parse().ok()?;
+        let named = |(at, marker): (usize, &str)| {
+            let repository = path[..at].trim_matches('/');
+            let number = path[at + marker.len()..].split('/').next()?.parse().ok()?;
             (repository.contains('/') && !host.is_empty() && number > 0).then(|| Self {
                 host: host.to_lowercase(),
                 repository: repository.to_owned(),
                 number,
             })
-        })
+        };
+        PULL_REQUEST_PATHS
+            .iter()
+            .flat_map(|marker| path.match_indices(marker))
+            .filter_map(named)
+            .max_by_key(|key| key.repository.len())
     }
 
     pub(crate) fn link_fields(&self) -> Value {

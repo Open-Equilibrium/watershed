@@ -108,7 +108,15 @@ impl PullRequestDetail {
             }
         }
         let open = state == "open";
-        let abilities = PullRequestAbilities::of(pull, checks, open);
+        let abilities = PullRequestAbilities::of(
+            pull,
+            if newer {
+                [checks, pull]
+            } else {
+                [pull, checks]
+            },
+            open,
+        );
         let checks = list(listed, PullRequestCheck::of);
         let rollup = checks_state(&checks);
         let draft = pull["isDraft"] == true;
@@ -161,7 +169,7 @@ impl PullRequestDetail {
 }
 
 impl PullRequestAbilities {
-    fn of(pull: &Value, checks: &Value, open: bool) -> Self {
+    fn of(pull: &Value, newest_first: [&Value; 2], open: bool) -> Self {
         let (offered, viewer) = (&pull["capabilities"], &pull["viewerPermissions"]);
         let granted = |field: &str| {
             let mut granted = strings(&offered[field]);
@@ -179,13 +187,9 @@ impl PullRequestAbilities {
         let given = strings(&viewer["verdicts"]);
         verdicts.retain(|verdict| given.contains(verdict));
         let stack_actions = offered["stackActions"] == true;
-        let awaiting = [
-            &checks["workflowApprovalsRequired"],
-            &pull["workflowApprovalsRequired"],
-        ];
-        let awaiting = awaiting
+        let awaiting = newest_first
             .into_iter()
-            .find_map(optional_count)
+            .find_map(|read| optional_count(&read["workflowApprovalsRequired"]))
             .unwrap_or_default();
         let mut actions = granted("actions");
         if offered["deleteBranch"] != true {
