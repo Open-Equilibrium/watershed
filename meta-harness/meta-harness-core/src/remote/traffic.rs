@@ -5,25 +5,24 @@ use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
 use std::time::Duration;
 
-use futures_util::StreamExt;
-use futures_util::stream::SplitStream;
+use futures_util::stream::{SplitSink, SplitStream};
+use futures_util::{SinkExt, StreamExt};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::time::{Instant, Interval, sleep_until};
 use tokio_tungstenite::WebSocketStream;
-use tokio_tungstenite::tungstenite::{Message, Utf8Bytes};
+use tokio_tungstenite::tungstenite::{Message, Result, Utf8Bytes};
 
 use crate::util::{IDLE, PING, lock, pings};
 
 const PROBE: Duration = Duration::from_secs(5);
 
-const LARGE: usize = 64 * 1024;
-const LARGE_WITHIN: Duration = Duration::from_secs(PING.as_secs() + 2);
+const LARGE: u64 = 64 * 1024;
+const BEHIND_LARGE: Duration = Duration::from_secs(PING.as_secs() + 2);
 
 struct Moved {
     heard: Instant,
-    since: Instant,
-    written: usize,
-    large: Option<Instant>,
+    written: u64,
+    arrived: u64,
 }
 
 #[derive(Clone)]
@@ -35,14 +34,7 @@ impl Traffic {
     }
 
     fn sent(&self, bytes: usize) {
-        let (now, mut moved) = (Instant::now(), lock(&self.0));
-        if now - moved.since > LARGE_WITHIN {
-            (moved.since, moved.written) = (now, 0);
-        }
-        moved.written += bytes;
-        if moved.written >= LARGE {
-            moved.large = Some(now);
-        }
+        lock(&self.0).written += bytes as u64;
     }
 }
 
@@ -53,12 +45,10 @@ pub(crate) struct Counted<S> {
 
 impl<S> Counted<S> {
     pub fn new(stream: S) -> Self {
-        let now = Instant::now();
         let moved = Moved {
-            heard: now,
-            since: now,
+            heard: Instant::now(),
             written: 0,
-            large: None,
+            arrived: 0,
         };
         Self {
             stream,
@@ -109,6 +99,35 @@ struct Probe {
     asked: Instant,
 }
 
+pub(crate) struct Out<S> {
+    sink: SplitSink<WebSocketStream<Counted<S>>, Message>,
+    traffic: Traffic,
+    probes: u64,
+    marked: u64,
+}
+
+impl<S: AsyncRead + AsyncWrite + Unpin> Out<S> {
+    pub async fn send(&mut self, message: Message) -> Result<()> {
+        let probe = matches!(message, Message::Ping(_));
+        if probe {
+            self.probes += 1;
+        } else {
+            self.sink.send(message).await?;
+        }
+        let written = lock(&self.traffic.0).written;
+        if probe || written - self.marked >= LARGE {
+            self.marked = written;
+            let mark = [self.probes, written].map(u64::to_be_bytes).concat();
+            self.sink.send(Message::Ping(mark.into())).await?;
+        }
+        Ok(())
+    }
+
+    pub async fn close(&mut self) -> Result<()> {
+        self.sink.close().await
+    }
+}
+
 pub(crate) enum Heard {
     Text(Utf8Bytes),
     Beat,
@@ -123,14 +142,15 @@ pub(crate) struct Line<S> {
 }
 
 impl<S: AsyncRead + AsyncWrite + Unpin> Line<S> {
-    pub fn split(
-        socket: WebSocketStream<Counted<S>>,
-    ) -> (
-        futures_util::stream::SplitSink<WebSocketStream<Counted<S>>, Message>,
-        Self,
-    ) {
+    pub fn split(socket: WebSocketStream<Counted<S>>) -> (Out<S>, Self) {
         let traffic = socket.get_ref().traffic.clone();
         let (sink, frames) = socket.split();
+        let out = Out {
+            sink,
+            traffic: traffic.clone(),
+            probes: 0,
+            marked: 0,
+        };
         let line = Self {
             frames,
             traffic,
@@ -138,7 +158,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Line<S> {
             waiting: VecDeque::new(),
             last: 0,
         };
-        (sink, line)
+        (out, line)
     }
 
     pub fn probe(&mut self) -> Message {
@@ -147,7 +167,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Line<S> {
             number: self.last,
             asked: Instant::now(),
         });
-        Message::Ping(self.last.to_be_bytes().to_vec().into())
+        Message::Ping(Vec::new().into())
     }
 
     pub async fn next(&mut self) -> Option<Heard> {
@@ -172,8 +192,11 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Line<S> {
     }
 
     fn answered(&mut self, payload: &[u8]) {
-        if let Ok(number) = payload.try_into().map(u64::from_be_bytes) {
+        if let Ok(mark) = <[u8; 16]>::try_from(payload) {
+            let mark = u128::from_be_bytes(mark);
+            let (number, arrived) = ((mark >> 64) as u64, mark as u64);
             self.waiting.retain(|probe| probe.number > number);
+            lock(&self.traffic.0).arrived = arrived;
         }
     }
 
@@ -182,11 +205,8 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Line<S> {
         let Some(probe) = self.waiting.front() else {
             return moved.heard + IDLE;
         };
-        let behind_an_upload = moved
-            .large
-            .is_some_and(|at| at + LARGE_WITHIN > probe.asked);
-        let more = if behind_an_upload {
-            LARGE_WITHIN
+        let more = if moved.written.saturating_sub(moved.arrived) >= LARGE {
+            BEHIND_LARGE
         } else {
             Duration::ZERO
         };

@@ -1,4 +1,6 @@
 use std::cell::Cell;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use futures_util::SinkExt;
@@ -18,23 +20,28 @@ async fn carry(
     mut from: tokio::io::ReadHalf<DuplexStream>,
     mut to: tokio::io::WriteHalf<DuplexStream>,
     each_second: usize,
+    dead: Arc<AtomicBool>,
 ) {
     let mut piece = vec![0; each_second / 10];
     while let Ok(count @ 1..) = from.read(&mut piece).await {
         sleep(SECOND.mul_f64(count as f64 / each_second as f64)).await;
+        if dead.load(Ordering::SeqCst) {
+            std::future::pending::<()>().await;
+        }
         if to.write_all(&piece[..count]).await.is_err() {
             break;
         }
     }
 }
 
-async fn linked(up: usize, down: usize, answer: String) -> Host {
+async fn linked(up: usize, down: usize, answer: String) -> (Host, Arc<AtomicBool>) {
     let (client, near) = duplex(256 * 1024);
     let (far, server) = duplex(64 * 1024);
     let (near_out, near_in) = tokio::io::split(near);
     let (far_out, far_in) = tokio::io::split(far);
-    tokio::spawn(carry(near_out, far_in, up));
-    tokio::spawn(carry(far_out, near_in, down));
+    let dead = Arc::new(AtomicBool::new(false));
+    tokio::spawn(carry(near_out, far_in, up, dead.clone()));
+    tokio::spawn(carry(far_out, near_in, down, dead.clone()));
     tokio::spawn(async move {
         let config = Some(crate::api::socket_config());
         let socket =
@@ -55,7 +62,7 @@ async fn linked(up: usize, down: usize, answer: String) -> Host {
         }
         writer.abort();
     });
-    Host::over(client).await
+    (Host::over(client).await, dead)
 }
 
 async fn until_answered<T>(call: impl Future<Output = T>, meanwhile: impl Future) -> T {
@@ -80,7 +87,7 @@ async fn probed(host: &Host) {
 async fn both_sides_leave_a_link_that_is_busy_with_one_long_message() {
     let refused = json!({"id": 1, "error": "no"}).to_string();
     for (bytes, seconds) in [(MANY, 150), (MANY / 8, 128)] {
-        let host = linked(bytes / seconds, MANY, refused.clone()).await;
+        let (host, _) = linked(bytes / seconds, MANY, refused.clone()).await;
         let (long, asked) = ("x".repeat(bytes), Instant::now());
         let answer = until_answered(host.lookup_repository(&long), probed(&host)).await;
         assert_eq!(answer.unwrap_err(), "no");
@@ -89,7 +96,7 @@ async fn both_sides_leave_a_link_that_is_busy_with_one_long_message() {
 
     let long = json!({"id": 1, "error": "x".repeat(MANY)}).to_string();
     for asks in [true, false] {
-        let host = linked(MANY, MANY / 150, long.clone()).await;
+        let (host, _) = linked(MANY, MANY / 150, long.clone()).await;
         let asked = Instant::now();
         let meanwhile = async {
             if asks {
@@ -138,6 +145,53 @@ async fn neither_waiting_frames_nor_more_probes_nor_small_calls_keep_a_dead_link
     assert!(busy.0 >= 4 && busy.1 >= 4, "{busy:?}");
     assert!(!peer.is_finished(), "the peer keeps the link open");
     drop(held);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_upload_that_arrived_does_not_delay_the_end_of_a_dead_link() {
+    let refused = json!({"id": 1, "error": "no"}).to_string();
+    let (host, dead) = linked(MANY, MANY, refused).await;
+    let answer = host.lookup_repository(&"x".repeat(MANY / 8)).await;
+    assert_eq!(answer.unwrap_err(), "no");
+    sleep(SECOND * 10).await;
+    dead.store(true, Ordering::SeqCst);
+    let asked = Instant::now();
+    let error = until_answered(host.status(), host.probe()).await;
+    let error = error.unwrap_err();
+    assert!(connection_lost(&error), "{error}");
+    let took = asked.elapsed();
+    assert!(took >= SECOND * 5 && took < SECOND * 7, "{took:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_upload_in_two_pieces_keeps_its_link_whenever_they_are_sent() {
+    let refused = |id: u64| json!({"id": id, "error": "no"}).to_string();
+    for start in [0, 31, 60] {
+        let (host, _) = linked(8 * 1024, MANY, refused(2)).await;
+        sleep(SECOND * start + SECOND * 9 / 10).await;
+        let piece = "x".repeat(60 * 1024);
+        let first = host.lookup_repository(&piece);
+        let second = async {
+            sleep(SECOND / 5).await;
+            host.lookup_repository(&piece).await
+        };
+        let probe = async {
+            sleep(SECOND / 2).await;
+            host.probe().await;
+        };
+        tokio::pin!(first);
+        let both = async {
+            tokio::select! {
+                _ = &mut first => panic!("only the second is answered"),
+                answer = second => answer,
+            }
+        };
+        assert_eq!(
+            until_answered(both, probe).await.unwrap_err(),
+            "no",
+            "{start}"
+        );
+    }
 }
 
 #[tokio::test(start_paused = true)]
