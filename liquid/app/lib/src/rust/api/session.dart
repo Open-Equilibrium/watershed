@@ -39,6 +39,15 @@ import 'workflows.dart';
 abstract class AgentHost implements RustOpaqueInterface {
   Future<BridgeHostProject> addHostProject({required String root});
 
+  Future<BridgeAddedRoutine> addScheduledTask({
+    required String title,
+    required String prompt,
+    required BridgeSchedule schedule,
+    required BridgeDelivery delivery,
+    required List<BridgeWebhookFilter> filters,
+    required BridgeTaskSetup setup,
+  });
+
   Stream<BridgeEvent> agentAnnouncements();
 
   Future<void> agentAnnouncementsStop();
@@ -230,6 +239,8 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<List<BridgeProvider>> providers();
 
+  Future<String> renewScheduledTaskWebhook({required String id});
+
   Future<void> resumeWorkflow({required String runId});
 
   Future<void> revokeToolApprovals({
@@ -242,6 +253,19 @@ abstract class AgentHost implements RustOpaqueInterface {
     required String name,
     required String source,
   });
+
+  Future<List<BridgeWebhookDelivery>> scheduledTaskDeliveries({
+    required String id,
+  });
+
+  Future<List<BridgeTaskProject>> scheduledTaskProjects();
+
+  Future<BridgeWebhookRequest> scheduledTaskRequest({
+    required String id,
+    required String delivery,
+  });
+
+  Future<String> scheduledTaskWebhook({required String id});
 
   Stream<List<BridgeScheduledTask>> scheduledTasks();
 

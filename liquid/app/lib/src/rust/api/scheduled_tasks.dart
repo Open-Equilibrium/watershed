@@ -8,21 +8,29 @@ import 'details.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `change_task`, `to_core`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`
+import 'session.dart';
+
+// These functions are ignored because they are not marked as `pub`: `change_task`, `filters`, `into_core`, `to_core`, `to_core`, `to_core`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `scheduled_tasks_with`
+
+enum BridgeFilterTest { equals, notEquals, in_, startsWith, exists }
 
 class BridgeScheduledTask {
   final BridgeAutomation automation;
   final String prompt;
   final String? thread;
   final String? failure;
+  final BridgeTaskSetup? setup;
+  final BridgeWebhookSettings? webhook;
 
   const BridgeScheduledTask({
     required this.automation,
     required this.prompt,
     this.thread,
     this.failure,
+    this.setup,
+    this.webhook,
   });
 
   @override
@@ -30,7 +38,9 @@ class BridgeScheduledTask {
       automation.hashCode ^
       prompt.hashCode ^
       thread.hashCode ^
-      failure.hashCode;
+      failure.hashCode ^
+      setup.hashCode ^
+      webhook.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -40,20 +50,50 @@ class BridgeScheduledTask {
           automation == other.automation &&
           prompt == other.prompt &&
           thread == other.thread &&
-          failure == other.failure;
+          failure == other.failure &&
+          setup == other.setup &&
+          webhook == other.webhook;
 }
+
+enum BridgeTaskDestination { newThread, continue_, freshSession }
 
 class BridgeTaskEdit {
   final String? title;
   final String? prompt;
   final BridgeSchedule? schedule;
   final BridgeDelivery? delivery;
+  final List<BridgeWebhookFilter>? filters;
+  final String? project;
+  final BridgeTaskDestination? destination;
+  final BridgeTaskWorkspace? workspace;
+  final BridgeModelChoice? model;
+  final BridgePermissions? permissions;
 
-  const BridgeTaskEdit({this.title, this.prompt, this.schedule, this.delivery});
+  const BridgeTaskEdit({
+    this.title,
+    this.prompt,
+    this.schedule,
+    this.delivery,
+    this.filters,
+    this.project,
+    this.destination,
+    this.workspace,
+    this.model,
+    this.permissions,
+  });
 
   @override
   int get hashCode =>
-      title.hashCode ^ prompt.hashCode ^ schedule.hashCode ^ delivery.hashCode;
+      title.hashCode ^
+      prompt.hashCode ^
+      schedule.hashCode ^
+      delivery.hashCode ^
+      filters.hashCode ^
+      project.hashCode ^
+      destination.hashCode ^
+      workspace.hashCode ^
+      model.hashCode ^
+      permissions.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -63,5 +103,264 @@ class BridgeTaskEdit {
           title == other.title &&
           prompt == other.prompt &&
           schedule == other.schedule &&
-          delivery == other.delivery;
+          delivery == other.delivery &&
+          filters == other.filters &&
+          project == other.project &&
+          destination == other.destination &&
+          workspace == other.workspace &&
+          model == other.model &&
+          permissions == other.permissions;
+}
+
+class BridgeTaskProject {
+  final String id;
+  final String root;
+  final String title;
+  final List<String> switchedOff;
+
+  const BridgeTaskProject({
+    required this.id,
+    required this.root,
+    required this.title,
+    required this.switchedOff,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^ root.hashCode ^ title.hashCode ^ switchedOff.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeTaskProject &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          root == other.root &&
+          title == other.title &&
+          switchedOff == other.switchedOff;
+}
+
+class BridgeTaskSetup {
+  final String project;
+  final BridgeTaskDestination destination;
+  final BridgeTaskWorkspace workspace;
+  final BridgeModelChoice model;
+  final BridgePermissions permissions;
+
+  const BridgeTaskSetup({
+    required this.project,
+    required this.destination,
+    required this.workspace,
+    required this.model,
+    required this.permissions,
+  });
+
+  @override
+  int get hashCode =>
+      project.hashCode ^
+      destination.hashCode ^
+      workspace.hashCode ^
+      model.hashCode ^
+      permissions.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeTaskSetup &&
+          runtimeType == other.runtimeType &&
+          project == other.project &&
+          destination == other.destination &&
+          workspace == other.workspace &&
+          model == other.model &&
+          permissions == other.permissions;
+}
+
+class BridgeTaskWorkspace {
+  final String? base;
+  final bool fromOrigin;
+  final String? path;
+
+  const BridgeTaskWorkspace({this.base, required this.fromOrigin, this.path});
+
+  @override
+  int get hashCode => base.hashCode ^ fromOrigin.hashCode ^ path.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeTaskWorkspace &&
+          runtimeType == other.runtimeType &&
+          base == other.base &&
+          fromOrigin == other.fromOrigin &&
+          path == other.path;
+}
+
+class BridgeWebhookDelivery {
+  final String id;
+  final PlatformInt64? receivedMs;
+  final String method;
+  final String outcome;
+  final bool signatureVerified;
+  final bool pending;
+  final List<String> missing;
+  final String? error;
+
+  const BridgeWebhookDelivery({
+    required this.id,
+    this.receivedMs,
+    required this.method,
+    required this.outcome,
+    required this.signatureVerified,
+    required this.pending,
+    required this.missing,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      receivedMs.hashCode ^
+      method.hashCode ^
+      outcome.hashCode ^
+      signatureVerified.hashCode ^
+      pending.hashCode ^
+      missing.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeWebhookDelivery &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          receivedMs == other.receivedMs &&
+          method == other.method &&
+          outcome == other.outcome &&
+          signatureVerified == other.signatureVerified &&
+          pending == other.pending &&
+          missing == other.missing &&
+          error == other.error;
+}
+
+class BridgeWebhookFilter {
+  final String path;
+  final BridgeFilterTest test;
+  final List<String> values;
+
+  const BridgeWebhookFilter({
+    required this.path,
+    required this.test,
+    required this.values,
+  });
+
+  @override
+  int get hashCode => path.hashCode ^ test.hashCode ^ values.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeWebhookFilter &&
+          runtimeType == other.runtimeType &&
+          path == other.path &&
+          test == other.test &&
+          values == other.values;
+}
+
+class BridgeWebhookHeader {
+  final String name;
+  final String value;
+
+  const BridgeWebhookHeader({required this.name, required this.value});
+
+  @override
+  int get hashCode => name.hashCode ^ value.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeWebhookHeader &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          value == other.value;
+}
+
+class BridgeWebhookRequest {
+  final BridgeWebhookDelivery delivery;
+  final String query;
+  final List<BridgeWebhookHeader> headers;
+  final String body;
+  final bool truncated;
+  final String? prompt;
+
+  const BridgeWebhookRequest({
+    required this.delivery,
+    required this.query,
+    required this.headers,
+    required this.body,
+    required this.truncated,
+    this.prompt,
+  });
+
+  @override
+  int get hashCode =>
+      delivery.hashCode ^
+      query.hashCode ^
+      headers.hashCode ^
+      body.hashCode ^
+      truncated.hashCode ^
+      prompt.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeWebhookRequest &&
+          runtimeType == other.runtimeType &&
+          delivery == other.delivery &&
+          query == other.query &&
+          headers == other.headers &&
+          body == other.body &&
+          truncated == other.truncated &&
+          prompt == other.prompt;
+}
+
+class BridgeWebhookSettings {
+  final BridgeWebhookSignature? signature;
+  final List<BridgeWebhookFilter> filters;
+
+  const BridgeWebhookSettings({this.signature, required this.filters});
+
+  @override
+  int get hashCode => signature.hashCode ^ filters.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeWebhookSettings &&
+          runtimeType == other.runtimeType &&
+          signature == other.signature &&
+          filters == other.filters;
+}
+
+class BridgeWebhookSignature {
+  final String header;
+  final String encoding;
+  final String prefix;
+
+  const BridgeWebhookSignature({
+    required this.header,
+    required this.encoding,
+    required this.prefix,
+  });
+
+  @override
+  int get hashCode => header.hashCode ^ encoding.hashCode ^ prefix.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeWebhookSignature &&
+          runtimeType == other.runtimeType &&
+          header == other.header &&
+          encoding == other.encoding &&
+          prefix == other.prefix;
 }
