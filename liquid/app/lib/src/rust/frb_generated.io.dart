@@ -1985,6 +1985,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeTakenBlock dco_decode_bridge_taken_block(dynamic raw);
 
   @protected
+  BridgeTakenOver dco_decode_bridge_taken_over(dynamic raw);
+
+  @protected
   BridgeTargetKind dco_decode_bridge_target_kind(dynamic raw);
 
   @protected
@@ -5936,6 +5939,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeTakenBlock sse_decode_bridge_taken_block(SseDeserializer deserializer);
+
+  @protected
+  BridgeTakenOver sse_decode_bridge_taken_over(SseDeserializer deserializer);
 
   @protected
   BridgeTargetKind sse_decode_bridge_target_kind(SseDeserializer deserializer);
@@ -11170,6 +11176,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_taken_block(
     BridgeTakenBlock self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_taken_over(
+    BridgeTakenOver self,
     SseSerializer serializer,
   );
 

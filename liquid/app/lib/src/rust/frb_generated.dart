@@ -1783,8 +1783,7 @@ abstract class RustLibApi extends BaseApi {
     required LiquidWorkspace that,
   });
 
-  Future<List<BridgeSetLeft>>
-  crateApiReplicaLiquidWorkspaceCapabilitiesAddSets({
+  Future<BridgeTakenOver> crateApiReplicaLiquidWorkspaceCapabilitiesAddSets({
     required LiquidWorkspace that,
     required String host,
     required BridgeCapabilities desired,
@@ -1847,7 +1846,7 @@ abstract class RustLibApi extends BaseApi {
     required List<BridgeBlock> overwritten,
   });
 
-  Future<List<BridgeSetLeft>> crateApiReplicaLiquidWorkspaceCapabilitiesImport({
+  Future<BridgeTakenOver> crateApiReplicaLiquidWorkspaceCapabilitiesImport({
     required LiquidWorkspace that,
     required String host,
     required BridgeCapabilities desired,
@@ -14655,8 +14654,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<List<BridgeSetLeft>>
-  crateApiReplicaLiquidWorkspaceCapabilitiesAddSets({
+  Future<BridgeTakenOver> crateApiReplicaLiquidWorkspaceCapabilitiesAddSets({
     required LiquidWorkspace that,
     required String host,
     required BridgeCapabilities desired,
@@ -14679,7 +14677,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_list_bridge_set_left,
+          decodeSuccessData: sse_decode_bridge_taken_over,
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiReplicaLiquidWorkspaceCapabilitiesAddSetsConstMeta,
@@ -15105,7 +15103,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<List<BridgeSetLeft>> crateApiReplicaLiquidWorkspaceCapabilitiesImport({
+  Future<BridgeTakenOver> crateApiReplicaLiquidWorkspaceCapabilitiesImport({
     required LiquidWorkspace that,
     required String host,
     required BridgeCapabilities desired,
@@ -15128,7 +15126,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_list_bridge_set_left,
+          decodeSuccessData: sse_decode_bridge_taken_over,
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiReplicaLiquidWorkspaceCapabilitiesImportConstMeta,
@@ -25500,6 +25498,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return BridgeTakenBlock(
       takeOver: dco_decode_String(arr[0]),
       block: dco_decode_bridge_block(arr[1]),
+    );
+  }
+
+  @protected
+  BridgeTakenOver dco_decode_bridge_taken_over(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return BridgeTakenOver(
+      created: dco_decode_list_bridge_sent_block(arr[0]),
+      left: dco_decode_list_bridge_set_left(arr[1]),
     );
   }
 
@@ -36962,6 +36972,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_takeOver = sse_decode_String(deserializer);
     var var_block = sse_decode_bridge_block(deserializer);
     return BridgeTakenBlock(takeOver: var_takeOver, block: var_block);
+  }
+
+  @protected
+  BridgeTakenOver sse_decode_bridge_taken_over(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_created = sse_decode_list_bridge_sent_block(deserializer);
+    var var_left = sse_decode_list_bridge_set_left(deserializer);
+    return BridgeTakenOver(created: var_created, left: var_left);
   }
 
   @protected
@@ -49555,6 +49573,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_bridge_taken_over(
+    BridgeTakenOver self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_bridge_sent_block(self.created, serializer);
+    sse_encode_list_bridge_set_left(self.left, serializer);
+  }
+
+  @protected
   void sse_encode_bridge_target_kind(
     BridgeTargetKind self,
     SseSerializer serializer,
@@ -57018,7 +57046,7 @@ class LiquidWorkspaceImpl extends RustOpaque implements LiquidWorkspace {
   Future<BridgeCapabilityTree> capabilities() => RustLib.instance.api
       .crateApiReplicaLiquidWorkspaceCapabilities(that: this);
 
-  Future<List<BridgeSetLeft>> capabilitiesAddSets({
+  Future<BridgeTakenOver> capabilitiesAddSets({
     required String host,
     required BridgeCapabilities desired,
   }) => RustLib.instance.api.crateApiReplicaLiquidWorkspaceCapabilitiesAddSets(
@@ -57104,7 +57132,7 @@ class LiquidWorkspaceImpl extends RustOpaque implements LiquidWorkspace {
     overwritten: overwritten,
   );
 
-  Future<List<BridgeSetLeft>> capabilitiesImport({
+  Future<BridgeTakenOver> capabilitiesImport({
     required String host,
     required BridgeCapabilities desired,
   }) => RustLib.instance.api.crateApiReplicaLiquidWorkspaceCapabilitiesImport(

@@ -30022,6 +30022,20 @@ impl SseDecode for crate::api::capabilities::BridgeTakenBlock {
     }
 }
 
+impl SseDecode for crate::api::capability_sets::BridgeTakenOver {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_created =
+            <Vec<crate::api::capabilities::BridgeSentBlock>>::sse_decode(deserializer);
+        let mut var_left =
+            <Vec<crate::api::capability_sets::BridgeSetLeft>>::sse_decode(deserializer);
+        return crate::api::capability_sets::BridgeTakenOver {
+            created: var_created,
+            left: var_left,
+        };
+    }
+}
+
 impl SseDecode for crate::api::role::BridgeTargetKind {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -48324,6 +48338,27 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::capabilities::BridgeTakenBloc
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::capability_sets::BridgeTakenOver {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.created.into_into_dart().into_dart(),
+            self.left.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::capability_sets::BridgeTakenOver
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::capability_sets::BridgeTakenOver>
+    for crate::api::capability_sets::BridgeTakenOver
+{
+    fn into_into_dart(self) -> crate::api::capability_sets::BridgeTakenOver {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::role::BridgeTargetKind {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         match self {
@@ -56234,6 +56269,14 @@ impl SseEncode for crate::api::capabilities::BridgeTakenBlock {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.take_over, serializer);
         <crate::api::capabilities::BridgeBlock>::sse_encode(self.block, serializer);
+    }
+}
+
+impl SseEncode for crate::api::capability_sets::BridgeTakenOver {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<crate::api::capabilities::BridgeSentBlock>>::sse_encode(self.created, serializer);
+        <Vec<crate::api::capability_sets::BridgeSetLeft>>::sse_encode(self.left, serializer);
     }
 }
 
