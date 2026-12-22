@@ -249,3 +249,13 @@ div { height: 60px; } .a { background: linear-gradient(90deg, color-mix(in srgb,
 main { background: #000; padding: 10px; } div { height: 16px; margin: 4px; background: #fff; border-radius: 8px; overflow: hidden; } i { display: block; height: 100%; background: #000; } .shaded { background: linear-gradient(#000, #000); } .round { border-radius: 1px; } .part { width: 50%; }
 ---
 <main><div><i /></div><div><i className="shaded" /></div><div><i className="round" /></div><div><i className="part" /></div></main>
+
+=== a-faint-box-stands-on-whole-dots widths=300 paint=1
+main { position: relative; height: 80px; overflow: hidden; background: #fff; } i { position: absolute; left: 10.4px; top: 10.4px; width: 60px; height: 40px; opacity: .8; background: repeating-linear-gradient(90deg, #000 0, #fff 5px); }
+---
+<main><i /></main>
+
+=== torn-edge-as-ground widths=300 paint=1
+main { width: 101px; height: 60px; background: radial-gradient(circle at 4px 0, #fff 3px, #000 3.3px) bottom / 8px 15.1px repeat-x; }
+---
+<main />

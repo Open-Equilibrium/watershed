@@ -141,7 +141,8 @@ final class ScenePainter {
         style.filters.isEmpty &&
         !style.masked &&
         style.clip.isEmpty) {
-      paintDecor(context.canvas, ink, at & box.size, box, alpha: style.opacity);
+      final rect = snapped(at & box.size, seatOf(box) - at);
+      paintDecor(context.canvas, ink, rect, box, alpha: style.opacity);
       return;
     }
     context.canvas.saveLayer(
