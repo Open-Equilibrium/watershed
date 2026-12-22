@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../editing/line_field.dart';
 import '../rust/api/capabilities_area.dart';
 import '../session/agents_state.dart' show HostAgent;
 import '../theme/theme.dart';
@@ -289,6 +290,7 @@ class _PlainCode extends StatefulWidget {
 }
 
 class _PlainCodeState extends State<_PlainCode> {
+  final _focus = FocusNode(debugLabel: 'Capability code');
   TextEditingController? _text;
   String _saved = '';
   Timer? _timer;
@@ -345,6 +347,7 @@ class _PlainCodeState extends State<_PlainCode> {
   void dispose() {
     _save();
     _text?.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
@@ -359,13 +362,13 @@ class _PlainCodeState extends State<_PlainCode> {
         color: ws.subtle,
         borderRadius: BorderRadius.circular(WsMetrics.radius),
       ),
-      child: TextField(
+      child: LineField(
         key: const Key('capability code'),
         controller: text,
-        maxLines: null,
+        focusNode: _focus,
+        height: LineHeight.whole,
         onChanged: _typed,
-        style: codeStyle(context).copyWith(color: ws.text),
-        decoration: const InputDecoration.collapsed(hintText: null),
+        style: codeStyle(context),
       ),
     );
   }

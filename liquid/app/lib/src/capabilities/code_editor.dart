@@ -7,11 +7,14 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
+import '../editing/line_field.dart';
+import '../editing/line_look.dart';
+import '../editing/lines.dart';
 import '../highlight.dart';
+import '../line_colours.dart';
 import '../menu.dart';
 import '../rust/api/capabilities.dart';
 import '../rust/api/replica.dart';
-import '../text.dart';
 import '../theme/icons.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
@@ -48,99 +51,6 @@ class WorkspaceCodeDocuments implements CodeDocuments {
 const checkPause = Duration(milliseconds: 500);
 
 const double _lane = 34;
-
-class _EditorText extends CodeText {
-  _EditorText(String language)
-    : super.fromValue(TextEditingValue.empty, () => language);
-
-  List<TextRange> errors = const [];
-  TextRange? changed;
-  Widget? Function(int offset)? chip;
-
-  @override
-  TextSpan buildTextSpan({
-    required BuildContext context,
-    TextStyle? style,
-    required bool withComposing,
-  }) {
-    final base = super.buildTextSpan(
-      context: context,
-      style: style,
-      withComposing: withComposing,
-    );
-    final changed = this.changed;
-    if (errors.isEmpty && changed == null && !text.contains(chipMark)) {
-      return base;
-    }
-    final ws = context.ws;
-    final wavy = TextStyle(
-      decoration: TextDecoration.underline,
-      decorationStyle: TextDecorationStyle.wavy,
-      decorationColor: ws.danger,
-      decorationThickness: 1.5,
-    );
-    final tide = TextStyle(
-      backgroundColor: ws.tideUnder,
-      decoration: TextDecoration.underline,
-      decorationColor: ws.tide,
-      decorationThickness: 2,
-    );
-    var offset = 0;
-    List<InlineSpan> split(String part) {
-      final start = offset;
-      offset += part.length;
-      final cuts = <int>{0, part.length};
-      for (final error in [...errors, ?changed]) {
-        for (final edge in [error.start - start, error.end - start]) {
-          if (edge > 0 && edge < part.length) cuts.add(edge);
-        }
-      }
-      for (
-        var at = part.indexOf(chipMark);
-        at >= 0;
-        at = part.indexOf(chipMark, at + 1)
-      ) {
-        cuts.addAll([at, at + 1]);
-      }
-      final sorted = cuts.toList()..sort();
-      final spans = <InlineSpan>[];
-      for (var i = 0; i + 1 < sorted.length; i++) {
-        final from = start + sorted[i];
-        final piece = part.substring(sorted[i], sorted[i + 1]);
-        final shown = piece == chipMark ? chip?.call(from) : null;
-        bool inside(TextRange range) => from >= range.start && from < range.end;
-        final style = errors.any(inside)
-            ? wavy
-            : changed != null && inside(changed)
-            ? tide
-            : null;
-        spans.add(
-          shown != null
-              ? WidgetSpan(alignment: PlaceholderAlignment.middle, child: shown)
-              : TextSpan(text: piece, style: style),
-        );
-      }
-      return spans;
-    }
-
-    InlineSpan rebuild(InlineSpan span) {
-      if (span is! TextSpan) {
-        offset++;
-        return span;
-      }
-      return TextSpan(
-        style: span.style,
-        children: [
-          if (span.text case final part?) ...split(part),
-          for (final child in span.children ?? const <InlineSpan>[])
-            rebuild(child),
-        ],
-      );
-    }
-
-    return rebuild(base) as TextSpan;
-  }
-}
 
 final _wordChar = RegExp(r'[A-Za-z0-9_$]');
 
@@ -228,7 +138,10 @@ class CodeEditor extends StatefulWidget {
 }
 
 class _CodeEditorState extends State<CodeEditor> {
-  late final _text = _EditorText(languageOf(widget.fileName));
+  final _text = TextEditingController();
+  late final _colours = LineColours(languageOf(widget.fileName));
+  final _field = GlobalKey<LineFieldState>();
+  List<TextRange> _errorRanges = const [];
   late final _focus = FocusNode(
     debugLabel: 'Capability code',
     onKeyEvent: (_, event) => _key(event),
@@ -257,7 +170,6 @@ class _CodeEditorState extends State<CodeEditor> {
   @override
   void initState() {
     super.initState();
-    _text.chip = widget.mcpServer ? _chip : null;
     _text.addListener(_typed);
     _focus.addListener(_left);
     widget.checks.addListener(_checked);
@@ -432,7 +344,7 @@ class _CodeEditorState extends State<CodeEditor> {
     if (_open != null && _open! >= errors.length) _closePopup();
     setState(() {
       final length = _text.text.length;
-      _text.errors = [
+      _errorRanges = [
         for (final range in errors.map(_rangeOf))
           TextRange(
             start: range.start.clamp(0, length),
@@ -505,7 +417,49 @@ class _CodeEditorState extends State<CodeEditor> {
     );
   }
 
-  void _edit(TextEditingValue value) => _text.value = value;
+  void _edit(TextEditingValue value) {
+    _text.value = value;
+    _field.currentState?.revealCaret();
+  }
+
+  LineLook _look(int line, Lines lines) {
+    final start = lines.startOf(line);
+    final text = lines.shown(line);
+    var pieces = _colours.pieces(context, lines, line);
+    if (_review?.line case final changed? when changed == line + 1) {
+      final range = lineRange(text, 1);
+      final ws = context.ws;
+      pieces = replaced(
+        pieces,
+        range,
+        (piece) => LinePiece(
+          piece.length,
+          (piece.style ?? const TextStyle()).copyWith(
+            backgroundColor: ws.tideUnder,
+            decoration: TextDecoration.underline,
+            decorationColor: ws.tide,
+            decorationThickness: 2,
+          ),
+        ),
+      );
+    }
+    if (widget.mcpServer) {
+      for (
+        var at = text.indexOf(chipMark);
+        at >= 0;
+        at = text.indexOf(chipMark, at + 1)
+      ) {
+        if (_chip(start + at) case final chip?) {
+          pieces = replaced(
+            pieces,
+            TextRange(start: at, end: at + 1),
+            (_) => LinePiece.chip(1, chip),
+          );
+        }
+      }
+    }
+    return LineLook(pieces: pieces);
+  }
 
   KeyEventResult _key(KeyEvent event) {
     if (event is KeyUpEvent || _stored == null) return KeyEventResult.ignored;
@@ -567,7 +521,7 @@ class _CodeEditorState extends State<CodeEditor> {
   }
 
   void _step(int by) {
-    final ranges = _text.errors;
+    final ranges = _errorRanges;
     if (ranges.isEmpty) return;
     final caret = _text.selection.baseOffset;
     final count = ranges.length;
@@ -667,44 +621,26 @@ class _CodeEditorState extends State<CodeEditor> {
               .map((error) => 'Line ${error.line}: ${error.message}')
               .join('. ');
     final field = ListenableBuilder(
-      listenable: Listenable.merge([_text, ?widget.values]),
-      builder: (context, _) => LayoutBuilder(
-        builder: (context, constraints) {
-          _text.changed = switch (_review?.line) {
-            final line? => lineRange(_text.text, line),
-            null => null,
-          };
-          final width = measureText(
-            _text.text,
-            mono,
-            MediaQuery.textScalerOf(context),
-          ).width;
-          return SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: SizedBox(
-              width: math.max(constraints.maxWidth, width + WsMetrics.space2),
-              child: Semantics(
-                validationResult: errors.isEmpty
-                    ? SemanticsValidationResult.none
-                    : SemanticsValidationResult.invalid,
-                hint: described,
-                child: TextField(
-                  key: const Key('capability code'),
-                  controller: _text,
-                  focusNode: _focus,
-                  maxLines: null,
-                  keyboardType: TextInputType.multiline,
-                  inputFormatters: [if (widget.mcpServer) _chips],
-                  style: mono,
-                  decoration: InputDecoration.collapsed(
-                    hintText: 'Code',
-                    hintStyle: mono.copyWith(color: ws.textFaint),
-                  ),
-                ),
-              ),
-            ),
-          );
-        },
+      listenable: Listenable.merge([widget.values]),
+      builder: (context, _) => LineField(
+        key: _field,
+        controller: _text,
+        focusNode: _focus,
+        style: mono,
+        wrap: false,
+        height: LineHeight.whole,
+        inputFormatters: [if (widget.mcpServer) _chips],
+        onLines: _colours.follow,
+        look: _look,
+        marks: [
+          for (final range in _errorRanges)
+            LineMark(range, ws.danger, wave: true),
+        ],
+        hint: 'Code',
+        semanticHint: described,
+        validation: errors.isEmpty
+            ? SemanticsValidationResult.none
+            : SemanticsValidationResult.invalid,
       ),
     );
     final review = _review;
@@ -714,7 +650,7 @@ class _CodeEditorState extends State<CodeEditor> {
       children: [
         Padding(
           padding: const EdgeInsetsDirectional.only(start: _lane),
-          child: field,
+          child: KeyedSubtree(key: const Key('capability code'), child: field),
         ),
         if (review != null && changed != null)
           PositionedDirectional(
