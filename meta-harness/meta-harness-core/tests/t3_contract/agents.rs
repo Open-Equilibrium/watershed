@@ -445,6 +445,7 @@ async fn tasks(host: &remote::Host, thread: &remote::Thread) {
         schedule: task.automation.schedule.clone(),
         delivery: Delivery::Queue,
         filters: Vec::new(),
+        signature: None,
         setup: task.setup.clone().unwrap(),
     };
     assert_refused(host.add_task(taken).await, "Change them on the agent.");

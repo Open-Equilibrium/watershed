@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::webhook::WebhookFilter;
+use super::webhook::{SignatureEdit, WebhookFilter};
 use crate::host::{Host, each, text};
 use crate::{Delivery, ModelChoice, Permissions, Schedule};
 
@@ -98,6 +98,8 @@ pub struct NewTask {
     pub delivery: Delivery,
     #[serde(default)]
     pub filters: Vec<WebhookFilter>,
+    #[serde(default)]
+    pub signature: Option<SignatureEdit>,
     pub setup: TaskSetup,
 }
 
@@ -119,6 +121,9 @@ impl NewTask {
         });
         if let Some(id) = &self.id {
             task["id"] = json!(id);
+        }
+        if let Some(signature) = &self.signature {
+            task["schedule"]["signature"] = signature.to_t3();
         }
         task
     }

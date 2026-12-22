@@ -61,6 +61,32 @@ pub struct WebhookSettings {
     pub filters: Vec<WebhookFilter>,
 }
 
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum SignatureEdit {
+    Remove,
+    Check {
+        signature: WebhookSignature,
+        #[serde(default)]
+        secret: Option<Secret>,
+    },
+}
+
+impl SignatureEdit {
+    pub(super) fn to_t3(&self) -> Value {
+        let Self::Check { signature, secret } = self else {
+            return Value::Null;
+        };
+        let mut sent = json!(signature);
+        if let Some(secret) = secret.as_deref().map(str::trim)
+            && !secret.is_empty()
+        {
+            sent["secret"] = json!(secret);
+        }
+        sent
+    }
+}
+
 pub(super) fn settings(task: &Value) -> Option<WebhookSettings> {
     let schedule = &task["schedule"];
     if schedule["type"] != "webhook" {

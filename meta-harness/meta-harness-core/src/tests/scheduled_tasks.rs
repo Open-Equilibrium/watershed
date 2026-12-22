@@ -5,7 +5,8 @@ use crate::host::scheduled_tasks::{
 };
 use crate::{
     AddedRoutine, Delivery, FilterTest, ModelChoice, NewTask, Permissions, RunStatus, Schedule,
-    ScheduleKind, TaskDestination, TaskEdit, TaskProject, TaskSetup, TaskWorkspace, WebhookFilter,
+    ScheduleKind, Secret, SignatureEdit, TaskDestination, TaskEdit, TaskProject, TaskSetup,
+    TaskWorkspace, WebhookFilter, WebhookSignature,
 };
 
 #[test]
@@ -117,6 +118,7 @@ fn a_new_task_sends_its_project_model_permissions_and_workspace() {
         },
         delivery: Delivery::Queue,
         filters: vec![filter("body.action", FilterTest::Equals, &["opened"])],
+        signature: None,
         setup: TaskSetup {
             project: "project-1".into(),
             destination: TaskDestination::FreshSession,
@@ -143,6 +145,15 @@ fn a_new_task_sends_its_project_model_permissions_and_workspace() {
     );
     task.id = Some("task-1".into());
     assert_eq!(task.to_t3()["id"], "task-1");
+    task.signature = Some(check("x-signature", Some(" fake-signing-secret ")));
+    let sent = &task.to_t3()["schedule"]["signature"];
+    assert_eq!(
+        *sent,
+        json!({
+            "header": "x-signature", "encoding": "hex", "prefix": "sha256=",
+            "secret": "fake-signing-secret",
+        })
+    );
 }
 
 #[test]
@@ -172,6 +183,62 @@ fn editing_only_filters_leaves_what_the_agent_changed_in_the_schedule_unabsorbed
     assert_eq!(absorbed(Vec::new(), vec![before]), expected);
     let hourly = unattended(json!({"type": "interval", "everyMs": 3_600_000}));
     assert_eq!(absorbed(vec![bug], vec![hourly.clone()]), hourly);
+}
+
+fn check(header: &str, secret: Option<&str>) -> SignatureEdit {
+    SignatureEdit::Check {
+        signature: WebhookSignature {
+            header: header.into(),
+            encoding: "hex".into(),
+            prefix: "sha256=".into(),
+        },
+        secret: secret.map(|secret| Secret::from(secret.to_owned())),
+    }
+}
+
+#[test]
+fn a_signature_is_set_replaced_and_removed_and_its_secret_only_reaches_the_save() {
+    let before = unattended(signed());
+    let mut live = before.clone();
+    live["schedule"]["maxDeliveryAgeMinutes"] = json!(60);
+    let edit = |signature| TaskEdit {
+        signature: Some(signature),
+        ..TaskEdit::default()
+    };
+    let save = |signature| {
+        let touched = touched(&live, edit(signature)).unwrap();
+        let sent = edited(&live, &touched);
+        let mut saved = sent.clone();
+        if let Some(signature) = saved["schedule"]["signature"].as_object_mut() {
+            signature.remove("secret");
+        }
+        let mut baseline = vec![before.clone()];
+        Changed::saved(touched, &saved).absorb("t1", &mut baseline);
+        (
+            sent["schedule"].clone(),
+            baseline.remove(0)["schedule"].clone(),
+        )
+    };
+
+    let shown = json!({"header": "x-signature", "encoding": "hex", "prefix": "sha256="});
+    let (sent, baseline) = save(check("x-signature", None));
+    assert_eq!(sent["signature"], shown);
+    assert_eq!(sent["maxDeliveryAgeMinutes"], 60);
+    assert_eq!(baseline["signature"], shown);
+    assert_eq!(baseline["maxDeliveryAgeMinutes"], 5);
+    let (sent, baseline) = save(check("x-signature", Some("fake-signing-secret")));
+    assert_eq!(sent["signature"]["secret"], "fake-signing-secret");
+    assert_eq!(baseline["signature"], shown);
+    let (sent, _) = save(check("x-signature", Some(" ")));
+    assert_eq!(sent["signature"], shown);
+    let (sent, baseline) = save(SignatureEdit::Remove);
+    assert_eq!(sent["signature"], json!(null));
+    let mut unsigned = before["schedule"].clone();
+    unsigned["signature"] = json!(null);
+    assert_eq!(baseline, unsigned);
+
+    let hourly = unattended(json!({"type": "interval", "everyMs": 3_600_000}));
+    assert!(touched(&hourly, edit(check("x-signature", None))).is_err());
 }
 
 #[test]

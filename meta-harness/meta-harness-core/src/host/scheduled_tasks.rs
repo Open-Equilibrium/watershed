@@ -8,15 +8,16 @@ mod webhook;
 pub(crate) use setup::projects;
 pub use setup::{NewTask, TaskDestination, TaskProject, TaskSetup, TaskWorkspace};
 pub use webhook::{
-    FilterTest, WebhookDelivery, WebhookFilter, WebhookRequest, WebhookSettings, WebhookSignature,
+    FilterTest, SignatureEdit, WebhookDelivery, WebhookFilter, WebhookRequest, WebhookSettings,
+    WebhookSignature,
 };
 #[cfg(test)]
 pub(crate) use webhook::{address, request};
 
 use super::Host;
 use crate::agents::{AddedRoutine, routine_copy};
-use crate::event::Secret;
-use crate::t3::Watch;
+use crate::event::{Secret, echoes};
+use crate::t3::{Client, Watch};
 use crate::thread::details::routine;
 use crate::{Automation, Delivery, ModelChoice, Permissions, Schedule};
 
@@ -40,6 +41,7 @@ pub struct TaskEdit {
     pub schedule: Option<Schedule>,
     pub delivery: Option<Delivery>,
     pub filters: Option<Vec<WebhookFilter>>,
+    pub signature: Option<SignatureEdit>,
     pub project: Option<String>,
     pub destination: Option<TaskDestination>,
     pub workspace: Option<TaskWorkspace>,
@@ -88,11 +90,8 @@ impl Host {
     }
 
     pub async fn add_task(&self, task: &NewTask) -> Result<AddedRoutine, String> {
-        let saved = self
-            .client
-            .call("scheduledTasks.upsert", task.to_t3())
-            .await?;
-        self.added_task(&saved["task"]).await
+        let saved = save(&self.client, task.to_t3()).await?;
+        self.added_task(&saved).await
     }
 
     pub(crate) async fn added_task(&self, task: &Value) -> Result<AddedRoutine, String> {
@@ -103,6 +102,18 @@ impl Host {
                 .to_owned(),
             webhook: self.webhook_address(task).await,
         })
+    }
+}
+
+pub(crate) async fn save(client: &Client, task: Value) -> Result<Value, String> {
+    let signature = &task["schedule"]["signature"];
+    let secret = signature["secret"].as_str().map(str::to_owned);
+    match client.call("scheduledTasks.upsert", task).await {
+        Ok(mut answer) => Ok(answer["task"].take()),
+        Err(error) if secret.is_some_and(|secret| echoes(&error, &secret)) => {
+            Err("T3 refused the signing secret.".to_owned())
+        }
+        Err(error) => Err(error),
     }
 }
 
@@ -128,7 +139,7 @@ pub(crate) fn find(list: &Value, id: &str) -> Result<Value, String> {
         .ok_or_else(|| "This scheduled task no longer exists.".to_owned())
 }
 
-const IN_SCHEDULE: [&str; 1] = ["filters"];
+const IN_SCHEDULE: [&str; 2] = ["filters", "signature"];
 
 fn set(task: &mut Value, fields: &Map<String, Value>) {
     let (inner, outer): (Vec<_>, Vec<_>) = fields
@@ -141,8 +152,8 @@ fn set(task: &mut Value, fields: &Map<String, Value>) {
         return;
     }
     for (key, value) in inner {
-        match (value, task["schedule"].as_object_mut()) {
-            (Value::Null, Some(schedule)) => drop(schedule.remove(key)),
+        match task["schedule"].as_object_mut() {
+            Some(schedule) if key == "filters" && value.is_null() => drop(schedule.remove(key)),
             _ => task["schedule"][key] = value.clone(),
         }
     }
@@ -213,8 +224,7 @@ pub(crate) async fn change(
     if touched.is_empty() {
         return Ok((Changed::Fields(Map::new()), None));
     }
-    let saved = call("scheduledTasks.upsert", edited(task, &touched)).await?;
-    let saved = &saved["task"];
+    let saved = &save(&host.client, edited(task, &touched)).await?;
     let address = if task["schedule"]["type"] == "webhook" {
         None
     } else {
@@ -237,14 +247,15 @@ pub(crate) fn touched(task: &Value, edit: TaskEdit) -> Result<Map<String, Value>
         _ => webhook::schedule(&schedule, None),
     });
     let kind = &schedule.as_ref().unwrap_or(&task["schedule"])["type"];
-    if edit.filters.is_some() && kind != "webhook" {
-        return Err("Only a webhook task has filters.".to_owned());
+    if (edit.filters.is_some() || edit.signature.is_some()) && kind != "webhook" {
+        return Err("Only a webhook task has filters and a signature.".to_owned());
     }
     Ok([
         ("title", edit.title.map(Value::from)),
         ("prompt", edit.prompt.map(Value::from)),
         ("schedule", schedule),
         ("filters", edit.filters.as_deref().map(webhook::filters)),
+        ("signature", edit.signature.map(|edit| edit.to_t3())),
         ("sendMode", edit.delivery.map(|to| to.mode().into())),
         ("projectId", edit.project.map(Value::from)),
         ("threadMode", edit.destination.map(|to| to.mode().into())),

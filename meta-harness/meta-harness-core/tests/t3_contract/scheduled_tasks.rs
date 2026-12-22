@@ -1,10 +1,12 @@
 use super::*;
 
 use meta_harness_core::{
-    FilterTest, TaskDestination, TaskSetup, TaskWorkspace, WebhookDelivery, WebhookFilter,
+    FilterTest, SignatureEdit, TaskDestination, TaskSetup, TaskWorkspace, WebhookDelivery,
+    WebhookFilter, WebhookSignature,
 };
 
-const SIGNING: &str = "contract-signing-secret";
+const SIGNING: &str = "fake-signing-secret";
+const REPLACED: &str = "fake-replaced-secret";
 
 fn webhook(project: String) -> NewTask {
     let hourly = every_hour("Triage", "Handle {{body.title}}");
@@ -19,6 +21,7 @@ fn webhook(project: String) -> NewTask {
         },
         delivery: Delivery::Queue,
         filters: vec![action("opened")],
+        signature: None,
         setup: TaskSetup {
             project,
             destination: TaskDestination::NewThread,
@@ -38,14 +41,49 @@ fn action(value: &str) -> WebhookFilter {
 }
 
 async fn post(address: &str, action: &str) -> u16 {
+    post_signed(address, action, None).await
+}
+
+async fn post_signed(address: &str, action: &str, secret: Option<&str>) -> u16 {
     let client = reqwest::Client::builder().no_proxy().build().unwrap();
     let body = json!({"action": action, "title": "Broken link"}).to_string();
-    let sent = client
+    let mut sent = client
         .post(address)
-        .header("content-type", "application/json")
-        .body(body)
-        .send();
-    sent.await.unwrap().status().as_u16()
+        .header("content-type", "application/json");
+    if let Some(secret) = secret {
+        sent = sent.header("x-signature", hmac_sha256(secret, &body));
+    }
+    sent.body(body).send().await.unwrap().status().as_u16()
+}
+
+fn hmac_sha256(secret: &str, body: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let keyed = |pad: u8, text: &[u8]| {
+        let mut key = [pad; 64];
+        for (byte, secret) in key.iter_mut().zip(secret.bytes()) {
+            *byte ^= secret;
+        }
+        Sha256::new()
+            .chain_update(key)
+            .chain_update(text)
+            .finalize()
+    };
+    let digest = keyed(0x5c, &keyed(0x36, body.as_bytes()));
+    digest.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+fn check(secret: Option<&str>) -> TaskEdit {
+    TaskEdit {
+        signature: Some(SignatureEdit::Check {
+            signature: WebhookSignature {
+                header: "x-signature".to_owned(),
+                encoding: "hex".to_owned(),
+                prefix: String::new(),
+            },
+            secret: secret.map(|secret| Secret::from(secret.to_owned())),
+        }),
+        ..TaskEdit::default()
+    }
 }
 
 async fn delivered(host: &remote::Host, id: &str, count: usize) -> Vec<WebhookDelivery> {
@@ -112,12 +150,11 @@ pub(crate) async fn without_an_agent(host: &remote::Host, home: &Path) {
     let record = run.record().await.unwrap();
     assert_eq!(record["thread"]["runtimeMode"], "auto-accept-edits");
 
-    let mut signed = t3_tasks(home).await.into_iter();
-    let mut signed = signed.find(|task| task["id"] == id).unwrap();
-    signed["schedule"]["signature"] = json!({
-        "header": "x-signature", "encoding": "hex", "prefix": "", "secret": SIGNING,
-    });
-    t3_call(home, "scheduledTasks.upsert", signed).await;
+    let unset = TaskChange::Edit(check(None).into());
+    assert_refused(host.change_task(id, unset).await, "needs a signing secret");
+    let signed = TaskChange::Edit(check(Some(SIGNING)).into());
+    host.change_task(id, signed).await.unwrap();
+    assert!(post_signed(&address, "closed", Some(SIGNING)).await < 300);
     let edit = TaskEdit {
         filters: Some(vec![action("reopened")]),
         destination: Some(TaskDestination::FreshSession),
@@ -136,13 +173,28 @@ pub(crate) async fn without_an_agent(host: &remote::Host, home: &Path) {
     assert_eq!(checked.signature.as_ref().unwrap().header, "x-signature");
     assert!(!json!(task).to_string().contains(SIGNING));
     assert!(post(&address, "reopened").await >= 400);
-    let refused = delivered(host, id, 3).await;
+    let refused = delivered(host, id, 4).await;
     assert!(
         refused
             .iter()
             .any(|delivery| delivery.outcome == "rejected_signature"),
         "an edit keeps the signature check: {refused:?}"
     );
+
+    let replaced = TaskChange::Edit(check(Some(REPLACED)).into());
+    host.change_task(id, replaced).await.unwrap();
+    assert!(post_signed(&address, "closed", Some(SIGNING)).await >= 400);
+    assert!(post_signed(&address, "closed", Some(REPLACED)).await < 300);
+    let removed = TaskEdit {
+        signature: Some(SignatureEdit::Remove),
+        ..TaskEdit::default()
+    };
+    let removed = TaskChange::Edit(removed.into());
+    host.change_task(id, removed).await.unwrap();
+    let left = live().await.webhook.unwrap();
+    assert_eq!(left.signature, None);
+    assert_eq!(left.filters, [action("reopened")]);
+    assert!(post(&address, "closed").await < 300);
 
     let renewed = host.renew_task_webhook(id).await.unwrap();
     assert_ne!(renewed, address);
