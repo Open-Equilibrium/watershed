@@ -8,6 +8,7 @@ mod markdown;
 mod pages;
 mod tables;
 mod titles;
+mod undo;
 
 use common::*;
 use liquid_core::{BlockKind, Entry, EntryQuery, PageId};

@@ -217,7 +217,7 @@ impl<S: Store> Workspace<S> {
             let Some(change) = doc.get_change_by_hash(hash) else {
                 continue;
             };
-            if patch::touched(&patch::of_change(doc, &change, false))
+            if patch::touched(&patch::of_change(doc, &change))
                 .iter()
                 .any(|(_, key)| key == page.as_str())
             {

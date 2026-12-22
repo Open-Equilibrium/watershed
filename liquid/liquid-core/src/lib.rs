@@ -34,6 +34,7 @@ mod drawing;
 mod formula;
 mod history;
 mod id;
+mod inverse;
 mod link_index;
 mod markdown;
 mod mcp_value;

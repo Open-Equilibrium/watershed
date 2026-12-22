@@ -3349,11 +3349,8 @@ fn undo_and_redo_leave_the_search_index_and_the_rows_as_a_fresh_read_finds_them(
     }
     let Varied {
         mut workspace,
-        mut mutations,
+        mutations,
     } = varied();
-    for at in [11, 9, 8, 3] {
-        mutations.remove(at);
-    }
     let mut states = vec![agrees(&mut workspace, "the start")];
     for mutation in mutations {
         apply(&mut workspace, mutation).unwrap();
@@ -3413,12 +3410,8 @@ fn the_patches_of_a_change_match_a_comparison_of_the_whole_document() {
             let change = doc.get_change_by_hash(hash).unwrap();
             let deps = change.deps().to_vec();
             assert_eq!(
-                crate::patch::of_change(doc, &change, false),
+                crate::patch::of_change(doc, &change),
                 doc.diff(&deps, &[*hash]),
-            );
-            assert_eq!(
-                crate::patch::of_change(doc, &change, true),
-                doc.diff(&[*hash], &deps),
             );
             compared += 1;
         }

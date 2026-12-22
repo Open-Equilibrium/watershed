@@ -338,13 +338,15 @@ impl<S: Store> Workspace<S> {
             let Some(change) = doc.get_change_by_hash(hash) else {
                 continue;
             };
-            let keys = crate::patch::touched(&crate::patch::of_change(doc, &change, false));
+            let keys = crate::patch::touched(&crate::patch::of_change(doc, &change));
             undoes.entry(document.clone()).or_default().extend(keys);
         }
-        for action in recent[..oldest].iter().rev() {
-            if ids.contains(&action.id) {
-                continue;
-            }
+        let later = || {
+            let later = recent[..oldest].iter().rev();
+            later.filter(|action| !ids.contains(&action.id))
+        };
+        let standing = crate::revision_undo::left_standing(later(), None);
+        for action in later().filter(|action| standing.contains(&action.id)) {
             for (document, hash) in &action.changes {
                 let Some(keys) = undoes.get(document) else {
                     continue;
@@ -353,7 +355,7 @@ impl<S: Store> Workspace<S> {
                 let Some(change) = doc.get_change_by_hash(hash) else {
                     continue;
                 };
-                if crate::patch::touched(&crate::patch::of_change(doc, &change, false))
+                if crate::patch::touched(&crate::patch::of_change(doc, &change))
                     .iter()
                     .any(|key| keys.contains(key))
                 {

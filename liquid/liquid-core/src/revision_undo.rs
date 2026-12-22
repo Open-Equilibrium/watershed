@@ -1,14 +1,15 @@
 use std::collections::HashSet;
 
-use automerge::transaction::CommitOptions;
-use automerge::{AutoCommit, Change, ChangeHash, Patch, PatchAction};
+use automerge::transaction::Transactable;
+use automerge::{AutoCommit, Change, ChangeHash};
 
+use crate::inverse::{Copies, Inverse, Since};
 use crate::revision::{Part, Parts, batch_after, revertable, together};
 use crate::store::Store;
-use crate::workspace::{Recorded, Workspace, header};
+use crate::workspace::Workspace;
 use crate::{
     Action, ActionId, Actor, Applied, BlockId, Document, Error, Mutation, Operation, Origin,
-    PageId, Permission, RevertKind, patch, section,
+    PageId, Permission, RevertKind, section,
 };
 
 enum Visit {
@@ -37,33 +38,49 @@ fn carrier(recent: &[Action], id: &ActionId) -> ActionId {
     current
 }
 
-fn commit_step(
-    fork: &mut AutoCommit,
-    message: &str,
+fn oldest_first<'a>(
+    actions: impl DoubleEndedIterator<Item = &'a Action>,
     document: &Document,
-    documents: &mut Vec<Document>,
-    recorded: &mut Recorded,
-) -> Result<(), Error> {
-    let options = CommitOptions::default().with_message(message.to_owned());
-    let Some(made) = fork.commit_with(options) else {
-        return Ok(());
-    };
-    let chunk = fork
-        .get_change_by_hash(&made)
-        .ok_or(Error::NotFound)?
-        .bytes()
-        .into_owned();
-    if !documents.contains(document) {
-        documents.push(document.clone());
-    }
-    recorded.merged.push((document.clone(), made, chunk));
-    Ok(())
+) -> Vec<ChangeHash> {
+    let changes = actions.rev().flat_map(|action| &action.changes);
+    changes
+        .filter(|(kept, _)| kept == document)
+        .map(|(_, hash)| *hash)
+        .collect()
 }
 
-fn untouched_since(doc: &mut AutoCommit, replay: &[Vec<Patch>], since: ChangeHash) -> bool {
-    let current = doc.get_heads();
-    let objects = patch::existing(replay.iter().flatten());
-    patch::between(doc, &objects, &[since], &current).is_some_and(|patches| patches.is_empty())
+fn loaded_changes(doc: &mut AutoCommit, hashes: &[ChangeHash]) -> Result<Vec<Change>, Error> {
+    hashes
+        .iter()
+        .map(|hash| doc.get_change_by_hash(hash).ok_or(Error::Purged))
+        .collect()
+}
+
+pub(crate) fn left_standing<'a>(
+    later: impl Iterator<Item = &'a Action>,
+    document: Option<&Document>,
+) -> HashSet<&'a ActionId> {
+    let mut standing = HashSet::new();
+    let mut elsewhere = HashSet::new();
+    for action in later {
+        if document.is_some_and(|document| action.changes.iter().all(|(kept, _)| kept != document))
+        {
+            elsewhere.insert(&action.id);
+            continue;
+        }
+        if let Operation::Revert { reverted, .. } = &action.operation
+            && reverted
+                .iter()
+                .all(|id| standing.contains(id) || elsewhere.contains(id))
+        {
+            for id in reverted {
+                standing.remove(id);
+            }
+        } else {
+            standing.insert(&action.id);
+        }
+    }
+    standing
 }
 
 impl<S: Store> Workspace<S> {
@@ -114,45 +131,24 @@ impl<S: Store> Workspace<S> {
         };
         let affected: Vec<ActionId> = replayed.iter().map(|action| action.id.clone()).collect();
         self.readable_after(&affected)?;
-        for (document, hash) in actions.iter().flat_map(|action| &action.changes) {
-            let doc = self.doc(document).map_err(|_| Error::Purged)?;
-            let change = doc.get_change_by_hash(hash).ok_or(Error::Purged)?;
-            let current = doc.get_heads();
-            let undone = patch::of_change(doc, &change, false);
-            let undoes: HashSet<_> = patch::touched(&undone).into_iter().collect();
-            let group: Vec<ChangeHash> = actions
-                .iter()
-                .flat_map(|member| &member.changes)
-                .filter(|(kept, _)| kept == document)
-                .map(|(_, member)| *member)
-                .collect();
-            let keyed = |patch: &&Patch| {
-                matches!(
-                    patch.action,
-                    PatchAction::PutMap { .. } | PatchAction::DeleteMap { .. }
-                )
-            };
-            let objects = patch::objects(undone.iter().filter(keyed));
-            let later = patch::between(doc, &objects, &group, &current)
-                .unwrap_or_else(|| doc.diff(&group, &current));
-            let later = patch::touched(&later);
-            if later.iter().any(|key| undoes.contains(key)) {
-                return Err(Error::Conflict);
+        let recent = self.reaching(&actions.iter().map(|a| a.id.clone()).collect::<Vec<_>>())?;
+        let mut stepped: Vec<Document> = Vec::new();
+        for (document, _) in actions.iter().flat_map(|action| &action.changes) {
+            if !stepped.contains(document) {
+                stepped.push(document.clone());
             }
         }
-        let mut steps: Vec<(Document, Vec<ChangeHash>)> = Vec::new();
-        for (document, hash) in replayed
-            .iter()
-            .flat_map(|action| action.changes.iter().rev())
-        {
-            match steps.iter_mut().find(|(kept, _)| kept == document) {
-                Some((_, hashes)) => hashes.push(*hash),
-                None => steps.push((document.clone(), vec![*hash])),
+        let mut parts = Parts::new();
+        for document in &stepped {
+            let hashes = oldest_first(actions.iter().chain(&replayed), document);
+            if let Some(part) = self.part_of(document, &hashes)? {
+                parts.insert(document.clone(), part);
             }
         }
-        let id = ActionId::new()?;
+        let before = self.indexed(&stepped, &parts)?;
+        let repositories = self.repositories()?;
         let action = Action {
-            id: id.clone(),
+            id: ActionId::new()?,
             actor: actor.clone(),
             origin: Origin::Ui,
             permission: Permission::Owner,
@@ -165,142 +161,127 @@ impl<S: Store> Workspace<S> {
             at: 0,
             approver: None,
         };
-        let message = header(&action);
-        let mut documents = Vec::new();
-        let anchors = (kind == RevertKind::Redo).then(|| actions[0].changes.clone());
-        let stepped: Vec<Document> = steps.iter().map(|(document, _)| document.clone()).collect();
-        let mut parts = Parts::new();
-        for (document, hashes) in &steps {
-            if let Some(part) = self.part_of(document, hashes)? {
-                parts.insert(document.clone(), part);
-            }
-        }
-        let before = self.indexed(&stepped, &parts)?;
-        let repositories = self.repositories()?;
-        let merged = self
-            .merge_reverts(steps, anchors.as_deref(), &parts, &message, &mut documents)
-            .and_then(|recorded| {
+        let written = self
+            .take_back(actions, &recent, &stepped, &parts)
+            .and_then(|touched| {
                 self.refuse_repository_clash(&repositories)?;
-                self.settle(id, action, &documents, recorded, before, &parts)
+                self.settle(action, &stepped, touched, before, &parts)
             });
-        if merged.is_err() {
-            for document in &documents {
-                self.docs.remove(document);
-            }
+        if written.is_err() {
+            self.rollback();
         }
-        merged
+        written
     }
 
-    fn merge_reverts(
+    fn since(
         &mut self,
-        steps: Vec<(Document, Vec<ChangeHash>)>,
-        anchors: Option<&[(Document, ChangeHash)]>,
-        parts: &Parts,
-        message: &str,
-        documents: &mut Vec<Document>,
-    ) -> Result<Recorded, Error> {
-        let mut recorded = Recorded::default();
-        let mut sections: Vec<(PageId, BlockId)> = Vec::new();
-        let tables: Vec<BlockId> = self.tables()?.into_iter().map(|table| table.id).collect();
-        for (document, hashes) in steps {
-            let doc = self.doc(&document)?;
-            let changes = hashes
-                .iter()
-                .map(|hash| doc.get_change_by_hash(hash).ok_or(Error::Purged))
-                .collect::<Result<Vec<Change>, Error>>()?;
-            let (Some(newest), Some(oldest)) = (changes.first(), changes.last()) else {
+        document: &Document,
+        recent: &[Action],
+        actions: &[Action],
+    ) -> Result<Since, Error> {
+        let newest = recent
+            .iter()
+            .position(|action| actions.iter().any(|taken| taken.id == action.id));
+        let later = &recent[..newest.unwrap_or_default()];
+        if left_standing(later.iter().rev(), Some(document)).is_empty() {
+            return Ok(Since {
+                all_taken_back: true,
+                copies: Vec::new(),
+            });
+        }
+        let mut copies = Vec::new();
+        for action in later.iter().rev() {
+            let made = oldest_first(std::iter::once(action), document);
+            if made.is_empty() {
                 continue;
-            };
-            let anchor = match anchors {
-                Some(anchors) => anchors
-                    .iter()
-                    .rev()
-                    .find(|(kept, _)| *kept == document)
-                    .map(|(_, hash)| *hash)
-                    .ok_or(Error::Purged)?,
-                None => newest.hash(),
-            };
-            let linear = changes
-                .windows(2)
-                .all(|pair| pair[0].deps() == [pair[1].hash()]);
-            let mut replay: Vec<Vec<Patch>> = changes
-                .iter()
-                .map(|change| patch::of_change(doc, change, anchors.is_none()))
-                .collect();
-            if anchors.is_some() {
-                replay.reverse();
             }
-            let mut fork = if linear && untouched_since(doc, &replay, anchor) {
-                doc.fork()
-            } else {
-                let mut probe = doc.fork_at(&[newest.hash()])?;
-                let between: HashSet<ChangeHash> = probe
-                    .get_changes(oldest.deps())
-                    .iter()
-                    .map(|change| change.hash())
-                    .collect();
-                if between != hashes.iter().copied().collect() {
-                    return Err(Error::Conflict);
+            copies.extend(match &action.operation {
+                Operation::Revert { reverted, .. } => {
+                    let reverted = recent.iter().filter(|action| reverted.contains(&action.id));
+                    let reverted = oldest_first(reverted, document);
+                    let doc = self.doc(document)?;
+                    let reverted = loaded_changes(doc, &reverted)?;
+                    Copies::of_revert(&reverted, &loaded_changes(doc, &made)?)
                 }
-                doc.fork_at(&[anchor])?
-            };
-            let mut ids = patch::Ids::default();
-            for patches in replay {
-                patch::apply(&mut fork, &mut ids, patches)?;
-                commit_step(&mut fork, message, &document, documents, &mut recorded)?;
-            }
-            if let Document::Page(page) = &document {
-                let migrated = match parts.get(&document) {
-                    Some(Part::Texts(blocks)) => section::migrate_texts(&mut fork, blocks)?,
+                Operation::Restore { to, .. } => {
+                    let then = self.heads_at(std::slice::from_ref(document), to)?;
+                    let made = loaded_changes(self.doc(document)?, &made)?;
+                    let then = then.into_iter().next();
+                    then.and_then(|(_, heads)| Copies::of_restore(heads, &made))
+                }
+                _ => None,
+            });
+        }
+        Ok(Since {
+            all_taken_back: false,
+            copies,
+        })
+    }
+
+    fn take_back(
+        &mut self,
+        actions: &[Action],
+        recent: &[Action],
+        documents: &[Document],
+        parts: &Parts,
+    ) -> Result<Vec<Document>, Error> {
+        let tables: Vec<BlockId> = self.tables()?.into_iter().map(|table| table.id).collect();
+        let mut touched = documents.to_vec();
+        let mut sections: Vec<(PageId, BlockId)> = Vec::new();
+        for document in documents {
+            let since = self.since(document, recent, actions)?;
+            let doc = self.doc(document)?;
+            let changes = loaded_changes(doc, &oldest_first(actions.iter(), document))?;
+            Inverse::of(doc, &changes, &since)?.write(doc)?;
+            if let Document::Page(page) = document {
+                let migrated = match parts.get(document) {
+                    Some(Part::Texts(blocks)) => section::migrate_texts(doc, blocks)?,
                     Some(Part::Entries(ids))
-                        if !section::any_legacy(&fork, ids.iter().map(String::as_str)) =>
+                        if !section::any_legacy(doc, ids.iter().map(String::as_str)) =>
                     {
                         let blocks: Vec<BlockId> =
                             ids.iter().map(|id| BlockId::stored(id)).collect();
-                        section::migrate_texts(&mut fork, &blocks)?
+                        section::migrate_texts(doc, &blocks)?
                     }
                     _ => {
-                        let migrated = section::migrate_page(&mut fork)?;
-                        crate::workspace_table::adopt_views(&mut fork, &tables)?;
+                        let migrated = section::migrate_page(doc)?;
+                        crate::workspace_table::adopt_views(doc, &tables)?;
                         migrated
                     }
                 };
                 sections.extend(migrated.into_iter().map(|block| (page.clone(), block)));
-                commit_step(&mut fork, message, &document, documents, &mut recorded)?;
             }
-            doc.merge(&mut fork)?;
         }
-        let mut registered = false;
         for (page, block) in &sections {
-            registered |= self.register_section(page, block)?;
+            if self.register_section(page, block)? {
+                touched.push(Document::Workspace);
+            }
         }
-        if registered {
-            commit_step(
-                self.doc(&Document::Workspace)?,
-                message,
-                &Document::Workspace,
-                documents,
-                &mut recorded,
-            )?;
+        let written = touched.iter().any(|document| {
+            let loaded = self.docs.get(document);
+            loaded.is_some_and(|loaded| loaded.doc.pending_ops() > 0)
+        });
+        if written {
+            Ok(touched)
+        } else {
+            Err(Error::NoChange)
         }
-        if recorded.merged.is_empty() {
-            return Err(Error::NoChange);
-        }
-        Ok(recorded)
     }
 
     fn settle(
         &mut self,
-        id: ActionId,
         action: Action,
         documents: &[Document],
-        recorded: Recorded,
+        mut touched: Vec<Document>,
         before: HashSet<(crate::Found, String)>,
         parts: &Parts,
     ) -> Result<Applied, Error> {
         let (mut changed, index) = self.reindex(documents, before, parts)?;
         changed.push(crate::Changed::Reviews);
-        self.record_with(action, &[], Vec::new(), index, recorded)?;
+        touched.sort_by_key(Document::key);
+        touched.dedup();
+        let id = action.id.clone();
+        self.record(action, &touched, Vec::new(), index)?;
         Ok(Applied {
             action: id,
             created: None,
@@ -354,10 +335,43 @@ impl<S: Store> Workspace<S> {
     }
 
     pub fn undo(&mut self, actor: &Actor) -> Result<Option<Applied>, Error> {
+        self.first_with_effect(
+            |this, passed| {
+                let group = this.newest_to_undo(actor, passed)?;
+                Ok((group, RevertKind::Undo))
+            },
+            actor,
+        )
+    }
+
+    fn first_with_effect(
+        &mut self,
+        mut next: impl FnMut(&mut Self, &HashSet<ActionId>) -> Result<(Vec<Action>, RevertKind), Error>,
+        actor: &Actor,
+    ) -> Result<Option<Applied>, Error> {
+        let mut passed = HashSet::new();
+        loop {
+            let (group, kind) = next(self, &passed)?;
+            if group.is_empty() {
+                return Ok(None);
+            }
+            match self.revert_actions(actor, &group, kind) {
+                Err(Error::NoChange) => passed.extend(group.into_iter().map(|action| action.id)),
+                done => return done.map(Some),
+            }
+        }
+    }
+
+    fn newest_to_undo(
+        &mut self,
+        actor: &Actor,
+        passed: &HashSet<ActionId>,
+    ) -> Result<Vec<Action>, Error> {
         let mut group: Vec<Action> = Vec::new();
         self.own_newest_first(actor, |action, undone, kept, foreign| {
             let counts = kept
                 && !undone.contains(&action.id)
+                && !passed.contains(&action.id)
                 && match &action.operation {
                     Operation::Mutation(Mutation::FollowConversationTitle { .. }) => false,
                     Operation::Mutation(_) | Operation::Restore { .. } | Operation::App { .. } => {
@@ -380,16 +394,29 @@ impl<S: Store> Workspace<S> {
             }
             Visit::Next
         })?;
-        if group.is_empty() {
-            return Ok(None);
-        }
-        self.revert_actions(actor, &group, RevertKind::Undo)
-            .map(Some)
+        Ok(group)
     }
 
     pub fn redo(&mut self, actor: &Actor) -> Result<Option<Applied>, Error> {
-        let target = self.own_newest_first(actor, |action, undone, kept, _| {
-            if undone.contains(&action.id) || matches!(action.operation, Operation::Keep { .. }) {
+        self.first_with_effect(
+            |this, passed| {
+                let undo = this.newest_to_redo(actor, passed)?;
+                Ok((undo.into_iter().collect(), RevertKind::Redo))
+            },
+            actor,
+        )
+    }
+
+    fn newest_to_redo(
+        &mut self,
+        actor: &Actor,
+        passed: &HashSet<ActionId>,
+    ) -> Result<Option<Action>, Error> {
+        self.own_newest_first(actor, |action, undone, kept, _| {
+            if undone.contains(&action.id)
+                || passed.contains(&action.id)
+                || matches!(action.operation, Operation::Keep { .. })
+            {
                 return Visit::Next;
             }
             if !kept {
@@ -407,12 +434,6 @@ impl<S: Store> Workspace<S> {
                 } => Visit::Take,
                 _ => Visit::Stop,
             }
-        })?;
-        match target {
-            Some(undo) => self
-                .revert_actions(actor, &[undo], RevertKind::Redo)
-                .map(Some),
-            None => Ok(None),
-        }
+        })
     }
 }
