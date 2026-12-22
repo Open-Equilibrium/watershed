@@ -1,8 +1,8 @@
 use super::*;
 use meta_harness_core::{
-    AccountRule, AccountRuleKind, BlockState, HostSettingsPatch, ModelAlias, ModelChoice,
-    ModelPrice, ProjectScriptConfig, ProjectSettingsPatch, UsagePriceChange, UsageRead,
-    current_period, default_snooze_presets,
+    AccountRule, AccountRuleKind, BlockState, ForceStopEnd, HostSettingsPatch, ModelAlias,
+    ModelChoice, ModelPrice, ProjectScriptConfig, ProjectSettingsPatch, UsagePriceChange,
+    UsageRead, current_period, default_snooze_presets,
 };
 
 pub(super) async fn round_trip(host: &remote::Host, home: &Path) {
@@ -118,6 +118,11 @@ async fn notices(host: &remote::Host) {
         "{notices:?}"
     );
     assert!(host.update_provider("no-such-provider").await.is_err());
+    assert!(host.force_stop("no-such-thread").await.is_err());
+    let resting = host.threads().await.unwrap();
+    let resting = resting.iter().find(|listed| !listed.thread.running);
+    let stopped = host.force_stop(&resting.unwrap().thread.id).await.unwrap();
+    assert_eq!(stopped.end, ForceStopEnd::Stopped);
 }
 
 async fn workflows(host: &remote::Host) {

@@ -791,6 +791,7 @@ impl Session {
             }
             HostCall::ProviderStatuses => to(host.provider_statuses().await?),
             HostCall::UpdateProvider(instance) => to(host.update_provider(&instance).await?),
+            HostCall::ForceStop(thread) => to(host.force_stop(&thread).await?),
             HostCall::ToolApprovals => to(host.tool_approvals().await?),
             HostCall::RevokeToolApprovals(approvals) => {
                 to(host.revoke_tool_approvals(&approvals).await?)

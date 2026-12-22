@@ -80,7 +80,8 @@ pub use host::github_accounts::{
 };
 pub use host::model_fallback::ModelFallback;
 pub use host::notices::{
-    HostNotices, HostPressure, MacMemory, PressureAgent, PressureKind, PressureWarning,
+    ForceStop, ForceStopEnd, HostNotices, HostPressure, MacMemory, PressureAgent, PressureKind,
+    PressureWarning,
 };
 pub use host::project_settings::{
     ProjectFile, ProjectFileStatus, ProjectScriptConfig, ProjectSettings, ProjectSettingsPatch,

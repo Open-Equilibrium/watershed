@@ -150,6 +150,7 @@ pub(crate) enum HostCall {
     },
     ProviderStatuses,
     UpdateProvider(String),
+    ForceStop(String),
     ToolApprovals,
     RevokeToolApprovals(Vec<crate::ToolApproval>),
     RefreshProvider(String),

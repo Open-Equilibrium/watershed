@@ -98,6 +98,8 @@ impl Host {
         provider_statuses() -> Vec<ProviderStatus> => Call::Host(HostCall::ProviderStatuses);
         update_provider(instance: &str) -> () =>
             Call::Host(HostCall::UpdateProvider(instance.to_owned()));
+        force_stop(thread: &str) -> crate::ForceStop =>
+            Call::Host(HostCall::ForceStop(thread.to_owned()));
         tool_approvals() -> Vec<ToolApproval> => Call::Host(HostCall::ToolApprovals);
         revoke_tool_approvals(approvals: &[ToolApproval]) -> () =>
             Call::Host(HostCall::RevokeToolApprovals(approvals.to_vec()));
