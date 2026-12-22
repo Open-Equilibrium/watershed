@@ -623,9 +623,11 @@ fn a_template_step_fills_the_page_of_the_row_and_never_a_written_one() {
             .len(),
         2
     );
+    section(&mut b.w, &filled, None, "Seen on a Mac");
 
     b.set(&r, &name, Text("Water".into()));
-    assert_eq!(texts(&mut b.w, &filled), [["Steps to reproduce"]]);
+    let written = [["Seen on a Mac"], ["Steps to reproduce"]];
+    assert_eq!(texts(&mut b.w, &filled), written);
     assert_eq!((last(&mut b.w).pages, last(&mut b.w).kept), (0, 1));
     assert_eq!(b.w.pages(&b.private).unwrap().len(), pages);
 
@@ -647,6 +649,11 @@ fn a_template_step_fills_the_page_of_the_row_and_never_a_written_one() {
             table: "Expenses".into()
         })
     );
+    let refused = b.w.row_page(&b.t, &r).unwrap();
+    assert!(texts(&mut b.w, &refused).is_empty());
+    let rows = b.w.rows(&b.t, &all()).unwrap().rows;
+    let marked: Vec<bool> = rows.iter().map(|row| row.page).collect();
+    assert_eq!(marked, [true, false]);
     let stored = serde_json::to_value(&step).unwrap();
     let mut old = stored.clone();
     old["CreatePage"].as_object_mut().unwrap().remove("row");
@@ -654,4 +661,30 @@ fn a_template_step_fills_the_page_of_the_row_and_never_a_written_one() {
         panic!()
     };
     assert!(!row);
+}
+
+#[test]
+fn a_removed_title_field_does_not_stop_a_step_that_fills_the_page_of_the_row() {
+    let mut b = Budget::new();
+    let template = page(&mut b.w, &b.private, "Bug report");
+    let summary = field(&mut b.w, &b.t, "Summary", Kind::Text);
+    let step = |row| Step::CreatePage {
+        template: template.clone(),
+        area: b.private.clone(),
+        parent: None,
+        title: Some(summary.clone()),
+        row,
+    };
+    let steps = [step(true), step(false)];
+    let name = b.name.clone();
+    for step in steps {
+        let setup = rule(b.changed(&name), vec![], vec![step]);
+        create(&mut b.w, setup).unwrap();
+    }
+    b.edit(RemoveField {
+        block: b.t.clone(),
+        field: summary.clone(),
+    });
+    let on: Vec<bool> = b.w.automations().unwrap().iter().map(|a| a.on).collect();
+    assert_eq!(on, [true, false]);
 }
