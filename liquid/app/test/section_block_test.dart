@@ -57,26 +57,28 @@ void main() {
     ]);
   });
 
-  testWidgets('typing reads the Section back once it is written, not while', (
+  int reads() => kit.fake.asked
+      .where((query) => query.kind == BridgeQueryKind.section)
+      .length;
+
+  testWidgets('typing reads the Section back once it pauses, not per key', (
     tester,
   ) async {
     await kit.show(tester, const [TextPart('Plan')]);
     await place(tester, 0, (para: 0, offset: 4));
-    int reads() => kit.fake.asked
-        .where((query) => query.kind == BridgeQueryKind.section)
-        .length;
-    final gate = kit.fake.gate = Completer<void>();
-    kit.fake.gatedKinds = {BridgeMutationKind.editSection};
     final before = reads();
-    await typeIn(tester, 's');
-    await typeIn(tester, '!');
-    expect(reads(), before);
-    gate.complete();
-    await tester.pumpAndSettle();
+    for (final letter in 's for Rome'.split('')) {
+      strike(tester, letter);
+      await tester.pump(typingPause ~/ 2);
+    }
     expect(sections(), [
-      ['Plans!'],
+      ['Plans for Rome'],
     ]);
-    expect(reads() - before, inInclusiveRange(1, 2));
+    expect(reads(), before);
+    await tester.pump(typingPause);
+    expect(reads(), before + 1);
+    await tester.pump(typingPause * 3);
+    expect(reads(), before + 1);
   });
 
   void elsewhere(void Function(String block) change) {
@@ -90,6 +92,31 @@ void main() {
       ),
     );
   }
+
+  testWidgets('a change from elsewhere right after a key shows without waiting '
+      'for the pause', (tester) async {
+    await kit.show(tester, const [TextPart('Plan')]);
+    await place(tester, 0, (para: 0, offset: 4));
+    final before = reads();
+    strike(tester, 's');
+    await tester.pump();
+    elsewhere((block) => kit.fake.texts[block] = '${marker}Our Plans');
+    await tester.pumpAndSettle();
+    expect(editorOf(tester, 0).model.paras.single.text, 'Our Plans');
+    expect(reads(), before + 1);
+    await tester.pump(typingPause * 3);
+    expect(reads(), before + 1);
+  });
+
+  testWidgets('a Section that leaves the screen before the pause is read when '
+      'it shows again', (tester) async {
+    await kit.show(tester, const [TextPart('Plan')]);
+    await place(tester, 0, (para: 0, offset: 4));
+    await typeIn(tester, 's');
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(typingPause * 3);
+    expect(tester.takeException(), isNull);
+  });
 
   List<int> indents(WidgetTester tester) => [
     for (final para in editorOf(tester, 0).model.paras) para.indent,

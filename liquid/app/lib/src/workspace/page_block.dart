@@ -22,6 +22,7 @@ class BlockWatch {
     Future<void> Function() read,
     void Function(Object) failed, {
     bool settled = true,
+    void Function(BridgeChange change)? changed,
   }) {
     _changes = follow(
       views.state.workspace,
@@ -30,7 +31,7 @@ class BlockWatch {
         page: views.page,
         block: block,
       ),
-    ).listen((_) => unawaited(read()), onError: failed);
+    ).listen(changed ?? (_) => unawaited(read()), onError: failed);
     if (settled) {
       _settled = views.settled
           .where((id) => id == block)
