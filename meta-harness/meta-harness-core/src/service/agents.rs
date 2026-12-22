@@ -3,21 +3,21 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use tokio::task::JoinHandle;
 
 use super::{Shared, sets, to};
 use crate::agents::{self, Agent, AgentChangeKind, Sent, Snapshot};
 use crate::api::{AgentsCall, ThreadCall};
 use crate::handoff::Handoff;
+use crate::host::scheduled_tasks::{self, Changed};
 use crate::thread::TurnStatus;
 use crate::{
-    AgentEvent, Permissions, SetChoice, StartThread, Thread, Workspace, arrival, handoff,
-    thread_sets,
+    AgentEvent, Permissions, SetChoice, StartThread, TaskChange, Thread, ThreadReference,
+    Workspace, arrival, handoff, thread_reference, thread_sets,
 };
 
 pub(super) const RETRY: Duration = Duration::from_secs(10);
-const MAX_LABEL_CHARS: usize = 200;
 
 type Found = (AgentChangeKind, Option<String>, Option<String>);
 
@@ -173,13 +173,45 @@ pub(super) async fn change_automation(
     let _serial = shared.agents.serial.lock().await;
     let answer = thread.forward(call).await?;
     if let Some(agent) = agent()? {
-        absorb_routines(shared, &agent, |routines| {
-            for task in routines.iter_mut().filter(|task| task["id"] == id.as_str()) {
-                task[key] = value.clone();
-            }
-        })?;
+        let fields = Map::from_iter([(key.to_owned(), value)]);
+        absorb_task(shared, &agent, &id, &Changed::Fields(fields))?;
     }
     Ok(answer)
+}
+
+pub(super) async fn change_task(
+    shared: &Shared,
+    id: &str,
+    change: TaskChange,
+) -> Result<Value, String> {
+    let _serial = shared.agents.serial.lock().await;
+    let task = scheduled_tasks::find(&shared.host.scheduled_tasks().await?, id)?;
+    let agent = match task["threadId"].as_str() {
+        Some(thread) => agents::of_thread(&shared.store.db(), &shared.home, thread)?,
+        None => None,
+    };
+    if let Some(agent) = &agent {
+        staying(shared, &agent.id).await?;
+    }
+    let (changed, webhook) = scheduled_tasks::change(&shared.host.client, &task, change).await?;
+    if let Some(agent) = agent {
+        absorb_task(shared, &agent, id, &changed)?;
+        announce(shared);
+    }
+    to(webhook)
+}
+
+fn absorb_task(shared: &Shared, agent: &Agent, id: &str, changed: &Changed) -> Result<(), String> {
+    absorb_routines(shared, agent, |routines| match changed {
+        Changed::Fields(fields) => {
+            for routine in routines.iter_mut().filter(|routine| routine["id"] == id) {
+                for (key, value) in fields {
+                    routine[key] = value.clone();
+                }
+            }
+        }
+        Changed::Removed => routines.retain(|routine| routine["id"] != id),
+    })
 }
 
 pub(super) async fn call(shared: &Arc<Shared>, call: AgentsCall) -> Result<Value, String> {
@@ -264,9 +296,7 @@ pub(super) async fn call(shared: &Arc<Shared>, call: AgentsCall) -> Result<Value
                 return Err(format!("Agent {name} has no routine {id}."));
             }
             thread.remove_routine(&id).await?;
-            absorb_routines(shared, &agent, |routines| {
-                routines.retain(|task| task["id"] != id.as_str());
-            })?;
+            absorb_task(shared, &agent, &id, &Changed::Removed)?;
             announce(shared);
             to(())
         }
@@ -465,15 +495,14 @@ async fn send_mention(
         .await?
         .open(thread)
         .await?;
-    let label = label(&source.title());
-    let context_id = crate::t3::fresh_id("ctx");
     let message = crate::t3::fresh_id("msg");
-    let context = json!({"version": 1, "records": [{
-        "version": 1, "contextId": context_id, "label": label, "kind": "thread",
-        "environmentId": shared.host.environment_id().await?,
-        "threadId": thread, "title": label,
-    }]});
-    let sent = format!("Mentioned in [{label}](t3-context://v1/thread/{context_id}): {text}");
+    let (reference, record) = thread_reference::entry(&ThreadReference {
+        environment: shared.host.environment_id().await?,
+        thread: thread.to_owned(),
+        title: source.title(),
+    });
+    let context = json!({"version": 1, "records": [record]});
+    let sent = format!("Mentioned in {reference}: {text}");
     target.post_with_context(&message, &sent, context).await?;
     let agent = named(shared, &agent.id)?;
     agents::add_mention(&shared.store.db(), &agent, thread, &message, text)?;
@@ -499,20 +528,6 @@ async fn mentions(shared: &Shared, source: &str) -> Result<Value, String> {
         }
     }
     to(mentions)
-}
-
-fn label(title: &str) -> String {
-    let clean = title
-        .replace(['[', ']', '\\', '\r', '\n'], " ")
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ");
-    let clean: String = clean.chars().take(MAX_LABEL_CHARS).collect();
-    if clean.is_empty() {
-        "Chat".to_owned()
-    } else {
-        clean
-    }
 }
 
 fn named(shared: &Shared, name: &str) -> Result<Agent, String> {

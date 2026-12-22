@@ -11,8 +11,11 @@ import 'package:liquid/src/agent/chat_view.dart';
 import 'package:liquid/src/agent/conversation_block.dart';
 import 'package:liquid/src/agent/conversation_blocks.dart';
 import 'package:liquid/src/agent/held_list.dart';
+import 'package:liquid/src/agent/model_picker.dart';
+import 'package:liquid/src/agent/permissions_menu.dart' show StartChip;
 import 'package:liquid/src/agent/rail.dart';
 import 'package:liquid/src/agent/shell.dart';
+import 'package:liquid/src/agent/side_chat.dart';
 import 'package:liquid/src/workspace/document_find.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 import 'package:liquid/src/diff/diff_settings.dart';
@@ -184,6 +187,33 @@ ScrollPosition chatScroll(WidgetTester tester) =>
     tester.widget<HeldList>(find.byType(HeldList)).controller!.position;
 
 void main() {
+  testWidgets('a new thread in a Conversation Block takes one model', (
+    tester,
+  ) async {
+    final kit = _Kit(tester);
+    kit.host.providerList = [
+      providerOf(
+        models: [modelOf('opus', 'Opus'), modelOf('sonnet', 'Sonnet')],
+      ),
+    ];
+    await kit.show([null]);
+    final chip = find.descendant(of: tiles, matching: find.byType(ModelMenu));
+    await tester.tap(chip);
+    await tester.pumpAndSettle();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.tap(find.byKey(const Key('model claudeAgent sonnet')));
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<StartChip>(
+            find.descendant(of: chip, matching: find.byType(StartChip)).first,
+          )
+          .label,
+      'Sonnet',
+    );
+  });
+
   testWidgets(
     'a conversation on a Page answers, asks and stops like in Messages',
     (tester) async {
@@ -256,6 +286,29 @@ void main() {
     await tester.pumpAndSettle();
     expect(login.calls, contains('send Go on'));
     expect(login.closed, isTrue);
+  });
+
+  testWidgets('/side in a conversation asks its question after the Page is '
+      'gone', (tester) async {
+    final kit = _Kit(tester);
+    final login = kit.on('thread-1', title: 'Fix login', messages: 1);
+    await kit.show([conversationAt('thread-1', 'Fix login')]);
+    final forks = login.gates['sideChat'] = Completer();
+    await tester.enterText(composerIn(tiles), '/side why?');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(tiles, findsNothing);
+    expect(kit.session.open.value.thread, 'thread-1');
+    forks.complete();
+    await tester.pump();
+    final side = login.sideChats.single;
+    expect(kit.host.sessions[side]?.calls, contains('send why?'));
+    await tester.pumpAndSettle();
+    expect(login.closed, isTrue);
+    expect(kit.host.calls, isNot(contains(startsWith('delete unused'))));
+    expect(find.byType(SideChatPane), findsOneWidget);
   });
 
   Future<void> commandEnter(WidgetTester tester, {bool option = false}) async {

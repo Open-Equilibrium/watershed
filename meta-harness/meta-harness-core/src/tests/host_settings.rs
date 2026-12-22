@@ -1,7 +1,8 @@
 use serde_json::json;
 
 use crate::ModelChoice;
-use crate::host::model_fallback::{ModelFallback, fallback_for};
+use crate::host::model_fallback::{ModelFallback, fallback_for, switched_off_in};
+use crate::host::project_settings::is_at;
 use crate::host_settings::{
     DefaultMergeMethod, HostSettings, HostSettingsPatch, KeepWhen, Retention, SettleAfter,
 };
@@ -247,4 +248,25 @@ fn a_fallback_that_cannot_run_is_not_offered() {
     let mut unset = with(json!({}));
     unset["settings"]["fallbackModelSelection"] = serde_json::Value::Null;
     assert_eq!(fallback_for(&unset, &wanted, 0), None);
+}
+
+#[test]
+fn only_the_project_that_switched_a_provider_off_loses_it() {
+    let settings = json!({"projectSettingsOverrides": {
+        "off": {"providerInstances": {"spare": {"enabled": false}}},
+        "on": {"providerInstances": {"spare": {"enabled": true}}},
+        "other": {"providerInstances": {"codex": {"enabled": false}}},
+    }});
+    let off =
+        ["off", "on", "other", "none"].map(|project| switched_off_in(&settings, project, "spare"));
+    assert_eq!(off, [true, false, false, false]);
+}
+
+#[test]
+fn a_project_is_found_by_every_spelling_of_its_folder() {
+    let project = json!({"workspaceRoot": "/work/demo"});
+    let found = ["/work/demo", "/work/demo/", "/work/./demo", "/work/demo2"]
+        .map(|root| is_at(&project, root));
+    assert_eq!(found, [true, true, true, false]);
+    assert!(!is_at(&json!({}), ""));
 }

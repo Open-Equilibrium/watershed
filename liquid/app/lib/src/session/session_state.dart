@@ -9,6 +9,7 @@ import '../agent_hosts/agent_hosts.dart';
 import 'turn_scope.dart';
 import '../rust/api/agents.dart';
 import '../rust/api/attachments.dart';
+import '../rust/api/command_output.dart';
 import '../rust/api/host_settings.dart';
 import '../rust/api/details.dart';
 import '../rust/api/events.dart';
@@ -17,6 +18,7 @@ import '../rust/api/github.dart';
 import '../rust/api/handoff.dart';
 import 'host_link.dart';
 import 'host_notices.dart';
+import '../rust/api/host_notices.dart';
 import '../rust/api/session.dart';
 import '../rust/api/source.dart';
 import '../rust/api/thread.dart';
@@ -26,6 +28,7 @@ import 'assistant_citation.dart';
 import 'composer_drafts.dart';
 import 'composer_menu.dart';
 import 'model_favorites.dart';
+import 'model_names.dart';
 import 'agents_state.dart';
 import 'projects.dart';
 import 'private_text.dart';
@@ -47,6 +50,7 @@ export 'chat_items.dart';
 export 'git_state.dart';
 export 'sidebar_settings.dart' show ProjectPlace;
 
+part 'multi_model.dart';
 part 'session_actions.dart';
 part 'session_events.dart';
 part 'session_handoff.dart';
@@ -55,6 +59,7 @@ part 'session_lifecycle.dart';
 part 'session_panels.dart';
 part 'session_thread.dart';
 part 'session_tools.dart';
+part 'side_chats.dart';
 
 enum RunStatus { idle, running, waitingForYou }
 
@@ -65,6 +70,8 @@ typedef ThreadKey = ({String? environment, String thread});
 typedef FoundNear = ({String before, String after, bool fromPerson});
 
 typedef MessageAsked = ({ThreadKey thread, String message});
+
+typedef TaskAsked = ({String? address, String task});
 
 typedef FindAsked = ({ThreadKey thread, String text, FoundNear? near});
 
@@ -204,6 +211,8 @@ class SessionState {
   VoidCallback? showThread;
 
   VoidCallback? revealThread;
+  SideChats? sideChats;
+  final startingSideChats = ValueNotifier(const <String>{});
   ValueChanged<ThreadKey>? leaving;
 
   void _start() {
@@ -377,6 +386,9 @@ class SessionState {
 
   final lastCitation = ValueNotifier<AssistantCitation?>(null);
   final ReviewDrafts reviewDrafts;
+  late final ValueNotifier<Set<String>> dismissedLinks =
+      main?.dismissedLinks ?? ValueNotifier(const {});
+
   final PromptStash stash;
 
   final replyDrafts = <(PullRequestPlace, String), String>{};
@@ -391,10 +403,15 @@ class SessionState {
   final _pending = <ThreadKey, List<BridgePreviewAnnotation>>{};
   final _sending = <ThreadKey, Object>{};
   final _shots = Expando<Uint8List>();
+  final _startedWith = <String>{};
+  Uint8List? screenshotOf(BridgePreviewAnnotation annotation) =>
+      _shots[annotation];
 
   final scrollChatTo = ValueNotifier<int?>(null);
   final findAsked = ValueNotifier<FindAsked?>(null);
   final messageAsked = ValueNotifier<MessageAsked?>(null);
+  late final ValueNotifier<TaskAsked?> taskAsked =
+      main?.taskAsked ?? ValueNotifier(null);
   final scrollChatToEnd = ValueNotifier<int>(0);
   final stepChat = ValueNotifier<int?>(null);
 

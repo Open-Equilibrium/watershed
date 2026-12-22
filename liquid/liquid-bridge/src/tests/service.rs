@@ -175,6 +175,7 @@ fn started(home: &Home, host: &AgentHost) -> (AgentProject, AgentSession) {
         Vec::new(),
         Vec::new(),
         Vec::new(),
+        Vec::new(),
         BridgeSetChoice::no_set(),
         BridgeToolChanges::default(),
     );

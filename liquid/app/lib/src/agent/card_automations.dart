@@ -140,7 +140,7 @@ class _AutomationRow extends StatelessWidget {
                 width: 6,
                 height: 6,
                 decoration: BoxDecoration(
-                  color: _statusColor(ws, task.lastRun),
+                  color: automationColor(ws, task.lastRun),
                   shape: BoxShape.circle,
                 ),
               ),
@@ -236,12 +236,11 @@ class _AutomationRow extends StatelessWidget {
       ],
     );
   }
-
-  static Color _statusColor(WsPalette ws, BridgeRunStatus status) =>
-      switch (status) {
-        BridgeRunStatus.never => ws.textFaint,
-        BridgeRunStatus.queued || BridgeRunStatus.running => ws.accent,
-        BridgeRunStatus.succeeded => ws.success,
-        BridgeRunStatus.failed => ws.danger,
-      };
 }
+
+Color automationColor(WsPalette ws, BridgeRunStatus status) => switch (status) {
+  BridgeRunStatus.never => ws.textFaint,
+  BridgeRunStatus.queued || BridgeRunStatus.running => ws.accent,
+  BridgeRunStatus.succeeded => ws.success,
+  BridgeRunStatus.failed => ws.danger,
+};

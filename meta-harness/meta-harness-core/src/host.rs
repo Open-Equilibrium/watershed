@@ -13,6 +13,7 @@ pub(crate) mod project_settings;
 pub(crate) mod projects;
 pub(crate) mod provider_status;
 pub(crate) mod provider_update;
+pub(crate) mod scheduled_tasks;
 pub(crate) mod tool_approvals;
 pub(crate) mod usage;
 pub(crate) mod workflows;
@@ -625,6 +626,13 @@ async fn find_thread(client: &Client, id: &str) -> Result<Option<HostThread>, St
         .find(|listed| listed.thread.id == id))
 }
 
+pub(crate) async fn delete_unused(client: &Client, thread: &str) -> Result<bool, String> {
+    client
+        .dispatch(json!({"type": "thread.delete", "threadId": thread, "onlyIfUnused": true}))
+        .await?;
+    Ok(!thread_exists(client, thread).await?)
+}
+
 pub(crate) async fn thread_exists(client: &Client, id: &str) -> Result<bool, String> {
     Ok(existing_threads(client, &[id]).await?.contains(id))
 }
@@ -1091,6 +1099,10 @@ impl Project {
 
     pub async fn delete(&self, thread: &ThreadSummary, worktree: bool) -> Result<(), String> {
         delete_thread(&self.client, &self.root, thread, worktree).await
+    }
+
+    pub async fn delete_unused(&self, thread: &str) -> Result<bool, String> {
+        delete_unused(&self.client, thread).await
     }
 
     pub async fn archive(&self, thread: &str, archived: bool) -> Result<(), String> {

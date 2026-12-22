@@ -412,13 +412,11 @@ pub(super) async fn keep(shared: Arc<Shared>) {
     }
 }
 
-pub(super) async fn fork(
+pub(super) async fn branched(
     shared: &Shared,
     thread: &Thread,
-    turn: u64,
-    id: Option<String>,
+    id: String,
 ) -> Result<Value, String> {
-    let id = thread.fork(turn, id).await?;
     thread_sets::copy(&shared.store.db(), thread.id(), &id)?;
     note_begun(shared, thread, &id).await;
     shared.thread_sets.wake();

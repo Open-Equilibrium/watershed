@@ -377,6 +377,7 @@ pub struct BridgePullRequestLabel {
     pub color: Option<String>,
 }
 
+#[flutter_rust_bridge::frb]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgePullRequestAbilities {
     pub edit: bool,
@@ -393,6 +394,37 @@ pub struct BridgePullRequestAbilities {
     pub stack_actions: bool,
     pub stack_auto_merge: bool,
     pub stack_rebase: bool,
+    #[frb(default = false)]
+    pub artifacts: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgePullRequestArtifact {
+    pub number: i64,
+    pub name: String,
+    pub author: Option<String>,
+    pub commit: Option<String>,
+    pub markdown: Option<String>,
+    pub html_updated: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgePullRequestArtifacts {
+    pub items: Vec<BridgePullRequestArtifact>,
+    pub more: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeArtifactPage {
+    pub number: i64,
+    pub head: Option<String>,
+    pub page: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeArtifactHtml {
+    pub source: String,
+    pub page: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1000,6 +1032,27 @@ impl GitCheckout {
 
     pub fn pull_request_activity(&self, number: i64) -> Result<BridgePullRequestActivity, String> {
         run(self.git.pull_request_activity(count(number))).map(Mirror::mirror)
+    }
+
+    pub fn pull_request_artifacts(
+        &self,
+        at: BridgeArtifactPage,
+    ) -> Result<BridgePullRequestArtifacts, String> {
+        let at = at.mirror();
+        run(self.git.pull_request_artifacts(&at)).map(Mirror::mirror)
+    }
+
+    pub fn pull_request_artifact_html(
+        &self,
+        at: BridgeArtifactPage,
+        artifact: i64,
+        updated: String,
+    ) -> Result<Option<BridgeArtifactHtml>, String> {
+        let at = at.mirror();
+        run(self
+            .git
+            .pull_request_artifact_html(&at, count(artifact), &updated))
+        .map(|html| html.map(convert::artifact_html))
     }
 
     pub fn pull_request_sizes(

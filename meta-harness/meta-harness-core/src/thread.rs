@@ -14,11 +14,13 @@ use crate::t3::{Client, Projection, fresh_id};
 use crate::{Attachment, Outgoing};
 
 mod activity;
+mod command_output;
 pub(crate) mod details;
 pub(crate) mod files;
 mod forward;
 pub(crate) mod lineage;
 mod notices;
+mod queue;
 pub(crate) mod record;
 pub(crate) mod repositories;
 mod requests;
@@ -30,6 +32,7 @@ mod timeline_event;
 mod tool_use;
 
 pub use activity::{BackgroundKind, BackgroundTask, LimitPause, RunPhase, ThreadActivity};
+pub use command_output::{CommandOutputFrame, CommandOutputKind};
 pub use details::{
     Automation, Delivery, FileShell, HostResources, LocalServer, Pace, RemoteOpenTarget, RunStatus,
     Schedule, ScheduleKind, UsageLimits, UsageWindow,
@@ -40,6 +43,7 @@ pub use notices::{CompactFirst, PromptSuggestion, ThreadFailure};
 pub use preview::{
     BrowserAdjust, BrowserViewItem, BrowserViewport, ServerBrowserTab, ServerBrowserTabState,
 };
+pub use queue::{QueuedMessage, QueuedSource};
 use record::{active, checkpoints, predecessor, run_id, turns};
 pub(crate) use record::{describe, duration, failed, usage_of};
 pub use repositories::{ProjectScript, Repository};
@@ -88,6 +92,10 @@ pub struct Turn {
     pub added: u32,
     pub removed: u32,
     pub checkpoint: bool,
+    #[serde(default)]
+    pub retryable: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub queued: Option<QueuedMessage>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -306,10 +314,14 @@ impl Thread {
         &self,
         environment_id: &str,
         project_id: Option<&str>,
+        request: Option<&str>,
     ) -> Result<Handoff, String> {
         let mut payload = json!({"threadId": self.id, "environmentId": environment_id});
         if let Some(project) = project_id {
             payload["projectId"] = json!(project);
+        }
+        if let Some(request) = request {
+            payload["turnItemId"] = json!(request);
         }
         decode(self.client.call("threadHandoff.start", payload).await?)
     }
@@ -541,10 +553,10 @@ impl Thread {
         json!(self.state().projection)
     }
 
-    fn branch_command(&self, kind: &str, target: &str, run: Value) -> Value {
+    fn branch_command(&self, kind: &str, target: &str, point: Value) -> Value {
         json!({"type":kind, "createdBy":"user","creationSource":"web",
             "sourceThreadId": self.id,"targetThreadId": target,
-            "sourcePoint":{"type":"run","runId":run}})
+            "sourcePoint":point})
     }
 
     pub async fn fork(&self, turn: u64, thread: Option<String>) -> Result<String, String> {
@@ -559,9 +571,29 @@ impl Thread {
                     .to_owned(),
             )
         };
+        let point = json!({"type": "run", "runId": run});
+        self.branch_off(thread, &format!("{title} fork"), point, false)
+            .await
+    }
+
+    pub async fn side_chat(&self, thread: Option<String>) -> Result<String, String> {
+        let point = json!({"type": "latest_stable"});
+        self.branch_off(thread, "Side chat", point, true).await
+    }
+
+    async fn branch_off(
+        &self,
+        thread: Option<String>,
+        title: &str,
+        point: Value,
+        side_chat: bool,
+    ) -> Result<String, String> {
         let target = crate::host::pick_thread_id(&self.client, thread.as_deref()).await?;
-        let mut command = self.branch_command("thread.fork", &target, run);
-        command["title"] = json!(format!("{title} fork"));
+        let mut command = self.branch_command("thread.fork", &target, point);
+        command["title"] = json!(title);
+        if side_chat {
+            command["sideChat"] = json!(true);
+        }
         self.client.dispatch(command).await?;
         Ok(target)
     }

@@ -2,7 +2,8 @@ use super::*;
 use std::os::unix::fs::PermissionsExt;
 
 use meta_harness_core::{
-    GitHubStatus, PullRequestAction, PullRequestAt, PullRequestEdit, ReadProblem, StackHeads, Turn,
+    ArtifactPage, GitHubStatus, PullRequestAction, PullRequestAt, PullRequestEdit, ReadProblem,
+    StackHeads, Turn,
 };
 
 async fn commit_and_push(git: &remote::Git, message: &str) -> GitProgress {
@@ -220,6 +221,18 @@ exec "$META_HARNESS_T3" "$@"
     );
     assert_refused(checkout.pull_request_threads(42).await, refused);
     assert_refused(checkout.pull_request_activity(42).await, refused);
+    let artifacts = ArtifactPage {
+        number: 42,
+        head: Some("abc1234".to_owned()),
+        page: 1,
+    };
+    assert_refused(checkout.pull_request_artifacts(&artifacts).await, refused);
+    assert_refused(
+        checkout
+            .pull_request_artifact_html(&artifacts, 1, "2026-12-22T08:00:00Z")
+            .await,
+        refused,
+    );
     assert_refused(checkout.pull_request_viewed(42).await, refused);
     assert_refused(checkout.set_pull_request_viewed(42, marks).await, refused);
     assert_refused(

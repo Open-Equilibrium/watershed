@@ -563,7 +563,11 @@ impl Thread {
             (target, run["id"].clone())
         };
         self.client
-            .dispatch(self.branch_command("thread.merge_back", &target, run))
+            .dispatch(self.branch_command(
+                "thread.merge_back",
+                &target,
+                json!({"type": "run", "runId": run}),
+            ))
             .await
     }
 

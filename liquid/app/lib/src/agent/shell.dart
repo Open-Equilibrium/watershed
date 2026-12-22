@@ -77,6 +77,7 @@ import 'editor_links.dart';
 import 'file_picker.dart';
 import 'file_tree.dart';
 import 'focus_areas.dart';
+import 'files_panel.dart' show UnsavedFile;
 import 'git_actions.dart';
 import 'handoff_dialog.dart';
 import 'layout_settings.dart';
@@ -89,6 +90,7 @@ import 'pull_request_actions.dart' show mergeMethodPicks;
 import 'rail.dart';
 import 'recent_threads.dart';
 import 'right_panels.dart';
+import 'scheduled_tasks_pane.dart';
 import 'session_card_area.dart';
 import 'session_card_settings.dart';
 import 'session_header.dart';
@@ -172,6 +174,7 @@ class AgentShell extends StatefulWidget {
   State<AgentShell> createState() => _AgentShellState();
 }
 
+const _quitWait = Duration(seconds: 3);
 const _toggleStart =
     railWidth +
     WsMetrics.space3 +
@@ -298,12 +301,32 @@ class _AgentShellState extends State<AgentShell> with Listening {
     },
     onHide: _dropPendingPlacements,
     onExitRequested: () async {
+      if (await _editsUnsaved()) return AppExitResponse.cancel;
       await widget.state?.dispose();
       await widget.workspace?.drain();
       await widget.workspace?.dispose();
       return AppExitResponse.exit;
     },
   );
+
+  Set<UnsavedFile> _toldUnsaved = const {};
+
+  Future<bool> _editsUnsaved() async {
+    final unsaved = await _panels?.saveEdits(_quitWait) ?? const {};
+    if (unsaved.every(
+      (file) => file.text != null && _toldUnsaved.contains(file),
+    )) {
+      return false;
+    }
+    _toldUnsaved = unsaved;
+    final files = {for (final file in unsaved) file.path};
+    widget.state?.notify(
+      NoticeLevel.error,
+      '${files.join(', ')} ${files.length == 1 ? 'is' : 'are'} not saved. '
+      'Quit again to leave without the last edits.',
+    );
+    return true;
+  }
 
   @override
   void initState() {
@@ -339,6 +362,11 @@ class _AgentShellState extends State<AgentShell> with Listening {
       state
         ..showThread = _showAside
         ..revealThread = _reveal;
+      listen(state.taskAsked, () {
+        if (state.taskAsked.value != null) {
+          _settings.value = SettingsSection.scheduledTasks;
+        }
+      });
       listen(state.findAsked, () {
         if (state.findAsked.value != null) _finding.value = true;
       });
@@ -1661,6 +1689,13 @@ class _AgentShellState extends State<AgentShell> with Listening {
                     widget.workspace,
                     (workspace) => RolesPane(state: workspace),
                   ),
+                  scheduledTasks: _pane(
+                    widget.state,
+                    (state) => ScheduledTasksPane(
+                      state: state,
+                      onLeave: _toggleSettings,
+                    ),
+                  ),
                   archive: _pane(
                     widget.state,
                     (state) => ArchivedThreadsPane(state: state),
@@ -1859,6 +1894,11 @@ class _AgentShellState extends State<AgentShell> with Listening {
                               onClose: _closePanelTabs,
                               onCloseTerminal: _closeTerminal,
                               onAddToChat: _addToChat,
+                              onOpenDiff: (turn) => _openDiff(OneTurn(turn)),
+                              cards: _cards,
+                              openCode: widget.capabilities == null
+                                  ? null
+                                  : _openCapability,
                             ),
                       child: _dropping(
                         state,

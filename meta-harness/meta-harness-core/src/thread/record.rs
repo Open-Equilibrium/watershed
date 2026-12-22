@@ -77,7 +77,8 @@ pub(super) fn turn_status(run: &Value) -> TurnStatus {
 pub(super) fn turns(projection: &Projection) -> Vec<Turn> {
     let prompts = projection.prompts();
     let ready = checkpoints(projection);
-    projection
+    let messages = super::queue::messages(projection);
+    let mut turns: Vec<_> = projection
         .runs
         .iter()
         .filter(|run| run["status"] != "rolled_back")
@@ -95,7 +96,11 @@ pub(super) fn turns(projection: &Projection) -> Vec<Turn> {
                     removed: count(&file["deletions"]),
                 })
                 .collect();
-            Turn {
+            let queued = super::queue::queued_message(&messages, run);
+            let place = queued
+                .is_some()
+                .then(|| (super::queue::position(run), number));
+            let turn = Turn {
                 number,
                 status: turn_status(run),
                 prompt: prompt_of(&prompts, run).to_owned(),
@@ -105,9 +110,14 @@ pub(super) fn turns(projection: &Projection) -> Vec<Turn> {
                 removed: files.iter().map(|f| f.removed).sum(),
                 files,
                 checkpoint: checkpoint.is_some(),
-            }
+                retryable: super::setup::retryable(projection, run),
+                queued,
+            };
+            (place, turn)
         })
-        .collect()
+        .collect();
+    turns.sort_by_key(|(place, _)| *place);
+    turns.into_iter().map(|(_, turn)| turn).collect()
 }
 
 pub(super) fn turn_of(projection: &Projection, record: &Value) -> TurnId {
@@ -213,6 +223,24 @@ pub(crate) fn failed(item: &Value) -> bool {
         || (item["output"]["isError"] == true && item["type"] == "dynamic_tool")
 }
 
+pub(super) fn file(file: &Value) -> Option<Attachment> {
+    let field = |key: &str| file[key].as_str().unwrap_or_default().to_owned();
+    Some(Attachment {
+        kind: if file["type"] == "image" {
+            AttachmentKind::Image
+        } else {
+            AttachmentKind::File
+        },
+        id: file["id"].as_str()?.to_owned(),
+        name: field("name"),
+        mime_type: field("mimeType"),
+        size_bytes: file["fullSizeBytes"]
+            .as_u64()
+            .or_else(|| file["sizeBytes"].as_u64())
+            .unwrap_or_default(),
+    })
+}
+
 pub(super) fn attached(item: &Value) -> Attached {
     if !matches!(
         item["type"].as_str(),
@@ -220,23 +248,6 @@ pub(super) fn attached(item: &Value) -> Attached {
     ) {
         return Attached::default();
     }
-    let file = |file: &Value| {
-        let field = |key: &str| file[key].as_str().unwrap_or_default().to_owned();
-        Some(Attachment {
-            kind: if file["type"] == "image" {
-                AttachmentKind::Image
-            } else {
-                AttachmentKind::File
-            },
-            id: file["id"].as_str()?.to_owned(),
-            name: field("name"),
-            mime_type: field("mimeType"),
-            size_bytes: file["fullSizeBytes"]
-                .as_u64()
-                .or_else(|| file["sizeBytes"].as_u64())
-                .unwrap_or_default(),
-        })
-    };
     let side = |value: &Value| {
         value
             .as_u64()
@@ -385,7 +396,7 @@ pub(crate) fn describe(item: &Value) -> Option<(ItemKind, ItemDetail)> {
         "user_message" => (ItemKind::UserMessage, message_detail(item)),
         "assistant_message" => (ItemKind::AssistantMessage, assistant_detail(item)),
         "reasoning" => (ItemKind::Reasoning, ItemDetail::None),
-        "command_execution" if item["input"] == "Preparing workspace" => return None,
+        _ if super::setup::is_setup(item) => return None,
         "command_execution" => (
             ItemKind::CommandExecution,
             tool(

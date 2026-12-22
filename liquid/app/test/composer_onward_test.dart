@@ -71,8 +71,8 @@ void main() {
     expect(chat.state.thread.startRoot.value, acmeRoot);
   });
 
-  testWidgets('a reply stays while its draft is stashed, goes with ⌘⏎ and '
-      'comes back when that fails', (tester) async {
+  testWidgets('a reply is stashed with its draft, goes with ⌘⏎ and comes '
+      'back when that fails', (tester) async {
     final chat = await showTwoThreads(tester);
     final first = chat.session;
     final reply = AssistantCitation(
@@ -89,9 +89,10 @@ void main() {
     await chat.type('Why?');
     await chat.press(LogicalKeyboardKey.keyS);
     expect(chat.draft.text, isEmpty);
-    expectOne(find.text('Replying to'));
+    expectNone(find.text('Replying to'));
     await chat.press(LogicalKeyboardKey.keyS);
     expect(chat.draft.text, 'Why?');
+    expectOne(find.text('Replying to'));
 
     first.sendError = 'offline';
     await chat.press(LogicalKeyboardKey.enter);

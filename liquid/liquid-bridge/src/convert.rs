@@ -3,11 +3,11 @@ use meta_harness_core::{
     GuideRun, GuideStop, HostResources, ItemDetail, ItemKind, ItemStatus, Lineage, LineageRow,
     LocalServer, ModelChoice, OptionValue, Pace, PendingRequest, Placement, ProjectScript,
     Provider, PullRequestCheck, PullRequestDetail, PullRequestFile, PullRequestState,
-    PullRequestSummary, Question, Relation, Repository, Request, ReviewGuideState, ReviewThread,
-    RunStatus, ScheduleKind, Signals, Snapshot, Statistics, StepStatus, SubagentAsk, SubagentRow,
-    SubagentState, ThreadChange, ThreadComment, ThreadEvent, ThreadPullRequest, ThreadState,
-    ThreadSummary, TimelineEvent, Turn, TurnStatus, Undoable, Usage, UsageLimits, visible,
-    visible_lines, visible_name,
+    PullRequestSummary, Question, QueuedMessage, QueuedSource, Relation, Repository, Request,
+    ReviewGuideState, ReviewThread, RunStatus, ScheduleKind, Signals, Snapshot, Statistics,
+    StepStatus, SubagentAsk, SubagentRow, SubagentState, ThreadChange, ThreadComment, ThreadEvent,
+    ThreadPullRequest, ThreadState, ThreadSummary, TimelineEvent, Turn, TurnStatus, Undoable,
+    Usage, UsageLimits, visible, visible_lines, visible_name,
 };
 
 use crate::api::details::{
@@ -24,8 +24,8 @@ use crate::api::events::{
 };
 use crate::api::files::BridgeFileAsset;
 use crate::api::git::{
-    BridgeBranchPullRequest, BridgeGitStatus, BridgeGuide, BridgeGuideExcerpt, BridgeGuideFile,
-    BridgeGuideNote, BridgeGuideRun, BridgeGuideStop, BridgePullRequestCheck,
+    BridgeArtifactHtml, BridgeBranchPullRequest, BridgeGitStatus, BridgeGuide, BridgeGuideExcerpt,
+    BridgeGuideFile, BridgeGuideNote, BridgeGuideRun, BridgeGuideStop, BridgePullRequestCheck,
     BridgePullRequestDetail, BridgePullRequestFile, BridgePullRequestSummary, BridgeReviewGuide,
     BridgeReviewThread, BridgeThreadComment, BridgeTimelineEvent,
 };
@@ -35,8 +35,9 @@ use crate::api::session::{
     BridgeThreadSignals, BridgeThreadState, BridgeThreadSummary, BridgeThreadUndo,
 };
 use crate::api::thread::{
-    BridgeContext, BridgeModelUsage, BridgeSnapshot, BridgeStatistics, BridgeToolCalls,
-    BridgeTranscriptItem, BridgeTurn, BridgeTurnStatistics, BridgeTurnStatus,
+    BridgeContext, BridgeModelUsage, BridgeQueuedMessage, BridgeQueuedSource, BridgeSnapshot,
+    BridgeStatistics, BridgeToolCalls, BridgeTranscriptItem, BridgeTurn, BridgeTurnStatistics,
+    BridgeTurnStatus,
 };
 use crate::mirror::Mirror;
 
@@ -447,7 +448,41 @@ pub(crate) fn turn(turn: Turn) -> BridgeTurn {
         added: int(turn.added),
         removed: int(turn.removed),
         checkpoint: turn.checkpoint,
+        retryable: turn.retryable,
+        queued: turn.queued.map(queued),
     }
+}
+
+fn queued(message: QueuedMessage) -> BridgeQueuedMessage {
+    let mut shown = BridgeQueuedMessage {
+        source: BridgeQueuedSource::User,
+        routine: None,
+        thread: None,
+        environment: None,
+        title: None,
+        files: message.files.mirror(),
+        has_context: message.has_context,
+    };
+    shown.source = match message.source {
+        QueuedSource::User => BridgeQueuedSource::User,
+        QueuedSource::Routine { task } => {
+            shown.routine = Some(task);
+            BridgeQueuedSource::Routine
+        }
+        QueuedSource::Agent {
+            thread,
+            environment,
+            title,
+        } => {
+            shown.thread = thread;
+            shown.environment = environment;
+            shown.title = title.as_deref().map(visible_name);
+            BridgeQueuedSource::Agent
+        }
+        QueuedSource::Host => BridgeQueuedSource::Host,
+        QueuedSource::Completion => BridgeQueuedSource::Completion,
+    };
+    shown
 }
 
 pub(crate) fn statistics(statistics: Statistics) -> BridgeStatistics {
@@ -485,6 +520,13 @@ pub(crate) fn statistics(statistics: Statistics) -> BridgeStatistics {
             .collect(),
         started_ms: statistics.started_ms.map(int),
         ended_ms: statistics.ended_ms.map(int),
+    }
+}
+
+pub(crate) fn artifact_html(html: String) -> BridgeArtifactHtml {
+    BridgeArtifactHtml {
+        source: visible_lines(&html),
+        page: html,
     }
 }
 
@@ -612,6 +654,7 @@ pub(crate) fn thread_summary(thread: ThreadSummary) -> BridgeThreadSummary {
 fn thread_signals(signals: Signals) -> BridgeThreadSignals {
     BridgeThreadSignals {
         child: signals.child,
+        side_chat_of: signals.side_chat_of,
         subagents: signals.subagents,
         terminals: signals.terminals,
         request: signals.request,
@@ -1093,36 +1136,37 @@ pub(crate) fn project_scripts(scripts: Vec<ProjectScript>) -> Vec<BridgeProjectS
 }
 
 pub(crate) fn automations(tasks: Vec<Automation>) -> Vec<BridgeAutomation> {
-    tasks
-        .into_iter()
-        .map(|task| BridgeAutomation {
-            id: task.id,
-            title: visible_name(&task.title),
-            schedule: BridgeSchedule {
-                kind: match task.schedule.kind {
-                    ScheduleKind::Interval => BridgeScheduleKind::Interval,
-                    ScheduleKind::FixedTime => BridgeScheduleKind::FixedTime,
-                    ScheduleKind::Once => BridgeScheduleKind::Once,
-                    ScheduleKind::Webhook => BridgeScheduleKind::Webhook,
-                },
-                every_ms: task.schedule.every_ms.map(int),
-                time_of_day: task.schedule.time_of_day.map(|time| visible_name(&time)),
-                weekdays: task.schedule.weekdays.into_iter().map(int).collect(),
-                run_at: task.schedule.run_at,
+    tasks.into_iter().map(automation).collect()
+}
+
+pub(crate) fn automation(task: Automation) -> BridgeAutomation {
+    BridgeAutomation {
+        id: task.id,
+        title: visible_name(&task.title),
+        schedule: BridgeSchedule {
+            kind: match task.schedule.kind {
+                ScheduleKind::Interval => BridgeScheduleKind::Interval,
+                ScheduleKind::FixedTime => BridgeScheduleKind::FixedTime,
+                ScheduleKind::Once => BridgeScheduleKind::Once,
+                ScheduleKind::Webhook => BridgeScheduleKind::Webhook,
             },
-            enabled: task.enabled,
-            next_run_ms: task.next_run_ms.map(int),
-            last_run: match task.last_run {
-                RunStatus::Never => BridgeRunStatus::Never,
-                RunStatus::Queued => BridgeRunStatus::Queued,
-                RunStatus::Running => BridgeRunStatus::Running,
-                RunStatus::Succeeded => BridgeRunStatus::Succeeded,
-                RunStatus::Failed => BridgeRunStatus::Failed,
-            },
-            blocked_by_policy: task.blocked_by_policy.map(|reason| visible(&reason)),
-            delivery: task.delivery.mirror(),
-        })
-        .collect()
+            every_ms: task.schedule.every_ms.map(int),
+            time_of_day: task.schedule.time_of_day.map(|time| visible_name(&time)),
+            weekdays: task.schedule.weekdays.into_iter().map(int).collect(),
+            run_at: task.schedule.run_at,
+        },
+        enabled: task.enabled,
+        next_run_ms: task.next_run_ms.map(int),
+        last_run: match task.last_run {
+            RunStatus::Never => BridgeRunStatus::Never,
+            RunStatus::Queued => BridgeRunStatus::Queued,
+            RunStatus::Running => BridgeRunStatus::Running,
+            RunStatus::Succeeded => BridgeRunStatus::Succeeded,
+            RunStatus::Failed => BridgeRunStatus::Failed,
+        },
+        blocked_by_policy: task.blocked_by_policy.map(|reason| visible(&reason)),
+        delivery: task.delivery.mirror(),
+    }
 }
 
 pub(crate) fn lineage(lineage: Lineage) -> BridgeLineage {
