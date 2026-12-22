@@ -39,6 +39,7 @@ class ComposerDrafts extends ChangeNotifier {
   ComposerDrafts({
     required this.upload,
     required this.discard,
+    this.resizeImages,
     DraftKey start = const (environment: null, thread: null, newAgent: false),
     ComposerDrafts? beside,
   }) : _key = start,
@@ -49,6 +50,7 @@ class ComposerDrafts extends ChangeNotifier {
 
   final AttachmentUpload upload;
   final AttachmentDiscard discard;
+  final ValueGetter<bool>? resizeImages;
   TextEditingController Function(TextEditingValue value) _create =
       TextEditingController.fromValue;
   var _composer = TextEditingController();
@@ -210,8 +212,11 @@ class ComposerDrafts extends ChangeNotifier {
     notifyListeners();
   }
 
-  ComposerAttachments _newFiles() =>
-      ComposerAttachments(upload: upload, discard: discard);
+  ComposerAttachments _newFiles() => ComposerAttachments(
+    upload: upload,
+    discard: discard,
+    resizeImages: resizeImages,
+  );
 
   void _keepFiles(DraftKey target, ComposerAttachments files) {
     if (files.idle || _dropped.contains(target)) {

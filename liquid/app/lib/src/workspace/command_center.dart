@@ -72,7 +72,9 @@ class _Item {
 typedef CommandAction = ({
   Object icon,
   String label,
+  String? keys,
   String? disabled,
+  bool searched,
   Future<void> Function() run,
 });
 
@@ -295,13 +297,15 @@ class _CommandCenterState extends State<CommandCenter> {
     final views = _state.currentPage.value;
     return [
       for (final action in widget.actions())
-        _Item(
-          group: 'Do',
-          icon: action.icon,
-          label: action.label,
-          run: action.run,
-          disabled: action.disabled,
-        ),
+        if (!action.searched || filter.isNotEmpty)
+          _Item(
+            group: 'Do',
+            icon: action.icon,
+            label: action.label,
+            keys: action.keys,
+            run: action.run,
+            disabled: action.disabled,
+          ),
       if (views != null)
         _Item(
           group: 'This Page',

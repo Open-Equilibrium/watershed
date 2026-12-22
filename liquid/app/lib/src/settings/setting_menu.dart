@@ -1,0 +1,31 @@
+import 'package:flutter/material.dart';
+
+import '../controls.dart';
+import '../menu.dart';
+
+class SettingMenu extends StatelessWidget {
+  const SettingMenu({
+    super.key,
+    required this.title,
+    required this.shown,
+    required this.entries,
+  });
+
+  final String title;
+  final String shown;
+  final List<MenuEntry> Function(ValueChanged<VoidCallback> choose) entries;
+
+  @override
+  Widget build(BuildContext context) => MenuButton<VoidCallback>(
+    width: 240,
+    end: true,
+    fromChecked: true,
+    entries: entries,
+    onSelected: (change) => change(),
+    trigger: (open) => SecondaryButton(
+      label: shown,
+      semanticsLabel: '$title: $shown',
+      onPressed: open,
+    ),
+  );
+}

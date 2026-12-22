@@ -592,6 +592,11 @@ impl Session {
         Ok(match checkout {
             Checkout::Project(root) => self.host().git(root),
             Checkout::Thread { root, id } => self.thread(root, id).await?.git(),
+            Checkout::Repository {
+                root,
+                id,
+                repository,
+            } => self.thread(root, id).await?.repository_git(repository)?,
         })
     }
 
@@ -766,6 +771,11 @@ impl Session {
                 to(host.set_text_generation_model(&choice).await?)
             }
             HostCall::SourceControlWriterModel => to(host.source_control_writer_model().await?),
+            HostCall::FallbackModel => to(host.fallback_model().await?),
+            HostCall::SetFallbackModel(choice) => {
+                to(host.set_fallback_model(choice.as_ref()).await?)
+            }
+            HostCall::ModelFallback(wanted) => to(host.model_fallback(&wanted).await?),
             HostCall::SetSourceControlWriterModel(choice) => to(host
                 .set_source_control_writer_model(choice.as_ref())
                 .await?),

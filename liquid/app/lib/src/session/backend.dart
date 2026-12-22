@@ -353,6 +353,16 @@ class HostBackend {
         root,
         (project) => project.unlinkIssue(id: id, reference: reference),
       );
+  Future<void> linkPullRequest(String root, String id, String url) => _projects
+      .use(root, (project) => project.linkPullRequest(id: id, url: url));
+  Future<void> unlinkPullRequest(
+    String root,
+    String id,
+    BridgePullRequestKey key,
+  ) => _projects.use(
+    root,
+    (project) => project.unlinkPullRequest(id: id, key: key),
+  );
   Future<void> changeThread(
     String root,
     String id,
@@ -431,6 +441,11 @@ class HostBackend {
       _host.textGenerationModel();
   Future<void> setTextGenerationModel(BridgeModelChoice model) =>
       _host.setTextGenerationModel(choice: model);
+  Future<BridgeModelChoice?> fallbackModel() => _host.fallbackModel();
+  Future<void> setFallbackModel(BridgeModelChoice? model) =>
+      _host.setFallbackModel(choice: model);
+  Future<BridgeModelFallback?> modelFallback(BridgeModelChoice wanted) =>
+      _host.modelFallback(wanted: wanted);
   Future<BridgeModelChoice?> sourceControlWriterModel() =>
       _host.sourceControlWriterModel();
   Future<void> setSourceControlWriterModel(BridgeModelChoice? model) =>
@@ -475,7 +490,7 @@ class ConfigurationChanges {
   final List<handoff.BridgeConfigChange> changes;
 }
 
-class SessionBackend {
+class SessionBackend with HeldOpen {
   SessionBackend._(this._live, this.id);
 
   static Future<SessionBackend> _of(
@@ -578,6 +593,10 @@ class SessionBackend {
   Future<bool> builtIn() => _session.builtIn();
   Future<String?> worktree() => _session.worktree();
   GitBackend git() => GitBackend._(_session.git(), within: _live);
+  GitBackend repositoryGit(String repository) => GitBackend._(
+    _session.repositoryGit(repository: repository),
+    within: _live,
+  );
   Future<void> setBranch(String branch, {String? worktree}) =>
       _session.setBranch(branch: branch, worktree: worktree);
   Future<String> exportRecord({required String host, required String day}) =>
@@ -656,6 +675,7 @@ class SessionBackend {
   );
   Future<void> mergeBack() => _session.mergeBack();
   Future<void> disconnect() => _session.disconnect();
+  Future<void> restartSession() => _session.restartSession();
   Future<void> stopSubagent(String id) => _session.stopSubagent(id: id);
   Future<BridgeUsageLimits?> usageLimits() => _session.usageLimits();
   Future<List<String>> editors() => _session.editors();
@@ -719,10 +739,12 @@ class SessionBackend {
       .attachmentSave(id: file.id, name: file.name, mimeType: file.mimeType);
   Future<BridgeFileAsset> fileMedia(String path) =>
       _session.fileMedia(path: path);
+  Future<String> saveMedia(String path) => _session.fileMediaSave(path: path);
   Future<void> recoverFromLimit({bool? resume, bool? snooze}) =>
       _session.recoverFromLimit(resume: resume, snooze: snooze);
 
-  void close() => _live.close()?.dispose();
+  @override
+  void end() => _live.close()?.dispose();
 }
 
 class GitBackend {
@@ -830,6 +852,22 @@ class GitBackend {
     hideWhitespace: hideWhitespace,
     baseRef: baseRef,
   );
+  Future<BridgeBranchCommits> branchCommits(String? baseRef) async =>
+      (await _git).branchCommits(baseRef: baseRef);
+  Future<List<BridgeFileChange>> commitFiles(
+    String commit, {
+    required bool hideWhitespace,
+  }) async =>
+      (await _git).commitFiles(commit: commit, hideWhitespace: hideWhitespace);
+  Future<String> commitPatch(
+    String commit,
+    String path, {
+    required bool hideWhitespace,
+  }) async => (await _git).commitPatch(
+    commit: commit,
+    path: path,
+    hideWhitespace: hideWhitespace,
+  );
   Future<BridgePullRequestDetail> pullRequest(int number) async =>
       (await _git).pullRequest(number: number);
   Future<BridgePullRequestListing> pullRequests(
@@ -882,12 +920,14 @@ class GitBackend {
     String? mergeMethod,
     String? updateMethod,
     String? expectedHeadSha,
+    BridgeStackHeads? stack,
   }) async => (await _git).runPullRequestAction(
     number: number,
     action: action,
     mergeMethod: mergeMethod,
     updateMethod: updateMethod,
     expectedHeadSha: expectedHeadSha,
+    stack: stack,
   );
   Future<BridgePullRequestDiff> pullRequestFiles(
     int number, {
@@ -906,18 +946,66 @@ class GitBackend {
       (await _git).reviewGuide(number: number);
   Future<void> generateReviewGuide(int number) async =>
       (await _git).generateReviewGuide(number: number);
-  Future<List<BridgeTimelineEvent>> pullRequestTimeline(int number) async =>
-      (await _git).pullRequestTimeline(number: number);
+  Future<BridgePullRequestActivity> pullRequestActivity(int number) async =>
+      (await _git).pullRequestActivity(number: number);
+  Future<List<BridgeLineCount?>> pullRequestSizes(
+    List<BridgePullRequestAt> pulls,
+  ) async => (await _git).pullRequestSizes(pulls: pulls);
+  Future<void> forgetPullRequest(int number) async =>
+      (await _git).forgetPullRequest(number: number);
+  Future<BridgePullRequestStack?> pullRequestStack(int number) async =>
+      (await _git).pullRequestStack(number: number);
+  Future<void> updatePullRequest(
+    int number,
+    BridgePullRequestEdit edit,
+  ) async => (await _git).updatePullRequest(number: number, edit: edit);
+  Future<void> reactToPullRequest(
+    int number, {
+    String? subject,
+    required String content,
+    required bool reacted,
+  }) async => (await _git).reactToPullRequest(
+    number: number,
+    subject: subject,
+    content: content,
+    reacted: reacted,
+  );
+  Future<BridgeReviewerCandidates> reviewerCandidates(
+    int number, {
+    String? query,
+  }) async => (await _git).reviewerCandidates(number: number, query: query);
+  Future<void> requestReviewers(
+    int number,
+    List<BridgeReviewer> reviewers, {
+    required bool requested,
+  }) async => (await _git).requestReviewers(
+    number: number,
+    reviewers: reviewers,
+    requested: requested,
+  );
+  Future<BridgeLabelCandidates> labelCandidates(int number) async =>
+      (await _git).labelCandidates(number: number);
+  Future<void> setPullRequestLabels(
+    int number,
+    List<String> labels, {
+    required bool applied,
+  }) async => (await _git).setPullRequestLabels(
+    number: number,
+    labels: labels,
+    applied: applied,
+  );
   Future<void> submitPullRequestReview(
     int number,
     BridgeReviewVerdict verdict,
     String body, {
     List<BridgeLineComment> comments = const [],
+    String? expectedHeadSha,
   }) async => (await _git).submitPullRequestReview(
     number: number,
     verdict: verdict,
     body: body,
     comments: comments,
+    expectedHeadSha: expectedHeadSha,
   );
   Future<List<BridgeReviewThread>> pullRequestThreads(int number) async =>
       (await _git).pullRequestThreads(number: number);

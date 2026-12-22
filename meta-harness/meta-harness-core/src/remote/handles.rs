@@ -8,16 +8,18 @@ use serde_json::Value;
 use super::{Host, Stream};
 use crate::api::{self, Call, Checkout, GitCall, ProjectCall, ThreadCall};
 use crate::{
-    Automation, BranchPullRequests, BrowserAdjust, BrowserViewItem, BrowserViewport, ContentQuery,
-    ContentSearch, Context, FileAsset, FileContents, FileEntry, FileShell, FileViewed,
-    GitActionRequest, GitProgress, GitStatus, Handoff, HandoffOption, HostResources,
+    Automation, BranchCommits, BranchPullRequests, BrowserAdjust, BrowserViewItem, BrowserViewport,
+    ContentQuery, ContentSearch, Context, FileAsset, FileContents, FileEntry, FileShell,
+    FileViewed, GitActionRequest, GitProgress, GitStatus, Handoff, HandoffOption, HostResources,
     IssueCandidates, IssueComment, IssueDetail, IssueEdit, IssueListing, IssueQuery, IssueRef,
-    IssueScope, IssueThread, LineComment, Lineage, LineageChanges, Listing, LocalServer, Media,
-    ModelChoice, Outgoing, Permissions, ProjectScript, PullRequestDetail, PullRequestDiff,
-    PullRequestListing, PullRequestQuery, Refs, RemoteBranches, Repository, RequestId,
-    ResolvedPullRequest, ReviewGuideState, ReviewThread, ReviewVerdict, ServerBrowserTab,
-    SetChoice, Snapshot, StartThread, Statistics, TerminalEvent, ThreadChange, ThreadComment,
-    ThreadEvent, ThreadSummary, TimelineEvent, ToolChanges, Turn, UsageLimits, Watch,
+    IssueScope, IssueThread, LabelCandidate, LineComment, LineCount, Lineage, LineageChanges,
+    Listing, LocalServer, Media, ModelChoice, Outgoing, Permissions, ProjectScript,
+    PullRequestAction, PullRequestActivity, PullRequestAt, PullRequestDetail, PullRequestDiff,
+    PullRequestEdit, PullRequestListing, PullRequestQuery, PullRequestStack, Refs, RemoteBranches,
+    Repository, RequestId, ResolvedPullRequest, ReviewGuideState, ReviewThread, ReviewVerdict,
+    ReviewerCandidate, ServerBrowserTab, SetChoice, Snapshot, StartThread, Statistics,
+    TerminalEvent, ThreadChange, ThreadComment, ThreadEvent, ThreadSummary, ToolChanges, Turn,
+    UsageLimits, Watch,
 };
 
 fn text_path(path: &Path) -> Result<String, String> {
@@ -95,9 +97,9 @@ impl Project {
     calls! {
         threads() -> Vec<ThreadSummary> => ProjectCall::Threads;
         only_thread_in_worktree(thread: &ThreadSummary) -> bool =>
-            ProjectCall::OnlyThreadInWorktree(thread.clone());
+            ProjectCall::OnlyThreadInWorktree(Box::new(thread.clone()));
         delete(thread: &ThreadSummary, worktree: bool) -> () =>
-            ProjectCall::Delete { thread: thread.clone(), worktree };
+            ProjectCall::Delete { thread: Box::new(thread.clone()), worktree };
         archive(thread: &str, archived: bool) -> () =>
             ProjectCall::Archive { thread: thread.to_owned(), archived };
         move_thread(thread: &str, root: Option<&str>) -> () =>
@@ -147,6 +149,17 @@ impl Thread {
             Checkout::Thread {
                 root: self.root.clone(),
                 id: self.id.clone(),
+            },
+        )
+    }
+
+    pub fn repository_git(&self, repository: &str) -> Git {
+        Git::new(
+            self.host.clone(),
+            Checkout::Repository {
+                root: self.root.clone(),
+                id: self.id.clone(),
+                repository: repository.to_owned(),
             },
         )
     }
@@ -267,6 +280,7 @@ impl Thread {
             ThreadCall::SetAutomationEnabled { id: id.to_owned(), enabled };
         run_automation_now(id: &str) -> () => ThreadCall::RunAutomationNow(id.to_owned());
         visit() -> () => ThreadCall::Visit;
+        restart_session() -> () => ThreadCall::RestartSession;
         stop_subagent(subagent: &str) -> () => ThreadCall::StopSubagent(subagent.to_owned());
         open_in_editor(editor: &str) -> () => ThreadCall::OpenInEditor(editor.to_owned());
     }
@@ -360,6 +374,10 @@ impl Git {
             GitCall::BranchDiff(ignore_whitespace, base_ref.map(str::to_owned));
         uncommitted_diff(ignore_whitespace: bool) -> String =>
             GitCall::UncommittedDiff(ignore_whitespace);
+        branch_commits(base_ref: Option<&str>) -> BranchCommits =>
+            GitCall::BranchCommits(base_ref.map(str::to_owned));
+        commit_diff(ignore_whitespace: bool, commit: &str) -> String =>
+            GitCall::CommitDiff(ignore_whitespace, commit.to_owned());
         resolve_pull_request(reference: &str) -> ResolvedPullRequest =>
             GitCall::ResolvePullRequest(reference.to_owned());
         check_out_pull_request(reference: &str, worktree: bool) -> (String, Option<PathBuf>) =>
@@ -373,20 +391,35 @@ impl Git {
         pull_requests(query: &PullRequestQuery) -> PullRequestListing =>
             GitCall::PullRequests(query.clone());
         pull_request(number: u64) -> PullRequestDetail => GitCall::PullRequest(number);
-        run_pull_request_action(
+        run_pull_request_action(number: u64, action: &PullRequestAction) -> () =>
+            GitCall::RunPullRequestAction { number, action: action.clone() };
+        pull_request_sizes(pulls: &[PullRequestAt]) -> Vec<Option<LineCount>> =>
+            GitCall::PullRequestSizes(pulls.to_vec());
+        forget_pull_request(number: u64) -> () => GitCall::ForgetPullRequest(number);
+        update_pull_request(number: u64, edit: &PullRequestEdit) -> () =>
+            GitCall::UpdatePullRequest { number, edit: edit.clone() };
+        react_to_pull_request(
             number: u64,
-            action: &str,
-            merge_method: Option<&str>,
-            update_method: Option<&str>,
-            expected_head_sha: Option<&str>
+            subject: Option<&str>,
+            content: &str,
+            reacted: bool
         ) -> () =>
-            GitCall::RunPullRequestAction {
+            GitCall::ReactToPullRequest {
                 number,
-                action: action.to_owned(),
-                merge_method: merge_method.map(str::to_owned),
-                update_method: update_method.map(str::to_owned),
-                expected_head_sha: expected_head_sha.map(str::to_owned),
+                subject: subject.map(str::to_owned),
+                content: content.to_owned(),
+                reacted,
             };
+        reviewer_candidates(number: u64, query: Option<&str>) -> (Vec<ReviewerCandidate>, bool) =>
+            GitCall::ReviewerCandidates { number, query: query.map(str::to_owned) };
+        request_reviewers(number: u64, reviewers: &[(String, String)], requested: bool) -> () =>
+            GitCall::RequestReviewers { number, reviewers: reviewers.to_vec(), requested };
+        label_candidates(number: u64) -> (Vec<LabelCandidate>, bool) =>
+            GitCall::LabelCandidates(number);
+        set_pull_request_labels(number: u64, labels: &[String], applied: bool) -> () =>
+            GitCall::SetPullRequestLabels { number, labels: labels.to_vec(), applied };
+        pull_request_stack(number: u64) -> Option<PullRequestStack> =>
+            GitCall::PullRequestStack(number);
         pull_request_threads(number: u64) -> Vec<ReviewThread> =>
             GitCall::PullRequestThreads(number);
         pull_request_thread_comments(
@@ -412,19 +445,21 @@ impl Git {
             GitCall::PullRequestWorktree(reference.to_owned());
         pull_request_files(number: u64, commit: Option<&str>) -> PullRequestDiff =>
             GitCall::PullRequestFiles { number, commit: commit.map(str::to_owned) };
-        pull_request_timeline(number: u64) -> Vec<TimelineEvent> =>
-            GitCall::PullRequestTimeline(number);
+        pull_request_activity(number: u64) -> PullRequestActivity =>
+            GitCall::PullRequestActivity(number);
         submit_review(
             number: u64,
             verdict: ReviewVerdict,
             body: &str,
-            comments: &[LineComment]
+            comments: &[LineComment],
+            expected_head_sha: Option<&str>
         ) -> () =>
             GitCall::SubmitReview {
                 number,
                 verdict,
                 body: body.to_owned(),
                 comments: comments.to_vec(),
+                expected_head_sha: expected_head_sha.map(str::to_owned),
             };
         comment_on_pull_request(number: u64, body: &str) -> () =>
             GitCall::CommentOnPullRequest { number, body: body.to_owned() };

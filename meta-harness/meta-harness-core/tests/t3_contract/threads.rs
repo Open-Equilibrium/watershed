@@ -270,6 +270,14 @@ pub(super) async fn placement(host: &remote::Host) {
         linking.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(),
         [id.as_str()]
     );
+    let issues = listed(&project, &id).await.issues;
+    assert_eq!(
+        issues
+            .iter()
+            .map(|linked| (&linked.reference, linked.title.as_str()))
+            .collect::<Vec<_>>(),
+        [(&issue, "Crash on start")]
+    );
     project
         .change(&id, &ThreadChange::UnlinkIssue(issue.clone()))
         .await
@@ -282,6 +290,23 @@ pub(super) async fn placement(host: &remote::Host) {
             .unwrap()
             .is_empty()
     );
+
+    let url = "https://github.com/owner/repo/pull/8".to_owned();
+    project
+        .change(&id, &ThreadChange::LinkPullRequest { url: url.clone() })
+        .await
+        .unwrap();
+    let links = listed(&project, &id).await.links;
+    assert_eq!(links.len(), 1, "{links:?}");
+    assert_eq!(
+        (links[0].source.as_str(), links[0].pull_request.url.clone()),
+        ("manual", url)
+    );
+    project
+        .change(&id, &ThreadChange::UnlinkPullRequest(links[0].key.clone()))
+        .await
+        .unwrap();
+    assert!(listed(&project, &id).await.links.is_empty());
 
     project
         .change(&id, &ThreadChange::MarkUnread)

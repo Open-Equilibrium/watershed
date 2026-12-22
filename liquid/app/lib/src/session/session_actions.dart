@@ -102,9 +102,9 @@ extension SessionActions on SessionState {
         environmentOf(at) ??
         (at == before.$1 ? before.$2 : null);
     if (before != (at, draft.startEnvironment) && draft.draft) {
-      draft.model.value = null;
+      draft._startWith(null);
     } else if (_offeredDefault(draft.providers.value) case final choice?) {
-      draft.model.value = choice;
+      draft._startWith(choice);
     }
     draft.base.value = null;
     draft.worktree.value = null;
@@ -763,10 +763,19 @@ extension ThreadActions on ThreadSession {
     resume == null ? 'snooze thread' : 'change auto-resume',
   );
 
-  Future<void> downloadSent(BridgeAttachment file) => _state.act(() async {
-    final where = await _open.saveAttachment(file);
+  Future<void> downloadSent(BridgeAttachment file) =>
+      _download((session) => session.saveAttachment(file), file.shown);
+
+  Future<void> downloadMedia(String path) =>
+      _download((session) => session.saveMedia(path), path);
+
+  Future<void> _download(
+    Future<String> Function(SessionBackend session) save,
+    String name,
+  ) => _state.act(() async {
+    final where = await save(_open);
     _state.notify(NoticeLevel.info, 'Saved to $where');
-  }, 'save ${file.shown}');
+  }, 'save $name');
 
   Future<void> sendQueuedNow(BridgeTurn turn) => _state.act(
     () => _open.sendQueuedNow(turn.number),
@@ -864,12 +873,16 @@ extension ThreadActions on ThreadSession {
   Future<void> setModel(BridgeModelChoice next) async {
     final session = _session;
     if (session == null) {
-      if (!_refuses('apply the model selection')) model.value = next;
+      if (!_refuses('apply the model selection')) {
+        _startWith(next);
+        _modelPicked = true;
+      }
       return;
     }
     final before = _modelChange;
     if (before == null) _modelInEffect = model.value;
     model.value = next;
+    fallback.value = null;
     final change = _applyModel(session, next, before);
     _modelChange = change;
     await change;
@@ -977,6 +990,21 @@ extension ThreadActions on ThreadSession {
         : BridgeThreadChange.settle,
   );
 
+  Future<void> toggleOpenRead() async {
+    final listed = this.listed;
+    final session = this.session;
+    if (listed == null || session == null) return;
+    final thread = listed.thread;
+    if (thread.state == BridgeThreadState.completed ||
+        thread.state == BridgeThreadState.failed) {
+      if (await _state.act(session.visit, 'mark the thread read')) {
+        await _state.loadThreads();
+      }
+    } else if (thread.placement.completedRun && !thread.running) {
+      await _state.changeThread(listed, BridgeThreadChange.markUnread);
+    }
+  }
+
   Future<void> _changeOpen(
     BridgeThreadChange Function(BridgeThreadPlacement placement) choose,
   ) async {
@@ -1023,6 +1051,17 @@ extension ThreadActions on ThreadSession {
 
   Future<void> disconnect() =>
       _state.act(() => _open.disconnect(), 'disconnect agent thread');
+
+  Future<void> restartSession() async {
+    if (!await _state.act(() => _open.restartSession(), 'restart the agent')) {
+      return;
+    }
+    _state.notify(
+      NoticeLevel.info,
+      'The agent session will restart. Your next message restarts the agent. '
+      'This conversation is kept.',
+    );
+  }
 
   Future<void> stopSubagent(String id) =>
       _state.act(() => _open.stopSubagent(id), 'stop subagent');

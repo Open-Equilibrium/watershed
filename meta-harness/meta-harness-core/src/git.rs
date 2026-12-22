@@ -8,6 +8,7 @@ mod branches;
 pub(crate) mod issue;
 mod project;
 pub(crate) mod pull_request;
+mod reaction;
 mod read;
 pub(crate) mod repository;
 mod review_guide;
@@ -17,22 +18,28 @@ pub use action::{GitAction, GitActionRequest, GitProgress};
 pub use branches::{BranchPullRequests, Ref, Refs, RemoteBranch, RemoteBranches};
 pub use issue::{
     IssueAbilities, IssueCandidates, IssueComment, IssueDetail, IssueEdit, IssueEvent,
-    IssueLinkedPullRequest, IssueListing, IssueQuery, IssueReaction, IssueRef, IssueScope,
-    IssueSummary, IssueThread, IssueTracker,
+    IssueLinkedPullRequest, IssueListing, IssueQuery, IssueRef, IssueScope, IssueSummary,
+    IssueThread, IssueTracker, LinkedIssue,
 };
 pub use pull_request::{
-    ChecksState, FileViewed, LineComment, PullRequestAbilities, PullRequestCheck,
-    PullRequestDetail, PullRequestDiff, PullRequestFile, PullRequestListing, PullRequestQuery,
-    PullRequestState, PullRequestSummary, ResolvedPullRequest, ReviewPosition, ReviewThread,
-    ReviewVerdict, ThreadComment, ThreadPullRequest, TimelineEvent,
+    ChecksState, FileViewed, LabelCandidate, LineComment, LinkedPullRequest, PullRequestAbilities,
+    PullRequestAction, PullRequestActivity, PullRequestAt, PullRequestCheck, PullRequestDetail,
+    PullRequestDiff, PullRequestEdit, PullRequestFile, PullRequestKey, PullRequestLabel,
+    PullRequestListing, PullRequestQuery, PullRequestStack, PullRequestState, PullRequestSummary,
+    ResolvedPullRequest, ReviewPosition, ReviewThread, ReviewVerdict, ReviewerCandidate,
+    StackHeads, StackLayer, ThreadComment, ThreadPullRequest, TimelineEvent,
 };
+pub use reaction::Reaction;
 pub(crate) use read::{count, text};
 pub use repository::{GitHubRepository, GitHubRepositoryLookup, GitHubStatus, ReadProblem};
 pub use review_guide::{
     GuideAttention, GuideExcerpt, GuideFile, GuideNote, GuideRun, GuideStop, ReviewGuide,
     ReviewGuideState,
 };
-pub use status::{BranchChanges, BranchPullRequest, ChangedFile, GitStatus, LineCount};
+pub use status::{
+    BranchChanges, BranchCommit, BranchCommits, BranchPullRequest, ChangedFile, GitStatus,
+    LineCount,
+};
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct FileEntry {

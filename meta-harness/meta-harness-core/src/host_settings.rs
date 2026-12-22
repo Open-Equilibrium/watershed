@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
@@ -54,6 +56,18 @@ pub enum KeepWhen {
     UncommittedChanges,
     TrackedChanges,
 }
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DefaultMergeMethod {
+    #[default]
+    LastSelected,
+    Merge,
+    Squash,
+    Rebase,
+}
+
+const BALANCED_GIT_FETCH_MS: u64 = 30_000;
 
 pub type Retention = SettleAfter;
 
@@ -124,6 +138,16 @@ pub struct HostSettings {
     pub worktree_policy_overrides: bool,
     pub workflows: bool,
     #[serde(default)]
+    pub merge_method: DefaultMergeMethod,
+    #[serde(default)]
+    pub remove_agent_credits: bool,
+    #[serde(default)]
+    pub git_fetch_seconds: u32,
+    #[serde(default)]
+    pub continue_after_restarts: bool,
+    #[serde(default)]
+    pub keep_awake: bool,
+    #[serde(default)]
     pub suggest_prompts: bool,
 }
 
@@ -152,6 +176,11 @@ pub struct HostSettingsPatch {
     pub worktree_on_merge: Option<bool>,
     pub worktree_unchanged: Option<bool>,
     pub workflows: Option<bool>,
+    pub merge_method: Option<DefaultMergeMethod>,
+    pub remove_agent_credits: Option<bool>,
+    pub git_fetch_seconds: Option<u32>,
+    pub continue_after_restarts: Option<bool>,
+    pub keep_awake: Option<bool>,
     #[serde(default)]
     pub suggest_prompts: Option<bool>,
 }
@@ -231,9 +260,36 @@ impl HostSettings {
                 Some("custom" | "off")
             ),
             workflows: flag(&settings["workflowsEnabled"], false),
+            merge_method: parse(
+                &settings["pullRequestMergeMethod"],
+                DefaultMergeMethod::LastSelected,
+            ),
+            remove_agent_credits: flag(&settings["removeAgentCreditsOnMerge"], false),
+            git_fetch_seconds: git_fetch_seconds(settings),
+            continue_after_restarts: flag(&settings["continueThreadsAfterServerUpdate"], true),
+            keep_awake: flag(&settings["keepAwakeWhileAgentsWork"], true),
             suggest_prompts: flag(&settings["promptSuggestionsEnabled"], false),
         }
     }
+}
+
+fn git_fetch_seconds(settings: &Value) -> u32 {
+    let activity = &settings["backgroundActivity"];
+    let own = &activity["overrides"]["automaticGitFetchInterval"];
+    let custom = activity["profile"] == "custom";
+    let profile = &activity[if custom { "baseProfile" } else { "profile" }];
+    let milliseconds = match profile.as_str() {
+        _ if custom && own.is_number() => own.as_f64(),
+        Some("performance") => Some(15_000.0),
+        Some("battery-saver") => Some(0.0),
+        _ if custom => None,
+        _ => settings["automaticGitFetchInterval"].as_f64(),
+    };
+    let interval = milliseconds.map_or(
+        Duration::from_millis(BALANCED_GIT_FETCH_MS),
+        |milliseconds| Duration::from_secs_f64((milliseconds / 1000.0).clamp(0.0, 1e9)),
+    );
+    u32::try_from(interval.as_millis().div_ceil(1000)).unwrap_or(u32::MAX)
 }
 
 fn effective_cleanup(settings: &Value) -> Value {
@@ -292,6 +348,13 @@ impl HostSettingsPatch {
             WorktreeSubmodules::TopLevel => json!("top-level"),
             WorktreeSubmodules::Skip => json!("none"),
         });
+        let merge_method = self.merge_method.map(|method| match method {
+            DefaultMergeMethod::LastSelected => Value::Null,
+            method => json!(method),
+        });
+        let git_fetch = self
+            .git_fetch_seconds
+            .map(|seconds| json!(u64::from(seconds) * 1000));
         let nested = |map: Map<String, Value>| (!map.is_empty()).then_some(Value::Object(map));
         Value::Object(object([
             ("sidebarAutoSettleOnMerge", some(&self.settle_on_merge)),
@@ -328,6 +391,17 @@ impl HostSettingsPatch {
                 some(&self.branch_name_instructions),
             ),
             ("storageCleanup", nested(cleanup)),
+            ("pullRequestMergeMethod", merge_method),
+            (
+                "removeAgentCreditsOnMerge",
+                some(&self.remove_agent_credits),
+            ),
+            ("automaticGitFetchInterval", git_fetch),
+            (
+                "continueThreadsAfterServerUpdate",
+                some(&self.continue_after_restarts),
+            ),
+            ("keepAwakeWhileAgentsWork", some(&self.keep_awake)),
         ]))
     }
 }

@@ -29,8 +29,21 @@ pub struct BridgeHostSettings {
     pub worktree_unchanged: bool,
     pub worktree_policy_overrides: bool,
     pub workflows: bool,
+    pub merge_method: BridgeDefaultMergeMethod,
+    pub remove_agent_credits: bool,
+    pub git_fetch_seconds: u32,
+    pub continue_after_restarts: bool,
+    pub keep_awake: bool,
     #[frb(default = false)]
     pub suggest_prompts: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeDefaultMergeMethod {
+    LastSelected,
+    Merge,
+    Squash,
+    Rebase,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -123,5 +136,10 @@ pub struct BridgeHostSettingsPatch {
     pub worktree_on_merge: Option<bool>,
     pub worktree_unchanged: Option<bool>,
     pub workflows: Option<bool>,
+    pub merge_method: Option<BridgeDefaultMergeMethod>,
+    pub remove_agent_credits: Option<bool>,
+    pub git_fetch_seconds: Option<u32>,
+    pub continue_after_restarts: Option<bool>,
+    pub keep_awake: Option<bool>,
     pub suggest_prompts: Option<bool>,
 }

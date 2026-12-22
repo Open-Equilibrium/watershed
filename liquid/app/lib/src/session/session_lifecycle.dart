@@ -111,7 +111,7 @@ extension SessionLifecycle on SessionState {
       _adopt(unsent);
     } else {
       final left = !previous.draft;
-      final carried = previous.model.value;
+      final carried = previous.wantedModel;
       final kept = previous.permissions.value;
       final next = _newDraft(
         address: address,
@@ -127,11 +127,11 @@ extension SessionLifecycle on SessionState {
           : kept;
       final before = left ? previous.address : source.startHostAddress;
       if (before != next.startHostAddress) {
-        next.model.value = null;
+        next._startWith(null);
       } else if (_offeredDefault(source.providers.value) case final choice?) {
-        next.model.value = choice;
+        next._startWith(choice);
       } else {
-        next.model.value = carried;
+        next._startWith(carried);
       }
     }
     _showStartCheckout();
@@ -281,6 +281,8 @@ extension SessionLifecycle on SessionState {
     return key.thread == listed.thread.id &&
         key.environment == listed.environment;
   }
+
+  ThreadKey keyOf(HostThread listed) => _keyOn(listed.host, listed.thread.id);
 
   void findInThread(HostThread listed, String text, FoundNear? near) =>
       findAsked.value = (

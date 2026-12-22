@@ -60,6 +60,19 @@ impl LineCount {
     }
 }
 
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct BranchCommit {
+    pub sha: String,
+    pub subject: String,
+    pub committed_ms: Option<u64>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct BranchCommits {
+    pub commits: Vec<BranchCommit>,
+    pub truncated: bool,
+}
+
 impl GitStatus {
     fn of(local: &Value, remote: &Value) -> Self {
         let (tree, branch, pull) = (
@@ -142,6 +155,32 @@ impl Git {
     pub async fn uncommitted_diff(&self, ignore_whitespace: bool) -> Result<String, String> {
         let source = json!({"sourceKind": "working-tree"});
         self.review_diff(source, ignore_whitespace).await
+    }
+
+    pub async fn commit_diff(
+        &self,
+        ignore_whitespace: bool,
+        commit: &str,
+    ) -> Result<String, String> {
+        if !matches!(commit.len(), 7..=64) || !commit.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err("This is not the ID of a commit.".to_owned());
+        }
+        self.review_diff(json!({"commitSha": commit}), ignore_whitespace)
+            .await
+    }
+
+    pub async fn branch_commits(&self, base_ref: Option<&str>) -> Result<BranchCommits, String> {
+        let result = self
+            .call("review.getBranchCommits", json!({"baseRef": base_ref}))
+            .await?;
+        Ok(BranchCommits {
+            commits: list(&result["commits"], |commit| BranchCommit {
+                sha: text(&commit["sha"]),
+                subject: text(&commit["subject"]),
+                committed_ms: crate::t3::millis(&commit["committedAt"]),
+            }),
+            truncated: result["truncated"] == true,
+        })
     }
 
     async fn review_diff(&self, source: Value, ignore_whitespace: bool) -> Result<String, String> {

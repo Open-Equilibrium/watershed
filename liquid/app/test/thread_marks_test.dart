@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/session/session_state.dart';
 
@@ -11,6 +12,14 @@ final _now = DateTime(2026, 3, 2, 12);
 final _nowMs = _now.millisecondsSinceEpoch;
 
 BridgeLinkedIssue _issue(String key, String title) => BridgeLinkedIssue(
+  reference: BridgeIssueRef(
+    projectId: 'p',
+    tracker: 'github',
+    host: 'github.com',
+    scope: 'acme/api',
+    key: key,
+  ),
+  source: 'manual',
   displayKey: key,
   title: title,
   url: 'https://example.test/$key',
@@ -38,20 +47,14 @@ void main() {
       threadOf(
         'one',
         title: 'Fix login',
-        signals: signalsOf(
-          subagents: 2,
-          terminals: 1,
-          issues: [_issue('#12', 'Login fails')],
-        ),
+        issues: [_issue('#12', 'Login fails')],
+        signals: signalsOf(subagents: 2, terminals: 1),
       ),
       threadOf(
         'two',
         title: 'Build the page',
-        signals: signalsOf(
-          subagents: 1,
-          terminals: 3,
-          issues: [_issue('#1', 'One'), _issue('#2', 'Two')],
-        ),
+        issues: [_issue('#1', 'One'), _issue('#2', 'Two')],
+        signals: signalsOf(subagents: 1, terminals: 3),
       ),
       threadOf('three', title: 'Quiet one'),
     ]);

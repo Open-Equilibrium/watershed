@@ -24,6 +24,7 @@ pub(crate) mod repositories;
 mod requests;
 mod setup;
 mod stream;
+mod subagents;
 mod terminal;
 mod timeline_event;
 mod tool_use;
@@ -44,6 +45,7 @@ pub(crate) use record::{describe, duration, failed, usage_of};
 pub use repositories::{ProjectScript, Repository};
 pub use setup::{SetupPhase, SetupScript, SetupStage, SetupStageKind, SetupStatus, WorktreeSetup};
 use stream::{apply, restore, snapshot};
+pub use subagents::{SubagentAsk, SubagentRow, SubagentState};
 pub use terminal::TerminalEvent;
 mod preview;
 

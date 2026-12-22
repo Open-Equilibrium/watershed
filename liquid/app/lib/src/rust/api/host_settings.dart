@@ -7,9 +7,11 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 enum BridgeBranchNamingMode { static_, semantic, custom }
+
+enum BridgeDefaultMergeMethod { lastSelected, merge, squash, rebase }
 
 class BridgeHostSettings {
   final bool settleOnMerge;
@@ -38,6 +40,11 @@ class BridgeHostSettings {
   final bool worktreeUnchanged;
   final bool worktreePolicyOverrides;
   final bool workflows;
+  final BridgeDefaultMergeMethod mergeMethod;
+  final bool removeAgentCredits;
+  final int gitFetchSeconds;
+  final bool continueAfterRestarts;
+  final bool keepAwake;
   final bool suggestPrompts;
 
   const BridgeHostSettings({
@@ -67,6 +74,11 @@ class BridgeHostSettings {
     required this.worktreeUnchanged,
     required this.worktreePolicyOverrides,
     required this.workflows,
+    required this.mergeMethod,
+    required this.removeAgentCredits,
+    required this.gitFetchSeconds,
+    required this.continueAfterRestarts,
+    required this.keepAwake,
     this.suggestPrompts = false,
   });
 
@@ -98,6 +110,11 @@ class BridgeHostSettings {
       worktreeUnchanged.hashCode ^
       worktreePolicyOverrides.hashCode ^
       workflows.hashCode ^
+      mergeMethod.hashCode ^
+      removeAgentCredits.hashCode ^
+      gitFetchSeconds.hashCode ^
+      continueAfterRestarts.hashCode ^
+      keepAwake.hashCode ^
       suggestPrompts.hashCode;
 
   @override
@@ -131,6 +148,11 @@ class BridgeHostSettings {
           worktreeUnchanged == other.worktreeUnchanged &&
           worktreePolicyOverrides == other.worktreePolicyOverrides &&
           workflows == other.workflows &&
+          mergeMethod == other.mergeMethod &&
+          removeAgentCredits == other.removeAgentCredits &&
+          gitFetchSeconds == other.gitFetchSeconds &&
+          continueAfterRestarts == other.continueAfterRestarts &&
+          keepAwake == other.keepAwake &&
           suggestPrompts == other.suggestPrompts;
 }
 
@@ -161,6 +183,11 @@ class BridgeHostSettingsPatch {
   final bool? worktreeOnMerge;
   final bool? worktreeUnchanged;
   final bool? workflows;
+  final BridgeDefaultMergeMethod? mergeMethod;
+  final bool? removeAgentCredits;
+  final int? gitFetchSeconds;
+  final bool? continueAfterRestarts;
+  final bool? keepAwake;
   final bool? suggestPrompts;
 
   const BridgeHostSettingsPatch({
@@ -190,6 +217,11 @@ class BridgeHostSettingsPatch {
     this.worktreeOnMerge,
     this.worktreeUnchanged,
     this.workflows,
+    this.mergeMethod,
+    this.removeAgentCredits,
+    this.gitFetchSeconds,
+    this.continueAfterRestarts,
+    this.keepAwake,
     this.suggestPrompts,
   });
 
@@ -224,6 +256,11 @@ class BridgeHostSettingsPatch {
       worktreeOnMerge.hashCode ^
       worktreeUnchanged.hashCode ^
       workflows.hashCode ^
+      mergeMethod.hashCode ^
+      removeAgentCredits.hashCode ^
+      gitFetchSeconds.hashCode ^
+      continueAfterRestarts.hashCode ^
+      keepAwake.hashCode ^
       suggestPrompts.hashCode;
 
   @override
@@ -257,6 +294,11 @@ class BridgeHostSettingsPatch {
           worktreeOnMerge == other.worktreeOnMerge &&
           worktreeUnchanged == other.worktreeUnchanged &&
           workflows == other.workflows &&
+          mergeMethod == other.mergeMethod &&
+          removeAgentCredits == other.removeAgentCredits &&
+          gitFetchSeconds == other.gitFetchSeconds &&
+          continueAfterRestarts == other.continueAfterRestarts &&
+          keepAwake == other.keepAwake &&
           suggestPrompts == other.suggestPrompts;
 }
 

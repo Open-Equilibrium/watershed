@@ -12,6 +12,7 @@ import 'chat_settings.dart';
 import 'composer.dart';
 import 'handoff_dialog.dart';
 import 'handoff_notice.dart';
+import 'model_stand_in_notice.dart';
 import 'question_card.dart';
 import 'reply_chip.dart';
 
@@ -66,6 +67,7 @@ class _ActionAreaState extends State<ActionArea> with Listening {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _HostReconnecting(state: state),
+        ModelStandInNotice(state: state),
         ReplyChip(
           state: state,
           focus: widget.composerFocus,

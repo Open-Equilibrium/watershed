@@ -274,7 +274,7 @@ class _PullRequestCodeState extends State<PullRequestCode> with Listening {
     final end = _at(draft.path, ends.end);
     _draft = anchor < 0 || end < 0
         ? null
-        : (path: draft.path, anchor: anchor, end: end);
+        : (section: draft.section, path: draft.path, anchor: anchor, end: end);
   }
 
   bool get _shift => HardwareKeyboard.instance.logicalKeysPressed.any(
@@ -365,23 +365,24 @@ class _PullRequestCodeState extends State<PullRequestCode> with Listening {
       for (final entry in _pending)
         if (_placed(entry) case final shown?) (entry: entry, shown: shown),
     ];
+    final section = pullRequestSection(widget.number);
     return DiffComments(
       comments: [for (final (entry: _, :shown) in placed) shown],
       draft: _draft,
-      sectionId: 'pull-request:${widget.number}',
-      sectionTitle: '#${widget.number}',
+      section: section,
       submitLabel: 'Add to review',
       note: pendingReviewNote,
       text: _draftText,
       onSelect: (path, index, {required extend}) => setState(() {
         final draft = _draft;
-        _draft =
+        final from =
             extend &&
                 draft != null &&
                 draft.path == path &&
                 _sameHunk(path, draft.anchor, index)
-            ? (path: path, anchor: draft.anchor, end: index)
-            : (path: path, anchor: index, end: index);
+            ? draft.anchor
+            : index;
+        _draft = (section: section.id, path: path, anchor: from, end: index);
       }),
       onCancel: () => setState(_endDraft),
       onSubmit: (shown) {

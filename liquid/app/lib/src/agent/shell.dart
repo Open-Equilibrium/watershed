@@ -56,6 +56,7 @@ import '../workspace/moved_rows_notice.dart';
 import '../workspace/open_aside.dart';
 import '../workspace/page_history.dart';
 import '../workspace/repository_add_dialog.dart';
+import '../workspace/repository_list.dart' show SwitchPartIntent;
 import '../workspace/roles.dart';
 import '../workspace/workspace_general.dart';
 import '../workspace/workspace_state.dart';
@@ -71,16 +72,21 @@ import 'citation_text.dart';
 import 'command_center_entry.dart';
 import 'command_entries.dart';
 import 'conversation_blocks.dart';
+import 'editor_links.dart';
 import 'file_picker.dart';
-import 'files_panel.dart';
+import 'file_tree.dart';
+import 'focus_areas.dart';
 import 'git_actions.dart';
 import 'handoff_dialog.dart';
 import 'layout_settings.dart';
 import 'open_item_page.dart';
+import 'panel_close.dart';
+import 'panel_tabs.dart';
 import 'project_picker.dart';
 import 'project_search.dart';
+import 'pull_request_actions.dart' show mergeMethodPicks;
 import 'rail.dart';
-import 'right_panel.dart';
+import 'recent_threads.dart';
 import 'right_panels.dart';
 import 'session_card_area.dart';
 import 'session_card_settings.dart';
@@ -197,6 +203,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
       engine: widget.browserEngine ?? webKitBrowserEngine,
       chatSettings: _chatSettings,
       onShowThread: _showThread,
+      showsThread: _threadShows,
     ),
     null => null,
   };
@@ -214,6 +221,22 @@ class _AgentShellState extends State<AgentShell> with Listening {
           workspace: widget.workspace!,
           showsThread: _threadShows,
         );
+  late final _areas = FocusAreas(
+    shared: {FocusArea.details: _card.card, FocusArea.panel: ?_panels?.focus},
+    starts: {
+      FocusArea.input: _composerFocus.requestFocus,
+      if (_panels case final panels?) FocusArea.panel: panels.takeFocus,
+    },
+  );
+  late final _recent = switch (widget.state) {
+    final state? => RecentThreads(
+      state: state,
+      showsThread: () => _tabs.showsThread,
+      onOpen: _openThread,
+    ),
+    null => null,
+  };
+
   bool _threadShows() =>
       _tabs.showsThread &&
       _section != RailItem.capabilities &&
@@ -266,7 +289,10 @@ class _AgentShellState extends State<AgentShell> with Listening {
       >[];
 
   late final _lifecycle = AppLifecycleListener(
-    onInactive: _dropPendingPlacements,
+    onInactive: () {
+      _recent?.cancel();
+      _dropPendingPlacements();
+    },
     onHide: _dropPendingPlacements,
     onExitRequested: () async {
       await widget.state?.dispose();
@@ -281,6 +307,8 @@ class _AgentShellState extends State<AgentShell> with Listening {
     super.initState();
     widget.workspaces?.shellMounted();
     listen(_tabs, _tabsChanged);
+    _areas;
+    _recent?.visited();
     _tabs.onLeave = _leaveTab;
     listen(widget.state?.githubProjects, _offerRepositories);
     afterBuild(_offerRepositories);
@@ -299,6 +327,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
       listen(other, _overlaid);
     }
     _lifecycle;
+    mergeMethodPicks.kept = _chatSettings;
     if (widget.capabilities case final caps?) unawaited(caps.load());
     listen(_diffSettings, _hideWhitespace);
     _hideWhitespace();
@@ -423,7 +452,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
     final drafts = widget.state!.composerDrafts;
     final text = withMention(drafts.composer.text, mention);
     drafts.write(textAtEnd(text));
-    _composerFocus.requestFocus();
+    _focusComposer();
   }
 
   void _hideWhitespace() => widget.state?.thread.diff.hideWhitespace.value =
@@ -489,6 +518,8 @@ class _AgentShellState extends State<AgentShell> with Listening {
     _page.dispose();
     _stripFocus.dispose();
     _keptScroll.stop();
+    _recent?.dispose();
+    _areas.dispose();
     _panels?.dispose();
     _finding.dispose();
     _card.dispose();
@@ -542,6 +573,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
   }
 
   void _tabsChanged() {
+    _recent?.visited();
     final tab = _tabs.selected;
     if (identical(tab, _shownTab)) return;
     _shownTab = tab;
@@ -607,13 +639,48 @@ class _AgentShellState extends State<AgentShell> with Listening {
       return close();
     }
     if (_section == RailItem.capabilities) return _onTabs(() {});
-    final panel = _panels?.tab;
-    if (_tabs.showsThread && panel?.value != null) {
-      panel!.value = null;
-      return _focus.requestFocus();
+    if (_panels case final panels? when _tabs.showsThread) {
+      if (panels.tabs.shown && panels.focus.hasFocus) return _closePanelTab();
     }
     _closeTab(_tabs.selected);
   }
+
+  void _closePanelTab() {
+    final panels = _panels!;
+    switch (panels.active) {
+      case null:
+        _hidePanel();
+      case TerminalPanelTab(:final active):
+        _closeTerminal(active);
+      case final tab:
+        final picked = panels.picked.value;
+        _closePanelTabs(picked.contains(tab.id) ? [...picked] : [tab.id]);
+    }
+  }
+
+  void _hidePanel() {
+    _panels!.tabs.hide();
+    _focusComposer();
+  }
+
+  void _focusComposer() {
+    final tabs = _panels?.tabs;
+    if (tabs != null && tabs.maximized) tabs.maximize(false);
+    afterBuild(
+      () => (_composerFocus.context == null ? _focus : _composerFocus)
+          .requestFocus(),
+    );
+    WidgetsBinding.instance.scheduleFrame();
+  }
+
+  void _closePanelTabs(List<String> ids) =>
+      closePanelTabs(context, _panels!, ids, onClosed: _followPanel);
+
+  void _closeTerminal(String id) =>
+      closePanelTerminal(context, _panels!, id, onClosed: _followPanel);
+
+  void _followPanel() =>
+      _panels!.tabs.shown ? _panels.takeFocus() : _focusComposer();
 
   late final _overlays = <(VoidCallback, bool Function())>[
     for (final shown in [
@@ -647,22 +714,60 @@ class _AgentShellState extends State<AgentShell> with Listening {
     if (_settings.value != null || !_onTop) {
       return KeyEventResult.ignored;
     }
+    final recent = _recent;
+    final stepping = recent != null && recent.stepping;
+    final overlaid = _overlays.any((overlay) => overlay.$2());
+    final keys = _shortcuts.value;
     for (final MapEntry(:key, :value) in {
-      ...Fixed.nextOrPreviousTab.bind([
-        _actions[Command.nextTab]!,
-        _actions[Command.previousTab]!,
-      ]),
-      ..._shortcuts.value.bind({
-        Command.nextTab: _actions[Command.nextTab]!,
-        Command.previousTab: _actions[Command.previousTab]!,
-      }),
+      if (!stepping)
+        ...Fixed.nextOrPreviousTab.bind([
+          _actions[Command.nextTab]!,
+          _actions[Command.previousTab]!,
+        ]),
+      if (!stepping)
+        ...keys.bind({
+          Command.nextTab: _actions[Command.nextTab]!,
+          Command.previousTab: _actions[Command.previousTab]!,
+        }),
+      if (!stepping && !overlaid)
+        ...keys.bind({
+          Command.nextArea: _actions[Command.nextArea]!,
+          Command.previousArea: _actions[Command.previousArea]!,
+          Command.openInEditor: ?_actions[Command.openInEditor],
+        }),
+      if (recent != null && !overlaid)
+        ...keys.bind({
+          Command.nextRecentThread: () => _stepRecent(1),
+          Command.previousRecentThread: () => _stepRecent(-1),
+        }),
     }.entries) {
       if (key.accepts(event, HardwareKeyboard.instance)) {
         value();
         return KeyEventResult.handled;
       }
     }
-    return KeyEventResult.ignored;
+    if (!stepping) return KeyEventResult.ignored;
+    recent.key(event);
+    return KeyEventResult.handled;
+  }
+
+  void _stepRecent(int by) =>
+      _recent?.step(by, held: HardwareKeyboard.instance.isControlPressed);
+
+  void _openInEditor() {
+    final panels = _panels!;
+    final path = switch (panels.active) {
+      FilePanelTab(:final path) when panels.tabs.shown => path,
+      _ => null,
+    };
+    if (!_tabs.showsThread) return;
+    unawaited(
+      openInFavorite(widget.state!, _cardSettings.value.editor, path: path),
+    );
+  }
+
+  void _stepTurn(int by) {
+    if (_tabs.showsThread) widget.state!.stepChat.value = by;
   }
 
   final _page = ValueNotifier<AgentPage?>(null);
@@ -687,11 +792,10 @@ class _AgentShellState extends State<AgentShell> with Listening {
 
   void _openDiff(DiffScope scope) {
     unawaited(widget.state!.thread.showTurns(scope));
-    _showThread();
-    _panels!.tab.value = RightTab.diff;
+    _panels!.show(PanelKind.diff);
   }
 
-  void _openPullRequest() => _panels!.select(RightTab.pullRequest);
+  void _openPullRequest() => _panels!.show(PanelKind.pullRequest);
 
   final _filePicker = ValueNotifier(false);
   final _projectSearch = ValueNotifier(false);
@@ -700,15 +804,34 @@ class _AgentShellState extends State<AgentShell> with Listening {
     _filePicker.value = false;
     _projectSearch.value = false;
     _panels!.openFile(path, line: line);
-    _focus.requestFocus();
   }
 
-  void _toggleRight(RightTab tab) {
+  void _toggleSurface(PanelKind kind) {
     final panels = _panels!;
-    if (!panels.shows(tab)) return panels.select(tab);
+    if (!panels.shows(kind)) return panels.show(kind);
     _showThread();
-    panels.tab.value = null;
-    _focus.requestFocus();
+    _hidePanel();
+  }
+
+  void _togglePanel() {
+    _showThread();
+    if (_panels!.tabs.shown) return _hidePanel();
+    _panels.tabs.show();
+    _panels.takeFocus();
+  }
+
+  void _maximizePanel() {
+    _showThread();
+    final panels = _panels!;
+    panels.tabs.maximize(!panels.tabs.maximized);
+    panels.takeFocus();
+  }
+
+  void _addPanelSurface() {
+    _showThread();
+    final panels = _panels!;
+    panels.tabs.show();
+    afterBuild(() => panels.adding.value++);
   }
 
   void _openCitation(AssistantCitation cite) => unawaited(
@@ -774,20 +897,43 @@ class _AgentShellState extends State<AgentShell> with Listening {
   }) => pickProject(
     context,
     state,
-    choose: (chosen) {
-      if (!mounted) return;
-      _showSession();
-      _composerFocus.requestFocus();
-      state.newSession(
-        builtIn: builtIn,
-        start: (address: chosen.address, root: chosen.root),
-        environment: chosen.environment,
-      );
-      if (draft != null && draft.isNotEmpty) {
-        state.composerDrafts.merge(draftOfThread(state.thread.key), draft);
-      }
-    },
+    choose: (chosen) =>
+        _startThread(state, chosen, builtIn: builtIn, draft: draft),
   );
+
+  void _startThread(
+    SessionState state,
+    ProjectChoice chosen, {
+    bool builtIn = false,
+    String? draft,
+  }) {
+    if (!mounted) return;
+    _showSession();
+    state.newSession(
+      builtIn: builtIn,
+      start: (address: chosen.address, root: chosen.root),
+      environment: chosen.environment,
+    );
+    _focusComposer();
+    if (draft != null && draft.isNotEmpty) {
+      state.composerDrafts.merge(draftOfThread(state.thread.key), draft);
+    }
+  }
+
+  void _addProject(SessionState state) {
+    final address = state.startAddress;
+    final environment = state.environmentOf(address);
+    unawaited(
+      addProjectFolder(
+        state,
+        (root) => _startThread(state, (
+          address: address,
+          environment: environment,
+          root: root,
+        )),
+      ),
+    );
+  }
 
   Future<void> _askTideNow(SessionState state, String request) async {
     _tabs.aside(() {
@@ -840,19 +986,25 @@ class _AgentShellState extends State<AgentShell> with Listening {
   late final Map<Command, VoidCallback> _actions = {
     if (widget.state case final state?) ...{
       Command.diff: () {
-        if (state.thread.git.value.gitThread) _toggleRight(RightTab.diff);
+        if (state.thread.git.value.gitThread) _toggleSurface(PanelKind.diff);
       },
-      Command.browser: () => _toggleRight(RightTab.browser),
-      Command.terminal: () => _toggleRight(RightTab.terminal),
+      Command.browser: () => _toggleSurface(PanelKind.browser),
+      Command.terminal: () => _toggleSurface(PanelKind.terminal),
       Command.usage: () => _showPage(AgentPage.usage),
       Command.filePicker: () => _filePicker.value = !_filePicker.value,
       Command.projectSearch: () => _projectSearch.value = !_projectSearch.value,
       Command.sessionDetails: _toggleCard,
       Command.pinThread: () => unawaited(state.thread.toggleOpenPin()),
       Command.settleThread: () => unawaited(state.thread.toggleOpenSettle()),
-      Command.rightPanel: () => _toggleRight(
-        state.thread.git.value.gitThread ? RightTab.diff : RightTab.files,
-      ),
+      Command.toggleRead: () {
+        if (_tabs.showsThread) unawaited(state.thread.toggleOpenRead());
+      },
+      Command.previousTurn: () => _stepTurn(-1),
+      Command.nextTurn: () => _stepTurn(1),
+      Command.openInEditor: _openInEditor,
+      Command.rightPanel: _togglePanel,
+      Command.maximizePanel: _maximizePanel,
+      Command.addPanelSurface: _addPanelSurface,
       Command.findInThread: () {
         if (!_tabs.showsThread) return;
         _showThread();
@@ -866,7 +1018,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
           return;
         }
         _showThread();
-        _composerFocus.requestFocus();
+        _focusComposer();
       },
       for (final MapEntry(key: command, value: menu)
           in composerMenuCommands.entries)
@@ -884,6 +1036,17 @@ class _AgentShellState extends State<AgentShell> with Listening {
     Command.newTab: () => _onTabs(_tabs.openNew),
     Command.closeTab: _closeShown,
     Command.reopenTab: () => _onTabs(_tabs.reopen),
+    Command.goBack: () => _onTabs(() => _tabs.go(-1)),
+    Command.goForward: () => _onTabs(() => _tabs.go(1)),
+    Command.nextArea: () {
+      final focused = FocusManager.instance.primaryFocus?.context;
+      if (focused == null ||
+          Actions.maybeFind<SwitchPartIntent>(focused) == null) {
+        return _areas.move(1);
+      }
+      Actions.invoke(focused, const SwitchPartIntent());
+    },
+    Command.previousArea: () => _areas.move(-1),
     Command.nextTab: () => _onTabs(() => _tabs.step(1)),
     Command.previousTab: () => _onTabs(() => _tabs.step(-1)),
     Command.settings: _toggleSettings,
@@ -1010,7 +1173,10 @@ class _AgentShellState extends State<AgentShell> with Listening {
   }
 
   void _pointer(PointerEvent event) {
-    if (event is PointerDownEvent) _dropPendingPlacements();
+    if (event is PointerDownEvent) {
+      if (!(_recent?.listed ?? true)) _recent!.cancel();
+      _dropPendingPlacements();
+    }
     if (event is PointerSignalEvent || event is PointerPanZoomStartEvent) {
       _keptScroll.stop();
     }
@@ -1088,7 +1254,10 @@ class _AgentShellState extends State<AgentShell> with Listening {
                                         child: FocusTraversalGroup(
                                           child: OpensAside(
                                             aside: _tabs.aside,
-                                            child: _sidebar(),
+                                            child: _areas.around(
+                                              FocusArea.sidebar,
+                                              _sidebar(),
+                                            ),
                                           ),
                                         ),
                                       ),
@@ -1096,7 +1265,10 @@ class _AgentShellState extends State<AgentShell> with Listening {
                                       child: FocusTraversalOrder(
                                         order: const NumericFocusOrder(4),
                                         child: FocusTraversalGroup(
-                                          child: _content(),
+                                          child: _areas.around(
+                                            FocusArea.content,
+                                            _content(),
+                                          ),
                                         ),
                                       ),
                                     ),
@@ -1152,6 +1324,10 @@ class _AgentShellState extends State<AgentShell> with Listening {
                                     child: _strip(),
                                   ),
                                 ),
+                              if (_recent case final recent?)
+                                Positioned.fill(
+                                  child: RecentThreadList(threads: recent),
+                                ),
                             ],
                           ),
                         ),
@@ -1175,6 +1351,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
       onSelect: _selectTab,
       onClose: _closeTab,
       onNew: () => _onTabs(_tabs.openNew),
+      onGo: (by) => _onTabs(() => _tabs.go(by)),
     ),
   );
 
@@ -1243,12 +1420,10 @@ class _AgentShellState extends State<AgentShell> with Listening {
   Widget _statusBar(SessionState state, ThreadSession _) => GitStatusBuilder(
     state: state,
     builder: (git) => ListenableBuilder(
-      listenable: _panels!.tab,
+      listenable: _panels!,
       builder: (context, _) => StatusBar(
         state: state,
-        keys: _panels.tab.value == RightTab.diff && git.gitThread
-            ? diffKeys()
-            : '',
+        keys: _panels.shows(PanelKind.diff) ? diffKeys() : '',
       ),
     ),
   );
@@ -1514,12 +1689,23 @@ class _AgentShellState extends State<AgentShell> with Listening {
                 onNewPage: _newPage,
                 onSettings: _toggleSettings,
                 onAutomations: _showAutomations,
-                actions: () => threadActions(
-                  this.context,
-                  widget.state,
-                  onPage: _showPage,
-                  onPullRequest: _openPullRequest,
-                ),
+                actions: () => [
+                  ...threadActions(
+                    this.context,
+                    widget.state,
+                    onPage: _showPage,
+                    onPullRequest: _openPullRequest,
+                    onSubagents: () => _panels!.show(PanelKind.subagents),
+                    onNewThread: (chosen) =>
+                        _startThread(widget.state!, chosen),
+                    onAddProject: () => _addProject(widget.state!),
+                  ),
+                  ...shellActions(
+                    _shortcuts.value,
+                    _actions,
+                    onTheme: () => _settings.value = SettingsSection.appearance,
+                  ),
+                ],
                 opens: () => capabilityOpens(
                   widget.capabilities,
                   onArea: () => _pickSection(RailItem.capabilities),
@@ -1586,6 +1772,8 @@ class _AgentShellState extends State<AgentShell> with Listening {
           card: _card,
           toggleFocus: _cardToggleFocus,
           onDetails: _toggleCard,
+          panels: panels,
+          onPanel: _togglePanel,
           onFind: () => _finding.value = true,
           onNewThread: _composerFocus.requestFocus,
           onMove: _continueElsewhere,
@@ -1596,13 +1784,9 @@ class _AgentShellState extends State<AgentShell> with Listening {
             children: [
               Positioned.fill(
                 child: ListenableBuilder(
-                  listenable: Listenable.merge([
-                    panels.tab,
-                    thread.readingChat,
-                  ]),
+                  listenable: Listenable.merge([panels, thread.readingChat]),
                   builder: (context, _) {
                     panels.serverTabs;
-                    final tab = panels.tab.value;
                     return SessionCardArea(
                       state: state,
                       workspace: widget.workspace,
@@ -1615,15 +1799,16 @@ class _AgentShellState extends State<AgentShell> with Listening {
                       onRunScript: panels.runScript,
                       onPullRequest: _openPullRequest,
                       onDismiss: _closeCardPopover,
-                      diff: tab == null
+                      maximized: panels.tabs.maximized,
+                      panel: !panels.tabs.shown
                           ? null
                           : ThreadRightPanel(
                               panels: panels,
-                              tab: tab,
                               diffSettings: _diffSettings,
                               cardSettings: _cardSettings,
                               parseDiff: widget.parseDiff,
-                              onCloseDiff: () => _toggleRight(RightTab.diff),
+                              onClose: _closePanelTabs,
+                              onCloseTerminal: _closeTerminal,
                               onAddToChat: _addToChat,
                             ),
                       child: _dropping(
@@ -1638,12 +1823,15 @@ class _AgentShellState extends State<AgentShell> with Listening {
                           ),
                           child: ChatView(
                             state: state,
-                            input: ActionArea(
-                              state: state,
-                              composer: state.composerDrafts.composer,
-                              composerFocus: _composerFocus,
-                              chatSettings: _chatSettings,
-                              shown: _threadShows,
+                            input: _areas.around(
+                              FocusArea.input,
+                              ActionArea(
+                                state: state,
+                                composer: state.composerDrafts.composer,
+                                composerFocus: _composerFocus,
+                                chatSettings: _chatSettings,
+                                shown: _threadShows,
+                              ),
                             ),
                             cards: _cards,
                             finding: _finding,

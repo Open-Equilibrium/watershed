@@ -53,17 +53,20 @@ pub use event::{
     ToolUse, TurnId, Usage,
 };
 pub use git::{
-    BranchChanges, BranchPullRequest, BranchPullRequests, ChangedFile, FileEntry, Git, GitAction,
-    GitActionRequest, GitProgress, GitStatus, LineCount, Ref, Refs, RemoteBranch, RemoteBranches,
-    ResolvedPullRequest,
+    BranchChanges, BranchCommit, BranchCommits, BranchPullRequest, BranchPullRequests, ChangedFile,
+    FileEntry, Git, GitAction, GitActionRequest, GitProgress, GitStatus, LineCount, Ref, Refs,
+    RemoteBranch, RemoteBranches, ResolvedPullRequest,
 };
 pub use git::{
     ChecksState, FileViewed, IssueAbilities, IssueCandidates, IssueComment, IssueDetail, IssueEdit,
-    IssueEvent, IssueLinkedPullRequest, IssueListing, IssueQuery, IssueReaction, IssueRef,
-    IssueScope, IssueSummary, IssueThread, IssueTracker, LineComment, PullRequestAbilities,
-    PullRequestCheck, PullRequestDetail, PullRequestDiff, PullRequestFile, PullRequestListing,
-    PullRequestQuery, PullRequestState, PullRequestSummary, ReadProblem, ReviewPosition,
-    ReviewThread, ReviewVerdict, ThreadComment, ThreadPullRequest, TimelineEvent,
+    IssueEvent, IssueLinkedPullRequest, IssueListing, IssueQuery, IssueRef, IssueScope,
+    IssueSummary, IssueThread, IssueTracker, LabelCandidate, LineComment, LinkedIssue,
+    LinkedPullRequest, PullRequestAbilities, PullRequestAction, PullRequestActivity, PullRequestAt,
+    PullRequestCheck, PullRequestDetail, PullRequestDiff, PullRequestEdit, PullRequestFile,
+    PullRequestKey, PullRequestLabel, PullRequestListing, PullRequestQuery, PullRequestStack,
+    PullRequestState, PullRequestSummary, Reaction, ReadProblem, ReviewPosition, ReviewThread,
+    ReviewVerdict, ReviewerCandidate, StackHeads, StackLayer, ThreadComment, ThreadPullRequest,
+    TimelineEvent,
 };
 pub use git::{GitHubRepository, GitHubRepositoryLookup, GitHubStatus};
 pub use git::{
@@ -71,6 +74,7 @@ pub use git::{
     ReviewGuideState,
 };
 pub use handoff::{Handoff, HandoffOption, ProjectChoice};
+pub use host::model_fallback::ModelFallback;
 pub use host::project_settings::{
     ProjectFile, ProjectFileStatus, ProjectScriptConfig, ProjectSettings, ProjectSettingsPatch,
 };
@@ -92,9 +96,9 @@ pub use host::{
     SlashCommand, StartThread, ThreadChange, ThreadMatch, ThreadSummary, Undoable, Workspace,
 };
 pub use host_settings::{
-    BranchNamingMode, HostSettings, HostSettingsPatch, KeepWhen, Retention, SettleAfter, SnoozeDay,
-    SnoozePreset, WorktreeSubmodules, WritingMode, WritingStyle, WritingStylePatch,
-    default_snooze_presets,
+    BranchNamingMode, DefaultMergeMethod, HostSettings, HostSettingsPatch, KeepWhen, Retention,
+    SettleAfter, SnoozeDay, SnoozePreset, WorktreeSubmodules, WritingMode, WritingStyle,
+    WritingStylePatch, default_snooze_presets,
 };
 pub use hosts::{Access, ClientInfo, ClientKind, DEFAULT_REMOTE_PORT, HostList, LinkedHostInfo};
 pub use instruction_sources::{InstructionOrigin, InstructionSource};
@@ -114,13 +118,13 @@ pub use thread::{
     ChatItem, CompactFirst, FileShell, Group, HostResources, LimitPause, Lineage, LineageRow,
     LocalServer, Pace, ProjectScript, PromptSuggestion, Relation, RemoteOpenTarget, Repository,
     RunPhase, RunStatus, Schedule, ScheduleKind, ServerBrowserTab, ServerBrowserTabState,
-    SetupPhase, SetupScript, SetupStage, SetupStageKind, SetupStatus, Snapshot, TerminalEvent,
-    ThreadActivity, ThreadEvent, ThreadFailure, Turn, TurnFile, TurnStatus, UsageLimits,
-    UsageWindow, WorktreeSetup,
+    SetupPhase, SetupScript, SetupStage, SetupStageKind, SetupStatus, Snapshot, SubagentAsk,
+    SubagentRow, SubagentState, TerminalEvent, ThreadActivity, ThreadEvent, ThreadFailure, Turn,
+    TurnFile, TurnStatus, UsageLimits, UsageWindow, WorktreeSetup,
 };
 pub use thread_placement::Placement;
 pub use thread_sets::{CarriedTools, ThreadSet, ThreadTools};
-pub use thread_signals::{LinkedIssue, Signals};
+pub use thread_signals::Signals;
 pub use thread_state::ThreadState;
 pub use util::rfc3339_millis;
 pub use visible::{from_visible, visible, visible_lines, visible_name};

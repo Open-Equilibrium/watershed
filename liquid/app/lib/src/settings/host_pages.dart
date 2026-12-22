@@ -1,9 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import '../agent/model_picker.dart';
+import '../controls.dart';
 import '../rust/api/host_settings.dart';
+import '../rust/api/session.dart';
 import '../session/backend.dart';
-import '../theme/theme.dart';
+import 'host_model_row.dart';
 import 'host_settings_pane.dart';
+import 'number_field.dart';
 import 'snooze_options.dart';
 
 class ThreadsPane extends StatelessWidget {
@@ -22,6 +28,8 @@ class ThreadsPane extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          const SettingsSectionTitle('New threads'),
+          _FallbackModelRow(host: host),
           const SettingsSectionTitle('New projects'),
           textSetting(
             addProjectStartsInText,
@@ -131,9 +139,11 @@ class ThreadsPane extends StatelessWidget {
           if (days != null) ...[
             SettingRow.text(
               daysOfInactivityBeforeAutoSettleText,
-              control: _DaysField(
+              control: NumberField(
                 key: const Key('auto-settle-days'),
-                days: days,
+                value: days,
+                min: 1,
+                max: 90,
                 onCommit: (days) => save(
                   BridgeHostSettingsPatch(
                     settleAfterDays: days,
@@ -168,6 +178,30 @@ class ThreadsPane extends StatelessWidget {
               ),
             ),
           ),
+          const SettingsSectionTitle('Background'),
+          switchSetting(
+            continueAfterRestartsText,
+            key: const Key('continue-after-restarts'),
+            resetLabel: 'Reset continue threads after restarts to default',
+            defaultValue: true,
+            value: settings.continueAfterRestarts,
+            onChanged: (on) => save(
+              BridgeHostSettingsPatch(
+                settleAfterOff: false,
+                continueAfterRestarts: on,
+              ),
+            ),
+          ),
+          switchSetting(
+            keepAwakeText,
+            key: const Key('keep-awake'),
+            resetLabel: 'Reset keep awake while agents work to default',
+            defaultValue: true,
+            value: settings.keepAwake,
+            onChanged: (on) => save(
+              BridgeHostSettingsPatch(settleAfterOff: false, keepAwake: on),
+            ),
+          ),
           AdvancedFold(
             children: [
               textSetting(
@@ -192,51 +226,49 @@ class ThreadsPane extends StatelessWidget {
   );
 }
 
-class _DaysField extends StatefulWidget {
-  const _DaysField({super.key, required this.days, required this.onCommit});
-
-  final int days;
-  final ValueChanged<int> onCommit;
+class _FallbackModelRow extends HostPane {
+  const _FallbackModelRow({required super.host});
 
   @override
-  State<_DaysField> createState() => _DaysFieldState();
+  State<_FallbackModelRow> createState() => _FallbackModelRowState();
 }
 
-class _DaysFieldState extends State<_DaysField> {
-  late final _text = TextEditingController(text: '${widget.days}');
-  String? _problem;
+class _FallbackModelRowState extends HostModelRowState<_FallbackModelRow> {
+  @override
+  String get what => 'fallback model';
 
   @override
-  void dispose() {
-    _text.dispose();
-    super.dispose();
-  }
+  Future<BridgeModelChoice?> load(HostBackend host) => host.fallbackModel();
 
-  void _commit(String value) {
-    final days = int.tryParse(value.trim());
-    if (days == null || days < 1 || days > 90) {
-      setState(() => _problem = 'Enter a number from 1 to 90');
-      return;
-    }
-    setState(() => _problem = null);
-    widget.onCommit(days);
-  }
+  @override
+  Future<void> store(HostBackend host, BridgeModelChoice? next) =>
+      host.setFallbackModel(next);
 
   @override
   Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.end,
+    crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      SizedBox(
-        width: 72,
-        child: TextField(
-          controller: _text,
-          keyboardType: TextInputType.number,
-          textAlign: TextAlign.end,
-          onSubmitted: _commit,
-        ),
+      SettingRow.text(
+        fallbackModelText,
+        reset: choice == null
+            ? null
+            : SettingResetIcon(
+                label: 'Reset fallback model to default',
+                onPressed: () => unawaited(choose(null)),
+              ),
+        below: switch (providers) {
+          final offered? => ModelMenu(
+            providers: offered,
+            favorites: favorites,
+            choice: choice,
+            unset: 'None',
+            onChanged: (next) => unawaited(choose(next)),
+            onFavorite: (model) => unawaited(star(model)),
+          ),
+          null => null,
+        },
       ),
-      if (_problem case final problem?)
-        Text(problem, style: smallStyle(context.ws.danger)),
+      if (problem case final problem?) WarningNotice(problem, danger: true),
     ],
   );
 }
@@ -274,6 +306,18 @@ const workflowsText = SettingText(
 
 const labsTexts = [workflowsText];
 
+const fallbackModelText = SettingText(
+  'Fallback model',
+  "Used for new threads when the default model's provider is out of usage.",
+);
+const continueAfterRestartsText = SettingText(
+  'Continue threads after restarts',
+  'Automatically resume interrupted threads after an update, crash, or restart of this agent host.',
+);
+const keepAwakeText = SettingText(
+  'Keep awake while agents work',
+  'Stop this agent host from going to sleep while agents are working, and let it sleep once they finish. Closing a laptop lid still puts it to sleep.',
+);
 const addProjectStartsInText = SettingText(
   'Add project starts in',
   'Leave empty to use "~/" when the Add Project browser opens.',
@@ -320,6 +364,9 @@ const threadTitleInstructionsText = SettingText(
 );
 
 const threadsTexts = [
+  fallbackModelText,
+  continueAfterRestartsText,
+  keepAwakeText,
   addProjectStartsInText,
   cloneIntoHostFoldersText,
   snoozeOptionsText,

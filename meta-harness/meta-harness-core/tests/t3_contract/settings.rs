@@ -1,6 +1,6 @@
 use super::*;
 use meta_harness_core::{
-    BlockState, HostSettingsPatch, ModelAlias, ModelPrice, ProjectScriptConfig,
+    BlockState, HostSettingsPatch, ModelAlias, ModelChoice, ModelPrice, ProjectScriptConfig,
     ProjectSettingsPatch, UsagePriceChange, UsageRead, current_period, default_snooze_presets,
 };
 
@@ -151,7 +151,9 @@ async fn settings(host: &remote::Host, home: &Path) {
         "branch_naming_mode":"static","branch_name_prefix":"t3","branch_name_instructions":"",
         "worktree_keep_when":"uncommitted-changes","worktree_after":"off","worktree_settled_after":"off",
         "worktree_on_delete":false,"worktree_on_merge":false,"worktree_unchanged":false,
-        "worktree_policy_overrides":false,"workflows":false,"suggest_prompts":true
+        "worktree_policy_overrides":false,"workflows":false,"merge_method":"last_selected",
+        "remove_agent_credits":false,"git_fetch_seconds":30,"continue_after_restarts":true,
+        "keep_awake":true,"suggest_prompts":true
     });
     assert_eq!(json!(host.host_settings().await.unwrap()), expected);
     let patch = json!({
@@ -164,7 +166,9 @@ async fn settings(host: &remote::Host, home: &Path) {
         "worktree_submodules":"top_level","branch_naming_mode":"custom",
         "branch_name_instructions":"Use julius/ and the issue ID.","worktree_keep_when":"tracked-changes",
         "worktree_after":{"days":30},"worktree_settled_after":{"days":0},
-        "worktree_on_delete":true,"worktree_on_merge":true,"worktree_unchanged":true
+        "worktree_on_delete":true,"worktree_on_merge":true,"worktree_unchanged":true,
+        "merge_method":"squash","remove_agent_credits":true,"git_fetch_seconds":45,
+        "continue_after_restarts":false,"keep_awake":false
     });
     host.update_host_settings(&serde_json::from_value(patch.clone()).unwrap())
         .await
@@ -200,6 +204,15 @@ async fn settings(host: &remote::Host, home: &Path) {
         saved["storageCleanup"]["worktreeAfterDays"],
         serde_json::Value::Null
     );
+    let spare: ModelChoice = serde_json::from_value(
+        json!({"instance": "claudeAgent", "model": "claude-sonnet-5-5", "options": []}),
+    )
+    .unwrap();
+    for chosen in [Some(&spare), None] {
+        host.set_fallback_model(chosen).await.unwrap();
+        assert_eq!(host.fallback_model().await.unwrap().as_ref(), chosen);
+        assert_eq!(host.model_fallback(&spare).await.unwrap(), None);
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

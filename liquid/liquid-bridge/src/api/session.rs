@@ -247,6 +247,13 @@ pub struct BridgeModelChoice {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeModelFallback {
+    pub choice: BridgeModelChoice,
+    pub provider: String,
+    pub resets_ms: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeModelFavorite {
     pub provider: String,
     pub model: String,
@@ -298,6 +305,8 @@ pub struct BridgeThreadSummary {
     pub placement: BridgeThreadPlacement,
     pub regenerating_title: bool,
     pub pull_request: Option<BridgeThreadPullRequest>,
+    pub links: Option<Vec<crate::api::git::BridgeLinkedPullRequest>>,
+    pub issues: Option<Vec<crate::api::git::BridgeLinkedIssue>>,
     pub signals: BridgeThreadSignals,
 }
 
@@ -306,7 +315,6 @@ pub struct BridgeThreadSignals {
     pub child: bool,
     pub subagents: u32,
     pub terminals: u32,
-    pub issues: Vec<BridgeLinkedIssue>,
     pub request: Option<String>,
     pub run: Option<String>,
     pub failed_run: bool,
@@ -314,13 +322,6 @@ pub struct BridgeThreadSignals {
     pub quiet: bool,
     pub background_wake: bool,
     pub auto_settle_off: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeLinkedIssue {
-    pub display_key: String,
-    pub title: String,
-    pub url: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -642,6 +643,23 @@ impl AgentHost {
         Ok(run(self.host.source_control_writer_model())?.map(|m| convert::model_choice(&m)))
     }
 
+    pub fn fallback_model(&self) -> Result<Option<BridgeModelChoice>, String> {
+        Ok(run(self.host.fallback_model())?.map(|m| convert::model_choice(&m)))
+    }
+
+    pub fn set_fallback_model(&self, choice: Option<BridgeModelChoice>) -> Result<(), String> {
+        let choice = choice.map(convert::to_model_choice).transpose()?;
+        run(self.host.set_fallback_model(choice.as_ref()))
+    }
+
+    pub fn model_fallback(
+        &self,
+        wanted: BridgeModelChoice,
+    ) -> Result<Option<BridgeModelFallback>, String> {
+        let wanted = convert::to_model_choice(wanted)?;
+        Ok(run(self.host.model_fallback(&wanted))?.map(Mirror::mirror))
+    }
+
     pub fn set_source_control_writer_model(
         &self,
         choice: Option<BridgeModelChoice>,
@@ -938,6 +956,21 @@ impl AgentProject {
         reference: crate::api::git::BridgeIssueRef,
     ) -> Result<(), String> {
         let change = ThreadChange::UnlinkIssue(crate::api::git::core_ref(reference));
+        run(self.project.change(&id, &change))
+    }
+
+    pub fn link_pull_request(&self, id: String, url: String) -> Result<(), String> {
+        let url = meta_harness_core::from_visible(&url);
+        let change = ThreadChange::LinkPullRequest { url };
+        run(self.project.change(&id, &change))
+    }
+
+    pub fn unlink_pull_request(
+        &self,
+        id: String,
+        key: crate::api::git::BridgePullRequestKey,
+    ) -> Result<(), String> {
+        let change = ThreadChange::UnlinkPullRequest(crate::mirror::Mirror::mirror(key));
         run(self.project.change(&id, &change))
     }
 
@@ -1396,6 +1429,10 @@ impl AgentSession {
         GitCheckout::new(self.thread.git())
     }
 
+    pub fn repository_git(&self, repository: String) -> GitCheckout {
+        GitCheckout::new(self.thread.repository_git(&repository))
+    }
+
     pub fn set_branch(&self, branch: String, worktree: Option<String>) -> Result<(), String> {
         run(self
             .thread
@@ -1505,6 +1542,10 @@ impl AgentSession {
 
     pub fn visit(&self) -> Result<(), String> {
         run(self.thread.visit())
+    }
+
+    pub fn restart_session(&self) -> Result<(), String> {
+        run(self.thread.restart_session())
     }
 
     pub fn lineage_subscribe(&self) -> Result<BridgeLineage, String> {
@@ -1745,6 +1786,13 @@ impl AgentSession {
     pub fn file_media(&self, path: String) -> Result<BridgeFileAsset, String> {
         run(self.thread.read_media(meta_harness_core::Media::File(path)))
             .map(crate::convert::file_asset)
+    }
+
+    pub fn file_media_save(&self, path: String) -> Result<String, String> {
+        let file = self.file_media(path.clone())?;
+        let downloads = download_dir().ok_or("No Downloads folder was found.")?;
+        crate::api::files::save_in(&downloads, &path, &file.bytes)
+            .map(|saved| visible_name(&saved.to_string_lossy()))
     }
 
     pub fn recover_from_limit(

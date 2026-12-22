@@ -181,6 +181,8 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<String> environmentName();
 
+  Future<BridgeModelChoice?> fallbackModel();
+
   Future<List<BridgeModelFavorite>> favorites();
 
   Future<GitCheckout> git({required String root});
@@ -195,6 +197,10 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<BridgeGitHubRepositoryLookup> lookupGithubRepository({
     required String repository,
+  });
+
+  Future<BridgeModelFallback?> modelFallback({
+    required BridgeModelChoice wanted,
   });
 
   Future<AgentProject> project({required String root});
@@ -215,6 +221,8 @@ abstract class AgentHost implements RustOpaqueInterface {
   });
 
   Future<List<BridgeThreadMatch>> searchThreads({required String query});
+
+  Future<void> setFallbackModel({BridgeModelChoice? choice});
 
   Future<void> setFavorites({required List<BridgeModelFavorite> favorites});
 
@@ -292,6 +300,8 @@ abstract class AgentProject implements RustOpaqueInterface {
     required String title,
   });
 
+  Future<void> linkPullRequest({required String id, required String url});
+
   Future<void> moveThread({required String id, String? root});
 
   Future<bool> onlySessionInWorktree({required String id});
@@ -349,6 +359,11 @@ abstract class AgentProject implements RustOpaqueInterface {
   Future<void> unlinkIssue({
     required String id,
     required BridgeIssueRef reference,
+  });
+
+  Future<void> unlinkPullRequest({
+    required String id,
+    required BridgePullRequestKey key,
   });
 }
 
@@ -450,6 +465,8 @@ abstract class AgentSession implements RustOpaqueInterface {
 
   Future<BridgeFileAsset> fileMedia({required String path});
 
+  Future<String> fileMediaSave({required String path});
+
   Future<BridgeFileShell> fileShell();
 
   Future<BridgeFileAsset> filesAsset({required String path});
@@ -524,7 +541,11 @@ abstract class AgentSession implements RustOpaqueInterface {
 
   Future<List<BridgeRepository>> repositories();
 
+  Future<GitCheckout> repositoryGit({required String repository});
+
   Future<void> respond({required String request, required String decision});
+
+  Future<void> restartSession();
 
   Future<String> revert({
     required PlatformInt64 turn,
@@ -670,30 +691,6 @@ class BridgeHostThread {
           thread == other.thread;
 }
 
-class BridgeLinkedIssue {
-  final String displayKey;
-  final String title;
-  final String url;
-
-  const BridgeLinkedIssue({
-    required this.displayKey,
-    required this.title,
-    required this.url,
-  });
-
-  @override
-  int get hashCode => displayKey.hashCode ^ title.hashCode ^ url.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeLinkedIssue &&
-          runtimeType == other.runtimeType &&
-          displayKey == other.displayKey &&
-          title == other.title &&
-          url == other.url;
-}
-
 class BridgeModel {
   final String id;
   final String name;
@@ -770,6 +767,30 @@ class BridgeModelChoice {
           optionIds == other.optionIds &&
           values == other.values &&
           toggleIds == other.toggleIds;
+}
+
+class BridgeModelFallback {
+  final BridgeModelChoice choice;
+  final String provider;
+  final PlatformInt64? resetsMs;
+
+  const BridgeModelFallback({
+    required this.choice,
+    required this.provider,
+    this.resetsMs,
+  });
+
+  @override
+  int get hashCode => choice.hashCode ^ provider.hashCode ^ resetsMs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeModelFallback &&
+          runtimeType == other.runtimeType &&
+          choice == other.choice &&
+          provider == other.provider &&
+          resetsMs == other.resetsMs;
 }
 
 class BridgeModelFavorite {
@@ -1401,7 +1422,6 @@ class BridgeThreadSignals {
   final bool child;
   final int subagents;
   final int terminals;
-  final List<BridgeLinkedIssue> issues;
   final String? request;
   final String? run;
   final bool failedRun;
@@ -1414,7 +1434,6 @@ class BridgeThreadSignals {
     required this.child,
     required this.subagents,
     required this.terminals,
-    required this.issues,
     this.request,
     this.run,
     required this.failedRun,
@@ -1432,7 +1451,6 @@ class BridgeThreadSignals {
       child.hashCode ^
       subagents.hashCode ^
       terminals.hashCode ^
-      issues.hashCode ^
       request.hashCode ^
       run.hashCode ^
       failedRun.hashCode ^
@@ -1449,7 +1467,6 @@ class BridgeThreadSignals {
           child == other.child &&
           subagents == other.subagents &&
           terminals == other.terminals &&
-          issues == other.issues &&
           request == other.request &&
           run == other.run &&
           failedRun == other.failedRun &&
@@ -1486,6 +1503,8 @@ class BridgeThreadSummary {
   final BridgeThreadPlacement placement;
   final bool regeneratingTitle;
   final BridgeThreadPullRequest? pullRequest;
+  final List<BridgeLinkedPullRequest>? links;
+  final List<BridgeLinkedIssue>? issues;
   final BridgeThreadSignals signals;
 
   const BridgeThreadSummary({
@@ -1501,6 +1520,8 @@ class BridgeThreadSummary {
     required this.placement,
     required this.regeneratingTitle,
     this.pullRequest,
+    this.links,
+    this.issues,
     required this.signals,
   });
 
@@ -1518,6 +1539,8 @@ class BridgeThreadSummary {
       placement.hashCode ^
       regeneratingTitle.hashCode ^
       pullRequest.hashCode ^
+      links.hashCode ^
+      issues.hashCode ^
       signals.hashCode;
 
   @override
@@ -1537,6 +1560,8 @@ class BridgeThreadSummary {
           placement == other.placement &&
           regeneratingTitle == other.regeneratingTitle &&
           pullRequest == other.pullRequest &&
+          links == other.links &&
+          issues == other.issues &&
           signals == other.signals;
 }
 

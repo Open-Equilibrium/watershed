@@ -1,20 +1,25 @@
+import 'package:flutter/foundation.dart';
+
+import 'browser_defaults.dart';
 import 'browser_engine.dart';
 import 'browser_history.dart';
 
 const browserLivePages = 8;
 
-class BrowserPages {
-  BrowserPages(this._create, {BrowserHistories? histories})
+class BrowserPages extends ChangeNotifier {
+  BrowserPages(this._create, {BrowserHistories? histories, this._defaults})
     : _histories = histories ?? BrowserHistories();
 
   final BrowserEngineFactory _create;
-  final _live = <String?, BrowserPage>{};
-  final _parked = <String?, BrowserMemo>{};
+  final BrowserDefaults Function()? _defaults;
+  final _titles = <String, String>{};
+  final _live = <String, BrowserPage>{};
+  final _parked = <String, BrowserMemo>{};
   final BrowserHistories _histories;
 
   BrowserHistory historyOf(String project) => _histories.of(project);
 
-  BrowserPage pageOf(String? thread) {
+  BrowserPage pageOf(String thread) {
     final page = _live.remove(thread) ?? _revive(thread);
     _live[thread] = page;
     while (_live.length > browserLivePages) {
@@ -26,23 +31,46 @@ class BrowserPages {
     return page;
   }
 
+  String titleOf(String page) => _titles[page] ?? 'Browser';
+
+  static String _titleOf(String? title, Uri? url) =>
+      title != null && title.isNotEmpty
+      ? title
+      : url == null || url.authority.isEmpty
+      ? 'Browser'
+      : url.authority;
+
   void discard(String thread) {
     _live.remove(thread)?.dispose();
     _parked.remove(thread);
+    _titles.remove(thread);
   }
 
-  void disposeAll() {
+  @override
+  void dispose() {
     for (final page in _live.values) {
       page.dispose();
     }
     _live.clear();
     _parked.clear();
+    super.dispose();
   }
 
-  BrowserPage _revive(String? thread) {
-    final page = BrowserPage(_create);
+  BrowserPage _revive(String thread) {
     final memo = _parked.remove(thread);
+    final defaults = _defaults?.call() ?? const BrowserDefaults();
+    final page = BrowserPage(
+      _create,
+      zoom: defaults.zoom,
+      viewport: defaults.viewport,
+    );
     if (memo != null) page.restore(memo);
+    page.addListener(() {
+      final title = _titleOf(page.status.title, page.status.url);
+      if (_titles[thread] == title) return;
+      _titles[thread] = title;
+      notifyListeners();
+    });
     return page;
   }
 }

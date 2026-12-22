@@ -1,8 +1,10 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/host_picture.dart';
+import 'package:liquid/src/agent/image_viewer.dart';
 import 'package:liquid/src/rust/api/attachments.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/files.dart';
@@ -80,8 +82,28 @@ void main() {
     await _loaded(tester);
     expectOne(find.text('Image unavailable · Go<U+202E>ne.png'));
     await tap(tester, find.bySemanticsLabel('Preview Shot.png'));
-    expectOne(find.byType(PreviewDialog));
-    await tap(tester, find.byTooltip('Close preview'));
+    await _loaded(tester);
+    final viewer = find.byType(ImageViewer);
+    Finder inViewer(Finder finder) =>
+        find.descendant(of: viewer, matching: finder);
+    expectOne(inViewer(find.text('Shot.png (1/2)')));
+    expectOne(inViewer(find.byType(RawImage)));
+    expectNone(inViewer(find.byTooltip('Draw on image')));
+    await tap(tester, find.byTooltip('Download Shot.png'));
+    expect(chat.session.calls, contains('save attachment shot'));
+    await tap(tester, find.byTooltip('Next media'));
+    await _loaded(tester);
+    expectOne(inViewer(find.text('Go<U+202E>ne.png (2/2)')));
+    expectOne(
+      find.text('Image unavailable. The file may have been moved or deleted.'),
+    );
+    await tap(tester, find.byTooltip('Close image preview'));
+    expectNone(viewer);
+    await tabTo(tester, find.byType(PictureView).first);
+    await key(tester, LogicalKeyboardKey.enter);
+    expectOne(viewer);
+    await key(tester, LogicalKeyboardKey.escape);
+    expectNone(viewer);
 
     expectOne(find.text('c.txt'));
     expectNone(find.text('d.txt'));
@@ -140,9 +162,11 @@ void main() {
     );
     ChatMarkdown.read = (text) => text == 'Done'
         ? [
+            picture('//server/hidden.png', 'Hidden'),
             picture('out/plan.png', 'Plan'),
             picture('https://example.com/web.png', 'Web'),
             picture('//server/share.png', 'Share'),
+            picture('out/next.png', 'Next'),
           ]
         : plainMarkdown(text, true);
     final browsed = <String>[];
@@ -164,16 +188,30 @@ void main() {
           'Done',
         ),
       ],
-      prepare: (host) => host.session.media['out/plan.png'] = _png,
+      prepare: (host) => host.session.media.addAll({
+        'out/plan.png': _png,
+        'out/next.png': _png,
+      }),
     );
-    final plan = find.byType(PictureView).first;
+    final plan = find.byType(PictureView).at(1);
     expect(tester.getSize(plan), const Size(480, 240));
     await _loaded(tester);
     expect(tester.getSize(plan), const Size(480, 240));
     expectOne(find.text('Image unavailable · Share'));
     expect(chat.session.calls.where((call) => call.startsWith('media')), [
       'media out/plan.png',
+      'media out/next.png',
     ]);
+    await tap(tester, find.bySemanticsLabel('Preview Plan'));
+    await _loaded(tester);
+    expectOne(find.text('Plan (1/2)'));
+    await tap(tester, find.byTooltip('Download Plan'));
+    expect(chat.session.calls, contains('save media out/plan.png'));
+    expect(chat.state.notices.value.last.text, 'Saved to /Downloads/plan.png');
+    await key(tester, LogicalKeyboardKey.arrowRight);
+    expectOne(find.text('Next (2/2)'));
+    await key(tester, LogicalKeyboardKey.escape);
+    expectNone(find.byType(ImageViewer));
     await tester.tapOnText(find.textRange.ofSubstring('Web'));
     expect(browsed, ['https://example.com/web.png']);
   });

@@ -45,6 +45,19 @@ async fn a_thread_reports_its_other_checkouts_in_last_change_order_and_its_own_s
             (1, 2, 1)
         );
     }
+    thread
+        .repository_git("/p/api")
+        .unwrap()
+        .status()
+        .await
+        .unwrap();
+    assert_eq!(
+        fake.payloads("vcs.refreshStatus")[2],
+        json!({"cwd":"/p/api"})
+    );
+    for other in ["/p/other", "/repo"] {
+        assert!(thread.repository_git(other).is_err(), "{other}");
+    }
     assert_eq!(
         json!(thread.project_scripts().await.unwrap()),
         json!([

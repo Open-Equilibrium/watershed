@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/git_list.dart';
+import 'package:liquid/src/agent/pull_request_order.dart';
 import 'package:liquid/src/agent/pull_request_tab.dart';
 import 'package:liquid/src/agent/pull_requests_page.dart';
 import 'package:liquid/src/rust/api/git.dart';
@@ -17,19 +19,33 @@ BridgePullRequestSummary summaryOf({
   required String title,
   String state = 'open',
   String? project,
+  String? checksState = 'passing',
+  String? reviewDecision = 'approved',
+  String? updated,
+  String? created,
+  bool draft = false,
+  bool? reviewRequested,
+  bool? conflicting,
+  bool? authored,
+  String? repository,
 }) => BridgePullRequestSummary(
   number: number,
   title: title,
   url: 'https://github.com/o/r/pull/$number',
   state: state,
-  draft: false,
+  draft: draft,
   base: 'main',
   head: 'branch-$number',
   author: 'octo',
-  updated: '2026-11-16T10:00:00.000Z',
-  checksState: 'passing',
-  reviewDecision: 'approved',
+  updated: updated ?? '2026-11-16T10:00:00.000Z',
+  created: created,
+  checksState: checksState,
+  reviewDecision: reviewDecision,
+  reviewRequested: reviewRequested,
+  conflicting: conflicting,
+  authored: authored,
   project: project,
+  repository: repository,
 );
 
 const _problem =
@@ -69,7 +85,9 @@ void main() {
             status: gitStatusOf(repository: repository, provider: provider),
           )
           ..listed = [...listed]
-          ..listProblems = [...problems];
+          ..listProblems = [...problems]
+          ..sizes[2] = const BridgeLineCount(added: 90, removed: 10)
+          ..sizes[3] = const BridgeLineCount(added: 3, removed: 1);
     final host = FakeAgentHost(git: git)
       ..gitProjectList = gitProjects
       ..projectGits.addAll(projectGits);
@@ -123,6 +141,110 @@ void main() {
     expect(outside.pullRequestProjects, [
       [acmeRoot, siteRoot],
     ]);
+  });
+
+  testWidgets('a listed pull request says what blocks it', (tester) async {
+    await pumpPage(
+      tester,
+      listed: [
+        summaryOf(number: 1, title: 'a', checksState: 'failing', draft: true),
+        summaryOf(number: 2, title: 'b', conflicting: true, draft: true),
+        summaryOf(number: 3, title: 'c', reviewDecision: 'changes-requested'),
+        summaryOf(number: 4, title: 'd', draft: true),
+        summaryOf(number: 5, title: 'e', reviewRequested: true),
+        summaryOf(number: 6, title: 'f', checksState: 'pending'),
+        summaryOf(number: 7, title: 'g', reviewDecision: 'review-required'),
+        summaryOf(number: 8, title: 'h'),
+        summaryOf(number: 9, title: 'i', checksState: null),
+        summaryOf(number: 10, title: 'j', reviewDecision: null),
+        summaryOf(number: 11, title: 'k', state: 'merged', conflicting: true),
+      ],
+    );
+    for (final status in [
+      'Checks failing',
+      'Conflicts with main',
+      'Changes requested',
+      'Draft',
+      'Your review',
+      'Checks running',
+      'Review required',
+      'Ready to merge',
+      'Approved',
+      'Checks passing',
+    ]) {
+      final row = find.descendant(
+        of: find.byType(GitSummaryRow, skipOffstage: false),
+        matching: find.text(status, skipOffstage: false),
+        skipOffstage: false,
+      );
+      expect(row, findsOneWidget, reason: status);
+    }
+  });
+
+  testWidgets('the list sorts by merge readiness first, in the viewer’s '
+      'groups, and by what waits on the viewer', (tester) async {
+    final git = await pumpPage(
+      tester,
+      listed: [
+        summaryOf(
+          number: 1,
+          title: 'conflicts',
+          conflicting: true,
+          repository: 'o/r',
+        ),
+        summaryOf(number: 2, title: 'big', repository: 'o/r'),
+        summaryOf(number: 3, title: 'small', repository: 'o/r'),
+        summaryOf(number: 4, title: 'mine ready', authored: true),
+        summaryOf(
+          number: 5,
+          title: 'mine failing',
+          authored: true,
+          checksState: 'failing',
+        ),
+        summaryOf(number: 6, title: 'asked', reviewRequested: true),
+      ],
+    );
+    List<String> titles() => [
+      for (final row in tester.widgetList<GitSummaryRow>(
+        find.byType(GitSummaryRow),
+      ))
+        row.title,
+    ];
+    expect(git.measured, [1, 2, 3]);
+    expect(titles(), [
+      'mine ready',
+      'mine failing',
+      'asked',
+      'small',
+      'big',
+      'conflicts',
+    ]);
+    expectOne(find.text('Review requested'));
+    expectOne(find.text('Others'));
+    expectOne(find.textContaining('+3 −1'));
+
+    await tap(tester, find.byKey(const Key('sort')));
+    await tap(tester, find.text('Blocked on me'));
+    expect(titles().take(3), ['mine failing', 'mine ready', 'asked']);
+
+    await tap(tester, find.byKey(const Key('sort')));
+    await tap(tester, find.text('Largest shown'));
+    expect(titles().skip(3), ['big', 'small', 'conflicts']);
+  });
+
+  test('newest and oldest go by the day a pull request was opened', () {
+    final pulls = [
+      summaryOf(number: 1, title: 'old', created: '2026-11-01T10:00:00.000Z'),
+      summaryOf(number: 2, title: 'unknown'),
+      summaryOf(number: 3, title: 'new', created: '2026-11-09T10:00:00.000Z'),
+    ];
+    List<int> by(PullRequestSort sort) => [
+      for (final pull in sortPullRequests(pulls, sort, size: (_) => null))
+        pull.number,
+    ];
+    expect(by(PullRequestSort.newest), [3, 1, 2]);
+    expect(by(PullRequestSort.oldest), [1, 3, 2]);
+    expect(by(PullRequestSort.updated), [1, 2, 3]);
   });
 
   testWidgets('a listed pull request never opens on another agent host at its '

@@ -32,6 +32,21 @@ class BranchChanges extends DiffScope {
   const BranchChanges();
 }
 
+class OneCommit extends DiffScope {
+  const OneCommit(this.sha, this.subject);
+
+  final String sha;
+  final String subject;
+
+  String get short => sha.length > 7 ? sha.substring(0, 7) : sha;
+
+  @override
+  bool operator ==(Object other) => other is OneCommit && other.sha == sha;
+
+  @override
+  int get hashCode => sha.hashCode;
+}
+
 typedef Compared = ({BridgeTurn from, BridgeTurn to});
 
 List<BridgeTurn> finished(List<BridgeTurn> turns) => [
@@ -52,7 +67,7 @@ Compared? compared(List<BridgeTurn> turns, DiffScope scope) {
           ].firstOrNull ??
           latest,
     AllTurns() => (from: ended.first, to: ended.last),
-    UncommittedChanges() || BranchChanges() => null,
+    UncommittedChanges() || BranchChanges() || OneCommit() => null,
   };
 }
 

@@ -2,6 +2,10 @@ import 'package:flutter/widgets.dart';
 
 abstract final class LucideIcons {
   static const _family = 'Lucide';
+  static const textWrap = IconData(0xe248, fontFamily: _family);
+  static const columns2 = IconData(0xe098, fontFamily: _family);
+  static const rows2 = IconData(0xe439, fontFamily: _family);
+  static const folderTree = IconData(0xe33c, fontFamily: _family);
   static const check = IconData(0xe06c, fontFamily: _family);
   static const star = IconData(0xe176, fontFamily: _family);
   static const terminal = IconData(0xe181, fontFamily: _family);
@@ -31,6 +35,7 @@ abstract final class LucideIcons {
   static const eyeOff = IconData(0xe0bb, fontFamily: _family);
   static const triangleAlert = IconData(0xe193, fontFamily: _family);
   static const info = IconData(0xe0f9, fontFamily: _family);
+  static const palette = IconData(0xe1dd, fontFamily: _family);
   static const folder = IconData(0xe0d7, fontFamily: _family);
   static const hexagon = IconData(0xe0f3, fontFamily: _family);
   static const laptop = IconData(0xe1cd, fontFamily: _family);
@@ -100,7 +105,6 @@ abstract final class LucideIcons {
   static const radioTower = IconData(0xe404, fontFamily: _family);
   static const square = IconData(0xe167, fontFamily: _family);
   static const calendarClock = IconData(0xe304, fontFamily: _family);
-  static const textWrap = IconData(0xe248, fontFamily: _family);
   static const play = IconData(0xe13c, fontFamily: _family);
   static const cornerLeftUp = IconData(0xe0a4, fontFamily: _family);
   static const bot = IconData(0xe1bb, fontFamily: _family);
@@ -179,4 +183,10 @@ abstract final class LucideIcons {
   static const circleStop = IconData(0xe083, fontFamily: _family);
   static const imageOff = IconData(0xe1c0, fontFamily: _family);
   static const messageCircle = IconData(0xe116, fontFamily: _family);
+  static const tag = IconData(0xe17f, fontFamily: _family);
+  static const userPlus = IconData(0xe1a2, fontFamily: _family);
+  static const users = IconData(0xe1a4, fontFamily: _family);
+  static const squareTerminal = IconData(0xe20a, fontFamily: _family);
+  static const files = IconData(0xe0cf, fontFamily: _family);
+  static const panelRight = IconData(0xe431, fontFamily: _family);
 }

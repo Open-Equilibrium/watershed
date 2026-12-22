@@ -17,7 +17,7 @@ pub const API_HEADER: &str = "meta-harness-api";
 
 pub const PAIRING_HEADER: &str = "meta-harness-pairing";
 
-pub const API_VERSION: u32 = 34;
+pub const API_VERSION: u32 = 37;
 
 pub const UNKNOWN_REQUEST: &str = "Meta-Harness does not understand this request";
 
@@ -134,6 +134,9 @@ pub(crate) enum HostCall {
     SetTextGenerationModel(ModelChoice),
     SourceControlWriterModel,
     SetSourceControlWriterModel(Option<ModelChoice>),
+    FallbackModel,
+    SetFallbackModel(Option<ModelChoice>),
+    ModelFallback(ModelChoice),
     Favorites,
     SetFavorites(Vec<ModelFavorite>),
     HostSettings,
@@ -254,9 +257,9 @@ pub(crate) enum ProjectCall {
     Threads,
     Start(StartThread),
     Open(String),
-    OnlyThreadInWorktree(ThreadSummary),
+    OnlyThreadInWorktree(Box<ThreadSummary>),
     Delete {
-        thread: ThreadSummary,
+        thread: Box<ThreadSummary>,
         worktree: bool,
     },
     Archive {
@@ -413,6 +416,7 @@ pub(crate) enum ThreadCall {
     },
     RunAutomationNow(String),
     Visit,
+    RestartSession,
     UsageLimits,
     Editors,
     OpenInEditor(String),
@@ -437,7 +441,15 @@ pub(crate) enum ThreadCall {
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Checkout {
     Project(String),
-    Thread { root: String, id: String },
+    Thread {
+        root: String,
+        id: String,
+    },
+    Repository {
+        root: String,
+        id: String,
+        repository: String,
+    },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -465,6 +477,8 @@ pub(crate) enum GitCall {
     Pull,
     BranchDiff(bool, Option<String>),
     UncommittedDiff(bool),
+    BranchCommits(Option<String>),
+    CommitDiff(bool, String),
     ResolvePullRequest(String),
     CheckOutPullRequest {
         reference: String,
@@ -479,22 +493,50 @@ pub(crate) enum GitCall {
     PullRequest(u64),
     RunPullRequestAction {
         number: u64,
-        action: String,
-        merge_method: Option<String>,
-        update_method: Option<String>,
-        expected_head_sha: Option<String>,
+        #[serde(flatten)]
+        action: crate::PullRequestAction,
     },
+    PullRequestSizes(Vec<crate::PullRequestAt>),
+    ForgetPullRequest(u64),
+    UpdatePullRequest {
+        number: u64,
+        edit: crate::PullRequestEdit,
+    },
+    ReactToPullRequest {
+        number: u64,
+        subject: Option<String>,
+        content: String,
+        reacted: bool,
+    },
+    ReviewerCandidates {
+        number: u64,
+        query: Option<String>,
+    },
+    RequestReviewers {
+        number: u64,
+        reviewers: Vec<(String, String)>,
+        requested: bool,
+    },
+    LabelCandidates(u64),
+    SetPullRequestLabels {
+        number: u64,
+        labels: Vec<String>,
+        applied: bool,
+    },
+    PullRequestStack(u64),
     PullRequestWorktree(String),
     PullRequestFiles {
         number: u64,
         commit: Option<String>,
     },
-    PullRequestTimeline(u64),
+    PullRequestActivity(u64),
     SubmitReview {
         number: u64,
         verdict: ReviewVerdict,
         body: String,
         comments: Vec<crate::LineComment>,
+        #[serde(default)]
+        expected_head_sha: Option<String>,
     },
     PullRequestThreads(u64),
     PullRequestThreadComments {

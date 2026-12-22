@@ -40,9 +40,12 @@ class ModelMenu extends StatefulWidget {
     this.permissionsNote,
     this.onPermissions,
     this.docked = false,
+    this.unset = 'Choose model',
   });
 
   final bool docked;
+
+  final String unset;
 
   final List<BridgeProvider> providers;
   final List<BridgeModelFavorite> favorites;
@@ -646,7 +649,7 @@ class ModelMenuState extends State<ModelMenu> {
       leading: provider == null
           ? null
           : ProviderMark(instance: provider.instance, name: provider.name),
-      label: model?.chipName ?? choice?.model ?? 'Choose model',
+      label: model?.chipName ?? choice?.model ?? widget.unset,
       suffix: choice == null || model == null
           ? null
           : ModelTraitsLabel(model: model, choice: choice),

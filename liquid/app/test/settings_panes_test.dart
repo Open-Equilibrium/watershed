@@ -33,7 +33,7 @@ void main() {
       await show(tester, ChatPane(settings: settings));
       await tap(tester, find.text('Queue'));
       await tap(tester, find.text('Zen'));
-      await tap(tester, find.byType(Switch));
+      await tap(tester, find.byKey(const Key('auto-show-preview')));
       expect(settings.value.followUp, FollowUp.queue);
       await tap(tester, find.byTooltip('Reset follow-up behavior to default'));
       expect(settings.value.followUp, FollowUp.steer);
@@ -41,6 +41,56 @@ void main() {
       expect(settings.value.autoShowFloatingPreview, isFalse);
     },
   );
+
+  testWidgets('Source control sets how pull requests merge and how often '
+      'branches are fetched', (tester) async {
+    final host = FakeAgentHost();
+    await show(tester, SourceControlPane(host: host));
+    await tap(tester, find.text('Squash and merge'));
+    await tap(tester, find.byKey(const Key('remove-agent-credits')));
+    final seconds = find.byKey(const Key('git-fetch-seconds'));
+    final field = find.descendant(
+      of: seconds,
+      matching: find.byType(TextField),
+    );
+    Future<void> enter(String text) async {
+      await tester.enterText(field, text);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+    }
+
+    await enter('-5');
+    expectOne(find.text('Enter a number from 0 to 86400'));
+    expect(host.hostSettingsValue.gitFetchSeconds, 30);
+    await enter('0');
+    final saved = host.hostSettingsValue;
+    expect(saved.mergeMethod, BridgeDefaultMergeMethod.squash);
+    expect(saved.removeAgentCredits, isTrue);
+    expect(saved.gitFetchSeconds, 0);
+    await tap(tester, find.byTooltip('Reset Git fetch interval to default'));
+    await tap(tester, find.byTooltip('Reset default merge method to default'));
+    expect(host.hostSettingsValue.gitFetchSeconds, 30);
+    expect(tester.widget<TextField>(field).controller!.text, '30');
+    expect(
+      host.hostSettingsValue.mergeMethod,
+      BridgeDefaultMergeMethod.lastSelected,
+    );
+  });
+
+  testWidgets('Threads sets the fallback model, continuing after restarts and '
+      'keeping awake on the agent host', (tester) async {
+    final host = FakeAgentHost();
+    await show(tester, ThreadsPane(host: host));
+    await tap(tester, find.text('None'));
+    await tap(tester, find.text('Claude Opus 5.5').last);
+    expect(host.fallback?.model, 'claude-opus-5-5');
+    await tap(tester, find.byTooltip('Reset fallback model to default'));
+    expect(host.fallback, isNull);
+    await tap(tester, find.byKey(const Key('continue-after-restarts')));
+    await tap(tester, find.byKey(const Key('keep-awake')));
+    expect(host.hostSettingsValue.continueAfterRestarts, isFalse);
+    expect(host.hostSettingsValue.keepAwake, isFalse);
+  });
 
   testWidgets(
     'a queued setting is saved on the agent host it was changed for',
