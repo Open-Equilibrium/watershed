@@ -27,8 +27,8 @@ fn numbers_and_dates_read_as_in_chromium() {
 fn a_language_or_format_that_apps_lack_says_what_to_write() {
     let lacking = [
         (
-            r#"(1).toLocaleString("ja")"#,
-            "Apps know the languages en-US",
+            r#"(1).toLocaleString("sw")"#,
+            "Apps know the languages ar, ar-EG",
         ),
         (
             r#"(1).toLocaleString("en", { style: "unit", unit: "liter" })"#,

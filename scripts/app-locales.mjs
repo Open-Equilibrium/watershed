@@ -5,26 +5,45 @@ import { compare, SAMPLES } from "./app-locales/compare.mjs";
 import { collect, LANGUAGES } from "./app-locales/table.mjs";
 
 const SDK = join(import.meta.dirname, "../liquid/liquid-app-runtime/src");
-const [TABLE, CODE, RECORDED] = [join(SDK, "sdk/locales.js"), join(SDK, "sdk/intl.js"), join(SDK, "tests/locales.json")];
+const [TABLE, PATTERNS, CODE, RECORDED] = ["sdk/locales.js", "sdk/patterns.js", "sdk/intl.js", "tests/locales.json"].map(name => join(SDK, name));
+const { GUESSES, NO_TEXT } = new Function(`${readFileSync(PATTERNS, "utf8")}; return { GUESSES, NO_TEXT };`)();
 const check = process.argv.includes("--check");
 
-function written({ languages, digits }) {
+function mostly(lists) {
+  const counted = new Map();
+  for (const [code, symbol] of lists.flat()) counted.set(code, (counted.get(code) ?? new Map()).set(symbol, (counted.get(code)?.get(symbol) ?? 0) + 1));
+  return new Map([...counted].map(([code, symbols]) => [code, [...symbols].sort((one, other) => other[1] - one[1])[0][0]]).filter(([code, symbol]) => code !== symbol));
+}
+
+function packed(own, usual) {
+  const lists = Object.entries(GUESSES).map(([name, guess]) => [name, own[name].map((text, place) => (guess(place, own[name].slice(0, place), own) === text ? "" : text || NO_TEXT)).join("|")]);
+  const symbols = new Map(own.symbols.split("|").map(one => [one.slice(0, 3), one.slice(3)]));
+  const narrow = own.narrow.filter(([code, symbol]) => symbol !== (usual.get(code) ?? symbols.get(code) ?? code)).map(pair => pair.join("")).join("|");
+  return { ...own, ...Object.fromEntries(lists), narrow };
+}
+
+function written({ languages: whole, digits }) {
+  const usual = mostly(Object.values(whole).map(({ narrow }) => narrow));
+  const languages = Object.fromEntries(Object.entries(whole).map(([tag, own]) => [tag, packed(own, usual)]));
+  const common = languages["en-US"];
+  for (const [tag, own] of Object.entries(languages)) if (own !== common) languages[tag] = Object.fromEntries(Object.entries(own).filter(([name, text]) => text !== common[name]));
   const shared = new Map();
   const texts = Object.values(languages).flatMap(one => Object.values(one));
   for (const text of texts) if (text.length > 40 && texts.filter(other => other === text).length > 1 && !shared.has(text)) shared.set(text, `L${shared.size}`);
   const line = ([name, text]) => `${name}: ${shared.get(text) ?? JSON.stringify(text)}`;
   const rows = Object.entries(languages).map(([tag, own]) => `  ${JSON.stringify(tag)}: {\n${Object.entries(own).map(one => `    ${line(one)},\n`).join("")}  },\n`);
-  return `${[...shared].map(([text, name]) => `const ${name} = ${JSON.stringify(text)};\n`).join("")}const CURRENCY_DIGITS = ${JSON.stringify(digits)};\nconst LANGUAGES = {\n${rows.join("")}};\n`;
+  return `${[...shared].map(([text, name]) => `const ${name} = ${JSON.stringify(text)};\n`).join("")}const CURRENCY_DIGITS = ${JSON.stringify(digits)};\nconst NARROW = ${JSON.stringify([...usual].map(pair => pair.join("")).join("|"))};\nconst LANGUAGES = {\n${rows.join("")}};\n`;
 }
 
 const browser = await chromium.launch();
 const page = await (await browser.newContext({ timezoneId: "Europe/Vienna" })).newPage();
 const table = written(await page.evaluate(collect, LANGUAGES));
-const { count, wrong, samples } = await page.evaluate(compare, { code: table + readFileSync(CODE, "utf8"), tags: Object.keys(LANGUAGES), samples: SAMPLES });
+const { count, wrong, samples } = await page.evaluate(compare, { code: [table, readFileSync(PATTERNS, "utf8"), readFileSync(CODE, "utf8")].join(""), tags: Object.keys(LANGUAGES), samples: SAMPLES });
 await browser.close();
 const recorded = `${JSON.stringify(samples, null, 1)}\n`;
 for (const line of wrong.filter((_, index) => index % Math.ceil(wrong.length / 40) === 0)) console.error(line);
 console.log(`${count} compared, ${wrong.length} differ, table ${Math.round(Buffer.byteLength(table) / 1024)} KB`);
+if (process.argv.includes("--sizes")) console.log(table.split("\n").filter(line => line.startsWith("    ")).reduce((all, line) => ({ ...all, [line.trim().split(":")[0]]: (all[line.trim().split(":")[0]] ?? 0) + line.length }), {}));
 const kept = path => readFileSync(path, "utf8");
 if (check) process.exitCode = wrong.length > 0 || kept(TABLE) !== table || kept(RECORDED) !== recorded ? 1 : 0;
 else {

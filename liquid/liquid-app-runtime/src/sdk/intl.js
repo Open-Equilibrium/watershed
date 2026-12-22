@@ -4,7 +4,10 @@ const INSTEAD = {
   PluralRules: "compare the number yourself", RelativeTimeFormat: "write the words out", Segmenter: "use [...text]", DurationFormat: "write the words out",
 };
 const absent = (name, hint) => { throw new Error(`Apps have no ${name}; ${hint}`); };
-const languages = new Map(Object.keys(LANGUAGES).flatMap((tag) => [[tag.toLowerCase(), tag], ...(["en-US", "de-DE", "fr-FR", "es-ES", "it-IT", "nl-NL", "pl-PL", "pt-BR", "sv-SE", "da-DK"].includes(tag) ? [[tag.slice(0, 2), tag]] : [])]));
+const languages = new Map();
+for (const tag of ["en-US", "de-DE", "fr-FR", "es-ES", "it-IT", "nl-NL", "pt-BR", "zh-CN", ...Object.keys(LANGUAGES)]) {
+  for (const name of [tag, tag.slice(0, 2)]) if (!languages.has(name.toLowerCase()) || name === tag) languages.set(name.toLowerCase(), tag);
+}
 const opened = new Map();
 
 function languageOf(asked) {
@@ -12,10 +15,10 @@ function languageOf(asked) {
   const tag = tags.length === 0 ? "en-US" : tags.map((one) => languages.get(String(one).toLowerCase())).find(Boolean);
   if (!tag) absent(`language "${tags.join(", ")}"`, INSTEAD.language);
   if (!opened.has(tag)) {
-    const own = Object.fromEntries(Object.entries(LANGUAGES[tag]).map(([name, text]) => [name, text.split("|")]));
+    const own = Object.fromEntries(Object.entries({ ...LANGUAGES["en-US"], ...LANGUAGES[tag] }).map(([name, text]) => [name, text.split("|")]));
     const symbols = (list) => new Map(list.filter(Boolean).map((one) => [one.slice(0, 3), one.slice(3)]));
     const names = (list) => list.map((one) => one.split(","));
-    opened.set(tag, { ...own, tag, symbols: symbols(own.symbols), narrow: symbols(own.narrow), months: names(own.months), weekdays: names(own.weekdays) });
+    opened.set(tag, Object.assign(unpacked(own), { tag, symbols: symbols(own.symbols), narrow: new Map([...symbols(NARROW.split("|")), ...symbols(own.narrow)]), months: names(own.months), weekdays: names(own.weekdays) }));
   }
   return opened.get(tag);
 }
@@ -47,11 +50,12 @@ function digitsOf(options, compact, least, most) {
   return { fraction: [low ?? Math.min(least, high), high ?? Math.max(most, low)] };
 }
 
+const NUMBER_STYLES = ["decimal", "percent", "currency"];
 const CUTS = CURRENCY_DIGITS.split("|");
 
 function numberRules(options) {
   const rules = {
-    style: choose(options, "style", ["decimal", "percent", "currency"], "decimal"),
+    style: choose(options, "style", NUMBER_STYLES, "decimal"),
     shown: choose(options, "currencyDisplay", ["symbol", "narrowSymbol", "code"], "symbol"),
     compact: choose(options, "notation", ["standard", "compact"], "standard") === "compact",
     sign: choose(options, "signDisplay", ["auto", "always", "never", "exceptZero", "negative"], "auto"),
@@ -98,7 +102,7 @@ function rounded(number, rules) {
 }
 
 function scaled(number, rules, own) {
-  const step = (power) => own.compact[Math.min(power, 14) - 3]?.match(/^(\d+)([^]*)$/) ?? [null, "0", ""];
+  const step = (power) => own.compact[Math.min(power - 3, own.compact.length - 1)]?.match(/^(\d+)([^]*)$/) ?? [null, "0", ""];
   const cut = (power) => {
     const [, shift, unit] = step(power);
     return { ...rounded({ digits: number.digits, point: number.digits === "" ? 0 : number.point - shift }, rules), unit, shift: Number(shift) };
@@ -109,16 +113,19 @@ function scaled(number, rules, own) {
   return step(power)[2] === first.unit ? first : cut(power);
 }
 
-function spaced(whole, rules, least, sign) {
+const localDigits = (own, text) => (own.digits[0] ? text.replace(/\d/g, (digit) => own.digits[0][digit]) : text);
+
+function spaced(whole, rules, wide, least, sign) {
   const from = { always: 1, min2: 2, auto: Number(least) }[rules.grouped];
-  return !from || whole.length < 3 + from ? whole : whole.replace(/\B(?=(\d{3})+$)/g, sign);
+  if (!from || whole.length < 3 + from) return whole;
+  return whole.replace(wide === "2" ? /\B(?=(\d{2})*\d{3}$)/g : /\B(?=(\d{3})+$)/g, sign);
 }
 
 function writtenNumber(own, rules, value) {
   const big = typeof value === "bigint";
   const amount = big ? value : Number(value);
   const [decimal, ...group] = rules.style === "currency" ? own.money[0] : own.number[0];
-  let [shown, zero, unit] = ["NaN", false, ""];
+  let [shown, zero, unit] = [own.nan[0], false, ""];
   if (big || Number.isFinite(amount)) {
     const exact = decimalOf(amount);
     if (rules.style === "percent" && exact.digits !== "") exact.point += 2;
@@ -127,21 +134,24 @@ function writtenNumber(own, rules, value) {
     const whole = digits.slice(0, Math.max(0, cut.point)).padStart(rules.whole, "0");
     const part = digits.slice(Math.max(0, cut.point)).replace(/0+$/, "").padEnd(cut.least, "0");
     [zero, unit] = [cut.digits === "", cut.unit];
-    shown = spaced(whole, rules, own.least[0], group.join("")) + (part && decimal + part) + unit;
+    const few = part.replace(/0+$/, "") === "" && Number(whole) % 100 > 2 && Number(whole) % 100 < 11;
+    shown = spaced(whole, rules, own.groups[unit && rules.style === "percent" ? 0 : NUMBER_STYLES.indexOf(rules.style)], own.least[0], group.join("")) + (part && decimal + part) + unit.split("~").at(few ? -1 : 0);
   } else if (!Number.isNaN(amount)) shown = "∞";
   else zero = true;
   const minus = big ? amount < 0n : amount < 0 || Object.is(amount, -0);
   const sign = { auto: minus && "-", always: minus ? "-" : "+", never: false, exceptZero: !zero && (minus ? "-" : "+"), negative: minus && !zero && "-" }[rules.sign];
-  return dressed(own, rules, shown, sign);
+  return localDigits(own, dressed(own, rules, shown, sign));
 }
 
 function dressed(own, rules, shown, sign) {
-  const mark = sign === "-" ? own.minus[0] : sign || "";
+  const mark = sign ? own.signs[Number(sign === "+")] : "";
   const shape = (list, from) => list[from + (sign ? 1 : 0)].replace("-", () => mark);
-  if (rules.style === "decimal") return mark + shown;
-  if (rules.style === "percent") return shape(own.percent, rules.compact ? 2 : 0).replace("#", () => shown);
+  const shortened = rules.compact && /^\d.*\p{L}/u.test(shown);
+  const ended = shortened ? shown + own.decimal[2].split("#")[1] : shown;
+  if (rules.style === "decimal") return shape(own.decimal, 0).replace("#", () => ended);
+  if (rules.style === "percent") return shape(own.percent, rules.compact ? 2 : 0).replace("#", () => ended);
   const symbol = (rules.shown === "narrowSymbol" && own.narrow.get(rules.currency)) || (rules.shown !== "code" && own.symbols.get(rules.currency)) || rules.currency;
-  const from = rules.compact && /^\d.*\p{L}/u.test(shown) ? 4 : 0;
+  const from = shortened ? 4 : 0;
   const pattern = shape(own.currency, from);
   const beside = pattern.indexOf("¤") < pattern.indexOf("#") ? symbol.at(-1) : symbol[0];
   return (/\p{S}/u.test(beside) || !/\d/.test(shown) ? pattern : shape(own.currency, from + 2)).replace(/[#¤]/g, (one) => (one === "#" ? shown : symbol));
@@ -162,7 +172,7 @@ function dateRules(options, usual) {
   choose(options, "calendar", ["gregory"]);
   choose(options, "numberingSystem", ["latn"]);
   choose(options, "formatMatcher", ["best fit", "basic"]);
-  const rules = { zone: choose(options, "timeZone", ["UTC"]), cycle: cycleOf(options) };
+  const rules = { zone: choose(options, "timeZone", ["UTC"]), cycle: cycleOf(options), twelve: options.hour12 === undefined && options.hourCycle === "h12" };
   const styles = { date: choose(options, "dateStyle", STYLES), time: choose(options, "timeStyle", [undefined, "medium", "short"]) };
   const place = (parts) => Object.entries(parts).reduce((all, [name, values]) => all * values.length + values.indexOf(choose(options, name, values)), 0);
   const [date, time] = [place(DATE_PARTS), place(TIME_PARTS)];
@@ -175,29 +185,34 @@ function dateRules(options, usual) {
   return { ...rules, date: plain && usual !== "time" ? 22 : date, time: plain && (usual === "time" || usual === "all") ? 13 : time };
 }
 
+function periodAt(own, hour) {
+  const name = own.periods[hour];
+  return name === "~" ? periodAt(own, hour - 1) : name;
+}
+
 function writtenDate(own, rules, value) {
   const at = value === undefined ? new Date() : new Date(value);
   if (Number.isNaN(at.getTime())) throw new RangeError("Invalid time value");
   const read = (name) => at[`get${rules.zone ?? ""}${name}`]();
-  const entry = (list, place) => own.patterns[parseInt(own[list][0].slice(place * 2, place * 2 + 2), 36)];
+  if (own.epoch[0] !== "0" && at.getTime() < -12219292800000) absent("dates before 1582 in this language", "write them out");
   const { date, time, cycle, styles } = rules;
   const weekday = date % 54 === 0 && date > 0 && time > 0;
-  const patterns = styles
-    ? [entry("styles", (cycle * 5 + STYLES.indexOf(styles.date)) * 3 + [undefined, "medium", "short"].indexOf(styles.time))]
-    : weekday ? [entry("odd", ((date / 54 - 1) * 3 + cycle) * 27 + time)] : [entry("dates", date), entry("times", cycle * 27 + time)];
+  const pattern = styles
+    ? own.styles[(cycle * 5 + STYLES.indexOf(styles.date)) * 3 + [undefined, "medium", "short"].indexOf(styles.time)]
+    : weekday ? own.odd[((date / 54 - 1) * 3 + cycle) * 27 + time] : date && time ? filled(own.joins[date], own.dates[date], own.times[cycle * 27 + time]) : own.dates[date] || own.times[cycle * 27 + time];
   const two = (number) => String(number).padStart(2, "0");
-  const [hour, year] = [read("Hours"), read("FullYear")];
+  const [hour, year] = [read("Hours"), read("FullYear") + Number(own.epoch[0])];
+  const half = own.half[hour < 12 ? 0 : 1];
   const shown = {
-    d: read("Date"), m: read("Month") + 1, k: hour, q: hour || 24, h: hour % 12 || 12, i: read("Minutes"), s: read("Seconds"),
-    a: own.half[hour < 12 ? 0 : 1], y: year > 0 ? year : 1 - year, n: own.months, w: own.weekdays,
+    d: read("Date"), m: read("Month") + 1, k: hour, q: hour || 24, h: hour % 12 || 12, j: hour % 12 || (rules.twelve ? 12 : 0), i: read("Minutes"), s: read("Seconds"),
+    a: half, b: periodAt(own, hour) || half, y: year > 0 ? year : 1 - year, n: own.months, w: own.weekdays,
   };
   const names = { n: read("Month"), w: read("Day") };
-  const written = (pattern) => pattern.replace(/'([^']*)'|([a-zA-Z])(\d?)/g, (_, text, token, list) => {
+  return localDigits(own, pattern.replace(/'([^']*)'|([a-zA-Z])(\d?)/g, (_, text, token, list) => {
     if (text !== undefined) return text;
     if (list !== "") return shown[token][list][names[token]];
     return token in shown ? shown[token] : two(shown[token.toLowerCase()] % 100);
-  });
-  return patterns.filter(Boolean).map(written).join(own.glues[own.joins[0][date]]);
+  }));
 }
 
 const asOptions = (options) => (options === undefined ? {} : Object(options));
