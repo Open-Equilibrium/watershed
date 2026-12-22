@@ -735,9 +735,15 @@ class WorkspaceState(
       _trees.putIfAbsent(area, () => ValueNotifier(const []));
 
   final _sources = <String, ValueNotifier<List<BridgeSource>>>{};
+  final _placedSources = <String, ValueNotifier<List<BridgeSource>>>{};
 
   ValueListenable<List<BridgeSource>> sources(String area) =>
       _sources.putIfAbsent(area, () => ValueNotifier(const []));
+
+  ValueListenable<List<BridgeSource>> placedSources(String area) =>
+      _placedSources.putIfAbsent(area, () => ValueNotifier(const []));
+
+  final goneSources = ValueNotifier(const <String>{});
 
   Stream<void> watchSource(String source) async* {
     final path = await workspace.sourcePath(sourceId: source);
@@ -1545,12 +1551,24 @@ class WorkspaceState(
       if (answer.pages.isEmpty) break;
       read.addAll(answer.pages);
     } while (read.length < count);
-    final sources = await workspace.sources(area: area);
+    final placed = await workspace.sources(area: area);
     if (_disposed) return;
     _trees[area]!.value = [
       for (final page in read) _heldTitle(area, page, since),
     ];
-    (this.sources(area) as ValueNotifier<List<BridgeSource>>).value = sources;
+    placedSources(area);
+    _placedSources[area]!.value = placed;
+    sources(area);
+    _sources[area]!.value = [
+      for (final source in placed)
+        if (!source.gone) source,
+    ];
+    final gone = {
+      for (final placed in _placedSources.values)
+        for (final source in placed.value)
+          if (source.gone) source.id,
+    };
+    if (!setEquals(gone, goneSources.value)) goneSources.value = gone;
   }
 
   final finishing = <VoidCallback>{};
@@ -1619,9 +1637,10 @@ class WorkspaceState(
     for (final tree in _trees.values) {
       tree.dispose();
     }
-    for (final sources in _sources.values) {
+    for (final sources in [..._sources.values, ..._placedSources.values]) {
       sources.dispose();
     }
+    goneSources.dispose();
     agentWork.dispose();
     await _located.close();
     await _rereads.close();

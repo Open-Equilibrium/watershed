@@ -19,6 +19,7 @@ BridgeSource _sourceOf(String id) => BridgeSource(
   kind: .repository,
   repository: BridgeSourceRepository(owner: 'Open-Equilibrium', name: id),
   protected: false,
+  gone: false,
 );
 
 void main() {

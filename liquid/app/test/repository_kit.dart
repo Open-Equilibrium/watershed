@@ -29,6 +29,7 @@ const watershedSource = BridgeSource(
   kind: .repository,
   repository: watershedRepository,
   protected: false,
+  gone: false,
 );
 
 BridgeIssueListing issuesOf(

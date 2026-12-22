@@ -69,6 +69,7 @@ void main() {
               name: 'watershed',
             ),
             protected: false,
+            gone: false,
           ),
         ];
       },
