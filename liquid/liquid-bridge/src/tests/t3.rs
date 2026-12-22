@@ -25,6 +25,14 @@ impl Drop for Home {
 
 pub(super) fn config(home: &Path, acp_agents: Vec<AcpAgent>) -> ServiceConfig {
     let t3 = std::env::var_os("META_HARNESS_T3").expect("META_HARNESS_T3 names the pinned t3");
+    let data = home.join("t3/userdata");
+    if !data.exists() {
+        let settings = include_str!(
+            "../../../../meta-harness/meta-harness-core/tests/fixtures/t3_settings.json"
+        );
+        std::fs::create_dir_all(&data).expect("T3's data folder");
+        std::fs::write(data.join("settings.json"), settings).expect("T3's settings");
+    }
     ServiceConfig {
         home: home.to_owned(),
         t3: t3.into(),
