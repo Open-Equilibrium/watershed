@@ -268,3 +268,23 @@ svg { width: 200px; height: 100px; display: block; }
 ---
 <div className="page"><div className="a" /><div className="b" /></div>
 
+=== moved-shapes hover=.page at=0,100,250 paint=5
+svg { width: 200px; height: 100px; display: block; }
+rect, circle, path { transition: 400ms linear; }
+.a { transition: x 400ms linear, width 400ms linear; }
+.page:hover .a { x: 60px; width: 20px; height: 10px; }
+.page:hover .b { cx: 150px; r: 5px; }
+.page:hover .c { d: path("M110 60h40v30z"); }
+.page:hover .d { d: path("M160 60L200 60"); }
+.page:hover .e { y: 80px; rx: 10px; }
+---
+<div className="page">
+  <svg viewBox="0 0 200 100">
+    <rect className="a" x="10" y="10" width="60" height="30" fill="#f00" />
+    <circle className="b" cx="50%" cy="25" r="20" fill="#0a0" />
+    <path className="c" d="M110 90h20v-30z" fill="#00f" />
+    <path className="d" d="M160 60h30v20" fill="#808" />
+    <rect className="e" x="10" y="50" width="40" height="20" fill="#088" />
+  </svg>
+</div>
+

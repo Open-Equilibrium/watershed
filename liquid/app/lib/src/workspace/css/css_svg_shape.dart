@@ -175,12 +175,14 @@ bool sameOutline(Box a, Box b) => const [
   ...['d', 'x', 'y', 'cx', 'cy', 'r', 'rx', 'ry', 'width', 'height'],
 ].every((name) => same(a.base.map[name], b.base.map[name]));
 
+typedef ShapePath = ({Size view, CssStyle? moved, Path path});
+
 Path pathOf(Box box, Size view) {
   final held = box.shapeCache;
-  final path = held is (Size, Path) && held.$1 == view
-      ? held.$2
+  final path = held is ShapePath && held.view == view && held.moved == box.moved
+      ? held.path
       : _pathOf(box, view);
-  box.shapeCache = (view, path);
+  box.shapeCache = (view: view, moved: box.moved, path: path);
   return path
     ..fillType = box.style.str('fill-rule') == 'evenodd'
         ? PathFillType.evenOdd

@@ -639,3 +639,108 @@ div.page 0 0 400 0
 :
 1x fff
 10x fff*13 06c*5
+=== moved-shapes 881d5bdd
+# 400 at=0
+div.page 0 0 400 100
+ svg 0 0 200 100
+:
+1x fff
+1x fff*17 -*2 0a0*2 -*2
+2x fff*2 f00*12 fff*2 - 0a0*6 -
+2x fff*16 0a0*8
+2x fff*16 - 0a0*6 -
+1x fff*17 -*2 0a0*2 -*2
+1x fff
+1x fff*2 - 088*6 -
+1x fff*2 088*8
+1x fff*2 088*8 fff*15 -
+1x fff*2 - 088*6 - fff*15 00f
+1x fff*24 - 00f
+1x fff*23 - 00f*2
+1x fff*23 00f*3
+1x fff*22 - 00f*3
+# 400 at=100
+div.page 0 0 400 100
+ svg 0 0 200 100
+:
+1x fff
+1x fff*22 -
+1x fff*4 - f00*9 - fff*5 - 0a0*3 -
+1x fff*4 - f00*9 - fff*4 - 0a0*5 -
+3x fff*19 - 0a0*5 -
+1x fff*20 - 0a0*3 -
+1x fff*22 -
+2x fff
+1x fff*3 -*6
+1x fff*2 - 088*6 -
+1x fff*2 088*8 fff*16 -
+1x fff*2 - 088*6 - fff*15 - 00f
+1x fff*3 -*6 fff*14 - 00f*3
+1x fff*22 -*5
+# 400 at=250
+div.page 0 0 400 100
+ svg 0 0 200 100
+:
+2x fff
+1x fff*8 - f00*6 -
+1x fff*8 - f00*6 - fff*8 - 0a0*2 -
+2x fff*24 - 0a0*3 -
+1x fff*24 - 0a0*2 -
+6x fff
+1x fff*3 -*6
+1x fff*2 - 088*6 - fff*12 -*7
+1x fff*2 088*8 fff*16 -*3
+1x fff*2 - 088*6 -
+1x fff*2 -*8
+# 400 2x at=0
+div.page 0 0 400 100
+ svg 0 0 200 100
+:
+1x fff
+1x fff*18 0a0*4
+1x fff*2 f00*12 fff*3 0a0*6
+1x fff*2 f00*12 fff*2 0a0*7 -
+2x fff*16 0a0*8
+1x fff*16 0a0*7 -
+1x fff*17 0a0*6
+1x fff*18 - 0a0*2 -
+1x fff
+1x fff*2 - 088*6 -
+1x fff*2 088*8
+1x fff*2 088*8 fff*15 -
+1x fff*2 - 088*6 fff*16 00f
+1x fff*24 00f*2
+1x fff*23 - 00f*2
+1x fff*23 00f*3
+1x fff*22 00f*4
+# 400 2x at=100
+div.page 0 0 400 100
+ svg 0 0 200 100
+:
+2x fff
+1x fff*4 - f00*9 - fff*5 - 0a0*3 -
+1x fff*4 - f00*9 - fff*4 - 0a0*5 -
+1x fff*19 0a0*7
+1x fff*19 0a0*6 -
+1x fff*19 - 0a0*5 -
+1x fff*20 - 0a0*3 -
+3x fff
+1x fff*3 -*6
+2x fff*2 088*8
+1x fff*2 088*7 - fff*15 - 00f
+1x fff*3 -*6 fff*14 - 00f*3
+1x fff*22 -*5
+# 400 2x at=250
+div.page 0 0 400 100
+ svg 0 0 200 100
+:
+2x fff
+1x fff*8 f00*7
+1x fff*8 f00*7 fff*9 - 0a0*2 -
+2x fff*24 0a0*4
+1x fff*24 - 0a0*2 -
+7x fff
+1x fff*2 - 088*6 - fff*13 - 00f*4 -
+1x fff*2 088*8 fff*17 -*2
+1x fff*2 088*8
+1x fff*3 - 088*4 -

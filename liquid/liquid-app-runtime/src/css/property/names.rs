@@ -535,6 +535,8 @@ pub const OTHERS: &[&str] = &[
     "-webkit-text-stroke",
     "paint-order",
     "clip",
+    "x",
+    "y",
     "cx",
     "cy",
     "r",

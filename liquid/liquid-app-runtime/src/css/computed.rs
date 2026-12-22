@@ -55,6 +55,14 @@ const ATTRIBUTES: &[&str] = &[
     "clip-path",
     "mask",
 ];
+const MOVING: &[(&str, &[&str])] = &[
+    ("rect", &["x", "y", "width", "height", "rx", "ry"]),
+    ("circle", &["cx", "cy", "r"]),
+    ("ellipse", &["cx", "cy", "rx", "ry"]),
+    ("path", &["d"]),
+    ("use", &["x", "y"]),
+    ("svg", &["x", "y"]),
+];
 const ZOOMED: [&str; 12] = [
     "font-size",
     "line-height",
@@ -310,7 +318,11 @@ impl Pass<'_, '_> {
         }
         let mut text = String::new();
         if generated.is_none() {
-            let (attributes, inline) = self.written(index);
+            let (mut attributes, inline) = self.written(index);
+            let moved = |held: &Match| held.declaration.name.starts_with("transition");
+            if inline.contains("transition") || matched.iter().any(moved) {
+                attributes += &self.placed(index);
+            }
             for (origin, written) in [(Origin::Attribute, attributes), (Origin::Inline, inline)] {
                 let declarations = self.inline(&written, index)?;
                 matched.extend(declarations.iter().map(|declaration| Match {
@@ -361,6 +373,38 @@ impl Pass<'_, '_> {
         let computed = Rc::new(computed);
         self.memo.insert(key, computed.clone());
         Ok(computed)
+    }
+
+    fn placed(&self, index: usize) -> String {
+        let node = &self.elements.nodes[index];
+        let names = MOVING.iter().find(|(tag, _)| *tag == node.tag);
+        let names = names.map_or(&[][..], |(_, names)| names);
+        let given = names.iter().filter_map(|name| {
+            let value = &node.json["props"][*name];
+            let length = match *name {
+                "d" => {
+                    let path = value
+                        .as_str()
+                        .filter(|path| !path.contains(['"', '\\', '\n']));
+                    path.map(|path| format!("path(\"{path}\")"))
+                }
+                "x" | "y" | "cx" | "cy" => {
+                    let back = value
+                        .as_str()
+                        .is_some_and(|text| text.trim().starts_with('-'));
+                    let back = back || value.as_f64().is_some_and(|number| number < 0.0);
+                    let length = match value {
+                        Json::String(text) => json!(text.trim().trim_start_matches('-')),
+                        value => json!(value.as_f64()?.abs()),
+                    };
+                    let sign = if back { "-" } else { "" };
+                    attribute_length(&length).map(|length| format!("{sign}{length}"))
+                }
+                _ => attribute_length(value),
+            };
+            length.map(|length| format!("{name}:{length};"))
+        });
+        given.collect()
     }
 
     fn written(&self, index: usize) -> (String, String) {

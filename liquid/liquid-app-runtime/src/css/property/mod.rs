@@ -126,8 +126,8 @@ fn declare_known(name: &str, value: &[Token], context: &Context, out: &mut Props
         "transform" | "perspective" | "object" | "translate" | "rotate" | "scale" => {
             transform::declare
         }
-        "container" | "will" | "contain" | "zoom" | "tab" | "rx" | "ry" | "r" | "cx" | "cy"
-        | "d" | "paint" => shape::declare,
+        "container" | "will" | "contain" | "zoom" | "tab" | "rx" | "ry" | "r" | "x" | "y"
+        | "cx" | "cy" | "d" | "paint" => shape::declare,
         _ => arrangement::declare,
     };
     declare(name, value, context, out)

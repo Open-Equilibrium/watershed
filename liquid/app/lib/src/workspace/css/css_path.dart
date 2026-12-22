@@ -52,8 +52,12 @@ final class Joints {
   }
 }
 
+List<String> pathTokens(String d) => [
+  for (final found in _pathToken.allMatches(d)) found[0]!,
+];
+
 Path svgPath(String d, [Joints? joints]) {
-  final tokens = [for (final found in _pathToken.allMatches(d)) found[0]!];
+  final tokens = pathTokens(d);
   final path = Path();
   var index = 0;
   var (x, y, startX, startY) = (0.0, 0.0, 0.0, 0.0);

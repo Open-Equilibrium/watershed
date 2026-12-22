@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
+import 'css_path.dart';
 import 'css_value.dart';
 
 const _identities = <String, List<Object?>>{
@@ -30,17 +31,50 @@ List<Object?>? _neutral(List<Object?> part) {
   return null;
 }
 
+final _letter = RegExp('^[a-zA-Z]');
+
+bool _alike(List<String> a, List<String> b) {
+  if (a.length != b.length) return false;
+  var (arc, count) = (false, 0);
+  for (final (index, token) in a.indexed) {
+    final letter = _letter.hasMatch(token);
+    if (letter != _letter.hasMatch(b[index]) || letter && token != b[index]) {
+      return false;
+    }
+    if (letter) {
+      if (arc && count % 7 != 0) return false;
+      (arc, count) = (token == 'a' || token == 'A', 0);
+    } else {
+      count++;
+    }
+  }
+  return !arc || count % 7 == 0;
+}
+
+String _bent(String from, String to, double t) {
+  final (a, b) = (pathTokens(from), pathTokens(to));
+  if (!_alike(a, b)) return t < 0.5 ? from : to;
+  return [
+    for (final (index, token) in a.indexed)
+      token == b[index]
+          ? token
+          : '${lerpDouble(number(token), number(b[index]), t)}',
+  ].join(' ');
+}
+
 bool _functions(Object? value) =>
     value is List &&
     value.every((part) => part is List && part.first is String);
 
 bool glides(String name, Object? a, Object? b) =>
     name == 'visibility' ||
+    name == 'd' && _alike(pathTokens('$a'), pathTokens('$b')) ||
     a is! String ||
     b is! String ||
     colourOf(a) != null && colourOf(b) != null;
 
 Object? lerpNamed(String name, Object? a, Object? b, double t) {
+  if (name == 'd' && a is String && b is String) return _bent(a, b, t);
   if (name != 'visibility' || a == b) return lerpValue(a, b, t);
   return t <= 0
       ? a

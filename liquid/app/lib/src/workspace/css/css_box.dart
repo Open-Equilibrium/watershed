@@ -89,6 +89,8 @@ final class Box {
   CanvasBitmap? bitmap;
   Object? shapeCache;
 
+  CssStyle? get moved => identical(style, base) ? null : style;
+
   bool layered = false;
   bool heavy = false;
   late Box owner;
