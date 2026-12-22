@@ -64,7 +64,7 @@ mirrors! {
             .mirror(),
         id, actor, at, description,
     }
-    (hit: Hit) -> BridgeHit { found, id, page, row_page: None, text }
+    (hit: Hit) -> BridgeHit { found, id, page, row_page: None, text, shown_id }
     (place: RowPlace) -> BridgeRowPage { page, area, table, row, title, written }
     (app: AppEntry) -> BridgeAppEntry { id, page, name }
     (summary: AppSummary) -> BridgeApp { actions, connections, draft, versions }

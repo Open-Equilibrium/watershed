@@ -78,6 +78,8 @@ pub enum BridgeMutationKind {
     RenameDatabase,
     SetTableIcon,
     AddField,
+    AddIdField,
+    SetPrefix,
     RenameField,
     SetFieldFormula,
     SetFieldKind,
@@ -198,6 +200,7 @@ pub struct BridgeMutation {
     pub source: Option<String>,
     pub table: Option<String>,
     pub agent: Option<String>,
+    pub prefix: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -250,6 +253,7 @@ pub enum BridgeQueryKind {
     Proposals,
     AgentRoles,
     AgentGrants,
+    RowsWithId,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -477,6 +481,7 @@ pub struct BridgeHit {
     pub page: Option<String>,
     pub row_page: Option<BridgeRowPage>,
     pub text: String,
+    pub shown_id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

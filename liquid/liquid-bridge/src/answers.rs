@@ -220,14 +220,12 @@ impl<'a> Asked<'a> {
                 let text = self.query.search.as_deref().unwrap_or_default();
                 for found in SEARCHED {
                     let hits = workspace.search(text, found, self.limit)?;
-                    for hit in hits {
-                        let place = hit_place(workspace, &hit)?;
-                        answer.hits.push(BridgeHit {
-                            row_page: place.mirror(),
-                            ..hit.mirror()
-                        });
-                    }
+                    answer.hits.extend(placed(workspace, hits)?);
                 }
+            }
+            Kind::RowsWithId => {
+                let hits = workspace.id_hits(self.query.search.as_deref().unwrap_or_default())?;
+                answer.hits = placed(workspace, hits)?;
             }
             Kind::Groups => {
                 let field: FieldId = given(&self.query.field, "field")?;
@@ -288,6 +286,18 @@ impl<'a> Asked<'a> {
         }
         Ok(answer)
     }
+}
+
+fn placed(workspace: &mut Workspace<Replica>, hits: Vec<Hit>) -> Result<Vec<BridgeHit>, Error> {
+    hits.into_iter()
+        .map(|hit| {
+            let place = hit_place(workspace, &hit)?;
+            Ok(BridgeHit {
+                row_page: place.mirror(),
+                ..hit.mirror()
+            })
+        })
+        .collect()
 }
 
 fn hit_place(workspace: &mut Workspace<Replica>, hit: &Hit) -> Result<Option<RowPlace>, Error> {

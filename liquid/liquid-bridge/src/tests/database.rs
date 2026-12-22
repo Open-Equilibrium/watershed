@@ -96,6 +96,7 @@ fn every_kind_of_cell_comes_back_as_it_was_set() {
             id: lisbon.clone(),
             name: name.into(),
             page: false,
+            shown_id: None,
         }],
         ..cell(BridgeCellKind::Links)
     };

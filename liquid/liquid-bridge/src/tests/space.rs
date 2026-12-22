@@ -251,6 +251,7 @@ pub(super) fn cell(kind: BridgeCellKind) -> BridgeCell {
         checked: false,
         files: Vec::new(),
         links: Vec::new(),
+        shared: false,
     }
 }
 
