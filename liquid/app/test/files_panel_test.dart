@@ -146,7 +146,6 @@ void main() {
   );
 
   test('a mention is added to the end of the composer after a space', () {
-    expect(fileMention('lib/main.dart'), '@lib/main.dart');
     expect(withMention('', '@a.md'), '@a.md ');
     expect(withMention('Look at', '@a.md'), 'Look at @a.md ');
     expect(withMention('Look at ', '@a.md'), 'Look at @a.md ');

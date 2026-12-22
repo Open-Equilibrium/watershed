@@ -1,5 +1,9 @@
+import 'dart:math';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/file_mentions.dart';
+import 'package:liquid/src/agent/rich_text/prompt_chips.dart';
 import 'package:liquid/src/agent/composer_trigger.dart';
 import 'package:liquid/src/agent/mention_menu.dart';
 import 'package:liquid/src/rust/api/git.dart';
@@ -63,6 +67,60 @@ void main() {
     expect(_at('/etc/hosts', 4), isNull);
   });
 
+  test('a file mention reads back as exactly its path, whatever the path and '
+      'the text around it', () {
+    const paths = [
+      'README.md',
+      '/work/docs',
+      'src',
+      'lib/main.dart',
+      'docs/My notes.md',
+      'node_modules/@types/node',
+      r'C:\Users\me\a "b".txt',
+      r'src/$HOME/a$',
+      'über/文書（草稿）.md',
+      'notes/٣٤.',
+      'render(x)',
+    ];
+    const parts = [
+      ...['a', 'B', '7', '٣', '７', 'é', '文', '👍', ' ', '\t', '\u00a0', '"'],
+      ...['\\', '/', '.', ',', ')', '(', '）', '（', '：', '@', r'$', '*', '`'],
+      ...['[', ']', '](', '-', '_', "'", '~', '#', '>', '<', '…', '»'],
+    ];
+    final random = Random(1);
+    for (var round = 0; round < 4000; round++) {
+      final path = round < paths.length
+          ? paths[round]
+          : [
+              for (var part = random.nextInt(9) + 1; part > 0; part--)
+                parts[random.nextInt(parts.length)],
+            ].join();
+      final mention = fileMention(path);
+      for (final (before, after) in [
+        ('', ' '),
+        (r'For $5 see ', r' or $6'),
+        ('请看，', ' 。'),
+      ]) {
+        final chips = promptChips(
+          '$before$mention$after',
+          last: true,
+          isSkill: (_) => true,
+        ).where((chip) => chip.kind == PromptChipKind.file);
+        expect(chips, [
+          (
+            start: before.length,
+            end: before.length + mention.length,
+            kind: PromptChipKind.file,
+            value: path,
+          ),
+        ], reason: '$before$mention$after');
+      }
+    }
+    expect(fileMention('docs/README.md'), '@docs/README.md');
+    expect(fileMention('docs/My notes.md'), '@"docs/My notes.md"');
+    expect(fileMention(r'a"b\c'), r'@"a\"b\\c"');
+  });
+
   Finder inMenu(String text) =>
       find.descendant(of: find.byType(MentionMenu), matching: find.text(text));
 
@@ -73,6 +131,11 @@ void main() {
     prepare: (host) => host
       ..session.gitBackend.pathList = const [
         BridgePathEntry(path: 'README.md', directory: false, ignored: false),
+        BridgePathEntry(
+          path: 'docs/My notes.md',
+          directory: false,
+          ignored: false,
+        ),
       ]
       ..catalogValue = const BridgeCatalog(
         commands: [
@@ -102,6 +165,10 @@ void main() {
     await tap(tester, inMenu('README.md'));
     expect(chat.draft.text, 'Compare @README.md with main');
     expect(chat.draft.selection.baseOffset, 'Compare @README.md '.length);
+
+    await edit(chat, '@note', 5);
+    await tap(tester, inMenu('docs/My notes.md'));
+    expect(chat.draft.text, '@"docs/My notes.md" ');
 
     await edit(chat, r'Compare $ti', 11);
     await key(tester, LogicalKeyboardKey.enter);

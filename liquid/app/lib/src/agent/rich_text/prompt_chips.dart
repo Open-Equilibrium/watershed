@@ -1,6 +1,7 @@
 import '../../workspace/inline_math.dart' show inlineMath;
 import '../citation_text.dart';
 import '../composer_trigger.dart' show scriptPunctuation;
+import '../file_mentions.dart';
 
 enum PromptChipKind { citation, key, file, skill }
 
@@ -16,7 +17,6 @@ final _skill = RegExp(
   '(?=$_skillEnd|[*~.,;:!?…)\\]}"\'’”»]+(?=$_skillEnd))',
   unicode: true,
 );
-final _mention = RegExp(r'(^|\s)@(?:"((?:\\.|[^"\\])*)"|([^\s@"]+))(?=\s)');
 final _fileLink = RegExp(
   '((?:^|\\s|$scriptPunctuation)[(*~"\'“‘«»„‚‹›]*)'
   r'\[((?:\\.|[^\[\]\\]){0,512})\]\(([^)\s]+)\)'
@@ -25,15 +25,6 @@ final _fileLink = RegExp(
 );
 final _scheme = RegExp(r'^[A-Za-z][A-Za-z0-9+.-]*:');
 final _drive = RegExp(r'^[A-Za-z]:[\\/]');
-final _package = RegExp(
-  r'^[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._-]*(?:\/[^\s@"]+)*$',
-);
-final _decorator = RegExp(
-  r'^[\p{ID_Start}_$][\p{ID_Continue}.$\u200c\u200d]*\(',
-  unicode: true,
-);
-final _trailing = RegExp('[.,!?;:…’”»›]|$scriptPunctuation', unicode: true);
-
 List<PromptChip> promptChips(
   String line, {
   required bool last,
@@ -49,7 +40,18 @@ List<PromptChip> promptChips(
       ),
   ];
   final text = last ? line : '$line\n';
-  final math = [if (line.contains(r'$')) ...inlineMath.allMatches(line)];
+  final mentions = fileMentionsIn(text);
+  final math = [
+    if (line.contains(r'$'))
+      for (final formula in inlineMath.allMatches(line))
+        if (!mentions.any(
+          (mention) =>
+              mention.quoted &&
+              mention.start < formula.end &&
+              mention.end > formula.start,
+        ))
+          formula,
+  ];
   void put(int start, int end, PromptChipKind kind, String value) {
     bool touches(int from, int to) => start < to && end > from;
     if (chips.any((chip) => touches(chip.start, chip.end)) ||
@@ -59,6 +61,14 @@ List<PromptChip> promptChips(
     chips.add((start: start, end: end, kind: kind, value: value));
   }
 
+  void putMentions({required bool quoted}) {
+    for (final mention in mentions) {
+      if (mention.quoted != quoted) continue;
+      put(mention.start, mention.end, PromptChipKind.file, mention.path);
+    }
+  }
+
+  putMentions(quoted: true);
   if (text.contains('](')) {
     for (final match in _fileLink.allMatches(text)) {
       final path = _filePath(match[2]!, match[3]!);
@@ -66,25 +76,7 @@ List<PromptChip> promptChips(
       put(match.start + match[1]!.length, match.end, PromptChipKind.file, path);
     }
   }
-  if (text.contains('@')) {
-    for (final match in _mention.allMatches(text)) {
-      final quoted = match[2];
-      final path =
-          quoted?.replaceAllMapped(RegExp(r'\\(["\\])'), (at) => at[1]!) ??
-          _withoutEnd(match[3]!);
-      if (path.isEmpty ||
-          quoted == null &&
-              (_package.hasMatch(path) || _decorator.hasMatch(path))) {
-        continue;
-      }
-      put(
-        match.start + match[1]!.length,
-        quoted == null ? match.end - match[3]!.length + path.length : match.end,
-        PromptChipKind.file,
-        path,
-      );
-    }
-  }
+  putMentions(quoted: false);
   if (_currency.hasMatch(text)) {
     for (final match in _skill.allMatches(text)) {
       if (!isSkill(match[2]!)) continue;
@@ -114,22 +106,4 @@ String? _filePath(String label, String link) {
   return name == path.split(RegExp(r'[/\\]')).last && name.isNotEmpty
       ? path
       : null;
-}
-
-String _withoutEnd(String path) {
-  int extra(String open, String close) =>
-      close.allMatches(path).length - open.allMatches(path).length;
-  final spare = {')': extra('(', ')'), '）': extra('（', '）')};
-  var end = path.length;
-  while (end > 0) {
-    final char = path[end - 1];
-    if (spare[char] case final count?) {
-      if (count <= 0) break;
-      spare[char] = count - 1;
-    } else if (char == '（' || !_trailing.hasMatch(char)) {
-      break;
-    }
-    end--;
-  }
-  return path.substring(0, end);
 }

@@ -10,6 +10,7 @@ import '../session/session_state.dart';
 import '../text.dart';
 import 'composer_commands.dart';
 import 'composer_trigger.dart';
+import 'file_mentions.dart';
 import 'mention_menu.dart';
 import 'next_send.dart';
 import 'rich_text/prompt_chips.dart';
@@ -270,7 +271,11 @@ class MentionOffers extends ChangeNotifier {
     void put(String text) =>
         write(withTriggerReplaced(_draft.value, trigger, text));
     if (choice.kind != MentionKind.builtIn) {
-      put('${choice.kind.sign}${choice.name} ');
+      put(
+        choice.kind == MentionKind.file
+            ? '${fileMention(choice.name)} '
+            : '${choice.kind.sign}${choice.name} ',
+      );
     } else if (choice.name == _fork) {
       forkLatest(state, clear: () => put(''));
     } else if (choice.name == sideCommand || choice.name == byTheWayCommand) {
