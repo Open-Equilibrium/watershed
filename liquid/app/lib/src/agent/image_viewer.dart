@@ -53,6 +53,8 @@ class _ImageViewerState extends State<ImageViewer> {
   ImageStream? _stream;
   ImageInfo? _loaded;
   var _failed = false;
+  var _awaiting = false;
+  var _view = Object();
   var _resolving = false;
   late final _listener = ImageStreamListener(
     _show,
@@ -95,6 +97,7 @@ class _ImageViewerState extends State<ImageViewer> {
     if (picture == _picture) return;
     _picture = picture;
     _failed = false;
+    _awaiting = true;
     _stream?.removeListener(_listener);
     _resolving = true;
     _stream = picture.resolve(ImageConfiguration.empty)..addListener(_listener);
@@ -105,7 +108,13 @@ class _ImageViewerState extends State<ImageViewer> {
       _resolving ? change() : setState(change);
 
   void _show(ImageInfo image, bool _) {
-    _stopDrawing();
+    if (_awaiting) {
+      _awaiting = false;
+      _view = Object();
+      _stopDrawing();
+    } else if (_drawing != null) {
+      return image.dispose();
+    }
     _arrived(() {
       _loaded?.dispose();
       _loaded = image;
@@ -138,6 +147,7 @@ class _ImageViewerState extends State<ImageViewer> {
       _index = (_index + by + count) % count;
       _loaded?.dispose();
       _loaded = null;
+      _picture = null;
       _load();
     });
   }
@@ -300,7 +310,7 @@ class _ImageViewerState extends State<ImageViewer> {
         return SizedBox.fromSize(
           size: size * fit,
           child: InteractiveViewer(
-            key: ObjectKey(decoded),
+            key: ObjectKey(_view),
             maxScale: 8,
             panEnabled: drawing == null,
             scaleEnabled: drawing == null,
