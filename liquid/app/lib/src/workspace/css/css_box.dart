@@ -90,6 +90,7 @@ final class Box {
   InlineLines? lines;
   Motion? motion;
   RenderBox? child;
+  Offset childPlace = Offset.zero;
   (ui.Picture, bool)? drawing;
   CanvasBitmap? bitmap;
   Object? shapeCache;

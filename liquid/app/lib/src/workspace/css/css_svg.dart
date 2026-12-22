@@ -31,9 +31,13 @@ final class SvgPainter {
 
   AppInk get ink => shaper.ink;
 
-  void paint(Canvas canvas, Rect rect, {bool clipped = true}) {
+  void paint(Canvas canvas, Rect rect, {bool clipped = true, RRect? shape}) {
     canvas.save();
-    if (clipped) canvas.clipRect(rect);
+    if (shape != null && !shape.isRect) {
+      canvas.clipRRect(shape);
+    } else if (clipped) {
+      canvas.clipRect(rect);
+    }
     _root = Matrix4.fromFloat64List(canvas.getTransform());
     canvas.transform(svgMatrix(svg, rect).storage);
     for (final child in svg.children) {

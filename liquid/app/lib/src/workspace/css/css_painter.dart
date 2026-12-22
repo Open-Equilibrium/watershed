@@ -56,7 +56,7 @@ final class ScenePainter {
     if (matrix.determinant().abs() < 1e-9) return;
     context.pushTransform(
       box.heavy,
-      at,
+      at + seated(box),
       matrix,
       (context, at) => _effects(context, at, box),
     );
@@ -111,10 +111,7 @@ final class ScenePainter {
 
     void masked(PaintingContext context, Offset at) {
       if (!SvgEffects.masking(box) || box.heavy) return clipped(context, at);
-      context.canvas.saveLayer(null, Paint());
-      clipped(context, at);
-      context.canvas.saveLayer(null, Paint()..blendMode = BlendMode.dstIn);
-      _named(context, at, box, (effects, space) {
+      void shape() => _named(context, at, box, (effects, space) {
         paintMask(
           context.canvas,
           at & box.size,
@@ -123,9 +120,7 @@ final class ScenePainter {
           (canvas, id, mode) => effects.masked(canvas, box, id, mode, space),
         );
       });
-      context.canvas
-        ..restore()
-        ..restore();
+      cutBy(context.canvas, shape, () => clipped(context, at));
     }
 
     if (_veil(style) >= 1 && style.blend == null) return masked(context, at);
@@ -415,7 +410,20 @@ final class ScenePainter {
       content.content(context.canvas, at, box);
     }
     if (box.child case final child? when box.isWidget && _shown(box)) {
-      context.paintChild(child, at + box.fieldRect.topLeft);
+      box.childPlace = fieldPlace(box, child, content.measure.shaper);
+      void paint(PaintingContext context, Offset at) =>
+          context.paintChild(child, at + box.childPlace);
+      if (!box.writes) return paint(context, at);
+      final shape = box.tag == 'textarea'
+          ? clipShape(box, at)
+          : RRect.fromRectAndRadius(box.fieldRect.shift(at), Radius.zero);
+      context.pushClipRRect(
+        child.needsCompositing,
+        Offset.zero,
+        shape.outerRect,
+        shape,
+        (context, _) => paint(context, at),
+      );
     }
   }
 }
