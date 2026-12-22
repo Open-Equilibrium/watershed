@@ -658,6 +658,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeAccountOverride dco_decode_bridge_account_override(dynamic raw);
 
   @protected
+  BridgeAccountProject dco_decode_bridge_account_project(dynamic raw);
+
+  @protected
   BridgeAccountRuleKind dco_decode_bridge_account_rule_kind(dynamic raw);
 
   @protected
@@ -2009,6 +2012,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeAccountOverride> dco_decode_list_bridge_account_override(
+    dynamic raw,
+  );
+
+  @protected
+  List<BridgeAccountProject> dco_decode_list_bridge_account_project(
     dynamic raw,
   );
 
@@ -3814,6 +3822,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeAccountProject sse_decode_bridge_account_project(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeAccountRuleKind sse_decode_bridge_account_rule_kind(
     SseDeserializer deserializer,
   );
@@ -5585,6 +5598,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeAccountOverride> sse_decode_list_bridge_account_override(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BridgeAccountProject> sse_decode_list_bridge_account_project(
     SseDeserializer deserializer,
   );
 
@@ -7941,6 +7959,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_account_override(
     BridgeAccountOverride self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_account_project(
+    BridgeAccountProject self,
     SseSerializer serializer,
   );
 
@@ -10338,6 +10362,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_account_override(
     List<BridgeAccountOverride> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_account_project(
+    List<BridgeAccountProject> self,
     SseSerializer serializer,
   );
 

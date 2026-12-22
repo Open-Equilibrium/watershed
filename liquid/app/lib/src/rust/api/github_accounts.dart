@@ -8,7 +8,7 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `set_account`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeAccountCandidate {
   final BridgeAccountRuleKind kind;
@@ -62,6 +62,30 @@ class BridgeAccountOverride {
           signedIn == other.signedIn;
 }
 
+class BridgeAccountProject {
+  final String root;
+  final String repository;
+  final String? inherited;
+
+  const BridgeAccountProject({
+    required this.root,
+    required this.repository,
+    this.inherited,
+  });
+
+  @override
+  int get hashCode => root.hashCode ^ repository.hashCode ^ inherited.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeAccountProject &&
+          runtimeType == other.runtimeType &&
+          root == other.root &&
+          repository == other.repository &&
+          inherited == other.inherited;
+}
+
 enum BridgeAccountRuleKind { owner, repository }
 
 class BridgeBrokenAccount {
@@ -91,6 +115,7 @@ class BridgeGitHubAccountHost {
   final String? environmentVariable;
   final List<BridgeAccountOverride> overrides;
   final List<BridgeAccountCandidate> candidates;
+  final List<BridgeAccountProject> projects;
 
   const BridgeGitHubAccountHost({
     required this.host,
@@ -101,6 +126,7 @@ class BridgeGitHubAccountHost {
     this.environmentVariable,
     required this.overrides,
     required this.candidates,
+    required this.projects,
   });
 
   @override
@@ -112,7 +138,8 @@ class BridgeGitHubAccountHost {
       broken.hashCode ^
       environmentVariable.hashCode ^
       overrides.hashCode ^
-      candidates.hashCode;
+      candidates.hashCode ^
+      projects.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -126,5 +153,6 @@ class BridgeGitHubAccountHost {
           broken == other.broken &&
           environmentVariable == other.environmentVariable &&
           overrides == other.overrides &&
-          candidates == other.candidates;
+          candidates == other.candidates &&
+          projects == other.projects;
 }

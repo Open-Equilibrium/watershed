@@ -18031,6 +18031,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeAccountProject dco_decode_bridge_account_project(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return BridgeAccountProject(
+      root: dco_decode_String(arr[0]),
+      repository: dco_decode_String(arr[1]),
+      inherited: dco_decode_opt_String(arr[2]),
+    );
+  }
+
+  @protected
   BridgeAccountRuleKind dco_decode_bridge_account_rule_kind(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return BridgeAccountRuleKind.values[raw as int];
@@ -19605,8 +19618,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeGitHubAccountHost dco_decode_bridge_git_hub_account_host(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 8)
-      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    if (arr.length != 9)
+      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
     return BridgeGitHubAccountHost(
       host: dco_decode_String(arr[0]),
       active: dco_decode_opt_String(arr[1]),
@@ -19616,6 +19629,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       environmentVariable: dco_decode_opt_String(arr[5]),
       overrides: dco_decode_list_bridge_account_override(arr[6]),
       candidates: dco_decode_list_bridge_account_candidate(arr[7]),
+      projects: dco_decode_list_bridge_account_project(arr[8]),
     );
   }
 
@@ -23902,6 +23916,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<BridgeAccountProject> dco_decode_list_bridge_account_project(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>)
+        .map(dco_decode_bridge_account_project)
+        .toList();
+  }
+
+  @protected
   List<BridgeAgent> dco_decode_list_bridge_agent(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_bridge_agent).toList();
@@ -27338,6 +27362,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeAccountProject sse_decode_bridge_account_project(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_root = sse_decode_String(deserializer);
+    var var_repository = sse_decode_String(deserializer);
+    var var_inherited = sse_decode_opt_String(deserializer);
+    return BridgeAccountProject(
+      root: var_root,
+      repository: var_repository,
+      inherited: var_inherited,
+    );
+  }
+
+  @protected
   BridgeAccountRuleKind sse_decode_bridge_account_rule_kind(
     SseDeserializer deserializer,
   ) {
@@ -29128,6 +29167,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_environmentVariable = sse_decode_opt_String(deserializer);
     var var_overrides = sse_decode_list_bridge_account_override(deserializer);
     var var_candidates = sse_decode_list_bridge_account_candidate(deserializer);
+    var var_projects = sse_decode_list_bridge_account_project(deserializer);
     return BridgeGitHubAccountHost(
       host: var_host,
       active: var_active,
@@ -29137,6 +29177,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       environmentVariable: var_environmentVariable,
       overrides: var_overrides,
       candidates: var_candidates,
+      projects: var_projects,
     );
   }
 
@@ -34338,6 +34379,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <BridgeAccountOverride>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_bridge_account_override(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<BridgeAccountProject> sse_decode_list_bridge_account_project(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <BridgeAccountProject>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_bridge_account_project(deserializer));
     }
     return ans_;
   }
@@ -39940,6 +39995,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_bridge_account_project(
+    BridgeAccountProject self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.root, serializer);
+    sse_encode_String(self.repository, serializer);
+    sse_encode_opt_String(self.inherited, serializer);
+  }
+
+  @protected
   void sse_encode_bridge_account_rule_kind(
     BridgeAccountRuleKind self,
     SseSerializer serializer,
@@ -41371,6 +41437,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_String(self.environmentVariable, serializer);
     sse_encode_list_bridge_account_override(self.overrides, serializer);
     sse_encode_list_bridge_account_candidate(self.candidates, serializer);
+    sse_encode_list_bridge_account_project(self.projects, serializer);
   }
 
   @protected
@@ -45245,6 +45312,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_bridge_account_override(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_bridge_account_project(
+    List<BridgeAccountProject> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_bridge_account_project(item, serializer);
     }
   }
 

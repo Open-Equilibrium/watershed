@@ -20307,6 +20307,20 @@ impl SseDecode for crate::api::github_accounts::BridgeAccountOverride {
     }
 }
 
+impl SseDecode for crate::api::github_accounts::BridgeAccountProject {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_root = <String>::sse_decode(deserializer);
+        let mut var_repository = <String>::sse_decode(deserializer);
+        let mut var_inherited = <Option<String>>::sse_decode(deserializer);
+        return crate::api::github_accounts::BridgeAccountProject {
+            root: var_root,
+            repository: var_repository,
+            inherited: var_inherited,
+        };
+    }
+}
+
 impl SseDecode for crate::api::github_accounts::BridgeAccountRuleKind {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -22502,6 +22516,8 @@ impl SseDecode for crate::api::github_accounts::BridgeGitHubAccountHost {
             <Vec<crate::api::github_accounts::BridgeAccountOverride>>::sse_decode(deserializer);
         let mut var_candidates =
             <Vec<crate::api::github_accounts::BridgeAccountCandidate>>::sse_decode(deserializer);
+        let mut var_projects =
+            <Vec<crate::api::github_accounts::BridgeAccountProject>>::sse_decode(deserializer);
         return crate::api::github_accounts::BridgeGitHubAccountHost {
             host: var_host,
             active: var_active,
@@ -22511,6 +22527,7 @@ impl SseDecode for crate::api::github_accounts::BridgeGitHubAccountHost {
             environment_variable: var_environmentVariable,
             overrides: var_overrides,
             candidates: var_candidates,
+            projects: var_projects,
         };
     }
 }
@@ -28505,6 +28522,20 @@ impl SseDecode for Vec<crate::api::github_accounts::BridgeAccountOverride> {
         for idx_ in 0..len_ {
             ans_.push(
                 <crate::api::github_accounts::BridgeAccountOverride>::sse_decode(deserializer),
+            );
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::github_accounts::BridgeAccountProject> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(
+                <crate::api::github_accounts::BridgeAccountProject>::sse_decode(deserializer),
             );
         }
         return ans_;
@@ -34655,6 +34686,28 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::github_accounts::BridgeAccoun
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::github_accounts::BridgeAccountProject {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.root.into_into_dart().into_dart(),
+            self.repository.into_into_dart().into_dart(),
+            self.inherited.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::github_accounts::BridgeAccountProject
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::github_accounts::BridgeAccountProject>
+    for crate::api::github_accounts::BridgeAccountProject
+{
+    fn into_into_dart(self) -> crate::api::github_accounts::BridgeAccountProject {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::github_accounts::BridgeAccountRuleKind {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         match self {
@@ -37682,6 +37735,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::github_accounts::BridgeGitHub
             self.environment_variable.into_into_dart().into_dart(),
             self.overrides.into_into_dart().into_dart(),
             self.candidates.into_into_dart().into_dart(),
+            self.projects.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -45714,6 +45768,15 @@ impl SseEncode for crate::api::github_accounts::BridgeAccountOverride {
     }
 }
 
+impl SseEncode for crate::api::github_accounts::BridgeAccountProject {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.root, serializer);
+        <String>::sse_encode(self.repository, serializer);
+        <Option<String>>::sse_encode(self.inherited, serializer);
+    }
+}
+
 impl SseEncode for crate::api::github_accounts::BridgeAccountRuleKind {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -47419,6 +47482,10 @@ impl SseEncode for crate::api::github_accounts::BridgeGitHubAccountHost {
         );
         <Vec<crate::api::github_accounts::BridgeAccountCandidate>>::sse_encode(
             self.candidates,
+            serializer,
+        );
+        <Vec<crate::api::github_accounts::BridgeAccountProject>>::sse_encode(
+            self.projects,
             serializer,
         );
     }
@@ -51808,6 +51875,16 @@ impl SseEncode for Vec<crate::api::github_accounts::BridgeAccountOverride> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::github_accounts::BridgeAccountOverride>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::github_accounts::BridgeAccountProject> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::github_accounts::BridgeAccountProject>::sse_encode(item, serializer);
         }
     }
 }
