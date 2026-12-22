@@ -20,6 +20,7 @@ pub(super) async fn empty_usage(host: &remote::Host) {
         }
     }
     custom_prices(host).await;
+    usage_access(host).await;
     assert!(host.use_reset_credit("missing", None).await.is_err());
     for fresh in [false, true] {
         let limits = host.usage_limits(fresh).await.unwrap();
@@ -59,6 +60,26 @@ async fn custom_prices(host: &remote::Host) {
     .unwrap();
     let prices = host.usage_prices().await.unwrap();
     assert!(prices.models.is_empty() && prices.aliases.is_empty());
+}
+
+async fn usage_access(host: &remote::Host) {
+    let period = current_period(1).unwrap();
+    let asked = async || {
+        let summary = host.usage(&period, UsageRead::Complete).await.unwrap();
+        let requests = summary.access_requests.into_iter();
+        requests.map(|request| request.instance).collect::<Vec<_>>()
+    };
+    let instance = asked()
+        .await
+        .into_iter()
+        .next()
+        .expect("T3 asks about an agent nobody has answered for");
+    host.set_usage_access(&instance, false).await.unwrap();
+    assert!(!asked().await.contains(&instance));
+    let statuses = host.provider_statuses().await.unwrap();
+    let status = statuses.iter().find(|status| status.instance == instance);
+    assert_eq!(status.unwrap().usage_access, Some(false));
+    assert!(host.set_usage_access("missing", true).await.is_err());
 }
 
 async fn workflows(host: &remote::Host) {

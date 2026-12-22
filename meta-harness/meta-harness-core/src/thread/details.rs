@@ -130,6 +130,8 @@ pub struct UsageWindow {
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq)]
 pub struct UsageLimits {
     pub notice: Option<String>,
+    #[serde(default)]
+    pub needs_access: bool,
     pub windows: Vec<UsageWindow>,
 }
 
@@ -217,6 +219,7 @@ pub(crate) fn usage_limits(config: &Value, instance: &str, now_ms: u64) -> Optio
         .collect();
     Some(UsageLimits {
         notice: notice(limits),
+        needs_access: limits["needsUsageAccess"] == true,
         windows,
     })
 }

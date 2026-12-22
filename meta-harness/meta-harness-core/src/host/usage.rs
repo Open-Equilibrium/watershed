@@ -41,6 +41,23 @@ pub struct UsageSummary {
     pub priced_at_ms: Option<u64>,
     #[serde(default)]
     pub chatgpt_sharing: bool,
+    #[serde(default)]
+    pub access_requests: Vec<UsageAccessRequest>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Default, PartialEq, Eq)]
+pub struct UsageAccessRequest {
+    pub instance: String,
+    pub driver: String,
+    pub name: Option<String>,
+}
+
+impl std::fmt::Debug for UsageAccessRequest {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.debug_struct("UsageAccessRequest")
+            .field("driver", &self.driver)
+            .finish_non_exhaustive()
+    }
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
@@ -215,6 +232,10 @@ impl Host {
         write_prices(&self.client, changes).await
     }
 
+    pub async fn set_usage_access(&self, instance: &str, allowed: bool) -> Result<(), String> {
+        write_access(&self.client, instance, allowed).await
+    }
+
     pub async fn use_reset_credit(
         &self,
         instance: &str,
@@ -360,12 +381,63 @@ pub(crate) async fn read(
         }
         UsageRead::Refresh => input["awaitRefresh"] = json!(true),
     }
-    let mut summary = summary(&client.call("server.getUsageSummary", input).await?);
+    let reply = client.call("server.getUsageSummary", input).await?;
+    let mut summary = summary(&reply);
+    if each(&reply["accessRequests"]).next().is_some() {
+        let live = client.call("server.getConfig", json!({})).await?;
+        summary.access_requests = unanswered(&reply["accessRequests"], &live);
+    }
     summary.chatgpt_sharing = each(&config["providers"]).any(|provider| {
         provider["auth"]["status"] == "authenticated"
             && provider["auth"]["subscriptionSharing"] == true
     });
     Ok(summary)
+}
+
+fn unanswered(requests: &Value, config: &Value) -> Vec<UsageAccessRequest> {
+    each(requests)
+        .filter_map(|request| {
+            let instance = request["instanceId"].as_str()?;
+            let provider = provider_of(config, instance)?;
+            let answered =
+                !config["settings"]["providerInstances"][instance]["usageAccess"].is_null();
+            (!answered && provider["enabled"] != false).then(|| UsageAccessRequest {
+                instance: instance.to_owned(),
+                driver: text(&provider["driver"]),
+                name: owned(&provider["displayName"]),
+            })
+        })
+        .collect()
+}
+
+fn provider_of<'a>(config: &'a Value, instance: &str) -> Option<&'a Value> {
+    each(&config["providers"]).find(|provider| provider["instanceId"] == instance)
+}
+
+pub(crate) async fn write_access(
+    client: &Client,
+    instance: &str,
+    allowed: bool,
+) -> Result<(), String> {
+    let config = client.call("server.getConfig", json!({})).await?;
+    let stored = &config["settings"]["providerInstances"][instance];
+    let mut entry = if stored.is_object() {
+        stored.clone()
+    } else {
+        let provider = provider_of(&config, instance)
+            .ok_or_else(|| format!("The agent host has no provider {instance} any more."))?;
+        json!({"driver": provider["driver"]})
+    };
+    entry["usageAccess"] = json!(if allowed { "allowed" } else { "denied" });
+    client
+        .call(
+            "server.updateSettings",
+            json!({"patch": {}, "providerInstanceMutation": {
+                "operation": "upsert", "instanceId": instance, "instance": entry,
+            }}),
+        )
+        .await
+        .map(|_| ())
 }
 
 fn prices_of(value: &Value) -> impl Iterator<Item = (&String, &Value)> {
@@ -566,5 +638,6 @@ fn summary(reply: &Value) -> UsageSummary {
         pricing_source: owned(&pricing["source"]),
         priced_at_ms: millis(&pricing["fetchedAt"]),
         chatgpt_sharing: false,
+        access_requests: Vec::new(),
     }
 }

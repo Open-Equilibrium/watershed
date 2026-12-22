@@ -95,6 +95,8 @@ impl Host {
         usage_prices() -> UsagePrices => Call::Host(HostCall::UsagePrices);
         set_usage_prices(changes: &[UsagePriceChange]) -> () =>
             Call::Host(HostCall::SetUsagePrices(changes.to_vec()));
+        set_usage_access(instance: &str, allowed: bool) -> () =>
+            Call::Host(HostCall::SetUsageAccess { instance: instance.to_owned(), allowed });
         use_reset_credit(instance: &str, credit_id: Option<&str>) -> ResetCreditUse =>
             Call::Host(HostCall::UseResetCredit {
                 instance: instance.to_owned(),

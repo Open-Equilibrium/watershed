@@ -159,6 +159,10 @@ pub(crate) enum HostCall {
     },
     UsagePrices,
     SetUsagePrices(Vec<UsagePriceChange>),
+    SetUsageAccess {
+        instance: String,
+        allowed: bool,
+    },
     UseResetCredit {
         instance: String,
         #[serde(default)]
