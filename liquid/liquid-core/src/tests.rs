@@ -3495,3 +3495,85 @@ fn a_table_linked_with_a_followed_one_stays_loaded_and_another_does_not() {
     assert_eq!(reads_of(&deals, &trips), 1);
     assert_eq!(reads_of(&trips, &costs), 1);
 }
+
+#[test]
+fn a_formula_column_reads_its_columns_from_the_store_once_for_all_rows() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    let add = Mutation::AddDatabaseBlock {
+        id: None,
+        page: page.clone(),
+        after: None,
+        name: "Costs".into(),
+        layout: Layout::Table,
+    };
+    let Created::Block { block: table, .. } = created(&mut workspace, add) else {
+        panic!("a Table")
+    };
+    let field = |workspace: &mut Workspace<Flaky>, name: &str, kind| {
+        let add = Mutation::AddField {
+            block: table.clone(),
+            place: Place::Last,
+            name: name.into(),
+            kind,
+        };
+        let Created::Field(field) = created(workspace, add) else {
+            panic!("a field")
+        };
+        field
+    };
+    let kind = field(&mut workspace, "Kind", FieldKind::Text);
+    let amount = field(&mut workspace, "Amount", FieldKind::Number);
+    let shares: Vec<_> = [
+        format!("{{{amount}}} / SUM({{{table}.{amount}}})"),
+        format!("SUMIF({{{table}.{kind}}}, {{{kind}}}, {{{table}.{amount}}})"),
+        format!("SUMIF({{{table}.{kind}}}, \"Food\", {{{table}.{amount}}})"),
+        format!("COUNTIF({{{table}.{amount}}}, {{{amount}}})"),
+    ]
+    .into_iter()
+    .map(|formula| {
+        let shown = field(&mut workspace, "Shown", FieldKind::Formula);
+        let set = Mutation::SetFieldFormula {
+            block: table.clone(),
+            field: shown.clone(),
+            formula,
+        };
+        apply(&mut workspace, set).unwrap();
+        shown
+    })
+    .collect();
+    let mut reads = Vec::new();
+    for _ in 0..2 {
+        for (of, value) in [("Rent", 900.0), ("Food", 60.0), ("Food", 40.0)] {
+            let add = Mutation::AddRow {
+                block: table.clone(),
+                place: Place::Last,
+                cells: vec![
+                    (kind.clone(), crate::Cell::Text(of.into())),
+                    (amount.clone(), crate::Cell::Number(value)),
+                ],
+            };
+            apply(&mut workspace, add).unwrap();
+        }
+        workspace.store.chunk_reads = 0;
+        let rows = workspace.rows(&table, &row_query()).unwrap().rows;
+        reads.push((rows.len(), workspace.store.chunk_reads));
+        let times = rows.len() as f64 / 3.0;
+        for (row, expected) in rows.iter().zip([
+            [0.9 / times, 900.0 * times, 100.0 * times, times],
+            [0.06 / times, 100.0 * times, 100.0 * times, times],
+            [0.04 / times, 100.0 * times, 100.0 * times, times],
+        ]) {
+            let shown: Vec<_> = shares
+                .iter()
+                .map(|field| {
+                    let computed = row.computed.iter().find(|(id, _)| id == field);
+                    computed.unwrap().1.clone()
+                })
+                .collect();
+            assert_eq!(shown, expected.map(crate::Value::Number));
+        }
+    }
+    assert_eq!(reads[0].0 * 2, reads[1].0);
+    assert_eq!(reads[0].1, reads[1].1, "{reads:?}");
+}
