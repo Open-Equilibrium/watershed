@@ -159,6 +159,69 @@ class RunnerTests: XCTestCase {
       ])
   }
 
+  func testTheOfficeViewerOpensAWordFileAndReachesNoNetwork() throws {
+    let listener = try NWListener(using: .tcp, on: .any)
+    var reached = 0
+    listener.newConnectionHandler = { connection in
+      reached += 1
+      connection.cancel()
+    }
+    listener.start(queue: .main)
+    defer { listener.cancel() }
+    spin(until: { listener.port.map { $0.rawValue != 0 } ?? false })
+    let port = try XCTUnwrap(listener.port).rawValue
+    let told = try sealedPage(
+      [
+        "unpack", "crypt", "xml", "external_url", "workbook", "word_parts", "office_lock",
+        "office_archive", "office",
+      ], office: true,
+      "const port = \(port);\n"
+        + #"""
+      const types = 'http://schemas.openxmlformats.org/package/2006/';
+      const office = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/';
+      const main = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml';
+      const bytes = zipped([
+        ['[Content_Types].xml', `<Types xmlns="${types}content-types"><Default Extension="rels" ` +
+          'ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+          `<Default Extension="xml" ContentType="${main}"/></Types>`],
+        ['_rels/.rels', `<Relationships xmlns="${types}relationships"><Relationship Id="r" ` +
+          `Type="${office}officeDocument" Target="word/document.xml"/></Relationships>`],
+        ['word/document.xml', '<w:document xmlns:w="http://schemas.openxmlformats.org/' +
+          'wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Text</w:t></w:r></w:p></w:body>' +
+          '</w:document>'],
+      ]);
+      const look = { dark: false };
+      self.engine = startOffice({ bytes, kind: 'docx', name: 'a.docx', look }, (message) =>
+        message.type === 'part' ? report(`part:${message.path}`) : tell(message));
+      report((await next()).type);
+      const shown = await next();
+      report(`${shown.type} ${shown.count ?? shown.code} ${shown.more}`);
+      const reach = async (port) => {
+        const away = `127.0.0.1:${port}/`;
+        const opened = new Promise((resolve) => {
+          try {
+            const socket = new WebSocket(`ws://${away}`);
+            socket.onopen = () => resolve('yes');
+            socket.onerror = () => resolve('no');
+          } catch {
+            resolve('no');
+          }
+        });
+        const fetched = await fetch(`http://${away}`).then(() => 'yes', () => 'no');
+        const imported = await import(`http://${away}a.js`).then(() => 'yes', () => 'no');
+        return [fetched, imported, await opened, typeof webkit].join(' ');
+      };
+      report(await reach(port));
+      const script = `(${reach})(${port}).then((line) => postMessage(line))`;
+      const url = URL.createObjectURL(new Blob([script], { type: 'text/javascript' }));
+      const worker = new Worker(url, { type: 'module' });
+      report(await new Promise((resolve) => (worker.onmessage = ({ data }) => resolve(data))));
+      """#)
+    XCTAssertEqual(
+      told, ["prepared", "pages 1 false", "no no no object", "no no no undefined"])
+    XCTAssertEqual(reached, 0)
+  }
+
   func testAnArchiveOpensInsideTheSealedPage() throws {
     let told = try sealedPage(
       ["unpack", "disk", "archive"],

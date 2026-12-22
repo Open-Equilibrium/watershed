@@ -49,6 +49,9 @@ flutter:
     - assets/licenses/LICENSE-roughjs
     - assets/licenses/LICENSE-ghostty
     - assets/previews/
+    - assets/office/engine/
+    - assets/office/fonts/
+    - assets/office/viewer/
   fonts:
     - family: Lucide
       fonts:

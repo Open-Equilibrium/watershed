@@ -15,6 +15,7 @@ import '../theme/tokens.g.dart';
 import 'archive_preview.dart';
 import 'database_preview.dart';
 import 'delimited_text.dart';
+import 'document_preview.dart';
 import 'editor_links.dart';
 import 'epub_preview.dart';
 import 'file_breadcrumbs.dart';
@@ -27,6 +28,7 @@ import 'file_text.dart';
 import 'file_tree.dart';
 import 'media_page.dart';
 import 'notebook_preview.dart';
+import 'office_preview.dart';
 
 class FilesController extends ChangeNotifier {
   String? path;
@@ -321,6 +323,17 @@ class _FilesPanelState extends State<FilesPanel> {
         find: _find,
         wrap: _wraps,
       );
+    }
+    if (isDocument(path)) {
+      return DocumentPreview(
+        key: key,
+        session: session,
+        path: path,
+        find: _find,
+      );
+    }
+    if (isOffice(path)) {
+      return OfficePreview(key: key, session: session, path: path);
     }
     if (isEpub(path)) {
       return EpubPreview(key: key, session: session, path: path);
