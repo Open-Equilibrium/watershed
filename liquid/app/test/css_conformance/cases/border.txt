@@ -344,3 +344,14 @@ main { position: relative; height: 70px; } i { position: absolute; top: 4px; wid
 .g { border-image: url("./photo.png") 30% / 9px round; }
 ---
 <div className="page"><div className="a" /><div className="b" /><div className="c" /><div className="d" /><div className="e" /><div className="f" /><div className="g" /></div>
+
+=== border-image-by-its-parts paint=2 widths=300
+.page { display: flex; gap: 20px; padding: 20px; } .page > div { width: 60px; height: 40px; border: 8px solid #a00; border-image-source: url("./icon.svg"); border-image-slice: 10; }
+.page > .a { border-image-width: 4px 12px; border-image-repeat: stretch; } .page > .b { border-image-width: 200%; border-image-repeat: repeat; border-image-outset: 6px; } .page > .c { border-image-source: linear-gradient(90deg, #00a, #0a0); border-image-slice: 30%; border-image-width: 1.5; border-image-repeat: round; }
+---
+<div className="page"><div className="a" /><div className="b" /><div className="c" /></div>
+
+=== a-later-border-takes-its-picture-away paint=2 widths=300
+.page { padding: 20px; } .page > div { width: 60px; height: 30px; border: 8px solid #a00; margin-bottom: 9px; } div.a { border-image: linear-gradient(#00a, #0a0) 1; } .page > .b { border-image-source: linear-gradient(#00a, #0a0); border-image-slice: 1; } .b { border-image-width: 3px; border-image-outset: 5px; }
+---
+<div className="page"><div className="a" /><div className="b" /></div>

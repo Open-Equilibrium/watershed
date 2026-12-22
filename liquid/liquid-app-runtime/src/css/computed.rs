@@ -681,6 +681,7 @@ impl Pass<'_, '_> {
                 Stage::Rest => {}
             }
         }
+        values.retain(|name, value| !name.starts_with("border-image-") || *value != json!([]));
         self.animate(&mut values, matched, &variables, &context)?;
         if let Some(thick) = values.get_mut("text-decoration-thickness")
             && *thick == "from-font"

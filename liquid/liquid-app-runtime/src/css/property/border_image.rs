@@ -5,6 +5,13 @@ use crate::css::tokens::{Token, words};
 use crate::css::value::{Context, Quantity, evaluate};
 use serde_json::{Value as Json, json};
 
+pub const PARTS: [&str; 5] = [
+    "border-image-source",
+    "border-image-slice",
+    "border-image-width",
+    "border-image-outset",
+    "border-image-repeat",
+];
 const WAYS: [&str; 4] = ["stretch", "repeat", "round", "space"];
 
 pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut Props) -> Outcome {
@@ -99,7 +106,7 @@ fn slice(value: &[Token], context: &Context) -> Outcome<Json> {
         .into_iter()
         .map(part)
         .collect::<Outcome<Vec<_>>>()?;
-    cut.push(json!(parts.iter().any(|token| fills(&token))));
+    cut.push(json!(parts.iter().any(fills)));
     Ok(json!(cut))
 }
 

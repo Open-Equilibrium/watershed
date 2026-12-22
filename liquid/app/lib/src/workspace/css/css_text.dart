@@ -539,11 +539,10 @@ final class TextInk {
     ...[0, 0, 0, 255, -127.5 * 255],
   ]);
 
-  static final _solid = RegExp(
-    r'[/\\_\p{Ideographic}\p{Emoji_Presentation}\u1100-\u11ff\u2e80-\u33ff'
-    r'\ua960-\ua97f\uac00-\ud7ff\uf900-\ufaff\uff00-\uffef]',
-    unicode: true,
-  );
+  static const _solidLetters =
+      r'[/\\_\p{Ideographic}\p{Emoji_Presentation}\u1100-\u11ff\u2e80-\u33ff'
+      r'\ua960-\ua97f\uac00-\ud7ff\uf900-\ufaff\uff00-\uffef]';
+  static final _solid = RegExp(_solidLetters, unicode: true);
 
   static final _reaches = RegExp(
     r'[^\sa-fh-ik-or-xzA-IK-PR-Z0-9.:!?*+\-=<>#%&~]',
