@@ -782,3 +782,117 @@ fn a_row_page_follows_the_access_to_its_table() {
         assert_eq!(read(&mut w, &name).unwrap_err().code, "not_found");
     }
 }
+
+fn mutations_that_take_a_page() -> Vec<String> {
+    let unknown = serde_json::from_value::<Mutation>(json!({ "": {} })).unwrap_err();
+    unknown
+        .to_string()
+        .split('`')
+        .skip(3)
+        .step_by(2)
+        .filter(|name| {
+            let given = json!({ *name: { "page": 0 } });
+            serde_json::from_value::<Mutation>(given)
+                .is_err_and(|error| error.to_string().contains("invalid type: integer"))
+        })
+        .map(Into::into)
+        .collect()
+}
+
+#[test]
+fn every_change_of_a_row_page_needs_the_rights_of_its_table() {
+    let (mut w, area, page) = app_workspace();
+    let tickets = table(&mut w, &page, "Tickets").0;
+    let bug = row(&mut w, &tickets);
+    let own = w.row_page(&tickets, &bug).unwrap();
+    let (block, view) = section(&mut w, &own, None, "Steps");
+    let source = "import {app} from \"liquid:app\"; export default app({queries:{},actions:{}});";
+    let (app, _) = create_app(&mut w, &own, source);
+    let other = table_in_area(&mut w, &area, "Other");
+    let on_area = Grant {
+        target: Target::Area(area),
+        allows: EDIT,
+    };
+    let role = role(&mut w, vec![on_area], Vec::new());
+    allow_role(&mut w, role);
+    let profile = AgentProfileId::new("scribe");
+    let scribe = w
+        .agent_actor("desk", "t", Some(&profile), &mut vec![])
+        .unwrap();
+    let any = other.to_string();
+    let mut given = json!({
+        "page": own, "parent": null, "place": "Last", "after": null, "view": view, "first": view,
+        "last": view, "tab": any, "group": null, "unit": "Day", "week": true, "cards": null,
+        "date": null, "field": any, "total": null, "folded": [], "layout": "Table", "tile": null,
+        "tabs": [], "table": other, "source": page, "template": page, "title": "T", "name": "N",
+        "icon": "bug", "text": "text", "at": 0, "delete": 0, "insert": "x", "edits": [],
+    });
+    let more = json!({
+        "language": "rust", "media_type": "image/png", "attachment": "0".repeat(64), "height": 200,
+        "conversation": {"environment": "e", "thread": "t", "title": "T"}, "roles": [],
+        "line": {"label": "L", "formula": "1", "style": "Plain"}, "style": "Clean", "add": [],
+        "change": [], "remove": [], "entry": "app.ts", "files": {"app.ts": source},
+        "path": "notes.ts", "summary": "S", "number": 1, "alias": "a", "app": app, "skill": page,
+    });
+    let setup = json!({
+        "kind": "Bar", "source": null, "group": null, "value": "Count", "label": "L",
+        "formula": "1", "style": "Plain", "name": "T", "layout": "Table", "group_unit": "Day",
+        "date": null, "cards": null, "sorts": [], "filters": [], "folded": [],
+    });
+    let fields = given.as_object_mut().unwrap();
+    fields.extend(more.as_object().unwrap().clone());
+    fields.insert("setup".into(), setup);
+    let mut changes = Vec::new();
+    for name in mutations_that_take_a_page() {
+        let mut given = given.clone();
+        given["block"] = json!(if name.contains("App") { &app } else { &block });
+        if name.ends_with("Line") && name != "AddLine" {
+            given["line"] = json!(any);
+        }
+        if name == "DuplicatePage" {
+            given["template"] = json!(false);
+        }
+        let mutation = serde_json::from_value(json!({ &name: given }));
+        changes.push(mutation.unwrap_or_else(|error| panic!("{name}: {error}")));
+    }
+    assert!(changes.len() > 60, "{}", changes.len());
+    let attempt = |w: &mut Workspace, mutation: &Mutation| {
+        w.apply(Request {
+            actor: scribe.clone(),
+            origin: Origin::Cli,
+            mutation: mutation.clone(),
+        })
+    };
+    let protect = Mutation::ProtectTable {
+        table: tickets.clone(),
+        roles: Vec::new(),
+    };
+    apply(&mut w, protect).unwrap();
+    let before = w.views(&own, 0, usize::MAX).unwrap();
+    let recorded = w.history(None, 1000).unwrap();
+    for change in &changes {
+        let refused = attempt(&mut w, change);
+        assert!(
+            matches!(
+                refused,
+                Err(Error::Denied { .. } | Error::App(_) | Error::NotAllowed)
+            ),
+            "{change:?}: {refused:?}"
+        );
+    }
+    assert_eq!(w.views(&own, 0, usize::MAX).unwrap(), before);
+    assert_eq!(w.history(None, 1000).unwrap(), recorded);
+    let new = json!({"page": own, "name": "Habits"});
+    let refused = w.cli(scribe.clone(), "app new", new.clone()).unwrap_err();
+    assert_eq!(refused.code, "app");
+    apply(&mut w, Mutation::UnprotectTable { table: tickets }).unwrap();
+    w.cli(scribe.clone(), "app new", new).unwrap();
+    let protect = Mutation::ProtectPage {
+        page: page.clone(),
+        roles: Vec::new(),
+    };
+    apply(&mut w, protect).unwrap();
+    let on_page = json!({"page": page, "name": "Habits"});
+    let refused = w.cli(scribe, "app new", on_page).unwrap_err();
+    assert_eq!(refused.code, "app");
+}
