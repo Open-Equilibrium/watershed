@@ -272,7 +272,7 @@ class _BrowserMiniPlayerState extends State<BrowserMiniPlayer> {
                                 ? 'Close popped-out preview'
                                 : 'Pop preview into separate window',
                             disabledReason: 'Open a page first.',
-                            onPressed: page.status.url == null
+                            onPressed: page.target == null
                                 ? null
                                 : () => unawaited(
                                     page.separate
@@ -338,7 +338,7 @@ class _FloatingPage extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: page,
     builder: (context, _) {
-      final BrowserStatus(:url, :failure, :loading) = page.status;
+      final BrowserStatus(address: url, :failure, :loading) = page.status;
       return Stack(
         children: [
           Positioned.fill(

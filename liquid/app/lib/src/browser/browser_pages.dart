@@ -1,11 +1,14 @@
 import 'package:flutter/foundation.dart';
 
+import 'browser_address.dart';
 import 'browser_defaults.dart';
 import 'browser_engine.dart';
 import 'browser_history.dart';
 import 'browser_profiles.dart';
 
 const browserLivePages = 8;
+
+typedef BrowserTitle = ({String text, bool address});
 
 class BrowserPages extends ChangeNotifier {
   BrowserPages(
@@ -18,7 +21,7 @@ class BrowserPages extends ChangeNotifier {
   final BrowserEngineFactory _create;
   final BrowserDefaults Function()? _defaults;
   final void Function(String page, BrowserRequest request)? _onRequest;
-  final _titles = <String, String>{};
+  final _titles = <String, BrowserTitle>{};
   final _live = <String, BrowserPage>{};
   final _memos = <String, BrowserMemo>{};
   final BrowserHistories _histories;
@@ -53,14 +56,15 @@ class BrowserPages extends ChangeNotifier {
     _titles[page] = _titleOf(null, memo.url);
   }
 
-  String titleOf(String page) => _titles[page] ?? 'Browser';
+  BrowserTitle titleOf(String page) =>
+      _titles[page] ?? (text: 'Browser', address: false);
 
-  static String _titleOf(String? title, Uri? url) =>
+  static BrowserTitle _titleOf(String? title, Uri? url) =>
       title != null && title.isNotEmpty
-      ? title
-      : url == null || url.authority.isEmpty
-      ? 'Browser'
-      : url.authority;
+      ? (text: title, address: false)
+      : url == null || url.host.isEmpty
+      ? (text: 'Browser', address: false)
+      : (text: browserHostOf(url), address: true);
 
   void discard(String thread) {
     _live.remove(thread)?.dispose();
@@ -95,7 +99,7 @@ class BrowserPages extends ChangeNotifier {
     _memos[thread] = page.memo;
     page.requests.listen((request) => _onRequest?.call(thread, request));
     page.addListener(() {
-      final title = _titleOf(page.status.title, page.status.url);
+      final title = _titleOf(page.status.title, page.covered);
       final memo = page.memo;
       if (_titles[thread] == title && _memos[thread] == memo) return;
       _titles[thread] = title;

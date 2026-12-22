@@ -135,7 +135,7 @@ class WebKitBrowserEngine implements BrowserEngine {
   @override
   Future<void> focus() => _call('focus');
 
-  String? _placeOf(Map<Object?, Object?> asked) {
+  Map<String, Object?>? _placeOf(Map<Object?, Object?> asked) {
     if (asked case {'view': final int view, 'window': final bool window}) {
       final url = asked['url'] as String?;
       final popup = BrowserPopup(
@@ -146,7 +146,14 @@ class WebKitBrowserEngine implements BrowserEngine {
       );
       _requests.add(popup);
       if (popup.place == BrowserPlace.window) windows++;
-      return popup.place?.name;
+      return switch (popup.place) {
+        final place? => {
+          'place': place.name,
+          'remote': popup.remote,
+          'relay': popup.relayPort,
+        },
+        null => null,
+      };
     }
     return null;
   }
@@ -167,6 +174,8 @@ class WebKitBrowserEngine implements BrowserEngine {
         'name': final String name,
       }:
         return BrowserOffer(Uri.parse(url), browserDownloadName(name: name));
+      case {'kind': 'loopback', 'url': final String url}:
+        return BrowserRefused(Uri.parse(url));
       default:
         return null;
     }
@@ -318,11 +327,13 @@ class WebKitBrowserEngine implements BrowserEngine {
     if (finished && _failure == null) {
       _run(shortcutScript).ignore();
     }
-    final url = _failure == null ? told['url'] : told['failed'];
+    final url = told['url'];
+    final wished = _failure == null ? told['wished'] : told['failed'] ?? url;
     final title = told['title'];
     _report(
       BrowserStatus(
         url: url is String ? Uri.tryParse(url) : null,
+        wished: wished is String ? Uri.tryParse(wished) : null,
         loading: loading,
         canGoBack: told['back'] == true,
         canGoForward: told['forward'] == true,

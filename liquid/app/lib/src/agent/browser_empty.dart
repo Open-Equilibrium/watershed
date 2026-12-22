@@ -8,6 +8,7 @@ import '../rust/api/details.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'browser_address_text.dart';
 import 'page_notice.dart';
 
 class BrowserEmpty extends StatelessWidget {
@@ -57,11 +58,9 @@ class BrowserEmpty extends StatelessWidget {
                     rows: [
                       for (final visit in recent)
                         _Row(
-                          title: visit.title ?? _label(visit.url),
-                          description: [
-                            if (visit.title != null) _label(visit.url),
-                            formatAgo(visit.at.millisecondsSinceEpoch, now),
-                          ].join(' · '),
+                          title: visit.title,
+                          address: _label(visit.url),
+                          note: formatAgo(visit.at.millisecondsSinceEpoch, now),
                           onOpen: () => onOpen(visit.url),
                           removeTooltip:
                               'Remove ${_label(visit.url)} from history',
@@ -80,7 +79,7 @@ class BrowserEmpty extends StatelessWidget {
                       for (final server in live)
                         _Row(
                           title: server.process ?? 'Listening',
-                          description: '${server.host}:${server.port}',
+                          address: '${server.host}:${server.port}',
                           onOpen: () => onOpen(Uri.parse(server.url)),
                         ),
                     ],
@@ -162,14 +161,16 @@ class _Section extends StatelessWidget {
 class _Row extends StatefulWidget {
   const _Row({
     required this.title,
-    required this.description,
+    required this.address,
     required this.onOpen,
+    this.note,
     this.removeTooltip,
     this.onRemove,
   });
 
-  final String title;
-  final String description;
+  final String? title;
+  final String address;
+  final String? note;
   final VoidCallback onOpen;
   final String? removeTooltip;
   final VoidCallback? onRemove;
@@ -185,6 +186,9 @@ class _RowState extends State<_Row> {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final onRemove = widget.onRemove;
+    final strong = TextStyle(color: ws.text, fontWeight: WsMetrics.fwMedium);
+    final weak = smallStyle(ws.textMuted);
+    final note = widget.note;
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
@@ -213,21 +217,32 @@ class _RowState extends State<_Row> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            widget.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: ws.text,
-                              fontWeight: WsMetrics.fwMedium,
+                          if (widget.title case final title?)
+                            Text(
+                              title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: strong,
+                            )
+                          else
+                            BrowserAddressText(widget.address, style: strong),
+                          if (widget.title != null || note != null)
+                            Row(
+                              children: [
+                                if (widget.title != null)
+                                  Flexible(
+                                    child: BrowserAddressText(
+                                      widget.address,
+                                      style: weak,
+                                    ),
+                                  ),
+                                if (note != null)
+                                  Text(
+                                    widget.title == null ? note : ' · $note',
+                                    style: weak,
+                                  ),
+                              ],
                             ),
-                          ),
-                          Text(
-                            widget.description,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: smallStyle(ws.textMuted),
-                          ),
                         ],
                       ),
                     ),

@@ -16,11 +16,6 @@ func mayShow(_ url: URL?, inFrame: Bool = false) -> Bool {
   return isWeb(url) || address == blankPage || (inFrame && address == "about:srcdoc")
 }
 
-private func sameSite(_ one: String?, _ other: URL?) -> Bool {
-  guard let one = one.flatMap(URL.init(string:)), let other else { return false }
-  return one.scheme == other.scheme && one.host == other.host && one.port == other.port
-}
-
 struct BrowserFailure: Equatable {
   let url: String?
   let code: Int
@@ -29,6 +24,7 @@ struct BrowserFailure: Equatable {
 
 struct BrowserStatus: Equatable {
   var url: String?
+  var wished: String?
   var title: String?
   var loading: Bool
   var back: Bool
@@ -41,6 +37,7 @@ struct BrowserStatus: Equatable {
       "loading": loading, "back": back, "forward": forward, "finished": finished,
     ]
     told["url"] = url
+    told["wished"] = wished
     told["title"] = title
     if let failure {
       told["code"] = failure.code
@@ -78,7 +75,7 @@ final class BrowserView: WKWebView {
   private let events: (BrowserEvent) -> Void
   private var watched: [NSKeyValueObservation] = []
   private var busy = false
-  private var asked: String?
+  private var wish: (url: String, load: WKNavigation?)?
   private var shown: String?
   var opens: ((BrowserPopup, WKWebViewConfiguration) -> BrowserView?)?
 
@@ -118,9 +115,6 @@ final class BrowserView: WKWebView {
     watched = [
       observe(\.url) { [weak self] _, _ in
         guard let self else { return }
-        if !(self.busy || self.isLoading) || sameSite(self.shown, self.url) {
-          self.shown = self.url?.absoluteString
-        }
         var now = self.status
         now.loading = self.busy || self.isLoading
         self.tell(.status(now))
@@ -149,16 +143,26 @@ final class BrowserView: WKWebView {
 
   private var status: BrowserStatus {
     BrowserStatus(
-      url: address, title: title, loading: busy, back: canGoBack,
+      url: address, wished: wish?.url, title: title, loading: busy, back: canGoBack,
       forward: canGoForward)
   }
 
-  var address: String? { asked ?? shown }
+  var address: String? {
+    let committed = Selector(("_committedURL"))
+    guard responds(to: committed) else { return shown }
+    let url = (value(forKey: "_committedURL") as? URL)?.absoluteString ?? ""
+    return url.isEmpty ? shown : url
+  }
 
   func show(_ url: URL) {
-    guard !guardian.letGo(to: url) else { return }
-    asked = url.absoluteString
-    load(URLRequest(url: url))
+    guard !guardian.letGo(to: url) else { return tell(.status(status)) }
+    wish = (url.absoluteString, nil)
+    let started = load(URLRequest(url: url))
+    wish?.load = started
+  }
+
+  private func replaced(_ navigation: WKNavigation?) -> Bool {
+    wish.map { $0.load !== navigation } ?? false
   }
 
   func open(_ popup: BrowserPopup, with configuration: WKWebViewConfiguration) -> BrowserView? {
@@ -166,35 +170,40 @@ final class BrowserView: WKWebView {
   }
 
   func committed() {
-    asked = nil
+    wish = nil
     shown = url?.absoluteString
     tell(.status(status))
   }
 
   func tell(_ event: BrowserEvent) { events(event) }
 
-  func started() {
+  func started(_ navigation: WKNavigation?) {
+    if replaced(navigation) { wish = nil }
     busy = true
     tell(.status(status))
   }
 
   func stop() {
+    wish = nil
     stopLoading()
     busy = false
-    asked = nil
     tell(.status(status))
   }
 
   func finished(_ failure: BrowserFailure? = nil) {
     busy = false
-    asked = nil
+    wish = nil
     var now = status
     now.finished = true
     now.failure = failure
     tell(.status(now))
   }
 
-  func failed(_ error: Error) {
+  func failed(_ error: Error, of navigation: WKNavigation?) {
+    if !replaced(navigation) { failed(error) }
+  }
+
+  private func failed(_ error: Error) {
     let error = error as NSError
     finished(
       BrowserFailure(

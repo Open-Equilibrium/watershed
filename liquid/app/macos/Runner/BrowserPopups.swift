@@ -3,6 +3,7 @@ import WebKit
 
 let popupSize = NSSize(width: 500, height: 600)
 private let popupLeast = NSSize(width: 240, height: 160)
+private let besideTitle: CGFloat = 110
 
 struct BrowserPopup: Equatable {
   let url: URL?
@@ -30,12 +31,24 @@ func fittedPopupSize(_ asked: NSSize, on screen: NSSize) -> NSSize {
     height: min(max(asked.height, popupLeast.height), max(screen.height, popupLeast.height)))
 }
 
-func popupTitle(_ address: String?) -> String {
+func titleWidth(_ title: String) -> CGFloat {
+  (title as NSString).size(withAttributes: [.font: NSFont.titleBarFont(ofSize: 0)]).width
+}
+
+func popupTitle(_ address: String?, width: CGFloat = .infinity) -> String {
   guard let address, let url = URL(string: address), isWeb(url), let host = url.host else {
     return "about:blank"
   }
   let place = host + (url.port.map { ":\($0)" } ?? "")
-  return url.scheme?.lowercased() == "https" ? place : "http://\(place)"
+  let scheme = url.scheme?.lowercased() == "https" ? "" : "http://"
+  return scheme + frontCut(place) { titleWidth(scheme + $0) <= width }
+}
+
+func frontCut(_ text: String, fits: (String) -> Bool) -> String {
+  if fits(text) { return text }
+  var end = text.dropFirst()
+  while !end.isEmpty && !fits("…\(end)") { end.removeFirst() }
+  return "…\(end)"
 }
 
 private final class PopupPanel: NSWindow {
@@ -55,6 +68,7 @@ final class BrowserPopupWindow: NSObject, NSWindowDelegate {
   let opener: Int64
   private let view: BrowserView
   private let onClosed: () -> Void
+  private var address: String?
 
   init(
     _ view: BrowserView, opener: Int64, size: NSSize, over parent: NSWindow?,
@@ -103,6 +117,8 @@ final class BrowserPopupWindow: NSObject, NSWindowDelegate {
     }
   }
 
+  func windowDidResize(_ notification: Notification) { name() }
+
   func windowWillClose(_ notification: Notification) {
     window.delegate = nil
     view.stop()
@@ -111,7 +127,12 @@ final class BrowserPopupWindow: NSObject, NSWindowDelegate {
   }
 
   private func tell(_ address: String?, title: String?) {
-    window.title = popupTitle(address)
+    self.address = address
     window.subtitle = title ?? ""
+    name()
+  }
+
+  private func name() {
+    window.title = popupTitle(address, width: window.frame.width - besideTitle)
   }
 }

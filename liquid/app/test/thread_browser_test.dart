@@ -266,7 +266,7 @@ void main() {
       browserTabOf('t3', agent: true, hidden: true),
     ]);
     expectOne(find.text('Dashboard'));
-    expectOne(find.text('localhost:5173'));
+    expectOne(chat.tab('localhost:5173'));
     expect(
       tester.widget<SlidingTabs<String>>(find.byType(SlidingTabs<String>)).all,
       hasLength(3),
@@ -459,9 +459,12 @@ void main() {
       asking: 'https://a.dev/',
     );
     expect(web.place, isNull);
-    page.popup('http://localhost:3000/help');
+    final own = page.popup('http://localhost:3000/help');
+    expect((own.remote, own.relayPort), (true, null));
     await tester.pumpAndSettle();
     expect(chat.engines.last, isNot(same(page)));
+    chat.engines.last.ask(BrowserRefused(Uri.parse('http://localhost:7000/')));
+    expect(chat.state.notices.value.last.text, contains('localhost:7000'));
   });
 
   testWidgets('a relayed page’s popup to its own port opens, and one to '
@@ -483,6 +486,9 @@ void main() {
     expect(chat.engines.last.loads, [Uri.parse('http://localhost:3000/help')]);
     expect(relays(), ['preview open 3000', 'preview open 3000']);
 
+    final signIn = page.popup('https://id.dev/', window: true);
+    expect(signIn.place, BrowserPlace.window);
+    expect((signIn.remote, signIn.relayPort), (true, 3000));
     expect(
       page.popup('http://localhost:3000/in', window: true).place,
       BrowserPlace.window,

@@ -14,7 +14,9 @@ class FakeBrowserEngine implements BrowserEngine {
   final String profile;
   final BrowserReport report;
   final loads = <Uri>[];
+  var commits = true;
   Uri? _shown;
+  Uri? _drawn;
   final zooms = <double>[];
   final layouts = <double?>[];
   final finds = <(String, BrowserFindStep)>[];
@@ -50,7 +52,11 @@ class FakeBrowserEngine implements BrowserEngine {
   Widget get view => const SizedBox.expand(key: Key('browser view'));
 
   @override
-  Future<void> load(Uri url) async => loads.add(_shown = url);
+  Future<void> load(Uri url) async {
+    loads.add(_shown = url);
+    if (!commits) return;
+    scheduleMicrotask(() => navigated(BrowserStatus(url: url, loading: true)));
+  }
 
   @override
   Future<void> reload() async => reloads++;
@@ -197,13 +203,18 @@ class FakeBrowserEngine implements BrowserEngine {
 
   void navigated(BrowserStatus status) {
     _shown = status.url ?? _shown;
+    _drawn = status.url ?? _drawn;
     report(status);
   }
 
   void finished(BrowserStatus status) => report(status, finished: true);
 
   void failed(Uri url, {required int code, String description = ''}) => report(
-    BrowserStatus(url: url, failure: browserFailureOf(code, description)),
+    BrowserStatus(
+      url: _drawn,
+      wished: url,
+      failure: browserFailureOf(code, description),
+    ),
     finished: true,
   );
 }

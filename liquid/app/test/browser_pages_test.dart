@@ -36,7 +36,7 @@ void main() {
 
     final again = pages.pageOf('t0');
     expect(again, isNot(same(first)));
-    expect(again.status.url, Uri.parse('https://example.com/0'));
+    expect(again.status.wished, Uri.parse('https://example.com/0'));
     expect(again.zoom, 1.1);
     expect(engines.last.loads, isEmpty);
   });

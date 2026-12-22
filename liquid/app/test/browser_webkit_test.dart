@@ -56,6 +56,10 @@ void main() {
 
   test('a page tells its address while it loads and its title once it is '
       'there', () async {
+    await native('status', {'wished': 'https://a.dev/', 'loading': true});
+    expect(told.single.$1.url, isNull);
+    expect(told.single.$1.wished, Uri.parse('https://a.dev/'));
+    told.clear();
     await status(url: 'https://a.dev/', title: 'Before', loading: true);
     expect(told.last.$1.loading, isTrue);
     expect(told.last.$1.title, isNull);
@@ -78,7 +82,8 @@ void main() {
         },
       );
       expect(told.last.$1.failure?.name, 'ERR_CONNECTION_REFUSED');
-      expect(told.last.$1.url, Uri.parse('http://localhost:1/'));
+      expect(told.last.$1.url, Uri.parse('https://a.dev/'));
+      expect(told.last.$1.wished, Uri.parse('http://localhost:1/'));
       await status(url: 'https://a.dev/', title: 'Before');
       expect(told, hasLength(1));
       await status(url: 'https://b.dev/', loading: true);
@@ -103,10 +108,17 @@ void main() {
       final popup = request as BrowserPopup;
       expect(popup.url, Uri.parse('https://id.dev/'));
       expect(popup.asking, Uri.parse('https://a.dev/'));
-      popup.place = popup.window ? BrowserPlace.window : null;
+      popup
+        ..place = popup.window ? BrowserPlace.window : null
+        ..remote = true
+        ..relayPort = 5173;
     });
     asked['asking'] = 'https://a.dev/';
-    expect(await native('popup', asked), 'window');
+    expect(await native('popup', asked), {
+      'place': 'window',
+      'remote': true,
+      'relay': 5173,
+    });
     expect(await native('popup', {...asked, 'window': false}), isNull);
     expect(engine.windows, 1);
     await native('windowClosed', {});
@@ -132,6 +144,19 @@ void main() {
     await native('closed', {});
     expect(asks.single, isA<BrowserLeft>());
     opened.dispose();
+  });
+
+  test('a refused loopback address reaches the page’s tab', () async {
+    final asks = <BrowserRequest>[];
+    engine.requests.listen(asks.add);
+    await native('request', {
+      'kind': 'loopback',
+      'url': 'http://localhost:9200/',
+    });
+    expect(
+      (asks.single as BrowserRefused).url,
+      Uri.parse('http://localhost:9200/'),
+    );
   });
 
   test('a page opens in its profile, and one that cannot loads nowhere '

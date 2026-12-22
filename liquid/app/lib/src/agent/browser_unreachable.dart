@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../browser/browser_address.dart';
 import '../browser/browser_failure.dart';
 import '../controls.dart';
 import '../theme/icons.dart';
@@ -34,7 +35,7 @@ class _BrowserUnreachableState extends State<BrowserUnreachable> {
     return _FailurePage(
       title: 'This site can’t be reached',
       text: [
-        _strong(ws, _hostOf(widget.url)),
+        _strong(ws, browserHostOf(widget.url)),
         TextSpan(text: ': ${widget.failure.reason}.'),
       ],
       body: [
@@ -93,12 +94,6 @@ class _BrowserUnreachableState extends State<BrowserUnreachable> {
   }
 }
 
-String _hostOf(Uri url) => url.host.isEmpty
-    ? url.toString()
-    : url.hasPort
-    ? '${url.host}:${url.port}'
-    : url.host;
-
 TextSpan _strong(WsPalette ws, String text) => TextSpan(
   text: text,
   style: TextStyle(color: ws.text, fontWeight: WsMetrics.fwSemibold),
@@ -115,7 +110,7 @@ class BrowserWaiting extends StatelessWidget {
     icon: LucideIcons.globe,
     title: 'Open this page?',
     text: [
-      _strong(context.ws, _hostOf(url)),
+      _strong(context.ws, browserHostOf(url)),
       const TextSpan(
         text:
             ' runs on the agent host. Liquid connects to it when you open it.',
@@ -144,7 +139,7 @@ class BrowserFileNotShown extends StatelessWidget {
     title: 'This file can’t be shown here',
     text: [
       _strong(context.ws, name),
-      TextSpan(text: ' from ${_hostOf(url)} was downloaded instead.'),
+      TextSpan(text: ' from ${browserHostOf(url)} was downloaded instead.'),
     ],
     actions: [
       if (onOpen != null)

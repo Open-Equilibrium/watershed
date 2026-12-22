@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/browser_address_text.dart';
 import 'package:liquid/src/agent/browser_annotation_box.dart';
 import 'package:liquid/src/agent/browser_tab.dart';
 import 'package:liquid/src/browser/browser_engine.dart';
@@ -927,6 +928,44 @@ void main() {
     expect(engine.loads, [Uri.parse('http://localhost:3000')]);
   });
 
+  testWidgets('an address whose page is not drawn looks different, and one '
+      'only typed goes when the field is left', (tester) async {
+    await show(tester);
+    engine.commits = false;
+    final field = find.byKey(const Key('browser address'));
+    String shown() => tester
+        .widget<BrowserAddressText>(find.byType(BrowserAddressText).first)
+        .address;
+    Color? color() => tester
+        .widget<BrowserAddressText>(find.byType(BrowserAddressText).first)
+        .style
+        ?.color;
+    await typeAddress(tester, 'example.com');
+    expect(shown(), 'https://example.com');
+    expectOne(find.text('Opening'));
+    final wished = color();
+    engine.navigated(
+      BrowserStatus(wished: Uri.parse('https://example.com/'), loading: true),
+    );
+    await tester.pump();
+    expectOne(find.text('Opening'));
+    engine.navigated(BrowserStatus(url: Uri.parse('https://example.com/')));
+    await tester.pumpAndSettle();
+    expectNone(find.text('Opening'));
+    expect(color(), isNot(wished));
+
+    await tap(tester, field);
+    await tester.enterText(field, 'bank.dev');
+    tester.widget<TextField>(field).focusNode!.unfocus();
+    await tester.pumpAndSettle();
+    expect(shown(), 'https://example.com/');
+
+    engine.failed(Uri.parse('https://gone.dev/'), code: -1004);
+    await tester.pumpAndSettle();
+    expect(shown(), 'https://gone.dev/');
+    expectOne(find.text('Not open'));
+  });
+
   testWidgets('a revived Browser page loads its address when its tab opens', (
     tester,
   ) async {
@@ -979,7 +1018,9 @@ void main() {
     'while a page loads, reduced motion keeps Stop and progress still, '
     'and Stop ends the load, keeping the address it was asked for',
     (tester) async {
-      await openExample(tester);
+      await show(tester);
+      engine.commits = false;
+      await typeAddress(tester, 'example.com');
       expectOne(find.byTooltip('Stop'));
       final progress = find.byKey(const Key('browser progress'));
       final spin = find.descendant(
@@ -996,7 +1037,8 @@ void main() {
       expect(engine.stops, 1);
       engine.navigated(const BrowserStatus());
       await tester.pumpAndSettle();
-      expect(page.status.url, Uri.parse('https://example.com'));
+      expect(page.status.url, isNull);
+      expect(page.status.wished, Uri.parse('https://example.com'));
       engine.navigated(BrowserStatus(url: Uri.parse('https://example.com')));
       await tester.pumpAndSettle();
       expectOne(find.byTooltip('Refresh'));

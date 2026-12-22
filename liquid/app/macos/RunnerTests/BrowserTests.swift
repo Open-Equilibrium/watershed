@@ -22,8 +22,9 @@ final class LocalPages {
         let path = words.count > 1 ? String(words[1]) : "/"
         heard("\(words.first ?? "") \(path)")
         let (type, body) = answer(path)
+        let moved = type == "location"
         let head =
-          "HTTP/1.1 200 OK\r\nconnection: close\r\ncontent-type: \(type)\r\n"
+          "HTTP/1.1 \(moved ? "302 Found\r\nlocation: \(body)" : "200 OK")\r\nconnection: close\r\ncontent-type: \(type)\r\n"
           + "cache-control: max-age=600\r\ncontent-length: \(body.utf8.count)\r\n\r\n"
         connection.send(
           content: Data((head + body).utf8), completion: .contentProcessed { _ in connection.cancel() })
@@ -332,6 +333,8 @@ final class BrowserTests: XCTestCase {
     var asked: [[String: Any]] = []
     var told: [(method: String, args: [String: Any])] = []
     var answer: Any?
+    var waits = false
+    var replies: [() -> Void] = []
     let window: NSWindow
     let page: BrowserView
 
@@ -351,8 +354,18 @@ final class BrowserTests: XCTestCase {
       hear = { [unowned self] method, args, reply in
         told.append((method, args))
         if method == "popup" { asked.append(args) }
-        reply?(self.answer)
+        let give = { [unowned self] in
+          reply?(self.answer)
+          return ()
+        }
+        waits && reply != nil ? replies.append(give) : give()
       }
+    }
+
+    convenience init(_ place: String, relay: UInt16?) throws {
+      var answer: [String: Any] = ["place": place, "remote": true]
+      answer["relay"] = relay.map { Int($0) }
+      try self.init(answer: answer)
     }
 
     deinit { window.close() }
@@ -378,7 +391,7 @@ final class BrowserTests: XCTestCase {
             + "onclick=\"opener.postMessage('ada', location.origin); window.close()\">Allow</button>"
         )
     }
-    let shop = try Popups(answer: "window")
+    let shop = try Popups(answer: ["place": "window"])
     load(pages.url("/"), in: shop.page)
     try press(shop.page, at: onButton)
     spin("the window is asked for", until: { shop.asked.count == 1 })
@@ -403,7 +416,7 @@ final class BrowserTests: XCTestCase {
 
   func testAPageWithoutAPressGetsNoWindow() throws {
     let pages = try LocalPages { _ in ("text/html", self.button("")) }
-    let shop = try Popups(answer: "window")
+    let shop = try Popups(answer: ["place": "window"])
     load(pages.url("/"), in: shop.page)
     for script in ["open('/a', 'a', 'width=400') === null", "open('', 'b') === null"] {
       XCTAssertEqual(asks(script, shop.page) as? Bool, true, script)
@@ -421,7 +434,7 @@ final class BrowserTests: XCTestCase {
               + "setTimeout(() => { popup.location = '/later' }, 200)")
         ) : ("text/html", "<title>Later</title>")
     }
-    let shop = try Popups(answer: "window")
+    let shop = try Popups(answer: ["place": "window"])
     load(pages.url("/"), in: shop.page)
     try press(shop.page, at: onButton)
     spin("the window is asked for", until: { shop.asked.count == 1 })
@@ -455,7 +468,7 @@ final class BrowserTests: XCTestCase {
             + "<form id='f' method='post' action='/form' target='_blank' rel='opener'></form>"
         ) : ("text/html", "<title>Tab</title>")
     }
-    let shop = try Popups(answer: "tab")
+    let shop = try Popups(answer: ["place": "tab"])
     load(pages.url("/"), in: shop.page)
     try press(shop.page, at: onButton)
     spin("the tab is asked for", until: { shop.asked.count == 1 })
@@ -483,13 +496,197 @@ final class BrowserTests: XCTestCase {
     spin("the tab closes itself", until: { shop.told.contains { $0.method == "closed" } })
   }
 
+  private func silent() throws -> (server: NWListener, url: String) {
+    let server = try NWListener(using: .tcp, on: .any)
+    server.newConnectionHandler = { $0.start(queue: .main) }
+    server.start(queue: .main)
+    spin("the server listens", until: { server.port?.rawValue ?? 0 != 0 })
+    return (server, "http://127.0.0.1:\(try XCTUnwrap(server.port).rawValue)/")
+  }
+
+  func testAPageIsNamedOnlyByTheAddressItWasLoadedFrom() throws {
+    let (server, bank) = try silent()
+    defer { server.cancel() }
+    let pages = try LocalPages { ("text/html", "<title>\($0)</title>") }
+    var told: [BrowserStatus] = []
+    let view = made { if case .status(let status) = $0 { told.append(status) } }
+    let shop = pages.url("/shop").absoluteString
+    view.show(pages.url("/shop"))
+    XCTAssertNil(try XCTUnwrap(told.last).url)
+    XCTAssertEqual(told.last?.wished, shop)
+    spin("the page loads", until: { told.last?.title == "/shop" })
+    XCTAssertEqual(told.last?.url, shop)
+    XCTAssertNil(told.last?.wished)
+    let gone = try LocalPages { _ in ("text/html", "") }.url("/gone").absoluteString
+    for away in [
+      "location = '\(bank)'", "location = '\(gone)'", "location = 'data:text/html,Your password'",
+      "location = URL.createObjectURL(new Blob(['Your password'], { type: 'text/html' }))",
+      "history.pushState({}, '', '/pushed'); location = '\(bank)'", "location = '\(bank)'; setTimeout(stop, 100)",
+    ] {
+      told = []
+      _ = asks("\(away); 0", view)
+      RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+      for status in told {
+        XCTAssertTrue([shop, pages.url("/pushed").absoluteString].contains(status.url), away)
+        XCTAssertNil(status.wished, away)
+      }
+    }
+    XCTAssertEqual(view.address, pages.url("/pushed").absoluteString)
+
+    view.show(try XCTUnwrap(URL(string: bank)))
+    spin("the person's load starts", until: { told.last?.wished == bank && view.isLoading })
+    RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+    XCTAssertEqual(told.last?.wished, bank)
+    XCTAssertEqual(told.last?.loading, true)
+    XCTAssertEqual(told.last?.url, pages.url("/pushed").absoluteString)
+    _ = asks("location = '/own'; 0", view)
+    spin("the page went elsewhere", until: { told.last?.title == "/own" })
+    XCTAssertNil(told.last?.wished)
+    view.show(try XCTUnwrap(URL(string: bank)))
+    view.stop()
+    XCTAssertNil(told.last?.wished)
+    XCTAssertEqual(told.last?.url, pages.url("/own").absoluteString)
+    view.show(try XCTUnwrap(URL(string: "about:blank")))
+    spin("the empty page shows", until: { told.last?.finished == true && view.address == blankPage })
+  }
+
+  func testATabFilledByItsOpenerNeverNamesTheAddressItWasOpenedFor() throws {
+    let (server, bank) = try silent()
+    defer { server.cancel() }
+    let pages = try LocalPages { _ in
+      (
+        "text/html",
+        self.button("window.popup = window.open('\(bank)'); popup.document.write('Your password')")
+      )
+    }
+    let shop = try Popups(answer: ["place": "tab"])
+    load(pages.url("/"), in: shop.page)
+    try press(shop.page, at: onButton)
+    spin("the tab is asked for", until: { shop.asked.count == 1 })
+    let id = try XCTUnwrap(shop.asked[0]["view"] as? Int64)
+    XCTAssertEqual(shop.asked[0]["url"] as? String, bank)
+    shop.views.call("load", ["id": id, "url": bank]) { _ in }
+    RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+    let told = { shop.told.filter { $0.method == "status" && $0.args["id"] as? Int64 == id } }
+    XCTAssertEqual(told().last?.args["loading"] as? Bool, false)
+    XCTAssertEqual(told().last?.args["url"] as? String, pages.url("/").absoluteString)
+    _ = asks("popup.location = '\(bank)'; 0", shop.page)
+    spin("the tab loads", until: { told().last?.args["loading"] as? Bool == true })
+    _ = asks("popup.document.body.innerHTML = 'Your password'; 0", shop.page)
+    XCTAssertFalse(told().contains { ($0.args["url"] as? String)?.contains("127.0.0.1") ?? false })
+    XCTAssertFalse(told().contains { $0.args["wished"] != nil })
+  }
+
+  func testAPageThatWasOpenedReachesOnlyTheLoopbackPortItMay() throws {
+    let other = try LocalPages { _ in ("text/html", "<title>Other</title>") }
+    var goes = ""
+    let pages = try LocalPages { path in
+      switch path {
+      case "/": return ("text/html", self.button("window.popup = window.open('', 's', 'width=400')"))
+      case "/away": return ("location", goes)
+      default: return ("text/html", "<title>\(path)</title>")
+      }
+    }
+    goes = other.url("/secret").absoluteString
+    let shop = try Popups("window", relay: pages.port)
+    load(pages.url("/"), in: shop.page)
+    try press(shop.page, at: onButton)
+    spin("the window shows", until: { shop.popup?.window != nil })
+    _ = asks("popup.location = '/fine'; 0", shop.page)
+    spin("its own port loads", until: { shop.popup?.window?.subtitle == "/fine" })
+    for away in ["popup.location = '\(goes)'", "popup.location = '/away'"] {
+      let before = shop.told.filter { $0.args["kind"] as? String == "loopback" }.count
+      _ = asks("\(away); 0", shop.page)
+      spin(
+        "the refusal is told",
+        until: { shop.told.filter { $0.args["kind"] as? String == "loopback" }.count > before })
+      XCTAssertEqual(shop.popup?.address, pages.url("/fine").absoluteString)
+      _ = asks("popup.location = '/fine?'; 0", shop.page)
+      spin("another page loads", until: { shop.popup?.address?.hasSuffix("/fine?") == true })
+      _ = asks("popup.location = '/fine'; 0", shop.page)
+      spin("the page is back", until: { shop.popup?.address?.hasSuffix("/fine") == true })
+    }
+    XCTAssertTrue(other.asked.isEmpty)
+
+    shop.answer = ["place": "tab", "remote": true]
+    _ = asks("popup.close(); document.querySelector('button').onclick = () => { popup = open('/a') }; 0", shop.page)
+    try press(shop.page, at: onButton)
+    spin("the tab is asked for", until: { shop.asked.count == 2 })
+    let tab = try XCTUnwrap(shop.popup)
+    let load = { (url: String) in
+      shop.views.call("load", ["id": shop.asked[1]["view"]!, "url": url]) { _ in }
+    }
+    load(pages.url("/a").absoluteString)
+    spin("the person's address loads", until: { tab.title == "/a" })
+    _ = asks("popup.location = '\(goes)'; 0", shop.page)
+    RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+    XCTAssertTrue(other.asked.isEmpty)
+    load(goes)
+    spin("the person opens the other port", until: { tab.title == "Other" })
+  }
+
+  func testLoopbackIsKnownInEveryForm() throws {
+    for host in [
+      "localhost", "LOCALHOST", "a.localhost", "localhost.", "127.0.0.1", "127.9.9.9", "0.0.0.0",
+      "[::1]", "[::]", "[::ffff:127.0.0.1]", "2130706433",
+    ] {
+      XCTAssertTrue(isLoopback(try XCTUnwrap(URL(string: "http://\(host):5173/"))), host)
+    }
+    for host in ["example.com", "localhost.example.com", "10.0.0.1", "[2001:db8::1]", "128.0.0.1"] {
+      XCTAssertFalse(isLoopback(try XCTUnwrap(URL(string: "http://\(host)/"))), host)
+    }
+  }
+
+  func testAWindowClosedBeforeItHasItsPlaceNeverShows() throws {
+    let pages = try LocalPages { _ in
+      ("text/html", self.button("window.popup = window.open('/signin', 's', 'width=400')"))
+    }
+    let shop = try Popups(answer: ["place": "window"])
+    load(pages.url("/"), in: shop.page)
+    for (place, tells) in [("window", "windowClosed"), ("tab", "closed")] {
+      shop.answer = ["place": place]
+      shop.waits = true
+      try press(shop.page, at: onButton)
+      spin("the window is asked for", until: { shop.replies.count == 1 })
+      _ = asks("popup.close(); 0", shop.page)
+      RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+      shop.waits = false
+      let windows = NSApp.windows.filter(\.isVisible).count
+      shop.replies.removeFirst()()
+      XCTAssertEqual(NSApp.windows.filter(\.isVisible).count, windows, place)
+      XCTAssertEqual(shop.told.last?.method, tells)
+      XCTAssertEqual(shop.told.filter { $0.method == tells }.count, 1)
+    }
+    XCTAssertEqual(pages.asked, ["GET /"])
+  }
+
+  func testEveryFrameOfAWaitingTabLoadsWhatItAskedForLast() throws {
+    let pages = try LocalPages { path in
+      path == "/"
+        ? (
+          "text/html",
+          self.button(
+            "window.popup = window.open(''); popup.document.write("
+              + "'<iframe name=a src=/one></iframe><iframe name=b src=/two></iframe>'); "
+              + "popup.document.close(); popup.frames[1].location = '/three'")
+        ) : ("text/html", path)
+    }
+    let shop = try Popups(answer: ["place": "tab"])
+    shop.waits = true
+    load(pages.url("/"), in: shop.page)
+    try press(shop.page, at: onButton)
+    spin("the tab is asked for", until: { shop.replies.count == 1 })
+    RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+    XCTAssertEqual(pages.asked, ["GET /"])
+    shop.waits = false
+    shop.replies.removeFirst()()
+    let shown = "[0, 1].map((at) => popup.frames[at].document.body?.innerText).join()"
+    spin("both frames load", until: { asks(shown, shop.page) as? String == "/one,/three" })
+  }
+
   func testAWindowNamesOnlyAPageItReallyShows() throws {
-    let silent = try NWListener(using: .tcp, on: .any)
-    silent.newConnectionHandler = { $0.start(queue: .main) }
-    silent.start(queue: .main)
-    defer { silent.cancel() }
-    spin("the server listens", until: { silent.port?.rawValue ?? 0 != 0 })
-    let bank = "http://127.0.0.1:\(try XCTUnwrap(silent.port).rawValue)/"
+    let (server, bank) = try silent()
+    defer { server.cancel() }
     let pages = try LocalPages { _ in
       (
         "text/html",
@@ -497,7 +694,7 @@ final class BrowserTests: XCTestCase {
           "window.popup = window.open('\(bank)', 's', 'width=400'); popup.document.write('Your password')")
       )
     }
-    let shop = try Popups(answer: "window")
+    let shop = try Popups(answer: ["place": "window"])
     load(pages.url("/"), in: shop.page)
     try press(shop.page, at: onButton)
     spin("the window shows", until: { shop.popup?.window != nil })
@@ -520,6 +717,27 @@ final class BrowserTests: XCTestCase {
     XCTAssertEqual(popupTitle("http://a.dev/"), "http://a.dev")
     XCTAssertEqual(popupTitle("https://bank.com@evil.dev/"), "evil.dev")
     XCTAssertEqual(popupTitle(nil), "about:blank")
+  }
+
+  func testALongHostKeepsItsEndInTheWindowTitle() throws {
+    let long = "accounts.bank.example.\(String(repeating: "a", count: 60)).evil.dev"
+    let pages = try LocalPages { _ in ("text/html", "") }
+    let short = popupTitle("http://\(long):81/signin", width: 200)
+    XCTAssertTrue(short.hasPrefix("http://…"), short)
+    XCTAssertTrue(short.hasSuffix("a.evil.dev:81"), short)
+    XCTAssertFalse(short.contains("bank"), short)
+    XCTAssertLessThanOrEqual(titleWidth(short), 200)
+    XCTAssertEqual(popupTitle("https://\(long)/", width: 5000), long)
+
+    let view = made()
+    let window = BrowserPopupWindow(
+      view, opener: 1, size: NSSize(width: 260, height: 200), over: nil) {}
+    defer { window.window.close() }
+    load(pages.url("/", host: "\(String(repeating: "a", count: 50)).localhost"), in: view)
+    window.heard(.status(BrowserStatus(url: view.address, title: nil, loading: false, back: false, forward: false)))
+    XCTAssertTrue(window.window.title.hasPrefix("http://…"), window.window.title)
+    window.window.setContentSize(NSSize(width: 1000, height: 300))
+    XCTAssertFalse(window.window.title.contains("…"), window.window.title)
   }
 
   func testSeparatePreviewHoldsThePageScaledAtItsShapeAndGivesItBack() {
