@@ -12,7 +12,7 @@ use crate::{
 const PRIVATE_AREA: &str = "Private";
 
 impl<S: Store> Workspace<S> {
-    pub(crate) fn readable_pages(
+    fn readable_pages(
         &mut self,
         call: &Call,
     ) -> Result<Vec<(AreaId, PageEntry)>, Failure> {
@@ -25,6 +25,17 @@ impl<S: Store> Workspace<S> {
             }
         }
         Ok(found)
+    }
+
+    pub(crate) fn readable_page(&mut self, call: &Call, page: &PageId) -> Result<bool, Failure> {
+        let area = match self.area_of(page) {
+            Ok(area) => area,
+            Err(Error::NotFound) => return Ok(false),
+            Err(error) => return Err(error.into()),
+        };
+        let shown =
+            self.row_of(page)?.is_some() || self.areas()?.iter().any(|known| known.id == area);
+        Ok(shown && self.may_read(call, &Scope::Page(page.clone()))?)
     }
 
     pub(crate) fn pages_listed(&mut self, call: &Call) -> Answer {
