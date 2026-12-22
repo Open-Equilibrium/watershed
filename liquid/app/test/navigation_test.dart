@@ -5,6 +5,8 @@ import 'package:liquid/src/agent/chat_view.dart';
 import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/details.dart';
+import 'package:liquid/src/rust/api/handoff.dart';
+import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/session/projects.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings_page.dart';
@@ -16,6 +18,7 @@ import 'chat_kit.dart';
 import 'fake_backend.dart' hide agentOf;
 import 'focus_kit.dart' hide key;
 import 'page_kit.dart';
+import 'repository_kit.dart';
 import 'subagents_panel_test.dart' show agentOf;
 
 const _control = LogicalKeyboardKey.controlLeft;
@@ -181,6 +184,62 @@ void main() {
       await chord(tester, LogicalKeyboardKey.shiftLeft, LogicalKeyboardKey.f6);
     }
     expect(chat.composerFocused, isTrue);
+  });
+
+  testWidgets('F6 leaves a surface of the panel that has the focus itself, and '
+      'comes back to it', (tester) async {
+    final chat = await showChat(tester, threads: threads);
+    await chat.openPanel('Files');
+    final panel = FocusManager.instance.primaryFocus!;
+    expect(panel.debugLabel, 'right panel');
+    await key(tester, LogicalKeyboardKey.f6);
+    expect(
+      FocusManager.instance.primaryFocus!.context!
+          .findAncestorWidgetOfExactType<Sidebar>(),
+      isNotNull,
+    );
+    await chord(tester, LogicalKeyboardKey.shiftLeft, LogicalKeyboardKey.f6);
+    expect(FocusManager.instance.primaryFocus, panel);
+  });
+
+  testWidgets('F6 in a repository list goes to its open pull request and back '
+      'before it moves through the areas', (tester) async {
+    final kit = PageKit();
+    final git = FakeGit()..listed = [prOf(212, 'Fix login timeout')];
+    final mac = FakeAgentHost(git: git)
+      ..gitProjectList = [
+        const BridgeHostProject(
+          root: '/work/watershed',
+          title: 'watershed',
+          remoteUrl: 'git@github.com:Open-Equilibrium/watershed.git',
+        ),
+      ];
+    final session = SessionState(mac);
+    addTearDown(session.dispose);
+    await kit.show(tester, const [], fresh: true, session: session);
+    await tester.binding.setSurfaceSize(const Size(1600, 900));
+    final [source] = await kit.fake.addRepositories(
+      area: kit.fake.areas.single.id,
+      repositories: const [watershedRepository],
+    );
+    kit.fake.sourceTabList[source] = [
+      sourceTabOf('open', BridgeSourceList.pullRequests, 'Open'),
+    ];
+    await tester.pumpAndSettle();
+    Finder inSidebar(String text) =>
+        inside(find.byType(Sidebar), find.text(text));
+    await tap(tester, inSidebar('watershed'));
+    await tap(tester, inSidebar('Pull requests'));
+    String? label() => FocusManager.instance.primaryFocus!.debugLabel;
+
+    await tap(tester, find.text('Fix login timeout'));
+    await key(tester, LogicalKeyboardKey.f6);
+    expect(label(), 'repository peek');
+    await key(tester, LogicalKeyboardKey.f6);
+    expect(label(), 'repository grid');
+    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, LogicalKeyboardKey.f6);
+    expect(label(), isNot(startsWith('repository')));
   });
 
   testWidgets('⌘O opens the folder of the thread in the chosen editor, or the '

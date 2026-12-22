@@ -33,6 +33,10 @@ import 'section/section_links.dart' show sourceLinkOf;
 import 'source_kind.dart' show sourceListName;
 import 'workspace_state.dart';
 
+class SwitchPartIntent extends Intent {
+  const SwitchPartIntent();
+}
+
 class RepositoryListPage extends StatefulWidget {
   const RepositoryListPage({
     super.key,
@@ -663,7 +667,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
         ? null
         : _peekPanel(session, peek, checkout, expanded: _expanded);
     final expanded = _expanded && peekPanel != null;
-    return CallbackShortcuts(
+    final page = CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.keyR, meta: true): _askRefresh,
         const SingleActivator(LogicalKeyboardKey.f6): _toggleFocus,
@@ -759,6 +763,15 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
           ),
         ),
       ),
+    );
+    return Actions(
+      actions: {
+        if (peek != null)
+          SwitchPartIntent: CallbackAction<SwitchPartIntent>(
+            onInvoke: (_) => _toggleFocus(),
+          ),
+      },
+      child: page,
     );
   }
 

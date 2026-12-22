@@ -25,7 +25,7 @@ class FocusAreas {
   );
 
   FocusArea? _areaOf(FocusNode node) {
-    for (final ancestor in node.ancestors) {
+    for (final ancestor in [node, ...node.ancestors]) {
       for (final MapEntry(:key, :value) in _nodes.entries) {
         if (identical(value, ancestor)) return key;
       }

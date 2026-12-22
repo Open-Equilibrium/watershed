@@ -228,6 +228,39 @@ void main() {
     expect(tester.getSize(_panel).width, lessThan(whole));
   });
 
+  testWidgets('leaving a maximized panel gives the composer the focus', (
+    tester,
+  ) async {
+    final chat = await showChat(
+      tester,
+      prepare: (host) => host.session.files['a.dart'] = 'a',
+    );
+    Future<void> maximize(String surface) async {
+      await chat.openPanel(surface);
+      await tap(tester, find.byTooltip('Maximize panel'));
+      expect(chat.composerFocused, isFalse);
+    }
+
+    await maximize('Files');
+    await chat.togglePanel();
+    expect(chat.composerFocused, isTrue, reason: 'hidden');
+
+    await maximize('Files');
+    await menuOf(tester, find.text('a.dart'), 'Add to chat');
+    expect(chat.composerFocused, isTrue, reason: 'added to the chat');
+    expect(chat.draft.text, contains('a.dart'));
+    expectOne(find.byTooltip('Maximize panel'));
+
+    await maximize('Files');
+    await chat.press(LogicalKeyboardKey.keyL);
+    expect(chat.composerFocused, isTrue, reason: 'asked for');
+
+    await maximize('Files');
+    await chat.press(LogicalKeyboardKey.keyW);
+    expectNone(_panel);
+    expect(chat.composerFocused, isTrue, reason: 'closed');
+  });
+
   testWidgets('in a terminal ⌘D and ⌘⇧D split it, up to four, and ⌘N opens '
       'another tab', (tester) async {
     final chat = await showChat(tester);

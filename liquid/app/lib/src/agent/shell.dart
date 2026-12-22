@@ -55,6 +55,7 @@ import '../workspace/moved_rows_notice.dart';
 import '../workspace/open_aside.dart';
 import '../workspace/page_history.dart';
 import '../workspace/repository_add_dialog.dart';
+import '../workspace/repository_list.dart' show SwitchPartIntent;
 import '../workspace/roles.dart';
 import '../workspace/workspace_general.dart';
 import '../workspace/workspace_state.dart';
@@ -444,7 +445,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
     final drafts = widget.state!.composerDrafts;
     final text = withMention(drafts.composer.text, mention);
     drafts.write(textAtEnd(text));
-    _composerFocus.requestFocus();
+    _focusComposer();
   }
 
   void _hideWhitespace() => widget.state?.thread.diff.hideWhitespace.value =
@@ -652,11 +653,18 @@ class _AgentShellState extends State<AgentShell> with Listening {
 
   void _hidePanel() {
     _panels!.tabs.hide();
-    _leavePanel();
+    _focusComposer();
   }
 
-  void _leavePanel() =>
-      (_composerFocus.context == null ? _focus : _composerFocus).requestFocus();
+  void _focusComposer() {
+    final tabs = _panels?.tabs;
+    if (tabs != null && tabs.maximized) tabs.maximize(false);
+    afterBuild(
+      () => (_composerFocus.context == null ? _focus : _composerFocus)
+          .requestFocus(),
+    );
+    WidgetsBinding.instance.scheduleFrame();
+  }
 
   void _closePanelTabs(List<String> ids) =>
       closePanelTabs(context, _panels!, ids, onClosed: _followPanel);
@@ -665,7 +673,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
       closePanelTerminal(context, _panels!, id, onClosed: _followPanel);
 
   void _followPanel() =>
-      _panels!.tabs.shown ? _panels.takeFocus() : _leavePanel();
+      _panels!.tabs.shown ? _panels.takeFocus() : _focusComposer();
 
   late final _overlays = <(VoidCallback, bool Function())>[
     for (final shown in [
@@ -894,12 +902,12 @@ class _AgentShellState extends State<AgentShell> with Listening {
   }) {
     if (!mounted) return;
     _showSession();
-    _composerFocus.requestFocus();
     state.newSession(
       builtIn: builtIn,
       start: (address: chosen.address, root: chosen.root),
       environment: chosen.environment,
     );
+    _focusComposer();
     if (draft != null && draft.isNotEmpty) {
       state.composerDrafts.merge(draftOfThread(state.thread.key), draft);
     }
@@ -1003,7 +1011,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
           return;
         }
         _showThread();
-        _composerFocus.requestFocus();
+        _focusComposer();
       },
       for (final MapEntry(key: command, value: menu)
           in composerMenuCommands.entries)
@@ -1023,7 +1031,14 @@ class _AgentShellState extends State<AgentShell> with Listening {
     Command.reopenTab: () => _onTabs(_tabs.reopen),
     Command.goBack: () => _onTabs(() => _tabs.go(-1)),
     Command.goForward: () => _onTabs(() => _tabs.go(1)),
-    Command.nextArea: () => _areas.move(1),
+    Command.nextArea: () {
+      final focused = FocusManager.instance.primaryFocus?.context;
+      if (focused == null ||
+          Actions.maybeFind<SwitchPartIntent>(focused) == null) {
+        return _areas.move(1);
+      }
+      Actions.invoke(focused, const SwitchPartIntent());
+    },
     Command.previousArea: () => _areas.move(-1),
     Command.nextTab: () => _onTabs(() => _tabs.step(1)),
     Command.previousTab: () => _onTabs(() => _tabs.step(-1)),
