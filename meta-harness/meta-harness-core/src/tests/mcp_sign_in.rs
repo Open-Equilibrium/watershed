@@ -23,6 +23,7 @@ fn notices() -> Value {
         notice("a", json!("old"), json!({"server": "Linear", "requested": true})),
         notice("b", json!("now"), json!({"server": "Linear"})),
         notice("c", Value::Null, json!({"server": "Docs"})),
+        notice("d", json!("wiki"), json!({"server": "Wiki"})),
     ]}))
 }
 
@@ -102,8 +103,15 @@ async fn a_thread_signs_in_to_a_server_with_the_address_the_browser_ended_on() {
             .await
             .is_err()
     );
-    let stranger = thread.finish_mcp_sign_in("Linear", "other", &back()).await;
-    assert!(stranger.is_err());
+    for (server, provider) in [
+        ("Linear", "other"),
+        ("Linear", "wiki"),
+        ("Wiki", "now"),
+        ("Wiki", "old"),
+    ] {
+        let stranger = thread.finish_mcp_sign_in(server, provider, &back()).await;
+        assert!(stranger.is_err(), "{server} {provider}");
+    }
     assert_eq!(fake.payloads(START), std::slice::from_ref(&of));
     assert_eq!(fake.payloads(COMPLETE).len(), 1);
 
@@ -113,6 +121,8 @@ async fn a_thread_signs_in_to_a_server_with_the_address_the_browser_ended_on() {
     finished["providerThreadId"] = json!("old");
     finished["callbackUrl"] = json!(BACK);
     assert_eq!(fake.payloads(COMPLETE)[1], finished);
+    let other = thread.finish_mcp_sign_in("Wiki", "wiki", &back()).await;
+    assert_eq!(other, Ok(AT_MS));
 }
 
 #[tokio::test(flavor = "multi_thread")]
