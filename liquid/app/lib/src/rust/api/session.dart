@@ -661,8 +661,6 @@ abstract class AgentSession implements RustOpaqueInterface {
 
   Future<void> terminalWrite({required String terminal, required String data});
 
-  Future<List<String>> terminals();
-
   Future<String> title();
 
   Future<List<BridgeFileChange>> turnChanges({

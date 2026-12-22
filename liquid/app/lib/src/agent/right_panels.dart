@@ -382,21 +382,12 @@ class RightPanels extends ChangeNotifier {
     }
   }
 
-  Future<void> runCommand(String command) async {
-    final session = state.thread.session;
-    if (session == null) return;
-    final List<String> held;
-    try {
-      held = await session.terminals();
-    } on Object catch (error) {
-      return _fail('The command did not run: $error');
-    }
-    if (!identical(state.thread.session, session)) {
-      return _fail('The command did not run: its thread was closed.');
-    }
-    final id = tabs.freeTerminal(held);
+  void runCommand(String command) {
+    final open = terminals;
+    if (open == null) return;
+    final id = tabs.unseenTerminal();
     _open(TerminalPanelTab.of(id));
-    terminals?.of(id).type('$command\r');
+    open.of(id).type('$command\r');
   }
 
   void openTerminal(String id) {

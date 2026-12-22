@@ -719,8 +719,6 @@ class SessionBackend with HeldOpen {
       _session.openInEditor(editor: editor);
   Future<BridgeHostResources> hostResources() => _session.hostResources();
 
-  Future<List<String>> terminals() => _session.terminals();
-
   Future<void> terminalOpen(
     String terminal, {
     required int cols,

@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show Axis, IconData;
 
+import '../random_hex.dart';
+import '../terminal/thread_terminal.dart' show terminalNumber;
 import '../theme/icons.dart';
 
 enum PanelKind {
@@ -249,16 +251,24 @@ class PanelTabs extends ChangeNotifier {
     _set(all: all, active: next?.id, shown: _shown && next != null);
   }
 
-  String freeTerminal([Iterable<String> held = const []]) {
+  String freeTerminal() {
     final taken = {
-      ...held,
       for (final tab in _all)
-        if (tab is TerminalPanelTab) ...tab.terminals,
+        if (tab is TerminalPanelTab) ...tab.terminals.map(terminalNumber),
     };
     var number = 1;
-    while (taken.contains('term-$number')) {
+    while (taken.contains('$number')) {
       number++;
     }
     return 'term-$number';
+  }
+
+  String unseenTerminal() {
+    final hex = randomHex(16);
+    final uuid = [
+      for (final (from, to) in [(0, 8), (8, 12), (12, 16), (16, 20), (20, 32)])
+        hex.substring(from, to),
+    ].join('-');
+    return '${freeTerminal()}-$uuid';
   }
 }
