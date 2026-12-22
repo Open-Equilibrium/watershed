@@ -41,11 +41,14 @@ impl FilePart {
     }
 
     fn answered(self, range: &str) -> Option<(u64, u64)> {
-        let (span, size) = range.strip_prefix("bytes ")?.split_once('/')?;
+        let (unit, span) = range.split_once(' ')?;
+        let (span, size) = span.split_once('/')?;
         let (first, last) = span.split_once('-')?;
         let size = size.parse::<u64>().ok()?;
         let wanted = self.last().min(size.checked_sub(1)?);
-        let exact = first.parse() == Ok(self.offset) && last.parse() == Ok(wanted);
+        let exact = unit.eq_ignore_ascii_case("bytes")
+            && first.parse() == Ok(self.offset)
+            && last.parse() == Ok(wanted);
         (exact && self.offset <= wanted).then(|| (size, wanted - self.offset + 1))
     }
 }
@@ -445,7 +448,7 @@ mod tests {
         let server = async {
             for reply in [
                 "HTTP/1.1 206 Partial Content\r\ncontent-range: bytes 5-7/9000000000\r\ncontent-length: 3\r\nconnection: close\r\n\r\nabc",
-                "HTTP/1.1 206 Partial Content\r\ncontent-range: bytes 5-8/9\r\ncontent-length: 4\r\nconnection: close\r\n\r\nabcd",
+                "HTTP/1.1 206 Partial Content\r\ncontent-range: Bytes 5-8/9\r\ncontent-length: 4\r\nconnection: close\r\n\r\nabcd",
                 "HTTP/1.1 200 OK\r\ncontent-length: 3\r\nconnection: close\r\n\r\nabc",
             ] {
                 let (mut client, request) = asked(&listener).await;
