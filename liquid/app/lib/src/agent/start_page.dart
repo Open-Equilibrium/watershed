@@ -8,6 +8,7 @@ import '../rust/api/session.dart';
 import '../session/composer_menu.dart';
 import '../session/projects.dart';
 import '../session/session_state.dart';
+import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -56,9 +57,19 @@ class StartPage extends StatelessWidget {
   );
 }
 
+const composerMenuCommands = {
+  Command.chooseModel: ComposerMenu.model,
+  Command.chooseEffort: ComposerMenu.effort,
+  Command.choosePermissions: ComposerMenu.permissions,
+  Command.chooseWorkspace: ComposerMenu.workspace,
+  Command.chooseBranch: ComposerMenu.branch,
+  Command.chooseHost: ComposerMenu.host,
+};
+
 class ComposerMenus {
   final model = GlobalKey<ModelMenuState>();
   final permissions = GlobalKey<MenuButtonState<BridgePermissions>>();
+  final startPermissions = GlobalKey<MenuButtonState<BridgePermissions>>();
   final workspace = GlobalKey<MenuButtonState<bool>>();
   final base = GlobalKey<BasePickerState>();
   final host = GlobalKey<MenuButtonState<String?>>();
@@ -70,7 +81,7 @@ class ComposerMenus {
       case ComposerMenu.effort:
         model.currentState?.showLevels();
       case ComposerMenu.permissions:
-        final chip = permissions.currentState;
+        final chip = permissions.currentState ?? startPermissions.currentState;
         chip == null ? model.currentState?.showPermissions() : chip.toggle();
       case ComposerMenu.workspace:
         workspace.currentState?.toggle();
@@ -203,7 +214,7 @@ class StartStrip extends StatelessWidget {
               ),
             ),
             PermissionsMenu(
-              menu: menus.permissions,
+              menu: menus.startPermissions,
               value: thread.permissions.value,
               note: _permissionsNote(state),
               onChanged: (next) => unawaited(thread.setPermissions(next)),

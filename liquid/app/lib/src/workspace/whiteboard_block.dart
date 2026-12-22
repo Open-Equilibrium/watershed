@@ -76,7 +76,7 @@ class _BlankLineInkState extends State<BlankLineInk> {
     final views = widget.views;
     if ((views.count ?? 0) != 0) return;
     final id = newId();
-    views.focusBoard.value = id;
+    views.focusBlock.value = id;
     try {
       final added = await views.write(
         mutation(
@@ -182,7 +182,7 @@ class _DrawingFrameState extends State<DrawingFrame> implements CellDrop {
     if (_board.pictures) widget.views.cellDrops[widget.view.id] = this;
     _focus.addListener(_changed);
     _board.addListener(_followPages);
-    widget.views.focusBoard.addListener(_takeFocus);
+    widget.views.focusBlock.addListener(_takeFocus);
     WidgetsBinding.instance.addPostFrameCallback((_) => _takeFocus());
   }
 
@@ -195,8 +195,8 @@ class _DrawingFrameState extends State<DrawingFrame> implements CellDrop {
   }
 
   void _takeFocus() {
-    if (!mounted || widget.views.focusBoard.value != widget.view.id) return;
-    widget.views.focusBoard.value = null;
+    if (!mounted || widget.views.focusBlock.value != widget.view.id) return;
+    widget.views.focusBlock.value = null;
     boardTools.tool = BoardTool.pen;
     _focus.requestFocus();
   }
@@ -236,7 +236,7 @@ class _DrawingFrameState extends State<DrawingFrame> implements CellDrop {
       widget.views.cellDrops.remove(widget.view.id);
     }
     _board.removeListener(_followPages);
-    widget.views.focusBoard.removeListener(_takeFocus);
+    widget.views.focusBlock.removeListener(_takeFocus);
     widget.views.releaseBoard(widget.view);
     _focus.dispose();
     super.dispose();

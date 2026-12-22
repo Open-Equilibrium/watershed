@@ -14,7 +14,7 @@ const _writeSinks = {
   'open.value',
   'caret',
   'caret.value',
-  'focusBoard.value',
+  'focusBlock.value',
   'fullBoard.value',
 };
 

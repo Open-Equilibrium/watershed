@@ -1,9 +1,46 @@
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/material.dart';
 
+import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'action_area.dart';
+
+class ThreadDrop extends StatelessWidget {
+  const ThreadDrop({
+    super.key,
+    required this.state,
+    required this.thread,
+    this.enabled = true,
+    required this.child,
+  });
+
+  final SessionState state;
+  final ThreadSession thread;
+  final bool enabled;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([
+      thread.request,
+      thread.handoff,
+      state.agents.open,
+    ]),
+    builder: (context, child) => ChatDrop(
+      enabled:
+          enabled &&
+          !asksQuestions(thread.request.value) &&
+          thread.handoff.value == null &&
+          !state.agents.earlier,
+      onPaths: (paths) =>
+          state.attachPaths.value = [...state.attachPaths.value, ...paths],
+      child: child!,
+    ),
+    child: child,
+  );
+}
 
 class ChatDrop extends StatefulWidget {
   const ChatDrop({

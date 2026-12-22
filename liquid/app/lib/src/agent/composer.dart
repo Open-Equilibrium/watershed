@@ -53,6 +53,7 @@ class Composer extends StatefulWidget {
     required this.controller,
     this.focusNode,
     this.chatSettings,
+    this.shown,
   });
 
   final SessionState state;
@@ -60,6 +61,8 @@ class Composer extends StatefulWidget {
   final FocusNode? focusNode;
 
   final ChatSettingsController? chatSettings;
+
+  final bool Function()? shown;
 
   @override
   State<Composer> createState() => _ComposerState();
@@ -253,7 +256,8 @@ class _ComposerState extends State<Composer> with Listening {
     final sent = _thread;
     if (sent.newAgent ||
         state.agents.composing.value ||
-        state.agents.open.value != null) {
+        state.agents.open.value != null ||
+        state.main != null && (sent.draft || !newThread)) {
       await _send(steer: _steers);
       return;
     }
@@ -261,7 +265,10 @@ class _ComposerState extends State<Composer> with Listening {
       if (sent.starting.value) return;
       final delivered = _send(
         steer: false,
-        openFailed: () => state.openDraft(sent),
+        openFailed: () {
+          state.revealThread?.call();
+          state.openDraft(sent);
+        },
       );
       if (!sent.starting.value) return;
       state.newSession();
@@ -269,13 +276,16 @@ class _ComposerState extends State<Composer> with Listening {
       state.notify(
         NoticeLevel.info,
         'Started in background',
-        open: () => unawaited(
-          state.openThread(
-            sent.key.thread,
-            address: sent.address,
-            root: sent.root!,
-          ),
-        ),
+        open: () {
+          state.revealThread?.call();
+          unawaited(
+            state.openThread(
+              sent.key.thread,
+              address: sent.address,
+              root: sent.root!,
+            ),
+          );
+        },
       );
       return;
     }
@@ -283,7 +293,11 @@ class _ComposerState extends State<Composer> with Listening {
         ? () =>
               state.newSession(start: (address: sent.address, root: sent.root))
         : planNextThread(state);
-    if (await _send(steer: _steers) && identical(state.thread, sent)) moveOn();
+    if (await _send(steer: _steers) &&
+        identical(state.thread, sent) &&
+        (widget.shown?.call() ?? true)) {
+      moveOn();
+    }
   }
 
   void _queue() {
@@ -589,6 +603,11 @@ class _ComposerState extends State<Composer> with Listening {
                             Command.steerQueued: _sendQueuedNow,
                             Command.sendInNewThread: () =>
                                 unawaited(_sendAndMoveOn(newThread: true)),
+                            if (state.main != null)
+                              for (final MapEntry(key: command, value: menu)
+                                  in composerMenuCommands.entries)
+                                command: () =>
+                                    _menus.toggle(menu, context, state),
                             if (busy)
                               Command.stop: () =>
                                   _primary.currentState?.requestStop(),

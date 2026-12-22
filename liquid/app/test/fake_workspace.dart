@@ -8,6 +8,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
 import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/calculation.dart';
 import 'package:liquid/src/rust/api/chart.dart';
+import 'package:liquid/src/rust/api/conversation.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/history.dart';
 import 'package:liquid/src/rust/api/media.dart';
@@ -110,6 +111,7 @@ class FakeWorkspace implements LiquidWorkspace {
   final tables = <BridgeTable>[];
   final whiteboards = <String, BridgeDrawing>{};
   final calculations = <String, List<BridgeLine>>{};
+  final conversations = <String, BridgeConversation>{};
   final charts = <String, BridgeChartSetup>{};
   final chartPoints = <String, List<BridgeChartPoint>>{};
   final chartReaders = <String, List<BridgeResource>>{};

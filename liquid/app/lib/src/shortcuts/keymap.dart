@@ -251,6 +251,10 @@ enum Fixed {
   browserReload('Refresh', Area.browser, '⌘R', [
     Keys(LogicalKeyboardKey.keyR, meta: true),
   ], repeats: false),
+  nextOrPreviousTab('Next or previous tab', Area.app, '⌃⇥ ⌃⇧⇥', [
+    Keys(LogicalKeyboardKey.tab, control: true),
+    Keys(LogicalKeyboardKey.tab, control: true, shift: true),
+  ]),
   switchWorkspace('Switch to a Workspace', Area.app, '⌥⌘1–⌥⌘9', [
     Keys(LogicalKeyboardKey.digit1, meta: true, alt: true),
     Keys(LogicalKeyboardKey.digit2, meta: true, alt: true),
@@ -316,6 +320,38 @@ enum Command {
     'New Page',
     Area.app,
     Keys(LogicalKeyboardKey.keyN, meta: true, shift: true),
+  ),
+  newTab(
+    'New tab',
+    Area.app,
+    Keys(LogicalKeyboardKey.keyT, meta: true),
+    liquid: true,
+  ),
+  closeTab('Close tab', Area.app, Keys(LogicalKeyboardKey.keyW, meta: true)),
+  reopenTab(
+    'Reopen closed tab',
+    Area.app,
+    Keys(LogicalKeyboardKey.keyT, meta: true, shift: true),
+  ),
+  nextTab(
+    'Next tab',
+    Area.app,
+    Keys(LogicalKeyboardKey.arrowRight, meta: true, alt: true),
+  ),
+  previousTab(
+    'Previous tab',
+    Area.app,
+    Keys(LogicalKeyboardKey.arrowLeft, meta: true, alt: true),
+  ),
+  previousThread(
+    'Previous thread',
+    Area.app,
+    Keys(LogicalKeyboardKey.bracketLeft, meta: true, shift: true),
+  ),
+  nextThread(
+    'Next thread',
+    Area.app,
+    Keys(LogicalKeyboardKey.bracketRight, meta: true, shift: true),
   ),
   settings('Settings…', Area.app, Keys(LogicalKeyboardKey.comma, meta: true)),
   commandCenter(
@@ -523,6 +559,11 @@ const _menuCommands = {
   Command.settings,
   Command.newSession,
   Command.newPage,
+  Command.newTab,
+  Command.closeTab,
+  Command.reopenTab,
+  Command.nextTab,
+  Command.previousTab,
   Command.diff,
   Command.terminal,
   Command.usage,
@@ -555,7 +596,6 @@ final _reserved = <(Area?, Keys, String)>[
   for (final keys in Fixed.switchWorkspace.keys)
     (null, keys, 'switching Workspaces'),
   (null, const Keys(LogicalKeyboardKey.keyQ, meta: true), 'Quit'),
-  (null, const Keys(LogicalKeyboardKey.keyW, meta: true), 'Close'),
   (null, const Keys(LogicalKeyboardKey.keyH, meta: true), 'Hide'),
   (
     null,
