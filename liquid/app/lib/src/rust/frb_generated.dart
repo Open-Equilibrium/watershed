@@ -1935,7 +1935,8 @@ abstract class RustLibApi extends BaseApi {
 
   Future<void> crateApiReplicaLiquidWorkspaceConfirmStarts({
     required LiquidWorkspace that,
-    required List<String> starts,
+    required List<String> confirmed,
+    required List<String> declined,
   });
 
   Future<String> crateApiReplicaLiquidWorkspaceDeny({
@@ -15682,7 +15683,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @override
   Future<void> crateApiReplicaLiquidWorkspaceConfirmStarts({
     required LiquidWorkspace that,
-    required List<String> starts,
+    required List<String> confirmed,
+    required List<String> declined,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -15692,7 +15694,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          sse_encode_list_String(starts, serializer);
+          sse_encode_list_String(confirmed, serializer);
+          sse_encode_list_String(declined, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -15705,7 +15708,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiReplicaLiquidWorkspaceConfirmStartsConstMeta,
-        argValues: [that, starts],
+        argValues: [that, confirmed, declined],
         apiImpl: this,
       ),
     );
@@ -15714,7 +15717,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiReplicaLiquidWorkspaceConfirmStartsConstMeta =>
       const TaskConstMeta(
         debugName: "LiquidWorkspace_confirm_starts",
-        argNames: ["that", "starts"],
+        argNames: ["that", "confirmed", "declined"],
       );
 
   @override
@@ -55714,10 +55717,14 @@ class LiquidWorkspaceImpl extends RustOpaque implements LiquidWorkspace {
     applied: applied,
   );
 
-  Future<void> confirmStarts({required List<String> starts}) => RustLib
-      .instance
-      .api
-      .crateApiReplicaLiquidWorkspaceConfirmStarts(that: this, starts: starts);
+  Future<void> confirmStarts({
+    required List<String> confirmed,
+    required List<String> declined,
+  }) => RustLib.instance.api.crateApiReplicaLiquidWorkspaceConfirmStarts(
+    that: this,
+    confirmed: confirmed,
+    declined: declined,
+  );
 
   Future<String> deny({required String proposal}) => RustLib.instance.api
       .crateApiReplicaLiquidWorkspaceDeny(that: this, proposal: proposal);
