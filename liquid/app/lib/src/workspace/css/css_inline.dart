@@ -637,8 +637,14 @@ final class LineBreaker {
     if (kind != PieceKind.text || unit.from == 0 || unit.from >= unit.to) {
       return 0;
     }
-    final own = text.substring(unit.from, unit.to);
-    final first = own.characters.first.length;
+    final first = text.substring(unit.from, unit.to).characters.first.length;
+    final after = unit.from + first;
+    final near = text.substring(after, math.min(text.length, after + 16));
+    final next = near.characters.firstOrNull;
+    final own = text.substring(
+      unit.from,
+      math.max(unit.to, after + (next?.length ?? 0)),
+    );
     return shaper.shape(own, style).between(0, first) -
         shaper.shape(text, style).between(unit.from, unit.from + first);
   }
@@ -692,6 +698,9 @@ final class LineBreaker {
     final own = text.substring(unit.from, unit.to);
     final leads = opened && unit.from > 0 || opensWide(own.codeUnitAt(0));
     final first = own.characters.first.length;
+    if (opened && first == own.length) {
+      return unit._but(width: shaper.shape(own, style).between(0, first));
+    }
     final from = leads && (opened || own.length > 1) ? first : 0;
     final alone = shaper.shape(own, style).between(from, own.length);
     final among = shaper.shape(text, style).between(unit.from + from, unit.to);

@@ -588,3 +588,12 @@ i { display: inline-block; width: 7px; height: 5px; background: #369; }
 b { font-weight: inherit; background: #def; }
 ---
 <div className="page"><p>日本語日本語日本語日本語日本</p><p>日本xx日本 xx日本語日本語日本</p><p className="last">日本語</p><p className="last">xx日本</p><p className="last">日<b>本</b>x<b>本x</b></p><p className="last">日<i />本</p><p className="last">日 x <b>日本</b> </p></div>
+
+=== lines-that-start-inside-kerned-words
+@font-face { font-family: Stout; src: url("./liquid-serif-bold.ttf"); }
+.page { width: 300px; font: 40px Stout; }
+p { margin: 0; word-break: break-all; }
+.a { width: 55px; } .b { width: 80px; }
+span { background: #def; }
+---
+<div className="page"><p className="a"><span>TaTaTaTa</span></p><p className="b"><span>AVAVAVAVA</span></p><p className="b"><span>xAVATaTa</span></p></div>
