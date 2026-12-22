@@ -14,9 +14,9 @@ use crate::{
     AccountRule, Attachment, AttachmentKind, GitHubAccountHost, GitHubRepositoryLookup,
     GitHubStatus, HostProject, HostSettings, HostSettingsPatch, HostThread, ModelChoice,
     ModelFallback, ModelFavorite, ProjectSettings, ProjectSettingsPatch, Provider, ProviderLimits,
-    ProviderStatus, ResetCreditUse, Secret, ThreadMatch, ToolApproval, ToolChanges, UsagePeriod,
-    UsagePriceChange, UsagePrices, UsageRead, UsageSummary, WorkflowDefinitions, WorkflowInbox,
-    WorkflowRunDetail, WorkflowWrite,
+    ProviderStatus, ResetCreditUse, Secret, ThreadMatch, ToolApproval, ToolChanges, UsageAnswer,
+    UsagePeriod, UsagePriceChange, UsagePrices, UsageRead, UsageSummary, WorkflowDefinitions,
+    WorkflowInbox, WorkflowRunDetail, WorkflowWrite,
 };
 
 use super::Host;
@@ -34,7 +34,24 @@ impl Host {
         self.watch(api::Stream::HostNotices).await
     }
 
+    pub async fn watch_scheduled_tasks(
+        &self,
+    ) -> Result<crate::Watch<Vec<crate::ScheduledTask>>, String> {
+        self.watch(api::Stream::ScheduledTasks).await
+    }
+
     calls! {
+        change_task(id: &str, change: crate::TaskChange) -> Option<crate::Secret> =>
+            Call::Host(HostCall::ChangeTask { id: id.to_owned(), change });
+        add_task(task: crate::NewTask) -> crate::AddedRoutine => Call::Host(HostCall::AddTask(task));
+        task_projects() -> Vec<crate::TaskProject> => Call::Host(HostCall::TaskProjects);
+        task_webhook(id: &str) -> crate::Secret => Call::Host(HostCall::TaskWebhook(id.to_owned()));
+        renew_task_webhook(id: &str) -> crate::Secret =>
+            Call::Host(HostCall::RenewTaskWebhook(id.to_owned()));
+        task_deliveries(id: &str) -> Vec<crate::WebhookDelivery> =>
+            Call::Host(HostCall::TaskDeliveries(id.to_owned()));
+        task_request(id: &str, delivery: &str) -> crate::WebhookRequest =>
+            Call::Host(HostCall::TaskRequest { id: id.to_owned(), delivery: delivery.to_owned() });
         upload_attachment(kind: AttachmentKind, name: &str, mime_type: &str, bytes: &[u8]) -> Attachment =>
             Call::Host(HostCall::UploadAttachment {
                 kind, name: name.to_owned(), mime_type: mime_type.to_owned(),
@@ -55,6 +72,8 @@ impl Host {
         github_accounts() -> Vec<GitHubAccountHost> => Call::Host(HostCall::GitHubAccounts);
         set_github_account(rule: &AccountRule) -> () =>
             Call::Host(HostCall::SetGitHubAccount(rule.clone()));
+        set_github_host(host: &str, on: bool) -> () =>
+            Call::Host(HostCall::SetGitHubHost { host: host.to_owned(), on });
         lookup_repository(repository: &str) -> GitHubRepositoryLookup =>
             Call::Host(HostCall::LookupRepository { repository: repository.to_owned() });
         add_project(root: &str) -> HostProject =>
@@ -78,8 +97,11 @@ impl Host {
         fallback_model() -> Option<ModelChoice> => Call::Host(HostCall::FallbackModel);
         set_fallback_model(choice: Option<&ModelChoice>) -> () =>
             Call::Host(HostCall::SetFallbackModel(choice.cloned()));
-        model_fallback(wanted: &ModelChoice) -> Option<ModelFallback> =>
-            Call::Host(HostCall::ModelFallback(wanted.clone()));
+        model_fallback(wanted: &ModelChoice, root: Option<&str>) -> Option<ModelFallback> =>
+            Call::Host(HostCall::ModelFallback {
+                wanted: wanted.clone(),
+                root: root.map(str::to_owned),
+            });
         favorites() -> Vec<ModelFavorite> => Call::Host(HostCall::Favorites);
         catalog(cwd: &str, instance: &str, set: SetChoice, changes: ToolChanges) -> crate::Catalog =>
             Call::Host(HostCall::Catalog {
@@ -100,6 +122,8 @@ impl Host {
         provider_statuses() -> Vec<ProviderStatus> => Call::Host(HostCall::ProviderStatuses);
         update_provider(instance: &str) -> () =>
             Call::Host(HostCall::UpdateProvider(instance.to_owned()));
+        force_stop(thread: &str) -> crate::ForceStop =>
+            Call::Host(HostCall::ForceStop(thread.to_owned()));
         tool_approvals() -> Vec<ToolApproval> => Call::Host(HostCall::ToolApprovals);
         revoke_tool_approvals(approvals: &[ToolApproval]) -> () =>
             Call::Host(HostCall::RevokeToolApprovals(approvals.to_vec()));
@@ -112,6 +136,8 @@ impl Host {
         usage_prices() -> UsagePrices => Call::Host(HostCall::UsagePrices);
         set_usage_prices(changes: &[UsagePriceChange]) -> () =>
             Call::Host(HostCall::SetUsagePrices(changes.to_vec()));
+        set_usage_access(instance: &str, allowed: bool, how: UsageAnswer) -> bool =>
+            Call::Host(HostCall::SetUsageAccess { instance: instance.to_owned(), allowed, how });
         use_reset_credit(instance: &str, credit_id: Option<&str>) -> ResetCreditUse =>
             Call::Host(HostCall::UseResetCredit {
                 instance: instance.to_owned(),

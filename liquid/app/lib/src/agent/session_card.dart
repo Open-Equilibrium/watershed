@@ -10,7 +10,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/workspace_state.dart';
-import 'agent_dialogs.dart';
+import 'routine_dialog.dart';
 import 'branch_menu.dart';
 import 'card_agent.dart';
 import 'card_editor.dart';
@@ -324,7 +324,8 @@ class _SessionCardState extends State<SessionCard> {
         'figures': (divided) =>
             _StatisticsSection(state: state, divided: divided),
       if (limits != null && hasUsage)
-        'usage': (divided) => UsageSection(limits: limits, divided: divided),
+        'usage': (divided) =>
+            UsageSection(state: state, limits: limits, divided: divided),
       if (window != null)
         'context': (divided) => CardSection(
           divided: divided,

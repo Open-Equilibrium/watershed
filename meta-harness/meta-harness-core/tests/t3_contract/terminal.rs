@@ -1,6 +1,25 @@
 use super::*;
 use meta_harness_core::{CommandOutputKind, ItemId, ItemKind, TerminalEvent};
 
+async fn printed(output: &mut remote::Stream<TerminalEvent>, marker: &str) {
+    tokio::time::timeout(Duration::from_secs(60), async {
+        let mut text = String::new();
+        while let Some(event) = output.recv().await.unwrap() {
+            match event {
+                TerminalEvent::Snapshot { history, .. } => text.push_str(&history),
+                TerminalEvent::Output { data, .. } => text.push_str(&data),
+                _ => continue,
+            }
+            if !text.is_empty() && text.contains(marker) {
+                return;
+            }
+        }
+        panic!("terminal ended before printing {marker}");
+    })
+    .await
+    .expect("the shell prints its prompt and command output");
+}
+
 pub(super) async fn check(thread: &remote::Thread) {
     thread.terminal_open("term-1", 80, 24).await.unwrap();
     let mut output = thread.terminal_events("term-1", 80, 24).await.unwrap();
@@ -12,23 +31,12 @@ pub(super) async fn check(thread: &remote::Thread) {
                 .await
                 .unwrap();
         }
-        tokio::time::timeout(Duration::from_secs(60), async {
-            let mut text = String::new();
-            while let Some(event) = output.recv().await.unwrap() {
-                match event {
-                    TerminalEvent::Snapshot { history, .. } => text.push_str(&history),
-                    TerminalEvent::Output { data, .. } => text.push_str(&data),
-                    _ => continue,
-                }
-                if !text.is_empty() && text.contains(marker) {
-                    return;
-                }
-            }
-            panic!("terminal ended before printing {marker}");
-        })
-        .await
-        .expect("the shell prints its prompt and command output");
+        printed(&mut output, marker).await;
     }
+    assert_eq!(thread.terminals().await.unwrap(), ["term-1"]);
+    let mut unknown = thread.terminal_events("term-9", 80, 24).await.unwrap();
+    assert!(unknown.recv().await.is_err());
+    assert_eq!(thread.terminals().await.unwrap(), ["term-1"]);
     thread.terminal_resize("term-1", 100, 30).await.unwrap();
     thread.terminal_clear("term-1").await.unwrap();
     thread.terminal_close("term-1").await.unwrap();
@@ -60,12 +68,14 @@ pub(super) async fn command_output(thread: &remote::Thread) {
         .id;
     let mut output = thread.command_output(command).await.unwrap();
     let mut shown = None;
+    let mut stopped = false;
     tokio::time::timeout(Duration::from_secs(60), async {
         while let Some(frame) = output.recv().await.unwrap() {
             assert!(frame.text.len() <= 1024 * 1024, "{}", frame.text.len());
-            if frame.running && frame.text.contains("line\u{1b}[0m 50000") && shown.is_none() {
+            if frame.running && frame.text.contains("line\u{1b}[0m 50000") && !stopped {
                 assert_eq!(frame.kind, CommandOutputKind::Replace);
                 thread.stop().await.unwrap();
+                stopped = true;
             }
             shown = Some(frame);
         }
@@ -82,6 +92,8 @@ pub(super) async fn page(thread: &remote::Thread, home: &Path) {
     let mut tabs = thread.browser_tabs().await.unwrap();
     assert_eq!(tabs.current(), Vec::new());
     thread.terminal_open("term-2", 80, 24).await.unwrap();
+    let mut output = thread.terminal_events("term-2", 80, 24).await.unwrap();
+    printed(&mut output, "").await;
     let t3 = t3();
     let command = format!(
         "'{}' browser open --base-dir '{}' http://127.0.0.1:9/page\r",

@@ -259,6 +259,7 @@ class BridgeTurn {
   final PlatformInt64 added;
   final PlatformInt64 removed;
   final bool checkpoint;
+  final bool repositoriesChanged;
   final bool retryable;
   final BridgeQueuedMessage? queued;
 
@@ -272,6 +273,7 @@ class BridgeTurn {
     required this.added,
     required this.removed,
     required this.checkpoint,
+    this.repositoriesChanged = false,
     required this.retryable,
     this.queued,
   });
@@ -287,6 +289,7 @@ class BridgeTurn {
       added.hashCode ^
       removed.hashCode ^
       checkpoint.hashCode ^
+      repositoriesChanged.hashCode ^
       retryable.hashCode ^
       queued.hashCode;
 
@@ -304,6 +307,7 @@ class BridgeTurn {
           added == other.added &&
           removed == other.removed &&
           checkpoint == other.checkpoint &&
+          repositoriesChanged == other.repositoriesChanged &&
           retryable == other.retryable &&
           queued == other.queued;
 }

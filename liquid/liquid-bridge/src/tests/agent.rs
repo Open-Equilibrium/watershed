@@ -93,6 +93,7 @@ fn begin(project: &AgentProject, prompt: &str) -> AgentSession {
             Vec::new(),
             Vec::new(),
             Vec::new(),
+            Vec::new(),
             BridgeSetChoice::no_set(),
             BridgeToolChanges::default(),
         )
@@ -233,6 +234,7 @@ fn a_session_starts_under_its_given_id_branch_and_title_and_only_a_built_in_one_
             Vec::new(),
             Vec::new(),
             Vec::new(),
+            Vec::new(),
         )
     };
     let blocked = fixture.0.0.join("blocked");
@@ -255,6 +257,7 @@ fn a_session_starts_under_its_given_id_branch_and_title_and_only_a_built_in_one_
             Some("7-given".to_owned()),
             None,
             BridgePermissions::FullAccess,
+            Vec::new(),
             Vec::new(),
             Vec::new(),
             Vec::new(),
@@ -326,7 +329,10 @@ fn a_session_streams_diffs_reverts_and_exports_through_the_bridge() {
     send(&session, "append second");
     follow_turns(&session, 2);
 
-    let changes = session.turn_changes(2, 2, false).expect("changes");
+    let sections = session.turn_changes(2, 2, false).expect("changes");
+    assert_eq!(sections.len(), 1);
+    assert_eq!(sections[0].repository_path, None);
+    let changes = &sections[0].files;
     assert_eq!(changes.len(), 1);
     assert_eq!(
         (changes[0].path.as_str(), changes[0].added),
@@ -527,6 +533,7 @@ fn a_project_starts_finds_opens_archives_and_deletes_its_sessions() {
             Vec::new(),
             Vec::new(),
             Vec::new(),
+            Vec::new(),
             BridgeSetChoice::no_set(),
             BridgeToolChanges::default(),
         )
@@ -561,6 +568,7 @@ fn a_project_starts_finds_opens_archives_and_deletes_its_sessions() {
             None,
             None,
             BridgePermissions::FullAccess,
+            Vec::new(),
             Vec::new(),
             Vec::new(),
             Vec::new(),
@@ -623,6 +631,11 @@ fn a_draft_start_carries_its_annotations_and_diff_comments_into_the_first_messag
             Vec::new(),
             vec![comment],
             vec![annotation],
+            vec![BridgeThreadReference {
+                environment: "env-1".to_owned(),
+                thread: "thread-2".to_owned(),
+                title: "Side chat".to_owned(),
+            }],
             BridgeSetChoice::no_set(),
             BridgeToolChanges::default(),
         )
@@ -649,7 +662,7 @@ fn a_draft_start_carries_its_annotations_and_diff_comments_into_the_first_messag
         .expect("T3 stores the first message");
     let records = message["context"]["records"].as_array().expect("records");
     let kinds: Vec<&str> = records.iter().filter_map(|r| r["kind"].as_str()).collect();
-    assert_eq!(kinds, ["review-comment", "preview-annotation"]);
+    assert_eq!(kinds, ["review-comment", "preview-annotation", "thread"]);
     assert_eq!(records[1]["comment"], "Make this larger.");
     stop(service);
 }
@@ -958,6 +971,7 @@ fn a_session_queues_edits_cancels_and_stops_turns_through_the_bridge() {
             Vec::new(),
             Vec::new(),
             Vec::new(),
+            Vec::new(),
             BridgeSetChoice::no_set(),
             BridgeToolChanges::default(),
         )
@@ -1172,7 +1186,7 @@ fn a_thread_has_no_machine_to_move_to_until_one_is_linked() {
     assert!(thread.snapshot().expect("the snapshot").handoff.is_none());
     assert!(
         thread
-            .handoff_start("no-such-machine".to_owned(), None)
+            .handoff_start("no-such-machine".to_owned(), None, None)
             .is_err(),
         "a move to a machine that is not linked is refused"
     );
@@ -1278,7 +1292,7 @@ fn a_host_keeps_its_settings_favorites_and_models_through_the_bridge() {
         host.fallback_model().expect("fallback model"),
         Some(choice.clone())
     );
-    assert_eq!(host.model_fallback(choice).expect("no limit"), None);
+    assert_eq!(host.model_fallback(choice, None).expect("no limit"), None);
     host.set_source_control_writer_model(None)
         .expect("writer model cleared");
     assert_eq!(
@@ -1355,6 +1369,7 @@ fn a_session_reads_searches_attaches_and_drives_a_terminal_through_the_bridge() 
     thread
         .terminal_open("main".to_owned(), 80, 24)
         .expect("the terminal opens");
+    assert_eq!(thread.terminals().expect("terminals"), ["main"]);
     thread
         .terminal_write("main".to_owned(), "true\n".to_owned())
         .expect("input is written");

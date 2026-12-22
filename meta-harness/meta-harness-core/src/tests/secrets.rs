@@ -8,6 +8,7 @@ use super::thread::{follow_answering, projection, run};
 use crate::api::{Call, HostCall, Pairing, T3Pairing, ThreadCall};
 use crate::event::{RequestId, Secret, SecretField};
 use crate::host::pasted_key::store_pasted_key;
+use crate::remote::answer_lost;
 
 const ANSWER: &str = "secrets.answerRequest";
 const STORE: &str = "secrets.storePasted";
@@ -125,6 +126,48 @@ async fn a_secret_answer_reaches_t3_as_its_own_client_sends_it_and_shows_in_no_e
             to("s1", json!({"type": "decline"})),
         ]
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_signing_secret_shows_in_no_debug_output_or_error_and_a_lost_answer_is_told_apart() {
+    let secret = "fake \"signing\" secret";
+    let change: Call = serde_json::from_value(json!({"host": {"change_task": {"id": "t1",
+        "change": {"edit": {"signature": {"check": {"secret": secret, "signature":
+            {"header": "x-signature", "encoding": "hex", "prefix": ""}}}}}}}}))
+    .unwrap();
+    assert!(!format!("{change:?}").contains("signing"), "{change:?}");
+
+    let fake = Fake::start(|_, task, id| match task["title"].as_str() {
+        Some("echoed") => vec![fail(
+            id,
+            json!({"_tag": "Fail", "error": {"message": format!("Expected less than {task}")}}),
+        )],
+        Some("refused") => vec![fail(
+            id,
+            json!({"_tag": "Fail", "error": {"message": "Schedule task not found."}}),
+        )],
+        _ => Vec::new(),
+    })
+    .await;
+    let client = fake.client().await;
+    let save = async |title: &str| {
+        let signature = json!({"header": "x-signature", "secret": secret});
+        let task = json!({"title": title, "schedule": {"signature": signature}});
+        crate::host::scheduled_tasks::save(&client, task)
+            .await
+            .unwrap_err()
+    };
+    let echoed = save("echoed").await;
+    assert!(!echoed.contains("signing\\"), "{echoed}");
+    assert_eq!(echoed, "T3 refused the signing secret.");
+    let refused = save("refused").await;
+    assert!(refused.contains("Schedule task not found."), "{refused}");
+    assert!(!answer_lost(&refused));
+    let (lost, ()) = tokio::join!(save("lost"), async {
+        fake.received("scheduledTasks.upsert", 3).await;
+        fake.close();
+    });
+    assert!(answer_lost(&lost), "{lost}");
 }
 
 #[test]

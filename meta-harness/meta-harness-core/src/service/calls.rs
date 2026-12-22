@@ -53,6 +53,12 @@ pub(super) async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Val
         ThreadCall::BrowserOpen { url, viewport } => to(thread
             .browser_open(url.as_deref(), viewport.as_ref())
             .await?),
+        ThreadCall::BrowserDownload { tab, id } => to(thread.browser_download(&tab, &id).await?),
+        ThreadCall::BrowserUpload {
+            tab,
+            chooser,
+            files,
+        } => to(thread.browser_upload(&tab, &chooser, &files).await?),
         ThreadCall::PreviewOpen(_)
         | ThreadCall::PreviewWrite { .. }
         | ThreadCall::PreviewClose
@@ -60,6 +66,7 @@ pub(super) async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Val
         ThreadCall::ListFiles(directory) => to(thread.list_files(directory.as_deref()).await?),
         ThreadCall::ReadFile(path) => to(thread.read_file(&path).await?),
         ThreadCall::WriteFile { path, contents } => to(thread.write_file(&path, &contents).await?),
+        ThreadCall::Terminals => to(thread.terminals().await?),
         ThreadCall::FileShell => to(thread.file_shell().await?),
         ThreadCall::HtmlRenderPage { attachment, title } => {
             to(thread.html_render_page(&attachment, &title).await?)
@@ -167,6 +174,14 @@ pub(super) async fn git_call(git: &crate::Git, call: GitCall) -> Result<Value, S
             to(git.pull_request_files(number, commit.as_deref()).await?)
         }
         GitCall::PullRequestActivity(number) => to(git.pull_request_activity(number).await?),
+        GitCall::PullRequestArtifacts(at) => to(git.pull_request_artifacts(&at).await?),
+        GitCall::PullRequestArtifactHtml {
+            at,
+            artifact,
+            updated,
+        } => to(git
+            .pull_request_artifact_html(&at, artifact, &updated)
+            .await?),
         GitCall::SubmitReview {
             number,
             verdict,

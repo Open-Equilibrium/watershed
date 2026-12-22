@@ -3,17 +3,18 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use tokio::task::JoinHandle;
 
 use super::{Shared, sets, to};
 use crate::agents::{self, Agent, AgentChangeKind, Sent, Snapshot};
 use crate::api::{AgentsCall, ThreadCall};
 use crate::handoff::Handoff;
+use crate::host::scheduled_tasks::{self, Changed};
 use crate::thread::TurnStatus;
 use crate::{
-    AgentEvent, Permissions, SetChoice, StartThread, Thread, ThreadReference, Workspace, arrival,
-    handoff, thread_reference, thread_sets,
+    AgentEvent, NewTask, Permissions, SetChoice, StartThread, TaskChange, Thread, ThreadReference,
+    Workspace, arrival, handoff, thread_reference, thread_sets,
 };
 
 pub(super) const RETRY: Duration = Duration::from_secs(10);
@@ -172,13 +173,66 @@ pub(super) async fn change_automation(
     let _serial = shared.agents.serial.lock().await;
     let answer = thread.forward(call).await?;
     if let Some(agent) = agent()? {
-        absorb_routines(shared, &agent, |routines| {
-            for task in routines.iter_mut().filter(|task| task["id"] == id.as_str()) {
-                task[key] = value.clone();
-            }
-        })?;
+        let fields = Map::from_iter([(key.to_owned(), value)]);
+        absorb_task(shared, &agent, &id, &Changed::Fields(fields))?;
     }
     Ok(answer)
+}
+
+fn woken(shared: &Shared, task: &Value) -> Result<Option<Agent>, String> {
+    match task["threadId"].as_str() {
+        Some(thread) => agents::of_thread(&shared.store.db(), &shared.home, thread),
+        None => Ok(None),
+    }
+}
+
+fn set_on_agent(agent: &Agent) -> String {
+    format!(
+        "This task wakes the persistent agent {}, whose project, model, permissions and \
+         workspace it uses. Change them on the agent.",
+        agent.name
+    )
+}
+
+async fn saved_earlier(shared: &Shared, id: Option<&str>) -> Result<Option<Value>, String> {
+    let Some(id) = id else { return Ok(None) };
+    Ok(scheduled_tasks::find(&shared.host.scheduled_tasks().await?, id).ok())
+}
+
+pub(super) async fn add_task(shared: &Shared, task: &NewTask) -> Result<Value, String> {
+    let _serial = shared.agents.serial.lock().await;
+    if let Some(earlier) = saved_earlier(shared, task.id.as_deref()).await?
+        && let Some(agent) = woken(shared, &earlier)?
+    {
+        return Err(set_on_agent(&agent));
+    }
+    to(shared.host.add_task(task).await?)
+}
+
+pub(super) async fn change_task(
+    shared: &Shared,
+    id: &str,
+    change: TaskChange,
+) -> Result<Value, String> {
+    let _serial = shared.agents.serial.lock().await;
+    let task = scheduled_tasks::find(&shared.host.scheduled_tasks().await?, id)?;
+    let agent = woken(shared, &task)?;
+    if let Some(agent) = &agent {
+        if change.sets_up() {
+            return Err(set_on_agent(agent));
+        }
+        staying(shared, &agent.id).await?;
+    }
+    let (changed, webhook) = scheduled_tasks::change(&shared.host, &task, change).await?;
+    if let Some(agent) = agent {
+        absorb_task(shared, &agent, id, &changed)?;
+        announce(shared);
+    }
+    to(webhook)
+}
+
+fn absorb_task(shared: &Shared, agent: &Agent, id: &str, changed: &Changed) -> Result<(), String> {
+    absorb_routines(shared, agent, |routines| changed.absorb(id, routines))
 }
 
 pub(super) async fn call(shared: &Arc<Shared>, call: AgentsCall) -> Result<Value, String> {
@@ -238,13 +292,22 @@ pub(super) async fn call(shared: &Arc<Shared>, call: AgentsCall) -> Result<Value
         AgentsCall::AddRoutine { name, routine } => {
             let agent = staying(shared, &name).await?;
             let thread = current(shared, &agent).await?;
-            let added = thread.add_routine(&agent, &routine).await?;
+            if let Some(earlier) = saved_earlier(shared, routine.id.as_deref()).await?
+                && earlier["threadId"] != thread.id()
+            {
+                return Err("Another scheduled task has this id.".to_owned());
+            }
+            let saved = thread.add_routine(&agent, &routine).await?;
+            let added = shared.host.added_task(&saved).await?;
             let task = thread
                 .routine_tasks()
                 .await?
                 .into_iter()
                 .find(|task| task["id"] == added.id.as_str());
-            absorb_routines(shared, &agent, |routines| routines.extend(task.clone()))?;
+            absorb_routines(shared, &agent, |routines| {
+                routines.retain(|routine| routine["id"] != added.id.as_str());
+                routines.extend(task.clone());
+            })?;
             announce(shared);
             to(added)
         }
@@ -263,9 +326,7 @@ pub(super) async fn call(shared: &Arc<Shared>, call: AgentsCall) -> Result<Value
                 return Err(format!("Agent {name} has no routine {id}."));
             }
             thread.remove_routine(&id).await?;
-            absorb_routines(shared, &agent, |routines| {
-                routines.retain(|task| task["id"] != id.as_str());
-            })?;
+            absorb_task(shared, &agent, &id, &Changed::Removed)?;
             announce(shared);
             to(())
         }

@@ -7,14 +7,19 @@ import 'browser_history.dart';
 const browserLivePages = 8;
 
 class BrowserPages extends ChangeNotifier {
-  BrowserPages(this._create, {BrowserHistories? histories, this._defaults})
-    : _histories = histories ?? BrowserHistories();
+  BrowserPages(
+    this._create, {
+    BrowserHistories? histories,
+    this._defaults,
+    this._onRequest,
+  }) : _histories = histories ?? BrowserHistories();
 
   final BrowserEngineFactory _create;
   final BrowserDefaults Function()? _defaults;
+  final void Function(String page, BrowserRequest request)? _onRequest;
   final _titles = <String, String>{};
   final _live = <String, BrowserPage>{};
-  final _parked = <String, BrowserMemo>{};
+  final _memos = <String, BrowserMemo>{};
   final BrowserHistories _histories;
 
   BrowserHistory historyOf(String project) => _histories.of(project);
@@ -25,10 +30,17 @@ class BrowserPages extends ChangeNotifier {
     while (_live.length > browserLivePages) {
       final oldest = _live.keys.first;
       final evicted = _live.remove(oldest)!;
-      _parked[oldest] = evicted.memo;
+      _memos[oldest] = evicted.memo;
       evicted.dispose();
     }
     return page;
+  }
+
+  BrowserMemo? memoOf(String page) => _memos[page];
+
+  void park(String page, BrowserMemo memo) {
+    _memos[page] = memo;
+    _titles[page] = _titleOf(null, memo.url);
   }
 
   String titleOf(String page) => _titles[page] ?? 'Browser';
@@ -42,7 +54,7 @@ class BrowserPages extends ChangeNotifier {
 
   void discard(String thread) {
     _live.remove(thread)?.dispose();
-    _parked.remove(thread);
+    _memos.remove(thread);
     _titles.remove(thread);
   }
 
@@ -52,12 +64,12 @@ class BrowserPages extends ChangeNotifier {
       page.dispose();
     }
     _live.clear();
-    _parked.clear();
+    _memos.clear();
     super.dispose();
   }
 
   BrowserPage _revive(String thread) {
-    final memo = _parked.remove(thread);
+    final memo = _memos[thread];
     final defaults = _defaults?.call() ?? const BrowserDefaults();
     final page = BrowserPage(
       _create,
@@ -65,10 +77,13 @@ class BrowserPages extends ChangeNotifier {
       viewport: defaults.viewport,
     );
     if (memo != null) page.restore(memo);
+    page.requests.listen((request) => _onRequest?.call(thread, request));
     page.addListener(() {
       final title = _titleOf(page.status.title, page.status.url);
-      if (_titles[thread] == title) return;
+      final memo = page.memo;
+      if (_titles[thread] == title && _memos[thread] == memo) return;
       _titles[thread] = title;
+      _memos[thread] = memo;
       notifyListeners();
     });
     return page;

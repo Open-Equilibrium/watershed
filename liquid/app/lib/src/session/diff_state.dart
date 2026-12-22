@@ -7,6 +7,8 @@ import '../rust/api/events.dart';
 import '../rust/api/git.dart';
 import '../rust/api/session.dart';
 
+String sectionKey(BridgeDiffSection section) => section.repositoryPath ?? '.';
+
 class DiffState {
   DiffState({required this.comments, required this.hideWhitespace});
 
@@ -16,6 +18,8 @@ class DiffState {
   final shown = ValueNotifier<Compared?>(null);
   final shownScope = ValueNotifier<DiffScope>(const LatestTurn());
   final changed = ValueNotifier<List<BridgeFileChange>?>(null);
+  final sections = ValueNotifier<List<BridgeDiffSection>>(const []);
+  final section = ValueNotifier<String?>(null);
   final changesProblem = ValueNotifier<({String title, String text})?>(null);
   final ValueNotifier<bool> hideWhitespace;
 
@@ -25,6 +29,18 @@ class DiffState {
   final commits = ValueNotifier<BridgeBranchCommits?>(null);
   final commitsAt = ValueNotifier<String?>(null);
   final commitsProblem = ValueNotifier<String?>(null);
+
+  BridgeDiffSection? get shownSection => sections.value
+      .where((listed) => sectionKey(listed) == section.value)
+      .firstOrNull;
+
+  void showSections() {
+    final only = shownSection;
+    changed.value = [
+      for (final listed in only == null ? sections.value : [only])
+        ...listed.files,
+    ];
+  }
 
   GitBackend? shownGit;
   BridgeRepository? shownRepository;

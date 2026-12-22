@@ -98,6 +98,32 @@ void main() {
     expect(tabs(tester), ['[Browser]']);
   });
 
+  testWidgets('dragging one of several picked tabs moves them all, and '
+      'dragging another one lets go of them', (tester) async {
+    final chat = await showChat(tester);
+    for (final label in ['Browser', 'Diff', 'Files', 'Linked items']) {
+      await chat.openPanel(label);
+    }
+    await tap(tester, chat.tab('Diff'));
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tap(tester, chat.tab('Browser'));
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+
+    Future<void> drag(String tab, String onto) async {
+      final from = tester.getCenter(chat.tab(tab));
+      final by = tester.getCenter(chat.tab(onto)) - from;
+      await tester.timedDragFrom(from, by, const Duration(milliseconds: 200));
+      await tester.pumpAndSettle();
+    }
+
+    await drag('Diff', 'Linked items');
+    expect(tabs(tester), ['Files', 'Linked items', 'Browser', '[Diff]']);
+    await drag('Files', 'Linked items');
+    expect(tabs(tester), ['Linked items', '[Files]', 'Browser', 'Diff']);
+    await chat.press(LogicalKeyboardKey.keyW);
+    expect(tabs(tester), hasLength(3));
+  });
+
   testWidgets('⌘W in a terminal asks before it ends the shell, and with the '
       'focus in the chat leaves the panel alone', (tester) async {
     final chat = await showChat(tester);

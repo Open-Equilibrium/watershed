@@ -197,6 +197,14 @@ pub enum BridgeChangeStatus {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeDiffSection {
+    pub repository_path: Option<String>,
+    pub name: String,
+    pub folder: String,
+    pub files: Vec<BridgeFileChange>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeFileChange {
     pub path: String,
     pub shown: String,

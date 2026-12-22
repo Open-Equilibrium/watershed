@@ -156,6 +156,18 @@ extension SessionHosts on SessionState {
     return null;
   }
 
+  Future<HostThread?> findThread(String environment, String id) async {
+    final found = hostIn(environment);
+    if (found == null) return null;
+    final (:address, :host) = found;
+    return listedThread(id, host) ??
+        (await _listSessions(
+          address,
+          host,
+          environment,
+        )).where((listed) => listed.thread.id == id).firstOrNull;
+  }
+
   Future<bool> loadThreads() async {
     if (main case final main?) return main.loadThreads();
     final listing = ++_listings;
@@ -193,7 +205,7 @@ extension SessionHosts on SessionState {
         final starred = await view.favorites();
         draft.providers.value = listed;
         draft.favorites.value = starred;
-        draft.model.value ??= _offeredDefault(listed) ?? _firstModel(listed);
+        draft.model.value ??= startModel(listed);
         await _standIn(draft, view);
       }
       final git = draft.git.value;
@@ -211,14 +223,16 @@ extension SessionHosts on SessionState {
   Future<void> _standIn(ThreadSession draft, HostBackend host) async {
     final wanted = draft.wantedModel;
     if (wanted == null || !draft.draft || draft._modelPicked) return;
+    final root = draft.startRoot.value;
     final BridgeModelFallback? found;
     try {
-      found = await host.modelFallback(wanted);
+      found = await host.modelFallback(wanted, root);
     } on Object catch (_) {
       return;
     }
     if (!draft.draft ||
         draft._modelPicked ||
+        draft.startRoot.value != root ||
         !identical(draft.wantedModel, wanted)) {
       return;
     }
@@ -266,6 +280,9 @@ extension SessionHosts on SessionState {
       environment: environment,
       threads: threads,
     );
+    panelMemory.retain(environment, {
+      for (final listed in threads) listed.thread.id,
+    }, address: address);
   }
 
   Future<List<HostThread>> _listSessions(
@@ -430,6 +447,14 @@ extension SessionHosts on SessionState {
   Future<void> removeHost(String? address) async {
     if (!thread.draft && thread.address == address) newSession();
     _agents.close(address);
+    for (final environment in {
+      ?_agents.lastEnvironmentOf(address),
+      ...panelMemory.environmentsAt(address),
+    }) {
+      if (_agents.inEnvironment(environment) == null) {
+        panelMemory.forget(environment);
+      }
+    }
     _threadLists.remove(address);
     _setProblem(address, null);
     unawaited(sidebar.forgetHost(address, hostAddresses));

@@ -36,9 +36,22 @@ pub(super) async fn stored_records(host: &remote::Host, home: &Path) {
     );
 
     let mut start = start("Read the picture", worktree(), Permissions::FullAccess);
-    start.outgoing.attachments = vec![attachment];
+    start.outgoing.attachments = vec![attachment.clone()];
     let thread = project.start(start).await.unwrap();
     wait(&thread, completed(1)).await;
+    let record = thread.record().await.unwrap();
+    let own = user_message(&record, "Read the picture")["attachments"][0]["id"]
+        .as_str()
+        .unwrap();
+    assert_ne!(own, attachment.id);
+    for id in [attachment.id.as_str(), own] {
+        host.discard_attachment(id).await.unwrap();
+    }
+    assert!(!stored_under(home, &format!("{}.png", attachment.id)));
+    assert!(
+        stored_under(home, &format!("{own}.png")),
+        "the thread keeps its own copy of a discarded upload"
+    );
     let shot = host
         .upload_attachment(AttachmentKind::Image, "pixel.png", "image/png", PIXEL)
         .await

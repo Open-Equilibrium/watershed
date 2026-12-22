@@ -1,14 +1,14 @@
 use std::fmt::Debug;
 
 use meta_harness_core::{
-    Agent, AgentChange, AgentChangeKind, BrowserViewport, CategoryCost, ChatItem, ChecksState,
-    GitHubStatus, Group, HostResources, IssueLinkedPullRequest, ItemDetail, ItemId, ItemKind,
-    LimitsAccount, Lineage, LineageRow, ModelAlias, ModelChoice, ModelPrice, Pace, Permissions,
-    Placement, PreviewAnnotation, ProjectScript, ProviderLimits, PullRequestState, Refs, Relation,
-    RemoteBranches, Repository, ServerBrowserTab, ServerBrowserTabState, Signals, SubagentAsk,
-    SubagentRow, SubagentState, ThreadChange, ThreadPullRequest, ThreadState, ThreadSummary,
-    TokenSplit, TurnId, Undoable, UsageBucket, UsageLimits, UsagePriceChange, UsageSource,
-    UsageSummary, UsageWindow, WorkflowStepEntry,
+    Agent, AgentChange, AgentChangeKind, BrowserDownload, BrowserViewport, CategoryCost, ChatItem,
+    ChecksState, GitHubStatus, Group, HostResources, IssueLinkedPullRequest, ItemDetail, ItemId,
+    ItemKind, LimitsAccount, Lineage, LineageRow, ModelAlias, ModelChoice, ModelPrice, Pace,
+    Permissions, Placement, PreviewAnnotation, ProjectScript, ProviderLimits, PullRequestState,
+    Refs, Relation, RemoteBranches, Repository, ServerBrowserTab, ServerBrowserTabState, Signals,
+    SubagentAsk, SubagentRow, SubagentState, ThreadChange, ThreadPullRequest, ThreadState,
+    ThreadSummary, TokenSplit, TurnId, Undoable, UsageAccessRequest, UsageBucket, UsageLimits,
+    UsagePriceChange, UsageSource, UsageSummary, UsageWindow, WorkflowStepEntry,
 };
 use serde_json::json;
 
@@ -167,6 +167,9 @@ fn a_thread_keeps_its_place_and_each_of_its_states() {
                 auto_settle_off: true,
                 ..Signals::default()
             },
+            provider: Some("codex".into()),
+            model: Some("gpt-6".into()),
+            earlier_providers: vec!["claudeAgent".into()],
         };
         let shown = convert::thread_summary(summary.clone());
         same(shown.clone(), summary.clone());
@@ -289,6 +292,8 @@ fn a_lineage_keeps_each_relation_group_and_count() {
             phase: Some("Find".into()),
             cached: true,
             place: Some("studio".into()),
+            place_environment: Some("studio-id".into()),
+            place_thread: Some("far".into()),
             model: Some("claude-opus-5-5".into()),
             branch: Some("scout".into()),
             detail: Some("Reading".into()),
@@ -356,6 +361,7 @@ fn a_host_keeps_its_repositories_scripts_load_and_usage_limits() {
     };
     let limits = UsageLimits {
         notice: None,
+        needs_access: true,
         windows: [Pace::Ahead, Pace::On, Pace::Under].map(window).to_vec(),
     };
     same(convert::usage_limits(limits.clone()), limits);
@@ -417,9 +423,22 @@ fn a_usage_summary_keeps_its_counts_and_writes_out_hidden_characters() {
         pricing_source: Some("LiteLLM".into()),
         priced_at_ms: Some(1_000),
         chatgpt_sharing: true,
+        access_requests: vec![UsageAccessRequest {
+            instance: "claude\u{200b}work".into(),
+            driver: provider.into(),
+            name: Some(model.into()),
+        }],
+        access_problem: Some(problem.into()),
     };
     let shown: BridgeUsageSummary =
         summary("cl\u{200b}i", "op\u{202e}us", "No\u{202e} file").mirror();
+    let asked = &shown.access_requests[0];
+    assert_eq!(
+        (asked.instance.as_str(), asked.name.as_deref()),
+        ("claude\u{200b}work", Some("op<U+202E>us")),
+        "the answer goes to the instance T3 named"
+    );
+    assert!(!format!("{asked:?}").contains("us"));
     let step = |name: &str| WorkflowStepEntry {
         name: name.into(),
         kind: "ask".into(),
@@ -551,7 +570,12 @@ fn a_failed_browser_tab_keeps_its_failure_history_and_size() {
         state: ServerBrowserTabState::Failed {
             code: -105,
             description: "Name not resolved".into(),
+            download: Some(BrowserDownload {
+                id: "d1".into(),
+                name: "a\u{202e}b.pdf".into(),
+            }),
         },
+        opener: Some("tab-0".into()),
         can_go_back: true,
         can_go_forward: false,
         agent: true,
@@ -565,6 +589,9 @@ fn a_failed_browser_tab_keeps_its_failure_history_and_size() {
     assert_eq!(tab.state, BridgeServerBrowserTabState::Failed);
     let failure = (tab.failure_code, tab.failure.as_deref());
     assert_eq!(failure, (Some(-105), Some("Name not resolved")));
+    let file = tab.download.unwrap();
+    assert_eq!((&*file.id, &*file.name), ("d1", "a<U+202E>b.pdf"));
+    assert_eq!(tab.opener.as_deref(), Some("tab-0"));
     assert_eq!(
         [
             tab.can_go_back,

@@ -48,11 +48,16 @@ pub struct BridgeGitHubAccountHost {
     pub overrides: Vec<BridgeAccountOverride>,
     pub candidates: Vec<BridgeAccountCandidate>,
     pub projects: Vec<BridgeAccountProject>,
+    pub off: bool,
 }
 
 impl AgentHost {
     pub fn github_accounts(&self) -> Result<Vec<BridgeGitHubAccountHost>, String> {
         run(self.host.github_accounts()).map(Mirror::mirror)
+    }
+
+    pub fn set_github_host(&self, host: String, enabled: bool) -> Result<(), String> {
+        run(self.host.set_github_host(&host, enabled))
     }
 
     pub fn set_github_default_account(

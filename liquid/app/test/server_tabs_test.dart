@@ -49,6 +49,29 @@ void main() {
     expect(tabs.tabs.map((tab) => tab.tab), ['shown']);
   });
 
+  testWidgets(
+    'a popup is shown once its tab is listed, and not after a while',
+    (tester) async {
+      final session = FakeSession();
+      final tabs = ServerTabs(session, onReveal: (_) {}, onError: (_) {});
+      addTearDown(tabs.dispose);
+      await tabs.start();
+      final shown = <String>[];
+      void ask(String tab) => tabs.whenListed(tab, () => shown.add(tab));
+      ask('p1');
+      expect(shown, isEmpty);
+      session.browserTabUpdates.add([browserTabOf('p1')]);
+      await tester.pump();
+      ask('p1');
+      expect(shown, ['p1', 'p1']);
+      ask('p2');
+      await tester.pump(const Duration(seconds: 6));
+      session.browserTabUpdates.add([browserTabOf('p1'), browserTabOf('p2')]);
+      await tester.pump();
+      expect(shown, ['p1', 'p1']);
+    },
+  );
+
   test(
     'a new reveal request reveals its tab once, the first list never',
     () async {

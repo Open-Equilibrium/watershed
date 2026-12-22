@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+import '../media_type.dart';
 import '../rust/api/attachments.dart';
 import '../workspace/media_block.dart';
 import 'image_fit.dart';

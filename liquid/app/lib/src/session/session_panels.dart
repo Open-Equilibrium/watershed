@@ -2,9 +2,30 @@ part of 'session_state.dart';
 
 extension ThreadPanels on ThreadSession {
   Future<void> showTurns(DiffScope scope) async {
+    if (scope != diff.scope.value) diff.section.value = null;
     diff.scope.value = scope;
     await readChanges();
   }
+
+  void showSection(String? key) {
+    diff.section.value = key;
+    diff.showSections();
+  }
+
+  bool get diffAvailable =>
+      git.value.gitThread ||
+      turns.value.any((turn) => turn.repositoriesChanged);
+
+  bool get folderIsRepository => git.value.status.value?.repository ?? true;
+
+  List<BridgeRepository> get diffRepositories => [
+    for (final repository in repositories.value)
+      if (repository.isRepository) repository,
+  ];
+
+  BridgeRepository? get diffRepository =>
+      diff.repository.value ??
+      (folderIsRepository ? null : diffRepositories.firstOrNull);
 
   Future<void> readChanges() async {
     final diffRequest = ++diff.requests;
@@ -16,7 +37,7 @@ extension ThreadPanels on ThreadSession {
       final scope = diff.scope.value;
       final hideWhitespace = diff.hideWhitespace.value;
       final checkout = _diffGit;
-      final repository = diff.repository.value;
+      final repository = diffRepository;
       final ofGit = switch (scope) {
         BranchChanges() => await checkout.branchChanges(
           hideWhitespace: hideWhitespace,
@@ -38,6 +59,7 @@ extension ThreadPanels on ThreadSession {
         diff.shownScope.value = scope;
         diff.shown.value = null;
         diff.changesProblem.value = null;
+        diff.sections.value = const [];
         diff.changed.value = ofGit;
         return;
       }
@@ -55,10 +77,11 @@ extension ThreadPanels on ThreadSession {
           title: 'No finished turn yet',
           text: 'A turn’s changes appear here when it ends.',
         );
+        diff.sections.value = const [];
         diff.changed.value = const [];
         return;
       }
-      final files = await session.turnChanges(
+      final sections = await session.turnChanges(
         pair.from.number,
         pair.to.number,
         hideWhitespace: diff.hideWhitespace.value,
@@ -67,13 +90,15 @@ extension ThreadPanels on ThreadSession {
       diff.shownScope.value = scope;
       diff.shown.value = pair;
       diff.changesProblem.value = null;
-      diff.changed.value = files;
+      diff.sections.value = sections;
+      diff.showSections();
     } on Object catch (error) {
       if (!isLatest()) return;
       diff.changesProblem.value = (
         title: 'No changes shown',
         text: 'Could not show the changes: $error',
       );
+      diff.sections.value = const [];
       diff.changed.value = null;
     } finally {
       if (isLatest()) diff.reading.value = false;
@@ -81,14 +106,14 @@ extension ThreadPanels on ThreadSession {
   }
 
   GitBackend get _diffGit {
-    final repository = diff.repository.value;
+    final repository = diffRepository;
     final session = _session;
     if (repository == null || session == null) return git.value.backend;
     return session.repositoryGit(repository.repositoryPath);
   }
 
   Future<void> selectRepository(BridgeRepository? repository) {
-    if (repository?.repositoryPath == diff.repository.value?.repositoryPath) {
+    if (repository?.repositoryPath == diffRepository?.repositoryPath) {
       return Future.value();
     }
     diff.repository.value = repository;
@@ -108,12 +133,10 @@ extension ThreadPanels on ThreadSession {
   }
 
   Future<void> readCommits() async {
-    final repository = diff.repository.value;
+    final repository = diffRepository;
     final base = diff.baseRef.value;
     bool isLatest() =>
-        !_left &&
-        repository == diff.repository.value &&
-        base == diff.baseRef.value;
+        !_left && repository == diffRepository && base == diff.baseRef.value;
     diff.commitsProblem.value = null;
     try {
       final read = await _diffGit.branchCommits(base);

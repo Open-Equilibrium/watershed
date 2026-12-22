@@ -282,6 +282,7 @@ class AgentsState {
 
   Future<BridgeAddedRoutine?> addRoutine(
     HostAgent hosted,
+    String id,
     String title,
     String prompt,
     BridgeSchedule schedule,
@@ -289,6 +290,7 @@ class AgentsState {
   ) => _state.attempt(() async {
     final added = await hosted.host.agentRoutineAdd(
       hosted.agent.id,
+      id,
       title,
       prompt,
       schedule,

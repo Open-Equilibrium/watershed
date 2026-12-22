@@ -120,14 +120,14 @@ class FilesPanel extends StatefulWidget {
     this.wrap = false,
     this.contentFocus,
     this.onBrowse,
-    this.onComment,
+    this.comments,
   });
 
   final String project;
   final bool wrap;
   final FocusNode? contentFocus;
   final VoidCallback? onBrowse;
-  final ValueChanged<BridgeReviewComment>? onComment;
+  final ValueNotifier<List<BridgeReviewComment>>? comments;
 
   final SessionBackend session;
   final FilesController files;
@@ -695,7 +695,7 @@ class _FilesPanelState extends State<FilesPanel> {
       },
       find: _find,
       wrap: _wraps,
-      onComment: widget.onComment,
+      comments: widget.comments,
     );
   }
 

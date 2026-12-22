@@ -1,6 +1,7 @@
 import Cocoa
 import FlutterMacOS
 import ImageIO
+import Network
 import UniformTypeIdentifiers
 import WebKit
 import XCTest
@@ -22,6 +23,24 @@ class RunnerTests: XCTestCase {
     let elsewhere = thread.merging(["environment": "env-2"]) { $1 }
     XCTAssertNotEqual(
       threadNotificationIdentifier(thread), threadNotificationIdentifier(elsewhere))
+  }
+
+  func testALinkWaitsUntilLiquidListensAndLaterOnesArriveAtOnce() throws {
+    let links = IncomingLinks()
+    let link = try XCTUnwrap(URL(string: "liquid://thread/env-1/one"))
+    links.receive([link, try XCTUnwrap(URL(string: "https://example.com"))])
+    var opened: [String] = []
+    XCTAssertEqual(links.listen { opened.append($0) }, link.absoluteString)
+    XCTAssertNil(links.waiting)
+    links.receive([link])
+    let long = "liquid://thread/env-1/" + String(repeating: "a", count: IncomingLinks.limit)
+    links.receive([try XCTUnwrap(URL(string: long))])
+    XCTAssertEqual(opened, [link.absoluteString, ""])
+  }
+
+  func testLiquidOpensItsOwnLinks() throws {
+    let types = Bundle.main.object(forInfoDictionaryKey: "CFBundleURLTypes") as? [[String: Any]]
+    XCTAssertEqual(types?.first?["CFBundleURLSchemes"] as? [String], ["liquid"])
   }
 
   func testACopyWithNothingToWriteLeavesTheClipboardAsItWas() {
@@ -125,6 +144,226 @@ class RunnerTests: XCTestCase {
     wait(for: [answered], timeout: 2)
     XCTAssertNil(previews.shown[1])
     XCTAssertNil(webView.superview)
+  }
+
+  private let page = PageFrame(main: true, origin: "https://a.dev:0")
+
+  private func mouseDown(at location: NSPoint = .zero, in window: NSWindow? = nil) throws
+    -> NSEvent
+  {
+    try XCTUnwrap(
+      NSEvent.mouseEvent(
+        with: .leftMouseDown, location: location, modifierFlags: [], timestamp: 0,
+        windowNumber: window?.windowNumber ?? 0, context: nil, eventNumber: 0, clickCount: 1,
+        pressure: 1))
+  }
+
+  func testAPressOnThePageCountsOnceNotForLongAndOnlyForItsFrame() throws {
+    let press = PersonPress()
+    let advert = PageFrame(main: false, origin: "https://ads.dev:0")
+    XCTAssertFalse(press.take(by: page, now: 0))
+    press.note(try mouseDown(), now: 10)
+    XCTAssertFalse(press.take(by: page, now: 11))
+    press.landed(in: page)
+    XCTAssertFalse(press.take(by: advert, now: 11))
+    XCTAssertFalse(press.take(by: nil, now: 11))
+    XCTAssertTrue(press.take(by: page, now: 11))
+    XCTAssertFalse(press.take(by: page, now: 11))
+    press.note(try mouseDown(), now: 20)
+    press.landed(in: page)
+    XCTAssertFalse(press.take(by: page, now: 26))
+    let escape = try XCTUnwrap(
+      NSEvent.keyEvent(
+        with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
+        context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}",
+        isARepeat: false, keyCode: 53))
+    press.note(escape, now: 30)
+    press.landed(in: page)
+    XCTAssertFalse(press.take(by: page, now: 30))
+  }
+
+  func testAPressOnACardOverThePageDoesNotReachThePage() throws {
+    let window = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: 200, height: 200), styleMask: [.titled],
+      backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    let webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 200, height: 200))
+    let card = NSView(frame: NSRect(x: 0, y: 0, width: 200, height: 50))
+    window.contentView?.addSubview(webView)
+    window.contentView?.addSubview(card)
+    guardBrowser(webView) { _ in }
+    let made = try XCTUnwrap(browserGuard(of: webView))
+    XCTAssertTrue(made.reaches(try mouseDown(at: NSPoint(x: 100, y: 150), in: window)))
+    XCTAssertFalse(made.reaches(try mouseDown(at: NSPoint(x: 100, y: 25), in: window)))
+  }
+
+  func testANewPageEndsThePressMadeOnTheOneBefore() throws {
+    let webView = WKWebView(frame: .zero)
+    var heard: [BrowserRequest] = []
+    guardBrowser(webView) { heard.append($0) }
+    let made = try XCTUnwrap(browserGuard(of: webView))
+    let file = try XCTUnwrap(URL(string: "https://a.dev/a.zip"))
+    made.press.note(try mouseDown())
+    made.press.landed(in: page)
+    made.webView(webView, didCommit: nil)
+    XCTAssertFalse(made.mayDownload(file, name: nil, by: page, resumable: true))
+    XCTAssertEqual(heard, [.offer(file, name: "a.zip")])
+  }
+
+  func testADownloadOnlyThePageCanAskForIsExplainedOnceAndNotOffered() throws {
+    let webView = WKWebView(frame: .zero)
+    var heard: [BrowserRequest] = []
+    guardBrowser(webView) { heard.append($0) }
+    let made = try XCTUnwrap(browserGuard(of: webView))
+    let file = try XCTUnwrap(URL(string: "https://a.dev/export"))
+    for _ in 1...2 {
+      XCTAssertFalse(made.mayDownload(file, name: "a.csv", by: page, resumable: false))
+    }
+    XCTAssertEqual(heard.count, 1)
+    guard case .failed("a.csv", _) = heard.first else { return XCTFail("nothing was explained") }
+  }
+
+  func testAPageAsksOnlyForWebAddressesAndAttachments() throws {
+    var post = URLRequest(url: URL(string: "https://a.dev")!)
+    XCTAssertTrue(opensAsTab(post))
+    post.httpMethod = "POST"
+    XCTAssertFalse(opensAsTab(post))
+    XCTAssertFalse(opensAsTab(URLRequest(url: URL(string: "file:///etc/hosts")!)))
+    let response = { (disposition: String) in
+      HTTPURLResponse(
+        url: URL(string: "https://a.dev/a.pdf")!, statusCode: 200, httpVersion: nil,
+        headerFields: ["Content-Disposition": disposition])!
+    }
+    XCTAssertTrue(isAttachment(response(" Attachment; filename=a.pdf")))
+    XCTAssertFalse(isAttachment(response("inline")))
+  }
+
+  func testTheBrowserGuardStandsBeforeThePluginsDelegatesAndPassesTheRestOn() throws {
+    final class Plugin: NSObject, WKNavigationDelegate {
+      func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {}
+    }
+    final class Dialogs: NSObject, WKUIDelegate {
+      func webViewDidClose(_ webView: WKWebView) {}
+    }
+    let plugin = Plugin()
+    let dialogs = Dialogs()
+    let webView = WKWebView(frame: .zero)
+    webView.navigationDelegate = plugin
+    webView.uiDelegate = dialogs
+    guardBrowser(webView) { _ in }
+    let made = try XCTUnwrap(browserGuard(of: webView))
+    XCTAssertTrue(webView.navigationDelegate === made)
+    XCTAssertTrue(webView.uiDelegate === made)
+    XCTAssertFalse(webView.configuration.preferences.javaScriptCanOpenWindowsAutomatically)
+    let finished = #selector(WKNavigationDelegate.webView(_:didFinish:))
+    XCTAssertTrue(made.responds(to: finished))
+    XCTAssertTrue(made.forwardingTarget(for: finished) as AnyObject === plugin)
+    let closed = #selector(WKUIDelegate.webViewDidClose(_:))
+    XCTAssertTrue(made.responds(to: closed))
+    XCTAssertTrue(made.forwardingTarget(for: closed) as AnyObject === dialogs)
+    for selector in [
+      "webView:runOpenPanelWithParameters:initiatedByFrame:completionHandler:",
+      "webView:createWebViewWithConfiguration:forNavigationAction:windowFeatures:",
+      "webView:decidePolicyForNavigationAction:decisionHandler:",
+      "webView:decidePolicyForNavigationResponse:decisionHandler:",
+      "webView:navigationResponse:didBecomeDownload:",
+    ] {
+      XCTAssertTrue(BrowserGuard.instancesRespond(to: Selector(selector)), selector)
+    }
+    XCTAssertFalse(made.responds(to: #selector(NSWindowDelegate.windowDidResize(_:))))
+  }
+
+  func testADownloadOverTheLimitIsRefusedBeforeItStarts() {
+    var heard: [BrowserRequest] = []
+    var ended = 0
+    let download = BrowserDownload(limit: 10, report: { heard.append($0) }) { _ in ended += 1 }
+    let large = URLResponse(
+      url: URL(string: "https://a.dev/a.zip")!, mimeType: nil, expectedContentLength: 11,
+      textEncodingName: nil)
+    XCTAssertNil(download.destination(for: large, name: "a.zip"))
+    XCTAssertEqual(ended, 1)
+    guard case .failed(let name, _) = heard.first else { return XCTFail("nothing was told") }
+    XCTAssertEqual(name, "a.zip")
+  }
+
+  func testADownloadThatEndsOverTheLimitIsRefusedAndRemoved() throws {
+    var heard: [BrowserRequest] = []
+    let download = BrowserDownload(limit: 10, report: { heard.append($0) }) { _ in }
+    let unknown = URLResponse(
+      url: URL(string: "https://a.dev/a.zip")!, mimeType: nil, expectedContentLength: -1,
+      textEncodingName: nil)
+    let file = try XCTUnwrap(download.destination(for: unknown, name: "a.zip"))
+    try Data(count: 11).write(to: file)
+    download.finished()
+    guard case .failed("a.zip", _) = heard.first else { return XCTFail("the size went unseen") }
+    XCTAssertEqual(heard.count, 1)
+    XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+  }
+
+  private func spin(until done: () -> Bool, line: UInt = #line) {
+    let end = Date().addingTimeInterval(20)
+    while !done() && Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+    XCTAssertTrue(done(), line: line)
+  }
+
+  func testADownloadOutlivesItsTabAndEndsWithLiquid() throws {
+    let listener = try NWListener(using: .tcp, on: .any)
+    var held: [NWConnection] = []
+    let listening = expectation(description: "the server listens")
+    listener.stateUpdateHandler = { if case .ready = $0 { listening.fulfill() } }
+    listener.newConnectionHandler = { connection in
+      connection.start(queue: .main)
+      connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { _, _, _, _ in
+        let head =
+          "HTTP/1.1 200 OK\r\nconnection: close\r\ncontent-type: application/zip\r\n"
+          + "content-disposition: attachment; filename=a.zip\r\ncontent-length: 4\r\n\r\nab"
+        connection.send(content: Data(head.utf8), completion: .contentProcessed { _ in })
+        held.append(connection)
+      }
+    }
+    listener.start(queue: .main)
+    defer { listener.cancel() }
+    wait(for: [listening], timeout: 5)
+    let port = try XCTUnwrap(listener.port?.rawValue)
+    let address = try XCTUnwrap(URL(string: "http://127.0.0.1:\(port)/a.zip"))
+    let folder = FileManager.default.temporaryDirectory.path
+    func unfinished() throws -> Set<String> {
+      Set(
+        try FileManager.default.contentsOfDirectory(atPath: folder).filter {
+          $0.hasPrefix("liquid-download-")
+        })
+    }
+    let before = try unfinished()
+    var heard: [BrowserRequest] = []
+    let saved = expectation(description: "the download is told")
+    func start() throws {
+      let earlier = held.count
+      let running = try unfinished()
+      weak var gone: BrowserGuard?
+      try autoreleasepool {
+        let webView = WKWebView(frame: .zero)
+        guardBrowser(webView) {
+          heard.append($0)
+          saved.fulfill()
+        }
+        gone = browserGuard(of: webView)
+        try XCTUnwrap(gone).start(address)
+        spin { held.count > earlier && (try? unfinished()) != running }
+      }
+      spin { gone == nil }
+    }
+    try start()
+    held.last?.send(content: Data("cd".utf8), completion: .contentProcessed { _ in })
+    wait(for: [saved], timeout: 20)
+    guard case .downloaded(let file, "a.zip") = heard.first else {
+      return XCTFail("the download ended with its tab")
+    }
+    XCTAssertEqual(try Data(contentsOf: file), Data("abcd".utf8))
+    try FileManager.default.removeItem(at: file)
+    try start()
+    browserDownloads.drop()
+    XCTAssertEqual(try unfinished(), before)
+    XCTAssertEqual(heard.count, 1)
   }
 
   private func image(_ width: Int, _ height: Int, noise: Bool = false) throws -> CGImage {

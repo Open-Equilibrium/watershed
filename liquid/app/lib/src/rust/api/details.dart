@@ -385,6 +385,8 @@ class BridgeSubagent {
   final String? phase;
   final bool cached;
   final String? place;
+  final String? placeEnvironment;
+  final String? placeThread;
   final String? model;
   final String? branch;
   final String? detail;
@@ -405,6 +407,8 @@ class BridgeSubagent {
     this.phase,
     required this.cached,
     this.place,
+    this.placeEnvironment,
+    this.placeThread,
     this.model,
     this.branch,
     this.detail,
@@ -427,6 +431,8 @@ class BridgeSubagent {
       phase.hashCode ^
       cached.hashCode ^
       place.hashCode ^
+      placeEnvironment.hashCode ^
+      placeThread.hashCode ^
       model.hashCode ^
       branch.hashCode ^
       detail.hashCode ^
@@ -451,6 +457,8 @@ class BridgeSubagent {
           phase == other.phase &&
           cached == other.cached &&
           place == other.place &&
+          placeEnvironment == other.placeEnvironment &&
+          placeThread == other.placeThread &&
           model == other.model &&
           branch == other.branch &&
           detail == other.detail &&
@@ -474,12 +482,17 @@ enum BridgeSubagentState {
 
 class BridgeUsageLimits {
   final String? notice;
+  final bool needsAccess;
   final List<BridgeUsageWindow> windows;
 
-  const BridgeUsageLimits({this.notice, required this.windows});
+  const BridgeUsageLimits({
+    this.notice,
+    required this.needsAccess,
+    required this.windows,
+  });
 
   @override
-  int get hashCode => notice.hashCode ^ windows.hashCode;
+  int get hashCode => notice.hashCode ^ needsAccess.hashCode ^ windows.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -487,6 +500,7 @@ class BridgeUsageLimits {
       other is BridgeUsageLimits &&
           runtimeType == other.runtimeType &&
           notice == other.notice &&
+          needsAccess == other.needsAccess &&
           windows == other.windows;
 }
 

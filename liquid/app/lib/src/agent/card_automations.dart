@@ -51,8 +51,12 @@ String automationLine(BridgeAutomation task, DateTime now) {
   final policy = task.blockedByPolicy;
   if (policy != null) return '$schedule · $policy';
   if (!task.enabled) return '$schedule · paused';
+  if (task.schedule.kind == BridgeScheduleKind.webhook) {
+    return '$schedule · listening';
+  }
   final next = task.nextRunMs;
-  return next == null ? schedule : '$schedule · next ${_nextRun(next, now)}';
+  return '$schedule · '
+      '${next == null ? 'not scheduled' : 'next ${_nextRun(next, now)}'}';
 }
 
 const deliveryChoices = [
@@ -140,7 +144,7 @@ class _AutomationRow extends StatelessWidget {
                 width: 6,
                 height: 6,
                 decoration: BoxDecoration(
-                  color: _statusColor(ws, task.lastRun),
+                  color: automationColor(ws, task.lastRun),
                   shape: BoxShape.circle,
                 ),
               ),
@@ -236,12 +240,11 @@ class _AutomationRow extends StatelessWidget {
       ],
     );
   }
-
-  static Color _statusColor(WsPalette ws, BridgeRunStatus status) =>
-      switch (status) {
-        BridgeRunStatus.never => ws.textFaint,
-        BridgeRunStatus.queued || BridgeRunStatus.running => ws.accent,
-        BridgeRunStatus.succeeded => ws.success,
-        BridgeRunStatus.failed => ws.danger,
-      };
 }
+
+Color automationColor(WsPalette ws, BridgeRunStatus status) => switch (status) {
+  BridgeRunStatus.never => ws.textFaint,
+  BridgeRunStatus.queued || BridgeRunStatus.running => ws.accent,
+  BridgeRunStatus.succeeded => ws.success,
+  BridgeRunStatus.failed => ws.danger,
+};

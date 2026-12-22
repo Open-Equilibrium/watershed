@@ -93,6 +93,8 @@ pub struct PullRequestAbilities {
     pub stack_auto_merge: bool,
     #[serde(default)]
     pub stack_rebase: bool,
+    #[serde(default)]
+    pub artifacts: bool,
 }
 
 impl PullRequestDetail {
@@ -229,6 +231,8 @@ impl PullRequestAbilities {
             stack_actions,
             stack_auto_merge: stack_actions && offered["stackAutoMerge"] == true,
             stack_rebase: stack_actions && viewer["stackRebase"] == true,
+            artifacts: offered["artifacts"] == true
+                && text(&pull["url"]).starts_with("https://github.com/"),
         }
     }
 }

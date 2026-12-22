@@ -8,6 +8,7 @@ import 'package:liquid/src/agent/permissions_menu.dart';
 import 'package:liquid/src/agent/provider_mark.dart';
 import 'package:liquid/src/agent/start_page.dart' show RunOnMenu;
 import 'package:liquid/src/controls.dart' show InputCard;
+import 'package:liquid/src/entry_switch.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/host_settings.dart';
@@ -530,7 +531,7 @@ void main() {
                 ],
               ),
             ]
-            ..fallbackFor = (wanted) => wanted.model == 'claude-opus-5-5'
+            ..fallbackFor = (wanted, _) => wanted.model == 'claude-opus-5-5'
                 ? BridgeModelFallback(
                     choice: choiceOf('claude-sonnet-5-5'),
                     provider: 'Claude',
@@ -703,6 +704,7 @@ void main() {
       project.providerStatusList = const [
         BridgeProviderStatus(
           instance: 'claudeAgent',
+          driver: 'claudeAgent',
           name: 'Claude',
           enabled: true,
           status: BridgeProviderStatusKey.ready,
@@ -711,6 +713,7 @@ void main() {
         ),
         BridgeProviderStatus(
           instance: 'codex',
+          driver: 'codex',
           name: 'Codex',
           enabled: false,
           status: BridgeProviderStatusKey.disabled,
@@ -739,6 +742,49 @@ void main() {
         find.textContaining('Could not save the text generation model'),
       );
       expect(project.textGeneration?.model, 'claude-sonnet-5-5');
+    });
+
+    testWidgets('Usage access under Providers changes an answer later, and a '
+        'save that fails is taken back', (tester) async {
+      final state = (await show(tester)).state;
+      project.providerStatusList = const [
+        BridgeProviderStatus(
+          instance: 'claude_work',
+          driver: 'claudeAgent',
+          name: 'Claude Work',
+          enabled: true,
+          status: BridgeProviderStatusKey.ready,
+          headline: 'Authenticated',
+          usageAccess: true,
+        ),
+        BridgeProviderStatus(
+          instance: 'devin',
+          driver: 'devin',
+          name: 'Devin',
+          enabled: true,
+          status: BridgeProviderStatusKey.ready,
+          headline: 'Authenticated',
+        ),
+      ];
+      final told = <String>[];
+      final telling = state.usageAccessChanges.listen(
+        (change) => told.add('${change.environment} ${change.instance}'),
+      );
+      addTearDown(telling.cancel);
+      await openSettings(tester, 'Providers');
+      final access = find.byType(EntrySwitch);
+      expectOne(access);
+      expectOne(find.bySemanticsLabel('Usage access for Claude Work'));
+      expectOne(find.textContaining('ask Anthropic for your reset credits'));
+      expect(tester.widget<EntrySwitch>(access).on, isTrue);
+      await tapShown(tester, access);
+      expect(project.calls, contains('change access claude_work false'));
+      expect(tester.widget<EntrySwitch>(access).on, isFalse);
+      project.failures['changeUsageAccess'] = StateError('disk full');
+      await tapShown(tester, access);
+      expect(tester.widget<EntrySwitch>(access).on, isFalse);
+      expectOne(find.textContaining('Could not save usage access'));
+      expect(told, ['${project.environment} claude_work']);
     });
 
     testWidgets('Projects adds an action to a project, saved to T3 Code', (

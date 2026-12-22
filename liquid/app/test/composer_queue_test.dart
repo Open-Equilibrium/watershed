@@ -11,10 +11,12 @@ import 'package:liquid/src/rust/api/attachments.dart';
 import 'package:liquid/src/rust/api/files.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
+import 'package:liquid/src/settings_page.dart';
 
 import 'chat_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'scheduled_tasks_kit.dart';
 
 final _png = BridgeFileAsset(
   mimeType: 'image/png',
@@ -163,6 +165,31 @@ void main() {
       expect(chat.state.thread.key.thread, 'thread-2');
     },
   );
+
+  testWidgets('the routine of a queued message opens in its settings, also '
+      'when it was deleted', (tester) async {
+    final chat = await show(
+      tester,
+      [_queued(2, 'Daily', source: BridgeQueuedSource.routine, routine: 'x')],
+      prepare: (host) => host.scheduledTaskList = [
+        scheduledTaskOf('other', 'Digest'),
+        scheduledTaskOf('x', 'Morning'),
+      ],
+    );
+    await tap(tester, find.byTooltip('Open automation'));
+    expectOne(find.text('Edit task'));
+    expectOne(find.widgetWithText(TextField, 'Read the feeds of Morning.'));
+    await tap(tester, find.text('Cancel'));
+    expectNone(find.text('Edit task'));
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expectNone(find.byType(SettingsDialog));
+    chat.host.scheduledTaskList = [scheduledTaskOf('other', 'Digest')];
+    await tap(tester, find.byTooltip('Open automation'));
+    expectNone(find.text('Edit task'));
+    expectOne(find.text('Task unavailable. This task was deleted.'));
+  });
 
   testWidgets('queued messages move one place, one move at a time', (
     tester,

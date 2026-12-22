@@ -29,8 +29,10 @@ extension SessionActions on SessionState {
     Uint8List bytes,
   ) async => _in(environment).uploadAttachment(kind, name, mimeType, bytes);
 
-  Future<void> discardAttachment(String? environment, String id) async =>
-      _in(environment).discardAttachment(id);
+  Future<void> discardAttachment(String? environment, String id) async {
+    if (_startedWith.contains(id)) return;
+    await _in(environment).discardAttachment(id);
+  }
 
   Future<List<BridgeAttachment>> _withShots(
     List<BridgeAttachment> attachments,
@@ -351,6 +353,33 @@ extension SessionActions on SessionState {
     return true;
   }
 
+  Future<void> forceStop(
+    String? address,
+    String environment,
+    String thread,
+  ) async {
+    final BridgeForceStop stop;
+    try {
+      stop = await liveHost(address, environment).forceStop(thread);
+    } on Object catch (error) {
+      notify(NoticeLevel.error, 'Could not force stop the agent: $error');
+      return;
+    }
+    final text = switch (stop.end) {
+      BridgeForceStopEnd.stopped => null,
+      BridgeForceStopEnd.shuttingDown =>
+        'Turn stopped; the agent is still shutting down',
+      BridgeForceStopEnd.shared =>
+        'Turn stopped; the agent process kept running. It is shared with '
+            '${switch (stop.sharedWith) {
+              0 => 'other working threads. Stop those',
+              1 => '1 working thread. Stop that thread',
+              final others => '$others working threads. Stop those',
+            }} to free it.',
+    };
+    if (text != null) notify(NoticeLevel.info, text);
+  }
+
   Future<bool> archive(HostThread listed, {required bool archived}) =>
       main?.archive(listed, archived: archived) ??
       act(() async {
@@ -465,14 +494,32 @@ extension ThreadActions on ThreadSession {
   Stream<BridgeCommandOutput> commandOutput(int item) =>
       _session?.commandOutput(item) ?? const Stream.empty();
 
-  Future<void> openRelated(String id) async {
+  Future<void> openRelated(String id, {SideThreadIntent? intent}) async {
     if (_refuses('open the related thread')) return;
-    final root = _state.listedThread(id, host)?.root ?? this.root;
+    final listed = _state.listedThread(id, host);
+    final sides = (_state.main ?? _state).sideChats;
+    final place = _placeOf(id, intent);
+    if (place == SideThreadPlace.panel && sides != null) {
+      if (_panelThread case final shown? when shown.thread != id) {
+        return sides.openSideChat(
+          shown,
+          id,
+          subagent: listed?.thread.signals.sideChatOf == null,
+        );
+      }
+    }
+    final root = listed?.root ?? this.root;
     if (root == null) {
       _state.notify(NoticeLevel.error, '$openFailure: its folder is unknown.');
       return;
     }
-    await _state.openThread(id, host: host, address: address, root: root);
+    await _state.openThread(
+      id,
+      host: host,
+      address: address,
+      root: root,
+      inMain: place == SideThreadPlace.main,
+    );
   }
 
   Future<bool> send(
@@ -574,6 +621,7 @@ extension ThreadActions on ThreadSession {
           attachments,
           reviewComments,
           previewAnnotations,
+          threads,
         );
         if (refusal != null) {
           _state.notify(NoticeLevel.error, refusal);
@@ -585,6 +633,16 @@ extension ThreadActions on ThreadSession {
       if (chosen == null) {
         _state.notify(NoticeLevel.error, 'No model is available.');
         return false;
+      }
+      if (models.value case final several?) {
+        return await _sendToEach(
+          several,
+          text,
+          attachments: attachments,
+          reviewComments: reviewComments,
+          previewAnnotations: previewAnnotations,
+          threads: threads,
+        );
       }
       final project = startRoot.value != null;
       final mode = permissions.value;
@@ -604,8 +662,20 @@ extension ThreadActions on ThreadSession {
         try {
           host = this.host = hostToStart(address);
           _state.rekeyDraft(this, _state.environmentOf(address));
-          final started = startAttempted ? await _startedOn(host) : null;
-          if (started != null) {
+          if (_tried[MultiModelSend._nameOf(chosen)] case final tried?
+              when tried.at == _startHost) {
+            _tried.remove(MultiModelSend._nameOf(chosen));
+            _state.rekeyDraft(this, key.environment, thread: tried.thread);
+            startAttempted = true;
+          }
+          final earlier = startAttempted
+              ? await _lookUp(host, key.thread, root!)
+              : null;
+          if (earlier != null) {
+            root = earlier.root;
+            _state.rekeyDraft(this, key.environment, thread: earlier.thread);
+          }
+          if (earlier?.started case final started?) {
             resumed = true;
             next = started;
           } else {
@@ -629,6 +699,7 @@ extension ThreadActions on ThreadSession {
               ),
               reviewComments: reviewComments,
               previewAnnotations: previewAnnotations,
+              threads: threads,
               choice: tools.given.choice,
               changes: tools.given.changes,
             );
@@ -714,11 +785,12 @@ extension ThreadActions on ThreadSession {
   Future<void> _linkIssue(
     HostBackend host,
     String root,
-    BridgeIssueSummary picked,
-  ) => _state.act(
+    BridgeIssueSummary picked, {
+    String? thread,
+  }) => _state.act(
     () => host.linkIssue(
       root,
-      key.thread,
+      thread ?? key.thread,
       picked.reference,
       url: picked.url,
       displayKey: picked.displayKey,
@@ -736,34 +808,38 @@ extension ThreadActions on ThreadSession {
     base.value = picked.before.base;
   }
 
-  Future<BridgeHostThread?> _listedOn(HostBackend host) async =>
+  Future<BridgeHostThread?> _listedOn(HostBackend host, String thread) async =>
       (await host.threads())
-          .where((listed) => listed.thread.id == key.thread)
+          .where((listed) => listed.thread.id == thread)
           .firstOrNull;
 
-  Future<SessionBackend?> _startedOn(HostBackend host) async {
-    final listed = await _listedOn(host);
-    if (listed == null) return null;
-    final left = await host.open(listed.root, key.thread);
+  Future<({String thread, String root, SessionBackend? started})> _lookUp(
+    HostBackend host,
+    String thread,
+    String root,
+  ) async {
+    final listed = await _listedOn(host, thread);
+    if (listed == null) return (thread: thread, root: root, started: null);
+    final left = await host.open(listed.root, thread);
     try {
       if ((await left.turns()).isNotEmpty) {
-        root = listed.root;
-        return left;
+        return (thread: thread, root: listed.root, started: left);
       }
     } on Object {
       left.close();
       rethrow;
     }
     left.close();
-    if (listed.root != root) {
-      _state.rekeyDraft(this, key.environment, thread: _newThreadId());
-    }
-    return null;
+    return (
+      thread: listed.root == root ? thread : _newThreadId(),
+      root: root,
+      started: null,
+    );
   }
 
   Future<bool> _recorded() async {
     try {
-      return host != null && await _listedOn(host!) != null;
+      return host != null && await _listedOn(host!, key.thread) != null;
     } on Object {
       return false;
     }
@@ -900,8 +976,10 @@ extension ThreadActions on ThreadSession {
     final session = _session;
     if (session == null) {
       if (!_refuses('apply the model selection')) {
+        final several = models.value;
         _startWith(next);
         _modelPicked = true;
+        models.value = several == null ? null : [next, ...several.skip(1)];
       }
       return;
     }

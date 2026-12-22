@@ -202,6 +202,7 @@ class _PullRequestComposerState extends State<PullRequestComposer>
                     ? const SizedBox.shrink()
                     : Segments<BridgeReviewVerdict>(
                         dense: true,
+                        wrap: true,
                         options: offered,
                         selected: verdict,
                         onSelect: (verdict) =>

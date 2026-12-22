@@ -69,6 +69,32 @@ class CopyMessage extends StatelessWidget {
   );
 }
 
+class CopyPromptLink extends StatelessWidget {
+  const CopyPromptLink(this.link, {super.key});
+
+  final String link;
+
+  @override
+  Widget build(BuildContext context) => LiquidIconButton(
+    icon: LucideIcons.link,
+    tooltip: 'Copy prompt link',
+    onPressed: () => unawaited(Clipboard.setData(ClipboardData(text: link))),
+  );
+}
+
+class OpenAutomation extends StatelessWidget {
+  const OpenAutomation({super.key, required this.onOpen});
+
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    onTap: onOpen,
+    borderRadius: BorderRadius.circular(WsMetrics.radius),
+    child: Text('Open automation', style: smallStyle(context.ws.textMuted)),
+  );
+}
+
 class MessageTime extends StatelessWidget {
   const MessageTime(this.atMs, {super.key, required this.now});
 

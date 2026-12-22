@@ -7,6 +7,7 @@ import '../after_build.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/session.dart';
+import '../session/model_names.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -18,15 +19,6 @@ import 'provider_mark.dart';
 typedef _Row = ({BridgeProvider provider, BridgeModel model});
 
 const _favoritesSection = '';
-
-BridgeModel? modelOf(
-  List<BridgeProvider> providers,
-  BridgeModelChoice choice,
-) => providers
-    .where((provider) => provider.instance == choice.instance)
-    .expand((provider) => provider.models)
-    .where((model) => model.id == choice.model)
-    .firstOrNull;
 
 class ModelMenu extends StatefulWidget {
   const ModelMenu({
@@ -41,11 +33,17 @@ class ModelMenu extends StatefulWidget {
     this.onPermissions,
     this.docked = false,
     this.unset = 'Choose model',
+    this.several,
+    this.onSeveral,
   });
 
   final bool docked;
 
   final String unset;
+
+  final List<BridgeModelChoice>? several;
+
+  final ValueChanged<List<BridgeModelChoice>?>? onSeveral;
 
   final List<BridgeProvider> providers;
   final List<BridgeModelFavorite> favorites;
@@ -67,6 +65,8 @@ class ModelMenuState extends State<ModelMenu> {
   static const _railWidth = 44.0;
   static const _markSize = 20.0;
   static const _footerHeight = 45.0;
+  static const _named = 2;
+  static const _marks = 3;
 
   final _menu = OverlayPortalController();
   final _query = TextEditingController();
@@ -141,9 +141,14 @@ class ModelMenuState extends State<ModelMenu> {
         favorite.model == row.model.id,
   );
 
-  bool _current(_Row row) =>
-      widget.choice?.instance == row.provider.instance &&
-      widget.choice?.model == row.model.id;
+  static bool _is(BridgeModelChoice? choice, _Row row) =>
+      choice?.instance == row.provider.instance &&
+      choice?.model == row.model.id;
+
+  bool _current(_Row row) => _is(widget.choice, row);
+
+  bool _checked(_Row row) =>
+      widget.several?.any((choice) => _is(choice, row)) ?? _current(row);
 
   List<_Row> get _all => [
     for (final provider in widget.providers)
@@ -232,20 +237,41 @@ class ModelMenuState extends State<ModelMenu> {
 
   void _take(_Row row) {
     if (!row.provider.available) return;
+    if (HardwareKeyboard.instance.isShiftPressed) {
+      if (widget.onSeveral case final onSeveral?) {
+        return onSeveral(_toggled(row));
+      }
+    }
+    if (widget.several != null) widget.onSeveral?.call(null);
     if (_current(row)) {
       if (widget.docked) return _focusLevels();
       return _close();
     }
     _toLevels = widget.docked;
-    widget.onChanged(
-      BridgeModelChoice(
-        instance: row.provider.instance,
-        model: row.model.id,
-        optionIds: const [],
-        values: const [],
-      ),
-    );
+    widget.onChanged(_choiceOf(row));
     if (!widget.docked) _close();
+  }
+
+  static BridgeModelChoice _choiceOf(_Row row) => BridgeModelChoice(
+    instance: row.provider.instance,
+    model: row.model.id,
+    optionIds: const [],
+    values: const [],
+  );
+
+  List<BridgeModelChoice>? _toggled(_Row row) {
+    final chosen = widget.several ?? [?widget.choice];
+    final next = chosen.any((choice) => _is(choice, row))
+        ? [
+            for (final choice in chosen)
+              if (!_is(choice, row)) choice,
+          ]
+        : [...chosen, _choiceOf(row)];
+    if (next.length > 1) return next;
+    if (next.firstOrNull case final only? when only != widget.choice) {
+      widget.onChanged(only);
+    }
+    return null;
   }
 
   void _star(_Row row) => widget.onFavorite(
@@ -514,7 +540,7 @@ class ModelMenuState extends State<ModelMenu> {
             if (!row.provider.available) const _Badge('Unavailable'),
           ],
         ),
-        checked: _current(row),
+        checked: _checked(row),
         trailing: starring || (!favorites && _starred(row)) || index == _chosen
             ? _starButton(row, starring: starring)
             : null,
@@ -637,7 +663,45 @@ class ModelMenuState extends State<ModelMenu> {
         _ => null,
       };
 
+  List<String> get _names => [
+    for (final choice in widget.several ?? const <BridgeModelChoice>[])
+      modelNameOf(widget.providers, choice),
+  ];
+
+  Widget _severalChip() {
+    final names = _names;
+    final marks = [
+      for (final instance in {
+        for (final choice in widget.several!) choice.instance,
+      })
+        ProviderMark(
+          instance: instance,
+          name:
+              widget.providers
+                  .where((provider) => provider.instance == instance)
+                  .firstOrNull
+                  ?.name ??
+              instance,
+        ),
+    ];
+    return StartChip(
+      icon: LucideIcons.bot,
+      bare: widget.docked,
+      leading: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: WsMetrics.space1,
+        children: marks.take(_marks).toList(),
+      ),
+      label: [
+        ...names.take(_named),
+        if (names.length > _named) '${names.length - _named} more',
+      ].join(', '),
+      menu: true,
+    );
+  }
+
   Widget _chip() {
+    if (widget.several != null) return _severalChip();
     final choice = widget.choice;
     final model = choice == null ? null : modelOf(widget.providers, choice);
     final provider = widget.providers
@@ -668,7 +732,7 @@ class ModelMenuState extends State<ModelMenu> {
     onTapOutside: (_) => _menu.hide(),
     menu: _panel,
     child: Tooltip(
-      message: 'Model',
+      message: widget.several == null ? 'Model' : _names.join(', '),
       child: InkWell(
         borderRadius: BorderRadius.circular(
           widget.docked ? WsMetrics.radiusRound : WsMetrics.radius,

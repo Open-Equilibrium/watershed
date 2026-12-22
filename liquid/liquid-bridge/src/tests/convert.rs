@@ -2,13 +2,14 @@ use meta_harness_core::{
     AgentEvent, ApprovalOption, Attached, Attachment, AttachmentKind, BranchChanges,
     BranchPullRequest, ChangedFile, ChatEvent, ChatEventKind, CompactFirst, Context, FileAsset,
     FileOperation, GitStatus, GuideAttention, GuideExcerpt, GuideFile, GuideNote, GuideRun,
-    GuideStop, HtmlRender, ItemDetail, ItemId, ItemKind, ItemStatus, LineCount, ModelChoice,
-    ModelUsage, OptionValue, PendingRequest, PromptSuggestion, PullRequestCheck, PullRequestDetail,
-    PullRequestFile, PullRequestLabel, PullRequestSummary, Question, Reaction, Request, RequestId,
-    ReviewGuide, ReviewGuideState, ReviewPosition, ReviewThread, SecretField, SecretRequest,
-    SetupPhase, SetupScript, SetupStage, SetupStageKind, SetupStatus, Statistics, StepStatus,
-    TaskStep, ThreadActivity, ThreadComment, ThreadEvent, ThreadFailure, TimelineEvent, ToolAction,
-    ToolCalls, ToolUse, TurnId, TurnStatistics, Usage, WorktreeSetup,
+    GuideStop, HandoffRequest, HtmlRender, ItemDetail, ItemId, ItemKind, ItemStatus, LineCount,
+    ModelChoice, ModelUsage, OptionValue, PendingRequest, PromptSuggestion, PullRequestArtifact,
+    PullRequestCheck, PullRequestDetail, PullRequestFile, PullRequestLabel, PullRequestSummary,
+    Question, Reaction, RepositoryDiff, Request, RequestId, ReviewGuide, ReviewGuideState,
+    ReviewPosition, ReviewThread, SecretField, SecretRequest, SetupPhase, SetupScript, SetupStage,
+    SetupStageKind, SetupStatus, Statistics, StepStatus, TaskStep, ThreadActivity, ThreadComment,
+    ThreadEvent, ThreadFailure, TimelineEvent, ToolAction, ToolCalls, ToolUse, TurnDiff, TurnId,
+    TurnStatistics, Usage, WorktreeSetup,
 };
 
 use crate::api::events::{
@@ -19,13 +20,14 @@ use crate::api::events::{
 use crate::api::files::BridgeFileAsset;
 use crate::api::git::{
     BridgeBranchPullRequest, BridgeGitStatus, BridgeGuideExcerpt, BridgeGuideRun, BridgeLineCount,
-    BridgeLineSide, BridgePullRequestCheck, BridgePullRequestFile, BridgePullRequestSummary,
-    BridgeReaction, BridgeReviewPosition, BridgeTimelineEvent,
+    BridgeLineSide, BridgePullRequestArtifact, BridgePullRequestCheck, BridgePullRequestFile,
+    BridgePullRequestSummary, BridgeReaction, BridgeReviewPosition, BridgeTimelineEvent,
 };
 use crate::api::session::BridgeSecretValue;
 use crate::api::thread::{BridgeContext, BridgeModelUsage, BridgeToolCalls, BridgeTurnStatistics};
 use crate::api::timeline::{BridgeChatEventKind, BridgeFileOperation, BridgeToolAction};
 use crate::convert;
+use crate::mirror::Mirror;
 
 fn sequenced(sequence: u64, event: AgentEvent) -> BridgeEvent {
     BridgeEvent::from(ThreadEvent { sequence, event })
@@ -928,6 +930,13 @@ fn a_step_an_event_and_a_declined_end_cross_with_what_they_did() {
             tokens: Some((900, 90)),
             from: vec!["Codex\u{202E}".to_owned()],
             to: Some("Claude\u{200B}".to_owned()),
+            note: Some("Then\u{202E} push".to_owned()),
+            request: Some(HandoffRequest {
+                id: "ask".to_owned(),
+                environment: Some("b".to_owned()),
+                project: None,
+            }),
+            link: Some("link".to_owned()),
             ..ChatEvent::default()
         })),
     )
@@ -940,6 +949,9 @@ fn a_step_an_event_and_a_declined_end_cross_with_what_they_did() {
     );
     assert_eq!(compacted.from, ["Codex<U+202E>"]);
     assert_eq!(compacted.to.as_deref(), Some("Claude<U+200B>"));
+    assert_eq!(compacted.note.as_deref(), Some("Then<U+202E> push"));
+    assert_eq!(compacted.request.expect("the request").id, "ask");
+    assert_eq!(compacted.link.as_deref(), Some("link"));
     let declined = sequenced(
         2,
         AgentEvent::ItemCompleted {
@@ -1040,6 +1052,27 @@ fn a_model_choice_keeps_which_options_are_switched_on_or_off() {
 }
 
 #[test]
+fn an_artifact_shows_hidden_characters_and_keeps_the_page_as_sent() {
+    let artifact = PullRequestArtifact {
+        number: 3,
+        name: "Re\u{202e}port".to_owned(),
+        author: Some("an\u{200b}n".to_owned()),
+        commit: Some("abc".to_owned()),
+        markdown: Some("one\ntw\u{200b}o".to_owned()),
+        html_updated: None,
+    };
+    let shown: BridgePullRequestArtifact = artifact.mirror();
+    assert_eq!(shown.name, "Re<U+202E>port");
+    assert_eq!(shown.author.as_deref(), Some("an<U+200B>n"));
+    assert_eq!(shown.markdown.as_deref(), Some("one\ntw<U+200B>o"));
+    let html = convert::artifact_html("<b>\u{202e}</b>".to_owned());
+    assert_eq!(
+        (html.source.as_str(), html.page.as_str()),
+        ("<b><U+202E></b>", "<b>\u{202e}</b>")
+    );
+}
+
+#[test]
 fn what_a_thread_waits_on_or_failed_with_crosses_with_its_hidden_characters_shown() {
     let activity = ThreadActivity {
         suggestion: Some(PromptSuggestion {
@@ -1099,4 +1132,49 @@ fn what_a_thread_waits_on_or_failed_with_crosses_with_its_hidden_characters_show
     assert_eq!(setup.script.unwrap().terminal, "setup-1");
     assert_eq!(setup.stages[0].tail, ["no<U+202E>"]);
     assert!(setup.handed_off);
+}
+
+#[test]
+fn a_turn_diff_names_the_files_of_each_repository_from_the_threads_folder() {
+    let patch = "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -1 +1 @@\n-one\n+two\n";
+    let repository = |name: &str, folder: &str, diff: &str| RepositoryDiff {
+        name: name.to_owned(),
+        repository_path: format!("/p/{name}"),
+        relative_path: folder.to_owned(),
+        diff: diff.to_owned(),
+    };
+    let sections = convert::diff_sections(TurnDiff {
+        diff: patch.to_owned(),
+        repositories: vec![
+            repository("api", "api", patch),
+            repository("web", "../web", patch),
+            repository("quiet", "quiet", ""),
+        ],
+    });
+    let listed: Vec<_> = sections
+        .iter()
+        .map(|(section, patches)| {
+            assert_eq!(patches.len(), 1);
+            assert!(patches[0].contains("+two"));
+            (
+                section.repository_path.as_deref(),
+                section.name.as_str(),
+                section.folder.as_str(),
+                section.files[0].path.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            (None, "", "", "a.rs"),
+            (Some("/p/api"), "api", "api", "api/a.rs"),
+            (Some("/p/web"), "web", "../web", "../web/a.rs"),
+        ]
+    );
+    let plain = convert::diff_sections(TurnDiff {
+        diff: String::new(),
+        repositories: Vec::new(),
+    });
+    assert!(plain.is_empty());
 }

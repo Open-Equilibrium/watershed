@@ -38,6 +38,19 @@ pub struct BridgeHostPressure {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeForceStopEnd {
+    Stopped,
+    ShuttingDown,
+    Shared,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BridgeForceStop {
+    pub end: BridgeForceStopEnd,
+    pub shared_with: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeUpdateState {
     Idle,
     Queued,
@@ -60,15 +73,37 @@ pub struct BridgeProviderUpdate {
     pub message: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeProviderLabel {
+    pub instance: String,
+    pub driver: String,
+    pub name: String,
+    pub told_apart: bool,
+    pub models: Vec<BridgeModelLabel>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeModelLabel {
+    pub id: String,
+    pub name: String,
+}
+
+#[flutter_rust_bridge::frb]
 #[derive(Debug, Clone, PartialEq)]
 pub struct BridgeHostNotices {
     pub pressure: Option<BridgeHostPressure>,
     pub updates: Vec<BridgeProviderUpdate>,
+    #[frb(default = "const []")]
+    pub providers: Vec<BridgeProviderLabel>,
 }
 
 impl AgentHost {
     pub fn update_provider(&self, instance: String) -> Result<(), String> {
         run(self.host.update_provider(&instance))
+    }
+
+    pub fn force_stop(&self, thread: String) -> Result<BridgeForceStop, String> {
+        run(self.host.force_stop(&thread)).map(Mirror::mirror)
     }
 
     pub fn notices(&self, sink: StreamSink<BridgeHostNotices>) -> Result<(), String> {

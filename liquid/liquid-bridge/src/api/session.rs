@@ -9,7 +9,7 @@ use meta_harness_core::{
     Attachment, Automation, LineageChanges, LocalServer, ModelFavorite, Outgoing,
     PreviewAnnotation, PreviewElement, PreviewRect, PreviewStyleChange, ProviderStatusKey,
     ReviewComment, StartThread, ThreadChange, ThreadEvent, ThreadReference, ThreadSummary,
-    TurnStatus, Watch, Workspace, default_home, visible, visible_lines, visible_name,
+    TurnDiff, TurnStatus, Watch, Workspace, default_home, visible, visible_lines, visible_name,
 };
 use tokio::runtime::{Runtime, RuntimeFlavor};
 
@@ -19,7 +19,7 @@ use crate::api::details::{
     BridgeAutomation, BridgeDelivery, BridgeHostResources, BridgeLineage, BridgeLocalServer,
     BridgeProjectScript, BridgeRepository, BridgeUsageLimits,
 };
-use crate::api::events::{BridgeEvent, BridgeEventKind, BridgeFileChange};
+use crate::api::events::{BridgeDiffSection, BridgeEvent, BridgeEventKind};
 use crate::api::files::{
     BridgeContentSearch, BridgeFileAsset, BridgeFileContents, BridgeFileListing,
 };
@@ -203,6 +203,8 @@ pub struct BridgeProviderStatus {
     pub headline: String,
     pub detail: Option<String>,
     pub version: Option<String>,
+    pub driver: String,
+    pub usage_access: Option<bool>,
     pub update: Option<BridgeProviderUpdate>,
     pub problem: Option<BridgeProviderProblem>,
 }
@@ -300,6 +302,7 @@ pub struct BridgeHostThread {
     pub thread: BridgeThreadSummary,
 }
 
+#[flutter_rust_bridge::frb]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeThreadSummary {
     pub id: String,
@@ -317,12 +320,17 @@ pub struct BridgeThreadSummary {
     pub links: Option<Vec<crate::api::git::BridgeLinkedPullRequest>>,
     pub issues: Option<Vec<crate::api::git::BridgeLinkedIssue>>,
     pub signals: BridgeThreadSignals,
+    pub provider: Option<String>,
+    pub model: Option<String>,
+    #[frb(default = "const []")]
+    pub earlier_providers: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct BridgeThreadSignals {
     pub child: bool,
     pub side_chat_of: Option<String>,
+    pub provider_subagent: bool,
     pub subagents: u32,
     pub terminals: u32,
     pub request: Option<String>,
@@ -428,6 +436,7 @@ pub struct BridgeQuestionAnswer {
     pub typed: bool,
 }
 
+#[derive(Clone, PartialEq, Eq)]
 pub struct BridgeSecretValue {
     pub field: String,
     pub value: String,
@@ -466,6 +475,7 @@ pub struct AgentHost {
     announcements: stream::Generation,
     thread_changes: stream::Generation,
     pub(crate) notices: stream::Generation,
+    pub(crate) scheduled_tasks: stream::Generation,
 }
 
 impl AgentHost {
@@ -482,6 +492,7 @@ impl AgentHost {
             announcements: stream::Generation::default(),
             thread_changes: stream::Generation::default(),
             notices: stream::Generation::default(),
+            scheduled_tasks: stream::Generation::default(),
         })
     }
 
@@ -500,6 +511,7 @@ impl AgentHost {
             announcements: stream::Generation::default(),
             thread_changes: stream::Generation::default(),
             notices: stream::Generation::default(),
+            scheduled_tasks: stream::Generation::default(),
         })
     }
 
@@ -614,6 +626,8 @@ impl AgentHost {
                 headline: status.headline,
                 detail: status.detail,
                 version: status.version,
+                driver: status.driver,
+                usage_access: status.usage_access,
                 update: status.update.mirror(),
                 problem: status.problem.map(|problem| BridgeProviderProblem {
                     title: visible_name(&problem.title),
@@ -679,9 +693,10 @@ impl AgentHost {
     pub fn model_fallback(
         &self,
         wanted: BridgeModelChoice,
+        root: Option<String>,
     ) -> Result<Option<BridgeModelFallback>, String> {
         let wanted = convert::to_model_choice(wanted)?;
-        Ok(run(self.host.model_fallback(&wanted))?.map(Mirror::mirror))
+        Ok(run(self.host.model_fallback(&wanted, root.as_deref()))?.map(Mirror::mirror))
     }
 
     pub fn set_source_control_writer_model(
@@ -805,6 +820,7 @@ fn outgoing_of(
     attachments: Vec<BridgeAttachment>,
     review_comments: Vec<BridgeReviewComment>,
     preview_annotations: Vec<BridgePreviewAnnotation>,
+    threads: Vec<BridgeThreadReference>,
 ) -> Outgoing {
     Outgoing {
         attachments: attachments.into_iter().map(Attachment::from).collect(),
@@ -815,6 +831,14 @@ fn outgoing_of(
         preview_annotations: preview_annotations
             .into_iter()
             .map(PreviewAnnotation::from)
+            .collect(),
+        threads: threads
+            .into_iter()
+            .map(|thread| ThreadReference {
+                environment: thread.environment,
+                thread: thread.thread,
+                title: thread.title,
+            })
             .collect(),
         ..Outgoing::default()
     }
@@ -835,6 +859,7 @@ impl AgentProject {
         attachments: Vec<BridgeAttachment>,
         review_comments: Vec<BridgeReviewComment>,
         preview_annotations: Vec<BridgePreviewAnnotation>,
+        threads: Vec<BridgeThreadReference>,
         choice: BridgeSetChoice,
         changes: BridgeToolChanges,
     ) -> Result<AgentSession, String> {
@@ -852,7 +877,7 @@ impl AgentProject {
             title,
             set: choice.to_core()?,
             changes: changes.mirror(),
-            outgoing: outgoing_of(attachments, review_comments, preview_annotations),
+            outgoing: outgoing_of(attachments, review_comments, preview_annotations, threads),
         }))?;
         Ok(AgentSession::new(thread, self.root.clone()))
     }
@@ -869,6 +894,7 @@ impl AgentProject {
         attachments: Vec<BridgeAttachment>,
         review_comments: Vec<BridgeReviewComment>,
         preview_annotations: Vec<BridgePreviewAnnotation>,
+        threads: Vec<BridgeThreadReference>,
     ) -> Result<AgentSession, String> {
         self.start_built_in_in(
             &threads::folder()?,
@@ -881,6 +907,7 @@ impl AgentProject {
             attachments,
             review_comments,
             preview_annotations,
+            threads,
         )
     }
 
@@ -897,6 +924,7 @@ impl AgentProject {
         attachments: Vec<BridgeAttachment>,
         review_comments: Vec<BridgeReviewComment>,
         preview_annotations: Vec<BridgePreviewAnnotation>,
+        threads: Vec<BridgeThreadReference>,
     ) -> Result<AgentSession, String> {
         threads::remember(folder, &thread, LIQUID_AI)?;
         self.start(
@@ -911,6 +939,7 @@ impl AgentProject {
             attachments,
             review_comments,
             preview_annotations,
+            threads,
             BridgeSetChoice::no_set(),
             BridgeToolChanges::default(),
         )
@@ -1295,17 +1324,9 @@ impl AgentSession {
         compact: bool,
     ) -> Result<(), String> {
         let outgoing = Outgoing {
-            threads: threads
-                .into_iter()
-                .map(|thread| ThreadReference {
-                    environment: thread.environment,
-                    thread: thread.thread,
-                    title: thread.title,
-                })
-                .collect(),
             fresh,
             compact,
-            ..outgoing_of(attachments, review_comments, preview_annotations)
+            ..outgoing_of(attachments, review_comments, preview_annotations, threads)
         };
         run(self.thread.send_with(&text, steer, outgoing))
     }
@@ -1339,11 +1360,11 @@ impl AgentSession {
         from: i64,
         to: i64,
         hide_whitespace: bool,
-    ) -> Result<Vec<BridgeFileChange>, String> {
+    ) -> Result<Vec<BridgeDiffSection>, String> {
         let diff = self.range_diff(from, to, hide_whitespace)?;
-        Ok(convert::diff_files(&diff)
+        Ok(convert::diff_sections(diff)
             .into_iter()
-            .map(|(file, _)| file)
+            .map(|(section, _)| section)
             .collect())
     }
 
@@ -1355,14 +1376,15 @@ impl AgentSession {
         hide_whitespace: bool,
     ) -> Result<String, String> {
         let diff = self.range_diff(from, to, hide_whitespace)?;
-        Ok(convert::diff_files(&diff)
+        Ok(convert::diff_sections(diff)
             .into_iter()
+            .flat_map(|(section, patches)| section.files.into_iter().zip(patches))
             .find(|(file, _)| file.path == path)
             .map(|(_, patch)| patch)
             .unwrap_or_default())
     }
 
-    fn range_diff(&self, from: i64, to: i64, hide_whitespace: bool) -> Result<String, String> {
+    fn range_diff(&self, from: i64, to: i64, hide_whitespace: bool) -> Result<TurnDiff, String> {
         let from = u64::try_from(from)
             .ok()
             .filter(|turn| *turn > 0)
@@ -1710,6 +1732,10 @@ impl AgentSession {
 
     pub fn open_in_editor(&self, editor: String) -> Result<(), String> {
         run(self.thread.open_in_editor(&editor))
+    }
+
+    pub fn terminals(&self) -> Result<Vec<String>, String> {
+        run(self.thread.terminals())
     }
 
     pub fn terminal_open(&self, terminal: String, cols: i64, rows: i64) -> Result<(), String> {

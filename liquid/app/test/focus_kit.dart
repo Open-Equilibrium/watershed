@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/editing/line_field.dart';
@@ -90,6 +91,26 @@ Future<void> typeInto(WidgetTester tester, Finder field, String text) async {
   await tester.pumpAndSettle();
 }
 
+Future<String?> copied(
+  WidgetTester tester,
+  Future<void> Function() copy,
+) async {
+  String? text;
+  final messenger = tester.binding.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+    if (call.method == 'Clipboard.setData') {
+      text = (call.arguments as Map)['text'] as String?;
+    }
+    return null;
+  });
+  addTearDown(
+    () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+  );
+  await copy();
+  await tester.pumpAndSettle();
+  return text;
+}
+
 Finder inside(Finder outer, Finder inner) =>
     find.descendant(of: outer, matching: inner);
 
@@ -115,4 +136,17 @@ Future<void> pumpApp(
     ),
   );
   await tester.pumpAndSettle();
+}
+
+String semanticsText(SemanticsNode node) {
+  final text = StringBuffer()
+    ..write(node.label)
+    ..write(node.value)
+    ..write(node.hint)
+    ..write(node.tooltip);
+  node.visitChildren((child) {
+    text.write(semanticsText(child));
+    return true;
+  });
+  return text.toString();
 }

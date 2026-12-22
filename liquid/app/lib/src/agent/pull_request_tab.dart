@@ -19,6 +19,7 @@ import 'failures.dart';
 import 'page_notice.dart';
 import 'pull_request_actions.dart';
 import 'pull_request_approve.dart';
+import 'pull_request_artifacts.dart';
 import 'pull_request_checkout.dart';
 import 'pull_request_checks.dart';
 import 'pull_request_code.dart';
@@ -76,7 +77,7 @@ typedef _ReadFiles = ({
   DateTime at,
 });
 
-enum _PullRequestTab { summary, guide, timeline, code }
+enum _PullRequestTab { summary, guide, timeline, code, artifacts }
 
 class PullRequestView extends StatefulWidget {
   const PullRequestView({
@@ -128,6 +129,8 @@ class _PullRequestViewState extends State<PullRequestView> {
   var _guideWatch = 0;
   String? _commit;
   DiffSettingsController? _ownSettings;
+  var _artifactRefreshes = 0;
+  var _artifactsOpened = false;
 
   BridgePullRequestDetail? get _detail => _newer ?? widget.detail;
 
@@ -308,6 +311,7 @@ class _PullRequestViewState extends State<PullRequestView> {
     unawaited(_readGuide(watch: _guidePoll?.isActive != true));
     setState(() {
       _reading = _readActivity()..ignore();
+      _artifactRefreshes++;
     });
     if (_detail?.may.stacks ?? false) unawaited(_readStack());
     await widget.onRefresh();
@@ -554,16 +558,20 @@ class _PullRequestViewState extends State<PullRequestView> {
                 ),
               Segments<_PullRequestTab>(
                 dense: true,
-                options: const [
+                wrap: true,
+                options: [
                   (_PullRequestTab.summary, 'Summary'),
                   (_PullRequestTab.guide, 'Guide'),
                   (_PullRequestTab.timeline, 'Timeline'),
                   (_PullRequestTab.code, 'Code'),
+                  if (detail?.may.artifacts ?? false)
+                    (_PullRequestTab.artifacts, 'Artifacts'),
                 ],
                 selected: _tab,
                 onSelect: (tab) => setState(() {
                   _tab = tab;
                   _reveal = null;
+                  _artifactsOpened |= tab == _PullRequestTab.artifacts;
                 }),
               ),
             ],
@@ -635,6 +643,20 @@ class _PullRequestViewState extends State<PullRequestView> {
                             }),
                           )
                         : Text('Loading…', style: muted),
+                  ),
+                if (detail case final detail? when _artifactsOpened)
+                  Visibility(
+                    visible: _tab == _PullRequestTab.artifacts,
+                    maintainState: true,
+                    child: PullRequestArtifacts(
+                      state: widget.state,
+                      git: widget.git,
+                      url: detail.url,
+                      number: pr.number,
+                      head: head ?? detail.headSha,
+                      refreshes: _artifactRefreshes,
+                      active: _tab == _PullRequestTab.artifacts,
+                    ),
                   ),
                 if (_tab == _PullRequestTab.timeline)
                   _Loaded(

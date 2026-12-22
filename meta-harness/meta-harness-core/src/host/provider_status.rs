@@ -25,6 +25,10 @@ pub struct ProviderStatus {
     pub detail: Option<String>,
     pub version: Option<String>,
     #[serde(default)]
+    pub driver: String,
+    #[serde(default)]
+    pub usage_access: Option<bool>,
+    #[serde(default)]
     pub update: Option<ProviderUpdate>,
     #[serde(default)]
     pub problem: Option<ProviderProblem>,
@@ -40,7 +44,10 @@ pub struct ProviderProblem {
 impl Host {
     pub async fn provider_statuses(&self) -> Result<Vec<ProviderStatus>, String> {
         let config = self.config().await?;
-        Ok(each(&config["providers"]).map(status_of).collect())
+        let instances = &config["settings"]["providerInstances"];
+        Ok(each(&config["providers"])
+            .map(|provider| status_of(provider, instances))
+            .collect())
     }
 
     pub async fn refresh_provider(&self, instance: &str) -> Result<(), String> {
@@ -232,14 +239,12 @@ fn version_label(version: &Value) -> Option<String> {
     })
 }
 
-fn status_of(provider: &Value) -> ProviderStatus {
+fn status_of(provider: &Value, instances: &Value) -> ProviderStatus {
+    let instance = provider["instanceId"].as_str().unwrap_or_default();
     let enabled = provider["enabled"].as_bool().unwrap_or(true);
     let (headline, detail) = summary(provider, enabled);
     ProviderStatus {
-        instance: provider["instanceId"]
-            .as_str()
-            .unwrap_or_default()
-            .to_owned(),
+        instance: instance.to_owned(),
         name: provider["displayName"]
             .as_str()
             .or_else(|| provider["instanceId"].as_str())
@@ -250,6 +255,12 @@ fn status_of(provider: &Value) -> ProviderStatus {
         headline,
         detail,
         version: version_label(&provider["version"]),
+        driver: provider["driver"].as_str().unwrap_or_default().to_owned(),
+        usage_access: match instances[instance]["usageAccess"].as_str() {
+            Some("allowed") => Some(true),
+            Some("denied") => Some(false),
+            _ => None,
+        },
         update: update_of(provider),
         problem: problem(provider),
     }
@@ -296,7 +307,7 @@ mod tests {
             ),
         ];
         for (provider, title, message, warning) in cases {
-            let problem = status_of(&provider).problem.expect("a problem");
+            let problem = status_of(&provider, &json!({})).problem.expect("a problem");
             assert_eq!(
                 (
                     problem.title.as_str(),
@@ -312,7 +323,7 @@ mod tests {
             json!({"driver": "codex", "enabled": false, "status": "error"}),
             json!({"driver": "antigravity", "installed": true, "status": "warning", "auth": {"status": "unknown"}}),
         ] {
-            assert_eq!(status_of(&fine).problem, None);
+            assert_eq!(status_of(&fine, &json!({})).problem, None);
         }
     }
 
@@ -351,7 +362,7 @@ mod tests {
             ),
         ];
         for (provider, key, headline) in cases {
-            let status = status_of(&provider);
+            let status = status_of(&provider, &json!({}));
             assert_eq!(
                 (status.status, status.headline.as_str()),
                 (key, headline),
@@ -359,12 +370,26 @@ mod tests {
             );
         }
         assert_eq!(
-            status_of(&json!({"version": "1.2.3"})).version.as_deref(),
+            status_of(&json!({"version": "1.2.3"}), &json!({}))
+                .version
+                .as_deref(),
             Some("v1.2.3")
         );
         assert_eq!(
-            status_of(&json!({"version": "beta"})).version.as_deref(),
+            status_of(&json!({"version": "beta"}), &json!({}))
+                .version
+                .as_deref(),
             Some("beta")
         );
+        let instances =
+            json!({"work": {"usageAccess": "allowed"}, "home": {"usageAccess": "denied"}});
+        for (instance, access) in [("work", Some(true)), ("home", Some(false)), ("new", None)] {
+            let provider = json!({"instanceId": instance, "driver": "codex"});
+            let status = status_of(&provider, &instances);
+            assert_eq!(
+                (status.driver.as_str(), status.usage_access),
+                ("codex", access)
+            );
+        }
     }
 }

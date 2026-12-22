@@ -84,9 +84,10 @@ final class FilePanelTab extends PanelTab {
 }
 
 final class ThreadPanelTab extends PanelTab {
-  const ThreadPanelTab(this.thread);
+  const ThreadPanelTab(this.thread, {this.subagent = false});
 
   final String thread;
+  final bool subagent;
 
   @override
   PanelKind get kind => PanelKind.sideChat;
@@ -160,6 +161,16 @@ class PanelTabs extends ChangeNotifier {
     notifyListeners();
   }
 
+  void restore(
+    List<PanelTab> all, {
+    required String active,
+    required bool shown,
+    required bool maximized,
+  }) {
+    _maximized = maximized;
+    _set(all: all, active: active, shown: shown);
+  }
+
   void open(PanelTab tab) =>
       _set(all: of(tab.id) == null ? [..._all, tab] : null, active: tab.id);
 
@@ -231,15 +242,25 @@ class PanelTabs extends ChangeNotifier {
     _set(all: rest, active: active, shown: _shown && rest.isNotEmpty);
   }
 
-  void move(String id, int to) {
+  void move(String id, int to, [Set<String> picked = const {}]) {
     final from = _all.indexWhere((tab) => tab.id == id);
     if (from < 0 || from == to) return;
-    final all = [..._all];
-    all.insert(to, all.removeAt(from));
+    final moving = [
+      for (final tab in _all)
+        if (picked.contains(id) ? picked.contains(tab.id) : tab.id == id)
+          tab is FilePanelTab ? FilePanelTab(tab.path) : tab,
+    ];
+    final ids = {for (final tab in moving) tab.id};
+    final all = [
+      for (final tab in _all)
+        if (!ids.contains(tab.id)) tab,
+    ];
+    final before = moving.indexWhere((tab) => tab.id == id);
+    all.insertAll((to - before).clamp(0, all.length), moving);
     _set(all: all, active: _active, shown: _shown);
   }
 
-  void listServers(Iterable<String> tabs) {
+  void listServers(Iterable<String> tabs, {String? opener}) {
     final listed = {for (final tab in tabs) ServerPanelTab(tab).id: tab};
     final gone = [
       for (final tab in _all)
@@ -259,6 +280,10 @@ class PanelTabs extends ChangeNotifier {
       return _set(all: all, active: _active, shown: _shown);
     }
     final next =
+        all
+            .whereType<ServerPanelTab>()
+            .where((tab) => tab.tab == opener)
+            .firstOrNull ??
         all.where((tab) => tab.kind == PanelKind.browser).firstOrNull ??
         all.firstOrNull;
     _set(all: all, active: next?.id, shown: _shown && next != null);

@@ -59,6 +59,7 @@ class MainFlutterWindow: NSWindow {
     }
     notifications = ThreadNotifications(
       messenger: flutterViewController.engine.binaryMessenger, window: self)
+    incomingLinks.attach(flutterViewController.engine.binaryMessenger)
     logKeysIfAsked()
 
     super.awakeFromNib()
@@ -645,6 +646,19 @@ private func browserCall(
     return result(FlutterError(code: "no-view", message: "The page has no view.", details: nil))
   }
   switch call.method {
+  case "guard":
+    guardBrowser(webView) { request in
+      browserChannel?.invokeMethod("request", arguments: request.arguments(id: id))
+    }
+    result(nil)
+  case "download":
+    if let address = args["url"] as? String, let url = URL(string: address) {
+      browserGuard(of: webView)?.start(url)
+    }
+    result(nil)
+  case "focus":
+    focusPage(webView)
+    result(nil)
   case "appearance":
     switch args["scheme"] as? String {
     case "light": webView.appearance = NSAppearance(named: .aqua)

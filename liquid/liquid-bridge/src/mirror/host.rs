@@ -1,15 +1,18 @@
 use meta_harness_core::{
     AddedRoutine, Agent, AgentChange, AgentChangeKind, Attachment, AttachmentKind,
     BranchNamingMode, CategoryCost, Change, ContentMatch, ContentSearch, DefaultMergeMethod,
-    Delivery, Difference, Direction, ExternalUsage, FileContents, HandoffOption, HostProject,
-    HostSettings, HostSettingsPatch, KeepWhen, LimitsAccount, Listing, Mention, ModelAlias,
-    ModelFallback, ModelPrice, Permissions, ProjectChoice, ProjectFile, ProjectFileStatus,
-    ProjectScriptConfig, ProjectSettings, ProjectSettingsPatch, ProviderLimits, ResetCreditOption,
-    ResetCreditUse, ResetCredits, Retention, Schedule, ScheduleKind, SettleAfter, SnoozeDay,
-    SnoozePreset, Span, TokenSplit, UsageBucket, UsageLimits, UsagePeriod, UsagePrices, UsageRead,
-    UsageSource, UsageSummary, WorkflowChoice, WorkflowDefinitions, WorkflowFile, WorkflowInbox,
-    WorkflowProblem, WorkflowQuestion, WorkflowRunDetail, WorkflowRunSummary, WorkflowStepEntry,
-    WorkflowWrite, WorktreeSubmodules, WritingMode, WritingStylePatch,
+    Delivery, Difference, Direction, ExternalUsage, FileContents, FilterTest, HandoffOption,
+    HostProject, HostSettings, HostSettingsPatch, KeepWhen, LimitsAccount, Listing, Mention,
+    ModelAlias, ModelFallback, ModelPrice, Permissions, ProjectChoice, ProjectFile,
+    ProjectFileStatus, ProjectScriptConfig, ProjectSettings, ProjectSettingsPatch, ProviderLimits,
+    ResetCreditOption, ResetCreditUse, ResetCredits, Retention, Schedule, ScheduleKind,
+    ScheduledTask, Secret, SettleAfter, SnoozeDay, SnoozePreset, Span, TaskDestination,
+    TaskProject, TaskSetup, TaskWorkspace, TokenSplit, UsageAccessRequest, UsageBucket,
+    UsageLimits, UsagePeriod, UsagePrices, UsageRead, UsageSource, UsageSummary, WebhookDelivery,
+    WebhookFilter, WebhookRequest, WebhookSettings, WebhookSignature, WorkflowChoice,
+    WorkflowDefinitions, WorkflowFile, WorkflowInbox, WorkflowProblem, WorkflowQuestion,
+    WorkflowRunDetail, WorkflowRunSummary, WorkflowStepEntry, WorkflowWrite, WorktreeSubmodules,
+    WritingMode, WritingStylePatch,
 };
 
 use super::visible::Visible;
@@ -35,12 +38,17 @@ use crate::api::project_settings::{
     BridgeProjectAction, BridgeProjectFile, BridgeProjectFileStatus, BridgeProjectSettings,
     BridgeProjectSettingsPatch,
 };
+use crate::api::scheduled_tasks::{
+    BridgeFilterTest, BridgeScheduledTask, BridgeTaskDestination, BridgeTaskProject,
+    BridgeTaskSetup, BridgeTaskWorkspace, BridgeWebhookDelivery, BridgeWebhookFilter,
+    BridgeWebhookHeader, BridgeWebhookRequest, BridgeWebhookSettings, BridgeWebhookSignature,
+};
 use crate::api::session::{BridgeModelFallback, BridgePermissions};
 use crate::api::usage::{
     BridgeCategoryCost, BridgeExternalUsage, BridgeLimitsAccount, BridgeModelAlias,
     BridgeModelPrice, BridgeProviderLimits, BridgeResetCreditOption, BridgeResetCreditUse,
-    BridgeResetCredits, BridgeTokenSplit, BridgeUsageBucket, BridgeUsagePeriod, BridgeUsagePrices,
-    BridgeUsageRead, BridgeUsageSource, BridgeUsageSummary,
+    BridgeResetCredits, BridgeTokenSplit, BridgeUsageAccessRequest, BridgeUsageBucket,
+    BridgeUsagePeriod, BridgeUsagePrices, BridgeUsageRead, BridgeUsageSource, BridgeUsageSummary,
 };
 use crate::api::workflows::{
     BridgeWorkflowChoice, BridgeWorkflowDefinitions, BridgeWorkflowDetail, BridgeWorkflowFile,
@@ -68,6 +76,8 @@ same_kinds! {
     BridgeProjectFileStatus = ProjectFileStatus { Missing, Invalid, Valid }
     BridgeScheduleKind = ScheduleKind { Interval, FixedTime, Once, Webhook }
     BridgeDelivery = Delivery { Queue, SteerOrStart }
+    BridgeTaskDestination = TaskDestination { NewThread, Continue, FreshSession }
+    BridgeFilterTest = FilterTest { Equals, NotEquals, In, StartsWith, Exists }
     BridgeUsageRead = UsageRead { Provisional, Complete, Refresh }
 }
 
@@ -121,9 +131,60 @@ mirrors! {
         after: change.after.text(),
         routine: change
             .routine
-            .and_then(|routine| convert::automations(vec![routine]).pop()),
+            .map(convert::automation),
         undone,
         held,
+    }
+    (task: ScheduledTask) -> BridgeScheduledTask {
+        automation: convert::automation(task.automation),
+        prompt: task.prompt.text(),
+        thread,
+        failure: task.failure.text(),
+        setup,
+        webhook,
+    }
+    (setup: TaskSetup) -> BridgeTaskSetup {
+        project,
+        destination,
+        workspace,
+        model: convert::model_choice(&setup.model),
+        permissions,
+    }
+    (project: TaskProject) -> BridgeTaskProject {
+        id, root, title: project.title.name(), switched_off,
+    }
+    (settings: WebhookSettings) -> BridgeWebhookSettings { signature, filters }
+    (signature: WebhookSignature) -> BridgeWebhookSignature {
+        header: signature.header.name(),
+        encoding,
+        prefix: signature.prefix.name(),
+    }
+    (filter: WebhookFilter) -> BridgeWebhookFilter {
+        path: filter.path.name(),
+        test,
+        values: filter.values.into_iter().map(Visible::name).collect(),
+    }
+    (delivery: WebhookDelivery) -> BridgeWebhookDelivery {
+        id,
+        received_ms: fitting(delivery.received_ms),
+        method: delivery.method.name(),
+        outcome: delivery.outcome.name(),
+        signature_verified,
+        pending,
+        missing: delivery.missing.into_iter().map(Visible::name).collect(),
+        error: delivery.error.text(),
+    }
+    (request: WebhookRequest) -> BridgeWebhookRequest {
+        delivery,
+        query: request.query.name(),
+        headers: request
+            .headers
+            .into_iter()
+            .map(|(name, value)| BridgeWebhookHeader { name: name.name(), value: value.name() })
+            .collect(),
+        body: request.body.text(),
+        truncated,
+        prompt: request.prompt.text(),
     }
     (mention: Mention) -> BridgeMention {
         agent,
@@ -211,7 +272,10 @@ mirrors! {
     }
     (summary: UsageSummary) -> BridgeUsageSummary {
         read_at_ms, buckets, sources, pricing_source: summary.pricing_source.name(), priced_at_ms,
-        chatgpt_sharing,
+        chatgpt_sharing, access_requests, access_problem: summary.access_problem.text(),
+    }
+    (request: UsageAccessRequest) -> BridgeUsageAccessRequest {
+        instance, driver: request.driver.name(), name: request.name.name(),
     }
     (bucket: UsageBucket) -> BridgeUsageBucket {
         day, hour_start, provider: bucket.provider.name(), model: bucket.model.name(),
@@ -284,6 +348,27 @@ mirrors! {
     }
     (definitions: WorkflowDefinitions) -> BridgeWorkflowDefinitions {
         directory: definitions.directory.name(), single, files, problems,
+    }
+}
+
+impl Mirror<String> for Secret {
+    fn mirror(self) -> String {
+        self.to_string()
+    }
+}
+
+impl Mirror<BridgeTaskWorkspace> for TaskWorkspace {
+    fn mirror(self) -> BridgeTaskWorkspace {
+        let (base, from_origin, path) = match self {
+            Self::Checkout => (None, false, None),
+            Self::NewWorktree { base, from_origin } => (Some(base), from_origin, None),
+            Self::Worktree { path } => (None, false, Some(path)),
+        };
+        BridgeTaskWorkspace {
+            base,
+            from_origin,
+            path,
+        }
     }
 }
 

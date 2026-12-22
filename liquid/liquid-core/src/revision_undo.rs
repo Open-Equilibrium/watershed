@@ -113,7 +113,7 @@ impl<S: Store> Workspace<S> {
             let change = doc.get_change_by_hash(hash).ok_or(Error::Purged)?;
             let deps = change.deps().to_vec();
             let current = doc.get_heads();
-            let undoes: HashSet<_> = patch::touched(&doc.diff(&deps, &[*hash]))
+            let undoes: HashSet<_> = patch::touched(&doc.diff(&deps, [*hash]))
                 .into_iter()
                 .collect();
             let group: Vec<ChangeHash> = actions
@@ -192,7 +192,7 @@ impl<S: Store> Workspace<S> {
                 .ok_or(Error::Purged)?
                 .deps()
                 .to_vec();
-            let mut probe = doc.fork_at(&[newest])?;
+            let mut probe = doc.fork_at([newest])?;
             let between: HashSet<ChangeHash> = probe
                 .get_changes(&base)
                 .iter()
@@ -215,9 +215,9 @@ impl<S: Store> Workspace<S> {
                     .deps()
                     .to_vec();
                 replay.push(if anchors.is_some() {
-                    probe.diff(&deps, &[hash])
+                    probe.diff(&deps, [hash])
                 } else {
-                    probe.diff(&[hash], &deps)
+                    probe.diff([hash], &deps)
                 });
             }
             let mut fork = match anchors {
@@ -228,7 +228,7 @@ impl<S: Store> Workspace<S> {
                         .find(|(kept, _)| *kept == document)
                         .map(|(_, hash)| *hash)
                         .ok_or(Error::Purged)?;
-                    doc.fork_at(&[anchor])?
+                    doc.fork_at([anchor])?
                 }
                 None => probe,
             };

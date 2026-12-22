@@ -11,7 +11,7 @@ pub(crate) use cli::{
     LINK_PAIRING_LABEL, end_session, link, links, pairing_code, pairing_codes, revoke_pairing_code,
     sessions, unlink,
 };
-pub(crate) use client::{Client, Failure, Pause, Subscription, thread_id_taken};
+pub(crate) use client::{Client, Failure, LOST_CALL, Pause, Subscription, thread_id_taken};
 pub(crate) use http::Socket;
 pub(crate) use projection::{Change, Projection, prompt_of};
 pub(crate) use server::Server;

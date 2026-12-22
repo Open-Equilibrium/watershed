@@ -110,6 +110,21 @@ class FakeBrowserEngine implements BrowserEngine {
     return Uint8List.fromList([137, 80, 78, 71]);
   }
 
+  final _requests = StreamController<BrowserRequest>.broadcast();
+  final downloads = <Uri>[];
+  var focuses = 0;
+
+  @override
+  Stream<BrowserRequest> get requests => _requests.stream;
+
+  void ask(BrowserRequest request) => _requests.add(request);
+
+  @override
+  Future<void> download(Uri url) async => downloads.add(url);
+
+  @override
+  Future<void> focus() async => focuses++;
+
   final separates = <(bool, String?)>[];
   Object? separateError;
   void Function(bool open)? onSeparate;
