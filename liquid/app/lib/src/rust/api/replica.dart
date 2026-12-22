@@ -110,6 +110,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<BridgeCapabilities> capabilitiesExport();
 
+  Future<BridgeGone> capabilitiesGone();
+
   Future<List<BridgeSetLeft>> capabilitiesImport({
     required String host,
     required BridgeCapabilities desired,
