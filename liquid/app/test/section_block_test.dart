@@ -56,6 +56,27 @@ void main() {
     ]);
   });
 
+  testWidgets('a Page keeps the heights of its Blocks as one value and reads '
+      'them back at once', (tester) async {
+    await kit.show(tester, [
+      for (var index = 0; index < 6; index++) TextPart('Plan $index'),
+    ]);
+    await tester.pump(const Duration(seconds: 2));
+    bool heights(String key) => key.startsWith('flow height');
+    expect(kit.fake.device.keys.where(heights), hasLength(1));
+
+    final shown = kit.workspace.currentPage.value!;
+    final views = [for (var at = 0; at < 6; at++) shown.at(at)!.id];
+    kit.fake.recalled.clear();
+    final again = PageViews(kit.workspace, kit.page);
+    addTearDown(again.dispose);
+    await tester.runAsync(() => again.viewAt(0));
+    expect(kit.fake.recalled.where(heights), hasLength(1));
+    for (final view in views) {
+      expect(again.floorOf(view), shown.floorOf(view)!.roundToDouble());
+    }
+  });
+
   testWidgets('⏎ in the title of a Page with only Tables starts a Section', (
     tester,
   ) async {
