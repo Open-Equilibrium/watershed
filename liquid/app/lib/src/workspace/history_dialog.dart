@@ -430,7 +430,10 @@ class _HistoryDialogState extends State<HistoryDialog> {
         _EntryRow(
           entry: entry,
           chosen: entry == _chosen,
-          by: byLine(_state, entry, widget.agents),
+          by: [
+            byLine(_state, entry, widget.agents),
+            if (entry.quiet) 'started no Automation',
+          ].join(' · '),
           review: _review(entry),
           onTap: () => _choose(entry),
         ),
@@ -504,6 +507,11 @@ class _HistoryDialogState extends State<HistoryDialog> {
       ('When', '${dayOf(at, DateTime.now())} ${formatClock(at)}'),
       ('Allowed by', entry.allowedBy),
       if (pageTitle != null) ('On', titled(pageTitle)),
+      if (entry.quiet)
+        (
+          'Automations',
+          'It started none. Only a person’s own change or click does.',
+        ),
       if (_review(entry) case final review?) ('Review', review),
     ];
     return ListView(

@@ -3,12 +3,14 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/database.dart';
+import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/workspace/cell_values.dart';
 import 'package:liquid/src/workspace/pending_setup.dart';
 import 'package:liquid/src/workspace/same_content.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_workspace.dart' hide changed;
+import 'row_agents_kit.dart';
 
 void main() {
   const start = ['a', 'b', 'c'];
@@ -145,6 +147,16 @@ void main() {
           template: odd == 14 ? 'p' : null,
           area: odd == 15 ? 'a' : null,
           parent: odd == 16 ? 'p' : null,
+          assign: assignOf(
+            host: odd == 17 ? 'h' : desk,
+            task: odd == 18 ? 't' : '',
+            permissions: odd == 19
+                ? BridgePermissions.fullAccess
+                : BridgePermissions.supervised,
+            role: odd == 20 ? 'r' : null,
+            area: odd == 21 ? 'a' : null,
+            effort: odd == 22 ? 'high' : 'low',
+          ),
         ),
       ],
     );
@@ -169,7 +181,7 @@ void main() {
       ],
     );
     expect(sameContent(tab(), tab(10)), isTrue);
-    for (final (make, parts) in [(setup, 17), (tab, 10)]) {
+    for (final (make, parts) in [(setup, 23), (tab, 10)]) {
       expect(sameContent(make(), make()), isTrue);
       for (var odd = 0; odd < parts; odd++) {
         expect(sameContent(make(), make(odd)), isFalse, reason: '$make $odd');

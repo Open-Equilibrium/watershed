@@ -228,6 +228,126 @@ class FakeWorkspace implements LiquidWorkspace {
     return _takeRan();
   }
 
+  final startList = <BridgeStart>[];
+  final startCalls = <String>[];
+  final assignedRows = <(String, String), BridgeAssignedRow>{};
+  BridgeWorker? previousWorker;
+  String? staleStart;
+  String? acceptFailure;
+  BridgeTestMessage testMessageValue = const BridgeTestMessage(
+    title: 'CSV export breaks',
+    message: 'The message',
+  );
+
+  void ask(List<BridgeStart> starts) {
+    startList.addAll(starts);
+    _startsChanged();
+  }
+
+  void _startsChanged() =>
+      announce(const BridgeResource(kind: BridgeResourceKind.starts));
+
+  void _setStart(String id, {String? thread, String? refused}) {
+    final at = startList.indexWhere((start) => start.id == id);
+    final start = startList[at];
+    startList[at] = BridgeStart(
+      id: start.id,
+      automation: start.automation,
+      name: start.name,
+      table: start.table,
+      row: start.row,
+      title: start.title,
+      to: start.to,
+      thread: thread ?? start.thread,
+      assignment: start.assignment,
+      refused: refused,
+    );
+    _startsChanged();
+  }
+
+  @override
+  Future<List<BridgeStart>> starts() async => [...startList];
+
+  @override
+  Future<BridgeOrder> startOrder({required String start}) async {
+    final known = startList.firstWhere((known) => known.id == start);
+    return BridgeOrder(
+      title: known.title,
+      message:
+          'Row\nTitle: "${known.title}"\nAssignment: ${known.assignment}\n\n'
+          'Task\nFix it',
+      previous: previousWorker,
+      stale: staleStart,
+    );
+  }
+
+  @override
+  Future<void> sendStart({
+    required String start,
+    required String thread,
+  }) async {
+    startCalls.add('send $start');
+    _setStart(start, thread: thread);
+  }
+
+  @override
+  Future<void> refuseStart({
+    required String start,
+    required String reason,
+  }) async {
+    startCalls.add('refuse $start $reason');
+    _setStart(start, refused: reason);
+  }
+
+  @override
+  Future<void> retryStart({required String start}) async {
+    startCalls.add('retry $start');
+    _setStart(start);
+  }
+
+  @override
+  Future<void> dropStart({required String start}) async {
+    startCalls.add('drop $start');
+    startList.removeWhere((known) => known.id == start);
+    _startsChanged();
+  }
+
+  @override
+  Future<BridgeRan> acceptStart({
+    required String start,
+    required String title,
+  }) async {
+    startCalls.add('accept $start $title');
+    final known = startList.firstWhere((known) => known.id == start);
+    startList.remove(known);
+    _startsChanged();
+    return BridgeRan(
+      automation: known.automation,
+      name: known.name,
+      notices: const [],
+      action: acceptFailure == null ? 'run ${known.id}' : null,
+      failure: acceptFailure,
+    );
+  }
+
+  @override
+  Future<BridgeTestMessage> testMessage({required String automation}) async =>
+      testMessageValue;
+
+  final testedWithoutAgent = <String>[];
+
+  @override
+  Future<BridgeRan> testWithoutAgent({required String automation}) async {
+    testedWithoutAgent.add(automation);
+    return BridgeRan(automation: automation, name: '', notices: const []);
+  }
+
+  @override
+  Future<BridgeAssignedRow?> rowOfThread({
+    required String host,
+    required String thread,
+  }) async => assignedRows[(host, thread)];
+
   @override
   Future<BridgeRan> test({required String automation}) async {
     tested.add(automation);

@@ -81,7 +81,7 @@ DraftKey draftOfThread(ThreadKey key) =>
 
 const openFailure = 'Could not open the thread';
 
-String _newThreadId() => 'thread-${randomHex(12)}';
+String newThreadId() => 'thread-${randomHex(12)}';
 
 @immutable
 class Notice {
@@ -302,6 +302,9 @@ class SessionState {
 
   BridgePermissions? _permissionSetting;
   BridgeModelChoice? _modelSetting;
+
+  BridgeModelChoice? modelToStart(List<BridgeProvider> offered) =>
+      _offeredDefault(offered) ?? _firstModel(offered);
 
   BridgeModelChoice? _offeredDefault(List<BridgeProvider> offered) {
     final choice = defaultModel;

@@ -24,12 +24,12 @@ extension _FakePages on FakeWorkspace {
         areas[at] = BridgeArea(id: mutation.area!, name: mutation.text!);
         _changed(const BridgeResource(kind: BridgeResourceKind.areas));
         return _done();
-      case BridgeMutationKind.createPage:
+      case BridgeMutationKind.createPage || BridgeMutationKind.createTickets:
         final tree = pages[mutation.area]!;
         final page = BridgePage(
           id: _idOr(mutation.id),
           parent: mutation.parent,
-          title: mutation.text!,
+          title: mutation.text ?? 'Ticket board',
           icon: '',
           template: false,
           protected: false,

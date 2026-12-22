@@ -10,7 +10,7 @@ extension SessionLifecycle on SessionState {
   }) {
     final next = ThreadSession._(
       this,
-      (environment: root == null ? null : environment, thread: _newThreadId()),
+      (environment: root == null ? null : environment, thread: newThreadId()),
       null,
       null,
       draft: true,

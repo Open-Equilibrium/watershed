@@ -1,5 +1,6 @@
 import '../rust/api/automation.dart';
 import '../rust/api/database.dart';
+import '../rust/api/session.dart' show BridgeModelChoice;
 
 bool sameContent(Object? a, Object? b) {
   final (left, right) = (_parts(a), _parts(b));
@@ -16,6 +17,18 @@ List<Object?>? _parts(Object? of) => switch (of) {
     (of.template, of.area, of.parent),
     of.value,
     of.cells,
+    of.assign,
+  ],
+  BridgeAssign() => [(of.host, of.hostName, of.agent, of.task), of.thread],
+  BridgeNewThread() => [
+    (of.root, of.project, of.permissions, of.role, of.area),
+    of.model,
+  ],
+  BridgeModelChoice() => [
+    (of.instance, of.model),
+    of.optionIds,
+    of.values,
+    of.toggleIds,
   ],
   BridgeStepCell() => [of.field, of.value, of.from],
   BridgeTab() => [
@@ -26,6 +39,10 @@ List<Object?>? _parts(Object? of) => switch (of) {
     if (of.group != null) of.folded,
   ],
   BridgeFilter() => [of.field, of.matches, of.value, of.until],
-  BridgeCell() => [of.kind, of.text, of.number, of.checked, of.files, of.links],
+  BridgeCell() => [
+    (of.kind, of.text, of.number, of.checked, of.worker),
+    of.files,
+    of.links,
+  ],
   _ => null,
 };
