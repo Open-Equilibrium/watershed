@@ -60,6 +60,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
       );
 
   Future<String> allowAgentGrant({
+    required String host,
     required String thread,
     required String profile,
     required String role,
@@ -227,7 +228,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<String> deny({required String proposal});
 
-  Future<String> denyAgentGrant({required String thread});
+  Future<String> denyAgentGrant({required String host, required String thread});
 
   Future<List<BridgeObjectChange>> entryChanges({
     required List<String> actions,
@@ -296,7 +297,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<LiquidWorkspace> preview({required String page, required String to});
 
-  Future<void> purge({
+  Future<String?> purge({
     String? page,
     String? table,
     String? source,
@@ -336,7 +337,10 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<BridgeReviewMarks> reviewMarks({required String page});
 
-  Future<String> revokeAgentGrant({required String thread});
+  Future<String> revokeAgentGrant({
+    required String host,
+    required String thread,
+  });
 
   Future<String> runAppAction({
     required String page,

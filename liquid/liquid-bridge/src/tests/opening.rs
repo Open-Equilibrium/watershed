@@ -5,7 +5,7 @@ use std::sync::Mutex;
 use super::space::{mutation, query};
 use super::workspace::Folder;
 use crate::api::replica::LiquidWorkspace;
-use crate::keys::{KEY_NAME_FILE, Keys, path_name};
+use crate::keys::{KEY_NAME_FILE, Keys, path_name, replica_key};
 
 #[derive(Default)]
 pub(super) struct Memory(Mutex<HashMap<String, [u8; 32]>>);
@@ -201,6 +201,27 @@ fn a_missing_replica_is_reported_and_takes_only_its_own_closed_file() {
     drop(session);
     LiquidWorkspace::adopt_with(&folder.0, &chosen, &keys).unwrap();
     assert_eq!(reopen(&folder, &keys), Ok(1));
+}
+
+#[test]
+fn a_creation_cut_off_before_the_workspace_file_existed_is_finished_by_the_next_open() {
+    let folder = Folder::new("cut-off");
+    std::fs::create_dir_all(&folder.0).unwrap();
+    let keys = Memory::default();
+    let refusing = Scripted {
+        inner: Some(&keys),
+        refuse_write: true,
+        ..Scripted::default()
+    };
+    assert!(replica_key(&folder.0, &refusing, false).is_err());
+    let made = replica_key(&folder.0, &keys, false).unwrap();
+    assert!(!is_missing(&folder, &keys), "nothing was in it yet");
+    assert_eq!(reopen(&folder, &keys), Ok(0));
+    assert_eq!(keys.only(), Some(made));
+
+    std::fs::remove_file(folder.0.join("replica.db")).unwrap();
+    assert!(is_missing(&folder, &keys));
+    assert!(reopen(&folder, &keys).unwrap_err().contains("is missing"));
 }
 
 #[test]

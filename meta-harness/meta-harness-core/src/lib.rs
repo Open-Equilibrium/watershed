@@ -1,6 +1,7 @@
 mod agents;
 mod annotation;
 pub mod api;
+mod arrival;
 mod attachments;
 mod composer;
 mod config;

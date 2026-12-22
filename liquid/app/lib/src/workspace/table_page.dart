@@ -133,11 +133,7 @@ class _TablePageState extends State<TablePage> with NamedState<TablePage> {
           'of them can be reverted afterwards.',
     );
     if (!confirmed || !mounted) return;
-    try {
-      await widget.state.workspace.purge(table: widget.table);
-    } on Object catch (error) {
-      widget.state.report('Liquid did not delete the earlier versions: $error');
-    }
+    await widget.state.purge('the earlier versions', table: widget.table);
   }
 
   Future<({int rows, List<BridgeDependent> dependents})> _counts() async => (

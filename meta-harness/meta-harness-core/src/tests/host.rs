@@ -323,6 +323,49 @@ async fn a_start_with_tools_launches_into_the_empty_thread_an_interrupted_one_le
     );
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_thread_that_started_but_cannot_be_followed_is_no_failed_launch() {
+    use super::fake_t3::fail;
+    const LAUNCH: &str = "orchestration.launchThread";
+    let refused = |id: &str| fail(id, json!([{"_tag": "Die", "defect": "T3 stopped"}]));
+    let project = async |refusing: &'static str| {
+        let fake = Fake::start(move |tag, _, id| {
+            vec![if tag == refusing {
+                refused(id)
+            } else {
+                ok(id, json!({}))
+            }]
+        })
+        .await;
+        let project = crate::Project {
+            client: fake.client().await,
+            id: "p".to_owned(),
+            root: "/repo".to_owned(),
+        };
+        (fake, project)
+    };
+    let start = || {
+        serde_json::from_value(json!({
+            "text": "Go", "workspace": "Checkout", "permissions": "Auto", "message_id": null,
+            "model": {"instance": "scripted", "model": "scripted", "options": []},
+        }))
+        .unwrap()
+    };
+    let tools = crate::ToolChanges::default();
+
+    let (_fake, dead) = project(LAUNCH).await;
+    assert!(dead.launch("t", None, start(), &tools).await.is_err());
+
+    let (_fake, deaf) = project(super::thread::SUBSCRIBE).await;
+    deaf.launch("t", None, start(), &tools).await.unwrap();
+    let error = deaf
+        .launch_as("t".to_owned(), None, start(), &tools)
+        .await
+        .err()
+        .unwrap();
+    assert!(error.starts_with("The thread t started"), "{error}");
+}
+
 #[test]
 fn a_catalog_offers_only_the_skills_and_commands_a_thread_s_set_leaves_on() {
     let named = |names: &[&str]| -> Vec<_> {

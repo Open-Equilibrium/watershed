@@ -22,11 +22,14 @@ const _habits = BridgeAppEntry(
   name: 'Habits',
 );
 
+const _here = fakeEnvironment;
+
 class _Chat {
-  _Chat(this.kit, this.host);
+  _Chat(this.kit, this.host, this.state);
 
   final PageKit kit;
   final FakeAgentHost host;
+  final SessionState state;
 }
 
 BridgeAgentGrant _grant(
@@ -36,7 +39,9 @@ BridgeAgentGrant _grant(
   String? area,
   int? expires,
   String profile = 'agent-scribe',
+  String host = _here,
 }) => BridgeAgentGrant(
+  host: host,
   thread: thread,
   profile: profile,
   role: role,
@@ -50,7 +55,9 @@ BridgeProposal _proposal(
   String thread,
   String description, {
   BridgeSensitive? sensitive,
+  String? host = _here,
 }) => BridgeProposal(
+  host: host,
   id: id,
   actor: const BridgeActor(
     kind: BridgeActorKind.agent,
@@ -66,10 +73,12 @@ BridgeProposal _proposal(
 BridgeApp _checkedDraft(
   String thread, {
   List<BridgeDraftConnection> connections = const [],
+  String host = _here,
 }) => BridgeApp(
   actions: const [],
   connections: const [],
   draft: BridgeAppDraft(
+    host: host,
     files: const [],
     check: 'built, 3 actions and 5 clicks passed on test data',
     author: BridgeActor(kind: BridgeActorKind.person, id: 'benedikt'),
@@ -127,7 +136,7 @@ Future<_Chat> _chat(
         );
     },
   );
-  return _Chat(kit, host);
+  return _Chat(kit, host, state);
 }
 
 Future<void> _pick(WidgetTester tester, String option) => tap(
@@ -272,6 +281,66 @@ void main() {
       expect(chat.kit.fake.applied.last.kind, BridgeMutationKind.applyAppDraft);
       expect(chat.kit.fake.applied.last.version, 2);
       expect(chat.kit.fake.applied.last.confirm, isFalse);
+    },
+  );
+
+  testWidgets(
+    'a thread shows only what was asked on its own agent host, although another host has a thread with the same ID',
+    (tester) async {
+      final chat = await _chat(
+        tester,
+        grants: [
+          _grant('thread-scribe', BridgeGrantState.requested, host: 'laptop'),
+          _grant('thread-scribe', BridgeGrantState.requested, host: ''),
+        ],
+        proposals: [
+          _proposal(
+            'proposal-1',
+            'thread-scribe',
+            'Delete the Page “Lisbon”',
+            host: 'laptop',
+          ),
+          _proposal(
+            'proposal-2',
+            'thread-scribe',
+            'Delete the Page “Porto”',
+            host: null,
+          ),
+        ],
+        drafts: {'app-habits': _checkedDraft('thread-scribe', host: 'laptop')},
+      );
+
+      expectNone(find.textContaining('wants to work in your Workspace'));
+      expectNone(find.textContaining('proposes a change'));
+      expectNone(find.text('Discard'));
+
+      chat.kit.fake
+        ..agentGrants = [_grant('thread-scribe', BridgeGrantState.requested)]
+        ..announce(const BridgeResource(kind: BridgeResourceKind.workspace));
+      await tester.pumpAndSettle();
+      expectOne(find.text('scribe wants to work in your Workspace'));
+    },
+  );
+
+  testWidgets(
+    'a request from another agent host is named without that host’s agent and opens its thread there',
+    (tester) async {
+      final chat = await _chat(tester);
+      chat.kit.fake
+        ..agentGrants = [
+          _grant('thread-scribe', BridgeGrantState.requested, host: 'laptop'),
+        ]
+        ..announce(const BridgeResource(kind: BridgeResourceKind.workspace));
+      await tester.pumpAndSettle();
+
+      final notice = chat.state.notices.value.single;
+      expect(notice.text, 'The agent wants to work in your Workspace');
+      notice.open!();
+      await tester.pumpAndSettle();
+      expect(chat.state.thread.key, (
+        environment: 'laptop',
+        thread: 'thread-scribe',
+      ));
     },
   );
 }

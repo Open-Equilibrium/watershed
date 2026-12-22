@@ -9,7 +9,9 @@ use liquid_core::{
 };
 
 use crate::api::replica::LiquidWorkspace;
+use crate::api::workspace::BridgeMutation;
 use crate::app_view::{ViewMsg, ViewThread};
+use crate::given::given;
 use crate::message::message;
 use crate::opening::ReplicaLock;
 use crate::replica_store::Replica;
@@ -139,6 +141,13 @@ impl LiquidWorkspace {
         state_of(&self.inner)
     }
 
+    pub(crate) fn writable(&self) -> Result<State<'_>, Error> {
+        if self.read_only {
+            return Err(Error::Refused(READ_ONLY.into()));
+        }
+        self.state().map_err(Error::Storage)
+    }
+
     pub(crate) fn ask<T>(
         &self,
         read: impl FnOnce(&mut Workspace<Replica>) -> Result<T, Error>,
@@ -150,10 +159,7 @@ impl LiquidWorkspace {
         &self,
         change: impl FnOnce(&mut Workspace<Replica>, &Actor) -> Result<Applied, Error>,
     ) -> Result<Applied, Error> {
-        if self.read_only {
-            return Err(Error::Refused(READ_ONLY.into()));
-        }
-        let mut inner = self.state().map_err(Error::Storage)?;
+        let mut inner = self.writable()?;
         let owner = inner.owner();
         let outcome = change(&mut inner.workspace, &owner);
         inner.settle(outcome)
@@ -172,6 +178,19 @@ impl LiquidWorkspace {
 
     pub(crate) fn done(&self, mutation: Mutation) -> Result<Applied, String> {
         self.mutate(mutation).map_err(message)
+    }
+
+    pub(crate) fn link_row(&self, asked: &BridgeMutation) -> Result<Applied, String> {
+        let cell = (
+            given(&asked.block, "block")?,
+            given(&asked.row, "row")?,
+            given(&asked.field, "field")?,
+        );
+        let link = given(&asked.link, "link")?;
+        self.change(|workspace, owner| {
+            workspace.link_row(owner.clone(), Origin::Ui, cell, &link, asked.on)
+        })
+        .map_err(message)
     }
 
     pub(crate) fn ensure(&self, mutation: Mutation) -> Result<(), String> {

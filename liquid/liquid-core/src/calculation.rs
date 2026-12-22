@@ -252,9 +252,10 @@ struct Cache {
     read_columns: HashMap<(BlockId, FieldId), Rc<[Value]>>,
     sources: HashMap<SourceId, Option<Rc<(String, SourceTable)>>>,
     series: HashMap<(PageId, BlockId), Operand>,
+    cut_series: HashMap<(PageId, BlockId), (usize, Operand)>,
     depth: usize,
     cuts: usize,
-    cut: HashMap<Key, usize>,
+    cut: HashMap<Key, (usize, Value)>,
     cyclic: HashSet<Key>,
     path: Vec<Key>,
 }
@@ -271,9 +272,13 @@ const MISSING: Value = Value::Error(crate::Failure::Ref);
 
 impl<'w, S: Store> Values<'w, S> {
     fn new(workspace: &'w mut Workspace<S>) -> Self {
+        let cache = Cache {
+            depth: workspace.reading_depth,
+            ..Cache::default()
+        };
         Self {
             workspace,
-            cache: Cache::default(),
+            cache,
             context: None,
             uses: BTreeSet::new(),
         }
@@ -299,13 +304,24 @@ impl<'w, S: Store> Values<'w, S> {
             self.uses.insert(Used::Block(page.clone(), chart.clone()));
             return read.clone();
         }
+        if let Some((depth, read)) = self.cache.cut_series.get(&key)
+            && self.cache.depth >= *depth
+        {
+            self.cache.cuts += 1;
+            self.uses.insert(Used::Block(page.clone(), chart.clone()));
+            return read.clone();
+        }
         if self.workspace.reading_charts.contains(&key) {
             self.cache.cuts += 1;
             return Operand::Value(MISSING);
         }
+        let depth = std::mem::replace(&mut self.workspace.reading_depth, self.cache.depth);
+        let cut = std::mem::take(&mut self.workspace.reading_cut);
         self.workspace.reading_charts.push(key.clone());
         let drawn = crate::chart::read(self.workspace, page, chart);
         self.workspace.reading_charts.pop();
+        self.workspace.reading_depth = depth;
+        let is_cut = std::mem::replace(&mut self.workspace.reading_cut, cut);
         let read = match drawn {
             Ok(Some(drawn)) => {
                 self.uses.extend(drawn.uses);
@@ -324,7 +340,15 @@ impl<'w, S: Store> Values<'w, S> {
             }
             _ => Operand::Value(MISSING),
         };
-        self.cache.series.insert(key, read.clone());
+        if is_cut {
+            self.workspace.reading_cut = true;
+            self.cache.cuts += 1;
+            self.cache
+                .cut_series
+                .insert(key, (self.cache.depth, read.clone()));
+        } else {
+            self.cache.series.insert(key, read.clone());
+        }
         read
     }
 
@@ -374,14 +398,11 @@ impl<'w, S: Store> Values<'w, S> {
         if let Some(value) = self.cache.memo.get(&key) {
             return value.clone();
         }
-        if self
-            .cache
-            .cut
-            .get(&key)
-            .is_some_and(|depth| self.cache.depth >= *depth)
+        if let Some((depth, value)) = self.cache.cut.get(&key)
+            && self.cache.depth >= *depth
         {
             self.cache.cuts += 1;
-            return MISSING;
+            return value.clone();
         }
         if !self.cache.visiting.insert(key.clone()) {
             self.cache.cuts += 1;
@@ -421,7 +442,8 @@ impl<'w, S: Store> Values<'w, S> {
         if self.cache.cuts == cuts {
             self.cache.memo.insert(key, value.clone());
         } else {
-            self.cache.cut.insert(key, self.cache.depth);
+            let cut = (self.cache.depth, value.clone());
+            self.cache.cut.insert(key, cut);
         }
         value
     }
@@ -827,6 +849,7 @@ impl<S: Store> Resolve for Values<'_, S> {
     fn enter(&mut self) -> bool {
         if self.cache.depth >= MAX_DEPTH {
             self.cache.cuts += 1;
+            self.workspace.reading_cut = true;
             return false;
         }
         self.cache.depth += 1;

@@ -2,7 +2,7 @@ use serde_json::{Value, json};
 
 use super::fake_t3::{fail, ok};
 use super::thread::{follow_answering, projection, run};
-use crate::api::ThreadCall;
+use crate::api::{Call, Pairing, T3Pairing, ThreadCall};
 use crate::event::{RequestId, Secret, SecretField};
 
 const ANSWER: &str = "secrets.answerRequest";
@@ -34,6 +34,25 @@ fn values(pairs: &[(&str, &str)]) -> Vec<(String, Secret)> {
 
 fn id(id: &str) -> RequestId {
     RequestId(id.to_owned())
+}
+
+#[test]
+fn a_pairing_shows_its_credentials_in_no_debug_output() {
+    let shown = |text: String| assert!(!text.contains("fake-credential"), "{text}");
+    let pairing: Pairing = serde_json::from_value(
+        json!({"name": "Desk", "token": "fake-credential", "access": "auto"}),
+    )
+    .unwrap();
+    shown(format!("{pairing:?}"));
+    let pairing: T3Pairing =
+        serde_json::from_value(json!({"url": "http://desk", "code": "fake-credential",
+        "environment": "env", "label": "Desk"}))
+        .unwrap();
+    shown(format!("{pairing:?}"));
+    let add: Call = serde_json::from_value(json!({"hosts": {"add": {"address": "ws://desk",
+        "code": "fake-credential", "access": null}}}))
+    .unwrap();
+    shown(format!("{add:?}"));
 }
 
 #[tokio::test(flavor = "multi_thread")]

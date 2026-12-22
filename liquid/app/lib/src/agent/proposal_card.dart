@@ -4,6 +4,7 @@ import '../controls.dart';
 import '../owned_subtree.dart';
 import '../rust/api/role.dart';
 import '../rust/api/workspace.dart';
+import '../session/session_state.dart';
 import 'agent_card_frame.dart';
 import 'agent_cards.dart';
 
@@ -17,7 +18,7 @@ class ProposalCard extends StatelessWidget {
   });
 
   final AgentCards cards;
-  final String thread;
+  final ThreadKey thread;
   final BridgeProposal proposal;
   final String name;
 

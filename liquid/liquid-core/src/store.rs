@@ -32,6 +32,7 @@ pub enum Write {
 pub trait Store {
     fn chunks(&mut self, document: &Document) -> Result<Vec<Vec<u8>>, Error>;
     fn commit(&mut self, commit: &Commit<'_>) -> Result<(), Error>;
+    fn clear_log(&mut self) -> Result<(), Error>;
     fn migrate(&mut self, writes: &[Write]) -> Result<(), Error>;
     fn history(&mut self, before: Option<&ActionId>, limit: usize) -> Result<Vec<Action>, Error>;
     fn reviews(&mut self) -> Result<Vec<Action>, Error>;
@@ -63,7 +64,7 @@ pub trait Store {
     fn remembered(&mut self, key: &str) -> Result<Option<String>, Error>;
     fn remember(&mut self, key: &str, value: Option<&str>, most: usize) -> Result<(), Error>;
     fn source_path(&mut self, source: &SourceId) -> Result<Option<String>, Error>;
-    fn locate(&mut self, source: &SourceId, path: Option<&str>) -> Result<(), Error>;
+    fn locate(&mut self, source: &SourceId, path: &str) -> Result<(), Error>;
     fn read_through(&mut self, source: &SourceId) -> Result<Option<String>, Error>;
     fn set_read_through(&mut self, source: &SourceId, host: Option<&str>) -> Result<(), Error>;
     fn index(&mut self, writes: &[IndexWrite], version: Option<u32>) -> Result<(), Error>;
@@ -124,6 +125,10 @@ impl MemoryStore {
                 }
                 Write::Remove { document } => {
                     self.chunks.remove(document);
+                    if let Document::Source(source) = document {
+                        self.sources.remove(source);
+                        self.hosts.remove(source);
+                    }
                 }
                 Write::Forget { attachment } => {
                     self.forget(attachment)?;
@@ -201,6 +206,10 @@ impl Store for MemoryStore {
         }
         self.actions.push(commit.action.clone());
         self.write_index(&commit.index);
+        Ok(())
+    }
+
+    fn clear_log(&mut self) -> Result<(), Error> {
         Ok(())
     }
 
@@ -326,11 +335,8 @@ impl Store for MemoryStore {
         Ok(self.sources.get(source).cloned())
     }
 
-    fn locate(&mut self, source: &SourceId, path: Option<&str>) -> Result<(), Error> {
-        match path {
-            Some(path) => self.sources.insert(source.clone(), path.to_string()),
-            None => self.sources.remove(source),
-        };
+    fn locate(&mut self, source: &SourceId, path: &str) -> Result<(), Error> {
+        self.sources.insert(source.clone(), path.to_string());
         Ok(())
     }
 
