@@ -95,6 +95,17 @@ void main() {
     expect(spaces['ू'], 0);
   });
 
+  test('a letter with several marks stays in one piece', () {
+    final style = CssStyle(const {
+      'font-faces': ['system-ui'],
+      'font-size': 17,
+    });
+    final fonts = CssFonts();
+    final codes = 'जोड़ें'.runes.toSet();
+    final parts = style.spans('जोड़ें', fonts, strangers: codes).toList();
+    expect([for (final (text, _) in parts) text], ['जोड़ें']);
+  });
+
   testWidgets('text shows in the next family until its font is checked', (
     tester,
   ) async {

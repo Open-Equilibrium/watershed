@@ -34,7 +34,7 @@ int gapsIn(String text) {
   final letters = text.characters;
   return stretches(text)
       ? letters.length
-      : letters.where((letter) => isBlank(letter.codeUnitAt(0))).length;
+      : letters.where((letter) => widens(letter.codeUnitAt(0))).length;
 }
 
 bool _blank(Unit unit) => unit.width == 0;
@@ -77,7 +77,7 @@ List<Unit> stretched(List<Piece> pieces, List<Unit> units, TextShaper shaper) {
           gaps: gapsIn(last && unit.hangs ? part.trimRight() : part),
         ),
       );
-      after = wide || isBlank(part.codeUnitAt(part.length - 1));
+      after = wide || widens(part.codeUnitAt(part.length - 1));
       (from, rest) = (to, rest - width);
     }
   }

@@ -12,6 +12,8 @@ final _small = 'ぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョ�
 
 bool isBlank(int char) => char == _space || char == 0x09;
 
+bool widens(int char) => isBlank(char) || char == 0xa0;
+
 bool _hangs(int char) => _marks.hasMatch(String.fromCharCode(char));
 
 final _marks = RegExp(r'[\p{Mn}\p{Mc}]', unicode: true);

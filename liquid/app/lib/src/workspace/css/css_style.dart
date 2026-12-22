@@ -555,8 +555,9 @@ final class CssStyle {
       drift: drift,
       strangers: strangers,
     );
-    if (tracking == 0 || !text.runes.any(isCursive)) return made;
-    return _joinedApart(text, made);
+    return tracking == 0 || !text.runes.any(isCursive)
+        ? _widened(made)
+        : _joinedApart(text, made);
   }
 
   Iterable<(String, TextStyle)> _joinedApart(
@@ -588,6 +589,37 @@ final class CssStyle {
       offset += part.length;
     }
   }
+
+  Iterable<(String, TextStyle)> _widened(
+    Iterable<(String, TextStyle)> made,
+  ) sync* {
+    var first = true;
+    for (final (run, font) in made) {
+      final more = font.wordSpacing ?? 0;
+      if (more == 0 || !run.contains(_blanks)) {
+        yield (run, font);
+        continue;
+      }
+      final wide = font.copyWith(
+        letterSpacing: font.letterSpacing! + more,
+        wordSpacing: 0,
+      );
+      var from = 0;
+      for (final blanks in _blanks.allMatches(run)) {
+        final lost = first && blanks.start == 0 || blanks.end == run.length;
+        if (!lost && blanks[0] == ' ') continue;
+        if (blanks.start > from) {
+          yield (run.substring(from, blanks.start), font);
+        }
+        yield (blanks[0]!, wide);
+        from = blanks.end;
+      }
+      if (from < run.length) yield (run.substring(from), font);
+      first = false;
+    }
+  }
+
+  static final _blanks = RegExp('[ \\u00a0]+');
 
   Iterable<(String, TextStyle)> _spans(
     String text,
@@ -642,7 +674,7 @@ final class CssStyle {
         for (final word in _spaces.allMatches(run).map((word) => word[0]!)) {
           final letters = word.characters;
           if (word.runes.any(isLeading) ||
-              letters.any(isReph) ||
+              letters.any((it) => isReph(it) || it.runes.length > 2) ||
               word.runes.first >= 0xc00) {
             final share = tracksIn(letters) / fonts.gaps(word);
             yield (

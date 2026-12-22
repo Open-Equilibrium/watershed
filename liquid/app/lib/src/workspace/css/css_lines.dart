@@ -365,7 +365,7 @@ final class LinePlacer {
     if (kind != PieceKind.text) return 0;
     if (unit.gaps case final gaps?) return gaps;
     final own = text.substring(unit.from, unit.to);
-    return (unit.hangs ? own.trimRight() : own).codeUnits.where(isBlank).length;
+    return (unit.hangs ? own.trimRight() : own).codeUnits.where(widens).length;
   }
 
   double _settle(bool filled) {
