@@ -66,13 +66,26 @@ class ItemTile extends StatelessWidget {
     );
   }
 
-  void _cite(String selected) {
+  void _cited(String selected, ValueChanged<AssistantCitation> use) {
     final cite = _citation(selected, chatMarkdownPlainText(item.text.value));
     if (cite == null) {
       state.notify(NoticeLevel.info, 'That selection cannot be cited.');
       return;
     }
-    state.addCitation(cite);
+    use(cite);
+  }
+
+  void _cite(String selected) => _cited(selected, state.addCitation);
+
+  ValueChanged<String>? _askAside() {
+    final thread = state.thread;
+    if (thread.sideChatRefusal != null) return null;
+    return (selected) => _cited(
+      selected,
+      (cite) => unawaited(
+        thread.startSideChat(draft: '${assistantCitationLink(cite)} '),
+      ),
+    );
   }
 
   void _reply() {
@@ -180,16 +193,13 @@ class ItemTile extends StatelessWidget {
     );
   }
 
-  Widget _markdown(
-    BuildContext context,
-    String text, {
-    ValueChanged<String>? onCite,
-  }) {
+  Widget _markdown(BuildContext context, String text, {bool cites = false}) {
     final workspace = this.workspace;
     return MarkdownView(
       text: text,
       chat: true,
-      onCite: onCite,
+      onCite: cites ? _cite : null,
+      askAside: cites ? _askAside : null,
       picture: (pictures, index) => _picture(context, pictures, index),
       embed: workspace == null
           ? null
@@ -304,11 +314,11 @@ class ItemTile extends StatelessWidget {
             ],
           ),
           BridgeItemKind.assistantMessage => switch (replyPlace) {
-            null => _markdown(context, text, onCite: _cite),
+            null => _markdown(context, text, cites: true),
             final place => HoverActions(
               end: false,
               alwaysVisible: place.alwaysVisible,
-              message: _markdown(context, text, onCite: _cite),
+              message: _markdown(context, text, cites: true),
               actions: [
                 CopyMessage(text),
                 if (item.outcome.value != null) ...[

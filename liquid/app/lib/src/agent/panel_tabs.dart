@@ -11,7 +11,8 @@ enum PanelKind {
   files('Files', LucideIcons.files, 'F'),
   diff('Diff', LucideIcons.fileDiff, 'D'),
   pullRequest('Pull request', LucideIcons.gitPullRequest, 'P'),
-  subagents('Subagents', LucideIcons.bot, 'A');
+  subagents('Subagents', LucideIcons.bot, 'A'),
+  sideChat('Side chat', LucideIcons.messagesSquare, 'S');
 
   const PanelKind(this.label, this.icon, this.letter);
 
@@ -77,6 +78,18 @@ final class FilePanelTab extends PanelTab {
 
   @override
   String get id => 'file/$path';
+}
+
+final class ThreadPanelTab extends PanelTab {
+  const ThreadPanelTab(this.thread);
+
+  final String thread;
+
+  @override
+  PanelKind get kind => PanelKind.sideChat;
+
+  @override
+  String get id => 'thread/$thread';
 }
 
 final class TerminalPanelTab extends PanelTab {

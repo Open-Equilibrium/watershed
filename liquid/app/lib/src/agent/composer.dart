@@ -9,7 +9,6 @@ import '../controls.dart';
 import '../diff/review_comments.dart';
 import '../listening.dart';
 import '../menu.dart';
-import '../rust/api/attachments.dart';
 import '../rust/api/events.dart';
 import '../rust/api/session.dart';
 import '../rust/api/thread.dart';
@@ -43,6 +42,9 @@ import 'usage_limits_panel.dart';
 const double actionAreaHeight = 150;
 
 const double composerFieldMaxHeight = 208;
+
+const queuedStaysHere =
+    "A queued message can't move to a side chat. Remove /side or /btw to save it.";
 
 const browserAnnotationsWhileEditing =
     'Finish editing the queued message before sending a Browser annotation.';
@@ -106,11 +108,13 @@ class _ComposerState extends State<Composer> with Listening {
   bool get _steers => _thread.status.value != RunStatus.idle && steerFirst;
 
   bool get _plainDraft =>
-      _editing == null &&
+      _editing == null && _nothingAttached && _thread.issue.value == null;
+
+  bool get _nothingAttached =>
       _attachments.idle &&
       _thread.diff.comments.value.isEmpty &&
       widget.state.annotations.value.isEmpty &&
-      _thread.issue.value == null &&
+      _thread.addedThreads.value.isEmpty &&
       widget.state.composerDrafts.reply == null;
 
   void _rebuild() => setState(() {});
@@ -235,6 +239,7 @@ class _ComposerState extends State<Composer> with Listening {
         _editing != null ||
         _thread.diff.comments.value.isNotEmpty ||
         widget.state.annotations.value.isNotEmpty ||
+        _thread.addedThreads.value.isNotEmpty ||
         !caretOnEdgeLine(widget.focusNode, first: back)) {
       return false;
     }
@@ -335,7 +340,8 @@ class _ComposerState extends State<Composer> with Listening {
         drafts.composer.text.trim().isEmpty &&
         _attachments.idle &&
         _thread.diff.comments.value.isEmpty &&
-        widget.state.annotations.value.isEmpty) {
+        widget.state.annotations.value.isEmpty &&
+        _thread.addedThreads.value.isEmpty) {
       _sendQueuedNow();
       return;
     }
@@ -352,14 +358,29 @@ class _ComposerState extends State<Composer> with Listening {
       if (opened == UsageOpen.opened) drafts.replace('');
       if (opened != UsageOpen.notOffered) return false;
     }
+    final aside = asidePrompt(typed);
+    if (aside != null && _editing != null) {
+      widget.state.notify(NoticeLevel.warning, queuedStaysHere);
+      return false;
+    }
+    if (aside != null && _thread.sideChatRefusal != null ||
+        aside == '' && _nothingAttached) {
+      if (await _thread.startSideChat() &&
+          drafts.composer.text.trim() == typed) {
+        drafts.replace('');
+      }
+      return false;
+    }
     final files = _attachments.ready;
     final reviews = _thread.diff.comments.value;
     final annotations = widget.state.annotations.value;
+    final threads = _thread.addedThreads.value;
     final issued = _thread.issue.value != null;
     if ((typed.isEmpty &&
             files.isEmpty &&
             reviews.isEmpty &&
             annotations.isEmpty &&
+            threads.isEmpty &&
             !issued) ||
         !_attachmentsCanSend()) {
       return false;
@@ -369,6 +390,7 @@ class _ComposerState extends State<Composer> with Listening {
         files.isEmpty &&
         reviews.isEmpty &&
         annotations.isEmpty &&
+        threads.isEmpty &&
         isForkCommand(typed)) {
       forkLatest(widget.state, clear: () => drafts.replace(''));
       return false;
@@ -377,7 +399,8 @@ class _ComposerState extends State<Composer> with Listening {
     final editing = _thread.queued.value
         .where((turn) => turn.number == target?.number)
         .firstOrNull;
-    final prompt = typed.isEmpty && !issued ? attachmentOnlyPrompt : typed;
+    final said = aside ?? typed;
+    final prompt = said.isEmpty && !issued ? attachmentOnlyPrompt : said;
     final text = editing == null ? drafts.withReply(prompt) : prompt;
     final from = _attachments;
     final taken = drafts.takeSent(withReply: editing == null);
@@ -386,19 +409,23 @@ class _ComposerState extends State<Composer> with Listening {
       unawaited(_thread.editQueued(editing, text));
       return false;
     }
-    if (steer || _thread.status.value == RunStatus.idle) {
+    if (aside == null && (steer || _thread.status.value == RunStatus.idle)) {
       widget.state.scrollChatToEnd.value++;
     }
     return _deliver(
       _thread,
-      text,
+      (
+        text: text,
+        attachments: files,
+        reviewComments: reviews,
+        previewAnnotations: annotations,
+        threads: threads,
+      ),
+      aside: aside != null,
       steer: steer,
       decline: _waitingApprovals,
       taken: taken,
       from: from,
-      attachments: files,
-      reviewComments: reviews,
-      previewAnnotations: annotations,
       openFailed: openFailed,
     );
   }
@@ -419,37 +446,51 @@ class _ComposerState extends State<Composer> with Listening {
 
   Future<bool> _deliver(
     ThreadSession owner,
-    String text, {
+    SideMessage message, {
+    required bool aside,
     required bool steer,
     List<BridgeRequest> decline = const [],
     required TakenDraft taken,
     required ComposerAttachments from,
-    List<BridgeAttachment> attachments = const [],
-    List<BridgeReviewComment> reviewComments = const [],
-    List<BridgePreviewAnnotation> previewAnnotations = const [],
     VoidCallback? openFailed,
   }) async {
+    final (
+      :text,
+      :attachments,
+      :reviewComments,
+      :previewAnnotations,
+      :threads,
+    ) = message;
     final typedIn = taken.key == draftOfThread(owner.key);
     final restoreAnnotations = owner.takeAnnotations(previewAnnotations);
     _keepReviews(owner, owner.diff.comments.value, sent: reviewComments);
+    owner.addedThreads.value = const [];
     from.hold(attachments);
     setState(() => _submitting++);
-    final sent = await owner.send(
-      text,
-      steer: steer,
-      attachments: attachments,
-      reviewComments: reviewComments,
-      previewAnnotations: previewAnnotations,
-      decline: decline,
-      openFailed: openFailed,
-    );
+    final sent = aside
+        ? await owner.startSideChat(message: message)
+        : await owner.send(
+            text,
+            steer: steer,
+            attachments: attachments,
+            reviewComments: reviewComments,
+            previewAnnotations: previewAnnotations,
+            threads: threads,
+            decline: decline,
+            openFailed: openFailed,
+          );
     _submitting--;
     if (mounted) setState(() {});
     from.release(attachments, delivered: sent);
     if (sent) {
-      _usage.clearFor(owner);
-      return true;
+      if (!aside) _usage.clearFor(owner);
+      return !aside;
     }
+    owner.addedThreads.value = [
+      ...threads,
+      for (final added in owner.addedThreads.value)
+        if (!threads.any((thread) => thread.thread == added.thread)) added,
+    ];
     if (reviewComments.isNotEmpty) {
       owner.diff.comments.value = [
         ...reviewComments,
@@ -506,6 +547,7 @@ class _ComposerState extends State<Composer> with Listening {
             _thread.request,
             state.agents.open,
             state.annotations,
+            _thread.addedThreads,
             _thread.diff.comments,
             _thread.starting,
             _thread.openFailed,
@@ -542,6 +584,7 @@ class _ComposerState extends State<Composer> with Listening {
                     _attachments.ready.isNotEmpty ||
                     _thread.diff.comments.value.isNotEmpty ||
                     state.annotations.value.isNotEmpty ||
+                    _thread.addedThreads.value.isNotEmpty ||
                     _thread.issue.value != null) &&
                 _attachments.canSend &&
                 !attaching;
@@ -619,6 +662,17 @@ class _ComposerState extends State<Composer> with Listening {
                                   label: browserAnnotationLabel,
                                   removeTooltip: 'Remove annotation',
                                   onRemove: _thread.removeAnnotation,
+                                ),
+                                _Chips(
+                                  items: _thread.addedThreads,
+                                  label: (thread) => thread.title,
+                                  removeTooltip: 'Remove side chat',
+                                  onRemove: (thread) =>
+                                      _thread.addedThreads.value = [
+                                        for (final added
+                                            in _thread.addedThreads.value)
+                                          if (!identical(added, thread)) added,
+                                      ],
                                 ),
                                 AttachmentStrip(attachments: _attachments),
                               ],

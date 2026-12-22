@@ -5,6 +5,17 @@ import '../session/session_state.dart';
 
 bool isForkCommand(String typed) => typed.trim().toLowerCase() == '/fork';
 
+const sideCommand = 'side';
+const byTheWayCommand = 'btw';
+
+final _aside = RegExp(
+  '^/(?:$sideCommand|$byTheWayCommand)(?=\\s|\$)[^\\S\\n]*([\\s\\S]*)\$',
+  caseSensitive: false,
+);
+
+String? asidePrompt(String typed) =>
+    _aside.firstMatch(typed.trim())?.group(1)?.trim();
+
 const usageLimitsCommand = 'usage-limits';
 
 bool isUsageLimitsCommand(String typed) =>

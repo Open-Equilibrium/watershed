@@ -1821,6 +1821,11 @@ class _AgentShellState extends State<AgentShell> with Listening {
                               onClose: _closePanelTabs,
                               onCloseTerminal: _closeTerminal,
                               onAddToChat: _addToChat,
+                              onOpenDiff: (turn) => _openDiff(OneTurn(turn)),
+                              cards: _cards,
+                              openCode: widget.capabilities == null
+                                  ? null
+                                  : _openCapability,
                             ),
                       child: _dropping(
                         state,

@@ -7,7 +7,6 @@ import '../after_build.dart';
 import '../controls.dart';
 import '../listening.dart';
 import '../menu.dart';
-import '../owned_subtree.dart';
 import '../rust/api/workspace.dart';
 import '../session/projects.dart';
 import '../session/session_state.dart';
@@ -22,9 +21,7 @@ import '../workspace/page_block.dart';
 import '../workspace/page_views.dart';
 import '../workspace/wheel_latch.dart';
 import '../workspace/workspace_state.dart';
-import 'action_area.dart';
-import 'chat_drop.dart';
-import 'chat_view.dart';
+import 'beside_chat.dart';
 import 'conversation_blocks.dart';
 import 'held_list.dart';
 
@@ -250,33 +247,16 @@ class _ConversationBlockState extends State<ConversationBlock>
       chains: _chains,
       child: NotificationListener<ScrollMetricsNotification>(
         onNotification: _measured,
-        child: OwnedSubtree(
-          owner: session.current,
-          builder: (thread) => ThreadDrop(
-            state: session,
-            thread: thread,
-            child: ChatView(
-              state: session,
-              input: KeyedSubtree(
-                key: _input,
-                child: ListenableBuilder(
-                  listenable: session.composerDrafts,
-                  builder: (context, _) => ActionArea(
-                    state: session,
-                    composer: session.composerDrafts.composer,
-                    composerFocus: _composer,
-                    chatSettings: conversations.chatSettings,
-                    shown: () => _tile.hasFocus,
-                  ),
-                ),
-              ),
-              cards: conversations.cards,
-              finding: _finding,
-              chatSettings: conversations.chatSettings,
-              openCode: conversations.openCode,
-              onOpenDiff: (turn) => unawaited(_openDiff(turn)),
-            ),
-          ),
+        child: BesideChat(
+          session: session,
+          inputKey: _input,
+          composerFocus: _composer,
+          finding: _finding,
+          shown: () => _tile.hasFocus,
+          onOpenDiff: (turn) => unawaited(_openDiff(turn)),
+          cards: conversations.cards,
+          chatSettings: conversations.chatSettings,
+          openCode: conversations.openCode,
         ),
       ),
     );
