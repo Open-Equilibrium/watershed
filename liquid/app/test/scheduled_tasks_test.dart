@@ -645,6 +645,33 @@ void main() {
     );
   });
 
+  testWidgets('a webhook whose settings cannot be read asks before another '
+      'schedule, since that may end a signature check', (tester) async {
+    await show(tester, [
+      _task(
+        'a',
+        'Triage',
+        schedule: _onWebhook,
+        delivery: null,
+        setup: _setup(),
+      ),
+    ]);
+    await choose(tester, 'Triage', 'Edit');
+    await tester.enterText(find.byKey(const Key('routine-prompt')), 'Look.');
+    await tap(tester, find.text('Save'));
+    expect(mac.taskEdits.single.prompt, 'Look.');
+
+    await choose(tester, 'Triage', 'Edit');
+    await tap(tester, find.text('Every'));
+    await tap(tester, find.text('Save'));
+    expectOne(find.text('This may end a signature check'));
+    await tap(tester, find.text('Cancel').last);
+    expect(mac.taskEdits, hasLength(1));
+    await tap(tester, find.text('Save'));
+    await tap(tester, find.text('Change schedule'));
+    expect(mac.taskEdits.last.schedule!.kind, BridgeScheduleKind.interval);
+  });
+
   testWidgets('the deliveries of a webhook task say what became of each '
       'request and open it', (tester) async {
     await show(tester, [

@@ -222,20 +222,32 @@ class _RoutineDialogState extends State<RoutineDialog> {
     });
   }
 
-  bool get _endsCheck =>
-      widget.task?.webhook?.signature != null &&
-      (_runs != Runs.webhook || _signature.ends);
+  bool get _mayEndCheck => switch (widget.task?.webhook) {
+    null => _wasWebhook && _runs != Runs.webhook,
+    final webhook =>
+      webhook.signature != null && (_runs != Runs.webhook || _signature.ends),
+  };
 
-  Future<bool> _confirmEnd() => confirmDanger(
-    context,
-    title: 'End the signature check?',
-    action: 'End signature check',
-    text: _runs == Runs.webhook
-        ? 'Then anyone who has the URL can start this task. T3 deletes the '
-              'signing secret.'
-        : 'T3 deletes the signing secret. A later webhook needs it entered '
-              'again.',
-  );
+  Future<bool> _confirmEnd() => widget.task?.webhook == null
+      ? confirmDanger(
+          context,
+          title: 'This may end a signature check',
+          action: 'Change schedule',
+          text:
+              'Liquid cannot read all settings of this webhook. If it checks a '
+              'signature, T3 deletes the signing secret, and a later webhook '
+              'needs it entered again.',
+        )
+      : confirmDanger(
+          context,
+          title: 'End the signature check?',
+          action: 'End signature check',
+          text: _runs == Runs.webhook
+              ? 'Then anyone who has the URL can start this task. T3 deletes '
+                    'the signing secret.'
+              : 'T3 deletes the signing secret. A later webhook needs it '
+                    'entered again.',
+        );
 
   Future<void> _save() async {
     final prompt = _prompt.text.trim();
@@ -261,7 +273,7 @@ class _RoutineDialogState extends State<RoutineDialog> {
       _refuse(problem);
       return;
     }
-    if (_endsCheck && !await _confirmEnd() || !mounted) return;
+    if (_mayEndCheck && !await _confirmEnd() || !mounted) return;
     final setup = _setup?.changes;
     final title = _title.text.trim();
     setState(() => _saving = true);
