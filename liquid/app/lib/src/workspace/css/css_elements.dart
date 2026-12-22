@@ -116,5 +116,8 @@ final class CssElements {
         : seen;
   }
 
-  Rect place(Box box) => _global(box, box.rect);
+  Rect place(Box box) {
+    final (held, line) = _shape(box);
+    return _global(held, line);
+  }
 }

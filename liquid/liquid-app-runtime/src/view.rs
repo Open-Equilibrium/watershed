@@ -1,10 +1,21 @@
 use crate::{
-    AppError, AppErrorKind, MAX_FILE_BYTES, MAX_VIEW_ASKS, MAX_VIEW_NODES, canvas::Canvas,
-    css::Surroundings, css::parts::is_part, engine::Engine, error::run, look::Look, tree,
+    AppError, AppErrorKind, MAX_FILE_BYTES, MAX_VIEW_ASKS, MAX_VIEW_NODES,
+    canvas::Canvas,
+    contrast,
+    css::parts::is_part,
+    css::{Surroundings, page},
+    engine::Engine,
+    error::run,
+    labels,
+    look::Look,
+    tree, written,
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
-use std::{collections::VecDeque, rc::Rc};
+use std::{
+    collections::{BTreeMap, BTreeSet, VecDeque},
+    rc::Rc,
+};
 
 const CONTROL: u64 = 0;
 const PAGES: usize = 8;
@@ -102,6 +113,33 @@ impl View {
         let outcome = self.engine.act(method, &args);
         self.survive(outcome)?;
         self.settled(false)
+    }
+
+    pub fn review(&mut self, files: &BTreeMap<String, String>) -> Result<Value, AppError> {
+        self.engine.renew();
+        let written = written::elements(files);
+        let asked = written
+            .iter()
+            .map(|element| json!([element.tag, element.known, element.named]));
+        let told = self
+            .engine
+            .ask("audit", &json!([asked.collect::<Vec<_>>()]))?;
+        let told = told.as_array().into_iter().flatten();
+        let errors: Vec<String> = (written.iter().zip(told))
+            .filter_map(|(element, told)| Some(format!("{}: {}", element.place, told.as_str()?)))
+            .collect();
+        let mut notes = labels::notes(&self.raw);
+        for (dark, theme) in [(false, "light"), (true, "dark")] {
+            let around = Surroundings {
+                dark,
+                hover: BTreeSet::new(),
+                active: BTreeSet::new(),
+                ..self.around.clone()
+            };
+            let tree = self.look.styled(&self.raw, &around)?;
+            notes.extend(contrast::note(&tree, theme, page(dark)));
+        }
+        Ok(json!({"errors": errors, "notes": notes}))
     }
 
     fn survive(&mut self, outcome: Result<Value, AppError>) -> Result<Value, AppError> {

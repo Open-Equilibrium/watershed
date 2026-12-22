@@ -4,11 +4,13 @@ use liquid_channel::Failure;
 use serde_json::{Value, json};
 
 use crate::app_check::AppCheck;
+use crate::app_copy::AppCopy;
+use crate::app_render::AppRender;
 use crate::cli::{Answer, Call, answer, missing, pick, usage};
 use crate::role::Scope;
 use crate::store::Store;
 use crate::workspace::Workspace;
-use crate::{Actor, AppCall, AppEntry, Created, Mutation, Origin, agent_grant};
+use crate::{Actor, AppCall, AppEntry, BlockId, Created, Mutation, Origin, PageId, agent_grant};
 
 const ENTRY: &str = "app.ts";
 const UI: &str = "ui.tsx";
@@ -257,22 +259,31 @@ impl<S: Store> Workspace<S> {
             )?;
             return Ok(json!({"check": summary}));
         }
+        let session = AppCheck::open(self.app_copy(call, page, block.clone())?);
+        let report = session.report();
+        self.admit_check((thread, block), session);
+        Ok(report)
+    }
+
+    fn app_copy(&mut self, call: &Call, page: PageId, block: BlockId) -> Result<AppCopy, Failure> {
         let app = self.app(&page, &block)?;
         let (files, bindings) = match self.app_draft(&block)? {
             Some(draft) => (draft.files, draft.bindings),
             None => (app.files, app.connections),
         };
-        let session = AppCheck::open(
-            self,
-            page,
-            block.clone(),
-            Self::app_call(call),
-            (&files, &bindings),
-            &app.entry,
-        )?;
-        let report = session.report();
-        self.admit_check((thread, block), session);
-        Ok(report)
+        let fork = self.check_fork(&page, &block, &app.entry, &files, &bindings)?;
+        Ok(AppCopy::new(fork, page, block, Self::app_call(call)))
+    }
+
+    pub fn app_render(&mut self, actor: &Actor, app: &str) -> Result<AppRender, Failure> {
+        let call = Call {
+            permission: &self.authority(actor)?,
+            actor,
+            args: &json!({ "app": app }),
+            changed: &mut Vec::new(),
+        };
+        let AppEntry { page, id, .. } = self.app_pick(&call)?;
+        Ok(AppRender::new(self.app_copy(&call, page, id)?)?)
     }
 
     pub(crate) fn app_press(&mut self, call: &Call) -> Answer {

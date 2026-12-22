@@ -10,6 +10,7 @@ mod files;
 mod live;
 mod locales;
 mod names;
+mod review;
 mod window;
 
 const APP: &str = r#"import { add } from "./math";
@@ -95,7 +96,9 @@ fn text(response: Value) -> String {
             field(&response["message"])
         ),
         "ask" => format!("ask {}", field(&response["request"]["op"])),
-        "value" if value["type"] == "main" => field(&value["children"][0]["children"][0]),
+        "value" if value["type"] == "html" => {
+            field(&value["children"][0]["children"][0]["children"][0])
+        }
         "value" => value.to_string(),
         status => status.to_owned(),
     }

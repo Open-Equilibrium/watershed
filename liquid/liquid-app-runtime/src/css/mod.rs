@@ -34,7 +34,7 @@ mod tests;
 use serde_json::{Map, Value};
 
 pub use assets::{check as check_asset, is_asset};
-pub use cascade::{Surroundings, style};
+pub use cascade::{Surroundings, page, style};
 pub use styles::Styles;
 pub use svg::parse as parse_svg;
 

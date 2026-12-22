@@ -1,0 +1,115 @@
+use super::{BARE, exchange_values, load};
+use serde_json::{Value, json};
+
+fn reviewed(ui: &str, css: &str) -> (Vec<String>, Vec<String>) {
+    let source = format!("{ui}\nimport \"./look.css\";");
+    let files = [
+        ("app.ts", BARE),
+        ("ui.tsx", source.as_str()),
+        ("look.css", css),
+    ];
+    let loaded = load("app.ts", &files);
+    let sources = loaded["files"].clone();
+    let seen = exchange_values(&[
+        loaded,
+        json!({"op": "open_view", "view": 1}),
+        json!({"op": "review", "view": 1, "files": sources}),
+    ]);
+    assert_eq!(seen[1]["status"], "value", "{}", seen[1]);
+    let told = |name: &str| {
+        let told = seen[2]["value"][name].as_array();
+        let told = told.unwrap_or_else(|| panic!("no {name} in {}", seen[2]));
+        let told = told.iter().filter_map(Value::as_str);
+        told.map(str::to_owned).collect()
+    };
+    (told("errors"), told("notes"))
+}
+
+#[test]
+fn an_element_that_no_drawn_branch_shows_is_still_refused_at_its_line() {
+    let ui = "const Later = () => <p><b inert>x</b></p>;
+export default function View({ late = false }) {
+  if (late) return <video src=\"x\" />;
+  return <main>
+    {late && <input type=\"image\" />}
+    {late && <a href=\"#a\" download={late}>x</a>}
+    {late && <Later />}
+    {late ? <circle r={2} fill=\"none\" /> : <p {...{}} title=\"t\">fine</p>}
+  </main>;
+}";
+    let (errors, _) = reviewed(ui, "");
+    let found = [
+        ("ui.tsx:1:24: <b> has no prop inert", "className"),
+        ("ui.tsx:3:20: <video> is not supported", "<canvas>"),
+        ("ui.tsx:5:14: <input type=\"image\">", "<button>"),
+        ("ui.tsx:6:14: <a> has no prop download", "saves no files"),
+    ];
+    assert_eq!(errors.len(), found.len(), "{errors:?}");
+    for (error, (start, hint)) in errors.iter().zip(found) {
+        assert!(error.starts_with(start) && error.contains(hint), "{error}");
+    }
+}
+
+#[test]
+fn what_a_screen_reader_could_not_name_is_noted() {
+    let named = "export default () => <main>
+  <label>Name <input /></label><label htmlFor=\"day\">Day</label><input id=\"day\" type=\"date\" />
+  <input aria-label=\"Find\" /><input placeholder=\"Find\" /><input type=\"submit\" /><select title=\"Kind\" />
+  <button><svg aria-label=\"Close\" /></button><button>Go</button><a href=\"#x\">there</a>
+  <canvas aria-hidden draw={() => {}} /><canvas aria-label=\"Game\" draw={() => {}} /><svg />
+  <div aria-hidden=\"true\"><button /></div><label>Pick <input type=\"file\" hidden /></label>
+</main>;";
+    assert_eq!(reviewed(named, "").1, Vec::<String>::new());
+    let nameless = "export default () => <main>
+  <input type=\"date\" className=\"due\" /><label><textarea /></label>
+  <button className=\"x\"><svg /></button><a href=\"#x\" />
+  <canvas draw={() => {}} /><svg role=\"img\" />
+</main>;";
+    let (_, notes) = reviewed(nameless, "");
+    let found = [
+        (
+            "2 elements have no label",
+            "<input type=\"date\" className=\"due\">",
+        ),
+        ("2 elements have no words", "<button className=\"x\">"),
+        ("2 elements have no name", "<canvas>"),
+    ];
+    assert_eq!(notes.len(), found.len(), "{notes:?}");
+    for (note, (start, part)) in notes.iter().zip(found) {
+        assert!(note.starts_with(start) && note.contains(part), "{note}");
+    }
+}
+
+#[test]
+fn poor_contrast_is_noted_for_light_and_dark_where_the_ground_is_known() {
+    let ui = "export default () => <main>
+  <p className=\"pale\">Pale words</p><h1 className=\"pale\">Large words</h1><p>Plain words</p>
+  <div className=\"glow\"><p className=\"pale\">On a gradient</p></div>
+  <div className=\"stack\"><i className=\"back\" /><p className=\"pale\">On a layer</p></div>
+  <button className=\"pale\" disabled>Off</button><p className=\"night\">Themed words</p>
+</main>;";
+    let css = ".pale { color: #8a8a8a } h1 { font-size: 40px }
+      .glow { background: linear-gradient(red, blue) }
+      .stack { position: relative } .back { position: absolute; inset: 0; background: #000 }
+      .night { color: #333; background: #fff }
+      @media (prefers-color-scheme: dark) { main { background: #111; color: #eee } .night { background: #222 } }";
+    let (_, notes) = reviewed(ui, css);
+    assert_eq!(notes.len(), 2, "{notes:?}");
+    let has = |note: &str, parts: &[&str]| parts.iter().all(|part| note.contains(part));
+    assert!(
+        has(
+            &notes[0],
+            &[
+                "in light",
+                "“Pale words” #8a8a8a on #ffffff is 3.5:1",
+                "4.5:1"
+            ]
+        ),
+        "{notes:?}"
+    );
+    assert!(
+        has(&notes[1], &["in dark", "“Themed words” #333333 on #222222"]),
+        "{notes:?}"
+    );
+    assert!(!notes.concat().contains("Large"), "{notes:?}");
+}

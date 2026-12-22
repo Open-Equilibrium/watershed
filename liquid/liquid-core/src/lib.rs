@@ -4,8 +4,10 @@ mod app;
 mod app_check;
 pub use app_check::MAX_CHECK_SESSIONS;
 mod app_cli;
+mod app_copy;
 mod app_draft;
 mod app_font;
+mod app_render;
 mod app_run;
 mod app_tables;
 mod attachment;
@@ -90,6 +92,7 @@ pub use app_draft::{
     AppDraft, AppVersion, ChangeKind, DraftChange, MAX_SUMMARY_BYTES, actor_label,
 };
 pub use app_font::AppFontFamily;
+pub use app_render::{AppRender, OpenRender};
 pub use app_run::{APP_PAGE_ROWS, ActionRun, MAX_APP_PAGE_ROWS, QueryLease, QueryRun};
 pub use attachment::{Attachment, AttachmentId, MAX_ATTACHMENT, Media, PART, Upload};
 pub use automation::{

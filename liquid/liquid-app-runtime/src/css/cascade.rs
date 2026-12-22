@@ -34,6 +34,11 @@ const THEME: &[(&str, &str, &str)] = &[
     ("data3", "#7c3aed", "#a78bfa"),
 ];
 
+pub fn page(dark: bool) -> &'static str {
+    let page = THEME.iter().find(|(name, ..)| *name == "background");
+    page.map_or("", |(_, light, night)| if dark { night } else { light })
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Surroundings {

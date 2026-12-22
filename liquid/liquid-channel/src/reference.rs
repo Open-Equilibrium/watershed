@@ -1,5 +1,5 @@
 use liquid_app_runtime::{
-    BUILD_CACHE_BYTES, CPU_TIME_LIMIT_MS, MAX_APP_FONT_BYTES, MAX_APP_FONTS,
+    AUTHORING_GUIDE, BUILD_CACHE_BYTES, CPU_TIME_LIMIT_MS, MAX_APP_FONT_BYTES, MAX_APP_FONTS,
     MAX_READ_BYTES_PER_CALL, MAX_READ_ROWS_PER_CALL, MAX_VIEW_BYTES, MAX_VIEW_NODES,
     MAX_WORKER_REQUEST_BYTES, MAX_WORKER_RESPONSE_BYTES, MAX_WRITE_BYTES_PER_CALL,
     MAX_WRITES_PER_CALL, MEMORY_LIMIT_BYTES, SDK_DECLARATIONS, STACK_LIMIT_BYTES,
@@ -64,6 +64,8 @@ commands! {
     "app draft disconnect" => " <app> <alias>", ["app", "alias"], [], [];
     "app check" => " <app> [--done]", ["app"], [], ["done"];
     "app press" => " <app> \"#<id>\" [--value <value>]", ["app", "element"], ["value"], [];
+    "app render" => " <app> <file.png> [--width 760] [--dark] [--reduced] [--wait 0.5] [--do <step>]...",
+        ["app", "file"], ["width", "wait", "do"], ["dark", "reduced"];
     "app run" => " <app> <action> [--args <json>]", ["app", "action"], ["args"], [];
 }
 
@@ -80,7 +82,7 @@ conflict: a later change got there first; read again before you retry
 limit: a limit is reached; App and channel limits also name the limit and its value
 usage: the arguments are wrong; the message shows the usage
 bad_value: a value does not fit its field
-unsupported: the field cannot be set from liq
+unsupported: the field cannot be set from liq, or this system cannot run the command
 unknown_command: liq has no such command
 refused: Liquid refused the change; the message says why
 no_change: the change would change nothing
@@ -113,9 +115,10 @@ Build an App as a draft; a person reviews and applies it in Liquid. Agents never
 3. An existing Table is reached through a connection the App declares (connection() in app.ts): liq app draft connect <app> <alias> <table> binds it in the draft; liq app draft disconnect <app> <alias> removes it. You must be able to read the Table. The check and the apply use the draft's bindings.
 4. liq app check <app>: builds the draft, runs it on test data in a copy and lists the UI with #ids. Never use liq app run while checking: it changes real data.
 5. Fix every error it reports, then press through the UI: liq app press <app> \"#<id>\" [--value v].
-6. When a check runs clean: liq app check <app> --done.
-7. liq app draft summary <app> \"<one line>\", then tell the person to review and apply the draft.
-8. To show an App in your reply, put a link to the ref that app new and app read print on a line of its own: [<name>](<ref>). Liquid shows the App live there.
+6. Look at it: liq app render <app> <file.png> draws the draft as Liquid shows it, after the --do steps. An existing file is replaced only by a new picture.
+7. When a check runs clean: liq app check <app> --done.
+8. liq app draft summary <app> \"<one line>\", then tell the person to review and apply the draft.
+9. To show an App in your reply, put a link to the ref that app new and app read print on a line of its own: [<name>](<ref>). Liquid shows the App live there.
 Every command prints one JSON line; a failure carries a code and the message, and App and channel limits also name the limit and its value.
 ";
 
@@ -172,6 +175,8 @@ fn reference(prose: &str, topic: Option<&str>) -> String {
         }
     }
     if topic.is_none_or(|name| name == "apps") {
+        text.push('\n');
+        text.push_str(AUTHORING_GUIDE);
         text.push_str("\nApp SDK (app.ts and ui.tsx import from liquid:app):\n");
         text.push_str(SDK_DECLARATIONS);
         text.push_str("\nApp limits:\n\n");

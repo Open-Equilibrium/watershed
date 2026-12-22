@@ -1,0 +1,182 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/workspace/app_view.dart';
+import 'package:liquid/src/workspace/render/render_acts.dart';
+import 'package:liquid/src/workspace/render/render_link.dart';
+import 'package:liquid/src/workspace/render/render_stage.dart';
+
+import 'css_kit.dart';
+
+const _block = {'display': 'block', 'font-size': 10, 'line-height': 1};
+
+Map<String, Object?> _on(String name, int id) => {
+  name: {'handler': id},
+};
+
+final class _Rendered {
+  _Rendered(this.tester);
+
+  final WidgetTester tester;
+  final asks = <String>[];
+  final lines = StreamController<String>();
+  final refused = <String>[];
+  late final app = AppView(
+    RenderLink(lines.stream, asks.add),
+    page: '',
+    block: '',
+    refused: refused.add,
+  )..open();
+  late final stage = RenderStage(app: app, width: 300);
+
+  RenderActs get acts => RenderActs(
+    viewIn(WidgetsBinding.instance.rootElement!)!,
+    stage.scroll,
+    pause: tester.pump,
+  );
+
+  Iterable<Map<String, Object?>> events(String on) sync* {
+    for (final ask in asks) {
+      final [handler, value] = jsonDecode(ask) as List;
+      if (value case {'sent': {'on': final name}} when name == on) {
+        yield {...value as Map<String, Object?>, 'handler': handler};
+      }
+    }
+  }
+
+  Future<void> show() async {
+    await tester.pumpWidget(stage);
+    await tester.pump();
+    final tree = el('html', 0, 0, [
+      el('button', 1, 1, ['Save'], _on('onClick', 1)),
+      el('div', 2, 1, [], {
+        'aria-label': 'Board',
+        'tabIndex': 0,
+        ..._on('onKeyDown', 2),
+        ..._on('onPointerMove', 3),
+      }),
+      el('input', 3, 1, [], {
+        'aria-label': 'Name',
+        'value': '',
+        ..._on('onChange', 4),
+      }),
+      el('div', 4, 2, []),
+      el('button', 5, 1, ['Far down'], _on('onClick', 5)),
+      el('p', 6, 1, [
+        'see ',
+        el('a', 7, 3, [
+          'the ',
+          el('b', 8, 3, ['site']),
+        ], _on('onClick', 6)),
+      ]),
+    ]);
+    Object? turn = 0;
+    for (var i = 0; i < 2; i++) {
+      final css = {
+        'styles': [
+          _block,
+          {..._block, 'height': 30},
+          {..._block, 'height': 3000},
+          {..._block, 'display': 'inline'},
+        ],
+        'fonts': <Object?>[],
+        'version': 1,
+        'turn': turn,
+        'timers': null,
+      };
+      final text = jsonEncode({...tree, 'css': css});
+      lines.add(jsonEncode({'kind': 'tree', 'text': text}));
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+      final [_, style] = jsonDecode(asks.last) as List;
+      turn = (style as Map)['turn'];
+    }
+  }
+}
+
+void main() {
+  testWidgets('steps click, type, press keys, drag and scroll by name', (
+    tester,
+  ) async {
+    final shown = _Rendered(tester);
+    await shown.show();
+    final acts = shown.acts;
+    await acts.act('click:save');
+    expect(shown.events('onClick'), hasLength(1));
+
+    await acts.act('scroll:500');
+    expect(shown.stage.scroll.offset, 500);
+    await acts.act('click:Far down');
+    expect(shown.events('onClick'), hasLength(2));
+
+    await acts.act('click:Board');
+    await acts.act('key:ArrowLeft*3');
+    final keys = shown.events('onKeyDown');
+    expect([for (final key in keys) key['key']], List.filled(3, 'ArrowLeft'));
+
+    await acts.act('drag:Board>40,10');
+    final moves = shown.events('onPointerMove').toList();
+    final (first, last) = (moves.first, moves.last);
+    expect((last['clientX']! as num) - (first['clientX']! as num), 40);
+
+    await acts.act('type:Name>Ada');
+    await acts.act('key:!');
+    await acts.act('key:Backspace*2');
+    final field = tester.widget<TextField>(find.byType(TextField));
+    expect(field.controller!.text, 'Ad');
+
+    expect(shown.refused, isEmpty);
+  });
+
+  testWidgets('a step finds a link inside a sentence by its words', (
+    tester,
+  ) async {
+    final shown = _Rendered(tester);
+    await shown.show();
+    await shown.acts.act('click:The site');
+    expect(shown.events('onClick').single['handler'], 6);
+  });
+
+  testWidgets('a step that cannot be done says what would work', (
+    tester,
+  ) async {
+    final shown = _Rendered(tester);
+    await shown.show();
+    for (final (step, hint) in [
+      ('click:Go', '“Save”, “Board”, “Name”, “Far down”, “the site”'),
+      ('key:ArrowLeft', 'Click an element first'),
+      ('key:Hyper', 'Unknown key'),
+      ('type:Save>x', 'No text field'),
+      ('jump:Save', 'click:Label'),
+      ('click', 'click:Label'),
+      ('drag:Save>4', 'dx,dy'),
+      ('wait:900', 'up to 10'),
+      ('key:a*x', 'up to 100'),
+    ]) {
+      Object? said;
+      try {
+        await shown.acts.act(step);
+      } on Object catch (error) {
+        said = error;
+      }
+      expect(said, isA<String>().having((it) => it, step, contains(hint)));
+    }
+  });
+
+  testWidgets('the picture holds the whole App and names what overflows', (
+    tester,
+  ) async {
+    final shown = _Rendered(tester);
+    await shown.show();
+    await tester.runAsync(() async {
+      final (png, image) = await shown.stage.picture();
+      expect(png.take(4), [0x89, 0x50, 0x4e, 0x47]);
+      expect(image.width, 664);
+      expect(image.height, greaterThan(6000));
+    });
+    expect(widerThanApp(shown.acts.view), isEmpty);
+  });
+}

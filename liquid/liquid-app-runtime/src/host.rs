@@ -30,6 +30,12 @@ pub trait Host {
     fn request(&mut self, request: &Value) -> Result<Value, AppError>;
 }
 
+#[derive(Debug, Default, Deserialize)]
+pub struct Review {
+    pub errors: Vec<String>,
+    pub notes: Vec<String>,
+}
+
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 pub enum ViewRequest {
@@ -152,6 +158,13 @@ impl AppWorker {
         host: &mut dyn Host,
     ) -> Result<Value, AppError> {
         self.render(view, "fail", json!([slot, message]), host)
+    }
+
+    pub fn review(&mut self, view: u64, host: &mut dyn Host) -> Result<Review, AppError> {
+        let app = self.app.as_ref();
+        let files = app.map(|(_, files)| files.clone()).unwrap_or_default();
+        let found = self.request(Request::Review { view, files }, host)?;
+        serde_json::from_value(found).map_err(|_| worker(UNEXPECTED))
     }
 
     pub fn close_view(&mut self, view: u64) {

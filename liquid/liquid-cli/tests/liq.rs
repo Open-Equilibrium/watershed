@@ -130,6 +130,12 @@ fn refusals_and_limits() -> std::io::Result<()> {
     assert_eq!(many["command"], "page import");
     assert_eq!(many["limit"], MAX_IMPORT_FILES);
     assert!(many["error"].as_str().unwrap().contains("MAX_IMPORT_FILES"));
+    fs::write(home.0.join("old.png"), "old")?;
+    for target in ["shot.jpg", "none/shot.png"] {
+        assert_eq!(err(&format!("app render A {target}"))["code"], "usage");
+    }
+    assert_eq!(err("app render A old.png")["code"], "channel_off");
+    assert_eq!(fs::read(home.0.join("old.png"))?, b"old");
     let pipe = home.0.join("pipe.md");
     assert!(Command::new("mkfifo").arg(pipe).status()?.success());
     for path in ["pipe.md", "."] {
@@ -201,6 +207,10 @@ fn command_payloads_and_import_boundaries() -> std::io::Result<()> {
                 let image = json!({"kind":"image","path":"trip/a.png","from":from,"bytes":3});
                 check_record(&mut reader, image, b"png")?;
             }
+            let mut request = request;
+            if request["command"] == "app render" {
+                request["picture"] = json!("cG5n");
+            }
             writeln!(stream, "{}", json!({"ok":true,"result":request}))?;
         }
         let (mut stream, _) = listener.accept()?;
@@ -236,6 +246,8 @@ fn command_payloads_and_import_boundaries() -> std::io::Result<()> {
         "app draft disconnect": ["A cost", {"app":"A","alias":"cost"}],
         "app check": ["A --done", {"app":"A","done":true}],
         "app press": ["A #1 --value v", {"app":"A","element":"#1","value":"v"}],
+        "app render": ["A shot.png --width 340 --dark --do click:Add --do key:Tab",
+            {"app":"A","width":"340","wait":null,"dark":true,"reduced":false,"do":["click:Add","key:Tab"]}],
         "app run": [r#"A add --args {"n":1}"#, {"app":"A","action":"add","args":{"n":1}}]
     });
     assert_eq!(cases.as_object().unwrap().len(), COMMANDS.len());
@@ -243,11 +255,13 @@ fn command_payloads_and_import_boundaries() -> std::io::Result<()> {
         let name = command.name;
         let case = &cases[name];
         let args = format!("{name} {}", case[0].as_str().unwrap());
-        assert_eq!(
-            home.call(&args, "stdin", true),
-            json!({"thread":"thread","command":name,"args":case[1]})
-        );
+        let mut expected = json!({"thread":"thread","command":name,"args":case[1]});
+        if name == "app render" {
+            expected["file"] = json!("shot.png");
+        }
+        assert_eq!(home.call(&args, "stdin", true), expected);
     }
+    assert_eq!(fs::read(home.0.join("shot.png"))?, b"png");
     let error = home.call("status", "", false);
     assert_eq!(error["code"], "too_large");
     assert_eq!(error["limit"], MAX_RESPONSE_BYTES);

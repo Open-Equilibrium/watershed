@@ -205,6 +205,45 @@ fn checking_a_draft_refreshes_its_view_without_writing_to_the_live_table() {
 }
 
 #[test]
+fn a_render_serves_the_draft_from_a_copy_until_the_picture_comes() {
+    let mut s = Session::new();
+    let ui = r#"import { useAction, useQuery } from "liquid:app";
+export default () => {
+  const add = useAction("add");
+  const names = useQuery("names") ?? [];
+  return <button onClick={() => add({ name: "New item" })}>Draft words {names}</button>;
+};"#;
+    s.write("ui.tsx", ui).unwrap();
+    let app = s.app.to_string();
+    let render = s.w.app_render(&s.actor, &app).unwrap();
+    let lines = ["[1,null]", r#"{"picture":"png"}"#, "[1,null]"];
+    let mut said = Vec::new();
+    let answer = render
+        .open()
+        .unwrap()
+        .serve(
+            lines.map(|line| Ok(line.into())).into_iter(),
+            |kind, text| {
+                said.push((kind.to_owned(), text.to_owned()));
+                Ok(())
+            },
+        )
+        .unwrap();
+    assert_eq!(answer.unwrap()["picture"], "png");
+    let kinds: Vec<&str> = said.iter().map(|(kind, _)| kind.as_str()).collect();
+    assert_eq!(kinds[..2], ["files", "tree"], "{said:?}");
+    assert!(said[1].1.contains("Draft words") && !said[1].1.contains("New item"));
+    assert!(said.last().unwrap().1.contains("New item"), "{said:?}");
+    let items = table_id(&mut s.w, "Items");
+    assert_eq!(s.w.rows(&items, &all()).unwrap().count, 0);
+
+    let office = area(&mut s.w, "Office");
+    allow_grant(&mut s.w, "t", Template::CanManage, Some(office), None);
+    let refused = s.w.app_render(&s.actor, &app).err().unwrap();
+    assert_eq!(refused.code, "denied");
+}
+
+#[test]
 fn narrowing_a_grant_ends_the_check_even_if_access_is_later_restored() {
     let mut s = Session::new();
     let button = s.button();
@@ -246,6 +285,48 @@ export default () => {
         error.contains("look.css:2:") && error.contains("--none is not defined"),
         "{error}"
     );
+}
+
+#[test]
+fn a_check_refuses_what_only_a_hidden_branch_holds_and_notes_what_is_hard_to_read() {
+    let mut session = Session::new();
+    let ui = r#"import { useState } from "liquid:app";
+import "./look.css";
+export default () => {
+  const [more, setMore] = useState(false);
+  return <main><p className="pale">Pale</p><input />
+    <button onClick={() => setMore(true)}>More</button>
+    {more && <video />}
+  </main>;
+};"#;
+    session.write("ui.tsx", ui).unwrap();
+    session
+        .write("look.css", ".pale { color: #ccc; background: #fff }")
+        .unwrap();
+    let button = {
+        let check = session.run("app check", json!({})).unwrap();
+        let errors = check["errors"].as_array().unwrap();
+        assert_eq!(errors.len(), 1, "{check}");
+        let error = errors[0].as_str().unwrap();
+        assert!(error.starts_with("ui.tsx:7:14: <video>"), "{error}");
+        let notes = check["notes"].to_string();
+        for part in [
+            "<input> has no label",
+            "in light: “Pale”",
+            "in dark: “Pale”",
+        ] {
+            assert!(notes.contains(part), "{part}: {notes}");
+        }
+        json!({"element": "#1"})
+    };
+    let pressed = session.run("app press", button).unwrap();
+    let errors = pressed["errors"].as_array().unwrap();
+    let videos = errors
+        .iter()
+        .filter(|error| error.to_string().contains("<video>"));
+    assert_eq!(videos.count(), 1, "{errors:?}");
+    let done = session.run("app check", json!({"done": true}));
+    assert_eq!(done.unwrap_err().code, "check_failed");
 }
 
 fn with_fonts(css: &str, fonts: &[(&str, &[u8])]) -> Value {

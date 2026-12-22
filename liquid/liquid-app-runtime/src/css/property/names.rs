@@ -571,7 +571,7 @@ pub fn unknown(name: &str) -> String {
     match nearest.filter(|known| distance(known, name) <= 1 + name.len() / 4) {
         Some(near) => format!("the property {name} is not supported; did you mean {near}?"),
         None => {
-            format!("the property {name} is not supported; AUTHORING.md lists the supported ones")
+            format!("the property {name} is not supported; leave it out")
         }
     }
 }

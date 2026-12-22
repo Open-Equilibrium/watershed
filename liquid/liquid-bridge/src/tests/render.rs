@@ -1,0 +1,63 @@
+use std::process::Command;
+use std::sync::atomic::AtomicBool;
+use std::time::{Duration, Instant};
+
+use liquid_channel::Failure;
+use serde_json::{Value, json};
+
+use super::app_view::todo_fixture;
+use crate::api::replica::LiquidWorkspace;
+use crate::render::picture;
+
+const DRAWN: &str = r#"
+read -r options; read -r files; read -r tree
+echo 'flutter: a word of the engine'
+echo '[2,null]'
+read -r after
+case "$options$files$tree" in
+  *'"width":340'*ui.tsx*Add*) said=right;;
+  *) said=wrong;;
+esac
+printf '{"picture":"cG5n","notes":["%s"]}\n' "$said"
+exec sleep 30
+"#;
+
+fn drawn_by(
+    workspace: &LiquidWorkspace,
+    app: &str,
+    script: &str,
+    wait: Duration,
+    stop: bool,
+) -> Result<Value, Failure> {
+    let mut program = Command::new("/bin/sh");
+    program.args(["-c", script]);
+    let render = {
+        let mut inner = workspace.state().unwrap();
+        let owner = inner.owner();
+        inner.workspace.app_render(&owner, app)?
+    };
+    let options = json!({"width": 340});
+    picture(render, &options, program, wait, &AtomicBool::new(stop))
+}
+
+#[test]
+fn a_picture_comes_from_a_second_process_that_is_ended_with_its_answer_or_its_time() {
+    let (_folder, workspace, _, app) = todo_fixture("app-render");
+    let start = Instant::now();
+    let long = Duration::from_secs(20);
+    let drawn = drawn_by(&workspace, &app, DRAWN, long, false).unwrap();
+    assert_eq!(drawn, json!({"picture": "cG5n", "notes": ["right"]}));
+
+    let refusing = r#"read -r options; echo '{"error":"No element is called “Go”."}'"#;
+    let refused = drawn_by(&workspace, &app, refusing, long, false).unwrap_err();
+    assert_eq!(refused.error, "No element is called “Go”.");
+
+    let gone = drawn_by(&workspace, &app, "exit 1", long, false).unwrap_err();
+    assert_eq!(gone.code, "failed");
+
+    let short = Duration::from_secs(1);
+    let late = drawn_by(&workspace, &app, "exec sleep 30", short, false).unwrap_err();
+    assert!(late.error.contains("within 1 seconds"), "{late:?}");
+    drawn_by(&workspace, &app, "exec sleep 30", long, true).unwrap_err();
+    assert!(start.elapsed() < long, "{:?}", start.elapsed());
+}

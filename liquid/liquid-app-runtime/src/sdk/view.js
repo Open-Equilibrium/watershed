@@ -304,6 +304,7 @@ globalThis.__liquid_view = {
     flush(turn);
   },
   received,
+  audit: (written) => written.map(audit),
   themed(themes) {
     view.themes = themes;
   },

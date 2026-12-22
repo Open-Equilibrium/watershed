@@ -32,6 +32,10 @@ pub enum Request {
         method: String,
         args: Value,
     },
+    Review {
+        view: u64,
+        files: BTreeMap<String, String>,
+    },
     CloseView {
         view: u64,
     },

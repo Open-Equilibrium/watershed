@@ -11,12 +11,12 @@ import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/app_view.dart';
 import 'package:liquid/src/workspace/css/css_control.dart';
 import 'package:liquid/src/workspace/css/css_view.dart';
+import 'package:liquid/src/workspace/render/render_stage.dart';
 
 import '../test/css_conformance/cases.dart';
 import '../test/css_conformance/compare.dart';
 import '../test/css_conformance/drawn.dart';
 import '../test/css_conformance/pixels.dart';
-import 'app_lab.dart';
 import 'app_lab_workspace.dart';
 
 const _ratio = 2.0;
@@ -30,14 +30,8 @@ typedef _Json = Map<String, Object?>;
 typedef _Colours = List<List<List<int>?>?>;
 typedef _Shot = ({Snapshot page, List<Bitmap> strips, _Colours colours});
 
-final class _Binding extends WidgetsFlutterBinding {
-  @override
-  void handleAppLifecycleStateChanged(AppLifecycleState state) =>
-      super.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-}
-
 Future<void> drawPages() async {
-  _Binding();
+  AwakeBinding();
   final asked = stdin.transform(utf8.decoder).transform(const LineSplitter());
   await for (final line in asked) {
     final job = jsonDecode(line) as _Json;

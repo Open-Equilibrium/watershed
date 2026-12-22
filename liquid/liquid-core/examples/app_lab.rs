@@ -6,7 +6,7 @@ use std::process::ExitCode;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use liquid_app_runtime::{AppError, AppErrorKind, AppWorker, Confinement, Host, ViewRequest};
+use liquid_app_runtime::Confinement;
 use liquid_core::{
     Actor, AgentProfileId, AppCall, AppRuntime, BlockId, Created, MemoryStore, Mutation, Origin,
     PageId, Permission, PersonId, Request, Template, Workspace,
@@ -15,7 +15,6 @@ use serde_json::{Value, json};
 
 type Failure = Box<dyn std::error::Error>;
 
-const VIEW: u64 = 1;
 const BINARY: &[&str] = &[
     "png", "jpg", "jpeg", "gif", "webp", "ttf", "otf", "woff", "woff2",
 ];
@@ -181,68 +180,10 @@ impl Bench {
     }
 }
 
-struct Served {
-    bench: Bench,
-    block: BlockId,
-    call: AppCall,
-    watched: BTreeMap<u64, (String, Value)>,
-    acted: bool,
-}
-
-impl Served {
-    fn query(&mut self, name: &str, args: Value) -> Result<Value, AppError> {
-        let Bench { workspace, page } = &mut self.bench;
-        workspace
-            .run_query_with(page, &self.block, &self.call, name, args)
-            .map(|run| run.value)
-            .map_err(|error| AppError::new(AppErrorKind::Run, shown(error)))
-    }
-
-    fn answer(&mut self, answer: Result<Value, AppError>) -> Result<(), Failure> {
-        let (kind, text) = match answer {
-            Ok(tree) if tree["type"] == "same" => return Ok(()),
-            Ok(tree) => ("tree", tree.to_string()),
-            Err(error) => ("crashed", error.message().to_owned()),
-        };
-        say(kind, &text)
-    }
-
-    fn refresh(&mut self, worker: &mut AppWorker) -> Result<(), Failure> {
-        while std::mem::take(&mut self.acted) {
-            for (slot, (name, args)) in self.watched.clone() {
-                let pushed = match self.query(&name, args) {
-                    Ok(value) => worker.view_push(VIEW, slot, value, self),
-                    Err(error) => worker.view_fail(VIEW, slot, error.message(), self),
-                };
-                self.answer(pushed)?;
-            }
-        }
-        Ok(())
-    }
-}
-
-impl Host for Served {
-    fn request(&mut self, request: &Value) -> Result<Value, AppError> {
-        match ViewRequest::parse(request)? {
-            ViewRequest::Watch { slot, name, args } => {
-                self.watched.insert(slot, (name.clone(), args.clone()));
-                Ok(json!({"value": self.query(&name, args)?}))
-            }
-            ViewRequest::Action { name, args } => {
-                let Bench { workspace, page } = &mut self.bench;
-                let run = workspace.run_action(page, &self.block, &self.call, &name, args);
-                self.acted = true;
-                run.map(|run| run.value)
-                    .map_err(|error| AppError::new(AppErrorKind::Run, shown(error)))
-            }
-        }
-    }
-}
-
-fn say(kind: &str, text: &str) -> Result<(), Failure> {
+fn say(kind: &str, text: &str) -> std::io::Result<()> {
     let mut out = std::io::stdout().lock();
     writeln!(out, "{}", json!({"kind": kind, "text": text}))?;
-    Ok(out.flush()?)
+    out.flush()
 }
 
 fn handler(line: &str) -> Option<String> {
@@ -293,46 +234,19 @@ fn check(folder: &Path, presses: &[String]) -> Result<bool, Failure> {
 }
 
 fn serve(folder: &Path) -> Result<bool, Failure> {
-    let (mut bench, block, files) = Bench::holding(folder)?;
-    say("files", &json!({"files": files}).to_string())?;
-    let app = bench.workspace.app(&bench.page, &block).map_err(shown)?;
-    let runtime = bench.workspace.app_runtime().map_err(shown)?;
-    let mut worker = AppWorker::spawn(&runtime.program, runtime.confinement)?;
-    if let Err(error) = worker.load(&app.entry, app.files.clone()) {
-        say("crashed", error.message())?;
-        return Ok(false);
-    }
-    let mut served = Served {
-        call: bench.owner(),
-        bench,
-        block,
-        watched: BTreeMap::new(),
-        acted: false,
-    };
-    let opened = worker.open_view(VIEW, &mut served);
-    served.answer(opened)?;
-    served.refresh(&mut worker)?;
-    for line in std::io::stdin().lock().lines() {
-        let (handler, value): (u64, Value) = serde_json::from_str(&line?)?;
-        if value["op"] == "fonts" {
-            let files: Vec<String> = serde_json::from_value(value["files"].clone())?;
-            let held: Vec<String> = serde_json::from_value(value["held"].clone())?;
-            let family = runtime.font_family(&app, &files, &held)?;
-            let fonts: Vec<_> = family
-                .fonts
-                .iter()
-                .map(|font| STANDARD.encode(font))
-                .collect();
-            say(
-                "fonts",
-                &json!({"key": family.key, "fonts": fonts}).to_string(),
-            )?;
-            continue;
+    let (mut bench, block, _) = Bench::holding(folder)?;
+    let owner = Actor::Person(bench.workspace.owner().clone());
+    let render = bench.workspace.app_render(&owner, &block.to_string());
+    let render = render.map_err(|failure| failure.error)?;
+    let open = match render.open() {
+        Ok(open) => open,
+        Err(failure) => {
+            say("crashed", &failure.error)?;
+            return Ok(false);
         }
-        let answer = worker.view_event(VIEW, handler, value, &mut served);
-        served.answer(answer)?;
-        served.refresh(&mut worker)?;
-    }
+    };
+    let lines = std::io::stdin().lock().lines();
+    open.serve(lines, say).map_err(|failure| failure.error)?;
     Ok(true)
 }
 

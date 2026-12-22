@@ -1,0 +1,39 @@
+# Writing a Liquid App
+
+Write TSX and CSS as for a web page. Liquid draws them itself, with the look of Chromium, and adds no style of its own. `app check` names what is not supported, with its line and what to use instead, so try first; this guide holds only what differs without a message or costs you a round.
+
+## Files
+
+- `app.ts` holds the data, `ui.tsx` exports the view as default. Import from `liquid:app` only, never from `react`. Start from the files `app new` makes.
+- Import every stylesheet (`import "./styles.css"`) and picture (`import photo from "./photo.png"`). In CSS write `url("./paper.png")`.
+- A picture or font is stored as base64 text: `base64 -i photo.png | liq app draft write <app> photo.png`. One write is at most 256 KB.
+- System fonts exist only on some computers: add the font file, or name a fallback.
+
+## The App is the window
+
+- An App stands in a Page, often about 700 px wide, 340 px beside a chat, and grows with its content. `vw` and `@media (width)` mean the App; `vh`, `position: fixed` and `sticky` follow the visible height.
+- In dark, text and fields without a colour of yours turn light on dark. Set `color` wherever you set `background`, and handle dark with `@media (prefers-color-scheme: dark)`; a design for light only sets `color` and `color-scheme: light` on its root element. To look like Liquid use `var(--liquid-background)`, `-surface`, `-border`, `-text`, `-text-muted`, `-accent`, `-success`, `-warning`, `-danger`, `-data1`, `-data2`, `-data3`.
+- Motion and frames pause out of view and stop under reduced motion: the last keyframe must look right alone, and a game computes from the time it is given, never from a count of frames.
+- Keys arrive only while the focus is inside the App; an element needs `tabIndex={0}` to take it. Liquid's own shortcuts win.
+
+## What an App cannot do
+
+- It has no internet, storage, clipboard, sound, video or printing. What must last goes into a table; state ends when the App closes.
+- Code cannot open an address. Only a press on `<a href="https://…">` asks the person, then opens the browser. `<a href="#id">` scrolls.
+- Only a person's press on `<input type="file">` or its `<label>` opens the file dialog. Read with `await file.text()`, `.bytes()` or `.arrayBuffer()`; a chosen picture cannot be shown.
+- `Date` and `Intl` know no time zone but UTC: near midnight `new Date()` can name another day than the person's.
+
+## Drawn differently
+
+
+## Drawing
+
+- Charts and icons: inline `<svg>`. Code that decides each frame: `<canvas animate draw={(c, { time, dt, width, height }) => …}>`, sized in CSS, seconds as unit, state in `useRef`. Do not call a state setter every frame.
+- A view is limited in elements and bytes: draw a dense map as one `<path>` per colour or on a canvas.
+- Give every field a `<label>` or `aria-label`, and every meaningful `svg` and `canvas` a `role="img"` and an `aria-label`. Screen readers and agents get only that text.
+
+## Look at it
+
+`app check` measures nothing. After it passes, render the draft and open the picture: light, `--dark` and `--width 340`.
+
+`liq app render <app> shot.png --do "click:Add" --do "type:Name>Ada"` acts on a copy, as a person would, and then takes the picture. Steps, in order: `click:Label`, `hover:Label`, `type:Label>text`, `key:Enter` or `key:ArrowLeft*3` to the element with the focus (click it first), `drag:Label>40,0`, `scroll:300` for the Page, `scroll:Label>200` inside an element, `wait:1` in seconds. A label is the element's text or `aria-label`; `.2` names the third element that reacts. Each render starts afresh. `notes` names elements wider than the App.

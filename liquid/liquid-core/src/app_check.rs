@@ -2,13 +2,14 @@ use std::collections::BTreeMap;
 
 use automerge::ROOT;
 use automerge::transaction::Transactable;
-use liquid_app_runtime::{AppError, AppErrorKind, AppWorker, Host, ViewRequest};
+use liquid_app_runtime::{AppError, AppWorker, Host};
 use serde_json::{Value, json};
 
-use crate::app::{Declaration, ENTRY, put_connections, put_files};
+use crate::app::{ENTRY, put_connections, put_files};
+use crate::app_copy::{AppCopy, error_text};
 use crate::store::Store;
-use crate::workspace::{Loaded, Workspace};
-use crate::{AppCall, BlockId, Document, Error, MemoryStore, PageId};
+use crate::workspace::Workspace;
+use crate::{BlockId, Document, Error, MemoryStore, PageId};
 
 const VIEW: u64 = 1;
 const REHEARSAL: u64 = 2;
@@ -17,66 +18,50 @@ const MAX_LAYOUTS: usize = 8;
 pub const MAX_CHECK_SESSIONS: usize = 8;
 
 pub(crate) struct AppCheck {
-    fork: Workspace<MemoryStore>,
-    page: PageId,
-    block: BlockId,
-    call: AppCall,
+    copy: AppCopy,
     opened: u64,
     worker: Option<AppWorker>,
     built: bool,
     declaration: Value,
-    watched: BTreeMap<u64, (String, Value)>,
     tree: Value,
     presses: usize,
-    actions: usize,
     errors: Vec<String>,
     notes: Vec<String>,
+    reading: Vec<String>,
     heard: u64,
 }
 
 impl AppCheck {
-    pub(crate) fn open<S: Store>(
-        real: &mut Workspace<S>,
-        page: PageId,
-        block: BlockId,
-        call: AppCall,
-        draft: (&BTreeMap<String, String>, &BTreeMap<String, BlockId>),
-        entry: &str,
-    ) -> Result<Self, Error> {
-        let (files, bindings) = draft;
-        let fork = real.check_fork(&page, &block, entry, files, bindings)?;
+    pub(crate) fn open(copy: AppCopy) -> Self {
         let mut check = Self {
-            fork,
-            page,
-            block,
-            call,
+            copy,
             opened: 0,
             worker: None,
             built: false,
             declaration: Value::Null,
-            watched: BTreeMap::new(),
             tree: Value::Null,
             presses: 0,
-            actions: 0,
             errors: Vec::new(),
             notes: Vec::new(),
+            reading: Vec::new(),
             heard: 0,
         };
         if let Err(message) = check.start() {
             check.errors.push(message);
         }
-        Ok(check)
+        check
     }
 
     fn start(&mut self) -> Result<(), String> {
-        let runtime = self.fork.app_runtime().map_err(error_text)?;
-        let app = self.fork.app(&self.page, &self.block).map_err(error_text)?;
+        let (runtime, app) = self.copy.runtime_and_app().map_err(error_text)?;
         let (mut worker, raw) = runtime
             .load(&app.entry, app.files.clone())
             .map_err(error_text)?;
         self.built = true;
         self.declaration = raw;
-        self.reconcile().map_err(error_text)?;
+        self.copy
+            .reconcile(self.declaration.clone())
+            .map_err(error_text)?;
         let tree = worker.open_view(VIEW, self);
         self.worker = Some(worker);
         self.tree = tree.map_err(|error| error.message().to_owned())?;
@@ -85,6 +70,7 @@ impl AppCheck {
         self.notes = fonts.notes;
         self.exercise();
         self.rehearse();
+        self.review();
         Ok(())
     }
 
@@ -96,7 +82,7 @@ impl AppCheck {
         let Some(mut worker) = self.worker.take() else {
             return;
         };
-        let (shown, actions) = (self.tree.clone(), self.actions);
+        let (shown, actions) = (self.tree.clone(), self.copy.actions);
         let heard = std::mem::take(&mut self.heard);
         let opened = worker.open_view(REHEARSAL, self);
         self.render(opened);
@@ -108,7 +94,7 @@ impl AppCheck {
         }
         self.lay_out(&mut worker, REHEARSAL);
         worker.close_view(REHEARSAL);
-        (self.tree, self.heard, self.actions) = (shown, heard, actions);
+        (self.tree, self.heard, self.copy.actions) = (shown, heard, actions);
         self.worker = Some(worker);
     }
 
@@ -163,18 +149,6 @@ impl AppCheck {
         self.worker = Some(worker);
     }
 
-    fn reconcile(&mut self) -> Result<(), Error> {
-        let declared = Declaration::read(self.declaration.clone())?;
-        let area = self.fork.app_area(&self.block)?;
-        let written = self
-            .fork
-            .reconcile_app(&self.block, &area, &declared, true)?;
-        for (document, doc) in written.new {
-            self.fork.docs.insert(document, Loaded::new(doc, 0));
-        }
-        Ok(())
-    }
-
     pub(crate) fn press(&mut self, handler: u64, value: Option<String>) -> Result<(), Error> {
         let value = typed(element_kind(&self.tree, handler), value)?;
         let mut worker = self
@@ -182,44 +156,63 @@ impl AppCheck {
             .take()
             .ok_or_else(|| Error::App("the check shows no UI to press".into()))?;
         self.presses += 1;
-        let actions = self.actions;
+        let actions = self.copy.actions;
         let result = worker.view_event(VIEW, handler, value, self);
         self.render(result);
-        if self.actions != actions {
+        if self.copy.actions != actions {
             self.refresh(&mut worker);
         }
         self.worker = Some(worker);
         self.exercise();
+        self.review();
         Ok(())
+    }
+
+    fn review(&mut self) {
+        let Some(mut worker) = self.worker.take() else {
+            return;
+        };
+        self.reading = match worker.review(VIEW, self) {
+            Ok(found) => {
+                for error in found.errors {
+                    self.fault(&error);
+                }
+                found.notes
+            }
+            Err(_) => Vec::new(),
+        };
+        self.worker = Some(worker);
     }
 
     pub(crate) fn report(&self) -> Value {
         json!({
             "built": self.built,
             "errors": self.errors,
-            "notes": self.notes.iter().cloned().chain(dead_link_note(&self.tree)).collect::<Vec<_>>(),
+            "notes": self.notes.iter().chain(&self.reading).cloned().chain(dead_link_note(&self.tree)).collect::<Vec<_>>(),
             "declaration": self.declaration,
             "ui": text_list(&self.tree),
             "presses": self.presses,
-            "actions": self.actions,
+            "actions": self.copy.actions,
         })
     }
 
     pub(crate) fn passed(&self) -> Result<(usize, usize), Vec<String>> {
         if self.errors.is_empty() {
-            Ok((self.actions, self.presses))
+            Ok((self.copy.actions, self.presses))
         } else {
             Err(self.errors.clone())
         }
     }
 }
 
-fn error_text(error: Error) -> String {
-    liquid_channel::Failure::from(error).error
-}
-
-fn refusal(error: Error) -> AppError {
-    AppError::new(AppErrorKind::Run, error_text(error))
+fn same_fault(held: &str, message: &str) -> bool {
+    fn parts(text: &str) -> Option<(&str, &str)> {
+        let column = text.match_indices(':').nth(1)?.0;
+        let (place, said) = (&text[..column], &text[column + 1..]);
+        let said = said.trim_start_matches(|c: char| c.is_ascii_digit() || c == ':' || c == ' ');
+        Some((place, said.strip_prefix("Error: ").unwrap_or(said)))
+    }
+    held == message || parts(held).is_some_and(|held| parts(message) == Some(held))
 }
 
 impl AppCheck {
@@ -255,25 +248,18 @@ impl AppCheck {
     }
 
     fn fault(&mut self, message: &str) {
-        if self.errors.last().is_none_or(|last| last != message) {
+        if !self.errors.iter().any(|held| same_fault(held, message)) {
             self.errors.push(message.to_owned());
         }
     }
 
-    fn query(&mut self, name: &str, args: Value) -> Result<Value, Error> {
-        self.fork
-            .run_query_with(&self.page, &self.block, &self.call, name, args)
-            .map(|run| run.value)
-    }
-
     fn refresh(&mut self, worker: &mut AppWorker) {
-        for (slot, (name, args)) in self.watched.clone() {
-            let pushed = match self.query(&name, args) {
+        for (slot, (name, args)) in self.copy.watched.clone() {
+            let pushed = match self.copy.query(&name, args) {
                 Ok(value) => worker.view_push(VIEW, slot, value, self),
                 Err(error) => {
-                    let message = error_text(error);
-                    self.errors.push(message.clone());
-                    worker.view_fail(VIEW, slot, &message, self)
+                    self.fault(error.message());
+                    worker.view_fail(VIEW, slot, error.message(), self)
                 }
             };
             self.render(pushed);
@@ -283,32 +269,11 @@ impl AppCheck {
 
 impl Host for AppCheck {
     fn request(&mut self, request: &Value) -> Result<Value, AppError> {
-        let outcome = match ViewRequest::parse(request) {
-            Ok(ViewRequest::Watch { slot, name, args }) => self.watch(slot, name, args),
-            Ok(ViewRequest::Action { name, args }) => self.action(&name, args),
-            Err(error) => Err(error),
-        };
+        let outcome = self.copy.request(request);
         if let Err(error) = &outcome {
-            self.errors.push(error.message().to_owned());
+            self.fault(error.message());
         }
         outcome
-    }
-}
-
-impl AppCheck {
-    fn watch(&mut self, slot: u64, name: String, args: Value) -> Result<Value, AppError> {
-        self.watched.insert(slot, (name.clone(), args.clone()));
-        let value = self.query(&name, args).map_err(refusal)?;
-        Ok(json!({"value": value}))
-    }
-
-    fn action(&mut self, name: &str, args: Value) -> Result<Value, AppError> {
-        let run = self
-            .fork
-            .run_action(&self.page, &self.block, &self.call, name, args)
-            .map_err(refusal)?;
-        self.actions += 1;
-        Ok(run.value)
     }
 }
 

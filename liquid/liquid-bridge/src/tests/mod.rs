@@ -21,6 +21,7 @@ mod opening;
 mod private_text;
 mod reach;
 mod record;
+mod render;
 mod scheduled_tasks;
 mod screen;
 mod service;

@@ -110,6 +110,22 @@ function drawn(type, name, value) {
   return value;
 }
 
+function takes(type, name) {
+  const fine = COMMON.has(name) || EVENTS.has(name) || name.startsWith("aria-") || name.startsWith("data-")
+    || (SHAPES.has(type) ? SHAPE.has(name) : PROPS[type]?.has(name));
+  if (!fine) throw new Error(`<${type}> has no prop ${name}; ${PROP_HINTS[name] ?? "use className and a stylesheet for its look"}`);
+}
+
+function audit([type, known, named]) {
+  try {
+    element(type, known);
+    named.forEach((name) => name === "children" || takes(type, name));
+    return null;
+  } catch (error) {
+    return error.message;
+  }
+}
+
 function element(type, props) {
   const shape = SHAPES.has(type);
   if (!shape && !TAGS.has(type)) throw new Error(`<${type}> is not supported; ${HINTS[type] ?? "use div, span or another element of the guide"}`);
@@ -121,9 +137,7 @@ function element(type, props) {
   if (type === "form" && props?.action !== undefined && typeof props.action !== "function") throw new Error("<form action> takes a function of its FormData; an App has no address to send to");
   for (const [name, value] of Object.entries(props ?? {})) {
     if (value === undefined || value === null || name === "children") continue;
-    const fine = COMMON.has(name) || EVENTS.has(name) || name.startsWith("aria-") || name.startsWith("data-")
-      || (shape ? SHAPE.has(name) : PROPS[type]?.has(name));
-    if (!fine) throw new Error(`<${type}> has no prop ${name}; ${PROP_HINTS[name] ?? "use className and a stylesheet for its look"}`);
+    takes(type, name);
     if (name === "ref") made.ref = referring(type, value);
     else if (name === "style") made.style = inline(type, value);
     else if (name === "className") made.className = Array.isArray(value) ? value.filter(Boolean).join(" ") : value === false ? "" : `${value}`;

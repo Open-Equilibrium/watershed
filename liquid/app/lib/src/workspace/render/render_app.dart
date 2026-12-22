@@ -1,0 +1,64 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/widgets.dart';
+
+import '../app_view.dart';
+import 'render_acts.dart';
+import 'render_link.dart';
+import 'render_stage.dart';
+
+const renderFlag = '--render-app';
+
+Future<void> renderApp() async {
+  AwakeBinding();
+  final lines = stdin
+      .transform(utf8.decoder)
+      .transform(const LineSplitter())
+      .asBroadcastStream();
+  Map<String, Object?> answer;
+  try {
+    final options = jsonDecode(await lines.first) as Map<String, Object?>;
+    answer = await _drawn(RenderLink(lines, stdout.writeln), options);
+  } on Object catch (error) {
+    answer = {'error': '$error'};
+  }
+  stdout.writeln(jsonEncode(answer));
+  await stdout.flush();
+  exit(0);
+}
+
+Future<Map<String, Object?>> _drawn(
+  RenderLink link,
+  Map<String, Object?> options,
+) async {
+  final notes = <String>[];
+  final app = AppView(link, page: '', block: '', refused: notes.add)..open();
+  final stage = RenderStage(
+    app: app,
+    dark: options['dark'] == true,
+    reduced: options['reduced'] == true,
+    width: (options['width']! as num).toDouble(),
+  );
+  runApp(stage);
+  final view = await shownView(app);
+  final acts = RenderActs(view, stage.scroll);
+  await acts.act('wait:${options['wait']}');
+  for (final step in options['do']! as List) {
+    await acts.act('$step');
+  }
+  if (app.error case final error?) throw 'The App failed: $error';
+  await WidgetsBinding.instance.endOfFrame;
+  final (picture, image) = await stage.picture();
+  final wide = widerThanApp(view).take(5);
+  return {
+    'picture': base64Encode(picture),
+    'width': image.width,
+    'height': image.height,
+    'notes': [
+      ...notes,
+      if (wide.isNotEmpty) 'wider than the App: ${wide.join(', ')}',
+    ],
+  };
+}

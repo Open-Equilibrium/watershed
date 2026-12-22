@@ -77,6 +77,8 @@ Repeat the Section typing spike on a real Mac, including previously passing case
 
 Before an App can show a picture a person chose in its file field, decide how to isolate the image decoder, which today runs in Liquid's own process.
 
+App CSS leaves out, until Apps ask for it: `::first-line`, scroll-driven animations, `<bdo>` and `bidi-override`, vertical tables, columns and text fields, `vertical-lr` and `sideways-*` text, `list-style-image`, splitting a table, flex or grid box between columns, and dates outside UTC. App render waits on Linux and Windows for their clients.
+
 After M3b add agent annotations and image versions as Media Blocks without changing originals (`liq` commands and `liquid-media` skill), plus in-app human draft editing with the same checks.
 
 #### M3c — Central sync, mobile and headless execution

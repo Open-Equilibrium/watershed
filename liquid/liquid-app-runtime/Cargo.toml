@@ -28,6 +28,7 @@ worker = [
     "dep:flate2",
     "dep:kurbo",
     "dep:oxc_allocator",
+    "dep:oxc_ast",
     "dep:oxc_codegen",
     "dep:oxc_diagnostics",
     "dep:oxc_parser",
@@ -50,6 +51,7 @@ base64 = { workspace = true, optional = true }
 flate2 = { workspace = true, optional = true }
 kurbo = { workspace = true, optional = true }
 oxc_allocator = { workspace = true, optional = true }
+oxc_ast = { workspace = true, optional = true }
 oxc_codegen = { workspace = true, optional = true }
 oxc_diagnostics = { workspace = true, optional = true }
 oxc_parser = { workspace = true, optional = true }

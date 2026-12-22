@@ -105,6 +105,7 @@ impl Session {
             }
             Request::OpenView { view } => self.open(view),
             Request::Render { view, method, args } => self.render(view, &method, args),
+            Request::Review { view, files } => self.held(view).and_then(|held| held.review(&files)),
             Request::CloseView { view } => {
                 self.views.remove(&view);
                 Ok(Value::Null)
@@ -158,6 +159,12 @@ impl Session {
         };
         self.views.insert(view, held);
         outcome
+    }
+
+    fn held(&mut self, view: u64) -> Result<&mut View, AppError> {
+        let held = self.views.get_mut(&view);
+        let held = held.ok_or_else(|| worker("the App view is not open"))?;
+        held.as_mut().map_err(|first| first.clone())
     }
 
     fn render(&mut self, view: u64, method: &str, args: Value) -> Result<Value, AppError> {

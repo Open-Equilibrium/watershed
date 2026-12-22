@@ -1,0 +1,210 @@
+use std::io::{self, BufRead, BufReader, Read, Write};
+use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
+
+use liquid_channel::{Failure, MAX_RENDER_STEPS, MAX_RESPONSE_BYTES, RENDER_WAIT};
+use liquid_core::{Actor, AppRender};
+use serde_json::{Value, json};
+
+use crate::api::replica::LiquidWorkspace;
+
+const RENDER_FLAG: &str = "--render-app";
+const LONGEST_STEP: usize = 4096;
+const KEPT_VARIABLES: [&str; 5] = ["HOME", "LANG", "LOGNAME", "TMPDIR", "USER"];
+
+static RENDERING: Mutex<()> = Mutex::new(());
+
+fn failed(error: impl std::fmt::Display) -> Failure {
+    Failure::new("failed", error.to_string())
+}
+
+fn own_program() -> Result<Command, Failure> {
+    if !cfg!(target_os = "macos") {
+        return Err(Failure::new("unsupported", "app render needs macOS."));
+    }
+    let mut program = Command::new(std::env::current_exe().map_err(failed)?);
+    program.arg(RENDER_FLAG).env_clear();
+    for name in KEPT_VARIABLES {
+        if let Some(value) = std::env::var_os(name) {
+            program.env(name, value);
+        }
+    }
+    Ok(program)
+}
+
+fn number(args: &Value, name: &str, usual: f64, least: f64, most: f64) -> Result<f64, Failure> {
+    let given = args[name].as_str().map_or(Ok(usual), str::parse);
+    given
+        .ok()
+        .filter(|value| (least..=most).contains(value))
+        .ok_or_else(|| {
+            let range = format!("--{name} takes a number from {least} to {most}.");
+            Failure::new("usage", range)
+        })
+}
+
+fn options(args: &Value) -> Result<Value, Failure> {
+    let steps = args["do"].as_array().cloned().unwrap_or_default();
+    if steps.len() > MAX_RENDER_STEPS {
+        return Err(Failure::limit(
+            "limit",
+            format!("One picture takes at most {MAX_RENDER_STEPS} steps (MAX_RENDER_STEPS)."),
+            MAX_RENDER_STEPS,
+            Some("app render"),
+        ));
+    }
+    let fits = |step: &Value| step.as_str().is_some_and(|step| step.len() <= LONGEST_STEP);
+    if !steps.iter().all(fits) {
+        let longest = format!("A step is text of at most {LONGEST_STEP} bytes.");
+        return Err(Failure::new("usage", longest));
+    }
+    Ok(json!({
+        "width": number(args, "width", 760.0, 200.0, 2000.0)?,
+        "wait": number(args, "wait", 0.5, 0.0, 10.0)?,
+        "dark": args["dark"] == true,
+        "reduced": args["reduced"] == true,
+        "do": steps,
+    }))
+}
+
+struct Lines<R>(R);
+
+impl<R: BufRead> Iterator for Lines<R> {
+    type Item = io::Result<String>;
+
+    fn next(&mut self) -> Option<io::Result<String>> {
+        let mut line = String::new();
+        let most = MAX_RESPONSE_BYTES as u64;
+        match Read::take(&mut self.0, most + 1).read_line(&mut line) {
+            Ok(0) => None,
+            Ok(_) if line.len() as u64 > most => {
+                Some(Err(io::Error::other("the picture is too large")))
+            }
+            Ok(_) => Some(Ok(line)),
+            Err(error) => Some(Err(error)),
+        }
+    }
+}
+
+struct Ended<'a>(&'a Mutex<Child>, &'a AtomicBool);
+
+impl Drop for Ended<'_> {
+    fn drop(&mut self) {
+        self.1.store(true, Ordering::SeqCst);
+        let mut child = held(self.0);
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+}
+
+fn held(child: &Mutex<Child>) -> MutexGuard<'_, Child> {
+    child.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+pub(crate) fn picture(
+    render: AppRender,
+    options: &Value,
+    mut program: Command,
+    wait: Duration,
+    stop: &AtomicBool,
+) -> Result<Value, Failure> {
+    let deadline = Instant::now() + wait;
+    let open = render.open()?;
+    let mut child = program
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(failed)?;
+    let pipes = child.stdin.take().zip(child.stdout.take());
+    let (child, ended) = (Mutex::new(child), AtomicBool::new(false));
+    let cut = || stop.load(Ordering::SeqCst) || Instant::now() >= deadline;
+    let outcome = std::thread::scope(|scope| {
+        let ending = Ended(&child, &ended);
+        scope.spawn(|| {
+            while !ended.load(Ordering::SeqCst) {
+                if cut() {
+                    let _ = held(&child).kill();
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        });
+        let (mut asks, answers) =
+            pipes.ok_or_else(|| failed("Liquid has no pipe to draw with."))?;
+        writeln!(asks, "{options}").map_err(failed)?;
+        let spoken = |line: &io::Result<String>| {
+            line.as_ref()
+                .map_or(true, |line| line.starts_with(['[', '{']))
+        };
+        let lines = Lines(BufReader::new(answers)).filter(spoken);
+        let served = open.serve(lines, |kind, text| {
+            writeln!(asks, "{}", json!({"kind": kind, "text": text}))?;
+            asks.flush()
+        });
+        drop(ending);
+        served
+    });
+    if cut() {
+        let seconds = wait.as_secs();
+        return Err(failed(format!(
+            "The App was not drawn within {seconds} seconds."
+        )));
+    }
+    let answer = outcome?.ok_or_else(|| failed("Liquid could not draw the App."))?;
+    match answer["error"].as_str() {
+        Some(error) => Err(failed(error)),
+        None => Ok(answer),
+    }
+}
+
+impl LiquidWorkspace {
+    pub(crate) fn render_for(
+        &self,
+        actor: &Actor,
+        args: &Value,
+        stop: &AtomicBool,
+    ) -> Result<Value, Failure> {
+        let (options, program) = (options(args)?, own_program()?);
+        let app = args["app"].as_str().unwrap_or_default();
+        let _one = RENDERING
+            .try_lock()
+            .map_err(|_| Failure::new("busy", "Liquid draws another App right now. Try again."))?;
+        let render = self
+            .state()
+            .map_err(|error| Failure::new("stopped", error))?
+            .workspace
+            .app_render(actor, app)?;
+        picture(render, &options, program, RENDER_WAIT, stop)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::options;
+
+    #[test]
+    fn a_render_takes_only_options_within_their_bounds() {
+        let usual = options(&json!({"width": null, "do": []})).unwrap();
+        assert_eq!(usual["width"], 760.0);
+        let asked = json!({"width": "340", "dark": true, "wait": "2", "do": ["click:Add"]});
+        let asked = options(&asked).unwrap();
+        let expected = json!({
+            "width": 340.0, "wait": 2.0, "dark": true, "reduced": false, "do": ["click:Add"]
+        });
+        assert_eq!(asked, expected);
+        for (wrong, code) in [
+            (json!({"width": "90000"}), "usage"),
+            (json!({"width": "NaN"}), "usage"),
+            (json!({"wait": "-1"}), "usage"),
+            (json!({"do": ["x".repeat(5000)]}), "usage"),
+            (json!({"do": vec!["wait:1"; 51]}), "limit"),
+        ] {
+            assert_eq!(options(&wrong).unwrap_err().code, code, "{wrong}");
+        }
+    }
+}
