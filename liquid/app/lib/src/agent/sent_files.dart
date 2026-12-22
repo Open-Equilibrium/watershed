@@ -8,12 +8,14 @@ import '../controls.dart';
 import '../format.dart';
 import '../rust/api/attachments.dart';
 import '../rust/api/files.dart';
+import '../session/backend.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'file_preview.dart';
 import 'host_picture.dart';
+import 'image_viewer.dart';
 
 const _pictureHeight = 192.0;
 const _tile = Size(160, 120);
@@ -59,17 +61,18 @@ class _SentFilesState extends State<SentFiles> {
       crossAxisAlignment: CrossAxisAlignment.end,
       spacing: WsMetrics.space1,
       children: [
-        if (pictures case [final only])
-          _picture(only, height: _pictureHeight)
+        if (pictures.length == 1)
+          _picture(pictures, 0, height: _pictureHeight)
         else if (pictures.isNotEmpty)
           Wrap(
             alignment: WrapAlignment.end,
             spacing: WsMetrics.space1,
             runSpacing: WsMetrics.space1,
             children: [
-              for (final file in pictures)
+              for (var index = 0; index < pictures.length; index++)
                 _picture(
-                  file,
+                  pictures,
+                  index,
                   width: _tile.width,
                   height: _tile.height,
                   fit: BoxFit.cover,
@@ -89,24 +92,44 @@ class _SentFilesState extends State<SentFiles> {
   }
 
   Widget _picture(
-    BridgeAttachment file, {
+    List<BridgeAttachment> pictures,
+    int index, {
     double? width,
     double? height,
     BoxFit fit = BoxFit.contain,
-  }) => PictureView(
-    name: file.shown,
-    width: width,
-    height: height,
-    fit: fit,
-    picture: switch (widget.state.thread.session) {
-      final session? => HostPicture(
-        session,
-        file.id,
-        (session) => session.attachmentMedia(file),
+  }) {
+    final thread = widget.state.thread;
+    final session = thread.session;
+    HostPicture picture(SessionBackend session, BridgeAttachment file) =>
+        HostPicture(
+          session,
+          file.id,
+          (session) => session.attachmentMedia(file),
+        );
+    final file = pictures[index];
+    return PictureView(
+      name: file.shown,
+      width: width,
+      height: height,
+      fit: fit,
+      picture: session == null ? null : picture(session, file),
+      onOpen: () => unawaited(
+        showImageViewer(
+          context,
+          index: index,
+          images: () => [
+            for (final each in pictures)
+              (
+                name: each.shown,
+                picture: picture(session!, each),
+                onDraw: null,
+                onDownload: () => unawaited(thread.downloadSent(each)),
+              ),
+          ],
+        ),
       ),
-      null => null,
-    },
-  );
+    );
+  }
 }
 
 class _FileCard extends StatelessWidget {

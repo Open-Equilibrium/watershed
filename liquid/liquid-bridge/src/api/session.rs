@@ -1403,6 +1403,10 @@ impl AgentSession {
         GitCheckout::new(self.thread.git())
     }
 
+    pub fn repository_git(&self, repository: String) -> GitCheckout {
+        GitCheckout::new(self.thread.repository_git(&repository))
+    }
+
     pub fn set_branch(&self, branch: String, worktree: Option<String>) -> Result<(), String> {
         run(self
             .thread
@@ -1512,6 +1516,10 @@ impl AgentSession {
 
     pub fn visit(&self) -> Result<(), String> {
         run(self.thread.visit())
+    }
+
+    pub fn restart_session(&self) -> Result<(), String> {
+        run(self.thread.restart_session())
     }
 
     pub fn lineage_subscribe(&self) -> Result<BridgeLineage, String> {
@@ -1752,6 +1760,13 @@ impl AgentSession {
     pub fn file_media(&self, path: String) -> Result<BridgeFileAsset, String> {
         run(self.thread.read_media(meta_harness_core::Media::File(path)))
             .map(crate::convert::file_asset)
+    }
+
+    pub fn file_media_save(&self, path: String) -> Result<String, String> {
+        let file = self.file_media(path.clone())?;
+        let downloads = download_dir().ok_or("No Downloads folder was found.")?;
+        crate::api::files::save_in(&downloads, &path, &file.bytes)
+            .map(|saved| visible_name(&saved.to_string_lossy()))
     }
 
     pub fn recover_from_limit(

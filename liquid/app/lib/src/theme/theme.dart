@@ -210,11 +210,5 @@ TextStyle monoStyle(BuildContext context, {Color? color}) {
   );
 }
 
-double monoLineHeight(BuildContext context) {
-  final style = monoStyle(context);
-  return MediaQuery.textScalerOf(context).scale(style.fontSize!) *
-      style.height!;
-}
-
 TextStyle codeStyle(BuildContext context) =>
     monoStyle(context).copyWith(height: WsMetrics.lhCode / WsMetrics.fsCode);

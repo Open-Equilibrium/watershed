@@ -461,6 +461,8 @@ abstract class AgentSession implements RustOpaqueInterface {
 
   Future<BridgeFileAsset> fileMedia({required String path});
 
+  Future<String> fileMediaSave({required String path});
+
   Future<BridgeFileShell> fileShell();
 
   Future<BridgeFileAsset> filesAsset({required String path});
@@ -535,7 +537,11 @@ abstract class AgentSession implements RustOpaqueInterface {
 
   Future<List<BridgeRepository>> repositories();
 
+  Future<GitCheckout> repositoryGit({required String repository});
+
   Future<void> respond({required String request, required String decision});
+
+  Future<void> restartSession();
 
   Future<String> revert({
     required PlatformInt64 turn,

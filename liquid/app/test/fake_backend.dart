@@ -27,6 +27,7 @@ import 'package:liquid/src/rust/api/usage.dart';
 import 'package:liquid/src/rust/api/workflows.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/backend.dart';
+import 'package:liquid/src/session/live.dart';
 import 'package:liquid/src/session/chat_items.dart' show idleActivity;
 import 'package:liquid/src/settings/host_settings_pane.dart';
 import 'package:liquid/src/settings/snooze_options.dart';
@@ -1043,7 +1044,7 @@ BridgeAgent agentOf(
   nextRunMs: nextRunMs,
 );
 
-class FakeSession with CallHooks implements SessionBackend {
+class FakeSession with CallHooks, HeldOpen implements SessionBackend {
   FakeSession({this.id = 'thread-1'});
 
   BridgeHandoff? handoff;
@@ -1076,6 +1077,7 @@ class FakeSession with CallHooks implements SessionBackend {
   List<BridgeAutomation> automationList = [];
   final automationUpdates =
       StreamController<List<BridgeAutomation>>.broadcast();
+  var visits = 0;
   BridgeLineage family = lineageOf();
   final lineageUpdates = StreamController<BridgeLineage>.broadcast();
   BridgeUsageLimits? limits;
@@ -1090,12 +1092,12 @@ class FakeSession with CallHooks implements SessionBackend {
   void fail(Object error) => _events.addError(error);
 
   @override
-  void close() => closed = true;
+  void end() => closed = true;
 
   void _openOn(FakeAgentHost host, String thread) {
     _host = host;
     id = thread;
-    closed = false;
+    closing = closed = false;
   }
 
   @override
@@ -1321,6 +1323,12 @@ class FakeSession with CallHooks implements SessionBackend {
   @override
   GitBackend git() => gitBackend._openIn(this);
 
+  final repositoryGits = <String, FakeGit>{};
+
+  @override
+  GitBackend repositoryGit(String repository) =>
+      repositoryGits.putIfAbsent(repository, FakeGit.new)._openIn(this);
+
   @override
   Future<void> setBranch(String branch, {String? worktree}) async {
     await hook('setBranch');
@@ -1474,7 +1482,7 @@ class FakeSession with CallHooks implements SessionBackend {
       calls.add('run automation $id');
 
   @override
-  Future<void> visit() async {}
+  Future<void> visit() async => visits++;
 
   @override
   Future<BridgeLineage> lineage() async {
@@ -1494,6 +1502,9 @@ class FakeSession with CallHooks implements SessionBackend {
 
   @override
   Future<void> disconnect() async => calls.add('disconnect');
+
+  @override
+  Future<void> restartSession() async => calls.add('restart session');
 
   @override
   Future<void> stopSubagent(String id) async => calls.add('stop subagent $id');
@@ -1693,6 +1704,12 @@ class FakeSession with CallHooks implements SessionBackend {
   Future<BridgeFileAsset> fileMedia(String path) async => _media(path);
 
   @override
+  Future<String> saveMedia(String path) async {
+    calls.add('save media $path');
+    return '/Downloads/${path.split('/').last}';
+  }
+
+  @override
   Future<void> recoverFromLimit({bool? resume, bool? snooze}) async {
     calls.add('recover resume=$resume snooze=$snooze');
     await hook('recover');
@@ -1745,6 +1762,10 @@ class FakeGit with CallHooks implements GitBackend {
   ];
   Object? refError;
   List<BridgeFileChange> branchFiles = [];
+  BridgeBranchCommits commits = const BridgeBranchCommits(
+    commits: [],
+    truncated: false,
+  );
   List<BridgePathEntry> pathList = [];
   BridgePullRequestDetail? detail;
   bool closed = false;
@@ -1925,6 +1946,28 @@ class FakeGit with CallHooks implements GitBackend {
     String path, {
     required bool hideWhitespace,
     String? baseRef,
+  }) async => patches[path] ?? '';
+
+  @override
+  Future<BridgeBranchCommits> branchCommits(String? baseRef) async {
+    await hook('commits');
+    return commits;
+  }
+
+  @override
+  Future<List<BridgeFileChange>> commitFiles(
+    String commit, {
+    required bool hideWhitespace,
+  }) async {
+    calls.add('commit files $commit');
+    return branchFiles;
+  }
+
+  @override
+  Future<String> commitPatch(
+    String commit,
+    String path, {
+    required bool hideWhitespace,
   }) async => patches[path] ?? '';
 
   @override
@@ -2143,14 +2186,14 @@ class FakeGit with CallHooks implements GitBackend {
     await hook('pullRequestFiles');
     if (commit != null) calls.add('pr $number files $commit');
     return BridgePullRequestDiff(
-      files: commitFiles[commit] ?? changedFiles,
+      files: pullRequestCommitFiles[commit] ?? changedFiles,
       more: moreFiles,
     );
   }
 
   bool moreFiles = false;
 
-  Map<String, List<BridgePullRequestFile>> commitFiles = {};
+  Map<String, List<BridgePullRequestFile>> pullRequestCommitFiles = {};
   BridgeReviewGuide guide = const BridgeReviewGuide();
 
   @override
@@ -2802,15 +2845,18 @@ BridgeGitProgress progressOf(
   pullRequest: pullRequest,
 );
 
-BridgeLineage lineageOf({List<BridgeLineageRow> rows = const []}) =>
-    BridgeLineage(
-      rows: rows,
-      running: 0,
-      sideChatsRunning: 0,
-      canDisconnect: false,
-      mergeReady: false,
-      canMerge: false,
-    );
+BridgeLineage lineageOf({
+  List<BridgeLineageRow> rows = const [],
+  List<BridgeSubagent> subagents = const [],
+}) => BridgeLineage(
+  rows: rows,
+  running: 0,
+  sideChatsRunning: 0,
+  canDisconnect: false,
+  mergeReady: false,
+  canMerge: false,
+  subagents: subagents,
+);
 
 BridgePullRequestAbilities abilitiesOf({
   bool edit = false,

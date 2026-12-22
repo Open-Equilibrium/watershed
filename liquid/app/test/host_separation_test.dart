@@ -613,6 +613,7 @@ void main() {
         chat.host.openError = 'the host is busy';
         await chat.state.openListed(_listed(chat));
         chat.host.openError = null;
+        await chat.tester.pump();
         await chat.press(LogicalKeyboardKey.digit1);
       },
     ),
@@ -728,6 +729,7 @@ void main() {
       await hosts.cross();
       await tester.pumpAndSettle();
       expectNone(_chip);
+      await chat.openPanel('Browser');
       await hosts.back();
       final listed = chat.state.listedThread(
         'thread-1',
@@ -794,6 +796,7 @@ void main() {
     await tester.pump();
     await hosts.cross();
     await tester.pumpAndSettle();
+    await chat.openPanel('Browser');
     expect(chat.addressText, isEmpty);
     await hosts.back();
     expect(chat.addressText, 'https://example.com');
@@ -822,6 +825,8 @@ void main() {
     expect(hosts.here, contains(startsWith('browser view t1')));
     await hosts.cross();
     await tester.pumpAndSettle();
+    await chat.openPanel('Browser');
+    await tap(tester, find.text('App'));
     expect(hosts.elsewhere, contains(startsWith('browser view t1')));
   });
 }

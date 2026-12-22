@@ -9,6 +9,7 @@ import 'package:liquid/src/agent/browser_tab.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/composer_attachments.dart';
 import 'package:liquid/src/agent/server_browser_tab.dart';
+import 'package:liquid/src/agent/tabs/sliding_tabs.dart';
 import 'package:liquid/src/browser/browser_defaults.dart';
 import 'package:liquid/src/browser/browser_engine.dart';
 import 'package:liquid/src/rust/api/browser.dart';
@@ -85,6 +86,7 @@ void main() {
 
     final second = FakeSession(id: 'thread-2');
     await chat.pick('Add tests', second);
+    await chat.openPanel('Browser');
     expect(chat.addressText, isEmpty);
     await chat.browseTo('example.org');
     final archived = chat.engines.last;
@@ -98,6 +100,7 @@ void main() {
 
     await chat.state.archive(listed, archived: false);
     await chat.open('thread-2');
+    await chat.openPanel('Browser');
     await chat.browseTo('example.org');
     final deleted = chat.engines.last;
     expect(deleted, isNot(same(archived)));
@@ -239,14 +242,19 @@ void main() {
       browserTabOf('t2', url: 'http://localhost:5173/'),
       browserTabOf('t3', agent: true, hidden: true),
     ]);
-    expectOne(find.byKey(const Key('right panel server t1')));
+    expectOne(find.text('Dashboard'));
     expectOne(find.text('localhost:5173'));
-    expectNone(find.byKey(const Key('right panel server t3')));
+    expect(
+      tester.widget<SlidingTabs<String>>(find.byType(SlidingTabs<String>)).all,
+      hasLength(3),
+    );
     await tap(tester, find.text('Dashboard'));
     expectOne(_serverStatus);
-    await tap(tester, find.byTooltip('Close Dashboard'));
+    await tap(tester, find.bySemanticsLabel('Close Dashboard'));
     expect(chat.actions, contains('browser close t1'));
     expectNone(find.text('Dashboard'));
+    expectOne(_serverStatus);
+    await tap(tester, chat.tab('Browser'));
     expectOne(ChatBench.address);
   });
 

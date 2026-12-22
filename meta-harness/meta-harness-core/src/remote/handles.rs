@@ -8,9 +8,9 @@ use serde_json::Value;
 use super::{Host, Stream};
 use crate::api::{self, Call, Checkout, GitCall, ProjectCall, ThreadCall};
 use crate::{
-    Automation, BranchPullRequests, BrowserAdjust, BrowserViewItem, BrowserViewport, ContentQuery,
-    ContentSearch, Context, FileAsset, FileContents, FileEntry, FileShell, FileViewed,
-    GitActionRequest, GitProgress, GitStatus, Handoff, HandoffOption, HostResources,
+    Automation, BranchCommits, BranchPullRequests, BrowserAdjust, BrowserViewItem, BrowserViewport,
+    ContentQuery, ContentSearch, Context, FileAsset, FileContents, FileEntry, FileShell,
+    FileViewed, GitActionRequest, GitProgress, GitStatus, Handoff, HandoffOption, HostResources,
     IssueCandidates, IssueComment, IssueDetail, IssueEdit, IssueListing, IssueQuery, IssueRef,
     IssueScope, IssueThread, LabelCandidate, LineComment, LineCount, Lineage, LineageChanges,
     Listing, LocalServer, Media, ModelChoice, Outgoing, Permissions, ProjectScript,
@@ -153,6 +153,17 @@ impl Thread {
         )
     }
 
+    pub fn repository_git(&self, repository: &str) -> Git {
+        Git::new(
+            self.host.clone(),
+            Checkout::Repository {
+                root: self.root.clone(),
+                id: self.id.clone(),
+                repository: repository.to_owned(),
+            },
+        )
+    }
+
     streams! {
         subscribe() -> (Snapshot, Stream<ThreadEvent>) => stream Subscribe {};
         servers() -> Watch<Vec<LocalServer>> => watch Servers {};
@@ -268,6 +279,7 @@ impl Thread {
             ThreadCall::SetAutomationEnabled { id: id.to_owned(), enabled };
         run_automation_now(id: &str) -> () => ThreadCall::RunAutomationNow(id.to_owned());
         visit() -> () => ThreadCall::Visit;
+        restart_session() -> () => ThreadCall::RestartSession;
         stop_subagent(subagent: &str) -> () => ThreadCall::StopSubagent(subagent.to_owned());
         open_in_editor(editor: &str) -> () => ThreadCall::OpenInEditor(editor.to_owned());
     }
@@ -361,6 +373,10 @@ impl Git {
             GitCall::BranchDiff(ignore_whitespace, base_ref.map(str::to_owned));
         uncommitted_diff(ignore_whitespace: bool) -> String =>
             GitCall::UncommittedDiff(ignore_whitespace);
+        branch_commits(base_ref: Option<&str>) -> BranchCommits =>
+            GitCall::BranchCommits(base_ref.map(str::to_owned));
+        commit_diff(ignore_whitespace: bool, commit: &str) -> String =>
+            GitCall::CommitDiff(ignore_whitespace, commit.to_owned());
         resolve_pull_request(reference: &str) -> ResolvedPullRequest =>
             GitCall::ResolvePullRequest(reference.to_owned());
         check_out_pull_request(reference: &str, worktree: bool) -> (String, Option<PathBuf>) =>

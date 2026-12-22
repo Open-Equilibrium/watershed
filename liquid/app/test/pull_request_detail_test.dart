@@ -199,7 +199,7 @@ void main() {
     expectOne(find.text('after'));
 
     expectNone(find.text('Conversations not on the current diff'));
-    git.commitFiles = {
+    git.pullRequestCommitFiles = {
       'c1': [
         const BridgePullRequestFile(
           key: 'src/b.rs',
@@ -544,7 +544,7 @@ void main() {
         ),
       ],
     );
-    git.commitFiles = {
+    git.pullRequestCommitFiles = {
       'c1': [pullFileOf('src/only.rs')],
     };
     await tap(tester, find.text('All commits'));

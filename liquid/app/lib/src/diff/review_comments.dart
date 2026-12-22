@@ -1,9 +1,40 @@
 import 'dart:math' as math;
 
+import '../rust/api/details.dart';
 import '../rust/api/session.dart';
+import '../session/turn_scope.dart';
 import 'diff_model.dart';
 
-typedef ReviewDraft = ({String path, int anchor, int end});
+typedef ReviewSection = ({String id, String title});
+
+typedef ReviewDraft = ({String section, String path, int anchor, int end});
+
+ReviewSection fileSection(String path) =>
+    (id: 'file:$path', title: 'File comment');
+
+ReviewSection pullRequestSection(int number) =>
+    (id: 'pull-request:$number', title: '#$number');
+
+ReviewSection diffSection(
+  DiffScope scope, {
+  int? turn,
+  BridgeRepository? repository,
+}) {
+  final (id, title) = switch (scope) {
+    OneTurn() || LatestTurn() when turn != null => ('turn:$turn', 'Turn $turn'),
+    AllTurns() => ('all-turns', 'All turns'),
+    UncommittedChanges() => ('uncommitted', 'Uncommitted changes'),
+    BranchChanges() => ('branch', 'Branch changes'),
+    OneCommit(:final sha, :final subject) => ('commit:$sha', subject),
+    _ => ('diff', 'Diff'),
+  };
+  return repository == null
+      ? (id: id, title: title)
+      : (
+          id: '$id@${repository.repositoryPath}',
+          title: '$title in ${repository.name}',
+        );
+}
 
 ({int start, int end}) draftRange(ReviewDraft draft) => (
   start: math.min(draft.anchor, draft.end),
@@ -11,8 +42,7 @@ typedef ReviewDraft = ({String path, int anchor, int end});
 );
 
 BridgeReviewComment reviewCommentOf({
-  required String sectionId,
-  required String sectionTitle,
+  required ReviewSection section,
   required String filePath,
   required List<DiffLine> lines,
   required int start,
@@ -29,8 +59,8 @@ BridgeReviewComment reviewCommentOf({
       ? '$marker$first'
       : '$marker$first to $marker$last';
   return BridgeReviewComment(
-    sectionId: sectionId,
-    sectionTitle: sectionTitle,
+    sectionId: section.id,
+    sectionTitle: section.title,
     filePath: filePath,
     startIndex: start,
     endIndex: end,

@@ -710,7 +710,7 @@ void main() {
       ],
       before: (git) => git
         ..changedFiles = [pullFileOf('src/read.rs')]
-        ..commitFiles = {
+        ..pullRequestCommitFiles = {
           'c1': [pullFileOf('src/step.rs')],
         },
     );

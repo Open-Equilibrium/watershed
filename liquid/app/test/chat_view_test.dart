@@ -10,7 +10,7 @@ import 'package:liquid/src/agent/held_list.dart';
 import 'package:liquid/src/agent/html_render_webkit.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/controls.dart';
-import 'package:liquid/src/diff/diff_panel.dart';
+import 'package:liquid/src/diff/diff_view.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
@@ -229,7 +229,7 @@ void main() {
       expectOne(find.text(text));
     }
     await tap(tester, find.text('Open diff'));
-    expectOne(find.byType(DiffPanel));
+    expectOne(find.byType(DiffView));
     await chat.setGit(gitStatusOf(repository: false));
     expectOne(find.text('2 changed files'));
     expectNone(find.text('Open diff'));

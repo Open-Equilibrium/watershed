@@ -488,7 +488,7 @@ class ConfigurationChanges {
   final List<handoff.BridgeConfigChange> changes;
 }
 
-class SessionBackend {
+class SessionBackend with HeldOpen {
   SessionBackend._(this._live, this.id);
 
   static Future<SessionBackend> _of(
@@ -586,6 +586,10 @@ class SessionBackend {
   Future<bool> builtIn() => _session.builtIn();
   Future<String?> worktree() => _session.worktree();
   GitBackend git() => GitBackend._(_session.git(), within: _live);
+  GitBackend repositoryGit(String repository) => GitBackend._(
+    _session.repositoryGit(repository: repository),
+    within: _live,
+  );
   Future<void> setBranch(String branch, {String? worktree}) =>
       _session.setBranch(branch: branch, worktree: worktree);
   Future<String> exportRecord({required String host, required String day}) =>
@@ -664,6 +668,7 @@ class SessionBackend {
   );
   Future<void> mergeBack() => _session.mergeBack();
   Future<void> disconnect() => _session.disconnect();
+  Future<void> restartSession() => _session.restartSession();
   Future<void> stopSubagent(String id) => _session.stopSubagent(id: id);
   Future<BridgeUsageLimits?> usageLimits() => _session.usageLimits();
   Future<List<String>> editors() => _session.editors();
@@ -727,10 +732,12 @@ class SessionBackend {
       .attachmentSave(id: file.id, name: file.name, mimeType: file.mimeType);
   Future<BridgeFileAsset> fileMedia(String path) =>
       _session.fileMedia(path: path);
+  Future<String> saveMedia(String path) => _session.fileMediaSave(path: path);
   Future<void> recoverFromLimit({bool? resume, bool? snooze}) =>
       _session.recoverFromLimit(resume: resume, snooze: snooze);
 
-  void close() => _live.close()?.dispose();
+  @override
+  void end() => _live.close()?.dispose();
 }
 
 class GitBackend {
@@ -837,6 +844,22 @@ class GitBackend {
     path: path,
     hideWhitespace: hideWhitespace,
     baseRef: baseRef,
+  );
+  Future<BridgeBranchCommits> branchCommits(String? baseRef) async =>
+      (await _git).branchCommits(baseRef: baseRef);
+  Future<List<BridgeFileChange>> commitFiles(
+    String commit, {
+    required bool hideWhitespace,
+  }) async =>
+      (await _git).commitFiles(commit: commit, hideWhitespace: hideWhitespace);
+  Future<String> commitPatch(
+    String commit,
+    String path, {
+    required bool hideWhitespace,
+  }) async => (await _git).commitPatch(
+    commit: commit,
+    path: path,
+    hideWhitespace: hideWhitespace,
   );
   Future<BridgePullRequestDetail> pullRequest(int number) async =>
       (await _git).pullRequest(number: number);

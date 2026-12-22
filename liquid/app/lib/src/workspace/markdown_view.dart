@@ -88,6 +88,8 @@ List<String> chatMarkdownTexts(String text) => [
 bool _onWeb(String source) =>
     source.startsWith('http://') || source.startsWith('https://');
 
+typedef MarkdownPicture = ({String source, String name});
+
 class MarkdownView extends StatefulWidget {
   const MarkdownView({
     super.key,
@@ -116,7 +118,7 @@ class MarkdownView extends StatefulWidget {
 
   final bool chat;
 
-  final Widget Function(String source, String name)? picture;
+  final Widget Function(List<MarkdownPicture> pictures, int index)? picture;
 
   final void Function(int task, bool done)? onTask;
 
@@ -239,8 +241,14 @@ class _MarkdownViewState extends State<MarkdownView> {
         ? ChatMarkdown.read(widget.text)
         : SectionMarkdown.read(widget.text, true);
     final markers = _listMarkers(items);
+    final pictures = <MarkdownPicture>[
+      for (final item in items)
+        if (item.kind == BridgePastedKind.image && !_onWeb(item.source ?? ''))
+          (source: item.source ?? '', name: item.text),
+    ];
 
     var task = 0;
+    var picture = 0;
     return Focus(
       canRequestFocus: false,
       skipTraversal: true,
@@ -314,11 +322,9 @@ class _MarkdownViewState extends State<MarkdownView> {
                     ],
                   ),
                 ),
-                BridgePastedKind.image => _picture(
-                  ws,
-                  item.source ?? '',
-                  item.text,
-                ),
+                BridgePastedKind.image when _onWeb(item.source ?? '') =>
+                  _pictureText(ws, item.source!, item.text, web: true),
+                BridgePastedKind.image => _picture(ws, pictures, picture++),
                 BridgePastedKind.table => _table(ws, item.text),
                 BridgePastedKind.math => _framed(
                   ws,
@@ -331,25 +337,34 @@ class _MarkdownViewState extends State<MarkdownView> {
     );
   }
 
-  Widget _picture(WsPalette ws, String source, String name) {
-    final web = _onWeb(source);
-    final picture = widget.picture;
+  Widget _picture(WsPalette ws, List<MarkdownPicture> pictures, int index) {
+    final build = widget.picture;
+    final (:source, :name) = pictures[index];
+    if (build == null) return _pictureText(ws, source, name, web: false);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: WsMetrics.space2),
-      child: web || picture == null
-          ? _marks.text(
-              TextSpan(
-                text: name.isEmpty ? source : name,
-                style: TextStyle(color: web ? ws.accent : ws.text),
-                recognizer: web ? _open(source) : null,
-              ),
-            )
-          : Align(
-              alignment: Alignment.centerLeft,
-              child: picture(source, name),
-            ),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: build(pictures, index),
+      ),
     );
   }
+
+  Widget _pictureText(
+    WsPalette ws,
+    String source,
+    String name, {
+    required bool web,
+  }) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: WsMetrics.space2),
+    child: _marks.text(
+      TextSpan(
+        text: name.isEmpty ? source : name,
+        style: TextStyle(color: web ? ws.accent : ws.text),
+        recognizer: web ? _open(source) : null,
+      ),
+    ),
+  );
 
   Widget _table(WsPalette ws, String text) {
     final rows = _tableRows(text);

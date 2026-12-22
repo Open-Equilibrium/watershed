@@ -19,7 +19,7 @@ void main() {
     });
   });
 
-  tearDown(() => pages.disposeAll());
+  tearDown(() => pages.dispose());
 
   test('the ninth page shown disposes the least recently shown one, which '
       'keeps its address and zoom for when it is shown again', () async {
@@ -109,7 +109,7 @@ void main() {
       engines.add(engine);
       return engine;
     }, defaults: () => defaults);
-    addTearDown(pages.disposeAll);
+    addTearDown(pages.dispose);
     final first = pages.pageOf('t0');
     expect(first.zoom, 1.5);
     expect(first.viewport?.width, 800);

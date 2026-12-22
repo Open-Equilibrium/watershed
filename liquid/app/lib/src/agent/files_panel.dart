@@ -1,54 +1,34 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
-import '../format.dart';
-import '../highlight.dart';
-import '../menu.dart';
 import '../rust/api/files.dart';
-import '../rust/api/git.dart';
-import '../rust/api/markdown.dart';
-import '../rust/api/workspace.dart';
+import '../rust/api/session.dart';
 import '../session/backend.dart';
+import '../shortcuts/keymap.dart' show Fixed;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import '../workspace/markdown_view.dart';
 import 'editor_links.dart';
+import 'file_breadcrumbs.dart';
 import 'file_editor.dart';
+import 'file_find.dart';
+import 'file_markdown.dart';
 import 'file_preview.dart';
+import 'file_text.dart';
+import 'file_tree.dart';
 import 'notebook_preview.dart';
-
-@immutable
-class FileMention {
-  const FileMention(this.text);
-
-  final String text;
-}
-
-String fileMention(String path) => '@$path';
-
-String withMention(String typed, String mention) {
-  final boundary = typed.isEmpty || typed.endsWith(' ') || typed.endsWith('\n')
-      ? ''
-      : ' ';
-  return '$typed$boundary$mention ';
-}
-
-String revealLabel(String kind) => switch (kind) {
-  'finder' => 'Reveal in Finder',
-  'file-explorer' => 'Reveal in File Explorer',
-  _ => 'Reveal in Files',
-};
 
 class FilesController extends ChangeNotifier {
   String? path;
   int? line;
   int opens = 0;
+  final edits = <String, FileEdit>{};
+  final _written = <String, String>{};
+  Future<Object?> _writes = Future.value();
 
   void open(String path, {int? line}) {
     this.path = path;
@@ -56,24 +36,19 @@ class FilesController extends ChangeNotifier {
     opens++;
     notifyListeners();
   }
+
+  void browse() {
+    path = null;
+    line = null;
+    notifyListeners();
+  }
 }
 
-typedef _TreeRow = ({BridgePathEntry entry, int depth});
+typedef FileEdit = ({String text, String baseline});
 
 final renderMarkdown = ValueNotifier(true);
 
-String? tickTask(String source, int task, bool done) {
-  final markers = ChatMarkdown.tasks(source);
-  final shown = ChatMarkdown.read(source).where(
-    (item) =>
-        item.kind == BridgePastedKind.paragraph &&
-        (item.paragraph.style == BridgeTextStyle.todo ||
-            item.paragraph.style == BridgeTextStyle.done),
-  );
-  if (shown.length != markers.length || task >= markers.length) return null;
-  final at = markers[task] + 1;
-  return source.replaceRange(at, at + 1, done ? 'x' : ' ');
-}
+final fileExplorer = ValueNotifier(true);
 
 bool _isMarkdown(String path) {
   final lower = path.toLowerCase();
@@ -103,20 +78,11 @@ const _officeExtensions = [
 ];
 
 String? _officeExtension(String path) {
-  final name = _baseName(path);
+  final name = baseName(path);
   final dot = name.lastIndexOf('.');
   if (dot <= 0) return null;
   final extension = name.substring(dot + 1);
   return _officeExtensions.contains(extension.toLowerCase()) ? extension : null;
-}
-
-String _baseName(String path) => path.substring(path.lastIndexOf('/') + 1);
-
-int _byName(BridgePathEntry a, BridgePathEntry b) {
-  if (a.directory != b.directory) return a.directory ? -1 : 1;
-  return _baseName(a.path)
-      .toLowerCase()
-      .compareTo(_baseName(b.path).toLowerCase());
 }
 
 class FilesPanel extends StatefulWidget {
@@ -132,7 +98,20 @@ class FilesPanel extends StatefulWidget {
     this.preferredEditor,
     this.onOpened,
     this.onAddToChat,
+    this.onOpen,
+    this.onKeep,
+    this.project = 'Files',
+    this.wrap = false,
+    this.contentFocus,
+    this.onBrowse,
+    this.onComment,
   });
+
+  final String project;
+  final bool wrap;
+  final FocusNode? contentFocus;
+  final VoidCallback? onBrowse;
+  final ValueChanged<BridgeReviewComment>? onComment;
 
   final SessionBackend session;
   final FilesController files;
@@ -144,39 +123,30 @@ class FilesPanel extends StatefulWidget {
   final ValueGetter<String?>? preferredEditor;
   final ValueChanged<String>? onOpened;
   final ValueChanged<String>? onAddToChat;
+  final ValueChanged<String>? onOpen;
+  final ValueChanged<String>? onKeep;
 
   @override
   State<FilesPanel> createState() => _FilesPanelState();
 }
 
 class _FilesPanelState extends State<FilesPanel> {
-  static const _gutter = 44.0;
-  static const _indent = 14.0;
-
-  final _children = <String, List<BridgePathEntry>>{};
-  final _open = <String>{};
-  final _code = ScrollController();
+  late final _folders = FolderTree(widget.session);
+  final _find = FileFind();
+  bool? _wrap;
+  var _copied = false;
+  Timer? _uncopied;
   Future<({SessionBackend from, BridgeFileContents file})>? _reading;
   Future<BridgeFileAsset>? _asset;
   bool _pdf = false;
   bool _notebook = false;
   String? _noPreview;
   final _unsaved = ValueNotifier(false);
-  Future<Object?> _writes = Future.value();
-  final _written = <String, String>{};
   late SessionBackend _readFrom = widget.session;
-  VoidCallback? _flushEditor;
+  late VoidCallback _release;
+  OpenEditor? _editor;
   int _diskVersion = 0;
-  int? _pendingLine;
-  final _picked = <String>{};
-  String? _anchor;
-  bool _unavailable = false;
-  late Future<BridgeFileShell?> _shell = _readShell();
   late Future<EditorLinks?> _links = _readLinks();
-
-  Future<BridgeFileShell?> _readShell() => widget.session
-      .fileShell()
-      .then<BridgeFileShell?>((shell) => shell, onError: (Object _) => null);
 
   Future<EditorLinks?> _readLinks() => EditorLinks.read(
     widget.session,
@@ -185,13 +155,19 @@ class _FilesPanelState extends State<FilesPanel> {
     place: widget.place,
   ).then<EditorLinks?>((links) => links, onError: (Object _) => null);
 
+  final _treeKey = GlobalKey();
+
   @override
   void initState() {
     super.initState();
     widget.files.addListener(_opened);
-    unawaited(_load(''));
+    _unsaved.addListener(_edited);
+    _release = widget.session.hold();
     if (widget.files.path != null) _opened();
   }
+
+  void _releaseOnceWritten() =>
+      unawaited(widget.files._writes.whenComplete(_release));
 
   @override
   void didUpdateWidget(FilesPanel old) {
@@ -203,20 +179,17 @@ class _FilesPanelState extends State<FilesPanel> {
     if (old.session != widget.session ||
         old.local != widget.local ||
         old.localHost != widget.localHost) {
-      _shell = _readShell();
       _links = _readLinks();
     }
     if (old.session != widget.session) {
-      _flushEditor?.call();
-      _picked.clear();
-      _anchor = null;
-      _children.clear();
-      _open.clear();
-      _written.clear();
+      _editor?.flush();
+      _releaseOnceWritten();
+      _release = widget.session.hold();
+      _folders.follow(widget.session);
+      widget.files._written.clear();
       _reading = null;
       _asset = null;
       _noPreview = null;
-      unawaited(_load(''));
       if (widget.files.path != null) _opened();
     }
   }
@@ -224,33 +197,75 @@ class _FilesPanelState extends State<FilesPanel> {
   @override
   void dispose() {
     widget.files.removeListener(_opened);
-    _code.dispose();
+    _releaseOnceWritten();
+    _find.dispose();
+    _uncopied?.cancel();
+    _folders.dispose();
     _unsaved.dispose();
     super.dispose();
   }
 
-  Future<void> _load(String directory) async {
-    try {
-      final listing = await widget.session.listFiles(
-        directory.isEmpty ? null : directory,
-      );
-      if (!mounted) return;
-      setState(() {
-        _children[directory] = listing.entries.toList()..sort(_byName);
-        _unavailable = false;
-      });
-    } on Object {
-      if (mounted) setState(() => _unavailable = true);
-    }
+  void _showFolder(String folder) {
+    fileExplorer.value = true;
+    _folders.show(folder);
+    (widget.onBrowse ?? widget.files.browse)();
+  }
+
+  Widget _tree() => FileTree(
+    key: _treeKey,
+    folders: _folders,
+    selected: widget.files.path,
+    session: widget.session,
+    links: widget.local ? _links : null,
+    onOpen: widget.onOpen ?? widget.files.open,
+    onKeep: widget.onKeep,
+    onSave: (path) => unawaited(_save(path)),
+    onCopy: _copy,
+    onError: widget.onError,
+    onAddToChat: widget.onAddToChat,
+  );
+
+  void _openFind() {
+    if (_reading != null) _find.open();
+  }
+
+  void _closeFind() {
+    _find.close();
+    widget.contentFocus?.requestFocus();
+  }
+
+  Future<void> _copyContents(String text) async {
+    await _copy(text, 'Could not copy file');
+    if (!mounted) return;
+    setState(() => _copied = true);
+    _uncopied?.cancel();
+    _uncopied = Timer(const Duration(seconds: 2), () {
+      if (mounted) setState(() => _copied = false);
+    });
+  }
+
+  void _edited() {
+    if (_unsaved.value) widget.onKeep?.call(widget.files.path!);
   }
 
   void _opened() {
     final path = widget.files.path;
-    if (path == null || !mounted) return;
-    _pendingLine = widget.files.line;
-    _flushEditor?.call();
+    if (!mounted) return;
+    _find.close();
+    _copied = false;
+    if (path == null) {
+      _editor?.flush();
+      setState(() {
+        _reading = null;
+        _asset = null;
+        _noPreview = null;
+      });
+      return;
+    }
+    _editor?.flush();
     _unsaved.value = false;
-    _writes = _writes.then((_) => _written.remove(path));
+    final files = widget.files;
+    files._writes = files._writes.then((_) => files._written.remove(path));
     _readFrom = widget.session;
     final office = _officeExtension(path);
     if (office != null) {
@@ -265,7 +280,7 @@ class _FilesPanelState extends State<FilesPanel> {
     final from = widget.session;
     final reading = binary
         ? null
-        : _writes.then(
+        : widget.files._writes.then(
             (_) async => (from: from, file: await from.readFile(path)),
           );
     final asset = binary ? widget.session.readAsset(path) : null;
@@ -301,7 +316,13 @@ class _FilesPanelState extends State<FilesPanel> {
     String text,
     String baseline,
   ) async {
+    final edits = widget.files.edits;
+    final edit = (text: text, baseline: baseline);
+    edits[file.path] = edit;
     final result = await _write(from, file.path, (_) => text, baseline);
+    if ((result.written || result.disk != null) && edits[file.path] == edit) {
+      edits.remove(file.path);
+    }
     if (result.disk case final disk?) _showDisk(from, file, disk);
     return result;
   }
@@ -342,51 +363,35 @@ class _FilesPanelState extends State<FilesPanel> {
     String? Function(String disk) change,
     String baseline,
   ) {
-    final done = _writes.then<FileWrite>((_) async {
+    final files = widget.files;
+    final tell = widget.onError;
+    final done = files._writes.then<FileWrite>((_) async {
       try {
         final current = await session.readFile(path);
-        if (current.text != (_written[path] ?? baseline)) {
-          _written.remove(path);
-          if (mounted) {
-            widget.onError(
-              '$path changed on disk, so it shows the new version. Your last '
-              'edits were not saved.',
-            );
-          }
+        if (current.text != (files._written[path] ?? baseline)) {
+          files._written.remove(path);
+          tell(
+            '$path changed on disk, so it shows the new version. Your last '
+            'edits were not saved.',
+          );
           return (written: false, disk: current.text);
         }
         final text = change(current.text);
         if (text == null) return (written: false, disk: null);
         await session.writeFile(path, text);
-        if (identical(session, _readFrom)) _written[path] = text;
+        if (identical(session, _readFrom)) files._written[path] = text;
         return (written: true, disk: null);
       } on Object {
-        if (mounted) widget.onError('Could not save file. Please try again.');
+        tell(
+          mounted && identical(session, widget.session)
+              ? 'Could not save file. Please try again.'
+              : 'Could not save $path. Open it in its thread to try again.',
+        );
         return (written: false, disk: null);
       }
     });
-    _writes = done;
+    files._writes = done;
     return done;
-  }
-
-  Future<void> _openPath(
-    String path,
-    String editor,
-    String failure, {
-    bool reveal = false,
-  }) async {
-    try {
-      await widget.session.openPath(path, editor, reveal: reveal);
-    } on Object catch (error) {
-      if (mounted) widget.onError('$failure. $error');
-    }
-  }
-
-  String? _preferred(EditorLinks links) {
-    final saved = widget.preferredEditor?.call();
-    return links.editors.contains(saved)
-        ? saved
-        : links.editors.where((editor) => editor != 'file-manager').firstOrNull;
   }
 
   Future<void> _openIn(EditorLinks links, String editor, String path) async {
@@ -408,243 +413,29 @@ class _FilesPanelState extends State<FilesPanel> {
     }
   }
 
-  Future<void> _menu(BridgePathEntry entry, Offset at) async {
-    final shell = await _shell;
-    final editors = widget.local
-        ? (await _links)?.editors ?? const <String>[]
-        : const <String>[];
-    if (!mounted) return;
-    final path = entry.path;
-    final manager = editors.contains('file-manager');
-    final others = [...editors.where((editor) => editor != 'file-manager')];
-    final reveal = widget.local ? shell?.reveal : null;
-    final opens =
-        widget.local && (manager || others.isNotEmpty) || reveal != null;
-    final chosen = await showContextMenu<VoidCallback>(
-      context,
-      at,
-      (choose) => [
-        if (widget.local && manager)
-          MenuRow(
-            label: 'Open',
-            onTap: () => choose(
-              () => _openPath(path, 'file-manager', 'Could not open file'),
-            ),
-          ),
-        if (reveal != null)
-          MenuRow(
-            label: revealLabel(reveal),
-            onTap: () => choose(
-              () => _openPath(
-                path,
-                'file-manager',
-                'Unable to reveal file',
-                reveal: true,
-              ),
-            ),
-          ),
-        if (widget.local && others.isNotEmpty)
-          MenuRow.submenu(
-            label: 'Open with',
-            submenu: [
-              for (final editor in others)
-                MenuRow(
-                  label: editorName(editor),
-                  onTap: () => choose(
-                    () => _openPath(
-                      path,
-                      editor,
-                      'Could not open in ${editorName(editor)}',
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        if (opens) const MenuDivider(),
-        if (!entry.directory)
-          MenuRow(
-            label: 'Download',
-            onTap: () => choose(() => unawaited(_save(path))),
-          ),
-        if (shell != null)
-          MenuRow(
-            label: 'Copy path',
-            onTap: () => choose(
-              () => _copy('${shell.folder}/$path', 'Failed to copy path'),
-            ),
-          ),
-        MenuRow(
-          label: 'Copy mention',
-          onTap: () =>
-              choose(() => _copy(fileMention(path), 'Failed to copy mention')),
-        ),
-        if (widget.onAddToChat case final add?)
-          MenuRow(
-            label: 'Add to chat',
-            onTap: () => choose(() => add(fileMention(path))),
-          ),
-      ],
-    );
-    chosen?.call();
-  }
-
-  void _toggle(BridgePathEntry folder) {
-    if (_open.remove(folder.path)) {
-      setState(() {});
-      return;
-    }
-    _open.add(folder.path);
-    if (!_children.containsKey(folder.path)) unawaited(_load(folder.path));
-    setState(() {});
-  }
-
-  List<_TreeRow> _rows(String directory, int depth) => [
-    for (final entry in _children[directory] ?? const <BridgePathEntry>[]) ...[
-      (entry: entry, depth: depth),
-      if (entry.directory && _open.contains(entry.path))
-        ..._rows(entry.path, depth + 1),
-    ],
-  ];
-
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
+    if (widget.files.path == null) return _tree();
     return LayoutBuilder(
-      builder: (context, box) => Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SizedBox(width: box.maxWidth * 0.4, child: _tree(context)),
-          Container(width: 1, color: ws.border),
-          Expanded(child: _preview(context)),
-        ],
-      ),
-    );
-  }
-
-  Widget _tree(BuildContext context) {
-    final ws = context.ws;
-    if (_unavailable && !_children.containsKey('')) {
-      return Center(
-        child: Text(
-          'Files are unavailable.',
-          style: TextStyle(color: ws.textMuted),
-        ),
-      );
-    }
-    final rows = _rows('', 0);
-    return ListView.builder(
-      itemCount: rows.length,
-      itemBuilder: (context, index) {
-        final (:entry, :depth) = rows[index];
-        final name = _baseName(entry.path);
-        final dragged = _picked.contains(entry.path)
-            ? [
-                for (final row in rows)
-                  if (_picked.contains(row.entry.path)) row.entry.path,
-              ]
-            : [entry.path];
-        return Draggable<FileMention>(
-          affinity: Axis.horizontal,
-          data: FileMention(dragged.map(fileMention).join(' ')),
-          onDragEnd: (_) => setState(_picked.clear),
-          feedback: Material(
-            color: ws.surface,
-            borderRadius: BorderRadius.circular(WsMetrics.radius),
-            child: Padding(
-              padding: const EdgeInsets.all(WsMetrics.space2),
-              child: Text(
-                dragged.length == 1 ? name : plural(dragged.length, 'file'),
-                style: TextStyle(color: ws.text),
-              ),
-            ),
-          ),
-          child: GestureDetector(
-            onSecondaryTapUp: (details) =>
-                unawaited(_menu(entry, details.globalPosition)),
-            child: _row(context, entry, depth, name, rows),
-          ),
-        );
-      },
-    );
-  }
-
-  void _tap(BridgePathEntry entry, List<_TreeRow> rows) {
-    final keys = HardwareKeyboard.instance;
-    final paths = [for (final row in rows) row.entry.path];
-    final from = _anchor == null ? -1 : paths.indexOf(_anchor!);
-    final to = paths.indexOf(entry.path);
-    if (keys.isShiftPressed && from >= 0 && to >= 0) {
-      setState(
-        () => _picked
-          ..clear()
-          ..addAll(paths.sublist(math.min(from, to), math.max(from, to) + 1)),
-      );
-      return;
-    }
-    if (keys.isMetaPressed || keys.isControlPressed) {
-      setState(() {
-        if (!_picked.remove(entry.path)) _picked.add(entry.path);
-        _anchor = entry.path;
-      });
-      return;
-    }
-    setState(() {
-      _picked
-        ..clear()
-        ..add(entry.path);
-      _anchor = entry.path;
-    });
-    entry.directory ? _toggle(entry) : widget.files.open(entry.path);
-  }
-
-  Widget _row(
-    BuildContext context,
-    BridgePathEntry entry,
-    int depth,
-    String name,
-    List<_TreeRow> rows,
-  ) {
-    final ws = context.ws;
-    final selected =
-        _picked.contains(entry.path) ||
-        (!entry.directory && entry.path == widget.files.path);
-    return InkWell(
-      onTap: () => _tap(entry, rows),
-      child: Container(
-        height: WsMetrics.rowMenu,
-        padding: EdgeInsets.only(
-          left: WsMetrics.space3 + depth * _indent,
-          right: WsMetrics.space3,
-        ),
-        color: selected ? ws.selected : null,
-        child: Row(
+      builder: (context, box) => ValueListenableBuilder(
+        valueListenable: fileExplorer,
+        builder: (context, explorer, preview) => Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (entry.directory)
-              Icon(
-                _open.contains(entry.path)
-                    ? LucideIcons.chevronDown
-                    : LucideIcons.chevronRight,
-                size: WsMetrics.iconMd,
-                color: ws.textFaint,
-              )
-            else
-              const SizedBox(width: WsMetrics.iconMd),
-            const SizedBox(width: WsMetrics.space2),
-            Icon(
-              entry.directory ? LucideIcons.folder : LucideIcons.file,
-              size: WsMetrics.iconMd,
-              color: ws.textMuted,
-            ),
-            const SizedBox(width: WsMetrics.space2),
-            Expanded(
-              child: Text(
-                name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: entry.ignored ? ws.textFaint : ws.text),
-              ),
-            ),
+            if (explorer) ...[
+              SizedBox(width: box.maxWidth * 0.4, child: _tree()),
+              Container(width: 1, color: ws.border),
+            ],
+            Expanded(key: const ValueKey('preview'), child: preview!),
           ],
+        ),
+        child: CallbackShortcuts(
+          bindings: Fixed.findInFile.bind([_openFind]),
+          child: Focus(
+            focusNode: widget.contentFocus,
+            child: _preview(context),
+          ),
         ),
       ),
     );
@@ -654,133 +445,204 @@ class _FilesPanelState extends State<FilesPanel> {
     final reading = _reading;
     final asset = _asset;
     if (_noPreview case final extension?) {
-      return _noPreviewFor(context, extension);
+      return _under(_noPreviewFor(context, extension), saves: false);
     }
-    if (asset != null) return _assetPreview(asset);
-    if (reading == null) {
-      return Center(
-        child: Text(
-          'Select a file to preview it.',
-          style: TextStyle(color: context.ws.textMuted),
-        ),
-      );
-    }
+    if (asset != null) return _under(_assetPreview(asset));
+    if (reading == null) return const SizedBox.shrink();
     return FutureBuilder<({SessionBackend from, BridgeFileContents file})>(
       future: reading,
       builder: (context, snapshot) {
-        if (snapshot.hasError) return unavailableFilePreview(context);
+        if (snapshot.hasError) return _under(unavailableFilePreview(context));
         final read = snapshot.data;
-        if (read == null) return const Center(child: LoadingRow());
+        if (read == null) return _under(const Center(child: LoadingRow()));
         final (:from, :file) = read;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: WsMetrics.space3,
-                vertical: WsMetrics.space2,
+        return _under(
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ListenableBuilder(
+                listenable: _find,
+                builder: (context, _) => _find.shown
+                    ? Align(
+                        alignment: Alignment.centerRight,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: WsMetrics.space3,
+                          ),
+                          child: FileFindBar(find: _find, onClose: _closeFind),
+                        ),
+                      )
+                    : const SizedBox.shrink(),
               ),
-              child: Row(
-                children: [
-                  Flexible(
-                    child: Text(
-                      file.path,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: smallStyle(context.ws.textMuted),
-                    ),
-                  ),
-                  ValueListenableBuilder(
-                    valueListenable: _unsaved,
-                    builder: (context, unsaved, _) => unsaved
-                        ? Container(
-                            key: const Key('file unsaved'),
-                            margin: const EdgeInsets.only(
-                              left: WsMetrics.space2,
-                            ),
-                            width: 6,
-                            height: 6,
-                            decoration: BoxDecoration(
-                              color: context.ws.textMuted,
-                              shape: BoxShape.circle,
-                            ),
-                          )
-                        : const SizedBox.shrink(),
-                  ),
-                  const Spacer(),
-                  if (_isMarkdown(file.path))
-                    LiquidIconButton(
-                      icon: renderMarkdown.value
-                          ? LucideIcons.code
-                          : LucideIcons.fileText,
-                      tooltip: renderMarkdown.value
-                          ? 'Show markdown source'
-                          : 'Show rendered markdown',
-                      onPressed: () {
-                        renderMarkdown.value = !renderMarkdown.value;
-                        _opened();
-                      },
-                    ),
-                  FutureBuilder(
-                    future: _links,
-                    builder: (context, snapshot) {
-                      final links = snapshot.data;
-                      final editor = links == null ? null : _preferred(links);
-                      return LiquidIconButton(
-                        icon: LucideIcons.externalLink,
-                        tooltip: 'Open file in preferred editor',
-                        disabledReason:
-                            links?.unavailable ?? 'No installed editors found',
-                        onPressed: links == null || editor == null
-                            ? null
-                            : () =>
-                                  unawaited(_openIn(links, editor, file.path)),
-                      );
-                    },
-                  ),
-                  GhostButton(
-                    label: 'Save file',
-                    icon: LucideIcons.download,
-                    onPressed: () => unawaited(_save(file.path)),
-                  ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: _isMarkdown(file.path) && renderMarkdown.value
-                  ? SingleChildScrollView(
-                      padding: const EdgeInsets.all(WsMetrics.space3),
-                      child: MarkdownView(
-                        text: file.text,
-                        chat: true,
-                        onTask: file.truncated || file.readOnly
-                            ? null
-                            : (task, done) =>
-                                  unawaited(_tick(from, file, task, done)),
-                      ),
-                    )
-                  : file.truncated || file.readOnly
-                  ? _codeView(context, file)
-                  : FileEditor(
-                      key: ValueKey((file, _diskVersion)),
-                      path: file.path,
-                      text: file.text,
-                      line: file.path == widget.files.path
-                          ? widget.files.line
-                          : null,
-                      opens: widget.files.opens,
-                      write: (text, baseline) =>
-                          _saveEdit(from, file, text, baseline),
-                      unsaved: _unsaved,
-                      register: (flush) => _flushEditor = flush,
-                      unregister: (flush) {
-                        if (_flushEditor == flush) _flushEditor = null;
-                      },
-                    ),
-            ),
-          ],
+              Expanded(child: _contents(from, file)),
+            ],
+          ),
+          file: file,
         );
       },
+    );
+  }
+
+  bool get _wraps => _wrap ?? widget.wrap;
+
+  Widget _under(Widget child, {BridgeFileContents? file, bool saves = true}) {
+    final path = widget.files.path!;
+    final markdown = _isMarkdown(path);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: WsMetrics.space3,
+            vertical: WsMetrics.space2,
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: FileBreadcrumbs(
+                        project: widget.project,
+                        path: path,
+                        read: _folders.read,
+                        onFolder: _showFolder,
+                        onOpen: widget.onOpen ?? widget.files.open,
+                      ),
+                    ),
+                    ValueListenableBuilder(
+                      valueListenable: _unsaved,
+                      builder: (context, unsaved, _) => unsaved
+                          ? Container(
+                              key: const Key('file unsaved'),
+                              margin: const EdgeInsets.only(
+                                left: WsMetrics.space2,
+                              ),
+                              width: 6,
+                              height: 6,
+                              decoration: BoxDecoration(
+                                color: context.ws.textMuted,
+                                shape: BoxShape.circle,
+                              ),
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+                  ],
+                ),
+              ),
+              FutureBuilder(
+                future: _links,
+                builder: (context, snapshot) {
+                  final links = snapshot.data;
+                  final editor = links?.preferred(
+                    widget.preferredEditor?.call(),
+                    file: true,
+                  );
+                  return LiquidIconButton(
+                    icon: LucideIcons.externalLink,
+                    tooltip: 'Open file in preferred editor',
+                    disabledReason:
+                        links?.unavailable ?? 'No installed editors found',
+                    onPressed: links == null || editor == null
+                        ? null
+                        : () => unawaited(_openIn(links, editor, path)),
+                  );
+                },
+              ),
+              if (file != null && !(markdown && renderMarkdown.value))
+                LiquidIconButton(
+                  icon: LucideIcons.textWrap,
+                  tooltip: _wraps ? 'Disable word wrap' : 'Enable word wrap',
+                  on: _wraps,
+                  onPressed: () => setState(() => _wrap = !_wraps),
+                ),
+              if (file != null && markdown)
+                LiquidIconButton(
+                  icon: renderMarkdown.value
+                      ? LucideIcons.code
+                      : LucideIcons.fileText,
+                  tooltip: renderMarkdown.value
+                      ? 'Show markdown source'
+                      : 'Show rendered markdown',
+                  onPressed: () {
+                    renderMarkdown.value = !renderMarkdown.value;
+                    _opened();
+                  },
+                ),
+              if (file != null)
+                LiquidIconButton(
+                  icon: _copied ? LucideIcons.check : LucideIcons.copy,
+                  tooltip: _copied ? 'Copied' : 'Copy contents',
+                  onPressed: () => unawaited(
+                    _copyContents(
+                      _editor?.text() ??
+                          widget.files.edits[path]?.text ??
+                          file.text,
+                    ),
+                  ),
+                ),
+              if (saves)
+                LiquidIconButton(
+                  icon: LucideIcons.download,
+                  tooltip: 'Save file',
+                  onPressed: () => unawaited(_save(path)),
+                ),
+              LiquidIconButton(
+                icon: LucideIcons.folderTree,
+                tooltip: fileExplorer.value
+                    ? 'Hide file explorer'
+                    : 'Show file explorer',
+                on: fileExplorer.value,
+                onPressed: () =>
+                    setState(() => fileExplorer.value = !fileExplorer.value),
+              ),
+            ],
+          ),
+        ),
+        Expanded(child: child),
+      ],
+    );
+  }
+
+  Widget _contents(SessionBackend from, BridgeFileContents file) {
+    if (_isMarkdown(file.path) && renderMarkdown.value) {
+      return FileMarkdown(
+        text: file.text,
+        find: _find,
+        onTask: file.truncated || file.readOnly
+            ? null
+            : (task, done) => unawaited(_tick(from, file, task, done)),
+      );
+    }
+    final line = file.path == widget.files.path ? widget.files.line : null;
+    if (file.truncated) {
+      return FileText(
+        key: ValueKey(file),
+        path: file.path,
+        text: file.text,
+        line: line,
+        opens: widget.files.opens,
+        wrap: _wraps,
+        find: _find,
+      );
+    }
+    return FileEditor(
+      key: ValueKey((file, _diskVersion)),
+      path: file.path,
+      text: file.text,
+      readOnly: file.readOnly,
+      edit: widget.files.edits[file.path],
+      line: line,
+      opens: widget.files.opens,
+      write: (text, baseline) => _saveEdit(from, file, text, baseline),
+      unsaved: _unsaved,
+      register: (editor) => _editor = editor,
+      unregister: (editor) {
+        if (_editor == editor) _editor = null;
+      },
+      find: _find,
+      wrap: _wraps,
+      onComment: widget.onComment,
     );
   }
 
@@ -836,65 +698,6 @@ class _FilesPanelState extends State<FilesPanel> {
               onPressed: () => unawaited(_save(path)),
             ),
         ],
-      ),
-    );
-  }
-
-  Widget _codeView(BuildContext context, BridgeFileContents file) {
-    final ws = context.ws;
-    final lines = file.text.split('\n');
-    final language = languageOf(file.path);
-    final style = monoStyle(context);
-    final rowHeight = monoLineHeight(context);
-    final longest = lines.reduce((a, b) => b.length > a.length ? b : a);
-    final measure = TextPainter(
-      text: TextSpan(text: longest, style: style),
-      textDirection: TextDirection.ltr,
-      textScaler: MediaQuery.textScalerOf(context),
-    )..layout();
-    final width = _gutter + WsMetrics.space3 + measure.width + WsMetrics.space3;
-    measure.dispose();
-    final line = _pendingLine;
-    _pendingLine = null;
-    if (line != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!_code.hasClients) return;
-        final offset = (line - 1) * rowHeight;
-        _code.jumpTo(
-          offset.clamp(0.0, _code.position.maxScrollExtent).toDouble(),
-        );
-      });
-    }
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: SizedBox(
-        width: width,
-        child: ListView.builder(
-          controller: _code,
-          itemExtent: rowHeight,
-          itemCount: lines.length,
-          itemBuilder: (context, index) => ColoredBox(
-            color: index + 1 == line ? ws.accentSubtle : Colors.transparent,
-            child: Row(
-              children: [
-                SizedBox(
-                  width: _gutter,
-                  child: Text(
-                    '${index + 1}',
-                    textAlign: TextAlign.right,
-                    style: style.copyWith(color: ws.textFaint),
-                  ),
-                ),
-                const SizedBox(width: WsMetrics.space3),
-                Text.rich(
-                  highlight(context, lines[index], language: language),
-                  maxLines: 1,
-                  softWrap: false,
-                ),
-              ],
-            ),
-          ),
-        ),
       ),
     );
   }
