@@ -63,6 +63,28 @@ void main() {
     expect(codeField(tester).focusNode!.hasFocus, isTrue, reason: 'no move');
   });
 
+  testWidgets('a caret move keeps the colored code, and new text or another '
+      'language colors it again', (tester) async {
+    await kit.show(tester, [const CodePart('let x = 1;')]);
+    await caretInCode(tester, 0);
+    TextSpan colored() =>
+        codeField(tester).controller!
+            .buildTextSpan(context: tester.element(code), withComposing: false);
+    final plain = colored();
+    await caretInCode(tester, 4);
+    expect(colored(), same(plain));
+
+    await input(tester, valueOf('let xy = 1;', 6));
+    final typed = colored();
+    expect(typed.toPlainText(), 'let xy = 1;');
+    expect(typed.children, hasLength(1));
+
+    await tap(tester, find.text('Plain text'));
+    await typeInto(tester, find.byKey(const Key('language search')), 'rust');
+    await key(tester, LogicalKeyboardKey.enter);
+    expect(colored().children!.length, greaterThan(1));
+  });
+
   testWidgets('the language picker filters and sets it', (tester) async {
     await kit.show(tester, [const CodePart('let x = 1;')]);
     await tap(tester, find.text('Plain text'));

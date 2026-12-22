@@ -17,6 +17,7 @@ mod homes;
 mod keys;
 pub(crate) mod server_tools;
 pub(crate) mod sets;
+pub(crate) mod shared;
 pub(crate) mod tools;
 pub(crate) mod values;
 mod version_order;

@@ -6,6 +6,7 @@ use automerge::{ActorId, AutoCommit, ROOT};
 use crate::app::{AppRuntime, AppRuntimeSource, Hosted};
 use crate::history::Header;
 use crate::id::{random_bytes, taken};
+use crate::link_index;
 use crate::model::{self, AREAS, NAME, OWNER, PAGES, TABLES};
 use crate::order::Order;
 use crate::store::{Store, Write};
@@ -262,9 +263,36 @@ impl<S: Store> Workspace<S> {
     }
 
     pub fn retain_loaded(&mut self, mut keep: impl FnMut(&Document) -> bool) {
+        let mut kept: HashSet<BlockId> = HashSet::new();
+        let mut others: Vec<BlockId> = Vec::new();
         self.docs.retain(|document, _| {
-            matches!(document, Document::Workspace | Document::Area(_)) || keep(document)
+            let keeps =
+                matches!(document, Document::Workspace | Document::Area(_)) || keep(document);
+            match document {
+                Document::Table(table) if keeps => kept.insert(table.clone()),
+                Document::Table(table) => {
+                    others.push(table.clone());
+                    return true;
+                }
+                _ => false,
+            };
+            keeps
         });
+        if let Some(workspace) = self.docs.get(&Document::Workspace) {
+            let linking: HashSet<BlockId> = kept
+                .iter()
+                .flat_map(|table| link_index::linkers(&workspace.doc, table))
+                .collect();
+            others.retain(|table| {
+                !linking.contains(table)
+                    && !link_index::linkers(&workspace.doc, table)
+                        .iter()
+                        .any(|linker| kept.contains(linker))
+            });
+        }
+        for table in others {
+            self.docs.remove(&Document::Table(table));
+        }
     }
 
     pub(crate) fn visiting<T, E>(

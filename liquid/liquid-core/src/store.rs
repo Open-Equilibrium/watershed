@@ -35,6 +35,7 @@ pub trait Store {
     fn clear_log(&mut self) -> Result<(), Error>;
     fn migrate(&mut self, writes: &[Write]) -> Result<(), Error>;
     fn history(&mut self, before: Option<&ActionId>, limit: usize) -> Result<Vec<Action>, Error>;
+    fn action(&mut self, id: &ActionId) -> Result<Option<Action>, Error>;
     fn reviews(&mut self) -> Result<Vec<Action>, Error>;
     fn history_of(
         &mut self,
@@ -103,6 +104,17 @@ impl MemoryStore {
     pub(crate) fn drop_index(&mut self) {
         self.search.clear();
         self.version = 0;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn index_entries(&self) -> Vec<String> {
+        let mut entries: Vec<String> = self
+            .search
+            .iter()
+            .map(|(found, id, entry)| format!("{} {id} {entry:?}", found.key()))
+            .collect();
+        entries.sort();
+        entries
     }
 
     #[cfg(test)]
@@ -225,6 +237,10 @@ impl Store for MemoryStore {
             .filter(|action| self.reviews.contains(&(action.id.clone(), false)))
             .cloned()
             .collect())
+    }
+
+    fn action(&mut self, id: &ActionId) -> Result<Option<Action>, Error> {
+        Ok(self.actions.iter().find(|action| action.id == *id).cloned())
     }
 
     fn history(&mut self, before: Option<&ActionId>, limit: usize) -> Result<Vec<Action>, Error> {

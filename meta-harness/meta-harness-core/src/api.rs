@@ -230,6 +230,7 @@ pub(crate) enum HostCall {
         repository: String,
     },
     Threads,
+    ThreadsSince(Option<String>),
     SearchThreads {
         query: String,
     },
@@ -289,6 +290,7 @@ pub(crate) enum HostsCall {
 #[serde(rename_all = "snake_case")]
 pub(crate) enum ProjectCall {
     Threads,
+    Find,
     Start(StartThread),
     Open(String),
     OnlyThreadInWorktree(Box<ThreadSummary>),

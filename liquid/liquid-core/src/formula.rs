@@ -1,5 +1,6 @@
 use std::cell::RefCell;
 use std::cmp::Ordering;
+use std::collections::HashMap;
 use std::fmt;
 use std::rc::Rc;
 
@@ -49,6 +50,14 @@ pub trait Resolve {
 
     fn linked(&mut self, _link: &Reference, _field: &Reference) -> Operand {
         Operand::Value(Value::Error(Failure::Name))
+    }
+
+    fn settled(&self, _column: &[String; 2]) -> bool {
+        false
+    }
+
+    fn results(&mut self) -> Option<&mut HashMap<String, Result<Value, Failure>>> {
+        None
     }
 
     fn enter(&mut self) -> bool {
@@ -141,6 +150,7 @@ impl Formula {
         Eval {
             resolver: RefCell::new(resolver),
             references: &self.references,
+            read: RefCell::default(),
         }
         .value(&self.expr)
     }
@@ -468,6 +478,7 @@ impl Parser {
 struct Eval<'a> {
     resolver: RefCell<&'a mut dyn Resolve>,
     references: &'a [Reference],
+    read: RefCell<HashMap<usize, Operand>>,
 }
 
 type Outcome<T> = Result<T, Failure>;
@@ -475,7 +486,13 @@ type Outcome<T> = Result<T, Failure>;
 impl Eval<'_> {
     fn operand(&self, expr: &Expr) -> Operand {
         match expr {
-            Expr::Ref(index) => self.resolver.borrow_mut().resolve(&self.references[*index]),
+            Expr::Ref(index) => {
+                let read = self.read.borrow_mut().remove(index);
+                read.unwrap_or_else(|| {
+                    let reference = &self.references[*index];
+                    self.resolver.borrow_mut().resolve(reference)
+                })
+            }
             Expr::Linked { link, field } => self
                 .resolver
                 .borrow_mut()
@@ -528,7 +545,7 @@ impl Eval<'_> {
                 }
                 left
             }
-            Expr::Call(name, args) => self.call(name, args).unwrap_or_else(Value::Error),
+            Expr::Call(name, args) => self.kept(name, args).unwrap_or_else(Value::Error),
         }
     }
 
@@ -603,6 +620,58 @@ impl Eval<'_> {
             Value::Text(_) => Err(Failure::Value),
             value => Ok(number(&value)? != 0.0),
         }
+    }
+
+    fn kept(&self, name: &str, args: &[Expr]) -> Outcome<Value> {
+        let Some(key) = self.key(name, args) else {
+            return self.call(name, args);
+        };
+        if let Some(results) = self.resolver.borrow_mut().results()
+            && let Some(result) = results.get(&key)
+        {
+            return result.clone();
+        }
+        let result = self.call(name, args);
+        if let Some(results) = self.resolver.borrow_mut().results() {
+            results.insert(key, result.clone());
+        }
+        result
+    }
+
+    fn key(&self, name: &str, args: &[Expr]) -> Option<String> {
+        let settled = |arg: &Expr| {
+            matches!(arg, Expr::Ref(index)
+                if <&[String; 2]>::try_from(self.references[*index].ids())
+                    .is_ok_and(|column| self.resolver.borrow().settled(column)))
+        };
+        let (min, max) = arity(name)?;
+        if !REDUCERS.contains(&name)
+            || !(min..=max).contains(&args.len())
+            || !args.iter().any(settled)
+            || self.resolver.borrow_mut().results().is_none()
+        {
+            return None;
+        }
+        let mut key = name.to_string();
+        for arg in args {
+            let part = match arg {
+                Expr::Value(value) => format!(" ={value:?}"),
+                Expr::Ref(index) if settled(arg) => {
+                    format!(" {:?}", self.references[*index].ids())
+                }
+                Expr::Ref(index) if self.references[*index].ids().len() == 1 => {
+                    let operand = self.operand(arg);
+                    self.read.borrow_mut().insert(*index, operand.clone());
+                    match operand {
+                        Operand::Value(value) => format!(" {value:?}"),
+                        Operand::Range(_) => return None,
+                    }
+                }
+                _ => return None,
+            };
+            key.push_str(&part);
+        }
+        Some(key)
     }
 
     fn call(&self, name: &str, args: &[Expr]) -> Outcome<Value> {
@@ -803,6 +872,20 @@ fn each(operands: &[Operand]) -> impl Iterator<Item = (&Value, bool)> {
         values.iter().map(move |value| (value, direct))
     })
 }
+
+const REDUCERS: [&str; 11] = [
+    "SUM",
+    "AVERAGE",
+    "PRODUCT",
+    "MIN",
+    "MAX",
+    "MEDIAN",
+    "COUNT",
+    "COUNTA",
+    "SUMIF",
+    "COUNTIF",
+    "AVERAGEIF",
+];
 
 fn arity(name: &str) -> Option<(usize, usize)> {
     Some(match name {

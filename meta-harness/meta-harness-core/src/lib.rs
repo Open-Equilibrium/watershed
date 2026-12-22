@@ -23,6 +23,7 @@ mod statistics;
 mod store;
 mod t3;
 mod thread;
+mod thread_list;
 pub mod thread_placement;
 mod thread_reference;
 mod thread_sets;

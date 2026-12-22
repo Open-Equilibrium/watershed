@@ -43,6 +43,7 @@ pub const CONNECTION_FILE: &str = "connection.json";
 const OUTGOING: usize = 256;
 
 const FOLLOWED: usize = 32;
+const RESTING: usize = 3;
 
 const HANDSHAKES: usize = 32;
 
@@ -333,6 +334,7 @@ async fn serve(
                 caller,
                 projects: Mutex::default(),
                 threads: Mutex::default(),
+                told: Mutex::default(),
                 previews: preview::Previews::default(),
                 viewers: browser::Viewers::default(),
             });
@@ -536,12 +538,27 @@ fn watch_items<T: Clone + Serialize + Send + Sync + 'static>(
     })
 }
 
+pub(super) fn keep(threads: &mut Vec<(String, Thread)>, thread: Thread) {
+    threads.retain(|(known, _)| known != thread.id());
+    threads.push((thread.id().to_owned(), thread));
+    let resting = threads.iter().filter(|(_, thread)| !thread.watched());
+    let mut excess = resting.count().saturating_sub(RESTING);
+    threads.retain(|(_, thread)| {
+        let goes = excess > 0 && !thread.watched();
+        excess -= usize::from(goes);
+        !goes
+    });
+    let excess = threads.len().saturating_sub(FOLLOWED);
+    threads.drain(..excess);
+}
+
 struct Session {
     shared: Arc<Shared>,
     client: String,
     caller: Caller,
     projects: Mutex<HashMap<String, Project>>,
     threads: Mutex<Vec<(String, Thread)>>,
+    told: Mutex<crate::thread_list::ThreadList>,
     previews: preview::Previews,
     viewers: browser::Viewers,
 }
@@ -581,11 +598,7 @@ impl Session {
     }
 
     async fn keep(&self, thread: Thread) {
-        let mut threads = self.threads.lock().await;
-        threads.retain(|(known, _)| known != thread.id());
-        threads.push((thread.id().to_owned(), thread));
-        let excess = threads.len().saturating_sub(FOLLOWED);
-        threads.drain(..excess);
+        keep(&mut *self.threads.lock().await, thread);
     }
 
     async fn git(&self, checkout: &Checkout) -> Result<crate::Git, String> {
@@ -631,7 +644,7 @@ impl Session {
         }
         let root = self
             .host()
-            .threads()
+            .listed()
             .await?
             .into_iter()
             .find(|listed| listed.thread.id == id)
@@ -752,6 +765,10 @@ impl Session {
                 to(host.lookup_repository(&repository).await?)
             }
             HostCall::Threads => to(host.threads().await?),
+            HostCall::ThreadsSince(since) => {
+                let mut told = self.told.lock().await;
+                to(told.news(host.threads().await?, since.as_deref()))
+            }
             HostCall::SearchThreads { query } => to(host.search_threads(&query).await?),
             HostCall::CloneProject { remote_url, path } => {
                 to(host.clone_project(&remote_url, &path).await?)
@@ -861,6 +878,7 @@ impl Session {
         let project = self.project(root).await?;
         match call {
             ProjectCall::Threads => to(project.threads().await?),
+            ProjectCall::Find => to(()),
             ProjectCall::Start(start) => {
                 let (id, thread) = sets::start(&self.shared, &project, start).await?;
                 if let Some(thread) = thread {

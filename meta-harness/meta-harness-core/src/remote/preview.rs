@@ -18,6 +18,10 @@ const MAX_RELAYS: usize = 64;
 
 const RELAY_IDLE: Duration = Duration::from_secs(300);
 
+const FREE_PORT_TRIES: usize = 8;
+
+type Claimed = (TcpListener, Option<TcpListener>);
+
 static CONNECTIONS: AtomicU64 = AtomicU64::new(1);
 
 pub struct Preview {
@@ -79,15 +83,35 @@ impl Thread {
     }
 }
 
-async fn claim(listen: u16) -> Result<(TcpListener, Option<TcpListener>), String> {
-    let listen = match listen {
-        0 => TcpListener::bind(("127.0.0.1", 0))
-            .await
-            .and_then(|l| l.local_addr())
-            .map_err(|e| format!("This computer has no free port: {e}"))?
-            .port(),
-        port => port,
-    };
+async fn claim(listen: u16) -> Result<Claimed, String> {
+    match listen {
+        0 => claim_free(free_port).await,
+        port => claim_port(port).await,
+    }
+}
+
+async fn free_port() -> Result<u16, String> {
+    TcpListener::bind(("127.0.0.1", 0))
+        .await
+        .and_then(|l| l.local_addr())
+        .map(|address| address.port())
+        .map_err(|e| format!("This computer has no free port: {e}"))
+}
+
+pub(crate) async fn claim_free(
+    offered: impl AsyncFn() -> Result<u16, String>,
+) -> Result<Claimed, String> {
+    let mut taken = String::new();
+    for _ in 0..FREE_PORT_TRIES {
+        match claim_port(offered().await?).await {
+            Ok(claimed) => return Ok(claimed),
+            Err(e) => taken = e,
+        }
+    }
+    Err(taken)
+}
+
+async fn claim_port(listen: u16) -> Result<Claimed, String> {
     for address in ["0.0.0.0", "::", "::1"] {
         if let Err(e) = TcpListener::bind((address, listen)).await
             && e.kind() == ErrorKind::AddrInUse

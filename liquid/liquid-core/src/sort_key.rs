@@ -45,7 +45,7 @@ pub(crate) fn at<T, I: PartialEq + ?Sized>(
     between(index.checked_sub(1).and_then(key_at), key_at(index))
 }
 
-fn between(before: Option<&str>, after: Option<&str>) -> Result<String, Error> {
+pub(crate) fn between(before: Option<&str>, after: Option<&str>) -> Result<String, Error> {
     let before = usable(before).map(str::as_bytes);
     let after = usable(after)
         .map(str::as_bytes)

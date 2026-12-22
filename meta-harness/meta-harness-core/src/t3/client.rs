@@ -11,6 +11,7 @@ use tokio::task::JoinHandle;
 use tokio_tungstenite::tungstenite::Message;
 
 use super::http::{Fetched, Http, Socket};
+use super::shell::{Shell, Write};
 use crate::util::lock;
 
 const RETRY_DELAYS: [Duration; 3] = [
@@ -20,10 +21,11 @@ const RETRY_DELAYS: [Duration; 3] = [
 ];
 
 const PAUSE: Duration = Duration::from_secs(1);
-const PAUSE_MOST: Duration = Duration::from_secs(60);
+pub(super) const PAUSE_MOST: Duration = Duration::from_secs(60);
 
-const FIRST_WAIT: Duration = Duration::from_secs(10);
+pub(super) const FIRST_WAIT: Duration = Duration::from_secs(10);
 
+const CLOSED: &str = "T3 closed the connection";
 pub(crate) const LOST_CALL: &str =
     "T3 closed the connection before it answered; the call was not sent again";
 
@@ -82,6 +84,7 @@ pub(crate) struct Client {
     link: Link,
     next: Arc<AtomicU64>,
     pub(crate) http: Arc<Http>,
+    pub(super) shell: Arc<Shell>,
 }
 
 struct Waiting {
@@ -100,9 +103,14 @@ pub(crate) struct Subscription {
     id: String,
     link: Link,
     failure: Slot,
+    write: Option<Write>,
 }
 
 impl Subscription {
+    pub(super) fn id(&self) -> &str {
+        &self.id
+    }
+
     pub fn failure(&self) -> Option<Failure> {
         lock(&self.failure).clone()
     }
@@ -118,6 +126,9 @@ impl Subscription {
     }
 
     fn acked(&self, item: Item) -> Value {
+        if let Some(write) = &self.write {
+            write.done();
+        }
         if let Some(ack) = item.ack {
             let _ = ack.send(frame_message(&json!({"_tag": "Ack", "requestId": self.id})));
         }
@@ -151,6 +162,7 @@ impl Client {
             link,
             next: Arc::new(AtomicU64::new(1)),
             http,
+            shell: Arc::default(),
         })
     }
 
@@ -168,13 +180,14 @@ impl Client {
     }
 
     pub async fn post(&self, path: &str, body: &Value) -> Result<Value, String> {
+        let _write = self.shell.write();
         self.http.post(path, body).await
     }
 
     fn request(&self, id: &str, frame: Message, waiter: Waiter) -> Result<(), String> {
         let mut state = lock(&self.link);
         if state.closed {
-            return Err("T3 closed the connection".to_owned());
+            return Err(CLOSED.to_owned());
         }
         let Some(out) = &state.out else {
             return Err("T3 is reconnecting; try again".to_owned());
@@ -199,6 +212,7 @@ impl Client {
     }
 
     pub async fn call(&self, tag: &str, payload: Value) -> Result<Value, String> {
+        let _write = self.shell.writes(tag);
         let id = self.next_id();
         let (reply, answer) = oneshot::channel();
         self.request(&id, request_frame(&id, tag, payload), Waiter::Call(reply))?;
@@ -246,7 +260,28 @@ impl Client {
     }
 
     pub async fn action(&self, tag: &str, payload: Value) -> Result<Subscription, String> {
+        let mut stream = self.once(tag, payload)?;
+        stream.write = Some(self.shell.write());
+        Ok(stream)
+    }
+
+    pub(super) fn once(&self, tag: &str, payload: Value) -> Result<Subscription, String> {
         self.open_stream(tag, payload, false)
+    }
+
+    pub(super) fn closed(&self) -> bool {
+        lock(&self.link).closed
+    }
+
+    pub fn open(&self) -> Result<(), String> {
+        if self.closed() {
+            return Err(CLOSED.to_owned());
+        }
+        Ok(())
+    }
+
+    pub(super) fn streams(&self, id: &str) -> bool {
+        lock(&self.link).waiters.contains_key(id)
     }
 
     fn open_stream(&self, tag: &str, payload: Value, resend: bool) -> Result<Subscription, String> {
@@ -268,6 +303,7 @@ impl Client {
             id,
             link: self.link.clone(),
             failure,
+            write: None,
         })
     }
 
