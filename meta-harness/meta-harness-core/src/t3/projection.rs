@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
 #[derive(Debug, Clone, Default, serde::Deserialize, serde::Serialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -143,6 +143,30 @@ impl Projection {
         Change::Other
     }
 
+    pub fn written_out(&self, delta: &Value) -> Option<Vec<Value>> {
+        let at = present(&delta["updatedAt"], &delta["occurredAt"]);
+        let item = |id: &Value, at: &Value| {
+            let kind = "turn-item.updated";
+            grown(&self.turn_items, id, delta, at)
+                .map(|item| json!({"type": kind, "payload": item}))
+        };
+        let mut events = Vec::new();
+        match delta["target"].as_str()? {
+            "message" => {
+                let message = grown(&self.messages, &delta["id"], delta, at)?;
+                events.push(json!({"type": "message.updated", "payload": message}));
+            }
+            "turn-item" => events.push(item(&delta["id"], at)?),
+            "plan" => {}
+            _ => return None,
+        }
+        let mirror = &delta["mirrorItemId"];
+        if !mirror.is_null() {
+            events.push(item(mirror, present(&delta["mirrorUpdatedAt"], at))?);
+        }
+        Some(events)
+    }
+
     fn link_pull_request(&mut self, link: Value) {
         let Some(list) = self.thread["pullRequests"].as_array_mut() else {
             self.thread["pullRequests"] = Value::Array(vec![link]);
@@ -192,6 +216,43 @@ impl Projection {
 
 fn find<'a>(list: &'a [Value], id: &Value) -> Option<&'a Value> {
     list.iter().rev().find(|record| &record["id"] == id)
+}
+
+fn present<'a>(value: &'a Value, otherwise: &'a Value) -> &'a Value {
+    if value.is_null() { otherwise } else { value }
+}
+
+fn grown(list: &[Value], id: &Value, delta: &Value, at: &Value) -> Option<Value> {
+    let mut record = find(list, id)?.clone();
+    let field = if record["type"] == "proposed_plan" {
+        "markdown"
+    } else {
+        "text"
+    };
+    let mut text = record[field].as_str()?.to_owned();
+    text.truncate(utf16_end(&text, delta["offset"].as_u64()?)?);
+    text.push_str(delta["chunk"].as_str()?);
+    record[field] = text.into();
+    record["updatedAt"] = at.clone();
+    if delta["done"] == true {
+        record["streaming"] = false.into();
+        if record.get("status").is_some() {
+            record["status"] = "completed".into();
+            record["completedAt"] = at.clone();
+        }
+    }
+    Some(record)
+}
+
+fn utf16_end(text: &str, units: u64) -> Option<usize> {
+    let mut left = usize::try_from(units).ok()?;
+    for (index, letter) in text.char_indices() {
+        if left == 0 {
+            return Some(index);
+        }
+        left = left.checked_sub(letter.len_utf16())?;
+    }
+    (left == 0).then_some(text.len())
 }
 
 fn upsert(list: &mut Vec<Value>, value: Value) -> Update {
