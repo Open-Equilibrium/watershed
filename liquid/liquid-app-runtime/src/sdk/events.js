@@ -75,6 +75,7 @@ const DEFAULTS = {
 
 function happen({ on, path, value, boxes }, target) {
   if (boxes) laid(boxes);
+  if (on === "onFiles") return picked(value) === true;
   const heard = path.map(([id, ...at]) => [view.listeners.get(id)?.node, ...at]).filter(([node]) => node);
   const source = target ?? heard[0]?.[0];
   if (!source) return false;

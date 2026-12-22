@@ -20,20 +20,38 @@ import 'css_value.dart';
 enum PieceKind { text, atomic, float, open, close, spot }
 
 final class Piece {
-  const Piece(this.kind, this.host, {this.text = '', this.edge = true});
+  const Piece(this.kind, this.host, {this.text = '', this.edge = true})
+    : joints = const [];
+
+  Piece.joined(Piece before, String text)
+    : kind = before.kind,
+      host = before.host,
+      text = '${before.text}$text',
+      joints = [...before.joints, before.text.length],
+      edge = true;
 
   const Piece.atomic(this.host)
     : kind = PieceKind.atomic,
       text = '\ufffc',
+      joints = const [],
       edge = true;
 
-  const Piece.float(this.host) : kind = PieceKind.float, text = '', edge = true;
+  const Piece.float(this.host)
+    : kind = PieceKind.float,
+      text = '',
+      joints = const [],
+      edge = true;
 
-  const Piece.spot(this.host) : kind = PieceKind.spot, text = '', edge = false;
+  const Piece.spot(this.host)
+    : kind = PieceKind.spot,
+      text = '',
+      joints = const [],
+      edge = false;
 
   final PieceKind kind;
   final Box host;
   final String text;
+  final List<int> joints;
   final bool edge;
 
   bool get atomic => kind == PieceKind.atomic;
@@ -44,6 +62,8 @@ final class Piece {
 
   CssStyle get style => atomic ? host.parent!.style : host.style;
 }
+
+typedef Window = ({double from, double view, double tall});
 
 typedef CrossedRoom = ({double? along, double? across, EdgeInsets padding});
 
@@ -62,6 +82,7 @@ final class Box {
   bool picked = false;
   Size? pulled;
   CrossedRoom? room;
+  Window? window;
   TableGrid? grid;
   GridCell? cell;
   ColumnStrip? columns;

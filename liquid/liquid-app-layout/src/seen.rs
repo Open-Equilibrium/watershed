@@ -8,6 +8,7 @@ pub struct Seen {
     pub block: Style,
     pub flex: Style,
     pub grid: Style,
+    pub sizing: Option<Style>,
     pub loose: Style,
 }
 
@@ -28,6 +29,7 @@ pub fn seen(style: &Style, given: &Map<String, Value>, ratio: Option<f32>) -> Op
         return Some(Box::new(Seen {
             block: placed.clone(),
             grid: placed.clone(),
+            sizing: None,
             loose: placed,
             flex: shaped(unsized_box),
         }));
@@ -38,8 +40,13 @@ pub fn seen(style: &Style, given: &Map<String, Value>, ratio: Option<f32>) -> Op
             placed.size.width = Dimension::max_content();
         }
         let mut celled = placed.clone();
+        let mut sizing = None;
         let limitless = style.max_size.width.is_auto();
-        if unsized_box && limitless && style.align_self != Some(AlignItems::STRETCH) {
+        let stretched = style.align_self == Some(AlignItems::STRETCH);
+        if style.size.width != free && style.size.height == free && !stretched {
+            celled.size.height = Dimension::max_content();
+        }
+        if unsized_box && limitless && !stretched {
             celled.size.height = Dimension::max_content();
             celled.aspect_ratio = None;
             for limit in [&mut celled.min_size, &mut celled.max_size] {
@@ -49,10 +56,15 @@ pub fn seen(style: &Style, given: &Map<String, Value>, ratio: Option<f32>) -> Op
                     limit.width = LengthPercentageAuto::length(height * share);
                 }
             }
+            sizing = Some(Style {
+                size: style.size,
+                ..celled.clone()
+            });
         }
         return Some(Box::new(Seen {
             block: placed,
             grid: celled,
+            sizing,
             loose: shaped(true),
             flex: shaped(unsized_box),
         }));
@@ -64,6 +76,7 @@ pub fn seen(style: &Style, given: &Map<String, Value>, ratio: Option<f32>) -> Op
             block: placed,
             loose: style.clone(),
             grid: style.clone(),
+            sizing: None,
             flex: style.clone(),
         }));
     }

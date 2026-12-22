@@ -197,10 +197,11 @@ impl Element for At<'_, '_> {
 
     fn is_empty(self) -> bool {
         let children = self.node().json["children"].as_array();
-        let real = |child: &Json| {
-            child["type"]
+        let real = |child: &Json| match child.as_str() {
+            Some(text) => !text.is_empty(),
+            None => child["type"]
                 .as_str()
-                .is_none_or(|tag| !parts::is_part(tag))
+                .is_none_or(|tag| !parts::is_part(tag)),
         };
         !children.is_some_and(|children| children.iter().any(real))
     }

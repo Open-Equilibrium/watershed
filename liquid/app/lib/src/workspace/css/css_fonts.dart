@@ -123,13 +123,23 @@ final class CssFonts {
       [(5, 50), (6, 50), (12, 0), (18, -25), (36, -50), (73, -50)],
     ),
     indian: (1000, [(12, 38), (17, 20), (28, 0), (34, -10)]),
+    'PingFang': (
+      1000,
+      [
+        ...[(11, 22), (12, 21), (13, 20), (16, 20), (17, 19), (20, 19)],
+        ...[(22, 13), (28, 13), (32, 9), (36, 8), (50, 4)],
+      ],
+    ),
     'Skia': (2048, [(9, 15), (10, 0), (12, -5), (18, -25), (19, -25)]),
   };
 
-  double track(String family, double size) => switch (_tracks[family]) {
-    (final em, final places) => (_at(places, size) - _at(places, 12)) / em,
-    _ => 0,
-  };
+  static final _region = RegExp(r' (SC|TC|HK|MO)$');
+
+  double track(String family, double size) =>
+      switch (_tracks[family] ?? _tracks[family.replaceFirst(_region, '')]) {
+        (final em, final places) => (_at(places, size) - _at(places, 12)) / em,
+        _ => 0,
+      };
 
   static double _at(List<(int, int)> places, double size) {
     var (before, value) = places.first;
@@ -253,17 +263,25 @@ final class CssFonts {
   }
 
   static bool _lettered(int code) =>
-      code >= 0x180 && code < 0x530 || code >= 0x1e00 && code < 0x2000;
+      code >= 0xa0 && code < 0x530 || code >= 0x1e00 && code < 0x2e00;
+
+  static const _others = ['Helvetica', 'Hiragino Sans', 'Apple Symbols'];
 
   static final _covered = <(String, int), bool>{};
 
   static bool _covers(String family, int code) {
     if (_covered.length > maxShapes) _covered.clear();
     final sample = String.fromCharCode(code);
-    return _covered[(family, code)] ??=
-        _wide(family, 'Menlo', sample: sample) ==
-        _wide(family, 'Helvetica', sample: sample);
+    return _covered[(family, code)] ??= () {
+      final wide = _wide(family, 'Menlo', sample: sample);
+      return _others.every(
+        (other) => _wide(family, other, sample: sample) == wide,
+      );
+    }();
   }
+
+  String? tracksFor(int code) =>
+      tracksOf(code) ?? (_lettered(code) && _covers(system, code) ? '' : null);
 
   static bool _exists(String family) {
     if (_present.length > maxShapes) _present.clear();
@@ -356,7 +374,10 @@ final class CssFonts {
       }
     }
     final later = families.indexOf(system);
-    if (later > 0 && _lettered(code) && !_covers(families.first, code)) {
+    if (later > 0 &&
+        _lettered(code) &&
+        _covers(system, code) &&
+        !families.take(later).any((family) => _covers(family, code))) {
       families.removeRange(0, later);
     }
     if (!emoji) {

@@ -445,3 +445,22 @@ button { aspect-ratio: 1; padding: 0; border: 1px solid; font: inherit; }
 .v { display: flex; align-items: end; height: 50px; } .v > span { height: 100%; width: 10px; } .v i { display: block; height: 40%; }
 ---
 <div className="page"><div className="g"><div className="s"><div className="t" /></div><button className="s o"><svg className="t" viewBox="0 0 30 40" /></button><div className="s h"><i /><svg className="t" viewBox="0 0 30 40" /></div></div><div className="f"><div><svg className="t" viewBox="0 0 30 40" /></div><p>X</p></div><div className="v"><span><i /></span></div></div>
+
+=== ratio-of-an-item-wider-than-its-share
+.o { overflow-x: auto; width: 200px; margin-bottom: 6px; } .m { min-width: 220px; display: grid; grid-template-columns: 26px 1fr; gap: 0 8px; }
+.l { display: grid; grid-template-rows: repeat(7, 1fr); } .l i { height: 100%; } i { display: block; background: #fc9; font: 10px/1.4 Ahem; }
+.c { display: grid; grid-template-rows: repeat(7, 1fr); grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; aspect-ratio: 20 / 7; background: #dde; } .c i { min-width: 0; } .s .c { align-self: start; } .f { display: grid; width: 90px; grid-template-rows: 60px; margin-bottom: 4px; } .f b { background: #9cf; aspect-ratio: 2; } .u { grid-template-columns: auto 1fr; } .z b { min-width: 0; } .n { grid-template-rows: auto; }
+---
+<div className="page">
+  <div className="o"><div className="m"><div className="l"><i>a</i><i>b</i><i>c</i><i>d</i><i>e</i><i>f</i><i>g</i></div><div className="c"><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /></div></div></div>
+  <div className="o"><div className="m s"><div className="l"><i>a</i><i>b</i><i>c</i><i>d</i><i>e</i><i>f</i><i>g</i></div><div className="c"><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /></div></div></div>
+  <div className="f"><b /></div>
+  <div className="f z"><b /></div>
+  <div className="f u"><b /><i>ab</i></div>
+  <div className="f u n"><b /><i>ab<br />cd</i></div>
+</div>
+
+=== grids-that-fit-their-content
+.page { width: 200px; font: 10px Ahem; display: flex; flex-direction: column; gap: 4px; align-items: flex-end; } .w { display: grid; gap: 8px; padding: 2px; margin: 0; } .c { grid-template-columns: auto auto; } .d { grid-template-columns: 1fr 1fr; } .e { grid-template-columns: repeat(auto-fit, minmax(60px, 1fr)); } .f { float: left; } .i { display: inline-grid; } .b { width: 200px; display: flow-root; } .n { grid-template-columns: 30px minmax(0, 1fr); }
+---
+<div className="page"><p className="w">XXXXXX XXXXXX XXXXXX XXXXXX</p><p className="w c"><span>XXXXXX XXXXXX XXXXXX XX</span><b>XXX XXX</b></p><p className="w d"><span>XXXXXX XXXXXX XXXXXX XX</span><b>XXX</b></p><p className="w d"><span>XXXXXX</span><b>XXX</b></p><p className="w e"><span>XXXXXX XXXXXX</span><b>XXX XXXX XXXXXX</b></p><div className="b"><p className="w c f"><span>XXXXXX XXXXXX XXXXXX XX</span><b>XXX</b></p></div><div className="b"><p className="w c i"><span>XXXXXX XXXXXX XXXXXX XX</span><b>XXX</b></p></div><p className="w n"><i>X</i><span>XXXXXX XXXXXX XXXXXX XXXXXXX</span></p></div>

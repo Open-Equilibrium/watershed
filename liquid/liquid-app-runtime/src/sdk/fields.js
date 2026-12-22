@@ -1,7 +1,7 @@
 const LIVE = words("input textarea select option optgroup button fieldset form details dialog");
 const TICKS = words("checkbox radio"), PRESSED = words("submit reset button image");
 const LISTED = words("input textarea select button output fieldset");
-const FREE = words("range color hidden submit reset button image checkbox radio");
+const FREE = words("range color file hidden submit reset button image checkbox radio");
 const CHOICES = 500;
 const RESTS = ["value", "checked"];
 
@@ -57,7 +57,7 @@ const listed = (value) => (Array.isArray(value) ? value : given(value) ? [value]
 
 function begin(node) {
   const { props } = node;
-  if (node.own === null) node.own = { text: "", checked: false, picked: [], half: false, dirty: false, touched: false, word: "", part: "", from: 0, to: 0, open: false, given: false, modal: false, back: null, said: "" };
+  if (node.own === null) node.own = { files: NO_FILES, text: "", checked: false, picked: [], half: false, dirty: false, touched: false, word: "", part: "", from: 0, to: 0, open: false, given: false, modal: false, back: null, said: "" };
   const { own } = node;
   if (node.type === "details" || node.type === "dialog") {
     if (own.given !== (props.open === true)) Object.assign(own, { given: props.open === true, open: props.open === true });
@@ -73,6 +73,7 @@ function begin(node) {
     else if (!own.dirty) own.checked = props.defaultChecked === true;
     return;
   }
+  if (isFile(node)) return controls(node, "value") ? setFiles(node, "") : undefined;
   if (!controls(node, "value") && own.dirty) return;
   const start = `${startOf(props) ?? ""}`;
   const wanted = kindOf(node) === "number" ? clean("number", props, start) : start;
@@ -87,6 +88,7 @@ function valueOf(node) {
   if (isTick(node)) return `${node.props.value ?? "on"}`;
   if (!node.own || node.type !== "input" && node.type !== "textarea") return `${startOf(node.props) ?? ""}`;
   const kind = kindOf(node);
+  if (kind === "file") return pathOf(node.own);
   return PRESSED.has(kind) || kind === "hidden" ? node.own.text : clean(kind, node.props, node.own.text);
 }
 
@@ -96,6 +98,7 @@ function faultOf(node, groups) {
   if (!own || !["input", "textarea", "select"].includes(type) || PRESSED.has(kind) || kind === "hidden" || props.readOnly || isOff(node)) return null;
   if (own.word) return ["customError", own.word];
   const value = valueOf(node);
+  if (kind === "file") return props.required && value === "" ? ["valueMissing", props.multiple ? "Please select one or more files." : "Please select a file."] : null;
   if (props.required && !FREE.has(kind) && value === "" && (kind !== "number" || own.text === "")) {
     return ["valueMissing", type === "select" ? "Please select an item in the list." : "Please fill out this field."];
   }
@@ -187,7 +190,8 @@ function present() {
     const now = {};
     if (off) now.disabled = true;
     if (node.type === "details" || node.type === "dialog") Object.assign(now, { open: node.own.open, modal: view.layers.indexOf(node) + 1 || undefined });
-    if (isTick(node)) Object.assign(now, { checked: node.own.checked, half: node.own.half || undefined });
+    if (isFile(node)) now.value = shownFiles(node.own);
+    else if (isTick(node)) Object.assign(now, { checked: node.own.checked, half: node.own.half || undefined });
     else if (isPick(node)) Object.assign(now, { value: valueOf(node), rows: rowsOf(node.props) });
     else if (node.type === "input" || node.type === "textarea") {
       const shown = kindOf(node) === "range" || kindOf(node) === "color" || MOMENTS.has(kindOf(node));

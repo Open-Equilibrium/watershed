@@ -34,7 +34,15 @@ const STATES = {
       const node = nodeOf(this);
       return LISTED.has(node.type) || node.type === "option" ? valueOf(node) : node.props.value ?? "";
     },
-    set(value) { change(asked(this, "value", ...FIELDS), { value: `${value ?? ""}` }); },
+    set(value) {
+      const node = asked(this, "value", ...FIELDS);
+      if (isFile(node)) setFiles(node, `${value ?? ""}`);
+      else change(node, { value: `${value ?? ""}` });
+    },
+  },
+  files: {
+    get() { return isFile(nodeOf(this)) ? nodeOf(this).own.files : null; },
+    set(_) { throw new Error(CHOICE_ONLY); },
   },
   defaultValue: { get() { return `${startOf(asked(this, "defaultValue", ...TEXTS).props) ?? ""}`; } },
   checked: {
@@ -111,7 +119,11 @@ Object.assign(AppElement.prototype, {
     change(node, { value: stepped(numeric(node), valueOf(node), count) });
   },
   stepDown(count = 1) { this.stepUp(-count); },
-  showPicker() { ask(asked(this, "showPicker", "input", "select"), "picker"); },
+  showPicker() {
+    const node = asked(this, "showPicker", "input", "select");
+    if (isFile(node)) throw new Error(PRESS_ONLY);
+    ask(node, "picker");
+  },
   reset() { reset(asked(this, "reset", "form")); },
   requestSubmit(sender) { submit(asked(this, "requestSubmit", "form"), sender ? nodeOf(sender) : null); },
   show() { show(nodeOf(this), false); },

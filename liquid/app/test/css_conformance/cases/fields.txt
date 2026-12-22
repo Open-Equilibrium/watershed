@@ -293,6 +293,31 @@ input, textarea, select { field-sizing: content; font: 20px Ahem; }
   <textarea className="r" placeholder="two lines of words" />
 </div>
 
+=== legend-that-floats
+fieldset { border: 0; padding: 0; margin: 0 0 6px; } legend { padding: 0; float: left; width: 100%; height: 12px; background: #fc9; }
+.f { display: flex; gap: 5px; flex-wrap: wrap; justify-content: space-between; align-items: center; } .b { border: 3px solid #333; padding: 4px; }
+i { display: block; width: 50px; height: 20px; background: #9cf; } .out { position: absolute; } .still { float: none; }
+---
+<div className="page">
+  <fieldset className="f"><legend /><i /><i /></fieldset>
+  <fieldset className="b"><legend /><i /></fieldset>
+  <fieldset className="f b"><legend /><i /><i /></fieldset>
+  <fieldset className="b"><legend className="out" /><legend className="still" /><i /></fieldset>
+</div>
+
+=== button-of-a-ratio-around-a-full-height
+button { display: block; width: 90px; padding: 0; border: 0; margin-bottom: 4px; background: #ccc; } .r { aspect-ratio: 3 / 2; } .t { aspect-ratio: 3 / 4; } .h { height: 40px; } .p { padding: 5px; }
+svg, i { display: block; width: 100%; height: 100%; background: #9cf; } i { width: 20px; } .g { display: grid; grid-template-columns: 90px 90px; }
+---
+<div className="page">
+  <button className="r"><svg viewBox="0 0 30 30" /></button>
+  <button className="t"><svg viewBox="0 0 30 20" /></button>
+  <button className="r p"><i /></button>
+  <button className="h"><svg viewBox="0 0 30 30" /></button>
+  <div className="g"><button className="r"><svg viewBox="0 0 30 30" /></button><button className="t"><svg viewBox="0 0 30 20" /></button></div>
+  <button><svg viewBox="0 0 30 20" /></button>
+</div>
+
 === lines-in-one-line-fields paint=1
 .page { padding: 3px; } input { font: 10px Ahem; border: 0; padding: 0; margin: 0 0 4px; display: block; background: #fff; color: #222; width: 45px; }
 .a { height: 24px; line-height: 1.4; } .b { height: 25px; line-height: 20px; } .c { line-height: 17px; } .d { height: 30px; line-height: 1.33; padding: 2px 5px; } .e { height: 8px; } .f { height: 19px; line-height: 5px; } .g { line-height: 1.35; }
@@ -305,6 +330,50 @@ input, textarea, select { field-sizing: content; font: 20px Ahem; }
 .d { width: 80px; height: 40px; letter-spacing: 3px; font-size: 9px; line-height: 15px; }
 ---
 <div className="page"><textarea className="a" defaultValue="XX X&#10;X XX&#10;XXX" /><textarea className="b" defaultValue="XX X&#10;X XX&#10;XXX&#10;XXXX&#10;XX" /><textarea className="d" defaultValue="XX X&#10;X XX" /></div>
+
+=== file-fields paint=1 dark software
+.page { width: 390px; height: 330px; }
+input::file-selector-button { font-family: Ahem; } input { font: 10px Ahem; display: block; margin-bottom: 4px; }
+.inline { display: inline-block; } .narrow { width: 200px; } .tiny { width: 60px; } .tall { height: 40px; }
+.edged { padding: 6px 10px; border: 2px solid #ff0000; background: #ffff00; width: 300px; box-sizing: border-box; }
+.full { width: 100%; text-align: center; } .flex { display: flex; gap: 20px; } .grey { color: #0000ff; letter-spacing: 2px; text-transform: lowercase; line-height: 30px; }
+---
+<div className="page">
+  <input type="file" /><input type="file" multiple={true} /><input type="file" disabled={true} /><input className="narrow" type="file" />
+  <input className="tiny" type="file" /><input className="tall" type="file" /><input className="edged" type="file" /><input className="full" type="file" />
+  <input className="flex" type="file" /><input className="grey" type="file" />x<input className="inline narrow" type="file" />
+</div>
+
+=== file-fields-styled paint=1 software
+.page { width: 390px; height: 260px; }
+input::file-selector-button { font-family: Ahem; } input { font: 10px Ahem; display: block; margin-bottom: 4px; }
+.a::file-selector-button { margin-right: 16px; padding: 8px 16px; border: 0; border-radius: 4px; background: #0000ff; color: #ffffff; font: 14px Ahem; }
+.b::file-selector-button { display: none; }
+.c::-webkit-file-upload-button { border: 1px solid #00aa00; background: #ffffff; float: left; height: 30px; }
+.d { appearance: none; border: 1px solid #000000; border-radius: 8px; overflow: visible; } .d::file-selector-button { appearance: none; margin: -1px 10px -1px -1px; padding: 5px; }
+.e { opacity: 0.5; direction: rtl; } .f { white-space: normal; text-overflow: clip; width: 120px; }
+---
+<div className="page">
+  <input className="a" type="file" /><input className="b" type="file" /><input className="c" type="file" /><input className="d" type="file" /><input className="e" type="file" /><input className="f" type="file" />
+</div>
+
+=== file-fields-placed
+.row { display: flex; gap: 5px; width: 380px; } .base { align-items: baseline; } .down { display: flex; flex-direction: column; width: 380px; } .grid { display: grid; grid-template-columns: 1fr 2fr; width: 380px; }
+.fit { width: fit-content; background: #eee; } .grow { flex: 1; } .least { min-width: 0; } input::file-selector-button { font-family: Ahem; } input { font: 10px Ahem; }
+---
+<div className="page">
+  <div className="row base"><b>Ay</b><input type="file" /></div><div className="row"><input className="grow" type="file" /><i>Ay</i></div>
+  <div className="row"><input type="file" /><input type="file" /></div><div className="row"><input className="least" type="file" /><input className="least" type="file" /></div>
+  <div className="down"><input type="file" /></div><div className="grid"><input type="file" /><input type="file" /></div>
+  <div className="fit"><input type="file" /></div><label className="fit">Ay <input type="file" /></label>
+</div>
+
+=== file-fields-cut-in-the-middle paint=1 software
+.page { width: 390px; height: 160px; }
+input { font: 10px Ahem; display: block; margin-bottom: 4px; } input::file-selector-button { font-family: Ahem; font-size: 8px; padding: 1px 2px; }
+.a { width: 200px; } .b { width: 191px; } .c { width: 145px; } .d { width: 121px; } .e { width: 112px; } .f { direction: rtl; width: 205px; }
+---
+<div className="page"><input className="a" type="file" /><input className="b" type="file" /><input className="c" type="file" /><input className="d" type="file" /><input className="e" type="file" /><input className="f" type="file" /></div>
 
 === lines-as-high-as-their-fields paint=1
 .page { padding: 3px; } input { font: 10px Ahem; border: 0; padding: 0; margin: 0 0 4px; display: block; background: #fff; color: #222; width: 45px; }

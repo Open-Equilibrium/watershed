@@ -329,3 +329,8 @@ i { display: block; width: 20px; height: 10px; background: #cccccc; }
 [data-on] { margin-left: 5px; }
 ---
 <div className="page"><i data-on={true} /><i data-on={false} /><i data-on="true" /></div>
+
+=== empty-with-texts-without-letters
+.page { width: 200px; font: 10px Ahem; } p { margin: 0 0 4px; } p:empty { height: 9px; } p:not(:empty) { padding: 3px; }
+---
+<div className="page"><p>{""}</p><p>{""}{""}</p><p> </p><p>{""}<b /></p><p><b /></p></div>

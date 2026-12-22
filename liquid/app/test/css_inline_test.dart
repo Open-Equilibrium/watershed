@@ -51,4 +51,17 @@ void main() {
       ['12:30 ', 'a', 'b'],
     );
   });
+
+  testWidgets('each part of a word is as wide as its own whole units', (
+    tester,
+  ) async {
+    final app = await apps.open(
+      tester,
+      '<div><b className="parts">{"x"}{"x"}</b><b className="whole">xx</b></div>',
+      css: 'b { display: inline-block; font: 10.005px Ahem; }',
+    );
+    double units(String name) => app.box(name).size.width * 64;
+    expect(units('whole'), (2 * 10.005 * 64).ceil());
+    expect(units('parts'), 2 * (10.005 * 64).ceil());
+  });
 }

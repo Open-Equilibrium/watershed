@@ -1,259 +1,40 @@
 use super::faces::{Face, Wish};
+use std::collections::BTreeMap;
+use std::sync::LazyLock;
 
 const RAISE: f64 = 0.15;
 
-const FAMILIES: &[(&str, [f64; 7])] = &[
-    (
-        "system-ui",
-        [0.6299, 0.5264, 0.967, 0.211, 0.0, 0.058, 0.705],
-    ),
-    ("sans-serif", [0.556, 0.523, 0.77, 0.23, 0.0, 0.049, 0.717]),
-    ("serif", [0.5, 0.449, 0.75, 0.25, 0.0, 0.049, 0.662]),
-    ("monospace", [0.6, 0.451, 0.754, 0.246, 0.0, 0.057, 0.587]),
-    ("cursive", [0.516, 0.467, 1.118, 0.465, 0.0, 0.049, 0.788]),
-    ("fantasy", [0.663, 0.445, 0.94, 0.603, 0.0, 0.067, 0.67]),
-    ("helvetica", [0.556, 0.523, 0.77, 0.23, 0.0, 0.049, 0.717]),
-    ("times", [0.5, 0.449, 0.75, 0.25, 0.0, 0.049, 0.662]),
-    ("courier", [0.6, 0.451, 0.754, 0.246, 0.0, 0.057, 0.587]),
-    ("arial", [0.556, 0.519, 0.905, 0.212, 0.033, 0.073, 0.716]),
-    (
-        "helvetica neue",
-        [0.556, 0.517, 0.952, 0.213, 0.028, 0.05, 0.714],
-    ),
-    (
-        "times new roman",
-        [0.5, 0.447, 0.891, 0.216, 0.042, 0.048, 0.662],
-    ),
-    ("georgia", [0.614, 0.481, 0.917, 0.219, 0.0, 0.049, 0.693]),
-    ("verdana", [0.636, 0.545, 1.005, 0.21, 0.0, 0.058, 0.727]),
-    ("tahoma", [0.546, 0.545, 1.0, 0.207, 0.0, 0.063, 0.727]),
-    (
-        "trebuchet ms",
-        [0.524, 0.523, 0.939, 0.222, 0.0, 0.062, 0.722],
-    ),
-    ("courier new", [0.6, 0.423, 0.833, 0.3, 0.0, 0.041, 0.571]),
-    ("menlo", [0.602, 0.547, 0.928, 0.236, 0.0, 0.043, 0.729]),
-    ("monaco", [0.6, 0.545, 1.0, 0.25, 0.083, 0.075, 0.758]),
-    ("palatino", [0.5, 0.471, 0.823, 0.277, 0.0, 0.058, 0.695]),
-    ("avenir", [0.556, 0.468, 1.0, 0.366, 0.0, 0.05, 0.708]),
-    ("avenir next", [0.58, 0.468, 1.0, 0.366, 0.0, 0.05, 0.708]),
-    ("futura", [0.617, 0.476, 1.039, 0.26, 0.03, 0.078, 0.761]),
-    ("gill sans", [0.5, 0.449, 0.918, 0.23, 0.0, 0.049, 0.687]),
-    ("optima", [0.556, 0.473, 0.919, 0.268, 0.025, 0.05, 0.691]),
-    ("baskerville", [0.5, 0.4, 0.898, 0.246, 0.0, 0.049, 0.669]),
-    ("didot", [0.556, 0.429, 0.941, 0.299, 0.024, 0.05, 0.721]),
-    ("impact", [0.536, 0.648, 1.009, 0.211, 0.0, 0.049, 0.799]),
-    ("arial black", [0.667, 0.519, 1.101, 0.31, 0.0, 0.06, 0.722]),
-    (
-        "comic sans ms",
-        [0.61, 0.54, 1.102, 0.292, 0.0, 0.085, 0.749],
-    ),
-    (
-        "lucida grande",
-        [0.632, 0.53, 0.967, 0.211, 0.0, 0.048, 0.723],
-    ),
-    ("charter", [0.556, 0.481, 0.98, 0.24, 0.0, 0.061, 0.679]),
-    (
-        "hoefler text",
-        [0.596, 0.425, 0.721, 0.279, 0.0, 0.049, 0.69],
-    ),
-    (
-        "american typewriter",
-        [0.637, 0.5, 0.904, 0.25, 0.0, 0.049, 0.671],
-    ),
-    ("andale mono", [0.6, 0.509, 0.907, 0.218, 0.0, 0.049, 0.695]),
-    (
-        "arial narrow",
-        [0.456, 0.519, 0.936, 0.212, 0.0, 0.049, 0.722],
-    ),
-    (
-        "copperplate",
-        [0.611, 0.44, 0.763, 0.248, 0.019, 0.049, 0.55],
-    ),
-    (
-        "marker felt",
-        [0.57, 0.575, 0.868, 0.218, 0.0, 0.049, 0.832],
-    ),
-    (
-        "chalkboard",
-        [0.569, 0.502, 0.98, 0.283, 0.013, 0.049, 0.69],
-    ),
-    (
-        "noteworthy",
-        [0.694, 0.534, 1.28, 0.32, 0.015, 0.049, 0.868],
-    ),
-    (
-        "snell roundhand",
-        [0.5, 0.36, 0.937, 0.324, 0.0, 0.049, 0.722],
-    ),
-    (
-        "brush script mt",
-        [0.438, 0.37, 0.889, 0.338, 0.0, 0.049, 0.64],
-    ),
-    (
-        "bradley hand",
-        [0.545, 0.434, 0.85, 0.399, 0.0, 0.049, 0.543],
-    ),
-    (
-        "big caslon",
-        [0.533, 0.473, 0.934, 0.257, 0.018, 0.049, 0.725],
-    ),
-    ("bodoni 72", [0.533, 0.437, 0.936, 0.266, 0.0, 0.049, 0.702]),
-    ("cochin", [0.5, 0.372, 0.897, 0.25, 0.0, 0.049, 0.658]),
-    ("rockwell", [0.587, 0.513, 0.679, 0.321, 0.2, 0.049, 0.736]),
-    (
-        "iowan old style",
-        [0.556, 0.479, 1.036, 0.329, 0.0, 0.049, 0.705],
-    ),
-    ("seravek", [0.592, 0.48, 0.925, 0.302, 0.0, 0.049, 0.666]),
-    (
-        "superclarendon",
-        [0.705, 0.509, 0.98, 0.225, 0.056, 0.049, 0.743],
-    ),
-    ("phosphate", [0.578, 0.667, 0.94, 0.26, 0.05, 0.049, 0.667]),
-];
+const TABLE: &str = include_str!("installed.txt");
 
-type Drawn = (f64, [f64; 3]);
+struct Family {
+    lines: [f64; 4],
+    letters: [Vec<(f64, [f64; 3])>; 2],
+}
 
-const WEIGHTS: &[(&str, &[Drawn])] = &[
-    (
-        "sans-serif",
-        &[
-            (300.0, [0.556, 0.518, 0.718]),
-            (600.0, [0.556, 0.531, 0.72]),
-        ],
-    ),
-    ("serif", &[(600.0, [0.5, 0.46, 0.676])]),
-    ("cursive", &[(600.0, [0.516, 0.483, 0.788])]),
-    ("fantasy", &[(600.0, [0.663, 0.46, 0.67])]),
-    (
-        "helvetica",
-        &[
-            (300.0, [0.556, 0.518, 0.718]),
-            (600.0, [0.556, 0.531, 0.72]),
-        ],
-    ),
-    ("times", &[(600.0, [0.5, 0.46, 0.676])]),
-    (
-        "helvetica neue",
-        &[
-            (100.0, [0.556, 0.514, 0.722]),
-            (200.0, [0.556, 0.514, 0.714]),
-            (300.0, [0.556, 0.516, 0.721]),
-        ],
-    ),
-    ("times new roman", &[(600.0, [0.5, 0.457, 0.662])]),
-    ("georgia", &[(600.0, [0.701, 0.484, 0.693])]),
-    ("verdana", &[(600.0, [0.711, 0.548, 0.727])]),
-    ("tahoma", &[(600.0, [0.637, 0.548, 0.727])]),
-    ("trebuchet ms", &[(600.0, [0.586, 0.523, 0.722])]),
-    ("courier new", &[(600.0, [0.6, 0.443, 0.592])]),
-    ("menlo", &[(600.0, [0.602, 0.547, 0.73])]),
-    ("monaco", &[(600.0, [0.6, 0.561, 0.758])]),
-    ("palatino", &[(600.0, [0.5, 0.471, 0.684])]),
-    (
-        "avenir",
-        &[
-            (300.0, [0.52, 0.462, 0.708]),
-            (500.0, [0.556, 0.474, 0.708]),
-            (600.0, [0.592, 0.486, 0.708]),
-            (900.0, [0.592, 0.48, 0.708]),
-        ],
-    ),
-    (
-        "avenir next",
-        &[
-            (300.0, [0.56, 0.46, 0.708]),
-            (500.0, [0.595, 0.474, 0.708]),
-            (600.0, [0.61, 0.48, 0.708]),
-            (700.0, [0.646, 0.498, 0.708]),
-            (800.0, [0.7, 0.526, 0.708]),
-        ],
-    ),
-    ("futura", &[(600.0, [0.68, 0.513, 0.754])]),
-    (
-        "gill sans",
-        &[
-            (600.0, [0.528, 0.456, 0.682]),
-            (700.0, [0.594, 0.497, 0.682]),
-            (800.0, [0.854, 0.588, 0.745]),
-        ],
-    ),
-    (
-        "optima",
-        &[
-            (600.0, [0.556, 0.479, 0.691]),
-            (800.0, [0.593, 0.524, 0.72]),
-        ],
-    ),
-    (
-        "baskerville",
-        &[(600.0, [0.5, 0.4, 0.671]), (700.0, [0.541, 0.4, 0.666])],
-    ),
-    ("didot", &[(600.0, [0.556, 0.429, 0.72])]),
-    ("lucida grande", &[(600.0, [0.66, 0.536, 0.723])]),
-    (
-        "charter",
-        &[
-            (600.0, [0.581, 0.487, 0.678]),
-            (800.0, [0.644, 0.493, 0.678]),
-        ],
-    ),
-    ("hoefler text", &[(600.0, [0.615, 0.442, 0.69])]),
-    (
-        "american typewriter",
-        &[
-            (300.0, [0.619, 0.49, 0.671]),
-            (600.0, [0.637, 0.499, 0.671]),
-            (700.0, [0.655, 0.503, 0.672]),
-        ],
-    ),
-    ("andale mono", &[(600.0, [0.6, 0.524, 0.695])]),
-    (
-        "copperplate",
-        &[(300.0, [0.611, 0.44, 0.546]), (600.0, [0.611, 0.44, 0.554])],
-    ),
-    ("marker felt", &[(600.0, [0.65, 0.605, 0.841])]),
-    ("chalkboard", &[(600.0, [0.613, 0.52, 0.713])]),
-    ("noteworthy", &[(600.0, [0.79, 0.534, 0.868])]),
-    (
-        "snell roundhand",
-        &[
-            (600.0, [0.537, 0.368, 0.722]),
-            (800.0, [0.574, 0.372, 0.736]),
-        ],
-    ),
-    ("brush script mt", &[(600.0, [0.438, 0.386, 0.64])]),
-    ("big caslon", &[(600.0, [0.533, 0.489, 0.725])]),
-    ("bodoni 72", &[(600.0, [0.562, 0.433, 0.698])]),
-    ("cochin", &[(600.0, [0.519, 0.378, 0.656])]),
-    ("rockwell", &[(600.0, [0.63, 0.513, 0.736])]),
-    (
-        "iowan old style",
-        &[
-            (600.0, [0.594, 0.484, 0.706]),
-            (800.0, [0.657, 0.491, 0.707]),
-        ],
-    ),
-    (
-        "seravek",
-        &[
-            (200.0, [0.572, 0.474, 0.666]),
-            (300.0, [0.584, 0.477, 0.666]),
-            (500.0, [0.614, 0.487, 0.666]),
-            (600.0, [0.622, 0.49, 0.666]),
-        ],
-    ),
-    (
-        "superclarendon",
-        &[
-            (300.0, [0.678, 0.509, 0.743]),
-            (600.0, [0.732, 0.509, 0.743]),
-            (800.0, [0.758, 0.509, 0.743]),
-        ],
-    ),
-    ("phosphate", &[(600.0, [0.578, 0.683, 0.667])]),
-];
+fn numbers<const N: usize>(text: &str) -> [f64; N] {
+    let mut found = text.split(' ').map(|number| number.parse().unwrap_or(0.0));
+    [0; N].map(|_| found.next().unwrap_or(0.0))
+}
+
+fn steps(text: &str) -> Vec<(f64, [f64; 3])> {
+    let step = |step: &str| {
+        let [from, zero, ex, cap] = numbers(step);
+        (from, [zero, ex, cap])
+    };
+    text.split(',').map(step).collect()
+}
+
+static FAMILIES: LazyLock<BTreeMap<&str, Family>> = LazyLock::new(|| {
+    let family = |line: &'static str| {
+        let mut parts = line.split('|');
+        let (name, lines) = (parts.next()?, numbers(parts.next()?));
+        let plain = steps(parts.next()?);
+        let leaning = parts.next().map_or_else(|| plain.clone(), steps);
+        let letters = [plain, leaning];
+        Some((name, Family { lines, letters }))
+    };
+    TABLE.lines().filter_map(family).collect()
+});
 
 const OPTICAL: [(f64, f64); 7] = [
     (17.0, 0.0),
@@ -295,6 +76,15 @@ pub fn system(face: Face, Wish { weight, lean, .. }: Wish, size: f64) -> Face {
     Face { zero, ex, ..face }
 }
 
+const GENERIC: [&str; 6] = [
+    "system-ui",
+    "sans-serif",
+    "serif",
+    "monospace",
+    "cursive",
+    "fantasy",
+];
+
 const RAISED: [&str; 6] = [
     "sans-serif",
     "serif",
@@ -313,31 +103,24 @@ const STYLES: [(&str, u32, bool); 6] = [
     ("light", 300, false),
 ];
 
-fn drawn(name: &str, weight: f64) -> Option<[f64; 3]> {
-    let (_, steps) = WEIGHTS.iter().find(|(known, _)| *known == name)?;
-    let step = match weight < 400.0 {
-        true => steps
-            .iter()
-            .find(|(from, _)| weight <= *from && *from < 400.0),
-        false => steps
-            .iter()
-            .rfind(|(from, _)| weight > from - 100.0 && *from > 400.0),
-    };
-    step.map(|(_, letters)| *letters)
-}
-
-pub fn face(family: &str, weight: f64) -> Option<Face> {
+pub fn face(family: &str, weight: f64, leaning: bool) -> Option<Face> {
     let name = match family {
         "BlinkMacSystemFont" => "system-ui".to_owned(),
         family => family.to_ascii_lowercase(),
     };
-    let (_, [zero, ex, ascent, descent, gap, underline, cap]) =
-        *FAMILIES.iter().find(|(known, _)| *known == name)?;
-    let [zero, ex, cap] = drawn(&name, weight).unwrap_or([zero, ex, cap]);
+    let family = FAMILIES.get(name.as_str())?;
+    let [ascent, descent, gap, underline] = family.lines;
+    let drawn = match weight > 400.0 {
+        true => (weight / 100.0).ceil() * 100.0,
+        false => (weight / 100.0).floor() * 100.0,
+    };
+    let steps = &family.letters[usize::from(leaning)];
+    let step = steps.iter().rfind(|(from, _)| *from <= drawn);
+    let (_, [zero, ex, cap]) = step.or(steps.first())?;
     Some(Face {
-        zero,
-        ex,
-        cap,
+        zero: *zero,
+        ex: *ex,
+        cap: *cap,
         wide: 1.0,
         ascent,
         descent,
@@ -360,7 +143,8 @@ fn plain(name: &str) -> String {
 pub fn local(name: &str) -> Option<(&'static str, u32, bool)> {
     let given = plain(name);
     let shorter = given.replace("mt", "").replace("ps", "");
-    FAMILIES.iter().skip(6).find_map(|(family, _)| {
+    let named = FAMILIES.keys().filter(|family| !GENERIC.contains(family));
+    named.into_iter().find_map(|family| {
         let rest = [&given, &shorter].into_iter().find_map(|given| {
             let rest = given.strip_prefix(&plain(family))?;
             STYLES.iter().find(|(style, ..)| *style == rest)

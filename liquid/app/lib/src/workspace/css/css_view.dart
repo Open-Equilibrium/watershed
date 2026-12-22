@@ -15,6 +15,7 @@ import 'css_box.dart';
 import 'css_canvas.dart';
 import 'css_elements.dart';
 import 'css_events.dart';
+import 'css_files.dart';
 import 'css_fonts.dart';
 import 'css_ink.dart';
 import 'css_input.dart';
@@ -60,6 +61,7 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
     moved: _settle,
     scrolled: (box) => _events.later(box, 'onScroll'),
   );
+  late final _files = CssFiles(app: widget.app, events: _events);
   late final input = CssInput(
     scene: scene,
     events: _events,
@@ -69,12 +71,14 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
       if (!mounted) return;
       unawaited(AppLinks.visit(context, href, refused: widget.app.refused));
     },
+    pressed: _files.pressed,
   );
   late final _asks = CssAsks(
     app: widget.app,
     elements: elements,
     input: input,
     scrolls: _scrolls,
+    files: _files,
   );
   late final _timers = CssTimers((id) => widget.app.send(id, null));
   late final _parts = SceneParts(scene, input);
@@ -173,6 +177,7 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
     _page?.removeListener(_look);
     _ticker.dispose();
     _timers.clear();
+    _files.release();
     _scrolls.dispose();
     input.dispose();
     _assets.dispose();
@@ -271,6 +276,7 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
     _measured = 0;
     _timers.clear();
     elements.reset();
+    _files.release();
     _events.release();
     _restyle(fresh: true);
   }
@@ -279,6 +285,7 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
     _state = css;
     _timers.want((css['timers'] as List?) ?? const []);
     _events.heard(css);
+    unawaited(_files.read(css['read']));
     _asks.draw((css['asks'] as List?) ?? const []);
     if (css['beat'] == _beat) _beating = false;
     _run();

@@ -7,7 +7,8 @@ use crate::{
     transform::{Modules, SDK_MODULE, resolve, sdk_for},
 };
 use rquickjs::{
-    Context, Ctx, Error as JsError, Function, IntoJs, Module, Object, Persistent, Runtime, Value,
+    ArrayBuffer, Context, Ctx, Error as JsError, Function, IntoJs, Module, Object, Persistent,
+    Runtime, Value,
     loader::{ImportAttributes, Loader, Resolver},
     module::Declared,
     prelude::Rest,
@@ -18,6 +19,7 @@ use std::{borrow::Cow, cell::RefCell, rc::Rc};
 const HOST_GLOBAL: &str = "__liquid_host";
 const CSS_GLOBAL: &str = "__liquid_css";
 const COLOUR_GLOBAL: &str = "__liquid_colour";
+const FILE_GLOBAL: &str = "__liquid_file";
 
 #[derive(Clone)]
 struct AppModules(Rc<Modules>);
@@ -55,6 +57,7 @@ pub struct Engine {
     namespace: Persistent<Object<'static>>,
     context: Context,
     faults: Faults,
+    pub given: Rc<RefCell<Vec<u8>>>,
     pub declaration: Json,
 }
 
@@ -78,6 +81,8 @@ impl Engine {
         )));
         runtime.set_loader(AppModules(modules.clone()), AppModules(modules.clone()));
         let context = Context::full(&runtime).map_err(unavailable)?;
+        let given: Rc<RefCell<Vec<u8>>> = Rc::default();
+        let hand = given.clone();
         let (namespace, declaration) = context.with(|ctx| {
             let evaluated = (|| -> rquickjs::Result<_> {
                 let host = Function::new(ctx.clone(), move |request: String| {
@@ -92,6 +97,8 @@ impl Engine {
                     css::colour(&text, false).map(|argb| format!("#{:06x}", argb & 0xff_ffff))
                 })?;
                 ctx.globals().set(COLOUR_GLOBAL, named)?;
+                let file = Function::new(ctx.clone(), handing(hand))?;
+                ctx.globals().set(FILE_GLOBAL, file)?;
                 let (module, promise) =
                     Module::declare(ctx.clone(), entry, code.code.as_str())?.eval()?;
                 promise.finish::<()>()?;
@@ -99,6 +106,7 @@ impl Engine {
                 ctx.globals().remove(HOST_GLOBAL)?;
                 ctx.globals().remove(CSS_GLOBAL)?;
                 ctx.globals().remove(COLOUR_GLOBAL)?;
+                ctx.globals().remove(FILE_GLOBAL)?;
                 let declaration = default_export(&namespace)?.get::<_, Value>("declaration")?;
                 Ok((
                     Persistent::save(&ctx, namespace),
@@ -111,6 +119,7 @@ impl Engine {
             namespace,
             context,
             faults,
+            given,
             declaration,
         })
     }
@@ -187,6 +196,20 @@ impl Engine {
             outcome.map_err(|error| self.faults.classify(&ctx, error))
         })
     }
+}
+
+fn handing(
+    given: Rc<RefCell<Vec<u8>>>,
+) -> impl for<'js> Fn(Ctx<'js>, bool) -> rquickjs::Result<Value<'js>> {
+    move |ctx, text| content(&ctx, given.take(), text)
+}
+
+fn content<'js>(ctx: &Ctx<'js>, bytes: Vec<u8>, text: bool) -> rquickjs::Result<Value<'js>> {
+    if !text {
+        return ArrayBuffer::new(ctx.clone(), bytes)?.into_js(ctx);
+    }
+    let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes);
+    String::from_utf8_lossy(bytes).into_js(ctx)
 }
 
 fn api<'js>(ctx: &Ctx<'js>, method: &str) -> rquickjs::Result<Function<'js>> {

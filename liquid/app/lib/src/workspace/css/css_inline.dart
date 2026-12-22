@@ -29,6 +29,8 @@ final class Unit {
     this.sign = '',
     this.level = 0,
     this.back = false,
+    this.hangs = false,
+    this.torn = false,
   });
 
   Unit _but({
@@ -41,6 +43,8 @@ final class Unit {
     double? dash,
     bool closing = false,
     String? sign,
+    bool hangs = false,
+    bool torn = false,
   }) => Unit(
     piece,
     from: from ?? this.from,
@@ -57,6 +61,8 @@ final class Unit {
     sign: sign ?? this.sign,
     level: level,
     back: back,
+    hangs: hangs,
+    torn: torn || this.torn,
   );
 
   Unit withDash(String sign) => _but(width: width + dash, dash: 0, sign: sign);
@@ -82,6 +88,8 @@ final class Unit {
   final String sign;
   final int level;
   final bool back;
+  final bool hangs;
+  final bool torn;
 }
 
 typedef Sizes = double Function(int piece);
@@ -109,6 +117,9 @@ final class Line {
   final double? room;
   final bool back;
 
+  double get hung =>
+      units.fold(0, (sum, unit) => sum + (unit.hangs ? unit.space : 0));
+
   bool get turned => back || units.any((unit) => unit.level > 0);
 
   Line at(double left, double room) =>
@@ -126,6 +137,7 @@ List<Unit> unitsOf(List<Piece> pieces, TextShaper shaper, CssStyle base) {
       at += char > 0xffff ? 2 : 1;
     }
   }
+  final text = _Text(pieces, chars);
   final units = <Unit>[];
   var next = 0;
   for (final (index, piece) in pieces.indexed) {
@@ -141,14 +153,14 @@ List<Unit> unitsOf(List<Piece> pieces, TextShaper shaper, CssStyle base) {
       units.add(
         Unit(
           index,
-          ends: _opens(pieces, chars, next),
+          ends: text.opens(next),
           level: levels?.at(index, 0) ?? 0,
           back: levels?.back(index, 0) ?? false,
         ),
       );
       continue;
     }
-    _split(pieces, index, chars, first, next, shaper, units, levels);
+    _split(text, index, first, next, shaper, units, levels);
   }
   _keepLastWord(units);
   return units;
@@ -169,15 +181,15 @@ void _keepLastWord(List<Unit> units) {
 }
 
 void _split(
-  List<Piece> pieces,
+  _Text text,
   int index,
-  List<(int, int, int)> chars,
   int first,
   int last,
   TextShaper shaper,
   List<Unit> units,
   Levels? levels,
 ) {
+  final _Text(:pieces, :chars) = text;
   final piece = pieces[index];
   final kept = piece.style.preserves(0x20);
   final shaped = shaper.shape(piece.text, piece.style);
@@ -227,6 +239,7 @@ void _split(
   for (var at = first; at < last; at++) {
     final char = chars[at].$3;
     if (levels != null && at > start && level(at) != level(at - 1)) end(at);
+    if (piece.joints.contains(offset(at))) end(at);
     if (hyphens != 'none' && char == 0xad && at + 1 < last) {
       end(at + 1, ends: true, dash: dashAt(at + 1));
       continue;
@@ -251,7 +264,7 @@ void _split(
       start = at + 1;
       continue;
     }
-    if (_opens(pieces, chars, at + 1)) end(at + 1, ends: true);
+    if (text.opens(at + 1)) end(at + 1, ends: true);
   }
   end(last);
   final kern = _kern(pieces, index, shaper);
@@ -296,12 +309,16 @@ bool _soft(String text, String hyphens) =>
 
 final _words = RegExp(r"\p{L}+", unicode: true);
 
-Set<int> _syllables(Piece piece) {
+String? _language(Piece piece) {
   Box? up = piece.host;
   while (up != null && up.word('lang') == null) {
     up = up.parent;
   }
-  final language = up?.word('lang');
+  return up?.word('lang');
+}
+
+Set<int> _syllables(Piece piece) {
+  final language = _language(piece);
   if (language == null) return const {};
   return {
     for (final word in _words.allMatches(piece.text))
@@ -309,23 +326,54 @@ Set<int> _syllables(Piece piece) {
   };
 }
 
-bool _opens(List<Piece> pieces, List<(int, int, int)> chars, int at) {
-  if (at <= 0 || at >= chars.length) return false;
-  final (piece, _, before) = chars[at - 1];
-  final (other, _, after) = chars[at];
-  final style = pieces[piece].style;
-  if (style.nowrap) return false;
-  if (!isBlank(before) && piece != other && pieces[other].style.nowrap) {
+final class _Text {
+  _Text(this.pieces, this.chars);
+
+  final List<Piece> pieces;
+  final List<(int, int, int)> chars;
+  late final _codes = [for (final (_, _, code) in chars) code];
+  late final _words = wordsIn(_codes);
+
+  bool opens(int at) {
+    if (at <= 0 || at >= chars.length) return false;
+    final (piece, _, before) = chars[at - 1];
+    final (other, _, _) = chars[at];
+    if (pieces[piece].style.nowrap &&
+        (isBlank(before) || !_frees(pieces[piece], pieces[other]))) {
+      return false;
+    }
+    return breaksAt(_codes, at, words: _words, by: _by[piece] ??= _byOf(piece));
+  }
+
+  static bool _frees(Piece piece, Piece next) {
+    final around = {
+      for (var up = _holder(next); up != null; up = up.parent) up,
+    };
+    var up = _holder(piece);
+    while (up != null && !around.contains(up)) {
+      up = up.parent;
+      if (up != null && !up.style.nowrap) return true;
+    }
     return false;
   }
-  return breaksBetween(
-    before,
-    after,
-    earlier: at > 1 ? chars[at - 2].$3 : null,
-    all: style.str('word-break') == 'break-all',
-    keep: style.str('word-break') == 'keep-all',
-    strict: style.str('line-break') == 'strict',
-  );
+
+  static Box? _holder(Piece piece) =>
+      piece.atomic ? piece.host.parent : piece.host;
+
+  final _by = <int, Breaks>{};
+
+  Breaks _byOf(int piece) {
+    final style = pieces[piece].style;
+    final parts = style.str('word-break');
+    return (
+      all: parts == 'break-all',
+      keep: parts == 'keep-all',
+      strict: style.str('line-break') == 'strict',
+      chinese: _zh.hasMatch(_language(pieces[piece]) ?? ''),
+    );
+  }
+
+  static final _zh = RegExp(r'^zh\b', caseSensitive: false);
 }
 
 final class LineBreaker {
@@ -337,7 +385,9 @@ final class LineBreaker {
   final Sizes sizes;
   final List<Unit> _units;
 
-  double _wide(Unit unit, double x) {
+  Unit unit(int at) => _units[at];
+
+  double wide(Unit unit, double x) {
     if (unit.tab) return tabAt(shaper, pieces[unit.piece].style, x);
     return switch (pieces[unit.piece].kind) {
       PieceKind.text => unit.width,
@@ -380,21 +430,31 @@ final class LineBreaker {
         ends: true,
         kern: 0,
         dash: 0,
+        torn: true,
       )
       ..insert(index + 1, unit._but(from: at, width: unit.width - head));
   }
 
-  List<Line> lines(double room, {bool least = false, double indent = 0}) {
+  List<Line> lines(
+    double room, {
+    bool least = false,
+    double indent = 0,
+    int from = 0,
+    double Function(int line)? rooms,
+  }) {
     final made = <Line>[];
-    var start = 0;
+    var start = from;
     while (start < _units.length) {
       final before = start == 0 ? indent : 0.0;
-      final end = _lineEnd(start, room, least: least, before: before);
-      made.add(_line(start, end, before));
+      final own = rooms?.call(made.length) ?? room;
+      final end = _lineEnd(start, own, least: least, before: before);
+      made.add(line(start, end, before));
       start = end;
     }
     return made;
   }
+
+  Iterable<Unit> after(int at) => _units.skip(at);
 
   bool ends(int at) => at >= _units.length;
 
@@ -406,7 +466,7 @@ final class LineBreaker {
       before: before,
       floated: floated,
     );
-    return (end, _line(start, end, before));
+    return (end, line(start, end, before));
   }
 
   int _lineEnd(
@@ -416,7 +476,7 @@ final class LineBreaker {
     required double before,
     Floating? floated,
   }) {
-    var wide = room;
+    var limit = room;
     var x = before;
     var filled = false;
     int? fit;
@@ -426,19 +486,19 @@ final class LineBreaker {
       final kind = pieces[unit.piece].kind;
       if (kind == PieceKind.float) {
         if (fit == at) fit = at + 1;
-        if (floated != null) wide = floated(unit.piece, at, x, filled: filled);
+        if (floated != null) limit = floated(unit.piece, at, x, filled: filled);
         continue;
       }
       if (kind == PieceKind.close && fit == at) {
         fit = at + 1;
-        x += _wide(unit, x);
+        x += wide(unit, x);
         continue;
       }
-      final long = _wide(unit, x);
-      if (x + long > wide + _slack && !unit.forced) {
+      final long = wide(unit, x);
+      if (x + long > limit + _slack && !unit.forced) {
         if (fit != null) return fit;
         if (_tears(unit, least: least)) {
-          final cut = _torn(unit, wide - x, some: !filled);
+          final cut = _torn(unit, limit - x, some: !filled);
           if (cut <= unit.from) return at;
           if (cut < unit.to && unit.width > 0) {
             _tear(at, cut);
@@ -451,7 +511,7 @@ final class LineBreaker {
       if (unit.forced) return _closed(at + 1);
       if (!unit.ends || unit.closing && whole) continue;
       whole = whole || !unit.guessed;
-      if (unit.dash == 0 || fit == null || x + unit.dash <= wide + _slack) {
+      if (unit.dash == 0 || fit == null || x + unit.dash <= limit + _slack) {
         fit = at + 1;
       }
     }
@@ -467,21 +527,24 @@ final class LineBreaker {
     return end;
   }
 
-  Line _line(int start, int end, double before) {
+  Line line(int start, int end, double before) {
     final units = _units.sublist(start, end);
+    final back = units.any((unit) => unit.back);
     for (var at = units.length - 1; at >= 0; at--) {
       final unit = units[at];
       final piece = pieces[unit.piece];
       if (!piece.fills || unit.forced) continue;
       if (unit.space > 0) {
-        units[at] = unit._but(
-          to: unit.to - _blanks(piece.text, unit),
-          space: 0,
-          kern: 0,
-        );
+        units[at] = piece.style.preserves(0x20) && !back
+            ? unit._but(hangs: true)
+            : unit._but(
+                to: unit.to - _blanks(piece.text, unit),
+                space: 0,
+                kern: 0,
+              );
         if (unit.width == 0) continue;
       } else if (end < _units.length && !unit.tab) {
-        units[at] = _closing(unit);
+        units[at] = closing(unit);
       }
       if (unit.dash > 0 && end < _units.length) {
         units[at] = unit.withDash(shaper.hyphen(piece.style));
@@ -491,8 +554,11 @@ final class LineBreaker {
     var (x, from, own) = (before, before, 0.0);
     int? piece;
     for (final unit in units) {
-      if (unit.piece != piece) (piece, from, own) = (unit.piece, x, 0);
-      own += _wide(unit, x) + unit.space;
+      if (unit.piece != piece ||
+          pieces[unit.piece].joints.contains(unit.from)) {
+        (piece, from, own) = (unit.piece, x, 0);
+      }
+      own += wide(unit, x) + (unit.hangs ? 0 : unit.space);
       final worded = pieces[unit.piece].kind == PieceKind.text;
       x = from + (worded ? shaper.raised(own, pieces[unit.piece].style) : own);
     }
@@ -500,11 +566,11 @@ final class LineBreaker {
       units,
       x,
       forced: units.any((unit) => unit.forced) || end == _units.length,
-      back: units.any((unit) => unit.back),
+      back: back,
     );
   }
 
-  Unit _closing(Unit unit) {
+  Unit closing(Unit unit) {
     final Piece(:text, :style, :kind) = pieces[unit.piece];
     if (kind != PieceKind.text || unit.to < 1) return unit;
     if (unit.to >= text.length) {

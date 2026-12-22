@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart'
 import 'package:vector_math/vector_math_64.dart' show Matrix4;
 
 import 'css_caps.dart';
+import 'css_case.dart';
 import 'css_fonts.dart';
 import 'css_path.dart';
 import 'css_symbols.dart';
@@ -140,15 +141,15 @@ final class CssStyle {
     return values.isEmpty ? null : values[index % values.length];
   }
 
-  String cased(String text) => switch (str('text-transform')) {
-    'uppercase' => text.toUpperCase(),
-    'lowercase' => text.toLowerCase(),
-    'capitalize' => text.replaceAllMapped(
-      RegExp(r'(^|[\s-])(\p{L})', unicode: true),
-      (found) => '${found[1]}${found[2]!.toUpperCase()}',
-    ),
-    _ => text,
-  };
+  String cased(String text, {String? before}) {
+    final spoken = map['font-locale'] as String?;
+    return switch (str('text-transform')) {
+      'uppercase' => inUpper(text, spoken),
+      'lowercase' => inLower(text, spoken),
+      'capitalize' => inTitle(text, spoken, before: before),
+      _ => text,
+    };
+  }
 
   late final String display = str('display', 'inline');
   late final String position = str('position', 'static');
@@ -159,6 +160,24 @@ final class CssStyle {
   }();
   late final double opacity = n('opacity', 1).clamp(0, 1);
   late final double fontSize = n('font-size', 16);
+  late final Locale? locale = switch (map['font-locale']) {
+    final String tag when _tag.hasMatch(tag) => Locale.fromSubtags(
+      languageCode: tag.split('-').first.toLowerCase(),
+      scriptCode: tag
+          .split('-')
+          .skip(1)
+          .where((part) => part.length == 4)
+          .firstOrNull,
+      countryCode: tag
+          .split('-')
+          .skip(1)
+          .where((part) => part.length == 2)
+          .firstOrNull,
+    ),
+    _ => null,
+  };
+  static final _tag = RegExp(r'^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,3}$');
+
   late final double tracking = resolve(map['letter-spacing'], fontSize);
   late final bool visible = str('visibility', 'visible') == 'visible';
   late final bool touchable = str('pointer-events', 'auto') != 'none';
@@ -435,7 +454,7 @@ final class CssStyle {
     final tracks = !strange
         ? ''
         : families.first == CssFonts.system
-        ? tracksOf(code)
+        ? fonts.tracksFor(code)
         : null;
     final track = switch (tracks) {
       null => 0.0,
@@ -472,6 +491,7 @@ final class CssStyle {
       letterSpacing: tracking + track * fontSize,
       wordSpacing: resolve(map['word-spacing'], this.fontSize) + spread,
       textBaseline: TextBaseline.alphabetic,
+      locale: locale,
       fontFeatures: [
         for (final pair in list('font-features'))
           FontFeature(

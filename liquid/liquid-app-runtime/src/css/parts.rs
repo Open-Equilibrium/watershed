@@ -31,7 +31,7 @@ const NAMES: [&str; 33] = [
     "-webkit-meter-suboptimum-value",
     "-webkit-meter-even-less-good-value",
     "-webkit-details-marker",
-    "-webkit-file-upload-button",
+    "file-selector-button",
     "-webkit-search-decoration",
     "-webkit-scrollbar",
 ];
@@ -50,6 +50,9 @@ pub fn named(token: &Token) -> Result<String, String> {
     let Token::Ident(name) = token else {
         return Err("'::' needs a name".into());
     };
+    if name == "-webkit-file-upload-button" {
+        return Ok("::file-selector-button".into());
+    }
     if NAMES.contains(&name.as_str()) || name.starts_with("-liquid-") {
         return Ok(format!("::{name}"));
     }
@@ -68,7 +71,6 @@ fn instead(name: &str) -> &'static str {
         _ if name.contains("scrollbar") => "use scrollbar-width and scrollbar-color",
         "selection" => "selected text keeps the colour of the system",
         "details-content" => "put the content in a <div> and style that",
-        "file-selector-button" => "an App opens no files",
         _ => {
             "use ::before, ::after, ::placeholder, ::marker, ::backdrop or a part of a field such as ::-webkit-datetime-edit, ::-webkit-calendar-picker-indicator, ::-webkit-inner-spin-button, ::-webkit-search-cancel-button or ::-webkit-color-swatch"
         }

@@ -163,3 +163,8 @@ html { font-size: 20px; } body { font-size: 12px; }
 .a { width: 5rem; height: 1rem; } .b { width: 5em; height: 1em; }
 ---
 <div className="page"><div className="a" /><div className="b" /></div>
+
+=== lengths-from-installed-fonts
+.page { width: 380px; } i, b { display: block; box-sizing: border-box; width: 20ch; height: 3ex; border-top: 1cap solid #369; } .a { font: 16px "Kohinoor Devanagari"; } .b { font: italic 17px "Iowan Old Style"; } .c { font: 700 16px "Hiragino Sans"; } .d { font: 16px "Apple SD Gothic Neo"; } .e { font: 350 18px "Gill Sans"; } .f { font: 700 18px "Georgia"; } .g { font: italic 700 18px "Charter"; } .h { font: 16px "Geeza Pro"; } .j { font: 500 16px "PingFang SC"; } .k { font: 16px "No Such Font", Thonburi; }
+---
+<div className="page"><i className="a" /><i className="b" /><i className="c" /><i className="d" /><i className="e" /><b className="f" /><b className="g" /><i className="h" /><i className="j" /><i className="k" /></div>

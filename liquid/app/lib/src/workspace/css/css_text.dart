@@ -481,17 +481,10 @@ final class TextInk {
     r'[^\sa-fh-ik-or-xzA-IK-PR-Z0-9.:!?*+\-=<>#%&~]',
   );
 
-  void _wave(
-    Canvas canvas,
-    Rect rect,
-    double top,
-    double thick,
-    Color colour,
-  ) {
+  void _wave(Canvas canvas, Rect rect, double top, double thick, Color colour) {
     final length = 1 + 2 * (2 * thick + 0.5).roundToDouble();
     final swing = 0.5 + (3 * thick + 0.5).roundToDouble();
-    final path = Path()
-      ..moveTo(rect.left, top + thick + 1.5);
+    final path = Path()..moveTo(rect.left, top + thick + 1.5);
     for (var x = 0.0; x < rect.width && x < 1e4; x += length) {
       path.relativeCubicTo(length / 2, swing, length / 2, -swing, length, 0);
     }

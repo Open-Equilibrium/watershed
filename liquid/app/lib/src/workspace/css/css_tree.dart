@@ -338,6 +338,7 @@ final class _Run {
   var inlines = <Box>[];
   final open = <Box>[];
   var spaced = true;
+  String? last;
 
   void text(String raw, Box host) {
     final style = host.base;
@@ -355,11 +356,12 @@ final class _Run {
       if (text.isEmpty) return;
       spaced = text.endsWith(' ') || text.endsWith('\n');
     }
-    text = style.cased(text);
-    if (pieces.lastOrNull
-        case Piece(kind: PieceKind.text, text: final before, host: final last)
-        when identical(last, host)) {
-      pieces.last = Piece(PieceKind.text, host, text: '$before$text');
+    final given = text;
+    text = style.cased(text, before: last);
+    if (given.isNotEmpty) last = String.fromCharCode(given.runes.last);
+    if (pieces.lastOrNull case final Piece piece
+        when piece.kind == PieceKind.text && identical(piece.host, host)) {
+      pieces.last = Piece.joined(piece, text);
     } else {
       pieces.add(Piece(PieceKind.text, host, text: text));
     }
@@ -480,6 +482,7 @@ final class _Run {
     pieces = [];
     inlines = [];
     spaced = true;
+    last = null;
     if (!list.any((piece) => piece.fills || piece.edge)) return;
     final made = Box('#text', const {}, box.base, pieces: list)
       ..inlines = held

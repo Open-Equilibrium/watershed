@@ -31,7 +31,7 @@ fieldset { margin: 0 2px; padding: 0.35em 0.75em 0.625em; border: 2px groove lig
 pre { white-space: pre; font-family: monospace; margin-block: 1em; }
 code, kbd, samp { font-family: monospace; }
 hr { margin: 0.5em auto; border: 1px inset; color: #808080; overflow: hidden; }
-strong, b { font-weight: 700; }
+strong, b { font-weight: bolder; }
 em, i, cite, var, dfn { font-style: italic; }
 abbr[title] { text-decoration: underline dotted; }
 q::before { content: open-quote; }
@@ -59,6 +59,10 @@ input[type="submit"]:active, input[type="reset"]:active, input[type="button"]:ac
 input[type="hidden"] { display: none; }
 input[type="date"], input[type="time"], input[type="datetime-local"], input[type="month"], input[type="week"] { font-family: monospace; padding: 0 0 0 1px; cursor: default; }
 input[type="color"] { width: 50px; height: 27px; padding: 1px 2px; border: 1px solid light-dark(#767676, #ffffff); background-color: light-dark(#efefef, #6b6b6b); cursor: default; }
+input[type="file"] { appearance: none; padding: 0; border: 0; background-color: transparent; color: inherit; cursor: default; white-space: pre; text-align: start !important; text-overflow: ellipsis !important; overflow: clip !important; }
+::-liquid-file { display: flow-root; width: 0; min-width: 100%; }
+::file-selector-button { appearance: auto; display: inline-block; box-sizing: border-box; margin: 0; margin-inline-end: 4px; padding: 1px 6px; border: 2px outset light-dark(#000000, #ffffff); background-color: light-dark(#efefef, #6b6b6b); color: light-dark(#000000, #ffffff); font: 400 1em Arial; letter-spacing: normal; word-spacing: normal; text-transform: none; text-indent: 0; text-shadow: none; text-align: center; white-space: nowrap; cursor: default; }
+::file-selector-button:active { border-style: inset; }
 ::-liquid-size { display: block; }
 ::-liquid-row { display: flex; align-items: center; }
 ::-liquid-editor { display: block; flex: 1; min-width: 0; }
@@ -113,6 +117,8 @@ button:disabled { color: light-dark(rgba(16, 16, 16, 0.3), rgba(255, 255, 255, 0
 input:disabled, textarea:disabled { color: light-dark(#545454, #aaaaaa); border-color: rgba(118, 118, 118, 0.3); background-color: light-dark(rgba(239, 239, 239, 0.3), rgba(59, 59, 59, 0.3)); cursor: default; }
 input[type="submit"]:disabled, input[type="reset"]:disabled, input[type="button"]:disabled, input[type="color"]:disabled { color: light-dark(rgba(16, 16, 16, 0.3), rgba(255, 255, 255, 0.3)); border-color: light-dark(rgba(118, 118, 118, 0.3), rgba(195, 195, 195, 0.3)); background-color: light-dark(rgba(239, 239, 239, 0.3), rgba(19, 1, 1, 0.3)); }
 input[type="range"]:disabled { color: #c5c5c5; }
+input[type="file"]:disabled { background-color: transparent; }
+input:disabled::file-selector-button { color: light-dark(rgba(16, 16, 16, 0.3), rgba(255, 255, 255, 0.3)); border-color: light-dark(rgba(118, 118, 118, 0.3), rgba(195, 195, 195, 0.3)); background-color: light-dark(rgba(239, 239, 239, 0.3), rgba(19, 1, 1, 0.3)); }
 select:disabled { color: light-dark(#808080, #aaaaaa); border-color: rgba(118, 118, 118, 0.3); opacity: 0.7; }
 table { display: table; box-sizing: border-box; border-spacing: 2px; border-color: #808080; }
 caption { display: table-caption; text-align: center; }

@@ -20,6 +20,7 @@ double innerWidth(Box size, TextShaper shaper) {
     return sum.ceilToDouble();
   }
   if (size.host.slides) return usualRange * style.zoom;
+  if (size.host.isFile) return digitsWide(style, shaper, 34);
   return lettersWide(
     style,
     shaper,

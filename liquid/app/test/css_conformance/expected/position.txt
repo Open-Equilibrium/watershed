@@ -376,3 +376,93 @@ div.page 0 0 400 60
 6x f00*6 00f*6
 2x fff
 4x fc0003*6 00f*6
+=== window-tall e71763b0
+# 400
+div.page 0 0 400 900
+ div.tall 0 0 400 900
+  div.foot 0 560 390 40
+  div.half 50 300 40 60
+  div.over 20 20 80 540
+  div.loose 370 510 30 30
+ div.still 0 900 20 20
+:
+2x cde*40
+49x cde*2 0c6*8 cde*30
+3x cde*2 0c6*8 cde*27 60c*3
+2x cde*2 0c6*8 cde*30
+4x 06c*39 cde
+30x cde*40
+# 400 2x
+div.page 0 0 400 900
+ div.tall 0 0 400 900
+  div.foot 0 560 390 40
+  div.half 50 300 40 60
+  div.over 20 20 80 540
+  div.loose 370 510 30 30
+ div.still 0 900 20 20
+:
+2x cde*40
+49x cde*2 0c6*8 cde*30
+3x cde*2 0c6*8 cde*27 60c*3
+2x cde*2 0c6*8 cde*30
+4x 06c*39 cde
+30x cde*40
+=== window-short ffc7dbe7
+# 400
+div.page 0 0 400 100
+ div.low 0 0 400 100
+ div.foot 0 550 400 40
+# 400 2x
+div.page 0 0 400 100
+ div.low 0 0 400 100
+ div.foot 0 550 400 40
+=== window-sticky ca652bc2
+# 400
+div.page 0 0 400 832
+ div.head 0 0 400 30
+ div.tall 0 30 400 700
+ div.held 0 730 400 20
+  div.inner 0 730 400 20
+ div.grid 0 750 400 30
+  div.side 0 750 100 30
+  div.inner 100 750 300 20
+ div.foot 0 560 400 40
+:
+3x 0c6*40
+53x cde*40
+4x 06c*40
+13x cde*40
+2x c60*40
+2x 60c*10 c60*30
+1x 60c*10
+# 400 2x
+div.page 0 0 400 832
+ div.head 0 0 400 30
+ div.tall 0 30 400 700
+ div.held 0 730 400 20
+  div.inner 0 730 400 20
+ div.grid 0 750 400 30
+  div.side 0 750 100 30
+  div.inner 100 750 300 20
+ div.foot 0 560 400 40
+:
+3x 0c6*40
+53x cde*40
+4x 06c*40
+13x cde*40
+2x c60*40
+2x 60c*10 c60*30
+1x 60c*10
+=== window-sticky-in-fixed 608af889
+# 400
+div.page 0 0 400 900
+ div.tall 0 0 400 900
+ div.pin 0 500 200 200
+  div.fill 0 500 200 150
+  div.foot 0 560 200 40
+# 400 2x
+div.page 0 0 400 900
+ div.tall 0 0 400 900
+ div.pin 0 500 200 200
+  div.fill 0 500 200 150
+  div.foot 0 560 200 40

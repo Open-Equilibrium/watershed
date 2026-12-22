@@ -8,6 +8,7 @@ use crate::table::Part;
 use crate::units::{nearest, raised};
 use crate::{MAX_BOX_DEPTH, MAX_BOXES, MAX_LAYOUT_STEPS, style};
 use serde_json::{Map, Value};
+use std::cell::Cell;
 use taffy::prelude::*;
 use taffy::style::Direction;
 use taffy::tree::{
@@ -75,6 +76,7 @@ pub(crate) struct Node {
     pub(crate) style: Style,
     seen: Option<Box<Seen>>,
     asked: Option<Box<Style>>,
+    pub(crate) sized: Cell<bool>,
     natural: Option<Natural>,
     ratio: Option<f32>,
     limits: Option<Limits>,
@@ -112,6 +114,7 @@ impl Node {
         Self {
             asked: seen::asked(&style, seen.as_deref()),
             seen,
+            sized: Cell::new(false),
             ratio: own.filter(|_| natural.is_none()),
             natural,
             limits: Limits::read(given),
@@ -599,6 +602,7 @@ impl Pass<'_, '_, '_> {
         inputs: LayoutInput,
         block: Option<&mut BlockContext<'_>>,
     ) -> LayoutOutput {
+        let inputs = self.fitting(id, inputs);
         let node = self.node(id);
         match (node.style.display, node.children.is_empty()) {
             (Display::None, _) => compute_hidden_layout(self, id),
@@ -614,6 +618,42 @@ impl Pass<'_, '_, '_> {
             (Display::FlowRoot, false) => compute_block_layout(self, id, inputs, None),
             (_, true) => self.leaf(id, inputs, block),
         }
+    }
+
+    fn fitting(&mut self, id: NodeId, mut inputs: LayoutInput) -> LayoutInput {
+        let node = self.node(id);
+        let style = &node.style;
+        let boxes = style.display != Display::None && !node.children.is_empty();
+        let calc = |handle, basis| self.tree.resolve(handle, basis);
+        let sized = style
+            .size
+            .width
+            .maybe_resolve(inputs.parent_size.width, calc);
+        let known = inputs.known_dimensions.width.or(sized);
+        let (AvailableSpace::Definite(room), true, None) =
+            (inputs.available_space.width, boxes, known)
+        else {
+            return inputs;
+        };
+        let mut wide = |width: AvailableSpace| {
+            let available_space = Size {
+                width,
+                ..inputs.available_space
+            };
+            let inputs = LayoutInput {
+                available_space,
+                run_mode: RunMode::ComputeSize,
+                axis: RequestedAxis::Horizontal,
+                ..inputs
+            };
+            self.child(id, inputs, None).size.width
+        };
+        let most = wide(AvailableSpace::MaxContent);
+        inputs.known_dimensions.width = Some(match most <= room {
+            true => most,
+            false => wide(AvailableSpace::MinContent).max(room),
+        });
+        inputs
     }
 
     fn direction(&self, node: &Node) -> Direction {
@@ -885,9 +925,13 @@ impl LayoutGridContainer for Pass<'_, '_, '_> {
 
     fn get_grid_child_style(&self, id: NodeId) -> &Style {
         let node = self.node(id);
-        let asked = node.asked.as_deref();
+        let sized = node.sized.replace(true);
+        let own = node.guise.is_none();
+        let asked = node.asked.as_deref().filter(|_| self.asking);
+        let first = node.seen.as_deref().and_then(|seen| seen.sizing.as_ref());
         asked
-            .filter(|_| self.asking && node.guise.is_none())
+            .or(first.filter(|_| !sized))
+            .filter(|_| own)
             .unwrap_or(node.item())
     }
 

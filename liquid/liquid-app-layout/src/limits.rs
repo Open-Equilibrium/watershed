@@ -46,8 +46,10 @@ pub fn hold(style: &mut Style, seen: Option<&mut Seen>, [least, most]: [Option<f
             flex,
             grid,
             loose,
+            sizing,
         } = seen;
-        [block, flex, grid, loose]
+        let views = [block, flex, grid, loose];
+        views.into_iter().chain(sizing)
     });
     for view in std::iter::once(style).chain(views.into_iter().flatten()) {
         let limit = |found: Option<f32>, own| found.map_or(own, LengthPercentageAuto::length);

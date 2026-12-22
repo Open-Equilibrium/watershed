@@ -26,6 +26,7 @@ const SDK_SOURCE: &str = concat!(
     include_str!("sdk/parts.js"),
     include_str!("sdk/fields.js"),
     include_str!("sdk/forms.js"),
+    include_str!("sdk/files.js"),
     include_str!("sdk/layers.js"),
     include_str!("sdk/events.js"),
     include_str!("sdk/elements.js"),

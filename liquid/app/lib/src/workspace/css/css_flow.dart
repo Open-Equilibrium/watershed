@@ -6,13 +6,13 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'css_beside.dart';
 import 'css_box.dart';
 import 'css_inline.dart';
+import 'css_kinds.dart';
 import 'css_layout_native.dart';
 import 'css_lines.dart';
 import 'css_shape.dart';
 import 'css_style.dart';
 import 'css_value.dart';
-
-const _balanced = 6;
+import 'css_wrap.dart';
 
 typedef HostAt = InlineHost Function(double width);
 
@@ -54,15 +54,22 @@ final class TextFlow {
   }
 
   List<Line> _broken(InlineHost host, double width, double indent) {
-    List<Line> at(double room) => _breaker(host).lines(room, indent: indent);
-    final usual = at(width);
+    final breaker = _breaker(host);
+    final usual = breaker.lines(width, indent: indent);
     final count = usual.length;
-    if (_base.str('text-wrap-style') != 'balance' ||
-        _base.nowrap ||
-        count < 2 ||
-        count > _balanced) {
-      return usual;
+    if (_base.nowrap || count < 2) return usual;
+    final wrapping = Wrapping(breaker, _base, width);
+    switch (_base.str('text-wrap-style')) {
+      case 'pretty':
+        return wrapping.pretty(usual, indent: indent);
+      case 'balance':
+        final lines = wrapping.balanced(usual, indent);
+        if (lines != null) return lines;
+      default:
+        return usual;
     }
+    if (count > Wrapping.balancedLines) return usual;
+    List<Line> at(double room) => _breaker(host).lines(room, indent: indent);
     var (least, most, best) = (0.0, width, usual);
     while (most - least > 1 / 64) {
       final middle = (least + most) / 2;
@@ -102,6 +109,8 @@ final class TextFlow {
     return _placed[width] ??= _place(width);
   }
 
+  bool get _cuts => _base.clipsX && _base.str('text-overflow') == 'ellipsis';
+
   InlineLines _place(double width) {
     final host = hostAt(width);
     final base = _base;
@@ -113,7 +122,8 @@ final class TextFlow {
       last: base.str('text-align-last', 'auto'),
       indent: indent,
       most: clamp is num ? clamp.round() : null,
-      cut: base.clipsX && base.str('text-overflow') == 'ellipsis',
+      cut: _cuts,
+      halves: box.parent?.tag == fileTag,
     );
   }
 
@@ -202,21 +212,55 @@ final class _Wrapped {
   bool _within(Line line, int piece) =>
       line.units.any((unit) => unit.piece == piece);
 
+  Iterable<Line>? _eased(LineBreaker breaker, int start, double top) {
+    final base = flow._base;
+    final pretty = base.str('text-wrap-style') == 'pretty';
+    if (!pretty || base.nowrap || !beside.plain(top)) return null;
+    final narrow = beside.narrow(top, double.maxFinite);
+    for (final unit in breaker.after(start)) {
+      final piece = flow.box.pieces![unit.piece];
+      final aligned = piece.style.map['vertical-align'] ?? 'baseline';
+      final lifted = piece.kind == PieceKind.open && aligned != 'baseline';
+      if (narrow && (piece.atomic || lifted)) return null;
+      if (piece.kind == PieceKind.float && !_done(unit.piece)) return null;
+    }
+    final tall = flow.shaper.lineHeight(base);
+    double room(int line) => narrow ? _room(top + line * tall, tall) : width;
+    final before = start == 0 ? indent : 0.0;
+    final usual = breaker.lines(
+      width,
+      from: start,
+      indent: before,
+      rooms: room,
+    );
+    return Wrapping(
+      breaker,
+      base,
+      width,
+      room,
+    ).pretty(usual, from: start, indent: before);
+  }
+
   InlineLines? lines(bool settled) {
     final base = flow._base;
     final breaker = flow._breaker(host);
     final placer = LinePlacer(base, flow.box.pieces!, flow.shaper, host, width);
     final align = base.str('text-align', 'start');
-    final cut = base.clipsX && base.str('text-overflow') == 'ellipsis';
+    final cut = flow._cuts;
     var (first, last, wide) = (-1.0, 0.0, 0.0);
     var start = 0;
+    Iterator<Line>? eased;
     for (var index = 0; !breaker.ends(start); index++) {
       if (index == heights.length) {
         heights.add(flow.shaper.lineHeight(base));
       }
       final tall = heights[index];
       var top = placer.bottom;
-      var (end, line) = _next(breaker, start, top, tall);
+      final usual = eased == null ? _next(breaker, start, top, tall) : null;
+      eased ??= _eased(breaker, start, top)?.iterator;
+      var (end, line) = eased != null && eased.moveNext()
+          ? (start + eased.current.units.length, eased.current)
+          : usual!;
       while (line.width > _room(top, tall) + 0.01) {
         final next = beside.below(top);
         if (next == null || !beside.narrow(top, tall)) break;

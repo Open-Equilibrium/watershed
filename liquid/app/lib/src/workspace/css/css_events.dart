@@ -30,7 +30,13 @@ final class CssEvents {
   int version = 0;
   int life = 0;
 
-  static const _always = {'onInput', 'onEnter', 'onStep', 'onEscape'};
+  static const _always = {
+    'onInput',
+    'onEnter',
+    'onStep',
+    'onEscape',
+    'onFiles',
+  };
 
   static const _twins = {
     'onPointerDown': 'onMouseDown',

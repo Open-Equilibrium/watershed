@@ -100,7 +100,11 @@ class AppElement {
   set width(_) { throw new Error("write width and height on the element, for example <canvas width={size}>"); }
   set height(_) { this.width = 0; }
   getContext(kind) { return penOf(this.#node, kind); }
-  click() { press(this.#node, {}); }
+  click() {
+    const outer = view.coded;
+    view.coded = true;
+    try { press(this.#node, {}); } finally { view.coded = outer; }
+  }
   focus() { ask(this.#node, "focus"); }
   blur() { ask(this.#node, "blur"); }
   setPointerCapture() { ask(this.#node, "capture"); }
@@ -114,7 +118,7 @@ const ABSENT = {
   innerText: "keep the text in state", closest: "use event.currentTarget, or data- attributes", matches: "compare id, className or dataset",
   querySelector: "give the element its own ref", querySelectorAll: "give each element its own ref", children: "give each element its own ref",
   addEventListener: "use a prop such as onKeyDown", appendChild: "render the element", animate: "use @keyframes or transition",
-  files: "Apps read files only through Liquid; keep them in a file() field", submit: "use requestSubmit()",
+  submit: "use requestSubmit()",
   toDataURL: "Apps cannot read pixels", toBlob: "Apps cannot read pixels",
 };
 for (const [name, hint] of Object.entries(ABSENT)) {

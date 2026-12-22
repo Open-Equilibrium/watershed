@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
@@ -41,6 +42,7 @@ final class Scene extends ChangeNotifier {
   List<Box> widgetBoxes = [];
   List<Box> containers = [];
   List<Box> drawings = [];
+  bool _follows = false;
   bool relayout = true;
   double view = 0;
   double tall = 0;
@@ -77,12 +79,14 @@ final class Scene extends ChangeNotifier {
     widgetBoxes = [];
     containers = [];
     drawings = [];
+    _follows = false;
     for (final box in next.all) {
       _move(box);
       if (box.canvas != null) canvases.add(box);
       if (box.isWidget) widgetBoxes.add(box);
       if (box.contains) containers.add(box);
       if (box.tag == 'svg') drawings.add(box);
+      _follows |= const {'fixed', 'sticky'}.contains(box.base.position);
     }
     arrange(next);
     if (old == null || _layout == null || !keepLayout(old, next)) {
@@ -227,8 +231,9 @@ final class Scene extends ChangeNotifier {
     final size = (_layout ??= BoxLayout(
       top,
       measure,
-    )).compute(width, maxContent);
-    tall = layRooms(top, measure, size, view * scale, _from);
+    )).compute(width, view > 0 ? view * scale : maxContent);
+    tall = layRooms(top, measure, _held(top, size), view * scale, _from);
+    _look(top);
     relayout = false;
     for (final box in top.all) {
       if (box.base.snaps != null) _snap(box);
@@ -236,6 +241,23 @@ final class Scene extends ChangeNotifier {
     }
     return Size(width, tall);
   }
+
+  Size _held(Box root, Size size) {
+    final out = root.all.any(
+      (box) =>
+          box.style.position == 'fixed' &&
+          identical(box.anchor, root) &&
+          box.style.visible &&
+          box.pos.dy + box.size.height > size.height,
+    );
+    return Size(
+      size.width,
+      out ? math.max(size.height, view * scale) : size.height,
+    );
+  }
+
+  void _look(Box root) =>
+      root.window = (from: _from, view: view * scale, tall: tall);
 
   void _snap(Box box) {
     if (drifting?.call(box) ?? false) return;
@@ -274,9 +296,10 @@ final class Scene extends ChangeNotifier {
   set from(double top) {
     if (top == _from) return;
     _from = top;
-    if (root case final root? when !relayout && moveRooms(root, tall, top)) {
-      painted();
-    }
+    final root = this.root;
+    if (root == null || relayout) return;
+    _look(root);
+    if (moveRooms(root, tall, top) || _follows) painted();
   }
 
   Offset toLocal(Box box, Offset at) => localTo(root!, box, at);

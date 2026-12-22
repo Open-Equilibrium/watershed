@@ -54,7 +54,9 @@ KeyEventResult keyed(CssInput input, Box box, KeyEvent event) {
   if (first && box.ticks && name == 'Enter') {
     return after(() => input.submitted(box));
   }
-  if (first && box.links && name == 'Enter') {
+  if (first &&
+      (box.links && name == 'Enter' ||
+          box.isFile && (name == 'Enter' || name == ' '))) {
     final middle = box.global + box.size.center(Offset.zero);
     return after(() => input.click(box, middle, heldKeys()));
   }

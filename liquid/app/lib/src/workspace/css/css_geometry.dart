@@ -9,18 +9,48 @@ import 'css_lines.dart';
 import 'css_space.dart';
 import 'css_value.dart';
 
+bool pinned(Box box) =>
+    box.style.position == 'fixed' && box.anchor?.window != null;
+
+Offset _following(Box box) {
+  if (!pinned(box)) return Offset.zero;
+  final (:from, view: _, :tall) = box.anchor!.window!;
+  final own = box.global & box.size;
+  bool auto(String side) => (box.style.map[side] ?? 'auto') == 'auto';
+  final least = auto('top') && !auto('bottom') ? math.min(0.0, -own.top) : 0.0;
+  return Offset(0, from.clamp(least, math.max(0, tall - own.bottom)));
+}
+
+Rect? _windowed(Box box) {
+  var top = box;
+  var follows = false;
+  for (Box? up = box; up != null; up = up.anchor) {
+    follows |= pinned(up);
+    top = up;
+  }
+  return switch (top.window) {
+    (:final from, :final view, tall: _) => Rect.fromLTWH(
+      0,
+      follows ? 0 : from,
+      top.size.width,
+      view,
+    ),
+    null => null,
+  };
+}
+
 Offset stuck(Box box) {
-  if (box.style.position != 'sticky') return Offset.zero;
+  if (box.style.position != 'sticky') return _following(box);
   var up = box.anchor;
   while (up != null && !up.style.scrolls) {
     up = up.anchor;
   }
   final frame = up;
   final parent = box.parent;
-  if (frame == null || parent == null) return Offset.zero;
-  final view = frame.contentRect.shift(frame.global);
+  final view = frame?.contentRect.shift(frame.global) ?? _windowed(box);
+  if (view == null || parent == null) return Offset.zero;
   final own = box.global & box.size;
-  final held = identical(parent, frame)
+  final held = frame != null && identical(parent, frame)
       ? frame.padding.deflateRect(
           (frame.inner.topLeft + frame.global - frame.scroll).translate(
                 frame.leftmost,

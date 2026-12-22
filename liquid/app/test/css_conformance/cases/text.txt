@@ -434,6 +434,63 @@ b { font-weight: inherit; }
   <div className="row"><span>one<b>two</b>one<b>two</b>one<b>two</b>one<b>two</b>one<b>two</b>one<b>two</b>one<b>two</b>one</span><i>x</i></div>
 </div>
 
+=== spaces-kept-at-an-edge
+.page { font: 10px/1.5 Ahem; width: 100px; }
+.w { white-space: pre-wrap; } .p { white-space: pre; } b { font-weight: inherit; }
+---
+<div className="page">
+  <p className="w"><span>{"abc def ghi jkl mno"}</span></p>
+  <p className="w"><span>{"abc defgh "}</span><b>ij</b><span>{" kl   "}</span></p>
+  <p className="w"><span>{"abcdefghij  "}</span><b>ij</b></p>
+  <p className="p"><span>{"abc  "}</span><b>{" ij "}</b><span>{"  "}</span></p>
+</div>
+
+=== strut-around-smaller-code
+.page { font: 16px/1.4 Ahem; } @font-face { font-family: Hand; src: url("./excalifont.ttf"); }
+pre { margin: 0; font: 16px/1.4 Hand; } code { font: 13.5px/1.6 Ahem; white-space: pre; }
+.big { font: 20px/1.4 Hand; } .l { line-height: 1; }
+---
+<div className="page">
+  <pre><code>{"ab\ncd"}</code></pre>
+  <pre className="big"><code>{"ab\ncd\nef"}</code></pre>
+  <pre className="l"><code>{"ab\ncd"}</code> x</pre>
+  <p>x<code>{"ab\ncd"}</code></p>
+</div>
+
+=== last-words-kept-company widths=300,230,170,140,120
+@font-face { font-family: Read; src: url("./liquid-serif-bold.ttf") format("truetype"); }
+.page { font: 10px/1.4 Read; text-wrap: pretty; hyphens: manual; } .page > * { margin: 0 0 6px; background: #eef; } .f { font-family: Ahem; } .j { text-align: justify; } .i { text-indent: 24px; }
+.h { hyphens: auto; } b { padding: 0 4px; background: #fc9; } .d::first-letter { float: left; font-size: 30px; line-height: 1; padding-right: 4px; } .k { display: inline-block; width: 30px; height: 8px; background: #9cf; }
+---
+<div className="page" lang="en">
+  <p>Every pretty paragraph keeps the last word from standing alone on its line, so readers see it.</p>
+  <p className="f">aaaa bbb cc ddddd eee ffff gg hhhhh iii jjj kkkk ll</p>
+  <p className="j">Every pretty paragraph keeps the last word from standing alone on its line, so readers see it.</p>
+  <p className="i">Every pretty paragraph keeps the last <b>word from</b> standing alone on its line, so readers see it.</p>
+  <p className="h">Extraordinary typography considerations accompany representative paragraphs containing uncharacteristically complicated words everywhere.</p>
+  <p className="h j">Extraordinary typography considerations accompany representative paragraphs containing uncharacteristically complicated words everywhere.</p>
+  <p>One line first, then more words to fill the lines until the end of it<br />Every pretty paragraph keeps the last word from standing alone on its line, readers.</p>
+  <p className="d">Every pretty paragraph keeps the last word from standing alone on its line, so that all the readers see it and nobody is left to wonder where it went, or why it stands there now.</p>
+  <p className="d">Every pretty paragraph keeps the last word from standing alone on its line, so that all the readers see it and nobody is left to wonder where.</p>
+  <p className="d">Every pretty paragraph keeps the last word from standing alone on its line, so that all the readers see it and nobody is left to wonder.</p>
+  <p className="d">Every pretty paragraph keeps the last word from standing alone on its line, so that all the readers see it and nobody is left.</p>
+  <p>Every <i className="k" /> paragraph keeps the last <i className="k" /> from standing alone on its line, so readers see <i className="k" /></p>
+</div>
+
+=== balanced-lines-of-many-kinds widths=300,230,170,140,120
+@font-face { font-family: Read; src: url("./liquid-serif-bold.ttf") format("truetype"); }
+.page { font: 10px/1.4 Read; text-wrap: balance; } .page > * { margin: 0 0 6px; background: #eef; } .f { font-family: Ahem; } .j { text-align: justify; } .i { text-indent: 24px; }
+.h { hyphens: auto; } b { padding: 0 4px; background: #fc9; }
+---
+<div className="page" lang="en">
+  <h2 className="f">aaaa bbb cc ddddd eee ffff gg hhhhh iii jjj kkkk ll</h2>
+  <p>Every balanced paragraph has lines of the same width.</p>
+  <p className="j">Every balanced paragraph has lines of the same width, or near it.</p>
+  <p className="i">Every balanced <b>paragraph has</b> lines of the same width, or near it.</p>
+  <p className="h">Extraordinary typography considerations accompany representative paragraphs.</p>
+  <p>One line first, then more words to fill the lines until the end of it<br />Every balanced paragraph has lines of the same width, readers.</p>
+</div>
+
 === letters-without-size paint=1
 .page { padding: 4px; } .z { font-size: 0; border: 1px solid #369; } .z b { display: inline-block; width: 12px; height: 12px; background: #c33; font-size: 10px; } .h { font: 0.5px Ahem; border: 1px solid #369; width: 20px; } .e { font-size: 0.5px; width: 40em; height: 20em; background: #fc0; }
 ---
@@ -463,3 +520,37 @@ b { font-weight: inherit; }
 .page { columns: 3; column-fill: auto; height: 340px; font: 10px Ahem; } p { position: relative; z-index: 1; text-decoration-skip-ink: none; margin: 0; color: rgba(0, 0, 200, 0.2); line-height: 1.37; text-decoration-color: red; } .a { text-decoration-line: underline; text-decoration-skip-ink: none; } .b { text-decoration-line: line-through; } .c { text-decoration-line: overline; } b { font-size: 130%; font-weight: 400; } p:nth-child(1) { font-size: 9px; margin-bottom: 3.48px; } p:nth-child(2) { font-size: 10px; margin-bottom: 4.09px; } p:nth-child(3) { font-size: 11px; margin-bottom: 3.74px; } p:nth-child(4) { font-size: 12px; margin-bottom: 4.21px; } p:nth-child(5) { font-size: 13px; margin-bottom: 4.25px; } p:nth-child(6) { font-size: 13.6px; margin-bottom: 3.13px; } p:nth-child(7) { font-size: 14px; margin-bottom: 3.03px; } p:nth-child(8) { font-size: 15px; margin-bottom: 4.67px; } p:nth-child(9) { font-size: 17px; margin-bottom: 3.52px; } p:nth-child(10) { font-size: 19px; margin-bottom: 3.47px; } p:nth-child(11) { font-size: 9px; margin-bottom: 4.99px; } p:nth-child(12) { font-size: 10px; margin-bottom: 3.94px; } p:nth-child(13) { font-size: 11px; margin-bottom: 4.67px; } p:nth-child(14) { font-size: 12px; margin-bottom: 3.95px; } p:nth-child(15) { font-size: 13px; margin-bottom: 4.28px; } p:nth-child(16) { font-size: 13.6px; margin-bottom: 3.30px; } p:nth-child(17) { font-size: 14px; margin-bottom: 4.27px; } p:nth-child(18) { font-size: 15px; margin-bottom: 4.74px; } p:nth-child(19) { font-size: 17px; margin-bottom: 4.05px; } p:nth-child(20) { font-size: 19px; margin-bottom: 4.48px; } p:nth-child(21) { font-size: 9px; margin-bottom: 4.34px; } p:nth-child(22) { font-size: 10px; margin-bottom: 3.13px; } p:nth-child(23) { font-size: 11px; margin-bottom: 4.52px; } p:nth-child(24) { font-size: 12px; margin-bottom: 4.18px; } p:nth-child(25) { font-size: 13px; margin-bottom: 3.60px; } p:nth-child(26) { font-size: 13.6px; margin-bottom: 3.06px; } p:nth-child(27) { font-size: 14px; margin-bottom: 4.73px; } p:nth-child(28) { font-size: 15px; margin-bottom: 3.95px; } p:nth-child(29) { font-size: 17px; margin-bottom: 4.44px; } p:nth-child(30) { font-size: 19px; margin-bottom: 4.76px; }
 ---
 <div className="page"><p className="a">Xp <b>p</b></p><p className="a">Xp <b>p</b></p><p className="a">Xp <b>p</b></p><p className="a">Xp <b>p</b></p><p className="a">Xp <b>p</b></p><p className="a">Xp <b>p</b></p><p className="a">Xp <b>p</b></p><p className="a">Xp <b>p</b></p><p className="a">Xp <b>p</b></p><p className="a">Xp <b>p</b></p><p className="b">Xp <b>p</b></p><p className="b">Xp <b>p</b></p><p className="b">Xp <b>p</b></p><p className="b">Xp <b>p</b></p><p className="b">Xp <b>p</b></p><p className="b">Xp <b>p</b></p><p className="b">Xp <b>p</b></p><p className="b">Xp <b>p</b></p><p className="b">Xp <b>p</b></p><p className="b">Xp <b>p</b></p><p className="c">Xp <b>p</b></p><p className="c">Xp <b>p</b></p><p className="c">Xp <b>p</b></p><p className="c">Xp <b>p</b></p><p className="c">Xp <b>p</b></p><p className="c">Xp <b>p</b></p><p className="c">Xp <b>p</b></p><p className="c">Xp <b>p</b></p><p className="c">Xp <b>p</b></p><p className="c">Xp <b>p</b></p></div>
+
+=== capitals-of-languages
+@font-face { font-family: Hand; src: url("./excalifont.ttf"); }
+.page { font: 20px/24px Hand; } p { margin: 0; width: max-content; } .u { text-transform: uppercase; } .l { text-transform: lowercase; } .c { text-transform: capitalize; }
+---
+<div className="page"><p className="u">fiili ılık straße</p><p className="u" lang="tr">fiili ılık</p><p className="u" lang="az">fiili ılık</p><p className="l" lang="tr">FIİLI ILIK</p><p className="l">FIILI ILIK</p><p className="c" lang="nl">ijs ijzer island</p><p className="c" lang="tr">iki ılık</p><p className="c">ijs ijzer</p><p className="u" lang="de-AT">größe iff</p><div lang="tr"><p className="u">bitti</p><p className="u" lang="en">bitti</p></div></div>
+
+=== capitals-of-words
+.page { font: 10px Ahem; } p { margin: 0; width: max-content; text-transform: capitalize; }
+---
+<div className="page"><p>one-two (so) three a.b</p><p>one<b>two</b> <b>t</b>hree f<b>our</b></p></div>
+
+=== breaks-beside-unbroken-parts
+.page { padding: 4px; display: flex; flex-wrap: wrap; gap: 4px; align-items: start; font: 10px Ahem; color: #369; } .page > div { width: 1px; margin-right: 50px; background: #dff; } span { white-space: nowrap; } i { display: inline-block; width: 10px; height: 5px; background: #c33; } b { font-weight: 400; } u { white-space: normal; text-decoration: none; }
+---
+<div className="page">
+  <div>xx<span>yy</span></div>
+  <div>xx-<span>yy</span></div>
+  <div><i></i><span>yy</span></div>
+  <div><i></i><span><i></i>yy</span></div>
+  <div>xx<span><i></i>yy</span></div>
+  <div><span>xx-</span>yy</div>
+  <div><span><i></i></span>yy</div>
+  <div><span>xx</span><i></i></div>
+  <div><span>yy<i></i></span><span><i></i>yy</span></div>
+  <div><span>xx-</span><span>yy</span></div>
+  <div><b>xx-</b><b><span>yy</span></b></div>
+  <div><span>xx </span>yy</div>
+  <div><span>xx</span> yy</div>
+  <div>xx<span> yy</span></div>
+  <div><span>xx-<u>yy</u></span></div>
+  <div><span><u>yy-</u>xx</span></div>
+  <div><span>xx-<i></i></span></div>
+</div>

@@ -13,10 +13,12 @@ const spinTag = '::-webkit-inner-spin-button';
 const cancelTag = '::-webkit-search-cancel-button';
 const indicatorTag = '::-webkit-calendar-picker-indicator';
 const thumbTag = '::-webkit-slider-thumb';
+const chooserTag = '::file-selector-button';
+const fileTag = '::-liquid-file';
 const swatchTag = '::-webkit-color-swatch';
 const _leaves = {editorTag, sizeTag, spinTag, cancelTag};
 const caretGap = 1.0;
-const _enclosed = {...pressTypes, ...momentTypes, 'color', 'hidden'};
+const _enclosed = {...pressTypes, ...momentTypes, 'color', 'file', 'hidden'};
 const _pictured = {'img', 'canvas', 'svg', markerTag};
 const _inert = {'button', 'input', 'select', 'textarea', 'option'};
 
@@ -35,6 +37,8 @@ extension BoxKinds on Box {
     'input' => !_enclosed.contains(kind),
     _ => false,
   };
+
+  bool get isFile => tag == 'input' && kind == 'file';
 
   bool get isMoment => tag == 'input' && momentTypes.contains(kind);
 
@@ -55,7 +59,12 @@ extension BoxKinds on Box {
   Box? get legend => tag != 'fieldset'
       ? null
       : children
-            .where((child) => child.tag == 'legend' && !child.base.loose)
+            .where(
+              (child) =>
+                  child.tag == 'legend' &&
+                  !child.base.loose &&
+                  !child.base.floats,
+            )
             .firstOrNull;
 
   bool get slides => tag == 'input' && kind == 'range';

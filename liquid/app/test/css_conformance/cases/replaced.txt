@@ -1465,3 +1465,8 @@ svg { display: block; width: 23.7%; height: auto; background: #ddeeff; margin: 0
   <svg viewBox="0 0 17 7" /><svg viewBox="0 0 17 7" /><svg viewBox="0 0 17 7" /><svg viewBox="0 0 17 7" /><svg viewBox="0 0 17 7" /><svg viewBox="0 0 17 7" />
   <div className="b" /><div className="b" /><div className="b" /><div className="b" /><div className="b" /><div className="b" />
 </div>
+
+=== full-width-drawings-in-fitted-rows
+.page { width: 362px; font: 10px Ahem; } figure { margin: 0 0 4px; } .i { display: inline-flex; } .f { display: flex; width: fit-content; } .l { float: left; } .g { display: inline-grid; } .b { display: inline-block; } .a { position: absolute; } svg { display: block; width: 100%; background: #fc0; } .r { aspect-ratio: 16 / 9; } figcaption { padding: 8px 10px; } .h svg { width: 50%; } .o { height: 220px; position: relative; }
+---
+<div className="page"><figure className="i"><svg className="r" viewBox="0 0 320 180" /><figcaption>XX XX</figcaption></figure><figure className="f"><svg viewBox="0 0 320 180" /><figcaption>XX</figcaption></figure><figure className="b"><svg viewBox="0 0 40 20" /></figure><figure className="b"><svg className="r" /></figure><figure className="g"><svg viewBox="0 0 40 20" /></figure><figure className="i h"><svg viewBox="0 0 40 20" /><i>XX</i></figure><div className="o"><figure className="a"><svg viewBox="0 0 40 20" /></figure></div></div>

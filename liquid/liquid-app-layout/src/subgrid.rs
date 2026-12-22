@@ -634,6 +634,7 @@ impl Pass<'_, '_, '_> {
         for at in 0..self.node(id).children.len() {
             let kid = self.node(id).children[at];
             self.tree.nodes[kid].guise = None;
+            self.tree.nodes[kid].sized.set(false);
         }
         compute_grid_layout(self, id, inputs)
     }

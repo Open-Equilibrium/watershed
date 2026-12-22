@@ -95,7 +95,8 @@ final class BoxLayout {
         : {
             ...box.style.layout,
             ...?box.tabled,
-            if (box.tag == 'fieldset' && box.style.display == 'block')
+            if (box.style.display == 'block' &&
+                (box.tag == 'fieldset' || isColumned(box.style)))
               'display': 'flow-root',
             if (box.legend case final legend?)
               'legend': box.children.indexOf(legend),
