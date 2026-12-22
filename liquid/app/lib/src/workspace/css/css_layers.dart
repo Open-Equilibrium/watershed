@@ -88,7 +88,7 @@ double layRooms(
   var tall = size.height;
   for (final room in dialogs) {
     lay(room, view);
-    final wanted = room.children.single.size.height + _breath;
+    final wanted = room.children.single.size.height + _breath * root.style.zoom;
     tall = math.max(tall, math.min(view, wanted));
   }
   for (final room in rooms) {

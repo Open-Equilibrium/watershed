@@ -4,36 +4,61 @@ use serde_json::{Value as Json, json};
 
 const REACH: f64 = 1e6;
 
+#[derive(Clone, Copy, Debug)]
+pub struct Metrics {
+    pub em: f64,
+    pub ex: f64,
+    pub zero: f64,
+    pub cap: f64,
+    pub wide: f64,
+    pub line: f64,
+}
+
+impl Default for Metrics {
+    fn default() -> Self {
+        Self {
+            em: 16.0,
+            ex: 8.0,
+            zero: 8.0,
+            cap: 11.0,
+            wide: 16.0,
+            line: 19.0,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Context {
-    pub em: f64,
-    pub parent: f64,
-    pub parent_ex: f64,
-    pub rem: f64,
-    pub zero: f64,
-    pub ex: f64,
-    pub line: f64,
+    pub own: Metrics,
+    pub parent: Metrics,
+    pub root: Metrics,
     pub width: f64,
     pub height: f64,
+    pub container: (f64, f64),
     pub dark: bool,
     pub colour: Rgba,
+    pub zoom: f64,
+    pub scale: f64,
+    pub weight: f64,
+    pub sized: bool,
     pub folder: String,
 }
 
 impl Default for Context {
     fn default() -> Self {
         Self {
-            em: 16.0,
-            parent: 16.0,
-            parent_ex: 8.0,
-            rem: 16.0,
-            zero: 8.0,
-            ex: 8.0,
-            line: 19.0,
+            own: Metrics::default(),
+            parent: Metrics::default(),
+            root: Metrics::default(),
             width: 800.0,
             height: 600.0,
+            container: (800.0, 600.0),
             dark: false,
             colour: [0.0, 0.0, 0.0, 1.0],
+            zoom: 1.0,
+            scale: 1.0,
+            weight: 400.0,
+            sized: false,
             folder: String::new(),
         }
     }
@@ -47,9 +72,26 @@ pub enum Expr {
     Sum(Vec<Expr>),
 }
 
+fn bounded(value: f64) -> f64 {
+    match value.is_nan() {
+        true => 0.0,
+        false => value.clamp(-REACH, REACH),
+    }
+}
+
 impl Expr {
     pub fn px(px: f64) -> Self {
-        Self::Linear(px, 0.0)
+        Self::Linear(bounded(px), 0.0)
+    }
+
+    pub fn of(&self, whole: f64) -> f64 {
+        let all = |args: &[Self]| args.iter().map(|arg| arg.of(whole)).collect::<Vec<_>>();
+        match self {
+            Self::Linear(px, share) => px + share / 100.0 * whole,
+            Self::Min(args) => all(args).into_iter().fold(REACH, f64::min),
+            Self::Max(args) => all(args).into_iter().fold(-REACH, f64::max),
+            Self::Sum(args) => all(args).into_iter().sum(),
+        }
     }
 
     pub fn json(&self) -> Json {
@@ -74,10 +116,10 @@ impl Expr {
         }
     }
 
-    fn scale(self, by: f64) -> Self {
+    pub fn scale(self, by: f64) -> Self {
         let all = |args: Vec<Self>| args.into_iter().map(|arg| arg.scale(by)).collect();
         match self {
-            Self::Linear(px, share) => Self::Linear(px * by, share * by),
+            Self::Linear(px, share) => Self::Linear(bounded(px * by), bounded(share * by)),
             Self::Min(args) if by >= 0.0 => Self::Min(all(args)),
             Self::Max(args) if by >= 0.0 => Self::Max(all(args)),
             Self::Min(args) => Self::Max(all(args)),
@@ -86,7 +128,7 @@ impl Expr {
         }
     }
 
-    fn plus(self, other: Self) -> Self {
+    pub fn plus(self, other: Self) -> Self {
         match (self, other) {
             (Self::Linear(a, b), Self::Linear(c, d)) => Self::Linear(a + c, b + d),
             (Self::Sum(mut args), other) => {
@@ -143,6 +185,17 @@ impl Quantity {
         })
     }
 
+    fn with(&self, value: f64) -> Self {
+        match self {
+            Self::Number(_) => Self::Number(value),
+            Self::Percent(_) => Self::Percent(value),
+            Self::Angle(_) => Self::Angle(value),
+            Self::Time(_) => Self::Time(value),
+            Self::Share(_) => Self::Share(value),
+            Self::Length(_) => Self::Length(Expr::px(value)),
+        }
+    }
+
     fn same(&self) -> Option<f64> {
         match self {
             Self::Number(value) | Self::Percent(value) | Self::Angle(value) | Self::Time(value) => {
@@ -156,7 +209,14 @@ impl Quantity {
 
 pub fn evaluate(tokens: &[Token], context: &Context) -> Result<Quantity, String> {
     match trimmed(tokens) {
-        [token] => one(token, context),
+        [Token::Ident(word)] => Err(format!("{word} is not a number or a length")),
+        [token] => Ok(match one(token, context)? {
+            Quantity::Number(value) => Quantity::Number(bounded(value)),
+            Quantity::Percent(value) => Quantity::Percent(bounded(value)),
+            Quantity::Angle(value) => Quantity::Angle(bounded(value)),
+            Quantity::Time(value) => Quantity::Time(bounded(value)),
+            other => other,
+        }),
         [] => Err("a value is missing".into()),
         many => Err(format!(
             "{} is more than one value",
@@ -172,27 +232,54 @@ fn one(token: &Token, context: &Context) -> Result<Quantity, String> {
         Token::Dimension(number, unit) => return dimension(*number, unit, context),
         Token::Function(name, args) => return function(name, args, context),
         Token::Group('(', inner) => return sum(inner, context),
+        Token::Ident(word) => Quantity::Number(match word.to_ascii_lowercase().as_str() {
+            "pi" => std::f64::consts::PI,
+            "e" => std::f64::consts::E,
+            "infinity" => f64::INFINITY,
+            "-infinity" => f64::NEG_INFINITY,
+            "nan" => f64::NAN,
+            _ => return Err(format!("{word} is not a number or a length")),
+        }),
         other => return Err(format!("{other} is not a number or a length")),
     })
 }
 
 fn dimension(number: f64, unit: &str, context: &Context) -> Result<Quantity, String> {
     let (width, height) = (context.width / 100.0, context.height / 100.0);
+    let (across, down) = (context.container.0 / 100.0, context.container.1 / 100.0);
+    let (own, root) = (&context.own, &context.root);
+    let zoom = match unit {
+        "em" | "ch" | "ex" | "cap" | "ic" | "lh" => 1.0,
+        _ => context.zoom,
+    };
     let px = match unit {
         "px" => 1.0,
-        "em" => context.em,
-        "rem" => context.rem,
-        "ch" => context.zero,
-        "ex" => context.ex,
-        "lh" => context.line,
+        "em" => own.em,
+        "ch" => own.zero,
+        "ex" => own.ex,
+        "cap" => own.cap,
+        "ic" => own.wide,
+        "lh" => own.line,
+        "rem" => root.em,
+        "rch" => root.zero,
+        "rex" => root.ex,
+        "rcap" => root.cap,
+        "ric" => root.wide,
+        "rlh" => root.line,
         "pt" => 4.0 / 3.0,
+        "pc" => 16.0,
         "in" => 96.0,
         "cm" => 96.0 / 2.54,
         "mm" => 9.6 / 2.54,
-        "vw" | "svw" | "dvw" | "lvw" | "cqw" | "cqi" | "vi" => width,
-        "vh" | "svh" | "dvh" | "lvh" | "cqh" | "vb" => height,
-        "vmin" => width.min(height),
-        "vmax" => width.max(height),
+        "q" => 2.4 / 2.54,
+        "vw" | "svw" | "dvw" | "lvw" | "vi" | "svi" | "dvi" | "lvi" => width,
+        "cqw" | "cqi" => across,
+        "vh" | "svh" | "dvh" | "lvh" | "vb" | "svb" | "dvb" | "lvb" => height,
+        "cqh" | "cqb" => down,
+        "vmin" | "svmin" | "dvmin" | "lvmin" => width.min(height),
+        "cqmin" => across.min(down),
+        "vmax" | "svmax" | "dvmax" | "lvmax" => width.max(height),
+        "cqmax" => across.max(down),
         "deg" => return Ok(Quantity::Angle(number)),
         "rad" => return Ok(Quantity::Angle(number.to_degrees())),
         "turn" => return Ok(Quantity::Angle(number * 360.0)),
@@ -206,9 +293,7 @@ fn dimension(number: f64, unit: &str, context: &Context) -> Result<Quantity, Str
             ));
         }
     };
-    Ok(Quantity::Length(Expr::px(
-        (number * px).clamp(-REACH, REACH),
-    )))
+    Ok(Quantity::Length(Expr::px(number * px * zoom)))
 }
 
 fn function(name: &str, args: &[Token], context: &Context) -> Result<Quantity, String> {
@@ -219,20 +304,83 @@ fn function(name: &str, args: &[Token], context: &Context) -> Result<Quantity, S
             .collect()
     };
     match name {
-        "calc" => sum(args, context),
+        "calc" | "-webkit-calc" => sum(args, context),
         "min" | "max" => extreme(name == "min", list()?),
-        "clamp" => match <[Quantity; 3]>::try_from(list()?) {
-            Ok([low, middle, high]) => {
-                extreme(false, vec![low, extreme(true, vec![middle, high])?])
+        "clamp" => clamp(args, context),
+        "round" => round(args, context),
+        "progress" => match list()?.as_slice() {
+            [value, from, to] => {
+                let part = |one: &Quantity| {
+                    let plain = one.same().filter(|_| kind(one) == kind(value));
+                    plain.ok_or("progress() takes three plain values of one kind")
+                };
+                let (value, from, to) = (part(value)?, part(from)?, part(to)?);
+                let share = if from == to {
+                    0.0
+                } else {
+                    (value - from) / (to - from)
+                };
+                Ok(Quantity::Number(share.clamp(0.0, 1.0)))
             }
-            Err(_) => Err("clamp() takes three values".into()),
+            _ => Err("progress() takes a value, a start and an end".into()),
         },
-        "abs" | "sign" | "round" | "mod" | "rem" | "sin" | "cos" | "tan" | "sqrt" | "pow"
-        | "hypot" => math(name, &list()?),
+        _ if MATH.split(' ').any(|known| known == name) => math(name, &list()?),
         other => Err(format!(
             "{other}() is not supported here; use calc(), min(), max() or clamp()"
         )),
     }
+}
+
+const MATH: &str = "abs sign mod rem sin cos tan asin acos atan atan2 sqrt pow hypot log exp";
+
+fn clamp(args: &[Token], context: &Context) -> Result<Quantity, String> {
+    let parts = split(args, &Token::Comma);
+    let [low, middle, high] = parts.as_slice() else {
+        return Err("clamp() takes three values".into());
+    };
+    let open = |part: &[Token]| matches!(part, [Token::Ident(none)] if none == "none");
+    let mut value = sum(middle, context)?;
+    if !open(high) {
+        value = extreme(true, vec![value, sum(high, context)?])?;
+    }
+    if !open(low) {
+        value = extreme(false, vec![sum(low, context)?, value])?;
+    }
+    Ok(value)
+}
+
+fn round(args: &[Token], context: &Context) -> Result<Quantity, String> {
+    let mut parts = split(args, &Token::Comma);
+    let how = match parts.first() {
+        Some([Token::Ident(how)])
+            if matches!(how.as_str(), "nearest" | "up" | "down" | "to-zero") =>
+        {
+            parts.remove(0);
+            how.as_str()
+        }
+        _ => "nearest",
+    };
+    let values: Vec<Quantity> = parts
+        .into_iter()
+        .map(|part| sum(part, context))
+        .collect::<Result<_, _>>()?;
+    let plain = |index: usize| values.get(index).and_then(Quantity::same);
+    let same = values.iter().all(|value| kind(value) == kind(&values[0]));
+    let (Some(value), true, 1..=2) = (plain(0), same, values.len()) else {
+        return Err("round() takes one or two plain values of one kind".into());
+    };
+    let step = match values.len() {
+        1 => 1.0,
+        _ => plain(1).ok_or("round() takes a plain step")?.abs(),
+    };
+    let share = value / step;
+    let whole = match how {
+        "up" => share.ceil(),
+        "down" => share.floor(),
+        "to-zero" => share.trunc(),
+        _ => (share + 0.5).floor(),
+    };
+    Ok(values[0].with(whole * step))
 }
 
 fn math(name: &str, args: &[Quantity]) -> Result<Quantity, String> {
@@ -242,42 +390,54 @@ fn math(name: &str, args: &[Quantity]) -> Result<Quantity, String> {
         Some(Quantity::Angle(degrees)) => Ok(degrees.to_radians()),
         _ => number(0),
     };
+    let degrees = |radians: f64| Ok(Quantity::Angle(radians.to_degrees()));
     let first = number(0)?;
+    if args.iter().any(|arg| kind(arg) != kind(&args[0])) {
+        return Err(format!("{name}() mixes different kinds of values"));
+    }
     let value = match name {
         "sin" => return Ok(Quantity::Number(radians()?.sin())),
         "cos" => return Ok(Quantity::Number(radians()?.cos())),
         "tan" => return Ok(Quantity::Number(radians()?.tan())),
-        "sign" => return Ok(Quantity::Number(first.signum())),
-        "sqrt" => first.max(0.0).sqrt(),
-        "pow" => first.powf(number(1)?),
-        "hypot" => first.hypot(number(1)?),
-        "mod" | "rem" => first.rem_euclid(number(1)?),
-        "round" => {
-            let step = if args.len() > 1 { number(1)? } else { 1.0 };
-            (first / step).round() * step
+        "asin" => return degrees(first.asin()),
+        "acos" => return degrees(first.acos()),
+        "atan" => return degrees(first.atan()),
+        "atan2" => return degrees(first.atan2(number(1)?)),
+        "sign" => {
+            let sign = if first == 0.0 { 0.0 } else { first.signum() };
+            return Ok(Quantity::Number(sign));
         }
+        "exp" => first.exp(),
+        "log" if args.len() > 1 => first.ln() / number(1)?.ln(),
+        "log" => first.ln(),
+        "sqrt" => first.sqrt(),
+        "pow" => first.powf(number(1)?),
+        "hypot" => {
+            let all: Option<Vec<f64>> = args.iter().map(Quantity::same).collect();
+            let squares = all.ok_or_else(bad)?.into_iter().map(|part| part * part);
+            squares.sum::<f64>().sqrt()
+        }
+        "mod" => {
+            let by = number(1)?;
+            first - by * (first / by).floor()
+        }
+        "rem" => first % number(1)?,
         _ => first.abs(),
     };
-    if !value.is_finite() {
-        return Err(format!("{name}() has no finite result"));
-    }
-    Ok(match args.first() {
-        Some(Quantity::Length(_)) => Quantity::Length(Expr::px(value)),
-        Some(Quantity::Percent(_)) => Quantity::Percent(value),
-        Some(Quantity::Angle(_)) => Quantity::Angle(value),
-        Some(Quantity::Time(_)) => Quantity::Time(value),
-        _ => Quantity::Number(value),
-    })
+    Ok(args[0].with(value))
 }
 
-fn extreme(least: bool, args: Vec<Quantity>) -> Result<Quantity, String> {
-    let kind = |quantity: &Quantity| match quantity {
+fn kind(quantity: &Quantity) -> u8 {
+    match quantity {
         Quantity::Number(_) => 0,
         Quantity::Angle(_) => 1,
         Quantity::Time(_) => 2,
         Quantity::Share(_) => 3,
         _ => 4,
-    };
+    }
+}
+
+fn extreme(least: bool, args: Vec<Quantity>) -> Result<Quantity, String> {
     let name = if least { "min()" } else { "max()" };
     let Some(first) = args.first().map(kind) else {
         return Err(format!("{name} needs a value"));
@@ -348,9 +508,15 @@ fn multiply(tokens: &[Token], context: &Context) -> Result<Quantity, String> {
         total = match (operator, total, next) {
             (Token::Delim('*'), Quantity::Number(by), value)
             | (Token::Delim('*'), value, Quantity::Number(by)) => value.scale(by),
-            (Token::Delim('/'), value, Quantity::Number(by)) if by != 0.0 => value.scale(1.0 / by),
+            (Token::Delim('/'), value, Quantity::Number(by)) => value.scale(1.0 / by),
+            (Token::Delim('/'), value, by) if kind(&value) == kind(&by) => {
+                match (value.same(), by.same()) {
+                    (Some(value), Some(by)) => Quantity::Number(value / by),
+                    _ => return Err("calc() divides only plain values".into()),
+                }
+            }
             (Token::Delim('/'), ..) => {
-                return Err("calc() divides only by a number other than 0".into());
+                return Err("calc() divides only by a number or a value of the same kind".into());
             }
             _ => return Err(bad()),
         };

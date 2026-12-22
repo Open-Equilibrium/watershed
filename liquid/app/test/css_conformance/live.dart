@@ -26,7 +26,7 @@ final class LiveApps {
       () => _worker.ask({'op': 'load', 'entry': 'app.ts', 'files': files}),
     );
     expect(loaded!['status'], 'loaded', reason: '$loaded');
-    final page = CasePage(tester, _worker, item, 600, dark: false);
+    final page = CasePage(tester, _worker, item, 600, dark: false, scale: 1);
     await page.open(files);
     addTearDown(page.close);
     expect(page.refusal, isNull);

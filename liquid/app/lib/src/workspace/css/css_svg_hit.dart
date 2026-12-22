@@ -28,10 +28,15 @@ Box? _hit(List<Box> shapes, Offset at, Rect view) {
     if (box.children.isNotEmpty) {
       if (_hit(box.children, local, view) case final found?) return found;
     }
-    if (const {'g', '#text', 'text'}.contains(box.tag)) continue;
-    final path = pathOf(box);
+    if (box.tag == 'text') {
+      final held = box.shapeCache;
+      if (held is Rect && held.contains(local)) return box;
+      continue;
+    }
+    if (const {'g', '#text'}.contains(box.tag)) continue;
+    final path = pathOf(box, view.size);
     if (fills(box) && path.contains(local)) return box;
-    final reach = math.max(3, box.style.n('stroke-width', 1) / 2 + 1);
+    final reach = math.max(3, strokeOf(box, view.size) / 2 + 1);
     if (strokes(box) &&
         path.getBounds().inflate(reach.toDouble()).contains(local)) {
       for (final metric in path.computeMetrics()) {

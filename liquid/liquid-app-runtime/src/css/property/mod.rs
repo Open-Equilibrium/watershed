@@ -1,12 +1,16 @@
+mod aliases;
 mod arrangement;
 mod background;
 mod border;
+mod counter;
 mod effect;
 mod gradient;
 mod grid;
+mod idle;
 mod motion;
 mod names;
 mod position;
+mod shape;
 mod shorthand;
 mod stroke;
 mod text;
@@ -16,9 +20,13 @@ use super::colour;
 use super::tokens::{Token, print, split, trimmed, words};
 use super::value::{Context, Expr, Quantity, evaluate};
 use crate::{MAX_CSS_LAYERS, MAX_CSS_LIST};
-use names::{NEGATIVE, PERCENT, canonical};
+use aliases::canonical;
+use idle::{is_ignored, only};
+use names::{NEGATIVE, PERCENT};
 use serde_json::{Value as Json, json};
 
+pub use aliases::{is_inline_flow, mirrored};
+pub use counter::STYLES;
 pub use motion::ease;
 pub use names::{INHERITED, unknown};
 pub use shorthand::{is_shorthand, longhands};
@@ -32,6 +40,16 @@ pub fn declare(name: &str, value: &[Token], context: &Context, out: &mut Props) 
         return Err(format!("{name} has no value"));
     }
     let name = canonical(name);
+    if is_ignored(name) {
+        return Ok(());
+    }
+    if let Some((words, hint)) = only(name) {
+        let given = print(value).to_ascii_lowercase();
+        return match words.split(' ').any(|word| word == given) {
+            true => Ok(()),
+            false => Err(format!("{name}: {given} is not supported; {hint}")),
+        };
+    }
     let found = declare_known(name, value, context, out);
     found.map_err(|message| match message.starts_with("the property") {
         true => message,
@@ -49,10 +67,17 @@ fn declare_known(name: &str, value: &[Token], context: &Context, out: &mut Props
         return Ok(());
     }
     if let Some((name, flags, allowed)) = names::LENGTHS.iter().find(|(known, ..)| *known == name) {
-        let json = match *name == "column-gap" && is(value, "normal") {
+        let mut json = match *name == "column-gap" && is(value, "normal") {
             true => json!("normal"),
             false => length(value, *flags, allowed, context)?,
         };
+        if (name.starts_with("border-")
+            || name.starts_with("outline-w")
+            || *name == "column-rule-width")
+            && let Some(width) = json.as_f64().filter(|width| *width > 0.0)
+        {
+            json = json!(width.floor().max(1.0));
+        }
         out.push((name, json));
         return Ok(());
     }
@@ -63,7 +88,10 @@ fn declare_known(name: &str, value: &[Token], context: &Context, out: &mut Props
     if let Some((name, low, high)) = names::NUMBERS.iter().find(|(known, ..)| *known == name) {
         let auto = matches!(value, [Token::Ident(word)] if word == "auto" || word == "none");
         let json = match evaluate(value, context) {
-            _ if auto && matches!(*name, "z-index" | "line-clamp" | "column-count") => {
+            _ if auto
+                && (matches!(*name, "z-index" | "column-count")
+                    || name.ends_with("line-clamp")) =>
+            {
                 json!("auto")
             }
             Ok(Quantity::Number(number)) => json!(number.clamp(*low, *high)),
@@ -84,23 +112,49 @@ fn declare_known(name: &str, value: &[Token], context: &Context, out: &mut Props
         "column" | "columns" => border::declare,
         "background" | "mask" => background::declare,
         "transition" | "animation" => motion::declare,
-        "font" | "line" | "list" | "content" | "vertical" => text::declare,
-        "text" if *name == "text-decoration" => text::declare,
+        "scrollbar" => scrollbar,
+        "content" if *name != "content" => shape::declare,
+        "content" | "counter" | "quotes" => counter::declare,
+        "font" | "line" | "list" | "vertical" | "white" => text::declare,
+        "text" if matches!(*name, "text-decoration" | "text-wrap") => text::declare,
         "stroke" | "marker" => stroke::declare,
+        "" => text::stroke,
+        "clip" if *name == "clip" => shape::declare,
         "box" | "text" | "filter" | "backdrop" | "clip" => effect::declare,
         "transform" | "perspective" | "object" | "translate" | "rotate" | "scale" => {
             transform::declare
         }
+        "container" | "will" | "contain" | "zoom" | "tab" | "rx" | "ry" | "r" | "cx" | "cy"
+        | "d" | "paint" => shape::declare,
         _ => arrangement::declare,
     };
     declare(name, value, context, out)
+}
+
+fn scrollbar(name: &'static str, value: &[Token], context: &Context, out: &mut Props) -> Outcome {
+    let parts = words(value);
+    let json = match parts.as_slice() {
+        [Token::Ident(auto)] if auto == "auto" => json!([]),
+        [thumb, track] => {
+            let read = |token: &Token| colour::parse(token, context).map(colour::hex);
+            json!([read(thumb)?, read(track)?])
+        }
+        _ => return Err("use auto or two colours, for the thumb and the track".into()),
+    };
+    out.push((name, json));
+    Ok(())
 }
 
 fn keywords(name: &str, value: &[Token], allowed: &str) -> Outcome<String> {
     let given = print(value).to_ascii_lowercase();
     let several = matches!(
         name,
-        "text-decoration-line" | "grid-auto-flow" | "font-variant-numeric"
+        "text-decoration-line"
+            | "grid-auto-flow"
+            | "font-variant-numeric"
+            | "font-variant-ligatures"
+            | "font-variant-east-asian"
+            | "color-scheme"
     );
     let given = match given.strip_prefix("safe ").or(given.strip_prefix("first ")) {
         Some(rest) if name.contains("align") || name.contains("justify") => rest.to_owned(),
@@ -115,19 +169,15 @@ fn keywords(name: &str, value: &[Token], allowed: &str) -> Outcome<String> {
     if fine {
         return Ok(given);
     }
-    let hint = match (name, given.as_str()) {
-        ("text-align", "-webkit-center") => "; use center",
-        _ => "",
-    };
-    Err(format!("use one of {}{hint}", allowed.replace(' ', ", ")))
+    Err(format!("use one of {}", allowed.replace(' ', ", ")))
 }
 
 fn length(value: &[Token], flags: u8, allowed: &str, context: &Context) -> Outcome<Json> {
     if let [Token::Ident(word)] = value {
         return match word.as_str() {
-            "thin" if allowed.contains("thin") => Ok(json!(1)),
-            "medium" if allowed.contains("thin") => Ok(json!(3)),
-            "thick" if allowed.contains("thin") => Ok(json!(5)),
+            "thin" if allowed.contains("thin") => Ok(json!(context.zoom)),
+            "medium" if allowed.contains("thin") => Ok(json!(3.0 * context.zoom)),
+            "thick" if allowed.contains("thin") => Ok(json!(5.0 * context.zoom)),
             "normal" if allowed.contains("normal") => Ok(json!(0)),
             word if allowed.split(' ').any(|known| known == word) => Ok(json!(word)),
             _ => Err(format!(
@@ -142,8 +192,12 @@ fn length(value: &[Token], flags: u8, allowed: &str, context: &Context) -> Outco
         };
     }
     let expr = expression(value, flags & PERCENT != 0, context)?;
-    if flags & NEGATIVE == 0 && expr.plain().is_some_and(|px| px < 0.0) {
-        return Err("it cannot be negative".into());
+    let below = |expr: &Expr| expr.plain().is_some_and(|px| px < 0.0);
+    if flags & NEGATIVE == 0 && below(&expr) {
+        if !matches!(value, [Token::Function(..)]) {
+            return Err("it cannot be negative".into());
+        }
+        return Ok(json!(0));
     }
     Ok(expr.json())
 }

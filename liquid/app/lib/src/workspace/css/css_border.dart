@@ -12,7 +12,7 @@ import 'css_value.dart';
 
 bool outlined(CssStyle style) =>
     style.str('outline-style', 'none') != 'none' &&
-    style.n('outline-width', 3) > 0;
+    style.n('outline-width', 3 * style.zoom) > 0;
 
 void drawBorders(Canvas canvas, AppInk ink, CssStyle style, RRect shape) =>
     _drawFrame(
@@ -30,8 +30,9 @@ void _drawFrame(
   RRect shape,
   List<double> widths,
   List<Color> colours,
-  List<String> lines,
-) {
+  List<String> lines, {
+  (RRect, RRect)? whole,
+}) {
   if (lines.any(_deep.contains)) {
     return _drawDeep(canvas, ink, shape, widths, colours, lines);
   }
@@ -59,37 +60,45 @@ void _drawFrame(
         return;
     }
   }
-  final (outer, hole) = (shape.outerRect, inner.outerRect);
-  final corners = [
-    outer.topLeft,
-    outer.topRight,
-    outer.bottomRight,
-    outer.bottomLeft,
-  ];
-  final within = [
-    hole.topLeft,
-    hole.topRight,
-    hole.bottomRight,
-    hole.bottomLeft,
-  ];
+  final outer = shape.outerRect;
+  final (full, middle) = whole ?? (shape, inner);
   const edges = [(3, 0), (0, 1), (1, 2), (2, 3)];
   const joined = {'solid', 'double'};
   final done = <int>{};
-  for (var side = 0; side < 4; side++) {
+  for (final side in const [1, 3, 0, 2]) {
     final (width, colour, line) = (widths[side], colours[side], lines[side]);
     if (width <= 0 || colour.a == 0 || done.contains(side)) continue;
     if (!alike || rounded) {
       final part = Path();
-      for (var other = side; other < 4; other++) {
-        final same = colours[other] == colour && lines[other] == line;
-        if (other > side && !(same && joined.contains(line))) continue;
+      final group = [
+        side,
+        if (joined.contains(line))
+          for (var other = 0; other < 4; other++)
+            if (other != side &&
+                !done.contains(other) &&
+                colours[other] == colour &&
+                lines[other] == line)
+              other,
+      ];
+      done.addAll(group);
+      bool covered(int corner) => edges.indexed.any(
+        (edge) =>
+            (edge.$2.$1 == corner || edge.$2.$2 == corner) &&
+            !done.contains(edge.$1) &&
+            lines[edge.$1] == 'solid' &&
+            widths[edge.$1] > 0 &&
+            colours[edge.$1].a == 1,
+      );
+      for (final other in group) {
         final (from, to) = edges[other];
-        part.addPolygon(_mitre(shape, corners, within, from, to), true);
-        done.add(other);
+        part.addPolygon(
+          _mitre(full, middle, from, to, (covered(from), covered(to))),
+          true,
+        );
       }
       canvas
         ..save()
-        ..clipPath(part, doAntiAlias: rounded);
+        ..clipPath(part);
     }
     switch (line) {
       case 'solid':
@@ -120,10 +129,10 @@ void _drawFrame(
 
 List<Offset> _mitre(
   RRect shape,
-  List<Offset> corners,
-  List<Offset> within,
+  RRect inner,
   int from,
   int to,
+  (bool, bool) square,
 ) {
   final radii = [
     shape.tlRadius,
@@ -131,6 +140,14 @@ List<Offset> _mitre(
     shape.brRadius,
     shape.blRadius,
   ];
+  List<Offset> cornersOf(Rect rect) => [
+    rect.topLeft,
+    rect.topRight,
+    rect.bottomRight,
+    rect.bottomLeft,
+  ];
+  final corners = cornersOf(shape.outerRect);
+  final within = cornersOf(inner.outerRect);
   Offset reach(int corner) {
     final by = within[corner] - corners[corner];
     double times(double radius, double width) =>
@@ -147,7 +164,17 @@ List<Offset> _mitre(
     final far = (by.dx * u.dy - by.dy * u.dx) / cross;
     if (near > 0 && near < 1 && far > 0 && far < 1) return [a, b, a + u * near];
   }
-  return [a, b, b + v, a + u];
+  Offset inwards(Offset by, {required bool square}) => !square
+      ? by
+      : a.dy == b.dy
+      ? Offset(0, by.dy)
+      : Offset(by.dx, 0);
+  return [
+    a,
+    b,
+    b + inwards(v, square: square.$2),
+    a + inwards(u, square: square.$1),
+  ];
 }
 
 const _deep = {'inset', 'outset', 'groove', 'ridge'};
@@ -180,15 +207,24 @@ void _drawDeep(
   }
   final half = [
     for (final (side, width) in widths.indexed)
-      twofold.contains(lines[side]) ? (width / 2).ceilToDouble() : width,
+      flat[side] == 'solid' ? (width / 2).ceilToDouble() : width,
   ];
   final rest = [for (final (side, width) in widths.indexed) width - half[side]];
-  _drawFrame(canvas, ink, shape, half, shaded(outer: true), flat);
+  final whole = (
+    shape,
+    insetShape(
+      shape,
+      EdgeInsets.fromLTRB(widths[0], widths[1], widths[2], widths[3]),
+    ),
+  );
+  final above = shaded(outer: true);
+  _drawFrame(canvas, ink, shape, half, above, flat, whole: whole);
   final inner = insetShape(
     shape,
     EdgeInsets.fromLTRB(half[0], half[1], half[2], half[3]),
   );
-  _drawFrame(canvas, ink, inner, rest, shaded(outer: false), flat);
+  final below = shaded(outer: false);
+  _drawFrame(canvas, ink, inner, rest, below, flat, whole: whole);
 }
 
 void _stroked(
@@ -321,7 +357,8 @@ void _drawRing(Canvas canvas, Box box, Rect rect, Color colour) {
   final style = box.style;
   final control = controlOf(box);
   final native = isNative(style) && control != Control.range;
-  final by = style.n('outline-offset') + (style.bordered ? 0 : 1);
+  final zoom = style.zoom;
+  final by = style.n('outline-offset') + (style.bordered ? 0 : zoom);
   final outer = switch (box.props['type']) {
     'radio' when native => RRect.fromRectAndRadius(
       rect.inflate(by),
@@ -330,12 +367,12 @@ void _drawRing(Canvas canvas, Box box, Rect rect, Color colour) {
     _ when style.rounded => outsetShape(style.shape(rect), by),
     _ => RRect.fromRectAndRadius(
       rect.inflate(by),
-      Radius.circular(native && control != Control.menu ? 3 : 4),
+      Radius.circular((native && control != Control.menu ? 3 : 4) * zoom),
     ),
   };
   canvas.drawDRRect(
     outer,
-    insetShape(outer, const EdgeInsets.all(2)),
+    insetShape(outer, EdgeInsets.all(2 * zoom)),
     Paint()..color = colour,
   );
 }
@@ -343,7 +380,7 @@ void _drawRing(Canvas canvas, Box box, Rect rect, Color colour) {
 void drawOutline(Canvas canvas, AppInk ink, Box box, Rect rect) {
   final style = box.style;
   final shape = style.shape(rect);
-  final width = style.n('outline-width', 3);
+  final width = style.n('outline-width', 3 * style.zoom);
   final grown = outsetShape(shape, style.n('outline-offset') + width);
   final colour = colourOf(style.map['outline-color']) ?? style.colour;
   final kind = style.str('outline-style');

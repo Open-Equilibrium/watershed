@@ -166,7 +166,7 @@ final class CssEvents {
       local.dy,
       box.size.width,
       box.size.height,
-    ].map(tidy).toList();
+    ].map((side) => tidy(side / scene.scale)).toList();
   }
 }
 

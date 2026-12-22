@@ -42,7 +42,7 @@ List<Joint> _jointsOf(Box shape) {
   double at(String name) => number(shape.props[name]);
   switch (shape.tag) {
     case 'path':
-      svgPath('${shape.props['d'] ?? ''}', made);
+      svgPath('${shape.style.map['d'] ?? shape.props['d'] ?? ''}', made);
     case 'line':
       made
         ..start(at('x1'), at('y1'))
@@ -72,8 +72,14 @@ double _turn(Box marker, Joint joint, String side) {
   return (from + to) / 2 + (backwards ? math.pi : 0);
 }
 
-(Matrix4, Rect)? markerPlace(Box marker, Box shape, Joint joint, String side) {
-  final view = Rect.fromLTWH(
+(Matrix4, Rect)? markerPlace(
+  Box marker,
+  Box shape,
+  Joint joint,
+  String side,
+  Size view,
+) {
+  final tile = Rect.fromLTWH(
     0,
     0,
     number(marker.props['markerWidth'], 3),
@@ -81,9 +87,9 @@ double _turn(Box marker, Joint joint, String side) {
   );
   final scale = marker.props['markerUnits'] == 'userSpaceOnUse'
       ? 1.0
-      : shape.style.n('stroke-width', 1);
-  if (view.isEmpty || scale <= 0) return null;
-  final inner = svgMatrix(marker, view);
+      : strokeOf(shape, view);
+  if (tile.isEmpty || scale <= 0) return null;
+  final inner = svgMatrix(marker, tile);
   final origin = MatrixUtils.transformPoint(
     inner,
     Offset(number(marker.props['refX']), number(marker.props['refY'])),
@@ -92,5 +98,5 @@ double _turn(Box marker, Joint joint, String side) {
     ..rotateZ(_turn(marker, joint, side))
     ..scaleByDouble(scale, scale, 1, 1)
     ..translateByDouble(-origin.dx, -origin.dy, 0, 1);
-  return (matrix, view);
+  return (matrix, tile);
 }

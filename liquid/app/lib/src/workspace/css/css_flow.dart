@@ -10,6 +10,9 @@ import 'css_layout_native.dart';
 import 'css_lines.dart';
 import 'css_shape.dart';
 import 'css_style.dart';
+import 'css_value.dart';
+
+const _balanced = 6;
 
 typedef HostAt = InlineHost Function(double width);
 
@@ -44,7 +47,33 @@ final class TextFlow {
 
   double _wide(double room, {bool least = false}) {
     final host = hostAt(least ? minContent : maxContent);
-    return LineBreaker.widest(_breaker(host).lines(room, least: least));
+    final indent = resolve(_base.map['text-indent'], 0);
+    return LineBreaker.widest(
+      _breaker(host).lines(room, least: least, indent: indent),
+    );
+  }
+
+  List<Line> _broken(InlineHost host, double width, double indent) {
+    List<Line> at(double room) => _breaker(host).lines(room, indent: indent);
+    final usual = at(width);
+    final count = usual.length;
+    if (_base.str('text-wrap-style') != 'balance' ||
+        _base.nowrap ||
+        count < 2 ||
+        count > _balanced) {
+      return usual;
+    }
+    var (least, most, best) = (0.0, width, usual);
+    while (most - least > 1 / 64) {
+      final middle = (least + most) / 2;
+      final tried = at(middle);
+      if (tried.length > count || LineBreaker.widest(tried) > middle + 0.01) {
+        least = middle;
+      } else {
+        (most, best) = (middle, tried);
+      }
+    }
+    return best;
   }
 
   LineBreaker _breaker(InlineHost host) =>
@@ -76,9 +105,12 @@ final class TextFlow {
     final host = hostAt(width);
     final base = _base;
     final clamp = base.map['line-clamp'];
+    final indent = resolve(base.map['text-indent'], width);
     return LinePlacer(base, box.pieces!, shaper, host, width).place(
-      _breaker(host).lines(width),
+      _broken(host, width, indent),
       align: base.str('text-align', 'start'),
+      last: base.str('text-align-last', 'auto'),
+      indent: indent,
       most: clamp is num ? clamp.round() : null,
       cut: base.clipsX && base.str('text-overflow') == 'ellipsis',
     );
@@ -102,6 +134,7 @@ final class _Wrapped {
   final double width;
   final List<double> heights;
   final InlineHost host;
+  late final indent = resolve(flow._base.map['text-indent'], width);
   Beside beside;
   final placed = <AtomicPart>[];
   final waiting = <int>[];
@@ -131,11 +164,12 @@ final class _Wrapped {
   }
 
   (int, Line) _next(LineBreaker breaker, int start, double top, double tall) {
+    final before = start == 0 ? indent : 0.0;
     var most = 1 << 30;
     while (true) {
       waiting.clear();
       undo.clear();
-      final (end, line) = breaker.next(start, _room(top, tall), (
+      final (end, line) = breaker.next(start, _room(top, tall), before, (
         piece,
         at,
         x, {
@@ -193,6 +227,8 @@ final class _Wrapped {
         line.at(left, right - left),
         top,
         align,
+        last: base.str('text-align-last', 'auto'),
+        indent: start == 0 ? indent : 0,
         cut: cut,
       );
       final actual = placer.bottom - top;

@@ -5,6 +5,7 @@ import 'package:vector_math/vector_math_64.dart' show Matrix4;
 
 import 'css_box.dart';
 import 'css_path.dart';
+import 'css_style.dart';
 import 'css_transform.dart';
 import 'css_value.dart';
 
@@ -14,12 +15,15 @@ Rect? viewBoxOf(Box svg) {
   return Rect.fromLTWH(parts[0], parts[1], parts[2], parts[3]);
 }
 
-Rect viewOf(Box svg) => viewBoxOf(svg) ?? svg.rect;
+Rect viewOf(Box svg) =>
+    viewBoxOf(svg) ?? Offset.zero & svg.size / svg.style.zoom;
 
 Matrix4 svgMatrix(Box svg, Rect rect) {
   final view = viewBoxOf(svg);
   final matrix = Matrix4.translationValues(rect.left, rect.top, 0);
-  if (view == null || view.isEmpty) return matrix;
+  if (view == null || view.isEmpty) {
+    return matrix..scaleByDouble(svg.style.zoom, svg.style.zoom, 1, 1);
+  }
   var (x, y) = (rect.width / view.width, rect.height / view.height);
   final fit = '${svg.props['preserveAspectRatio'] ?? 'xMidYMid meet'}';
   if (fit != 'none') {
@@ -78,17 +82,10 @@ const undrawnShapes = {
   'filter',
 };
 
-double diagonal(Size size) =>
-    math.sqrt((size.width * size.width + size.height * size.height) / 2);
-
-double share(Object? raw, double basis) => '$raw'.endsWith('%')
-    ? number('$raw'.replaceAll('%', '')) / 100 * basis
-    : number(raw);
-
 Rect unitRect(Box box, String units, Rect bounds, Rect view, Rect fallback) {
   final user = box.props[units] == 'userSpaceOnUse';
   double at(String name, double other, double basis) =>
-      share(box.props[name] ?? '${other * 100}%', user ? basis : 1);
+      lengthOf(box.props[name] ?? '${other * 100}%', user ? basis : 1);
   final area = Rect.fromLTWH(
     at('x', fallback.left, view.width),
     at('y', fallback.top, view.height),
@@ -117,9 +114,12 @@ bool strokes(Box box) =>
 
 bool fills(Box box) => box.style.map['fill'] != 'none';
 
-Path pathOf(Box box) {
+bool sameOutline(Box a, Box b) => const [
+  ...['d', 'x', 'y', 'cx', 'cy', 'r', 'rx', 'ry', 'width', 'height'],
+].every((name) => same(a.base.map[name], b.base.map[name]));
+
+Path pathOf(Box box, Size view) {
   final held = box.shapeCache;
-  final view = _portOf(box);
   final path = held is (Size, Path) && held.$1 == view
       ? held.$2
       : _pathOf(box, view);
@@ -130,14 +130,6 @@ Path pathOf(Box box) {
         : PathFillType.nonZero;
 }
 
-Size _portOf(Box shape) {
-  var box = shape;
-  while (box.tag != 'svg' && box.parent != null) {
-    box = box.parent!;
-  }
-  return viewOf(box).size;
-}
-
 List<Offset> pointsOf(Box box) {
   final parts = numbers('${box.props['points'] ?? ''}');
   return [
@@ -146,22 +138,59 @@ List<Offset> pointsOf(Box box) {
   ];
 }
 
+double lengthOf(Object? raw, double basis, [double em = 16]) {
+  final text = '${raw ?? ''}'.trim();
+  double share(String unit) =>
+      number(text.substring(0, text.length - unit.length));
+  if (text.endsWith('%')) return share('%') / 100 * basis;
+  if (text.endsWith('rem')) return share('rem') * 16;
+  if (text.endsWith('em')) return share('em') * em;
+  return number(raw);
+}
+
+double diagonal(Size size) =>
+    math.sqrt((size.width * size.width + size.height * size.height) / 2);
+
+double strokeOf(Box box, Size view) =>
+    resolve(box.style.map['stroke-width'], diagonal(view), 1);
+
+List<String> paintOrder(CssStyle style) {
+  final order = style.list('paint-order');
+  return order.isEmpty
+      ? const ['fill', 'stroke', 'markers']
+      : [for (final word in order) '$word'];
+}
+
 Path _pathOf(Box box, Size view) {
-  double at(String name) => share(box.props[name], switch (name) {
-    'x' || 'x1' || 'x2' || 'cx' || 'rx' || 'width' => view.width,
-    'r' => diagonal(view),
-    _ => view.height,
-  });
+  double? given(String name) {
+    final basis = switch (name) {
+      'x' || 'x1' || 'x2' || 'cx' || 'rx' || 'width' => view.width,
+      'y' || 'y1' || 'y2' || 'cy' || 'ry' || 'height' => view.height,
+      _ => diagonal(view),
+    };
+    final own = box.style.map[name];
+    if (own is num || own is List || own is Map) return resolve(own, basis);
+    final raw = box.props[name];
+    return raw == null || raw == 'auto'
+        ? null
+        : lengthOf(raw, basis, box.style.fontSize);
+  }
+
+  double at(String name) => given(name) ?? 0;
   switch (box.tag) {
     case 'path':
-      return svgPath('${box.props['d'] ?? ''}');
+      return svgPath('${box.style.map['d'] ?? box.props['d'] ?? ''}');
     case 'rect':
-      final rx = at(box.props['rx'] == null ? 'ry' : 'rx');
-      final ry = at(box.props['ry'] == null ? 'rx' : 'ry');
+      final (width, height) = (at('width'), at('height'));
+      if (width <= 0 || height <= 0) return Path();
+      final (rx, ry) = (given('rx'), given('ry'));
       return Path()..addRRect(
         RRect.fromRectAndRadius(
-          Rect.fromLTWH(at('x'), at('y'), at('width'), at('height')),
-          Radius.elliptical(rx, ry),
+          Rect.fromLTWH(at('x'), at('y'), width, height),
+          Radius.elliptical(
+            math.min(math.max(0, rx ?? ry ?? 0), width / 2),
+            math.min(math.max(0, ry ?? rx ?? 0), height / 2),
+          ),
         ),
       );
     case 'circle':

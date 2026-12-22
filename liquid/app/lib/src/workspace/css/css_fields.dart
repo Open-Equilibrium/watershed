@@ -12,6 +12,7 @@ import 'css_layers.dart';
 import 'css_shape.dart';
 import 'css_suggestions.dart';
 import 'css_value.dart';
+import 'css_zoomed.dart';
 
 class CssField extends StatelessWidget {
   const CssField({
@@ -27,10 +28,11 @@ class CssField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (box.tag == 'select') return _select();
+    Widget zoomed(Widget child) => Zoomed(by: box.style.zoom, child: child);
+    if (box.tag == 'select') return zoomed(_select());
     return switch (box.kind) {
       'checkbox' || 'radio' => _Tick(box: box, input: input),
-      'range' => _Range(box: box, input: input),
+      'range' => zoomed(_Range(box: box, input: input)),
       _ => _Text(box: box, input: input, shaper: shaper),
     };
   }
@@ -249,6 +251,7 @@ class _TextState extends State<_Text> implements CssTextControl {
         _ => TextAlign.left,
       },
       style: style,
+      cursorWidth: box.style.zoom,
       cursorColor: colourOf(box.style.map['caret-color']) ?? box.style.colour,
       inputFormatters: [
         if (box.kind == 'number')
@@ -278,7 +281,10 @@ class _TextState extends State<_Text> implements CssTextControl {
       ),
     );
     return _offered
-        ? _offers.around(math.max(140, box.size.width), placed)
+        ? _offers.around(
+            math.max(140, box.size.width / _input.scene.scale),
+            placed,
+          )
         : placed;
   }
 

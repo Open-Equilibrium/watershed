@@ -78,6 +78,7 @@ final class Box {
   EdgeInsets padding = EdgeInsets.zero;
   EdgeInsets inset = EdgeInsets.zero;
   Offset scroll = Offset.zero;
+  double bar = 0;
   BoxLayout? layout;
 
   TextFlow? flow;
@@ -94,6 +95,7 @@ final class Box {
   List<Box> layers = [];
   Record? record;
   int number = 1;
+  bool contains = false;
   CssStyle? markerStyle;
   String? markerText;
 

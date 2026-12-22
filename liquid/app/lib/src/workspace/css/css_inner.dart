@@ -13,7 +13,7 @@ double innerWidth(Box size, TextShaper shaper) {
     double wide(Object? text) => shaper.shape('$text', style).width;
     var sum = wide(size.props['plain']);
     for (final field in fields) {
-      sum += 2 + (field! as List).map(wide).reduce(math.max);
+      sum += 2 * style.zoom + (field! as List).map(wide).reduce(math.max);
     }
     return sum.ceilToDouble();
   }
@@ -50,12 +50,28 @@ void paintSpin(Canvas canvas, Box box, Rect rect) {
   final dark = isDark(box.style);
   canvas.drawRect(rect, Paint()..color = Color(dark ? 0xff424242 : 0xfff1f1f1));
   final ink = Paint()..color = Color(dark ? 0xffffffff : 0xff505050);
-  final (x, y) = (rect.center.dx, rect.center.dy.roundToDouble());
-  for (var row = 0; row < 3; row++) {
-    final wide = 1.0 + row * 2;
-    canvas
-      ..drawRect(Rect.fromLTWH(x - wide / 2, y - 3 + row, wide, 1), ink)
-      ..drawRect(Rect.fromLTWH(x - wide / 2, y + 2 - row, wide, 1), ink);
+  final half = (rect.height / 2).roundToDouble();
+  final long = math.max(rect.width, half);
+  final side = math
+      .min(math.min(rect.width - 2, half), long - 2 * (long / 4).ceil())
+      .floorToDouble();
+  if (side < 1) return;
+  final rise = side ~/ 2 + 1;
+  final inside = ((side + side % 2 - rise) / 2).ceil();
+  final (x, slack) = (rect.center.dx, (half - side) / 2);
+  for (final (tip, way) in [
+    (rect.top + slack.ceil() + inside, 1),
+    (rect.bottom - slack.floor() - inside, -1),
+  ]) {
+    final base = tip + way * rise;
+    canvas.drawPath(
+      Path()
+        ..moveTo(x, tip)
+        ..lineTo(x + side / 2, base)
+        ..lineTo(x - side / 2, base)
+        ..close(),
+      ink,
+    );
   }
 }
 

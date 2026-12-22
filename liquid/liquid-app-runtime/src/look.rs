@@ -1,17 +1,32 @@
 use crate::{
     AppError, MAX_VIEW_DEPTH, MAX_VIEW_NODES,
-    css::{self, Styles},
+    css::{self, Styles, Surroundings},
     error::{build, limit, run},
     transform::{Modules, stylesheets},
 };
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 
 #[derive(Default)]
 pub struct Look {
     pub styles: Styles,
     drawings: BTreeMap<String, Value>,
+    pictures: BTreeMap<String, Value>,
     images: Vec<String>,
+}
+
+fn count(node: &Value) -> usize {
+    let children = node["children"].as_array().into_iter().flatten();
+    1 + children.map(count).sum::<usize>()
+}
+
+fn urls(tree: &Value) -> impl Iterator<Item = &str> {
+    let styles = tree["css"]["styles"].as_array().into_iter().flatten();
+    let layers = styles.flat_map(|style| {
+        let lists = ["background-image", "mask-image"].map(|name| style[name].as_array());
+        lists.into_iter().flatten().flatten()
+    });
+    layers.filter_map(|layer| layer["url"].as_str())
 }
 
 impl Look {
@@ -26,15 +41,10 @@ impl Look {
             .filter_map(|name| Some((name.as_str(), files.get(name)?.as_str())))
             .collect();
         let mut styles = Styles::new(&sheets)?;
-        styles.learn(files);
+        styles.learn(files)?;
         for (url, place) in &styles.urls {
             if !files.contains_key(url) {
                 return Err(build(format!("{place}: the App has no file {url}")));
-            }
-            if url.ends_with(".svg") {
-                return Err(build(format!(
-                    "{place}: {url}: an SVG file works in <img src>, not in url()"
-                )));
             }
         }
         let assets = files.iter().filter(|(name, _)| css::is_asset(name));
@@ -47,11 +57,40 @@ impl Look {
             }
             images.push(name.clone());
         }
+        let plain = Styles::new(&[])?;
+        let styled = |(name, drawing): (&String, &Value)| {
+            let picture = css::style(&plain, drawing, &Surroundings::default())?;
+            Ok::<_, AppError>((name.clone(), picture))
+        };
+        let pictures = drawings.iter().map(styled).collect::<Result<_, _>>()?;
         Ok(Self {
             styles,
             drawings,
+            pictures,
             images,
         })
+    }
+
+    pub fn styled(&self, tree: &Value, around: &Surroundings) -> Result<Value, AppError> {
+        let mut tree = css::style(&self.styles, tree, around)?;
+        let (mut used, mut nodes) = (Map::new(), 0);
+        for url in urls(&tree) {
+            self.file(url)?;
+            let Some(picture) = self.pictures.get(url).filter(|_| !used.contains_key(url)) else {
+                continue;
+            };
+            nodes += count(picture);
+            if nodes > MAX_VIEW_NODES {
+                return Err(limit(format!(
+                    "the SVG files in url() have more than {MAX_VIEW_NODES} elements"
+                )));
+            }
+            used.insert(url.to_owned(), picture.clone());
+        }
+        if !used.is_empty() {
+            tree["css"]["pictures"] = Value::Object(used);
+        }
+        Ok(tree)
     }
 
     pub fn file(&self, src: &str) -> Result<String, AppError> {

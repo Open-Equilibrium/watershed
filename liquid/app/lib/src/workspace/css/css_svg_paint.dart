@@ -31,14 +31,14 @@ final class SvgServers {
     final user = box.props['gradientUnits'] == 'userSpaceOnUse';
     if (!user && bounds.isEmpty) return null;
     double at(String name, double fallback, double basis) =>
-        share(box.props[name] ?? '${fallback * 100}%', user ? basis : 1);
+        lengthOf(box.props[name] ?? '${fallback * 100}%', user ? basis : 1);
 
     final colours = <Color>[];
     final places = <double>[];
     for (final stop in box.children.where((child) => child.tag == 'stop')) {
       final colour =
           colourOf(stop.style.map['stop-color']) ?? const Color(0xff000000);
-      final place = share(stop.props['offset'], 1);
+      final place = lengthOf(stop.props['offset'], 1);
       colours.add(
         colour.withValues(alpha: colour.a * stop.style.n('stop-opacity', 1)),
       );

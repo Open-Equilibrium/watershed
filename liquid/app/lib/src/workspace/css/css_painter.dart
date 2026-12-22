@@ -1,7 +1,6 @@
-import 'dart:ui' as ui;
-
 import 'package:flutter/rendering.dart';
 
+import 'css_background.dart';
 import 'css_border.dart';
 import 'css_box.dart';
 import 'css_kinds.dart';
@@ -13,7 +12,6 @@ import 'css_decor.dart';
 import 'css_filter.dart';
 import 'css_geometry.dart';
 import 'css_glass.dart';
-import 'css_gradient.dart';
 import 'css_ink.dart';
 import 'css_record.dart';
 import 'css_space.dart';
@@ -30,9 +28,11 @@ final class ScenePainter {
   bool _shown(Box box) => _inColumn?.starts(box) ?? true;
 
   AppInk get ink => content.ink;
+  late Box _root;
 
   void paint(PaintingContext context, Offset offset, Box root) {
     ink.renew();
+    _root = root;
     final grouped = root.layers.any((layer) => layer.style.blend != null);
     _group(context, offset, root, grouped);
   }
@@ -86,7 +86,7 @@ final class ScenePainter {
   void _effects(PaintingContext context, Offset at, Box box) {
     final style = box.style;
     void clipped(PaintingContext context, Offset at) {
-      final path = clipPath(style, at & box.size);
+      final path = clipPath(box, at & box.size);
       if (path == null) return _filtered(context, at, box);
       context.pushClipPath(
         box.heavy,
@@ -98,16 +98,13 @@ final class ScenePainter {
     }
 
     void masked(PaintingContext context, Offset at) {
-      if (style.mask is! Map || box.heavy) return clipped(context, at);
+      if (!style.masked || box.heavy) return clipped(context, at);
       context.canvas.saveLayer(null, Paint());
       clipped(context, at);
+      context.canvas.saveLayer(null, Paint()..blendMode = BlendMode.dstIn);
+      paintMask(context.canvas, at & box.size, box, ink);
       context.canvas
-        ..drawRect(
-          (at & box.size).inflate(0.5),
-          Paint()
-            ..blendMode = BlendMode.dstIn
-            ..shader = gradient(style.mask! as Json, at & box.size),
-        )
+        ..restore()
         ..restore();
     }
 
@@ -126,7 +123,7 @@ final class ScenePainter {
         !outlined(style) &&
         style.list('box-shadow').isEmpty &&
         style.filters.isEmpty &&
-        style.mask is! Map &&
+        !style.masked &&
         style.clip.isEmpty) {
       paintDecor(context.canvas, ink, at & box.size, box, alpha: style.opacity);
       return;
@@ -143,8 +140,8 @@ final class ScenePainter {
 
   bool _folded(CssStyle style) =>
       style.opacity < 1 &&
-      style.mask is! Map &&
-      imageFilter(style.filters) != null &&
+      !style.masked &&
+      changes(style.filters) &&
       !style.filters.any((filter) => (filter! as List).first == 'drop-shadow');
 
   double _veil(CssStyle style) => _folded(style) ? 1 : style.opacity;
@@ -153,53 +150,59 @@ final class ScenePainter {
     final style = box.style;
     final filters = style.filters;
     if (filters.isEmpty) return _backed(context, at, box);
+    final space = ink.upright(placeOf(_root, box).storage);
     final filter = imageFilter([
       ...filters,
       if (_folded(style)) ['opacity', style.opacity],
-    ]);
+    ], space);
     if (box.heavy) {
       if (filter == null) return _backed(context, at, box);
-      context.pushLayer(
-        ImageFilterLayer(imageFilter: filter),
-        (context, at) => _backed(context, at, box),
-        at,
-      );
-      return;
+      void turned(
+        PaintingContext context,
+        Matrix4? by,
+        void Function(PaintingContext context) paint,
+      ) => by == null
+          ? paint(context)
+          : context.pushTransform(true, Offset.zero, by, (c, _) => paint(c));
+      return turned(context, space.undo, (context) {
+        context.pushLayer(
+          ImageFilterLayer(imageFilter: filter),
+          (context, at) =>
+              turned(context, space.redo, (c) => _backed(c, at, box)),
+          at,
+        );
+      });
     }
     final canvas = context.canvas;
     for (final raw in filters) {
       if (raw case ['drop-shadow', num x, num y, num blur, final colour]) {
         canvas
           ..save()
-          ..translate(x.toDouble(), y.toDouble())
-          ..saveLayer(
-            null,
-            Paint()
-              ..imageFilter = ui.ImageFilter.blur(
-                sigmaX: soft(blur),
-                sigmaY: soft(blur),
-                tileMode: TileMode.decal,
-              )
-              ..colorFilter = ColorFilter.mode(
-                colourOf(colour) ?? const Color(0x00000000),
-                BlendMode.srcIn,
-              ),
-          );
-        _content(context, at, box);
-        canvas
-          ..restore()
-          ..restore();
+          ..translate(x.toDouble(), y.toDouble());
+        space.layer(
+          canvas,
+          Paint()
+            ..imageFilter = blurred(blur, space)
+            ..colorFilter = ColorFilter.mode(
+              colourOf(colour) ?? const Color(0x00000000),
+              BlendMode.srcIn,
+            ),
+          () => _content(context, at, box),
+        );
+        canvas.restore();
       }
     }
     if (filter == null) return _content(context, at, box);
-    canvas.saveLayer(null, Paint()..imageFilter = filter);
-    _content(context, at, box);
-    canvas.restore();
+    space.layer(
+      canvas,
+      Paint()..imageFilter = filter,
+      () => _content(context, at, box),
+    );
   }
 
   void _backed(PaintingContext context, Offset at, Box box) {
     final filters = box.style.backdrop;
-    if (imageFilter(filters) == null) {
+    if (!changes(filters)) {
       final grouped = box.layers.any((layer) => layer.style.blend != null);
       return _group(context, at, box, grouped);
     }
@@ -217,17 +220,31 @@ final class ScenePainter {
     _content(context, at, box);
   }
 
+  bool _fits(Record? held, Box box) =>
+      held != null &&
+      (held.space == null ||
+          ink.upright(placeOf(_root, box).storage).matches(held.space!));
+
   Record _record(Box box) {
     final slice = _inColumn;
     if (!identical(slice?.strip, box)) {
-      return box.record ??= recordOf(box, content);
+      final held = box.record;
+      if (_fits(held, box)) return held!;
+      return box.record = recordOf(box, content, placeOf(_root, box));
     }
     final records = box.columns!.records;
     if (box.record == null) {
-      box.record = (self: const [], flow: const []);
+      box.record = (self: const [], flow: const [], space: null);
       records.clear();
     }
-    return records[slice!.column] ??= recordOf(box, content, slice);
+    final held = records[slice!.column];
+    if (_fits(held, box)) return held!;
+    return records[slice.column] = recordOf(
+      box,
+      content,
+      placeOf(_root, box),
+      slice,
+    );
   }
 
   void _content(PaintingContext context, Offset at, Box box) {

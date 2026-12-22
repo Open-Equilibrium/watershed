@@ -1,6 +1,8 @@
 use super::names::KEYWORDS;
-use super::{Outcome, Props, bounded, choice, declare_known, expression, keywords};
-use crate::css::tokens::{Token, print, split, trimmed, words};
+use super::{Outcome, Props, bounded, choice, declare_known, expression, is, keywords};
+use crate::css::assets;
+use crate::css::font_face::{lean, stretch};
+use crate::css::tokens::{Token, print, split, words};
 use crate::css::value::{Context, Quantity, evaluate};
 use serde_json::{Value as Json, json};
 
@@ -11,10 +13,22 @@ pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut
         "list-style" => return list_style(value, context, out),
         "font-variant" => return variant(value, context, out),
         "font-family" => families(value),
-        "font-size" => json!(font_size(value, context)?),
+        "font-size" => {
+            let (size, kind) = font_size(value, context)?;
+            out.push(("font-size-kind", kind));
+            json!(size)
+        }
         "font-weight" => json!(weight(value, context)?),
+        "font-style" => json!(lean(value, context)?),
+        "font-stretch" => json!(stretch(value, context)?),
+        "font-synthesis" => return synthesis(value, out),
         "line-height" => line_height(value, context)?,
-        "content" => content(value)?,
+        "font-size-kind" => return Err("set font-size".into()),
+        "list-style-image" => image(value, context)?,
+        "text-wrap" => {
+            return each(value, &["text-wrap-mode", "text-wrap-style"], context, out);
+        }
+        "white-space" => return white_space(value, out),
         "vertical-align" => vertical_align(value, context)?,
         _ => settings(value)?,
     };
@@ -31,13 +45,40 @@ fn families(value: &[Token]) -> Json {
     json!(families.collect::<Vec<_>>())
 }
 
+fn synthesis(value: &[Token], out: &mut Props) -> Outcome {
+    let words: Vec<String> = words(value).iter().map(ToString::to_string).collect();
+    let known = ["weight", "style", "small-caps", "position"];
+    if words != ["none"] && !words.iter().all(|word| known.contains(&word.as_str())) {
+        return Err("use none, or weight, style and small-caps".into());
+    }
+    for (word, name) in [
+        ("weight", "font-synthesis-weight"),
+        ("style", "font-synthesis-style"),
+        ("small-caps", "font-synthesis-small-caps"),
+    ] {
+        let kept = words.iter().any(|given| given == word);
+        out.push((name, json!(if kept { "auto" } else { "none" })));
+    }
+    Ok(())
+}
+
 fn weight(value: &[Token], context: &Context) -> Outcome<f64> {
     let bad = || Err("use 100 to 900, normal or bold".into());
     match value {
         [Token::Ident(word)] => match word.as_str() {
             "normal" => Ok(400.0),
-            "bold" | "bolder" => Ok(700.0),
-            "lighter" => Ok(300.0),
+            "bold" => Ok(700.0),
+            "bolder" => Ok(match context.weight {
+                weight if weight < 350.0 => 400.0,
+                weight if weight < 550.0 => 700.0,
+                weight => weight.max(900.0),
+            }),
+            "lighter" => Ok(match context.weight {
+                weight if weight < 100.0 => weight,
+                weight if weight < 550.0 => 100.0,
+                weight if weight < 750.0 => 400.0,
+                _ => 700.0,
+            }),
             _ => bad(),
         },
         value => match evaluate(value, context)? {
@@ -53,8 +94,8 @@ fn line_height(value: &[Token], context: &Context) -> Outcome<Json> {
     }
     Ok(match evaluate(value, context)? {
         Quantity::Number(times) => json!(times.clamp(0.0, 100.0)),
-        Quantity::Percent(share) => json!({"px": share / 100.0 * context.em}),
-        Quantity::Length(expr) => json!({"px": expr.plain().ok_or("use a number or a length")?}),
+        Quantity::Percent(share) => json!({"px": share / 100.0 * context.own.em}),
+        Quantity::Length(expr) => json!({"px": expr.of(context.own.em)}),
         _ => return Err("use a number such as 1.4 or a length".into()),
     })
 }
@@ -62,7 +103,7 @@ fn line_height(value: &[Token], context: &Context) -> Outcome<Json> {
 fn vertical_align(value: &[Token], context: &Context) -> Outcome<Json> {
     const WORDS: &str = "baseline middle top bottom text-top text-bottom sub super";
     match value {
-        [Token::Ident(word)] if word == "middle" => Ok(json!({"middle": context.parent_ex / 2.0})),
+        [Token::Ident(word)] if word == "middle" => Ok(json!({"middle": context.parent.ex / 2.0})),
         [Token::Ident(_)] => choice(value, WORDS),
         value => Ok(expression(value, true, context)?.json()),
     }
@@ -109,23 +150,34 @@ fn decoration(value: &[Token], context: &Context, out: &mut Props) -> Outcome {
 fn list_style(value: &[Token], context: &Context, out: &mut Props) -> Outcome {
     each(
         value,
-        &["list-style-type", "list-style-position"],
+        &["list-style-type", "list-style-position", "list-style-image"],
         context,
         out,
     )
 }
 
 fn variant(value: &[Token], context: &Context, out: &mut Props) -> Outcome {
-    let (caps, numbers): (Vec<Token>, Vec<Token>) = value
-        .iter()
-        .cloned()
-        .partition(|token| matches!(token, Token::Ident(word) if word.ends_with("caps")));
-    for (name, words) in [
-        ("font-variant-caps", trimmed(&caps)),
-        ("font-variant-numeric", trimmed(&numbers)),
-    ] {
+    const PARTS: [&str; 4] = [
+        "font-variant-caps",
+        "font-variant-numeric",
+        "font-variant-ligatures",
+        "font-variant-east-asian",
+    ];
+    if is(value, "normal") {
+        return Ok(());
+    }
+    let mut lists: [Vec<String>; 4] = Default::default();
+    for word in words(value) {
+        let alone = std::slice::from_ref(word);
+        let mut scratch = Props::new();
+        let fits = |name: &&str| declare_known(name, alone, context, &mut scratch).is_ok();
+        let at = PARTS.iter().position(fits);
+        let at = at.ok_or_else(|| format!("{word} is not a variant Liquid knows"))?;
+        lists[at].push(word.to_string());
+    }
+    for (name, words) in PARTS.into_iter().zip(lists) {
         if !words.is_empty() {
-            declare_known(name, words, context, out)?;
+            out.push((name, json!(words.join(" "))));
         }
     }
     Ok(())
@@ -146,46 +198,82 @@ fn each(value: &[Token], names: &[&str], context: &Context, out: &mut Props) -> 
     Ok(())
 }
 
-fn content(value: &[Token]) -> Outcome<Json> {
-    let mut parts = Vec::new();
-    for word in words(value) {
-        match word {
-            Token::Text(text) => parts.push(json!(text)),
-            Token::Function(attr, args) if attr == "attr" => {
-                parts.push(json!({"attr": print(args)}))
-            }
-            Token::Ident(none) if none == "none" || none == "normal" => return Ok(Json::Null),
-            _ => return Err("it takes a quoted text or attr(name)".into()),
-        }
+fn image(value: &[Token], context: &Context) -> Outcome<Json> {
+    match value {
+        [Token::Ident(none)] if none == "none" => Ok(Json::Null),
+        [Token::Url(url)] => Ok(json!({"url": assets::locate(url, &context.folder)?})),
+        _ => Err("use url(\"./file.png\") or none".into()),
     }
-    Ok(json!(parts))
 }
 
-fn font_size(value: &[Token], context: &Context) -> Outcome<f64> {
-    let size = match value {
-        [Token::Ident(word)] => match word.as_str() {
-            "xx-small" => 9.0,
-            "x-small" => 10.0,
-            "small" => 13.0,
-            "medium" => 16.0,
-            "large" => 18.0,
-            "x-large" => 24.0,
-            "xx-large" => 32.0,
-            "smaller" => context.parent / 1.2,
-            "larger" => context.parent * 1.2,
-            _ => return Err("use a length such as 15px or 1.2rem".into()),
-        },
+fn white_space(value: &[Token], out: &mut Props) -> Outcome {
+    let (mut collapse, mut wrap) = ("collapse", "wrap");
+    for word in words(value) {
+        let word = word.to_string();
+        (collapse, wrap) = match word.as_str() {
+            "normal" => ("collapse", "wrap"),
+            "nowrap" => (collapse, "nowrap"),
+            "pre" => ("preserve", "nowrap"),
+            "pre-wrap" => ("preserve", "wrap"),
+            "pre-line" => ("preserve-breaks", "wrap"),
+            "wrap" => (collapse, "wrap"),
+            "collapse" => ("collapse", wrap),
+            "preserve" => ("preserve", wrap),
+            "preserve-breaks" => ("preserve-breaks", wrap),
+            _ => return Err("use normal, nowrap, pre, pre-wrap or pre-line".into()),
+        };
+    }
+    out.push(("white-space-collapse", json!(collapse)));
+    out.push(("text-wrap-mode", json!(wrap)));
+    Ok(())
+}
+
+pub fn stroke(_: &'static str, value: &[Token], context: &Context, out: &mut Props) -> Outcome {
+    each(
+        value,
+        &["-webkit-text-stroke-width", "-webkit-text-stroke-color"],
+        context,
+        out,
+    )
+}
+
+fn font_size(value: &[Token], context: &Context) -> Outcome<(f64, Json)> {
+    let relative = match context.sized {
+        true => json!("set"),
+        false => json!("part"),
+    };
+    let (size, kind) = match value {
+        [Token::Ident(word)] => {
+            let size = match word.as_str() {
+                "xx-small" => 9.0,
+                "x-small" => 10.0,
+                "small" => 13.0,
+                "medium" => 16.0,
+                "large" => 18.0,
+                "x-large" => 24.0,
+                "xx-large" => 32.0,
+                "xxx-large" => 48.0,
+                "smaller" => return Ok((context.parent.em / 1.2, relative)),
+                "larger" => return Ok((context.parent.em * 1.2, relative)),
+                _ => return Err("use a length such as 15px or 1.2rem".into()),
+            };
+            (size * context.zoom, json!(size))
+        }
         value => match evaluate(value, context)? {
-            Quantity::Percent(share) => share / 100.0 * context.parent,
+            Quantity::Number(number) if number != 0.0 => {
+                return Err(format!("{number} needs a unit, for example {number}px"));
+            }
             quantity => {
-                let expr = quantity
-                    .expr()
-                    .ok_or("use a length such as 15px or 1.2rem")?;
-                expr.plain().ok_or("percentages cannot be mixed in here")?
+                let size = quantity.expr();
+                let size = size.ok_or("use a length such as 15px or 1.2rem")?;
+                let own = matches!(value, [Token::Percent(_)])
+                    || matches!(value, [Token::Dimension(_, unit)] if matches!(unit.as_str(), "em" | "ex" | "ch" | "cap" | "ic"));
+                let kind = if own { relative } else { json!("set") };
+                (size.of(context.parent.em), kind)
             }
         },
     };
-    Ok(size.clamp(1.0, 1000.0))
+    Ok((size.clamp(1.0, 1000.0), kind))
 }
 
 fn font(value: &[Token], context: &Context, out: &mut Props) -> Outcome {
@@ -201,12 +289,21 @@ fn font(value: &[Token], context: &Context, out: &mut Props) -> Outcome {
     let mut props = Props::new();
     for word in &tokens[..at] {
         let word = std::slice::from_ref(*word);
-        if declare_known("font-style", word, context, &mut props).is_err() {
-            declare_known("font-weight", word, context, &mut props)?;
+        let named = matches!(word, [Token::Ident(_)]);
+        let normal = is(word, "normal");
+        if !normal
+            && declare_known("font-style", word, context, &mut props).is_err()
+            && declare_known("font-weight", word, context, &mut props).is_err()
+            && declare_known("font-variant-caps", word, context, &mut props).is_err()
+        {
+            match named {
+                true => declare_known("font-stretch", word, context, &mut props)?,
+                false => return Err(bad()),
+            }
         }
     }
-    let size = font_size(std::slice::from_ref(tokens[at]), context)?;
-    props.push(("font-size", json!(size)));
+    let size = std::slice::from_ref(tokens[at]);
+    declare_known("font-size", size, context, &mut props)?;
     let mut rest = at + 1;
     if tokens.get(rest) == Some(&&Token::Delim('/')) {
         let height = tokens.get(rest + 1).ok_or_else(bad)?;
@@ -227,9 +324,13 @@ fn font(value: &[Token], context: &Context, out: &mut Props) -> Outcome {
         context,
         &mut props,
     )?;
-    for (name, fallback) in [("font-style", json!("normal")), ("font-weight", json!(400))] {
+    for (name, fallback) in [
+        ("font-style", 0),
+        ("font-weight", 400),
+        ("font-stretch", 100),
+    ] {
         if !props.iter().any(|(set, _)| *set == name) {
-            props.push((name, fallback));
+            props.push((name, json!(fallback)));
         }
     }
     out.extend(props);

@@ -18,6 +18,7 @@ import 'css_motion.dart';
 import 'css_painter.dart';
 import 'css_stacking.dart';
 import 'css_style.dart';
+import 'css_svg.dart';
 import 'css_tree.dart';
 import 'css_value.dart';
 
@@ -30,17 +31,20 @@ final class Scene extends ChangeNotifier {
 
   Box? root;
   BoxLayout? _layout;
+  double scale = 1;
   double now = 0;
   bool still = false;
   void Function(Box box, Milestone moment)? happened;
   List<Box> movers = [];
   List<Box> canvases = [];
   List<Box> widgetBoxes = [];
+  List<Box> containers = [];
   bool relayout = true;
   double view = 0;
   double tall = 0;
   double _from = 0;
   final _interned = <String, CssStyle>{};
+  final _drawings = <String, Drawing>{};
 
   bool get heavy => root?.heavy ?? false;
 
@@ -50,21 +54,29 @@ final class Scene extends ChangeNotifier {
 
   void update(Json tree) {
     final css = tree['css']! as Json;
+    scale = number(css['scale'], 1);
     if (_interned.length > 4000) _interned.clear();
     final old = root;
     final next = boxesOf(tree, [
       for (final style in (css['styles']! as List).cast<Json>())
         _interned[jsonEncode(style)] ??= CssStyle(style),
     ]);
+    ink.drawings = {
+      for (final MapEntry(key: name, value: picture)
+          in ((css['pictures'] as Json?) ?? const {}).entries)
+        name: _drawings[jsonEncode(picture)] ??= _drawingOf(picture! as Json),
+    };
     if (old != null) adopt(old, next, now);
     root = next;
     movers = [];
     canvases = [];
     widgetBoxes = [];
+    containers = [];
     for (final box in next.all) {
       _move(box);
       if (box.canvas != null) canvases.add(box);
       if (box.isWidget) widgetBoxes.add(box);
+      if (box.contains) containers.add(box);
     }
     arrange(next);
     if (old == null || _layout == null || !keepLayout(old, next)) {
@@ -72,6 +84,14 @@ final class Scene extends ChangeNotifier {
       relayout = true;
     }
     notifyListeners();
+  }
+
+  Drawing _drawingOf(Json picture) {
+    final styles = (picture['css']! as Json)['styles']! as List;
+    final page = boxesOf(picture, [
+      for (final style in styles.cast<Json>()) CssStyle(style),
+    ]);
+    return SvgDrawing(page.all.firstWhere((box) => box.tag == 'svg'), ink);
   }
 
   void _move(Box box) {
@@ -175,7 +195,7 @@ final class Scene extends ChangeNotifier {
       top,
       measure,
     )).compute(width, maxContent);
-    tall = layRooms(top, measure, size, view, _from);
+    tall = layRooms(top, measure, size, view * scale, _from);
     relayout = false;
     for (final box in top.all) {
       box.record = null;

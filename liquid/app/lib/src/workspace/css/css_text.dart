@@ -6,6 +6,7 @@ import 'package:flutter/painting.dart';
 import 'css_background.dart';
 import 'css_box.dart';
 import 'css_decor.dart';
+import 'css_filter.dart';
 import 'css_ink.dart';
 import 'css_line.dart';
 import 'css_lines.dart';
@@ -44,7 +45,7 @@ final class TextInk {
           if (!host.style.visible) continue;
           final rules = [..._rules(host, text), ...base];
           _ruled(canvas, at, text, part, rules, open, through: false);
-          _words(canvas, at, part, pieces, host.style);
+          _words(canvas, at + _level(text, part), part, pieces, host.style);
           _ruled(canvas, at, text, part, rules, open, through: true);
         case AtomicPart():
           break;
@@ -144,9 +145,19 @@ final class TextInk {
       if (!host.style.visible || within != null && !host.within(within)) {
         continue;
       }
-      _words(canvas, at, part, pieces, host.style, black: true);
+      _words(
+        canvas,
+        at + _level(text, part),
+        part,
+        pieces,
+        host.style,
+        colour: const Color(0xff000000),
+      );
     }
   }
+
+  Offset _level(Box text, TextPart part) =>
+      Offset(0, level(text.global.dy + part.baseline));
 
   void _words(
     Canvas canvas,
@@ -154,22 +165,79 @@ final class TextInk {
     TextPart part,
     List<Piece> pieces,
     CssStyle style, {
-    bool black = false,
+    Color? colour,
   }) {
-    final shaped = shaper.shape(
-      part.text(pieces),
-      style,
-      spread: part.spread,
-      colour: black ? const Color(0xff000000) : null,
+    if (colour == null) {
+      for (final (offset, blur, shade) in style.textShadows.reversed) {
+        if (shade.a == 0) continue;
+        void draw(Color colour) =>
+            _words(canvas, at + offset, part, pieces, style, colour: colour);
+        if (blur <= 0) {
+          draw(shade);
+          continue;
+        }
+        const solid = Color(0xff000000);
+        final space = ink.upright(canvas.getTransform());
+        final paint = Paint()
+          ..imageFilter = shaded(blur, space)
+          ..colorFilter = ColorFilter.mode(shade, BlendMode.srcIn);
+        for (final glyph in _glyphs(part, pieces, style)) {
+          final place = glyph.shift(at + offset);
+          space.layer(canvas, paint, bounds: place, () {
+            canvas.clipRect(place);
+            draw(solid);
+            draw(solid);
+          });
+        }
+      }
+    }
+    void draw({required bool stroked}) {
+      final shaped = shaper.shape(
+        part.text(pieces),
+        style,
+        spread: part.spread,
+        colour: colour,
+        stroked: stroked,
+      );
+      shaped.paint(canvas, at + Offset(part.rect.left, part.baseline));
+    }
+
+    if (style.strokeWidth <= 0) return draw(stroked: false);
+    final first = style.list('paint-order').firstOrNull == 'stroke';
+    draw(stroked: first);
+    draw(stroked: !first);
+  }
+
+  List<Rect> _glyphs(TextPart part, List<Piece> pieces, CssStyle style) {
+    final words = part.text(pieces);
+    final shaped = shaper.shape(words, style, spread: part.spread);
+    final from = part.rect.left - shaped.lead;
+    final (reach, y) = (style.fontSize * 2, part.baseline);
+    final found = <Rect>[];
+    for (var at = 0; at < words.length;) {
+      final glyph = shaped.paragraph.getGlyphInfoAt(at);
+      if (glyph == null) break;
+      final range = glyph.graphemeClusterCodeUnitRange;
+      at = math.max(at + 1, range.end);
+      if (range.textInside(words).trim().isEmpty) continue;
+      final Rect(:left, :right) = glyph.graphemeClusterLayoutBounds;
+      if (right <= left) continue;
+      found.add(Rect.fromLTRB(from + left, y - reach, from + right, y + reach));
+    }
+    if (found.isEmpty) return const [];
+    found.sort((a, b) => a.left.compareTo(b.left));
+    Rect wider(Rect rect, double left, double right) => Rect.fromLTRB(
+      rect.left - left,
+      rect.top,
+      rect.right + right,
+      rect.bottom,
     );
-    canvas.drawParagraph(
-      shaped.paragraph,
-      at +
-          Offset(
-            part.rect.left - style.n('letter-spacing') / 2,
-            part.baseline - shaped.baseline,
-          ),
-    );
+    if (!ink.spendGlows(found.length)) {
+      return [wider(found.first.expandToInclude(found.last), reach, reach)];
+    }
+    found.first = wider(found.first, reach, 0);
+    found.last = wider(found.last, 0, reach);
+    return found;
   }
 
   List<_Rule> _rules(Box host, Box text) => [
@@ -214,12 +282,12 @@ final class TextInk {
           : part.around;
       final given = style.map['text-decoration-thickness'];
       final size = style.fontSize;
-      final thick = given is num
-          ? math.max(1.0, given.roundToDouble())
+      final thick = given is num || given is List
+          ? math.max(1.0, resolve(given, size).roundToDouble())
           : math.max(1.0, size / 10);
       final offset = style.map['text-underline-offset'];
-      final gap = offset is num
-          ? offset.roundToDouble()
+      final gap = offset is num || offset is List
+          ? resolve(offset, size).roundToDouble()
           : math.max(1.0, (thick / 2).ceilToDouble());
       final top = baseline - font.ascent;
       for (final line in lines) {
@@ -302,7 +370,11 @@ final class TextInk {
     }
 
     final words = part.text(text.pieces!);
-    if (!skips || !_reaches.hasMatch(words)) return draw();
+    if (!skips ||
+        style.str('text-decoration-skip-ink') == 'none' ||
+        !_reaches.hasMatch(words)) {
+      return draw();
+    }
     final reach = math.min(thick, 13.0);
     final layer = band.inflate(thick * 2);
     canvas.saveLayer(layer, Paint());
@@ -320,7 +392,14 @@ final class TextInk {
       ..clipRect(band);
     final pieces = text.pieces!;
     final host = part.ellipsis ? text.parent! : pieces[part.piece].host;
-    _words(canvas, at, part, pieces, host.style, black: true);
+    _words(
+      canvas,
+      at,
+      part,
+      pieces,
+      host.style,
+      colour: const Color(0xff000000),
+    );
     canvas
       ..restore()
       ..restore();

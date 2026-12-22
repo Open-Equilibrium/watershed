@@ -295,7 +295,11 @@ Future<(_Shot, _Json)> _draw(
       elements: drawnOf(view.scene, app.tree!),
       paint: null,
     );
-    final strips = await _strips(frame, width, view.scene.root!.size.height);
+    final strips = await _strips(
+      frame,
+      width,
+      view.scene.root!.size.height / view.scene.scale,
+    );
     final around = workspace.style['around']! as _Json;
     return (
       (page: page, strips: strips, colours: _coloursOf(view, app)),

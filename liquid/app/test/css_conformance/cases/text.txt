@@ -323,9 +323,14 @@
 <div className="page"><div className="a">x x</div><div className="none">x</div></div>
 
 === text-shadow-blur paint=10
-.a { font-size: 60px; text-shadow: 0 70px 10px #f00; height: 160px; }
+@font-face { font-family: L; src: url("./liquid-serif-bold.ttf"); }
+.page { padding: 20px; }
+.page > div { margin-bottom: 40px; font: 60px/1 L; }
+.v1 { color: transparent; text-shadow: 0 0 16px #f00; }
+.v2 { color: transparent; text-shadow: 0 0 20px #00f; }
+.v3 { text-shadow: 4px 6px 30px #c00; }
 ---
-<div className="page"><div className="a"> x</div></div>
+<div className="page"><div className="v1">Neon</div><div className="v2">Neon light</div><div className="v3">Neon</div></div>
 
 === weights-inherit
 .bold { font-weight: bold; }

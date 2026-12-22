@@ -220,12 +220,13 @@ final class LineBreaker {
       );
   }
 
-  List<Line> lines(double room, {bool least = false}) {
+  List<Line> lines(double room, {bool least = false, double indent = 0}) {
     final made = <Line>[];
     var start = 0;
     while (start < _units.length) {
-      final end = _lineEnd(start, room, least: least);
-      made.add(_line(start, end));
+      final before = start == 0 ? indent : 0.0;
+      final end = _lineEnd(start, room, least: least, before: before);
+      made.add(_line(start, end, before));
       start = end;
     }
     return made;
@@ -233,19 +234,26 @@ final class LineBreaker {
 
   bool ends(int at) => at >= _units.length;
 
-  (int, Line) next(int start, double room, Floating floated) {
-    final end = _lineEnd(start, room, least: false, floated: floated);
-    return (end, _line(start, end));
+  (int, Line) next(int start, double room, double before, Floating floated) {
+    final end = _lineEnd(
+      start,
+      room,
+      least: false,
+      before: before,
+      floated: floated,
+    );
+    return (end, _line(start, end, before));
   }
 
   int _lineEnd(
     int start,
     double room, {
     required bool least,
+    required double before,
     Floating? floated,
   }) {
     var wide = room;
-    var x = 0.0;
+    var x = before;
     var filled = false;
     int? fit;
     for (var at = start; at < _units.length; at++) {
@@ -290,7 +298,7 @@ final class LineBreaker {
     return end;
   }
 
-  Line _line(int start, int end) {
+  Line _line(int start, int end, double before) {
     final units = _units.sublist(start, end);
     for (var at = units.length - 1; at >= 0; at--) {
       final unit = units[at];
@@ -308,7 +316,7 @@ final class LineBreaker {
       }
       break;
     }
-    var x = 0.0;
+    var x = before;
     for (final unit in units) {
       x += _wide(unit, x) + unit.space;
     }

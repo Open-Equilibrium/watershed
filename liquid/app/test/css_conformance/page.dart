@@ -78,6 +78,7 @@ final class CasePage {
     this.item,
     this.width, {
     required this.dark,
+    required this.scale,
   });
 
   final WidgetTester tester;
@@ -85,6 +86,7 @@ final class CasePage {
   final Case item;
   final double width;
   final bool dark;
+  final double scale;
 
   final _workspace = CssWorkspace();
   String? refusal;
@@ -120,8 +122,8 @@ final class CasePage {
         _arrive(await worker.render('dispatch', [handler, value]));
     _app.open();
     tester.view
-      ..devicePixelRatio = 1
-      ..physicalSize = Size(width, _tall);
+      ..devicePixelRatio = scale
+      ..physicalSize = Size(width, _tall) * scale;
     addTearDown(tester.view.reset);
     final first = await tester.runAsync(
       () => worker.ask({'op': 'open_view', 'view': 1}),
@@ -134,6 +136,7 @@ final class CasePage {
         home: MediaQuery(
           data: MediaQueryData(
             size: Size(width, _screen),
+            devicePixelRatio: scale,
             disableAnimations: item.options.containsKey('reduced'),
           ),
           child: Material(
@@ -202,12 +205,17 @@ final class CasePage {
     return _boxes.firstWhere((box) => box.id == id + 1);
   }
 
-  Rect bounds(Box box) => boundsOf(_state.scene.root!, box);
+  Rect bounds(Box box) => boundsOf(_state.scene, box);
 
   Future<void> settle() async {
     final options = item.options;
     if (options['scroll']?.split(',') case [final selector, final top]) {
-      input.scrolls.to(pick(selector), null, double.parse(top), smooth: false);
+      input.scrolls.to(
+        pick(selector),
+        null,
+        double.parse(top) * scale,
+        smooth: false,
+      );
       await rest();
     }
     if (options['hover'] ?? options['active'] case final selector?) {
@@ -239,7 +247,12 @@ final class CasePage {
         await tester.pump();
       }
       made.add((
-        head: '$width${dark ? ' dark' : ''}${time == null ? '' : ' at=$time'}',
+        head: [
+          '$width',
+          if (scale != 1) '${scale.toInt()}x',
+          if (dark) 'dark',
+          if (time != null) 'at=$time',
+        ].join(' '),
         elements: drawnOf(_state.scene, _app.tree!),
         paint: item.step == null ? null : await _paint(item.step!),
       ));
@@ -251,12 +264,13 @@ final class CasePage {
     final boundary = tester.renderObject<RenderRepaintBoundary>(
       find.byKey(_key),
     );
-    final high = math.max(1, _state.scene.root!.size.height.ceil());
+    final high = math.max(1, (_state.scene.root!.size.height / scale).ceil());
     final (bytes, wide) = (await tester.runAsync(() async {
-      final image = await boundary.toImage();
+      final image = await boundary.toImage(pixelRatio: scale);
       if (Platform.environment['CSS_PICTURES'] case final folder?) {
         final png = await image.toByteData(format: ui.ImageByteFormat.png);
-        File('$folder/${item.topic}-${item.name}${dark ? '-dark' : ''}.png')
+        final look = '${dark ? '-dark' : ''}-${scale.toInt()}x';
+        File('$folder/${item.topic}-${item.name}$look.png')
             .writeAsBytesSync(png!.buffer.asUint8List());
       }
       final data = (await image.toByteData())!;
@@ -265,9 +279,9 @@ final class CasePage {
       return (data, width);
     }))!;
     return [
-      for (var y = step / 2; y < high; y += step)
+      for (var y = step * scale / 2; y < high * scale; y += step * scale)
         [
-          for (var x = step / 2; x < wide; x += step)
+          for (var x = step * scale / 2; x < wide; x += step * scale)
             bytes.getUint32((y.toInt() * wide + x.toInt()) * 4) >> 8,
         ],
     ];

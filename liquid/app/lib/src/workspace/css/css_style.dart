@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter/painting.dart' show TextLeadingDistribution, TextStyle;
@@ -6,6 +5,7 @@ import 'package:vector_math/vector_math_64.dart' show Matrix4;
 
 import 'css_fonts.dart';
 import 'css_path.dart';
+import 'css_symbols.dart';
 import 'css_transform.dart';
 import 'css_value.dart';
 
@@ -50,6 +50,7 @@ bool _forLayout(String name) =>
     name.startsWith('grid-') ||
     name.startsWith('align-') ||
     name.startsWith('justify-') ||
+    name.startsWith('contain') ||
     name.startsWith('border-') &&
         (name.endsWith('-width') || name.endsWith('-style'));
 
@@ -75,8 +76,17 @@ const _inherited = [
   'letter-spacing',
   'word-',
   'text-align',
+  'text-indent',
   'text-transform',
   'text-shadow',
+  'text-rendering',
+  'text-underline-offset',
+  'text-decoration-skip-ink',
+  'text-wrap',
+  '-webkit-text-',
+  'tab-size',
+  'direction',
+  'zoom',
   'white-space',
   'overflow-wrap',
   'visibility',
@@ -115,6 +125,7 @@ final class CssStyle {
   }();
   late final double opacity = n('opacity', 1).clamp(0, 1);
   late final double fontSize = n('font-size', 16);
+  late final double tracking = resolve(map['letter-spacing'], fontSize);
   late final bool visible = str('visibility', 'visible') == 'visible';
   late final bool touchable = str('pointer-events', 'auto') != 'none';
   late final int? z = switch (map['z-index']) {
@@ -137,16 +148,30 @@ final class CssStyle {
       filters.isEmpty &&
       backdrop.isEmpty &&
       blend == null &&
-      mask is! Map &&
+      !masked &&
       clip.isEmpty &&
       str('isolation') != 'isolate';
   late final List<Object?> filters = list('filter');
   late final List<Object?> backdrop = list('backdrop-filter');
   late final BlendMode? blend = _blend(str('mix-blend-mode', 'normal'));
-  late final Object? mask = map['mask-image'];
+  late final bool masked = list('mask-image').any((layer) => layer != null);
   late final List<Object?> clip = list('clip-path');
-  late final Path outline = svgPath('${clip[1]}');
-  late final bool nowrap = const {'nowrap', 'pre'}.contains(str('white-space'));
+  late final bool cut = loose && list('clip').isNotEmpty;
+  late final Path outline = svgPath(
+    '${clip.first == 'in' ? (clip[2]! as List)[1] : clip[1]}',
+  );
+  late final double zoom = n('zoom', 1);
+  late final bool holds = map['holds'] == true;
+  late final bool rtl = str('direction') == 'rtl';
+  late final Color inked = colourOf(map['-webkit-text-fill-color']) ?? colour;
+  late final double strokeWidth = n('-webkit-text-stroke-width');
+  late final Color strokeColour =
+      colourOf(map['-webkit-text-stroke-color']) ?? colour;
+  late final bool nowrap = const {
+    'nowrap',
+    'pre',
+    'pre-line nowrap',
+  }.contains(str('white-space'));
   late final bool clipsX = str('overflow-x', 'visible') != 'visible';
   late final bool clipsY = str('overflow-y', 'visible') != 'visible';
   late final bool scrollsX = const {
@@ -175,8 +200,9 @@ final class CssStyle {
       filters.isNotEmpty ||
       backdrop.isNotEmpty ||
       blend != null ||
-      mask is Map ||
+      masked ||
       clip.isNotEmpty ||
+      cut ||
       str('isolation') == 'isolate' ||
       composited;
 
@@ -204,11 +230,11 @@ final class CssStyle {
       if (style == 'none' || style == 'hidden') {
         made.remove('border-$side-width');
       } else {
-        made['border-$side-width'] ??= 3;
+        made['border-$side-width'] ??= 3 * zoom;
       }
     }
     if (position == 'static' &&
-        (transformed || filters.isNotEmpty || perspective > 0)) {
+        (holds || transformed || filters.isNotEmpty || perspective > 0)) {
       made['position'] = 'relative';
     }
     return made;
@@ -261,18 +287,18 @@ final class CssStyle {
   }
 
   late final double? lineHeight = switch (map['line-height']) {
-    final num times => times.toDouble(),
-    {'px': final num px} => px / fontSize,
+    final num times => ((fontSize * 64).round() * times).floor() / 64,
+    {'px': final num px} => px.toDouble(),
     _ => null,
   };
 
-  late final List<Shadow> textShadows = [
+  late final List<(Offset, num, Color)> textShadows = [
     for (final raw in list('text-shadow'))
       if (raw case [num x, num y, num blur, _, final colour, ...])
-        Shadow(
-          offset: Offset(x.toDouble(), y.toDouble()),
-          blurRadius: math.max(0, blur / 2 - 0.5) * math.sqrt(3),
-          color: colourOf(colour) ?? const Color(0xff000000),
+        (
+          Offset(x.toDouble(), y.toDouble()),
+          blur,
+          colourOf(colour) ?? const Color(0xff000000),
         ),
   ];
 
@@ -283,42 +309,74 @@ final class CssStyle {
 
   bool preserves(int char) => switch (str('white-space')) {
     'pre' || 'pre-wrap' => true,
-    'pre-line' => char == 0x0a,
+    'pre-line' || 'pre-line nowrap' => char == 0x0a,
     _ => false,
   };
+
+  late final List<Object?> faces = map['font-faces'] is List
+      ? list('font-faces')
+      : list('font-family');
 
   TextStyle text(
     CssFonts fonts, {
     Color? ink,
     double spread = 0,
     double? height,
+    bool stroked = false,
+    Paint? brush,
+    int code = 0x20,
+    bool emoji = false,
+    bool strange = false,
+    double drift = 0,
   }) {
-    final families = [
-      for (final family in list('font-family')) fonts.name('$family'),
-      CssFonts.last,
-    ];
-    final weight = n('font-weight', 400);
+    final (:families, :face, :wish, :scale) = fonts.pick(
+      faces,
+      code,
+      emoji: emoji,
+    );
+    final size = fontSize / zoom;
+    final weight = wish?.weight ?? n('font-weight', 400);
+    final (thick, leaning) = switch ((face, wish)) {
+      (final face?, final wish?) => (
+        face.weight ?? (wish.bold ? 700 : 400),
+        face.italic || wish.leaning,
+      ),
+      _ => (weight, slant == FontStyle.italic),
+    };
     return TextStyle(
       inherit: false,
-      color: ink ?? colour,
-      fontSize: fontSize,
+      color: stroked || brush != null ? null : ink ?? inked,
+      foreground:
+          brush ??
+          (stroked
+              ? (Paint()
+                  ..color = ink ?? strokeColour
+                  ..style = PaintingStyle.stroke
+                  ..strokeWidth = strokeWidth)
+              : null),
+      fontSize: fontSize * (face?.adjust ?? scale),
       fontFamily: families.first,
       fontFamilyFallback: families.sublist(1),
-      fontWeight: FontWeight.values[(weight / 100).round().clamp(1, 9) - 1],
-      fontStyle: str('font-style', 'normal') == 'normal'
-          ? FontStyle.normal
-          : FontStyle.italic,
+      fontWeight:
+          FontWeight.values[CssFonts.hundreds(
+                    families.first,
+                    thick.toDouble(),
+                  ) ~/
+                  100 -
+              1],
+      fontStyle:
+          CssFonts.leans(families.first, thick.toDouble(), wanted: leaning)
+          ? FontStyle.italic
+          : FontStyle.normal,
       height: height,
       leadingDistribution: TextLeadingDistribution.even,
-      letterSpacing: n('letter-spacing'),
-      wordSpacing: n('word-spacing') + spread,
+      letterSpacing:
+          tracking +
+          (strange ? 0 : fonts.track(families.first, size) + drift) * fontSize,
+      wordSpacing: resolve(map['word-spacing'], fontSize) + spread,
       textBaseline: TextBaseline.alphabetic,
-      shadows: ink == null ? textShadows : null,
       fontFeatures: [
-        for (final word in str('font-variant-numeric').split(' '))
-          if (_numerics[word] case final tag?) FontFeature(tag),
-        if (str('font-variant-caps') == 'small-caps') const FontFeature('smcp'),
-        for (final pair in list('font-feature-settings'))
+        for (final pair in list('font-features'))
           FontFeature(
             '${(pair! as List)[0]}',
             number((pair as List)[1]).round(),
@@ -326,19 +384,74 @@ final class CssStyle {
       ],
       fontVariations: [
         FontVariation('wght', weight),
+        if (families.first == CssFonts.system)
+          FontVariation('opsz', CssFonts.opticalSize(size)),
+        if (wish != null) ...[
+          FontVariation('wdth', wish.stretch),
+          FontVariation('slnt', -wish.lean),
+        ],
         for (final pair in list('font-variation-settings'))
           FontVariation('${(pair! as List)[0]}', number((pair as List)[1])),
       ],
     );
   }
 
-  static const _numerics = {
-    'tabular-nums': 'tnum',
-    'lining-nums': 'lnum',
-    'oldstyle-nums': 'onum',
-    'proportional-nums': 'pnum',
-    'slashed-zero': 'zero',
-  };
+  late final FontStyle slant = n('font-style') != 0
+      ? FontStyle.italic
+      : FontStyle.normal;
+
+  Iterable<(String, TextStyle)> spans(
+    String text,
+    CssFonts fonts, {
+    Color? ink,
+    double spread = 0,
+    bool stroked = false,
+    Paint? brush,
+    double drift = 0,
+    Set<int> strangers = const {},
+  }) sync* {
+    TextStyle at(int code, {bool emoji = false}) => this.text(
+      fonts,
+      ink: ink,
+      spread: spread,
+      stroked: stroked,
+      brush: brush,
+      code: code,
+      emoji: emoji,
+      strange: strangers.contains(code) && !tracked(code),
+      drift: drift,
+    );
+    if (strangers.isEmpty && !fonts.varies(faces, text)) {
+      yield (text, at(0x20));
+      return;
+    }
+    final run = StringBuffer();
+    FontPick? held;
+    var (first, shown) = (0x20, false);
+    final codes = text.runes.toList();
+    for (final (index, code) in codes.indexed) {
+      final emoji = index + 1 < codes.length && codes[index + 1] == 0xfe0f;
+      final pick = fonts.pick(faces, code, emoji: emoji);
+      final joins =
+          held == null ||
+          same(held.families, pick.families) &&
+              strangers.contains(first) == strangers.contains(code);
+      final joined = index > 0 && codes[index - 1] == 0x200d;
+      if (!joins && !joined && !attached(code)) {
+        yield ('$run', at(first, emoji: shown));
+        run.clear();
+      }
+      if (run.isEmpty) (first, held, shown) = (code, pick, emoji);
+      run.writeCharCode(code);
+    }
+    yield ('$run', at(first, emoji: shown));
+  }
+
+  static bool attached(int code) =>
+      code >= 0x300 && code < 0x370 ||
+      code >= 0xfe00 && code < 0xfe10 ||
+      code == 0x20e3 ||
+      code == 0x200d;
 
   Matrix4 transform(Size size) {
     final origin = map['transform-origin'] == null

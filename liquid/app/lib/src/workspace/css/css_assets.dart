@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 
+import '../../rust/api/workspace.dart' show BridgeAppFonts;
 import '../app_view.dart';
 import 'css_fonts.dart';
 import 'css_limits.dart';
@@ -18,8 +19,9 @@ final class CssAssets {
   final _images = <String, ui.Image>{};
   final _asked = <String>{};
   final _settled = <String>{};
-  final _families = <String, String>{};
+  final _faces = <int, CssFace>{};
   late final _files = _app.files();
+  final _later = <Timer>[];
   var _declared = false;
   var _pixels = 0;
   var _ownBytes = 0;
@@ -52,7 +54,7 @@ final class CssAssets {
     } finally {
       _open--;
     }
-    if (!_disposed) _changed(CssFonts(_families));
+    if (!_disposed) _changed(CssFonts({..._faces}));
   }
 
   Future<String?> _text(String name) async {
@@ -87,24 +89,46 @@ final class CssAssets {
   void declare(List<Object?> faces) {
     if (faces.isEmpty || _declared) return;
     _declared = true;
-    final families = <String, List<String>>{};
-    for (final face in faces.take(maxAppFonts).cast<Json>()) {
-      families
-          .putIfAbsent('${face['family']}', () => [])
-          .add('${face['file']}');
+    final waiting = [
+      for (final (index, face) in faces.take(maxAppFonts).indexed)
+        (index, face! as Json),
+    ];
+    for (final (index, face) in waiting) {
+      if (face['local'] case [
+        final String family,
+        final int weight,
+        final bool italic,
+      ]) {
+        _faces[index] = CssFace(family, face, weight: weight, italic: italic);
+      }
     }
-    unawaited(_registered(families));
+    waiting.removeWhere((entry) => entry.$2['file'] is! String);
+    if (_faces.isNotEmpty) _changed(CssFonts({..._faces}));
+    for (var side = 0; side < maxFontChecks; side++) {
+      unawaited(_registered(waiting));
+    }
   }
 
-  Future<void> _registered(Map<String, List<String>> families) async {
-    for (final MapEntry(key: family, value: files) in families.entries) {
-      if (_disposed) return;
-      await _kept(_register(family, files));
+  Future<void> _registered(List<(int, Json)> waiting) async {
+    while (waiting.isNotEmpty && !_disposed) {
+      final (index, face) = waiting.removeAt(0);
+      await _kept(_register(index, face));
     }
   }
 
-  Future<void> _register(String family, List<String> files) async {
-    final checked = await _app.fonts(files, [..._loaded.keys]);
+  Future<void> _register(int index, Json face, [int tries = 1]) async {
+    final BridgeAppFonts checked;
+    try {
+      checked = await _app.fonts(['${face['file']}'], [..._loaded.keys]);
+    } on Object {
+      if (tries >= maxFontTries || _disposed) rethrow;
+      _later.add(
+        Timer(Duration(seconds: 5 * tries), () {
+          unawaited(_kept(_register(index, face, tries + 1)));
+        }),
+      );
+      rethrow;
+    }
     final key = checked.key;
     if (!_loaded.containsKey(key)) {
       final loading = _loading[key] ??= _load(key, checked.fonts);
@@ -114,7 +138,7 @@ final class CssAssets {
         _loading.removeWhere((_, held) => identical(held, loading));
       }
     }
-    if (_loaded[key] case final name?) _families[family] = name;
+    if (_loaded[key] case final name?) _faces[index] = CssFace(name, face);
   }
 
   Future<void> _load(String key, List<Uint8List> fonts) async {
@@ -137,6 +161,9 @@ final class CssAssets {
 
   void dispose() {
     _disposed = true;
+    for (final timer in _later) {
+      timer.cancel();
+    }
     for (final image in _images.values) {
       image.dispose();
     }

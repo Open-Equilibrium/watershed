@@ -1,11 +1,6 @@
 use crate::{
-    AppError, AppErrorKind, MAX_VIEW_ASKS, MAX_VIEW_NODES,
-    canvas::Canvas,
-    css::{self, Surroundings},
-    engine::Engine,
-    error::run,
-    look::Look,
-    tree,
+    AppError, AppErrorKind, MAX_VIEW_ASKS, MAX_VIEW_NODES, canvas::Canvas, css::Surroundings,
+    engine::Engine, error::run, look::Look, tree,
 };
 use serde_json::{Value, json};
 use std::{collections::VecDeque, rc::Rc};
@@ -177,7 +172,7 @@ impl View {
             if ask[1] == "draw" {
                 self.canvas.theme(self.around.dark);
                 let look = &self.look;
-                let checked = self.canvas.check(&mut ask[4], |name| look.file(name));
+                let checked = self.canvas.check(&mut ask[4], look);
                 if let Err(error) = checked {
                     self.survive(Err(error))?;
                     continue;
@@ -264,6 +259,7 @@ impl View {
     ) -> Result<Surroundings, AppError> {
         let held: Vec<u32> = (around.hover.iter().chain(&around.active))
             .chain(&around.focus)
+            .chain(around.containers.keys())
             .copied()
             .collect();
         let place = |id: &u32| from.and_then(|page| *page.places.get(*id as usize)?);
@@ -284,18 +280,15 @@ impl View {
         around.hover = around.hover.iter().filter_map(now).collect();
         around.active = around.active.iter().filter_map(now).collect();
         around.focus = around.focus.as_ref().and_then(now);
+        let containers = std::mem::take(&mut around.containers).into_iter();
+        around.containers = containers
+            .filter_map(|(id, size)| Some((now(&id)?, size)))
+            .collect();
         Ok(around)
     }
 
     fn styled(&mut self) -> Result<Value, AppError> {
-        let mut tree = css::style(&self.look.styles, &self.raw, &self.around)?;
-        for style in tree["css"]["styles"].as_array().into_iter().flatten() {
-            for layer in style["background-image"].as_array().into_iter().flatten() {
-                if let Some(url) = layer["url"].as_str() {
-                    self.look.file(url)?;
-                }
-            }
-        }
+        let mut tree = self.look.styled(&self.raw, &self.around)?;
         let themes = tree["css"]["canvases"].take();
         if themes != self.themes {
             self.engine.ask("themed", &json!([themes]))?;
@@ -395,8 +388,7 @@ impl View {
         let mut draw = self.engine.act("frame", &asked)?;
         if !draw.is_null() {
             self.canvas.theme(self.around.dark);
-            let look = &self.look;
-            self.canvas.check(&mut draw, |name| look.file(name))?;
+            self.canvas.check(&mut draw, &self.look)?;
         }
         Ok(draw)
     }

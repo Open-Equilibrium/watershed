@@ -13,15 +13,16 @@ Json replacedStyle(Box box, Natural? natural) => {
   if (natural == null)
     'shrinks': true
   else
-    'natural': [natural.width, natural.height, natural.ratio],
+    'natural': [natural.width, natural.height, natural.ratio, box.style.zoom],
 };
 
 Natural? naturalOf(Box box, ImageSource images) {
+  final zoom = box.style.zoom;
   switch (box.tag) {
     case 'canvas':
       return _sized(
-        number(box.props['width'], 300),
-        number(box.props['height'], 150),
+        number(box.props['width'], 300) * zoom,
+        number(box.props['height'], 150) * zoom,
       );
     case 'svg':
       final view = viewBoxOf(box);
@@ -37,7 +38,7 @@ Natural? naturalOf(Box box, ImageSource images) {
       final image = images('${box.props['src']}');
       return image == null
           ? _sized(0, 0)
-          : _sized(image.width.toDouble(), image.height.toDouble());
+          : _sized(image.width * zoom, image.height * zoom);
     default:
       return null;
   }
@@ -45,7 +46,9 @@ Natural? naturalOf(Box box, ImageSource images) {
 
 double? _length(Box box, String name) {
   final given = box.props[name];
-  return given == null || '$given'.endsWith('%') ? null : number(given);
+  return given == null || '$given'.endsWith('%')
+      ? null
+      : number(given) * box.style.zoom;
 }
 
 Natural _sized(double width, double height) => (
@@ -70,7 +73,7 @@ double widgetRoom(Box box, double knownWidth, double width) => knownWidth >= 0
     ? knownWidth
     : width >= 0
     ? width
-    : 280.0;
+    : 280.0 * box.style.zoom;
 
 Rect fitted(Rect space, Size own, String fit, Box box) {
   if (fit == 'fill' || own.isEmpty) return space;

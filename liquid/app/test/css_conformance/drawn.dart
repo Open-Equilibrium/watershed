@@ -8,8 +8,15 @@ import 'package:liquid/src/workspace/css/css_shape.dart';
 
 import 'cases.dart';
 
-Rect boundsOf(Box root, Box box, [Rect? inner]) =>
-    placed(root, box, inner ?? Offset.zero & box.size);
+Rect boundsOf(Scene scene, Box box, [Rect? inner]) {
+  final Rect(:left, :top, :right, :bottom) = placed(
+    scene.root!,
+    box,
+    inner ?? Offset.zero & box.size,
+  );
+  final by = scene.scale;
+  return Rect.fromLTRB(left / by, top / by, right / by, bottom / by);
+}
 
 typedef Shown = ({String tag, Box? box});
 
@@ -40,7 +47,7 @@ List<Shown> shownOf(Scene scene, Map<String, Object?> tree) {
 
 List<Drawn> drawnOf(Scene scene, Map<String, Object?> tree) {
   final root = scene.root!;
-  final words = _Words((box, [inner]) => boundsOf(root, box, inner));
+  final words = _Words((box, [inner]) => boundsOf(scene, box, inner));
   for (final text in root.all.where((box) => box.isText)) {
     words.read(text, scene.measure.shaper);
   }
@@ -48,7 +55,7 @@ List<Drawn> drawnOf(Scene scene, Map<String, Object?> tree) {
     for (final (:tag, :box) in shownOf(scene, tree))
       (
         name: tag,
-        box: box == null ? null : boundsOf(root, box),
+        box: box == null ? null : boundsOf(scene, box),
         lines: words.lines[box] ?? const [],
       ),
   ];

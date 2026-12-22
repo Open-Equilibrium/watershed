@@ -87,10 +87,10 @@ final class _SvgFilter {
   }
 
   Rect _areaOf(Box step) => Rect.fromLTWH(
-    share(step.props['x'] ?? region.left, view.width),
-    share(step.props['y'] ?? region.top, view.height),
-    share(step.props['width'] ?? region.width, view.width),
-    share(step.props['height'] ?? region.height, view.height),
+    lengthOf(step.props['x'] ?? region.left, view.width),
+    lengthOf(step.props['y'] ?? region.top, view.height),
+    lengthOf(step.props['width'] ?? region.width, view.width),
+    lengthOf(step.props['height'] ?? region.height, view.height),
   ).intersect(region);
 
   void _layer(Paint paint, VoidCallback draw) {
@@ -179,15 +179,9 @@ final class _SvgFilter {
   void _blurred(Box step, VoidCallback input, [double usual = 0]) {
     final (x, y) = _pair(step.props['stdDeviation'], usual);
     if (x <= 0 && y <= 0) return input();
-    ui.ImageFilter blur(double share) => ui.ImageFilter.blur(
-      sigmaX: blurOf(x) * share,
-      sigmaY: blurOf(y) * share,
-      tileMode: TileMode.decal,
-    );
-    final filter = ui.ImageFilter.isShaderFilterSupported
-        ? ui.ImageFilter.compose(outer: blur(0.96), inner: blur(0.72))
-        : blur(1);
-    _layer(Paint()..imageFilter = filter, input);
+    if (!ink.spendLayer()) return;
+    final space = ink.upright(canvas.getTransform());
+    space.layer(canvas, Paint()..imageFilter = blurred(x, space, y), input);
   }
 
   void _moved(Box step, VoidCallback input) {

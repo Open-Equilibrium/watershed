@@ -3,15 +3,22 @@ mod cascade;
 mod colour;
 mod colour_space;
 mod computed;
+mod condition;
+mod container;
 mod controls;
+mod counting;
 mod elements;
 mod faces;
 mod font_face;
+mod installed;
+mod layers;
 mod media;
 mod parts;
 mod property;
+mod registered;
 mod selector;
 mod sheet;
+mod shown;
 mod styles;
 mod svg;
 mod tokens;
@@ -20,6 +27,8 @@ mod variables;
 
 #[cfg(test)]
 mod tests;
+
+use serde_json::{Map, Value};
 
 pub use assets::{check as check_asset, is_asset};
 pub use cascade::{Surroundings, style};
@@ -32,6 +41,22 @@ pub fn inline(name: &str, text: &str) -> Result<(), String> {
         .map_err(|error| error.message)?;
     let value = tokens::trimmed(&tokens);
     sheet::check(name, value, &value::Context::default(), |_| {})
+}
+
+pub fn font(text: &str, styles: &Styles) -> Option<Value> {
+    let tokens = tokens::Scanner::new(text).until(&[]).ok()?;
+    let mut props = property::Props::new();
+    property::declare("font", &tokens, &value::Context::default(), &mut props).ok()?;
+    let mut values: Map<String, Value> = props
+        .into_iter()
+        .map(|(name, value)| (name.to_owned(), value))
+        .collect();
+    let wish = faces::Wish::of(|name| values.get(name));
+    let (_, own) = styles.faces.find(values.get("font-family"), wish);
+    if let Some(own) = own {
+        values.insert("font-faces".into(), own);
+    }
+    Some(Value::Object(values))
 }
 
 pub fn colour(text: &str, dark: bool) -> Option<u32> {

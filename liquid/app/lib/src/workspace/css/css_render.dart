@@ -11,6 +11,7 @@ import 'css_input.dart';
 import 'css_kinds.dart';
 import 'css_scene.dart';
 import 'css_touch.dart';
+import 'css_upright.dart';
 
 typedef Guard = bool Function(void Function() act);
 
@@ -187,7 +188,10 @@ class RenderScene extends RenderBox
       offset,
       Offset.zero & size,
       (context, offset) {
-        if (!scene.relayout) guard(() => scene.paint(context, offset));
+        if (scene.relayout) return;
+        final whole = Upright(getTransformTo(null).storage);
+        scene.ink.scale = whole.scale * whole.grow * scene.scale;
+        guard(() => scene.paint(context, offset));
       },
       oldLayer: _clip.layer,
     );
@@ -253,7 +257,7 @@ class RenderScene extends RenderBox
       case PointerCancelEvent():
         input.cancel(event);
       case PointerScrollEvent():
-        final delta = event.scrollDelta;
+        final delta = event.scrollDelta * scene.scale;
         if (input.wheels(event.localPosition) ||
             input.scrollable(event.localPosition, delta) != null) {
           GestureBinding.instance.pointerSignalResolver.register(

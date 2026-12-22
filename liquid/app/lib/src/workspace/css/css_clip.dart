@@ -1,13 +1,48 @@
 import 'dart:math' as math;
 
 import 'package:flutter/painting.dart';
+import 'package:vector_math/vector_math_64.dart' show Matrix4;
 
-import 'css_style.dart';
+import 'css_box.dart';
 import 'css_value.dart';
 
-Path? clipPath(CssStyle style, Rect rect) {
+Path? clipPath(Box box, Rect whole) {
+  final shape = _shaped(box, whole);
+  if (!box.style.cut) return shape;
+  final edges = box.style.list('clip');
+  double edge(int index, double usual) =>
+      edges[index] == null ? usual : number(edges[index]);
+  final cut = Path()
+    ..addRect(
+      Rect.fromLTRB(
+        edge(3, 0),
+        edge(0, 0),
+        math.max(edge(3, 0), edge(1, whole.width)),
+        math.max(edge(0, 0), edge(2, whole.height)),
+      ).shift(whole.topLeft),
+    );
+  return shape == null
+      ? cut
+      : Path.combine(PathOperation.intersect, shape, cut);
+}
+
+Path? _shaped(Box box, Rect whole) {
+  final style = box.style;
+  final (list, rect) = switch (style.clip) {
+    ['in', final name, final List<Object?> shape] => (
+      shape,
+      switch (name) {
+        'padding-box' => box.border.deflateRect(whole),
+        'content-box' ||
+        'fill-box' => (box.border + box.padding).deflateRect(whole),
+        'margin-box' => _margins(box).inflateRect(whole),
+        _ => whole,
+      },
+    ),
+    final list => (list, whole),
+  };
   final size = rect.size;
-  switch (style.clip) {
+  switch (list) {
     case ['ellipse', final x, final y, final cx, final cy, final circle]:
       final at = Offset(resolve(cx, size.width), resolve(cy, size.height));
       double radius(Object? value, double near, double far, double basis) =>
@@ -78,8 +113,14 @@ Path? clipPath(CssStyle style, Rect rect) {
         ..addPolygon([
           for (final point in points) rect.topLeft + positionOf(point, size),
         ], true);
-    case ['path', _, final rule]:
-      return style.outline.shift(rect.topLeft)..fillType = _fillOf(rule);
+    case ['path', _, final rule, final num zoom]:
+      final scale = Matrix4.diagonal3Values(
+        zoom.toDouble(),
+        zoom.toDouble(),
+        1,
+      );
+      return style.outline.transform(scale.storage).shift(rect.topLeft)
+        ..fillType = _fillOf(rule);
     default:
       return null;
   }
@@ -87,3 +128,14 @@ Path? clipPath(CssStyle style, Rect rect) {
 
 PathFillType _fillOf(Object? rule) =>
     rule == 'evenodd' ? PathFillType.evenOdd : PathFillType.nonZero;
+
+EdgeInsets _margins(Box box) {
+  final wide = box.parent?.contentRect.width ?? 0;
+  double side(String name) => resolve(box.style.layout['margin-$name'], wide);
+  return EdgeInsets.fromLTRB(
+    side('left'),
+    side('top'),
+    side('right'),
+    side('bottom'),
+  );
+}

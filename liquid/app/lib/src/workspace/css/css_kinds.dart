@@ -13,7 +13,7 @@ const cancelTag = '::-webkit-search-cancel-button';
 const indicatorTag = '::-webkit-calendar-picker-indicator';
 const swatchTag = '::-webkit-color-swatch';
 const _leaves = {editorTag, sizeTag, spinTag, cancelTag};
-const _caretRoom = 3.0;
+const _caretGap = 1.0;
 const _enclosed = {...pressTypes, ...momentTypes, 'color', 'hidden'};
 const _pictured = {'img', 'canvas', 'svg', markerTag};
 const _inert = {'button', 'input', 'select', 'textarea', 'option'};
@@ -42,7 +42,8 @@ extension BoxKinds on Box {
     final plain =
         tag != 'textarea' && style.str('overflow-y', 'visible') == 'visible';
     if (style.str('resize', 'none') == 'none' || plain) return null;
-    return const Offset(15, 15) * -1 + inner.bottomRight & const Size(15, 15);
+    final corner = const Offset(15, 15) * style.zoom;
+    return Rect.fromPoints(inner.bottomRight - corner, inner.bottomRight);
   }
 
   Box? get legend => tag != 'fieldset'
@@ -64,7 +65,7 @@ extension BoxKinds on Box {
     final own = contentRect;
     if (!writes) return own;
     Rect wider(Offset at, Size size) =>
-        at & Size(size.width + _caretRoom, size.height);
+        at & Size(size.width + _caretGap + style.zoom, size.height);
     final editor = lined ? inside(editorTag) : null;
     if (editor == null) return wider(own.topLeft, own.size);
     return wider(editor.global - global, editor.size);

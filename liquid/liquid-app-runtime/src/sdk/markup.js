@@ -38,7 +38,7 @@ const PROPS = {
   q: words("cite"), blockquote: words("cite"), td: words("colSpan rowSpan headers"), th: words("colSpan rowSpan headers scope abbr"),
   col: words("span"), colgroup: words("span"),
 };
-const SHAPE = words("d x y x1 y1 x2 y2 cx cy r rx ry width height viewBox preserveAspectRatio points transform fill stroke strokeWidth strokeLinecap strokeLinejoin strokeDasharray strokeDashoffset strokeMiterlimit fillOpacity strokeOpacity fillRule clipRule opacity textAnchor dominantBaseline fontSize fontWeight fontFamily letterSpacing offset stopColor stopOpacity gradientUnits gradientTransform spreadMethod fx fy dx dy pathLength vectorEffect xmlns markerStart markerMid markerEnd markerWidth markerHeight markerUnits refX refY orient filter patternUnits patternContentUnits patternTransform filterUnits in in2 result stdDeviation floodColor floodOpacity type values operator radius mode colorInterpolationFilters shapeRendering");
+const SHAPE = words("d x y x1 y1 x2 y2 cx cy r rx ry width height viewBox preserveAspectRatio points transform fill stroke strokeWidth strokeLinecap strokeLinejoin strokeDasharray strokeDashoffset strokeMiterlimit fillOpacity strokeOpacity fillRule clipRule opacity textAnchor dominantBaseline fontSize fontWeight fontFamily letterSpacing offset stopColor stopOpacity gradientUnits gradientTransform spreadMethod fx fy dx dy pathLength vectorEffect xmlns markerStart markerMid markerEnd markerWidth markerHeight markerUnits refX refY orient filter patternUnits patternContentUnits patternTransform filterUnits in in2 result stdDeviation floodColor floodOpacity type values operator radius mode colorInterpolationFilters shapeRendering paintOrder");
 const SPACES = "userSpaceOnUse objectBoundingBox";
 const MANNERS = {
   gradientUnits: SPACES, patternUnits: SPACES, patternContentUnits: SPACES, filterUnits: SPACES, spreadMethod: "pad reflect repeat",
@@ -65,7 +65,7 @@ const INPUT_HINTS = {
 };
 const KEPT = words("checked open");
 const UNITLESS = words("opacity zIndex flex flexGrow flexShrink order fontWeight lineHeight lineClamp WebkitLineClamp gridRow gridColumn gridRowStart gridRowEnd gridColumnStart gridColumnEnd gridArea aspectRatio scale strokeWidth fillOpacity strokeOpacity stopOpacity floodOpacity animationIterationCount strokeDashoffset strokeDasharray");
-const PAINT = words("fill stroke strokeWidth strokeLinecap strokeLinejoin strokeDasharray strokeDashoffset fillOpacity strokeOpacity fillRule opacity textAnchor fontSize fontWeight fontFamily stopColor stopOpacity markerStart markerMid markerEnd floodColor floodOpacity");
+const PAINT = words("fill stroke strokeWidth strokeLinecap strokeLinejoin strokeDasharray strokeDashoffset fillOpacity strokeOpacity fillRule opacity textAnchor fontSize fontWeight fontFamily stopColor stopOpacity markerStart markerMid markerEnd floodColor floodOpacity strokeMiterlimit clipRule vectorEffect dominantBaseline letterSpacing paintOrder shapeRendering");
 const checked = new Map();
 
 const kebab = (name) => name.startsWith("--") ? name
@@ -95,7 +95,7 @@ function verify(tag, key, text) {
 }
 
 function painted(type, name, value) {
-  const text = name === "fontSize" && !Number.isNaN(Number(value)) ? `${value}px` : `${value}`;
+  const text = (name === "fontSize" || name === "letterSpacing") && !Number.isNaN(Number(value)) ? `${value}px` : `${value}`;
   verify(type, kebab(name), text);
   return text;
 }

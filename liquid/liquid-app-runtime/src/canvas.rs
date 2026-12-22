@@ -1,16 +1,19 @@
 use crate::{
     AppError, MAX_CSS_BLUR, MAX_CSS_LIST, MAX_CSS_STOPS, MAX_DRAW_COMMANDS, css,
     error::{limit, run},
+    look::Look,
 };
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
 const KNOWN_COLOURS: usize = 4_096;
+const KNOWN_FONTS: usize = 256;
 const NOT_A_NUMBER: &str = "a <canvas> command got a value that is not a finite number";
 
 #[derive(Default)]
 pub struct Canvas {
     colours: HashMap<String, Option<u32>>,
+    fonts: HashMap<String, Value>,
     dark: bool,
 }
 
@@ -22,11 +25,7 @@ impl Canvas {
         }
     }
 
-    pub fn check(
-        &mut self,
-        draw: &mut Value,
-        file: impl Fn(&str) -> Result<String, AppError>,
-    ) -> Result<(), AppError> {
+    pub fn check(&mut self, draw: &mut Value, look: &Look) -> Result<(), AppError> {
         let Some(list) = draw.as_array_mut() else {
             return Err(run("a <canvas> draw function draws on its first argument"));
         };
@@ -50,14 +49,15 @@ impl Canvas {
                 5..=9 | 12 if !args[0].is_string() => {
                     return Err(run("a <canvas> setting such as font or lineCap is text"));
                 }
-                5..=9 | 12 => {}
+                5 => self.font(&mut args[0], look),
+                6..=9 | 12 => {}
                 10 => {
                     let blur = args[0].as_f64().ok_or_else(|| run(NOT_A_NUMBER))?;
                     args[0] = json!(blur.clamp(0.0, MAX_CSS_BLUR));
                 }
                 45 | 46 => numbers(&args[1..])?,
                 47 => {
-                    args[0] = json!(file(args[0].as_str().unwrap_or(""))?);
+                    args[0] = json!(look.file(args[0].as_str().unwrap_or(""))?);
                     numbers(&args[1..])?;
                 }
                 48 => {
@@ -74,6 +74,16 @@ impl Canvas {
             at += 1 + count;
         }
         Ok(())
+    }
+
+    fn font(&mut self, value: &mut Value, look: &Look) {
+        let text = value.as_str().unwrap_or_default();
+        if self.fonts.len() >= KNOWN_FONTS {
+            self.fonts.clear();
+        }
+        let known = self.fonts.entry(text.to_owned());
+        let known = known.or_insert_with(|| json!(css::font(text, &look.styles)));
+        *value = known.clone();
     }
 
     fn gradient(&mut self, gradient: &mut Value) -> Result<(), AppError> {

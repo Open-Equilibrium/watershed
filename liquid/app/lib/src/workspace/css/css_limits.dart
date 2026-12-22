@@ -16,10 +16,12 @@ const maxColumnDepth = 4;
 const maxChoices = 500;
 const maxAskText = 8192;
 const maxWatched = 500;
-const maxBlur = 200;
+const maxBlur = 800;
 const maxDrawCommands = 20000;
 const maxDashes = 100000;
 const maxMarks = 20000;
+const maxGlows = 400;
+const maxSvgPlaces = 1000;
 const maxFilterLayers = 512;
 const maxFilterSteps = 24;
 const maxTileSide = 4096;
@@ -29,6 +31,9 @@ const maxImagePixels = 16777216;
 const maxImagesPixels = maxImagePixels * 4;
 const maxShapes = 4000;
 const maxAppFonts = 16;
+const maxFontChecks = 3;
+const maxFontTries = 4;
+const maxRanges = 1000;
 const maxAppFontBytes = 16 * 1024 * 1024;
 const maxFontBytes = 64 * 1024 * 1024;
 
@@ -42,6 +47,24 @@ final class AppRefused implements Exception {
 }
 
 void admit(Json tree) {
+  final css = tree['css']! as Json;
+  final scale = css['scale'];
+  if (scale != null && (scale is! num || !(scale >= 0.1 && scale <= 10))) {
+    throw const AppRefused('Its screen has an unknown scale.');
+  }
+  final pictures = (css['pictures'] as Json?) ?? const {};
+  if (pictures.length > maxNodes) {
+    throw const AppRefused('It has too many drawings.');
+  }
+  var left = maxParts;
+  for (final picture in pictures.values) {
+    left -= _parts(picture! as Json);
+    if (left < 0) throw const AppRefused('Its drawings are too large.');
+  }
+  _parts(tree);
+}
+
+int _parts(Json tree) {
   final css = tree['css']! as Json;
   final styles = (css['styles']! as List).cast<Json>();
   final heavy = [for (final style in styles) _checked(style)];
@@ -87,6 +110,7 @@ void admit(Json tree) {
   }
 
   visit(tree, 1);
+  return parts;
 }
 
 void admitState(Json css) {
@@ -136,6 +160,7 @@ void _timers(List<Object?> timers) {
 }
 
 const _layered = {
+  'mask-image',
   'background-image',
   'filter',
   'backdrop-filter',
@@ -153,7 +178,7 @@ bool _checked(Json style) {
     }
   }
   for (final layer in [
-    style['mask-image'],
+    ...?style['mask-image'] as List?,
     ...?style['background-image'] as List?,
   ]) {
     if (layer case {'s': final List<Object?> stops}
@@ -171,7 +196,7 @@ bool _checked(Json style) {
       some('filter') ||
       some('backdrop-filter') ||
       (style['mix-blend-mode'] ?? 'normal') != 'normal' ||
-      style['mask-image'] is Json;
+      some('mask-image');
 }
 
 bool _finite(Object? value) => switch (value) {

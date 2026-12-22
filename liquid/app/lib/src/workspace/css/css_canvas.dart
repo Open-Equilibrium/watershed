@@ -40,10 +40,15 @@ Iterable<String> picturesOf(List<Object?> commands) sync* {
   }
 }
 
+final _plain = CssStyle(const {
+  'font-size': 10,
+  'font-family': ['sans-serif'],
+});
+
 final class _State {
   _State(this.font);
 
-  TextStyle font;
+  CssStyle font;
   Paint fill = Paint()..color = const Color(0xff000000);
   Paint stroke = Paint()
     ..color = const Color(0xff000000)
@@ -82,7 +87,7 @@ final class Replay {
   List<Object?> _list = const [];
   late Canvas _canvas;
   final _stack = <_State>[];
-  late var _state = _State(_ink.fonts.canvas('10px sans-serif'));
+  late var _state = _State(_plain);
   var _path = Path();
   var _base = Matrix4.identity();
   var _empty = true;
@@ -206,19 +211,30 @@ final class Replay {
     _drawn(_state.stroke, (paint) => _canvas.drawPath(line, paint));
   }
 
+  TextStyle _lettered(TextStyle style, Paint paint) => TextStyle(
+    fontSize: style.fontSize,
+    fontFamily: style.fontFamily,
+    fontFamilyFallback: style.fontFamilyFallback,
+    fontWeight: style.fontWeight,
+    fontStyle: style.fontStyle,
+    fontVariations: style.fontVariations,
+    fontFeatures: style.fontFeatures,
+    foreground: _ready(paint),
+    shadows: _state.blur > 0 && _state.shadow.a > 0
+        ? [Shadow(color: _state.shadow, blurRadius: blurOf(_state.blur))]
+        : null,
+  );
+
   void _text(bool filled) {
     final words = '${_list[_at++]}';
     final (x, y) = (_next(), _next());
     final source = filled ? _state.fill : _state.stroke;
     final painter = TextPainter(
       text: TextSpan(
-        text: words,
-        style: _state.font.copyWith(
-          foreground: _ready(source),
-          shadows: _state.blur > 0 && _state.shadow.a > 0
-              ? [Shadow(color: _state.shadow, blurRadius: blurOf(_state.blur))]
-              : null,
-        ),
+        children: [
+          for (final (text, style) in _state.font.spans(words, _ink.fonts))
+            TextSpan(text: text, style: _lettered(style, source)),
+        ],
       ),
       textDirection: TextDirection.ltr,
     )..layout();
@@ -292,7 +308,7 @@ final class Replay {
         case 4:
           _state.alpha = _next().clamp(0, 1);
         case 5:
-          _state.font = _ink.fonts.canvas('${_list[_at++]}');
+          if (_list[_at++] case final Json font) _state.font = CssStyle(font);
         case 6:
           _state.align = '${_list[_at++]}';
         case 7:

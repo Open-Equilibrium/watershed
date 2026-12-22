@@ -1,0 +1,147 @@
+use super::colour;
+use super::tokens::{Token, print, split, trimmed};
+use super::value::{Context, Expr, Quantity, evaluate};
+
+#[derive(Clone, Debug, Default)]
+pub struct Registered {
+    syntax: Vec<(String, char)>,
+    any: bool,
+    pub inherits: bool,
+    pub initial: Option<Vec<Token>>,
+}
+
+const KINDS: [&str; 12] = [
+    "<length>",
+    "<number>",
+    "<percentage>",
+    "<length-percentage>",
+    "<color>",
+    "<image>",
+    "<url>",
+    "<integer>",
+    "<angle>",
+    "<time>",
+    "<resolution>",
+    "<custom-ident>",
+];
+
+impl Registered {
+    pub fn describe(&mut self, name: &str, value: &[Token]) -> Result<(), String> {
+        match (name, value) {
+            ("syntax", [Token::Text(syntax)]) => {
+                self.syntax.clear();
+                self.any = syntax.trim() == "*";
+                for part in syntax.split('|').map(str::trim).filter(|_| !self.any) {
+                    let (kind, many) = match part.strip_suffix(['+', '#']) {
+                        Some(kind) => (kind, part.chars().last().unwrap_or(' ')),
+                        None => (part, ' '),
+                    };
+                    let known = KINDS.contains(&kind)
+                        || matches!(
+                            kind,
+                            "<transform-function>" | "<transform-list>" | "<string>"
+                        )
+                        || !kind.starts_with('<');
+                    if !known || kind.is_empty() {
+                        return Err(format!("the syntax {part} is not supported; use \"*\""));
+                    }
+                    self.syntax.push((kind.to_owned(), many));
+                }
+            }
+            ("inherits", [Token::Ident(word)]) if word == "true" || word == "false" => {
+                self.inherits = word == "true";
+            }
+            ("initial-value", value) => self.initial = Some(value.to_vec()),
+            _ => {
+                return Err(format!(
+                    "{name}: {} is not a part of @property; it has syntax, inherits and initial-value",
+                    print(value)
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    pub fn check(&mut self) -> Result<(), String> {
+        if self.syntax.is_empty() && !self.any {
+            return Err("@property needs syntax, for example \"<length>\"".into());
+        }
+        if self.any {
+            return Ok(());
+        }
+        let Some(initial) = &self.initial else {
+            return Err("@property needs an initial-value".into());
+        };
+        match self.computed(initial, &Context::default()) {
+            Some(value) => {
+                self.initial = Some(value);
+                Ok(())
+            }
+            None => Err(format!(
+                "initial-value: {} does not fit the syntax",
+                print(initial)
+            )),
+        }
+    }
+
+    pub fn computed(&self, value: &[Token], context: &Context) -> Option<Vec<Token>> {
+        if self.any {
+            return Some(value.to_vec());
+        }
+        self.syntax.iter().find_map(|(kind, many)| {
+            let parts: Vec<&[Token]> = match many {
+                '#' => split(value, &Token::Comma),
+                '+' => value.split(|token| *token == Token::Space).collect(),
+                _ => vec![trimmed(value)],
+            };
+            let mut made = Vec::new();
+            for (index, part) in parts.into_iter().enumerate() {
+                match (index, many) {
+                    (0, _) => {}
+                    (_, '#') => made.push(Token::Comma),
+                    _ => made.push(Token::Space),
+                }
+                made.push(fitted(kind, part, context)?);
+            }
+            Some(made)
+        })
+    }
+}
+
+fn fitted(kind: &str, value: &[Token], context: &Context) -> Option<Token> {
+    let [token] = value else { return None };
+    let px = |value: f64| Token::Dimension(value, "px".into());
+    if kind == "<color>" {
+        let [r, g, b, alpha] = colour::parse(token, context).ok()?;
+        let parts = [Token::Ident("srgb".into())]
+            .into_iter()
+            .chain([r, g, b].map(Token::Number))
+            .chain([Token::Delim('/'), Token::Number(alpha)]);
+        return Some(Token::Function("color".into(), parts.collect()));
+    }
+    if matches!(
+        kind,
+        "<image>" | "<url>" | "<transform-function>" | "<transform-list>"
+    ) {
+        return matches!(token, Token::Url(_) | Token::Function(..)).then(|| token.clone());
+    }
+    if kind == "<string>" {
+        return matches!(token, Token::Text(_)).then(|| token.clone());
+    }
+    if !kind.starts_with('<') || kind == "<custom-ident>" {
+        let fits = |word: &String| kind == "<custom-ident>" || word == kind;
+        return matches!(token, Token::Ident(word) if fits(word)).then(|| token.clone());
+    }
+    Some(match (kind, evaluate(value, context).ok()?) {
+        ("<number>" | "<integer>", Quantity::Number(number)) => Token::Number(number),
+        ("<percentage>" | "<length-percentage>", Quantity::Percent(share)) => Token::Percent(share),
+        ("<angle>", Quantity::Angle(degrees)) => Token::Dimension(degrees, "deg".into()),
+        ("<time>", Quantity::Time(seconds)) => Token::Dimension(seconds, "s".into()),
+        ("<length>" | "<length-percentage>", Quantity::Number(0.0)) => px(0.0),
+        ("<length>", Quantity::Length(Expr::Linear(plain, 0.0))) => px(plain),
+        ("<length-percentage>", Quantity::Length(Expr::Linear(plain, 0.0))) => px(plain),
+        ("<length-percentage>", Quantity::Length(_)) => token.clone(),
+        ("<resolution>", _) => token.clone(),
+        _ => return None,
+    })
+}

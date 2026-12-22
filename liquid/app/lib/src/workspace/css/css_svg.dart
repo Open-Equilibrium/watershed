@@ -4,17 +4,20 @@ import 'package:vector_math/vector_math_64.dart' show Matrix4;
 import 'css_box.dart';
 import 'css_filter.dart';
 import 'css_ink.dart';
+import 'css_replaced.dart';
+import 'css_shape.dart';
 import 'css_svg_filter.dart';
 import 'css_svg_marker.dart';
 import 'css_svg_paint.dart';
 import 'css_svg_shape.dart';
+import 'css_svg_text.dart';
 import 'css_value.dart';
 
 const _black = Color(0xff000000);
-const _crisp = {'crispEdges', 'optimizeSpeed'};
+const _crisp = {'crispedges', 'optimizespeed'};
 
 final class SvgPainter {
-  SvgPainter(this.svg, this.ink) : view = viewOf(svg) {
+  SvgPainter(this.svg, this.shaper) : view = viewOf(svg) {
     for (final box in svg.all) {
       if (box.props['id'] case final Object id
           when undrawnShapes.contains(box.tag)) {
@@ -24,13 +27,15 @@ final class SvgPainter {
   }
 
   final Box svg;
-  final AppInk ink;
+  final TextShaper shaper;
   final Rect view;
   late final _servers = SvgServers(ink, view, _shape);
   final _named = <String, Box>{};
   final _drawing = <Box>{};
-  Matrix4 _root = Matrix4.identity();
+  Matrix4? _root;
   ({Box shape, Rect bounds, Matrix4 at})? _context;
+
+  AppInk get ink => shaper.ink;
 
   Box? _find(String? id, String tag) => switch (_named[id]) {
     final box? when box.tag == tag => box,
@@ -52,7 +57,7 @@ final class SvgPainter {
     final style = box.style;
     if (undrawnShapes.contains(box.tag) || style.display == 'none') return;
     final matrix = shapeMatrix(box, view);
-    final filter = imageFilter(style.filters);
+    final filters = changes(style.filters);
     final graph = style.filters.isEmpty
         ? _find(filterNamed(box), 'filter')
         : null;
@@ -61,20 +66,13 @@ final class SvgPainter {
             (box.children.isNotEmpty ||
                 strokes(box) && fills(box) ||
                 marked(box)) ||
-        filter != null ||
+        filters ||
         graph != null ||
         style.blend != null;
     if (matrix != null) {
       canvas
         ..save()
         ..transform(matrix.storage);
-    }
-    if (grouped) {
-      final paint = Paint()
-        ..color = Color.fromRGBO(0, 0, 0, style.opacity)
-        ..blendMode = style.blend ?? BlendMode.srcOver;
-      if (filter != null) paint.imageFilter = filter;
-      canvas.saveLayer(null, paint);
     }
     void draw() {
       final alpha = grouped ? 1.0 : style.opacity;
@@ -87,8 +85,7 @@ final class SvgPainter {
           case '#text':
             break;
           default:
-            _path(canvas, box, pathOf(box), alpha);
-            if (marked(box)) _marks(canvas, box);
+            _path(canvas, box, pathOf(box, view.size), alpha);
         }
       }
       if (box.tag != 'text') {
@@ -98,13 +95,22 @@ final class SvgPainter {
       }
     }
 
-    if (graph == null) {
-      draw();
-    } else {
+    void whole() {
+      if (graph == null) return draw();
       final space = (bounds: _bounds(box) ?? Rect.zero, view: view);
       paintFiltered(canvas, ink, graph, space, draw);
     }
-    if (grouped) canvas.restore();
+
+    if (grouped) {
+      final space = ink.upright(canvas.getTransform());
+      final paint = Paint()
+        ..color = Color.fromRGBO(0, 0, 0, style.opacity)
+        ..blendMode = style.blend ?? BlendMode.srcOver;
+      if (filters) paint.imageFilter = imageFilter(style.filters, space);
+      space.layer(canvas, paint, whole);
+    } else {
+      whole();
+    }
     if (matrix != null) canvas.restore();
   }
 
@@ -112,8 +118,8 @@ final class SvgPainter {
     if (undrawnShapes.contains(box.tag) || box.style.display == 'none') {
       return null;
     }
-    if (box.tag == 'text') return _words(box)?.bounds;
-    if (box.tag != 'g') return pathOf(box).getBounds();
+    if (box.tag == 'text') return SvgText(shaper, box, view.size).bounds;
+    if (box.tag != 'g') return pathOf(box, view.size).getBounds();
     Rect? whole;
     for (final child in box.children) {
       var part = _bounds(child);
@@ -130,20 +136,20 @@ final class SvgPainter {
     final outer = _context;
     _context = (
       shape: shape,
-      bounds: pathOf(shape).getBounds(),
+      bounds: pathOf(shape, view.size).getBounds(),
       at: Matrix4.fromFloat64List(canvas.getTransform()),
     );
     for (final (id, joint, side) in markersOn(shape)) {
       final marker = _find(id, 'marker');
       if (marker == null || !ink.spendMarks(marker.all.length)) continue;
-      final place = markerPlace(marker, shape, joint, side);
+      final place = markerPlace(marker, shape, joint, side, view.size);
       if (place == null || !_drawing.add(marker)) continue;
-      final (matrix, view) = place;
+      final (matrix, tile) = place;
       canvas
         ..save()
         ..transform(matrix.storage);
-      if (marker.clips) canvas.clipRect(view);
-      canvas.transform(svgMatrix(marker, view).storage);
+      if (marker.clips) canvas.clipRect(tile);
+      canvas.transform(svgMatrix(marker, tile).storage);
       for (final child in marker.children) {
         _shape(canvas, child);
       }
@@ -190,37 +196,33 @@ final class SvgPainter {
     return Paint()..color = colour.withValues(alpha: colour.a * alpha);
   }
 
-  double _density(Canvas canvas) =>
-      ink.ratio *
-      Matrix4.fromFloat64List(canvas.getTransform()).getMaxScaleOnAxis();
+  double _density(Canvas canvas) {
+    final space = ink.upright(canvas.getTransform());
+    return space.scale * space.grow;
+  }
 
-  void _path(Canvas canvas, Box box, Path path, double alpha) {
+  Paint? _filled(Canvas canvas, Box box, Rect bounds, double alpha) => _paint(
+    canvas,
+    box.style.map['fill'],
+    bounds,
+    alpha * box.style.n('fill-opacity', 1),
+    _black,
+  );
+
+  Paint? _stroked(Canvas canvas, Box box, Rect bounds, double alpha) {
     final style = box.style;
-    final bounds = path.getBounds();
-    final fill = box.tag == 'line'
-        ? null
-        : _paint(
-            canvas,
-            style.map['fill'],
-            bounds,
-            alpha * style.n('fill-opacity', 1),
-            _black,
-          );
-    final smooth = !_crisp.contains(handedDown(box, 'shapeRendering'));
-    if (fill != null) canvas.drawPath(path, fill..isAntiAlias = smooth);
+    final width = strokeOf(box, view.size);
+    if (width <= 0) return null;
     final stroke = _paint(
       canvas,
       style.map['stroke'],
       bounds,
       alpha * style.n('stroke-opacity', 1),
     );
-    final width = style.n('stroke-width', 1);
-    if (stroke == null || width <= 0) return;
-    stroke
-      ..style = PaintingStyle.stroke
-      ..isAntiAlias = smooth
+    return stroke
+      ?..style = PaintingStyle.stroke
       ..strokeWidth = width
-      ..strokeMiterLimit = number(handedDown(box, 'strokeMiterlimit'), 4)
+      ..strokeMiterLimit = style.n('stroke-miterlimit', 4)
       ..strokeCap = switch (style.str('stroke-linecap')) {
         'round' => StrokeCap.round,
         'square' => StrokeCap.square,
@@ -231,13 +233,64 @@ final class SvgPainter {
         'bevel' => StrokeJoin.bevel,
         _ => StrokeJoin.miter,
       };
+  }
+
+  void _path(Canvas canvas, Box box, Path path, double alpha) {
+    final bounds = path.getBounds();
+    final crisp = _crisp.contains(box.style.str('shape-rendering'));
+    for (final name in paintOrder(box.style)) {
+      switch (name) {
+        case 'fill' when box.tag != 'line':
+          final fill = _filled(canvas, box, bounds, alpha);
+          if (fill != null) canvas.drawPath(path, fill..isAntiAlias = !crisp);
+        case 'stroke':
+          final stroke = _stroked(canvas, box, bounds, alpha);
+          if (stroke == null) continue;
+          _stroke(canvas, box, path, stroke..isAntiAlias = !crisp);
+        case 'markers':
+          if (marked(box)) _marks(canvas, box);
+      }
+    }
+  }
+
+  void _stroke(Canvas canvas, Box box, Path path, Paint stroke) {
+    final style = box.style;
+    if (style.str('vector-effect') == 'non-scaling-stroke') {
+      final root = _root;
+      final back = root == null ? null : Matrix4.tryInvert(root);
+      if (back != null) {
+        final here = Matrix4.fromFloat64List(canvas.getTransform());
+        final local = back.multiplied(here);
+        final undo = Matrix4.tryInvert(local);
+        if (undo == null) return;
+        stroke.strokeWidth *= svg.style.zoom;
+        canvas
+          ..save()
+          ..transform(undo.storage);
+        _line(
+          canvas,
+          box,
+          path.transform(local.storage),
+          stroke,
+          svg.style.zoom,
+        );
+        canvas.restore();
+        return;
+      }
+    }
+    _line(canvas, box, path, stroke, 1);
+  }
+
+  void _line(Canvas canvas, Box box, Path path, Paint stroke, double zoom) {
+    final style = box.style;
+    final basis = diagonal(view.size);
     var pattern = [
-      for (final dash in style.list('stroke-dasharray')) number(dash),
+      for (final dash in style.list('stroke-dasharray')) resolve(dash, basis),
     ];
     var line = path;
     if (pattern.isNotEmpty) {
       if (pattern.length.isOdd) pattern = [...pattern, ...pattern];
-      var scale = 1.0;
+      var scale = zoom;
       if (box.props['pathLength'] case final given? when number(given) > 0) {
         final length = path.computeMetrics().fold(
           0.0,
@@ -247,96 +300,52 @@ final class SvgPainter {
       }
       line = ink.dashed(path, [
         for (final dash in pattern) dash * scale,
-      ], style.n('stroke-dashoffset') * scale);
+      ], resolve(style.map['stroke-dashoffset'], basis) * scale);
     }
-    if (box.props['vectorEffect'] != 'non-scaling-stroke') {
-      canvas.drawPath(line, stroke);
-      return;
-    }
-    final back = Matrix4.tryInvert(_root);
-    final now = back?..multiply(Matrix4.fromFloat64List(canvas.getTransform()));
-    final undo = now == null ? null : Matrix4.tryInvert(now);
-    if (undo == null) return;
-    canvas
-      ..save()
-      ..transform(undo.storage)
-      ..drawPath(line.transform(now!.storage), stroke)
-      ..restore();
+    canvas.drawPath(line, stroke);
   }
 
   void _text(Canvas canvas, Box box, double alpha) {
-    final words = _words(box);
-    if (words == null) return;
-    final style = box.style;
-    void draw(Paint? paint) {
-      if (paint == null) return;
-      final painter = _words(box, paint)!.painter;
-      painter.paint(canvas, words.bounds.topLeft);
-      painter.dispose();
-    }
+    final text = SvgText(shaper, box, view.size);
+    box.shapeCache = text.bounds;
+    text.paint(canvas, (name, bounds) {
+      return switch (name) {
+        'fill' => _filled(canvas, box, bounds, alpha),
+        'stroke' => _stroked(canvas, box, bounds, alpha),
+        _ => null,
+      };
+    });
+  }
+}
 
-    draw(
-      _paint(
-        canvas,
-        style.map['fill'],
-        words.bounds,
-        alpha * style.n('fill-opacity', 1),
-        _black,
-      ),
-    );
-    final width = style.n('stroke-width', 1);
-    if (strokes(box) && width > 0) {
-      draw(
-        _paint(
-            canvas,
-            style.map['stroke'],
-            words.bounds,
-            alpha * style.n('stroke-opacity', 1),
-          )
-          ?..style = PaintingStyle.stroke
-          ..strokeWidth = width
-          ..strokeMiterLimit = 4,
-      );
+final class SvgDrawing implements Drawing {
+  SvgDrawing(this._svg, this._ink);
+
+  final Box _svg;
+  final AppInk _ink;
+  late final _painter = SvgPainter(_svg, TextShaper(_ink));
+  late final _own = naturalOf(_svg, _ink.images)!;
+
+  @override
+  Size? natural(Size room, double zoom) {
+    if (_own.ratio == null && (_own.width == null || _own.height == null)) {
+      return null;
     }
-    words.painter.dispose();
+    return concrete(_own, room / zoom) * zoom;
   }
 
-  ({TextPainter painter, Rect bounds})? _words(Box box, [Paint? paint]) {
-    final style = box.style;
-    final words = [
-      for (final child in box.children)
-        if (child.tag == '#text') '${child.props['text']}',
-    ].join().replaceAll(RegExp(r'\s+'), ' ').trim();
-    if (words.isEmpty) return null;
-    final font = style.text(ink.fonts, ink: paint?.color ?? _black);
-    final plain =
-        paint == null ||
-        paint.shader == null && paint.style == PaintingStyle.fill;
-    final painter = TextPainter(
-      text: TextSpan(
-        text: words,
-        style: plain ? font : font.copyWith(foreground: paint),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    final anchor = style.str('text-anchor', 'start');
-    final back = anchor == 'middle'
-        ? painter.width / 2
-        : anchor == 'end'
-        ? painter.width
-        : 0.0;
-    final ascent = painter.computeDistanceToActualBaseline(
-      TextBaseline.alphabetic,
-    );
-    final up = switch ('${box.props['dominantBaseline'] ?? ''}') {
-      'middle' || 'central' => painter.height / 2,
-      'hanging' || 'text-before-edge' => 0.0,
-      _ => ascent,
-    };
-    final at = Offset(
-      number(box.props['x']) + number(box.props['dx']) - back,
-      number(box.props['y']) + number(box.props['dy']) - up,
-    );
-    return (painter: painter, bounds: at & painter.size);
+  @override
+  void paint(Canvas canvas, Rect rect, double zoom) {
+    final (:width, :height, ratio: _) = _own;
+    final size = width != null && height != null
+        ? Size(width, height)
+        : rect.size / zoom;
+    if (size.isEmpty) return;
+    canvas
+      ..save()
+      ..translate(rect.left, rect.top)
+      ..scale(rect.width / size.width, rect.height / size.height);
+    _painter.paint(canvas, Offset.zero & size);
+    canvas.restore();
   }
 }

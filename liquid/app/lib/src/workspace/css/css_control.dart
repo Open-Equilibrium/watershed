@@ -96,7 +96,8 @@ double _listHeight(Box box) {
             style.borderWidths[3] +
             resolve(style.map['padding-top'], 0) +
             resolve(style.map['padding-bottom'], 0);
-  return number(box.props['rows'], 4) * (1.2 * style.fontSize + 1) + edges;
+  return number(box.props['rows'], 4) * (1.2 * style.fontSize + style.zoom) +
+      edges;
 }
 
 double sizeOf(Box box) => math.max(1, number(box.props['size'], 20));
@@ -108,7 +109,7 @@ double lettersWide(
   double extra = 0,
 ]) {
   double wide(String text) =>
-      shaper.shape(text, style).between(0, 1) - style.n('letter-spacing');
+      shaper.shape(text, style).between(0, 1) - style.tracking;
   final family = '${style.list('font-family').firstOrNull}'.toLowerCase();
   if (_unmeasured.contains(family)) {
     return (wide('0') * count).ceilToDouble() + extra;
@@ -132,13 +133,15 @@ double textHeight(CssStyle style, TextShaper shaper) =>
       final wide = lettersWide(style, shaper, sizeOf(box));
       return (Size(wide, tall), textBaseline(tall, strut));
     case Control.area:
-      final bar = style.scrollsY ? 16.0 : 0.0;
+      final bar = style.scrollsY ? 16.0 * style.zoom : 0.0;
       final cols = math.max(1.0, number(box.props['cols'], 20));
       final wide = lettersWide(style, shaper, cols, bar);
       final rows = math.max(1, number(box.props['rows'], 2));
       return (Size(wide, shaper.lineHeight(style) * rows), -1);
     case Control.menu:
-      final more = hasLook(style) ? const Offset(16, 2) : Offset.zero;
+      final more = hasLook(style)
+          ? const Offset(16, 2) * style.zoom
+          : Offset.zero;
       var wide = 0.0;
       for (final option in optionsOf(box).where((option) => !option.heading)) {
         final text = '${option.inside ? '    ' : ''}${option.label}';
@@ -150,16 +153,16 @@ double textHeight(CssStyle style, TextShaper shaper) =>
       final size = Size(wide.ceilToDouble(), tall) + more;
       return (size, more.dy / 2 + textBaseline(tall, strut));
     case Control.tick:
-      return (hasLook(style) ? const Size.square(13) : Size.zero, -1);
+      return (hasLook(style) ? Size.square(13 * style.zoom) : Size.zero, -1);
     case Control.range:
-      return (const Size(129, 16), -1);
+      return (const Size(129, 16) * style.zoom, -1);
     case Control.size:
       return (Size(innerWidth(box, shaper), 0), -1);
     case Control.editor:
       final tall = textHeight(style, shaper);
       return (Size(0, tall), textBaseline(tall, strut));
     case Control.spin:
-      return (Size(hasLook(style) ? 11 : 0, 0), -1);
+      return (Size(hasLook(style) ? 11 * style.zoom : 0, 0), -1);
     case Control.cancel:
       return (Size.square(hasLook(style) ? cancelSide(box) : 0), -1);
     case Control.push ||

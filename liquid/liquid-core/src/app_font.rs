@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, thread};
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -9,6 +9,8 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::app::{AppBlock, AppRuntime};
+
+const MAX_FONT_CHECKS: usize = 3;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AppFontFamily {
@@ -44,8 +46,8 @@ impl AppRuntime {
             for text in texts {
                 match self.font(text) {
                     Ok(font) => fonts.push(font.bytes),
-                    Err(error) if error.kind() == AppErrorKind::Worker => return Err(error),
-                    Err(_) => {}
+                    Err(error) if error.kind() == AppErrorKind::Build => {}
+                    Err(error) => return Err(error),
                 }
             }
         }
@@ -67,22 +69,36 @@ impl AppRuntime {
             report.errors.push(too_many().message().to_owned());
             return report;
         }
-        let (mut seen, mut size) = (BTreeSet::new(), 0);
-        for face in faces {
-            let (Some(file), Some(place)) = (face["file"].as_str(), face["place"].as_str()) else {
-                continue;
-            };
-            let Some(text) = app.files.get(file).filter(|_| seen.insert(file)) else {
-                continue;
-            };
-            match self.font(text) {
-                Ok(font) => {
-                    size += font.bytes.len();
-                    let notes = font.dropped.iter().map(|dropped| dropped.hint());
-                    let notes = notes.map(|hint| format!("{place}: {file}: {hint}"));
-                    report.notes.extend(notes);
+        let mut seen = BTreeSet::new();
+        let faces: Vec<_> = faces
+            .filter_map(|face| {
+                let (file, place) = (face["file"].as_str()?, face["place"].as_str()?);
+                let text = app.files.get(file).filter(|_| seen.insert(file))?;
+                Some((file, place, text))
+            })
+            .collect();
+        let mut size = 0;
+        for side in faces.chunks(MAX_FONT_CHECKS) {
+            let checked: Vec<_> = thread::scope(|scope| {
+                let started = side
+                    .iter()
+                    .map(|(.., text)| scope.spawn(|| self.font(text)));
+                let started: Vec<_> = started.collect();
+                started.into_iter().map(|check| check.join()).collect()
+            });
+            for ((file, place, _), checked) in side.iter().zip(checked) {
+                match checked {
+                    Ok(Ok(font)) => {
+                        size += font.bytes.len();
+                        let notes = font.dropped.iter().map(|dropped| dropped.hint());
+                        let notes = notes.map(|hint| format!("{place}: {file}: {hint}"));
+                        report.notes.extend(notes);
+                    }
+                    Ok(Err(error)) => report.errors.push(format!("{place}: {file}: {error}")),
+                    Err(_) => report
+                        .errors
+                        .push(format!("{place}: {file}: its check failed")),
                 }
-                Err(error) => report.errors.push(format!("{place}: {file}: {error}")),
             }
         }
         if size > MAX_APP_FONT_BYTES {

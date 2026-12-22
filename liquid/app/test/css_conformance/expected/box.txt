@@ -3,6 +3,10 @@
 div.page 0 0 400 110
  div.content 0 0 130 70
  div.border 0 70 100 40
+# 400 2x
+div.page 0 0 400 110
+ div.content 0 0 130 70
+ div.border 0 70 100 40
 === sizes 47df544d
 # 400
 div.page 0 0 400 270
@@ -17,6 +21,30 @@ div.page 0 0 400 270
  div.hmax 0 210 400 30 | 0 215 20 20
  div.hfit 0 240 400 30 | 0 245 20 20
 # 240
+div.page 0 0 240 270
+ div.fixed 0 0 120 20
+ div.share 0 20 120 20
+ div.auto 0 40 240 20
+  div.a 0 40 240 20
+ div.minc 0 60 60 60 | 0 65 40 20, 0 95 60 20
+ div.maxc 0 120 120 30 | 0 125 120 20
+ div.fitc 0 150 120 30 | 0 155 120 20
+ div.hmin 0 180 240 30 | 0 185 20 20
+ div.hmax 0 210 240 30 | 0 215 20 20
+ div.hfit 0 240 240 30 | 0 245 20 20
+# 400 2x
+div.page 0 0 400 270
+ div.fixed 0 0 120 20
+ div.share 0 20 200 20
+ div.auto 0 40 400 20
+  div.a 0 40 400 20
+ div.minc 0 60 60 60 | 0 65 40 20, 0 95 60 20
+ div.maxc 0 120 120 30 | 0 125 120 20
+ div.fitc 0 150 120 30 | 0 155 120 20
+ div.hmin 0 180 400 30 | 0 185 20 20
+ div.hmax 0 210 400 30 | 0 215 20 20
+ div.hfit 0 240 400 30 | 0 245 20 20
+# 240 2x
 div.page 0 0 240 270
  div.fixed 0 0 120 20
  div.share 0 20 120 20
@@ -51,8 +79,40 @@ div.page 0 0 240 185
  div.maxh 0 130 240 15
  div.free 0 145 240 20
  div.both 0 165 90 20
+# 400 2x
+div.page 0 0 400 185
+ div.minw 0 0 60 20
+ div.maxw 0 20 150 20
+ div.share 0 40 200 20
+ div.sharemax 0 60 100 20
+ div.none 0 80 400 20
+ div.minh 0 100 400 30
+ div.maxh 0 130 400 15
+ div.free 0 145 400 20
+ div.both 0 165 90 20
+# 240 2x
+div.page 0 0 240 185
+ div.minw 0 0 60 20
+ div.maxw 0 20 150 20
+ div.share 0 40 120 20
+ div.sharemax 0 60 60 20
+ div.none 0 80 240 20
+ div.minh 0 100 240 30
+ div.maxh 0 130 240 15
+ div.free 0 145 240 20
+ div.both 0 165 90 20
 === percent-height 9a85b370
 # 400
+div.page 0 0 400 300
+ div.fixed 0 0 400 120
+  div.half 0 0 40 60
+  div.full 0 60 40 120
+ div.auto 0 120 100 60
+  div.half 0 120 40 30 | 0 125 20 20
+  div.full 0 150 40 30 | 0 155 20 20
+ div.fixed 0 180 400 120
+  div.min 0 180 40 60 | 0 185 20 20
+# 400 2x
 div.page 0 0 400 300
  div.fixed 0 0 400 120
   div.half 0 0 40 60
@@ -74,6 +134,17 @@ div.page 0 0 400 340
    div.full 30 200 30 80
  div.grid 0 280 400 60
   div.full 0 280 30 60
+# 400 2x
+div.page 0 0 400 340
+ div.outer 0 0 400 200
+  div.middle 0 0 400 100
+   div.inner 0 0 30 50
+ div.flex 0 200 400 80
+  div.full 0 200 30 80
+  div.stretched 30 200 60 80
+   div.full 30 200 30 80
+ div.grid 0 280 400 60
+  div.full 0 280 30 60
 === percent-in-inset eb3c84c1
 # 400
 div.page 0 0 400 200
@@ -83,8 +154,24 @@ div.page 0 0 400 200
  div.frame 0 100 200 100
   div.fill 10 110 180 80
    div.half 10 110 90 40
+# 400 2x
+div.page 0 0 400 200
+ div.frame 0 0 200 100
+  div.fill 10 10 180 80
+   div.full 10 10 180 80
+ div.frame 0 100 200 100
+  div.fill 10 110 180 80
+   div.half 10 110 90 40
 === image-in-inset 31d86880
 # 400
+div.page 0 0 400 200
+ div.frame 0 0 200 100
+  div.fill 10 10 180 80
+   img.full 10 10 180 80
+ div.frame 0 100 200 100
+  div.fill 10 110 180 80
+   img.tall 10 110 160 80
+# 400 2x
 div.page 0 0 400 200
  div.frame 0 0 200 100
   div.fill 10 10 180 80
@@ -125,6 +212,38 @@ div.page 0 0 240 208
   div.a 24 154 192 10
  div.axes 0 188 240 20
   div.a 10 193 210 10
+# 400 2x
+div.page 0 0 400 240
+ div.one 0 0 400 30
+  div.a 10 10 380 10
+ div.two 0 30 400 30
+  div.a 20 40 360 10
+ div.three 0 60 400 30
+  div.a 10 65 380 10
+ div.four 0 90 400 14
+  div.a 4 91 394 10
+ div.sides 0 104 400 26
+  div.a 16 108 376 10
+ div.share 0 130 400 90
+  div.a 40 170 320 10
+ div.axes 0 220 400 20
+  div.a 10 225 370 10
+# 240 2x
+div.page 0 0 240 208
+ div.one 0 0 240 30
+  div.a 10 10 220 10
+ div.two 0 30 240 30
+  div.a 20 40 200 10
+ div.three 0 60 240 30
+  div.a 10 65 220 10
+ div.four 0 90 240 14
+  div.a 4 91 234 10
+ div.sides 0 104 240 26
+  div.a 16 108 216 10
+ div.share 0 130 240 58
+  div.a 24 154 192 10
+ div.axes 0 188 240 20
+  div.a 10 193 210 10
 === margin 72e3b1ab
 # 400
 div.page 0 0 400 104
@@ -146,6 +265,26 @@ div.page 0 0 240 104
  div.share 60 69 80 10
  div.minus -10 74 80 10
  div.axes 10 89 80 10
+# 400 2x
+div.page 0 0 400 104
+ div.sides 16 4 80 10
+ div.four 4 26 80 10
+ div.centre 160 39 80 10
+ div.end 320 49 80 10
+ div.start 0 59 80 10
+ div.share 100 69 80 10
+ div.minus -10 74 80 10
+ div.axes 10 89 80 10
+# 240 2x
+div.page 0 0 240 104
+ div.sides 16 4 80 10
+ div.four 4 26 80 10
+ div.centre 80 39 80 10
+ div.end 160 49 80 10
+ div.start 0 59 80 10
+ div.share 60 69 80 10
+ div.minus -10 74 80 10
+ div.axes 10 89 80 10
 === aspect-ratio aaee673f
 # 400
 div.page 0 0 400 460
@@ -155,8 +294,27 @@ div.page 0 0 400 460
  div.fromheight 0 280 80 40
  div.content 0 320 160 90 | 0 325 160 20, 0 355 160 20, 0 385 40 20
  div.capped 0 410 160 50
+# 400 2x
+div.page 0 0 400 460
+ div.ratio 0 0 160 90
+ div.square 0 90 160 160
+ div.auto 0 250 160 30 | 0 255 20 20
+ div.fromheight 0 280 80 40
+ div.content 0 320 160 90 | 0 325 160 20, 0 355 160 20, 0 385 40 20
+ div.capped 0 410 160 50
 === aspect-ratio-items 7f12c124
 # 400
+div.page 0 0 400 225
+ div.flex.start 0 0 200 75
+  div.card 0 0 100 75
+  div.card 100 0 100 75
+ div.flex 0 75 200 75
+  div.card 0 75 100 75
+  div.card 100 75 100 75
+ div.grid 0 150 200 75
+  div.card 0 150 100 75
+  div.card 100 150 100 75
+# 400 2x
 div.page 0 0 400 225
  div.flex.start 0 0 200 75
   div.card 0 0 100 75
@@ -197,8 +355,47 @@ div.page 0 0 400 251
  div.row.v9 0 221 400 30
   div.a 0 222 30 20
   div.a 30 222 30 20
+# 400 2x
+div.page 0 0 400 251
+ div.row.v1 0 0 400 30
+  div.a 0 1 30 20
+  div.a 30 1 30 20
+ div.row.v2 0 35 60 20
+  div.a 0 31 30 20
+  div.a 30 31 30 20
+ div.row.v3 60 30 60 30
+  div.a 60 31 30 20
+  div.a 90 31 30 20
+ div.row.v4 0 60 400 20
+  div.a 0 60 30 20
+  div.a 30 60 30 20
+ div.row.v5 0 81 60 20
+  div.a 0 81 30 20
+  div.a 30 81 30 20
+ div.row.v6 0 110 400 40
+  div.a 0 110 30 20
+  div.a 0 130 30 20
+ div.row.v7 0 151 30 40
+  div.a 0 151 30 20
+  div.a 0 171 30 20
+ div.row.v8 0 191 400 30
+  div.a 0 192 30 20
+  div.a 30 192 30 20
+ div.row.v9 0 221 400 30
+  div.a 0 222 30 20
+  div.a 30 222 30 20
 === display-none-contents 6808782a
 # 400
+div.page 0 0 400 20
+ div.gone -
+ div.flex 0 0 400 20
+  div.a 0 0 30 20
+  div.gone -
+  div.through -
+   div.a 40 0 30 20
+   div.a 80 0 30 20
+  div.a 120 0 30 20
+# 400 2x
 div.page 0 0 400 20
  div.gone -
  div.flex 0 0 400 20
@@ -219,6 +416,16 @@ div.page 0 0 400 60
 2x f00*4
 2x 00f*2
 2x f00*4
+# 400 2x
+div.page 0 0 400 60
+ div.a 0 0 40 20
+ div.a.hidden 0 20 40 20
+  div.shown 0 20 20 20
+ div.a 0 40 40 20
+:
+2x f00*4
+2x 00f*2
+2x f00*4
 === logical-sizes 49eb67dc
 # 400
 div.page 0 0 400 120
@@ -227,8 +434,28 @@ div.page 0 0 400 120
  div.c 10 46 53 17
  div.frame 0 70 400 50
   div.pin 10 75 370 30
+# 400 2x
+div.page 0 0 400 120
+ div.a 0 0 60 10
+ div.b 0 10 40 30
+ div.c 10 46 53 17
+ div.frame 0 70 400 50
+  div.pin 10 75 370 30
 === content-limits 4ad9a510
 # 400
+div.page 0 0 100 400
+ div.a 0 0 220 30 | 0 5 220 20
+ div.b 0 30 50 70 | 5 40 40 20, 5 70 40 20
+ div.c 0 100 20 30 | 0 105 20 20
+ div.d 0 130 50 60 | 5 135 40 20, 5 165 20 20
+ div.e 0 190 40 30 | 0 195 40 20
+ div.f 0 220 100 30 | 0 225 20 20
+ div.g 0 250 100 30 | 0 255 20 20
+ div.h 0 280 100 30 | 0 285 20 20
+ div.row 0 310 100 90
+  div.a 0 310 160 90 | 0 315 160 20
+  div.d 160 310 30 90 | 165 315 20 20, 165 345 20 20, 165 375 20 20
+# 400 2x
 div.page 0 0 100 400
  div.a 0 0 220 30 | 0 5 220 20
  div.b 0 30 50 70 | 5 40 40 20, 5 70 40 20

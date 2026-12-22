@@ -1,11 +1,13 @@
 import 'css_box.dart';
 import 'css_motion.dart';
+import 'css_svg_shape.dart';
 import 'css_value.dart';
 
 void adopt(Box old, Box next, double now) {
   next
     ..token = old.token
-    ..scroll = old.scroll
+    ..scroll = old.scroll * (next.base.zoom / old.base.zoom)
+    ..bar = old.bar
     ..touch = old.touch
     ..picked = old.picked
     ..pulled = old.pulled
@@ -13,7 +15,7 @@ void adopt(Box old, Box next, double now) {
     ..drawing = old.drawing
     ..bitmap = old.bitmap
     ..child = old.child;
-  if (next.shape && same(old.props, next.props)) {
+  if (next.shape && same(old.props, next.props) && sameOutline(old, next)) {
     next.shapeCache = old.shapeCache;
   }
   if (old.motion == null && next.base.list('transition-property').isNotEmpty) {
@@ -67,7 +69,8 @@ bool keepLayout(Box old, Box next) {
   for (final (a, b) in pairs) {
     if (a.isText && !_sameText(a, b)) return false;
     if (a.kit != null && !same(a.kit, b.kit)) return false;
-    if (!same(a.style.layout, b.style.layout) ||
+    if (a.style.zoom != b.style.zoom ||
+        !same(a.style.layout, b.style.layout) ||
         !same(a.tabled, b.tabled) ||
         _sizing.any((name) => !same(a.props[name], b.props[name]))) {
       changed = true;

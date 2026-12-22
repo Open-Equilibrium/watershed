@@ -37,12 +37,15 @@ final class _Builder implements BoxMaker {
       _flat(owner, children);
 
   @override
-  Box bare(Json node) => Box(
-    node['type']! as String,
-    node['props']! as Json,
-    _style(node),
-    id: node['id'] as int?,
-  )..sensitive = (node['d'] as int?) ?? 0;
+  Box bare(Json node) =>
+      Box(
+          node['type']! as String,
+          node['props']! as Json,
+          _style(node),
+          id: node['id'] as int?,
+        )
+        ..sensitive = (node['d'] as int?) ?? 0
+        ..contains = node['ct'] == true;
 
   Box _element(Json node, [int number = 1]) {
     final box = bare(node)..number = number;
@@ -285,7 +288,7 @@ final class _Run {
     if (wrap == 'pre' || wrap == 'pre-wrap') {
       spaced = false;
     } else {
-      text = wrap == 'pre-line'
+      text = wrap.startsWith('pre-line')
           ? text
                 .replaceAll(RegExp('[ \t]+'), ' ')
                 .replaceAll(RegExp(' ?\n ?'), '\n')

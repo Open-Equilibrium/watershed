@@ -18,6 +18,7 @@ import 'css_shadow.dart';
 import 'css_svg.dart';
 import 'css_table_border.dart';
 import 'css_text.dart';
+import 'css_value.dart';
 
 final class ContentPainter {
   ContentPainter(this.measure);
@@ -86,7 +87,10 @@ final class ContentPainter {
     final space = box.contentRect.shift(at);
     switch (box.tag) {
       case 'svg':
-        SvgPainter(box, ink).paint(canvas, space, clipped: box.clips);
+        SvgPainter(
+          box,
+          measure.shaper,
+        ).paint(canvas, space, clipped: box.clips);
       case 'img':
         _image(canvas, _snapped(at, box, box.contentRect), at, box);
       case 'canvas':
@@ -94,7 +98,8 @@ final class ContentPainter {
           canvas
             ..save()
             ..clipRRect(innerShape(box, at))
-            ..translate(space.left, space.top);
+            ..translate(space.left, space.top)
+            ..scale(box.style.zoom);
           if (isolated) canvas.saveLayer(null, Paint());
           canvas.drawPicture(picture);
           if (isolated) canvas.restore();
@@ -111,23 +116,23 @@ final class ContentPainter {
       case markerTag:
         paintSymbol(canvas, at, box.style, measure.shaper);
     }
-    if (box.handle != null) paintHandle(canvas, box.inner.shift(at));
+    if (box.handle != null) paintHandle(canvas, box, box.inner.shift(at));
     if (box.marked) _marker(canvas, at, box);
   }
 
   void _choice(Canvas canvas, Rect space, Box box) {
     final text = measure.shaper.shape(labelOfChoice(box), box.style);
     final look = hasLook(box.style);
-    final start = space.left + (look ? 4 : 0);
-    final room = look ? space.width - 16 : space.width;
+    final zoom = box.style.zoom;
+    final start = space.left + (look ? 4 * zoom : 0);
+    final room = look ? space.width - 16 * zoom : space.width;
     final spare = math.max(0.0, room - text.width);
     final left = switch (box.style.str('text-align')) {
       'center' => spare / 2,
       'right' || 'end' => spare,
       _ => 0.0,
     };
-    final top =
-        controlBaseline(box, Control.menu, measure.shaper)! - text.baseline;
+    final base = controlBaseline(box, Control.menu, measure.shaper)!;
     canvas
       ..save()
       ..clipRect(
@@ -137,12 +142,15 @@ final class ContentPainter {
           start + math.max(0, room),
           space.bottom,
         ),
-      )
-      ..drawParagraph(
-        text.paragraph,
-        Offset(start + left, space.top - box.contentRect.top + top),
-      )
-      ..restore();
+      );
+    text.paint(
+      canvas,
+      Offset(
+        start + left,
+        space.top - box.contentRect.top + base + level(box.global.dy + base),
+      ),
+    );
+    canvas.restore();
   }
 
   void _picture(Canvas canvas, Rect space, Offset at, Box box, ui.Image image) {
@@ -153,7 +161,12 @@ final class ContentPainter {
       ..drawImageRect(
         image,
         Offset.zero & size,
-        fitted(space, size, box.style.str('object-fit', 'fill'), box),
+        fitted(
+          space,
+          size * box.style.zoom,
+          box.style.str('object-fit', 'fill'),
+          box,
+        ),
         Paint()..filterQuality = FilterQuality.medium,
       )
       ..restore();
@@ -167,7 +180,7 @@ final class ContentPainter {
         ..clipRRect(innerShape(box, at));
       final size = concrete(measure.natural(drawing)!, space.size);
       final placed = fitted(space, size, fit, box);
-      SvgPainter(drawing, ink).paint(canvas, placed);
+      SvgPainter(drawing, measure.shaper).paint(canvas, placed);
       canvas.restore();
     } else if (ink.images('${box.props['src']}') case final image?) {
       _picture(canvas, space, at, box, image);
@@ -196,32 +209,37 @@ final class ContentPainter {
         inner.top +
         textBaseline(shaper.lineHeight(box.style), shaper.strut(box.style));
     final down = baselineOf(box, shaper, last: false) ?? empty;
-    paintOutsideMarker(canvas, at + Offset(0, down), box, shaper);
+    final y = down + level(box.global.dy + down);
+    paintOutsideMarker(canvas, at + Offset(0, y), box, shaper);
   }
 
   void bars(Canvas canvas, Offset at, Box box) {
     final style = box.style;
-    if (style.str('scrollbar-width') == 'none') return;
+    final width = style.str('scrollbar-width');
+    if (width == 'none' || box.bar <= 0) return;
     final range = box.scrollRange;
     final inner = box.inner.shift(at);
-    final paint = Paint()..color = style.colour.withValues(alpha: 0.3);
+    final own = colourOf(style.list('scrollbar-color').firstOrNull);
+    final colour = own ?? style.colour.withValues(alpha: 0.5);
+    final paint = Paint()..color = colour.withValues(alpha: colour.a * box.bar);
+    final zoom = style.zoom;
     void bar(Rect thumb) => canvas.drawRRect(
-      RRect.fromRectAndRadius(thumb, const Radius.circular(3)),
+      RRect.fromRectAndRadius(thumb, Radius.circular(3 * zoom)),
       paint,
     );
     if (style.scrollsY && range.height > 0.5) {
       final share = inner.height / (inner.height + range.height);
-      final length = math.max(20.0, inner.height * share - 4);
-      final room = inner.height - 4 - length;
-      final top = inner.top + 2 + room * box.scroll.dy / range.height;
-      bar(Rect.fromLTWH(inner.right - 7, top, 5, length));
+      final length = math.max(20.0 * zoom, inner.height * share - 4 * zoom);
+      final room = inner.height - 4 * zoom - length;
+      final top = inner.top + 2 * zoom + room * box.scroll.dy / range.height;
+      bar(Rect.fromLTWH(inner.right - 7 * zoom, top, 5 * zoom, length));
     }
     if (style.scrollsX && range.width > 0.5) {
       final share = inner.width / (inner.width + range.width);
-      final length = math.max(20.0, inner.width * share - 4);
-      final room = inner.width - 4 - length;
-      final left = inner.left + 2 + room * box.scroll.dx / range.width;
-      bar(Rect.fromLTWH(left, inner.bottom - 7, length, 5));
+      final length = math.max(20.0 * zoom, inner.width * share - 4 * zoom);
+      final room = inner.width - 4 * zoom - length;
+      final left = inner.left + 2 * zoom + room * box.scroll.dx / range.width;
+      bar(Rect.fromLTWH(left, inner.bottom - 7 * zoom, length, 5 * zoom));
     }
   }
 }

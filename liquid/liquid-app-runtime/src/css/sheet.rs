@@ -1,7 +1,12 @@
+use super::condition::Condition;
+use super::container::Container;
+use super::font_face::Descriptors;
+use super::layers::Layers;
 use super::media::{self, Media};
 use super::property::{Props, declare, ease, longhands, unknown};
+use super::registered::Registered;
 use super::selector::Selector;
-use super::tokens::{Failure, Scanner, Token, failure, print, split, trimmed};
+use super::tokens::{Failure, Scanner, Token, failure, print, split, trimmed, words};
 use super::value::Context;
 use super::variables::uses_variable;
 use crate::transform::{error_at, place};
@@ -22,10 +27,17 @@ pub struct Declaration {
 pub type Declarations = Rc<Vec<Rc<Declaration>>>;
 
 #[derive(Debug)]
+pub enum Gate {
+    Media(Media),
+    Container(Container),
+}
+
+#[derive(Debug)]
 pub struct Rule {
-    pub selectors: Vec<Selector>,
+    pub selectors: Rc<Vec<Selector>>,
     pub declarations: Declarations,
-    pub media: Vec<Rc<Media>>,
+    pub gates: Vec<Rc<Gate>>,
+    pub layer: usize,
 }
 
 #[derive(Debug)]
@@ -38,11 +50,26 @@ pub struct Keyframes {
 pub struct Sheet {
     pub rules: Vec<Rule>,
     pub keyframes: Vec<Keyframes>,
-    pub fonts: Vec<Json>,
+    pub fonts: Vec<Descriptors>,
+    pub registered: Vec<(String, Registered)>,
     pub urls: Vec<(String, String)>,
 }
 
-pub struct Ids(pub u32);
+#[derive(Default)]
+pub struct Ids {
+    last: u32,
+    rules: usize,
+    pub layers: Layers,
+}
+
+#[derive(Clone, Default)]
+struct Scope {
+    gates: Vec<Rc<Gate>>,
+    layer: usize,
+    parent: Option<Rc<Vec<Selector>>>,
+    depth: usize,
+    dead: bool,
+}
 
 pub(super) struct Parser<'s> {
     pub(super) scanner: Scanner<'s>,
@@ -67,7 +94,7 @@ pub fn parse(path: &str, source: &str, ids: &mut Ids) -> Result<Sheet, AppError>
         ids,
     };
     parser
-        .rules(&[], 0)
+        .body(&Scope::default())
         .map_err(|Failure { offset, message }| error_at(path, source, offset, &message))?;
     Ok(parser.sheet)
 }
@@ -79,62 +106,135 @@ const AT_RULES: &[(&str, &str)] = &[
         "import",
         "import the file from ui.tsx instead: import \"./other.css\"",
     ),
+    ("scope", "nest the rules in the selector of the scope"),
+    ("starting-style", "use @keyframes for the first appearance"),
+    ("namespace", "leave it out"),
     (
-        "supports",
-        "write the rules directly; every supported property always works",
+        "counter-style",
+        "write the marker with ::before and content",
     ),
-    ("layer", "order the rules in the file instead"),
     (
-        "container",
-        "use @media (min-width: …), which measures the App's own width",
+        "position-try",
+        "place the element with top, right, bottom or left",
     ),
-    ("property", "animate the property that uses the variable"),
-    ("charset", "leave it out"),
-    ("page", "leave it out"),
+    ("font-feature-values", "use font-feature-settings"),
+    ("font-palette-values", "leave it out"),
+    ("function", "use calc() and custom properties"),
 ];
+const PAGED: [&str; 2] = ["page", "view-transition"];
+const FOREIGN: [&str; 4] = ["-moz-", "-ms-", "-o-", "-khtml-"];
+
+fn is_foreign(token: &Token) -> bool {
+    match token {
+        Token::Ident(name) => FOREIGN.iter().any(|vendor| name.starts_with(vendor)),
+        Token::Function(name, inner) => {
+            FOREIGN.iter().any(|vendor| name.starts_with(vendor)) || inner.iter().any(is_foreign)
+        }
+        Token::Group(_, inner) => inner.iter().any(is_foreign),
+        _ => false,
+    }
+}
+
+fn is_own(token: &Token) -> bool {
+    match token {
+        Token::Ident(name) => name.starts_with("-liquid-"),
+        Token::Function(_, inner) => inner.iter().any(is_own),
+        _ => false,
+    }
+}
 
 impl Parser<'_> {
     pub(super) fn place(&self, offset: usize) -> String {
         place(self.path, self.source, offset)
     }
 
-    fn rules(&mut self, media: &[Rc<Media>], depth: usize) -> Result<(), Failure> {
+    fn body(&mut self, scope: &Scope) -> Result<Vec<Rc<Declaration>>, Failure> {
+        let mut found = Vec::new();
         loop {
             self.scanner.skip_space()?;
+            while scope.parent.is_some() && self.scanner.eat(';') {
+                self.scanner.skip_space()?;
+            }
             let start = self.scanner.at;
             match self.scanner.peek() {
-                None => return Ok(()),
-                Some('}') if depth > 0 => return Ok(()),
+                None => return Ok(found),
+                Some('}') if scope.depth > 0 => return Ok(found),
                 Some('}') => return failure(start, "'}' has no opening bracket"),
                 Some('@') => {
-                    self.at_rule(media, depth)?;
+                    self.at_rule(scope)?;
                     continue;
                 }
                 Some(_) => {}
             }
-            if self.sheet.rules.len() >= MAX_CSS_RULES {
-                return failure(
-                    start,
-                    format!("a stylesheet has at most {MAX_CSS_RULES} rules"),
-                );
+            let head = self.scanner.until(&['{', ';', '}'])?;
+            let custom = matches!(head.first(), Some(Token::Ident(name)) if name.starts_with("--"));
+            if scope.parent.is_some() && (custom || self.scanner.peek() != Some('{')) {
+                self.scanner.at = start;
+                found.extend(self.declared(scope.dead)?);
+            } else {
+                self.rule(scope, &head, start)?;
             }
-            let prelude = self.scanner.until(&['{', ';'])?;
-            if !self.scanner.eat('{') {
-                return failure(start, format!("{} has no {{ }} block", print(&prelude)));
-            }
-            let own =
-                |token: &Token| matches!(token, Token::Ident(name) if name.starts_with("-liquid-"));
-            if self.path != AGENT_PATH && prelude.iter().any(own) {
-                return failure(start, "names that begin with -liquid- belong to Liquid");
-            }
-            let selectors =
-                Selector::list(trimmed(&prelude)).or_else(|message| failure(start, message))?;
-            let declarations = self.block()?;
+        }
+    }
+
+    fn rule(&mut self, scope: &Scope, prelude: &[Token], start: usize) -> Result<(), Failure> {
+        if !self.scanner.eat('{') {
+            return failure(start, format!("{} has no {{ }} block", print(prelude)));
+        }
+        if self.path != AGENT_PATH && prelude.iter().any(is_own) {
+            return failure(start, "names that begin with -liquid- belong to Liquid");
+        }
+        let mut inner = self.deeper(scope, start)?;
+        inner.dead |= prelude.iter().any(is_foreign);
+        let parent = scope.parent.as_deref().map(Vec::as_slice);
+        inner.parent = Some(Rc::new(match Selector::list(trimmed(prelude), parent) {
+            Ok(selectors) => selectors,
+            Err(_) if inner.dead => Vec::new(),
+            Err(message) => return failure(start, message),
+        }));
+        let declarations = self.body(&inner)?;
+        self.close(start)?;
+        self.add(&inner, declarations, start)
+    }
+
+    fn add(
+        &mut self,
+        scope: &Scope,
+        declarations: Vec<Rc<Declaration>>,
+        start: usize,
+    ) -> Result<(), Failure> {
+        self.ids.rules += 1;
+        if self.ids.rules > MAX_CSS_RULES {
+            return failure(
+                start,
+                format!("the stylesheets have at most {MAX_CSS_RULES} rules"),
+            );
+        }
+        if let (Some(selectors), false) = (&scope.parent, declarations.is_empty()) {
             self.sheet.rules.push(Rule {
-                selectors,
+                selectors: selectors.clone(),
                 declarations: Rc::new(declarations),
-                media: media.to_vec(),
+                gates: scope.gates.clone(),
+                layer: scope.layer,
             });
+        }
+        Ok(())
+    }
+
+    fn deeper(&self, scope: &Scope, start: usize) -> Result<Scope, Failure> {
+        if scope.depth >= MAX_CSS_NESTING {
+            return failure(start, format!("CSS nests deeper than {MAX_CSS_NESTING}"));
+        }
+        Ok(Scope {
+            depth: scope.depth + 1,
+            ..scope.clone()
+        })
+    }
+
+    fn close(&mut self, start: usize) -> Result<(), Failure> {
+        match self.scanner.eat('}') {
+            true => Ok(()),
+            false => failure(start, "a block is not closed with '}'"),
         }
     }
 
@@ -145,46 +245,48 @@ impl Parser<'_> {
             while self.scanner.eat(';') {
                 self.scanner.skip_space()?;
             }
-            let start = self.scanner.at;
             if self.scanner.eat('}') {
                 return Ok(found);
             }
-            let head = self.scanner.until(&[':', ';', '}', '{'])?;
-            let nested = "nested rules are not supported; write the full selector as its own rule";
-            let [Token::Ident(name)] = trimmed(&head) else {
-                return failure(
-                    start,
-                    if self.scanner.peek().is_none() {
-                        "a rule is not closed with '}'"
-                    } else {
-                        nested
-                    },
-                );
-            };
-            let name = if name.starts_with("--") {
-                name.clone()
-            } else {
-                name.to_ascii_lowercase()
-            };
-            if !self.scanner.eat(':') {
-                return failure(start, format!("{name} has no value; write {name}: value;"));
-            }
-            let mut value = self.scanner.until(&[';', '}'])?;
-            if value
-                .iter()
-                .any(|token| matches!(token, Token::Group('{', _)))
-            {
-                return failure(start, nested);
-            }
-            let bang = value.iter().rposition(|token| *token == Token::Delim('!'));
-            let important =
-                bang.is_some_and(|at| print(&value[at + 1..]).eq_ignore_ascii_case("important"));
-            if let Some(at) = bang.filter(|_| important) {
-                value.truncate(at);
-            }
-            let declaration = self.declaration(name, trimmed(&value).to_vec(), important, start)?;
-            found.push(Rc::new(declaration));
+            found.extend(self.declared(false)?);
         }
+    }
+
+    fn declared(&mut self, dead: bool) -> Result<Option<Rc<Declaration>>, Failure> {
+        let start = self.scanner.at;
+        let head = self.scanner.until(&[':', ';', '}', '{'])?;
+        let [Token::Ident(name)] = trimmed(&head) else {
+            return failure(
+                start,
+                match self.scanner.peek() {
+                    None => "a rule is not closed with '}'".to_owned(),
+                    _ => format!("{} is not a property", print(&head)),
+                },
+            );
+        };
+        let name = if name.starts_with("--") {
+            name.clone()
+        } else {
+            name.to_ascii_lowercase()
+        };
+        if !self.scanner.eat(':') {
+            return failure(start, format!("{name} has no value; write {name}: value;"));
+        }
+        let mut value = self.scanner.until(&[';', '}'])?;
+        let bang = value.iter().rposition(|token| *token == Token::Delim('!'));
+        let important =
+            bang.is_some_and(|at| print(&value[at + 1..]).eq_ignore_ascii_case("important"));
+        if let Some(at) = bang.filter(|_| important) {
+            value.truncate(at);
+        }
+        let named = matches!(name.as_str(), "font-family" | "animation-name");
+        let foreign = is_foreign(&Token::Ident(name.clone()))
+            || (!named && !name.starts_with("--") && value.iter().any(is_foreign));
+        if dead || foreign || is_void(&name, &value) {
+            return Ok(None);
+        }
+        let declaration = self.declaration(name, trimmed(&value).to_vec(), important, start)?;
+        Ok(Some(Rc::new(declaration)))
     }
 
     fn declaration(
@@ -206,8 +308,8 @@ impl Parser<'_> {
             })
             .or_else(|message| failure(start, message))?;
         }
-        self.ids.0 += 1;
-        let (id, folder) = (self.ids.0, self.folder.clone());
+        self.ids.last += 1;
+        let (id, folder) = (self.ids.last, self.folder.clone());
         Ok(Declaration {
             id,
             name,
@@ -218,28 +320,51 @@ impl Parser<'_> {
         })
     }
 
-    fn at_rule(&mut self, media: &[Rc<Media>], depth: usize) -> Result<(), Failure> {
+    fn at_rule(&mut self, scope: &Scope) -> Result<(), Failure> {
         let start = self.scanner.at;
-        let prelude = self.scanner.until(&['{', ';'])?;
+        let prelude = self.scanner.until(&['{', ';', '}'])?;
         let Some(Token::At(name)) = prelude.first() else {
             return failure(start, "'@' needs a name");
         };
         let rest = trimmed(&prelude[1..]);
+        if name == "charset" && self.scanner.eat(';') {
+            return Ok(());
+        }
+        if name == "layer" && self.scanner.eat(';') {
+            for part in split(rest, &Token::Comma) {
+                let layer = self.ids.layers.named(scope.layer, part);
+                layer.or_else(|message| failure(start, message))?;
+            }
+            return Ok(());
+        }
+        if scope.dead || PAGED.contains(&name.as_str()) || is_foreign(&Token::Ident(name.clone())) {
+            return self.skipped(start);
+        }
         if let Some((_, hint)) = AT_RULES.iter().find(|(known, _)| known == name) {
             return failure(start, format!("@{name} is not supported; {hint}"));
         }
         if !self.scanner.eat('{') {
             return failure(start, format!("@{name} has no {{ }} block"));
         }
+        let mut inner = self.deeper(scope, start)?;
         match name.as_str() {
             "media" => {
-                if depth >= MAX_CSS_NESTING {
-                    return failure(start, format!("CSS nests deeper than {MAX_CSS_NESTING}"));
-                }
                 let query = media::query(rest).or_else(|message| failure(start, message))?;
-                let mut inner = media.to_vec();
-                inner.push(Rc::new(query));
-                self.rules(&inner, depth + 1)?;
+                inner.gates.push(Rc::new(Gate::Media(query)));
+            }
+            "container" => {
+                let query = Container::read(rest).or_else(|message| failure(start, message))?;
+                inner.gates.push(Rc::new(Gate::Container(query)));
+            }
+            "supports" => {
+                inner.dead |= !supports(rest).or_else(|message| failure(start, message))?
+            }
+            "layer" => {
+                inner.layer = self
+                    .ids
+                    .layers
+                    .named(scope.layer, rest)
+                    .or_else(|message| failure(start, message))?
             }
             "keyframes" | "-webkit-keyframes" => {
                 let ([Token::Ident(name)] | [Token::Text(name)]) = rest else {
@@ -250,8 +375,11 @@ impl Parser<'_> {
                     name: name.clone(),
                     steps,
                 });
+                self.close(start)?;
+                return Ok(());
             }
             "font-face" => return self.font_face(start),
+            "property" => return self.property(rest, start),
             other => {
                 return failure(
                     start,
@@ -259,11 +387,48 @@ impl Parser<'_> {
                 );
             }
         }
-        if self.scanner.eat('}') {
-            Ok(())
-        } else {
-            failure(start, "a block is not closed with '}'")
+        let declarations = self.body(&inner)?;
+        self.close(start)?;
+        if inner.parent.is_none() {
+            return Ok(());
         }
+        self.add(&inner, declarations, start)
+    }
+
+    fn skipped(&mut self, start: usize) -> Result<(), Failure> {
+        if self.scanner.eat(';') || self.scanner.peek() != Some('{') {
+            return Ok(());
+        }
+        self.scanner.eat('{');
+        self.scanner.until(&['}'])?;
+        self.close(start)
+    }
+
+    fn property(&mut self, name: &[Token], start: usize) -> Result<(), Failure> {
+        let [Token::Ident(name)] = name else {
+            return failure(start, "@property needs a name such as --angle");
+        };
+        let mut made = Registered::default();
+        loop {
+            self.scanner.skip_space()?;
+            while self.scanner.eat(';') {
+                self.scanner.skip_space()?;
+            }
+            if self.scanner.eat('}') {
+                break;
+            }
+            let at = self.scanner.at;
+            let head = print(&self.scanner.until(&[':', ';', '}'])?);
+            if !self.scanner.eat(':') {
+                return failure(at, "@property is not closed");
+            }
+            let value = self.scanner.until(&[';', '}'])?;
+            made.describe(&head, trimmed(&value))
+                .or_else(|message| failure(at, message))?;
+        }
+        made.check().or_else(|message| failure(start, message))?;
+        self.sheet.registered.push((name.clone(), made));
+        Ok(())
     }
 
     fn steps(&mut self) -> Result<Vec<(f64, Declarations)>, Failure> {
@@ -297,6 +462,32 @@ impl Parser<'_> {
     }
 }
 
+pub fn supports(tokens: &[Token]) -> Result<bool, String> {
+    const FORMATS: &str = "collection opentype truetype woff woff2 variations features-opentype color-colrv0 color-colrv1 color-svg color-sbix color-cbdt palettes incremental";
+    let leaf = |token: &Token| -> Result<Condition<()>, String> {
+        Ok(Condition::Always(match token {
+            Token::Group('(', inner) => match words(inner).as_slice() {
+                [Token::Ident(name), Token::Colon, _, ..] => {
+                    let at = inner.iter().position(|token| *token == Token::Colon);
+                    let value = trimmed(&inner[at.unwrap_or(0) + 1..]);
+                    let name = name.to_ascii_lowercase();
+                    check(&name, value, &Context::default(), |_| {}).is_ok()
+                }
+                _ => false,
+            },
+            Token::Function(name, inner) if name == "selector" => {
+                Selector::list(trimmed(inner), None).is_ok()
+            }
+            Token::Function(name, inner) if name == "font-tech" || name == "font-format" => {
+                FORMATS.split(' ').any(|known| known == print(inner))
+            }
+            Token::Function(..) => false,
+            other => return Err(format!("@supports cannot read {other}")),
+        }))
+    };
+    Ok(Condition::read(tokens, &leaf)?.holds(&|()| false))
+}
+
 pub fn aligns_heading(value: &[Token]) -> bool {
     matches!(value, [Token::Ident(word)] if word == "-liquid-heading")
 }
@@ -304,12 +495,24 @@ pub fn aligns_heading(value: &[Token]) -> bool {
 pub fn is_wide(value: &[Token]) -> Option<&str> {
     match value {
         [Token::Ident(word)]
-            if matches!(word.as_str(), "inherit" | "initial" | "unset" | "revert") =>
+            if matches!(
+                word.as_str(),
+                "inherit" | "initial" | "unset" | "revert" | "revert-layer"
+            ) =>
         {
             Some(word)
         }
         _ => None,
     }
+}
+
+fn is_void(name: &str, value: &[Token]) -> bool {
+    let whole = is_wide(trimmed(value)).is_some();
+    let named = split(value, &Token::Comma).into_iter().any(|family| {
+        let last = words(family).last().copied();
+        last.is_some_and(|last| is_wide(std::slice::from_ref(last)).is_some())
+    });
+    matches!(name, "font" | "font-family") && !whole && named
 }
 
 pub fn check(

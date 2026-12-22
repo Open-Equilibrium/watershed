@@ -104,11 +104,14 @@ CssStyle _made(Box item, CssStyle style, CssStyle? own) => CssStyle({
     for (final MapEntry(:key, :value) in own.map.entries)
       if (_isFont(key)) key: value,
   'white-space': 'pre',
-  if (item.markerText == null) 'font-variant-numeric': 'tabular-nums',
+  if (item.markerText == null)
+    'font-features': [
+      ['tnum', 1],
+    ],
   if (isSymbol(item)) ...{
     'display': 'inline-block',
     if (_arrows.contains(_kind(style)))
-      'margin-right': _whole(own ?? style, _arrowGap)
+      'margin-right': _whole(own ?? style, _arrowGap / style.zoom)
     else ...{
       'margin-left': -1,
       'margin-right': (own ?? style).fontSize,
@@ -193,8 +196,5 @@ void paintOutsideMarker(
     return;
   }
   final text = shaper.shape(markerText(item), style);
-  canvas.drawParagraph(
-    text.paragraph,
-    baseline - Offset(text.width, text.baseline),
-  );
+  text.paint(canvas, baseline - Offset(text.width, 0));
 }

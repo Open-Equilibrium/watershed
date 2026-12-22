@@ -15,6 +15,7 @@ import 'css_table.dart';
 import 'css_table_words.dart';
 import 'css_value.dart';
 import 'css_words.dart';
+import 'css_zoomed.dart';
 
 final class SceneParts {
   SceneParts(this.scene, this.input);
@@ -40,7 +41,10 @@ final class SceneParts {
           child: _reachable(
             box,
             box.kit != null && box.tag != 'select'
-                ? AppKit(node: box.kit!, send: input.events.app.send)
+                ? Zoomed(
+                    by: box.style.zoom,
+                    child: AppKit(node: box.kit!, send: input.events.app.send),
+                  )
                 : CssNote(
                     box: box,
                     note: input.note,

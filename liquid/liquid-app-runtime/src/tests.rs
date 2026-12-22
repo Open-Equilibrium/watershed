@@ -374,7 +374,7 @@ fn free_markup_that_cannot_work_fails_at_its_line() {
             "className",
         ),
         (
-            "export default () => <main>\n  <p style={{ offsetPath: \"none\" }}>x</p></main>;",
+            "export default () => <main>\n  <p style={{ offsetPath: \"circle(9px)\" }}>x</p></main>;",
             ":2:",
             "@keyframes",
         ),

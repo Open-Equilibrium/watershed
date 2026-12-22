@@ -1,34 +1,40 @@
 use super::position::centre;
 use super::{Outcome, angle, expression};
 use crate::MAX_CSS_STOPS;
-use crate::css::colour::{self, hex};
-use crate::css::colour_space::blend;
+use crate::css::colour::{self, Rgba, hex};
+use crate::css::colour_space::Way;
 use crate::css::tokens::{Token, split, words};
 use crate::css::value::{Context, Quantity, evaluate};
 use serde_json::{Value as Json, json};
 
 pub fn gradient(name: &str, args: &[Token], context: &Context) -> Outcome<Json> {
+    let old = name.starts_with("-webkit-");
+    if name == "-webkit-gradient" {
+        return Err("use linear-gradient() or radial-gradient()".into());
+    }
     let kind = name
-        .trim_start_matches("repeating-")
         .trim_start_matches("-webkit-")
+        .trim_start_matches("repeating-")
         .trim_end_matches("-gradient");
     let mut parts = split(args, &Token::Comma);
     let first = words(parts.first().copied().unwrap_or(&[]));
     let coloured = |token: &&Token| colour::parse(token, context).is_ok();
-    let (mut head, mut space) = (Vec::new(), "srgb");
+    let (mut head, mut way) = (Vec::new(), Way::new("srgb"));
     if !first.is_empty() && !first.first().is_some_and(coloured) {
         head = first;
         parts.remove(0);
     }
     if let Some(at) = named(&head, "in") {
-        if let Some(Token::Ident(found)) = head.get(at + 1) {
-            space = found;
-        }
-        head.drain(at..(at + 2).min(head.len()));
+        let (found, used) = Way::read(&head[at + 1..])?;
+        way = found;
+        head.drain(at..=at + used);
     }
     let middle = named(&head, "at").map_or_else(Vec::new, |at| head.split_off(at));
     let mut made = json!({"g": kind});
-    if name.starts_with("repeating-") {
+    if name
+        .trim_start_matches("-webkit-")
+        .starts_with("repeating-")
+    {
         made["r"] = json!(true);
     }
     if kind != "linear" {
@@ -38,6 +44,14 @@ pub fn gradient(name: &str, args: &[Token], context: &Context) -> Outcome<Json> 
         "linear" => match head.as_slice() {
             [] => made["a"] = json!(180),
             [to, sides @ ..] if is(to, "to") => made["to"] = direction(sides)?,
+            sides if old && direction(sides).is_ok() => {
+                let turned = direction(sides)?;
+                let back = |at: usize| -turned[at].as_i64().unwrap_or(0);
+                made["to"] = json!([back(0), back(1)]);
+            }
+            [degrees] if old => {
+                made["a"] = json!(90.0 - angle(std::slice::from_ref(*degrees), context)?);
+            }
             [degrees] => made["a"] = json!(angle(std::slice::from_ref(*degrees), context)?),
             _ => return Err("linear-gradient() starts with an angle or to <side>".into()),
         },
@@ -57,9 +71,11 @@ pub fn gradient(name: &str, args: &[Token], context: &Context) -> Outcome<Json> 
         }
         _ => return Err("use linear-gradient(), radial-gradient() or conic-gradient()".into()),
     }
-    made["s"] = json!(stops(&parts, kind == "conic", space, context)?);
+    made["s"] = json!(stops(&parts, kind == "conic", &way, context)?);
     Ok(made)
 }
+
+type Stop = (Option<Rgba>, Json);
 
 fn is(token: &Token, word: &str) -> bool {
     matches!(token, Token::Ident(found) if found == word)
@@ -98,19 +114,23 @@ fn extent(head: &[&Token], context: &Context) -> Outcome<(bool, Json)> {
     Ok((circle, size))
 }
 
-fn stops(parts: &[&[Token]], conic: bool, space: &str, context: &Context) -> Outcome<Vec<Json>> {
-    let mut found: Vec<([f64; 4], Json)> = Vec::new();
+fn stops(parts: &[&[Token]], conic: bool, way: &Way, context: &Context) -> Outcome<Vec<Json>> {
+    let mut found: Vec<Stop> = Vec::new();
     for part in parts {
         let tokens = words(part);
         let Some(first) = tokens.first() else {
             return Err("a colour stop is empty".into());
         };
-        if evaluate(std::slice::from_ref(*first), context).is_ok() {
-            return Err("a lone position between two stops is not supported; add a stop with the middle colour".into());
+        let hint = evaluate(std::slice::from_ref(*first), context).is_ok();
+        if hint && found.last().is_none_or(|(colour, _)| colour.is_none()) {
+            return Err("a lone position belongs between two colour stops".into());
         }
-        let colour = colour::parse(first, context)?;
+        let colour = match hint {
+            true => None,
+            false => Some(colour::parse(first, context)?),
+        };
         let mut places = Vec::new();
-        for token in &tokens[1..] {
+        for token in &tokens[usize::from(!hint)..] {
             places.push(match evaluate(std::slice::from_ref(*token), context)? {
                 Quantity::Angle(degrees) if conic => json!([0, degrees / 3.6]),
                 quantity => quantity
@@ -124,22 +144,23 @@ fn stops(parts: &[&[Token]], conic: bool, space: &str, context: &Context) -> Out
         }
         found.extend(places.into_iter().map(|place| (colour, place)));
     }
-    if found.len() < 2 {
+    let lonely = found.last().is_some_and(|(colour, _)| colour.is_none());
+    if found.len() < 2 || lonely {
         return Err("a gradient needs at least two colour stops".into());
     }
     if found.len() > MAX_CSS_STOPS {
         return Err(format!("a gradient has at most {MAX_CSS_STOPS} stops"));
     }
-    if space != "srgb" {
-        found = subdivided(found, space)?;
+    if !way.is_srgb() {
+        found = subdivided(found, way)?;
     }
     Ok(found
         .into_iter()
-        .map(|(colour, place)| json!([hex(colour), place]))
+        .map(|(colour, place)| json!([colour.map(hex), place]))
         .collect())
 }
 
-fn subdivided(found: Vec<([f64; 4], Json)>, space: &str) -> Outcome<Vec<([f64; 4], Json)>> {
+fn subdivided(found: Vec<Stop>, way: &Way) -> Outcome<Vec<Stop>> {
     let count = found.len();
     let mut places: Vec<Option<[f64; 2]>> = Vec::new();
     for (_, place) in &found {
@@ -152,7 +173,7 @@ fn subdivided(found: Vec<([f64; 4], Json)>, space: &str) -> Outcome<Vec<([f64; 4
                 .map(|(px, share)| [px, share]),
             _ => match place.as_f64() {
                 Some(px) => Some([px, 0.0]),
-                None => return Err(format!("'in {space}' needs plain stops")),
+                None => return Err("a colour space needs plain stops".into()),
             },
         });
     }
@@ -173,12 +194,23 @@ fn subdivided(found: Vec<([f64; 4], Json)>, space: &str) -> Outcome<Vec<([f64; 4
     let steps = ((MAX_CSS_STOPS - 1) / (count - 1)).clamp(1, 96);
     let mut made = Vec::new();
     for index in 0..count - 1 {
+        let Some(first) = found[index].0 else {
+            continue;
+        };
         let from = places[index].unwrap_or_default();
-        let to = places[index + 1].unwrap_or_default();
+        let hint = places[index + 1].filter(|_| found[index + 1].0.is_none());
+        let next = index + 1 + usize::from(hint.is_some());
+        let to = places[next].unwrap_or_default();
+        let bend = hint.map_or(1.0, |hint| {
+            let far = |at: [f64; 2]| at[0] - from[0] + at[1] - from[1];
+            let share = (far(hint) / far(to)).clamp(1e-6, 1.0 - 1e-6);
+            0.5_f64.ln() / share.ln()
+        });
+        let last = found[next].0.unwrap_or(first);
         for step in 0..steps {
             let share = step as f64 / steps as f64;
-            let mixed = blend(space, found[index].0, found[index + 1].0, share)?;
-            made.push((mixed, json!(between(from, to, share))));
+            let mixed = way.blend(first, last, share.powf(bend));
+            made.push((Some(mixed), json!(between(from, to, share))));
         }
     }
     made.push((found[count - 1].0, json!(places[count - 1])));

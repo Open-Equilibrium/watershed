@@ -21,7 +21,7 @@ void conform(List<String> topics) {
         if (reason != null && found.isEmpty) {
           fail('It matches Chromium now; take it out of $folder/known.txt.');
         }
-      });
+      }, skip: !onScreen && item.options.containsKey('screen'));
     }
   }
 }
@@ -38,17 +38,22 @@ Future<List<String>> _compared(
   );
   if (loaded!['status'] != 'loaded') return ['refused: $loaded'];
   final drawn = <Snapshot>[];
-  for (final width in item.widths) {
-    for (final dark in [false, if (item.options.containsKey('dark')) true]) {
-      final page = CasePage(tester, worker, item, width, dark: dark);
-      await page.open(files);
-      if (page.refusal == null) {
-        await page.settle();
-        drawn.addAll(await page.snapshots());
-      }
-      await page.close();
-      if (page.refusal case final refusal?) return ['refused: $refusal'];
+  for (final (:width, :scale, :dark) in item.screens) {
+    final page = CasePage(
+      tester,
+      worker,
+      item,
+      width,
+      dark: dark,
+      scale: scale,
+    );
+    await page.open(files);
+    if (page.refusal == null) {
+      await page.settle();
+      drawn.addAll(await page.snapshots());
     }
+    await page.close();
+    if (page.refusal case final refusal?) return ['refused: $refusal'];
   }
   return differences(expected[item.name]!, drawn);
 }

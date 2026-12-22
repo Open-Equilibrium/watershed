@@ -151,7 +151,9 @@ final class CssTouch {
 
   void _pan(Offset given) {
     final by = _within(_locked(given));
-    if (_area case final area?) input.scrolls.by(input.now(area), -by);
+    if (_area case final area?) {
+      input.scrolls.by(input.now(area), -by * input.scene.scale);
+    }
     _page?.update(
       DragUpdateDetails(
         globalPosition: _at,
@@ -173,7 +175,9 @@ final class CssTouch {
     if (event.pointer != _finger) return;
     final speed = _speed.getVelocity().pixelsPerSecond;
     final by = _within(_on(_lock, speed));
-    if (_area case final area?) input.scrolls.fling(input.now(area), -by);
+    if (_area case final area?) {
+      input.scrolls.fling(input.now(area), -by * input.scene.scale);
+    }
     _page?.end(
       DragEndDetails(
         velocity: Velocity(pixelsPerSecond: Offset(0, by.dy)),

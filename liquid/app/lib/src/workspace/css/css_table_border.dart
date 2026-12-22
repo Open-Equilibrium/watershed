@@ -185,8 +185,7 @@ final class _GridPainter {
     for (var line = 0; line <= grid.rows.length; line++) grid.top(line),
   ];
 
-  double _even(double at, double away) =>
-      ((at + away) * ink.ratio).roundToDouble() / ink.ratio - away;
+  double _even(double at, double away) => (at + away).roundToDouble() - away;
 
   double _start(bool level, int line, double width) {
     final place = grid.table.global;

@@ -156,10 +156,14 @@ final class CssInput {
 
   Iterable<Box> _chain(Box? box) => box?.chain ?? const [];
 
+  Json _client(Offset at) => {
+    'clientX': tidy(at.dx / scene.scale),
+    'clientY': tidy(at.dy / scene.scale),
+  };
+
   Json _pointed(PointerEvent event, [int? button]) => {
     ...heldKeys(),
-    'clientX': tidy(event.localPosition.dx),
-    'clientY': tidy(event.localPosition.dy),
+    ..._client(event.localPosition),
     'pointerId': event.pointer,
     'pointerType': switch (event.kind) {
       PointerDeviceKind.touch => 'touch',
@@ -357,7 +361,7 @@ final class CssInput {
     final (before, place) = _clicked;
     final twice =
         now.difference(before) < kDoubleTapTimeout &&
-        (place - at).distance < kDoubleTapSlop;
+        (place - at).distance < kDoubleTapSlop * scene.scale;
     if (twice) _emit('onDoubleClick', common, event, 0);
     _clicked = (twice ? DateTime(0) : now, at);
   }
@@ -374,8 +378,7 @@ final class CssInput {
   }
 
   void click(Box box, Offset at, [Json? value]) {
-    final details =
-        value ?? {...heldKeys(), 'clientX': at.dx, 'clientY': at.dy};
+    final details = value ?? {...heldKeys(), ..._client(at)};
     final field = _labelled(box);
     final href = box.address;
     final (life, since) = (events.life, DateTime.now());
@@ -510,8 +513,8 @@ final class CssInput {
     final at = event.localPosition;
     final value = {
       ..._pointed(event),
-      'deltaX': tidy(by.dx),
-      'deltaY': tidy(by.dy),
+      'deltaX': tidy(by.dx / scene.scale),
+      'deltaY': tidy(by.dy / scene.scale),
       if (pinch) 'ctrlKey': true,
     };
     final step = CssStep('onWheel', scene.hit(at), at: at, value: value);
@@ -520,7 +523,7 @@ final class CssInput {
       then: ({required refused}) {
         if (refused || pinch) return;
         if (scrollable(at, by) case final box?) return scrolls.by(box, by);
-        if (by.dy != 0) scrolls.page?.pointerScroll(by.dy);
+        if (by.dy != 0) scrolls.page?.pointerScroll(by.dy / scene.scale);
       },
     );
   }

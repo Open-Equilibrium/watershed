@@ -106,13 +106,12 @@ fn media_queries_follow_the_apps_width_the_theme_and_reduced_motion() {
 #[test]
 fn anything_unsupported_names_its_line_the_value_and_an_alternative() {
     for case in [
-        "a.css:2:3|offset-path|@keyframes|.a {\n  offset-path: none;\n}",
+        "a.css:2:3|offset-path|@keyframes|.a {\n  offset-path: circle(9px);\n}",
         "a.css:1:6|colr|did you mean color|.a { colr: red; }",
         "a.css:1:6|ruby|inline-table|.a { display: ruby; }",
         "a.css:1:6|12 needs a unit|12px|.a { width: 12; }",
         "a.css:1:1|@import|import|@import \"b.css\";",
-        "a.css:1:1|@container|@media|@container (min-width: 1px) { .a { top: 0 } }",
-        "a.css:1:1|:has|:focus-within|.a:has(p) { top: 0 }",
+        "a.css:1:1|@scope|@scope|@scope (.a) { p { top: 0 } }",
         "a.css:1:8|--nope|not defined|       .a { color: var(--nope); }",
         "a.css:1:6|internet|App's own files|.a { background: url(https://example.com/x.png); }",
         "a.css:1:6|internet|App's own files|.a { background-image: url(data:image/png;base64,AAAA); }",
@@ -120,7 +119,6 @@ fn anything_unsupported_names_its_line_the_value_and_an_alternative() {
         "a.css:1:6|@keyframes|named spin|.a { animation: spin 1s; }",
         "a.css:1:6|blur|200|.a { filter: blur(5000px); }",
         "a.css:1:6|grid|500|.a { grid-template-columns: repeat(100000, 1fr); }",
-        "a.css:1:6|quoted|content|.a { content: counter(x); }",
         "a.css:1:6|border-spacing|negative|.a { border-spacing: -1px; }",
         "a.css:1:6|text-align|justify|.a { text-align: -liquid-heading; }",
         "a.css:1:6|caption-side|top|.a { caption-side: left; }",
@@ -557,7 +555,9 @@ fn a_packed_font_measures_like_the_font_inside() {
     let height = |bytes: &[u8]| {
         let css = "@font-face { font-family: Hand; src: url(\"./hand.woff\"); } .a { font: 100px Hand; width: 1ch; height: 1ex; }";
         let mut styles = Styles::new(&[("a.css", css)]).unwrap();
-        styles.learn(&[("hand.woff".to_owned(), encoded(bytes))].into());
+        styles
+            .learn(&[("hand.woff".to_owned(), encoded(bytes))].into())
+            .unwrap();
         let made = style(
             &styles,
             &node("div", "a", json!([])),
@@ -569,6 +569,135 @@ fn a_packed_font_measures_like_the_font_inside() {
     };
     assert_eq!(height(&packed), height(HAND));
     assert_ne!(height(&packed), height(b"wOFF"));
+}
+
+#[test]
+fn the_declared_values_choose_the_face() {
+    let css = "
+        @font-face { font-family: Mix; src: url(\"./a.ttf\"); font-weight: 300 500; font-stretch: condensed; }
+        @font-face { font-family: Mix; src: url(\"./a.ttf\"); font-weight: 700; font-stretch: condensed; }
+        @font-face { font-family: Mix; src: url(\"./a.ttf\"); font-weight: 700; font-stretch: condensed; unicode-range: U+4??; }
+        @font-face { font-family: Mix; src: local(\"None\"), url(\"./a.ttf\"); font-weight: 400; font-stretch: condensed; font-style: oblique 10deg 20deg; }
+        @font-face { font-family: Mix; src: local(\"Arial Bold\"), url(\"./a.ttf\"); font-stretch: 110% 200%; }
+        .a { font: 16px mix, Georgia; }
+    ";
+    let chosen = |wish: &str| {
+        let css = format!("{css} .a {{ {wish} }}");
+        let mut styles = Styles::new(&[("a.css", css.as_str())]).unwrap();
+        styles
+            .learn(&[("a.ttf".to_owned(), String::new())].into())
+            .unwrap();
+        let tree = node("div", "a", json!([]));
+        let made = style(&styles, &tree, &Surroundings::default()).unwrap();
+        assert_eq!(
+            made["css"]["fonts"][4]["local"],
+            json!(["arial", 700, false])
+        );
+        assert_eq!(made["css"]["fonts"][3]["file"], "a.ttf");
+        assert_eq!(made["css"]["fonts"][2]["ranges"], json!([[0x400, 0x4ff]]));
+        at(&made, &[])["font-faces"].clone()
+    };
+    for (wish, faces) in [
+        ("", json!([[0], 400.0, 75.0, 0.0, false, false])),
+        (
+            "font-weight: 550",
+            json!([[2, 1], 700.0, 75.0, 0.0, false, false]),
+        ),
+        (
+            "font-weight: 100",
+            json!([[0], 300.0, 75.0, 0.0, false, false]),
+        ),
+        (
+            "font-style: italic",
+            json!([[3], 400.0, 75.0, 14.0, false, false]),
+        ),
+        (
+            "font-style: italic; font-weight: 800",
+            json!([[3], 400.0, 75.0, 14.0, true, false]),
+        ),
+        (
+            "font-stretch: expanded; font-weight: bold; font-style: italic",
+            json!([[4], 400.0, 125.0, 0.0, true, true]),
+        ),
+        (
+            "font: italic bold expanded 9px Mix, Georgia; font-synthesis: style",
+            json!([[4], 400.0, 125.0, 0.0, false, true]),
+        ),
+    ] {
+        assert_eq!(chosen(wish), json!([faces, "Georgia"]), "{wish}");
+    }
+    let face = |rule: &str| {
+        refused(&format!(
+            "@font-face {{ font-family: x; src: url(\"./a.ttf\"); {rule} }}"
+        ))
+    };
+    for (rule, hint) in [
+        ("unicode-range: 0-9", "U+0025"),
+        ("unicode-range: U+110000", "U+0025"),
+        ("size-adjust: -5%", "0% to 1000%"),
+        ("font-weight: 5000", "1 to 1000"),
+        ("colour: red", "not a part of @font-face"),
+    ] {
+        assert!(face(rule).contains(hint), "{rule}: {}", face(rule));
+    }
+    let many = vec!["U+41"; MAX_CSS_LIST + 1].join(",");
+    assert!(face(&format!("unicode-range: {many}")).contains("more than"));
+}
+
+fn variable_font() -> String {
+    let mut font = include_bytes!("../../../app/test/css_conformance/Ahem.ttf").to_vec();
+    let axis = [100_u32, 400, 900].map(|value| (value << 16).to_be_bytes());
+    let head = [1_u16, 0, 16, 2, 1, 20, 0, 8].map(u16::to_be_bytes);
+    let table = [
+        head.as_flattened(),
+        b"wght",
+        axis.as_flattened(),
+        &[0, 0, 1, 0],
+    ]
+    .concat();
+    let (start, length) = (font.len() as u32, table.len() as u32);
+    let record = font.windows(4).position(|tag| tag == b"gasp").unwrap();
+    font[record..record + 4].copy_from_slice(b"fvar");
+    font[record + 8..record + 12].copy_from_slice(&start.to_be_bytes());
+    font[record + 12..record + 16].copy_from_slice(&length.to_be_bytes());
+    font.extend(table);
+    let letters = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let bits = |byte: &u8| (0..8).rev().map(|bit| byte >> bit & 1).collect::<Vec<_>>();
+    let bits: Vec<u8> = font.iter().flat_map(bits).collect();
+    let letter = |six: &[u8]| {
+        let value = (0..6).fold(0, |sum, at| sum * 2 + six.get(at).unwrap_or(&0));
+        char::from(letters[usize::from(value)])
+    };
+    bits.chunks(6).map(letter).collect()
+}
+
+#[test]
+fn a_variable_font_without_a_declared_weight_follows_its_axis() {
+    let chosen = |rule: &str, weight: u32| {
+        let css = format!(
+            "@font-face {{ font-family: Vary; src: url(\"./v.ttf\"); {rule} }}
+             .a {{ font: {weight} 16px Vary; }}"
+        );
+        let mut styles = Styles::new(&[("a.css", css.as_str())]).unwrap();
+        styles
+            .learn(&[("v.ttf".to_owned(), variable_font())].into())
+            .unwrap();
+        let tree = node("div", "a", json!([]));
+        let made = style(&styles, &tree, &Surroundings::default()).unwrap();
+        at(&made, &[])["font-faces"][0].clone()
+    };
+    for (rule, weight, used, faked) in [
+        ("", 700, 700.0, false),
+        ("font-weight: auto", 1000, 900.0, false),
+        ("font-weight: 400", 700, 400.0, true),
+        ("font-weight: 200 500", 700, 500.0, true),
+    ] {
+        assert_eq!(
+            chosen(rule, weight),
+            json!([[0], used, 100.0, 0.0, faked, false]),
+            "{rule} {weight}"
+        );
+    }
 }
 
 #[test]

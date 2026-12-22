@@ -15,6 +15,7 @@ pub struct Natural {
     own_ratio: bool,
     shares_width: bool,
     shares_most: bool,
+    zoom: f32,
 }
 
 #[derive(Clone, Copy)]
@@ -59,6 +60,7 @@ impl Natural {
             own_ratio: chosen.is_some(),
             shares_width: shares(style, "width"),
             shares_most: shares(style, "max-width"),
+            zoom: ratio(positive(3)).unwrap_or(1.0),
         })
     }
 
@@ -134,23 +136,25 @@ impl Natural {
         let tall = |width: f32, ratio: f32| ((width + edges.width) / ratio - edges.height).max(0.0);
         let wide =
             |height: f32, ratio: f32| ((height + edges.height) * ratio - edges.width).max(0.0);
+        let unsized_width = DEFAULT_WIDTH * self.zoom;
+        let unsized_height = DEFAULT_HEIGHT * self.zoom;
         match (width, height, self.ratio) {
             (Some(width), Some(height), _) => Size { width, height },
             (Some(width), None, ratio) => {
                 let height = ratio.map(|ratio| tall(width, ratio));
-                let height = height.or(self.height).unwrap_or(DEFAULT_HEIGHT);
+                let height = height.or(self.height).unwrap_or(unsized_height);
                 let height = down.hold(height);
                 Size { width, height }
             }
             (None, Some(height), ratio) => {
                 let width = ratio.map(|ratio| wide(height, ratio));
-                let width = width.or(self.width).unwrap_or(DEFAULT_WIDTH);
+                let width = width.or(self.width).unwrap_or(unsized_width);
                 let width = across.hold(width);
                 Size { width, height }
             }
             (None, None, None) => Size {
-                width: across.hold(self.width.unwrap_or(DEFAULT_WIDTH)),
-                height: down.hold(self.height.unwrap_or(DEFAULT_HEIGHT)),
+                width: across.hold(self.width.unwrap_or(unsized_width)),
+                height: down.hold(self.height.unwrap_or(unsized_height)),
             },
             (None, None, Some(ratio)) => {
                 let from_height = self.height.map(|height| wide(height, ratio));
