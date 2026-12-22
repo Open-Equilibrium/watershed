@@ -22,6 +22,7 @@ pub(crate) mod record;
 pub(crate) mod repositories;
 mod requests;
 mod stream;
+mod subagents;
 mod terminal;
 mod timeline_event;
 mod tool_use;
@@ -40,6 +41,7 @@ use record::{active, checkpoints, predecessor, run_id, turns};
 pub(crate) use record::{describe, duration, failed, usage_of};
 pub use repositories::{ProjectScript, Repository};
 use stream::{apply, restore, snapshot};
+pub use subagents::{SubagentAsk, SubagentRow, SubagentState};
 pub use terminal::TerminalEvent;
 mod preview;
 

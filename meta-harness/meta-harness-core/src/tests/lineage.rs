@@ -195,6 +195,42 @@ async fn a_fork_resolves_its_parent_and_targets_only_live_turns_and_attached_ses
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_workflow_and_a_nested_subagent_stop_but_never_an_unrelated_thread() {
+    let shells = json!({"threads": [
+        {"id": "child", "status": "running", "lineage": {"parentThreadId": "thread-1", "relationshipToParent": "subagent"}},
+        {"id": "deep", "status": "running", "lineage": {"parentThreadId": "child", "relationshipToParent": "subagent"}},
+        {"id": "other", "status": "running", "lineage": {"parentThreadId": "elsewhere", "relationshipToParent": "subagent"}},
+    ]});
+    let (fake, thread) = follow_answering(
+        projection(json!({
+            "subagents": [{"id": "flow", "threadId": "thread-1", "runId": "r1", "status": "running",
+                           "workflow": {"name": "Review", "phases": [], "agents": []}}],
+        })),
+        1,
+        move |tag, _, id| match tag {
+            "orchestration.getThreadFamily" => vec![ok(id, shells.clone())],
+            "orchestration.subscribeShell" => {
+                vec![chunk(id, vec![json!({"snapshot": shells.clone()})])]
+            }
+            _ => vec![ok(id, json!({}))],
+        },
+    )
+    .await;
+    thread.stop_subagent("flow").await.unwrap();
+    assert_eq!(
+        fake.payloads("orchestration.stopWorkflow"),
+        [json!({"threadId": "thread-1", "subagentId": "flow"})]
+    );
+    thread.stop_subagent("deep").await.unwrap();
+    let refused = thread.stop_subagent("other").await.unwrap_err();
+    assert_eq!(refused, "This subagent no longer exists.");
+    let sent = fake.payloads("orchestration.dispatchCommand");
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["type"], "thread.stop");
+    assert_eq!(sent[0]["threadId"], "deep");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn lineage_watches_wake_for_a_change_of_the_thread_or_its_shell_and_stop_when_dropped() {
     let (fake, thread) = follow_answering(projection(json!({})), 1, |tag, _, id| match tag {
         "orchestration.subscribeShell" => Vec::new(),
@@ -236,4 +272,121 @@ async fn lineage_watches_wake_for_a_change_of_the_thread_or_its_shell_and_stop_w
         second.changed().await.unwrap();
     })
     .await;
+}
+
+#[test]
+fn subagents_nest_with_their_progress_and_leave_out_reverted_runs() {
+    use crate::{SubagentAsk, SubagentState};
+    let shells = [
+        json!({"id":"root","title":"Root","branch":"main","status":"running"}),
+        json!({"id":"scout","title":"Subagent: Scout","branch":"scout","status":"running",
+            "activityRunStatus":"running","updatedAt":END,"creationSource":"mcp",
+            "modelSelection":{"model":"claude-opus-5-5"},"pendingRuntimeRequest":{"kind":"command"},
+            "lineage":{"parentThreadId":"root","relationshipToParent":"subagent"}}),
+        json!({"id":"deep","title":"Read docs","branch":"main","status":"running",
+            "activityRunStatus":"running","activityRunStartedAt":END,"creationSource":"mcp",
+            "latestVisibleMessage":{"role":"assistant","text":"Reading the guide"},
+            "lineage":{"parentThreadId":"scout","relationshipToParent":"subagent"}}),
+        json!({"id":"side","title":"Question","status":"running",
+            "lineage":{"parentThreadId":"root","sideChat":true,"relationshipToParent":"subagent"}}),
+        json!({"id":"undone","title":"Undone","status":"completed",
+            "lineage":{"parentThreadId":"root","relationshipToParent":"subagent"}}),
+    ];
+    let root = Projection::from_snapshot(json!({
+        "thread": shells[0],
+        "runs":[{"id":"r1","status":"rolled_back"},{"id":"r2","status":"running"}],
+        "subagents":[
+            {"id":"u","runId":"r1","childThreadId":"undone","origin":"app_owned","status":"completed"},
+            {"id":"gone","runId":"r2","childThreadId":"archived","origin":"app_owned","status":"completed"},
+            {"id":"old","runId":"r2","childThreadId":null,"origin":"provider_native","status":"completed",
+             "title":"Check","startedAt":START,"completedAt":START,"result":"## Result\n- **All** `green`"},
+            {"id":"s","runId":"r2","childThreadId":"scout","origin":"app_owned","status":"running",
+             "startedAt":START,"progress":"Looking around"},
+            {"id":"far","runId":"r2","childThreadId":null,"origin":"app_owned","status":"failed",
+             "prompt":"Build it","result":"No space","startedAt":START,"completedAt":START,
+             "remoteChild":{"environmentId":"e","threadId":"t","label":"studio"}},
+        ],
+    }));
+    let rows = derive(&root, &shells, &HashMap::new()).lineage.subagents;
+    let read: Vec<_> = rows
+        .iter()
+        .map(|row| {
+            (
+                row.depth,
+                row.title.as_str(),
+                row.state,
+                row.detail.as_deref(),
+                row.stop.as_deref(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        read,
+        [
+            (
+                0,
+                "Scout",
+                SubagentState::Running,
+                Some("Looking around"),
+                Some("s")
+            ),
+            (
+                1,
+                "Read docs",
+                SubagentState::Running,
+                Some("Reading the guide"),
+                Some("deep")
+            ),
+            (0, "Build it", SubagentState::Failed, Some("No space"), None),
+            (
+                0,
+                "Check",
+                SubagentState::Done,
+                Some("Result All green"),
+                None
+            ),
+        ]
+    );
+    assert_eq!(rows[0].ask, Some(SubagentAsk::Approval));
+    assert_eq!(rows[0].branch.as_deref(), Some("scout"));
+    assert_eq!(rows[0].model.as_deref(), Some("claude-opus-5-5"));
+    assert_eq!((rows[0].children, rows[1].branch.clone()), (1, None));
+    assert_eq!(rows[2].place.as_deref(), Some("studio"));
+    assert_eq!(rows[3].ended_ms, millis(&json!(START)));
+}
+
+#[test]
+fn a_workflow_lists_its_members_by_phase_and_ends_them_with_itself() {
+    use crate::SubagentState::{Done, Stopped};
+    let root = Projection::from_snapshot(json!({
+        "thread": {"id":"root"},
+        "subagents":[{"id":"w","runId":null,"childThreadId":null,"origin":"provider_native",
+            "status":"cancelled","startedAt":START,"completedAt":END,
+            "workflow":{"name":"Review","phases":[{"index":0,"title":"Find"}],"agents":[
+                {"index":1,"label":"Verify","state":"running","phaseIndex":1,"startedAt":5},
+                {"index":0,"label":"Search","state":"completed","phaseIndex":0,
+                 "startedAt":5,"durationMs":7,"result":"Two bugs"}]}}],
+    }));
+    let rows = derive(&root, &[], &HashMap::new()).lineage.subagents;
+    let read: Vec<_> = rows
+        .iter()
+        .map(|row| {
+            (
+                row.title.as_str(),
+                row.phase.as_deref(),
+                row.state,
+                row.ended_ms,
+            )
+        })
+        .collect();
+    let end = millis(&json!(END));
+    assert_eq!(
+        read,
+        [
+            ("Review", None, Stopped, end),
+            ("Search", Some("Find"), Done, Some(12)),
+            ("Verify", Some("Phase 2"), Stopped, end),
+        ]
+    );
+    assert!(rows[0].workflow && rows[1].depth == 1);
 }
