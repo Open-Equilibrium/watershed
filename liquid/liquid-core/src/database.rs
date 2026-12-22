@@ -1086,6 +1086,25 @@ pub(crate) fn read(doc: &AutoCommit, block: &BlockId) -> Result<Option<Database>
     }))
 }
 
+pub(crate) fn shown_row(doc: &AutoCommit, block: &BlockId, row: &str) -> Option<String> {
+    let fields = read(doc, block).ok()??.fields;
+    let rows = map(doc, &entry(doc, block).ok()?, ROWS).ok()?;
+    let kinds = fields
+        .iter()
+        .map(|field| (field.id.to_string(), field.kind))
+        .collect();
+    let cells = cells(doc, &rows, row, &kinds);
+    let shown: Vec<String> = fields
+        .iter()
+        .filter_map(|field| match cells.get(field.id.as_str())? {
+            Cell::Checkbox(true) => Some(field.name.clone()),
+            cell => Some(cell.text(field)),
+        })
+        .filter(|text| !text.is_empty())
+        .collect();
+    Some(shown.join(", "))
+}
+
 fn fields_entry(doc: &AutoCommit, entry: &ObjId, field: &str) -> Option<ObjId> {
     model::child(doc, &model::child(doc, entry, FIELDS)?, field)
 }

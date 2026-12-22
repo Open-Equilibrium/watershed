@@ -693,3 +693,28 @@ fn reverting_a_style_change_takes_back_only_that_style() {
     workspace.revert(&owner(), from_ref(&plain)).unwrap();
     assert_eq!(runs(&mut workspace), italic_shirts);
 }
+
+#[test]
+fn a_changed_row_reads_as_its_table_shows_it() {
+    let mut budget = Budget::new();
+    let table = budget.table.clone();
+    let paid = field(&mut budget.workspace, &table, "Paid", FieldKind::Checkbox);
+    let category = field(&mut budget.workspace, &table, "Category", FieldKind::Select);
+    let food = option(&mut budget.workspace, &table, &category, "Food");
+    let groceries = row(&mut budget.workspace, &table);
+    budget.set(&groceries, 84.2);
+    let mut change = |field: &FieldId, cell: Cell| {
+        set_cell(&mut budget.workspace, &table, &groceries, field, cell);
+        let set = budget.workspace.history(None, 1).unwrap().remove(0).id;
+        let changes = budget.workspace.changes(from_ref(&set)).unwrap();
+        (changes[0].before.clone(), changes[0].after.clone())
+    };
+    assert_eq!(
+        change(&category, Cell::Select(food)),
+        (Some("84.2".into()), Some("84.2, Food".into()))
+    );
+    assert_eq!(
+        change(&paid, Cell::Checkbox(true)),
+        (Some("84.2, Food".into()), Some("84.2, Paid, Food".into()))
+    );
+}

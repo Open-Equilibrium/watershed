@@ -6,7 +6,7 @@ use automerge::{AutoCommit, ChangeHash, ObjType, Prop, ROOT, ReadDoc, Value};
 use crate::model::{self, AREAS, BLOCKS, KIND, NAME, PAGES, TABLES, TITLE};
 use crate::store::Store;
 use crate::workspace::Workspace;
-use crate::{Action, ActionId, BlockId, Document, Error, PageId, RowId, patch};
+use crate::{Action, ActionId, BlockId, Document, Error, PageId, RowId, database, patch};
 
 const LIMIT: usize = 300;
 const SKIP: &[&str] = &[
@@ -226,10 +226,9 @@ fn summary(doc: &AutoCommit, target: &Target) -> Option<(&'static str, String)> 
             Some(("Page", model::string(doc, &obj, TITLE).unwrap_or_default()))
         }
         Target::Row(table, row) => {
-            let obj = object(doc, &[BLOCKS, table, "rows", row])?;
-            let mut out = Vec::new();
-            scalars(doc, &obj, &mut out);
-            Some(("Row", out.join(", ")))
+            object(doc, &[BLOCKS, table, "rows", row])?;
+            let text = database::shown_row(doc, &BlockId::stored(table), row)?;
+            Some(("Row", text))
         }
         Target::Field(table, field) => {
             let obj = object(doc, &[BLOCKS, table, "fields", field])?;
