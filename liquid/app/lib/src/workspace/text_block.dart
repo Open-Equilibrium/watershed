@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../editing/text_change.dart';
 import '../rust/api/workspace.dart';
 import '../text.dart';
 import 'history_dialog.dart' show LiveFocusNode;

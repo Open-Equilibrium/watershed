@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/editing/text_change.dart';
 import 'package:liquid/src/rust/api/chart.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/calculation_block.dart';
@@ -22,6 +23,21 @@ typedef _Writing = ({
 });
 
 void main() {
+  test('a change never splits a character in two', () {
+    expect(changeBetween('a😀b', 'a😁b'), (
+      start: 1,
+      removed: '😀',
+      inserted: '😁',
+    ));
+    expect(changeBetween('a😀b', 'a🨀b'), (
+      start: 1,
+      removed: '😀',
+      inserted: '🨀',
+    ));
+    expect(changeBetween('aa', 'aaa').start, 2);
+    expect(changeBetween('aa', 'aaa', 1).start, 0);
+  });
+
   final kit = PageKit();
 
   Finder titleIn(Type block) => find

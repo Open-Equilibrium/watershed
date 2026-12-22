@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../editing/line_field.dart';
+import '../editing/text_change.dart';
 import '../session/assistant_citation.dart';
 import '../session/pasted_keys.dart';
 import '../text.dart';
@@ -328,7 +329,7 @@ TextEditingValue withWholeTokens(
   if (before.text == next.text) return next;
   final old = before.text;
   final text = next.text;
-  final edit = _editedAt(before, next) ?? _diffed(old, text);
+  final edit = _editOf(before, next);
   var start = edit.from;
   var end = edit.oldEnd;
   for (final token in promptTokensIn(old)) {
@@ -349,50 +350,35 @@ TextEditingValue withWholeTokens(
 }
 
 TextRange insertedRange(TextEditingValue before, TextEditingValue next) {
-  final edit = _editedAt(before, next) ?? _diffed(before.text, next.text);
+  final edit = _editOf(before, next);
   final end = next.text.length - (before.text.length - edit.oldEnd);
   return TextRange(start: edit.from, end: math.max(edit.from, end));
 }
 
-({int from, int oldEnd})? _editedAt(
+({int from, int oldEnd}) _editOf(
   TextEditingValue before,
   TextEditingValue next,
 ) {
   final selection = before.selection;
   final caret = next.selection.baseOffset;
-  if (!selection.isValid || caret < 0) return null;
   final old = before.text;
   final text = next.text;
-  final replaced = (from: selection.start, oldEnd: selection.end);
-  final from = math.min(selection.start, caret);
-  final removed = (from: from, oldEnd: from + old.length - text.length);
-  for (final edit in [replaced, removed]) {
-    if (edit.oldEnd < edit.from || edit.oldEnd > old.length) continue;
-    final newEnd = text.length - (old.length - edit.oldEnd);
-    if (newEnd >= edit.from &&
-        text.startsWith(old.substring(0, edit.from)) &&
-        text.endsWith(old.substring(edit.oldEnd))) {
-      return edit;
+  if (selection.isValid && caret >= 0) {
+    final replaced = (from: selection.start, oldEnd: selection.end);
+    final from = math.min(selection.start, caret);
+    final removed = (from: from, oldEnd: from + old.length - text.length);
+    for (final edit in [replaced, removed]) {
+      if (edit.oldEnd < edit.from || edit.oldEnd > old.length) continue;
+      final newEnd = text.length - (old.length - edit.oldEnd);
+      if (newEnd >= edit.from &&
+          text.startsWith(old.substring(0, edit.from)) &&
+          text.endsWith(old.substring(edit.oldEnd))) {
+        return edit;
+      }
     }
   }
-  return null;
-}
-
-({int from, int oldEnd}) _diffed(String old, String text) {
-  var from = 0;
-  final shared = math.min(old.length, text.length);
-  while (from < shared && old.codeUnitAt(from) == text.codeUnitAt(from)) {
-    from++;
-  }
-  var oldEnd = old.length;
-  var newEnd = text.length;
-  while (oldEnd > from &&
-      newEnd > from &&
-      old.codeUnitAt(oldEnd - 1) == text.codeUnitAt(newEnd - 1)) {
-    oldEnd--;
-    newEnd--;
-  }
-  return (from: from, oldEnd: oldEnd);
+  final (:start, :removed, inserted: _) = changeBetween(old, text);
+  return (from: start, oldEnd: start + removed.length);
 }
 
 TextEditingValue _settled(TextEditingValue next, TextSelection before) {

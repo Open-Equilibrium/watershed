@@ -16,6 +16,7 @@ import 'line_list.dart';
 import 'line_look.dart';
 import 'line_text.dart';
 import 'lines.dart';
+import 'text_change.dart';
 
 part 'line_actions.dart';
 part 'line_view.dart';
