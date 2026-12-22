@@ -13,6 +13,7 @@ import 'package:liquid/src/workspace/section/section_paragraph.dart';
 import 'package:liquid/src/workspace/section_block.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
+import 'fake_workspace.dart';
 import 'focus_kit.dart';
 import 'page_kit.dart';
 
@@ -133,6 +134,39 @@ void main() {
     await tap(tester, find.text('Add link').last);
     final added = editorOf(tester, 0).model.paras[2];
     expect(added.marksAt(0)[BridgeMarkKind.link]?.url, 'https://plan.dev');
+  });
+
+  testWidgets('a change from elsewhere that arrives while typed text is being '
+      'written shows once the write is done', (tester) async {
+    await kit.show(tester, const [TextPart('Plan')]);
+    await place(tester, 0, (para: 0, offset: 4));
+    String shown() => editorOf(tester, 0).model.paras.single.text;
+    final acknowledged = kit.fake.ackGate = Completer<void>();
+    await typeIn(tester, 's');
+    elsewhere((block) => kit.fake.texts[block] = '${marker}Our Plans');
+    await tester.pumpAndSettle();
+    expect(shown(), 'Plans');
+    acknowledged.complete();
+    await tester.pumpAndSettle();
+    expect(shown(), 'Our Plans');
+  });
+
+  testWidgets('a change from elsewhere that arrives while typed text is being '
+      'written shows even when that write fails', (tester) async {
+    await kit.show(tester, const [TextPart('Plan')]);
+    await place(tester, 0, (para: 0, offset: 4));
+    String shown() => editorOf(tester, 0).model.paras.single.text;
+    final gate = kit.fake.gate = Completer<void>();
+    kit.fake
+      ..gatedKinds = {BridgeMutationKind.editSection}
+      ..refuseNext = 1;
+    await typeIn(tester, 's');
+    elsewhere((block) => kit.fake.texts[block] = '${marker}Our Plan');
+    await tester.pumpAndSettle();
+    expect(shown(), 'Plans');
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(shown(), 'Our Plan');
   });
 
   testWidgets('a Page keeps the heights of its Blocks as one value and reads '
