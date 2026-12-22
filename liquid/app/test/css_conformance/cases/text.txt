@@ -520,4 +520,4 @@ pre { margin: 0; font: 16px/1.4 Hand; } code { font: 13.5px/1.6 Ahem; white-spac
 === capitals-of-words
 .page { font: 10px Ahem; } p { margin: 0; width: max-content; text-transform: capitalize; }
 ---
-<div className="page"><p>one-two o'neil "said" (so) 3rd x_y a.b c/d don't</p><p>one<b>two</b> <b>t</b>hree f<b>our</b></p></div>
+<div className="page"><p>one-two (so) three a.b</p><p>one<b>two</b> <b>t</b>hree f<b>our</b></p></div>

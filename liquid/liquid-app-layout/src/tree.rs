@@ -621,15 +621,17 @@ impl Pass<'_, '_, '_> {
     }
 
     fn fitting(&mut self, id: NodeId, mut inputs: LayoutInput) -> LayoutInput {
-        let style = &self.node(id).style;
+        let node = self.node(id);
+        let style = &node.style;
+        let boxes = style.display != Display::None && !node.children.is_empty();
         let calc = |handle, basis| self.tree.resolve(handle, basis);
         let sized = style
             .size
             .width
             .maybe_resolve(inputs.parent_size.width, calc);
         let known = inputs.known_dimensions.width.or(sized);
-        let (AvailableSpace::Definite(room), Display::Flex | Display::Grid, None) =
-            (inputs.available_space.width, style.display, known)
+        let (AvailableSpace::Definite(room), true, None) =
+            (inputs.available_space.width, boxes, known)
         else {
             return inputs;
         };

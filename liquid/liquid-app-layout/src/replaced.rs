@@ -107,7 +107,9 @@ impl Natural {
         let width = known(ask.known.width, edges.width).or(width);
         let height = known(ask.known.height, edges.height).or(height);
         let margin = style.margin.resolve_or_zero(ask.parent.width, calc);
+        let shared = self.shares_width && size.width.is_none();
         let stretched = match (ask.room, ask.parent.width.or(ask.around)) {
+            (AvailableSpace::MaxContent, _) if shared => DEFAULT_WIDTH * self.zoom + edges.width,
             (AvailableSpace::Definite(room), _) => room,
             (AvailableSpace::MaxContent, Some(room)) => room - margin.horizontal_axis_sum(),
             _ => 0.0,
