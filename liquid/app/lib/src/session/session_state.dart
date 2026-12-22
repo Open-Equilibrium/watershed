@@ -188,7 +188,9 @@ class SessionState {
 
   final sessionProblem = ValueNotifier<String?>(null);
 
-  void Function(String? address)? onHostLost;
+  bool Function(String? address)? onHostLost;
+
+  Set<String?> _reconnecting = const {};
 
   String? get startAddress => _startDraft.startAddress;
 
@@ -300,7 +302,8 @@ class SessionState {
 
   int _listings = 0;
   int _threadReads = 0;
-  final _threadLists = <String?, ({int read, List<HostThread> threads})>{};
+  final _threadLists =
+      <String?, ({int read, String? environment, List<HostThread> threads})>{};
 
   Notice notify(
     NoticeLevel level,

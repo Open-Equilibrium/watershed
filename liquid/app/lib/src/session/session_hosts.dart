@@ -111,6 +111,9 @@ extension SessionHosts on SessionState {
 
   bool answers(String? address) => _agents.answers(address);
 
+  bool reconnects(String? address) =>
+      !answers(address) && _reconnecting.contains(address);
+
   String? get viewAddress =>
       thread.draft ? thread.startHostAddress : thread.address;
 
@@ -182,7 +185,7 @@ extension SessionHosts on SessionState {
   void _showThreads() {
     final sorted =
         [
-          for (final address in _agents.connected)
+          for (final address in _agents.addresses)
             ...?_threadLists[address]?.threads,
         ].indexed.toList()..sort((left, right) {
           final newer = (right.$2.thread.updatedMs ?? 0).compareTo(
@@ -207,7 +210,11 @@ extension SessionHosts on SessionState {
         read < (_threadLists[address]?.read ?? 0)) {
       return;
     }
-    _threadLists[address] = (read: read, threads: threads);
+    _threadLists[address] = (
+      read: read,
+      environment: _agents.environmentOf(address),
+      threads: threads,
+    );
   }
 
   Future<List<HostThread>> _listSessions(
@@ -249,6 +256,9 @@ extension SessionHosts on SessionState {
     } on Object {
       host.close();
       rethrow;
+    }
+    if (_threadLists[address]?.environment != environment) {
+      _threadLists.remove(address);
     }
     _agents.put(address, host, machine, environment);
     for (final draft in _drafts) {
@@ -344,18 +354,20 @@ extension SessionHosts on SessionState {
 
   void failHost(String? address, String problem) {
     _agents.close(address);
+    final reconnects = onHostLost?.call(address) ?? false;
+    _reconnecting = {
+      ..._reconnecting.where((one) => one != address),
+      if (reconnects) address,
+    };
     _setProblem(address, problem);
-    recent.value = [
-      for (final listed in recent.value)
-        if (listed.address != address) listed,
-    ];
+    recent.value = [...recent.value];
     _checkoutIfIdle(address);
-    onHostLost?.call(address);
   }
 
   Future<void> removeHost(String? address) async {
     if (!thread.draft && thread.address == address) newSession();
     _agents.close(address);
+    _threadLists.remove(address);
     _setProblem(address, null);
     _gitProjects.remove(address);
     unawaited(otherGitHosts.mark(address, false));

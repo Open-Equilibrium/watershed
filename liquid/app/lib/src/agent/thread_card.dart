@@ -16,6 +16,7 @@ import '../theme/tokens.g.dart';
 import 'side_row.dart';
 import 'statistics_chart.dart';
 import 'session_menus.dart';
+import 'thread_marks.dart';
 import 'thread_menu.dart';
 import 'threads_menu.dart';
 import 'thread_word.dart';
@@ -178,6 +179,8 @@ class ThreadCard extends StatelessWidget {
                                   : null,
                             ),
                           ),
+                          if (thread.signals.issues.isNotEmpty)
+                            LinkedIssueMark(issues: thread.signals.issues),
                           ?_pullRequestBadge(context),
                           if (thread.placement.pinned)
                             _PinMark(
@@ -218,6 +221,7 @@ class ThreadCard extends StatelessWidget {
                               ),
                             ),
                           ],
+                          ...workMarks(context, thread.signals),
                         ],
                       ),
                     ],
@@ -287,6 +291,10 @@ class ThreadCard extends StatelessWidget {
           TextSpan(text: '\n$worktree', style: faint),
         if (thread.pullRequest case final pr?)
           TextSpan(text: '\n${_pullRequestLine(pr)}', style: faint),
+        for (final issue in thread.signals.issues)
+          TextSpan(text: '\n${issueLine(issue)}', style: faint),
+        if (thread.signals.terminals case final count when count > 0)
+          TextSpan(text: '\n${terminalLine(count)}', style: faint),
       ],
     );
   }

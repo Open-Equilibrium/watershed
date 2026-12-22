@@ -19,7 +19,10 @@ enum ThreadWord {
   limited,
   failed,
   planReady,
+  woke,
   done,
+  reconnecting,
+  offline,
 }
 
 bool waitsOnYou(BridgeThreadSummary thread) => switch (thread.state) {
@@ -32,7 +35,35 @@ bool waitsOnYou(BridgeThreadSummary thread) => switch (thread.state) {
 bool canMarkUnread(BridgeThreadSummary thread) =>
     thread.placement.completedRun && !thread.running;
 
-ThreadWord threadWord(SessionState state, HostThread listed) {
+bool wokeUnseen(BridgeThreadSummary thread, DateTime now) {
+  final placement = thread.placement;
+  if (placement.settled) return false;
+  final until = placement.snoozedUntilMs;
+  final wokeAt = placement.raisedHand
+      ? placement.raisedMs
+      : until != null && until <= now.millisecondsSinceEpoch
+      ? until
+      : null;
+  return wokeAt != null && (thread.visitedMs ?? 0) < wokeAt;
+}
+
+ThreadWord threadWord(SessionState state, HostThread listed) =>
+    switch (_threadWord(state, listed)) {
+      ThreadWord.working ||
+      ThreadWord.settingUp ||
+      ThreadWord.connecting ||
+      ThreadWord.waiting when !state.answers(listed.address) =>
+        state.reconnects(listed.address)
+            ? ThreadWord.reconnecting
+            : ThreadWord.offline,
+      ThreadWord.none || ThreadWord.done
+          when !state.isOpenThread(listed) &&
+              wokeUnseen(listed.thread, state.clock()) =>
+        ThreadWord.woke,
+      final word => word,
+    };
+
+ThreadWord _threadWord(SessionState state, HostThread listed) {
   final open = state.isOpenThread(listed);
   if (open) {
     final request = state.thread.request.value;
@@ -79,7 +110,10 @@ ThreadWord threadWord(SessionState state, HostThread listed) {
     ThreadWord.limited => ('Limited', ws.warning),
     ThreadWord.failed => ('Failed', ws.danger),
     ThreadWord.planReady => ('Plan Ready', ws.accent),
+    ThreadWord.woke => ('Woke', ws.accent),
     ThreadWord.done => ('Completed', ws.success),
+    ThreadWord.reconnecting => ('Reconnecting', ws.textMuted),
+    ThreadWord.offline => ('Offline', ws.textMuted),
     ThreadWord.none when isSnoozed(placement, now) => (
       snoozeWakeLabel(placement.snoozedUntilMs!, now),
       ws.textFaint,

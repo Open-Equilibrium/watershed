@@ -1,0 +1,146 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/rust/api/session.dart';
+import 'package:liquid/src/session/session_state.dart';
+
+import 'chat_kit.dart';
+import 'fake_backend.dart';
+import 'focus_kit.dart';
+
+final _now = DateTime(2026, 3, 2, 12);
+final _nowMs = _now.millisecondsSinceEpoch;
+
+BridgeLinkedIssue _issue(String key, String title) => BridgeLinkedIssue(
+  displayKey: key,
+  title: title,
+  url: 'https://example.test/$key',
+);
+
+void main() {
+  Future<ChatBench> show(
+    WidgetTester tester,
+    List<BridgeThreadSummary> threads,
+  ) => showChat(
+    tester,
+    open: null,
+    size: const Size(1200, 800),
+    clock: () => _now,
+    threads: threads,
+  );
+
+  Finder inCard(String id, Finder finder) =>
+      inside(find.byKey(Key('session-$id')), finder);
+
+  testWidgets('a card tells running subagents, terminals and linked issues', (
+    tester,
+  ) async {
+    await show(tester, [
+      threadOf(
+        'one',
+        title: 'Fix login',
+        signals: signalsOf(
+          subagents: 2,
+          terminals: 1,
+          issues: [_issue('#12', 'Login fails')],
+        ),
+      ),
+      threadOf(
+        'two',
+        title: 'Build the page',
+        signals: signalsOf(
+          subagents: 1,
+          terminals: 3,
+          issues: [_issue('#1', 'One'), _issue('#2', 'Two')],
+        ),
+      ),
+      threadOf('three', title: 'Quiet one'),
+    ]);
+    expectOne(inCard('one', find.byTooltip('2 subagents running')));
+    expectOne(inCard('one', find.byTooltip('1 terminal process running')));
+    expectOne(inCard('one', find.byTooltip('Issue #12: Login fails')));
+    expectOne(inCard('one', find.text('12')));
+    expectOne(inCard('two', find.byTooltip('1 subagent running')));
+    expectOne(inCard('two', find.byTooltip('3 terminal processes running')));
+    expectOne(inCard('two', find.byTooltip('2 linked issues')));
+    expectOne(inCard('two', find.text('+2')));
+    expect(
+      inCard('three', find.byTooltip(RegExp('running|issue'))),
+      findsNothing,
+    );
+  });
+
+  testWidgets('a thread that woke says so until it is opened', (tester) async {
+    await show(tester, [
+      threadOf(
+        'timer',
+        title: 'By time',
+        visitedMs: _nowMs - 5000,
+        placement: placementOf(snoozedUntilMs: _nowMs - 1000),
+      ),
+      threadOf(
+        'hand',
+        title: 'By a question',
+        visitedMs: _nowMs - 5000,
+        placement: placementOf(
+          snoozedUntilMs: _nowMs + 90000,
+          raisedHand: true,
+          raisedMs: _nowMs - 1000,
+        ),
+      ),
+      threadOf(
+        'seen',
+        title: 'Seen since',
+        visitedMs: _nowMs - 500,
+        placement: placementOf(snoozedUntilMs: _nowMs - 1000),
+      ),
+      threadOf(
+        'failed',
+        title: 'Failed since',
+        state: BridgeThreadState.failed,
+        placement: placementOf(snoozedUntilMs: _nowMs - 1000),
+      ),
+    ]);
+    expectOne(inCard('timer', find.text('Woke')));
+    expectOne(inCard('hand', find.text('Woke')));
+    expect(inCard('seen', find.text('Woke')), findsNothing);
+    expectOne(inCard('failed', find.text('Failed')));
+
+    await tap(tester, find.text('By time'));
+    await tester.pumpAndSettle();
+    expect(inCard('timer', find.text('Woke')), findsNothing);
+  });
+
+  testWidgets('threads of a lost agent host stay listed and those at work say '
+      'whether it is tried again', (tester) async {
+    final bench = await show(tester, [
+      threadOf(
+        'busy',
+        title: 'Build the page',
+        state: BridgeThreadState.working,
+        running: true,
+      ),
+      threadOf(
+        'asks',
+        title: 'Fix login',
+        state: BridgeThreadState.pendingApproval,
+      ),
+      threadOf('idle', title: 'Plan the week'),
+    ]);
+    bench.state.onHostLost = (_) => true;
+    bench.state.failHost(null, 'offline');
+    await tester.pumpAndSettle();
+    expectOne(inCard('busy', find.text('Reconnecting')));
+    expectOne(inCard('asks', find.text('Pending Approval')));
+    expectOne(find.text('Plan the week'));
+    expect(inCard('idle', find.text('Reconnecting')), findsNothing);
+
+    bench.state.onHostLost = (_) => false;
+    bench.state.failHost(null, 'refused');
+    await tester.pumpAndSettle();
+    expectOne(inCard('busy', find.text('Offline')));
+
+    await bench.state.removeHost(null);
+    await tester.pumpAndSettle();
+    expect(find.text('Plan the week'), findsNothing);
+  });
+}

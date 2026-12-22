@@ -140,13 +140,13 @@ class RustAgentHostLinks implements AgentHostLinks {
     }
   }
 
-  void _retryLater(String? address) {
+  bool _retryLater(String? address) {
     final since = _connectedAt.remove(address);
     if (since != null && _clock().difference(since) >= _stableAfter) {
       _failures.remove(address);
     }
     final firstLoss = since != null && (_failures[address] ?? 0) == 0;
-    if (_refusal(address) != null) return;
+    if (_refusal(address) != null) return false;
     final failures = (_failures[address] ?? 0) + 1;
     _failures[address] = failures;
     final random = _random.nextDouble();
@@ -158,6 +158,7 @@ class RustAgentHostLinks implements AgentHostLinks {
       _retries.remove(address);
       unawaited(connect(address));
     });
+    return true;
   }
 
   void retryAll() {
