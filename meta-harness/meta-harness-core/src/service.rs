@@ -588,7 +588,13 @@ impl Session {
                 eprintln!("meta: {error}");
             }
         }
-        changed
+        changed?;
+        match homes.left_by(instance) {
+            Some(left) if *change == crate::InstanceChange::Remove => {
+                Err(format!("The provider {instance} is removed, but {left}"))
+            }
+            _ => Ok(()),
+        }
     }
 
     async fn provider_statuses(&self, host: &Host) -> Result<Vec<crate::ProviderStatus>, String> {

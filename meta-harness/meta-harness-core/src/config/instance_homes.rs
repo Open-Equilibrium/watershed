@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
 
 use rusqlite::{Connection, params};
@@ -5,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use super::Blocks;
+use super::by_products::remove_by_products;
 use super::homes::{
     CODEX_LOGIN, Homes, failed, is_link, link, link_folder, provider_instances, real_folder,
     remove, remove_link, write,
@@ -327,6 +329,7 @@ impl Homes {
             used.extend(named.filter_map(filled).map(|named| person.path(named)));
         }
         real_folder(&self.instances)?;
+        let mut left = BTreeMap::new();
         let folders =
             std::fs::read_dir(&self.instances).map_err(|e| failed(&self.instances, &e))?;
         for folder in folders {
@@ -335,14 +338,33 @@ impl Homes {
             if used.iter().any(|used| used.starts_with(&place)) {
                 continue;
             }
-            self.clear(&path)?;
+            let names = self.clear(&path)?;
+            if !names.is_empty() {
+                left.insert(path, names.join(", "));
+            }
         }
+        let mut known = lock(&self.left);
+        for (home, names) in &left {
+            if known.get(home) != Some(names) {
+                eprintln!("meta: {}", still_holds(home, names));
+            }
+        }
+        *known = left;
         Ok(())
     }
 
-    fn clear(&self, home: &Path) -> Result<(), String> {
+    pub fn left_by(&self, instance: &str) -> Option<String> {
+        let left = lock(&self.left);
+        [Harness::Claude, Harness::Codex]
+            .map(|harness| self.folder(instance, harness))
+            .iter()
+            .find_map(|home| Some(still_holds(home, left.get(home)?)))
+    }
+
+    fn clear(&self, home: &Path) -> Result<Vec<String>, String> {
         if is_link(home) {
-            return remove_link(home);
+            remove_link(home)?;
+            return Ok(Vec::new());
         }
         for name in CODEX_THREADS
             .iter()
@@ -362,9 +384,22 @@ impl Homes {
         if std::fs::read_to_string(&settings).is_ok_and(|text| text == CLAUDE_KEEPS_THREADS) {
             remove(&settings)?;
         }
+        let folder = home.file_name().unwrap_or_default().to_string_lossy();
+        for harness in [Harness::Claude, Harness::Codex] {
+            let of_harness = folder.strip_prefix(harness.name());
+            if of_harness.is_some_and(|rest| rest.starts_with('-')) {
+                remove_by_products(harness, home);
+            }
+        }
         self.unwrite(home)?;
+        let _ = std::fs::remove_dir(home.join("skills"));
         let _ = std::fs::remove_dir(home);
-        Ok(())
+        let held = std::fs::read_dir(home).into_iter().flatten().flatten();
+        let mut names: Vec<String> = held
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        Ok(names)
     }
 
     fn home_of(
@@ -607,6 +642,14 @@ fn unlink_old(shadow: &Path, managed: &Path) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+fn still_holds(home: &Path, names: &str) -> String {
+    format!(
+        "{} still holds {names}. Meta-Harness deletes no threads, logins or files it does not \
+         know, so delete them yourself once you no longer need them.",
+        home.display()
+    )
 }
 
 fn text(path: &Path) -> String {

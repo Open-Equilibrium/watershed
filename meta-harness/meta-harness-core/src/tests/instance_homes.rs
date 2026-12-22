@@ -737,9 +737,109 @@ async fn threads_and_logins_found_in_a_managed_home_are_never_removed() {
         };
         assert_eq!(left(&work), ["sessions"]);
         assert_eq!(left(&mine), [".credentials.json"]);
+        for (instance, home, name) in [
+            ("work", &work, "sessions"),
+            ("mine", &mine, ".credentials.json"),
+        ] {
+            let told = host.homes.left_by(instance).expect("the person is told");
+            let holds = format!("{} still holds {name}.", home.display());
+            assert!(told.contains(&holds), "{told}");
+        }
     }
     assert_eq!(read(&work.join("sessions/2027/only.jsonl")), "only here");
     assert_eq!(read(&mine.join(".credentials.json")), "signed in here");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_removed_instance_leaves_nothing_its_harness_wrote_beside_the_threads() {
+    let host = Host::new(accounts).await;
+    host.take(&blocks("Test first."));
+    assert_eq!(host.push().await, None);
+    let (work, mine) = (host.managed("codex-work"), host.managed("claude-mine"));
+    let codex = [
+        "history.jsonl",
+        "log/codex-tui.log",
+        "cache/models/one.json",
+        "models_cache.json",
+        "state_5.sqlite",
+        "state_5.sqlite-wal",
+        "logs_12.sqlite-shm",
+        "memories/raw_memories.md",
+        "shell_snapshots/one.sh",
+        "skills/.system/one/SKILL.md",
+        ".tmp/plugins/one.json",
+    ];
+    let claude = [
+        "history.jsonl",
+        ".claude.json",
+        ".claude.json.backup.1797961932290",
+        "backups/.claude.json.backup.1",
+        "sessions/4711.json",
+        "shell-snapshots/one.sh",
+        "statsig/one",
+        "telemetry/one.json",
+        "cache/changelog.md",
+        "paste-cache/one.txt",
+        "debug/one.txt",
+    ];
+    let wrote = || {
+        for name in codex {
+            put(work.join(name), "a prompt");
+        }
+        for name in claude {
+            put(mine.join(name), "a prompt");
+        }
+    };
+    wrote();
+    assert_eq!(host.push().await, None);
+    assert!(codex.iter().all(|name| work.join(name).is_file()));
+    assert!(claude.iter().all(|name| mine.join(name).is_file()));
+
+    host.drop_entry("work");
+    host.drop_entry("mine");
+    for _ in 0..2 {
+        assert_eq!(host.push().await, None);
+        assert!(!work.exists() && !mine.exists());
+        assert_eq!(host.homes.left_by("work"), None);
+        wrote();
+    }
+
+    let unknown = [
+        work.join("state_of_work.sqlite"),
+        work.join("state_5.sqlite.mine"),
+        work.join("rules/default.rules"),
+        mine.join("history.md"),
+        mine.join("agent-memory/reviewer/MEMORY.md"),
+    ];
+    for file in &unknown {
+        put(file.clone(), "nobody knows");
+    }
+    assert_eq!(host.push().await, None);
+    assert!(unknown.iter().all(|file| read(file) == "nobody knows"));
+    let told = host.homes.left_by("work").unwrap();
+    let holds = "still holds rules, state_5.sqlite.mine, state_of_work.sqlite.";
+    assert!(told.contains(holds), "{told}");
+    let told = host.homes.left_by("mine").unwrap();
+    assert!(
+        told.contains("still holds agent-memory, history.md."),
+        "{told}"
+    );
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cache_the_person_linked_elsewhere_loses_only_its_link() {
+    let host = Host::new(accounts).await;
+    assert_eq!(host.push().await, None);
+    let mine = host.managed("claude-mine");
+    put(host.own("elsewhere/one.json"), "the person's");
+    std::os::unix::fs::symlink(host.own("elsewhere"), mine.join("cache")).unwrap();
+    std::fs::create_dir(mine.join("plugins")).unwrap();
+    std::os::unix::fs::symlink(host.own("elsewhere"), mine.join("plugins/store")).unwrap();
+    host.drop_entry("mine");
+    assert_eq!(host.push().await, None);
+    assert!(!mine.exists());
+    assert_eq!(read(&host.own("elsewhere/one.json")), "the person's");
 }
 
 #[cfg(unix)]

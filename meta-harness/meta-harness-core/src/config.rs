@@ -11,6 +11,7 @@ macro_rules! for_kinds {
 }
 
 mod by_name;
+mod by_products;
 mod check;
 pub(crate) mod desired;
 mod homes;

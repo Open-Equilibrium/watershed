@@ -20,6 +20,7 @@ pub(crate) struct Homes {
     pub(super) instances: PathBuf,
     pub(super) shadows: PathBuf,
     pub(super) added: Mutex<Vec<InstanceHome>>,
+    pub(super) left: Mutex<BTreeMap<PathBuf, String>>,
 }
 
 impl Homes {
@@ -30,6 +31,7 @@ impl Homes {
             instances: home.join("harness").join("instances"),
             shadows: home.join("t3/userdata/providers/codex"),
             added: Mutex::default(),
+            left: Mutex::default(),
         }
     }
 

@@ -166,15 +166,25 @@ async fn every_account_of_a_provider_takes_the_blocks_and_keeps_its_login_and_th
 
     change("second", InstanceChange::Remove).await;
     change("third", InstanceChange::Remove).await;
-    change("late", InstanceChange::Remove).await;
+    let own = late.join("notes.txt");
+    std::fs::write(&own, "the person's").unwrap();
+    let removed = host.change_provider("late", InstanceChange::Remove).await;
+    let told = removed.unwrap_err();
+    assert!(
+        told.starts_with("The provider late is removed, but "),
+        "{told}"
+    );
+    assert!(told.contains("still holds notes.txt."), "{told}");
+    assert_eq!(read(own.clone()), "the person's");
+    std::fs::remove_file(own).unwrap();
     assert!(accounts.stored("second").is_null() && accounts.stored("third").is_null());
-    let left = std::fs::read_dir(accounts.managed("")).unwrap();
-    let left: Vec<PathBuf> = left.map(|entry| entry.unwrap().path()).collect();
-    assert!(left.contains(&work) && left.iter().all(|left| [&work, &third].contains(&left)));
-    for name in ["AGENTS.md", "auth.json", "sessions", "skills/ship"] {
-        let written = std::fs::symlink_metadata(third.join(name));
-        assert!(written.is_err(), "{name} stays only where Codex wrote it");
-    }
+    settle("without the homes of the removed", async || {
+        host.provider_statuses().await.unwrap();
+        let left = std::fs::read_dir(accounts.managed("")).unwrap();
+        let left: Vec<PathBuf> = left.map(|entry| entry.unwrap().path()).collect();
+        (left == [work.clone()]).then_some(())
+    })
+    .await;
     let kept = accounts.own("second");
     assert_eq!(read(kept.join("CLAUDE.md")), "own rules");
     let threads = std::fs::read_dir(kept.join("projects/repo")).unwrap();
