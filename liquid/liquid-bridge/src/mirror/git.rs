@@ -3,11 +3,13 @@ use std::path::PathBuf;
 use meta_harness_core::{
     BranchCommit, BranchCommits, FileEntry, FileViewed, GitAction, GitHubRepository,
     GitHubRepositoryLookup, GitHubStatus, GitProgress, IssueCandidates, IssueComment, IssueDetail,
-    IssueEdit, IssueEvent, IssueLinkedPullRequest, IssueListing, IssueQuery, IssueReaction,
-    IssueRef, IssueScope, IssueSummary, IssueThread, IssueTracker, LineComment, PullRequestDiff,
-    PullRequestFile, PullRequestListing, PullRequestQuery, PullRequestSummary, ReadProblem, Ref,
-    Refs, RemoteBranch, RemoteBranches, ResolvedPullRequest, ReviewPosition, ReviewVerdict,
-    ThreadComment,
+    IssueEdit, IssueEvent, IssueLinkedPullRequest, IssueListing, IssueQuery, IssueRef, IssueScope,
+    IssueSummary, IssueThread, IssueTracker, LabelCandidate, LineComment, LineCount, LinkedIssue,
+    LinkedPullRequest, PullRequestAbilities, PullRequestActivity, PullRequestAt, PullRequestDiff,
+    PullRequestEdit, PullRequestFile, PullRequestKey, PullRequestLabel, PullRequestListing,
+    PullRequestQuery, PullRequestStack, PullRequestSummary, Reaction, ReadProblem, Ref, Refs,
+    RemoteBranch, RemoteBranches, ResolvedPullRequest, ReviewPosition, ReviewVerdict,
+    ReviewerCandidate, StackHeads, StackLayer, ThreadComment, TimelineEvent,
 };
 
 use super::visible::Visible;
@@ -17,12 +19,17 @@ use crate::api::git::{
     BridgeGitProgress, BridgeGitProgressKind, BridgeIssueCandidates, BridgeIssueChoice,
     BridgeIssueComment, BridgeIssueCommentPage, BridgeIssueCursor, BridgeIssueDetail,
     BridgeIssueEdit, BridgeIssueEvent, BridgeIssueLinkedPullRequest, BridgeIssueListing,
-    BridgeIssueProject, BridgeIssueQuery, BridgeIssueReaction, BridgeIssueRef, BridgeIssueScope,
-    BridgeIssueSummary, BridgeIssueThread, BridgeIssueTracker, BridgeLineComment, BridgeLineSide,
-    BridgeListCursor, BridgePathEntry, BridgePullRequestDiff, BridgePullRequestFile,
-    BridgePullRequestFilter, BridgePullRequestListing, BridgePullRequestSummary, BridgeReadProblem,
-    BridgeRef, BridgeRefs, BridgeRemoteBranch, BridgeRemoteBranches, BridgeResolvedPullRequest,
-    BridgeReviewPosition, BridgeReviewVerdict, BridgeThreadComment, BridgeThreadPage,
+    BridgeIssueProject, BridgeIssueQuery, BridgeIssueRef, BridgeIssueScope, BridgeIssueSummary,
+    BridgeIssueThread, BridgeIssueTracker, BridgeLabelCandidate, BridgeLabelCandidates,
+    BridgeLineComment, BridgeLineCount, BridgeLineSide, BridgeLinkedIssue, BridgeLinkedPullRequest,
+    BridgeListCursor, BridgePathEntry, BridgePullRequestAbilities, BridgePullRequestActivity,
+    BridgePullRequestAt, BridgePullRequestDiff, BridgePullRequestEdit, BridgePullRequestFile,
+    BridgePullRequestFilter, BridgePullRequestKey, BridgePullRequestLabel,
+    BridgePullRequestListing, BridgePullRequestStack, BridgePullRequestSummary, BridgeReaction,
+    BridgeReadProblem, BridgeRef, BridgeRefs, BridgeRemoteBranch, BridgeRemoteBranches,
+    BridgeResolvedPullRequest, BridgeReviewPosition, BridgeReviewVerdict, BridgeReviewer,
+    BridgeReviewerCandidate, BridgeReviewerCandidates, BridgeStackHeads, BridgeStackLayer,
+    BridgeThreadComment, BridgeThreadPage, BridgeTimelineEvent,
 };
 use crate::api::github::{
     BridgeGitHubRepository, BridgeGitHubRepositoryLookup, BridgeGitHubState, BridgeGitHubStatus,
@@ -80,9 +87,52 @@ mirrors! {
     (tracker: IssueTracker) -> BridgeIssueTracker {
         tracker, host, projects, configured, detail: tracker.detail.text(),
     }
-    (reaction: IssueReaction) -> BridgeIssueReaction {
+    (reaction: Reaction) -> BridgeReaction {
         content, count, actors: reaction.actors.name(), mine,
     }
+    (lines: LineCount) -> BridgeLineCount { added, removed }
+    (pull: BridgePullRequestAt) -> PullRequestAt { project, repository, number: unsigned(pull.number) }
+    (key: PullRequestKey) -> BridgePullRequestKey { host, repository, number }
+    (key: BridgePullRequestKey) -> PullRequestKey { host, repository, number: unsigned(key.number) }
+    (link: LinkedIssue) -> BridgeLinkedIssue {
+        reference, source, url: link.url.name(), display_key: link.display_key.name(),
+        title: link.title.name(),
+    }
+    (link: LinkedPullRequest) -> BridgeLinkedPullRequest { key, source, read, pull_request }
+    (label: PullRequestLabel) -> BridgePullRequestLabel {
+        name: label.name.name(), color,
+    }
+    (can: PullRequestAbilities) -> BridgePullRequestAbilities {
+        edit, maintainer_edits, label, request_reviewers, search_reviewers, react, comment,
+        verdicts, approval_advisory, workflow_approvals, stacks, stack_actions, stack_auto_merge,
+        stack_rebase,
+    }
+    (edit: BridgePullRequestEdit) -> PullRequestEdit { title, body, maintainer_edits }
+    (person: ReviewerCandidate) -> BridgeReviewerCandidate {
+        reviewer: BridgeReviewer { id: person.id, kind: person.kind },
+        login: person.login.name(), name: person.name.name(), requested,
+    }
+    (found: (Vec<ReviewerCandidate>, bool)) -> BridgeReviewerCandidates {
+        candidates: found.0.mirror(), truncated: found.1,
+    }
+    (label: LabelCandidate) -> BridgeLabelCandidate {
+        shown: label.name.clone().name(), name, color, description: label.description.name(),
+        applied,
+    }
+    (found: (Vec<LabelCandidate>, bool)) -> BridgeLabelCandidates {
+        candidates: found.0.mirror(), truncated: found.1,
+    }
+    (stack: PullRequestStack) -> BridgePullRequestStack {
+        number, base: stack.base.name(), layers,
+    }
+    (layer: StackLayer) -> BridgeStackLayer {
+        number, title: layer.title.name(), head: layer.head.name(), head_sha, state, draft,
+    }
+    (stack: BridgeStackHeads) -> StackHeads {
+        number: unsigned(stack.number),
+        heads: stack.heads.into_iter().map(|h| (unsigned(h.number), h.head_sha)).collect(),
+    }
+    (read: PullRequestActivity) -> BridgePullRequestActivity { events, reactions, truncated }
     (comment: IssueComment) -> BridgeIssueComment {
         id, author: comment.author.name(), body: comment.body.lines(), at, internal, reactions,
     }
@@ -166,6 +216,16 @@ mirrors! {
     }
     (lookup: GitHubRepositoryLookup) -> BridgeGitHubRepositoryLookup {
         repository, reason, detail: lookup.detail.text(),
+    }
+}
+
+fn unsigned(value: i64) -> u64 {
+    u64::try_from(value).unwrap_or_default()
+}
+
+impl Mirror<BridgeTimelineEvent> for TimelineEvent {
+    fn mirror(self) -> BridgeTimelineEvent {
+        convert::timeline_event(self)
     }
 }
 

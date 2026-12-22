@@ -21,11 +21,13 @@ import '../terminal/thread_terminals.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../workspace/section/section_links.dart' show Links;
 import 'browser_mini_player.dart';
 import 'browser_tab.dart';
 import 'chat_settings.dart';
 import 'files_panel.dart';
 import 'git_actions.dart';
+import 'linked_items.dart';
 import 'panel_tabs.dart';
 import 'pull_request_tab.dart';
 import 'right_panel.dart';
@@ -76,7 +78,13 @@ class RightPanels extends ChangeNotifier {
     required BrowserEngineFactory engine,
     required this.chatSettings,
     required this.onShowThread,
-  }) : _browsers = BrowserPages(engine, histories: browserHistories) {
+    required this.showsThread,
+  }) : _browsers = BrowserPages(
+         engine,
+         histories: browserHistories,
+         defaults: () => chatSettings.value.browser,
+       ) {
+    Links.inApp = _openLink;
     state.current.addListener(_threadChanged);
     _browsers.addListener(notifyListeners);
     _moves = state.threadMoves.listen(_threadMoved);
@@ -85,6 +93,7 @@ class RightPanels extends ChangeNotifier {
   final SessionState state;
   final ChatSettingsController chatSettings;
   final VoidCallback onShowThread;
+  final bool Function() showsThread;
   final BrowserPages _browsers;
   final _threads = <ThreadKey, _ThreadPanel>{};
   var _pagesMade = 0;
@@ -258,6 +267,18 @@ class RightPanels extends ChangeNotifier {
     unawaited(servers.close(id, failure: serverMoveFailed));
   }
 
+  bool _openLink(Uri url) {
+    if (!chatSettings.value.browser.openLinksInApp ||
+        !showsThread() ||
+        state.thread.session == null) {
+      return false;
+    }
+    final page = '${_pagesMade++}';
+    _browsers.pageOf(page).openWhenShown(url);
+    _open(BrowserPanelTab(page));
+    return true;
+  }
+
   void _open(PanelTab tab) {
     onShowThread();
     if (tab is BrowserPanelTab && _floating.value?.page == tab.page) {
@@ -372,6 +393,7 @@ class RightPanels extends ChangeNotifier {
 
   @override
   void dispose() {
+    if (Links.inApp == _openLink) Links.inApp = null;
     state.current.removeListener(_threadChanged);
     unawaited(_moves.cancel());
     _servers.dispose();
@@ -413,7 +435,11 @@ class ThreadRightPanel extends StatelessWidget {
   Widget build(BuildContext context) => GitStatusBuilder(
     state: panels.state,
     builder: (git) => ListenableBuilder(
-      listenable: Listenable.merge([panels, panels.state.thread.lineage]),
+      listenable: Listenable.merge([
+        panels,
+        panels.chatSettings,
+        panels.state.thread.lineage,
+      ]),
       builder: (context, _) {
         final active = panels.active;
         return RightPanel(
@@ -468,6 +494,7 @@ class ThreadRightPanel extends StatelessWidget {
         git && pullRequest ? null : 'No pull request on this branch yet.',
         "This thread's branch has no pull request yet.",
       ),
+      offer(PanelKind.linked, null, null),
       offer(
         PanelKind.subagents,
         panels.state.thread.lineage.value?.subagents.isNotEmpty ?? false
@@ -540,6 +567,7 @@ class ThreadRightPanel extends StatelessWidget {
         return BrowserTab(
           key: ValueKey(page),
           page: panels._browsers.pageOf(page),
+          defaults: panels.chatSettings.value.browser,
           remote: thread.address != null,
           relay: session,
           history: panels._browsers.historyOf(
@@ -606,6 +634,7 @@ class ThreadRightPanel extends StatelessWidget {
         if (session == null || server == null) return nothing;
         return ServerBrowserTab(
           key: ValueKey(server.tab),
+          defaults: panels.chatSettings.value.browser,
           session: session,
           tab: server,
           onMoveHere: () => panels._moveHere(server.tab),
@@ -614,6 +643,8 @@ class ThreadRightPanel extends StatelessWidget {
         );
       case SinglePanelTab(kind: PanelKind.pullRequest):
         return PullRequestTab(state: state, diffSettings: diffSettings);
+      case SinglePanelTab(kind: PanelKind.linked):
+        return LinkedItemsTab(key: ValueKey(thread.key), state: state);
       case SinglePanelTab(kind: PanelKind.diff):
         return DiffView(
           state: state,

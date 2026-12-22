@@ -117,6 +117,11 @@ BridgeHostSettings fakeHostSettings({
   worktreeUnchanged: false,
   worktreePolicyOverrides: worktreePolicyOverrides,
   workflows: true,
+  mergeMethod: BridgeDefaultMergeMethod.lastSelected,
+  removeAgentCredits: false,
+  gitFetchSeconds: 30,
+  continueAfterRestarts: true,
+  keepAwake: true,
 );
 
 class FakeAgentHost with CallHooks implements HostBackend {
@@ -134,6 +139,8 @@ class FakeAgentHost with CallHooks implements HostBackend {
   List<BridgeProviderStatus> providerStatusList = [];
   BridgeModelChoice? textGeneration;
   BridgeModelChoice? sourceControlWriter;
+  BridgeModelChoice? fallback;
+  BridgeModelFallback? Function(BridgeModelChoice wanted)? fallbackFor;
   BridgeHostSettings hostSettingsValue = fakeHostSettings();
   Object? hostSettingsError;
   List<BridgeModelFavorite> favoriteList = [];
@@ -468,6 +475,22 @@ class FakeAgentHost with CallHooks implements HostBackend {
   }
 
   @override
+  Future<void> linkPullRequest(String root, String id, String url) async {
+    await hook('linkPullRequest');
+    calls.add('link $id $url');
+  }
+
+  @override
+  Future<void> unlinkPullRequest(
+    String root,
+    String id,
+    BridgePullRequestKey key,
+  ) async {
+    await hook('unlinkPullRequest');
+    calls.add('unlink $id ${key.host}/${key.repository}#${key.number}');
+  }
+
+  @override
   Future<void> moveThread(String root, String id, String? target) async {
     calls.add('move $id $target');
     if (target != null) threadRoots[id] = target;
@@ -695,6 +718,21 @@ class FakeAgentHost with CallHooks implements HostBackend {
     calls.add('text generation ${model.model}');
     await textGenerationGates[model.model]?.future;
     textGeneration = model;
+  }
+
+  @override
+  Future<BridgeModelChoice?> fallbackModel() async => fallback;
+
+  @override
+  Future<void> setFallbackModel(BridgeModelChoice? model) async {
+    await hook('setFallbackModel');
+    fallback = model;
+  }
+
+  @override
+  Future<BridgeModelFallback?> modelFallback(BridgeModelChoice wanted) async {
+    await hook('modelFallback');
+    return fallbackFor?.call(wanted);
   }
 
   @override
@@ -2183,12 +2221,15 @@ class FakeGit with CallHooks implements GitBackend {
     String? mergeMethod,
     String? updateMethod,
     String? expectedHeadSha,
+    BridgeStackHeads? stack,
   }) async {
     await hook('runPullRequestAction');
     calls.add(
       'pr $number $action merge=$mergeMethod'
       '${updateMethod == null ? '' : ' update=$updateMethod'}'
-      '${expectedHeadSha == null ? '' : ' head=$expectedHeadSha'}',
+      '${expectedHeadSha == null ? '' : ' head=$expectedHeadSha'}'
+      '${stack == null ? '' : ' stack=${stack.number}:'
+                '${stack.heads.map((head) => '${head.number}@${head.headSha}').join(',')}'}',
     );
   }
 
@@ -2245,8 +2286,112 @@ class FakeGit with CallHooks implements GitBackend {
   }
 
   @override
-  Future<List<BridgeTimelineEvent>> pullRequestTimeline(int number) async =>
-      timeline;
+  Future<BridgePullRequestActivity> pullRequestActivity(int number) async =>
+      BridgePullRequestActivity(
+        events: timeline,
+        reactions: bodyReactions,
+        truncated: activityTruncated,
+      );
+
+  List<BridgeReaction> bodyReactions = [];
+  bool activityTruncated = false;
+  final sizes = <int, BridgeLineCount>{};
+  final measured = <int>[];
+  BridgePullRequestStack? stack;
+  BridgeReviewerCandidates reviewerChoices = const BridgeReviewerCandidates(
+    candidates: [],
+    truncated: false,
+  );
+  final reviewerSearches = <String, BridgeReviewerCandidates>{};
+  BridgeLabelCandidates labelChoices = const BridgeLabelCandidates(
+    candidates: [],
+    truncated: false,
+  );
+
+  @override
+  Future<List<BridgeLineCount?>> pullRequestSizes(
+    List<BridgePullRequestAt> pulls,
+  ) async {
+    await hook('pullRequestSizes');
+    measured.addAll(pulls.map((pull) => pull.number));
+    return [for (final pull in pulls) sizes[pull.number]];
+  }
+
+  @override
+  Future<void> forgetPullRequest(int number) async {
+    await hook('forgetPullRequest');
+    calls.add('pr $number forget');
+  }
+
+  @override
+  Future<BridgePullRequestStack?> pullRequestStack(int number) async {
+    await hook('pullRequestStack');
+    return stack;
+  }
+
+  @override
+  Future<void> updatePullRequest(int number, BridgePullRequestEdit edit) async {
+    await hook('updatePullRequest');
+    calls.add(
+      [
+        'pr $number edit',
+        if (edit.title case final title?) 'title=$title',
+        if (edit.body case final body?) 'body=$body',
+        if (edit.maintainerEdits case final allowed?) 'maintainers=$allowed',
+      ].join(' '),
+    );
+  }
+
+  @override
+  Future<void> reactToPullRequest(
+    int number, {
+    String? subject,
+    required String content,
+    required bool reacted,
+  }) async {
+    await hook('reactToPullRequest');
+    calls.add('pr $number react ${subject ?? 'body'} $content $reacted');
+  }
+
+  @override
+  Future<BridgeReviewerCandidates> reviewerCandidates(
+    int number, {
+    String? query,
+  }) async {
+    await hook('reviewerCandidates');
+    if (query == null) return reviewerChoices;
+    calls.add('pr $number reviewers $query');
+    return reviewerSearches[query] ?? reviewerChoices;
+  }
+
+  @override
+  Future<void> requestReviewers(
+    int number,
+    List<BridgeReviewer> reviewers, {
+    required bool requested,
+  }) async {
+    await hook('requestReviewers');
+    calls.add(
+      'pr $number ${requested ? 'ask' : 'take back'} '
+      '${reviewers.map((reviewer) => '${reviewer.kind}:${reviewer.id}').join(' ')}',
+    );
+  }
+
+  @override
+  Future<BridgeLabelCandidates> labelCandidates(int number) async {
+    await hook('labelCandidates');
+    return labelChoices;
+  }
+
+  @override
+  Future<void> setPullRequestLabels(
+    int number,
+    List<String> labels, {
+    required bool applied,
+  }) async {
+    await hook('setPullRequestLabels');
+    calls.add('pr $number labels ${applied ? '+' : '-'}${labels.join(',')}');
+  }
 
   @override
   Future<void> submitPullRequestReview(
@@ -2254,13 +2399,16 @@ class FakeGit with CallHooks implements GitBackend {
     BridgeReviewVerdict verdict,
     String body, {
     List<BridgeLineComment> comments = const [],
+    String? expectedHeadSha,
   }) async {
     await hook('submitPullRequestReview');
     calls.add('pr $number review ${verdict.name} $body');
+    reviewedHeads.add(expectedHeadSha);
     reviewed.add(comments);
   }
 
   final reviewed = <List<BridgeLineComment>>[];
+  final reviewedHeads = <String?>[];
   List<BridgeReviewThread> threads = [];
   List<BridgeFileViewed> viewed = [];
   BridgeThreadPage threadPage = const BridgeThreadPage(comments: []);
@@ -2383,9 +2531,13 @@ BridgeThreadSummary threadOf(
   bool regeneratingTitle = false,
   String? branch,
   BridgeThreadPullRequest? pullRequest,
+  List<BridgeLinkedPullRequest>? links,
+  List<BridgeLinkedIssue>? issues,
   BridgeThreadSignals? signals,
 }) => BridgeThreadSummary(
   id: id,
+  links: links,
+  issues: issues,
   pullRequest: pullRequest,
   title: title ?? id,
   branch: branch,
@@ -2417,6 +2569,8 @@ BridgeThreadSummary copyThread(
   placement: placement ?? thread.placement,
   regeneratingTitle: thread.regeneratingTitle,
   pullRequest: thread.pullRequest,
+  links: thread.links,
+  issues: thread.issues,
   signals: thread.signals,
 );
 
@@ -2424,7 +2578,6 @@ BridgeThreadSignals signalsOf({
   bool child = false,
   int subagents = 0,
   int terminals = 0,
-  List<BridgeLinkedIssue> issues = const [],
   String? request,
   String? run,
   bool failedRun = false,
@@ -2436,7 +2589,6 @@ BridgeThreadSignals signalsOf({
   child: child,
   subagents: subagents,
   terminals: terminals,
-  issues: issues,
   request: request,
   run: run,
   failedRun: failedRun,
@@ -2773,6 +2925,50 @@ BridgeLineage lineageOf({
   subagents: subagents,
 );
 
+BridgePullRequestAbilities abilitiesOf({
+  bool edit = false,
+  bool? maintainerEdits,
+  bool? label,
+  bool? requestReviewers,
+  bool searchReviewers = false,
+  bool react = false,
+  bool comment = true,
+  List<String> verdicts = const ['comment', 'approve', 'request-changes'],
+  bool approvalAdvisory = false,
+  int workflowApprovals = 0,
+  bool stacks = false,
+  bool stackAutoMerge = false,
+  bool stackRebase = false,
+}) => BridgePullRequestAbilities(
+  edit: edit,
+  maintainerEdits: maintainerEdits,
+  label: label,
+  requestReviewers: requestReviewers,
+  searchReviewers: searchReviewers,
+  react: react,
+  comment: comment,
+  verdicts: verdicts,
+  approvalAdvisory: approvalAdvisory,
+  workflowApprovals: workflowApprovals,
+  stacks: stacks,
+  stackActions: stacks,
+  stackAutoMerge: stackAutoMerge,
+  stackRebase: stackRebase,
+);
+
+BridgePullRequestFile pullFileOf(String path) => BridgePullRequestFile(
+  key: path,
+  path: path,
+  added: 1,
+  removed: 0,
+  patch:
+      'diff --git a/$path b/$path\n'
+      '--- a/$path\n'
+      '+++ b/$path\n'
+      '@@ -0,0 +1 @@\n'
+      '+line of $path\n',
+);
+
 BridgePullRequestDetail pullRequestDetailOf({
   int number = 7,
   String title = 'Add a feature',
@@ -2786,21 +2982,38 @@ BridgePullRequestDetail pullRequestDetailOf({
   bool inlineComment = true,
   bool rangeComment = true,
   List<String> mergeMethods = const ['squash'],
+  String? defaultMergeMethod,
   bool? autoMerge,
   String? autoMergeMethod,
   String? checksState,
   bool editComment = false,
   List<BridgePullRequestCheck> checks = const [],
+  String body = '',
+  String base = 'main',
+  bool conflicting = false,
+  String headSha = 'abc1234',
+  String? author,
+  String? viewer,
+  List<String>? reviewers,
+  List<BridgePullRequestLabel>? labels,
+  String? reviewDecision,
+  BridgePullRequestAbilities? can,
 }) => BridgePullRequestDetail(
+  author: author,
+  viewer: viewer,
+  reviewers: reviewers,
+  labels: labels,
+  reviewDecision: reviewDecision,
+  can: can,
   number: number,
   title: title,
-  body: '',
+  body: body,
   url: 'https://github.com/o/r/pull/$number',
   state: state,
   draft: draft,
-  base: 'main',
+  base: base,
   head: 'feature',
-  conflicting: false,
+  conflicting: conflicting,
   files: 1,
   added: 1,
   removed: 0,
@@ -2810,9 +3023,10 @@ BridgePullRequestDetail pullRequestDetailOf({
   action: action,
   mergeMethod: 'squash',
   mergeMethods: mergeMethods,
+  defaultMergeMethod: defaultMergeMethod,
   autoMerge: autoMerge,
   autoMergeMethod: autoMergeMethod,
-  headSha: 'abc1234',
+  headSha: headSha,
   editComment: editComment,
   fixPrompt: 'Fix the checks',
   resolvePrompt: 'Resolve the conflicts',

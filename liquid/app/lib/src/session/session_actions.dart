@@ -102,9 +102,9 @@ extension SessionActions on SessionState {
         environmentOf(at) ??
         (at == before.$1 ? before.$2 : null);
     if (before != (at, draft.startEnvironment) && draft.draft) {
-      draft.model.value = null;
+      draft._startWith(null);
     } else if (_offeredDefault(draft.providers.value) case final choice?) {
-      draft.model.value = choice;
+      draft._startWith(choice);
     }
     draft.base.value = null;
     draft.worktree.value = null;
@@ -859,12 +859,16 @@ extension ThreadActions on ThreadSession {
   Future<void> setModel(BridgeModelChoice next) async {
     final session = _session;
     if (session == null) {
-      if (!_refuses('apply the model selection')) model.value = next;
+      if (!_refuses('apply the model selection')) {
+        _startWith(next);
+        _modelPicked = true;
+      }
       return;
     }
     final before = _modelChange;
     if (before == null) _modelInEffect = model.value;
     model.value = next;
+    fallback.value = null;
     final change = _applyModel(session, next, before);
     _modelChange = change;
     await change;

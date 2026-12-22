@@ -1,8 +1,9 @@
 import 'package:flterm/flterm.dart' show ColorPalette, TerminalTheme;
 
+import '../theme/look.dart';
 import '../theme/tokens.g.dart';
 
-TerminalTheme liquidTerminalTheme(WsPalette ws) => TerminalTheme(
+TerminalTheme liquidTerminalTheme(WsPalette ws, Look look) => TerminalTheme(
   palette: ColorPalette(
     ansiColors: [
       ws.text,
@@ -25,7 +26,7 @@ TerminalTheme liquidTerminalTheme(WsPalette ws) => TerminalTheme(
     background: ws.card,
     foreground: ws.text,
   ),
-  fontFamily: WsMetrics.fontMono.first,
-  fontFamilyFallback: WsMetrics.fontMono.skip(1).toList(),
-  fontSize: WsMetrics.fsMono,
+  fontFamily: look.terminalFonts.first,
+  fontFamilyFallback: look.terminalFonts,
+  fontSize: look.used(LookFont.terminal).size,
 );

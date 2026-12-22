@@ -13,10 +13,10 @@ use base64::Engine as _;
 use crate::{
     AccountRule, Attachment, AttachmentKind, GitHubAccountHost, GitHubRepositoryLookup,
     GitHubStatus, HostProject, HostSettings, HostSettingsPatch, HostThread, ModelChoice,
-    ModelFavorite, ProjectSettings, ProjectSettingsPatch, Provider, ProviderLimits, ProviderStatus,
-    ResetCreditUse, ThreadMatch, ToolApproval, ToolChanges, UsagePeriod, UsagePriceChange,
-    UsagePrices, UsageRead, UsageSummary, WorkflowDefinitions, WorkflowInbox, WorkflowRunDetail,
-    WorkflowWrite,
+    ModelFallback, ModelFavorite, ProjectSettings, ProjectSettingsPatch, Provider, ProviderLimits,
+    ProviderStatus, ResetCreditUse, ThreadMatch, ToolApproval, ToolChanges, UsagePeriod,
+    UsagePriceChange, UsagePrices, UsageRead, UsageSummary, WorkflowDefinitions, WorkflowInbox,
+    WorkflowRunDetail, WorkflowWrite,
 };
 
 use super::Host;
@@ -73,6 +73,11 @@ impl Host {
             Call::Host(HostCall::SourceControlWriterModel);
         set_source_control_writer_model(choice: Option<&ModelChoice>) -> () =>
             Call::Host(HostCall::SetSourceControlWriterModel(choice.cloned()));
+        fallback_model() -> Option<ModelChoice> => Call::Host(HostCall::FallbackModel);
+        set_fallback_model(choice: Option<&ModelChoice>) -> () =>
+            Call::Host(HostCall::SetFallbackModel(choice.cloned()));
+        model_fallback(wanted: &ModelChoice) -> Option<ModelFallback> =>
+            Call::Host(HostCall::ModelFallback(wanted.clone()));
         favorites() -> Vec<ModelFavorite> => Call::Host(HostCall::Favorites);
         catalog(cwd: &str, instance: &str, set: SetChoice, changes: ToolChanges) -> crate::Catalog =>
             Call::Host(HostCall::Catalog {

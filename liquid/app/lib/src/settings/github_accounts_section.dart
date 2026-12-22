@@ -10,6 +10,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'host_settings_pane.dart';
+import 'setting_menu.dart';
 
 class GitHubAccountsSection extends HostPane {
   const GitHubAccountsSection({super.key, required super.host});
@@ -122,16 +123,15 @@ class _GitHubAccountsSectionState extends HostPaneState<GitHubAccountsSection> {
         if (several)
           _line(
             Text('Default account', style: muted),
-            _AccountPicker(
-              label: 'GitHub account for ${host.host}',
-              shown: stale || chosen == null ? active : chosen,
-              enabled: !_busy,
-              choices: [
+            _picker(
+              'GitHub account for ${host.host}',
+              stale || chosen == null ? active : chosen,
+              [
                 (null, active, stale || chosen == null),
                 for (final login in host.logins)
                   (login, login, !stale && login == chosen),
               ],
-              onChosen: (login) => _save(
+              (login) => _save(
                 (backend) => backend.setGithubDefaultAccount(host.host, login),
               ),
             ),
@@ -180,6 +180,25 @@ class _GitHubAccountsSectionState extends HostPaneState<GitHubAccountsSection> {
       ],
     );
   }
+
+  Widget _picker(
+    String title,
+    String shown,
+    List<(String?, String, bool)> choices,
+    ValueChanged<String?> onChosen,
+  ) => SettingMenu(
+    title: title,
+    shown: shown,
+    disabledReason: _busy ? _waiting : null,
+    entries: (choose) => [
+      for (final (account, name, checked) in choices)
+        MenuRow(
+          label: name,
+          checked: checked,
+          onTap: () => choose(() => onChosen(account)),
+        ),
+    ],
+  );
 
   Widget _line(Widget text, Widget control) => Row(
     spacing: WsMetrics.space3,
@@ -273,15 +292,9 @@ class _GitHubAccountsSectionState extends HostPaneState<GitHubAccountsSection> {
             ],
           ),
         ),
-        _AccountPicker(
-          label: 'GitHub account for $name on ${host.host}',
-          shown: account,
-          enabled: !_busy,
-          choices: [
-            for (final login in host.logins) (login, login, login == account),
-          ],
-          onChosen: (login) => _saveRule(host, kind, name, login),
-        ),
+        _picker('GitHub account for $name on ${host.host}', account, [
+          for (final login in host.logins) (login, login, login == account),
+        ], (login) => _saveRule(host, kind, name, login)),
         LiquidIconButton(
           icon: LucideIcons.x,
           tooltip: 'Remove override for $name',
@@ -291,40 +304,6 @@ class _GitHubAccountsSectionState extends HostPaneState<GitHubAccountsSection> {
       ],
     );
   }
-}
-
-class _AccountPicker extends StatelessWidget {
-  const _AccountPicker({
-    required this.label,
-    required this.shown,
-    required this.enabled,
-    required this.choices,
-    required this.onChosen,
-  });
-
-  final String label;
-  final String shown;
-  final bool enabled;
-  final List<(String?, String, bool)> choices;
-  final ValueChanged<String?> onChosen;
-
-  @override
-  Widget build(BuildContext context) => MenuButton<(String?,)>(
-    end: true,
-    enabled: enabled,
-    trigger: (open) => SecondaryButton(
-      label: shown,
-      semanticsLabel: '$label, $shown',
-      icon: LucideIcons.chevronsUpDown,
-      onPressed: open,
-      disabledReason: _waiting,
-    ),
-    entries: (choose) => [
-      for (final (account, name, checked) in choices)
-        MenuRow(label: name, checked: checked, onTap: () => choose((account,))),
-    ],
-    onSelected: (picked) => onChosen(picked.$1),
-  );
 }
 
 const _waiting = 'Wait until the accounts are up to date';
