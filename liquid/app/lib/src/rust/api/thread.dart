@@ -214,6 +214,7 @@ class BridgeTurn {
   final PlatformInt64 added;
   final PlatformInt64 removed;
   final bool checkpoint;
+  final bool retryable;
 
   const BridgeTurn({
     required this.number,
@@ -225,6 +226,7 @@ class BridgeTurn {
     required this.added,
     required this.removed,
     required this.checkpoint,
+    required this.retryable,
   });
 
   @override
@@ -237,7 +239,8 @@ class BridgeTurn {
       files.hashCode ^
       added.hashCode ^
       removed.hashCode ^
-      checkpoint.hashCode;
+      checkpoint.hashCode ^
+      retryable.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -252,7 +255,8 @@ class BridgeTurn {
           files == other.files &&
           added == other.added &&
           removed == other.removed &&
-          checkpoint == other.checkpoint;
+          checkpoint == other.checkpoint &&
+          retryable == other.retryable;
 }
 
 class BridgeTurnStatistics {

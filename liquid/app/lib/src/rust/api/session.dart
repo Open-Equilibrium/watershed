@@ -582,6 +582,8 @@ abstract class AgentSession implements RustOpaqueInterface {
 
   Future<void> restartSession();
 
+  Future<void> retrySetup({required PlatformInt64 turn});
+
   Future<String> revert({
     required PlatformInt64 turn,
     required bool restoreFiles,
