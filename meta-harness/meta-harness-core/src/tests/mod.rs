@@ -35,6 +35,7 @@ mod remote;
 mod repositories;
 mod repository;
 mod secrets;
+mod setup_retry;
 mod statistics;
 mod t3_server;
 mod thread;

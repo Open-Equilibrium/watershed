@@ -444,6 +444,7 @@ pub(crate) enum ThreadCall {
     HandoffCancel,
     HandoffAdopt,
     CancelSetup,
+    RetrySetup(u64),
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]

@@ -90,6 +90,8 @@ pub struct Turn {
     pub added: u32,
     pub removed: u32,
     pub checkpoint: bool,
+    #[serde(default)]
+    pub retryable: bool,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]

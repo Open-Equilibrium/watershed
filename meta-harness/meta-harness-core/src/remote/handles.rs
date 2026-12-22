@@ -222,6 +222,7 @@ impl Thread {
         handoff_cancel() -> () => ThreadCall::HandoffCancel;
         handoff_adopt() -> () => ThreadCall::HandoffAdopt;
         cancel_setup() -> bool => ThreadCall::CancelSetup;
+        retry_setup(turn: u64) -> () => ThreadCall::RetrySetup(turn);
         send_with(text: &str, steer: bool, outgoing: Outgoing) -> () =>
             ThreadCall::Send { text: text.to_owned(), steer, outgoing };
         diff(from: u64, to: u64, ignore_whitespace: bool) -> String =>

@@ -8,6 +8,7 @@ use super::record::{
     usage_of,
 };
 use super::requests::pending;
+use super::setup::stopped_setup;
 use super::{ChatItem, Snapshot, State, ThreadActivity, ThreadEvent};
 use crate::event::{AgentEvent, ItemDetail, ItemId, RequestId, TurnId};
 use crate::t3::{Change, Projection};
@@ -160,7 +161,13 @@ fn translate(state: &mut State, change: Change) -> Vec<AgentEvent> {
                 _ => None,
             };
             let Some((kind, detail)) = describe(payload) else {
-                return request.into_iter().collect();
+                let left = before.as_ref().and_then(describe).is_some();
+                return left
+                    .then_some(AgentEvent::RolledBack)
+                    .into_iter()
+                    .chain(stopped_setup(payload).then_some(AgentEvent::TurnsChanged))
+                    .chain(request)
+                    .collect();
             };
             let turn = turn_of(&state.projection, payload);
             let item = item_id(&mut state.items, &payload["id"]);
@@ -219,6 +226,7 @@ fn translate(state: &mut State, change: Change) -> Vec<AgentEvent> {
                     attached,
                 });
             }
+            events.extend(stopped_setup(payload).then_some(AgentEvent::TurnsChanged));
             events.extend(request);
             events
         }

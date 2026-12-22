@@ -105,6 +105,7 @@ pub(super) fn turns(projection: &Projection) -> Vec<Turn> {
                 removed: files.iter().map(|f| f.removed).sum(),
                 files,
                 checkpoint: checkpoint.is_some(),
+                retryable: super::setup::retryable(projection, run),
             }
         })
         .collect()
@@ -385,7 +386,7 @@ pub(crate) fn describe(item: &Value) -> Option<(ItemKind, ItemDetail)> {
         "user_message" => (ItemKind::UserMessage, message_detail(item)),
         "assistant_message" => (ItemKind::AssistantMessage, assistant_detail(item)),
         "reasoning" => (ItemKind::Reasoning, ItemDetail::None),
-        "command_execution" if item["input"] == "Preparing workspace" => return None,
+        _ if super::setup::is_setup(item) => return None,
         "command_execution" => (
             ItemKind::CommandExecution,
             tool(
