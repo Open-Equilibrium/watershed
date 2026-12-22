@@ -309,7 +309,11 @@ class _AgentShellState extends State<AgentShell> with Listening {
 
   Future<bool> _editsUnsaved() async {
     final unsaved = await _panels?.saveEdits(_quitWait) ?? const {};
-    if (_toldUnsaved.containsAll(unsaved)) return false;
+    if (unsaved.every(
+      (file) => file.text != null && _toldUnsaved.contains(file),
+    )) {
+      return false;
+    }
     _toldUnsaved = unsaved;
     final files = {for (final file in unsaved) file.path};
     widget.state?.notify(

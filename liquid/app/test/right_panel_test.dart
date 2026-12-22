@@ -268,6 +268,31 @@ void main() {
     });
   }
 
+  testWidgets('each edit lost to a change on disk keeps Liquid open once', (
+    tester,
+  ) async {
+    final chat = await showChat(tester);
+    final session = chat.session..files['a.dart'] = 'a\n';
+    await chat.openPanel('Files');
+    await tap(tester, find.text('a.dart'));
+    final editor = find.byKey(const Key('file editor'));
+    Future<AppExitResponse> quit() async {
+      final answer = tester.binding.handleRequestAppExit();
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pumpAndSettle();
+      return answer;
+    }
+
+    for (final theirs in ['one\n', 'two\n']) {
+      await tester.enterText(editor, 'mine\n');
+      session.files['a.dart'] = theirs;
+      expect(await quit(), AppExitResponse.cancel);
+      expectOne(find.textContaining('a.dart is not saved'));
+      expect(tester.widget<TextField>(editor).controller!.text, theirs);
+    }
+    expect(await quit(), AppExitResponse.exit);
+  });
+
   testWidgets('a hidden panel detaches its terminal and attaches it again '
       'without ending the shell, whose exit closes the tab', (tester) async {
     final chat = await showChat(tester);
