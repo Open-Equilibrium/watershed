@@ -264,6 +264,8 @@ abstract class AgentProject implements RustOpaqueInterface {
     required String title,
   });
 
+  Future<void> linkPullRequest({required String id, required String url});
+
   Future<void> moveThread({required String id, String? root});
 
   Future<bool> onlySessionInWorktree({required String id});
@@ -317,6 +319,11 @@ abstract class AgentProject implements RustOpaqueInterface {
   Future<void> unlinkIssue({
     required String id,
     required BridgeIssueRef reference,
+  });
+
+  Future<void> unlinkPullRequest({
+    required String id,
+    required BridgePullRequestKey key,
   });
 }
 
@@ -1306,6 +1313,7 @@ class BridgeThreadSummary {
   final BridgeThreadPlacement placement;
   final bool regeneratingTitle;
   final BridgeThreadPullRequest? pullRequest;
+  final List<BridgeLinkedPullRequest>? links;
 
   const BridgeThreadSummary({
     required this.id,
@@ -1320,6 +1328,7 @@ class BridgeThreadSummary {
     required this.placement,
     required this.regeneratingTitle,
     this.pullRequest,
+    this.links,
   });
 
   @override
@@ -1335,7 +1344,8 @@ class BridgeThreadSummary {
       state.hashCode ^
       placement.hashCode ^
       regeneratingTitle.hashCode ^
-      pullRequest.hashCode;
+      pullRequest.hashCode ^
+      links.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1353,5 +1363,6 @@ class BridgeThreadSummary {
           state == other.state &&
           placement == other.placement &&
           regeneratingTitle == other.regeneratingTitle &&
-          pullRequest == other.pullRequest;
+          pullRequest == other.pullRequest &&
+          links == other.links;
 }
