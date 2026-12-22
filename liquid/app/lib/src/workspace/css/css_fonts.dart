@@ -133,6 +133,10 @@ final class CssFonts {
     'Skia': (2048, [(9, 15), (10, 0), (12, -5), (18, -25), (19, -25)]),
   };
 
+  static bool tracked(String? family) =>
+      family != system &&
+      _tracks.containsKey(family?.replaceFirst(_region, ''));
+
   static final _region = RegExp(r' (SC|TC|HK|MO)$');
 
   double track(String family, double size) =>
@@ -205,10 +209,11 @@ final class CssFonts {
 
   static final _shaped = <(String, String), bool>{};
 
-  bool shapes(String family, String feature) {
+  bool shapes(String family, String feature, {String sample = _sample}) {
     if (_shaped.length > maxShapes) _shaped.clear();
     return _shaped[(family, feature)] ??=
-        _wide(family, last, feature: feature) != _wide(family, last);
+        _wide(family, last, feature: feature, sample: sample) !=
+        _wide(family, last, sample: sample);
   }
 
   static final _hyphens = <String, String>{};
@@ -223,12 +228,13 @@ final class CssFonts {
   }
 
   static const _sampled = 100.0;
+  static const _sample = 'mmmmiiiiilW0';
 
   static double _wide(
     String family,
     String other, {
     String? feature,
-    String sample = 'mmmmiiiiilW0',
+    String sample = _sample,
     double apart = 0,
   }) {
     final builder = ui.ParagraphBuilder(ui.ParagraphStyle())
@@ -249,21 +255,21 @@ final class CssFonts {
     return width;
   }
 
-  static final _gaps = <String, int>{};
+  static final _gaps = <(String, String), int>{};
 
-  int gaps(String word) {
+  int gaps(String word, [String family = system]) {
     if (_gaps.length > maxShapes) _gaps.clear();
-    return _gaps[word] ??= math.max(
+    return _gaps[(word, family)] ??= math.max(
       1,
-      ((_wide(system, last, sample: word, apart: 10) -
-                  _wide(system, last, sample: word)) /
+      ((_wide(family, last, sample: word, apart: 10) -
+                  _wide(family, last, sample: word)) /
               10)
           .round(),
     );
   }
 
   static bool _lettered(int code) =>
-      code >= 0xa0 && code < 0x530 || code >= 0x1e00 && code < 0x2e00;
+      code > 0x20 && code < 0x530 || code >= 0x2000 && code < 0x2e00;
 
   static const _others = ['Helvetica', 'Hiragino Sans', 'Apple Symbols'];
 
@@ -271,9 +277,16 @@ final class CssFonts {
 
   static bool _covers(String family, int code) {
     if (_covered.length > maxShapes) _covered.clear();
-    final sample = String.fromCharCode(code);
-    return _covered[(family, code)] ??= () {
+    final sample = switch (code) {
+      >= 0x30 && < 0x3a => '0123456789',
+      >= 0x41 && < 0x5b || >= 0x61 && < 0x7b => 'AbcdefgMnoprstuWxyz',
+      _ => String.fromCharCode(code),
+    };
+    return _covered[(family, sample.runes.first)] ??= () {
       final wide = _wide(family, 'Menlo', sample: sample);
+      if (code >= 0x2000 && wide == _wide(emojiFont, 'Menlo', sample: sample)) {
+        return false;
+      }
       return _others.every(
         (other) => _wide(family, other, sample: sample) == wide,
       );
@@ -325,7 +338,15 @@ final class CssFonts {
   String _named(String family) => _spelled[family.toLowerCase()] ?? family;
 
   bool varies(List<Object?> faces, String text) =>
-      text.runes.any(isSymbol) || ranged(faces);
+      text.runes.any(isSymbol) || ranged(faces) || _defers(faces, text);
+
+  bool _defers(List<Object?> faces, String text) {
+    final first = pick(faces, 0x20).families.first;
+    if (first == system || faces.length < 2 && !tracked(first)) return false;
+    return text.runes.any(
+      (code) => _lettered(code) && pick(faces, code).families.first != first,
+    );
+  }
 
   bool ranged(List<Object?> faces) => faces.any(
     (entry) =>
@@ -380,6 +401,15 @@ final class CssFonts {
         !families.take(later).any((family) => _covers(family, code))) {
       families.removeRange(0, later);
     }
+    if (_lettered(code) &&
+        tracked(families.firstOrNull) &&
+        !_covers(families.first, code) &&
+        families
+            .skip(1)
+            .followedBy([last])
+            .any((next) => _covers(next, code))) {
+      families.removeAt(0);
+    }
     if (!emoji) {
       final base = families.firstOrNull ?? last;
       final own = base == system;
@@ -387,11 +417,7 @@ final class CssFonts {
       if (symbol != null) families.insert(own ? 0 : families.length, symbol);
       if (own && symbol == interfaceFont) scale = interfaceScale;
     }
-    return (
-      families: families.isEmpty ? [last] : families,
-      face: first,
-      wish: wish,
-      scale: scale,
-    );
+    if (!families.contains(last)) families.add(last);
+    return (families: families, face: first, wish: wish, scale: scale);
   }
 }

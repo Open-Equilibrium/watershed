@@ -29,7 +29,7 @@ void paintDecor(
   final shape = style.shape(rect);
   drawOuterShadows(canvas, style, shape);
   final edged = style.bordered && bordered;
-  final meets = edged && style.rounded && _filled(style);
+  final meets = edged && style.rounded && !style.clipsText && style.filled;
   final hidden = meets ? _hiddenEdge(style) : null;
   final cut = meets && hidden == null && gap == null;
   if (cut) {
@@ -69,11 +69,6 @@ void paintDecor(
   drawBorders(canvas, ink, style, shape);
   canvas.restore();
 }
-
-bool _filled(CssStyle style) =>
-    !style.clipsText &&
-    ((style.background?.a ?? 0) > 0 ||
-        style.list('background-image').isNotEmpty);
 
 EdgeInsets? _hiddenEdge(CssStyle style) {
   final insets = <double>[];

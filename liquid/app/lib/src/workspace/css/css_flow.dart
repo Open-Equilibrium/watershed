@@ -83,16 +83,21 @@ final class TextFlow {
     return best;
   }
 
-  LineBreaker _breaker(InlineHost host) =>
-      LineBreaker(box.pieces!, shaper, (index) {
-        final piece = box.pieces![index];
-        if (piece.atomic) return host.atomic(piece.host).size.width;
-        if (!piece.edge) return 0;
-        final (:margin, :border, :padding) = host.sides(piece.host);
-        final all = margin + border + padding;
-        final starts = piece.kind == PieceKind.open;
-        return starts != piece.style.rtl ? all.left : all.right;
-      }, _units);
+  LineBreaker _breaker(InlineHost host) => LineBreaker(
+    box.pieces!,
+    shaper,
+    (index) {
+      final piece = box.pieces![index];
+      if (piece.atomic) return host.atomic(piece.host).size.width;
+      if (!piece.edge) return 0;
+      final (:margin, :border, :padding) = host.sides(piece.host);
+      final all = margin + border + padding;
+      final starts = piece.kind == PieceKind.open;
+      return starts != piece.style.rtl ? all.left : all.right;
+    },
+    _units,
+    _base,
+  );
 
   InlineLines at(double width) {
     final bands = around ?? const <Band>[];

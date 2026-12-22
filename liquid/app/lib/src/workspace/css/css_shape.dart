@@ -8,6 +8,7 @@ import 'css_ink.dart';
 import 'css_limits.dart';
 import 'css_standing.dart';
 import 'css_style.dart';
+import 'css_symbols.dart';
 import 'css_weight.dart';
 
 const _probe = 1000.0;
@@ -265,7 +266,9 @@ final class TextShaper {
         emoji: emoji,
         sample: pick.face != null ? ' ' : _sample(code),
       );
-      if ((metrics.ascent - own.ascent).abs() > 1e-3 ||
+      if (pick.families.first == CssFonts.system &&
+              (isPolytonic(code) || ink.fonts.tracksFor(code) != '') ||
+          (metrics.ascent - own.ascent).abs() > 1e-3 ||
           (metrics.descent - own.descent).abs() > 1e-3) {
         found[code] = (metrics, pick.scale);
       }
@@ -273,7 +276,7 @@ final class TextShaper {
     return found;
   }
 
-  double _drift(String text, CssStyle style) {
+  double _drift(String text, CssStyle style, Set<int> strangers) {
     if (text.isEmpty || !ink.fonts.isSystem(style.faces)) return 0;
     if (_drifts.length > maxShapes) _drifts.clear();
     final weight = style.n('font-weight', 400);
@@ -281,6 +284,7 @@ final class TextShaper {
     TextStyle? font;
     var (all, count) = (0.0, 0);
     for (final code in text.runes) {
+      if (strangers.contains(code)) continue;
       count++;
       if (code <= 0x20 || code > 0x2100) continue;
       all += _drifts[(weight, size, style.slant, code)] ??= () {
@@ -297,7 +301,7 @@ final class TextShaper {
         return (units.roundToDouble() - units) / CssFonts.systemUnits;
       }();
     }
-    return all / count;
+    return count == 0 ? 0 : all / count;
   }
 
   Shaped shape(
@@ -328,8 +332,9 @@ final class TextShaper {
       return _standing[(text, style, spread, colour, stroked, rtl)] ??= stand();
     }
     Shaped made() {
-      final strangers = _strangers(text, style);
-      final drift = _drift(text, style);
+      final others = _strangers(text, style);
+      final strangers = others.keys.toSet();
+      final drift = _drift(text, style, strangers);
       final inks = brush != null || stroked
           ? const <ui.Paint>[]
           : inksOf(colour ?? style.inked);
@@ -342,7 +347,7 @@ final class TextShaper {
           stroked: stroked,
           brush: brush,
           drift: drift,
-          strangers: strangers.keys.toSet(),
+          strangers: strangers,
         ),
       ];
       final spans = spansIn(inks.firstOrNull?.color ?? colour, brush);
@@ -355,7 +360,7 @@ final class TextShaper {
         more: [
           for (final ink in inks.skip(1)) _set(spansIn(null, ink), rtl: rtl),
         ],
-        others: strangers.values,
+        others: others.values,
       );
     }
 

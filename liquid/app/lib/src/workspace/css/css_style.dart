@@ -6,6 +6,7 @@ import 'package:vector_math/vector_math_64.dart' show Matrix4;
 
 import 'css_caps.dart';
 import 'css_fonts.dart';
+import 'css_halves.dart';
 import 'css_path.dart';
 import 'css_symbols.dart';
 import 'css_transform.dart';
@@ -229,6 +230,14 @@ final class CssStyle {
     'end' => rtl ? 0 : 1,
     _ => rtl ? 1 : 0,
   };
+  late final bool raggedEnd =
+      str('text-align') != 'justify' &&
+      leaning == (rtl ? 1 : 0) &&
+      const {'auto', 'start'}.contains(str('text-align-last', 'auto'));
+
+  late final bool filled =
+      (background?.a ?? 0) > 0 || list('background-image').isNotEmpty;
+
   late final Color inked = colourOf(map['-webkit-text-fill-color']) ?? colour;
   late final double strokeWidth = n('-webkit-text-stroke-width');
   late final Color strokeColour =
@@ -489,9 +498,14 @@ final class CssStyle {
           ),
       ],
       fontVariations: [
-        FontVariation('wght', weight),
-        if (families.first == CssFonts.system)
-          FontVariation('opsz', CssFonts.opticalSize(size)),
+        if (strange && families.first == CssFonts.system) ...[
+          FontVariation('wght', cutOf(code, weight)),
+          FontVariation('opsz', size.clamp(17, isCursive(code) ? 80 : 27.99)),
+        ] else ...[
+          FontVariation('wght', weight),
+          if (families.first == CssFonts.system)
+            FontVariation('opsz', CssFonts.opticalSize(size)),
+        ],
         if (wish != null) ...[
           FontVariation('wdth', wish.stretch),
           FontVariation('slnt', -wish.lean),
@@ -517,6 +531,7 @@ final class CssStyle {
     Set<int> strangers = const {},
   }) sync* {
     final cursive = strangers.any(isCursive);
+    final bare = strangers.any(isDanda) && leadsWithDanda(text);
     TextStyle at(int code, bool emoji, {bool small = false}) => this.text(
       fonts,
       ink: ink,
@@ -534,13 +549,25 @@ final class CssStyle {
       String run,
       int code, {
       bool emoji = false,
+      bool half = false,
     }) sync* {
-      final plain = at(code, emoji);
+      final plain = half ? _half(at(code, emoji), fonts) : at(code, emoji);
       final style = cursive && !strangers.contains(code)
           ? _apart(plain)
           : plain;
       if (strangers.contains(code) && tracksOf(code) == indian) {
         final rest = style.copyWith(letterSpacing: 0);
+        if (bare && isDanda(code)) {
+          final size = CssFonts.opticalSize(fontSize / zoom);
+          yield (
+            run,
+            style.copyWith(
+              letterSpacing:
+                  style.letterSpacing! - dandaGap(size) * style.fontSize!,
+            ),
+          );
+          return;
+        }
         for (final word in _spaces.allMatches(run).map((word) => word[0]!)) {
           final letters = word.characters;
           if (word.runes.any(isLeading)) {
@@ -562,6 +589,24 @@ final class CssStyle {
         }
         return;
       }
+      if (caps == null &&
+          style.letterSpacing != 0 &&
+          run.runes.any(isAccented)) {
+        final family = style.fontFamily!;
+        for (final part in _accented.allMatches(run).map((part) => part[0]!)) {
+          final letter = part.runes.first;
+          final gaps = isAccented(letter) ? fonts.gaps(part, family) : 1;
+          final borrowed =
+              gaps == 1 && family == CssFonts.system && isPolytonic(letter);
+          yield (
+            part,
+            style.copyWith(
+              letterSpacing: borrowed ? tracking : style.letterSpacing! / gaps,
+            ),
+          );
+        }
+        return;
+      }
       if (caps == null || fonts.shapes(style.fontFamily!, caps)) {
         yield (run, style);
         return;
@@ -572,13 +617,15 @@ final class CssStyle {
       }
     }
 
-    if (strangers.isEmpty && !fonts.varies(faces, text)) {
+    final halves = halved(text);
+    if (strangers.isEmpty && halves.isEmpty && !fonts.varies(faces, text)) {
       yield* cased(text, 0x20);
       return;
     }
     final run = StringBuffer();
     FontPick? held;
-    var (first, shown) = (0x20, false);
+    var (first, shown, half) = (0x20, false, false);
+    var offset = 0;
     final codes = text.runes.toList();
     for (final (index, code) in codes.indexed) {
       final emoji = index + 1 < codes.length && codes[index + 1] == 0xfe0f;
@@ -588,15 +635,30 @@ final class CssStyle {
           same(held.families, pick.families) &&
               strangers.contains(first) == strangers.contains(code);
       final joined = index > 0 && codes[index - 1] == 0x200d;
-      if (!joins && !joined && !attached(code)) {
-        yield* cased('$run', first, emoji: shown);
+      final parted = bare && isDanda(code) != isDanda(first);
+      final thin = halves.contains(offset);
+      if ((parted || thin != half || !joins && !joined && !attached(code)) &&
+          run.isNotEmpty) {
+        yield* cased('$run', first, emoji: shown, half: half);
         run.clear();
       }
-      if (run.isEmpty) (first, held, shown) = (code, pick, emoji);
+      if (run.isEmpty) {
+        (first, held, shown, half) = (code, pick, emoji, thin);
+      }
       run.writeCharCode(code);
+      offset += code > 0xffff ? 2 : 1;
     }
-    yield* cased('$run', first, emoji: shown);
+    yield* cased('$run', first, emoji: shown, half: half);
   }
+
+  static final _accented = RegExp(r'[\u1e00-\u1fff]|[^\u1e00-\u1fff]+');
+
+  static TextStyle _half(TextStyle style, CssFonts fonts) =>
+      fonts.shapes(style.fontFamily!, 'halt', sample: '、。')
+      ? style.copyWith(
+          fontFeatures: [...?style.fontFeatures, const FontFeature('halt')],
+        )
+      : style;
 
   static TextStyle _apart(TextStyle style) =>
       style.copyWith(fontSize: style.fontSize! * (1 + 1e-6));

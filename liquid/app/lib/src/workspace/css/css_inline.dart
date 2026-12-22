@@ -5,9 +5,11 @@ import 'package:flutter/widgets.dart' show StringCharacters;
 import 'css_bidi.dart';
 import 'css_box.dart';
 import 'css_break.dart';
+import 'css_halves.dart';
 import 'css_hyphens.dart';
 import 'css_shape.dart';
 import 'css_style.dart';
+import 'css_symbols.dart';
 import 'css_value.dart';
 
 const _slack = 0.01;
@@ -140,6 +142,7 @@ List<Unit> unitsOf(List<Piece> pieces, TextShaper shaper, CssStyle base) {
   final text = _Text(pieces, chars);
   final units = <Unit>[];
   var next = 0;
+  var lead = 0.0;
   for (final (index, piece) in pieces.indexed) {
     if (!piece.fills) {
       units.add(Unit(index));
@@ -160,7 +163,7 @@ List<Unit> unitsOf(List<Piece> pieces, TextShaper shaper, CssStyle base) {
       );
       continue;
     }
-    _split(text, index, first, next, shaper, units, levels);
+    lead = _split(text, index, first, next, shaper, units, levels, lead);
   }
   _keepLastWord(units);
   return units;
@@ -180,7 +183,7 @@ void _keepLastWord(List<Unit> units) {
   }
 }
 
-void _split(
+double _split(
   _Text text,
   int index,
   int first,
@@ -188,6 +191,7 @@ void _split(
   TextShaper shaper,
   List<Unit> units,
   Levels? levels,
+  double led,
 ) {
   final _Text(:pieces, :chars) = text;
   final piece = pieces[index];
@@ -211,7 +215,9 @@ void _split(
         from: offset(start),
         to: offset(at),
         width: shaped.between(offset(start), offset(solid)),
-        space: shaped.between(offset(solid), offset(at)),
+        space:
+            shaped.between(offset(solid), offset(at)) +
+            (start == first && solid == first ? led : 0),
         ends: ends,
         dash: dash,
         guessed: guessed,
@@ -266,22 +272,29 @@ void _split(
     if (text.opens(at + 1)) end(at + 1, ends: true);
   }
   end(last);
-  final kern = _kern(pieces, index, shaper);
+  final (kern, lead) = _kern(pieces, index, shaper);
   if (kern != 0 && units.lastOrNull?.piece == index) {
     units.add(units.removeLast().kerned(kern));
   }
+  return lead;
 }
 
-double _kern(List<Piece> pieces, int index, TextShaper shaper) {
+(double, double) _kern(List<Piece> pieces, int index, TextShaper shaper) {
   final Piece(:text, :style) = pieces[index];
   final next = _joined(pieces, index);
-  if (next == null || text.isEmpty) return 0;
-  if (!same(style.letters, next.style.letters)) return 0;
+  if (next == null || text.isEmpty) return (0, 0);
+  if (!same(style.letters, next.style.letters)) return (0, 0);
   final (last, first) = (text.characters.last, next.text.characters.first);
-  if (isBlank(first.codeUnitAt(0)) && isBlank(last.codeUnitAt(0))) return 0;
-  final both = shaper.shape('$last$first', style).between(0, last.length);
-  final kern = both - shaper.shape(last, style).between(0, last.length);
-  return kern.abs() < 1e-3 ? 0 : kern;
+  final spaced = isBlank(first.codeUnitAt(0));
+  if (spaced && isBlank(last.codeUnitAt(0))) return (0, 0);
+  final both = shaper.shape('$last$first', style);
+  final head = both.between(0, last.length);
+  final kern = head - shaper.shape(last, style).width;
+  final lead = isCursive(last.runes.first)
+      ? 0.0
+      : both.width - head - shaper.shape(first, style).width;
+  double real(double kern) => kern.abs() < 1e-3 ? 0 : kern;
+  return spaced ? (real(kern), real(lead)) : (real(kern + lead), 0);
 }
 
 Piece? _joined(List<Piece> pieces, int index) {
@@ -345,7 +358,9 @@ final class _Text {
   }
 
   static bool _frees(Piece piece, Piece next) {
-    final around = {for (var up = _holder(next); up != null; up = up.parent) up};
+    final around = {
+      for (var up = _holder(next); up != null; up = up.parent) up,
+    };
     var up = _holder(piece);
     while (up != null && !around.contains(up)) {
       up = up.parent;
@@ -374,13 +389,16 @@ final class _Text {
 }
 
 final class LineBreaker {
-  LineBreaker(this.pieces, this.shaper, this.sizes, List<Unit> units)
+  LineBreaker(this.pieces, this.shaper, this.sizes, List<Unit> units, this.base)
     : _units = [...units];
+
+  final CssStyle base;
 
   final List<Piece> pieces;
   final TextShaper shaper;
   final Sizes sizes;
   final List<Unit> _units;
+  int _tight = -1;
 
   Unit unit(int at) => _units[at];
 
@@ -473,8 +491,9 @@ final class LineBreaker {
     required double before,
     Floating? floated,
   }) {
+    _tight = -1;
     var limit = room;
-    var x = before;
+    var x = before + (start < _units.length ? _opening(_units[start]) : 0);
     var filled = false;
     int? fit;
     var whole = false;
@@ -493,6 +512,10 @@ final class LineBreaker {
       }
       final long = wide(unit, x);
       if (x + long > limit + _slack && !unit.forced) {
+        if (!least && x + long - _pinched(unit) <= limit + _slack) {
+          _tight = at;
+          return _closed(at + 1);
+        }
         if (fit != null) return fit;
         if (_tears(unit, least: least)) {
           final cut = _torn(unit, limit - x, some: !filled);
@@ -526,7 +549,19 @@ final class LineBreaker {
 
   Line line(int start, int end, double before) {
     final units = _units.sublist(start, end);
+    if (units.isNotEmpty) {
+      final wider = _opening(units.first);
+      units.first = units.first._but(width: units.first.width + wider);
+    }
+    if (_tight >= start && _tight < end) {
+      final unit = units[_tight - start];
+      units[_tight - start] = unit._but(
+        width: unit.width - _pinched(unit),
+        sign: pinch,
+      );
+    }
     final back = units.any((unit) => unit.back);
+    var alone = true;
     for (var at = units.length - 1; at >= 0; at--) {
       final unit = units[at];
       final piece = pieces[unit.piece];
@@ -534,13 +569,12 @@ final class LineBreaker {
       if (unit.space > 0) {
         units[at] = piece.style.preserves(0x20) && !back
             ? unit._but(hangs: true)
-            : unit._but(
-                to: unit.to - _blanks(piece.text, unit),
-                space: 0,
-                kern: 0,
-              );
-        if (unit.width == 0) continue;
-      } else if (end < _units.length && !unit.tab) {
+            : _trimmed(unit, piece);
+        if (unit.width == 0) {
+          alone = false;
+          continue;
+        }
+      } else if (alone && end < _units.length && !unit.tab) {
         units[at] = closing(unit);
       }
       if (unit.dash > 0 && end < _units.length) {
@@ -564,6 +598,49 @@ final class LineBreaker {
     );
   }
 
+  double _opening(Unit unit) {
+    final Piece(:kind, :text, :style) = pieces[unit.piece];
+    if (kind != PieceKind.text || unit.from == 0 || unit.from >= unit.to) {
+      return 0;
+    }
+    if (!opensWide(text.codeUnitAt(unit.from))) return 0;
+    final sign = text[unit.from];
+    return shaper.shape(sign, style).width -
+        shaper.shape(text, style).between(unit.from, unit.from + 1);
+  }
+
+  double _pinched(Unit unit) {
+    final Piece(:kind, :text, :style) = pieces[unit.piece];
+    if (kind != PieceKind.text || !unit.ends || unit.space > 0) return 0;
+    if (unit.from >= unit.to || unit.sign.isNotEmpty) return 0;
+    final sign = text[unit.to - 1];
+    if (!closesWide(sign.codeUnitAt(0))) return 0;
+    return shaper.shape(text, style).between(unit.to - 1, unit.to) -
+        shaper.shape('$sign$pinch', style).between(0, 1);
+  }
+
+  Unit _trimmed(Unit unit, Piece piece) {
+    final solid = unit._but(
+      to: unit.to - _blanks(piece.text, unit),
+      space: 0,
+      kern: 0,
+    );
+    return base.raggedEnd && !_marked(piece.host) ? solid : closing(solid);
+  }
+
+  static bool _marked(Box host) {
+    if (host.style.filled || host.style.list('box-shadow').isNotEmpty) {
+      return true;
+    }
+    for (final side in ['top', 'right', 'bottom', 'left']) {
+      if ((host.style.layout['border-$side-width'] ?? 0) != 0) return true;
+    }
+    for (Box? up = host; up != null && !up.style.loose; up = up.parent) {
+      if (up.style.str('text-decoration-line', 'none') != 'none') return true;
+    }
+    return false;
+  }
+
   Unit closing(Unit unit) {
     final Piece(:text, :style, :kind) = pieces[unit.piece];
     if (kind != PieceKind.text || unit.to < 1) return unit;
@@ -572,13 +649,18 @@ final class LineBreaker {
     }
     final last = unit.to - 1;
     if (unit.width == 0 || isBlank(text.codeUnitAt(last))) return unit;
-    final own = text.substring(unit.from, unit.to);
+    final from =
+        unit.from +
+        (unit.to - unit.from > 1 && opensWide(text.codeUnitAt(unit.from))
+            ? 1
+            : 0);
+    final own = text.substring(from, unit.to);
     final whole = shaper.shape(text, style);
     return unit._but(
       width:
           unit.width +
           shaper.shape(own, style).between(0, own.length) -
-          whole.between(unit.from, unit.to),
+          whole.between(from, unit.to),
     );
   }
 

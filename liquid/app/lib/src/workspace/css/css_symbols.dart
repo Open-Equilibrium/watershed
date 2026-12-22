@@ -69,9 +69,9 @@ Map<int, String> _sorted(Map<String, String> fonts) => {
 };
 
 final _systems = _sorted(_system);
+final _typedNew = {..._plains, for (final code in _typed.runes) code: 'Menlo'};
 final _typeds = {
-  ..._plains,
-  for (final code in _typed.runes) code: 'Menlo',
+  ..._typedNew,
   for (final code in _typedGreek.runes) code: 'Times',
 };
 final _plains = _sorted(_plain);
@@ -86,15 +86,40 @@ String? tracksOf(int code) => switch (code) {
   _ => null,
 };
 
+bool isDanda(int code) => code == 0x964 || code == 0x965;
+
+bool leadsWithDanda(String text) {
+  final signs = text.runes.where((code) => tracksOf(code) == indian);
+  return signs.isNotEmpty &&
+      isDanda(signs.first) &&
+      signs.skip(1).take(1).any((code) => code < 0x980 && !isDanda(code));
+}
+
+double dandaGap(double size) => 0.038 - (size.clamp(17, 28) - 17) * 0.0005;
+
 bool isLeading(int code) => const {
   ...{0x93f, 0x9bf, 0x9c7, 0x9c8, 0x9cb, 0x9cc, 0xa3f, 0xabf},
   ...{0xb47, 0xb48, 0xb4b, 0xb4c},
 }.contains(code);
 
+bool isAccented(int code) => code >= 0x1e00 && code < 0x2000;
+
+bool isPolytonic(int code) => code >= 0x1efa && code < 0x2000;
+
 bool isCursive(int code) =>
     code >= 0x600 && code < 0x8a0 ||
     code >= 0xfb50 && code < 0xfe00 ||
     code >= 0xfe70 && code < 0xff00;
+
+const _cuts = [30.9, 110.7, 274.3, 400.0, 510.0, 590.0, 700.0, 860.0, 1000.0];
+
+const _cursiveCuts = [
+  ...[1.0, 100.8, 267.0, 400.0, 511.1, 622.2, 711.1, 844.4, 1000.0],
+];
+
+double cutOf(int code, double weight) => (isCursive(code)
+    ? _cursiveCuts
+    : _cuts)[((weight / 100).round() - 1).clamp(0, 8)];
 
 bool isSymbol(int code) =>
     code >= 0x370 &&
@@ -104,6 +129,8 @@ String? symbolFont(int code, String family, {required bool system}) => (system
     ? _systems
     : family == 'Courier'
     ? _typeds
+    : family == 'Courier New'
+    ? _typedNew
     : serifFonts.contains(family)
     ? _serifs
     : _plains)[code];
