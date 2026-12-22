@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../format.dart';
 import '../rust/api/agents.dart';
 import '../rust/api/events.dart';
 import '../session/agents_state.dart';
@@ -124,10 +125,7 @@ class RoutineHeading extends StatelessWidget {
 String _when(int ms) {
   final at = DateTime.fromMillisecondsSinceEpoch(ms);
   const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  final clock =
-      '${at.hour.toString().padLeft(2, '0')}:'
-      '${at.minute.toString().padLeft(2, '0')}';
-  return '${days[at.weekday - 1]} $clock';
+  return '${days[at.weekday - 1]} ${formatClock(at)}';
 }
 
 class OpeningLine extends StatelessWidget {

@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import '../rust/api/history.dart';
 import '../rust/api/workspace.dart';
@@ -11,6 +10,7 @@ import '../theme/tokens.g.dart';
 import 'follow.dart';
 import 'history_dialog.dart' show actorName, agentName, dayOf;
 import 'page_views.dart';
+import '../format.dart';
 
 const _settle = Duration(seconds: 1);
 
@@ -153,7 +153,7 @@ class _PageEditedState extends State<PageEdited> {
 String editedWhen(int at) {
   final time = DateTime.fromMillisecondsSinceEpoch(at);
   final day = dayOf(time, DateTime.now());
-  final clock = DateFormat.Hm('en_US').format(time);
+  final clock = formatClock(time);
   return switch (day) {
     'Today' => clock,
     'Yesterday' => 'yesterday $clock',

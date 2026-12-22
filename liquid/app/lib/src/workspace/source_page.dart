@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import 'confirm_danger.dart';
 import 'explorer.dart' show untitled;
@@ -24,6 +23,7 @@ import 'source_table.dart';
 import 'stored_name.dart';
 import 'roles.dart' show setProtection, sourceProtected;
 import 'workspace_state.dart';
+import '../format.dart';
 
 abstract final class SourceOpener {
   static Future<ProcessResult> Function(String program, List<String> arguments)
@@ -392,8 +392,6 @@ class _SourcePageState extends State<SourcePage> with NamedState<SourcePage> {
     );
   }
 
-  String _clock(DateTime at) => DateFormat.Hm('en_US').format(at);
-
   Widget _body(BuildContext context, BridgeSource entry) {
     final ws = context.ws;
     final folder = _folder;
@@ -402,7 +400,7 @@ class _SourcePageState extends State<SourcePage> with NamedState<SourcePage> {
     final missing =
         folder?.read == BridgeRead.missing || file?.read == BridgeRead.missing;
     final caption = compactStyle(ws.textFaint);
-    final read = _readAt == null ? '' : ' · read at ${_clock(_readAt!)}';
+    final read = _readAt == null ? '' : ' · read at ${formatClock(_readAt!)}';
     final title = _inside.isEmpty ? entry.name : _inside.split('/').last;
     final info = switch ((folder, file)) {
       _

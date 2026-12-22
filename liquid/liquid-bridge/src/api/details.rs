@@ -116,8 +116,17 @@ pub enum BridgePace {
     Under,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[flutter_rust_bridge::frb]
+#[derive(Debug, Clone, PartialEq)]
 pub struct BridgeUsageWindow {
+    #[frb(default = "")]
+    pub id: String,
+    #[frb(default = "")]
+    pub kind: String,
+    #[frb(default = 0)]
+    pub used_percent: f64,
+    pub duration_mins: Option<i64>,
+    pub window_end_ms: Option<i64>,
     pub label: String,
     pub remaining_percent: i64,
     pub resets_at_ms: Option<i64>,
@@ -125,7 +134,7 @@ pub struct BridgeUsageWindow {
     pub window_left_percent: Option<i64>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct BridgeUsageLimits {
     pub notice: Option<String>,
     pub windows: Vec<BridgeUsageWindow>,

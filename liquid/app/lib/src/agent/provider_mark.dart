@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../theme/svg_path.dart';
 import '../theme/tokens.g.dart';
 import 'provider_logos.dart';
-import 'usage_page.dart';
+import 'usage_providers.dart';
 
 const _usageKeys = {'claudeAgent': 'claude'};
 

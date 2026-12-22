@@ -17,6 +17,7 @@ import 'confirm_danger.dart';
 import 'lookup.dart';
 import 'page_icon.dart';
 import 'workspace_state.dart';
+import '../format.dart';
 
 const historyWidth = 1060.0;
 const _limit = 60;
@@ -31,7 +32,7 @@ String dayOf(DateTime at, DateTime now) {
 
 String whenOf(int at) {
   final time = DateTime.fromMillisecondsSinceEpoch(at);
-  return '${dayOf(time, DateTime.now())} ${DateFormat.Hm('en_US').format(time)}';
+  return '${dayOf(time, DateTime.now())} ${formatClock(time)}';
 }
 
 DateTime timeOf(BridgeEntry entry) =>
@@ -500,10 +501,7 @@ class _HistoryDialogState extends State<HistoryDialog> {
           BridgeOrigin.cli => 'from the CLI',
         }}',
       ),
-      (
-        'When',
-        '${dayOf(at, DateTime.now())} ${DateFormat.Hm('en_US').format(at)}',
-      ),
+      ('When', '${dayOf(at, DateTime.now())} ${formatClock(at)}'),
       ('Allowed by', entry.allowedBy),
       if (pageTitle != null) ('On', titled(pageTitle)),
       if (_review(entry) case final review?) ('Review', review),
@@ -624,10 +622,7 @@ class _EntryRow extends StatelessWidget {
           children: [
             SizedBox(
               width: 48,
-              child: Text(
-                DateFormat.Hm('en_US').format(timeOf(entry)),
-                style: faint,
-              ),
+              child: Text(formatClock(timeOf(entry)), style: faint),
             ),
             Expanded(
               child: Column(

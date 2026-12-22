@@ -13,8 +13,9 @@ use base64::Engine as _;
 use crate::{
     Attachment, AttachmentKind, GitHubRepositoryLookup, GitHubStatus, HostProject, HostSettings,
     HostSettingsPatch, HostThread, ModelChoice, ModelFavorite, ProjectSettings,
-    ProjectSettingsPatch, Provider, ProviderLimits, ProviderStatus, ThreadMatch, ToolChanges,
-    UsageReport, WorkflowDefinitions, WorkflowInbox, WorkflowRunDetail, WorkflowWrite,
+    ProjectSettingsPatch, Provider, ProviderLimits, ProviderStatus, ResetCreditUse, ThreadMatch,
+    ToolChanges, UsagePeriod, UsagePriceChange, UsagePrices, UsageRead, UsageSummary,
+    WorkflowDefinitions, WorkflowInbox, WorkflowRunDetail, WorkflowWrite,
 };
 
 use super::Host;
@@ -82,10 +83,18 @@ impl Host {
                 patch: patch.clone(),
             });
         provider_statuses() -> Vec<ProviderStatus> => Call::Host(HostCall::ProviderStatuses);
-        usage(days: u32, time_zone: &str) -> UsageReport =>
-            Call::Host(HostCall::Usage { days, time_zone: time_zone.to_owned() });
+        usage(period: &UsagePeriod, how: UsageRead) -> UsageSummary =>
+            Call::Host(HostCall::Usage { period: period.clone(), how });
         usage_limits(fresh: bool) -> Vec<ProviderLimits> =>
             Call::Host(HostCall::UsageLimits { fresh });
+        usage_prices() -> UsagePrices => Call::Host(HostCall::UsagePrices);
+        set_usage_prices(changes: &[UsagePriceChange]) -> () =>
+            Call::Host(HostCall::SetUsagePrices(changes.to_vec()));
+        use_reset_credit(instance: &str, credit_id: Option<&str>) -> ResetCreditUse =>
+            Call::Host(HostCall::UseResetCredit {
+                instance: instance.to_owned(),
+                credit_id: credit_id.map(str::to_owned),
+            });
         workflow_runs() -> WorkflowInbox => Call::Host(HostCall::Workflows);
         workflow_run(run_id: &str) -> WorkflowRunDetail =>
             Call::Host(HostCall::WorkflowRun(run_id.to_owned()));

@@ -166,6 +166,10 @@ abstract final class LucideIcons {
   static const externalLink = IconData(0xe0b9, fontFamily: _family);
   static const fileSpreadsheet = IconData(0xe326, fontFamily: _family);
   static const folderOpen = IconData(0xe247, fontFamily: _family);
+  static const trendingDown = IconData(0xe190, fontFamily: _family);
+  static const trendingUp = IconData(0xe191, fontFamily: _family);
+  static const gauge = IconData(0xe1bf, fontFamily: _family);
+  static const ticket = IconData(0xe20f, fontFamily: _family);
   static const squarePen = IconData(0xe172, fontFamily: _family);
   static const circleAlert = IconData(0xe077, fontFamily: _family);
   static const hammer = IconData(0xe0ec, fontFamily: _family);
