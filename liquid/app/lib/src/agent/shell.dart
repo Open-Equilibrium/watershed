@@ -704,7 +704,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
   }
 
   void _hidePanel() {
-    _panels!.tabs.hide();
+    _panels!.hide();
     _focusComposer();
   }
 
@@ -1037,7 +1037,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
   late final Map<Command, VoidCallback> _actions = {
     if (widget.state case final state?) ...{
       Command.diff: () {
-        if (state.thread.git.value.gitThread) _toggleSurface(PanelKind.diff);
+        if (state.thread.diffAvailable) _toggleSurface(PanelKind.diff);
       },
       Command.browser: () => _toggleSurface(PanelKind.browser),
       Command.terminal: () => _toggleSurface(PanelKind.terminal),
@@ -1869,7 +1869,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
                 child: ListenableBuilder(
                   listenable: Listenable.merge([panels, thread.readingChat]),
                   builder: (context, _) {
-                    panels.serverTabs;
+                    panels.meetSession();
                     return SessionCardArea(
                       state: state,
                       workspace: widget.workspace,

@@ -32,8 +32,9 @@ TextSpan markedText(
   TextSpan span,
   List<TextRange> ranges,
   int active,
-  Color color,
-) {
+  Color color, {
+  double strength = 0.6,
+}) {
   var at = 0;
   TextSpan marked(TextSpan span) {
     final text = span.text ?? '';
@@ -52,7 +53,7 @@ TextSpan markedText(
           text.substring(start, end),
           TextStyle(
             backgroundColor: color.withValues(
-              alpha: index == active ? 0.6 : 0.25,
+              alpha: index == active ? strength : 0.25,
             ),
           ),
         ),

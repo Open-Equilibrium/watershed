@@ -494,14 +494,32 @@ extension ThreadActions on ThreadSession {
   Stream<BridgeCommandOutput> commandOutput(int item) =>
       _session?.commandOutput(item) ?? const Stream.empty();
 
-  Future<void> openRelated(String id) async {
+  Future<void> openRelated(String id, {SideThreadIntent? intent}) async {
     if (_refuses('open the related thread')) return;
-    final root = _state.listedThread(id, host)?.root ?? this.root;
+    final listed = _state.listedThread(id, host);
+    final sides = (_state.main ?? _state).sideChats;
+    final place = _placeOf(id, intent);
+    if (place == SideThreadPlace.panel && sides != null) {
+      if (_panelThread case final shown? when shown.thread != id) {
+        return sides.openSideChat(
+          shown,
+          id,
+          subagent: listed?.thread.signals.sideChatOf == null,
+        );
+      }
+    }
+    final root = listed?.root ?? this.root;
     if (root == null) {
       _state.notify(NoticeLevel.error, '$openFailure: its folder is unknown.');
       return;
     }
-    await _state.openThread(id, host: host, address: address, root: root);
+    await _state.openThread(
+      id,
+      host: host,
+      address: address,
+      root: root,
+      inMain: place == SideThreadPlace.main,
+    );
   }
 
   Future<bool> send(

@@ -10,12 +10,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/file_editor.dart';
 import 'package:liquid/src/agent/file_breadcrumbs.dart';
 import 'package:liquid/src/agent/file_find.dart';
+import 'package:liquid/src/agent/file_selection.dart';
 import 'package:liquid/src/agent/file_table.dart';
 import 'package:liquid/src/agent/file_tree.dart';
 import 'package:liquid/src/agent/files_panel.dart';
 import 'package:liquid/src/agent/media_page.dart';
 import 'package:liquid/src/agent/sealed_page.dart';
 import 'package:liquid/src/agent/session_menus.dart' show runOpener;
+import 'package:liquid/src/controls.dart';
+import 'package:liquid/src/diff/review_comment_views.dart';
 import 'package:liquid/src/format.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/files.dart';
@@ -39,7 +42,7 @@ Future<void> _pump(
   bool local = true,
   HostBackend? localHost,
   ValueChanged<String>? onAddToChat,
-  ValueChanged<BridgeReviewComment>? onComment,
+  ValueNotifier<List<BridgeReviewComment>>? comments,
   FocusNode? contentFocus,
   Widget? beside,
 }) async {
@@ -60,7 +63,7 @@ Future<void> _pump(
                 local: local,
                 localHost: localHost,
                 onAddToChat: onAddToChat,
-                onComment: onComment,
+                comments: comments,
                 contentFocus: contentFocus,
                 project: 'acme',
               ),
@@ -991,17 +994,18 @@ void main() {
   testWidgets('selected lines are quoted or commented to the chat', (
     tester,
   ) async {
-    final comments = <BridgeReviewComment>[];
+    final comments = ValueNotifier<List<BridgeReviewComment>>([]);
+    addTearDown(comments.dispose);
     final session = FakeSession()..files['a.dart'] = 'one\ntwo\nthree\nfour\n';
     await _pump(
       tester,
       session,
       FilesController()..open('a.dart'),
-      onComment: comments.add,
+      comments: comments,
     );
     final editor = find.byKey(const Key('file editor'));
     Future<void> select(int from, int to) async {
-      await tester.tap(editor);
+      await tester.tapAt(tester.getTopLeft(editor) + const Offset(4, 4));
       final text = tester.widget<TextField>(editor).controller!;
       text.selection = TextSelection(baseOffset: from, extentOffset: to);
       await tester.pumpAndSettle();
@@ -1010,10 +1014,10 @@ void main() {
     expectNone(find.text('Quote'));
     await select(4, 14);
     await tap(tester, find.text('Quote'));
-    expect(comments.single.rangeLabel, 'L2 to L3');
-    expect(comments.single.diff, 'two\nthree');
-    expect(comments.single.text, '');
-    expect(comments.single.fenceLanguage, 'dart');
+    expect(comments.value.single.rangeLabel, 'L2 to L3');
+    expect(comments.value.single.diff, 'two\nthree');
+    expect(comments.value.single.text, '');
+    expect(comments.value.single.fenceLanguage, 'dart');
     expectNone(find.text('Quote'));
 
     await select(0, 3);
@@ -1023,8 +1027,8 @@ void main() {
       'Rename this.',
     );
     await tap(tester, find.text('Comment'));
-    expect(comments.last.rangeLabel, 'L1');
-    expect(comments.last.text, 'Rename this.');
+    expect(comments.value.last.rangeLabel, 'L1');
+    expect(comments.value.last.text, 'Rename this.');
     expectNone(find.byKey(const Key('diff-comment-field')));
 
     await select(0, 3);
@@ -1033,23 +1037,295 @@ void main() {
     expectNone(find.text('Quote'));
   });
 
+  group('comments of a file', () {
+    final lines = [for (var n = 1; n <= 12; n++) 'line $n'].join('\n');
+    final editor = find.byKey(const Key('file editor'));
+    final block = find.byType(ReviewCommentBlock);
+    late ValueNotifier<List<BridgeReviewComment>> comments;
+    late TextEditingController text;
+
+    BridgeReviewComment comment(
+      int start,
+      int end,
+      String about, [
+      String? on,
+    ]) => fileReviewComment(on ?? 'a.dart', lines, (
+      start: start,
+      end: end,
+    ), about);
+
+    Future<void> show(
+      WidgetTester tester,
+      List<BridgeReviewComment> saved, {
+      String? disk,
+    }) async {
+      comments = ValueNotifier(saved);
+      addTearDown(comments.dispose);
+      final session = FakeSession()..files['a.dart'] = disk ?? lines;
+      await _pump(
+        tester,
+        session,
+        FilesController()..open('a.dart'),
+        comments: comments,
+      );
+      text = tester.widget<TextField>(editor).controller!;
+    }
+
+    int caretLine() =>
+        '\n'
+            .allMatches(text.text.substring(0, text.selection.extentOffset))
+            .length +
+        1;
+
+    Offset under(WidgetTester tester, double by) =>
+        tester.getBottomLeft(block.first) + Offset(4, by);
+
+    testWidgets('stand under their last line while they are in the prompt', (
+      tester,
+    ) async {
+      await show(tester, [
+        comment(2, 3, 'Why?'),
+        comment(5, 5, ''),
+        comment(4, 4, 'Elsewhere', 'b.dart'),
+      ]);
+      expectOne(block);
+      expectOne(find.text('Why?'));
+      expectOne(find.text('L2 to L3'));
+      await tester.tapAt(under(tester, 14));
+      await tester.pumpAndSettle();
+      expect(caretLine(), 4);
+      await tester.tapAt(tester.getTopLeft(block) - const Offset(-4, 14));
+      await tester.pumpAndSettle();
+      expect(caretLine(), 3);
+
+      await tap(tester, find.byTooltip('Delete comment'));
+      expectNone(block);
+      expect(comments.value.map((comment) => comment.text), ['', 'Elsewhere']);
+    });
+
+    testWidgets('follow an edit above them', (tester) async {
+      await show(tester, [comment(2, 3, 'Why?')]);
+      text.text = 'new\n$lines';
+      await tester.pumpAndSettle();
+      expectOne(find.text('L3 to L4'));
+      expect(comments.value.single.startIndex, 2);
+      expect(comments.value.single.diff, 'line 2\nline 3');
+      text.text = text.text.replaceFirst('line 3', 'line three');
+      await tester.pumpAndSettle();
+      expect(comments.value.single.diff, 'line 2\nline three');
+      expect(comments.value.single.text, 'Why?');
+    });
+
+    testWidgets('find their lines again after a change outside the editor', (
+      tester,
+    ) async {
+      await show(tester, [comment(2, 3, 'Why?')], disk: 'new\n$lines');
+      expectOne(find.text('L3 to L4'));
+      expectNone(find.text(linesChanged));
+      expect(comments.value.single.startIndex, 2);
+      expect(comments.value.single.diff, 'line 2\nline 3');
+
+      comments.value = [...comments.value, comment(5, 5, 'And this?')];
+      await tester.pumpAndSettle();
+      expectOne(find.text('L6'));
+      expect(comments.value.last.startIndex, 5);
+    });
+
+    testWidgets('keep their excerpt and say so once their lines are gone', (
+      tester,
+    ) async {
+      final gone = comment(2, 3, 'Why?');
+      final after = comment(11, 12, 'Still?');
+      await show(tester, [gone, after], disk: 'line 1\nother\nline 4');
+      expect(block, findsNWidgets(2));
+      expect(find.text(linesChanged), findsNWidgets(2));
+      text.text = 'new\n${text.text}';
+      await tester.pumpAndSettle();
+      expect(comments.value, [gone, after]);
+      expect(find.text(linesChanged), findsNWidgets(2));
+
+      text.text = 'line 1\nadded\nline 2\nline 3\nline 4';
+      await tester.pumpAndSettle();
+      expect(comments.value.first.rangeLabel, 'L3 to L4');
+      expect(comments.value.first.diff, gone.diff);
+      expect(comments.value.last, after);
+      expectOne(find.text(linesChanged));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('leave one undo history to the whole file', (tester) async {
+      await show(tester, []);
+      Future<void> type(String at, String what) async {
+        final offset = text.text.indexOf(at);
+        text.selection = TextSelection.collapsed(offset: offset);
+        await tester.pumpAndSettle();
+        tester.testTextInput.updateEditingValue(
+          text.value.copyWith(
+            text: text.text.replaceRange(offset, offset, what),
+            selection: TextSelection.collapsed(offset: offset + what.length),
+          ),
+        );
+        await tester.pumpAndSettle(const Duration(milliseconds: 600));
+      }
+
+      Future<void> redo() async {
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        await undo(tester);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.pumpAndSettle();
+      }
+
+      await tester.tapAt(tester.getTopLeft(editor) + const Offset(4, 4));
+      await tester.pumpAndSettle(const Duration(milliseconds: 600));
+      final states = [text.text];
+      await type('line 9', 'first ');
+      states.add(text.text);
+      comments.value = [comment(2, 3, 'Why?')];
+      await tester.pumpAndSettle();
+      expectOne(block);
+      await type('line 6', 'second ');
+      states.add(text.text);
+      await type('line 1', 'third ');
+      states.add(text.text);
+      expect(states.toSet(), hasLength(4));
+
+      for (final state in states.reversed.skip(1)) {
+        await undo(tester);
+        expect(text.text, state);
+      }
+      for (final state in states.skip(1)) {
+        await redo();
+        expect(text.text, state);
+      }
+      expect(comments.value.single.diff, 'line 2\nline 3');
+
+      text.selection = const TextSelection(baseOffset: 0, extentOffset: 4);
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('Comment'));
+      final box = find.byKey(const Key('diff-comment-field'));
+      await tap(tester, box);
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.enterText(box, 'Half');
+      await tester.pump(const Duration(milliseconds: 600));
+      await undo(tester);
+      expect(tester.widget<TextField>(box).controller!.text, isEmpty);
+      expect(text.text, states.last);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+    testWidgets('let the caret, typing and a selection pass them', (
+      tester,
+    ) async {
+      await show(tester, [comment(2, 3, 'Why?')]);
+      await tester.tapAt(tester.getTopLeft(block) - const Offset(-4, 14));
+      await tester.pumpAndSettle();
+      await key(tester, LogicalKeyboardKey.arrowDown);
+      expect(caretLine(), 4);
+      await key(tester, LogicalKeyboardKey.arrowDown);
+      expect(caretLine(), 5);
+      final after = text.selection.extentOffset;
+      tester.testTextInput.updateEditingValue(
+        text.value.replaced(TextRange.collapsed(after), 'x'),
+      );
+      await tester.pumpAndSettle();
+      expect(text.text.split('\n')[4], contains('x'));
+
+      final from = tester.getTopLeft(block) - const Offset(-1, 14);
+      final drag = await tester.startGesture(
+        from,
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+      await drag.moveTo(from + const Offset(0, 8));
+      await drag.moveTo(under(tester, 14));
+      await tester.pump();
+      await drag.moveTo(under(tester, 15));
+      await tester.pump();
+      await drag.up();
+      await tester.pumpAndSettle();
+      final picked = text.selection.textInside(text.text);
+      expect(picked, startsWith('line 3\n'));
+      expect(caretLine(), 4);
+    });
+
+    testWidgets('stay while the code beside them slides as one', (
+      tester,
+    ) async {
+      await show(tester, [comment(2, 3, 'Why?')]);
+      text.text = '$lines\n${'wide ' * 80}';
+      await tester.pumpAndSettle();
+      final off = find.byTooltip('Disable word wrap');
+      if (off.evaluate().isNotEmpty) await tap(tester, off);
+      final at = tester.getTopLeft(block);
+      final below = find.byKey(const Key('file editor 2'));
+      final before = tester.getTopLeft(editor).dx;
+      final wheel = TestPointer(1, PointerDeviceKind.mouse)
+        ..hover(under(tester, 14));
+      await tester.sendEventToBinding(wheel.scroll(const Offset(120, 0)));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(editor).dx, lessThan(before - 50));
+      expect(tester.getTopLeft(below).dx, tester.getTopLeft(editor).dx);
+      expect(tester.getTopLeft(block), at);
+    });
+
+    testWidgets('are written between the lines', (tester) async {
+      await show(tester, []);
+      Future<void> select(String part) async {
+        await tester.tapAt(tester.getTopLeft(editor) + const Offset(4, 4));
+        final from = text.text.indexOf(part);
+        text.selection = TextSelection(
+          baseOffset: from,
+          extentOffset: from + part.length,
+        );
+        await tester.pumpAndSettle();
+      }
+
+      final field = find.byKey(const Key('diff-comment-field'));
+      final draft = find.byType(ReviewCommentBox);
+      await select('line 4');
+      await tap(tester, find.text('Comment'));
+      await tester.enterText(field, 'Half a tho');
+      text.text = 'new\n${text.text}';
+      await tester.pumpAndSettle();
+      expectOne(find.text('Half a tho'));
+      await tester.tapAt(tester.getBottomLeft(draft) + const Offset(4, 14));
+      await tester.pumpAndSettle();
+      expect(caretLine(), 6);
+      await tap(tester, find.widgetWithText(GhostButton, 'Quote'));
+      expect(comments.value.single.rangeLabel, 'L5');
+      expect(comments.value.single.text, 'Half a tho');
+      expectOne(block);
+
+      await select('line 9');
+      await tap(tester, find.text('Comment'));
+      await tap(tester, find.widgetWithText(GhostButton, 'Quote'));
+      expect(comments.value.last.text, '');
+      expect(comments.value.last.rangeLabel, 'L10');
+      expectNone(draft);
+      expectOne(block);
+    });
+  });
+
   testWidgets('a comment follows its lines while the file is edited under it', (
     tester,
   ) async {
-    final comments = <BridgeReviewComment>[];
+    final comments = ValueNotifier<List<BridgeReviewComment>>([]);
+    addTearDown(comments.dispose);
     final session = FakeSession()
       ..files['a.dart'] = [for (var n = 1; n <= 10; n++) 'line $n'].join('\n');
     await _pump(
       tester,
       session,
       FilesController()..open('a.dart'),
-      onComment: comments.add,
+      comments: comments,
     );
     final text = tester
         .widget<TextField>(find.byKey(const Key('file editor')))
         .controller!;
     Future<void> comment(String from, String to, List<String> edits) async {
-      await tester.tap(find.byKey(const Key('file editor')));
+      await tester.tapAt(
+        tester.getTopLeft(find.byKey(const Key('file editor'))) +
+            const Offset(4, 4),
+      );
       text.selection = TextSelection(
         baseOffset: text.text.indexOf(from),
         extentOffset: text.text.indexOf(to) + to.length,
@@ -1068,19 +1344,19 @@ void main() {
     }
 
     await comment('line 5', 'line 6', ['new\nnewer\n${text.text}']);
-    expect(comments.last.rangeLabel, 'L7 to L8');
-    expect(comments.last.diff, 'line 5\nline 6');
+    expect(comments.value.last.rangeLabel, 'L7 to L8');
+    expect(comments.value.last.diff, 'line 5\nline 6');
 
     final added = text.text.replaceFirst('line 6', 'added\nline 6');
     await comment('line 5', 'line 6', [
       added,
       added.replaceFirst('line 6', 'line 6\nafter'),
     ]);
-    expect(comments.last.diff, 'line 5\nadded\nline 6');
+    expect(comments.value.last.diff, 'line 5\nadded\nline 6');
 
     await comment('line 7', 'line 10', ['line 1\nline 2', 'line 1']);
-    expect(comments.last.rangeLabel, 'L1');
-    expect(comments, hasLength(3));
+    expect(comments.value.last.rangeLabel, 'L1');
+    expect(comments.value, hasLength(3));
     expect(tester.takeException(), isNull);
   });
 

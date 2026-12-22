@@ -1,7 +1,8 @@
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use super::t3::{Home, scripted, start, stop, until};
-use crate::api::browser::{BridgeBrowserViewport, BridgeBrowserViewportKind};
+use crate::api::browser::{BridgeBrowserUpload, BridgeBrowserViewport, BridgeBrowserViewportKind};
 use crate::api::details::{BridgeDelivery, BridgeSchedule, BridgeScheduleKind};
 use crate::api::git::{
     BridgeIssueQuery, BridgeIssueRef, BridgePullRequestFilter, BridgeViewedChange,
@@ -50,6 +51,7 @@ fn a_persistent_agent_keeps_its_instructions_routines_and_mentions_until_removed
         };
         host.agent_routine_add(
             name(),
+            "routine-1".into(),
             "Nightly".into(),
             "check".into(),
             schedule,
@@ -69,6 +71,51 @@ fn a_persistent_agent_keeps_its_instructions_routines_and_mentions_until_removed
     assert_eq!(host.agent_remove(name()).unwrap(), agent.memory);
     assert!(host.agents().unwrap().is_empty());
     stop(service);
+}
+
+#[test]
+fn a_session_saves_a_pages_download_and_sends_it_the_chosen_files() {
+    let home = Home::new("transfers");
+    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/tests/browser_host.py");
+    let mut host = std::process::Command::new("/usr/bin/python3")
+        .args([script.as_os_str(), home.0.as_os_str()])
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut ready = String::new();
+    let mut said = std::io::BufReader::new(host.stdout.take().unwrap());
+    std::io::BufRead::read_line(&mut said, &mut ready).unwrap();
+    assert_eq!(ready, "ready\n");
+
+    let root = home.0.to_string_lossy().into_owned();
+    let agent_host = AgentHost::connect(Some(root.clone())).unwrap();
+    let session = agent_host.project(root).unwrap().open(THREAD.into());
+    let session = session.unwrap();
+    let saved = session.browser_download_save_in(&home.0, "t1", "d1", "../a.txt");
+    assert_eq!(
+        saved.as_deref(),
+        Ok(&*home.0.join("a.txt").to_string_lossy())
+    );
+    let saved = std::fs::read_to_string(home.0.join("a.txt")).unwrap();
+    assert_eq!(saved, "t1/d1");
+
+    let chosen = BridgeBrowserUpload {
+        path: home.0.join("a.txt").to_string_lossy().into_owned(),
+        mime_type: "text/plain".into(),
+    };
+    session
+        .browser_upload("t1".into(), "c1".into(), vec![chosen])
+        .unwrap();
+    let sent = std::fs::read(home.0.join("uploaded.json")).unwrap();
+    let sent: serde_json::Value = serde_json::from_slice(&sent).unwrap();
+    let expected = serde_json::json!({
+        "tab": "t1",
+        "chooser": "c1",
+        "files": [{"name": "a.txt", "mime_type": "text/plain", "bytes": "dDEvZDE="}],
+    });
+    assert_eq!(sent, expected);
+    host.kill().unwrap();
+    host.wait().unwrap();
 }
 
 #[test]
@@ -251,6 +298,13 @@ fn a_session_reaches_its_files_browser_and_place_and_refuses_what_is_not_its_own
     assert_eq!(input("{"), Err(not_json));
     let closed = "This server browser view is closed.".to_owned();
     assert_eq!(input("{}"), Err(closed));
+
+    let missing = session.browser_download_save("t".into(), "d".into(), "a.txt".into());
+    let missing = missing.unwrap_err();
+    assert!(missing.contains("404"), "{missing}");
+    let nobody = session.browser_upload("t".into(), "c".into(), Vec::new());
+    let nobody = nobody.unwrap_err();
+    assert!(nobody.contains("no longer open"), "{nobody}");
 
     let reorder = |pinned| project.reorder_thread(THREAD.into(), pinned, None, None);
     assert!(reorder(true).unwrap_err().contains("is not pinned"));

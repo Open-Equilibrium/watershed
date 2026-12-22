@@ -10,7 +10,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/workspace_state.dart';
-import 'agent_dialogs.dart';
+import 'routine_dialog.dart';
 import 'branch_menu.dart';
 import 'card_agent.dart';
 import 'card_editor.dart';

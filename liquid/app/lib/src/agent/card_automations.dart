@@ -51,8 +51,12 @@ String automationLine(BridgeAutomation task, DateTime now) {
   final policy = task.blockedByPolicy;
   if (policy != null) return '$schedule · $policy';
   if (!task.enabled) return '$schedule · paused';
+  if (task.schedule.kind == BridgeScheduleKind.webhook) {
+    return '$schedule · listening';
+  }
   final next = task.nextRunMs;
-  return next == null ? schedule : '$schedule · next ${_nextRun(next, now)}';
+  return '$schedule · '
+      '${next == null ? 'not scheduled' : 'next ${_nextRun(next, now)}'}';
 }
 
 const deliveryChoices = [

@@ -8,11 +8,11 @@ use serde_json::Value;
 use super::{Host, Stream};
 use crate::api::{self, Call, Checkout, GitCall, ProjectCall, ThreadCall};
 use crate::{
-    ArtifactPage, Automation, BranchCommits, BranchPullRequests, BrowserAdjust, BrowserViewItem,
-    BrowserViewport, CommandOutputFrame, ContentQuery, ContentSearch, Context, FileAsset,
-    FileContents, FileEntry, FileShell, FileViewed, GitActionRequest, GitProgress, GitStatus,
-    Handoff, HandoffOption, HostResources, IssueCandidates, IssueComment, IssueDetail, IssueEdit,
-    IssueListing, IssueQuery, IssueRef, IssueScope, IssueThread, ItemId, LabelCandidate,
+    ArtifactPage, Automation, BranchCommits, BranchPullRequests, BrowserAdjust, BrowserFile,
+    BrowserViewItem, BrowserViewport, CommandOutputFrame, ContentQuery, ContentSearch, Context,
+    FileAsset, FileContents, FileEntry, FileShell, FileViewed, GitActionRequest, GitProgress,
+    GitStatus, Handoff, HandoffOption, HostResources, IssueCandidates, IssueComment, IssueDetail,
+    IssueEdit, IssueListing, IssueQuery, IssueRef, IssueScope, IssueThread, ItemId, LabelCandidate,
     LineComment, LineCount, Lineage, LineageChanges, Listing, LocalServer, Media, ModelChoice,
     Outgoing, Permissions, ProjectScript, PullRequestAction, PullRequestActivity,
     PullRequestArtifacts, PullRequestAt, PullRequestDetail, PullRequestDiff, PullRequestEdit,
@@ -20,7 +20,7 @@ use crate::{
     RequestId, ResolvedPullRequest, ReviewGuideState, ReviewThread, ReviewVerdict,
     ReviewerCandidate, ServerBrowserTab, SetChoice, Snapshot, StartThread, Statistics,
     TerminalEvent, ThreadChange, ThreadComment, ThreadEvent, ThreadSummary, ToolChanges, Turn,
-    UsageLimits, Watch,
+    TurnDiff, UsageLimits, Watch,
 };
 
 fn text_path(path: &Path) -> Result<String, String> {
@@ -237,7 +237,7 @@ impl Thread {
         move_queued(turn: u64, before: Option<u64>) -> () => ThreadCall::MoveQueued { turn, before };
         send_with(text: &str, steer: bool, outgoing: Outgoing) -> () =>
             ThreadCall::Send { text: text.to_owned(), steer, outgoing };
-        diff(from: u64, to: u64, ignore_whitespace: bool) -> String =>
+        diff(from: u64, to: u64, ignore_whitespace: bool) -> TurnDiff =>
             ThreadCall::Diff { from, to, ignore_whitespace };
         revert(turn: u64, restore_files: bool) -> String =>
             ThreadCall::Revert { turn, restore_files };
@@ -261,8 +261,13 @@ impl Thread {
         browser_resize(tab: &str, viewport: &BrowserViewport) -> () =>
             ThreadCall::BrowserResize { tab: tab.to_owned(), viewport: viewport.clone() };
         browser_close(tab: &str) -> () => ThreadCall::BrowserClose(tab.to_owned());
+        browser_download(tab: &str, id: &str) -> FileAsset =>
+            ThreadCall::BrowserDownload { tab: tab.to_owned(), id: id.to_owned() };
+        browser_upload(tab: &str, chooser: &str, files: Vec<BrowserFile>) -> () =>
+            ThreadCall::BrowserUpload { tab: tab.to_owned(), chooser: chooser.to_owned(), files };
         browser_input(connection: &str, message: Value) -> () =>
             ThreadCall::BrowserInput { connection: connection.to_owned(), message };
+        terminals() -> Vec<String> => ThreadCall::Terminals;
         terminal_open(terminal: &str, cols: u16, rows: u16) -> () =>
             ThreadCall::TerminalOpen { terminal: terminal.to_owned(), cols, rows };
         terminal_write(terminal: &str, data: &str) -> () =>

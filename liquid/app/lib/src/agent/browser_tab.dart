@@ -27,6 +27,7 @@ import 'browser_device_frame.dart';
 import 'browser_device_handles.dart';
 import 'browser_device_toolbar.dart';
 import 'browser_empty.dart';
+import 'browser_page_cards.dart';
 import 'browser_unreachable.dart';
 import 'browser_toolbar.dart';
 import 'browser_zoom.dart';
@@ -36,6 +37,9 @@ const _noSession =
 
 void _closeOn(SessionBackend relay) =>
     unawaited(relay.previewClose().catchError((Object _) {}));
+
+const _moveHint =
+    'Opening it in the agent host’s browser, which reaches its network';
 
 const browserInspectHint =
     "Inspect this page from Safari's Develop menu. Turn the menu on in "
@@ -165,6 +169,7 @@ class _BrowserTabState extends State<BrowserTab> {
     try {
       await relay.previewOpen(address.port);
     } catch (error) {
+      if (page.unloadedUrl != null) page.allowRelay(null);
       widget.onError('Could not open $address: $error');
       return;
     }
@@ -204,26 +209,35 @@ class _BrowserTabState extends State<BrowserTab> {
 
   bool _viaRelay(Uri address) => widget.remote && browserIsLoopback(address);
 
+  bool _mayLoad(Uri address) =>
+      !_viaRelay(address) || widget.page.mayRelay(address);
+
   void _resume({required bool relayChanged}) {
     _handedOver = widget.page.unloadedUrl;
     final url = _status.url;
-    if (url == null || (_viaRelay(url) && widget.relay == null)) return;
+    if (url == null || !_mayLoad(url)) return;
+    if (_viaRelay(url) && widget.relay == null) return;
     if (widget.page.unloadedUrl != null || (relayChanged && _viaRelay(url))) {
-      _open(url);
+      _load(url);
     }
   }
 
   void _open(Uri address) {
-    if (!_viaRelay(address)) {
-      unawaited(widget.page.load(address));
-      return;
-    }
-    final relay = widget.relay;
-    if (relay == null) {
+    final relayed = _viaRelay(address);
+    if (relayed && widget.relay == null) {
       widget.onError(_noSession);
       return;
     }
-    unawaited(_openRelay(relay, address));
+    widget.page.allowRelay(relayed ? address : null);
+    _load(address);
+  }
+
+  void _load(Uri address) {
+    if (_viaRelay(address)) {
+      if (widget.relay case final relay?) unawaited(_openRelay(relay, address));
+    } else {
+      unawaited(widget.page.load(address));
+    }
   }
 
   void _openFind() {
@@ -282,7 +296,7 @@ class _BrowserTabState extends State<BrowserTab> {
       case BrowserShortcut.find:
         _openFind();
       case BrowserShortcut.reload:
-        if (_status.url != null) _refresh();
+        if (_status.url != null) _reload();
       case BrowserShortcut.address:
         _focusAddress();
     }
@@ -298,13 +312,15 @@ class _BrowserTabState extends State<BrowserTab> {
 
   Future<void> _hardReload() async {
     final BrowserTab(:page, :relay) = widget;
+    final url = _status.url;
+    if (url != null && relay != null && _viaRelay(url)) page.allowRelay(url);
     await page.clearCache();
     if (!mounted ||
         !identical(page, widget.page) ||
         !identical(relay, widget.relay)) {
       return;
     }
-    _refresh();
+    _reload();
   }
 
   String? _captured;
@@ -368,6 +384,7 @@ class _BrowserTabState extends State<BrowserTab> {
   void _closeFind() {
     setState(() => _finding = false);
     unawaited(widget.page.closeFind());
+    unawaited(widget.page.focus());
   }
 
   void _search(String query) => unawaited(widget.page.search(query));
@@ -383,6 +400,17 @@ class _BrowserTabState extends State<BrowserTab> {
     unawaited(widget.page.reload());
   }
 
+  void _reload() {
+    final url = _status.url;
+    if (url != null &&
+        _mayLoad(url) &&
+        (_viaRelay(url) || _status.failure != null)) {
+      _load(url);
+    } else if (widget.page.unloadedUrl == null) {
+      unawaited(widget.page.reload());
+    }
+  }
+
   KeyEventResult _key(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent ||
         event.logicalKey != LogicalKeyboardKey.escape) {
@@ -390,6 +418,7 @@ class _BrowserTabState extends State<BrowserTab> {
     }
     _showPageAddress();
     _focus.unfocus();
+    unawaited(widget.page.focus());
     return KeyEventResult.handled;
   }
 
@@ -450,7 +479,10 @@ class _BrowserTabState extends State<BrowserTab> {
                   focus: _focus,
                   onKeyEvent: _key,
                   onError: widget.onError,
-                  navigate: _open,
+                  navigate: (url) {
+                    _open(url);
+                    unawaited(widget.page.focus());
+                  },
                   search: widget.defaults.searchTemplate,
                   listenable: widget.page,
                   actions: [
@@ -583,12 +615,26 @@ class _BrowserTabState extends State<BrowserTab> {
                     )
                   else
                     _page(viewport),
+                  if (url != null &&
+                      widget.page.unloadedUrl != null &&
+                      !_mayLoad(url))
+                    Positioned.fill(
+                      child: BrowserWaiting(url: url, onOpen: () => _open(url)),
+                    ),
                   if (url != null && failure != null && !loading)
                     Positioned.fill(
                       child: BrowserUnreachable(
                         url: url,
                         failure: failure,
                         onReload: _refresh,
+                        move: switch (widget.onMoveToServer) {
+                          final move? => (
+                            label: openInServerBrowser,
+                            hint: _moveHint,
+                            run: move,
+                          ),
+                          null => null,
+                        },
                       ),
                     ),
                   Positioned(
@@ -632,6 +678,13 @@ class _BrowserTabState extends State<BrowserTab> {
                         ),
                         onCancel: () => unawaited(widget.page.cancelPick()),
                       ),
+                    ),
+                  if (widget.page.offers.isNotEmpty)
+                    Positioned(
+                      left: WsMetrics.space2,
+                      right: WsMetrics.space2,
+                      top: WsMetrics.space2,
+                      child: BrowserOffers(page: widget.page),
                     ),
                   if (_captured case final path?)
                     Positioned(
@@ -704,6 +757,27 @@ class _LoadingLine extends StatelessWidget {
 const openInServerBrowser = "Open in the agent host's browser";
 
 const browserSeparateNote = 'This page is open in a separate preview window.';
+
+class BrowserOffers extends StatelessWidget {
+  const BrowserOffers({super.key, required this.page});
+
+  final BrowserPage page;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: WsMetrics.space2,
+    children: [
+      for (final offer in page.offers)
+        DownloadCard(
+          key: ObjectKey(offer),
+          text: 'The page wants to download ${offer.name}.',
+          onSave: () => unawaited(page.save(offer)),
+          onClose: () => page.drop(offer),
+        ),
+    ],
+  );
+}
 
 class BrowserPageView extends StatelessWidget {
   const BrowserPageView({super.key, required this.page});

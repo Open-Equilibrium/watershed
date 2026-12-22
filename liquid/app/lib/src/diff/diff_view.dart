@@ -9,6 +9,7 @@ import '../menu.dart';
 import '../rust/api/details.dart';
 import '../rust/api/events.dart';
 import '../rust/api/session.dart';
+import '../session/diff_state.dart';
 import '../session/projects.dart';
 import '../session/session_state.dart';
 import '../shortcuts/keymap.dart';
@@ -270,11 +271,15 @@ class _DiffViewState extends State<DiffView> with Listening {
             _thread.diff.changesProblem,
             _thread.diff.baseRef,
             _thread.diff.repository,
+            _thread.diff.sections,
+            _thread.diff.section,
             _thread.diff.commitsAt,
             _thread.repositories,
           ]),
           builder: (context, _) {
-            final repository = git.status.value?.repository ?? false;
+            final repository =
+                (git.status.value?.repository ?? false) ||
+                _thread.diffRepository != null;
             final problem = _thread.diff.changesProblem.value;
             return problem == null
                 ? _content(context, repository)
@@ -286,7 +291,7 @@ class _DiffViewState extends State<DiffView> with Listening {
   );
 
   BaseRefPicker _basePicker() {
-    final repository = _thread.diff.repository.value;
+    final repository = _thread.diffRepository;
     final own = repository == null ? _thread.git.value.status.value : null;
     final chosen = _thread.diff.baseRef.value;
     return BaseRefPicker(
@@ -304,12 +309,9 @@ class _DiffViewState extends State<DiffView> with Listening {
   };
 
   Widget? _repositoryPicker() {
-    final others = [
-      for (final repository in _thread.repositories.value)
-        if (repository.isRepository) repository,
-    ];
+    final others = _thread.diffRepositories;
     if (others.isEmpty) return null;
-    final chosen = _thread.diff.repository.value;
+    final chosen = _thread.diffRepository;
     final folder = projectName(_thread.root ?? '');
     final name = chosen?.name ?? folder;
     return MenuButton<BridgeRepository?>(
@@ -317,16 +319,51 @@ class _DiffViewState extends State<DiffView> with Listening {
       onSelected: (repository) =>
           unawaited(_thread.selectRepository(repository)),
       entries: (choose) => [
-        MenuRow(
-          label: folder,
-          checked: chosen == null,
-          onTap: () => choose(null),
-        ),
+        if (_thread.folderIsRepository)
+          MenuRow(
+            label: folder,
+            checked: chosen == null,
+            onTap: () => choose(null),
+          ),
         for (final repository in others)
           MenuRow(
             label: repository.name,
             checked: repository.repositoryPath == chosen?.repositoryPath,
             onTap: () => choose(repository),
+          ),
+      ],
+      child: MenuTrigger(name),
+    );
+  }
+
+  Widget? _sectionPicker() {
+    final sections = _thread.diff.sections.value;
+    if (sections.every((section) => section.repositoryPath == null)) {
+      return null;
+    }
+    String nameOf(BridgeDiffSection section) => section.repositoryPath == null
+        ? projectName(_thread.root ?? '')
+        : section.name;
+    final shown = _thread.diff.shownSection;
+    final name = shown == null ? 'All repositories' : nameOf(shown);
+    return MenuButton<String>(
+      key: const Key('diff sections'),
+      tooltip: 'Repository: $name',
+      onSelected: (key) => _thread.showSection(key.isEmpty ? null : key),
+      entries: (choose) => [
+        MenuRow(
+          label: 'All repositories',
+          checked: shown == null,
+          onTap: () => choose(''),
+        ),
+        for (final section in sections)
+          MenuRow(
+            label: nameOf(section),
+            trailing: section.folder.isEmpty || section.folder == section.name
+                ? null
+                : Text(section.folder, style: smallStyle(context.ws.textFaint)),
+            checked: section == shown,
+            onTap: () => choose(sectionKey(section)),
           ),
       ],
       child: MenuTrigger(name),
@@ -353,7 +390,7 @@ class _DiffViewState extends State<DiffView> with Listening {
           : null,
       repository: repository,
       baseRef: scope is BranchChanges ? _basePicker() : null,
-      repositories: _ofGit(scope) ? _repositoryPicker() : null,
+      repositories: _ofGit(scope) ? _repositoryPicker() : _sectionPicker(),
       commits: () => _thread.diff.commits.value,
       commitsProblem: () => _thread.diff.commitsProblem.value,
       commitUrl: switch ((scope, _thread.diff.commitsAt.value)) {
@@ -370,9 +407,8 @@ class _DiffViewState extends State<DiffView> with Listening {
       },
       onSelect: (scope) => unawaited(_thread.showTurns(scope)),
       onRevert: switch ((scope, shown)) {
-        (OneTurn() || LatestTurn(), final shown?) => () => unawaited(
-          confirmRevert(context, _thread, shown.to.number),
-        ),
+        (OneTurn() || LatestTurn(), final shown?) when shown.to.checkpoint =>
+          () => unawaited(confirmRevert(context, _thread, shown.to.number)),
         _ => null,
       },
     );

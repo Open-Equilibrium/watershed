@@ -3,7 +3,6 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/secret_card.dart';
 import 'package:liquid/src/agent/session_menus.dart' show runOpener;
@@ -96,19 +95,6 @@ Future<void> _type(WidgetTester tester, Finder field, String text) async {
   await tester.pump();
 }
 
-String _semanticsText(SemanticsNode node) {
-  final text = StringBuffer()
-    ..write(node.label)
-    ..write(node.value)
-    ..write(node.hint)
-    ..write(node.tooltip);
-  node.visitChildren((child) {
-    text.write(_semanticsText(child));
-    return true;
-  });
-  return text.toString();
-}
-
 void main() {
   final opened = <String>[];
 
@@ -136,7 +122,7 @@ void main() {
     await _type(tester, find.byType(TextField), 'ghp_secret');
     expect(_field(tester).obscureText, isTrue);
     expect(
-      _semanticsText(tester.getSemantics(find.byType(SecretCard))),
+      semanticsText(tester.getSemantics(find.byType(SecretCard))),
       isNot(contains('ghp_secret')),
     );
     await tap(tester, show);
@@ -163,7 +149,7 @@ void main() {
       expectOne(find.text('Could not answer the request. Try again.'));
       expect(typed.text, 'ghp_secret');
       expect(state.notices.value, isEmpty);
-      final read = _semanticsText(tester.getSemantics(find.byType(SecretCard)));
+      final read = semanticsText(tester.getSemantics(find.byType(SecretCard)));
       expect(read, isNot(contains('ghp_secret')));
       expect(read, isNot(contains('refused')));
     }

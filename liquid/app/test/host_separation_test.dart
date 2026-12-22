@@ -184,26 +184,29 @@ void main() {
     done(host, place);
   }
 
-  void working(FakeAgentHost host, String place) => host.session
-    ..automationList = [taskOf()]
-    ..serverList = [serverOf(3000)]
-    ..family = lineageWith(
-      [
-        rowOf(
-          'main',
-          title: 'Main',
-          relation: BridgeLineageRelation.parentThread,
-          group: BridgeLineageGroup.related,
-          mergeTarget: true,
-        ),
-        rowOf('sub-1', title: 'Scout', stopSubagent: 'sub-1'),
-      ],
-      running: 1,
-      mergeTargetTitle: 'Main',
-      mergeReady: true,
-      canMerge: true,
-      canDisconnect: true,
-    );
+  void working(FakeAgentHost host, String place) {
+    host.threadList = [...host.threadList, threadOf('sub-1', title: 'Helper')];
+    host.session
+      ..automationList = [taskOf()]
+      ..serverList = [serverOf(3000)]
+      ..family = lineageWith(
+        [
+          rowOf(
+            'main',
+            title: 'Main',
+            relation: BridgeLineageRelation.parentThread,
+            group: BridgeLineageGroup.related,
+            mergeTarget: true,
+          ),
+          rowOf('sub-1', title: 'Scout', stopSubagent: 'sub-1'),
+        ],
+        running: 1,
+        mergeTargetTitle: 'Main',
+        mergeReady: true,
+        canMerge: true,
+        canDisconnect: true,
+      );
+  }
 
   final question = asking(
     (place) => questionsOf('r1', [

@@ -11,6 +11,7 @@ pub(crate) mod model_fallback;
 pub(crate) mod notices;
 pub(crate) mod project_settings;
 pub(crate) mod projects;
+pub(crate) mod provider_labels;
 pub(crate) mod provider_status;
 pub(crate) mod provider_update;
 pub(crate) mod scheduled_tasks;
@@ -316,16 +317,13 @@ pub fn providers_of(config: &Value) -> Vec<Provider> {
         .map(|p| Provider {
             instance: text(&p["instanceId"]),
             driver: text(&p["driver"]),
-            name: p["displayName"]
-                .as_str()
-                .map_or_else(|| text(&p["instanceId"]), str::to_owned),
+            name: provider_name(p),
             available: p["availability"] != "unavailable" && p["status"] != "error",
             models: each(&p["models"])
                 .map(|m| Model {
                     id: text(&m["slug"]),
                     name: text(&m["name"]),
-                    short_name: optional(&m["shortName"])
-                        .or_else(|| short_name(m["name"].as_str()?, p["driver"].as_str()?)),
+                    short_name: short_model_name(m, p),
                     sub_provider: optional(&m["subProvider"]),
                     is_new: m["badge"] == "new",
                     is_legacy: m["isLegacy"] == true,
@@ -336,6 +334,17 @@ pub fn providers_of(config: &Value) -> Vec<Provider> {
                 .collect(),
         })
         .collect()
+}
+
+fn provider_name(provider: &Value) -> String {
+    provider["displayName"]
+        .as_str()
+        .map_or_else(|| text(&provider["instanceId"]), str::to_owned)
+}
+
+fn short_model_name(model: &Value, provider: &Value) -> Option<String> {
+    optional(&model["shortName"])
+        .or_else(|| short_name(model["name"].as_str()?, provider["driver"].as_str()?))
 }
 
 fn optional(value: &Value) -> Option<String> {
@@ -578,6 +587,8 @@ fn undo_commands(thread: &str, action: Undoable, before: &Placement, now: u64) -
 const NO_ROOM: &str = "There is no room to place this thread there.";
 
 pub(crate) fn thread_summary(t: &Value, children: Option<Asks>) -> ThreadSummary {
+    let provider =
+        optional(&t["providerInstanceId"]).or_else(|| optional(&t["modelSelection"]["instanceId"]));
     ThreadSummary {
         id: text(&t["id"]),
         title: text(&t["title"]),
@@ -594,6 +605,13 @@ pub(crate) fn thread_summary(t: &Value, children: Option<Asks>) -> ThreadSummary
         links: crate::git::pull_request::links_of(t),
         issues: crate::git::issue::linked_to(t),
         signals: thread_signals::of(t),
+        model: optional(&t["modelSelection"]["model"]),
+        earlier_providers: each(&t["providerInstanceHistory"])
+            .filter_map(Value::as_str)
+            .filter(|earlier| Some(*earlier) != provider.as_deref())
+            .map(str::to_owned)
+            .collect(),
+        provider,
     }
 }
 
@@ -764,6 +782,12 @@ pub struct ThreadSummary {
     pub issues: Vec<crate::LinkedIssue>,
     #[serde(default)]
     pub signals: Signals,
+    #[serde(default)]
+    pub provider: Option<String>,
+    #[serde(default)]
+    pub model: Option<String>,
+    #[serde(default)]
+    pub earlier_providers: Vec<String>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
