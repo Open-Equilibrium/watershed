@@ -13,14 +13,18 @@ const renderFlag = '--render-app';
 
 Future<void> renderApp() async {
   AwakeBinding();
-  final lines = stdin
+  final (first, lines) = (Completer<String>(), StreamController<String>());
+  stdin
       .transform(utf8.decoder)
       .transform(const LineSplitter())
-      .asBroadcastStream();
+      .listen(
+        (line) => first.isCompleted ? lines.add(line) : first.complete(line),
+        onDone: () => exit(1),
+      );
   Map<String, Object?> answer;
   try {
-    final options = jsonDecode(await lines.first) as Map<String, Object?>;
-    answer = await _drawn(RenderLink(lines, stdout.writeln), options);
+    final options = jsonDecode(await first.future) as Map<String, Object?>;
+    answer = await _drawn(RenderLink(lines.stream, stdout.writeln), options);
   } on Object catch (error) {
     answer = {'error': '$error'};
   }
