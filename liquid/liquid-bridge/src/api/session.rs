@@ -653,6 +653,16 @@ impl AgentHost {
         run(self.host.discard_attachment(&id))
     }
 
+    pub fn store_pasted_key(
+        &self,
+        thread: String,
+        value: String,
+    ) -> Result<Option<String>, String> {
+        run(self
+            .host
+            .store_pasted_key(&thread, meta_harness_core::Secret::from(value)))
+    }
+
     pub fn source_control_writer_model(&self) -> Result<Option<BridgeModelChoice>, String> {
         Ok(run(self.host.source_control_writer_model())?.map(|m| convert::model_choice(&m)))
     }

@@ -1,11 +1,16 @@
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+
 use serde_json::{Value, json};
 
-use super::fake_t3::{fail, ok};
+use super::fake_t3::{Fake, fail, ok};
 use super::thread::{follow_answering, projection, run};
-use crate::api::{Call, Pairing, T3Pairing, ThreadCall};
+use crate::api::{Call, HostCall, Pairing, T3Pairing, ThreadCall};
 use crate::event::{RequestId, Secret, SecretField};
+use crate::host::pasted_key::store_pasted_key;
 
 const ANSWER: &str = "secrets.answerRequest";
+const STORE: &str = "secrets.storePasted";
 
 fn asked() -> Value {
     let secret = |id: &str, fields: Value| {
@@ -127,4 +132,48 @@ fn a_secret_field_from_a_host_that_knows_no_optional_fields_is_required() {
     let field = json!({"name": "user", "label": "User", "placeholder": null, "secret": false});
     let field: SecretField = serde_json::from_value(field).unwrap();
     assert!(!field.optional);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pasted_key_is_kept_by_t3_and_shows_in_no_error() {
+    let value = "fake-pasted-key";
+    let call = Call::Host(HostCall::StorePastedKey {
+        thread: "thread-1".to_owned(),
+        value: Secret::from(value.to_owned()),
+    });
+    assert!(!format!("{call:?}").contains(value), "{call:?}");
+
+    let known = Arc::new(AtomicBool::new(false));
+    let offered = known.clone();
+    let fake = Fake::start(move |tag, payload, id| match tag {
+        "server.getConfig" if offered.load(Relaxed) => {
+            vec![ok(id, json!({"pastedSecretFiles": true}))]
+        }
+        STORE if payload["value"] == value => vec![ok(id, json!({"file": "/t3/secrets/files/0a"}))],
+        STORE if payload["value"] == "no-file" => vec![ok(id, json!({}))],
+        STORE => vec![fail(
+            id,
+            json!({"_tag": "Fail", "error": {"message": format!("Expected less than {payload}")}}),
+        )],
+        _ => vec![ok(id, json!({}))],
+    })
+    .await;
+    let client = fake.client().await;
+    let store = async |value: &str| {
+        store_pasted_key(&client, "thread-1", &Secret::from(value.to_owned())).await
+    };
+    assert_eq!(store(value).await, Ok(None));
+    assert!(fake.payloads(STORE).is_empty());
+    known.store(true, Relaxed);
+    assert_eq!(
+        store(&format!(" {value}\n")).await,
+        Ok(Some("/t3/secrets/files/0a".to_owned()))
+    );
+    assert_eq!(
+        fake.payloads(STORE),
+        [json!({"threadId": "thread-1", "value": value})]
+    );
+    let refused = store("fake \"other\" key").await.unwrap_err();
+    assert!(!refused.contains("other"), "{refused}");
+    assert!(store("no-file").await.is_err());
 }

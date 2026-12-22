@@ -190,15 +190,8 @@ impl Thread {
             _ => return Err("This request asks for different values.".to_owned()),
         };
         self.answer_request(request, answer).await.map_err(|error| {
-            let echoed = values.iter().any(|(_, value)| {
-                let quoted = json!(value).to_string();
-                error.contains(value) || error.contains(&quoted[1..quoted.len() - 1])
-            });
-            if echoed {
-                "T3 refused the answer.".to_owned()
-            } else {
-                error
-            }
+            let secrets: Vec<&str> = values.iter().map(|(_, value)| *value).collect();
+            crate::util::without_echo(error, &secrets, "T3 refused the answer.")
         })
     }
 

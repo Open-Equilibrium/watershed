@@ -14,7 +14,7 @@ use crate::{
     AccountRule, Attachment, AttachmentKind, GitHubAccountHost, GitHubRepositoryLookup,
     GitHubStatus, HostProject, HostSettings, HostSettingsPatch, HostThread, ModelChoice,
     ModelFallback, ModelFavorite, ProjectSettings, ProjectSettingsPatch, Provider, ProviderLimits,
-    ProviderStatus, ResetCreditUse, ThreadMatch, ToolApproval, ToolChanges, UsagePeriod,
+    ProviderStatus, ResetCreditUse, Secret, ThreadMatch, ToolApproval, ToolChanges, UsagePeriod,
     UsagePriceChange, UsagePrices, UsageRead, UsageSummary, WorkflowDefinitions, WorkflowInbox,
     WorkflowRunDetail, WorkflowWrite,
 };
@@ -66,6 +66,8 @@ impl Host {
             });
         discard_attachment(id: &str) -> () =>
             Call::Host(HostCall::DiscardAttachment(id.to_owned()));
+        store_pasted_key(thread: &str, value: Secret) -> Option<String> =>
+            Call::Host(HostCall::StorePastedKey { thread: thread.to_owned(), value });
         text_generation_model() -> Option<ModelChoice> => Call::Host(HostCall::TextGenerationModel);
         set_text_generation_model(choice: &ModelChoice) -> () =>
             Call::Host(HostCall::SetTextGenerationModel(choice.clone()));

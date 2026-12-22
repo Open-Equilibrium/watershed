@@ -202,6 +202,9 @@ fn a_secret_answer_shows_in_neither_its_refusal_nor_its_debug_text() {
     let refused = refused.unwrap_err();
     assert_eq!(refused, "This secret request no longer exists.");
     assert!(session.decline_secret("gone".into()).is_err());
+    let kept = host.store_pasted_key(session.id(), "fake-pasted-key".into());
+    let kept = std::fs::read_to_string(kept.unwrap().unwrap());
+    assert_eq!(kept.unwrap(), "fake-pasted-key");
     let answer = BridgeQuestionAnswer {
         question: "q".into(),
         values: vec!["a".into()],
