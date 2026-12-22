@@ -22,9 +22,11 @@ import '../rust/api/thread_tools.dart';
 import 'agent_host_set.dart';
 import 'assistant_citation.dart';
 import 'composer_drafts.dart';
+import 'composer_menu.dart';
 import 'model_favorites.dart';
 import 'agents_state.dart';
 import 'projects.dart';
+import 'prompt_stash.dart';
 import 'thread_folders.dart';
 import 'backend.dart';
 import 'chat_items.dart';
@@ -265,11 +267,13 @@ class SessionState {
 
   final lastCitation = ValueNotifier<AssistantCitation?>(null);
   final ReviewDrafts reviewDrafts;
+  final stash = PromptStash();
 
   final replyDrafts = <(PullRequestPlace, String), String>{};
 
   final annotationSend = ValueNotifier<int>(0);
   final toolsChanged = ValueNotifier<int>(0);
+  final composerMenu = ValueNotifier<ComposerMenu?>(null);
   final attachPaths = ValueNotifier<List<String>>(const []);
   final statisticsOpen = ValueNotifier(false);
   final annotations = ValueNotifier<List<BridgePreviewAnnotation>>(const []);

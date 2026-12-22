@@ -514,7 +514,7 @@ void main() {
       await show(tester, turns: [turnOf(1)]);
       await state.thread.setPermissions(BridgePermissions.supervised);
       await tester.pumpAndSettle();
-      final attach = tester.getRect(find.byTooltip('Attach files'));
+      final attach = tester.getRect(ChatBench.attach);
       final model = tester.getRect(modelChip);
       final permissions = tester.getRect(chatPermissions);
       final send = tester.getRect(find.byType(SendButton));

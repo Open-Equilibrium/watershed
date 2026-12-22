@@ -4,11 +4,14 @@ import 'package:flutter/material.dart';
 
 import '../menu.dart';
 import '../rust/api/git.dart';
+import '../rust/api/session.dart';
+import '../session/composer_menu.dart';
 import '../session/projects.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'branch_menu.dart';
 import 'git_actions.dart';
 import 'input_lane.dart';
 import 'issue_picker.dart';
@@ -53,12 +56,42 @@ class StartPage extends StatelessWidget {
   );
 }
 
+class ComposerMenus {
+  final model = GlobalKey<ModelMenuState>();
+  final permissions = GlobalKey<MenuButtonState<BridgePermissions>>();
+  final workspace = GlobalKey<MenuButtonState<bool>>();
+  final base = GlobalKey<BasePickerState>();
+  final host = GlobalKey<MenuButtonState<String?>>();
+
+  void toggle(ComposerMenu menu, BuildContext context, SessionState state) {
+    switch (menu) {
+      case ComposerMenu.model:
+        model.currentState?.toggle();
+      case ComposerMenu.effort:
+        model.currentState?.showLevels();
+      case ComposerMenu.permissions:
+        final chip = permissions.currentState;
+        chip == null ? model.currentState?.showPermissions() : chip.toggle();
+      case ComposerMenu.workspace:
+        workspace.currentState?.toggle();
+      case ComposerMenu.branch:
+        final picker = base.currentState;
+        picker == null
+            ? unawaited(showBranchMenu(context, state))
+            : picker.toggle();
+      case ComposerMenu.host:
+        host.currentState?.toggle();
+    }
+  }
+}
+
 class ComposerChips extends StatelessWidget {
-  const ComposerChips({super.key, required this.state});
+  const ComposerChips({super.key, required this.state, required this.menus});
 
   static const _roomForPermissionsLabel = 340.0;
 
   final SessionState state;
+  final ComposerMenus menus;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -86,6 +119,7 @@ class ComposerChips extends StatelessWidget {
           children: [
             Flexible(
               child: ModelMenu(
+                key: menus.model,
                 providers: thread.providers.value,
                 favorites: thread.favorites.value,
                 choice: thread.model.value,
@@ -106,6 +140,7 @@ class ComposerChips extends StatelessWidget {
               ),
             if (thread.items.value.isNotEmpty && permissions != usual)
               PermissionsMenu(
+                menu: menus.permissions,
                 value: permissions,
                 note: note,
                 iconOnly: room.maxWidth < _roomForPermissionsLabel,
@@ -125,9 +160,10 @@ String? _permissionsNote(SessionState state) =>
           'Some providers need the turn stopped first.';
 
 class StartStrip extends StatelessWidget {
-  const StartStrip({super.key, required this.state});
+  const StartStrip({super.key, required this.state, required this.menus});
 
   final SessionState state;
+  final ComposerMenus menus;
 
   @override
   Widget build(BuildContext context) {
@@ -150,11 +186,11 @@ class StartStrip extends StatelessWidget {
                 spacing: WsMetrics.space2,
                 runSpacing: WsMetrics.space2,
                 children: [
-                  RunOnMenu(state: state),
+                  RunOnMenu(state: state, menu: menus.host),
                   if (!state.agents.composing.value &&
                       state.startRoot.value != null &&
                       git.gitThread) ...[
-                    WorkspaceMenu(state: state),
+                    WorkspaceMenu(state: state, menus: menus),
                     if (!thread.builtIn)
                       IssueMenu(
                         key: ObjectKey(git),
@@ -167,6 +203,7 @@ class StartStrip extends StatelessWidget {
               ),
             ),
             PermissionsMenu(
+              menu: menus.permissions,
               value: thread.permissions.value,
               note: _permissionsNote(state),
               onChanged: (next) => unawaited(thread.setPermissions(next)),
@@ -179,14 +216,16 @@ class StartStrip extends StatelessWidget {
 }
 
 class RunOnMenu extends StatelessWidget {
-  const RunOnMenu({super.key, required this.state});
+  const RunOnMenu({super.key, required this.state, this.menu});
 
   final SessionState state;
+  final GlobalKey<MenuButtonState<String?>>? menu;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: state.startRoot,
     builder: (context, _) => MenuButton<String?>(
+      key: menu,
       tooltip: 'Agent host',
       entries: (choose) => [
         for (final address in state.hostAddresses)
@@ -247,9 +286,10 @@ class ProjectMenu extends StatelessWidget {
 }
 
 class WorkspaceMenu extends StatelessWidget {
-  const WorkspaceMenu({super.key, required this.state});
+  const WorkspaceMenu({super.key, required this.state, required this.menus});
 
   final SessionState state;
+  final ComposerMenus menus;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -269,6 +309,7 @@ class WorkspaceMenu extends StatelessWidget {
         runSpacing: WsMetrics.space2,
         children: [
           MenuButton<bool>(
+            key: menus.workspace,
             tooltip: 'Workspace',
             onSelected: (next) => state.thread.newWorktree.value = next,
             entries: (choose) => [
@@ -281,27 +322,28 @@ class WorkspaceMenu extends StatelessWidget {
               menu: true,
             ),
           ),
-          if (worktree) _BasePicker(state: state, base: base),
+          if (worktree) BasePicker(key: menus.base, state: state, base: base),
         ],
       );
     },
   );
 }
 
-class _BasePicker extends StatefulWidget {
-  const _BasePicker({required this.state, required this.base});
+class BasePicker extends StatefulWidget {
+  const BasePicker({super.key, required this.state, required this.base});
 
   final SessionState state;
   final String? base;
 
   @override
-  State<_BasePicker> createState() => _BasePickerState();
+  State<BasePicker> createState() => BasePickerState();
 }
 
-class _BasePickerState extends State<_BasePicker> {
+class BasePickerState extends State<BasePicker> {
+  final _menu = GlobalKey<MenuButtonState<String>>();
   BridgeRefs? _refs;
 
-  Future<void> _load(VoidCallback? open) async {
+  Future<void> toggle() async {
     final state = widget.state;
     final BridgeRefs refs;
     try {
@@ -312,19 +354,20 @@ class _BasePickerState extends State<_BasePicker> {
     }
     if (!mounted) return;
     setState(() => _refs = refs);
-    open?.call();
+    _menu.currentState?.toggle();
   }
 
   @override
   Widget build(BuildContext context) => MenuButton<String>(
+    key: _menu,
     onSelected: (name) => widget.state.thread.base.value = name,
     entries: (choose) => [
       for (final ref in _refs?.refs ?? const [])
         MenuRow(label: ref.shown, onTap: () => choose(ref.name)),
     ],
-    trigger: (open) => InkWell(
+    trigger: (_) => InkWell(
       borderRadius: BorderRadius.circular(WsMetrics.radius),
-      onTap: () => unawaited(_load(open)),
+      onTap: () => unawaited(toggle()),
       child: StartChip(
         icon: LucideIcons.gitBranch,
         label: widget.base == null ? 'Select ref' : 'From ${widget.base}',

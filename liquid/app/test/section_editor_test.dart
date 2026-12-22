@@ -10,6 +10,7 @@ import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/workspace/section/section_model.dart';
 import 'package:liquid/src/workspace/section/section_paragraph.dart';
 
+import 'file_clipboard.dart';
 import 'focus_kit.dart';
 
 BridgeParagraph paragraph(
@@ -173,6 +174,34 @@ void main() {
     }
     expect(editor.selection.value.base, (para: 0, offset: 1));
     expect(editor.selection.value.extent, (para: 1, offset: 1));
+  });
+
+  testWidgets('⌘⇧ with a letter belongs to the app, not to the Section', (
+    tester,
+  ) async {
+    final section = Section([paragraph('Plan')]);
+    final editor = await section.pump(tester);
+    final copied = recordClipboard(tester);
+    editor.focus.requestFocus();
+    await tester.pump();
+    editor.select((para: 0, offset: 0), (para: 0, offset: 2));
+    final selected = editor.selection.value;
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    for (final letter in [
+      LogicalKeyboardKey.keyX,
+      LogicalKeyboardKey.keyE,
+      LogicalKeyboardKey.keyB,
+      LogicalKeyboardKey.keyA,
+    ]) {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+      expect(await tester.sendKeyEvent(letter), isFalse, reason: '$letter');
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+      await tester.pumpAndSettle();
+      expect(editor.selection.value, selected);
+      expect(section.sent, isEmpty);
+    }
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    expect(copied, isEmpty);
   });
 
   testWidgets('typed Markdown sets a style or a mark', (tester) async {

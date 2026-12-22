@@ -63,6 +63,37 @@ void main() {
       expect(model.items, isEmpty);
     });
 
+    test('a file removed while its message is sent keeps its upload until the '
+        'send fails', () async {
+      for (final delivered in [true, false]) {
+        discards.clear();
+        final model = attachments();
+        await model.add(Future.value([file('notes.txt', 3)]), 'host-a');
+        await pumpEventQueue();
+        final sent = model.ready;
+        model.hold(sent);
+        await model.remove(model.items.single.key);
+        expect(model.items, isEmpty);
+        expect(discards, isEmpty);
+        model.release(sent, delivered: delivered);
+        expect(discards, delivered ? isEmpty : ['host-a ${sent.single.id}']);
+      }
+    });
+
+    test('an image drawn on while its message is sent keeps both uploads until '
+        'the send ends', () async {
+      final model = attachments();
+      await model.add(Future.value([file('shot.png', 3)]), 'host-a');
+      await pumpEventQueue();
+      final sent = model.ready;
+      model.hold(sent);
+      await model.redraw(model.items.single.key, 'shot.png', Uint8List(4));
+      expect(discards, isEmpty);
+      model.release(sent, delivered: true);
+      expect(discards, isEmpty);
+      expect(model.items.single.id, 'att-2');
+    });
+
     test(
       'a failed upload blocks the send until it is retried or removed',
       () async {
@@ -119,7 +150,6 @@ void main() {
       MediaPlatform.pickFiles = pickFiles;
     });
 
-    final attach = find.byTooltip('Attach files');
     final notes = find.text('notes.txt');
 
     testWidgets('a file attached without a project goes to This Mac, the '
@@ -138,7 +168,7 @@ void main() {
       await tap(tester, find.byKey(const Key('project no project')));
       expectNone(studioName);
       expectOne(find.text('Run on ${state.hostNameOf(null)}'));
-      await tap(tester, attach);
+      await ChatBench.attachFilesIn(tester);
       expect(studio.calls.where((call) => call.startsWith('upload ')), isEmpty);
       expect(here.calls.where((call) => call.startsWith('upload ')), [
         contains('notes.txt'),
@@ -150,7 +180,7 @@ void main() {
 
     Future<ChatBench> showAttached(WidgetTester tester) async {
       final chat = await showChat(tester);
-      await tap(tester, attach);
+      await ChatBench.attachFilesIn(tester);
       return chat;
     }
 
@@ -181,7 +211,7 @@ void main() {
       chat.session.gates['send'] = sending;
       await chat.submit();
       MediaPlatform.pickFiles = () async => [file('later.txt', 3)];
-      await tap(tester, attach);
+      await ChatBench.attachFilesIn(tester);
       sending.complete();
       await tester.pumpAndSettle();
       expect(chat.session.calls.last, endsWith('attachments=att-1'));
@@ -228,7 +258,7 @@ void main() {
       final chat = await showChat(tester);
       final picked = Completer<List<MediaSource>>();
       MediaPlatform.pickFiles = () => picked.future;
-      await tap(tester, attach);
+      await ChatBench.attachFilesIn(tester);
 
       await open(chat, 'thread-2');
       picked.complete([file('notes.txt', 3)]);
@@ -276,7 +306,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(chat.state.thread, same(shown));
 
-        await tap(tester, attach);
+        await ChatBench.attachFilesIn(tester);
         expectOne(notes);
         await tap(tester, find.byTooltip('Remove notes.txt'));
         expectNone(notes);
@@ -288,7 +318,7 @@ void main() {
 
         chat.state.chooseStartRoot(acmeRoot);
         await tester.pumpAndSettle();
-        await tap(tester, attach);
+        await ChatBench.attachFilesIn(tester);
         await chat.submit('For B');
         expect(received(), hasLength(2));
       });
@@ -300,14 +330,14 @@ void main() {
       chat.state.newSession();
       await tester.pumpAndSettle();
       chat.state.chooseStartRoot(acmeRoot);
-      await tap(tester, attach);
+      await ChatBench.attachFilesIn(tester);
       final attaching = Completer<void>();
       chat.host.session = FakeSession(id: 'thread-3')
         ..gates['subscribe'] = attaching;
       await chat.submit();
 
       MediaPlatform.pickFiles = () async => [file('extra.txt', 3)];
-      await tap(tester, attach);
+      await ChatBench.attachFilesIn(tester);
       expectOne(find.text('extra.txt'));
       attaching.complete();
       await tester.pumpAndSettle();
