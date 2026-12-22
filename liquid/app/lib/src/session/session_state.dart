@@ -9,6 +9,7 @@ import '../agent_hosts/agent_hosts.dart';
 import 'turn_scope.dart';
 import '../rust/api/agents.dart';
 import '../rust/api/attachments.dart';
+import '../rust/api/command_output.dart';
 import '../rust/api/host_settings.dart';
 import '../rust/api/details.dart';
 import '../rust/api/events.dart';

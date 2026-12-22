@@ -343,7 +343,7 @@ class ItemTile extends StatelessWidget {
             item: item,
             onOpenThread: (id) => unawaited(thread.openRelated(id)),
           ),
-          _ => ToolRow(item: item),
+          _ => ToolRow(item: item, output: thread.commandOutput),
         };
       },
     );

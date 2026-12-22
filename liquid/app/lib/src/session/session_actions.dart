@@ -449,6 +449,9 @@ extension ThreadActions on ThreadSession {
     await _state.act(session.cancelSetup, 'cancel the worktree setup');
   }
 
+  Stream<BridgeCommandOutput> commandOutput(int item) =>
+      _session?.commandOutput(item) ?? const Stream.empty();
+
   Future<void> openRelated(String id) async {
     if (_refuses('open the related thread')) return;
     final root = _state.listedThread(id, host)?.root ?? this.root;

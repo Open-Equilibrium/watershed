@@ -7,6 +7,7 @@ import '../rust/api/host_settings.dart';
 import '../rust/api/attachments.dart';
 import '../rust/api/browser.dart';
 import '../rust/api/capabilities.dart';
+import '../rust/api/command_output.dart';
 import '../rust/api/details.dart';
 import '../rust/api/events.dart';
 import '../rust/api/files.dart';
@@ -718,6 +719,16 @@ class SessionBackend with HeldOpen {
   Future<void> openInEditor(String editor) =>
       _session.openInEditor(editor: editor);
   Future<BridgeHostResources> hostResources() => _session.hostResources();
+
+  static var _outputViews = 0;
+
+  Stream<BridgeCommandOutput> commandOutput(int item) {
+    final view = _outputViews++;
+    return _sessionStream(
+      (session) => session.commandOutput(view: view, item: item),
+      (session) => session.commandOutputStop(view: view),
+    );
+  }
 
   Future<void> terminalOpen(
     String terminal, {

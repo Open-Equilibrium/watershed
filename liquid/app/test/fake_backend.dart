@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import 'package:liquid/src/rust/api/agents.dart';
 import 'package:liquid/src/rust/api/browser.dart';
 import 'package:liquid/src/rust/api/capabilities.dart';
+import 'package:liquid/src/rust/api/command_output.dart';
 import 'package:liquid/src/rust/api/host_settings.dart';
 import 'package:liquid/src/rust/api/attachments.dart';
 import 'package:liquid/src/rust/api/details.dart';
@@ -1617,6 +1618,21 @@ class FakeSession with CallHooks, HeldOpen implements SessionBackend {
         diskFreeBytes: 107374182400,
         diskTotalBytes: 214748364800,
       );
+
+  final commandOutputs = <int, StreamController<BridgeCommandOutput>>{};
+
+  @override
+  Stream<BridgeCommandOutput> commandOutput(int item) {
+    calls.add('output $item');
+    return commandOutputs
+        .putIfAbsent(
+          item,
+          () => StreamController<BridgeCommandOutput>.broadcast(
+            onCancel: () => _stopStream('output stop $item'),
+          ),
+        )
+        .stream;
+  }
 
   final terminalOutput = <String, StreamController<BridgeTerminalEvent>>{};
 
