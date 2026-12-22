@@ -9,4 +9,5 @@ Use `"{{LIQ}}"` (quote the path: it contains spaces) for Tables. Run `"{{LIQ}}" 
 
 - Change rows with `"{{LIQ}}" row add|set|rm`; read them with `"{{LIQ}}" table rows`, following its cursor.
 - A row with a `page` has a Page of its own: read its fields and text with `"{{LIQ}}" page read <page>`.
+- In a Table with an ID field, `APP-142` names its row wherever a row or its Page is asked for, and `--where ID=APP-142` finds it. New rows get their number by themselves; nobody writes it.
 - Fields, formulas and Views are changed in Liquid, not with liq. Ask the person to change them there.
