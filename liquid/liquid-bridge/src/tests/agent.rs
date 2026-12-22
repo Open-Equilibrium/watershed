@@ -93,6 +93,7 @@ fn begin(project: &AgentProject, prompt: &str) -> AgentSession {
             Vec::new(),
             Vec::new(),
             Vec::new(),
+            Vec::new(),
             BridgeSetChoice::no_set(),
             BridgeToolChanges::default(),
         )
@@ -233,6 +234,7 @@ fn a_session_starts_under_its_given_id_branch_and_title_and_only_a_built_in_one_
             Vec::new(),
             Vec::new(),
             Vec::new(),
+            Vec::new(),
         )
     };
     let blocked = fixture.0.0.join("blocked");
@@ -255,6 +257,7 @@ fn a_session_starts_under_its_given_id_branch_and_title_and_only_a_built_in_one_
             Some("7-given".to_owned()),
             None,
             BridgePermissions::FullAccess,
+            Vec::new(),
             Vec::new(),
             Vec::new(),
             Vec::new(),
@@ -527,6 +530,7 @@ fn a_project_starts_finds_opens_archives_and_deletes_its_sessions() {
             Vec::new(),
             Vec::new(),
             Vec::new(),
+            Vec::new(),
             BridgeSetChoice::no_set(),
             BridgeToolChanges::default(),
         )
@@ -561,6 +565,7 @@ fn a_project_starts_finds_opens_archives_and_deletes_its_sessions() {
             None,
             None,
             BridgePermissions::FullAccess,
+            Vec::new(),
             Vec::new(),
             Vec::new(),
             Vec::new(),
@@ -623,6 +628,11 @@ fn a_draft_start_carries_its_annotations_and_diff_comments_into_the_first_messag
             Vec::new(),
             vec![comment],
             vec![annotation],
+            vec![BridgeThreadReference {
+                environment: "env-1".to_owned(),
+                thread: "thread-2".to_owned(),
+                title: "Side chat".to_owned(),
+            }],
             BridgeSetChoice::no_set(),
             BridgeToolChanges::default(),
         )
@@ -649,7 +659,7 @@ fn a_draft_start_carries_its_annotations_and_diff_comments_into_the_first_messag
         .expect("T3 stores the first message");
     let records = message["context"]["records"].as_array().expect("records");
     let kinds: Vec<&str> = records.iter().filter_map(|r| r["kind"].as_str()).collect();
-    assert_eq!(kinds, ["review-comment", "preview-annotation"]);
+    assert_eq!(kinds, ["review-comment", "preview-annotation", "thread"]);
     assert_eq!(records[1]["comment"], "Make this larger.");
     stop(service);
 }
@@ -955,6 +965,7 @@ fn a_session_queues_edits_cancels_and_stops_turns_through_the_bridge() {
             None,
             None,
             BridgePermissions::Supervised,
+            Vec::new(),
             Vec::new(),
             Vec::new(),
             Vec::new(),

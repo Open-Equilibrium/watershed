@@ -803,6 +803,7 @@ fn outgoing_of(
     attachments: Vec<BridgeAttachment>,
     review_comments: Vec<BridgeReviewComment>,
     preview_annotations: Vec<BridgePreviewAnnotation>,
+    threads: Vec<BridgeThreadReference>,
 ) -> Outgoing {
     Outgoing {
         attachments: attachments.into_iter().map(Attachment::from).collect(),
@@ -813,6 +814,14 @@ fn outgoing_of(
         preview_annotations: preview_annotations
             .into_iter()
             .map(PreviewAnnotation::from)
+            .collect(),
+        threads: threads
+            .into_iter()
+            .map(|thread| ThreadReference {
+                environment: thread.environment,
+                thread: thread.thread,
+                title: thread.title,
+            })
             .collect(),
         ..Outgoing::default()
     }
@@ -833,6 +842,7 @@ impl AgentProject {
         attachments: Vec<BridgeAttachment>,
         review_comments: Vec<BridgeReviewComment>,
         preview_annotations: Vec<BridgePreviewAnnotation>,
+        threads: Vec<BridgeThreadReference>,
         choice: BridgeSetChoice,
         changes: BridgeToolChanges,
     ) -> Result<AgentSession, String> {
@@ -850,7 +860,7 @@ impl AgentProject {
             title,
             set: choice.to_core()?,
             changes: changes.mirror(),
-            outgoing: outgoing_of(attachments, review_comments, preview_annotations),
+            outgoing: outgoing_of(attachments, review_comments, preview_annotations, threads),
         }))?;
         Ok(AgentSession::new(thread, self.root.clone()))
     }
@@ -867,6 +877,7 @@ impl AgentProject {
         attachments: Vec<BridgeAttachment>,
         review_comments: Vec<BridgeReviewComment>,
         preview_annotations: Vec<BridgePreviewAnnotation>,
+        threads: Vec<BridgeThreadReference>,
     ) -> Result<AgentSession, String> {
         self.start_built_in_in(
             &threads::folder()?,
@@ -879,6 +890,7 @@ impl AgentProject {
             attachments,
             review_comments,
             preview_annotations,
+            threads,
         )
     }
 
@@ -895,6 +907,7 @@ impl AgentProject {
         attachments: Vec<BridgeAttachment>,
         review_comments: Vec<BridgeReviewComment>,
         preview_annotations: Vec<BridgePreviewAnnotation>,
+        threads: Vec<BridgeThreadReference>,
     ) -> Result<AgentSession, String> {
         threads::remember(folder, &thread, LIQUID_AI)?;
         self.start(
@@ -909,6 +922,7 @@ impl AgentProject {
             attachments,
             review_comments,
             preview_annotations,
+            threads,
             BridgeSetChoice::no_set(),
             BridgeToolChanges::default(),
         )
@@ -1293,17 +1307,9 @@ impl AgentSession {
         compact: bool,
     ) -> Result<(), String> {
         let outgoing = Outgoing {
-            threads: threads
-                .into_iter()
-                .map(|thread| ThreadReference {
-                    environment: thread.environment,
-                    thread: thread.thread,
-                    title: thread.title,
-                })
-                .collect(),
             fresh,
             compact,
-            ..outgoing_of(attachments, review_comments, preview_annotations)
+            ..outgoing_of(attachments, review_comments, preview_annotations, threads)
         };
         run(self.thread.send_with(&text, steer, outgoing))
     }
