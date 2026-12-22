@@ -4,6 +4,7 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import 'automation.dart';
 import 'calculation.dart';
 import 'media.dart';
 
@@ -18,6 +19,7 @@ class BridgeCell {
   final bool checked;
   final List<BridgeMedia> files;
   final List<BridgeLinkedRow> links;
+  final BridgeWorker? worker;
 
   const BridgeCell({
     required this.kind,
@@ -26,6 +28,7 @@ class BridgeCell {
     required this.checked,
     required this.files,
     required this.links,
+    this.worker,
   });
 
   @override
@@ -35,7 +38,8 @@ class BridgeCell {
       number.hashCode ^
       checked.hashCode ^
       files.hashCode ^
-      links.hashCode;
+      links.hashCode ^
+      worker.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -47,7 +51,8 @@ class BridgeCell {
           number == other.number &&
           checked == other.checked &&
           files == other.files &&
-          links == other.links;
+          links == other.links &&
+          worker == other.worker;
 }
 
 enum BridgeCellKind {
@@ -59,6 +64,7 @@ enum BridgeCellKind {
   checkbox,
   files,
   links,
+  agent,
 }
 
 class BridgeComputed {
@@ -178,6 +184,7 @@ enum BridgeFieldKind {
   formula,
   button,
   link,
+  agent,
 }
 
 class BridgeFieldTotal {
