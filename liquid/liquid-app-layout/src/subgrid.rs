@@ -618,6 +618,15 @@ impl Pass<'_, '_, '_> {
         Some(items)
     }
 
+    pub(crate) fn rows_within(&mut self, id: NodeId, inputs: LayoutInput) -> Option<f32> {
+        if self.leads(id) || self.follows(id).contains(&true) {
+            return None;
+        }
+        let kids = self.node(id).children.clone();
+        let rows = self.probe(id, inputs, kids, false)?.info.rows.positions;
+        Some(rows.last()?.end - rows.first()?.start)
+    }
+
     pub(crate) fn grid(&mut self, id: NodeId, inputs: LayoutInput) -> LayoutOutput {
         if self.leads(id) || self.follows(id).contains(&true) {
             return self.leading(id, inputs).unwrap_or(LayoutOutput::HIDDEN);

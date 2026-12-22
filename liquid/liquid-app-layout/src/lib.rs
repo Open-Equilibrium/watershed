@@ -5,6 +5,7 @@ mod grid;
 mod legend;
 mod length;
 mod limits;
+mod ratio;
 mod replaced;
 mod seen;
 mod style;
