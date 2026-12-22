@@ -88,30 +88,92 @@ pub(crate) fn of(thread: &Value) -> Signals {
 }
 
 pub(crate) fn asks_of_children(threads: &Value) -> HashMap<&str, Asks> {
-    let parents: HashMap<&str, &str> = each(threads)
-        .filter(|thread| child(thread))
-        .filter_map(|thread| {
-            Some((
-                thread["id"].as_str()?,
-                thread["lineage"]["parentThreadId"].as_str()?,
-            ))
-        })
+    let by_id: HashMap<&str, &Value> = each(threads)
+        .filter_map(|thread| Some((thread["id"].as_str()?, thread)))
         .collect();
     let mut asked = HashMap::new();
+    let mut tell = |parent, asks: Asks| {
+        let known = asked.entry(parent).or_insert(asks);
+        *known = (*known).max(asks);
+    };
     for thread in each(threads) {
-        let (Some(asks), Some(mut at)) = (thread_state::asks(thread), thread["id"].as_str()) else {
+        let lineage = &thread["lineage"];
+        let Some(mut above) = lineage["parentThreadId"].as_str() else {
             continue;
         };
-        for _ in 0..parents.len() {
-            let Some(parent) = parents.get(at) else {
+        if lineage["sideChat"] == true {
+            let waits = thread_state::waits_on_person(thread).then_some(Asks::Input);
+            if let Some(asks) = thread_state::asks(thread).or(waits) {
+                tell(above, asks);
+            }
+            continue;
+        }
+        let Some(asks) = subagent_asks(thread) else {
+            continue;
+        };
+        if asks == Asks::Input
+            && let Some(parent) = by_id.get(above)
+            && let Some(at) = millis(&thread["pendingRuntimeRequest"]["createdAt"])
+            && wake_is_pending(parent, at)
+        {
+            continue;
+        }
+        for _ in 0..by_id.len() {
+            let parent = by_id.get(above);
+            if asks == Asks::Input && parent.is_none_or(|parent| run_is_live(parent)) {
+                break;
+            }
+            tell(above, asks);
+            let next = parent
+                .map(|parent| &parent["lineage"])
+                .filter(|lineage| {
+                    lineage["relationshipToParent"] == "subagent" || lineage["sideChat"] == true
+                })
+                .and_then(|lineage| lineage["parentThreadId"].as_str());
+            let Some(next) = next else {
                 break;
             };
-            at = parent;
-            let known = asked.entry(at).or_insert(asks);
-            *known = (*known).max(asks);
+            above = next;
         }
     }
     asked
+}
+
+fn subagent_asks(thread: &Value) -> Option<Asks> {
+    if thread["lineage"]["relationshipToParent"] != "subagent"
+        || thread["creationSource"] == "provider"
+    {
+        return None;
+    }
+    let person_only = thread["pendingRuntimeRequest"]["userOnly"] == true;
+    let waits = thread_state::waits_on_person(thread);
+    let asks = (run_is_live(thread) || person_only)
+        .then(|| thread_state::asks(thread))
+        .flatten()
+        .or(waits.then_some(Asks::Input))?;
+    Some(if asks == Asks::Input && (person_only || waits) {
+        Asks::PersonOnly
+    } else {
+        asks
+    })
+}
+
+fn run_is_live(thread: &Value) -> bool {
+    match thread.get("activityRunStatus") {
+        Some(status) => !status.is_null(),
+        None => matches!(
+            thread["status"].as_str(),
+            Some("preparing" | "starting" | "running" | "waiting")
+        ),
+    }
+}
+
+fn wake_is_pending(parent: &Value, asked: u64) -> bool {
+    let since = |field: &str| millis(&parent[field]).is_some_and(|at| at >= asked);
+    let status = parent["status"].as_str();
+    status == Some("queued")
+        || !(since("latestRunRequestedAt")
+            || matches!(status, Some("interrupted" | "cancelled")) && since("latestRunCompletedAt"))
 }
 
 pub(crate) fn running_terminals(metadata: Option<&Value>) -> HashMap<String, u32> {
@@ -157,21 +219,110 @@ mod tests {
     }
 
     #[test]
-    fn a_child_threads_request_reaches_every_thread_above_it() {
-        let under = |id: &str, parent: &str, request: Option<&str>| {
-            json!({"id": id, "lineage": {"parentThreadId": parent, "relationshipToParent": "subagent"},
-                "pendingRuntimeRequest": request.map(|kind| json!({"kind": kind}))})
+    fn a_child_threads_request_reaches_the_threads_above_it_as_in_t3_code() {
+        let asked_at = "2026-12-01T12:00:00Z";
+        let under = |id: &str, parent: &str, extra: Value| {
+            let mut thread = json!({"id": id, "status": "running",
+                "lineage": {"parentThreadId": parent, "relationshipToParent": "subagent"}});
+            for (key, value) in extra.as_object().into_iter().flatten() {
+                thread[key] = value.clone();
+            }
+            thread
         };
-        let threads = json!([
-            json!({"id": "root", "lineage": {}}),
-            under("one", "root", Some("user_input")),
-            under("two", "one", Some("command")),
-            json!({"id": "fork", "lineage": {"parentThreadId": "root", "relationshipToParent": "fork"},
-                "pendingRuntimeRequest": {"kind": "command"}}),
-        ]);
-        let asked = asks_of_children(&threads);
-        assert_eq!(asked.get("root"), Some(&Asks::Approval));
-        assert_eq!(asked.get("one"), Some(&Asks::Approval));
-        assert_eq!(asked.len(), 2);
+        let asks =
+            |kind: &str| json!({"pendingRuntimeRequest": {"kind": kind, "createdAt": asked_at}});
+        let answered = json!({"id": "root", "status": "idle", "lineage": {},
+            "latestRunRequestedAt": "2026-12-01T12:01:00Z"});
+        let live = json!({"id": "root", "status": "running", "lineage": {},
+            "latestRunRequestedAt": "2026-12-01T12:01:00Z"});
+        let told = |threads: Value| {
+            let asked = asks_of_children(&threads);
+            (asked.get("root").copied(), asked.get("one").copied())
+        };
+        let approval = Some(Asks::Approval);
+        let input = Some(Asks::Input);
+        for (what, threads, expected) in [
+            (
+                "an approval goes up the whole chain, past live threads",
+                json!([
+                    live,
+                    under("one", "root", json!({})),
+                    under("two", "one", asks("command"))
+                ]),
+                (approval, approval),
+            ),
+            (
+                "a question goes to an idle thread",
+                json!([answered, under("one", "root", asks("user_input"))]),
+                (input, None),
+            ),
+            (
+                "a live thread answers its child itself",
+                json!([live, under("one", "root", asks("user_input"))]),
+                (None, None),
+            ),
+            (
+                "an idle thread is first woken to answer",
+                json!([{"id": "root", "status": "idle", "lineage": {},
+                    "latestRunRequestedAt": "2026-12-01T11:00:00Z"},
+                    under("one", "root", asks("user_input"))]),
+                (None, None),
+            ),
+            (
+                "a question of a run that ended waits for nobody",
+                json!([
+                    answered,
+                    under(
+                        "one",
+                        "root",
+                        json!({"status": "completed",
+                    "pendingRuntimeRequest": {"kind": "user_input", "createdAt": asked_at}})
+                    )
+                ]),
+                (None, None),
+            ),
+            (
+                "only the person can end this wait",
+                json!([
+                    live,
+                    under(
+                        "one",
+                        "root",
+                        json!({"status": "completed",
+                    "pendingBackgroundTasks": [{"needsUserAction": true}]})
+                    )
+                ]),
+                (Some(Asks::PersonOnly), None),
+            ),
+            (
+                "a provider's own subagent asks on its parent",
+                json!([
+                    live,
+                    under(
+                        "one",
+                        "root",
+                        json!({"creationSource": "provider",
+                    "pendingRuntimeRequest": {"kind": "command"}})
+                    )
+                ]),
+                (None, None),
+            ),
+            (
+                "a side chat asks its person directly",
+                json!([live, {"id": "one", "status": "idle",
+                    "lineage": {"parentThreadId": "root", "relationshipToParent": "fork", "sideChat": true},
+                    "pendingRuntimeRequest": {"kind": "user_input", "createdAt": asked_at}}]),
+                (input, None),
+            ),
+            (
+                "a fork asks for itself",
+                json!([live, {"id": "one", "status": "running",
+                    "lineage": {"parentThreadId": "root", "relationshipToParent": "fork"},
+                    "pendingRuntimeRequest": {"kind": "command"}}]),
+                (None, None),
+            ),
+        ] {
+            assert_eq!(told(threads), expected, "{what}");
+        }
     }
 }

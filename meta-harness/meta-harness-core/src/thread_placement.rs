@@ -56,11 +56,11 @@ pub(crate) fn of(thread: &Value, children: Option<Asks>) -> Placement {
             .flatten()])
         .flatten()
         .max();
-    let question = input
-        && match (snoozed_at, question_at) {
-            (Some(snoozed), Some(asked)) => asked > snoozed,
-            _ => true,
-        };
+    let fresh = match (snoozed_at, question_at) {
+        (Some(snoozed), Some(asked)) => asked > snoozed,
+        _ => true,
+    };
+    let question = input && (fresh || children.is_some());
     let failed_at = run_completed.or(updated);
     let failed = !thread["lastError"].is_null()
         && match (snoozed_at, failed_at) {
@@ -128,7 +128,7 @@ pub(crate) fn of(thread: &Value, children: Option<Asks>) -> Placement {
         snoozed_ms: snoozed_at,
         raised_ms: [
             failed.then_some(failed_at).flatten(),
-            question.then_some(question_at).flatten(),
+            (input && fresh).then_some(question_at).flatten(),
         ]
         .into_iter()
         .flatten()
@@ -337,6 +337,14 @@ mod tests {
             }
             assert!(check(&of(&thread, None)), "{extra}");
         }
+    }
+
+    #[test]
+    fn a_childs_question_wakes_a_snoozed_thread_that_has_an_older_one_itself() {
+        let thread = json!({"snoozedAt": "2026-12-01T12:00:00Z", "pendingRuntimeRequest":
+            {"kind": "user_input", "createdAt": "2026-12-01T11:00:00Z"}});
+        assert!(!of(&thread, None).raised_hand);
+        assert!(of(&thread, Some(Asks::Input)).raised_hand);
     }
 
     #[test]

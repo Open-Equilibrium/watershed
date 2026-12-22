@@ -22,6 +22,7 @@ pub enum ThreadState {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Asks {
     Input,
+    PersonOnly,
     Approval,
 }
 
