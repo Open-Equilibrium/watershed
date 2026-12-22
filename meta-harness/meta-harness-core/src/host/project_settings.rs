@@ -1,5 +1,6 @@
 use crate::host::each;
 use std::collections::HashSet;
+use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -201,6 +202,11 @@ fn next_script_id(name: &str, taken: &HashSet<String>) -> String {
         .collect()
 }
 
+pub(crate) fn is_at(project: &Value, root: &str) -> bool {
+    let found = project["workspaceRoot"].as_str();
+    found.is_some_and(|found| Path::new(found) == Path::new(root))
+}
+
 impl Host {
     async fn project_at(&self, root: &str) -> Result<(String, Value, Value), String> {
         self.project_found(root)
@@ -221,8 +227,8 @@ impl Host {
             .pointer_mut("/snapshot/projects")
             .map(Value::take)
             .unwrap_or_default();
-        let Some(project) = each(&projects)
-            .find(|p| p["workspaceRoot"].as_str() == Some(root) && p["deletedAt"].is_null())
+        let Some(project) =
+            each(&projects).find(|project| is_at(project, root) && project["deletedAt"].is_null())
         else {
             return Ok(None);
         };
