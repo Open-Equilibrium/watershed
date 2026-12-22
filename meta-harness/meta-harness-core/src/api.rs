@@ -233,6 +233,10 @@ pub(crate) enum HostsCall {
         thread: String,
         tools: crate::CarriedTools,
     },
+    Adopted {
+        thread: String,
+        handoff: String,
+    },
     Revoke(String),
     Add {
         address: String,

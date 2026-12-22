@@ -208,6 +208,7 @@ impl Service {
         ));
         agents::start_all(&shared);
         carry::resume(&shared);
+        carry::detach(&shared, agents::keep_listed(shared.clone()));
         carry::detach(&shared, sets::keep(shared.clone()));
         let retrying = shared.clone();
         let retry = tokio::spawn(async move {
@@ -690,6 +691,10 @@ impl Session {
                     .await
                     .map(|_| ())?)
             }
+            HostsCall::Adopted { thread, handoff } => {
+                let (_, handle) = self.arrived(&thread).await?;
+                to(adoption::adopted(shared, &handle, &handoff).await?)
+            }
             HostsCall::Revoke(name) => {
                 let had_client = shared.links.revoke(&shared.store, &name).await?;
                 let _ = shared.revoked.send(name.clone());
@@ -906,6 +911,9 @@ impl Session {
             }
             ThreadCall::SetTools { set, changes } => {
                 to(sets::switch(&self.shared, &thread, &set, changes).await?)
+            }
+            ThreadCall::SetAutomationEnabled { id, enabled } => {
+                agents::set_automation_enabled(&self.shared, &thread, id, enabled).await
             }
             call => calls::thread_call(&thread, call).await,
         }
