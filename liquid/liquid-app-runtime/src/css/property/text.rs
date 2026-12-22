@@ -270,7 +270,7 @@ fn font_size(value: &[Token], context: &Context) -> Outcome<(f64, Json)> {
             }
         },
     };
-    Ok((size.clamp(1.0, 1000.0), kind))
+    Ok((size.clamp(0.0, 1000.0), kind))
 }
 
 fn font(value: &[Token], context: &Context, out: &mut Props) -> Outcome {

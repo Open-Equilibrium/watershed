@@ -71,6 +71,41 @@ final class CssFonts {
 
   static const last = 'Times';
 
+  static const _tops = {
+    'apple chancery': 0.7930,
+    'papyrus': 0.7104,
+    'helvetica': 0.8152,
+    'courier': 0.7860,
+    'arial': 0.7758,
+    'times new roman': 0.7626,
+    'georgia': 0.7772,
+    'verdana': 0.7874,
+    'tahoma': 0.7874,
+    'trebuchet ms': 0.7824,
+    'courier new': 0.7648,
+    'menlo': 0.7598,
+    'avenir': 0.7548,
+    'futura': 0.7604,
+    'gill sans': 0.7502,
+    'impact': 0.8760,
+    'comic sans ms': 0.7328,
+    'lucida grande': 0.7928,
+    'hoefler text': 0.7456,
+    'american typewriter': 0.7934,
+    'andale mono': 0.7770,
+    'arial narrow': 0.7758,
+    'noteworthy': 0.7494,
+    'snell roundhand': 0.7778,
+    'brush script mt': 0.7084,
+    'big caslon': 0.7424,
+    'cochin': 0.7402,
+    'rockwell': 0.7566,
+    'superclarendon': 0.7750,
+    'phosphate': 0.9752,
+  };
+
+  static double? topOf(String family) => _tops[family.toLowerCase()];
+
   static const raised = {'Times', 'Helvetica', 'Courier'};
 
   static const _tracks = {
@@ -140,9 +175,27 @@ final class CssFonts {
     },
   };
 
+  static const own = 'app-font-';
+
+  static const _black = {
+    system,
+    'Papyrus',
+    'Avenir',
+    'Avenir Next',
+    'Avenir Next Condensed',
+    'Gill Sans',
+    'Optima',
+    'Charter',
+    'Snell Roundhand',
+    'Iowan Old Style',
+    'Superclarendon',
+    'Hiragino Sans',
+  };
+
   static int hundreds(String family, double weight) {
     final wanted = (weight / 100).round().clamp(1, 9) * 100;
-    return _heavier[family]?[wanted] ?? wanted;
+    final most = _black.contains(family) || family.startsWith(own) ? 900 : 800;
+    return _heavier[family]?[wanted] ?? math.min(wanted, most);
   }
 
   static bool leans(String family, double weight, {required bool wanted}) =>
@@ -255,9 +308,21 @@ final class CssFonts {
   static double _bare(String text) =>
       _plain[text] ??= _wide('No such font', last, sample: text);
 
-  String _named(String family) => family == 'BlinkMacSystemFont'
-      ? _generic['system-ui']!
-      : _generic[family.toLowerCase()] ?? family;
+  static final _spelled = {
+    for (final name in [
+      ..._heavier.keys,
+      ..._black,
+      ..._tracks.keys,
+      ...raised,
+      ...serifFonts,
+      'Marker Felt',
+    ])
+      name.toLowerCase(): name,
+    'blinkmacsystemfont': system,
+    ..._generic,
+  };
+
+  String _named(String family) => _spelled[family.toLowerCase()] ?? family;
 
   bool varies(List<Object?> faces, String text) =>
       text.runes.any(isSymbol) || ranged(faces);

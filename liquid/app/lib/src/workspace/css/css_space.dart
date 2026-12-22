@@ -82,7 +82,7 @@ Matrix4 _placed(Box box) {
 Matrix4 spaceMatrix(Box box) => _flat(_placed(box));
 
 bool turnedAway(Box box) {
-  if (box.style.str('backface-visibility') != 'hidden') return false;
+  if (!box.style.turns) return false;
   final matrix = _placed(box);
   Offset at(double x, double y) =>
       MatrixUtils.transformPoint(matrix, Offset(x, y));

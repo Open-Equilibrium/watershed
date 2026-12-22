@@ -223,3 +223,9 @@
 .a { transform: rotate(90deg); } .b { transform: scale(1.5, 1); margin-left: 8.4px; } .c { transform: rotate(90deg) translate(1.3px, 0.4px); border: 1px solid #000; } .d { transform: translate(0.3px, 0.2px); } .page .e { width: 6.4px; height: 5.3px; margin: 2.3px; background: #fc0; }
 ---
 <div className="page"><div className="a">X</div><div className="b">XX<div className="e" /></div><div className="c"><div className="e" /></div><div className="d">X</div><svg className="a" viewBox="0 0 20 12"><rect x="2" y="2" width="9" height="6" fill="#fc0" /></svg><div className="a"><div className="e a" /></div></div>
+
+=== cards-turned-in-space paint=2
+.page { padding: 10px; } .card { width: 60px; height: 40px; perspective: 900px; margin-bottom: 8px; padding: 0; border: 0; display: block; } .inner { position: relative; display: block; width: 100%; height: 100%; transform-style: preserve-3d; } .on .inner { transform: rotateY(180deg); }
+.m { position: absolute; inset: 0; width: 100%; height: 100%; } .face { position: absolute; inset: 0; display: flex; backface-visibility: hidden; overflow: hidden; } .front { background: #fc0; } .back { background: #369; transform: rotateY(180deg); } .back i { width: 20px; height: 20px; background: #c33; margin: 4px; }
+---
+<div className="page"><button className="card"><span className="inner"><span className="face front"><svg className="m" viewBox="0 0 60 40"><circle cx="20" cy="20" r="9" fill="#063" /></svg></span><span className="face back"><i /></span></span></button><button className="card on"><span className="inner"><span className="face front"><svg className="m" viewBox="0 0 60 40"><circle cx="20" cy="20" r="9" fill="#063" /></svg></span><span className="face back"><i /></span></span></button></div>

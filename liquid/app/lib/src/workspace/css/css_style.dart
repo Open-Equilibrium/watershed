@@ -237,6 +237,8 @@ final class CssStyle {
   }.any((word) => word == map['overflow-x'] || word == map['overflow-y']);
   late final bool clipsText = list('background-clip').contains('text');
 
+  late final bool turns = str('backface-visibility') == 'hidden';
+
   late final bool stacks =
       (positioned && z != null) ||
       position == 'fixed' ||

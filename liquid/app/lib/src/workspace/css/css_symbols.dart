@@ -2,7 +2,7 @@ const emojiFont = 'Apple Color Emoji';
 const interfaceFont = 'Hiragino Sans';
 const interfaceScale = 0.9234375;
 
-const _serif = {
+const serifFonts = {
   'Times',
   'Times New Roman',
   'Georgia',
@@ -104,6 +104,6 @@ String? symbolFont(int code, String family, {required bool system}) => (system
     ? _systems
     : family == 'Courier'
     ? _typeds
-    : _serif.contains(family)
+    : serifFonts.contains(family)
     ? _serifs
     : _plains)[code];

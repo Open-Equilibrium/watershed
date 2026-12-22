@@ -516,3 +516,35 @@ input { display: block; width: 60px; margin: 0 0 3px; }
 .b { background: #ffcc66; } .c { appearance: none; } .d { appearance: none; background: transparent; } .e { border-radius: 6px; } .f { padding: 3px; }
 ---
 <div className="page"><input type="range" value="30" /><input type="range" className="b" value="50" /><input type="range" className="c" value="80" /><input type="range" className="d" value="80" /><input type="range" className="e" value="80" /><input type="range" className="f" value="80" /><input type="range" value="30" disabled={true} /></div>
+
+=== pickers-in-full-width paint=1
+.page { padding: 4px; } input { color: transparent; font: 16px Ahem; display: block; box-sizing: border-box; width: 100%; padding: 6px 8px; margin-bottom: 3px; border: 1px solid #369; }
+.b { padding: 0; border: 0; } .c { font-size: 13px; background: transparent; }
+---
+<div className="page"><input type="date" defaultValue="2026-01-02" /><input className="b" type="date" defaultValue="2026-01-02" /><input className="c" type="date" defaultValue="2026-01-02" /><input type="date" readOnly={true} defaultValue="2026-01-02" /><input type="time" defaultValue="10:20" /><input type="time" readOnly={true} defaultValue="10:20" /></div>
+
+=== accents-near-the-track paint=1
+.page { padding: 4px; } input, progress { display: block; width: 90px; margin: 0 0 6px; } .a { accent-color: #2a9d8f; } .b { accent-color: #e76f51; } .c { accent-color: #fc0; } .d { accent-color: #888; } .n { color-scheme: dark; } .e { accent-color: #777; }
+input[type="checkbox"], input[type="radio"] { width: 13px; }
+---
+<div className="page"><div><input type="range" className="a" /><progress value="0.4" className="a" /><input type="checkbox" className="a" defaultChecked={true} /><input type="radio" className="a" defaultChecked={true} /></div><div><input type="range" className="b" /><progress value="0.4" className="b" /><input type="checkbox" className="b" defaultChecked={true} /><input type="radio" className="b" defaultChecked={true} /></div><div><input type="range" className="c" /><progress value="0.4" className="c" /><input type="checkbox" className="c" defaultChecked={true} /><input type="radio" className="c" defaultChecked={true} /></div><div><input type="range" className="d" /><progress value="0.4" className="d" /><input type="checkbox" className="d" defaultChecked={true} /><input type="radio" className="d" defaultChecked={true} /></div><div><input type="range" className="e" /><progress value="0.4" className="e" /><input type="checkbox" className="e" defaultChecked={true} /><input type="radio" className="e" defaultChecked={true} /></div><div><input type="range" className="a n" /><progress value="0.4" className="a n" /><input type="checkbox" className="a n" defaultChecked={true} /><input type="radio" className="a n" defaultChecked={true} /></div><div><input type="range" className="e n" /><progress value="0.4" className="e n" /><input type="checkbox" className="e n" defaultChecked={true} /><input type="radio" className="e n" defaultChecked={true} /></div></div>
+
+=== meters-in-a-dark-page paint=1
+:root { color-scheme: dark; } .page { padding: 4px; } meter { display: block; margin-bottom: 4px; width: 80px; height: 16px; } .l { color-scheme: light; }
+---
+<div className="page"><meter min={0} max={5} value={3} /><meter value={0.2} low={0.3} optimum={0.9} /><meter value={0.2} low={0.3} high={0.6} optimum={0.9} /><meter className="l" value={0.5} /></div>
+
+=== controls-in-a-dark-part paint=1
+.page { padding: 4px; } .d { color-scheme: dark; background: #222; padding: 3px; } input, textarea, select, button, fieldset { font: 8px Ahem; display: block; margin: 0 0 3px; width: 60px; } a { color: -webkit-link; font: 8px Ahem; } input[type="date"] { width: 100px; }
+---
+<div className="page"><div className="d"><input defaultValue="X" /><input disabled={true} defaultValue="X" /><textarea rows={1} defaultValue="X" /><button>X</button><button disabled={true}>X</button><input type="date" defaultValue="2026-01-02" /><fieldset>X</fieldset><a href="https://example.com">X</a><input type="submit" value="X" /><input type="submit" disabled={true} value="X" /></div></div>
+
+=== pickers-at-other-sizes paint=1
+.page { padding: 5.3px 4.6px; display: grid; gap: 6px; } input { font: 16px Ahem; border: 0; padding: 0; background: #fff; color: transparent; width: 200px; } .b { font-size: 20px; } .c { font-size: 11px; } .d { height: 41px; }
+---
+<div className="page"><input type="date" defaultValue="2026-03-04" /><input className="b" type="date" defaultValue="2026-03-04" /><input className="c" type="date" defaultValue="2026-03-04" /><input className="d" type="date" defaultValue="2026-03-04" /><input type="time" defaultValue="10:00" /><input className="b" type="time" defaultValue="10:00" /></div>
+
+=== ticks-between-dots paint=1
+.page { padding: 5.3px 4.6px; } input { width: 17.6px; height: 17.6px; margin: 3.2px; } .b { width: 14px; height: 14px; } .c { width: 20.7px; height: 20.7px; } .r { display: flex; }
+---
+<div className="page"><div className="r"><input type="checkbox" checked={true} /><input type="checkbox" /><input type="radio" checked={true} /><input type="radio" /></div><div className="r"><input className="b" type="checkbox" checked={true} /><input className="b" type="checkbox" /><input className="c" type="checkbox" checked={true} /><input className="c" type="radio" checked={true} /></div></div>

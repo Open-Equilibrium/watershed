@@ -150,17 +150,23 @@ double _contrast(Color a, Color b) {
   return math.max(x, y) / math.min(x, y);
 }
 
-(_Palette, Color?) _themed(Box box) {
+(_Palette, Color?) _themed(
+  Box box, [
+  List<Color> Function(_Palette) under = _fieldOf,
+]) {
   final dark = isDark(box.style);
   final (own, other) = dark ? (_dark, _light) : (_light, _dark);
   final accent = colourOf(box.style.map['accent-color']);
   if (accent == null) return (own, null);
-  final contrast = _contrast(accent, own.field.first);
+  final contrast = _contrast(accent, under(own).first);
   final turns =
       contrast < _leastContrast &&
-      _contrast(accent, other.field.first) > contrast;
+      _contrast(accent, under(other).first) > contrast;
   return (turns ? other : own, accent);
 }
+
+List<Color> _fieldOf(_Palette theme) => theme.field;
+List<Color> _trackOf(_Palette theme) => theme.track;
 
 Rect _scaled(Canvas canvas, Rect rect, double zoom) {
   canvas.scale(zoom);
@@ -240,8 +246,13 @@ final class NativePainter {
     );
   }
 
-  Rect get _square =>
-      Rect.fromCircle(center: rect.center, radius: rect.shortestSide / 2);
+  Rect get _square {
+    final (side, zoom) = (rect.shortestSide, box.style.zoom);
+    double spare(double room) =>
+        ((room - side) * zoom / 2 + 1e-3).floorToDouble() / zoom;
+    return rect.topLeft + Offset(spare(rect.width), spare(rect.height)) &
+        Size.square(side);
+  }
 
   void _check(_Palette own) {
     final square = _square;
@@ -312,7 +323,7 @@ final class NativePainter {
   }
 
   void _thumbOn() {
-    final (theme, accent) = _themed(box);
+    final (theme, accent) = _themed(box, _trackOf);
     final colour = box.host.disabled ? theme.accent[3] : accent;
     _fill(
       colour ?? theme.accent[_state],
@@ -322,7 +333,7 @@ final class NativePainter {
 
   void _range() {
     const thick = 8.0;
-    final (theme, accent) = _themed(box);
+    final (theme, accent) = _themed(box, _trackOf);
     final colour = box.disabled ? theme.accent[3] : accent;
     final thumb = box.inside(thumbTag);
     final upended = box.style.upended;
@@ -356,7 +367,7 @@ final class NativePainter {
 
   void _progress() {
     const unknown = 20.0;
-    final (theme, accent) = _themed(box);
+    final (theme, accent) = _themed(box, _trackOf);
     final tall = rect.height / 2;
     final known = box.props['value'] != null;
     _bar(

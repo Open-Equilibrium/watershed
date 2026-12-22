@@ -5,6 +5,7 @@ import 'css_box.dart';
 import 'css_ink.dart';
 import 'css_replaced.dart';
 import 'css_shape.dart';
+import 'css_sharp.dart';
 import 'css_svg_effects.dart';
 import 'css_svg_marker.dart';
 import 'css_svg_paint.dart';
@@ -246,7 +247,10 @@ final class SvgPainter {
       switch (name) {
         case 'fill' when box.tag != 'line':
           final fill = _filled(canvas, box, bounds, alpha);
-          if (fill != null) canvas.drawPath(path, fill..isAntiAlias = !crisp);
+          if (fill == null) continue;
+          fill.isAntiAlias = !crisp;
+          if (sharpBox(box) && fillSharp(canvas, bounds, fill)) continue;
+          canvas.drawPath(path, fill);
         case 'stroke':
           final stroke = _stroked(canvas, box, bounds, alpha);
           if (stroke == null) continue;
@@ -306,6 +310,8 @@ final class SvgPainter {
         for (final dash in pattern) dash * scale,
       ], resolve(style.map['stroke-dashoffset'], basis) * scale);
     }
+    final band = straightLine(line, stroke);
+    if (band != null && fillSharp(canvas, band, stroke)) return;
     canvas.drawPath(line, stroke);
   }
 

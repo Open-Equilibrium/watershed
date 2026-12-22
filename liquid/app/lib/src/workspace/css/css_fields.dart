@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../menu.dart';
+import 'css_area_lines.dart';
 import 'css_box.dart';
 import 'css_control.dart';
 import 'css_input.dart';
@@ -235,6 +236,7 @@ class _TextState extends State<_Text> implements CssTextControl {
     final box = widget.box;
     final long = box.tag == 'textarea';
     final (:style, :hint) = _dressed(long: long);
+    final split = splitsDots(box, widget.shaper);
     final field = TextField(
       controller: _text,
       focusNode: _focus,
@@ -248,7 +250,7 @@ class _TextState extends State<_Text> implements CssTextControl {
       textAlignVertical: long ? TextAlignVertical.top : null,
       textDirection: _way(box),
       textAlign: _side(box),
-      style: style,
+      style: split ? _unseenText(style) : style,
       cursorWidth: box.style.zoom,
       cursorColor: colourOf(box.style.map['caret-color']) ?? box.style.colour,
       inputFormatters: [
@@ -262,7 +264,10 @@ class _TextState extends State<_Text> implements CssTextControl {
       decoration: InputDecoration(
         isCollapsed: true,
         border: InputBorder.none,
-        hint: _hint(hint, long: long),
+        hint: _hint(
+          split && hint != null ? _unseenText(hint) : hint,
+          long: long,
+        ),
       ),
       onChanged: _typed,
       onTapOutside: (event) {
@@ -272,9 +277,19 @@ class _TextState extends State<_Text> implements CssTextControl {
       onSubmitted: long ? null : (_) => _input.submitted(box),
     );
     final label = box.word('aria-label');
+    final lined = split
+        ? CustomPaint(
+            foregroundPainter: AreaLines(box, widget.shaper, _text, _scroll, (
+              style: style,
+              hint: hint,
+              side: _side(box),
+            )),
+            child: field,
+          )
+        : field;
     final placed = Align(
       alignment: long ? Alignment.topLeft : Alignment.centerLeft,
-      child: label != null ? Semantics(label: label, child: field) : field,
+      child: label != null ? Semantics(label: label, child: lined) : lined,
     );
     final edged = long
         ? placed
@@ -314,15 +329,24 @@ class _TextState extends State<_Text> implements CssTextControl {
   ({TextStyle style, TextStyle? hint}) _dressed({required bool long}) {
     final (box, shaper) = (widget.box, widget.shaper);
     final height = long
-        ? shaper.lineHeight(box.style) / box.style.fontSize
+        ? shaper.lineHeight(box.style) / math.max(box.style.fontSize, _least)
         : null;
     final fonts = shaper.ink.fonts;
+    final own = box.style.text(fonts, height: height);
     return (
-      style: box.style.text(fonts, height: height),
+      style: own.copyWith(fontSize: math.max(own.fontSize!, _least)),
       hint: box.placeholder?.text(fonts, height: height),
     );
   }
 }
+
+const _least = 1 / 64;
+
+TextStyle _unseenText(TextStyle style) => style.copyWith(
+  color: _unseen,
+  decorationColor: style.color,
+  shadows: const [],
+);
 
 final class _Edge extends CustomClipper<Rect> {
   const _Edge(this.focus, this.lead, this.spare) : super(reclip: focus);

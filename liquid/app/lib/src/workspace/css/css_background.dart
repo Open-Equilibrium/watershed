@@ -20,6 +20,7 @@ void paintBackground(
   Box box,
   AppInk ink, {
   double alpha = 1,
+  RRect? under,
 }) {
   final style = box.style;
   final layers = style.list('background-image');
@@ -28,6 +29,7 @@ void paintBackground(
       box,
       rect,
       shape,
+      under: under,
       layers.isEmpty
           ? style.cycled('background-clip', 0)
           : style.cycled('background-clip', layers.length - 1),
@@ -46,6 +48,7 @@ void paintBackground(
       box,
       rect,
       shape,
+      under: under,
       style.cycled('background-clip', index),
     );
     _layer(
@@ -153,11 +156,13 @@ Rect _origin(Box box, Rect rect, Object? origin) => switch (origin) {
   _ => box.border.deflateRect(rect),
 };
 
-RRect _area(Box box, Rect rect, RRect shape, Object? clip) => switch (clip) {
-  'padding-box' => insetShape(shape, box.border),
-  'content-box' || 'fill-box' => insetShape(shape, box.border + box.padding),
-  _ => shape,
-};
+RRect _area(Box box, Rect rect, RRect shape, Object? clip, {RRect? under}) =>
+    switch (clip) {
+      'padding-box' => insetShape(shape, box.border),
+      'content-box' ||
+      'fill-box' => insetShape(shape, box.border + box.padding),
+      _ => under ?? shape,
+    };
 
 typedef _Axis = ({double start, double size, double gap, bool repeats});
 

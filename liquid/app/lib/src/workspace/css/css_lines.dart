@@ -547,14 +547,20 @@ final class LinePlacer {
         if (part.rect.right > limit) end = math.min(end, part.rect.left);
         continue;
       }
+      final first = model == null;
       model ??= part;
       if (part.rect.right <= limit) {
         model = part;
         end = part.rect.right;
         continue;
       }
-      final to = _fitting(part, limit - part.rect.left);
-      if (to > part.from || at == start) model = part;
+      final to = math.max(
+        _fitting(part, limit - part.rect.left),
+        first
+            ? part.from + part.text(pieces).characters.first.length
+            : part.from,
+      );
+      if (to > part.from) model = part;
       end = part.rect.left + placeIn(shaper, pieces, part, to);
       part.to = to;
       part.rect = Rect.fromLTRB(

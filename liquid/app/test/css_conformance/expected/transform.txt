@@ -855,3 +855,69 @@ div.page 0 0 400 124.58
 2x fff*6 - 369*5 -*8
 10x fff*6 - 369*11 -
 1x fff*6 -*13
+=== cards-turned-in-space 72448f84
+# 400
+div.page 0 0 400 116
+ button.card 10 10 60 40
+  span.inner 10 10 60 40
+   span.face.front 10 10 60 40
+    svg.m 10 10 60 40
+   span.face.back 10 10 60 40
+    i 46 14 20 20
+ button.card.on 10 58 60 40
+  span.inner 10 58 60 40
+   span.face.front 10 58 60 40
+    svg.m 10 58 60 40
+   span.face.back 10 58 60 40
+    i 14 62 20 20
+:
+4x fff
+1x fff*4 -*31
+5x fff*4 - fc0*29 -
+1x fff*4 - fc0*6 -*7 fc0*16 -
+1x fff*4 - fc0*5 -*3 063*3 -*3 fc0*15 -
+1x fff*4 - fc0*5 -*2 063*5 -*3 fc0*14 -
+3x fff*4 - fc0*5 - 063*7 -*2 fc0*14 -
+1x fff*4 - fc0*5 -*2 063*6 -*2 fc0*14 -
+1x fff*4 - fc0*5 -*2 063*5 -*2 fc0*15 -
+1x fff*4 - fc0*6 -*8 fc0*15 -
+1x fff*4 - fc0*7 -*5 fc0*17 -
+4x fff*4 - fc0*29 -
+1x fff*4 -*31
+3x fff
+1x fff*4 -*31
+1x fff*4 - 369*29 -
+1x fff*4 - 369 -*11 369*17 -
+9x fff*4 - 369 - c33*9 - 369*17 -
+1x fff*4 - 369 -*11 369*17 -
+7x fff*4 - 369*29 -
+1x fff*4 -*31
+# 400 2x
+div.page 0 0 400 116
+ button.card 10 10 60 40
+  span.inner 10 10 60 40
+   span.face.front 10 10 60 40
+    svg.m 10 10 60 40
+   span.face.back 10 10 60 40
+    i 46 14 20 20
+ button.card.on 10 58 60 40
+  span.inner 10 58 60 40
+   span.face.front 10 58 60 40
+    svg.m 10 58 60 40
+   span.face.back 10 58 60 40
+    i 14 62 20 20
+:
+5x fff
+5x fff*5 fc0*30
+1x fff*5 fc0*8 -*4 fc0*18
+1x fff*5 fc0*6 -*2 063*4 -*2 fc0*16
+1x fff*5 fc0*6 - 063*6 - fc0*16
+4x fff*5 fc0*5 - 063*8 - fc0*15
+1x fff*5 fc0*6 - 063*6 - fc0*16
+1x fff*5 fc0*6 -*2 063*4 - fc0*17
+1x fff*5 fc0*8 -*4 fc0*18
+5x fff*5 fc0*30
+4x fff
+2x fff*5 369*30
+10x fff*5 369*2 c33*10 369*18
+8x fff*5 369*30

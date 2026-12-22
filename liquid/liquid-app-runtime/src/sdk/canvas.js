@@ -47,7 +47,7 @@ SETTERS.forEach((name, at) => {
   Object.defineProperty(Drawing2D.prototype, name, {
     get() { return this.held[name]; },
     set(value) {
-      if (this.held[name] === value && !(value instanceof Gradient)) return;
+      if (value === "" || this.held[name] === value && !(value instanceof Gradient)) return;
       this.held[name] = value;
       this.out.push(at + 1, value instanceof Gradient ? { kind: value.kind, line: value.line, stops: value.stops } : round(value));
     },

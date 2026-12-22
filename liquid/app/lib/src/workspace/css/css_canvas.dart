@@ -5,8 +5,10 @@ import 'package:flutter/painting.dart';
 import 'package:vector_math/vector_math_64.dart' show Matrix4;
 
 import 'css_filter.dart';
+import 'css_fonts.dart';
 import 'css_ink.dart';
 import 'css_limits.dart';
+import 'css_shape.dart';
 import 'css_style.dart';
 import 'css_value.dart';
 
@@ -95,7 +97,10 @@ final class Replay {
   var _inked = false;
   var _isolated = false;
 
+  TextShaper? _shaper;
+
   bool run(List<Object?> commands, Canvas canvas, AppInk ink) {
+    if (!identical(ink, _ink)) _shaper = null;
     _list = commands;
     _canvas = canvas;
     _ink = ink;
@@ -219,6 +224,7 @@ final class Replay {
     fontStyle: style.fontStyle,
     fontVariations: style.fontVariations,
     fontFeatures: style.fontFeatures,
+    letterSpacing: style.letterSpacing,
     foreground: _ready(paint),
     shadows: _state.blur > 0 && _state.shadow.a > 0
         ? [Shadow(color: _state.shadow, blurRadius: blurOf(_state.blur))]
@@ -229,10 +235,11 @@ final class Replay {
     final words = '${_list[_at++]}';
     final (x, y) = (_next(), _next());
     final source = filled ? _state.fill : _state.stroke;
+    final spans = _state.font.spans(words, _ink.fonts).toList();
     final painter = TextPainter(
       text: TextSpan(
         children: [
-          for (final (text, style) in _state.font.spans(words, _ink.fonts))
+          for (final (text, style) in spans)
             TextSpan(text: text, style: _lettered(style, source)),
         ],
       ),
@@ -243,15 +250,32 @@ final class Replay {
       'right' || 'end' => painter.width,
       _ => 0.0,
     };
-    final up = switch (_state.baseline) {
-      'middle' => painter.height / 2,
-      'top' || 'hanging' => 0.0,
-      'bottom' || 'ideographic' => painter.height,
-      _ => painter.computeDistanceToActualBaseline(TextBaseline.alphabetic),
-    };
+    final lead = (spans.firstOrNull?.$2.letterSpacing ?? 0) / 2;
+    final base = painter.computeDistanceToActualBaseline(
+      TextBaseline.alphabetic,
+    );
     painter
-      ..paint(_canvas, Offset(x - back, y - up))
+      ..paint(_canvas, Offset(x - back - lead, y - base + _down()))
       ..dispose();
+  }
+
+  double _down() {
+    if (_state.baseline == 'alphabetic') return 0;
+    final font = _state.font;
+    final strut = (_shaper ??= TextShaper(_ink)).strut(font);
+    final family = _ink.fonts.pick(font.faces, 0x20).families.first;
+    final top =
+        font.fontSize *
+        (CssFonts.topOf(family) ??
+            strut.exactAscent / (strut.exactAscent + strut.exactDescent));
+    return switch (_state.baseline) {
+      'middle' => top - font.fontSize / 2,
+      'top' => top,
+      'hanging' => strut.ascent * 0.8,
+      'bottom' => top - font.fontSize,
+      'ideographic' => -strut.descent,
+      _ => 0,
+    };
   }
 
   void _arc(double x, double y, double rx, double ry, double turn) {

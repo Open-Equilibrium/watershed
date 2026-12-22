@@ -28,17 +28,64 @@ void paintDecor(
   final style = box.style;
   final shape = style.shape(rect);
   drawOuterShadows(canvas, style, shape);
+  final edged = style.bordered && bordered;
+  final meets = edged && style.rounded && _filled(style);
+  final hidden = meets ? _hiddenEdge(style) : null;
+  final cut = meets && hidden == null && gap == null;
+  if (cut) {
+    canvas
+      ..save()
+      ..clipRRect(shape)
+      ..saveLayer(rect.inflate(1), Paint());
+  }
   if (!style.clipsText) {
-    paintBackground(canvas, rect, shape, box, ink, alpha: alpha);
+    paintBackground(
+      canvas,
+      rect,
+      shape,
+      box,
+      ink,
+      alpha: alpha,
+      under: cut
+          ? shape.inflate(1)
+          : hidden == null
+          ? null
+          : insetShape(shape, hidden),
+    );
   }
   drawInsetShadows(canvas, box, shape);
-  if (!style.bordered || !bordered) return;
+  if (cut) {
+    drawBorders(canvas, ink, style, shape, over: 1);
+    canvas
+      ..restore()
+      ..restore();
+    return;
+  }
+  if (!edged) return;
   if (gap == null) return drawBorders(canvas, ink, style, shape);
   canvas
     ..save()
     ..clipRect(gap, clipOp: ui.ClipOp.difference);
   drawBorders(canvas, ink, style, shape);
   canvas.restore();
+}
+
+bool _filled(CssStyle style) =>
+    !style.clipsText &&
+    ((style.background?.a ?? 0) > 0 ||
+        style.list('background-image').isNotEmpty);
+
+EdgeInsets? _hiddenEdge(CssStyle style) {
+  final insets = <double>[];
+  for (var side = 0; side < 4; side++) {
+    final width = style.borderWidths[side];
+    final line = style.borderStyles[side];
+    if (width == 0 || style.borderColours[side].a < 1) return null;
+    if (line == 'dotted' || line == 'dashed') return null;
+    if (line == 'double' && width < 5 * style.zoom) return null;
+    insets.add(width * (line == 'double' ? 1 / 6 : 1 / 2));
+  }
+  return EdgeInsets.fromLTRB(insets[0], insets[1], insets[2], insets[3]);
 }
 
 void paintOutline(Canvas canvas, AppInk ink, Rect rect, Box box) {

@@ -2000,3 +2000,34 @@ div.page 0 0 400 138
 1x fff*3 -*2 fc0*34 -*2
 1x fff*4 -*2 fc0*30 -*4
 1x fff*5 -*34
+=== small-letters-in-large-units 419a077d
+# 400
+div.page 0 0 400 90
+ svg 0 0 120 90
+:
+15x fff
+1x fff*20 -*20
+3x fff*20 -*20 fff*34 -*32
+13x fff*20 -*4 369*12 -*4 fff*34 -*2 369*28 -*2
+2x fff*20 -*20 fff*34 -*32
+2x fff*20 -*20
+10x fff
+1x fff*22 -*16
+2x fff*21 -*18
+13x fff*21 -*3 369*12 -*3
+2x fff*21 -*18
+# 400 2x
+div.page 0 0 400 90
+ svg 0 0 120 90
+:
+16x fff
+1x fff*20 -*19
+1x fff*20 -*19 fff*35 -*32
+14x fff*20 -*3 369*14 -*2 fff*35 - 369*29 -*2
+1x fff*20 -*19 fff*35 -*32
+1x fff*20 -*2 c33*16 -
+1x fff*20 -*19
+12x fff
+1x fff*21 -*17
+14x fff*21 -*2 369*14 -
+1x fff*21 -*17

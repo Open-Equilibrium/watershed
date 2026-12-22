@@ -150,7 +150,7 @@ final class CssAssets {
     if (size == 0 || !fits) return;
     _ownBytes += size;
     _fontBytes += size;
-    final name = 'app-font-$key';
+    final name = '${CssFonts.own}$key';
     final loader = FontLoader(name);
     for (final font in fonts) {
       loader.addFont(Future.value(ByteData.sublistView(font)));

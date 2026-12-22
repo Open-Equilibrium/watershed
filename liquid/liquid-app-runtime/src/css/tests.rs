@@ -147,6 +147,23 @@ fn anything_unsupported_names_its_line_the_value_and_an_alternative() {
 }
 
 #[test]
+fn spaced_letters_join_no_ligatures() {
+    let css = "
+        .a { letter-spacing: 1px; font-variant-ligatures: common-ligatures; }
+        .a p { letter-spacing: 0; }
+    ";
+    let tree = node("div", "a", json!([node("p", "", json!(["fi"]))]));
+    let made = styled(css, &tree, &Surroundings::default()).unwrap();
+    let joins = |path: &[usize]| {
+        at(&made, path)["font-features"]
+            .as_array()
+            .unwrap()
+            .contains(&json!(["liga", 1]))
+    };
+    assert_eq!((joins(&[]), joins(&[0])), (false, true));
+}
+
+#[test]
 fn touch_action_takes_a_word_or_one_pan_of_each_axis() {
     for (given, kept) in [
         ("auto", "auto"),
