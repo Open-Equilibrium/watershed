@@ -902,7 +902,7 @@ class WorkspaceState {
       return;
     }
     try {
-      await _whenFound(
+      final found = await _whenFound(
         _Wanted(
           (place) => place.table == table && place.row == row,
           aside: aside,
@@ -910,6 +910,7 @@ class WorkspaceState {
         ),
         () => rowPages.read(table, row),
       );
+      if (!found) report('This row was deleted.');
     } on Object catch (error) {
       report('Liquid did not open this row: $error');
     }

@@ -12,6 +12,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/automations.dart' show tableName;
 import '../workspace/lookup.dart' show titled;
+import '../workspace/open_aside.dart';
 import '../workspace/workspace_state.dart';
 import 'session_card_rows.dart';
 
@@ -65,6 +66,19 @@ RowOrder? rowOrderIn(String text) {
   );
 }
 
+Widget _opensRow(
+  WorkspaceState? workspace,
+  String table,
+  String row,
+  Widget Function(VoidCallback? onTap) builder,
+) => workspace == null
+    ? builder(null)
+    : OpensRow(
+        onOpen: () => unawaited(workspace.openRow(table, row)),
+        onAside: () => unawaited(workspace.openRow(table, row, aside: true)),
+        builder: (_, onTap) => builder(onTap),
+      );
+
 class RowMessage extends StatefulWidget {
   const RowMessage(
     this.order, {
@@ -100,34 +114,37 @@ class _RowMessageState extends State<RowMessage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: WsMetrics.space2,
       children: [
-        Material(
-          color: ws.card,
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
-          child: InkWell(
+        _opensRow(
+          workspace,
+          order.table,
+          order.row,
+          (onTap) => Material(
+            color: ws.card,
             borderRadius: BorderRadius.circular(WsMetrics.radius),
-            onTap: workspace == null
-                ? null
-                : () => workspace.openTable(order.table, row: order.row),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: WsMetrics.space3,
-                vertical: WsMetrics.space1,
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                spacing: WsMetrics.space2,
-                children: [
-                  Icon(LucideIcons.table, size: 14, color: ws.textMuted),
-                  Flexible(
-                    child: Text(
-                      '${order.tableName} › '
-                      '${titled(order.title.replaceAll('\n', ' '))}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: compactStyle(ws.accent),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(WsMetrics.radius),
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: WsMetrics.space3,
+                  vertical: WsMetrics.space1,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: WsMetrics.space2,
+                  children: [
+                    Icon(LucideIcons.table, size: 14, color: ws.textMuted),
+                    Flexible(
+                      child: Text(
+                        '${order.tableName} › '
+                        '${titled(order.title.replaceAll('\n', ' '))}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: compactStyle(ws.accent),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -321,11 +338,16 @@ class RowSection extends StatelessWidget {
               'Open the Table',
               () => workspace.openTable(row.table),
             ),
-            line(
-              LucideIcons.fileText,
-              titled(row.title),
-              'Open the row',
-              () => workspace.openTable(row.table, row: row.row),
+            _opensRow(
+              workspace,
+              row.table,
+              row.row,
+              (onTap) => line(
+                LucideIcons.fileText,
+                titled(row.title),
+                'Open the row',
+                onTap,
+              ),
             ),
             line(
               LucideIcons.zap,

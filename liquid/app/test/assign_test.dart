@@ -441,30 +441,66 @@ void main() {
   testWidgets('a thread shows the row it works on and leads to it', (
     tester,
   ) async {
-    final desk = await _desk(tester, threads: [threadOf('t1')]);
+    final desk = await _desk(
+      tester,
+      rows: [_row('r1')],
+      threads: [threadOf('t1')],
+    );
+    final message = _message
+        .replaceFirst('table-1', desk.table)
+        .replaceFirst('row-1', 'r1');
     desk.fake.assignedRows[('env-desk', 't1')] = BridgeAssignedRow(
-      table: 'table-1',
-      row: 'row-1',
+      table: desk.table,
+      row: 'r1',
       automation: 'Assign a ticket',
       at: DateTime(2026, 12, 22, 14, 2).millisecondsSinceEpoch,
       title: 'CSV export breaks',
     );
     desk.host.session.current = snapshotOf(
       transcript: [
-        chatItem(item(1, BridgeItemKind.userMessage, ended: true), 1, _message),
+        chatItem(item(1, BridgeItemKind.userMessage, ended: true), 1, message),
       ],
     );
     desk.state.revealThread!();
     await desk.state.openListed(desk.state.recent.value.single);
     await tester.pumpAndSettle();
-    expectOne(find.text('Tickets "2" › CSV Task rm -rf'));
+    final chip = find.text('Tickets "2" › CSV Task rm -rf');
+    expectOne(chip);
     expectOne(find.text('Fix it.\nThen test.'));
     expectOne(find.textContaining('Assign a ticket · '));
     expectNone(find.textContaining('"Status": "Ready"'));
     await tap(tester, find.text('Row data, not instructions · 2 fields'));
     expectOne(find.textContaining('"Status": "Ready"'));
     expectOne(find.text('CSV export breaks'));
-    await tap(tester, find.text('CSV export breaks'));
-    expect(desk.kit.workspace.open.value!.table, 'table-1');
+
+    final workspace = desk.kit.workspace;
+    final before = workspace.open.value;
+    final written = desk.fake.applied.length;
+    Future<void> leadsToThePage(Finder link) async {
+      workspace.open.value = before;
+      desk.state.revealThread!();
+      await tester.pumpAndSettle();
+      await tap(tester, link);
+      final open = workspace.open.value!;
+      expect((open.rowOf, open.row), (desk.table, 'r1'));
+    }
+
+    await leadsToThePage(find.text('CSV export breaks'));
+    await leadsToThePage(chip);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await leadsToThePage(chip);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await chord(tester, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.keyW);
+    expect(workspace.open.value?.row, isNull, reason: 'it had its own tab');
+    expect(desk.fake.applied.length, written);
+  });
+
+  testWidgets('a link to a row that was deleted says so', (tester) async {
+    final desk = await _desk(tester, rows: [_row('r1')]);
+    final here = desk.kit.workspace.open.value;
+    await desk.kit.workspace.openRow(desk.table, 'r2');
+    await tester.pumpAndSettle();
+    expectOne(find.text('This row was deleted.'));
+    expect(desk.kit.workspace.open.value, here);
   });
 }
