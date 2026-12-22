@@ -61,6 +61,22 @@ async fn custom_prices(host: &remote::Host) {
     assert!(prices.models.is_empty() && prices.aliases.is_empty());
 }
 
+fn remembered(tool: &str) -> serde_json::Value {
+    json!({"projectId": "gone", "instanceId": "codex", "server": "t3-code", "tool": tool})
+}
+
+async fn tool_approvals(host: &remote::Host, home: &Path) {
+    let patch = json!({"patch": {"rememberCodexMcpToolApproval": remembered("t3_terminal")}});
+    t3_call(home, "server.updateSettings", patch).await;
+    let saved = host.tool_approvals().await.unwrap();
+    assert_eq!((saved.len(), &*saved[0].tool), (2, "t3_thread_list"));
+    assert_eq!((&*saved[0].project, &*saved[0].provider), ("gone", "Codex"));
+    host.revoke_tool_approvals(&saved[..1]).await.unwrap();
+    assert_eq!(host.tool_approvals().await.unwrap(), saved[1..]);
+    host.revoke_tool_approvals(&saved).await.unwrap();
+    assert!(host.tool_approvals().await.unwrap().is_empty());
+}
+
 async fn workflows(host: &remote::Host) {
     let inbox = host.workflow_runs().await.unwrap();
     assert!(inbox.runs.is_empty());
@@ -200,6 +216,7 @@ async fn a_worktree_cleanup_policy_refuses_cleanup_edits_and_still_takes_other_s
     std::fs::write(
         home.join("t3/userdata/settings.json"),
         json!({"providerInstances":{"claudeAgent":{"driver":"claudeAgent","enabled":false}},
+            "codexMcpToolApprovals": [remembered("t3_thread_list"), remembered("t3_thread_read")],
             "enablePreviewTunnel":false, "worktreeCleanup": {"mode": "custom", "rules": {
             "worktreeKeepWhen": "uncommitted-changes",
             "worktreeAfterDays": null,
@@ -261,6 +278,7 @@ async fn a_worktree_cleanup_policy_refuses_cleanup_edits_and_still_takes_other_s
         host.host_settings().await.unwrap().worktrees_directory,
         "~/worktrees"
     );
+    tool_approvals(&host, &home).await;
     service.stop().await;
 }
 

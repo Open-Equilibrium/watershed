@@ -146,6 +146,8 @@ pub(crate) enum HostCall {
         patch: ProjectSettingsPatch,
     },
     ProviderStatuses,
+    ToolApprovals,
+    RevokeToolApprovals(Vec<crate::ToolApproval>),
     Usage {
         period: UsagePeriod,
         #[serde(default)]

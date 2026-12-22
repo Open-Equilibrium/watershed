@@ -14,7 +14,7 @@ use crate::{
     Attachment, AttachmentKind, GitHubRepositoryLookup, GitHubStatus, HostProject, HostSettings,
     HostSettingsPatch, HostThread, ModelChoice, ModelFavorite, ProjectSettings,
     ProjectSettingsPatch, Provider, ProviderLimits, ProviderStatus, ResetCreditUse, ThreadMatch,
-    ToolChanges, UsagePeriod, UsagePriceChange, UsagePrices, UsageRead, UsageSummary,
+    ToolApproval, ToolChanges, UsagePeriod, UsagePriceChange, UsagePrices, UsageRead, UsageSummary,
     WorkflowDefinitions, WorkflowInbox, WorkflowRunDetail, WorkflowWrite,
 };
 
@@ -83,6 +83,9 @@ impl Host {
                 patch: patch.clone(),
             });
         provider_statuses() -> Vec<ProviderStatus> => Call::Host(HostCall::ProviderStatuses);
+        tool_approvals() -> Vec<ToolApproval> => Call::Host(HostCall::ToolApprovals);
+        revoke_tool_approvals(approvals: &[ToolApproval]) -> () =>
+            Call::Host(HostCall::RevokeToolApprovals(approvals.to_vec()));
         usage(period: &UsagePeriod, how: UsageRead) -> UsageSummary =>
             Call::Host(HostCall::Usage { period: period.clone(), how });
         usage_limits(fresh: bool) -> Vec<ProviderLimits> =>

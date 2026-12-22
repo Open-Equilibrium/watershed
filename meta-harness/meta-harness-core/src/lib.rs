@@ -76,6 +76,7 @@ pub use host::project_settings::{
 };
 pub use host::projects::HostProject;
 pub use host::provider_status::{ProviderStatus, ProviderStatusKey};
+pub use host::tool_approvals::ToolApproval;
 pub use host::usage::{
     CategoryCost, ExternalUsage, LimitsAccount, ModelAlias, ModelPrice, ProviderLimits,
     ResetCreditOption, ResetCreditUse, ResetCredits, TokenSplit, UsageBucket, UsagePeriod,

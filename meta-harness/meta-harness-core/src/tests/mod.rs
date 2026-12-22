@@ -37,6 +37,7 @@ mod thread;
 mod thread_sets;
 mod timeline;
 mod timeouts;
+mod tool_approvals;
 mod tools;
 mod usage;
 #[cfg(unix)]
