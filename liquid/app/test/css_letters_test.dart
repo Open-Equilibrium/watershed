@@ -81,4 +81,15 @@ void main() {
     expect(tall('漢」「漢'), tall('漢漢漢漢') - 10);
     expect(tall('漢」漢「'), tall('漢漢漢漢'));
   });
+
+  test('letter spacing leaves joined letters and their numbers together', () {
+    String joined(String text) => [
+      for (final (at, flows) in flowing(text).indexed)
+        if (flows) text[at],
+    ].join();
+    expect(joined('ab مخبز cd'), 'مخبز ');
+    expect(joined('مخبز 12 خبز'), 'مخبز 12 خبز');
+    expect(joined('(12) مخبز'), '(12) مخبز');
+    expect(joined('ab 12'), '');
+  });
 }

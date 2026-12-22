@@ -137,6 +137,23 @@ bool isCursive(int code) =>
     code >= 0xfb50 && code < 0xfe00 ||
     code >= 0xfe70 && code < 0xff00;
 
+final _strong = RegExp(r'\p{L}', unicode: true);
+
+List<bool> flowing(String text) {
+  final flows = <bool?>[];
+  for (final code in text.runes) {
+    final letter = String.fromCharCode(code);
+    final own = isCursive(code)
+        ? true
+        : _strong.hasMatch(letter)
+        ? false
+        : flows.lastOrNull;
+    flows.addAll(List.filled(letter.length, own));
+  }
+  final first = flows.firstWhere((flow) => flow != null, orElse: () => false)!;
+  return [for (final flow in flows) flow ?? first];
+}
+
 const _cuts = [30.9, 110.7, 274.3, 400.0, 510.0, 590.0, 700.0, 860.0, 1000.0];
 
 const _cursiveCuts = [

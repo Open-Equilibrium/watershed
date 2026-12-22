@@ -541,6 +541,60 @@ final class CssStyle {
     Paint? brush,
     (double, double) drift = (0, 0),
     Set<int> strangers = const {},
+  }) {
+    final made = _spans(
+      text,
+      fonts,
+      ink: ink,
+      spread: spread,
+      stroked: stroked,
+      brush: brush,
+      drift: drift,
+      strangers: strangers,
+    );
+    if (tracking == 0 || !text.runes.any(isCursive)) return made;
+    return _joinedApart(text, made);
+  }
+
+  Iterable<(String, TextStyle)> _joinedApart(
+    String text,
+    Iterable<(String, TextStyle)> made,
+  ) sync* {
+    final flows = flowing(text);
+    var offset = 0;
+    for (final (part, style) in made) {
+      final word = style.copyWith(wordSpacing: style.wordSpacing! + tracking);
+      TextStyle apart(int gaps) => style.copyWith(
+        letterSpacing: style.letterSpacing! + (gaps - 1) * tracking,
+      );
+      final beside = [apart(0), style, apart(2)];
+      bool blank(int index) =>
+          index >= 0 && index < text.length && text[index] == ' ';
+      TextStyle at(int index) => !flows[offset + index]
+          ? style
+          : part[index] == ' ' || isCursive(part.codeUnitAt(index))
+          ? word
+          : beside[(blank(offset + index - 1) ? 1 : 0) +
+                (blank(offset + index + 1) ? 1 : 0)];
+      var start = 0;
+      for (var end = 1; end <= part.length; end++) {
+        if (end < part.length && identical(at(end), at(start))) continue;
+        yield (part.substring(start, end), at(start));
+        start = end;
+      }
+      offset += part.length;
+    }
+  }
+
+  Iterable<(String, TextStyle)> _spans(
+    String text,
+    CssFonts fonts, {
+    required Color? ink,
+    required double spread,
+    required bool stroked,
+    required Paint? brush,
+    required (double, double) drift,
+    required Set<int> strangers,
   }) sync* {
     final cursive = strangers.any(isCursive);
     final bare = strangers.any(isDanda) && leadsWithDanda(text);
