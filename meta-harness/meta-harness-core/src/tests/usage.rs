@@ -5,8 +5,8 @@ use serde_json::{Value, json};
 
 use super::fake_t3::{Fake, ok};
 use crate::host::usage::{
-    ModelAlias, ModelPrice, ResetCreditUse, UsagePriceChange, UsageRead, period, read, read_limits,
-    read_prices, use_reset_credit, write_prices,
+    ModelAlias, ModelPrice, ResetCreditUse, UsagePeriod, UsagePriceChange, UsageRead, period, read,
+    read_limits, read_prices, use_reset_credit, write_prices,
 };
 
 const NOW: u64 = 1_796_644_800_000;
@@ -283,14 +283,14 @@ async fn custom_prices_are_read_and_written_as_t3_patches_them_and_never_logged(
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_reset_credit_is_spent_once_and_a_lost_answer_is_not_sent_again() {
-    let fake = Fake::start(|_, payload, id| {
-        if payload["creditId"] == "c2" {
-            return vec![ok(
-                id,
-                json!({"outcome": "reset", "warning": "Refresh later."}),
-            )];
-        }
-        vec![ok(id, json!({"outcome": "nothingToReset"}))]
+    let unanswered = AtomicU64::new(1);
+    let fake = Fake::start(move |_, payload, id| match payload["creditId"].as_str() {
+        Some("c2") => vec![ok(
+            id,
+            json!({"outcome": "reset", "warning": "Refresh later."}),
+        )],
+        Some("lost") if unanswered.swap(0, Ordering::SeqCst) == 1 => vec![],
+        _ => vec![ok(id, json!({"outcome": "nothingToReset"}))],
     })
     .await;
     let client = fake.client().await;
@@ -311,11 +311,47 @@ async fn a_reset_credit_is_spent_once_and_a_lost_answer_is_not_sent_again() {
             .outcome,
         "nothingToReset"
     );
+    let (lost, ()) = tokio::join!(use_reset_credit(&client, "codex", Some("lost")), async {
+        fake.received("provider.consumeResetCredit", 3).await;
+        fake.drop_connection();
+    });
+    lost.unwrap_err();
+    fake.accepted(2).await;
+    use_reset_credit(&client, "codex", None).await.unwrap();
     assert_eq!(
         fake.payloads("provider.consumeResetCredit"),
         [
             json!({"instanceId": "codex", "creditId": "c2"}),
-            json!({"instanceId": "codex"})
+            json!({"instanceId": "codex"}),
+            json!({"instanceId": "codex", "creditId": "lost"}),
+            json!({"instanceId": "codex"}),
         ]
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn half_a_time_window_is_refused_rather_than_read_as_whole_days() {
+    let fake = Fake::start(|tag, _, id| match tag {
+        "server.getUsageSummary" => vec![ok(id, summary_reply())],
+        _ => vec![ok(id, json!({}))],
+    })
+    .await;
+    let client = fake.client().await;
+    let day = period(1, NOW, "UTC").unwrap();
+    for half in [
+        UsagePeriod {
+            since_time: None,
+            ..day.clone()
+        },
+        UsagePeriod {
+            until_time: None,
+            ..day.clone()
+        },
+    ] {
+        let refused = read(&client, &half, UsageRead::Provisional)
+            .await
+            .unwrap_err();
+        assert!(refused.contains("both"), "{refused}");
+    }
+    assert!(fake.payloads("server.getUsageSummary").is_empty());
 }

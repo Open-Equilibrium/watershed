@@ -332,14 +332,19 @@ pub(crate) async fn read(
     if how == UsageRead::Refresh {
         let _ = client.call("server.refreshUsageRates", json!({})).await;
     }
+    let bounds = match (&period.since_time, &period.until_time) {
+        (Some(since), Some(until)) => Some((since, until)),
+        (None, None) => None,
+        _ => return Err("A usage period needs both of its times or neither.".to_owned()),
+    };
     let config = client.call("server.getConfig", json!({})).await?;
     let mut input = json!({
         "sinceDay": period.since_day,
         "untilDay": period.until_day,
         "timeZone": period.time_zone,
-        "resolution": if period.since_time.is_some() { "hour" } else { "day" },
+        "resolution": if bounds.is_some() { "hour" } else { "day" },
     });
-    if let (Some(since), Some(until)) = (&period.since_time, &period.until_time) {
+    if let Some((since, until)) = bounds {
         input["sinceTime"] = json!(since);
         input["untilTime"] = json!(until);
     }
