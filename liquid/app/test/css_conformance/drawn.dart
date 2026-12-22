@@ -78,11 +78,15 @@ final class _Words {
           at(word.end),
           part.rect.bottom,
         );
-        var host = pieces[part.piece].host;
+        final near = pieces[part.piece].host;
+        var host = near;
         while (host.tag.startsWith('#table') && host.parent != null) {
           host = host.parent!;
         }
-        _add(lines.putIfAbsent(host, () => []), bounds(text, rect));
+        _add(
+          lines.putIfAbsent(host, () => []),
+          bounds(text, rect.shift(near.shift + near.drift)),
+        );
       }
     }
   }

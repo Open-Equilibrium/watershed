@@ -400,3 +400,16 @@
 p { margin: 0 0 4px; }
 ---
 <div className="page"><p>answer ADR-0306 is A-1234 and 12-3456 but -12</p><p>one Diff-Tab two-Ten Avant-Vary</p><p>a1-2b3-4c5-6d7-8e9-0f1</p></div>
+
+=== words-across-tags paint=5
+@font-face { font-family: "Hand Test"; src: url("./excalifont.ttf"); }
+.page { font: 23px/1.5 "Hand Test"; width: 390px; }
+p { margin: 0; }
+b { font-weight: normal; color: #cc3300; }
+.gap b { padding: 0 1px; }
+---
+<div className="page">
+  <p>A<b>V</b>AT<b>o</b>y Te<b>a</b>, W<b>a</b>ter LT<b>.</b></p>
+  <p className="gap">A<b>V</b>AT<b>o</b>y Te<b>a</b>, W<b>a</b>ter</p>
+  <p>To<b>day</b> we<b> Tell </b>A <b>V</b>, and one Water<b>AV</b> VAT<b>.</b> AVAVA T<b>o</b></p>
+</div>

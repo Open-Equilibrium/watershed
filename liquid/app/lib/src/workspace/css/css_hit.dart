@@ -51,7 +51,7 @@ Box? _owned(Box root, Box box, Offset at) {
   return through(layers.where((layer) => (layer.z ?? 0) >= 0)) ??
       _flow(box, local) ??
       through(layers.where((layer) => (layer.z ?? 0) < 0)) ??
-      (_covers(box, local) ? box : null);
+      (box.strip == null && _covers(box, local) ? box : null);
 }
 
 Box? _space(Box root, Box space, Offset at) {
@@ -70,6 +70,7 @@ bool _covers(Box box, Offset at) =>
     box.style.shape(box.rect).contains(at);
 
 Box? _flow(Box box, Offset at) {
+  if (box.strip case final text?) return _text(text, at + box.pos, box);
   if (box.tag == 'svg') {
     if (!box.rect.contains(at)) return null;
     return hitSvg(box, at, box.contentRect);
@@ -98,12 +99,13 @@ Box? _flow(Box box, Offset at) {
 
 Box? _behind(Box box, Offset at) => _covers(box, at) ? box : null;
 
-Box? _text(Box box, Offset at) {
+Box? _text(Box box, Offset at, [Box? run]) {
   final pieces = box.pieces!;
   for (final part in (box.lines?.parts ?? const <Part>[]).reversed) {
     final host = part is TextPart && part.ellipsis
         ? box.parent!
         : pieces[part.piece].host;
+    if (!identical(part is AtomicPart ? host.run : host.around, run)) continue;
     if (part is AtomicPart) {
       if (host.layered) continue;
       final local = at - host.pos;

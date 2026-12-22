@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart' show StringCharacters;
 import 'css_box.dart';
 import 'css_break.dart';
 import 'css_shape.dart';
+import 'css_value.dart';
 
 const _slack = 0.01;
 
@@ -18,6 +19,7 @@ final class Unit {
     this.ends = false,
     this.forced = false,
     this.tab = false,
+    this.kern = 0,
   });
 
   final int piece;
@@ -28,6 +30,7 @@ final class Unit {
   final bool ends;
   final bool forced;
   final bool tab;
+  final double kern;
 }
 
 typedef Sizes = double Function(int piece);
@@ -125,6 +128,54 @@ void _split(
     if (_opens(pieces, chars, at + 1)) end(at + 1, ends: true);
   }
   end(last);
+  final kern = _kern(pieces, index, shaper);
+  if (kern == 0 || units.lastOrNull?.piece != index) return;
+  final unit = units.removeLast();
+  final blank = unit.space > 0;
+  units.add(
+    Unit(
+      index,
+      from: unit.from,
+      to: unit.to,
+      width: unit.width + (blank ? 0 : kern),
+      space: unit.space + (blank ? kern : 0),
+      ends: unit.ends,
+      forced: unit.forced,
+      tab: unit.tab,
+      kern: blank ? 0 : kern,
+    ),
+  );
+}
+
+double _kern(List<Piece> pieces, int index, TextShaper shaper) {
+  final Piece(:text, :style) = pieces[index];
+  final next = _joined(pieces, index);
+  if (next == null || text.isEmpty) return 0;
+  if (!same(style.letters, next.style.letters)) return 0;
+  final (last, first) = (text.characters.last, next.text.characters.first);
+  if (isBlank(first.codeUnitAt(0)) && isBlank(last.codeUnitAt(0))) return 0;
+  final both = shaper.shape('$last$first', style).between(0, last.length);
+  final kern = both - shaper.shape(last, style).between(0, last.length);
+  return kern.abs() < 1e-3 ? 0 : kern;
+}
+
+Piece? _joined(List<Piece> pieces, int index) {
+  for (final piece in pieces.skip(index + 1)) {
+    if (piece.atomic) return null;
+    if (piece.kind == PieceKind.text) return piece.text.isEmpty ? null : piece;
+    if (!piece.edge) continue;
+    final side = piece.kind == PieceKind.open ? 'left' : 'right';
+    final style = piece.host.style;
+    for (final name in [
+      'margin-$side',
+      'padding-$side',
+      'border-$side-width',
+    ]) {
+      final value = style.layout[name] ?? 0;
+      if (value != 0 && value != 'auto') return null;
+    }
+  }
+  return null;
 }
 
 bool _opens(List<Piece> pieces, List<(int, int, int)> chars, int at) {
@@ -300,8 +351,15 @@ final class LineBreaker {
 
   Unit _closing(Unit unit) {
     final Piece(:text, :style, :kind) = pieces[unit.piece];
-    if (kind != PieceKind.text || unit.to >= text.length || unit.to < 1) {
-      return unit;
+    if (kind != PieceKind.text || unit.to < 1) return unit;
+    if (unit.to >= text.length) {
+      return Unit(
+        unit.piece,
+        from: unit.from,
+        to: unit.to,
+        width: unit.width - unit.kern,
+        ends: unit.ends,
+      );
     }
     final last = unit.to - 1;
     if (unit.width == 0 || isBlank(text.codeUnitAt(last))) return unit;

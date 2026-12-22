@@ -175,7 +175,8 @@ double textHeight(CssStyle style, TextShaper shaper) =>
 }
 
 double textBaseline(double tall, Shaped strut) =>
-    ((tall - strut.ascent - strut.descent) / 2).floorToDouble() + strut.ascent;
+    ((tall - strut.ascent - strut.descent) / 2 + 1e-4).floorToDouble() +
+    strut.ascent;
 
 double? controlBaseline(Box box, Control control, TextShaper shaper) {
   switch (control) {

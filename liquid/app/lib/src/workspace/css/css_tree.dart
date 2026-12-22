@@ -290,6 +290,36 @@ final class _Run {
     ),
   );
 
+  bool _runs(Json node, CssStyle style) {
+    if (style.position == 'sticky' ||
+        style.loose ||
+        style.masked ||
+        style.deepens ||
+        style.clip.isNotEmpty ||
+        style.backdrop.isNotEmpty) {
+      return false;
+    }
+    bool holds(Json node, bool Function(Json child, CssStyle style) fits) =>
+        ((node['children'] as List?) ?? const []).every(
+          (child) =>
+              child is! Json ||
+              child['s'] == null ||
+              fits(child, builder._style(child)),
+        );
+    bool settled(Json node, CssStyle style) =>
+        style.display == 'none' ||
+        !style.loose && (style.positioned || holds(node, settled));
+    bool flows(Json node, CssStyle style) =>
+        style.display == 'none' ||
+        !style.loose &&
+            switch (style.display) {
+              'inline' || 'contents' => holds(node, flows),
+              final display =>
+                display.startsWith('inline') && holds(node, settled),
+            };
+    return holds(node, flows);
+  }
+
   void element(Json node, CssStyle style, Box owner) {
     final tag = node['type']! as String;
     if (tag == 'br') {
@@ -301,8 +331,7 @@ final class _Run {
         style.display != 'inline' ||
         _whole.contains(tag) ||
         _isKit(tag) ||
-        style.positioned ||
-        style.stacks;
+        (style.positioned || style.stacks) && !_runs(node, style);
     if (whole) {
       final made = builder._element(node)
         ..atomic = true
@@ -368,6 +397,14 @@ final class _Run {
 
 final _blank = CssStyle(const {'display': 'inline-block'});
 
-const _whole = {'img', 'canvas', 'svg', 'input', 'textarea', 'select'};
+const _whole = {
+  'img',
+  'canvas',
+  'svg',
+  'input',
+  'textarea',
+  'select',
+  'button',
+};
 
 bool _isKit(String tag) => tag.startsWith(RegExp('[A-Z]'));

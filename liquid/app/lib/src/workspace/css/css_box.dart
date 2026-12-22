@@ -81,6 +81,8 @@ final class Box {
   (ui.Picture, bool)? drawing;
   Object? shapeCache;
 
+  Box? strip;
+  Box? run;
   bool layered = false;
   bool heavy = false;
   late Box owner;
@@ -108,12 +110,36 @@ final class Box {
           math.max(0, content.height - (size.height - border.bottom)),
         );
 
-  bool get clips => style.clipsX || style.clipsY;
+  bool get clips => strip == null && (style.clipsX || style.clipsY);
+
+  Offset get shift {
+    final around = strip?.parent?.contentRect;
+    if (around == null || style.position != 'relative') return Offset.zero;
+    double along(String near, String far, double basis) {
+      double? edge(String side) => switch (style.map[side]) {
+        null || 'auto' => null,
+        final value => resolve(value, basis),
+      };
+      return edge(near) ?? -(edge(far) ?? 0);
+    }
+
+    return Offset(
+      along('left', 'right', around.width),
+      along('top', 'bottom', around.height),
+    );
+  }
+
+  Box? get around => layered && strip != null ? this : run;
+
+  Offset get drift => switch (run) {
+    final run? => run.shift + run.drift,
+    null => Offset.zero,
+  };
 
   Offset get global {
-    var at = pos;
+    var at = pos + shift + drift;
     for (var up = anchor; up != null; up = up.anchor) {
-      at += up.pos - up.scroll;
+      at += up.pos + up.drift - up.scroll;
     }
     return at;
   }

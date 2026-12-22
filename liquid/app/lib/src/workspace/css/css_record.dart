@@ -33,8 +33,13 @@ typedef Record = ({List<Entry> self, List<Entry> flow, Upright? space});
 
 Record recordOf(Box box, ContentPainter content, Matrix4 place) {
   final ink = content.ink..under = place;
-  final self = _Recorder(content).._back(Offset.zero, box);
-  final flow = _Recorder(content).._whole(Offset.zero, box);
+  final (self, flow) = (_Recorder(content), _Recorder(content));
+  if (box.strip case final text?) {
+    flow._strip(text, box);
+  } else {
+    self._back(Offset.zero, box);
+    flow._whole(Offset.zero, box);
+  }
   return (self: self._ended(), flow: flow._ended(), space: ink.leave());
 }
 
@@ -108,9 +113,21 @@ final class _Recorder {
         box.handle != null) {
       _content.content(_surface, at, box);
     }
-    if (box.inlines.any((inline) => outlined(inline.style))) {
-      _outlined.add((box, at, [..._clips]));
+    if (_ringed(box, null)) _outlined.add((box, at, [..._clips]));
+  }
+
+  bool _ringed(Box text, Box? run) => text.inlines.any(
+    (inline) => identical(inline.around, run) && outlined(inline.style),
+  );
+
+  void _strip(Box text, Box run) {
+    _content.words(_surface, text, run);
+    for (final child in text.children) {
+      if (child.layered || !identical(child.run, run)) continue;
+      _inline(child.pos - run.pos, child);
     }
+    if (_ringed(text, run)) _outlined.add((run, Offset.zero, const []));
+    _rings();
   }
 
   void _whole(Offset at, Box box) {
@@ -119,6 +136,10 @@ final class _Recorder {
     _inside(at, box, _inline);
     if (box.clips && !box.layered) _content.bars(_surface, at, box);
     if (box.layered) _outlined.add((box, at, const []));
+    _rings();
+  }
+
+  void _rings() {
     for (final (box, at, clips) in _outlined) {
       final canvas = _surface..save();
       for (final (box, at) in clips) {
@@ -134,7 +155,8 @@ final class _Recorder {
     if (box.clips) _push(box, at);
     final start = at - box.scroll;
     for (final child in box.children) {
-      if (!child.layered) visit(start + child.pos, child);
+      if (child.layered || child.run != null) continue;
+      visit(start + child.pos, child);
     }
     if (box.clips) _pop();
   }

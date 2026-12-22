@@ -39,6 +39,9 @@ const _layoutNames = {
   'aspect-ratio',
 };
 
+bool _forLetters(String name) =>
+    name.startsWith('font-') || name == 'letter-spacing' || name == 'direction';
+
 bool _forLayout(String name) =>
     _layoutNames.contains(name) ||
     name.startsWith('margin-') ||
@@ -284,7 +287,7 @@ final class CssStyle {
   }
 
   late final double? lineHeight = switch (map['line-height']) {
-    final num times => ((fontSize * 64).round() * times).floor() / 64,
+    final num times => ((fontSize * 64).round() * times + 1e-3).floor() / 64,
     {'px': final num px} => px.toDouble(),
     _ => null,
   };
@@ -298,6 +301,11 @@ final class CssStyle {
           colourOf(colour) ?? const Color(0xff000000),
         ),
   ];
+
+  late final Json letters = {
+    for (final MapEntry(:key, :value) in map.entries)
+      if (_forLetters(key)) key: value,
+  };
 
   late final Json words = {
     for (final MapEntry(:key, :value) in map.entries)

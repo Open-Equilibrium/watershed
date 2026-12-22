@@ -28,8 +28,13 @@ final class ContentPainter {
 
   AppInk get ink => measure.ink;
 
+  void words(Canvas canvas, Box text, Box run) =>
+      _words.paint(canvas, -run.pos, text, run);
+
   void outline(Canvas canvas, Offset at, Box box) => box.isText
       ? _words.outlines(canvas, at, box)
+      : box.strip != null
+      ? _words.outlines(canvas, at - box.pos, box.strip!, box)
       : paintOutline(canvas, ink, _snapped(at, box, box.rect), box);
 
   Rect _snapped(Offset at, Box box, Rect rect) =>

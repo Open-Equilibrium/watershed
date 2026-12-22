@@ -85,7 +85,7 @@ final class CssElements {
       MatrixUtils.transformRect(placeOf(scene.root!, box), rect);
 
   Offset _offset(Box box) {
-    var at = box.pos;
+    var at = box.pos + box.shift + box.drift;
     for (var up = box.anchor; up != null; up = up.anchor) {
       if (up.style.positioned) return at - up.border.topLeft;
       at += up.pos;

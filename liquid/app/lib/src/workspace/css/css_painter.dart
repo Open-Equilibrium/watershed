@@ -109,6 +109,7 @@ final class ScenePainter {
       return;
     }
     if (style.blend == null &&
+        box.strip == null &&
         box.children.isEmpty &&
         box.drawing == null &&
         box.tag != 'img' &&
