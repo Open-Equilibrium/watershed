@@ -202,6 +202,12 @@ final class Scene extends ChangeNotifier {
     relayout = true;
   }
 
+  set screen(double ratio) {
+    if (ink.fonts.screen == ratio) return;
+    ink.fonts.screen = ratio;
+    if (root != null) forget();
+  }
+
   void forget() {
     measure.shaper.clear();
     for (final box in root?.all ?? const <Box>[]) {

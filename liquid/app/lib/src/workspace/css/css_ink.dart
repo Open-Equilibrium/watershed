@@ -30,9 +30,11 @@ void cutBy(ui.Canvas canvas, void Function() shape, void Function() source) {
 double level(double place) => place.roundToDouble() - place;
 
 final class AppInk {
-  AppInk({required this.fonts, required this.images, this.settled = _always});
+  AppInk({required this._fonts, required this.images, this.settled = _always});
 
-  CssFonts fonts;
+  CssFonts _fonts;
+  CssFonts get fonts => _fonts;
+  set fonts(CssFonts value) => _fonts = value..screen = _fonts.screen;
   final ImageSource images;
   final bool Function(String name) settled;
   double ratio = 1;

@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/workspace/css/css_halves.dart';
 import 'package:liquid/src/workspace/css/css_symbols.dart';
@@ -23,6 +24,17 @@ void main() {
     expect(leadsWithDanda('।'), isFalse);
     expect(leadsWithDanda('।। हर'), isFalse);
     expect(leadsWithDanda('। হর'), isFalse);
+  });
+
+  test('signs drawn apart from their letter take room of their own', () {
+    int tracks(String word) => tracksIn(word.characters);
+    expect(tracks('हर'), 2);
+    expect(tracks('क्षमा'), 2);
+    expect(tracks('किताब'), 4);
+    expect(tracks('वर्षा'), 3);
+    expect(tracks('र्के'), 1);
+    expect(tracks('পরিবর্তন'), 6);
+    expect(tracks('র্মো'), 3);
   });
 
   test('letters of other scripts take the weights their system font has', () {

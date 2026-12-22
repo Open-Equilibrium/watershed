@@ -106,6 +106,21 @@ bool isAccented(int code) => code >= 0x1e00 && code < 0x2000;
 
 bool isPolytonic(int code) => code >= 0x1efa && code < 0x2000;
 
+final _reph = RegExp('^(\u0930\u094d|\u09b0\u09cd|\u0ab0\u0acd|\u0b30\u0b4d).');
+final _joinsReph = RegExp(
+  '[\u093f\u0940\u0947\u0948\u094b\u094c\u09bf'
+  '\u0abf\u0ac0\u0ac7\u0ac8\u0acb\u0acc\u0b3f\u0b48]',
+);
+
+bool isReph(String letter) => _reph.hasMatch(letter);
+
+int tracksIn(Iterable<String> letters) =>
+    letters.length +
+    (letters.first.runes.any(isLeading) ? 1 : 0) +
+    letters
+        .where((letter) => isReph(letter) && !_joinsReph.hasMatch(letter))
+        .length;
+
 bool isCursive(int code) =>
     code >= 0x600 && code < 0x8a0 ||
     code >= 0xfb50 && code < 0xfe00 ||

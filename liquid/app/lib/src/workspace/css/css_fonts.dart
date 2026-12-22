@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'css_limits.dart';
@@ -51,9 +52,19 @@ typedef FontPick = ({
 });
 
 final class CssFonts {
-  const CssFonts([this._own = const {}]);
+  CssFonts([this._own = const {}]);
 
   final Map<int, CssFace> _own;
+  double screen = 1;
+
+  static final _single = Float32List(1);
+
+  static double _short(double value) => (_single..[0] = value)[0];
+
+  double cast(double size) {
+    final hundredths = _short(_short(size * screen) * 100).floorToDouble();
+    return hundredths / 100 / screen;
+  }
 
   static const system = '.AppleSystemUIFont';
   static const systemUnits = 2048.0;

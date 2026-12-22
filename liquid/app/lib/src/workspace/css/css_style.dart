@@ -437,9 +437,9 @@ final class CssStyle {
       code,
       emoji: emoji,
     );
-    final fontSize = small
-        ? (this.fontSize * smallCap).roundToDouble()
-        : this.fontSize;
+    final fontSize = fonts.cast(
+      small ? (this.fontSize * smallCap).roundToDouble() : this.fontSize,
+    );
     final size = fontSize / zoom;
     final weight = wish?.weight ?? n('font-weight', 400);
     final (thick, leaning) = switch ((face, wish)) {
@@ -570,9 +570,10 @@ final class CssStyle {
         }
         for (final word in _spaces.allMatches(run).map((word) => word[0]!)) {
           final letters = word.characters;
-          if (word.runes.any(isLeading)) {
-            final early = letters.first.runes.any(isLeading) ? 1 : 0;
-            final share = (letters.length + early) / fonts.gaps(word);
+          if (word.runes.any(isLeading) ||
+              letters.any(isReph) ||
+              word.runes.first >= 0xc00) {
+            final share = tracksIn(letters) / fonts.gaps(word);
             yield (
               word,
               style.copyWith(letterSpacing: style.letterSpacing! * share),
