@@ -14,40 +14,12 @@ import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'language_picker.dart';
 import 'text_block.dart';
 import 'page_block.dart';
 import 'page_views.dart';
 import 'paste.dart' show writeClipboard;
 import 'workspace_state.dart';
-
-const codeLanguages = [
-  ('', 'Plain text'),
-  ('bash', 'Bash'),
-  ('c', 'C'),
-  ('cpp', 'C++'),
-  ('csharp', 'C#'),
-  ('css', 'CSS'),
-  ('dart', 'Dart'),
-  ('go', 'Go'),
-  ('html', 'HTML'),
-  ('java', 'Java'),
-  ('javascript', 'JavaScript'),
-  ('json', 'JSON'),
-  ('kotlin', 'Kotlin'),
-  ('markdown', 'Markdown'),
-  ('python', 'Python'),
-  ('ruby', 'Ruby'),
-  ('rust', 'Rust'),
-  ('sql', 'SQL'),
-  ('swift', 'Swift'),
-  ('toml', 'TOML'),
-  ('typescript', 'TypeScript'),
-  ('yaml', 'YAML'),
-];
-
-String languageLabel(String language) =>
-    codeLanguages.where((known) => known.$1 == language).firstOrNull?.$2 ??
-    language;
 
 const codeLines = 24;
 
@@ -151,14 +123,6 @@ class _CodeBlockState extends TextBlockState<CodeBlock> {
 
   @override
   void received(BridgeAnswer answer) => _language = answer.language ?? '';
-  final _picker = OverlayPortalController();
-  final _search = TextEditingController();
-  late final _searchFocus = FocusNode(
-    debugLabel: 'Language search',
-    onKeyEvent: (_, event) => _pickerKey(event),
-  );
-  int _chosen = 0;
-
   @override
   void initState() {
     super.initState();
@@ -169,8 +133,6 @@ class _CodeBlockState extends TextBlockState<CodeBlock> {
   @override
   void dispose() {
     widget.views.ready.removeListener(_redraw);
-    _search.dispose();
-    _searchFocus.dispose();
     super.dispose();
   }
 
@@ -249,119 +211,17 @@ class _CodeBlockState extends TextBlockState<CodeBlock> {
 
   void _copy() => unawaited(writeClipboard(controller.text));
 
-  List<(String, String)> get _choices {
-    final typed = _search.text.toLowerCase();
-    return [
-      for (final language in codeLanguages)
-        if (language.$2.toLowerCase().contains(typed)) language,
-    ];
-  }
-
-  void _openPicker() {
-    _search.clear();
-    setState(
-      () => _chosen = math.max(
-        0,
-        codeLanguages.indexWhere((known) => known.$1 == _language),
-      ),
-    );
-    _picker.show();
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => _searchFocus.requestFocus(),
-    );
-  }
-
-  void _closePicker() {
-    if (!_picker.isShowing) return;
-    _picker.hide();
-    focus.requestFocus();
-    setState(() {});
-  }
-
-  void _choose((String, String) language) {
-    _closePicker();
-    if (language.$1 == _language) return;
-    setState(() => _language = language.$1);
+  void _choose(String language) {
+    setState(() => _language = language);
     widget.views.write(
       mutation(
         BridgeMutationKind.setCodeLanguage,
         page: widget.views.page,
         block: widget.view.block,
-        text: language.$1,
+        text: language,
       ),
       [widget.view.block],
     ).ignore();
-  }
-
-  Picker get _choiceKeys {
-    final choices = _choices;
-    return Picker(
-      count: choices.length,
-      chosen: _chosen,
-      onChoose: (index) => setState(() => _chosen = index),
-      onTake: (index) => _choose(choices[index]),
-    );
-  }
-
-  KeyEventResult _pickerKey(KeyEvent event) {
-    if (event is KeyUpEvent) return KeyEventResult.ignored;
-    if (event.logicalKey != LogicalKeyboardKey.escape) {
-      return _choiceKeys.key(event);
-    }
-    _closePicker();
-    return KeyEventResult.handled;
-  }
-
-  Widget _pickerView(BuildContext context) {
-    final ws = context.ws;
-    final choices = _choices;
-    return FloatingPanel(
-      key: const Key('language picker'),
-      width: 240,
-      padding: const EdgeInsets.all(WsMetrics.space1),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(WsMetrics.space1),
-            child: TextField(
-              key: const Key('language search'),
-              controller: _search,
-              focusNode: _searchFocus,
-              onChanged: (_) => setState(() => _chosen = 0),
-              style: uiStyle(ws.text),
-              decoration: InputDecoration(
-                isDense: true,
-                hintText: 'Search',
-                hintStyle: TextStyle(color: ws.textFaint),
-                prefixIcon: Icon(
-                  LucideIcons.search,
-                  size: WsMetrics.iconSm,
-                  color: ws.textFaint,
-                ),
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: WsMetrics.space3,
-                  vertical: WsMetrics.space2,
-                ),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(WsMetrics.radius),
-                ),
-              ),
-            ),
-          ),
-          Flexible(
-            child: _choiceKeys.menu(
-              (index, take) => MenuRow(
-                label: choices[index].$2,
-                checked: choices[index].$1 == _language,
-                onTap: take,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
   }
 
   @override
@@ -378,22 +238,10 @@ class _CodeBlockState extends TextBlockState<CodeBlock> {
         spacing: WsMetrics.space3,
         children: [
           Icon(LucideIcons.code, size: WsMetrics.iconMd, color: ws.textMuted),
-          AnchoredMenu(
-            controller: _picker,
-            height: 360,
-            onTapOutside: (_) => _closePicker(),
-            menu: _pickerView,
-            child: MouseRegion(
-              cursor: SystemMouseCursors.click,
-              child: GestureDetector(
-                key: const Key('code language'),
-                onTap: _openPicker,
-                child: Text(
-                  languageLabel(_language),
-                  style: compactStyle(ws.text, WsMetrics.fwSemibold),
-                ),
-              ),
-            ),
+          LanguagePicker(
+            language: _language,
+            onChosen: _choose,
+            onClosed: focus.requestFocus,
           ),
           Expanded(
             child: Text(
