@@ -703,6 +703,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeTrigger dco_decode_box_autoadd_bridge_trigger(dynamic raw);
 
   @protected
+  BridgeUnusedHome dco_decode_box_autoadd_bridge_unused_home(dynamic raw);
+
+  @protected
   BridgeUsage dco_decode_box_autoadd_bridge_usage(dynamic raw);
 
   @protected
@@ -2086,6 +2089,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeTurnStatus dco_decode_bridge_turn_status(dynamic raw);
 
   @protected
+  BridgeUnusedHome dco_decode_bridge_unused_home(dynamic raw);
+
+  @protected
   BridgeUpdateState dco_decode_bridge_update_state(dynamic raw);
 
   @protected
@@ -3269,6 +3275,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeTrigger? dco_decode_opt_box_autoadd_bridge_trigger(dynamic raw);
 
   @protected
+  BridgeUnusedHome? dco_decode_opt_box_autoadd_bridge_unused_home(dynamic raw);
+
+  @protected
   BridgeUsage? dco_decode_opt_box_autoadd_bridge_usage(dynamic raw);
 
   @protected
@@ -4148,6 +4157,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeTrigger sse_decode_box_autoadd_bridge_trigger(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeUnusedHome sse_decode_box_autoadd_bridge_unused_home(
     SseDeserializer deserializer,
   );
 
@@ -5965,6 +5979,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeTurnStatus sse_decode_bridge_turn_status(SseDeserializer deserializer);
 
   @protected
+  BridgeUnusedHome sse_decode_bridge_unused_home(SseDeserializer deserializer);
+
+  @protected
   BridgeUpdateState sse_decode_bridge_update_state(
     SseDeserializer deserializer,
   );
@@ -7586,6 +7603,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeUnusedHome? sse_decode_opt_box_autoadd_bridge_unused_home(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeUsage? sse_decode_opt_box_autoadd_bridge_usage(
     SseDeserializer deserializer,
   );
@@ -8655,6 +8677,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_bridge_trigger(
     BridgeTrigger self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_bridge_unused_home(
+    BridgeUnusedHome self,
     SseSerializer serializer,
   );
 
@@ -11116,6 +11144,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bridge_unused_home(
+    BridgeUnusedHome self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_update_state(
     BridgeUpdateState self,
     SseSerializer serializer,
@@ -13128,6 +13162,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_bridge_trigger(
     BridgeTrigger? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_bridge_unused_home(
+    BridgeUnusedHome? self,
     SseSerializer serializer,
   );
 
