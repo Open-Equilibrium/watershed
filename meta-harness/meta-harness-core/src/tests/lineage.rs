@@ -204,7 +204,8 @@ async fn a_workflow_and_a_nested_subagent_stop_but_never_an_unrelated_thread() {
     let (fake, thread) = follow_answering(
         projection(json!({
             "subagents": [{"id": "flow", "threadId": "thread-1", "runId": "r1", "status": "running",
-                           "workflow": {"name": "Review", "phases": [], "agents": []}}],
+                           "workflow": {"name": "Review", "phases": [], "agents": []}},
+                          {"id": "bare", "threadId": "thread-1", "origin": "app_owned", "status": "running"}],
         })),
         1,
         move |tag, _, id| match tag {
@@ -224,6 +225,8 @@ async fn a_workflow_and_a_nested_subagent_stop_but_never_an_unrelated_thread() {
     thread.stop_subagent("deep").await.unwrap();
     let refused = thread.stop_subagent("other").await.unwrap_err();
     assert_eq!(refused, "This subagent no longer exists.");
+    let refused = thread.stop_subagent("bare").await.unwrap_err();
+    assert_eq!(refused, "This subagent can no longer be stopped.");
     let sent = fake.payloads("orchestration.dispatchCommand");
     assert_eq!(sent.len(), 1);
     assert_eq!(sent[0]["type"], "thread.stop");
@@ -374,6 +377,44 @@ fn subagents_nest_with_their_progress_and_leave_out_reverted_runs() {
     assert_eq!((rows[0].children, rows[1].branch.clone()), (1, None));
     assert_eq!(rows[2].place.as_deref(), Some("studio"));
     assert_eq!(rows[3].ended_ms, millis(&json!(START)));
+}
+
+#[test]
+fn a_running_subagent_is_listed_without_its_launcher_and_stops_only_with_a_target() {
+    let native = |id: &str, parent: &str| {
+        json!({"id":id,"parentNodeId":parent,"runId":"r1","childThreadId":null,"title":id,
+            "origin":"provider_native","status":"running","startedAt":START})
+    };
+    let root = Projection::from_snapshot(json!({
+        "thread": {"id":"root"},
+        "runs":[{"id":"r1","status":"running"}],
+        "subagents":[
+            {"id":"gone","runId":"r1","childThreadId":"archived","origin":"app_owned","status":"completed"},
+            native("kid", "gone"),
+            native("ping", "pong"),
+            native("pong", "ping"),
+            {"id":"bare","runId":null,"childThreadId":null,"title":"bare","origin":"app_owned",
+             "status":"running","startedAt":START},
+            {"id":"bound","runId":"r1","childThreadId":null,"title":"bound","origin":"app_owned",
+             "status":"running","startedAt":START},
+        ],
+    }));
+    let rows = derive(&root, &[], &HashMap::new()).lineage.subagents;
+    let mut read: Vec<_> = rows
+        .iter()
+        .map(|row| (row.title.as_str(), row.stop.as_deref()))
+        .collect();
+    read.sort_unstable();
+    assert_eq!(
+        read,
+        [
+            ("bare", None),
+            ("bound", Some("bound")),
+            ("kid", None),
+            ("ping", None),
+            ("pong", None),
+        ]
+    );
 }
 
 #[test]

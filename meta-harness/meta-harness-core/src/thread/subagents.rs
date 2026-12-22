@@ -160,6 +160,14 @@ pub(super) fn rows(projection: &Projection, shells: &[Value]) -> Vec<SubagentRow
         .into_iter()
         .filter_map(|record| tree.recorded(record, 0))
         .collect();
+    for (_, record) in &records {
+        let left = record["parentNodeId"]
+            .as_str()
+            .and_then(|parent| tree.nested.remove(parent));
+        for record in left.unwrap_or_default() {
+            nodes.extend(tree.recorded(record, 0));
+        }
+    }
     let dropped: HashSet<&str> = dropped
         .iter()
         .filter_map(|record| record["childThreadId"].as_str())

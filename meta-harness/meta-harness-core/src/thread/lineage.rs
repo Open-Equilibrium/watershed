@@ -333,7 +333,8 @@ pub(super) fn stoppable(record: &Value, active: bool) -> bool {
         && record["nativeTaskRef"]["strength"] == "strong"
         && !record["nativeTaskRef"]["nativeId"].is_null()
         && work_active(record["status"].as_str());
-    active && (record["origin"] == "app_owned" || native)
+    let reachable = !record["childThreadId"].is_null() || !record["runId"].is_null();
+    active && (record["origin"] == "app_owned" && reachable || native)
 }
 
 pub(super) struct Later<'a> {
@@ -652,7 +653,9 @@ impl Thread {
                     .dispatch(json!({"type": "thread.stop", "threadId": child}))
                     .await
             }
-            _ if record["runId"].is_null() => Ok(()),
+            _ if record["runId"].is_null() => {
+                Err("This subagent can no longer be stopped.".to_owned())
+            }
             _ => self.client.dispatch(stop(&record["runId"])).await,
         }
     }
