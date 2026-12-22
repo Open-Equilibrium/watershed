@@ -18,6 +18,16 @@ fn shadowed(tag: &str, values: &Values) -> bool {
 }
 
 pub fn settle(tag: &str, kind: &str, values: &mut Values, decorated: bool, dark: bool) {
+    if tag == "input"
+        && kind == "file"
+        && let Some(display) = values.get_mut("display")
+    {
+        match display.as_str() {
+            Some("flex" | "grid") => *display = json!("block"),
+            Some("inline-flex" | "inline-grid") => *display = json!("inline-block"),
+            _ => {}
+        }
+    }
     let Some(look) = values.get_mut("appearance") else {
         return;
     };

@@ -1680,6 +1680,7 @@ dependencies = [
 name = "liquid-app-runtime"
 version = "0.0.0"
 dependencies = [
+ "base64",
  "flate2",
  "kurbo",
  "liquid-app-runtime",

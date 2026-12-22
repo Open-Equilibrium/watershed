@@ -1,3 +1,4 @@
+const entry = (value) => value instanceof File ? value : `${value}`;
 class FormData {
   #held = [];
   constructor(form, submitter) {
@@ -7,7 +8,7 @@ class FormData {
     const sender = submitter ? nodeOf(submitter) : null;
     for (const field of fieldsOf(node)) for (const value of sentBy(field, sender)) this.append(field.props.name, value);
   }
-  append(name, value) { this.#held.push([`${name}`, `${value}`]); }
+  append(name, value) { this.#held.push([`${name}`, entry(value)]); }
   delete(name) { this.#held = this.#held.filter(([held]) => held !== `${name}`); }
   get(name) { return this.getAll(name)[0] ?? null; }
   getAll(name) { return this.#held.filter(([held]) => held === `${name}`).map(([, value]) => value); }
@@ -15,7 +16,7 @@ class FormData {
   set(name, value) {
     const at = this.#held.findIndex(([held]) => held === `${name}`);
     this.delete(name);
-    this.#held.splice(at < 0 ? this.#held.length : at, 0, [`${name}`, `${value}`]);
+    this.#held.splice(at < 0 ? this.#held.length : at, 0, [`${name}`, entry(value)]);
   }
   forEach(run) { for (const [name, value] of this) run(value, name, this); }
   entries() { return this.#held.map((pair) => [...pair]).values(); }
@@ -30,6 +31,7 @@ function sentBy(node, sender) {
   if (!props.name || isOff(node) || type === "output" || type === "fieldset") return [];
   if (type === "button" || PRESSED.has(kindOf(node))) return node === sender ? [`${props.value ?? ""}`] : [];
   if (isTick(node)) return own.checked ? [valueOf(node)] : [];
+  if (isFile(node)) return own.files.length > 0 ? [...own.files] : nameless();
   if (isPick(node)) return chosen(node, own.picked).filter((option) => !isOff(option)).map(optionValue);
   return [valueOf(node)];
 }
@@ -72,7 +74,7 @@ async function perform(act, form, sender) {
 function blank(form) {
   for (const node of fieldsOf(form)) {
     if (!node.own) continue;
-    Object.assign(node.own, { dirty: false, touched: false, half: false, part: "", text: node.own.text });
+    Object.assign(node.own, { files: NO_FILES, dirty: false, touched: false, half: false, part: "", text: node.own.text });
     begin(node);
   }
   view.stale = true;
@@ -125,6 +127,7 @@ function activate(node) {
         : view.order.find((other) => LISTED.has(other.type) && other.props.id === at.props.htmlFor);
       return field && field !== node ? void press(field, {}) : undefined;
     }
+    if (isFile(at)) return isOff(at) ? undefined : openFiles(at);
     if (at.type === "summary" && at.host?.type === "details") return setOpen(at.host, !at.host.own.open);
     if (at.type === "a" && at.props.href !== undefined) return travel(`${at.props.href}`);
     if (!HANDLED.has(at.type)) continue;

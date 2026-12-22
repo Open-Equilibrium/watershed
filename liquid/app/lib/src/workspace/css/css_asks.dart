@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:ui';
 
 import '../app_address.dart';
 import '../app_view.dart';
 import 'css_bitmap.dart';
 import 'css_elements.dart';
+import 'css_files.dart';
 import 'css_input.dart';
 import 'css_limits.dart';
 import 'css_scroll.dart';
@@ -12,7 +14,7 @@ import 'css_value.dart';
 
 final _place = RegExp(r'^[\w./-]+\.tsx?:\d+:\d+: ');
 
-const _taking = {'focus', 'blur', 'select', 'picker', 'report'};
+const _taking = {'focus', 'blur', 'select', 'picker', 'report', 'choose'};
 
 final class CssAsks {
   CssAsks({
@@ -20,12 +22,14 @@ final class CssAsks {
     required this.elements,
     required this.input,
     required this.scrolls,
+    required this.files,
   });
 
   final AppView app;
   final CssElements elements;
   final CssInput input;
   final CssScroll scrolls;
+  final CssFiles files;
 
   bool get told => _told == app.ran;
   int _told = 0;
@@ -74,7 +78,11 @@ final class CssAsks {
   void _run(Object? id, String what, List<Object?> rest) {
     if (what == 'draw') return _drawn(id, rest);
     if (what == 'failed') return _failed('${rest.firstOrNull}');
-    if (AppLinks.asking && _taking.contains(what)) return;
+    final busy = AppLinks.asking || CssFiles.asking;
+    if (busy && _taking.contains(what)) return;
+    if ((what, rest) case ('choose', [final bool many, final String accept])) {
+      return unawaited(files.choose(id, many: many, accept: accept));
+    }
     final box = elements[id];
     if (box == null) return;
     switch ((what, rest)) {

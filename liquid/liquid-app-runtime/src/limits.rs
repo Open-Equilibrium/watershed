@@ -34,5 +34,6 @@ pub const MAX_FONT_BYTES: usize = 8 * 1024 * 1024;
 pub const MAX_FONT_UNPACKED_BYTES: usize = 16 * 1024 * 1024;
 pub const MAX_FONT_REBUILT_BYTES: usize = 16 * 1024 * 1024;
 pub const MAX_FONT_VERDICT_BYTES: usize = 4 * 1024;
+pub const MAX_FILE_BYTES: usize = 10 * 1024 * 1024;
 pub const FONT_MEMORY_LIMIT_BYTES: usize = 256 * 1024 * 1024;
 pub const FONT_CHECK_LIMIT_MS: u64 = 5_000;

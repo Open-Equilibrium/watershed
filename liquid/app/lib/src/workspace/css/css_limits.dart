@@ -38,6 +38,9 @@ const maxFontChecks = 3;
 const maxFontTries = 4;
 const maxRanges = 1000;
 const maxAppFontBytes = 16 * 1024 * 1024;
+const maxFiles = 20;
+const maxFileBytes = 10 * 1024 * 1024;
+const filePart = 1024 * 1024;
 const maxFontBytes = 64 * 1024 * 1024;
 
 final class AppRefused implements Exception {
@@ -119,6 +122,12 @@ int _parts(Json tree) {
 void admitState(Json css) {
   _timers((css['timers'] as List?) ?? const []);
   _asks((css['asks'] as List?) ?? const []);
+  if (css['read'] case final read?) {
+    if (read case [final int _, final int _, final int from] when from >= 0) {
+      return;
+    }
+    throw const AppRefused('It reads something unknown.');
+  }
 }
 
 void _asks(List<Object?> asks) {

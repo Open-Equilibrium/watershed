@@ -271,7 +271,8 @@ double? baselineOf(
     return last ? lines?.last : lines?.first;
   }
   final control = controlOf(box);
-  if (control != null && control != Control.push && control != Control.moment) {
+  const inner = {Control.push, Control.moment, Control.file};
+  if (control != null && !inner.contains(control)) {
     return controlBaseline(box, control, shaper);
   }
   if (box.grid case final grid? when grid.rows.isNotEmpty) {

@@ -41,6 +41,7 @@ final class CssInput {
     required this.scrolls,
     required this.restyle,
     required this.visit,
+    required this.pressed,
   }) {
     FocusManager.instance.addListener(_refocused);
     GestureBinding.instance.pointerRouter.addGlobalRoute(_touched);
@@ -51,6 +52,7 @@ final class CssInput {
   final CssScroll scrolls;
   final void Function() restyle;
   final void Function(String href) visit;
+  final void Function(Box box) pressed;
   final texts = <Object, CssTextControl>{};
   final openers = <Object, VoidCallback?>{};
   final note = ValueNotifier<Note?>(null);
@@ -378,6 +380,7 @@ final class CssInput {
   }
 
   void click(Box box, Offset at, [Json? value]) {
+    pressed(box);
     final details = value ?? {...heldKeys(), ..._client(at)};
     final field = _labelled(box);
     final href = box.address;
@@ -448,6 +451,7 @@ final class CssInput {
           box.presses ||
           box.links ||
           box.kind == 'color' ||
+          box.isFile ||
           box.kind == 'list' ||
           box.isLayer ||
           box.props['tabIndex'] != null ||

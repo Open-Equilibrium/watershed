@@ -88,6 +88,7 @@ export interface AppRect { x: number; y: number; width: number; height: number; 
 export interface ScrollTo { left?: number; top?: number; behavior?: "auto" | "instant" | "smooth" }
 type Edge = "start" | "center" | "end" | "nearest";
 export type AppValidity = Record<"valid" | "valueMissing" | "typeMismatch" | "patternMismatch" | "tooLong" | "tooShort" | "rangeUnderflow" | "rangeOverflow" | "stepMismatch" | "badInput" | "customError", boolean>;
+export interface AppFileList { readonly length: number; readonly [at: number]: File; item(at: number): File | null; [Symbol.iterator](): IterableIterator<File> }
 export interface AppElement {
   readonly tagName: string; readonly id: string; readonly className: string; readonly name: string; readonly type: string;
   readonly dataset: Record<string, string>; readonly disabled: boolean;
@@ -103,7 +104,7 @@ export interface AppElement {
   readonly options: AppElement[]; readonly selectedOptions: AppElement[]; selectedIndex: number; readonly selected: boolean; readonly text: string;
   readonly form: AppElement | null; readonly elements: AppElement[] & Record<string, AppElement>; readonly required: boolean;
   readonly willValidate: boolean; readonly validity: AppValidity; readonly validationMessage: string;
-  checkValidity(): boolean; reportValidity(): boolean; setCustomValidity(message: string): void;
+  readonly files: AppFileList | null; checkValidity(): boolean; reportValidity(): boolean; setCustomValidity(message: string): void;
   stepUp(count?: number): void; stepDown(count?: number): void; showPicker(): void; reset(): void; requestSubmit(button?: AppElement): void;
   open: boolean; returnValue: string; show(): void; showModal(): void; close(returnValue?: string): void;
   width: number; height: number; getContext(kind: "2d"): CanvasRenderingContext2D;
@@ -154,11 +155,16 @@ declare global {
   const performance: { now(): number };
   const window: AppWindow;
   const devicePixelRatio: number, innerWidth: number, innerHeight: number, scrollX: number, scrollY: number;
+  class File {
+    private constructor();
+    readonly name: string; readonly size: number; readonly type: string; readonly lastModified: number;
+    text(): Promise<string>; arrayBuffer(): Promise<ArrayBuffer>; bytes(): Promise<Uint8Array>;
+  }
   class FormData {
     constructor(form?: AppElement, submitter?: AppElement | null);
-    append(name: string, value: string): void; delete(name: string): void; get(name: string): string | null; getAll(name: string): string[];
-    has(name: string): boolean; set(name: string, value: string): void; forEach(run: (value: string, name: string) => void): void;
-    entries(): IterableIterator<[string, string]>; keys(): IterableIterator<string>; values(): IterableIterator<string>; [Symbol.iterator](): IterableIterator<[string, string]>;
+    append(name: string, value: string | File): void; delete(name: string): void; get(name: string): string | File | null; getAll(name: string): (string | File)[];
+    has(name: string): boolean; set(name: string, value: string | File): void; forEach(run: (value: string | File, name: string) => void): void;
+    entries(): IterableIterator<[string, string | File]>; keys(): IterableIterator<string>; values(): IterableIterator<string | File>; [Symbol.iterator](): IterableIterator<[string, string | File]>;
   }
   class ResizeObserver {
     constructor(run: (entries: { target: AppElement; contentRect: AppRect; contentBoxSize: { inlineSize: number; blockSize: number }[]; borderBoxSize: { inlineSize: number; blockSize: number }[] }[], observer: ResizeObserver) => void);

@@ -1,7 +1,8 @@
 use crate::{
-    AppError, AppErrorKind, MAX_VIEW_ASKS, MAX_VIEW_NODES, canvas::Canvas, css::Surroundings,
-    css::parts::is_part, engine::Engine, error::run, look::Look, tree,
+    AppError, AppErrorKind, MAX_FILE_BYTES, MAX_VIEW_ASKS, MAX_VIEW_NODES, canvas::Canvas,
+    css::Surroundings, css::parts::is_part, engine::Engine, error::run, look::Look, tree,
 };
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
 use std::{collections::VecDeque, rc::Rc};
 
@@ -41,6 +42,7 @@ pub struct View {
     news: bool,
     heard: Value,
     held: VecDeque<Value>,
+    read: Value,
 }
 
 fn is_free(node: &Value) -> bool {
@@ -95,6 +97,7 @@ impl View {
             news: false,
             heard: Value::Null,
             held: VecDeque::new(),
+            read: Value::Null,
         };
         view.engine.mount()?;
         let tree = view.settled(false)?;
@@ -172,6 +175,11 @@ impl View {
             self.news |= news[name] != *held;
             *held = news[name].take();
         }
+        if news["read"][0] != self.read[0] {
+            self.read = news["read"].take();
+            self.engine.given.take();
+            self.news = true;
+        }
         for ask in news["asks"].as_array_mut().into_iter().flatten() {
             if ask[1] == "draw" {
                 self.canvas.theme(self.around.dark);
@@ -209,6 +217,7 @@ impl View {
         json!({
             "timers": self.timers, "asks": self.asks, "heard": self.heard, "held": self.held,
             "render": self.rendered, "wait": self.wait, "animate": self.animate, "window": self.window, "beat": self.beat,
+            "read": self.read,
         })
     }
 
@@ -330,6 +339,7 @@ impl View {
                 self.settled(true)
             }
             Some("event") => self.event(&Value::Null, message),
+            Some("read") => self.received(message),
             Some("measure") => {
                 let measured = json!([message["render"], message["boxes"]]);
                 self.engine.act("measured", &measured)?;
@@ -337,6 +347,31 @@ impl View {
             }
             _ => Err(run("the view has no handler 0")),
         }
+    }
+
+    fn received(&mut self, message: &Value) -> Result<Value, AppError> {
+        if self.read.is_null() || message["read"] != self.read {
+            return self.answer(None, false);
+        }
+        let data = message["data"].as_str();
+        let part = data.and_then(|data| STANDARD.decode(data).ok());
+        let mut fine = false;
+        if let Some(part) = part {
+            let mut given = self.engine.given.borrow_mut();
+            fine = given.len() + part.len() <= MAX_FILE_BYTES;
+            if fine {
+                given.extend(part);
+            }
+            if fine && message["more"] == true {
+                self.read[2] = json!(given.len());
+                self.news = true;
+            }
+        }
+        if !fine || message["more"] != true {
+            let handed = self.engine.act("received", &json!([fine]));
+            self.survive(handed)?;
+        }
+        self.settled(false)
     }
 
     fn surround(&mut self, message: &Value) -> Result<Value, AppError> {

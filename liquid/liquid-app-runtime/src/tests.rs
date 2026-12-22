@@ -6,6 +6,7 @@ use crate::{
 use serde_json::{Value, json};
 
 mod fields;
+mod files;
 mod live;
 mod locales;
 mod names;

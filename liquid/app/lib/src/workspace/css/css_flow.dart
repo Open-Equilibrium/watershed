@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'css_beside.dart';
 import 'css_box.dart';
 import 'css_inline.dart';
+import 'css_kinds.dart';
 import 'css_layout_native.dart';
 import 'css_lines.dart';
 import 'css_shape.dart';
@@ -108,6 +109,8 @@ final class TextFlow {
     return _placed[width] ??= _place(width);
   }
 
+  bool get _cuts => _base.clipsX && _base.str('text-overflow') == 'ellipsis';
+
   InlineLines _place(double width) {
     final host = hostAt(width);
     final base = _base;
@@ -119,7 +122,8 @@ final class TextFlow {
       last: base.str('text-align-last', 'auto'),
       indent: indent,
       most: clamp is num ? clamp.round() : null,
-      cut: base.clipsX && base.str('text-overflow') == 'ellipsis',
+      cut: _cuts,
+      halves: box.parent?.tag == fileTag,
     );
   }
 
@@ -242,7 +246,7 @@ final class _Wrapped {
     final breaker = flow._breaker(host);
     final placer = LinePlacer(base, flow.box.pieces!, flow.shaper, host, width);
     final align = base.str('text-align', 'start');
-    final cut = base.clipsX && base.str('text-overflow') == 'ellipsis';
+    final cut = flow._cuts;
     var (first, last, wide) = (-1.0, 0.0, 0.0);
     var start = 0;
     Iterator<Line>? eased;

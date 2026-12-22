@@ -101,6 +101,7 @@ function partsOf(node, now) {
       const text = `${node.props.value ?? PRESS_TEXT[kind] ?? ""}`;
       return text ? [text] : [part("-liquid-editor")];
     }
+    case "file": return [part("-liquid-size"), part("-liquid-file", [part("file-selector-button", [node.props.multiple ? "Choose Files" : "Choose File"]), now.value || "No file chosen"])];
     case "color": return [part("-webkit-color-swatch-wrapper", [part("-webkit-color-swatch", [], { style: { "background-color": now.value } })])];
     case "number": return lined(part("-webkit-inner-spin-button"));
     case "range": return [part("-liquid-size"), part("-webkit-slider-container", [part("-webkit-slider-runnable-track", [part("-webkit-slider-thumb")])])];

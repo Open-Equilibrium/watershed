@@ -26,7 +26,7 @@ const EVENTS = words("onClick onDoubleClick onPointerDown onPointerMove onPointe
 const SENDS = "type name value disabled form formAction formNoValidate";
 const PROPS = {
   a: words("href target rel hrefLang type name"), img: words("src alt width height"), canvas: words("width height draw animate"), label: words("htmlFor"), time: words("dateTime"),
-  input: words(`${SENDS} checked defaultValue defaultChecked placeholder min max step pattern required readOnly multiple minLength maxLength size list autoComplete`),
+  input: words(`${SENDS} checked defaultValue defaultChecked placeholder min max step pattern required readOnly multiple minLength maxLength size list autoComplete accept`),
   textarea: words("value defaultValue placeholder rows cols wrap name disabled required readOnly minLength maxLength form autoComplete"),
   select: words("value defaultValue name disabled required multiple size form autoComplete"),
   option: words("value disabled label"), optgroup: words("label disabled"), button: words(SENDS), output: words("name form htmlFor"),
@@ -57,14 +57,14 @@ const PROP_HINTS = {
   onMouseOver: "use onPointerEnter or :hover", onMouseOut: "use onPointerLeave or :hover", onTouchMove: "use onPointerMove", onTouchEnd: "use onPointerUp",
   onKeyPress: "use onKeyDown", onBeforeInput: "use onChange and leave out what you refuse", defaultValue: "use value",
   selected: "use value or defaultValue on the <select>", contentEditable: "use <textarea>",
-  target: "a form of an App sends nothing; use onSubmit", encType: "a form of an App sends nothing; use onSubmit", accept: "Apps read files only through Liquid; keep them in a file() field",
+  target: "a form of an App sends nothing; use onSubmit", encType: "a form of an App sends nothing; use onSubmit", capture: "the field opens the file dialog of the Mac", webkitdirectory: "use multiple; an App gets files, not folders",
   popover: "use <dialog> with show() or showModal(), or draw it from state", popoverTarget: "open a <dialog> with show() in onClick",
   closedby: "in onClick of the <dialog>, call close() when event.target is event.currentTarget",
   onScrollEnd: "use onScroll",
 };
-const INPUTS = words("text number password search email url tel date time datetime-local month week color range checkbox radio submit reset button hidden");
+const INPUTS = words("text number password search email url tel date time datetime-local month week color range checkbox radio submit reset button hidden file");
 const INPUT_HINTS = {
-  file: "Apps read files only through Liquid; keep them in a file() field", image: "use <button> with an <img> inside",
+  image: "use <button> with an <img> inside",
   datetime: "use datetime-local",
 };
 const WORDY = /^(aria|data)-/;
@@ -124,6 +124,7 @@ function element(type, props) {
   if (type === "input" && props?.type && !INPUTS.has(props.type)) {
     throw new Error(`<input type="${props.type}"> is not supported; ${INPUT_HINTS[props.type] ?? `use one of ${[...INPUTS].join(", ")}`}`);
   }
+  if (type === "input" && props?.type === "file" && `${props.value ?? ""}` !== "") throw new Error('<input type="file"> takes no value but ""; only a person chooses files');
   if (type === "form" && props?.action !== undefined && typeof props.action !== "function") throw new Error("<form action> takes a function of its FormData; an App has no address to send to");
   for (const [name, value] of Object.entries(props ?? {})) {
     if (value === undefined || value === null || name === "children") continue;

@@ -39,6 +39,12 @@ const ABSENT: &[(&str, &str)] = &[
         "Image",
         "import the file and use <img> or drawImage in <canvas draw>",
     ),
+    ("FileReader", "use await file.text() or file.arrayBuffer()"),
+    ("Blob", "keep text or bytes in state"),
+    (
+        "URL",
+        "an App shows only pictures among its own files; read a chosen file with await file.text() or file.arrayBuffer()",
+    ),
     ("Audio", "sound is not supported yet"),
     ("print", "Apps cannot print"),
     ("alert", "show the message as an element"),

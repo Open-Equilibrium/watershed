@@ -227,7 +227,7 @@ for (const scale of [1, 2]) {
     const [one, other] = [gpu.get(item), software.get(item)];
     const spoken = one.find((line, at) => !Array.isArray(line) && line !== other[at]);
     if (spoken) console.log(`${item.file} ${item.name} ${scale}x: drawn in software, because the browser follows the language of this Mac: ${spoken}`);
-    item.expected.push(...other.flatMap((line, at) => Array.isArray(line) ? [":", ...agreed(spoken ? line : one[at], line)] : [line]));
+    item.expected.push(...other.flatMap((line, at) => Array.isArray(line) ? [":", ...agreed(spoken || item.options.software ? line : one[at], line)] : [line]));
   }
 }
 mkdirSync(new URL("expected/", folder), { recursive: true });

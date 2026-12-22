@@ -182,7 +182,8 @@ final class NativePainter {
   final Box box;
   late final Rect rect;
 
-  int get _state => box.host.disabled ? 3 : box.host.touch;
+  int get _state =>
+      box.host.disabled ? 3 : (box.tag == chooserTag ? box : box.host).touch;
 
   void _fill(Color colour, void Function(Paint paint) draw) =>
       draw(Paint()..color = colour);
@@ -201,7 +202,7 @@ final class NativePainter {
         paintSpin(canvas, box, _scaled(canvas, rect, 1 / box.style.zoom));
       case Control.cancel:
         paintCancel(canvas, box, rect);
-      case Control.size || Control.editor:
+      case Control.size || Control.editor || Control.file:
         break;
       case Control.text ||
           Control.area ||

@@ -238,7 +238,7 @@ globalThis.__liquid_view = {
       cells: 0, first: null, look: false, tree: null, themes: [], asks: [], gone: [], pending: [], orders: [], spare: [],
       host: null, last: null, stale: false, told: false, restore: new Set(), queue: [], layers: [],
       canvases: [], order: [], refs: [], effects: [], referred: new Set(), listeners: new Map(), slots: new Map(),
-      timers: new Map(), frames: new Map(), window: new Map(), muted: false, pens: new Set(), observers: new Set(),
+      coded: false, reads: [], readings: view?.readings ?? 0, timers: new Map(), frames: new Map(), window: new Map(), muted: false, pens: new Set(), observers: new Set(),
     };
   },
   notify() {
@@ -280,7 +280,7 @@ globalThis.__liquid_view = {
     const { tree, moved, turn, pending, timers } = view;
     if (tree !== null) Object.assign(view, { tree: null, moved: false });
     return {
-      tree, moved: tree !== null && moved, turn, wait: pending.length > 0, asks: view.asks.splice(0), animate: view.frames.size > 0, window: [...view.window].filter(([, held]) => held.length > 0).map(([on]) => on),
+      tree, moved: tree !== null && moved, turn, wait: pending.length > 0, asks: view.asks.splice(0), animate: view.frames.size > 0, read: wantedRead(), window: [...view.window].filter(([, held]) => held.length > 0).map(([on]) => on),
       timers: [...timers].map(([id, { ms, again }]) => again ? [id, ms] : [id, ms, 1]),
     };
   },
@@ -305,6 +305,7 @@ globalThis.__liquid_view = {
     laid(boxes);
     flush(turn);
   },
+  received,
   themed(themes) {
     view.themes = themes;
   },

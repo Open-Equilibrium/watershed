@@ -19,6 +19,7 @@ enum Control {
   list,
   moment,
   colour,
+  file,
   tick,
   range,
   thumb,
@@ -30,6 +31,7 @@ enum Control {
 }
 
 Control? controlOf(Box box) => switch (box.tag) {
+  chooserTag => Control.push,
   _ when box.presses && box.tag != 'summary' => Control.push,
   'textarea' => Control.area,
   'select' => box.lists ? Control.list : Control.menu,
@@ -41,6 +43,7 @@ Control? controlOf(Box box) => switch (box.tag) {
   cancelTag => Control.cancel,
   'input' when box.isMoment => Control.moment,
   'input' when box.kind == 'color' => Control.colour,
+  'input' when box.isFile => Control.file,
   'input' when box.isField => switch (box.kind) {
     'checkbox' || 'radio' => Control.tick,
     'range' => Control.range,
@@ -105,6 +108,9 @@ double _listHeight(Box box) {
 }
 
 double sizeOf(Box box) => math.max(1, number(box.props['size'], 20));
+
+double digitsWide(CssStyle style, TextShaper shaper, double count) =>
+    (shaper.shape('0', style).between(0, 1) * count).ceilToDouble();
 
 double lettersWide(
   CssStyle style,
@@ -177,6 +183,7 @@ double textHeight(CssStyle style, TextShaper shaper) =>
         Control.bar ||
         Control.moment ||
         Control.colour ||
+        Control.file ||
         Control.list:
       return (Size.zero, -1);
   }
