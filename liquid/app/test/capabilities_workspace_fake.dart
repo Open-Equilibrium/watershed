@@ -592,11 +592,11 @@ class FakeCapabilities implements LiquidWorkspace {
     BridgeSent? sent,
     required List<BridgeBlock> sending,
   }) async => BridgeForHost(
-    keep: [
+    leave: [
       for (final block in held)
         if (!sending.contains(block)) block,
     ],
-    sent: const BridgeSent(workspace: 'area', blocks: []),
+    sent: const BridgeSent(workspace: 'area', blocks: [], own: []),
   );
 
   @override

@@ -239,7 +239,8 @@ abstract interface class AgentHostLinks {
     String? address,
     BridgeFollows follows,
     BridgeCapabilities desired,
-    List<BridgeBlock> overwrite, {
+    List<BridgeBlock> overwrite,
+    List<BridgeBlock> leave, {
     String? environment,
   });
 

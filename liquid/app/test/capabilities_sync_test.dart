@@ -1319,13 +1319,13 @@ void main() {
         await start().start();
         await settle(tester);
         model.config.remove(github);
-        model.removed.add(github);
+        model.removed.add(model.idAt(github));
         await edited(tester);
         keeps(null, {codeReview: 'Review'});
 
         if (restart) sync!.dispose();
         model.config.clear();
-        model.removed.add(codeReview);
+        model.removed.add(model.idAt(codeReview));
         if (restart) await start().start();
         await edited(tester);
         expect(sync!.firstOpen, isNull);
@@ -1349,9 +1349,9 @@ void main() {
                 kind: BridgeConfigKind.skill,
                 name: 'liquid-old',
               ),
-              own: false,
             ),
           ],
+          own: [],
         );
       await start().start();
       await settle(tester);
@@ -1391,6 +1391,33 @@ void main() {
         keeps(null, {deploy: 'y'});
         keeps(laptop, {codeReview: 'Review', deploy: 'y'});
         expect(sync!.resultOf(codeReview).differs.single.name, 'Laptop');
+      });
+    }
+
+    for (final refused in [false, true]) {
+      testWidgets('a take-over undone before its host got it back leaves the '
+          'host what it had${refused ? ' when the host refused it' : ''}', (
+        tester,
+      ) async {
+        model = FakeArea({deploy: 'y'});
+        final host = links.hosts[null] = FakeHost({github: 'x'});
+        await start().start();
+        await settle(tester);
+        if (refused) {
+          host.setsError = 'full';
+        } else {
+          model.reviews = () async => [
+            if (model.config.containsKey(github))
+              BridgeCodeReview(code: model.idAt(github), action: 'a1', line: 1),
+          ];
+        }
+        await sync!.takeOver(null, github);
+        await settle(tester);
+        host.setsError = null;
+        model.config.remove(github);
+        await edited(tester);
+        keeps(null, {deploy: 'y', github: 'x'});
+        expect(sync!.resultOf(github).differs, hasLength(1));
       });
     }
 
