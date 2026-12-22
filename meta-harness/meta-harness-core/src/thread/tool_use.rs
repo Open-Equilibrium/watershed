@@ -325,10 +325,6 @@ fn program(command: &str) -> Option<String> {
 }
 
 fn next_segment(script: &str) -> Option<(&str, &str)> {
-    let script = script.trim_start();
-    if script.starts_with('#') {
-        return Some(("", script.split_once('\n').map_or("", |(_, rest)| rest)));
-    }
     let mut quote = None;
     let mut chars = script.char_indices();
     while let Some((at, next)) = chars.next() {
@@ -338,6 +334,10 @@ fn next_segment(script: &str) -> Option<(&str, &str)> {
                 chars.next();
             }
             (None, '\'' | '"' | '`') => quote = Some(next),
+            (None, '#') if script[..at].ends_with(char::is_whitespace) || at == 0 => {
+                let rest = script[at..].split_once('\n').map_or("", |(_, rest)| rest);
+                return Some((&script[..at], rest));
+            }
             (None, '\n' | ';') => return Some((&script[..at], &script[at + 1..])),
             (None, '&') if script[at..].starts_with("&&") => {
                 return Some((&script[..at], &script[at + 2..]));
@@ -382,6 +382,9 @@ mod tests {
             ("# don't stop\ngit status", Some("git")),
             ("python - <<'E'\nprint(\"it's\")\nE", Some("python")),
             ("cd 'a; rm b", None),
+            ("cd a # don't rebuild\ncargo test", Some("cargo")),
+            ("cd a; # it's \"one\ncargo test", Some("cargo")),
+            ("cd a#b && npm test", Some("npm")),
         ] {
             assert_eq!(program(command).as_deref(), named, "{command}");
         }
