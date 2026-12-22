@@ -4250,3 +4250,20 @@ div.page 0 0 300 113.4
  input.d 0 66.9 100 22
  input.e 0 88.9 100 11
  input.f 0 99.9 100 13.5
+=== moments-as-wide-as-their-letters 7712dda6
+# 400
+div.page 0 0 380 162
+ input 0 0 178 27
+ input 0 27 132 27
+ input 0 54 210 27
+ input 0 81 196 27
+ input 0 108 288 27
+ input 0 135 209 27
+# 400 2x
+div.page 0 0 380 162
+ input 0 0 178 27
+ input 0 27 131.5 27
+ input 0 54 210 27
+ input 0 81 196 27
+ input 0 108 287.5 27
+ input 0 135 208.5 27

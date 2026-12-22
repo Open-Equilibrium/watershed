@@ -1,7 +1,7 @@
 const part = (name, children = [], props = {}) => ({ type: `::${name}`, props, children });
 const EDIT = "-webkit-datetime-edit";
 const EMPTY = { month: "mm", day: "dd", year: "yyyy", hour: "--", minute: "--", second: "--", millisecond: "---", ampm: "--", week: "--" };
-const WIDEST = { month: ["00"], day: ["00"], year: ["000000"], hour: ["00"], minute: ["00"], second: ["00"], millisecond: ["000"], ampm: ["AM", "PM"], week: ["00"] };
+const WIDEST = { month: ["12"], day: ["31"], year: ["275760"], hour: ["12"], minute: ["59"], second: ["59"], millisecond: ["999"], ampm: ["AM", "PM"], week: ["53"] };
 const PRESS_TEXT = { submit: "Submit", reset: "Reset" };
 
 function timed({ min, step }, text) {
@@ -47,7 +47,7 @@ function momentParts(node, text) {
     ? part(`${EDIT}-${name}-field`, [shown(name)], { field: name, value: held[name] || undefined })
     : part(`${EDIT}-text`, [name]));
   const widest = order.filter((name) => name in EMPTY).map((name) => [spelled[name] ?? EMPTY[name], ...name === "month" && named ? MONTHS : WIDEST[name]]);
-  const plain = order.filter((name) => !(name in EMPTY)).join("");
+  const plain = order.filter((name) => !(name in EMPTY)).flatMap((text) => text.split(/(?= )/));
   return [
     part("-liquid-row", [
       part(EDIT, [part("-liquid-size", [], { widest, plain }), part(`${EDIT}-fields-wrapper`, fields)]),

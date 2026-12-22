@@ -401,3 +401,12 @@ input { display: block; padding: 0; border: 0; width: 100px; font: 20px Hand; }
 <div className="page">
   <input className="a" /><input className="b" /><input className="c" /><input className="d" /><input className="e" /><input className="f" />
 </div>
+
+=== moments-as-wide-as-their-letters
+@font-face { font-family: Hand; src: url("./excalifont.ttf"); }
+.page { width: 380px; }
+input { display: block; padding: 0; border: 0; font: 20px Hand; }
+---
+<div className="page">
+  <input type="date" /><input type="time" /><input type="month" /><input type="week" /><input type="datetime-local" /><input type="time" step="0.001" />
+</div>

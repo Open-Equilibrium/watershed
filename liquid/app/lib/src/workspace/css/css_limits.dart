@@ -88,7 +88,7 @@ int _parts(Json tree) {
       }
     }
     if (node['props'] case final Json props) {
-      for (final name in const ['choices', 'widest']) {
+      for (final name in const ['choices', 'widest', 'plain']) {
         if (props[name] case final List<Object?> many
             when many.length > maxChoices) {
           throw const AppRefused(

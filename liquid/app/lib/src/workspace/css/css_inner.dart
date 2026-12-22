@@ -13,7 +13,10 @@ double innerWidth(Box size, TextShaper shaper) {
   final style = size.style;
   if (size.props['widest'] case final List<Object?> fields) {
     double wide(Object? text) => shaper.shape('$text', style).width;
-    var sum = wide(size.props['plain']);
+    var sum = 0.0;
+    for (final text in size.props['plain']! as List) {
+      sum += wide(text);
+    }
     for (final field in fields) {
       sum += 2 * style.zoom + (field! as List).map(wide).reduce(math.max);
     }
