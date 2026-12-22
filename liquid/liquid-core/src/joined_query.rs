@@ -94,6 +94,7 @@ pub(crate) struct Held {
     pub(crate) stamps: Vec<Option<u64>>,
     pub(crate) lists: Vec<Arc<Matched>>,
     pub(crate) merged: Vec<(usize, usize)>,
+    pub(crate) uses: Vec<crate::Used>,
 }
 
 enum Test {
@@ -549,7 +550,7 @@ pub(crate) fn ranked(
     for list in lists {
         starts.push(starts[starts.len() - 1] + list.rows.len());
     }
-    let mut lifted: Vec<(usize, &str, &RowId, &str, usize)> = Vec::new();
+    let mut lifted: Vec<(usize, usize, &str, &RowId, &str, usize)> = Vec::new();
     for &Moved { table, row, rank } in moved {
         let Some(place) = order.iter().position(|known| *known == rank.table) else {
             continue;
@@ -569,6 +570,7 @@ pub(crate) fn ranked(
         };
         lifted.push((
             after,
+            place,
             rank.sort.as_str(),
             &rank.row,
             rank.key.as_str(),

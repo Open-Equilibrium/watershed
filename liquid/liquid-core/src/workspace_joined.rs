@@ -70,6 +70,7 @@ impl<S: Store> Workspace<S> {
                 .collect()
         };
         let count = held.merged.len();
+        let read = held.uses.clone();
         let window: Vec<Pick> = held
             .merged
             .iter()
@@ -77,15 +78,15 @@ impl<S: Store> Workspace<S> {
             .take(query.limit)
             .map(|&(table, at)| (table, held.lists[table].rows[at]))
             .collect();
-        let (rows, uses) = self.picked(plan, &window)?;
-        let totals = self
-            .joined_totals(plan, &query.totals, &[every])?
-            .pop()
-            .unwrap_or_default();
+        let (rows, mut uses) = self.picked(plan, &window)?;
+        let (mut totals, summed) = self.joined_totals(plan, &query.totals, &[every])?;
+        uses.extend(read.into_iter().chain(summed));
+        uses.sort();
+        uses.dedup();
         Ok(JoinedRows {
             count,
             rows,
-            totals,
+            totals: totals.pop().unwrap_or_default(),
             partial: partial(plan, &query.totals),
             incomplete: plan.shown.incomplete || plan.leaves_out(query),
             uses,
@@ -109,7 +110,7 @@ impl<S: Store> Workspace<S> {
         } else {
             buckets.iter().map(|bucket| bucket.rows.clone()).collect()
         };
-        let totals = self.joined_totals(&plan, &query.totals, &every)?;
+        let (totals, _) = self.joined_totals(&plan, &query.totals, &every)?;
         let skipped = if query.totals.is_empty() {
             0
         } else {
@@ -251,6 +252,7 @@ impl<S: Store> Workspace<S> {
             return Ok(self.joined.len() - 1);
         }
         let mut lists = Vec::new();
+        let mut uses = Vec::new();
         for (at, member) in plan.members.iter().enumerate() {
             let kept = known
                 .as_ref()
@@ -259,7 +261,8 @@ impl<S: Store> Workspace<S> {
             lists.push(match kept {
                 Some(list) => list,
                 None if stamps[at].is_none() => {
-                    let rows = self.valued_rows(&member.id)?.0;
+                    let (rows, read) = self.valued_rows(&member.id)?;
+                    uses.extend(read);
                     Arc::new(member.matched(plan, &asked, rows.into_iter()))
                 }
                 None => {
@@ -281,6 +284,7 @@ impl<S: Store> Workspace<S> {
             stamps,
             lists,
             merged,
+            uses,
         });
         Ok(self.joined.len() - 1)
     }
@@ -342,7 +346,13 @@ impl<S: Store> Workspace<S> {
     ) -> Result<database::Conversion, Error> {
         let known = self.database(table)?.ok_or(Error::NotFound)?;
         let (rows, _) = self.valued_rows(table)?;
-        database::conversion(known.field(field)?, &rows, kind)
+        database::conversion(
+            self.table_doc(table)?,
+            table,
+            known.field(field)?,
+            &rows,
+            kind,
+        )
     }
 
     fn valued_rows(&mut self, table: &BlockId) -> Result<(Vec<Row>, Vec<Used>), Error> {
@@ -390,8 +400,6 @@ impl<S: Store> Workspace<S> {
                 found[slot] = Some(member.strip(row));
             }
         }
-        uses.sort();
-        uses.dedup();
         Ok((found.into_iter().flatten().collect(), uses))
     }
 
@@ -400,7 +408,7 @@ impl<S: Store> Workspace<S> {
         plan: &Plan,
         totals: &[FieldTotal],
         groups: &[Vec<Pick>],
-    ) -> Result<Vec<Vec<(FieldId, Value)>>, Error> {
+    ) -> Result<(Vec<Vec<(FieldId, Value)>>, Vec<Used>), Error> {
         let totals: Vec<FieldTotal> = totals
             .iter()
             .filter(|total| {
@@ -410,16 +418,19 @@ impl<S: Store> Workspace<S> {
             .cloned()
             .collect();
         if totals.is_empty() {
-            return Ok(vec![Vec::new(); groups.len()]);
+            return Ok((vec![Vec::new(); groups.len()], Vec::new()));
         }
         let mut valued: HashMap<usize, Vec<Row>> = HashMap::new();
+        let mut uses = Vec::new();
         for (at, member) in plan.members.iter().enumerate() {
             self.table_index(&member.id)?;
             if totals
                 .iter()
                 .any(|total| member.computes(&total.field) && !member.withholds(&total.field))
             {
-                valued.insert(at, self.valued_rows(&member.id)?.0);
+                let (rows, read) = self.valued_rows(&member.id)?;
+                valued.insert(at, rows);
+                uses.extend(read);
             }
         }
         let indexes: Vec<&database::Index> = plan
@@ -445,7 +456,7 @@ impl<S: Store> Workspace<S> {
             }
         };
         let blank = |total: &FieldTotal| total.total.numeric() && plan.currencies(&total.field) > 1;
-        Ok(groups
+        let summed = groups
             .iter()
             .map(|group| {
                 let rows: Vec<Row> = group
@@ -472,7 +483,8 @@ impl<S: Store> Workspace<S> {
                     })
                     .collect()
             })
-            .collect())
+            .collect();
+        Ok((summed, uses))
     }
 
     fn held_index(&self, table: &BlockId) -> Option<&database::Index> {

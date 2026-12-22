@@ -677,3 +677,36 @@ fn a_view_writes_only_into_its_own_tables() {
     let rows = desk.w.rows(&ideas, &all()).unwrap().rows;
     assert_eq!((rows.len(), rows[0].cell(&name)), (1, None));
 }
+
+#[test]
+fn moved_rows_of_several_tables_keep_their_order_when_a_filter_hides_a_row_between() {
+    let mut desk = Desk::new();
+    let (tickets, requests) = (desk.tickets.id.clone(), desk.requests.id.clone());
+    let [_, dark, someday] = [0, 1, 2].map(|row| at(&tickets, &desk.tickets.rows[row]));
+    let [printer, refund] = [0, 1].map(|row| at(&requests, &desk.requests.rows[row]));
+    move_row(&mut desk, dark, Place::After(someday));
+    move_row(&mut desk, refund, Place::First);
+    let refund = at(&requests, &desk.requests.rows[1]);
+    move_row(&mut desk, refund, Place::After(printer));
+    let every = desk.names(&all());
+    assert_eq!(
+        every,
+        [
+            "Login fails",
+            "Someday",
+            "Dark mode",
+            "Printer jams",
+            "Refund"
+        ]
+    );
+    let status = desk.column("Status");
+    let backlog = status.field.options[0].id.clone();
+    let filtered = liquid_core::RowQuery {
+        filters: vec![Filter {
+            field: status.field.id,
+            matches: Match::IsNot(Cell::Select(backlog)),
+        }],
+        ..all()
+    };
+    assert_eq!(desk.names(&filtered), ["Someday", "Dark mode", "Refund"]);
+}

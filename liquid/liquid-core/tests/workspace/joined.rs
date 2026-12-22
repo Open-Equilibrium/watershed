@@ -1071,3 +1071,41 @@ fn an_action_on_a_joined_view_names_no_table() {
     let kept: Vec<Action> = desk.w.history(None, 1).unwrap();
     assert_eq!(kept.len(), 1);
 }
+
+#[test]
+fn a_formula_that_hides_every_row_still_names_what_the_view_reads() {
+    let mut desk = Desk::new();
+    let tickets = desk.tickets.id.clone();
+    let vault = table_in_area(&mut desk.w, &desk.support.clone(), "Vault");
+    let amount = field(&mut desk.w, &vault, "Amount", FieldKind::Number);
+    let score = field(&mut desk.w, &tickets, "Score", FieldKind::Formula);
+    let set = Mutation::SetFieldFormula {
+        block: tickets,
+        field: score,
+        formula: format!("SUM({{{vault}.{amount}}})"),
+    };
+    apply(&mut desk.w, set).unwrap();
+    let score = desk.column("Score").field.id;
+    let hidden = RowQuery {
+        filters: vec![Filter {
+            field: score.clone(),
+            matches: Match::Above(Cell::Number(1.0)),
+        }],
+        ..all()
+    };
+    let summed = RowQuery {
+        limit: 0,
+        totals: vec![FieldTotal {
+            field: score,
+            total: Total::Sum,
+        }],
+        ..all()
+    };
+    for query in [hidden, summed] {
+        let read = desk.rows(&Permission::Owner, &query);
+        assert!(read.rows.is_empty());
+        let named = format!("{:?}", read.uses);
+        assert!(named.contains(vault.as_str()), "{named}");
+        assert_eq!(read.uses.len(), 1);
+    }
+}
