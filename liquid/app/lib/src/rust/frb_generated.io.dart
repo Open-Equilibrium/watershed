@@ -564,6 +564,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeSecretRequest dco_decode_box_autoadd_bridge_secret_request(dynamic raw);
 
   @protected
+  BridgeSecretValue dco_decode_box_autoadd_bridge_secret_value(dynamic raw);
+
+  @protected
   BridgeSensitive dco_decode_box_autoadd_bridge_sensitive(dynamic raw);
 
   @protected
@@ -571,6 +574,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeSetChoice dco_decode_box_autoadd_bridge_set_choice(dynamic raw);
+
+  @protected
+  BridgeSignatureEdit dco_decode_box_autoadd_bridge_signature_edit(dynamic raw);
 
   @protected
   BridgeSourceRepository dco_decode_box_autoadd_bridge_source_repository(
@@ -1751,6 +1757,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeShown dco_decode_bridge_shown(dynamic raw);
+
+  @protected
+  BridgeSignatureEdit dco_decode_bridge_signature_edit(dynamic raw);
 
   @protected
   BridgeSkill dco_decode_bridge_skill(dynamic raw);
@@ -3066,6 +3075,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeSecretValue? dco_decode_opt_box_autoadd_bridge_secret_value(
+    dynamic raw,
+  );
+
+  @protected
   BridgeSensitive? dco_decode_opt_box_autoadd_bridge_sensitive(dynamic raw);
 
   @protected
@@ -3073,6 +3087,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeSetChoice? dco_decode_opt_box_autoadd_bridge_set_choice(dynamic raw);
+
+  @protected
+  BridgeSignatureEdit? dco_decode_opt_box_autoadd_bridge_signature_edit(
+    dynamic raw,
+  );
 
   @protected
   BridgeSourceRepository? dco_decode_opt_box_autoadd_bridge_source_repository(
@@ -3862,6 +3881,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeSecretValue sse_decode_box_autoadd_bridge_secret_value(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeSensitive sse_decode_box_autoadd_bridge_sensitive(
     SseDeserializer deserializer,
   );
@@ -3871,6 +3895,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeSetChoice sse_decode_box_autoadd_bridge_set_choice(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeSignatureEdit sse_decode_box_autoadd_bridge_signature_edit(
     SseDeserializer deserializer,
   );
 
@@ -5411,6 +5440,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeShown sse_decode_bridge_shown(SseDeserializer deserializer);
+
+  @protected
+  BridgeSignatureEdit sse_decode_bridge_signature_edit(
+    SseDeserializer deserializer,
+  );
 
   @protected
   BridgeSkill sse_decode_bridge_skill(SseDeserializer deserializer);
@@ -7208,6 +7242,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeSecretValue? sse_decode_opt_box_autoadd_bridge_secret_value(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeSensitive? sse_decode_opt_box_autoadd_bridge_sensitive(
     SseDeserializer deserializer,
   );
@@ -7219,6 +7258,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeSetChoice? sse_decode_opt_box_autoadd_bridge_set_choice(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeSignatureEdit? sse_decode_opt_box_autoadd_bridge_signature_edit(
     SseDeserializer deserializer,
   );
 
@@ -8174,6 +8218,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_bridge_secret_value(
+    BridgeSecretValue self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_bridge_sensitive(
     BridgeSensitive self,
     SseSerializer serializer,
@@ -8188,6 +8238,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_bridge_set_choice(
     BridgeSetChoice self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_bridge_signature_edit(
+    BridgeSignatureEdit self,
     SseSerializer serializer,
   );
 
@@ -10242,6 +10298,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_bridge_shown(BridgeShown self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_bridge_signature_edit(
+    BridgeSignatureEdit self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_bridge_skill(BridgeSkill self, SseSerializer serializer);
@@ -12542,6 +12604,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_bridge_secret_value(
+    BridgeSecretValue? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_bridge_sensitive(
     BridgeSensitive? self,
     SseSerializer serializer,
@@ -12556,6 +12624,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_bridge_set_choice(
     BridgeSetChoice? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_bridge_signature_edit(
+    BridgeSignatureEdit? self,
     SseSerializer serializer,
   );
 

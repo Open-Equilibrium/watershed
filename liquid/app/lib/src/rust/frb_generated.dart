@@ -18607,6 +18607,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeSecretValue dco_decode_box_autoadd_bridge_secret_value(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_bridge_secret_value(raw);
+  }
+
+  @protected
   BridgeSensitive dco_decode_box_autoadd_bridge_sensitive(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_bridge_sensitive(raw);
@@ -18622,6 +18628,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeSetChoice dco_decode_box_autoadd_bridge_set_choice(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_bridge_set_choice(raw);
+  }
+
+  @protected
+  BridgeSignatureEdit dco_decode_box_autoadd_bridge_signature_edit(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_bridge_signature_edit(raw);
   }
 
   @protected
@@ -21911,8 +21925,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeNewTask dco_decode_bridge_new_task(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 7)
-      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
     return BridgeNewTask(
       id: dco_decode_String(arr[0]),
       title: dco_decode_String(arr[1]),
@@ -21920,7 +21934,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       schedule: dco_decode_bridge_schedule(arr[3]),
       delivery: dco_decode_bridge_delivery(arr[4]),
       filters: dco_decode_list_bridge_webhook_filter(arr[5]),
-      setup: dco_decode_bridge_task_setup(arr[6]),
+      signature: dco_decode_opt_box_autoadd_bridge_signature_edit(arr[6]),
+      setup: dco_decode_bridge_task_setup(arr[7]),
     );
   }
 
@@ -23484,6 +23499,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeSignatureEdit dco_decode_bridge_signature_edit(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return BridgeSignatureEdit(
+      check: dco_decode_opt_box_autoadd_bridge_webhook_signature(arr[0]),
+      secret: dco_decode_opt_box_autoadd_bridge_secret_value(arr[1]),
+    );
+  }
+
+  @protected
   BridgeSkill dco_decode_bridge_skill(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -23923,19 +23950,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeTaskEdit dco_decode_bridge_task_edit(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 10)
-      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
+    if (arr.length != 11)
+      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
     return BridgeTaskEdit(
       title: dco_decode_opt_String(arr[0]),
       prompt: dco_decode_opt_String(arr[1]),
       schedule: dco_decode_opt_box_autoadd_bridge_schedule(arr[2]),
       delivery: dco_decode_opt_box_autoadd_bridge_delivery(arr[3]),
       filters: dco_decode_opt_list_bridge_webhook_filter(arr[4]),
-      project: dco_decode_opt_String(arr[5]),
-      destination: dco_decode_opt_box_autoadd_bridge_task_destination(arr[6]),
-      workspace: dco_decode_opt_box_autoadd_bridge_task_workspace(arr[7]),
-      model: dco_decode_opt_box_autoadd_bridge_model_choice(arr[8]),
-      permissions: dco_decode_opt_box_autoadd_bridge_permissions(arr[9]),
+      signature: dco_decode_opt_box_autoadd_bridge_signature_edit(arr[5]),
+      project: dco_decode_opt_String(arr[6]),
+      destination: dco_decode_opt_box_autoadd_bridge_task_destination(arr[7]),
+      workspace: dco_decode_opt_box_autoadd_bridge_task_workspace(arr[8]),
+      model: dco_decode_opt_box_autoadd_bridge_model_choice(arr[9]),
+      permissions: dco_decode_opt_box_autoadd_bridge_permissions(arr[10]),
     );
   }
 
@@ -26951,6 +26979,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeSecretValue? dco_decode_opt_box_autoadd_bridge_secret_value(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_bridge_secret_value(raw);
+  }
+
+  @protected
   BridgeSensitive? dco_decode_opt_box_autoadd_bridge_sensitive(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_bridge_sensitive(raw);
@@ -26966,6 +27002,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeSetChoice? dco_decode_opt_box_autoadd_bridge_set_choice(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_bridge_set_choice(raw);
+  }
+
+  @protected
+  BridgeSignatureEdit? dco_decode_opt_box_autoadd_bridge_signature_edit(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null
+        ? null
+        : dco_decode_box_autoadd_bridge_signature_edit(raw);
   }
 
   @protected
@@ -28354,6 +28400,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeSecretValue sse_decode_box_autoadd_bridge_secret_value(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_bridge_secret_value(deserializer));
+  }
+
+  @protected
   BridgeSensitive sse_decode_box_autoadd_bridge_sensitive(
     SseDeserializer deserializer,
   ) {
@@ -28373,6 +28427,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_bridge_set_choice(deserializer));
+  }
+
+  @protected
+  BridgeSignatureEdit sse_decode_box_autoadd_bridge_signature_edit(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_bridge_signature_edit(deserializer));
   }
 
   @protected
@@ -32305,6 +32367,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_schedule = sse_decode_bridge_schedule(deserializer);
     var var_delivery = sse_decode_bridge_delivery(deserializer);
     var var_filters = sse_decode_list_bridge_webhook_filter(deserializer);
+    var var_signature = sse_decode_opt_box_autoadd_bridge_signature_edit(
+      deserializer,
+    );
     var var_setup = sse_decode_bridge_task_setup(deserializer);
     return BridgeNewTask(
       id: var_id,
@@ -32313,6 +32378,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       schedule: var_schedule,
       delivery: var_delivery,
       filters: var_filters,
+      signature: var_signature,
       setup: var_setup,
     );
   }
@@ -34176,6 +34242,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeSignatureEdit sse_decode_bridge_signature_edit(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_check = sse_decode_opt_box_autoadd_bridge_webhook_signature(
+      deserializer,
+    );
+    var var_secret = sse_decode_opt_box_autoadd_bridge_secret_value(
+      deserializer,
+    );
+    return BridgeSignatureEdit(check: var_check, secret: var_secret);
+  }
+
+  @protected
   BridgeSkill sse_decode_bridge_skill(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_name = sse_decode_String(deserializer);
@@ -34676,6 +34756,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_schedule = sse_decode_opt_box_autoadd_bridge_schedule(deserializer);
     var var_delivery = sse_decode_opt_box_autoadd_bridge_delivery(deserializer);
     var var_filters = sse_decode_opt_list_bridge_webhook_filter(deserializer);
+    var var_signature = sse_decode_opt_box_autoadd_bridge_signature_edit(
+      deserializer,
+    );
     var var_project = sse_decode_opt_String(deserializer);
     var var_destination = sse_decode_opt_box_autoadd_bridge_task_destination(
       deserializer,
@@ -34695,6 +34778,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       schedule: var_schedule,
       delivery: var_delivery,
       filters: var_filters,
+      signature: var_signature,
       project: var_project,
       destination: var_destination,
       workspace: var_workspace,
@@ -39688,6 +39772,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeSecretValue? sse_decode_opt_box_autoadd_bridge_secret_value(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_bridge_secret_value(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   BridgeSensitive? sse_decode_opt_box_autoadd_bridge_sensitive(
     SseDeserializer deserializer,
   ) {
@@ -39721,6 +39818,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_box_autoadd_bridge_set_choice(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  BridgeSignatureEdit? sse_decode_opt_box_autoadd_bridge_signature_edit(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_bridge_signature_edit(deserializer));
     } else {
       return null;
     }
@@ -41558,6 +41668,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_box_autoadd_bridge_secret_value(
+    BridgeSecretValue self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bridge_secret_value(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_bridge_sensitive(
     BridgeSensitive self,
     SseSerializer serializer,
@@ -41582,6 +41701,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_bridge_set_choice(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_bridge_signature_edit(
+    BridgeSignatureEdit self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bridge_signature_edit(self, serializer);
   }
 
   @protected
@@ -44655,6 +44783,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bridge_schedule(self.schedule, serializer);
     sse_encode_bridge_delivery(self.delivery, serializer);
     sse_encode_list_bridge_webhook_filter(self.filters, serializer);
+    sse_encode_opt_box_autoadd_bridge_signature_edit(
+      self.signature,
+      serializer,
+    );
     sse_encode_bridge_task_setup(self.setup, serializer);
   }
 
@@ -46042,6 +46174,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_bridge_signature_edit(
+    BridgeSignatureEdit self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_box_autoadd_bridge_webhook_signature(self.check, serializer);
+    sse_encode_opt_box_autoadd_bridge_secret_value(self.secret, serializer);
+  }
+
+  @protected
   void sse_encode_bridge_skill(BridgeSkill self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.name, serializer);
@@ -46450,6 +46592,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_box_autoadd_bridge_schedule(self.schedule, serializer);
     sse_encode_opt_box_autoadd_bridge_delivery(self.delivery, serializer);
     sse_encode_opt_list_bridge_webhook_filter(self.filters, serializer);
+    sse_encode_opt_box_autoadd_bridge_signature_edit(
+      self.signature,
+      serializer,
+    );
     sse_encode_opt_String(self.project, serializer);
     sse_encode_opt_box_autoadd_bridge_task_destination(
       self.destination,
@@ -50811,6 +50957,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_bridge_secret_value(
+    BridgeSecretValue? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_bridge_secret_value(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_bridge_sensitive(
     BridgeSensitive? self,
     SseSerializer serializer,
@@ -50846,6 +51005,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_bridge_set_choice(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_bridge_signature_edit(
+    BridgeSignatureEdit? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_bridge_signature_edit(self, serializer);
     }
   }
 

@@ -10,8 +10,8 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'session.dart';
 
-// These functions are ignored because they are not marked as `pub`: `change_task`, `filters`, `into_core`, `into_core`, `to_core`, `to_core`, `to_core`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These functions are ignored because they are not marked as `pub`: `change_task`, `filters`, `into_core`, `into_core`, `to_core`, `to_core`, `to_core`, `to_core`, `told_if_lost`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `scheduled_tasks_with`
 
 enum BridgeFilterTest { equals, notEquals, in_, startsWith, exists }
@@ -23,6 +23,7 @@ class BridgeNewTask {
   final BridgeSchedule schedule;
   final BridgeDelivery delivery;
   final List<BridgeWebhookFilter> filters;
+  final BridgeSignatureEdit? signature;
   final BridgeTaskSetup setup;
 
   const BridgeNewTask({
@@ -32,6 +33,7 @@ class BridgeNewTask {
     required this.schedule,
     required this.delivery,
     required this.filters,
+    this.signature,
     required this.setup,
   });
 
@@ -43,6 +45,7 @@ class BridgeNewTask {
       schedule.hashCode ^
       delivery.hashCode ^
       filters.hashCode ^
+      signature.hashCode ^
       setup.hashCode;
 
   @override
@@ -56,6 +59,7 @@ class BridgeNewTask {
           schedule == other.schedule &&
           delivery == other.delivery &&
           filters == other.filters &&
+          signature == other.signature &&
           setup == other.setup;
 }
 
@@ -98,6 +102,24 @@ class BridgeScheduledTask {
           webhook == other.webhook;
 }
 
+class BridgeSignatureEdit {
+  final BridgeWebhookSignature? check;
+  final BridgeSecretValue? secret;
+
+  const BridgeSignatureEdit({this.check, this.secret});
+
+  @override
+  int get hashCode => check.hashCode ^ secret.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeSignatureEdit &&
+          runtimeType == other.runtimeType &&
+          check == other.check &&
+          secret == other.secret;
+}
+
 enum BridgeTaskDestination { newThread, continue_, freshSession }
 
 class BridgeTaskEdit {
@@ -106,6 +128,7 @@ class BridgeTaskEdit {
   final BridgeSchedule? schedule;
   final BridgeDelivery? delivery;
   final List<BridgeWebhookFilter>? filters;
+  final BridgeSignatureEdit? signature;
   final String? project;
   final BridgeTaskDestination? destination;
   final BridgeTaskWorkspace? workspace;
@@ -118,6 +141,7 @@ class BridgeTaskEdit {
     this.schedule,
     this.delivery,
     this.filters,
+    this.signature,
     this.project,
     this.destination,
     this.workspace,
@@ -132,6 +156,7 @@ class BridgeTaskEdit {
       schedule.hashCode ^
       delivery.hashCode ^
       filters.hashCode ^
+      signature.hashCode ^
       project.hashCode ^
       destination.hashCode ^
       workspace.hashCode ^
@@ -148,6 +173,7 @@ class BridgeTaskEdit {
           schedule == other.schedule &&
           delivery == other.delivery &&
           filters == other.filters &&
+          signature == other.signature &&
           project == other.project &&
           destination == other.destination &&
           workspace == other.workspace &&

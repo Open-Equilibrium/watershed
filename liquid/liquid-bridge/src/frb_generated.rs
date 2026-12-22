@@ -25547,6 +25547,8 @@ impl SseDecode for crate::api::scheduled_tasks::BridgeNewTask {
         let mut var_delivery = <crate::api::details::BridgeDelivery>::sse_decode(deserializer);
         let mut var_filters =
             <Vec<crate::api::scheduled_tasks::BridgeWebhookFilter>>::sse_decode(deserializer);
+        let mut var_signature =
+            <Option<crate::api::scheduled_tasks::BridgeSignatureEdit>>::sse_decode(deserializer);
         let mut var_setup =
             <crate::api::scheduled_tasks::BridgeTaskSetup>::sse_decode(deserializer);
         return crate::api::scheduled_tasks::BridgeNewTask {
@@ -25556,6 +25558,7 @@ impl SseDecode for crate::api::scheduled_tasks::BridgeNewTask {
             schedule: var_schedule,
             delivery: var_delivery,
             filters: var_filters,
+            signature: var_signature,
             setup: var_setup,
         };
     }
@@ -27668,6 +27671,20 @@ impl SseDecode for crate::api::workspace::BridgeShown {
     }
 }
 
+impl SseDecode for crate::api::scheduled_tasks::BridgeSignatureEdit {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_check =
+            <Option<crate::api::scheduled_tasks::BridgeWebhookSignature>>::sse_decode(deserializer);
+        let mut var_secret =
+            <Option<crate::api::session::BridgeSecretValue>>::sse_decode(deserializer);
+        return crate::api::scheduled_tasks::BridgeSignatureEdit {
+            check: var_check,
+            secret: var_secret,
+        };
+    }
+}
+
 impl SseDecode for crate::api::capabilities::BridgeSkill {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -28289,6 +28306,8 @@ impl SseDecode for crate::api::scheduled_tasks::BridgeTaskEdit {
             <Option<Vec<crate::api::scheduled_tasks::BridgeWebhookFilter>>>::sse_decode(
                 deserializer,
             );
+        let mut var_signature =
+            <Option<crate::api::scheduled_tasks::BridgeSignatureEdit>>::sse_decode(deserializer);
         let mut var_project = <Option<String>>::sse_decode(deserializer);
         let mut var_destination =
             <Option<crate::api::scheduled_tasks::BridgeTaskDestination>>::sse_decode(deserializer);
@@ -28304,6 +28323,7 @@ impl SseDecode for crate::api::scheduled_tasks::BridgeTaskEdit {
             schedule: var_schedule,
             delivery: var_delivery,
             filters: var_filters,
+            signature: var_signature,
             project: var_project,
             destination: var_destination,
             workspace: var_workspace,
@@ -33444,6 +33464,19 @@ impl SseDecode for Option<crate::api::events::BridgeSecretRequest> {
     }
 }
 
+impl SseDecode for Option<crate::api::session::BridgeSecretValue> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::session::BridgeSecretValue>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<crate::api::role::BridgeSensitive> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -33477,6 +33510,19 @@ impl SseDecode for Option<crate::api::thread_tools::BridgeSetChoice> {
             return Some(<crate::api::thread_tools::BridgeSetChoice>::sse_decode(
                 deserializer,
             ));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::api::scheduled_tasks::BridgeSignatureEdit> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(
+                <crate::api::scheduled_tasks::BridgeSignatureEdit>::sse_decode(deserializer),
+            );
         } else {
             return None;
         }
@@ -41827,6 +41873,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::scheduled_tasks::BridgeNewTas
             self.schedule.into_into_dart().into_dart(),
             self.delivery.into_into_dart().into_dart(),
             self.filters.into_into_dart().into_dart(),
+            self.signature.into_into_dart().into_dart(),
             self.setup.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -44683,6 +44730,27 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::workspace::BridgeShown>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::scheduled_tasks::BridgeSignatureEdit {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.check.into_into_dart().into_dart(),
+            self.secret.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::scheduled_tasks::BridgeSignatureEdit
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::scheduled_tasks::BridgeSignatureEdit>
+    for crate::api::scheduled_tasks::BridgeSignatureEdit
+{
+    fn into_into_dart(self) -> crate::api::scheduled_tasks::BridgeSignatureEdit {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::capabilities::BridgeSkill {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -45524,6 +45592,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::scheduled_tasks::BridgeTaskEd
             self.schedule.into_into_dart().into_dart(),
             self.delivery.into_into_dart().into_dart(),
             self.filters.into_into_dart().into_dart(),
+            self.signature.into_into_dart().into_dart(),
             self.project.into_into_dart().into_dart(),
             self.destination.into_into_dart().into_dart(),
             self.workspace.into_into_dart().into_dart(),
@@ -50960,6 +51029,10 @@ impl SseEncode for crate::api::scheduled_tasks::BridgeNewTask {
             self.filters,
             serializer,
         );
+        <Option<crate::api::scheduled_tasks::BridgeSignatureEdit>>::sse_encode(
+            self.signature,
+            serializer,
+        );
         <crate::api::scheduled_tasks::BridgeTaskSetup>::sse_encode(self.setup, serializer);
     }
 }
@@ -52515,6 +52588,16 @@ impl SseEncode for crate::api::workspace::BridgeShown {
     }
 }
 
+impl SseEncode for crate::api::scheduled_tasks::BridgeSignatureEdit {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Option<crate::api::scheduled_tasks::BridgeWebhookSignature>>::sse_encode(
+            self.check, serializer,
+        );
+        <Option<crate::api::session::BridgeSecretValue>>::sse_encode(self.secret, serializer);
+    }
+}
+
 impl SseEncode for crate::api::capabilities::BridgeSkill {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -52993,6 +53076,10 @@ impl SseEncode for crate::api::scheduled_tasks::BridgeTaskEdit {
         <Option<crate::api::details::BridgeDelivery>>::sse_encode(self.delivery, serializer);
         <Option<Vec<crate::api::scheduled_tasks::BridgeWebhookFilter>>>::sse_encode(
             self.filters,
+            serializer,
+        );
+        <Option<crate::api::scheduled_tasks::BridgeSignatureEdit>>::sse_encode(
+            self.signature,
             serializer,
         );
         <Option<String>>::sse_encode(self.project, serializer);
@@ -56830,6 +56917,16 @@ impl SseEncode for Option<crate::api::events::BridgeSecretRequest> {
     }
 }
 
+impl SseEncode for Option<crate::api::session::BridgeSecretValue> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::session::BridgeSecretValue>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<crate::api::role::BridgeSensitive> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -56856,6 +56953,16 @@ impl SseEncode for Option<crate::api::thread_tools::BridgeSetChoice> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <crate::api::thread_tools::BridgeSetChoice>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::scheduled_tasks::BridgeSignatureEdit> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::scheduled_tasks::BridgeSignatureEdit>::sse_encode(value, serializer);
         }
     }
 }
