@@ -40,13 +40,15 @@ void main() {
   final viewer = find.byType(ImageViewer);
   final surface = find.byKey(const Key('drawing surface'));
 
-  Future<void> decoded(WidgetTester tester) async {
-    for (var turn = 0; turn < 3; turn++) {
+  Future<void> until(WidgetTester tester, bool Function() reached) async {
+    for (var turn = 0; !reached() && turn < 500; turn++) {
       await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
       );
-      await tester.pumpAndSettle();
+      await tester.pump();
     }
+    expect(reached(), isTrue);
+    await tester.pumpAndSettle();
   }
 
   Future<ChatBench> showAttached(
@@ -64,15 +66,27 @@ void main() {
     return chat;
   }
 
-  Future<void> open(WidgetTester tester, String name) async {
-    await tap(tester, find.byTooltip('Preview $name'));
-    await decoded(tester);
-  }
-
   LiquidIconButton button(WidgetTester tester, String tooltip) => tester.widget(
     find.byWidgetPredicate(
       (widget) => widget is LiquidIconButton && widget.tooltip == tooltip,
     ),
+  );
+
+  Future<void> open(WidgetTester tester, String name) async {
+    await tap(tester, find.byTooltip('Preview $name'));
+    await until(
+      tester,
+      () => button(tester, 'Draw on image').onPressed != null,
+    );
+  }
+
+  Future<void> closed(WidgetTester tester) =>
+      until(tester, () => surface.evaluate().isEmpty);
+
+  Future<void> storing(WidgetTester tester, ChatBench chat) => until(
+    tester,
+    () =>
+        chat.host.calls.where((call) => call.startsWith('upload ')).length == 2,
   );
 
   Future<void> drawStroke(WidgetTester tester) async {
@@ -109,8 +123,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tap(tester, find.text('Done'));
-    await decoded(tester);
-    expectNone(surface);
+    await closed(tester);
     expectOne(find.byTooltip('Draw on image'));
     await key(tester, LogicalKeyboardKey.escape);
 
@@ -172,14 +185,13 @@ void main() {
     await drawStroke(tester);
     chat.host.failures['upload shot.png'] = 'offline';
     await tap(tester, find.text('Done'));
-    await decoded(tester);
-    expectOne(
-      find.text('The drawing could not be saved. Try again or cancel.'),
+    final failed = find.text(
+      'The drawing could not be saved. Try again or cancel.',
     );
+    await until(tester, () => failed.evaluate().isNotEmpty);
     expectOne(surface);
     await tap(tester, find.text('Done'));
-    await decoded(tester);
-    expectNone(surface);
+    await closed(tester);
   });
 
   testWidgets('a drawing being saved can no longer be cancelled', (
@@ -188,16 +200,15 @@ void main() {
     final chat = await showAttached(tester, ['shot.png']);
     await open(tester, 'shot.png');
     await drawStroke(tester);
-    final storing = chat.host.gates['upload shot.png'] = Completer<void>();
+    final stored = chat.host.gates['upload shot.png'] = Completer<void>();
     await tap(tester, find.text('Done'));
-    await decoded(tester);
+    await storing(tester, chat);
     expect(button(tester, 'Cancel drawing').onPressed, isNull);
     await key(tester, LogicalKeyboardKey.escape);
     expectOne(surface);
 
-    storing.complete();
-    await decoded(tester);
-    expectNone(surface);
+    stored.complete();
+    await closed(tester);
     expect(chat.state.composerDrafts.attachments.items.single.id, 'att-2');
   });
 
@@ -206,16 +217,16 @@ void main() {
     final chat = await showAttached(tester, ['shot.png']);
     await open(tester, 'shot.png');
     await drawStroke(tester);
-    final storing = chat.host.gates['upload shot.png'] = Completer<void>();
+    final stored = chat.host.gates['upload shot.png'] = Completer<void>();
     await tap(tester, find.text('Done'));
-    await decoded(tester);
+    await storing(tester, chat);
     final files = chat.state.composerDrafts.attachments;
     await files.remove(files.items.single.key);
     await tester.pumpAndSettle();
     expectNone(viewer);
 
-    storing.complete();
-    await decoded(tester);
+    stored.complete();
+    await until(tester, () => chat.host.discarded.length == 2);
     expect(tester.takeException(), isNull);
     expect(chat.host.discarded, ['att-1', 'att-2']);
   });
