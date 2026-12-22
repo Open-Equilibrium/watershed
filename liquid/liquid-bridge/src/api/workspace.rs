@@ -253,7 +253,8 @@ pub enum BridgeQueryKind {
     Proposals,
     AgentRoles,
     AgentGrants,
-    RowsWithId,
+    IdAtEnd,
+    IdOffer,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -485,6 +486,15 @@ pub struct BridgeHit {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeIdOffer {
+    pub prefix: String,
+    pub numbered: bool,
+    pub column: Option<String>,
+    pub from_column: i64,
+    pub new_numbers: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeRowPage {
     pub page: String,
     pub area: String,
@@ -536,6 +546,7 @@ pub struct BridgeAnswer {
     pub proposals: Vec<BridgeProposal>,
     pub agent_roles: Vec<BridgeAgentRole>,
     pub agent_grants: Vec<BridgeAgentGrant>,
+    pub id_offer: Option<BridgeIdOffer>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

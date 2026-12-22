@@ -16,6 +16,40 @@ fn ids_reach_the_app_and_lead_back_to_their_row() {
     let name = fields().remove(0).id;
     let row = space.row(&table);
     space.fill(&table, &row, &name, written(BridgeCellKind::Text, "Quotes"));
+    let second = space.row(&table);
+    space.fill(
+        &table,
+        &second,
+        &name,
+        written(BridgeCellKind::Text, "old-7"),
+    );
+
+    let offer = |table: &str, prefix: Option<&str>| {
+        let asked = crate::api::workspace::BridgeQuery {
+            search: prefix.map(str::to_owned),
+            ..query!(IdOffer, block = table)
+        };
+        space.find(asked).id_offer.unwrap()
+    };
+    let first = offer(&table, None);
+    assert_eq!((first.prefix.as_str(), first.numbered), ("REQ", false));
+    assert_eq!(
+        (first.column, first.from_column, first.new_numbers),
+        (None, 0, 2)
+    );
+    let keys = space.table("Keys");
+    let key = space
+        .find(query!(Database, block = &keys))
+        .database
+        .unwrap();
+    let key = key.fields[0].id.clone();
+    for text in ["KEY-4", "KEY-5"] {
+        let row = space.row(&keys);
+        space.fill(&keys, &row, &key, written(BridgeCellKind::Text, text));
+    }
+    let keyed = offer(&keys, Some("bug"));
+    assert_eq!((keyed.prefix.as_str(), keyed.column), ("BUG", Some(key)));
+    assert_eq!((keyed.from_column, keyed.new_numbers), (2, 0));
 
     let numbered =
         |prefix: &str| mutation!(AddIdField, block = &table, text = "ID", prefix = prefix);
@@ -52,14 +86,28 @@ fn ids_reach_the_app_and_lead_back_to_their_row() {
     );
     space.apply(typed).unwrap_err();
 
-    for asked in ["app 1", "REQ-1"] {
-        let hits = space.find(query!(RowsWithId, search = asked)).hits;
-        assert_eq!(hits.len(), 1, "{asked}");
-        assert_eq!(hits[0].shown_id.as_deref(), Some("APP-1"));
-        assert_eq!(hits[0].row_page.as_ref().unwrap().title, "Quotes");
-        let hits = space.find(query!(Search, search = asked)).hits;
-        assert!(hits.iter().any(|hit| {
-            hit.found == BridgeFound::Row && hit.shown_id.as_deref() == Some("APP-1")
-        }));
+    assert!(offer(&table, None).numbered);
+
+    let ids = |hits: Vec<crate::api::workspace::BridgeHit>| -> Vec<Option<String>> {
+        let rows = hits.into_iter().filter(|hit| hit.found == BridgeFound::Row);
+        rows.map(|hit| hit.shown_id).collect()
+    };
+    for (asked, shown) in [("app 1", "APP-1"), ("REQ-1", "APP-1"), ("app2", "APP-2")] {
+        let text = format!("We wait for {asked}");
+        let ending = space.find(query!(IdAtEnd, search = text.as_str()));
+        assert_eq!(ending.text.as_deref(), Some(asked));
+        let titles: Vec<_> = ending
+            .hits
+            .iter()
+            .map(|hit| hit.row_page.as_ref().unwrap().title.clone())
+            .collect();
+        assert_eq!(titles, [if shown == "APP-1" { "Quotes" } else { "old-7" }]);
+        assert_eq!(ids(ending.hits), [Some(shown.to_owned())]);
+        let found = space.find(query!(Search, search = asked)).hits;
+        assert_eq!(ids(found), [Some(shown.to_owned())]);
     }
+    let none = space.find(query!(IdAtEnd, search = "We wait for APP-3"));
+    assert_eq!((none.text.as_deref(), none.hits.len()), (Some("APP-3"), 0));
+    let none = space.find(query!(Search, search = "APP-3")).hits;
+    assert_eq!(ids(none), []);
 }

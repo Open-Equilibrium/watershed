@@ -223,9 +223,16 @@ impl<'a> Asked<'a> {
                     answer.hits.extend(placed(workspace, hits)?);
                 }
             }
-            Kind::RowsWithId => {
-                let hits = workspace.id_hits(self.query.search.as_deref().unwrap_or_default())?;
-                answer.hits = placed(workspace, hits)?;
+            Kind::IdAtEnd => {
+                let text = self.query.search.as_deref().unwrap_or_default();
+                if let Some((id, hits)) = workspace.id_at_end(text)? {
+                    answer.text = Some(id);
+                    answer.hits = placed(workspace, hits)?;
+                }
+            }
+            Kind::IdOffer => {
+                let offer = workspace.id_offer(&self.block()?, self.query.search.as_deref())?;
+                answer.id_offer = Some(offer.mirror());
             }
             Kind::Groups => {
                 let field: FieldId = given(&self.query.field, "field")?;
@@ -337,6 +344,7 @@ fn nothing() -> BridgeAnswer {
         app: None,
         proposals: Vec::new(),
         agent_grants: Vec::new(),
+        id_offer: None,
         agent_roles: Vec::new(),
         formulas: Vec::new(),
         areas: Vec::new(),
