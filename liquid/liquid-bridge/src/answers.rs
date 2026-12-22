@@ -182,7 +182,7 @@ impl<'a> Asked<'a> {
                 let groups = workspace.groups(&self.block()?, &self.rows()?, &field)?;
                 answer.groups = groups.mirror();
             }
-            Kind::Tables => (answer.count, answer.tables) = self.part(workspace.tables()?),
+            Kind::Tables => (answer.count, answer.tables) = self.part(workspace.every_table()?),
             Kind::Automations => {
                 (answer.count, answer.automations) = self.part(workspace.automations()?);
             }

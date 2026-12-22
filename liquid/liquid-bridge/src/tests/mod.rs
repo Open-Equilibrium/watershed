@@ -28,5 +28,6 @@ mod source;
 mod space;
 mod stream;
 mod t3;
+mod templates;
 mod values;
 mod workspace;

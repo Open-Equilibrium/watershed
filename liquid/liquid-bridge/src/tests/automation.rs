@@ -268,6 +268,7 @@ fn new_thread(space: &Space) -> BridgeAssign {
             permissions: BridgePermissions::Supervised,
             role: Some(liquid_core::Template::CanEdit.id().to_string()),
             area: Some(space.area.clone()),
+            ask_access: false,
         }),
         task: "Fix the ticket".into(),
     }

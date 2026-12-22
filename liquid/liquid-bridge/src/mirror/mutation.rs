@@ -1,4 +1,4 @@
-use liquid_core::{Cell, FieldKind, Mutation, Place, TabSetup};
+use liquid_core::{Cell, Copied, FieldKind, Mutation, Place, TabSetup};
 
 use super::Mirror;
 use super::database::{filters, optional_fields, sorts};
@@ -42,6 +42,10 @@ impl BridgeMutation {
         let cell = || -> Result<Cell, String> { needed(&self.cell, "cell")?.to_core() };
         let line = || needed(&self.line_setup, "line_setup").map(|setup| setup.clone().mirror());
         let automation = || needed(&self.automation_setup, "automation_setup")?.to_core();
+        let copied = || match &self.copied {
+            Some(copied) => copied.to_core(),
+            None => Ok(Copied::default()),
+        };
         let role = || needed(&self.role_setup, "role_setup")?.to_core();
         Ok(mutations!(self {
             RenameWorkspace { name = text }
@@ -49,8 +53,12 @@ impl BridgeMutation {
             CreateArea { name = text, id }
             RenameArea { area, name = text }
             CreatePage { area, parent, title = text, id }
-            DuplicatePage { page, template: self.on, id }
+            DuplicatePage { page, template: self.on, with: copied()?, id }
             DeletePage { page }
+            EditTemplate { template, area, id }
+            SetTemplateTables { page, with: copied()? }
+            SetTemplateRemoved { template, removed: self.on }
+            LeaveAutomationsOff { page }
             MovePage { page, parent, place: after_or(Place::Last, &self.after, "after")? }
             CreatePageFrom { area, parent, template, id }
             InsertTemplate { page, after, template }

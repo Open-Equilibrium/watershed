@@ -35,7 +35,7 @@ fn agent_host(actor: &Actor) -> Option<String> {
 mirrors! {
     (area: Area) -> BridgeArea { id, name }
     (page: PageEntry) -> BridgePage { id, parent, title, icon, template, protected }
-    (table: TableEntry) -> BridgeTable { id, area, name, icon, protected }
+    (table: TableEntry) -> BridgeTable { id, area, name, icon, protected, template }
     (view: View) -> BridgeView {
         kind_name: match &view.kind {
             BlockKind::Unknown(name) => Some(name.clone()),
@@ -61,6 +61,8 @@ mirrors! {
             .iter()
             .find_map(|step| liquid_core::sensitive_kind(&step.mutation))
             .mirror(),
+        template: proposal.template().map(|(template, _)| template.to_string()),
+        area: proposal.template().map(|(_, area)| area.to_string()),
         id, actor, at, description,
     }
     (hit: Hit) -> BridgeHit { found, id, page, text }

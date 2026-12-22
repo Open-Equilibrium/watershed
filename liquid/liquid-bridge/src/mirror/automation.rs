@@ -18,7 +18,8 @@ use crate::message::message;
 
 mirrors! {
     (automation: Automation) -> BridgeWorkspaceAutomation {
-        id, setup, on, attention, last, owner, role,
+        missing: automation.setup.missing().mirror(),
+        id, setup, on, attention, last, owner, role, template, came_with,
     }
     (setup: AutomationSetup) -> BridgeAutomationSetup { name, trigger, conditions, steps }
     (last: LastRun) -> BridgeLastRun { at, set, added, pages, notified, assigned }
@@ -107,6 +108,7 @@ impl Mirror<BridgeNewThread> for NewThread {
             permissions: self.permissions.mirror(),
             role,
             area,
+            ask_access: self.ask_access,
         }
     }
 }
@@ -154,6 +156,7 @@ impl BridgeNewThread {
                 toggles: model.toggle_ids,
             },
             permissions: self.permissions.mirror(),
+            ask_access: self.ask_access && access.is_none(),
             access,
         })
     }
