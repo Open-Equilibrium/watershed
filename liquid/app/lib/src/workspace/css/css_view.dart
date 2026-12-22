@@ -38,8 +38,6 @@ class CssView extends StatefulWidget {
   final AppView app;
   final double? height;
 
-  static bool shows(Map<String, Object?> tree) => tree['css'] != null;
-
   @override
   State<CssView> createState() => CssViewState();
 }
@@ -222,7 +220,7 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
 
   void _arrived() {
     final tree = widget.app.tree;
-    if (tree == null || identical(tree, _tree) || !CssView.shows(tree)) return;
+    if (tree == null || identical(tree, _tree)) return;
     admit(tree);
     _tree = tree;
     final css = _css;

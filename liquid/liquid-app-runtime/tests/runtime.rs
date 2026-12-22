@@ -19,8 +19,8 @@ export default app({ queries: { guarded: query((db) => { try { db.table("Tasks")
 
 const MATH: &str = "export function add(a: number, b: number): number { return a + b; }";
 
-const UI: &str = r#"import { Button, useQuery } from "liquid:app";
-export default () => <Button onPress={() => {}}>{`Open ${useQuery("open")}`}</Button>;
+const UI: &str = r#"import { useQuery } from "liquid:app";
+export default () => <button onClick={() => {}}>{`Open ${useQuery("open")}`}</button>;
 "#;
 
 fn files(entries: &[(&str, &str)]) -> BTreeMap<String, String> {
@@ -109,15 +109,14 @@ fn the_host_enforces_refusals_and_drives_views_until_the_last_one_closes() {
     let (mut pending, mut null) = (answer(json!({"pending": true})), answer(Value::Null));
     let tree = worker.open_view(1, &mut pending).unwrap();
     worker.open_view(2, &mut pending).unwrap();
-    assert_eq!(tree["children"][0], "Open undefined");
-    let handler = tree["props"]["onPress"]["handler"].as_u64().unwrap();
+    let button = &tree["children"][0];
+    assert_eq!(button["children"][0], "Open undefined");
+    let handler = button["props"]["onClick"]["handler"].as_u64().unwrap();
     worker
         .view_event(1, handler, Value::Null, &mut null)
         .unwrap();
-    assert_eq!(
-        worker.view_push(1, 0, json!(7), &mut null).unwrap()["children"][0],
-        "Open 7"
-    );
+    let pushed = worker.view_push(1, 0, json!(7), &mut null).unwrap();
+    assert_eq!(pushed["children"][0]["children"][0], "Open 7");
     fails(worker.view_fail(2, 0, "gone", &mut null), "gone", Run);
     assert!(!worker.lost_views());
     worker.close_view(1);

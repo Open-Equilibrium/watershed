@@ -41,11 +41,7 @@ final class BoxLayout {
   var _stale = true;
 
   static bool _measured(Box box) =>
-      box.isText ||
-      box.kit != null ||
-      box.replaced ||
-      box.tag == columnsTag ||
-      box.crosses;
+      box.isText || box.replaced || box.tag == columnsTag || box.crosses;
 
   static Iterable<Box> _inside(Box box) =>
       _measured(box) ? const [] : box.children.where((child) => !child.isRoom);
@@ -90,7 +86,7 @@ final class BoxLayout {
           ? {...style, 'centers': true}
           : style;
     }
-    return box.replaced || box.isWidget
+    return box.replaced || box.isField
         ? replacedStyle(box, host.natural(box))
         : {
             ...box.style.layout,

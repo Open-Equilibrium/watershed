@@ -42,8 +42,6 @@ extension BoxKinds on Box {
 
   bool get isMoment => tag == 'input' && momentTypes.contains(kind);
 
-  bool get isWidget => kit != null || isField;
-
   Rect? get handle {
     final plain =
         tag != 'textarea' && style.str('overflow-y', 'visible') == 'visible';

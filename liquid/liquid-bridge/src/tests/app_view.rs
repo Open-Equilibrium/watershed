@@ -33,7 +33,7 @@ export default app({
 });
 "#;
 
-pub(super) const TODO_UI: &str = r#"import { Stack, Text, Button, TextField, useAction, useQuery, useState } from "liquid:app";
+pub(super) const TODO_UI: &str = r#"import { useAction, useQuery, useState } from "liquid:app";
 
 export default function Todos() {
   const rows = useQuery("open", {});
@@ -41,19 +41,19 @@ export default function Todos() {
   const [title, setTitle] = useState("");
   const [error, setError] = useState("");
   return (
-    <Stack>
-      {rows === undefined ? <Text>Loading</Text> : rows.map((row) => <Text>{row}</Text>)}
-      <TextField value={title} onChange={setTitle} />
-      <Button onPress={async () => {
+    <main>
+      {rows === undefined ? <p>Loading</p> : rows.map((row) => <p>{row}</p>)}
+      <input aria-label="Title" value={title} onChange={(event) => setTitle(event.target.value)} />
+      <button onClick={async () => {
         try {
           await addTask({ title });
           setTitle("");
         } catch (failure) {
           setError(failure.message);
         }
-      }}>Add</Button>
-      {error ? <Text>{error}</Text> : null}
-    </Stack>
+      }}>Add</button>
+      {error ? <p>{error}</p> : null}
+    </main>
   );
 }
 "#;
@@ -186,7 +186,7 @@ fn shows_text(tree: &Value, text: &str) -> bool {
 }
 
 fn field_value(tree: &Value) -> Option<&str> {
-    find_node(tree, "TextField")?["props"]["value"].as_str()
+    find_node(tree, "input")?["props"]["value"].as_str()
 }
 
 #[test]
@@ -202,7 +202,7 @@ fn a_todo_view_reads_its_rows_and_its_action_updates_them_through_the_live_query
     workspace
         .send_app_event(
             1,
-            handler(&tree, "TextField", "onChange"),
+            handler(&tree, "input", "onChange"),
             json!("Walk").to_string(),
         )
         .unwrap();
@@ -211,7 +211,7 @@ fn a_todo_view_reads_its_rows_and_its_action_updates_them_through_the_live_query
     });
 
     workspace
-        .send_app_event(1, handler(&typed, "Button", "onPress"), "null".into())
+        .send_app_event(1, handler(&typed, "button", "onClick"), "null".into())
         .unwrap();
     wait_for(&workspace, 1, &seen, |tree| {
         shows_text(tree, "Walk") && field_value(tree) == Some("")
@@ -242,7 +242,7 @@ fn a_viewer_whose_role_only_reads_gets_the_refusal_of_its_action() {
     let seen = watch(&workspace, 2, &page, &app, Some(reader));
     let tree = wait_for(&workspace, 2, &seen, |tree| !shows_text(tree, "Loading"));
     workspace
-        .send_app_event(2, handler(&tree, "Button", "onPress"), "null".into())
+        .send_app_event(2, handler(&tree, "button", "onClick"), "null".into())
         .unwrap();
     wait_for(&workspace, 2, &seen, |tree| {
         shows_text(tree, "the caller's Role does not allow running addTask")
@@ -334,7 +334,7 @@ fn an_open_view_reopens_with_a_fresh_session_when_its_app_files_change() {
     workspace
         .send_app_event(
             5,
-            handler(&initial, "TextField", "onChange"),
+            handler(&initial, "input", "onChange"),
             json!("Before").to_string(),
         )
         .unwrap();
@@ -342,7 +342,7 @@ fn an_open_view_reopens_with_a_fresh_session_when_its_app_files_change() {
         field_value(tree) == Some("Before")
     });
 
-    let ui = TODO_UI.replace("Add</Button>", "Save</Button>");
+    let ui = TODO_UI.replace("Add</button>", "Save</button>");
     let (page_id, app_id) = (PageId::parse(&page).unwrap(), BlockId::parse(&app).unwrap());
     workspace
         .done(Mutation::SetAppDraftFile {
@@ -383,7 +383,7 @@ fn an_open_view_reopens_with_a_fresh_session_when_its_app_files_change() {
     workspace
         .send_app_event(
             5,
-            handler(&tree, "TextField", "onChange"),
+            handler(&tree, "input", "onChange"),
             json!("Walk").to_string(),
         )
         .unwrap();
@@ -476,13 +476,11 @@ fn a_replica_held_after_its_workspace_drops_fails_its_database_use() {
     );
 }
 
-const STATIC_UI: &str = r#"import { Stack, Text } from "liquid:app";
-
-export default function Static() {
+const STATIC_UI: &str = r#"export default function Static() {
   return (
-    <Stack>
-      <Text>Ready</Text>
-    </Stack>
+    <main>
+      <p>Ready</p>
+    </main>
   );
 }
 "#;

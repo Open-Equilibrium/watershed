@@ -52,9 +52,10 @@ impl Session {
             .as_str()
             .unwrap()
             .lines()
-            .find(|line| line.contains("Button"))
-            .unwrap();
-        json!({"element":button.split_whitespace().next().unwrap()})
+            .find_map(|line| line.split_once("onClick "))
+            .unwrap()
+            .1;
+        json!({"element":button.trim_end_matches(')')})
     }
 }
 
@@ -63,8 +64,8 @@ fn failed_checks_cannot_be_recorded_or_resumed_after_revocation() {
     let mut s = Session::new();
     s.write("app.ts",r#"import {action, app} from "liquid:app";
         export default app({queries:{},actions:{fail:action({description:"Fail",args:{}},()=>{throw new Error("boom")})}});"#).unwrap();
-    s.write("ui.tsx",r#"import {Button, useAction} from "liquid:app";
-        export default function UI(){const fail=useAction("fail");return <Button label="Fail" onPress={()=>fail({})}/>;}"#).unwrap();
+    s.write("ui.tsx",r#"import {useAction} from "liquid:app";
+        export default function UI(){const fail=useAction("fail");return <button onClick={()=>fail({})}>Fail</button>;}"#).unwrap();
     let button = s.button();
     let pressed = s.run("app press", button.clone()).unwrap();
     assert!(pressed["errors"][0].as_str().unwrap().contains("boom"));
@@ -133,8 +134,12 @@ fn draft_reads_connected_rows_in_a_fork_and_warns_of_data_loss() {
     }
     s.write("app.ts",r#"import {app,connection,query} from "liquid:app";
         export default app({connections:{workouts:connection()},queries:{count:query(db=>db.table("workouts").list().length)},actions:{}});"#).unwrap();
-    s.write("ui.tsx",r#"import {Text,useQuery} from "liquid:app";
-        export default function UI(){return <Text>{String(useQuery("count",{}))+" sessions"}</Text>;}"#).unwrap();
+    s.write(
+        "ui.tsx",
+        r#"import {useQuery} from "liquid:app";
+        export default function UI(){return <p>{String(useQuery("count",{}))+" sessions"}</p>;}"#,
+    )
+    .unwrap();
     s.run(
         "app draft connect",
         json!({"alias":"workouts","table":"Workouts"}),
@@ -171,7 +176,7 @@ fn checking_a_draft_refreshes_its_view_without_writing_to_the_live_table() {
     let pressed = s.run("app press", button).unwrap();
     assert_eq!(pressed["actions"], 1);
     assert!(
-        pressed["ui"].as_str().unwrap().contains("Table 1 rows"),
+        pressed["ui"].as_str().unwrap().contains("New item"),
         "{pressed}"
     );
     s.run("app check", json!({"done":true})).unwrap();

@@ -83,7 +83,7 @@ final class Scene extends ChangeNotifier {
     for (final box in next.all) {
       _move(box);
       if (box.canvas != null) canvases.add(box);
-      if (box.isWidget) widgetBoxes.add(box);
+      if (box.isField) widgetBoxes.add(box);
       if (box.contains) containers.add(box);
       if (box.tag == 'svg') drawings.add(box);
       _follows |= const {'fixed', 'sticky'}.contains(box.base.position);

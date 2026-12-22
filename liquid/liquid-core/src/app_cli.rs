@@ -30,16 +30,16 @@ export default app({
 });
 "#;
 
-const STARTER_UI: &str = r#"import { Button, Stack, Table, useAction, useQuery } from "liquid:app";
+const STARTER_UI: &str = r#"import { useAction, useQuery } from "liquid:app";
 
 export default function Items() {
   const names = useQuery("names") ?? [];
   const add = useAction("add");
   return (
-    <Stack>
-      <Button label="Add item" onPress={() => add({ name: "New item" })} />
-      <Table columns={["Name"]} rows={names.map((name) => [name])} />
-    </Stack>
+    <main>
+      <button onClick={() => add({ name: "New item" })}>Add item</button>
+      <ul>{names.map((name, index) => <li key={index}>{name}</li>)}</ul>
+    </main>
   );
 }
 "#;

@@ -264,7 +264,9 @@ final class CssInput {
       hover(event);
     }
     void aim() {
-      if (target != null && target.kit == null && !(touched && target.writes)) {
+      if (target != null &&
+          target.choosing == null &&
+          !(touched && target.writes)) {
         focusOf(target).requestFocus();
       } else if (target == null) {
         final modal = scene.modal;

@@ -1,7 +1,6 @@
 import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 
-import '../app_kit.dart';
 import 'css_box.dart';
 import 'css_kinds.dart';
 import 'css_fields.dart';
@@ -15,7 +14,6 @@ import 'css_table.dart';
 import 'css_table_words.dart';
 import 'css_value.dart';
 import 'css_words.dart';
-import 'css_zoomed.dart';
 
 final class SceneParts {
   SceneParts(this.scene, this.input);
@@ -40,24 +38,19 @@ final class SceneParts {
           content: true,
           child: _reachable(
             box,
-            box.kit != null && box.tag != 'select'
-                ? Zoomed(
-                    by: box.style.zoom,
-                    child: AppKit(node: box.kit!, send: input.events.app.send),
-                  )
-                : CssNote(
-                    box: box,
-                    note: input.note,
-                    child: CssField(
-                      box: box,
-                      input: input,
-                      shaper: scene.measure.shaper,
-                    ),
-                  ),
+            CssNote(
+              box: box,
+              note: input.note,
+              child: CssField(
+                box: box,
+                input: input,
+                shaper: scene.measure.shaper,
+              ),
+            ),
           ),
         ),
       for (final box in all)
-        if (input.focusable(box) && !box.isWidget) _focusTarget(box),
+        if (input.focusable(box) && !box.isField) _focusTarget(box),
       if (semantics) ..._spoken(),
     ];
   }
@@ -85,8 +78,7 @@ final class SceneParts {
         child: _inOrder(box, words),
       ),
     );
-    bool acts(Box box) =>
-        box.isWidget || input.focusable(box) && !isRegion(box);
+    bool acts(Box box) => box.isField || input.focusable(box) && !isRegion(box);
     void visit(Box box) {
       if (unspoken(box)) return;
       final named = box.props['aria-label'] ?? box.props['alt'] ?? titleOf(box);

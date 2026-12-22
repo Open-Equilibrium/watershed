@@ -25,7 +25,6 @@ pub struct View {
     version: u64,
     turn: Value,
     canvas: Canvas,
-    free: bool,
     moved: bool,
     pages: VecDeque<Page>,
     rendered: u64,
@@ -43,17 +42,6 @@ pub struct View {
     heard: Value,
     held: VecDeque<Value>,
     read: Value,
-}
-
-fn is_free(node: &Value) -> bool {
-    let props = &node["props"];
-    let lower = |kind: &str| kind.starts_with(|first: char| first.is_ascii_lowercase());
-    node["type"].as_str().is_some_and(lower)
-        || !props["className"].is_null()
-        || !props["style"].is_null()
-        || node["children"]
-            .as_array()
-            .is_some_and(|children| children.iter().any(is_free))
 }
 
 fn places(node: &Value, drawn: bool, next: &mut u32, made: &mut Vec<Option<u32>>) {
@@ -80,7 +68,6 @@ impl View {
             version: 0,
             turn: Value::Null,
             canvas: Canvas::default(),
-            free: false,
             moved: false,
             pages: VecDeque::new(),
             rendered: 0,
@@ -119,7 +106,7 @@ impl View {
 
     fn survive(&mut self, outcome: Result<Value, AppError>) -> Result<Value, AppError> {
         match outcome {
-            Err(error) if self.free && error.kind() == AppErrorKind::Run => {
+            Err(error) if error.kind() == AppErrorKind::Run => {
                 let message = error.message().to_owned();
                 if self.noted.as_ref() != Some(&message) {
                     self.ask(json!([0, "failed", message]));
@@ -231,11 +218,6 @@ impl View {
         tree["timers"] = self.timers.clone();
         tree::check(&tree)?;
         tree.as_object_mut().map(|tree| tree.remove("timers"));
-        let timed = self.timers.as_array().is_some_and(|held| !held.is_empty());
-        self.free |= timed || is_free(&tree) || !self.look.styles.is_empty();
-        if !self.free {
-            return Ok(tree);
-        }
         self.look.embed(&mut tree, 1)?;
         let mut page = Page {
             version: self.version + 1,

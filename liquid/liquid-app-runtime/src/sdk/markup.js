@@ -1,12 +1,5 @@
 const css = globalThis.__liquid_css;
 
-export const Stack = "Stack", Row = "Row", Card = "Card", Heading = "Heading", Text = "Text", Button = "Button";
-export const TextField = "TextField", NumberField = "NumberField", DateField = "DateField", Select = "Select";
-export const Checkbox = "Checkbox", Segments = "Segments", Table = "Table", Drawing = "Drawing", Rect = "Rect";
-export const Circle = "Circle", Line = "Line", Path = "Path", Label = "Label";
-const KIT = new Set([Stack, Row, Card, Heading, Text, Button, TextField, NumberField, DateField, Select, Checkbox,
-  Segments, Table, Drawing, Rect, Circle, Line, Path, Label]);
-
 export const Fragment = Symbol.for("liquid.fragment");
 
 const words = (text) => new Set(text.split(" "));
@@ -119,7 +112,7 @@ function drawn(type, name, value) {
 
 function element(type, props) {
   const shape = SHAPES.has(type);
-  if (!shape && !TAGS.has(type)) throw new Error(`<${type}> is not supported; ${HINTS[type] ?? "use div, span or one of the elements in AUTHORING.md"}`);
+  if (!shape && !TAGS.has(type)) throw new Error(`<${type}> is not supported; ${HINTS[type] ?? "use div, span or another element of the guide"}`);
   const made = {};
   if (type === "input" && props?.type && !INPUTS.has(props.type)) {
     throw new Error(`<input type="${props.type}"> is not supported; ${INPUT_HINTS[props.type] ?? `use one of ${[...INPUTS].join(", ")}`}`);
@@ -141,9 +134,7 @@ function element(type, props) {
 }
 
 function referring(type, ref) {
-  if (KIT.has(type) || (SHAPES.has(type) && type !== "svg")) {
-    throw new Error(`<${type}> takes no ref; put the ref on ${KIT.has(type) ? "a <div> around it" : "the <svg>"}`);
-  }
+  if (SHAPES.has(type) && type !== "svg") throw new Error(`<${type}> takes no ref; put the ref on the <svg>`);
   if (typeof ref !== "function" && !(typeof ref === "object" && "current" in ref)) throw new Error(`<${type}> ref takes useRef(null) or a function`);
   return ref;
 }
@@ -154,12 +145,5 @@ export function h(type, props, ...children) {
     return { type, props: { ...props, children: inner }, children: [] };
   }
   if (typeof type !== "string") return { type, props: props ?? {}, children };
-  if (!KIT.has(type)) return { type, props: element(type, props), children };
-  if (props?.ref) referring(type, props.ref);
-  if (!props || !("className" in props || "style" in props)) return { type, props: props ?? {}, children };
-  const { className, style, ...rest } = props;
-  if (className) rest.className = `${className}`;
-  if (style) rest.style = inline(type, style);
-  return { type, props: rest, children };
+  return { type, props: element(type, props), children };
 }
-

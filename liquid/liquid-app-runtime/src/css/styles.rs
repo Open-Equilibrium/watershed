@@ -130,10 +130,6 @@ impl Styles {
             .find(|frames| frames.name == name)
     }
 
-    pub fn is_empty(&self) -> bool {
-        self.rules.iter().all(|(agent, _)| *agent)
-    }
-
     fn selector(&self, (rule, selector): (usize, usize)) -> &Selector {
         &self.rules[rule].1.selectors[selector]
     }

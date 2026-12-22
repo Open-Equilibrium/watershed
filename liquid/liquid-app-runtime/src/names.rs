@@ -4,7 +4,7 @@ const LOADED: &str = "import the file directly; useQuery gives undefined while i
 const TREE: &str =
     "write the elements as TSX, and pass a component or data instead of finished elements";
 
-const LACKING: [(&[&str], &str); 13] = [
+const LACKING: [(&[&str], &str); 32] = [
     (
         &["createPortal"],
         "use <dialog> with showModal(), or position: fixed",
@@ -53,6 +53,31 @@ const LACKING: [(&[&str], &str); 13] = [
         &["cache", "cacheSignal", "captureOwnerStack"],
         "use useMemo, or useQuery for data of the App",
     ),
+    (
+        &["Stack"],
+        "use <div> with display: flex and flex-direction: column",
+    ),
+    (&["Row"], "use <div> with display: flex"),
+    (&["Card"], "use <section> with a border in CSS"),
+    (&["Heading"], "use <h1> to <h6>"),
+    (&["Text"], "use <p> or <span>"),
+    (&["Button"], "use <button onClick>"),
+    (&["TextField"], "use <input> in a <label>"),
+    (&["NumberField"], "use <input type=\"number\"> in a <label>"),
+    (&["DateField"], "use <input type=\"date\"> in a <label>"),
+    (&["Select"], "use <select> with <option> in a <label>"),
+    (&["Checkbox"], "use <input type=\"checkbox\"> in a <label>"),
+    (
+        &["Segments"],
+        "use <input type=\"radio\"> with one name in <label> elements",
+    ),
+    (&["Table"], "use <table>"),
+    (&["Drawing"], "use <svg> with viewBox"),
+    (&["Rect"], "use <rect> in an <svg>"),
+    (&["Circle"], "use <circle> in an <svg>"),
+    (&["Line"], "use <line> in an <svg>"),
+    (&["Path"], "use <path> in an <svg>"),
+    (&["Label"], "use <text> in an <svg>"),
 ];
 
 pub fn instead(name: &str) -> String {

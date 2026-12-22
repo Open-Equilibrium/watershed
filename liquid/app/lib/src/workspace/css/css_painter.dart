@@ -436,10 +436,8 @@ final class ScenePainter {
     final box = entry.box;
     if (entry.back) content.back(context.canvas, at, box);
     if (!entry.front) return;
-    if (box.kit == null || box.tag == 'select') {
-      content.content(context.canvas, at, box);
-    }
-    if (box.child case final child? when box.isWidget && _shown(box)) {
+    content.content(context.canvas, at, box);
+    if (box.child case final child? when box.isField && _shown(box)) {
       box.childPlace = fieldPlace(box, child, content.measure.shaper);
       void paint(PaintingContext context, Offset at) =>
           context.paintChild(child, at + box.childPlace);

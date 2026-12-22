@@ -5,7 +5,6 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:liquid/src/theme/theme.dart';
-import 'package:liquid/src/workspace/app_kit.dart';
 import 'package:liquid/src/workspace/app_view.dart';
 import 'package:liquid/src/workspace/css/css_view.dart';
 import 'package:liquid/src/workspace/css/css_words.dart';
@@ -108,14 +107,9 @@ class _Stage extends StatelessWidget {
                   padding: const EdgeInsets.all(16),
                   child: ListenableBuilder(
                     listenable: app,
-                    builder: (_, _) => switch (app.tree) {
-                      null => const SizedBox(height: 40),
-                      final tree when CssView.shows(tree) => CssView(
-                        app: app,
-                        height: size.maxHeight - 32,
-                      ),
-                      final tree => AppKit(node: tree, send: app.send),
-                    },
+                    builder: (_, _) => app.tree == null
+                        ? const SizedBox(height: 40)
+                        : CssView(app: app, height: size.maxHeight - 32),
                   ),
                 ),
               ),

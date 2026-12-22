@@ -43,25 +43,24 @@ export default app({
 
 const MATH: &str = "export function add(a: number, b: number): number {\n  return a + b;\n}\n";
 
-const OWN_H: &str = r#"import { Text } from "liquid:app";
-export function h(): string { return "mine"; }
+const OWN_H: &str = r#"export function h(): string { return "mine"; }
 export function Fragment(): string { return "frag"; }
-export function names() { return [h(), Fragment(), <Text>{h()}</Text>]; }
+export function names() { return [h(), Fragment(), <p>{h()}</p>]; }
 "#;
 
-const UI: &str = r#"import { Stack, Text, Button, Drawing, Circle, useState, useQuery, useAction } from "liquid:app";
+const UI: &str = r#"import { useState, useQuery, useAction } from "liquid:app";
 export default function Counter() {
   const [count, setCount] = useState(0);
   const open = useQuery("open");
   const [said, setSaid] = useState("");
   const [first, second] = [useAction("first"), useAction("second")];
   const act = async () => { try { await first(); } catch (error) {} try { await second(); } catch (error) { setSaid(` (${error.message})`); } };
-  return <Stack>
-    <Text>{`Count ${count} of ${open ?? "?"}${said}`}</Text>
-    <Button onPress={() => setCount(count + 1)}>Add</Button>
-    <Button onPress={act}>Act</Button>
-    <Drawing width={10} height={10}><Circle cx={5} cy={5} r={count * 4} fill="accent" /></Drawing>
-  </Stack>;
+  return <main>
+    <p>{`Count ${count} of ${open ?? "?"}${said}`}</p>
+    <button onClick={() => setCount(count + 1)}>Add</button>
+    <button onClick={act}>Act</button>
+    {count > 1 && <marquee />}
+  </main>;
 }
 "#;
 
@@ -96,7 +95,7 @@ fn text(response: Value) -> String {
             field(&response["message"])
         ),
         "ask" => format!("ask {}", field(&response["request"]["op"])),
-        "value" if value["type"] == "Stack" => field(&value["children"][0]["children"][0]),
+        "value" if value["type"] == "main" => field(&value["children"][0]["children"][0]),
         "value" => value.to_string(),
         status => status.to_owned(),
     }
@@ -173,7 +172,7 @@ big => limit: a message exceeds the limit of {MAX_WORKER_RESPONSE_BYTES} bytes"#
         load("form (copy).ts", &[("form (copy).ts", copy)]),
         call("boom"),
     ]);
-    let own = json!(["mine", "frag", {"type": "Text", "props": {}, "children": ["mine"]}]);
+    let own = json!(["mine", "frag", {"type": "p", "props": {}, "children": ["mine"]}]);
     let copied = "run: form (copy).ts:2:13: Error: copy".to_owned();
     expected.extend([
         "loaded".to_owned(),
@@ -267,7 +266,7 @@ Count 1 of ? (second)
 Count 1 of 7 (second)
 run: ui.tsx:4:
 Count 1 of 8 (second)
-run: Circle: cx - r must lie inside the Drawing
+run: ui.tsx:12:
 null
 worker: the App view is not open
 worker: malformed request";
@@ -280,7 +279,7 @@ worker: malformed request";
 
 const BARE: &str = "import { app } from \"liquid:app\";\nexport default app({});";
 
-const FREE: &str = r##"import { useState, useInterval, Button } from "liquid:app";
+const FREE: &str = r##"import { useState, useInterval } from "liquid:app";
 import "./look.css";
 import photo from "./dot.svg";
 export default function Free() {
@@ -290,7 +289,7 @@ export default function Free() {
     <button onClick={() => {}}>Idle</button>
     <input aria-label="Name" value={name} onChange={(event) => setName(event.target.value)} />
     <canvas width={20} height={10} animate draw={(c, { time, width }) => { c.fillStyle = "#f00"; c.fillRect(time, 0, width, 2.123456); }} />
-    <img src={photo} alt="A dot" /><Button className="kit">Kit</Button>
+    <img src={photo} alt="A dot" />
   </main>;
 }
 "##;

@@ -54,8 +54,7 @@ bool keepLayout(Box old, Box next) {
     if (a.tag != b.tag ||
         a.children.length != b.children.length ||
         a.inlines.length != b.inlines.length ||
-        a.isText != b.isText ||
-        (a.kit == null) != (b.kit == null)) {
+        a.isText != b.isText) {
       return false;
     }
     pairs.add((a, b));
@@ -73,7 +72,7 @@ bool keepLayout(Box old, Box next) {
   var changed = false;
   for (final (a, b) in pairs) {
     if (a.isText && !_sameText(a, b)) return false;
-    if (a.kit != null && !same(a.kit, b.kit)) return false;
+    if (!same(a.choosing, b.choosing)) return false;
     if (a.style.zoom != b.style.zoom ||
         !same(a.style.layout, b.style.layout) ||
         controlOf(a) != null && !same(a.style.words, b.style.words) ||

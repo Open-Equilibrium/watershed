@@ -6,27 +6,6 @@ import 'package:flutter/painting.dart';
 
 import '../rust/api/replica.dart';
 import '../rust/api/workspace.dart';
-import '../theme/tokens.g.dart';
-
-typedef AppSend = void Function(int handler, Object? value);
-
-int? handlerOf(Map<String, Object?> props, String name) {
-  final handler = props[name];
-  return handler is Map ? handler['handler'] as int? : null;
-}
-
-Color toneOf(WsPalette ws, Object? name, Color fallback) => switch (name) {
-  'text' => ws.text,
-  'textMuted' => ws.textMuted,
-  'accent' => ws.accent,
-  'success' => ws.success,
-  'warning' => ws.warning,
-  'danger' => ws.danger,
-  'data1' => ws.data1,
-  'data2' => ws.data2,
-  'data3' => ws.data3,
-  _ => fallback,
-};
 
 TextStyle appType(
   double size,

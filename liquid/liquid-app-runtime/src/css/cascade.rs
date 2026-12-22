@@ -274,10 +274,7 @@ impl Pass<'_, '_> {
             let backdrop = self.styled(index, Some(Generated::Backdrop), &computed)?;
             made["bd"] = json!(backdrop.id);
         }
-        let component = node
-            .tag
-            .starts_with(|first: char| first.is_ascii_uppercase());
-        if component || matches!(node.tag, "input" | "textarea" | "select") {
+        if matches!(node.tag, "input" | "textarea" | "select") {
             self.live += 1;
         }
         if self.live > live {
@@ -363,7 +360,7 @@ impl Pass<'_, '_> {
         let field = match node.tag {
             "input" => !matches!(kind, "checkbox" | "radio" | "button" | "submit" | "reset"),
             "textarea" | "select" | "progress" | "meter" => true,
-            tag => tag.starts_with(|first: char| first.is_ascii_uppercase()),
+            _ => false,
         };
         let columned = ["column-count", "column-width"];
         let numbered = |name: &&str| computed.values.get(*name).is_some_and(Json::is_number);
@@ -430,7 +427,7 @@ impl Pass<'_, '_> {
                 |held| held.place.clone(),
             );
         Err(run(format!(
-            "{place}: {shown} does not work on <{tag}>, because it is or contains a form field, a Liquid component or backdrop-filter; put it on an element without them, for example a decoration behind"
+            "{place}: {shown} does not work on <{tag}>, because it is or contains a form field or backdrop-filter; put it on an element without them, for example a decoration behind"
         )))
     }
 

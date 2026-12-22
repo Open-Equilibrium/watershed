@@ -13,7 +13,7 @@ String _plain(String words) =>
 
 Offset Function() targetOf(CssViewState view, String wanted) {
   bool acts(Box box) =>
-      box.isWidget ||
+      box.isField ||
       box.tag == 'button' ||
       [
         'onClick',

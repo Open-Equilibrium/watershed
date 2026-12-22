@@ -96,7 +96,7 @@ final class Box {
   List<Box> children = [];
   List<Box> inlines = const [];
   bool shape = false;
-  Json? kit;
+  Json? choosing;
 
   int node = -1;
   Box? anchor;

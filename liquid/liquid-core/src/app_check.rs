@@ -316,17 +316,10 @@ fn typed(kind: Option<&str>, value: Option<String>) -> Result<Value, Error> {
     let Some(text) = value else {
         return Ok(Value::Null);
     };
-    let wrong = || {
-        Error::App(format!(
-            "{text} is no value for a {}",
-            kind.unwrap_or("button")
-        ))
-    };
+    let wrong = |_| Error::App(format!("{text} is not true or false"));
     Ok(match kind {
-        Some("NumberField" | "Table") => json!(text.parse::<f64>().map_err(|_| wrong())?),
-        Some("Checkbox") => json!(text.parse::<bool>().map_err(|_| wrong())?),
         Some("Key") => json!({"key": text}),
-        Some("Tick") => json!({"checked": text.parse::<bool>().map_err(|_| wrong())?}),
+        Some("Tick") => json!({"checked": text.parse::<bool>().map_err(wrong)?}),
         _ => json!(text),
     })
 }
@@ -334,10 +327,6 @@ fn typed(kind: Option<&str>, value: Option<String>) -> Result<Value, Error> {
 fn handlers(props: &Value) -> impl Iterator<Item = (&str, u64)> {
     let props = props.as_object().into_iter().flatten();
     props.filter_map(|(name, prop)| Some((name.as_str(), prop.get("handler")?.as_u64()?)))
-}
-
-fn handler_of(props: &Value) -> Option<u64> {
-    handlers(props).next().map(|(_, handler)| handler)
 }
 
 fn children(node: &Value) -> impl Iterator<Item = &Value> {
@@ -417,41 +406,7 @@ fn lines_of(node: &Value, depth: usize, lines: &mut Vec<String>) {
         }
         return;
     };
-    let props = &node["props"];
-    if kind.starts_with(|first: char| first.is_ascii_lowercase() || first == ':') {
-        return free_lines(node, kind, depth, lines);
-    }
-    let mut line = "  ".repeat(depth);
-    if let Some(id) = handler_of(props) {
-        line.push_str(&format!("#{id} "));
-    }
-    line.push_str(kind);
-    if let Some(label) = props["label"].as_str() {
-        line.push_str(&format!(" \"{label}\""));
-    }
-    match kind {
-        "TextField" | "NumberField" | "DateField" | "Select" | "Checkbox" => {
-            line.push_str(&format!(" = {}", props["value"]));
-        }
-        "Table" => {
-            let rows = props["rows"].as_array().map_or(0, Vec::len);
-            let columns: Vec<&str> = props["columns"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_str)
-                .collect();
-            line.push_str(&format!(" {rows} rows: {}", columns.join(" | ")));
-        }
-        _ => {}
-    }
-    if props.get("onPress").is_some() {
-        line.push_str(" (pressable)");
-    }
-    lines.push(line);
-    for child in node["children"].as_array().into_iter().flatten() {
-        lines_of(child, depth + 1, lines);
-    }
+    element_lines(node, kind, depth, lines);
 }
 
 fn words(node: &Value) -> Option<String> {
@@ -469,7 +424,7 @@ fn speak(run: &mut String, depth: usize, lines: &mut Vec<String>) {
     }
 }
 
-fn free_lines(node: &Value, kind: &str, depth: usize, lines: &mut Vec<String>) {
+fn element_lines(node: &Value, kind: &str, depth: usize, lines: &mut Vec<String>) {
     let props = &node["props"];
     let named = ["aria-label", "alt", "title", "placeholder"];
     let name = named.iter().find_map(|name| props[*name].as_str());

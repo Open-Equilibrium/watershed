@@ -24,7 +24,7 @@ void arrange(Box top) {
       ..record = null;
     final inner = stacks ? box : context;
     if (layered && !identical(box, top)) context.layers.add(box);
-    var heavy = box.isWidget || box.style.backdrop.isNotEmpty;
+    var heavy = box.isField || box.style.backdrop.isNotEmpty;
     if (box.flat) {
       contexts[box] = inner;
       return box.heavy = heavy;

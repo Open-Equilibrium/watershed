@@ -1106,7 +1106,7 @@ class FakeWorkspace implements LiquidWorkspace {
     appViews[view] = controller;
     openedViews.add((page, block));
     if (appViewsAnswer) {
-      controller.add(appTree({'type': 'Stack', 'props': {}, 'children': []}));
+      controller.add(appShown());
     }
     return controller.stream;
   }
@@ -1148,8 +1148,20 @@ class FakeWorkspace implements LiquidWorkspace {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-BridgeAppView appTree(Object tree) =>
-    BridgeAppView(kind: BridgeAppViewKind.tree, text: jsonEncode(tree));
+BridgeAppView appShown() => BridgeAppView(
+  kind: BridgeAppViewKind.tree,
+  text: jsonEncode({
+    'type': 'main',
+    'id': 1,
+    's': 0,
+    'props': <String, Object?>{},
+    'children': <Object?>[],
+    'css': {
+      'styles': [<String, Object?>{}],
+      'version': 1,
+    },
+  }),
+);
 
 BridgeAppView appCrashed(String message) =>
     BridgeAppView(kind: BridgeAppViewKind.crashed, text: message);

@@ -59,9 +59,7 @@ Future<PageKit> _openDraft(
     AppPart('Fitness overview', draft: draft, versions: _versions),
   ]);
   final view = kit.fake.appViews.keys.single;
-  kit.fake.appViews[view]!.add(
-    appTree({'type': 'Stack', 'props': {}, 'children': []}),
-  );
+  kit.fake.appViews[view]!.add(appShown());
   kit.fake.appSources[kit.fake.views[kit.page]!.last.block] = (
     'app.ts',
     {'app.ts': 'export default 1;', 'ui.tsx': 'Old line\n'},

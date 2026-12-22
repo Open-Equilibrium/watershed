@@ -12,7 +12,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'app_draft.dart';
-import 'app_kit.dart';
+import 'app_error.dart';
 import 'app_view.dart';
 import 'css/css_view.dart';
 import 'workspace_state.dart';
@@ -220,11 +220,7 @@ class _AppPageState extends State<AppPage> {
   }
 
   Widget _tree(double height) {
-    if (_app.tree case final tree?) {
-      return CssView.shows(tree)
-          ? CssView(app: _app, height: height)
-          : AppKit(node: tree, send: _app.send);
-    }
+    if (_app.tree != null) return CssView(app: _app, height: height);
     if (_app.error case final error?) return AppErrorView(message: error);
     return const LoadingRow();
   }

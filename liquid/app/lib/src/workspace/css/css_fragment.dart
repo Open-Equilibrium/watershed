@@ -119,8 +119,7 @@ final class Fragments {
   static bool _whole(Box box) {
     final display = box.style.display;
     return box.replaced ||
-        box.kit != null ||
-        box.isWidget ||
+        box.isField ||
         box.grid != null ||
         box.style.scrolls ||
         box.children.isNotEmpty &&

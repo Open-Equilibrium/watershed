@@ -249,7 +249,7 @@ final class _Recorder {
 const _painted = {'svg', 'img', 'canvas', markerTag};
 
 bool _separate(Box box) =>
-    box.isWidget ||
+    box.isField ||
     box.canvas != null ||
     box.motion != null &&
         (box.motion!.running || box.motion!.touched.isNotEmpty) &&

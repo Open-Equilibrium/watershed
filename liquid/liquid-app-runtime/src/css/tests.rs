@@ -416,14 +416,9 @@ fn effects_flutter_cannot_apply_around_a_field_are_refused_at_their_line() {
         (".a {\n filter: drop-shadow(0 1px 2px red) }", "drop-shadow"),
     ] {
         assert!(styled(css, &holds(json!("text")), &around).is_ok());
-        for held in [
-            node("input", "", json!([])),
-            node("DateField", "", json!([])),
-        ] {
-            let error = styled(css, &holds(held), &around).unwrap_err();
-            assert!(error.contains("a.css:2:"), "{error}");
-            assert!(error.contains(name), "{error}");
-        }
+        let error = styled(css, &holds(node("input", "", json!([]))), &around).unwrap_err();
+        assert!(error.contains("a.css:2:"), "{error}");
+        assert!(error.contains(name), "{error}");
         let glass = format!("{css} b {{ backdrop-filter: blur(2px) }}");
         assert!(styled(&glass, &holds(node("b", "", json!([]))), &around).is_err());
     }
@@ -892,7 +887,6 @@ fn vertical_writing_turns_flow_sides_and_refuses_what_cannot_stand() {
 
     for (inner, more, hint) in [
         (node("select", "", json!([])), "", "horizontal-tb"),
-        (node("DateField", "", json!([])), "", "horizontal-tb"),
         (node("li", "", json!(["one"])), "", "list-style: none"),
         (
             node("p", "", json!([])),

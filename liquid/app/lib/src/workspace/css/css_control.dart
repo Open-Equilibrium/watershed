@@ -256,7 +256,7 @@ typedef Choice = ({
 });
 
 List<Choice> optionsOf(Box box) =>
-    _choices((box.kit?['children'] as List?) ?? const []).toList();
+    _choices((box.choosing?['children'] as List?) ?? const []).toList();
 
 Iterable<Choice> _choices(
   List<Object?> children, {

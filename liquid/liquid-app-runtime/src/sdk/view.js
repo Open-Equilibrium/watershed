@@ -79,7 +79,6 @@ function component(child, node, out) {
 
 function hosted(child, node, key) {
   const { type } = child;
-  const free = !KIT.has(type);
   if (node.order !== view.order.length) view.moved = true;
   node.order = view.order.length;
   view.order.push(node);
@@ -92,7 +91,7 @@ function hosted(child, node, key) {
     else props[name] = { handler: listen(node, name) };
   }
   if (type === "canvas") view.canvases.push(node);
-  if (free && (child.props.ref || child.props.onScroll) && node.id === 0) follow(node);
+  if ((child.props.ref || child.props.onScroll) && node.id === 0) follow(node);
   if (node.id !== 0) props.ref = node.id;
   if (key) props.key = key;
   if (props.autoFocus && node.props === null) view.first = node;
@@ -287,7 +286,6 @@ globalThis.__liquid_view = {
   dispatch(id, value) {
     const held = view.listeners.get(id);
     if (!held) return fire(id);
-    if (KIT.has(held.node.type)) return void held.node.props[held.name](value);
     const on = held.name === "onChange" ? "onInput" : held.name;
     const path = climb(on, held.node).map(([node]) => [node.ids[on]]);
     return happen({ on, path, value: value !== null && typeof value === "object" ? value : { value } }, held.node);

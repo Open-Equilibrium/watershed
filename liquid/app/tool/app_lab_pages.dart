@@ -430,13 +430,9 @@ class _Page extends StatelessWidget {
                 color: Theme.of(context).scaffoldBackgroundColor,
                 child: ListenableBuilder(
                   listenable: app,
-                  builder: (_, _) => switch (app.tree) {
-                    final tree? when CssView.shows(tree) => CssView(
-                      app: app,
-                      height: _screen,
-                    ),
-                    _ => const SizedBox(height: 40),
-                  },
+                  builder: (_, _) => app.tree == null
+                      ? const SizedBox(height: 40)
+                      : CssView(app: app, height: _screen),
                 ),
               ),
             ),

@@ -63,10 +63,6 @@ final class _Builder implements BoxMaker {
         ..markerText = text == null ? null : '$text';
     }
     final children = (node['children'] as List?) ?? const [];
-    if (_isKit(tag)) {
-      box.kit = node;
-      return box;
-    }
     if (tag == 'svg') {
       _shapes(box, children);
       return box;
@@ -78,7 +74,7 @@ final class _Builder implements BoxMaker {
       return box;
     }
     if (box.replaced) {
-      if (tag == 'select') box.kit = node;
+      if (tag == 'select') box.choosing = node;
       return box;
     }
     if (controlOf(box) == Control.bar) {
@@ -405,8 +401,7 @@ final class _Run {
       spaced = true;
       return;
     }
-    final whole =
-        style.display != 'inline' || _whole.contains(tag) || _isKit(tag);
+    final whole = style.display != 'inline' || _whole.contains(tag);
     if (whole) {
       final made = builder._element(node)
         ..atomic = true
@@ -505,5 +500,3 @@ const _whole = {
   'select',
   'button',
 };
-
-bool _isKit(String tag) => tag.startsWith(RegExp('[A-Z]'));
