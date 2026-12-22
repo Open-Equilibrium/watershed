@@ -573,6 +573,10 @@ impl Session {
             tools,
             ..
         } = &*self.shared;
+        if *change == crate::InstanceChange::UnusedHomeRead {
+            let _edits = host.provider_edits().await;
+            return homes.told(store, instance);
+        }
         let prepare = |entry: &mut Value| homes.prepare(store, tools.person(), instance, entry);
         let changed = host.change_provider(instance, change, prepare).await;
         if matches!(
@@ -590,13 +594,16 @@ impl Session {
     async fn provider_statuses(&self, host: &Host) -> Result<Vec<crate::ProviderStatus>, String> {
         let Shared { homes, tools, .. } = &*self.shared;
         let own_login = |instance: &str| homes.own_login(instance, tools.person());
-        let statuses = host.provider_statuses(own_login).await?;
+        let mut statuses = host.provider_statuses(own_login).await?;
         let mut listed = statuses
             .iter()
             .map(|s| (s.instance.as_str(), s.driver.as_str()));
         if homes.misses(&mut listed) {
             self.shared.push_tools().await;
-            return host.provider_statuses(own_login).await;
+            statuses = host.provider_statuses(own_login).await?;
+        }
+        for status in &mut statuses {
+            status.unused_home = homes.unused(&status.instance);
         }
         Ok(statuses)
     }

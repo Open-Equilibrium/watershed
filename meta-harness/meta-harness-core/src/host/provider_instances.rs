@@ -29,6 +29,7 @@ pub enum InstanceChange {
     Enable(bool),
     AddModel(String),
     RemoveModel(String),
+    UnusedHomeRead,
 }
 
 impl Host {
@@ -60,7 +61,9 @@ fn listed(config: &Value, instance: &str, wanted: &InstanceChange) -> bool {
         InstanceChange::Enable(on) => {
             provider.is_some_and(|provider| (provider["enabled"] != false) == *on)
         }
-        InstanceChange::AddModel(_) | InstanceChange::RemoveModel(_) => true,
+        InstanceChange::AddModel(_)
+        | InstanceChange::RemoveModel(_)
+        | InstanceChange::UnusedHomeRead => true,
     }
 }
 
@@ -165,6 +168,7 @@ pub(crate) async fn change(
             }
             ("upsert", Some(entry))
         }
+        InstanceChange::UnusedHomeRead => return Ok(()),
     };
     let freed = matches!(
         wanted,

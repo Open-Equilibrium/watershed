@@ -6,6 +6,7 @@ use super::Host;
 use super::provider_instances::{custom_models, removable, takes_models};
 use super::provider_setup::safe_address;
 use super::provider_update::{ProviderUpdate, update_of};
+use crate::config::UnusedHome;
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -40,6 +41,8 @@ pub struct ProviderStatus {
     pub custom_models: Option<Vec<String>>,
     #[serde(default)]
     pub removable: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unused_home: Option<UnusedHome>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
@@ -400,6 +403,7 @@ fn status_of(provider: &Value, instances: &Value) -> ProviderStatus {
                 .collect()
         }),
         removable: removable(&instances[instance], instance),
+        unused_home: None,
     }
 }
 

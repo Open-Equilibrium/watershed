@@ -242,6 +242,36 @@ async fn a_later_change_reaches_every_account_and_moves_none_again() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn an_account_tells_once_what_no_longer_applies_from_its_own_folder() {
+    let host = Host::new(accounts).await;
+    put(host.own("a/skills/.system/imagegen/SKILL.md"), "built in");
+    put(host.own("c/skills/ship/SKILL.md"), "own skill");
+    put(host.own("c/settings.json"), "");
+    host.push().await;
+    let store = &host.fixture.store;
+    let unused = |homes: &Homes, instance: &str| {
+        let unused = homes.unused(instance)?;
+        Some((PathBuf::from(unused.folder), unused.holds.join(" ")))
+    };
+    let homes = &host.homes;
+    let own = |name: &str, holds: &str| Some((host.own(name), holds.to_owned()));
+    assert_eq!(unused(homes, "work"), own("a", "AGENTS.md config.toml"));
+    assert_eq!(unused(homes, "mine"), own("c", "CLAUDE.md skills"));
+    assert_eq!(unused(homes, "plain"), None);
+    assert_eq!(unused(homes, "codex"), None);
+
+    homes.told(store, "work").unwrap();
+    assert!(homes.told(store, "codex").is_err());
+    host.push().await;
+    let reopened = Homes::under(&host.own("meta"));
+    reopened.load(store).unwrap();
+    for homes in [homes, &reopened] {
+        assert_eq!(unused(homes, "work"), None);
+        assert_eq!(unused(homes, "Work"), own("a", "AGENTS.md config.toml"));
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn blocks_count_as_applied_once_every_account_has_them() {
     let host = Host::new(|base| {
         json!({"good": {"driver": "codex", "config": {"homePath": base.own("a")}},

@@ -43,7 +43,7 @@ pub use config::{
     Action, ApplyReport, Block, BlockKind, BlockReport, BlockState, Blocks, CapabilitySet, Change,
     Current, Diagnostic, Difference, Direction, Follows, HostSets, LogEntry, McpServer, Proposal,
     Proposed, Sent, SentBlock, ServerTool, ServerTools, ServerVersion, SetChoice, Sets,
-    SyntaxCheck, ToolChanges, ToolChoice, ValueKeys, ValueKind, Versions, diff_blocks,
+    SyntaxCheck, ToolChanges, ToolChoice, UnusedHome, ValueKeys, ValueKind, Versions, diff_blocks,
     fixed_version,
 };
 pub use context::Context;

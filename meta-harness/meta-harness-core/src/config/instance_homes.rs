@@ -1,6 +1,7 @@
 use std::path::{Component, Path, PathBuf};
 
 use rusqlite::{Connection, params};
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use super::Blocks;
@@ -10,7 +11,8 @@ use crate::util::lock;
 
 pub(crate) const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS instance_home (
-    instance TEXT PRIMARY KEY, harness TEXT NOT NULL, home TEXT NOT NULL, login TEXT NOT NULL);
+    instance TEXT PRIMARY KEY, harness TEXT NOT NULL, home TEXT NOT NULL, login TEXT NOT NULL,
+    told INTEGER NOT NULL);
 ";
 
 const CLAUDE_LOGIN: &str = "CLAUDE_SECURESTORAGE_CONFIG_DIR";
@@ -18,6 +20,26 @@ const CLAUDE_LOGIN: &str = "CLAUDE_SECURESTORAGE_CONFIG_DIR";
 const CODEX_THREADS: [&str; 3] = ["sessions", "archived_sessions", "thread-writer-locks"];
 
 const CLAUDE_THREADS: [&str; 5] = ["projects", "tasks", "todos", "plans", "file-history"];
+
+const CODEX_UNUSED: [&str; 7] = [
+    "AGENTS.md",
+    "AGENTS.override.md",
+    "config.toml",
+    "hooks.json",
+    "prompts",
+    "rules",
+    "skills",
+];
+
+const CLAUDE_UNUSED: [&str; 7] = [
+    "CLAUDE.md",
+    "settings.json",
+    "agents",
+    "commands",
+    "output-styles",
+    "rules",
+    "skills",
+];
 
 const CLAUDE_KEEPS_THREADS: &str = "{\"cleanupPeriodDays\": 36500}\n";
 
@@ -40,6 +62,13 @@ pub(crate) struct InstanceHome {
     harness: Harness,
     home: PathBuf,
     login: PathBuf,
+    told: bool,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct UnusedHome {
+    pub folder: String,
+    pub holds: Vec<String>,
 }
 
 impl Harness {
@@ -143,6 +172,7 @@ impl Person {
         InstanceHome {
             instance: instance.to_owned(),
             harness,
+            told: known.is_some_and(|known| known.told && known.home == home),
             home,
             login: own.map_or(login, |own| self.path(own)),
         }
@@ -160,6 +190,40 @@ impl Homes {
         let added = lock(&self.added);
         let home = added.iter().find(|home| home.instance == instance)?;
         Some(home.login != person.login(home.harness))
+    }
+
+    pub fn unused(&self, instance: &str) -> Option<UnusedHome> {
+        let added = lock(&self.added);
+        let home = added.iter().find(|home| home.instance == instance)?;
+        let names = match home.harness {
+            Harness::Claude => CLAUDE_UNUSED,
+            Harness::Codex => CODEX_UNUSED,
+        };
+        let holds: Vec<String> = names
+            .into_iter()
+            .filter(|name| !home.told && holds_something(&home.home.join(name)))
+            .map(str::to_owned)
+            .collect();
+        (!holds.is_empty()).then(|| UnusedHome {
+            folder: home.home.to_string_lossy().into_owned(),
+            holds,
+        })
+    }
+
+    pub fn told(&self, store: &Store, instance: &str) -> Result<(), String> {
+        let db = store.db();
+        let mut added = lock(&self.added);
+        let mut homes = added.iter_mut();
+        let home = homes
+            .find(|home| home.instance == instance)
+            .ok_or_else(|| format!("The provider {instance} has no home of its own."))?;
+        db.execute(
+            "UPDATE instance_home SET told = 1 WHERE instance = ?1",
+            [instance],
+        )
+        .map_err(store::failed)?;
+        home.told = true;
+        Ok(())
     }
 
     pub fn codex_login(&self, instance: &str, person_codex: &Path) -> Option<(PathBuf, PathBuf)> {
@@ -389,6 +453,15 @@ pub(super) fn point_claude_login(entry: &mut Value, login: &str) {
     entry["environment"] = Value::Array(environment);
 }
 
+fn holds_something(path: &Path) -> bool {
+    match std::fs::read_dir(path) {
+        Ok(entries) => entries
+            .flatten()
+            .any(|entry| !entry.file_name().to_string_lossy().starts_with('.')),
+        Err(_) => std::fs::metadata(path).is_ok_and(|meta| meta.is_file() && meta.len() > 0),
+    }
+}
+
 fn filled(value: &Value) -> Option<&str> {
     value
         .as_str()
@@ -403,7 +476,7 @@ fn variable_of<'a>(entry: &'a Value, name: &str) -> Option<&'a str> {
 
 fn load(db: &Connection) -> Result<Vec<InstanceHome>, String> {
     let mut statement = db
-        .prepare("SELECT instance, harness, home, login FROM instance_home ORDER BY rowid")
+        .prepare("SELECT instance, harness, home, login, told FROM instance_home ORDER BY rowid")
         .map_err(store::failed)?;
     let rows = statement
         .query_map([], |row| {
@@ -416,6 +489,7 @@ fn load(db: &Connection) -> Result<Vec<InstanceHome>, String> {
                 },
                 home: row.get::<_, String>(2)?.into(),
                 login: row.get::<_, String>(3)?.into(),
+                told: row.get(4)?,
             })
         })
         .map_err(store::failed)?;
@@ -428,12 +502,14 @@ fn save(db: &Connection, homes: &[InstanceHome]) -> Result<(), String> {
     for home in homes {
         let text = |path: &Path| path.to_string_lossy().into_owned();
         db.execute(
-            "INSERT INTO instance_home (instance, harness, home, login) VALUES (?1, ?2, ?3, ?4)",
+            "INSERT INTO instance_home (instance, harness, home, login, told)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
             params![
                 home.instance,
                 home.harness.name(),
                 text(&home.home),
-                text(&home.login)
+                text(&home.login),
+                home.told
             ],
         )
         .map_err(store::failed)?;

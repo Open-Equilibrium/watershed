@@ -105,6 +105,14 @@ async fn every_account_of_a_provider_takes_the_blocks_and_keeps_its_login_and_th
     let (service, host) = start_service(&accounts.home).await;
     rules(&host, "Test first.").await;
     let work = accounts.managed("claude-work");
+    let unused = async || {
+        let mut statuses = host.provider_statuses().await.unwrap().into_iter();
+        statuses.find(|s| s.instance == "work").unwrap().unused_home
+    };
+    assert_eq!(unused().await.unwrap().holds, ["CLAUDE.md"]);
+    let read_it = InstanceChange::UnusedHomeRead;
+    host.change_provider("work", read_it).await.unwrap();
+    assert_eq!(unused().await, None);
     let project = host.project(&repo).await.unwrap();
     let thread = project.open(&id).await.unwrap();
     tell(&thread, "again").await;
