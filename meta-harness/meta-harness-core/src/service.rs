@@ -551,6 +551,13 @@ impl Session {
         &self.shared.host
     }
 
+    fn setup_client(&self) -> crate::SetupClient {
+        crate::SetupClient {
+            name: self.client.clone(),
+            same_machine: self.caller == Caller::Local,
+        }
+    }
+
     async fn project(&self, root: &str) -> Result<Project, String> {
         let mut projects = self.projects.lock().await;
         if let Some(project) = projects.get(root) {
@@ -796,6 +803,27 @@ impl Session {
             }
             HostCall::ProviderStatuses => to(host.provider_statuses().await?),
             HostCall::UpdateProvider(instance) => to(host.update_provider(&instance).await?),
+            HostCall::ChangeProvider { instance, change } => {
+                to(host.change_provider(&instance, &change).await?)
+            }
+            HostCall::InstallProvider(instance) => to(host.install_provider(&instance).await?),
+            HostCall::CancelInstall {
+                instance,
+                operation,
+            } => to(host.cancel_install(&instance, &operation).await?),
+            HostCall::StartSignIn { instance, method } => to(host
+                .start_sign_in(&instance, method.as_deref(), &self.setup_client())
+                .await?),
+            HostCall::AcceptSignIn {
+                instance,
+                flow,
+                step,
+            } => to(host
+                .accept_sign_in(&instance, &flow, &step, &self.setup_client())
+                .await?),
+            HostCall::CancelSignIn { instance, flow } => to(host
+                .cancel_sign_in(&instance, &flow, &self.setup_client())
+                .await?),
             HostCall::ForceStop(thread) => to(host.force_stop(&thread).await?),
             HostCall::ChangeTask { id, change } => {
                 agents::change_task(&self.shared, &id, change).await
@@ -1001,6 +1029,11 @@ impl Session {
             }
             Stream::HostNotices => {
                 let watch = self.host().notices().await?;
+                answer(out, id, to(watch.current())?, watch_items(watch)).await;
+            }
+            Stream::ProviderSetup(instance) => {
+                let client = self.setup_client();
+                let watch = self.host().provider_setup(&instance, &client).await?;
                 answer(out, id, to(watch.current())?, watch_items(watch)).await;
             }
             Stream::ScheduledTasks => {

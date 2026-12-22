@@ -27,6 +27,8 @@ mod lineage;
 mod listener;
 mod notices;
 mod projection;
+mod provider_instances;
+mod provider_setup;
 mod pull_request;
 #[cfg(unix)]
 mod relay;

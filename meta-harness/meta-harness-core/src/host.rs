@@ -11,6 +11,8 @@ pub(crate) mod model_fallback;
 pub(crate) mod notices;
 pub(crate) mod project_settings;
 pub(crate) mod projects;
+pub(crate) mod provider_instances;
+pub(crate) mod provider_setup;
 pub(crate) mod provider_status;
 pub(crate) mod provider_update;
 pub(crate) mod scheduled_tasks;
@@ -47,6 +49,8 @@ pub struct Host {
     pub(crate) client: Client,
     origin: String,
     account_edits: tokio::sync::Mutex<()>,
+    provider_edits: tokio::sync::Mutex<()>,
+    sign_ins: provider_setup::SignIns,
 }
 
 pub(crate) fn each(value: &Value) -> impl Iterator<Item = &Value> {
@@ -65,6 +69,8 @@ impl Host {
             server: tokio::sync::Mutex::new(server),
             client,
             account_edits: tokio::sync::Mutex::default(),
+            provider_edits: tokio::sync::Mutex::default(),
+            sign_ins: provider_setup::SignIns::default(),
         })
     }
 

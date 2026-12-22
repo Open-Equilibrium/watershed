@@ -155,6 +155,28 @@ pub(crate) enum HostCall {
     },
     ProviderStatuses,
     UpdateProvider(String),
+    ChangeProvider {
+        instance: String,
+        change: crate::InstanceChange,
+    },
+    InstallProvider(String),
+    CancelInstall {
+        instance: String,
+        operation: String,
+    },
+    StartSignIn {
+        instance: String,
+        method: Option<String>,
+    },
+    AcceptSignIn {
+        instance: String,
+        flow: String,
+        step: String,
+    },
+    CancelSignIn {
+        instance: String,
+        flow: String,
+    },
     ForceStop(String),
     ChangeTask {
         id: String,
@@ -708,6 +730,7 @@ pub(crate) enum Stream {
     AgentAnnouncements,
     ThreadChanges,
     HostNotices,
+    ProviderSetup(String),
     ScheduledTasks,
     Servers {
         root: String,

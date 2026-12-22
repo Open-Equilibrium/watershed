@@ -30,6 +30,7 @@ mod handoff;
 mod issues;
 mod links;
 mod preview;
+mod providers;
 mod remote_access;
 mod secrets;
 mod service;

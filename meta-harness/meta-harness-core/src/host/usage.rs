@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::Host;
+use super::provider_instances::{provider_of, save_instance, stored_instance};
 use crate::git::text;
 use crate::store::now_ms;
 use crate::t3::{Client, iso, millis};
@@ -247,6 +248,7 @@ impl Host {
         allowed: bool,
         how: UsageAnswer,
     ) -> Result<bool, String> {
+        let _edit = self.provider_edits.lock().await;
         write_access(&self.client, instance, allowed, how).await
     }
 
@@ -428,10 +430,6 @@ fn unanswered(requests: &Value, config: &Value) -> Vec<UsageAccessRequest> {
         .collect()
 }
 
-fn provider_of<'a>(config: &'a Value, instance: &str) -> Option<&'a Value> {
-    each(&config["providers"]).find(|provider| provider["instanceId"] == instance)
-}
-
 pub(crate) async fn write_access(
     client: &Client,
     instance: &str,
@@ -443,23 +441,10 @@ pub(crate) async fn write_access(
     if how == UsageAnswer::First && !stored["usageAccess"].is_null() {
         return Ok(false);
     }
-    let mut entry = if stored.is_object() {
-        stored.clone()
-    } else {
-        let provider = provider_of(&config, instance)
-            .ok_or_else(|| format!("The agent host has no provider {instance} any more."))?;
-        json!({"driver": provider["driver"]})
-    };
+    let mut entry = stored_instance(&config, instance)?;
     entry["usageAccess"] = json!(if allowed { "allowed" } else { "denied" });
-    client
-        .call(
-            "server.updateSettings",
-            json!({"patch": {}, "providerInstanceMutation": {
-                "operation": "upsert", "instanceId": instance, "instance": entry,
-            }}),
-        )
-        .await
-        .map(|_| true)
+    save_instance(client, json!({}), "upsert", instance, Some(entry)).await?;
+    Ok(true)
 }
 
 fn prices_of(value: &Value) -> impl Iterator<Item = (&String, &Value)> {

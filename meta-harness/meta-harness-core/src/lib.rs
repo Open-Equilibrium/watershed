@@ -88,7 +88,14 @@ pub use host::project_settings::{
     ProjectFile, ProjectFileStatus, ProjectScriptConfig, ProjectSettings, ProjectSettingsPatch,
 };
 pub use host::projects::HostProject;
-pub use host::provider_status::{ProviderProblem, ProviderStatus, ProviderStatusKey};
+pub use host::provider_instances::{InstanceChange, NewInstance};
+pub use host::provider_setup::{
+    InstallPhase, ProviderInstall, ProviderSetup, ProviderSignIn, SetupClient, SignInMethod,
+    SignInPhase, SignInStep,
+};
+pub use host::provider_status::{
+    ProviderProblem, ProviderStatus, ProviderStatusKey, SetupNeed, SetupOffer,
+};
 pub use host::provider_update::{ProviderUpdate, UpdateState};
 pub use host::scheduled_tasks::{ScheduledTask, TaskChange, TaskEdit};
 pub use host::tool_approvals::ToolApproval;
