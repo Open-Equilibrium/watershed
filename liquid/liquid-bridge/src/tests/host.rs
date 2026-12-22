@@ -177,6 +177,7 @@ fn names_from_a_host_show_hidden_characters_written_out() {
     assert_eq!(routine.schedule.weekdays, [1, 3]);
     let limits = convert::usage_limits(UsageLimits {
         notice: Some("Token\u{202e} expired".into()),
+        needs_access: false,
         windows: Vec::new(),
     });
     assert_eq!(limits.notice.as_deref(), Some("Token<U+202E> expired"));

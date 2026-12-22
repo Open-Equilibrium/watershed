@@ -195,6 +195,8 @@ pub struct BridgeProviderStatus {
     pub headline: String,
     pub detail: Option<String>,
     pub version: Option<String>,
+    pub driver: String,
+    pub usage_access: Option<bool>,
 }
 
 #[flutter_rust_bridge::frb]
@@ -593,6 +595,8 @@ impl AgentHost {
                 headline: status.headline,
                 detail: status.detail,
                 version: status.version,
+                driver: status.driver,
+                usage_access: status.usage_access,
             })
             .collect())
     }

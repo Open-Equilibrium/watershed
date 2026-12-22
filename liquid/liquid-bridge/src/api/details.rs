@@ -177,6 +177,7 @@ pub struct BridgeUsageWindow {
 #[derive(Debug, Clone, PartialEq)]
 pub struct BridgeUsageLimits {
     pub notice: Option<String>,
+    pub needs_access: bool,
     pub windows: Vec<BridgeUsageWindow>,
 }
 
