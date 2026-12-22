@@ -9,5 +9,6 @@ void main() => conform(const [
   'parts',
   'snap',
   'inline',
+  'subgrid',
   'drawing',
 ]);

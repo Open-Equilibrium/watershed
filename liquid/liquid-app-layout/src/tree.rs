@@ -3,6 +3,7 @@ use crate::length::Calcs;
 use crate::limits::{self, Limits};
 use crate::replaced::{Ask, Natural, shares};
 use crate::seen::{self, Seen};
+use crate::subgrid::{Probe, Shares};
 use crate::table::Part;
 use crate::units::{cut, nearest, raised};
 use crate::{MAX_BOX_DEPTH, MAX_BOXES, MAX_LAYOUT_STEPS, style};
@@ -13,8 +14,8 @@ use taffy::{
     BlockContext, Cache, CacheTree, CalcHandle, DetailedGridInfo, DetailedLayoutInfo,
     LayoutBlockContainer, LayoutContainingBlock, LayoutFlexboxContainer, LayoutGridContainer,
     LayoutPartialTree, MaybeResolve, Overflow, ResolveOrZero, TraversePartialTree,
-    compute_block_layout, compute_cached_layout, compute_flexbox_layout, compute_grid_layout,
-    compute_hidden_layout, compute_leaf_layout, compute_oof_layout, compute_root_layout,
+    compute_block_layout, compute_cached_layout, compute_flexbox_layout, compute_hidden_layout,
+    compute_leaf_layout, compute_oof_layout, compute_root_layout,
 };
 
 pub const FIELDS: usize = 17;
@@ -72,7 +73,7 @@ pub(crate) struct Node {
     natural: Option<Natural>,
     ratio: Option<f32>,
     limits: Option<Limits>,
-    unlimited: bool,
+    pub(crate) unlimited: bool,
     centers: bool,
     squeezes: bool,
     contained: Size<Option<f32>>,
@@ -81,15 +82,18 @@ pub(crate) struct Node {
     measured: bool,
     floats: usize,
     pub(crate) children: Vec<usize>,
-    parent: Option<usize>,
+    pub(crate) parent: Option<usize>,
     pub(crate) cache: Cache,
     pub(crate) layout: Layout,
     pub(crate) inset: [f32; 2],
     pub(crate) legend: Option<usize>,
     pub(crate) part: Option<Part>,
     hoisted: Vec<NodeId>,
-    grid: DetailedLayoutInfo<String>,
+    pub(crate) grid: DetailedLayoutInfo<String>,
     tracks: usize,
+    pub(crate) shares: Option<Box<Shares>>,
+    pub(crate) guise: Option<Box<Style>>,
+    pub(crate) lines: [(usize, usize); 2],
 }
 
 impl Node {
@@ -108,6 +112,9 @@ impl Node {
             squeezes: given.contains_key("squeezes") && shares(given, "width"),
             contained: contained(given),
             room: None,
+            shares: Shares::read(given, &style),
+            guise: None,
+            lines: [(0, 1); 2],
             style,
             calcs,
             measured: false,
@@ -128,7 +135,7 @@ impl Node {
         }
     }
 
-    fn seen(&self, view: impl Fn(&Seen) -> &Style) -> &Style {
+    pub(crate) fn seen(&self, view: impl Fn(&Seen) -> &Style) -> &Style {
         self.seen.as_deref().map_or(&self.style, view)
     }
 }
@@ -203,7 +210,7 @@ impl LayoutTree {
         (node.centers, node.squeezes) = (dressed.centers, dressed.squeezes);
         node.contained = dressed.contained;
         (node.limits, node.legend) = (dressed.limits, dressed.legend);
-        node.part = dressed.part;
+        (node.part, node.shares) = (dressed.part, dressed.shares);
         self.mark_dirty(index);
         Some(())
     }
@@ -249,7 +256,11 @@ impl LayoutTree {
             tree: self,
             measure,
             steps: 0,
+            probe: None,
         };
+        if !pass.unshare() {
+            return None;
+        }
         pass.limit();
         match fit {
             true => pass.fitted(room),
@@ -302,7 +313,8 @@ impl LayoutTree {
 pub(crate) struct Pass<'t, 'm, 'f> {
     pub(crate) tree: &'t mut LayoutTree,
     measure: &'m mut Measure<'f>,
-    steps: usize,
+    pub(crate) steps: usize,
+    pub(crate) probe: Option<Probe>,
 }
 
 impl Pass<'_, '_, '_> {
@@ -620,6 +632,7 @@ impl Pass<'_, '_, '_> {
         if self.node(id).style.display == Display::Flex {
             self.node_mut(id).room = self.inner_room(id, inputs);
         }
+        self.node_mut(id).refresh();
         if self.tree.floating && block.is_some() {
             return self.fresh(id, inputs, block);
         }
@@ -661,7 +674,7 @@ impl Pass<'_, '_, '_> {
         match (node.style.display, node.children.is_empty()) {
             (Display::None, _) => compute_hidden_layout(self, id),
             (Display::Flex, false) => compute_flexbox_layout(self, id, inputs),
-            (Display::Grid, false) => compute_grid_layout(self, id, inputs),
+            (Display::Grid, false) => self.grid(id, inputs),
             (Display::Block, false) => compute_block_layout(self, id, inputs, block),
             (Display::FlowRoot, false) => compute_block_layout(self, id, inputs, None),
             (_, true) => self.leaf(id, inputs, block),
@@ -776,6 +789,10 @@ impl LayoutPartialTree for Pass<'_, '_, '_> {
     }
 
     fn set_unrounded_layout(&mut self, id: NodeId, layout: &Layout) {
+        if let Some(probe) = &mut self.probe {
+            probe.places.insert(id.into(), *layout);
+            return;
+        }
         self.node_mut(id).layout = *layout;
     }
 
@@ -784,7 +801,13 @@ impl LayoutPartialTree for Pass<'_, '_, '_> {
     }
 
     fn compute_child_layout(&mut self, id: NodeId, inputs: LayoutInput) -> LayoutOutput {
-        self.child(id, inputs, None)
+        let Some(probe) = self.probe.take() else {
+            return self.child(id, inputs, None);
+        };
+        let asked = probe.asks(inputs);
+        let output = asked.map_or(LayoutOutput::HIDDEN, |inputs| self.child(id, inputs, None));
+        self.probe = Some(probe);
+        output
     }
 }
 
@@ -887,12 +910,16 @@ impl LayoutGridContainer for Pass<'_, '_, '_> {
     }
 
     fn get_grid_child_style(&self, id: NodeId) -> &Style {
-        self.node(id).seen(|seen| &seen.grid)
+        self.node(id).item()
     }
 
     fn set_detailed_grid_info(&mut self, id: NodeId, info: DetailedGridInfo<String>) {
         let tracks = info.rows.positions.len() + info.columns.positions.len();
         self.steps += tracks;
+        if let Some(probe) = &mut self.probe {
+            probe.info = Some(info);
+            return;
+        }
         let node = self.node_mut(id);
         node.tracks = tracks;
         node.grid = DetailedLayoutInfo::Grid(Box::new(info));

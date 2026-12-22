@@ -79,7 +79,7 @@ fn answered(measure: MeasureFn, node: usize, asked: Asked) -> Measured {
         width: sizes[0],
         height: sizes[1],
         baseline: (sizes[2] >= 0.0).then_some(sizes[2]),
-        floats: floats.chunks_exact(FLOATED).map(floated).collect(),
+        floats: floats.as_chunks().0.iter().map(floated).collect(),
     }
 }
 
@@ -87,7 +87,7 @@ fn edges(band: &Band) -> [f32; BAND] {
     [band.y, band.x, band.width]
 }
 
-fn floated(given: &[f32]) -> Floated {
+fn floated(given: &[f32; FLOATED]) -> Floated {
     let extent = |at: usize| match given[at].is_finite() {
         true => given[at].clamp(0.0, LONGEST),
         false => 0.0,

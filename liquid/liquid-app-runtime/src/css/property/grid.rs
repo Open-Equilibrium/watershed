@@ -259,11 +259,14 @@ fn template(value: &[Token], context: &Context) -> Outcome<Json> {
     if matches!(value, [Token::Ident(none)] if none == "none") {
         return Ok(json!([]));
     }
-    if value
-        .iter()
-        .any(|token| matches!(token, Token::Ident(sub) if sub == "subgrid" || sub == "masonry"))
+    if let [Token::Ident(word), ..] = trimmed(value)
+        && (word == "subgrid" || word == "masonry")
     {
-        return Err("give the inner grid its own tracks".into());
+        return match (word.as_str(), trimmed(value).len()) {
+            ("subgrid", 1) => Ok(json!("subgrid")),
+            ("subgrid", _) => Err("write subgrid alone; its lines keep the names they have".into()),
+            _ => Err("give the grid its own tracks".into()),
+        };
     }
     let (mut list, mut count) = (Vec::new(), 0);
     let names = |inner: &[Token]| {
