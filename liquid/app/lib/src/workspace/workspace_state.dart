@@ -722,23 +722,29 @@ class WorkspaceState {
     if (path != null) yield* SourcePlatform.watch(path);
   }
 
-  void _added(OpenPage added, String told) {
-    if (unsaved.shownIn(added.area)) {
+  void _added(OpenPage added, String told, bool Function()? here) {
+    if (here?.call() ?? unsaved.shownIn(added.area)) {
       open.value = added;
     } else {
       _notify(NoticeLevel.info, told, open: () => open.value = added);
     }
   }
 
-  Future<void> pickSource(String area, {String? parent}) async {
+  Future<void> pickSource(
+    String area, {
+    String? parent,
+    bool Function()? here,
+  }) async {
     final path = (await SourcePlatform.pick()).firstOrNull;
-    if (path != null) await addSource(area, parent: parent, path: path);
+    if (path == null) return;
+    await addSource(area, parent: parent, path: path, here: here);
   }
 
   Future<void> addSource(
     String area, {
     String? parent,
     required String path,
+    bool Function()? here,
   }) async {
     try {
       final source = await track(
@@ -747,6 +753,7 @@ class WorkspaceState {
       _added(
         OpenPage.source(area, source),
         'Added “${path.split(Platform.pathSeparator).last}”.',
+        here,
       );
     } on Object catch (error) {
       report('Liquid did not add this Source: $error');
@@ -755,12 +762,18 @@ class WorkspaceState {
 
   Future<void> addRepositories(
     String area, {
+    String? parent,
     required List<BridgeSourceRepository> repositories,
     required List<String> hosts,
+    bool Function()? here,
   }) async {
     try {
       final added = await track(
-        workspace.addRepositories(area: area, repositories: repositories),
+        workspace.addRepositories(
+          area: area,
+          parent: parent,
+          repositories: repositories,
+        ),
       );
       for (final (at, source) in added.indexed) {
         await workspace.setReadThrough(sourceId: source, host: hosts[at]);
@@ -774,6 +787,7 @@ class WorkspaceState {
         names.length == 1
             ? 'Added “${names.single}”.'
             : 'Added ${names.length} repositories.',
+        here,
       );
     } on Object catch (error) {
       report('Liquid did not add these repositories: $error');
@@ -810,10 +824,14 @@ class WorkspaceState {
     return area != null;
   }
 
-  Future<void> pickMarkdown(String area, {String? parent}) async {
+  Future<void> pickMarkdown(
+    String area, {
+    String? parent,
+    bool Function()? here,
+  }) async {
     final paths = await SourcePlatform.pick(multiple: true);
     if (paths.isNotEmpty) {
-      await importMarkdown(area, parent: parent, paths: paths);
+      await importMarkdown(area, parent: parent, paths: paths, here: here);
     }
   }
 
@@ -821,6 +839,7 @@ class WorkspaceState {
     String area, {
     String? parent,
     required List<String> paths,
+    bool Function()? here,
   }) async {
     try {
       final page = await track(
@@ -831,7 +850,7 @@ class WorkspaceState {
       final name = paths.length == 1
           ? '“${paths.single.split(Platform.pathSeparator).last}”'
           : '${paths.length} items';
-      _added(OpenPage(area, page), 'Imported $name.');
+      _added(OpenPage(area, page), 'Imported $name.', here);
     } on Object catch (error) {
       report('Liquid did not import this Markdown: $error');
     }
@@ -931,6 +950,9 @@ class WorkspaceState {
         ? shown
         : areas.value.firstOrNull?.id;
   }
+
+  String areaName(String area) =>
+      areas.value.where((known) => known.id == area).firstOrNull?.name ?? '';
 
   Set<String> branchOf(String area, String page) {
     final tree = pages(area).value;

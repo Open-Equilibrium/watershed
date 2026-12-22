@@ -79,6 +79,8 @@ class RepositoryAddModel extends ChangeNotifier {
     required this.sessions,
     required this.workspace,
     required this.area,
+    this.parent,
+    this.here,
     this.checkGitHub = false,
     this.source,
   });
@@ -86,6 +88,8 @@ class RepositoryAddModel extends ChangeNotifier {
   final SessionState sessions;
   final WorkspaceState workspace;
   final String area;
+  final String? parent;
+  final bool Function()? here;
   final bool checkGitHub;
   final String? source;
 
@@ -311,6 +315,8 @@ class RepositoryAddModel extends ChangeNotifier {
       if (chosen.isNotEmpty) {
         await workspace.addRepositories(
           area,
+          parent: parent,
+          here: here,
           repositories: [for (final project in chosen) project.repository],
           hosts: [
             for (final project in chosen)
@@ -472,6 +478,8 @@ class RepositoryAddModel extends ChangeNotifier {
       await host.backend.cloneProject(remote, path);
       await workspace.addRepositories(
         area,
+        parent: parent,
+        here: here,
         repositories: [name],
         hosts: [host.environment],
       );

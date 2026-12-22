@@ -21,11 +21,17 @@ Future<void> showTemplatePicker(
   BuildContext context,
   WorkspaceState state, {
   required String area,
+  String? parent,
   String? template,
 }) => showDialog<void>(
   context: context,
   barrierColor: context.ws.scrim,
-  builder: (_) => TemplatePicker(state: state, area: area, template: template),
+  builder: (_) => TemplatePicker(
+    state: state,
+    area: area,
+    parent: parent,
+    template: template,
+  ),
 );
 
 class TemplatePicker extends StatefulWidget {
@@ -33,11 +39,13 @@ class TemplatePicker extends StatefulWidget {
     super.key,
     required this.state,
     required this.area,
+    this.parent,
     this.template,
   });
 
   final WorkspaceState state;
   final String area;
+  final String? parent;
   final String? template;
 
   @override
@@ -96,7 +104,13 @@ class _TemplatePickerState extends State<TemplatePicker> {
 
   void _use(BridgeTemplateEntry entry) => entry.removed
       ? unawaited(_state.templates.bringBack(entry))
-      : _finish(() => _state.templates.make(_area, entry));
+      : _finish(
+          () => _state.templates.make(
+            _area,
+            entry,
+            parent: _area == widget.area ? widget.parent : null,
+          ),
+        );
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
