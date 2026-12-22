@@ -50,8 +50,12 @@ pub(super) async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Val
         ThreadCall::SetBranch { branch, worktree } => to(thread
             .set_branch(&branch, worktree.as_deref().map(Path::new))
             .await?),
-        ThreadCall::BrowserOpen { url, viewport } => to(thread
-            .browser_open(url.as_deref(), viewport.as_ref())
+        ThreadCall::BrowserOpen {
+            url,
+            viewport,
+            look,
+        } => to(thread
+            .browser_open(url.as_deref(), viewport.as_ref(), &look)
             .await?),
         ThreadCall::BrowserDownload { tab, id } => to(thread.browser_download(&tab, &id).await?),
         ThreadCall::BrowserUpload {

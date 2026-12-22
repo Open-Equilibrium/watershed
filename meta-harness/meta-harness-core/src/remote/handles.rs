@@ -256,8 +256,13 @@ impl Thread {
         decline_secret(request: &RequestId) -> () => ThreadCall::DeclineSecret(request.0.clone());
         preview_open(port: u16) -> () => ThreadCall::PreviewOpen(port);
         preview_close() -> () => ThreadCall::PreviewClose;
-        browser_open(url: Option<&str>, viewport: Option<&BrowserViewport>) -> ServerBrowserTab =>
-            ThreadCall::BrowserOpen { url: url.map(str::to_owned), viewport: viewport.cloned() };
+        browser_open(
+            url: Option<&str>, viewport: Option<&BrowserViewport>, look: &BrowserLook
+        ) -> ServerBrowserTab => ThreadCall::BrowserOpen {
+            url: url.map(str::to_owned),
+            viewport: viewport.cloned(),
+            look: look.clone(),
+        };
         browser_adjust(tab: &str, adjust: &BrowserAdjust) -> () =>
             ThreadCall::BrowserAdjust { tab: tab.to_owned(), adjust: adjust.clone() };
         browser_resize(tab: &str, viewport: &BrowserViewport) -> () =>

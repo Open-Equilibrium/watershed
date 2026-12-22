@@ -98,21 +98,47 @@ void main() {
     expect(pages.historyOf('host|/a'), same(history));
   });
 
-  test('a new page starts with the chosen size and zoom, a parked one keeps '
-      'its own', () async {
-    var defaults = const BrowserDefaults(
-      zoom: 1.5,
-      viewport: (width: 800, height: 600, preset: null, aspectRatio: null),
-    );
-    final pages = BrowserPages((report) {
-      final engine = FakeBrowserEngine(report);
-      engines.add(engine);
-      return engine;
-    }, defaults: () => defaults);
-    addTearDown(pages.dispose);
+  test(
+    'a new page starts with the chosen size, zoom and look, a parked one keeps '
+    'its own',
+    () async {
+      var defaults = const BrowserDefaults(
+        zoom: 1.5,
+        viewport: (width: 800, height: 600, preset: null, aspectRatio: null),
+        appearance: BrowserAppearance.dark,
+      );
+      final pages = BrowserPages((report) {
+        final engine = FakeBrowserEngine(report);
+        engines.add(engine);
+        return engine;
+      }, defaults: () => defaults);
+      addTearDown(pages.dispose);
+      final first = pages.pageOf('t0');
+      expect(first.zoom, 1.5);
+      expect(first.viewport?.width, 800);
+      await first.load(Uri.parse('https://example.com/0'));
+      engines.single.report(
+        BrowserStatus(url: Uri.parse('https://example.com/0')),
+        finished: true,
+      );
+      expect(engines.single.zooms, [1.5]);
+      expect(engines.single.appearances, [BrowserAppearance.dark]);
+      first.setViewport(null);
+      await first.setAppearance(BrowserAppearance.system);
+      await first.resetZoom();
+
+      defaults = const BrowserDefaults(zoom: 2);
+      for (var i = 1; i <= browserLivePages; i++) {
+        expect(pages.pageOf('t$i').zoom, 2);
+      }
+      expect(pages.pageOf('t0').zoom, 1);
+      expect(pages.pageOf('t0').viewport, isNull);
+      expect(pages.pageOf('t0').appearance, BrowserAppearance.system);
+    },
+  );
+
+  test('a muted page stays muted when it is shown again', () async {
     final first = pages.pageOf('t0');
-    expect(first.zoom, 1.5);
-    expect(first.viewport?.width, 800);
     await first.load(Uri.parse('https://example.com/0'));
     engines.single.report(
       BrowserStatus(url: Uri.parse('https://example.com/0')),
@@ -122,9 +148,8 @@ void main() {
     first.setViewport(null);
     await first.resetZoom();
 
-    defaults = const BrowserDefaults(zoom: 2);
     for (var i = 1; i <= browserLivePages; i++) {
-      expect(pages.pageOf('t$i').zoom, 2);
+      pages.pageOf('t$i');
     }
     expect(pages.pageOf('t0').zoom, 1);
     expect(pages.pageOf('t0').viewport, isNull);

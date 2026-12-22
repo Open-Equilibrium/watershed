@@ -560,6 +560,8 @@ class RightPanels extends ChangeNotifier implements SideChats {
     final opened = await servers.open(
       url: url.toString(),
       viewport: page.viewport == null ? null : serverViewport(page.viewport),
+      appearance: page.appearance,
+      zoom: page.zoom,
     );
     if (opened == null) return;
     from
@@ -574,9 +576,15 @@ class RightPanels extends ChangeNotifier implements SideChats {
     final url = Uri.tryParse(server?.url ?? '');
     if (servers == null || url == null) return;
     final page = '${_pagesMade++}';
-    _browsers.pageOf(page)
-      ..setViewport(deviceViewport(server?.viewport))
-      ..openWhenShown(url);
+    _browsers.park(page, (
+      url: url,
+      zoom: server?.zoomFactor ?? 1,
+      viewport: deviceViewport(server?.viewport),
+      appearance:
+          BrowserAppearance.values.asNameMap()[server?.colorScheme] ??
+          BrowserAppearance.system,
+      muted: false,
+    ));
     if (_floatingServer.value?.tab == id) _floatingServer.value = null;
     _open(BrowserPanelTab(page));
     unawaited(servers.close(id, failure: serverMoveFailed));
@@ -702,9 +710,13 @@ class RightPanels extends ChangeNotifier implements SideChats {
     final from = _browsers.pageOf(page);
     final next = '${_pagesMade++}';
     if (from.status.url case final url?) {
-      _browsers.pageOf(next)
-        ..setViewport(from.viewport)
-        ..openWhenShown(url);
+      _browsers.park(next, (
+        url: url,
+        zoom: from.zoom,
+        viewport: from.viewport,
+        appearance: from.appearance,
+        muted: false,
+      ));
     }
     _open(BrowserPanelTab(next));
   }

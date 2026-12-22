@@ -205,7 +205,7 @@ The macOS Browser uses WebKit via `webview_flutter_wkwebview`.
 - **Capture.** Attach and Send request a WebKit image while marks remain visible, with 20 points around targets clipped to the viewport. The image stays with the thread-bound chip. Only on send does Liquid upload it under the annotation name, referencing it only when attached. The chip leaves the composer during send. Failure discards the image and returns the chip to the original thread.
 - **Storage.** All Browser tabs share Liquid's default persistent WebKit cookies, local storage and caches across launches. Clear cookies, Clear cache and Hard reload (cache first) affect that store. Flutter keeps no web storage. The replica, key and device tokens stay outside WebKit.
 - **Local records.** Liquid settings store plaintext `browser_history.json` per agent host and project, up to 50 pages each for 20 projects (addresses ≤2,048 characters, titles ≤512). Only clicking Capture screenshot saves a visible-page PNG to `browser-artifacts` there. Liquid never deletes these files.
-- **Inspection.** Open DevTools lets Safari Web Inspector read and change the page until its view closes. Appearance changes macOS view appearance without reading page data.
+- **Inspection.** Open DevTools lets Safari Web Inspector read and change the page until its view closes. Appearance changes macOS view appearance without reading page data. Mute tab and the tab's speaker use two WebKit calls outside its public API, which tell only whether the page plays sound; without them Mute tab says that this macOS cannot.
 
 ### Server browser tabs
 

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../rust/api/browser.dart';
 import '../session/backend.dart';
+import 'browser_engine.dart' show BrowserAppearance;
 import 'browser_viewport.dart';
 
 const serverMoveFailed = 'Unable to move the browser tab';
@@ -136,9 +137,16 @@ class ServerTabs extends ChangeNotifier {
   Future<BridgeServerBrowserTab?> open({
     String? url,
     BridgeBrowserViewport? viewport,
+    BrowserAppearance? appearance,
+    double? zoom,
   }) async {
     try {
-      final tab = await _session.browserOpen(url: url, viewport: viewport);
+      final tab = await _session.browserOpen(
+        url: url,
+        viewport: viewport,
+        colorScheme: appearance?.name,
+        zoomFactor: zoom,
+      );
       if (_disposed) return null;
       if (!(_listed ?? const []).any((listed) => listed.tab == tab.tab)) {
         _opened.add(tab);

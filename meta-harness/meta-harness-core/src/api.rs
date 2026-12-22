@@ -419,6 +419,8 @@ pub(crate) enum ThreadCall {
     BrowserOpen {
         url: Option<String>,
         viewport: Option<crate::BrowserViewport>,
+        #[serde(default)]
+        look: crate::BrowserLook,
     },
     BrowserClose(String),
     BrowserAdjust {

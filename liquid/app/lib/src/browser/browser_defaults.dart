@@ -24,6 +24,7 @@ class BrowserDefaults {
   const BrowserDefaults({
     this.viewport,
     this.zoom = 1,
+    this.appearance = BrowserAppearance.system,
     this.search = SearchEngine.duckduckgo,
     this.customSearch = '',
     this.openLinksInApp = false,
@@ -37,6 +38,9 @@ class BrowserDefaults {
         final num zoom when browserZoomLevels.contains(zoom) => zoom.toDouble(),
         _ => 1,
       },
+      appearance:
+          BrowserAppearance.values.asNameMap()[json['appearance']] ??
+          BrowserAppearance.system,
       search:
           SearchEngine.values.asNameMap()[json['search']] ??
           SearchEngine.duckduckgo,
@@ -50,6 +54,7 @@ class BrowserDefaults {
 
   final DeviceViewport? viewport;
   final double zoom;
+  final BrowserAppearance appearance;
   final SearchEngine search;
   final String customSearch;
   final bool openLinksInApp;
@@ -63,12 +68,14 @@ class BrowserDefaults {
   BrowserDefaults copyWith({
     ValueGetter<DeviceViewport?>? viewport,
     double? zoom,
+    BrowserAppearance? appearance,
     SearchEngine? search,
     String? customSearch,
     bool? openLinksInApp,
   }) => BrowserDefaults(
     viewport: viewport == null ? this.viewport : viewport(),
     zoom: zoom ?? this.zoom,
+    appearance: appearance ?? this.appearance,
     search: search ?? this.search,
     customSearch: customSearch ?? this.customSearch,
     openLinksInApp: openLinksInApp ?? this.openLinksInApp,
@@ -77,6 +84,7 @@ class BrowserDefaults {
   Map<String, Object?> toJson() => {
     if (viewport case final size?) 'viewport': viewportToJson(size),
     'zoom': zoom,
+    'appearance': appearance.name,
     'search': search.name,
     'customSearch': customSearch,
     'openLinksInApp': openLinksInApp,

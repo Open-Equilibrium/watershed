@@ -75,6 +75,7 @@ class BrowserPages extends ChangeNotifier {
       _create,
       zoom: defaults.zoom,
       viewport: defaults.viewport,
+      appearance: defaults.appearance,
     );
     if (memo != null) page.restore(memo);
     page.requests.listen((request) => _onRequest?.call(thread, request));

@@ -230,8 +230,15 @@ abstract interface class BrowserEngine {
 }
 
 class BrowserPage extends ChangeNotifier {
-  BrowserPage(BrowserEngineFactory create, {this._zoom = 1, this._viewport}) {
+  BrowserPage(
+    BrowserEngineFactory create, {
+    this._zoom = 1,
+    this._viewport,
+    BrowserAppearance appearance = BrowserAppearance.system,
+  }) {
     _engine = create(_report);
+    if (appearance != _appearance) unawaited(setAppearance(appearance));
+    _sounds = _engine.audible.listen(_sounded);
     _picks = _engine.pickMessages.listen(_pickMessage);
     _separateClosed = _engine.separateClosed.listen((_) => _leftWindow());
     _asked = _engine.requests.listen(_request);
@@ -329,7 +336,7 @@ class BrowserPage extends ChangeNotifier {
   void restore(BrowserMemo memo) {
     _zoom = memo.zoom;
     _viewport = memo.viewport;
-    if (memo.appearance != BrowserAppearance.system) {
+    if (memo.appearance != _appearance) {
       unawaited(setAppearance(memo.appearance));
     }
     _status = BrowserStatus(url: memo.url);

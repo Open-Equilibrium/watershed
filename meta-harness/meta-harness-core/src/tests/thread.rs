@@ -524,7 +524,7 @@ async fn a_reply_whose_run_was_reverted_is_ended_and_a_running_one_is_not() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn server_tab_commands_keep_the_tab_identity_and_a_failed_refresh_retries() {
-    use crate::{BrowserAdjust, BrowserViewport};
+    use crate::{BrowserAdjust, BrowserLook, BrowserViewport};
     let lists = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let counted = lists.clone();
     let (fake, thread) = follow_answering(projection(json!({})), 1, move |tag, _, id| match tag {
@@ -543,7 +543,14 @@ async fn server_tab_commands_keep_the_tab_identity_and_a_failed_refresh_retries(
         height: 600,
     };
     let tab = thread
-        .browser_open(Some("http://localhost/"), Some(&viewport))
+        .browser_open(
+            Some("http://localhost/"),
+            Some(&viewport),
+            &BrowserLook {
+                color_scheme: Some("dark".to_owned()),
+                zoom_factor: Some(1.25),
+            },
+        )
         .await
         .unwrap()
         .tab;
@@ -572,7 +579,8 @@ async fn server_tab_commands_keep_the_tab_identity_and_a_failed_refresh_retries(
         (
             "preview.open",
             json!({"threadId":"thread-1","runtime":"server","url":"http://localhost/",
-            "viewport":{"_tag":"freeform","width":800,"height":600}}),
+            "viewport":{"_tag":"freeform","width":800,"height":600},
+            "colorScheme":"dark","zoomFactor":1.25}),
         ),
         (
             "preview.adjust",

@@ -462,7 +462,7 @@ void main() {
         browserTabOf('t9', url: url, title: 'App');
     await tap(tester, find.byKey(const Key('browser menu')));
     await tap(tester, find.text(openInServerBrowser));
-    expect(chat.actions, contains('browser open $here'));
+    expect(chat.actions, contains('browser open $here system at 1.0'));
     expectOne(_serverStatus);
     expect(chat.engines.single.disposed, isTrue);
 

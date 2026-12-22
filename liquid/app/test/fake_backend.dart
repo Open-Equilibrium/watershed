@@ -1735,9 +1735,13 @@ class FakeSession with CallHooks, HeldOpen implements SessionBackend {
   Future<BridgeServerBrowserTab> browserOpen({
     String? url,
     BridgeBrowserViewport? viewport,
+    String? colorScheme,
+    double? zoomFactor,
   }) async {
     calls.add(
-      'browser open ${url ?? ''}${viewport == null ? '' : ' ${viewport.kind.name} ${viewport.width}x${viewport.height}'}',
+      'browser open ${url ?? ''}${viewport == null ? '' : ' ${viewport.kind.name} ${viewport.width}x${viewport.height}'}'
+      '${colorScheme == null ? '' : ' $colorScheme'}'
+      '${zoomFactor == null ? '' : ' at $zoomFactor'}',
     );
     if (browserError case final error?) throw error;
     return onBrowserOpen?.call(url, viewport) ??

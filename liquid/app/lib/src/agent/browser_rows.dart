@@ -27,6 +27,10 @@ const browserZoomText = SettingText(
   'Default browser zoom',
   'Page zoom applied to new Browser pages.',
 );
+const browserAppearanceText = SettingText(
+  'Default browser appearance',
+  'The color scheme pages are told to prefer. System follows your OS setting.',
+);
 const searchEngineText = SettingText(
   'Search engine',
   'What the address bar searches when you type something that isn’t a URL.',
@@ -43,6 +47,7 @@ const openLinksInText = SettingText(
 const browserTexts = [
   browserViewportText,
   browserZoomText,
+  browserAppearanceText,
   searchEngineText,
   openLinksInText,
 ];
@@ -133,6 +138,19 @@ List<Widget> browserRows(
         [for (final level in browserZoomLevels) (level, zoomPercent(level))],
         value.zoom,
         (level) => choose(() => onChanged(value.copyWith(zoom: level))),
+      ),
+    ),
+    _menuSetting(
+      browserAppearanceText,
+      shown: value.appearance.label,
+      isDefault: value.appearance == BrowserAppearance.system,
+      resetLabel: 'Reset default browser appearance to default',
+      onReset: () =>
+          onChanged(value.copyWith(appearance: BrowserAppearance.system)),
+      entries: (choose) => choiceRows(
+        [for (final look in BrowserAppearance.values) (look, look.label)],
+        value.appearance,
+        (look) => choose(() => onChanged(value.copyWith(appearance: look))),
       ),
     ),
     _menuSetting(

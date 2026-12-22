@@ -745,7 +745,14 @@ class SessionBackend with HeldOpen {
   Future<BridgeServerBrowserTab> browserOpen({
     String? url,
     BridgeBrowserViewport? viewport,
-  }) => _session.browserOpen(url: url, viewport: viewport);
+    String? colorScheme,
+    double? zoomFactor,
+  }) => _session.browserOpen(
+    url: url,
+    viewport: viewport,
+    colorScheme: colorScheme,
+    zoomFactor: zoomFactor,
+  );
   Future<void> browserClose(String tab) => _session.browserClose(tab: tab);
   Future<void> browserAdjust(
     String tab, {
