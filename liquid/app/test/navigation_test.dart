@@ -9,7 +9,7 @@ import 'package:liquid/src/session/projects.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings_page.dart';
 import 'package:liquid/src/shortcuts/keymap.dart';
-import 'package:liquid/src/terminal/terminal_panel.dart';
+import 'package:liquid/src/agent/terminal_panel.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'chat_kit.dart';

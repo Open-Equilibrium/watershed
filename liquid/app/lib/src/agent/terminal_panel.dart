@@ -3,16 +3,16 @@ import 'dart:async';
 import 'package:flterm/flterm.dart' show TerminalView;
 import 'package:flutter/material.dart';
 
-import '../agent/panel_tabs.dart';
 import '../controls.dart';
 import '../shortcuts/keymap.dart';
+import '../terminal/terminal_theme.dart';
+import '../terminal/thread_terminal.dart';
+import '../terminal/thread_terminals.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/document_find.dart';
-import 'terminal_theme.dart';
-import 'thread_terminal.dart';
-import 'thread_terminals.dart';
+import 'panel_tabs.dart';
 
 class TerminalPanel extends StatelessWidget {
   const TerminalPanel({

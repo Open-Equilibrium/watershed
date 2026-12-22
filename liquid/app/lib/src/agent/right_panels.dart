@@ -16,7 +16,6 @@ import '../menu.dart';
 import '../session/backend.dart';
 import '../session/projects.dart';
 import '../session/session_state.dart';
-import '../terminal/terminal_panel.dart';
 import '../terminal/thread_terminal.dart' show terminalLabel;
 import '../terminal/thread_terminals.dart';
 import '../theme/icons.dart';
@@ -27,13 +26,14 @@ import 'browser_tab.dart';
 import 'chat_settings.dart';
 import 'files_panel.dart';
 import 'git_actions.dart';
-import 'pull_request_tab.dart';
 import 'panel_tabs.dart';
+import 'pull_request_tab.dart';
 import 'right_panel.dart';
 import 'server_browser_tab.dart';
 import 'session_card_settings.dart';
 import 'session_menus.dart';
 import 'subagents_panel.dart';
+import 'terminal_panel.dart';
 import 'tabs/sliding_tabs.dart';
 
 class _SessionTool<T> {
@@ -607,7 +607,12 @@ class ThreadRightPanel extends StatelessWidget {
       case SinglePanelTab(kind: PanelKind.pullRequest):
         return PullRequestTab(state: state, diffSettings: diffSettings);
       case SinglePanelTab(kind: PanelKind.diff):
-        return DiffView(state: state, settings: diffSettings, parse: parseDiff);
+        return DiffView(
+          state: state,
+          settings: diffSettings,
+          onOpenUrl: (url) => unawaited(openInBrowser(state, url)),
+          parse: parseDiff,
+        );
       case SinglePanelTab():
         return SubagentsPanel(state: state);
     }

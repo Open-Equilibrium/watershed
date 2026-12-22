@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import '../after_build.dart';
 import '../controls.dart';
 import '../listening.dart';
-import '../agent/session_menus.dart' show openInBrowser;
 import '../menu.dart';
 import '../rust/api/details.dart';
 import '../rust/api/events.dart';
@@ -38,12 +37,15 @@ class DiffView extends StatefulWidget {
     super.key,
     required this.state,
     required this.settings,
+    required this.onOpenUrl,
     this.parse = parsePatchInBackground,
   });
 
   final SessionState state;
 
   final DiffSettingsController settings;
+
+  final ValueChanged<String> onOpenUrl;
 
   final PatchParser parse;
 
@@ -360,7 +362,7 @@ class _DiffViewState extends State<DiffView> with Listening {
         (OneCommit(:final sha), final at?) => '$at$sha',
         _ => null,
       },
-      onOpenUrl: (url) => unawaited(openInBrowser(widget.state, url)),
+      onOpenUrl: widget.onOpenUrl,
       listenable: Listenable.merge([
         _thread.diff.commits,
         _thread.diff.commitsProblem,
