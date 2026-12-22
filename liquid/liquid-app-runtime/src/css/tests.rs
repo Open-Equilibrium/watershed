@@ -114,7 +114,9 @@ fn anything_unsupported_names_its_line_the_value_and_an_alternative() {
         "a.css:1:6|internet|App's own files|.a { background: url(https://example.com/x.png); }",
         "a.css:1:6|internet|App's own files|.a { background-image: url(data:image/png;base64,AAAA); }",
         "a.css:1:14|internet|App's own files|@font-face { font-family: x; src: url(//example.com/x.ttf); }",
+        "a.css:1:14|content|background-image|.a::before { content: url(./x.png); }",
         "a.css:1:6|@keyframes|named spin|.a { animation: spin 1s; }",
+        "a.css:1:16|cannot change --turn|rotate|@keyframes x { to { --turn: 1deg } } .a { animation: x 1s; }",
         "a.css:1:6|blur|200|.a { filter: blur(5000px); }",
         "a.css:1:6|grid|500|.a { grid-template-columns: repeat(100000, 1fr); }",
         "a.css:1:6|border-spacing|negative|.a { border-spacing: -1px; }",
@@ -297,7 +299,7 @@ fn what_no_browser_reads_is_left_out_and_named() {
     let left = "colr: red|width: 12|caption-side: left|text-align: -liquid-heading|color: #0|background: linear-gradient(#0, red)|\
         color: nope|color: red blue|color: 3px|padding: auto|padding-top: -1px|border: 1 solid red|border-top-width: 5%|\
         font-size: 14|margin: 0 4|height: 10xp|display: nope|display: 3|z-index: 1.5|order: 5px|opacity: full|flex-grow: -1|\
-        orphans: 0|color: red !ie|*color: red|color red|color:|src: url(a.ttf)|_height: 1px";
+        orphans: 0|font-variant-numeric: lining-nums oldstyle-nums|color: red !ie|*color: red|color red|color:|src: url(a.ttf)|_height: 1px";
     for one in left.split('|') {
         let css = format!(".a {{\n  color: green; {one}; top: 3px }}");
         let styles = Styles::new(&[("a.css", &css)]).expect(one);
@@ -340,6 +342,15 @@ fn what_no_browser_reads_is_left_out_and_named() {
     let css = "div, html { color: red } .a { font: inherit; color: inherit; }";
     let made = styled(css, &button, &Surroundings::default()).unwrap();
     assert_eq!(at(&made, &[])["color"], "#ff0000ff");
+    let css = "div { background-color: red }\n.a { --s: 2; background: linear-gradient(red, blue) 0 0 / var(--s), var(--s) }";
+    let made = styled(css, &node("div", "a", json!([])), &Surroundings::default()).unwrap();
+    assert!(at(&made, &[]).get("background-color").is_none());
+    assert!(
+        made["css"]["notes"][0]
+            .as_str()
+            .unwrap()
+            .starts_with("a.css:2:")
+    );
     let rules = format!(".a {{ {} }}", "colr: red; ".repeat(50));
     assert_eq!(
         Styles::new(&[("a.css", &rules)]).unwrap().notes.len(),

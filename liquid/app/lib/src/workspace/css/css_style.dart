@@ -812,14 +812,18 @@ final class CssStyle {
       null => usual,
       final given => box.topLeft + positionOf(given, size),
     };
+    final near = switch (map['transform-origin']) {
+      [_, _, final Object depth] => resolve(depth, 0),
+      _ => 0.0,
+    };
     final turned = matrixOf(list('translate'), size)
       ..multiply(matrixOf(list('rotate'), size))
       ..multiply(matrixOf(list('scale'), size))
       ..multiply(matrixOf(list('transform'), size));
     evened(turned);
-    return Matrix4.translationValues(origin.dx, origin.dy, 0)
+    return Matrix4.translationValues(origin.dx, origin.dy, near)
       ..multiply(turned)
-      ..translateByDouble(-origin.dx, -origin.dy, 0, 1);
+      ..translateByDouble(-origin.dx, -origin.dy, -near, 1);
   }
 }
 

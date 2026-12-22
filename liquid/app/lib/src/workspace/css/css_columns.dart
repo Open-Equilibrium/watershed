@@ -188,6 +188,10 @@ void paintRules(Canvas canvas, AppInk ink, Offset at, Box strip) {
   if (line == 'none' || line == 'hidden') return;
   final wide = style.n('column-rule-width', 3);
   final strips = strip.columns!;
+  final (columns, around) = (strip.parent!, strip.parent!.parent!);
+  final tall = identical(around.children.last, columns)
+      ? math.max(strips.height, around.contentRect.bottom - columns.pos.dy)
+      : strips.height;
   final rule = CssStyle({
     'color': style.map['color'],
     'border-left-style': switch (line) {
@@ -203,7 +207,7 @@ void paintRules(Canvas canvas, AppInk ink, Offset at, Box strip) {
         ? strips.left(column) - strips.gap / 2
         : strips.left(column - 1) - strips.gap / 2;
     final middle = edge - wide / 2;
-    final rect = at + Offset(middle, 0) & Size(wide, strips.height);
+    final rect = at + Offset(middle, 0) & Size(wide, tall);
     drawBorders(canvas, ink, rule, RRect.fromRectAndRadius(rect, Radius.zero));
   }
 }

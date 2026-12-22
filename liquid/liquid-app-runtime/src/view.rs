@@ -174,9 +174,7 @@ impl View {
         self.moved |= news["moved"] == true;
         self.news |= news["timers"] != self.timers;
         self.timers = news["timers"].take();
-        let notes = news["notes"].as_array_mut().into_iter().flatten();
-        self.notes.extend(notes.map(Value::take));
-        self.notes.truncate(MAX_CSS_NOTES);
+        self.note(news["notes"].take());
         for (held, name) in [(&mut self.animate, "animate"), (&mut self.window, "window")] {
             self.news |= news[name] != *held;
             *held = news[name].take();
@@ -310,8 +308,17 @@ impl View {
         Ok(around)
     }
 
+    fn note(&mut self, mut notes: Value) {
+        for note in notes.as_array_mut().into_iter().flatten() {
+            if self.notes.len() < MAX_CSS_NOTES && !self.notes.contains(note) {
+                self.notes.push(note.take());
+            }
+        }
+    }
+
     fn styled(&mut self) -> Result<Value, AppError> {
         let mut tree = self.look.styled(&self.raw, &self.around)?;
+        self.note(tree["css"]["notes"].take());
         let themes = tree["css"]["canvases"].take();
         if themes != self.themes {
             self.engine.ask("themed", &json!([themes]))?;

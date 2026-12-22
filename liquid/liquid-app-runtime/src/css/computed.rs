@@ -5,10 +5,11 @@ use super::elements::At;
 use super::faces::{Face, Faces, Wish};
 use super::letter;
 use super::property::{
-    INHERITED, Props, declare, is_flow, is_inline_flow, is_shorthand, longhands, mirrored, standing,
+    INHERITED, Props, declare, is_flow, is_inline_flow, is_invalid, is_shorthand, longhands,
+    mirrored, standing,
 };
 use super::selector::{Element, Generated};
-use super::sheet::{Declaration, aligns_heading, is_wide, step_ease};
+use super::sheet::{Declaration, aligns_heading, is_wide, skipped, step_ease};
 use super::shown::shown;
 use super::styles::{Match, Origin, ordered};
 use super::svg::{ELEMENTS, camel};
@@ -16,7 +17,7 @@ use super::tokens::{Scanner, Token, print, trimmed};
 use super::value::Context;
 use super::variables::{Expansion, Facts, Variables, is_personal, uses_variable};
 use crate::error::{limit, run};
-use crate::{AppError, MAX_CSS_EXPANSION, MAX_WORKER_RESPONSE_BYTES};
+use crate::{AppError, MAX_CSS_EXPANSION, MAX_CSS_NOTES, MAX_WORKER_RESPONSE_BYTES};
 use serde_json::{Map, Value as Json, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -838,12 +839,27 @@ impl Pass<'_, '_> {
                 return Ok(None);
             }
             let value = value.map_err(|message| format!("{}: {message}", held.name));
-            value.and_then(|value| declare(&held.name, &value, context, &mut props))
+            match value {
+                Ok(value) => match declare(&held.name, &value, context, &mut props) {
+                    Err(message) if is_invalid(&held.name, &value) => {
+                        self.note(format!("{}: {}", held.place, skipped(&message)));
+                        return Ok(None);
+                    }
+                    outcome => outcome,
+                },
+                Err(message) => Err(message),
+            }
         } else {
             declare(&held.name, &held.value, context, &mut props)
         };
         outcome.map_err(|message| run(format!("{}: {message}", held.place)))?;
         Ok(Some(props))
+    }
+
+    fn note(&mut self, note: String) {
+        if self.notes.len() < MAX_CSS_NOTES && !self.notes.contains(&note) {
+            self.notes.push(note);
+        }
     }
 
     fn animate(
@@ -878,7 +894,13 @@ impl Pass<'_, '_> {
             for (offset, declarations) in &found.steps {
                 let mut step = Map::new();
                 for held in declarations.iter() {
-                    if held.name.starts_with("--") || held.name.starts_with("animation-") {
+                    let (name, place) = (&held.name, &held.place);
+                    if name.starts_with("--") {
+                        return Err(run(format!(
+                            "{place}: @keyframes cannot change {name}; change the property that uses it, for example rotate"
+                        )));
+                    }
+                    if name.starts_with("animation-") {
                         continue;
                     }
                     let inner = Context {

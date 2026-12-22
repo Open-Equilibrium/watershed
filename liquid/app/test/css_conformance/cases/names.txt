@@ -131,3 +131,28 @@
 @supports (float: start) { .c { width: 80px; } }
 ---
 <div className="page"><div className="a" /><div className="b" /><div className="c" /></div>
+
+=== layers-order-rules paint=2 widths=300
+@layer base, look;
+@layer look { .a { background: #00aa00; } .b { background: #aa0000 !important; } }
+@layer base { .page .a { background: #aa0000; } .page .b { background: #0000cc !important; } .c { height: 30px; } }
+.c { background: #ffaa00; }
+@layer look.more { .c { background: #aa0000; } }
+.page > div { width: 100px; height: 20px; margin: 4px; }
+@layer { .d { background: #888888; } }
+---
+<div className="page"><div className="a" /><div className="b" /><div className="c" /><div className="d" /></div>
+
+=== rules-inside-rules paint=2 widths=300,500
+.page { & > div { width: 100px; height: 20px; margin: 4px; background: #cccccc; &.a { background: #00aa00; } .in & { width: 140px; }
+  @media (min-width: 400px) { height: 30px; } + p { color: #cc0000; } } p { font: 10px Ahem; margin: 4px; &:nth-child(2) { font-size: 14px; } } }
+---
+<div className="in"><div className="page"><div className="a" /><p>X</p><div /><p>X</p></div></div>
+
+=== typed-properties paint=2 widths=300
+@property --turn { syntax: "<length>"; inherits: false; initial-value: 20px; }
+@property --ink { syntax: "<color>"; inherits: true; initial-value: #00aa00; }
+.a { width: 100px; height: 20px; margin: 4px; background: var(--ink); margin-left: var(--turn); }
+.b { --turn: red; margin-left: var(--turn); width: 50px; height: 20px; background: #888888; }
+---
+<div className="page"><div className="a" /><div className="b" /></div>

@@ -3,6 +3,7 @@ import 'dart:ui';
 
 import 'package:flutter/painting.dart' show TextPainter;
 import 'package:liquid/src/workspace/css/css_box.dart';
+import 'package:liquid/src/workspace/css/css_control.dart';
 import 'package:liquid/src/workspace/css/css_crossed.dart';
 import 'package:liquid/src/workspace/css/css_geometry.dart';
 import 'package:liquid/src/workspace/css/css_lines.dart';
@@ -78,7 +79,7 @@ List<Rect> _written(Scene scene, Box host) {
           field,
           Rect.fromLTWH(
             own.left,
-            index * line + (line - letters.tall) / 2,
+            index * line + textBaseline(line, letters) - letters.ascent,
             own.width,
             letters.tall,
           ),

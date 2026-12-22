@@ -1850,3 +1850,151 @@ div.page 0 4 300 68
 10x fff*2 0a0*50
 2x fff
 10x fff*2 0a0*50
+=== layers-order-rules b9ec2829
+# 300
+div.page 0 4 300 92
+ div.a 4 4 100 20
+ div.b 4 28 100 20
+ div.c 4 52 100 20
+ div.d 4 76 100 20
+:
+1x fff
+1x fff -*51
+9x fff - 0a0*49 -
+1x fff -*51
+1x fff
+1x fff -*51
+9x fff - 00c*49 -
+1x fff -*51
+1x fff
+1x fff -*51
+9x fff - fa0*49 -
+1x fff -*51
+1x fff
+1x fff -*51
+9x fff - 888*49 -
+1x fff -*51
+# 300 2x
+div.page 0 4 300 92
+ div.a 4 4 100 20
+ div.b 4 28 100 20
+ div.c 4 52 100 20
+ div.d 4 76 100 20
+:
+2x fff
+10x fff*2 0a0*50
+2x fff
+10x fff*2 00c*50
+2x fff
+10x fff*2 fa0*50
+2x fff
+10x fff*2 888*50
+=== rules-inside-rules afc5f1e6
+# 300
+div.in 0 4 300 76
+ div.page 0 4 300 76
+  div.a 4 4 140 20
+  p 4 28 292 14 | 4 28 14 14
+  div 4 46 140 20
+  p 4 70 292 10 | 4 70 10 10
+:
+1x fff
+1x fff -*71
+9x fff - 0a0*69 -
+1x fff -*71
+1x fff
+1x fff -*8
+6x fff - c00*6 -
+1x fff -*8
+1x fff
+1x fff -*71
+9x fff - ccc*69 -
+1x fff -*71
+1x fff
+1x fff -*6
+4x fff - c00*4 -
+1x fff -*6
+# 500
+div.in 0 4 500 96
+ div.page 0 4 500 96
+  div.a 4 4 140 30
+  p 4 38 492 14 | 4 38 14 14
+  div 4 56 140 30
+  p 4 90 492 10 | 4 90 10 10
+:
+1x fff
+1x fff -*71
+14x fff - 0a0*69 -
+1x fff -*71
+1x fff
+1x fff -*8
+6x fff - c00*6 -
+1x fff -*8
+1x fff
+1x fff -*71
+14x fff - ccc*69 -
+1x fff -*71
+1x fff
+1x fff -*6
+4x fff - c00*4 -
+1x fff -*6
+# 300 2x
+div.in 0 4 300 76
+ div.page 0 4 300 76
+  div.a 4 4 140 20
+  p 4 28 292 14 | 4 28 14 14
+  div 4 46 140 20
+  p 4 70 292 10 | 4 70 10 10
+:
+2x fff
+10x fff*2 0a0*70
+1x fff
+1x fff*2 -*7
+6x fff - c00*7
+1x fff -*8
+2x fff
+10x fff*2 ccc*70
+1x fff
+1x fff*2 -*5
+5x fff - c00*5
+# 500 2x
+div.in 0 4 500 96
+ div.page 0 4 500 96
+  div.a 4 4 140 30
+  p 4 38 492 14 | 4 38 14 14
+  div 4 56 140 30
+  p 4 90 492 10 | 4 90 10 10
+:
+2x fff
+15x fff*2 0a0*70
+1x fff
+1x fff*2 -*7
+6x fff - c00*7
+1x fff -*8
+2x fff
+15x fff*2 ccc*70
+1x fff
+1x fff*2 -*5
+5x fff - c00*5
+=== typed-properties 024772c5
+# 300
+div.page 0 4 300 44
+ div.a 20 4 100 20
+ div.b 20 28 50 20
+:
+1x fff
+1x fff*9 -*51
+9x fff*9 - 0a0*49 -
+1x fff*9 -*51
+1x fff
+1x fff*9 -*26
+10x fff*9 - 888*24 -
+# 300 2x
+div.page 0 4 300 44
+ div.a 20 4 100 20
+ div.b 20 28 50 20
+:
+2x fff
+10x fff*10 0a0*50
+2x fff
+10x fff*10 888*25

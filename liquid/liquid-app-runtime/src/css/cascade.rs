@@ -89,6 +89,7 @@ pub struct Pass<'s, 't> {
     pub table: Vec<Json>,
     pub bytes: usize,
     pub expanded: usize,
+    pub notes: Vec<String>,
     pub at: usize,
     pub containers: Vec<Held>,
     pub letter: Option<usize>,
@@ -121,6 +122,7 @@ pub fn style(styles: &Styles, root: &Json, around: &Surroundings) -> Result<Json
         table: Vec::new(),
         bytes: 0,
         expanded: 0,
+        notes: Vec::new(),
         at: 0,
         containers: Vec::new(),
         letter: None,
@@ -150,7 +152,7 @@ pub fn style(styles: &Styles, root: &Json, around: &Surroundings) -> Result<Json
         )));
     }
     let fonts: Vec<_> = styles.fonts.iter().map(Descriptors::json).collect();
-    tree["css"] = json!({"styles": pass.table, "scale": around.scale, "fonts": fonts, "canvases": pass.canvases});
+    tree["css"] = json!({"styles": pass.table, "scale": around.scale, "fonts": fonts, "canvases": pass.canvases, "notes": pass.notes});
     Ok(tree)
 }
 

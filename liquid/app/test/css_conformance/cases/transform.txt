@@ -229,3 +229,11 @@
 .m { position: absolute; inset: 0; width: 100%; height: 100%; } .face { position: absolute; inset: 0; display: flex; backface-visibility: hidden; overflow: hidden; } .front { background: #fc0; } .back { background: #369; transform: rotateY(180deg); } .back i { width: 20px; height: 20px; background: #c33; margin: 4px; }
 ---
 <div className="page"><button className="card"><span className="inner"><span className="face front"><svg className="m" viewBox="0 0 60 40"><circle cx="20" cy="20" r="9" fill="#063" /></svg></span><span className="face back"><i /></span></span></button><button className="card on"><span className="inner"><span className="face front"><svg className="m" viewBox="0 0 60 40"><circle cx="20" cy="20" r="9" fill="#063" /></svg></span><span className="face back"><i /></span></span></button></div>
+
+=== turned-round-a-near-point paint=2 widths=300
+.page { perspective: 300px; }
+.page > div { width: 80px; height: 60px; margin: 20px 60px; }
+.a { background: #0000cc; transform-origin: 0 0 40px; transform: rotateY(40deg); }
+.b { background: #cc0000; transform-origin: right bottom -30px; transform: rotateX(30deg); }
+---
+<div className="page"><div className="a" /><div className="b" /></div>

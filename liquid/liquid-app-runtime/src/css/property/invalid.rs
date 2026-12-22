@@ -158,6 +158,17 @@ const WORDED: &[(&str, &str)] = &[
     ("tab-size", ""),
 ];
 
+const RIVALS: &[&str] = &[
+    "lining-nums oldstyle-nums",
+    "proportional-nums tabular-nums",
+    "diagonal-fractions stacked-fractions",
+    "common-ligatures no-common-ligatures",
+    "discretionary-ligatures no-discretionary-ligatures",
+    "historical-ligatures no-historical-ligatures",
+    "contextual no-contextual",
+    "full-width proportional-width",
+];
+
 const UNITED: &str = "margin padding inset gap border-radius border-top-left-radius border-top-right-radius border-bottom-right-radius border-bottom-left-radius border-spacing border-width border border-top border-right border-bottom border-left outline font-size margin-inline margin-block padding-inline padding-block inset-inline inset-block border-inline border-block border-inline-width border-block-width transform-origin perspective-origin object-position background-position background-size box-shadow text-shadow background mask";
 const WHOLE: [&str; 6] = [
     "z-index",
@@ -183,6 +194,12 @@ pub fn is_invalid(name: &str, value: &[Token]) -> bool {
     }
     if value.iter().any(is_open) {
         return false;
+    }
+    if name.starts_with("font-variant") {
+        let is_of =
+            |token: &Token, group: &str| matches!(token, Token::Ident(word) if among(group, word));
+        let rival = |group: &&str| value.iter().filter(|token| is_of(token, group)).count() > 1;
+        return RIVALS.iter().any(rival);
     }
     if let Some((_, allowed)) = KEYWORDS.iter().find(|(known, _)| *known == name) {
         return is_no_keyword(name, value, allowed);
