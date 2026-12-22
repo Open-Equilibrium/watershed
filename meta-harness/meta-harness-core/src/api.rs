@@ -280,6 +280,7 @@ pub(crate) enum HostsCall {
 #[serde(rename_all = "snake_case")]
 pub(crate) enum ProjectCall {
     Threads,
+    Find,
     Start(StartThread),
     Open(String),
     OnlyThreadInWorktree(Box<ThreadSummary>),

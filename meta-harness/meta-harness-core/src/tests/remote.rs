@@ -278,7 +278,7 @@ async fn a_host_that_starts_a_requested_thread_under_another_id_is_refused() {
                     call: api::ProjectCall::Start(_),
                     ..
                 } => json!("thread-ffffffffffffffffffffffff"),
-                _ => json!([]),
+                _ => json!(null),
             };
             let reply = json!({"id": id, "ok": ok}).to_string();
             socket.send(Message::Text(reply.into())).await.unwrap();

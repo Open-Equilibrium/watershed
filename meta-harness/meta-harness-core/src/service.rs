@@ -855,6 +855,7 @@ impl Session {
         let project = self.project(root).await?;
         match call {
             ProjectCall::Threads => to(project.threads().await?),
+            ProjectCall::Find => to(()),
             ProjectCall::Start(start) => {
                 let (id, thread) = sets::start(&self.shared, &project, start).await?;
                 if let Some(thread) = thread {
