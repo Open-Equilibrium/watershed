@@ -231,6 +231,14 @@ class RightPanels {
     open.active?.type('$command\r');
   }
 
+  void openTerminal(String id) {
+    final open = terminals;
+    if (open == null) return;
+    onShowThread();
+    tab.value = RightTab.terminal;
+    unawaited(open.show(id));
+  }
+
   void dispose() {
     state.current.removeListener(_threadChanged);
     unawaited(_moves.cancel());

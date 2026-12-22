@@ -229,6 +229,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
       onDiff: (turn) => _openDiff(OneTurn(turn)),
       onHosts: () => _settings.value = SettingsSection.agentHosts,
       onRun: (command) => _panels?.runCommand(command),
+      onTerminal: (id) => _panels?.openTerminal(id),
       diffSettings: _diffSettings,
     ),
     null => null,
@@ -1647,6 +1648,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
                             cards: _cards,
                             finding: _finding,
                             onOpenDiff: (turn) => _openDiff(OneTurn(turn)),
+                            onOpenTerminal: panels.openTerminal,
                             chatSettings: _chatSettings,
                             openCode: widget.capabilities == null
                                 ? null

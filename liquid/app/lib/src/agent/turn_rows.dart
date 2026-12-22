@@ -139,6 +139,7 @@ class WorkingRow extends StatelessWidget {
     this.agents,
     this.open = true,
     this.onToggle,
+    this.trailing,
   });
 
   final int? startedMs;
@@ -147,9 +148,21 @@ class WorkingRow extends StatelessWidget {
   final int? agents;
   final bool open;
   final VoidCallback? onToggle;
+  final Widget? trailing;
 
   @override
-  Widget build(BuildContext context) => Ticking(
+  Widget build(BuildContext context) => switch (trailing) {
+    final trailing? => Row(
+      spacing: WsMetrics.space3,
+      children: [
+        Expanded(child: _working()),
+        trailing,
+      ],
+    ),
+    null => _working(),
+  };
+
+  Widget _working() => Ticking(
     builder: (context) {
       final label = awaiting ?? _label();
       final count = agents;

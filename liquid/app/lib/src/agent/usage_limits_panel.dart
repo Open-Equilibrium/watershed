@@ -361,8 +361,7 @@ class UsageLimitsBanner extends StatelessWidget {
     children: [
       if (several) _unreadName(entry),
       Text(entry.limits.notice!, style: smallStyle(context.ws.textMuted)),
-      if (entry.account?.external_ case final external?)
-        _manage(external.url),
+      if (entry.account?.external_ case final external?) _manage(external.url),
     ],
   );
 

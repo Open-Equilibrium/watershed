@@ -30,6 +30,7 @@ class ConversationBlocks {
     required this.onDiff,
     required this.onHosts,
     required this.onRun,
+    required this.onTerminal,
     required this.diffSettings,
     this.cards,
     this.chatSettings,
@@ -43,6 +44,7 @@ class ConversationBlocks {
   final ValueChanged<int> onDiff;
   final VoidCallback onHosts;
   final ValueChanged<String> onRun;
+  final ValueChanged<String> onTerminal;
   final DiffSettingsController diffSettings;
 
   final _held = <(String, String), ConversationBlockSession>{};

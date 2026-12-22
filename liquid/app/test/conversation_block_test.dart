@@ -751,6 +751,39 @@ void main() {
     },
   );
 
+  testWidgets(
+    'the terminal of a worktree setup opens in the thread that owns it',
+    (tester) async {
+      final kit = _Kit(tester);
+      kit.on('thread-2', title: 'Add tests');
+      final login = kit.on('thread-1', title: 'Fix login');
+      login.current = snapshotOf(
+        transcript: [userMessage(1, 'Fix the login')],
+        activity: const BridgeThreadActivity(
+          background: [],
+          setup: BridgeWorktreeSetup(
+            phase: BridgeSetupPhase.failed,
+            script: BridgeSetupScript(
+              name: 'Install',
+              command: 'npm ci',
+              terminal: 'setup-install',
+            ),
+            stages: [
+              BridgeSetupStage(
+                kind: BridgeSetupStageKind.script,
+                status: BridgeSetupStatus.failed,
+              ),
+            ],
+          ),
+        ),
+      );
+      await kit.show([conversationAt('thread-1', 'Fix login')]);
+      await tap(tester, find.text('Open terminal'));
+      expect(kit.session.thread.key.thread, 'thread-1');
+      expect(login.calls, contains(startsWith('terminal open setup-install')));
+    },
+  );
+
   testWidgets('a conversation opened in Messages leaves the Page in its tab', (
     tester,
   ) async {
@@ -809,6 +842,7 @@ void main() {
               views: views,
               view: view,
               conversations: ConversationBlocks(
+                onTerminal: (_) {},
                 main: kit.session,
                 onDiff: (_) {},
                 onHosts: () {},

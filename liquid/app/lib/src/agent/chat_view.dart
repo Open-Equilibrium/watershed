@@ -10,6 +10,7 @@ import '../format.dart';
 import '../found_text.dart';
 import '../listening.dart';
 import '../rust/api/events.dart';
+import '../rust/api/timeline.dart';
 import '../rust/api/thread.dart';
 import '../session/session_state.dart';
 import '../theme/glass.dart';
@@ -33,6 +34,7 @@ import 'limit_notice.dart';
 import 'new_agent_page.dart';
 import 'secret_card.dart';
 import 'start_page.dart';
+import 'worktree_setup.dart';
 
 class ChatView extends StatefulWidget {
   const ChatView({
@@ -40,6 +42,7 @@ class ChatView extends StatefulWidget {
     required this.state,
     this.input,
     this.onOpenDiff,
+    this.onOpenTerminal,
     this.cards,
     this.finding,
     this.chatSettings,
@@ -53,6 +56,8 @@ class ChatView extends StatefulWidget {
   final ChatSettingsController? chatSettings;
 
   final ValueChanged<int>? onOpenDiff;
+
+  final ValueChanged<String>? onOpenTerminal;
 
   final Widget? input;
 
@@ -353,7 +358,12 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
               .where((turn) => turn.status == BridgeTurnStatus.running)
               .lastOrNull;
           final workingTurn = working?.number.toInt();
-          final phase = items.any(isCompacting) ? null : activity.phase;
+          final setup = activity.setup;
+          final phase = items.any(isCompacting)
+              ? null
+              : setupHoldsAgent(setup)
+              ? BridgeRunPhase.preparingWorktree
+              : activity.phase;
           final agents = workingTurn == null
               ? null
               : activeAgents(items, workingTurn);
@@ -392,6 +402,33 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
               !(last.kind == BridgeItemKind.assistantMessage &&
                   last.turnEnd == null &&
                   last.outcome.value == null);
+          final showsWorking =
+              phase != null ||
+              (workingTurn != null && !onlyCompacts(items, workingTurn));
+          final background =
+              setup != null &&
+                  setup.handedOff &&
+                  setup.phase == BridgeSetupPhase.running
+              ? setup
+              : null;
+          final prompts = items.where(
+            (item) => item.kind == BridgeItemKind.userMessage,
+          );
+          final setupAfter =
+              setup != null &&
+                  setup.handedOff &&
+                  background == null &&
+                  prompts.length == 1
+              ? prompts.single.id
+              : null;
+          Widget setupCard(BridgeWorktreeSetup setup) => WorktreeSetupCard(
+            setup: setup,
+            root: thread.root,
+            onCancel: setup.handedOff
+                ? null
+                : () => unawaited(thread.cancelSetup()),
+            onOpenTerminal: widget.onOpenTerminal,
+          );
           final above = [
             if (_secrets.isNotEmpty)
               Column(
@@ -412,9 +449,18 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
                 tasks: activity.background,
                 onStop: working == null ? thread.stop : null,
               ),
-            if (phase != null ||
-                (workingTurn != null && !onlyCompacts(items, workingTurn)))
+            if (setup != null &&
+                setupAfter == null &&
+                !(background != null && showsWorking))
+              setupCard(setup),
+            if (showsWorking)
               WorkingRow(
+                trailing: background == null
+                    ? null
+                    : BackgroundSetupChip(
+                        setup: background,
+                        onOpenTerminal: widget.onOpenTerminal,
+                      ),
                 startedMs: working?.startedMs?.toInt(),
                 phase: phase,
                 agents: agents,
@@ -570,6 +616,13 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
                                         ),
                                       },
                                     ],
+                                    if (setupAfter == item.id)
+                                      Padding(
+                                        padding: const EdgeInsets.only(
+                                          top: WsMetrics.space4,
+                                        ),
+                                        child: setupCard(setup!),
+                                      ),
                                     if (extras.lastOfTurn.contains(row.last.id))
                                       AgentTurnLines(
                                         state: state,

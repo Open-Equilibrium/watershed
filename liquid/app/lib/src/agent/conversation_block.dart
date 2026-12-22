@@ -284,6 +284,7 @@ class _ConversationBlockState extends State<ConversationBlock>
                 chatSettings: conversations.chatSettings,
                 openCode: conversations.openCode,
                 onOpenDiff: (turn) => unawaited(_openDiff(turn)),
+                onOpenTerminal: (id) => unawaited(_openTerminal(id)),
               ),
             ),
           ),
@@ -295,6 +296,11 @@ class _ConversationBlockState extends State<ConversationBlock>
   Future<void> _run(String command) async {
     final onRun = widget.conversations.onRun;
     if (await _held.openInMain()) onRun(command);
+  }
+
+  Future<void> _openTerminal(String id) async {
+    final onTerminal = widget.conversations.onTerminal;
+    if (await _held.openInMain()) onTerminal(id);
   }
 
   Future<void> _openDiff(int turn) async {

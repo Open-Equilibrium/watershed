@@ -24,7 +24,17 @@ class ThreadTerminals extends ChangeNotifier {
     while (taken.contains('term-$number')) {
       number++;
     }
-    final terminal = ThreadTerminal('term-$number', _session, onError: onError);
+    await _open('term-$number');
+  }
+
+  Future<void> show(String id) async {
+    final held = _terminals.where((terminal) => terminal.id == id).firstOrNull;
+    if (held != null) return select(held);
+    await _open(id);
+  }
+
+  Future<void> _open(String id) async {
+    final terminal = ThreadTerminal(id, _session, onError: onError);
     _terminals.add(terminal);
     _active = terminal;
     notifyListeners();

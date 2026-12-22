@@ -443,6 +443,12 @@ extension ThreadActions on ThreadSession {
     await _state.act(() => host.setFavorites(next), 'save the favorite models');
   }
 
+  Future<void> cancelSetup() async {
+    final session = _session;
+    if (session == null) return;
+    await _state.act(session.cancelSetup, 'cancel the worktree setup');
+  }
+
   Future<void> openRelated(String id) async {
     if (_refuses('open the related thread')) return;
     final root = _state.listedThread(id, host)?.root ?? this.root;
