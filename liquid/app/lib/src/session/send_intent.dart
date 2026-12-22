@@ -1,26 +1,25 @@
 import 'package:flutter/foundation.dart';
 
 class SendIntent extends ChangeNotifier {
-  Object? _fresh;
+  var _fresh = false;
   var _keepHistory = false;
   String? _dismissed;
 
-  Object? get fresh => _fresh;
+  bool get fresh => _fresh;
 
   bool get keepHistory => _keepHistory;
 
   String? get dismissedSuggestion => _dismissed;
 
   void startFresh() {
-    _fresh = Object();
+    if (_fresh) return;
+    _fresh = true;
     notifyListeners();
   }
 
-  void keepSession([Object? started]) {
-    if (_fresh == null || started != null && !identical(started, _fresh)) {
-      return;
-    }
-    _fresh = null;
+  void keepSession() {
+    if (!_fresh) return;
+    _fresh = false;
     notifyListeners();
   }
 

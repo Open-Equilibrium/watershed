@@ -431,7 +431,7 @@ class _ComposerState extends State<Composer> with Listening {
     final text = editing == null ? drafts.withReply(prompt) : prompt;
     final from = _attachments;
     final mention = widget.state.agents.isMention(_thread, text);
-    final fresh = mention ? null : _next.fresh;
+    final fresh = !mention && _next.startsFresh;
     final compact = !mention && editing == null && _next.compacts(typed);
     final taken = drafts.takeSent(withReply: editing == null);
     if (target != null) setState(() => _editing = null);
@@ -445,7 +445,7 @@ class _ComposerState extends State<Composer> with Listening {
     return _deliver(
       _thread,
       text,
-      steer: steer && fresh == null,
+      steer: steer && !fresh,
       fresh: fresh,
       compact: compact,
       decline: _waitingApprovals,
@@ -476,7 +476,7 @@ class _ComposerState extends State<Composer> with Listening {
     ThreadSession owner,
     String text, {
     required bool steer,
-    required Object? fresh,
+    required bool fresh,
     required bool compact,
     List<BridgeRequest> decline = const [],
     required TakenDraft taken,
@@ -487,6 +487,9 @@ class _ComposerState extends State<Composer> with Listening {
     VoidCallback? openFailed,
   }) async {
     final typedIn = taken.key == draftOfThread(owner.key);
+    final keptHistory = owner.intent.keepHistory;
+    if (fresh) owner.intent.keepSession();
+    owner.intent.keepHistory = false;
     final restoreAnnotations = owner.takeAnnotations(previewAnnotations);
     _keepReviews(owner, owner.diff.comments.value, sent: reviewComments);
     from.hold(attachments);
@@ -498,7 +501,7 @@ class _ComposerState extends State<Composer> with Listening {
       reviewComments: reviewComments,
       previewAnnotations: previewAnnotations,
       decline: decline,
-      fresh: fresh != null,
+      fresh: fresh,
       compact: compact,
       openFailed: openFailed,
     );
@@ -506,8 +509,6 @@ class _ComposerState extends State<Composer> with Listening {
     if (mounted) setState(() {});
     from.release(attachments, delivered: sent);
     if (sent) {
-      if (fresh != null) owner.intent.keepSession(fresh);
-      owner.intent.keepHistory = false;
       _usage.clearFor(owner);
       return true;
     }
@@ -518,6 +519,8 @@ class _ComposerState extends State<Composer> with Listening {
       ];
     }
     restoreAnnotations();
+    if (fresh) owner.intent.startFresh();
+    if (keptHistory) owner.intent.keepHistory = true;
     widget.state.composerDrafts.giveBack(
       taken,
       typedIn ? draftOfThread(owner.key) : taken.key,

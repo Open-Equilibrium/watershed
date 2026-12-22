@@ -48,14 +48,13 @@ class NextSend extends ChangeNotifier {
   bool get _approving =>
       thread.requests.value.any((request) => request.approval != null);
 
-  bool get startsFresh => fresh != null;
-
-  Object? get fresh => _hasMessages && !_approving ? intent.fresh : null;
+  bool get startsFresh => intent.fresh && _hasMessages && !_approving;
 
   bool get _idle =>
       thread.status.value == RunStatus.idle &&
       thread.queued.value.isEmpty &&
-      intent.fresh == null &&
+      thread.sending.value == 0 &&
+      !intent.fresh &&
       !_asked;
 
   int? get coldTokens {
@@ -72,10 +71,7 @@ class NextSend extends ChangeNotifier {
 
   BridgePromptSuggestion? get suggestion {
     final offered = thread.activity.value.suggestion;
-    return offered != null &&
-            _idle &&
-            thread.sending.value == 0 &&
-            offered.run != intent.dismissedSuggestion
+    return offered != null && _idle && offered.run != intent.dismissedSuggestion
         ? offered
         : null;
   }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/mention_menu.dart';
@@ -96,6 +98,24 @@ void main() {
       expectNone(armed);
     });
 
+    testWidgets('is taken by one of two messages sent at once, and comes back '
+        'when that one fails', (tester) async {
+      final chat = await show(tester);
+      await chat.enter('/clear');
+      final sending = chat.session.gates['send'] = Completer<void>();
+      chat.session.sendError = StateError('offline');
+      await chat.enter('Start over');
+      expectNone(armed);
+      chat.session.sendError = null;
+      await chat.enter('And then');
+      expect(chat.actions, ['send fresh Start over', 'send And then']);
+      expectNone(armed);
+      chat.session.sendError = StateError('offline');
+      sending.complete();
+      await tester.pumpAndSettle();
+      expectOne(armed);
+    });
+
     testWidgets('is not offered without a message or while a request waits', (
       tester,
     ) async {
@@ -184,6 +204,24 @@ void main() {
         'send In full',
         'send compact And on',
       ]);
+    });
+
+    testWidgets('is compacted by one of two messages sent at once', (
+      tester,
+    ) async {
+      final chat = await show(tester, clock: () => now);
+      await chat.setActivity(cold);
+      final sending = chat.session.gates['send'] = Completer<void>();
+      await chat.enter('Go on');
+      await chat.enter('And on');
+      sending.complete();
+      await tester.pumpAndSettle();
+      expect(chat.actions, ['send compact Go on', 'send And on']);
+
+      await tap(tester, compacts);
+      chat.session.sendError = StateError('offline');
+      await chat.enter('In full');
+      expectOne(keeps);
     });
 
     testWidgets('waits for its time, an idle thread and an open session', (
