@@ -29,6 +29,7 @@ final class Unit {
     this.sign = '',
     this.level = 0,
     this.back = false,
+    this.hangs = false,
   });
 
   Unit _but({
@@ -41,6 +42,7 @@ final class Unit {
     double? dash,
     bool closing = false,
     String? sign,
+    bool hangs = false,
   }) => Unit(
     piece,
     from: from ?? this.from,
@@ -57,6 +59,7 @@ final class Unit {
     sign: sign ?? this.sign,
     level: level,
     back: back,
+    hangs: hangs,
   );
 
   Unit withDash(String sign) => _but(width: width + dash, dash: 0, sign: sign);
@@ -82,6 +85,7 @@ final class Unit {
   final String sign;
   final int level;
   final bool back;
+  final bool hangs;
 }
 
 typedef Sizes = double Function(int piece);
@@ -108,6 +112,9 @@ final class Line {
   final double left;
   final double? room;
   final bool back;
+
+  double get hung =>
+      units.fold(0, (sum, unit) => sum + (unit.hangs ? unit.space : 0));
 
   bool get turned => back || units.any((unit) => unit.level > 0);
 
@@ -469,16 +476,19 @@ final class LineBreaker {
 
   Line _line(int start, int end, double before) {
     final units = _units.sublist(start, end);
+    final back = units.any((unit) => unit.back);
     for (var at = units.length - 1; at >= 0; at--) {
       final unit = units[at];
       final piece = pieces[unit.piece];
       if (!piece.fills || unit.forced) continue;
       if (unit.space > 0) {
-        units[at] = unit._but(
-          to: unit.to - _blanks(piece.text, unit),
-          space: 0,
-          kern: 0,
-        );
+        units[at] = piece.style.preserves(0x20) && !back
+            ? unit._but(hangs: true)
+            : unit._but(
+                to: unit.to - _blanks(piece.text, unit),
+                space: 0,
+                kern: 0,
+              );
         if (unit.width == 0) continue;
       } else if (end < _units.length && !unit.tab) {
         units[at] = _closing(unit);
@@ -492,7 +502,7 @@ final class LineBreaker {
     int? piece;
     for (final unit in units) {
       if (unit.piece != piece) (piece, from, own) = (unit.piece, x, 0);
-      own += _wide(unit, x) + unit.space;
+      own += _wide(unit, x) + (unit.hangs ? 0 : unit.space);
       final worded = pieces[unit.piece].kind == PieceKind.text;
       x = from + (worded ? shaper.raised(own, pieces[unit.piece].style) : own);
     }
@@ -500,7 +510,7 @@ final class LineBreaker {
       units,
       x,
       forced: units.any((unit) => unit.forced) || end == _units.length,
-      back: units.any((unit) => unit.back),
+      back: back,
     );
   }
 

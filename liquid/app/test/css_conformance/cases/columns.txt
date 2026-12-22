@@ -147,3 +147,16 @@ table { border-collapse: collapse; }
 p { margin: 0 0 8px; }
 ---
 <div className="page"><div className="cols"><div className="in" /><p>Words next to a float here.</p><p>More words follow.</p><table><tbody><tr><td>a</td><td>b</td></tr><tr><td>c</td><td>d</td></tr></tbody></table></div></div>
+
+=== last-margin
+.c { columns: 2 300px; margin-bottom: 7px; background: #dde; } .d { columns: 2; margin-bottom: 7px; background: #dde; }
+.a { height: 20px; margin-bottom: 14px; break-inside: avoid; } .all { column-span: all; height: 10px; margin: 5px 0 9px; } .in { margin-bottom: 25px; }
+---
+<div className="page">
+  <div className="c"><div className="a" /><div className="a" /></div>
+  <div className="d"><div className="a" /><div className="a" /></div>
+  <div className="d"><div className="a" /><div className="a" /><div className="a"><div className="in" /></div></div>
+  <div className="d"><div className="a" /><div className="a" /><div className="all" /></div>
+  <div className="c"><div className="a" /><div className="all" /><div className="a" /></div>
+  <div className="c"><div className="all" /></div>
+</div>

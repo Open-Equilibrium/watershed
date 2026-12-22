@@ -116,7 +116,8 @@ double lettersWide(
   if (_unmeasured.contains(family)) {
     return (wide('0') * count).ceilToDouble() + extra;
   }
-  final letter = math.max(wide('x'), wide('x').roundToDouble());
+  final own = wide('x') - shaper.track(style);
+  final letter = math.max(own, own.roundToDouble());
   final widest = math.max(letter, shaper.strut(style).ascent);
   return extra > 0
       ? (letter * count).ceilToDouble() + extra

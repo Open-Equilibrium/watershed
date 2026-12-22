@@ -220,3 +220,13 @@ table { width: 100%; border-collapse: collapse; } td, th { border-bottom: 1px so
 .o { overflow: hidden; } .t { border-radius: 10px; overflow: hidden; background: #fff; }
 ---
 <div className="page"><div className="s"><table><tbody><tr><th>X</th><td>X</td></tr><tr><th>X</th><td>X</td></tr></tbody></table></div><div className="s o"><table><tbody><tr><th>X</th><td>X</td></tr><tr><th>X</th><td>X</td></tr></tbody></table></div><table className="t"><tbody><tr><th>X</th><td>X</td></tr><tr><th>X</th><td>X</td></tr></tbody></table></div>
+
+=== menus-in-cells
+.page { font: 10px/1.4 Ahem; } table { width: 100%; min-width: 220px; border-spacing: 0; } td { padding: 2px 5px; } .o { overflow-x: auto; width: 200px; }
+button { font: inherit; } select { font: inherit; border: 1px solid #333; padding: 3px 6px; background: transparent; } .n { appearance: none; } input { font: inherit; width: 100%; box-sizing: border-box; } label input { width: 13px; }
+---
+<div className="page">
+  <div className="o"><table><tbody><tr><td>1.</td><td><select><option>Grand</option><option>Null</option></select></td><td><button>gewonnen</button> <label><input type="checkbox" /> Hand</label></td><td>12</td></tr></tbody></table></div>
+  <div className="o"><table><tbody><tr><td>1.</td><td><select className="n"><option>Grand</option><option>Null</option></select></td><td>ab cd ef gh</td><td>12</td></tr></tbody></table></div>
+  <div className="o"><table><tbody><tr><td>1.</td><td><input type="text" /></td><td>ab cd ef gh</td><td>12</td></tr></tbody></table></div>
+</div>

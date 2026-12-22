@@ -285,9 +285,9 @@ final class LinePlacer {
       final (above, below) = _leading(base, strut);
       root.hold(-above, below);
     }
-    final right = line.turned
-        ? _turned(line, spread, indent)
-        : _run(line, spread);
+    final right =
+        (line.turned ? _turned(line, spread, indent) : _run(line, spread)) -
+        line.hung;
     final baseline = _settle(filled);
     for (final spot in _spots) {
       _parts.add(
@@ -334,13 +334,12 @@ final class LinePlacer {
     return line.back ? line.left + indent + _x - left : _x;
   }
 
-  int _spaces(Unit unit) => pieces[unit.piece].kind == PieceKind.text
-      ? pieces[unit.piece].text
-            .substring(unit.from, unit.to)
-            .codeUnits
-            .where(isBlank)
-            .length
-      : 0;
+  int _spaces(Unit unit) {
+    final Piece(:kind, :text) = pieces[unit.piece];
+    if (kind != PieceKind.text) return 0;
+    final own = text.substring(unit.from, unit.to);
+    return (unit.hangs ? own.trimRight() : own).codeUnits.where(isBlank).length;
+  }
 
   double _settle(bool filled) {
     if (!filled) {

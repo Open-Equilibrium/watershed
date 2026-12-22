@@ -2854,3 +2854,73 @@ div.page 0 2 300 116
 1x fff -*3 fff*83 -*2 fff*2 - fff*4 -*2
 1x fff -*97
 1x fff*2 -*96
+=== legend-that-floats 19ece94e
+# 400
+div.page 0 0 400 183
+ fieldset.f 0 0 400 37
+  legend 0 0 400 12
+  i 0 17 50 20
+  i 350 17 50 20
+ fieldset.b 0 43 400 34
+  legend 7 50 386 12
+  i 7 50 50 20
+ fieldset.f.b 0 83 400 51
+  legend 7 90 386 12
+  i 7 107 50 20
+  i 343 107 50 20
+ fieldset.b 0 140 400 43
+  legend.out 7 156 400 12
+  legend.still 7 140 386 12
+  i 7 156 50 20
+# 400 2x
+div.page 0 0 400 183
+ fieldset.f 0 0 400 37
+  legend 0 0 400 12
+  i 0 17 50 20
+  i 350 17 50 20
+ fieldset.b 0 43 400 34
+  legend 7 50 386 12
+  i 7 50 50 20
+ fieldset.f.b 0 83 400 51
+  legend 7 90 386 12
+  i 7 107 50 20
+  i 343 107 50 20
+ fieldset.b 0 140 400 43
+  legend.out 7 156 400 12
+  legend.still 7 140 386 12
+  i 7 156 50 20
+=== button-of-a-ratio-around-a-full-height 0faf9954
+# 400
+div.page 0 0 400 480
+ button.r 0 0 90 60
+  svg 0 0 90 60
+ button.t 0 64 90 120
+  svg 0 64 90 120
+ button.r.p 0 188 90 60
+  i 5 193 20 50
+ button.h 0 252 90 40
+  svg 0 252 90 40
+ div.g 0 296 400 124
+  button.r 0 296 90 60
+   svg 0 296 90 60
+  button.t 90 296 90 120
+   svg 90 296 90 120
+ button 0 420 90 60
+  svg 0 420 90 60
+# 400 2x
+div.page 0 0 400 480
+ button.r 0 0 90 60
+  svg 0 0 90 60
+ button.t 0 64 90 120
+  svg 0 64 90 120
+ button.r.p 0 188 90 60
+  i 5 193 20 50
+ button.h 0 252 90 40
+  svg 0 252 90 40
+ div.g 0 296 400 124
+  button.r 0 296 90 60
+   svg 0 296 90 60
+  button.t 90 296 90 120
+   svg 90 296 90 120
+ button 0 420 90 60
+  svg 0 420 90 60

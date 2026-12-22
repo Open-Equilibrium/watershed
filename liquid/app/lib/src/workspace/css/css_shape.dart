@@ -147,6 +147,12 @@ final class TextShaper {
     return (px * 64 - slack).ceilToDouble() / 64;
   }
 
+  double track(CssStyle style) {
+    final family = ink.fonts.pick(style.faces, 0x20).families.first;
+    return ink.fonts.track(family, style.fontSize / style.zoom) *
+        style.fontSize;
+  }
+
   String hyphen(CssStyle style) =>
       ink.fonts.hyphen(ink.fonts.pick(style.faces, 0x2010).families.first);
 

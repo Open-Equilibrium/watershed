@@ -292,3 +292,28 @@ input, textarea, select { field-sizing: content; font: 20px Ahem; }
   <input placeholder="much longer than the field" />
   <textarea className="r" placeholder="two lines of words" />
 </div>
+
+=== legend-that-floats
+fieldset { border: 0; padding: 0; margin: 0 0 6px; } legend { padding: 0; float: left; width: 100%; height: 12px; background: #fc9; }
+.f { display: flex; gap: 5px; flex-wrap: wrap; justify-content: space-between; align-items: center; } .b { border: 3px solid #333; padding: 4px; }
+i { display: block; width: 50px; height: 20px; background: #9cf; } .out { position: absolute; } .still { float: none; }
+---
+<div className="page">
+  <fieldset className="f"><legend /><i /><i /></fieldset>
+  <fieldset className="b"><legend /><i /></fieldset>
+  <fieldset className="f b"><legend /><i /><i /></fieldset>
+  <fieldset className="b"><legend className="out" /><legend className="still" /><i /></fieldset>
+</div>
+
+=== button-of-a-ratio-around-a-full-height
+button { display: block; width: 90px; padding: 0; border: 0; margin-bottom: 4px; background: #ccc; } .r { aspect-ratio: 3 / 2; } .t { aspect-ratio: 3 / 4; } .h { height: 40px; } .p { padding: 5px; }
+svg, i { display: block; width: 100%; height: 100%; background: #9cf; } i { width: 20px; } .g { display: grid; grid-template-columns: 90px 90px; }
+---
+<div className="page">
+  <button className="r"><svg viewBox="0 0 30 30" /></button>
+  <button className="t"><svg viewBox="0 0 30 20" /></button>
+  <button className="r p"><i /></button>
+  <button className="h"><svg viewBox="0 0 30 30" /></button>
+  <div className="g"><button className="r"><svg viewBox="0 0 30 30" /></button><button className="t"><svg viewBox="0 0 30 20" /></button></div>
+  <button><svg viewBox="0 0 30 20" /></button>
+</div>

@@ -433,3 +433,26 @@ b { font-weight: inherit; }
   <p>one<b>two</b>one<b>two</b>one<b>two</b>one<b>two</b>one<b>two</b>one<b>two</b>one<b>two</b>one<b>two</b>one<b>two</b>one</p>
   <div className="row"><span>one<b>two</b>one<b>two</b>one<b>two</b>one<b>two</b>one<b>two</b>one<b>two</b>one<b>two</b>one</span><i>x</i></div>
 </div>
+
+=== spaces-kept-at-an-edge
+.page { font: 10px/1.5 Ahem; width: 100px; }
+.w { white-space: pre-wrap; } .p { white-space: pre; } b { font-weight: inherit; }
+---
+<div className="page">
+  <p className="w"><span>{"abc def ghi jkl mno"}</span></p>
+  <p className="w"><span>{"abc defgh "}</span><b>ij</b><span>{" kl   "}</span></p>
+  <p className="w"><span>{"abcdefghij  "}</span><b>ij</b></p>
+  <p className="p"><span>{"abc  "}</span><b>{" ij "}</b><span>{"  "}</span></p>
+</div>
+
+=== strut-around-smaller-code
+.page { font: 16px/1.4 Ahem; } @font-face { font-family: Hand; src: url("./excalifont.ttf"); }
+pre { margin: 0; font: 16px/1.4 Hand; } code { font: 13.5px/1.6 Ahem; white-space: pre; }
+.big { font: 20px/1.4 Hand; } .l { line-height: 1; }
+---
+<div className="page">
+  <pre><code>{"ab\ncd"}</code></pre>
+  <pre className="big"><code>{"ab\ncd\nef"}</code></pre>
+  <pre className="l"><code>{"ab\ncd"}</code> x</pre>
+  <p>x<code>{"ab\ncd"}</code></p>
+</div>

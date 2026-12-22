@@ -55,7 +55,12 @@ extension BoxKinds on Box {
   Box? get legend => tag != 'fieldset'
       ? null
       : children
-            .where((child) => child.tag == 'legend' && !child.base.loose)
+            .where(
+              (child) =>
+                  child.tag == 'legend' &&
+                  !child.base.loose &&
+                  !child.base.floats,
+            )
             .firstOrNull;
 
   bool get slides => tag == 'input' && kind == 'range';
