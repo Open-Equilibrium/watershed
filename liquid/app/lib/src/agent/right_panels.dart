@@ -887,10 +887,7 @@ class ThreadRightPanel extends StatelessWidget {
           wrap: diffSettings.value.wordWrap,
           contentFocus: panels.contentFocus,
           onBrowse: () => panels._open(const SinglePanelTab(PanelKind.files)),
-          onComment: (comment) => thread.diff.comments.value = [
-            ...thread.diff.comments.value,
-            comment,
-          ],
+          comments: thread.diff.comments,
         );
       case ThreadPanelTab(thread: final id, :final subagent):
         final side = panels._sideOf(id, subagent: subagent);

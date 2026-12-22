@@ -67,6 +67,39 @@ BridgeReviewComment fileReviewComment(
   fenceLanguage: languageOf(path),
 );
 
+bool Function(BridgeReviewComment) commentShownIn(String path, String text) {
+  final section = fileSection(path).id;
+  final lines = '\n'.allMatches(text).length + 1;
+  return (comment) =>
+      comment.sectionId == section &&
+      comment.text.isNotEmpty &&
+      comment.endIndex < lines;
+}
+
+List<BridgeReviewComment> movedComments(
+  List<BridgeReviewComment> comments,
+  String path,
+  String before,
+  String after,
+) {
+  final shown = commentShownIn(path, before);
+  return [
+    for (final comment in comments)
+      shown(comment)
+          ? fileReviewComment(
+              path,
+              after,
+              movedRange(
+                (start: comment.startIndex + 1, end: comment.endIndex + 1),
+                before,
+                after,
+              ),
+              comment.text,
+            )
+          : comment,
+  ];
+}
+
 class FileSelectionBar extends StatelessWidget {
   const FileSelectionBar({
     super.key,
