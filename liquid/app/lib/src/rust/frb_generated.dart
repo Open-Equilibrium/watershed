@@ -107,7 +107,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -485059559;
+  int get rustContentHash => -118176176;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -2200,6 +2200,8 @@ abstract class RustLibApi extends BaseApi {
   Future<BridgeReach> crateApiHostsReachRemoteAgentHost({
     required String address,
   });
+
+  BridgeCommandOutput crateApiCommandOutputStoredOutput({required String text});
 
   RustArcIncrementStrongCountFnType
   get rust_arc_increment_strong_count_AgentHost;
@@ -17587,6 +17589,35 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         debugName: "reach_remote_agent_host",
         argNames: ["address"],
       );
+
+  @override
+  BridgeCommandOutput crateApiCommandOutputStoredOutput({
+    required String text,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(text, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 391,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bridge_command_output,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiCommandOutputStoredOutputConstMeta,
+        argValues: [text],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCommandOutputStoredOutputConstMeta =>
+      const TaskConstMeta(debugName: "stored_output", argNames: ["text"]);
 
   RustArcIncrementStrongCountFnType
   get rust_arc_increment_strong_count_AgentHost => wire
