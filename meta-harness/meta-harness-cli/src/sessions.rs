@@ -339,7 +339,9 @@ pub(crate) fn asked(thread: &str, pending: &PendingRequest) -> String {
                 }
             }
             (
-                "Questions, one answer each in this order; several options as \"A,B\"".to_owned(),
+                "Questions, one answer each in this order; several options as \"A,B\", or as \
+                 '[\"A\",\"B\"]' where a label holds a comma"
+                    .to_owned(),
                 vec!["ANSWER"; questions.len()].join(" "),
             )
         }
@@ -409,27 +411,52 @@ fn chosen(question: &Question, given: &str) -> Result<Vec<String>, String> {
         let mut labels = question.options.iter().map(|(label, _)| label);
         labels.find(|label| label.trim() == text.trim()).cloned()
     };
-    if let Some(label) = option(given) {
-        return Ok(vec![label]);
+    let one = |text: &str| {
+        option(text).or_else(|| {
+            let own = question.custom && !text.trim().is_empty();
+            own.then(|| text.to_owned())
+        })
+    };
+    let listed = serde_json::from_str::<Vec<String>>(given);
+    let answers = match listed.ok().filter(|_| question.multi_select) {
+        Some(listed) => listed.iter().map(|text| one(text)).collect(),
+        None if question.multi_select => {
+            let mut read = readings(given, &option);
+            if read.len() > 1 {
+                return Err(format!(
+                    "{given:?} can mean several choices; give the options as a JSON list, such \
+                     as '[\"A\",\"B\"]'."
+                ));
+            }
+            read.pop().or_else(|| one(given).map(|answer| vec![answer]))
+        }
+        None => one(given).map(|answer| vec![answer]),
+    };
+    answers
+        .filter(|answers| !answers.is_empty())
+        .ok_or_else(|| {
+            format!(
+                "{given:?} is no answer to {:?}: {}.",
+                question.question,
+                question
+                    .options
+                    .iter()
+                    .map(|(label, _)| format!("{label:?}"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )
+        })
+}
+
+fn readings(given: &str, option: &impl Fn(&str) -> Option<String>) -> Vec<Vec<String>> {
+    let mut read: Vec<_> = option(given).into_iter().map(|label| vec![label]).collect();
+    for (comma, _) in given.match_indices(',') {
+        if let Some(first) = option(&given[..comma]) {
+            let rest = readings(&given[comma + 1..], option).into_iter();
+            read.extend(rest.map(|rest| [vec![first.clone()], rest].concat()));
+        }
     }
-    if question.multi_select
-        && let Some(labels) = given.split(',').map(option).collect()
-    {
-        return Ok(labels);
-    }
-    if question.custom && !given.trim().is_empty() {
-        return Ok(vec![given.to_owned()]);
-    }
-    Err(format!(
-        "{given:?} is no answer to {:?}: {}.",
-        question.question,
-        question
-            .options
-            .iter()
-            .map(|(label, _)| format!("{label:?}"))
-            .collect::<Vec<_>>()
-            .join(", ")
-    ))
+    read
 }
 
 #[cfg(test)]
@@ -456,6 +483,11 @@ mod tests {
         question.multi_select = true;
         assert_eq!(chosen(&question, "Blue, Green").unwrap(), ["Blue", "Green"]);
         assert!(chosen(&question, "Blue,Pink").is_err());
+        for both in ["Red, warm,Blue", "[\"Red, warm\",\"Blue\"]"] {
+            assert_eq!(chosen(&question, both).unwrap(), ["Red, warm", "Blue"]);
+        }
+        assert!(chosen(&question, "[\"Blue\",\"Pink\"]").is_err());
+        assert!(chosen(&question, "[]").is_err());
         question.custom = true;
         assert_eq!(chosen(&question, "Blue,Pink").unwrap(), ["Blue,Pink"]);
         assert!(chosen(&question, " ").is_err());
