@@ -124,13 +124,17 @@ async fn workflows(host: &remote::Host) {
     let inbox = host.workflow_runs().await.unwrap();
     assert!(inbox.runs.is_empty());
     assert!(inbox.questions.is_empty());
+    assert!(host.host_settings().await.unwrap().suggest_prompts);
     host.update_host_settings(&HostSettingsPatch {
         workflows: Some(true),
+        suggest_prompts: Some(false),
         ..HostSettingsPatch::default()
     })
     .await
     .unwrap();
-    assert!(host.host_settings().await.unwrap().workflows);
+    let changed = host.host_settings().await.unwrap();
+    assert!(changed.workflows && !changed.suggest_prompts);
+    host.refresh_provider("claudeAgent").await.unwrap();
     let saved = host
         .save_workflow_definition("liquid-check.ts", "export const notAWorkflow = 1;\n")
         .await
@@ -185,7 +189,12 @@ async fn project_settings(host: &remote::Host, home: &Path, repo: &Path) {
     );
     let saved = json_file(&home.join("t3/userdata/settings.json"));
     let entry = &saved["projectSettingsOverrides"];
-    let project = entry.as_object().unwrap().values().next().unwrap();
+    let project = entry
+        .as_object()
+        .unwrap()
+        .values()
+        .find(|project| project["defaultProjectScripts"][0]["name"] == "Unit tests")
+        .unwrap();
     assert_eq!(project["defaultAutoPull"], true);
     assert_eq!(project["defaultProjectScripts"][0]["icon"], "test");
     assert_eq!(project["defaultProjectScripts"][0]["async"], false);
@@ -203,7 +212,7 @@ async fn settings(host: &remote::Host, home: &Path) {
         "worktree_on_delete":false,"worktree_on_merge":false,"worktree_unchanged":false,
         "worktree_policy_overrides":false,"workflows":false,"auto_update_providers":false,"merge_method":"last_selected",
         "remove_agent_credits":false,"git_fetch_seconds":30,"continue_after_restarts":true,
-        "keep_awake":true
+        "keep_awake":true,"suggest_prompts":true
     });
     assert_eq!(json!(host.host_settings().await.unwrap()), expected);
     let patch = json!({

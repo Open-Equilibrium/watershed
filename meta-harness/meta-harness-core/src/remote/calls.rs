@@ -101,6 +101,8 @@ impl Host {
         tool_approvals() -> Vec<ToolApproval> => Call::Host(HostCall::ToolApprovals);
         revoke_tool_approvals(approvals: &[ToolApproval]) -> () =>
             Call::Host(HostCall::RevokeToolApprovals(approvals.to_vec()));
+        refresh_provider(instance: &str) -> () =>
+            Call::Host(HostCall::RefreshProvider(instance.to_owned()));
         usage(period: &UsagePeriod, how: UsageRead) -> UsageSummary =>
             Call::Host(HostCall::Usage { period: period.clone(), how });
         usage_limits(fresh: bool) -> Vec<ProviderLimits> =>

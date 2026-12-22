@@ -51,6 +51,7 @@ async fn a_host_serves_independent_projects_then_applies_shared_changes_and_rest
         Box::pin(threads::placement(&host)),
         Box::pin(threads::move_project(&host)),
         Box::pin(threads::tools(&host)),
+        Box::pin(threads::setup_and_fresh_session(&host)),
         Box::pin(files::checkout_and_terminal(&host)),
         Box::pin(annotations::stored_records(&host, home)),
         Box::pin(secrets::answer_and_decline(&host)),

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../diff/diff_settings.dart';
 import '../rust/api/conversation.dart';
 import '../rust/api/workspace.dart';
 import '../session/session_state.dart';
@@ -28,6 +29,9 @@ class ConversationBlocks {
     required this.main,
     required this.onDiff,
     required this.onHosts,
+    required this.onRun,
+    required this.onTerminal,
+    required this.diffSettings,
     this.cards,
     this.chatSettings,
     this.openCode,
@@ -39,6 +43,9 @@ class ConversationBlocks {
   final ValueChanged<String>? openCode;
   final ValueChanged<int> onDiff;
   final VoidCallback onHosts;
+  final ValueChanged<String> onRun;
+  final ValueChanged<String> onTerminal;
+  final DiffSettingsController diffSettings;
 
   final _held = <(String, String), ConversationBlockSession>{};
   Future<bool>? _listing;
@@ -199,11 +206,12 @@ class ConversationBlockSession extends ChangeNotifier {
     _sync();
   }
 
-  Future<void> openInMain() async {
+  Future<bool> openInMain() async {
     final listed = this.listed;
-    if (listed == null) return;
+    if (listed == null) return false;
     main.showThread?.call();
     if (!main.isOpenThread(listed)) await main.openListed(listed);
+    return main.isOpenThread(listed);
   }
 
   Future<void> _keep(BridgeConversationThread next) async {

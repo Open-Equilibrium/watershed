@@ -795,6 +795,7 @@ impl Session {
             HostCall::RevokeToolApprovals(approvals) => {
                 to(host.revoke_tool_approvals(&approvals).await?)
             }
+            HostCall::RefreshProvider(instance) => to(host.refresh_provider(&instance).await?),
             HostCall::Usage { period, how } => to(host.usage(&period, how).await?),
             HostCall::UsageLimits { fresh } => to(host.usage_limits(fresh).await?),
             HostCall::UsagePrices => to(host.usage_prices().await?),

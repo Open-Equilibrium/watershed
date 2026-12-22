@@ -184,7 +184,7 @@ mirrors! {
         branch_name_instructions, worktree_keep_when, worktree_after, worktree_settled_after,
         worktree_on_delete, worktree_on_merge, worktree_unchanged, worktree_policy_overrides,
         workflows, auto_update_providers, merge_method, remove_agent_credits,
-        git_fetch_seconds, continue_after_restarts, keep_awake,
+        git_fetch_seconds, continue_after_restarts, keep_awake, suggest_prompts,
     }
     (patch: BridgeHostSettingsPatch) -> HostSettingsPatch {
         settle_on_merge,
@@ -207,7 +207,7 @@ mirrors! {
         worktree_on_delete, worktree_on_merge, worktree_unchanged, workflows,
         auto_update_providers,
         merge_method, remove_agent_credits, git_fetch_seconds, continue_after_restarts,
-        keep_awake,
+        keep_awake, suggest_prompts,
     }
     (summary: UsageSummary) -> BridgeUsageSummary {
         read_at_ms, buckets, sources, pricing_source: summary.pricing_source.name(), priced_at_ms,

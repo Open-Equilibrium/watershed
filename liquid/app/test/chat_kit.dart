@@ -16,6 +16,7 @@ import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
+import 'package:liquid/src/rust/api/timeline.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/shortcuts/keymap.dart';
 import 'package:liquid/src/shortcuts/shortcut_store.dart';
@@ -204,6 +205,14 @@ class ChatBench {
     return emit(BridgeEventKind.turnsChanged);
   }
 
+  Future<void> setActivity(BridgeThreadActivity activity) async {
+    session.emit(
+      event(BridgeEventKind.activityChanged, ++_sequence, activity: activity),
+    );
+    await tester.pump();
+    await tester.pump();
+  }
+
   Future<void> setGit(BridgeGitStatus status) async {
     git.change(status);
     await tester.pumpAndSettle();
@@ -362,6 +371,17 @@ class ChatBench {
     await pickElement(comment);
     await tap(tester, find.byKey(const Key('browser annotation attach')));
     await tester.pumpAndSettle();
+  }
+}
+
+Future<void> pumpUntil(WidgetTester tester, bool Function() done) async {
+  final waited = Stopwatch()..start();
+  while (!done()) {
+    expect(waited.elapsed, lessThan(const Duration(seconds: 20)));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 5)),
+    );
+    await tester.pump();
   }
 }
 

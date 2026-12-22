@@ -22,7 +22,7 @@ Follow ADR-0350 for Liquid's agent surface.
 - **GitHub accounts.** Turning a GitHub host off and hiding login names.
 - **Composer.** Queued messages need their images, source and order from Meta-Harness, and stashing one while it is edited needs to know its attachments. The stash leaves a pending reply, review comments and Browser annotations in the composer.
 - **Prompt stash.** Keep stashed prompts and their files over a restart, once the maintainer decides how to store them.
-- **Chat.** Sound and video. Provider setup banners need installation, authentication and setup fields through service and bridge. HTML renders need links, images and `htmlPreviewWidth`. Defer Markdown Mermaid while HTML renders suffice and merman requires unmaintained fonts.
+- **Chat.** Sound and video. Provider setup banners need installation, authentication and setup fields through service and bridge. Command output needs T3's live stream (`orchestration.subscribeCommandOutput`) and terminal colors, and a failed worktree setup its retry. HTML renders need links, images and `htmlPreviewWidth`. Defer Markdown Mermaid while HTML renders suffice and merman requires unmaintained fonts.
 
 ## Review follow-ups
 

@@ -149,6 +149,8 @@ pub struct HostSettings {
     pub continue_after_restarts: bool,
     #[serde(default)]
     pub keep_awake: bool,
+    #[serde(default)]
+    pub suggest_prompts: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -183,6 +185,8 @@ pub struct HostSettingsPatch {
     pub git_fetch_seconds: Option<u32>,
     pub continue_after_restarts: Option<bool>,
     pub keep_awake: Option<bool>,
+    #[serde(default)]
+    pub suggest_prompts: Option<bool>,
 }
 
 fn flag(value: &Value, default: bool) -> bool {
@@ -269,6 +273,7 @@ impl HostSettings {
             git_fetch_seconds: git_fetch_seconds(settings),
             continue_after_restarts: flag(&settings["continueThreadsAfterServerUpdate"], true),
             keep_awake: flag(&settings["keepAwakeWhileAgentsWork"], true),
+            suggest_prompts: flag(&settings["promptSuggestionsEnabled"], false),
         }
     }
 }
@@ -372,6 +377,7 @@ impl HostSettingsPatch {
             ),
             ("workflowsEnabled", some(&self.workflows)),
             ("autoUpdateProviders", some(&self.auto_update_providers)),
+            ("promptSuggestionsEnabled", some(&self.suggest_prompts)),
             ("snoozeLimitedThreads", some(&self.snooze_limited_threads)),
             (
                 "addProjectBaseDirectory",

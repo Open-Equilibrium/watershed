@@ -344,6 +344,13 @@ class UsageLimitsBanner extends StatelessWidget {
     plan: entry.account?.plan,
   );
 
+  Widget _manage(String url) => GhostButton(
+    label: 'Manage usage',
+    icon: LucideIcons.externalLink,
+    focusable: true,
+    onPressed: () => unawaited(Links.browse(url)),
+  );
+
   Widget _unread(
     BuildContext context,
     BridgeProviderLimits entry, {
@@ -354,13 +361,7 @@ class UsageLimitsBanner extends StatelessWidget {
     children: [
       if (several) _unreadName(entry),
       Text(entry.limits.notice!, style: smallStyle(context.ws.textMuted)),
-      if (entry.account?.external_ case final external?)
-        GhostButton(
-          label: 'Manage usage',
-          icon: LucideIcons.externalLink,
-          focusable: true,
-          onPressed: () => unawaited(Links.browse(external.url)),
-        ),
+      if (entry.account?.external_ case final external?) _manage(external.url),
     ],
   );
 
@@ -382,6 +383,8 @@ class UsageLimitsBanner extends StatelessWidget {
           Text('No limits reported.', style: smallStyle(ws.textMuted)),
         for (final window in account.windows)
           _window(context, account, window, now),
+        if (account.usageUrl case final url?)
+          Align(alignment: Alignment.centerLeft, child: _manage(url)),
         if (credits != null && (credits.available > 0 || status != null))
           for (final choice in resetCreditChoices(credits, now))
             Wrap(

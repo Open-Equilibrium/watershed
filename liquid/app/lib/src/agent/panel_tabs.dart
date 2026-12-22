@@ -249,8 +249,9 @@ class PanelTabs extends ChangeNotifier {
     _set(all: all, active: next?.id, shown: _shown && next != null);
   }
 
-  String freeTerminal() {
+  String freeTerminal([Iterable<String> held = const []]) {
     final taken = {
+      ...held,
       for (final tab in _all)
         if (tab is TerminalPanelTab) ...tab.terminals,
     };

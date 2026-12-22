@@ -1,4 +1,6 @@
-#[flutter_rust_bridge::frb]
+use flutter_rust_bridge::frb;
+
+#[frb]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeHostSettings {
     pub settle_on_merge: bool,
@@ -34,6 +36,8 @@ pub struct BridgeHostSettings {
     pub git_fetch_seconds: u32,
     pub continue_after_restarts: bool,
     pub keep_awake: bool,
+    #[frb(default = false)]
+    pub suggest_prompts: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -140,4 +144,5 @@ pub struct BridgeHostSettingsPatch {
     pub git_fetch_seconds: Option<u32>,
     pub continue_after_restarts: Option<bool>,
     pub keep_awake: Option<bool>,
+    pub suggest_prompts: Option<bool>,
 }
