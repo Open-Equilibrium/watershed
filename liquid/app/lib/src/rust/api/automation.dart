@@ -11,7 +11,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'session.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeAssign {
   final String host;
@@ -321,7 +321,7 @@ class BridgeStart {
   final String title;
   final BridgeAssign to;
   final String? thread;
-  final String assignment;
+  final BridgeStartState state;
   final String? refused;
 
   const BridgeStart({
@@ -333,7 +333,7 @@ class BridgeStart {
     required this.title,
     required this.to,
     this.thread,
-    required this.assignment,
+    required this.state,
     this.refused,
   });
 
@@ -347,7 +347,7 @@ class BridgeStart {
       title.hashCode ^
       to.hashCode ^
       thread.hashCode ^
-      assignment.hashCode ^
+      state.hashCode ^
       refused.hashCode;
 
   @override
@@ -363,9 +363,11 @@ class BridgeStart {
           title == other.title &&
           to == other.to &&
           thread == other.thread &&
-          assignment == other.assignment &&
+          state == other.state &&
           refused == other.refused;
 }
+
+enum BridgeStartState { asked, ready, sending, canceled, refused }
 
 class BridgeStep {
   final BridgeStepKind kind;
@@ -488,7 +490,6 @@ class BridgeWorker {
   final String host;
   final String hostName;
   final String thread;
-  final String title;
   final BridgeNamedAgent? agent;
   final String assignment;
 
@@ -496,7 +497,6 @@ class BridgeWorker {
     required this.host,
     required this.hostName,
     required this.thread,
-    required this.title,
     this.agent,
     required this.assignment,
   });
@@ -506,7 +506,6 @@ class BridgeWorker {
       host.hashCode ^
       hostName.hashCode ^
       thread.hashCode ^
-      title.hashCode ^
       agent.hashCode ^
       assignment.hashCode;
 
@@ -518,7 +517,6 @@ class BridgeWorker {
           host == other.host &&
           hostName == other.hostName &&
           thread == other.thread &&
-          title == other.title &&
           agent == other.agent &&
           assignment == other.assignment;
 }
