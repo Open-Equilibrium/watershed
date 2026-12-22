@@ -335,3 +335,19 @@ fn a_change_whose_redo_lost_its_content_for_good_is_not_offered_for_revert() {
     let refused = w.revert(&owner(), &[reverted]);
     assert_eq!(refused, Err(liquid_core::Error::Purged));
 }
+
+#[test]
+fn a_revert_is_taken_back_after_a_version_already_brought_the_app_back() {
+    let (mut w, _, trip) = app_workspace();
+    let source = r#"import { app, table, text } from "liquid:app";
+const habits = table("Habits", { name: text() });
+export default app({ tables: { habits }, queries: {}, actions: {} });"#;
+    create_app(&mut w, &trip, source);
+    let made = w.history(None, 1).unwrap()[0].id.clone();
+    let reverted = w.revert(&owner(), from_ref(&made)).unwrap().action;
+    w.restore(&owner(), &trip, &made).unwrap();
+    assert_eq!(w.apps().unwrap().len(), 1);
+    let again = w.revert(&owner(), &[reverted]);
+    assert_eq!(again, Err(liquid_core::Error::NoChange));
+    assert_eq!(w.apps().unwrap().len(), 1);
+}
