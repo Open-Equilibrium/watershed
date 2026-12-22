@@ -97,7 +97,8 @@ class _ThreadPanel {
 
 const popupLimit = 5;
 const popupLimitText =
-    'Pages already opened $popupLimit tabs here. Close one to let them open more.';
+    'Pages already opened $popupLimit tabs or windows here. Close one to let '
+    'them open more.';
 
 class RightPanels extends ChangeNotifier implements SideChats {
   RightPanels({
@@ -127,7 +128,7 @@ class RightPanels extends ChangeNotifier implements SideChats {
   final VoidCallback onShowThread;
   final bool Function() showsThread;
   late final BrowserPages _browsers;
-  final _popups = <String>{};
+  final _popups = <String, String>{};
   final _threads = <ThreadKey, _ThreadPanel>{};
   final _openers = <String, String>{};
   var _pagesMade = 0;
@@ -538,9 +539,20 @@ class RightPanels extends ChangeNotifier implements SideChats {
   }
 
   void _pageAsked(String from, BrowserRequest request) {
+    final tab = BrowserPanelTab(from);
+    final panel = _threads.values
+        .where((panel) => panel.tabs.of(tab.id) != null)
+        .firstOrNull;
+    if (panel == null) return;
     switch (request) {
-      case BrowserPopup(:final url):
-        _openPopup(from, url);
+      case BrowserPopup():
+        _openPopup(panel, from, request);
+      case BrowserLeft():
+        scheduleMicrotask(() {
+          final opener = BrowserPanelTab(_popups[from] ?? '');
+          panel.tabs.close([tab.id], next: opener.id);
+          release([tab]);
+        });
       case BrowserOffer():
     }
   }
@@ -552,31 +564,41 @@ class RightPanels extends ChangeNotifier implements SideChats {
     ),
   };
 
-  void _openPopup(String from, Uri url) {
-    final panel = _threads.values
-        .where((panel) => panel.tabs.of(BrowserPanelTab(from).id) != null)
-        .firstOrNull;
-    if (panel == null) return;
+  void _openPopup(_ThreadPanel panel, String from, BrowserPopup popup) {
+    final BrowserPopup(:url, :asking) = popup;
     final shown = identical(panel, _threads[state.thread.key]);
     final opener = _browsers.pageOf(from);
-    final asking = opener.status.url;
-    if (browserIsLoopback(url) &&
-        !(shown && state.thread.address == null) &&
-        !(asking != null && browserIsLoopback(asking))) {
+    final relayed =
+        url != null &&
+        browserIsLoopback(url) &&
+        !(shown && state.thread.address == null);
+    if (relayed && !(asking != null && browserIsLoopback(asking))) {
       _inform(
         'A page asked for ${url.authority} on the agent host. Enter the '
         'address yourself to open it.',
       );
       return;
     }
-    final open = panel.tabs.all.whereType<BrowserPanelTab>();
-    if (open.where((tab) => _popups.contains(tab.page)).length >= popupLimit) {
+    var open = 0;
+    for (final BrowserPanelTab(:page)
+        in panel.tabs.all.whereType<BrowserPanelTab>()) {
+      open += _browsers.windowsOf(page) + (_popups.containsKey(page) ? 1 : 0);
+    }
+    if (open >= popupLimit) {
       _inform(popupLimitText);
       return;
     }
+    if (popup.window && !(relayed && !opener.mayRelay(url))) {
+      popup.place = BrowserPlace.window;
+      return;
+    }
+    popup.place = BrowserPlace.tab;
     final page = '${_pagesMade++}';
-    _popups.add(page);
-    _browsers.pageOf(page).openWhenShown(url, mayRelay: opener.mayRelay(url));
+    _popups[page] = from;
+    final made = _browsers.pageOf(page, made: popup.engine);
+    url == null
+        ? made.showBlank()
+        : made.openWhenShown(url, mayRelay: opener.mayRelay(url));
     final tab = BrowserPanelTab(page);
     shown ? _open(tab) : panel.tabs.open(tab);
   }

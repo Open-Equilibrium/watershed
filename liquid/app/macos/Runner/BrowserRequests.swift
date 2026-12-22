@@ -67,14 +67,12 @@ final class PersonPress {
 }
 
 enum BrowserRequest: Equatable {
-  case popup(URL)
   case offer(URL, name: String)
   case downloaded(URL, name: String)
   case failed(name: String, message: String)
 
   func arguments(id: Int64) -> [String: Any] {
     switch self {
-    case .popup(let url): return ["id": id, "kind": "popup", "url": url.absoluteString]
     case .offer(let url, let name):
       return ["id": id, "kind": "offer", "url": url.absoluteString, "name": name]
     case .downloaded(let file, let name):
@@ -85,7 +83,7 @@ enum BrowserRequest: Equatable {
   }
 }
 
-func opensAsTab(_ request: URLRequest) -> Bool {
+func canRepeat(_ request: URLRequest) -> Bool {
   request.url.map(isWeb) == true
     && (request.httpMethod ?? "GET").uppercased() == "GET"
 }
@@ -221,6 +219,8 @@ final class BrowserGuard: NSObject, WKUIDelegate, WKNavigationDelegate {
   private var monitor: Any?
   private var asked: [(url: URL?, main: Bool, frame: PageFrame?, resumable: Bool)] = []
   private var explained = false
+  private var first: URL?
+  private var held: [(url: URL?, answer: (WKNavigationActionPolicy) -> Void)]?
 
   init(report: @escaping (BrowserRequest) -> Void) { self.report = report }
 
@@ -250,6 +250,28 @@ final class BrowserGuard: NSObject, WKUIDelegate, WKNavigationDelegate {
     return content.hitTest(at)?.isDescendant(of: view) ?? false
   }
 
+  var holds: Bool { held != nil }
+
+  func hold(_ first: URL?) {
+    self.first = first
+    held = []
+  }
+
+  func letGo(_ allowed: Bool = true) {
+    let waiting = held ?? []
+    held = nil
+    for (index, each) in waiting.enumerated() {
+      each.answer(allowed && index == waiting.count - 1 ? .allow : .cancel)
+    }
+  }
+
+  func letGo(to url: URL) -> Bool {
+    guard let held, let first else { return false }
+    let same = (held.last.map { $0.url } ?? first) == url
+    letGo(same)
+    return same
+  }
+
   func start(_ url: URL) {
     view?.startDownload(using: URLRequest(url: url)) { [weak self] in self?.follow($0) }
   }
@@ -272,7 +294,10 @@ final class BrowserGuard: NSObject, WKUIDelegate, WKNavigationDelegate {
   func webView(_ webView: WKWebView, didCommit committed: WKNavigation!) {
     press.end()
     explained = false
+    view?.committed()
   }
+
+  func webViewDidClose(_ webView: WKWebView) { view?.tell(.closed) }
 
   func webView(_ webView: WKWebView, didStartProvisionalNavigation started: WKNavigation!) {
     view?.started()
@@ -298,12 +323,12 @@ final class BrowserGuard: NSObject, WKUIDelegate, WKNavigationDelegate {
     guard press.take(by: PageFrame(source: navigationAction)),
       let url = navigationAction.request.url
     else { return nil }
-    if opensAsTab(navigationAction.request) {
-      report(.popup(url))
-    } else if isWeb(url) {
-      webView.load(navigationAction.request)
-    }
-    return nil
+    let blank = url.absoluteString.isEmpty || url.absoluteString == blankPage
+    guard blank || isWeb(url) else { return nil }
+    return view?.open(
+      BrowserPopup(
+        url: blank ? nil : url, asking: view?.address, window: popupWindowSize(windowFeatures)),
+      with: configuration)
   }
 
   func webView(
@@ -333,13 +358,18 @@ final class BrowserGuard: NSObject, WKUIDelegate, WKNavigationDelegate {
     let request = navigationAction.request
     let source = PageFrame(source: navigationAction)
     if navigationAction.shouldPerformDownload {
-      let may = mayDownload(request.url, name: nil, by: source, resumable: opensAsTab(request))
+      let may = mayDownload(request.url, name: nil, by: source, resumable: canRepeat(request))
       return decisionHandler(may ? .download : .cancel)
     }
-    guard mayShow(request.url) else { return decisionHandler(.cancel) }
     let main = navigationAction.targetFrame?.isMainFrame ?? false
-    asked = asked.suffix(mostAsked - 1) + [(request.url, main, source, opensAsTab(request))]
-    decisionHandler(.allow)
+    guard mayShow(request.url, inFrame: navigationAction.targetFrame.map { !$0.isMainFrame } ?? false)
+    else { return decisionHandler(.cancel) }
+    asked = asked.suffix(mostAsked - 1) + [(request.url, main, source, canRepeat(request))]
+    if held != nil {
+      held?.append((request.url, decisionHandler))
+    } else {
+      decisionHandler(.allow)
+    }
   }
 
   func webView(

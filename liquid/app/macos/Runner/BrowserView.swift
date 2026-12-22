@@ -3,15 +3,22 @@ import WebKit
 
 let browserWorld = WKContentWorld.world(name: "liquid")
 private let inspectorDocked = "__WebInspectorPageGroupLevel1__.WebKit2InspectorStartsAttached"
-private let blankPage = "about:blank"
+let blankPage = "about:blank"
 private let stoppedPage = "The page stopped working."
 
 func isWeb(_ url: URL) -> Bool {
   ["http", "https"].contains(url.scheme?.lowercased() ?? "") && url.host?.isEmpty == false
 }
 
-func mayShow(_ url: URL?) -> Bool {
-  url.map { isWeb($0) || $0.absoluteString.lowercased() == blankPage } ?? false
+func mayShow(_ url: URL?, inFrame: Bool = false) -> Bool {
+  guard let url else { return false }
+  let address = url.absoluteString.lowercased()
+  return isWeb(url) || address == blankPage || (inFrame && address == "about:srcdoc")
+}
+
+private func sameSite(_ one: String?, _ other: URL?) -> Bool {
+  guard let one = one.flatMap(URL.init(string:)), let other else { return false }
+  return one.scheme == other.scheme && one.host == other.host && one.port == other.port
 }
 
 struct BrowserFailure: Equatable {
@@ -48,6 +55,7 @@ enum BrowserEvent: Equatable {
   case status(BrowserStatus)
   case message(String, String)
   case request(BrowserRequest)
+  case closed
 }
 
 private final class PageMessages: NSObject, WKScriptMessageHandler {
@@ -70,6 +78,9 @@ final class BrowserView: WKWebView {
   private let events: (BrowserEvent) -> Void
   private var watched: [NSKeyValueObservation] = []
   private var busy = false
+  private var asked: String?
+  private var shown: String?
+  var opens: ((BrowserPopup, WKWebViewConfiguration) -> BrowserView?)?
 
   static func configuration(store: WKWebsiteDataStore) -> WKWebViewConfiguration {
     let made = WKWebViewConfiguration()
@@ -92,10 +103,11 @@ final class BrowserView: WKWebView {
   var layoutWidth: CGFloat? { didSet { fit() } }
 
   init(
-    frame: NSRect = .zero, configuration: WKWebViewConfiguration,
+    frame: NSRect = .zero, configuration: WKWebViewConfiguration, shown: String? = nil,
     events: @escaping (BrowserEvent) -> Void
   ) {
     self.events = events
+    self.shown = shown
     guardian = BrowserGuard { events(.request($0)) }
     super.init(frame: frame, configuration: configuration)
     guardian.watch(self)
@@ -106,6 +118,9 @@ final class BrowserView: WKWebView {
     watched = [
       observe(\.url) { [weak self] _, _ in
         guard let self else { return }
+        if !(self.busy || self.isLoading) || sameSite(self.shown, self.url) {
+          self.shown = self.url?.absoluteString
+        }
         var now = self.status
         now.loading = self.busy || self.isLoading
         self.tell(.status(now))
@@ -134,8 +149,26 @@ final class BrowserView: WKWebView {
 
   private var status: BrowserStatus {
     BrowserStatus(
-      url: url?.absoluteString, title: title, loading: busy, back: canGoBack,
+      url: address, title: title, loading: busy, back: canGoBack,
       forward: canGoForward)
+  }
+
+  var address: String? { asked ?? shown }
+
+  func show(_ url: URL) {
+    guard !guardian.letGo(to: url) else { return }
+    asked = url.absoluteString
+    load(URLRequest(url: url))
+  }
+
+  func open(_ popup: BrowserPopup, with configuration: WKWebViewConfiguration) -> BrowserView? {
+    opens?(popup, configuration)
+  }
+
+  func committed() {
+    asked = nil
+    shown = url?.absoluteString
+    tell(.status(status))
   }
 
   func tell(_ event: BrowserEvent) { events(event) }
@@ -148,11 +181,13 @@ final class BrowserView: WKWebView {
   func stop() {
     stopLoading()
     busy = false
+    asked = nil
     tell(.status(status))
   }
 
   func finished(_ failure: BrowserFailure? = nil) {
     busy = false
+    asked = nil
     var now = status
     now.finished = true
     now.failure = failure

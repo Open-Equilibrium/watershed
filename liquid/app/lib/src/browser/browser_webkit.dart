@@ -68,10 +68,17 @@ const shortcutScript = r'''(function () {
 })()''';
 
 class WebKitBrowserEngine implements BrowserEngine {
-  WebKitBrowserEngine(this._report) : _id = _next++ {
+  WebKitBrowserEngine(BrowserReport report) : this._(report, _next++);
+
+  WebKitBrowserEngine._(
+    this._report,
+    this._id, {
+    this._opened,
+    bool made = false,
+  }) {
     _native.setMethodCallHandler(_fromNative);
     _engines[_id] = this;
-    _call<void>('open').ignore();
+    if (!made) _call<void>('open').ignore();
   }
 
   static const _native = MethodChannel('liquid/browser');
@@ -80,7 +87,8 @@ class WebKitBrowserEngine implements BrowserEngine {
 
   final BrowserReport _report;
   final int _id;
-  final _requests = StreamController<BrowserRequest>.broadcast();
+  final String? _opened;
+  final _requests = StreamController<BrowserRequest>.broadcast(sync: true);
   final _pageMessages = StreamController<String>.broadcast();
   final _pickMessages = StreamController<String>.broadcast();
   final _separateClosed = StreamController<void>.broadcast();
@@ -101,16 +109,41 @@ class WebKitBrowserEngine implements BrowserEngine {
   );
 
   @override
-  Future<void> load(Uri url) => _call('load', {'url': '$url'});
+  Future<void> load(Uri url) => _call('load', {
+    'url': switch (_opened) {
+      final opened? when Uri.parse(opened) == url => opened,
+      _ => '$url',
+    },
+  });
 
   @override
   Stream<BrowserRequest> get requests => _requests.stream;
+
+  @override
+  var windows = 0;
 
   @override
   Future<void> download(Uri url) => _call('download', {'url': '$url'});
 
   @override
   Future<void> focus() => _call('focus');
+
+  String? _placeOf(Map<Object?, Object?> asked) {
+    if (asked case {'view': final int view, 'window': final bool window}) {
+      final url = asked['url'] as String?;
+      final popup = BrowserPopup(
+        url: url == null ? null : Uri.parse(url),
+        asking: Uri.tryParse('${asked['asking'] ?? ''}'),
+        window: window,
+        engine: (report) =>
+            WebKitBrowserEngine._(report, view, opened: url, made: true),
+      );
+      _requests.add(popup);
+      if (popup.place == BrowserPlace.window) windows++;
+      return popup.place?.name;
+    }
+    return null;
+  }
 
   static Future<void> _asked(Map<Object?, Object?> asked) async {
     if (await _endOf(asked) case final end?) return BrowserDownloads.end(end);
@@ -122,8 +155,6 @@ class WebKitBrowserEngine implements BrowserEngine {
 
   static BrowserRequest? _requestOf(Map<Object?, Object?> asked) {
     switch (asked) {
-      case {'kind': 'popup', 'url': final String url}:
-        return BrowserPopup(Uri.parse(url));
       case {
         'kind': 'offer',
         'url': final String url,
@@ -239,11 +270,14 @@ class WebKitBrowserEngine implements BrowserEngine {
   Future<void> separate({required bool open, String? title}) =>
       _call('separate', {'open': open, 'title': ?title});
 
-  static Future<void> _fromNative(MethodCall call) async {
+  static Future<Object?> _fromNative(MethodCall call) async {
     if (call.arguments case final Map<Object?, Object?> told) {
-      if (call.method == 'request') return _asked(told);
+      if (call.method == 'request') {
+        await _asked(told);
+        return null;
+      }
       final engine = _engines[told['id']];
-      if (engine == null || engine._requests.isClosed) return;
+      if (engine == null || engine._requests.isClosed) return null;
       switch (call.method) {
         case 'status':
           engine._told(told);
@@ -257,8 +291,15 @@ class WebKitBrowserEngine implements BrowserEngine {
           }
         case 'separateClosed':
           engine._separateClosed.add(null);
+        case 'popup':
+          return engine._placeOf(told);
+        case 'windowClosed':
+          engine.windows--;
+        case 'closed':
+          engine._requests.add(const BrowserLeft());
       }
     }
+    return null;
   }
 
   void _told(Map<Object?, Object?> told) {

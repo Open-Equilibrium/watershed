@@ -47,6 +47,8 @@ final class LocalPages {
 final class BrowserTests: XCTestCase {
   private var views: [BrowserView] = []
 
+  override func setUp() { continueAfterFailure = false }
+
   override func tearDown() { views = [] }
 
   func made(_ events: @escaping (BrowserEvent) -> Void = { _ in }) -> BrowserView {
@@ -59,8 +61,14 @@ final class BrowserTests: XCTestCase {
 
   func spin(_ what: String, until done: () -> Bool, line: UInt = #line) {
     let end = Date().addingTimeInterval(20)
-    while !done() && Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
-    XCTAssertTrue(done(), what, line: line)
+    var over = false
+    while !over && Date() < end {
+      autoreleasepool {
+        RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+        over = done()
+      }
+    }
+    XCTAssertTrue(over, what, line: line)
   }
 
   func load(_ url: URL, in view: BrowserView, line: UInt = #line) {
@@ -143,6 +151,8 @@ final class BrowserTests: XCTestCase {
       XCTAssertFalse(mayShow(URL(string: address)), address)
     }
     XCTAssertFalse(mayShow(nil))
+    XCTAssertFalse(mayShow(URL(string: "about:srcdoc")))
+    XCTAssertTrue(mayShow(URL(string: "about:srcdoc"), inFrame: true))
   }
 
   func testAPageKeepsItsZoomAndLaysOutAtTheWidthItIsScaledFrom() throws {
@@ -217,6 +227,216 @@ final class BrowserTests: XCTestCase {
     let view = made()
     let name = try XCTUnwrap(asks("navigator.userAgent", view) as? String)
     XCTAssertNotNil(name.range(of: #" Version/\d+(\.\d+)* Safari/605\.1\.15$"#, options: .regularExpression), name)
+  }
+
+  private func press(_ view: BrowserView, at point: NSPoint, line: UInt = #line) throws {
+    let window = try XCTUnwrap(view.window, line: line)
+    for kind in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+      let event = try XCTUnwrap(
+        NSEvent.mouseEvent(
+          with: kind, location: view.convert(point, to: nil), modifierFlags: [],
+          timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+          context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+      if kind == .leftMouseDown {
+        view.guardian.press.note(event)
+        view.mouseDown(with: event)
+      } else {
+        view.mouseUp(with: event)
+      }
+    }
+  }
+
+  private final class Popups {
+    var views: BrowserViews!
+    var asked: [[String: Any]] = []
+    var told: [(method: String, args: [String: Any])] = []
+    var answer: Any?
+    let window: NSWindow
+    let page: BrowserView
+
+    init(answer: Any?) throws {
+      self.answer = answer
+      window = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled],
+        backing: .buffered, defer: false)
+      window.isReleasedWhenClosed = false
+      var hear: (String, [String: Any], ((Any?) -> Void)?) -> Void = { _, _, _ in }
+      views = BrowserViews { hear($0, $1, $2) }
+      views.call("open", ["id": Int64(1)]) { _ in }
+      page = try XCTUnwrap(views.view(1))
+      page.frame = window.contentView!.bounds
+      window.contentView?.addSubview(page)
+      window.orderFront(nil)
+      hear = { [unowned self] method, args, reply in
+        told.append((method, args))
+        if method == "popup" { asked.append(args) }
+        reply?(self.answer)
+      }
+    }
+
+    deinit { window.close() }
+
+    var popup: BrowserView? { (asked.last?["view"] as? Int64).flatMap { views.view($0) } }
+  }
+
+  private func button(_ script: String) -> String {
+    "<title>Shop</title><body style='margin:0'>"
+      + "<button style='width:300px;height:200px' onclick=\"\(script)\">Sign in</button>"
+      + "<script>onmessage = (event) => { document.title = 'Signed in: ' + event.data }</script>"
+  }
+
+  private let onButton = NSPoint(x: 100, y: 100)
+
+  func testASignInWindowAnswersThePageThatOpenedItAndCloses() throws {
+    let pages = try LocalPages { path in
+      path == "/"
+        ? ("text/html", self.button("window.popup = window.open('/signin', 's', 'width=400,height=300')"))
+        : (
+          "text/html",
+          "<title>Account</title><body style='margin:0'><button style='width:300px;height:200px' "
+            + "onclick=\"opener.postMessage('ada', location.origin); window.close()\">Allow</button>"
+        )
+    }
+    let shop = try Popups(answer: "window")
+    load(pages.url("/"), in: shop.page)
+    try press(shop.page, at: onButton)
+    spin("the window is asked for", until: { shop.asked.count == 1 })
+    XCTAssertEqual(shop.asked[0]["url"] as? String, pages.url("/signin").absoluteString)
+    XCTAssertEqual(shop.asked[0]["asking"] as? String, pages.url("/").absoluteString)
+    XCTAssertEqual(shop.asked[0]["window"] as? Bool, true)
+    let popup = try XCTUnwrap(shop.popup)
+    spin("the window shows the page", until: { popup.window?.subtitle == "Account" })
+    let window = try XCTUnwrap(popup.window)
+    XCTAssertEqual(window.title, "http://localhost:\(pages.port)")
+    XCTAssertEqual(window.contentView?.frame.size, NSSize(width: 400, height: 300))
+    XCTAssertFalse(window === shop.window)
+    try press(popup, at: onButton)
+    spin("the page is told", until: { shop.page.title == "Signed in: ada" })
+    spin("the window closes", until: { !window.isVisible })
+    XCTAssertTrue(
+      shop.told.contains { $0.method == "windowClosed" && $0.args["id"] as? Int64 == 1 })
+    XCTAssertNil(shop.popup)
+  }
+
+  func testAPageWithoutAPressGetsNoWindow() throws {
+    let pages = try LocalPages { _ in ("text/html", self.button("")) }
+    let shop = try Popups(answer: "window")
+    load(pages.url("/"), in: shop.page)
+    for script in ["open('/a', 'a', 'width=400') === null", "open('', 'b') === null"] {
+      XCTAssertEqual(asks(script, shop.page) as? Bool, true, script)
+    }
+    XCTAssertTrue(shop.asked.isEmpty)
+  }
+
+  func testAnEmptyWindowIsFilledByThePageThatOpenedIt() throws {
+    let pages = try LocalPages {
+      $0 == "/"
+        ? (
+          "text/html",
+          self.button(
+            "window.popup = window.open('', 's', 'width=400,height=300'); popup.document.write('Wait'); "
+              + "setTimeout(() => { popup.location = '/later' }, 200)")
+        ) : ("text/html", "<title>Later</title>")
+    }
+    let shop = try Popups(answer: "window")
+    load(pages.url("/"), in: shop.page)
+    try press(shop.page, at: onButton)
+    spin("the window is asked for", until: { shop.asked.count == 1 })
+    XCTAssertNil(shop.asked[0]["url"])
+    spin("the later page shows", until: { shop.popup?.window?.subtitle == "Later" })
+    try autoreleasepool {
+      XCTAssertEqual(try asks("opener !== null", XCTUnwrap(shop.popup)) as? Bool, true)
+      shop.popup?.window?.performClose(nil)
+    }
+    spin("the page sees it closed", until: { asks("popup.closed", shop.page) as? Bool == true })
+  }
+
+  func testARefusedWindowLoadsNothing() throws {
+    let pages = try LocalPages { _ in
+      ("text/html", self.button("window.popup = window.open('/signin', 's', 'width=400')"))
+    }
+    let shop = try Popups(answer: nil)
+    load(pages.url("/"), in: shop.page)
+    try press(shop.page, at: onButton)
+    spin("the page sees it closed", until: { asks("window.popup?.closed", shop.page) as? Bool == true })
+    XCTAssertEqual(pages.asked, ["GET /"])
+    XCTAssertNil(shop.popup)
+  }
+
+  func testANewTabWaitsUntilItIsLoadedAndKeepsItsRequestAndOpener() throws {
+    let pages = try LocalPages { path in
+      path == "/"
+        ? (
+          "text/html",
+          self.button("window.popup = window.open('/tab')")
+            + "<form id='f' method='post' action='/form' target='_blank' rel='opener'></form>"
+        ) : ("text/html", "<title>Tab</title>")
+    }
+    let shop = try Popups(answer: "tab")
+    load(pages.url("/"), in: shop.page)
+    try press(shop.page, at: onButton)
+    spin("the tab is asked for", until: { shop.asked.count == 1 })
+    XCTAssertEqual(shop.asked[0]["window"] as? Bool, false)
+    RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+    XCTAssertEqual(pages.asked, ["GET /"])
+    XCTAssertFalse(shop.told.contains { $0.method == "status" && $0.args["id"] as? Int64 != 1 })
+    let tab = try XCTUnwrap(shop.popup)
+    shop.views.call(
+      "load", ["id": shop.asked[0]["view"]!, "url": pages.url("/tab").absoluteString]
+    ) { _ in }
+    spin("the tab loads", until: { tab.title == "Tab" })
+    XCTAssertEqual(asks("opener !== null", tab) as? Bool, true)
+    XCTAssertNil(tab.window)
+
+    _ = asks("document.querySelector('button').onclick = () => f.submit(); 0", shop.page)
+    try press(shop.page, at: onButton)
+    spin("the form's tab is asked for", until: { shop.asked.count == 2 })
+    shop.views.call(
+      "load", ["id": shop.asked[1]["view"]!, "url": pages.url("/form").absoluteString]
+    ) { _ in }
+    spin("the form is sent", until: { pages.asked.last == "POST /form" })
+    XCTAssertEqual(pages.asked.count, 3)
+    _ = asks("popup.close()", shop.page)
+    spin("the tab closes itself", until: { shop.told.contains { $0.method == "closed" } })
+  }
+
+  func testAWindowNamesOnlyAPageItReallyShows() throws {
+    let silent = try NWListener(using: .tcp, on: .any)
+    silent.newConnectionHandler = { $0.start(queue: .main) }
+    silent.start(queue: .main)
+    defer { silent.cancel() }
+    spin("the server listens", until: { silent.port?.rawValue ?? 0 != 0 })
+    let bank = "http://127.0.0.1:\(try XCTUnwrap(silent.port).rawValue)/"
+    let pages = try LocalPages { _ in
+      (
+        "text/html",
+        self.button(
+          "window.popup = window.open('\(bank)', 's', 'width=400'); popup.document.write('Your password')")
+      )
+    }
+    let shop = try Popups(answer: "window")
+    load(pages.url("/"), in: shop.page)
+    try press(shop.page, at: onButton)
+    spin("the window shows", until: { shop.popup?.window != nil })
+    let window = try XCTUnwrap(shop.popup?.window)
+    _ = asks("popup.location = '\(bank)'; 0", shop.page)
+    RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+    XCTAssertFalse(window.title.contains("127.0.0.1"), window.title)
+    shop.views.call("close", ["id": Int64(1)]) { _ in }
+    XCTAssertFalse(window.isVisible)
+  }
+
+  func testAPopupWindowFitsTheScreenAndNamesItsHost() {
+    let screen = NSSize(width: 1000, height: 700)
+    XCTAssertEqual(
+      fittedPopupSize(NSSize(width: 9000, height: 10), on: screen), NSSize(width: 1000, height: 160))
+    XCTAssertEqual(
+      fittedPopupSize(NSSize(width: 400, height: 300), on: screen), NSSize(width: 400, height: 300))
+    XCTAssertEqual(popupTitle("https://accounts.example.com/o/oauth2"), "accounts.example.com")
+    XCTAssertEqual(popupTitle("https://a.dev:8443/"), "a.dev:8443")
+    XCTAssertEqual(popupTitle("http://a.dev/"), "http://a.dev")
+    XCTAssertEqual(popupTitle("https://bank.com@evil.dev/"), "evil.dev")
+    XCTAssertEqual(popupTitle(nil), "about:blank")
   }
 
   func testSeparatePreviewHoldsThePageScaledAtItsShapeAndGivesItBack() {
@@ -357,10 +577,10 @@ final class BrowserTests: XCTestCase {
 
   func testAPageAsksOnlyForWebAddressesAndAttachments() throws {
     var post = URLRequest(url: URL(string: "https://a.dev")!)
-    XCTAssertTrue(opensAsTab(post))
+    XCTAssertTrue(canRepeat(post))
     post.httpMethod = "POST"
-    XCTAssertFalse(opensAsTab(post))
-    XCTAssertFalse(opensAsTab(URLRequest(url: URL(string: "file:///etc/hosts")!)))
+    XCTAssertFalse(canRepeat(post))
+    XCTAssertFalse(canRepeat(URLRequest(url: URL(string: "file:///etc/hosts")!)))
     let response = { (disposition: String) in
       HTTPURLResponse(
         url: URL(string: "https://a.dev/a.pdf")!, statusCode: 200, httpVersion: nil,

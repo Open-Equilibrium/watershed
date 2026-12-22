@@ -13,12 +13,15 @@ void main() {
   late WebKitBrowserEngine engine;
   late int id;
 
-  Future<void> native(String method, Map<String, Object?> told) =>
-      messenger.handlePlatformMessage(
-        channel.name,
-        channel.codec.encodeMethodCall(MethodCall(method, {'id': id, ...told})),
-        null,
-      );
+  Future<Object?> native(String method, Map<String, Object?> told) async {
+    Object? answer;
+    await messenger.handlePlatformMessage(
+      channel.name,
+      channel.codec.encodeMethodCall(MethodCall(method, {'id': id, ...told})),
+      (reply) => answer = channel.codec.decodeEnvelope(reply!),
+    );
+    return answer;
+  }
 
   Future<void> status({
     String? url,
@@ -90,6 +93,44 @@ void main() {
     );
     expect(told.last.$1.failure, isNull);
     expect(told.last.$1.url, Uri.parse('https://a.dev/'));
+  });
+
+  test('a new page is refused unless Liquid gives it a place', () async {
+    final asked = {'view': -1, 'url': 'https://id.dev/', 'window': true};
+    expect(await native('popup', asked), isNull);
+    engine.requests.listen((request) {
+      final popup = request as BrowserPopup;
+      expect(popup.url, Uri.parse('https://id.dev/'));
+      expect(popup.asking, Uri.parse('https://a.dev/'));
+      popup.place = popup.window ? BrowserPlace.window : null;
+    });
+    asked['asking'] = 'https://a.dev/';
+    expect(await native('popup', asked), 'window');
+    expect(await native('popup', {...asked, 'window': false}), isNull);
+    expect(engine.windows, 1);
+    await native('windowClosed', {});
+    expect(engine.windows, 0);
+  });
+
+  test('a page another page opened keeps its own view, loads the address it '
+      'was opened with letter for letter and can close itself', () async {
+    late BrowserEngine opened;
+    engine.requests.listen((request) {
+      final popup = (request as BrowserPopup)..place = BrowserPlace.tab;
+      opened = popup.engine((_, {finished = false}) {});
+    });
+    const url = 'https://id.dev/%7eada';
+    calls.clear();
+    await native('popup', {'view': -7, 'url': url, 'window': false});
+    expect(calls, isEmpty);
+    await opened.load(Uri.parse(url));
+    expect(calls.single.arguments, {'id': -7, 'url': url});
+    final asks = <BrowserRequest>[];
+    opened.requests.listen(asks.add);
+    id = -7;
+    await native('closed', {});
+    expect(asks.single, isA<BrowserLeft>());
+    opened.dispose();
   });
 
   test('a closed page hears nothing more', () async {

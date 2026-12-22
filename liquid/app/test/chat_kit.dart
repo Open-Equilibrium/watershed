@@ -10,6 +10,7 @@ import 'package:liquid/src/agent/chat_view.dart';
 import 'package:liquid/src/agent/command_output.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/agent/tabs/sliding_tabs.dart';
+import 'package:liquid/src/browser/browser_engine.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/notifications/notification_settings.dart';
 import 'package:liquid/src/rust/api/command_output.dart';
@@ -160,6 +161,12 @@ class ChatBench {
   ShortcutSettings? shortcuts;
   var _sequence = 0;
 
+  FakeBrowserEngine _engine(BrowserReport report) {
+    final engine = FakeBrowserEngine(report, _engine);
+    engines.add(engine);
+    return engine;
+  }
+
   FakeSession get session => host.session;
 
   FakeGit get git => session.gitBackend;
@@ -185,10 +192,7 @@ class ChatBench {
         null => null,
       },
       notifications: notifications,
-      browserEngine: (report) {
-        engines.add(FakeBrowserEngine(report));
-        return engines.last;
-      },
+      browserEngine: _engine,
     ),
   );
 

@@ -24,8 +24,8 @@ class BrowserPages extends ChangeNotifier {
 
   BrowserHistory historyOf(String project) => _histories.of(project);
 
-  BrowserPage pageOf(String thread) {
-    final page = _live.remove(thread) ?? _revive(thread);
+  BrowserPage pageOf(String thread, {BrowserEngineFactory? made}) {
+    final page = _live.remove(thread) ?? _revive(thread, made ?? _create);
     _live[thread] = page;
     while (_live.length > browserLivePages) {
       final oldest = _live.keys.first;
@@ -35,6 +35,8 @@ class BrowserPages extends ChangeNotifier {
     }
     return page;
   }
+
+  int windowsOf(String page) => _live[page]?.windows ?? 0;
 
   BrowserMemo? memoOf(String page) => _memos[page];
 
@@ -68,11 +70,11 @@ class BrowserPages extends ChangeNotifier {
     super.dispose();
   }
 
-  BrowserPage _revive(String thread) {
+  BrowserPage _revive(String thread, BrowserEngineFactory create) {
     final memo = _memos[thread];
     final defaults = _defaults?.call() ?? const BrowserDefaults();
     final page = BrowserPage(
-      _create,
+      create,
       zoom: defaults.zoom,
       viewport: defaults.viewport,
     );

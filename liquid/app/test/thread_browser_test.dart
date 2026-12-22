@@ -10,7 +10,8 @@ import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/agent/browser_tab.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/composer_attachments.dart';
-import 'package:liquid/src/agent/right_panels.dart' show popupLimitText;
+import 'package:liquid/src/agent/right_panels.dart'
+    show popupLimit, popupLimitText;
 import 'package:liquid/src/agent/server_browser_tab.dart';
 import 'package:liquid/src/agent/session_menus.dart' show openerOf;
 import 'package:liquid/src/agent/tabs/sliding_tabs.dart';
@@ -354,12 +355,12 @@ void main() {
         .widget<SlidingTabs<String>>(find.byType(SlidingTabs<String>))
         .all
         .toList();
-    opener.ask(BrowserPopup(Uri.parse('https://a.dev/1')));
+    opener.popup('https://a.dev/1');
     await tester.pumpAndSettle();
     expect(open(), hasLength(2));
     expect(chat.engines.last.loads, [Uri.parse('https://a.dev/1')]);
     for (var number = 2; number <= 6; number++) {
-      opener.ask(BrowserPopup(Uri.parse('https://a.dev/$number')));
+      opener.popup('https://a.dev/$number');
     }
     await tester.pumpAndSettle();
     expect(open(), hasLength(6));
@@ -372,6 +373,42 @@ void main() {
     );
   });
 
+  testWidgets('a sign-in window is no tab but counts with them, and a page '
+      'that closes itself returns to its opener', (tester) async {
+    final chat = await showChat(tester);
+    await chat.openPanel('Browser');
+    await chat.browseTo('a.dev');
+    final opener = chat.engines.single;
+    List<String> open() => tester
+        .widget<SlidingTabs<String>>(find.byType(SlidingTabs<String>))
+        .all
+        .toList();
+    for (var number = 1; number <= popupLimit; number++) {
+      final popup = opener.popup('https://id.dev/$number', window: true);
+      expect(popup.place, BrowserPlace.window);
+    }
+    await tester.pumpAndSettle();
+    expect(open(), hasLength(1));
+    expect(chat.engines, hasLength(1));
+    expect(opener.popup('https://id.dev/6', window: true).place, isNull);
+    expect(opener.popup('https://a.dev/6').place, isNull);
+    expect(chat.state.notices.value.last.text, popupLimitText);
+
+    opener.windows--;
+    await chat.openPanel('Diff');
+    await tap(tester, chat.tab('a.dev'));
+    expect(opener.popup(null).place, BrowserPlace.tab);
+    await tester.pumpAndSettle();
+    expect(open(), hasLength(3));
+    expect(chat.engines.last.loads, isEmpty);
+    expect(chat.addressText, 'about:blank');
+    chat.engines.last.ask(const BrowserLeft());
+    await tester.pumpAndSettle();
+    expect(open(), hasLength(2));
+    expect(chat.addressText, contains('a.dev'));
+    expect(chat.engines.last.disposed, isTrue);
+  });
+
   testWidgets('a page on the web opens nothing on a remote agent host, and '
       'the preview in use stays', (tester) async {
     final chat = await showChat(tester);
@@ -382,14 +419,19 @@ void main() {
     await chat.browseTo('a.dev');
     final page = chat.engines.last
       ..navigated(BrowserStatus(url: Uri.parse('https://a.dev/')))
-      ..ask(BrowserPopup(Uri.parse('http://localhost:9200/')));
+      ..popup('http://localhost:9200/');
+    expect(page.popup('http://localhost:9200/', window: true).place, isNull);
     await tester.pumpAndSettle();
     expect(chat.engines.last, same(page));
     expect(chat.actions, isNot(contains(startsWith('preview '))));
     expect(chat.state.notices.value.last.text, contains('localhost:9200'));
-    page
-      ..navigated(BrowserStatus(url: Uri.parse('http://localhost:3000/')))
-      ..ask(BrowserPopup(Uri.parse('http://localhost:3000/help')));
+    page.navigated(BrowserStatus(url: Uri.parse('http://localhost:3000/')));
+    final web = page.popup(
+      'http://localhost:3000/help',
+      asking: 'https://a.dev/',
+    );
+    expect(web.place, isNull);
+    page.popup('http://localhost:3000/help');
     await tester.pumpAndSettle();
     expect(chat.engines.last, isNot(same(page)));
   });
@@ -408,12 +450,19 @@ void main() {
     await chat.openPanel('Browser');
     await chat.browseTo('localhost:3000');
     final page = chat.engines.last;
-    page.ask(BrowserPopup(Uri.parse('http://localhost:3000/help')));
+    page.popup('http://localhost:3000/help');
     await tester.pumpAndSettle();
     expect(chat.engines.last.loads, [Uri.parse('http://localhost:3000/help')]);
     expect(relays(), ['preview open 3000', 'preview open 3000']);
 
-    page.ask(BrowserPopup(Uri.parse('http://localhost:9200/')));
+    expect(
+      page.popup('http://localhost:3000/in', window: true).place,
+      BrowserPlace.window,
+    );
+    expect(
+      page.popup('http://localhost:9200/', window: true).place,
+      BrowserPlace.tab,
+    );
     await tester.pumpAndSettle();
     expect(chat.engines.last.loads, isEmpty);
     expect(chat.addressText, 'http://localhost:9200/');

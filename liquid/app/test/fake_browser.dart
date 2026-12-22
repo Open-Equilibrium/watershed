@@ -8,10 +8,12 @@ import 'package:liquid/src/browser/browser_failure.dart';
 import 'package:liquid/src/browser/browser_pick.dart';
 
 class FakeBrowserEngine implements BrowserEngine {
-  FakeBrowserEngine(this.report);
+  FakeBrowserEngine(this.report, [this.made]);
 
+  final BrowserEngineFactory? made;
   final BrowserReport report;
   final loads = <Uri>[];
+  Uri? _shown;
   final zooms = <double>[];
   final layouts = <double?>[];
   final finds = <(String, BrowserFindStep)>[];
@@ -47,7 +49,7 @@ class FakeBrowserEngine implements BrowserEngine {
   Widget get view => const SizedBox.expand(key: Key('browser view'));
 
   @override
-  Future<void> load(Uri url) async => loads.add(url);
+  Future<void> load(Uri url) async => loads.add(_shown = url);
 
   @override
   Future<void> reload() async => reloads++;
@@ -116,7 +118,7 @@ class FakeBrowserEngine implements BrowserEngine {
     return Uint8List.fromList([137, 80, 78, 71]);
   }
 
-  final _requests = StreamController<BrowserRequest>.broadcast();
+  final _requests = StreamController<BrowserRequest>.broadcast(sync: true);
   final downloads = <Uri>[];
   var focuses = 0;
 
@@ -124,6 +126,21 @@ class FakeBrowserEngine implements BrowserEngine {
   Stream<BrowserRequest> get requests => _requests.stream;
 
   void ask(BrowserRequest request) => _requests.add(request);
+
+  @override
+  var windows = 0;
+
+  BrowserPopup popup(String? url, {String? asking, bool window = false}) {
+    final popup = BrowserPopup(
+      url: url == null ? null : Uri.parse(url),
+      asking: asking == null ? _shown : Uri.parse(asking),
+      window: window,
+      engine: made ?? FakeBrowserEngine.new,
+    );
+    ask(popup);
+    if (popup.place == BrowserPlace.window) windows++;
+    return popup;
+  }
 
   @override
   Future<void> download(Uri url) async => downloads.add(url);
@@ -177,7 +194,10 @@ class FakeBrowserEngine implements BrowserEngine {
 
   void postFromPage(String message) => _pageMessages.add(message);
 
-  void navigated(BrowserStatus status) => report(status);
+  void navigated(BrowserStatus status) {
+    _shown = status.url ?? _shown;
+    report(status);
+  }
 
   void finished(BrowserStatus status) => report(status, finished: true);
 

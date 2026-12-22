@@ -138,10 +138,25 @@ sealed class BrowserRequest {
   const BrowserRequest();
 }
 
-class BrowserPopup extends BrowserRequest {
-  const BrowserPopup(this.url);
+enum BrowserPlace { window, tab }
 
-  final Uri url;
+class BrowserPopup extends BrowserRequest {
+  BrowserPopup({
+    required this.url,
+    required this.asking,
+    required this.window,
+    required this.engine,
+  });
+
+  final Uri? url;
+  final Uri? asking;
+  final bool window;
+  final BrowserEngineFactory engine;
+  BrowserPlace? place;
+}
+
+class BrowserLeft extends BrowserRequest {
+  const BrowserLeft();
 }
 
 class BrowserOffer extends BrowserRequest {
@@ -180,6 +195,8 @@ abstract interface class BrowserEngine {
   Widget get view;
 
   Stream<BrowserRequest> get requests;
+
+  int get windows;
 
   Future<void> download(Uri url);
 
@@ -286,6 +303,8 @@ class BrowserPage extends ChangeNotifier {
 
   Stream<BrowserRequest> get requests => _requests.stream;
 
+  int get windows => _engine.windows;
+
   List<BrowserOffer> get offers => List.unmodifiable(_offers);
 
   void _request(BrowserRequest request) {
@@ -336,6 +355,11 @@ class BrowserPage extends ChangeNotifier {
 
   static int? _loopbackPort(Uri? url) =>
       url != null && browserIsLoopback(url) ? url.port : null;
+
+  void showBlank() {
+    _status = BrowserStatus(url: Uri.parse('about:blank'));
+    notifyListeners();
+  }
 
   void openWhenShown(Uri url, {required bool mayRelay}) {
     _status = BrowserStatus(url: url);

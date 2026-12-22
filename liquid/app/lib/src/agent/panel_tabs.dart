@@ -224,7 +224,7 @@ class PanelTabs extends ChangeNotifier {
     shown: _shown,
   );
 
-  void close(Iterable<String> ids) {
+  void close(Iterable<String> ids, {String? next}) {
     final closing = ids.toSet();
     final rest = [
       for (final tab in _all)
@@ -237,7 +237,11 @@ class PanelTabs extends ChangeNotifier {
           .takeWhile((tab) => tab.id != active)
           .where((tab) => !closing.contains(tab.id))
           .length;
-      active = rest.isEmpty ? null : rest[math.min(before, rest.length - 1)].id;
+      active = rest.any((tab) => tab.id == next)
+          ? next
+          : rest.isEmpty
+          ? null
+          : rest[math.min(before, rest.length - 1)].id;
     }
     _set(all: rest, active: active, shown: _shown && rest.isNotEmpty);
   }

@@ -7,7 +7,7 @@ final class BrowserChannel: NSObject, FlutterPlatformViewFactory {
   static func register(with registrar: FlutterPluginRegistrar) {
     let channel = FlutterMethodChannel(
       name: "liquid/browser", binaryMessenger: registrar.messenger)
-    let views = BrowserViews { channel.invokeMethod($0, arguments: $1) }
+    let views = BrowserViews { channel.invokeMethod($0, arguments: $1, result: $2) }
     channel.setMethodCallHandler { call, result in
       views.call(call.method, call.arguments as? [String: Any] ?? [:]) { answer in
         switch answer {

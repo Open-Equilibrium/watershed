@@ -10,12 +10,14 @@ typealias BrowserAnswer = (Result<Any?, BrowserFault>) -> Void
 
 final class BrowserViews {
   private var views: [Int64: BrowserView] = [:]
-  private let send: (String, [String: Any]) -> Void
+  private var windows: [Int64: BrowserPopupWindow] = [:]
+  private var popups: Int64 = 0
+  private let send: (String, [String: Any], ((Any?) -> Void)?) -> Void
   private lazy var separates = SeparatePreviews { [weak self] id in
-    self?.send("separateClosed", ["id": id])
+    self?.send("separateClosed", ["id": id], nil)
   }
 
-  init(send: @escaping (String, [String: Any]) -> Void) { self.send = send }
+  init(send: @escaping (String, [String: Any], ((Any?) -> Void)?) -> Void) { self.send = send }
 
   func view(_ id: Int64) -> BrowserView? { views[id] }
 
@@ -37,7 +39,7 @@ final class BrowserViews {
         return answer(
           .failure(BrowserFault(code: "address", message: "The address is not a web page.")))
       }
-      view.load(URLRequest(url: url))
+      view.show(url)
     case "reload": view.reload()
     case "reloadFromOrigin": view.reloadFromOrigin()
     case "stop": view.stop()
@@ -100,22 +102,74 @@ final class BrowserViews {
 
   private func open(_ id: Int64) {
     guard views[id] == nil else { return }
-    views[id] = BrowserView(configuration: BrowserView.configuration(store: .default())) {
-      [weak self] in self?.tell($0, of: id)
+    add(BrowserView.configuration(store: .default()), as: id)
+  }
+
+  @discardableResult
+  private func add(
+    _ configuration: WKWebViewConfiguration, as id: Int64, shown: String? = nil
+  ) -> BrowserView {
+    let view = BrowserView(configuration: configuration, shown: shown) { [weak self] in
+      self?.tell($0, of: id)
     }
+    view.opens = { [weak self] in self?.popup($0, with: $1, from: id) }
+    views[id] = view
+    return view
+  }
+
+  private func popup(
+    _ popup: BrowserPopup, with configuration: WKWebViewConfiguration, from asking: Int64
+  ) -> BrowserView? {
+    let opener = windows[asking]?.opener ?? asking
+    popups -= 1
+    let id = popups
+    let view = add(configuration, as: id, shown: blankPage)
+    view.guardian.hold(popup.url)
+    send("popup", popup.arguments(id: opener, view: id)) { [weak self] place in
+      guard let self, self.views[id] === view else { return }
+      switch place as? String {
+      case "tab" where self.views[opener] != nil:
+        if popup.url == nil { view.guardian.letGo() }
+      case "window" where self.views[opener] != nil:
+        self.windows[id] = BrowserPopupWindow(
+          view, opener: opener, size: popup.window ?? popupSize,
+          over: self.views[asking]?.window ?? NSApp.mainWindow
+        ) { [weak self] in self?.left(id, opener: opener) }
+        view.guardian.letGo()
+      default: self.close(id)
+      }
+    }
+    return view
+  }
+
+  private func left(_ id: Int64, opener: Int64) {
+    windows[id] = nil
+    close(id)
+    send("windowClosed", ["id": opener], nil)
   }
 
   private func close(_ id: Int64) {
     separates.close(id)
-    views.removeValue(forKey: id)?.stop()
+    guard let view = views.removeValue(forKey: id) else { return }
+    view.guardian.letGo(false)
+    view.stop()
+    windows.values.filter { $0.opener == id }.forEach { $0.window.close() }
   }
 
   private func tell(_ event: BrowserEvent, of id: Int64) {
+    if let window = windows[id] {
+      if case .request(let request) = event {
+        send("request", request.arguments(id: window.opener), nil)
+      }
+      return window.heard(event)
+    }
     switch event {
-    case .status(let status): send("status", status.arguments.merging(["id": id]) { $1 })
+    case .status where views[id]?.guardian.holds == true: break
+    case .status(let status): send("status", status.arguments.merging(["id": id]) { $1 }, nil)
     case .message(let channel, let text):
-      send("message", ["id": id, "channel": channel, "text": text])
-    case .request(let request): send("request", request.arguments(id: id))
+      send("message", ["id": id, "channel": channel, "text": text], nil)
+    case .request(let request): send("request", request.arguments(id: id), nil)
+    case .closed: if id < 0 { send("closed", ["id": id], nil) }
     }
   }
 }

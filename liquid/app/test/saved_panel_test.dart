@@ -106,7 +106,7 @@ void main() {
     await before.browseTo('a.dev');
     final opener = before.engines.single;
     for (var number = 1; number <= popupLimit; number++) {
-      opener.ask(BrowserPopup(Uri.parse('https://b$number.dev/')));
+      opener.popup('https://b$number.dev/');
     }
     await tester.pumpAndSettle();
 
@@ -118,7 +118,7 @@ void main() {
     ]);
     final page = chat.engines.single;
     expect(page.loads, [Uri.parse('https://b$popupLimit.dev/')]);
-    page.ask(BrowserPopup(Uri.parse('https://c.dev/')));
+    page.popup('https://c.dev/');
     await tester.pumpAndSettle();
     expect(tabs(tester).last, '[c.dev]');
     expect(chat.engines.last.loads, [Uri.parse('https://c.dev/')]);
