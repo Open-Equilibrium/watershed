@@ -2,7 +2,7 @@ use liquid_app_runtime::{
     AppErrorKind, Confinement, DatabaseContents, DatabaseReader, MAX_DATABASE_BYTES,
 };
 use rusqlite::Connection;
-use std::{path::Path, path::PathBuf, process::Command, time::Instant};
+use std::{io::ErrorKind, path::Path, path::PathBuf, process::Command, time::Instant};
 
 const WORKER: &str = env!("CARGO_BIN_EXE_liquid-app-worker");
 const UNREADABLE: &str = "Could not preview this file.";
@@ -24,9 +24,14 @@ impl Drop for Folder {
 }
 
 fn folder(name: &str) -> Folder {
-    let folder = std::env::temp_dir().join(format!("liquid-db-{name}-{}", std::process::id()));
-    std::fs::create_dir_all(&folder).expect("the folder is made");
-    Folder(folder)
+    let id = std::process::id();
+    let free = (0..1000)
+        .map(|at| std::env::temp_dir().join(format!("liquid-db-{name}-{id}-{at}")))
+        .find(|folder| match std::fs::create_dir(folder) {
+            Err(error) if error.kind() == ErrorKind::AlreadyExists => false,
+            made => made.map(|()| true).expect("the folder is made"),
+        });
+    Folder(free.expect("a folder of its own"))
 }
 
 fn database(name: &str, sql: &str) -> Vec<u8> {
@@ -89,7 +94,7 @@ fn a_database_is_read_table_by_table_and_page_by_page() {
             vec![vec!["7".into(), "x".into()]]
         )
     );
-    for (table, page) in [(2, 0), (0, u64::MAX)] {
+    for (table, page) in [(2, 0), (0, u64::MAX), (0, i64::MAX as u64 / 50 + 1)] {
         let missing = reader.page(table, page).unwrap_err();
         assert_eq!(missing.message(), "This table is unavailable.");
     }
@@ -110,6 +115,32 @@ fn wide_rows_and_long_cells_are_cut() {
     let page = open(&file).unwrap().0.page(0, 0).unwrap();
     assert_eq!((page.columns.len(), page.rows[0].len()), (50, 50));
     assert_eq!(page.rows[0][0].chars().count(), 1024);
+}
+
+#[test]
+fn text_with_zero_characters_is_shown_whole_in_every_encoding() {
+    for encoding in ["UTF-8", "UTF-16le"] {
+        let file = database(
+            "zero",
+            &format!(
+                "PRAGMA encoding = '{encoding}'; CREATE TABLE Odd (a, b TEXT);
+                 INSERT INTO Odd VALUES ('left' || char(0) || 'right', char(0, 228, 0));"
+            ),
+        );
+        let page = open(&file).unwrap().0.page(0, 0).unwrap();
+        assert_eq!(page.rows, [["left␀right", "␀ä␀"]], "{encoding}");
+    }
+}
+
+#[test]
+fn a_file_of_a_later_format_is_refused_like_sqlite_refuses_it() {
+    let mut file = database("format", "CREATE TABLE Plain (a);");
+    for (written, read, opens) in [(1, 1, true), (2, 2, true), (1, 3, false), (255, 255, false)] {
+        file[18..20].copy_from_slice(&[written, read]);
+        let opened = open(&file).map(|(_, contents)| contents.separate_log);
+        let wanted = opens.then_some(read == 2).ok_or(UNREADABLE.to_owned());
+        assert_eq!(opened, wanted, "{written} {read}");
+    }
 }
 
 #[test]
@@ -234,6 +265,11 @@ fn a_damaged_file_never_does_more_than_fail() {
 
 #[test]
 fn a_reader_that_cannot_start_is_refused_and_the_worker_still_needs_its_confinement() {
+    let here = std::env::current_dir().unwrap();
+    let up = here.components().skip(1).map(|_| "..").collect::<PathBuf>();
+    let relative = up.join(Path::new(WORKER).strip_prefix("/").unwrap());
+    assert!(relative.is_relative() && relative.is_file());
+    assert!(DatabaseReader::open(&relative, confinement(), b"").is_ok());
     let missing = Path::new("/nonexistent/worker");
     assert!(DatabaseReader::open(missing, confinement(), b"").is_err());
     let status = Command::new(WORKER).arg("--database").status().unwrap();

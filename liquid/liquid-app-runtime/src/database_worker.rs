@@ -75,8 +75,12 @@ impl Database {
             if file.len() < HEADER_BYTES || !file.starts_with(MAGIC) {
                 return Err(Refusal::Unreadable);
             }
-            separate_log = file[FORMAT_VERSIONS].contains(&LOGGED);
-            file[FORMAT_VERSIONS].fill(ROLLBACK);
+            for version in &mut file[FORMAT_VERSIONS] {
+                if *version == LOGGED {
+                    separate_log = true;
+                    *version = ROLLBACK;
+                }
+            }
             connection.query_row(
                 &format!("PRAGMA hard_heap_limit = {HEAP_BYTES}"),
                 [],
@@ -105,7 +109,10 @@ impl Database {
 
     fn page(&self, PageRequest { table, page }: PageRequest) -> Result<DatabaseRows, Refusal> {
         let table = self.tables.get(table).ok_or(Refusal::NoSuchTable)?;
-        let offset = page.checked_mul(PAGE_ROWS).ok_or(Refusal::NoSuchTable)?;
+        let offset = page
+            .checked_mul(PAGE_ROWS)
+            .and_then(|offset| i64::try_from(offset).ok())
+            .ok_or(Refusal::NoSuchTable)?;
         let mut listing = self
             .connection
             .prepare(&format!("PRAGMA main.table_xinfo({})", quoted(table)))?;
@@ -124,7 +131,7 @@ impl Database {
                 let name = quoted(name);
                 format!(
                     "CASE WHEN typeof({name}) = 'blob' THEN length({name}) \
-                     ELSE substr(CAST({name} AS TEXT), 1, {MAX_CELL_CHARS}) END"
+                     ELSE CAST({name} AS TEXT) END"
                 )
             })
             .collect::<Vec<_>>()
@@ -157,7 +164,15 @@ fn shown(cell: ValueRef<'_>) -> String {
         ValueRef::Integer(1) => "[blob: 1 byte]".to_owned(),
         ValueRef::Integer(bytes) => format!("[blob: {bytes} bytes]"),
         ValueRef::Real(number) => number.to_string(),
-        ValueRef::Text(text) | ValueRef::Blob(text) => String::from_utf8_lossy(text).into_owned(),
+        ValueRef::Text(text) | ValueRef::Blob(text) => {
+            let start = &text[..text.len().min(MAX_CELL_CHARS * char::MAX_LEN_UTF8)];
+            let shown = String::from_utf8_lossy(start);
+            let visible = shown.chars().map(|letter| match letter {
+                '\0' => '␀',
+                letter => letter,
+            });
+            visible.take(MAX_CELL_CHARS).collect()
+        }
     }
 }
 

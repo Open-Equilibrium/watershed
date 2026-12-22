@@ -74,7 +74,8 @@ impl Process {
         flag: Option<&str>,
         max_response: usize,
     ) -> Result<Self, AppError> {
-        let mut child = sandbox::command(program, confinement)?
+        let program = resolved(program)?;
+        let mut child = sandbox::command(&program, confinement)?
             .args(flag)
             .env_clear()
             .current_dir("/")
@@ -129,11 +130,8 @@ impl Drop for Process {
 
 impl AppWorker {
     pub fn spawn(program: &Path, confinement: Confinement) -> Result<Self, AppError> {
-        let program = program
-            .canonicalize()
-            .map_err(|error| worker(format!("the App worker is unavailable: {error}")))?;
         let mut this = Self {
-            program,
+            program: resolved(program)?,
             confinement,
             process: None,
             app: None,
@@ -345,6 +343,12 @@ pub fn worker_program(executable: &Path) -> Result<PathBuf, AppError> {
     }
     let profile = directory.parent().filter(|_| directory.ends_with("deps"));
     Ok(profile.unwrap_or(directory).join(WORKER))
+}
+
+fn resolved(program: &Path) -> Result<PathBuf, AppError> {
+    program
+        .canonicalize()
+        .map_err(|error| worker(format!("the App worker is unavailable: {error}")))
 }
 
 fn wall_clock_deadline() -> Instant {
