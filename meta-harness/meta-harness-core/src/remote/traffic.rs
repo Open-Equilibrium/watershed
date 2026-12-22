@@ -5,52 +5,56 @@ use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
 use std::time::Duration;
 
+use futures_util::stream::{SplitSink, SplitStream};
+use futures_util::{SinkExt, StreamExt};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
-use tokio::time::Instant;
+use tokio::time::{Instant, Interval, sleep_until};
+use tokio_tungstenite::WebSocketStream;
+use tokio_tungstenite::tungstenite::{Message, Result, Utf8Bytes};
 
-use crate::util::{IDLE, lock};
+use crate::util::{IDLE, PING, lock, pings};
 
 const PROBE: Duration = Duration::from_secs(5);
 
-const SLOWEST_UPLOAD: f64 = 128.0 * 1024.0;
-const LONGEST_UPLOAD: Duration = Duration::from_secs(32);
+const LARGE: u64 = 64 * 1024;
+const BEHIND_LARGE: Duration = Duration::from_secs(PING.as_secs() + 2);
 
 struct Moved {
     heard: Instant,
-    sent_by: Instant,
-    sending: Duration,
+    written: u64,
+    arrived: u64,
 }
 
 #[derive(Clone)]
-pub(super) struct Traffic(Arc<Mutex<Moved>>);
+struct Traffic(Arc<Mutex<Moved>>);
 
 impl Traffic {
-    pub fn new() -> Self {
-        let now = Instant::now();
-        Self(Arc::new(Mutex::new(Moved {
-            heard: now,
-            sent_by: now,
-            sending: Duration::ZERO,
-        })))
-    }
-
     fn heard(&self) {
         lock(&self.0).heard = Instant::now();
     }
 
     fn sent(&self, bytes: usize) {
-        let (now, mut moved) = (Instant::now(), lock(&self.0));
-        let takes = Duration::from_secs_f64(bytes as f64 / SLOWEST_UPLOAD);
-        let from = moved.sent_by.max(now);
-        let until = (from + takes).min(now + LONGEST_UPLOAD);
-        moved.sent_by = until;
-        moved.sending += until - from;
+        lock(&self.0).written += bytes as u64;
     }
 }
 
-pub(super) struct Counted<S> {
-    pub stream: S,
-    pub traffic: Traffic,
+pub(crate) struct Counted<S> {
+    stream: S,
+    traffic: Traffic,
+}
+
+impl<S> Counted<S> {
+    pub fn new(stream: S) -> Self {
+        let moved = Moved {
+            heard: Instant::now(),
+            written: 0,
+            arrived: 0,
+        };
+        Self {
+            stream,
+            traffic: Traffic(Arc::new(Mutex::new(moved))),
+        }
+    }
 }
 
 impl<S: AsyncRead + Unpin> AsyncRead for Counted<S> {
@@ -90,54 +94,122 @@ impl<S: AsyncWrite + Unpin> AsyncWrite for Counted<S> {
     }
 }
 
-pub(super) struct Probes {
+struct Probe {
+    number: u64,
+    asked: Instant,
+}
+
+pub(crate) struct Out<S> {
+    sink: SplitSink<WebSocketStream<Counted<S>>, Message>,
     traffic: Traffic,
+    probes: u64,
+    marked: u64,
+}
+
+impl<S: AsyncRead + AsyncWrite + Unpin> Out<S> {
+    pub async fn send(&mut self, message: Message) -> Result<()> {
+        let probe = matches!(message, Message::Ping(_));
+        if probe {
+            self.probes += 1;
+        } else {
+            self.sink.send(message).await?;
+        }
+        let written = lock(&self.traffic.0).written;
+        if probe || written - self.marked >= LARGE {
+            self.marked = written;
+            let mark = [self.probes, written].map(u64::to_be_bytes).concat();
+            self.sink.send(Message::Ping(mark.into())).await?;
+        }
+        Ok(())
+    }
+
+    pub async fn close(&mut self) -> Result<()> {
+        self.sink.close().await
+    }
+}
+
+pub(crate) enum Heard {
+    Text(Utf8Bytes),
+    Beat,
+}
+
+pub(crate) struct Line<S> {
+    frames: SplitStream<WebSocketStream<Counted<S>>>,
+    traffic: Traffic,
+    beat: Interval,
     waiting: VecDeque<Probe>,
     last: u64,
 }
 
-struct Probe {
-    number: u64,
-    asked: Instant,
-    ahead: Duration,
-    sending: Duration,
-}
-
-impl Probes {
-    pub fn new(traffic: Traffic) -> Self {
-        Self {
+impl<S: AsyncRead + AsyncWrite + Unpin> Line<S> {
+    pub fn split(socket: WebSocketStream<Counted<S>>) -> (Out<S>, Self) {
+        let traffic = socket.get_ref().traffic.clone();
+        let (sink, frames) = socket.split();
+        let out = Out {
+            sink,
+            traffic: traffic.clone(),
+            probes: 0,
+            marked: 0,
+        };
+        let line = Self {
+            frames,
             traffic,
+            beat: pings(),
             waiting: VecDeque::new(),
             last: 0,
-        }
+        };
+        (out, line)
     }
 
-    pub fn ask(&mut self) -> Vec<u8> {
+    pub fn probe(&mut self) -> Message {
         self.last += 1;
-        let (asked, moved) = (Instant::now(), lock(&self.traffic.0));
         self.waiting.push_back(Probe {
             number: self.last,
-            asked,
-            ahead: moved.sent_by.saturating_duration_since(asked),
-            sending: moved.sending,
+            asked: Instant::now(),
         });
-        self.last.to_be_bytes().to_vec()
+        Message::Ping(Vec::new().into())
     }
 
-    pub fn answered(&mut self, payload: &[u8]) {
-        if let Ok(number) = payload.try_into().map(u64::from_be_bytes) {
-            self.waiting.retain(|probe| probe.number > number);
-        }
-    }
-
-    pub fn given_up_at(&self) -> Instant {
-        let moved = lock(&self.traffic.0);
-        match self.waiting.front() {
-            Some(probe) => {
-                let sending = probe.ahead + (moved.sending - probe.sending);
-                probe.asked.max(moved.heard) + sending + PROBE
+    pub async fn next(&mut self) -> Option<Heard> {
+        loop {
+            let end = self.given_up_at();
+            tokio::select! {
+                biased;
+                _ = self.beat.tick() => return Some(Heard::Beat),
+                frame = self.frames.next() => match frame {
+                    Some(Ok(Message::Text(text))) => return Some(Heard::Text(text)),
+                    Some(Ok(Message::Pong(payload))) => self.answered(&payload),
+                    Some(Ok(_)) => {}
+                    _ => return None,
+                },
+                () = sleep_until(end) => {
+                    if self.given_up_at() <= Instant::now() {
+                        return None;
+                    }
+                }
             }
-            None => moved.heard + IDLE,
         }
+    }
+
+    fn answered(&mut self, payload: &[u8]) {
+        if let Ok(mark) = <[u8; 16]>::try_from(payload) {
+            let mark = u128::from_be_bytes(mark);
+            let (number, arrived) = ((mark >> 64) as u64, mark as u64);
+            self.waiting.retain(|probe| probe.number > number);
+            lock(&self.traffic.0).arrived = arrived;
+        }
+    }
+
+    fn given_up_at(&self) -> Instant {
+        let moved = lock(&self.traffic.0);
+        let Some(probe) = self.waiting.front() else {
+            return moved.heard + IDLE;
+        };
+        let more = if moved.written.saturating_sub(moved.arrived) >= LARGE {
+            BEHIND_LARGE
+        } else {
+            Duration::ZERO
+        };
+        probe.asked.max(moved.heard) + PROBE + more
     }
 }
