@@ -220,9 +220,15 @@ extension _FakeQueries on FakeWorkspace {
           count: shown.length,
           rows: window(shown),
           totals: [for (final total in query.totals) _total(shown, total)],
+          follows: window(shown).isEmpty && query.totals.isEmpty
+              ? const []
+              : formulaTables[query.block] ?? const [],
         );
       }(),
-      BridgeQueryKind.groups => answer(groups: _groups(query)),
+      BridgeQueryKind.groups => answer(
+        groups: _groups(query),
+        follows: formulaTables[query.block] ?? const [],
+      ),
       BridgeQueryKind.search => answer(hits: _search(query)),
       BridgeQueryKind.workspace => answer(text: name, icon: icon),
       BridgeQueryKind.tables => answer(

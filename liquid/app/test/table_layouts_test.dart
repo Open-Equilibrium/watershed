@@ -75,6 +75,50 @@ void main() {
     expect(view().tabs.first.cards, isNull);
   });
 
+  for (final shown in [
+    BridgeLayout.table,
+    BridgeLayout.board,
+    BridgeLayout.calendar,
+  ]) {
+    testWidgets('a grouped ${shown.name} follows the Tables its formulas '
+        'use', (tester) async {
+      final today = DateTime.now().toIso8601String().substring(0, 10);
+      await layout(shown, tester, [
+        expenseRow('r1', 'Groceries', today, 'food', 84.2, true),
+      ]);
+      final table = view();
+      const rates = BridgeResource(
+        kind: BridgeResourceKind.table,
+        block: 'rates',
+      );
+      kit.fake.formulaTables[table.block] = [rates];
+      await kit.workspace.apply(
+        mutation(
+          BridgeMutationKind.setTabGroup,
+          page: kit.page,
+          view: table.id,
+          tab: table.tabs.first.id,
+          field: shown == BridgeLayout.calendar ? 'date' : 'category',
+        ),
+      );
+      await tester.pumpAndSettle();
+      if (shown == BridgeLayout.table) {
+        await tap(tester, find.byKey(const Key('fold group')).first);
+      }
+      int reads() => kit.fake.asked
+          .where(
+            (query) => shown == BridgeLayout.calendar
+                ? query.within?.matches == BridgeMatch.between
+                : query.kind == BridgeQueryKind.groups,
+          )
+          .length;
+      final before = reads();
+      kit.fake.announce(rates);
+      await tester.pumpAndSettle();
+      expect(reads(), before + 1);
+    });
+  }
+
   testWidgets('dragging a card to another column sets its '
       'value', (tester) async {
     await layout(BridgeLayout.board, tester, rows);

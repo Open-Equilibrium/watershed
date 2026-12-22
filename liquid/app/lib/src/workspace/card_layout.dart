@@ -1,10 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/database.dart';
+import '../rust/api/workspace.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'follow.dart';
 import 'row_popover.dart';
 import 'table_data.dart';
 import 'table_groups.dart';
@@ -43,6 +47,17 @@ abstract class CardLayoutState<T extends CardLayout> extends State<T> {
     cardFields = _cardFields;
   }
 
+  late final _followed = FollowedSources(
+    widget.data.views.state.workspace,
+    changed: () => unawaited(load()),
+    failed: widget.data.views.state.readFailed,
+  );
+
+  Future<void> load();
+
+  void follow(Iterable<BridgeAnswer> answers) =>
+      _followed.sync([for (final answer in answers) ...answer.follows]);
+
   @override
   void initState() {
     super.initState();
@@ -52,6 +67,7 @@ abstract class CardLayoutState<T extends CardLayout> extends State<T> {
   @override
   void dispose() {
     widget.inputs.removeListener(_forget);
+    _followed.dispose();
     super.dispose();
   }
 

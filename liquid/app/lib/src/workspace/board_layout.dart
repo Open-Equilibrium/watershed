@@ -54,7 +54,7 @@ class _BoardLayoutState extends CardLayoutState<BoardLayout> {
   @override
   void initState() {
     super.initState();
-    unawaited(_load());
+    unawaited(load());
   }
 
   @override
@@ -64,14 +64,15 @@ class _BoardLayoutState extends CardLayoutState<BoardLayout> {
         old.search != widget.search ||
         old.group?.id != widget.group?.id ||
         !sameSetup(old.tab, widget.tab)) {
-      unawaited(_load());
+      unawaited(load());
     }
   }
 
   String _key(BridgeCell value) =>
       '${value.kind.name} ${value.text} ${value.checked}';
 
-  Future<void> _load() async {
+  @override
+  Future<void> load() async {
     final group = widget.group;
     final read = ++_reads;
     if (group == null) {
@@ -81,7 +82,7 @@ class _BoardLayoutState extends CardLayoutState<BoardLayout> {
     final data = widget.data;
     final tab = widget.tab;
     try {
-      final groups = (await data.read(
+      final answer = await data.read(
         query(
           BridgeQueryKind.groups,
           block: data.block,
@@ -92,9 +93,9 @@ class _BoardLayoutState extends CardLayoutState<BoardLayout> {
           search: widget.search,
           groupUnit: groupUnitOf(tab),
         ),
-      )).groups;
+      );
       final columns = [
-        for (final shown in groups)
+        for (final shown in answer.groups)
           (
             group: shown,
             rows: shown.rows
@@ -103,6 +104,7 @@ class _BoardLayoutState extends CardLayoutState<BoardLayout> {
           ),
       ];
       if (mounted && read == _reads) {
+        follow([answer]);
         setState(() {
           _columns = columns;
           showAdded();
@@ -309,7 +311,7 @@ class _BoardLayoutState extends CardLayoutState<BoardLayout> {
                   onPressed: () {
                     final key = _key(column.group.value);
                     _limits[key] = (_limits[key] ?? _cardsShown) + _cardsShown;
-                    unawaited(_load());
+                    unawaited(load());
                   },
                   child: Text('${data.numbers.format(more)} more'),
                 ),
