@@ -80,7 +80,8 @@ pub fn images(text: &str) -> Vec<String> {
 struct Reader {
     pasted: bool,
     literal: bool,
-    pictures: bool,
+    chat: bool,
+    marked: bool,
     skipping: usize,
     items: Vec<Item>,
     line: Option<Line>,
@@ -122,9 +123,30 @@ impl Reader {
     }
 
     fn close(&mut self) {
-        if let Some(line) = self.line.take() {
+        if let Some(mut line) = self.line.take() {
+            if self.chat && listed(line.style) {
+                if self.marked {
+                    line.style = TextStyle::Paragraph;
+                    line.indent = (line.indent + 1).min(MAX_INDENT);
+                }
+                self.marked = true;
+            }
             self.items.push(Item::Line(line));
         }
+    }
+
+    fn drop_blank(&mut self) {
+        let task = matches!(
+            self.line,
+            Some(Line {
+                style: TextStyle::Todo { .. },
+                ..
+            })
+        );
+        if self.chat && task && !self.marked {
+            self.close();
+        }
+        self.line = None;
     }
 
     fn push(&mut self, text: &str, extra: Option<TextMark>) {
@@ -150,7 +172,8 @@ impl Reader {
         self.close();
         let mut line = raw_lines(source);
         line.style = self.style();
-        self.items.push(Item::Line(line));
+        self.line = Some(line);
+        self.close();
     }
 }
 
@@ -181,7 +204,7 @@ pub fn paste(text: &str, ours: bool) -> Vec<Item> {
 pub fn chat_blocks(text: &str) -> Vec<Item> {
     let reader = Reader {
         pasted: true,
-        pictures: true,
+        chat: true,
         ..Reader::default()
     };
     blocks(text, reader).collect()
@@ -284,7 +307,7 @@ fn read(reader: &mut Reader, body: &str, event: Event, range: std::ops::Range<us
                 .as_ref()
                 .is_none_or(|line| line.text().trim().is_empty());
             if alone && reader.cell.is_none() {
-                reader.line = None;
+                reader.drop_blank();
                 reader.items.push(Item::Math(math.trim().to_string()));
             } else {
                 reader.push(&format!("$${math}$$"), None);
@@ -307,6 +330,9 @@ fn read(reader: &mut Reader, body: &str, event: Event, range: std::ops::Range<us
         }
         Event::TaskListMarker(done) => {
             reader.item_style = Some(TextStyle::Todo { done });
+            if reader.chat {
+                reader.open();
+            }
             if let Some(line) = &mut reader.line {
                 line.style = TextStyle::Todo { done };
             }
@@ -373,6 +399,7 @@ fn start(reader: &mut Reader, body: &str, tag: Tag, range: std::ops::Range<usize
         }
         Tag::Item => {
             reader.close();
+            reader.marked = false;
             reader.item_style = Some(match reader.lists.last() {
                 Some(Some(_)) => TextStyle::Numbered,
                 _ => TextStyle::Bullet,
@@ -450,12 +477,23 @@ fn end(reader: &mut Reader, tag: TagEnd) {
                     .line
                     .as_ref()
                     .is_none_or(|line| line.text().trim().is_empty());
-                if reader.pictures && !url.is_empty() && reader.cell.is_none() {
-                    if alone {
-                        reader.line = None;
+                let link = reader.marks.iter().rev().find_map(|mark| match mark {
+                    TextMark::Link(to) => Some(to.clone()),
+                    _ => None,
+                });
+                if reader.chat && !url.is_empty() && reader.cell.is_none() {
+                    let named = link.map(|to| if alt.is_empty() { to } else { alt.clone() });
+                    let web = url.starts_with("https://") || url.starts_with("http://");
+                    if named.is_none() || !web {
+                        if alone {
+                            reader.drop_blank();
+                        }
+                        reader.close();
+                        reader.items.push(Item::Image { path: url, alt });
                     }
-                    reader.close();
-                    reader.items.push(Item::Image { path: url, alt });
+                    if let Some(named) = named {
+                        reader.push(&named, None);
+                    }
                 } else if local(&url) && alone && reader.cell.is_none() {
                     reader.line = None;
                     reader.items.push(Item::Image { path: url, alt });
