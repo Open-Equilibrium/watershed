@@ -14,8 +14,8 @@ const _soundHeight = 102.0;
 const _tile = Size(160, 120);
 
 String? playableType(String name, [String mimeType = '']) {
-  final type = mediaPageType(name) ?? mimeType;
-  return type.startsWith('audio/') || type.startsWith('video/') ? type : null;
+  final type = mediaPageType(name) ?? knownMediaType(mimeType);
+  return type == null || type.startsWith('font/') ? null : type;
 }
 
 String mediaUnavailable(String type) =>
