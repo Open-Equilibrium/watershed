@@ -52,6 +52,7 @@ mod revision_restore;
 mod revision_undo;
 mod role;
 mod row_json;
+mod row_page;
 mod search;
 mod section;
 mod section_value;

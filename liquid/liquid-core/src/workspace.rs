@@ -11,7 +11,7 @@ use crate::order::Order;
 use crate::store::{Store, Write};
 use crate::{
     Action, ActionId, Actor, AreaId, BlockId, Changed, Created, Document, Error, INDEX_VERSION,
-    IndexWrite, Operation, Origin, PageId, Permission, PersonId, SourceId, database,
+    IndexWrite, Operation, Origin, PageId, Permission, PersonId, RowId, SourceId, database,
 };
 
 pub const MAX_DEVICE_KEY: usize = 256;
@@ -33,6 +33,7 @@ pub struct Workspace<S: Store> {
     pub(crate) host_epoch: u64,
     pub(crate) checks: HashMap<(String, BlockId), crate::app_check::AppCheck>,
     pub(crate) page_bytes: usize,
+    pub(crate) row_pages: HashMap<PageId, (BlockId, RowId)>,
 }
 
 pub(crate) struct Loaded {
@@ -41,6 +42,7 @@ pub(crate) struct Loaded {
     pub(crate) bytes: usize,
     pub(crate) order: Option<Order>,
     pub(crate) databases: HashMap<BlockId, database::Index>,
+    pub(crate) begun: Option<Vec<u8>>,
 }
 
 impl Loaded {
@@ -51,6 +53,7 @@ impl Loaded {
             bytes: 0,
             order: None,
             databases: HashMap::new(),
+            begun: None,
         }
     }
 }
@@ -174,6 +177,7 @@ impl<S: Store> Workspace<S> {
             host_epoch: 0,
             checks: HashMap::new(),
             page_bytes: crate::MAX_PAGE_BYTES,
+            row_pages: HashMap::new(),
         })
     }
 
@@ -286,18 +290,15 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn doc(&mut self, document: &Document) -> Result<&mut AutoCommit, Error> {
         if !self.docs.contains_key(document) {
             let chunks = self.store.chunks(document)?;
-            if chunks.is_empty() {
-                return Err(Error::NotFound);
-            }
-            let bytes = chunks.iter().map(Vec::len).sum();
-            let doc = model::load(&chunks.concat(), &self.device)?;
-            self.docs.insert(
-                document.clone(),
-                Loaded {
-                    bytes,
-                    ..Loaded::new(doc, chunks.len())
+            let loaded = match document {
+                _ if !chunks.is_empty() => Loaded {
+                    bytes: chunks.iter().map(Vec::len).sum(),
+                    ..Loaded::new(model::load(&chunks.concat(), &self.device)?, chunks.len())
                 },
-            );
+                Document::Page(page) => self.unwritten_row_page(page)?,
+                _ => return Err(Error::NotFound),
+            };
+            self.docs.insert(document.clone(), loaded);
         }
         Ok(&mut self.docs.get_mut(document).expect("loaded above").doc)
     }
@@ -318,7 +319,9 @@ impl<S: Store> Workspace<S> {
         let Some(id) = requested else {
             return new();
         };
-        if self.store.chunks(&document(id.clone()))?.is_empty() {
+        let document = document(id.clone());
+        let held = matches!(&document, Document::Page(page) if self.row_pages.contains_key(page));
+        if !held && self.store.chunks(&document)?.is_empty() {
             Ok(id.clone())
         } else {
             Err(taken())
@@ -326,6 +329,9 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn area_of(&mut self, page: &PageId) -> Result<AreaId, Error> {
+        if self.row_pages.contains_key(page) {
+            return self.area_of_row_page(page);
+        }
         for area in model::areas(self.doc(&Document::Workspace)?) {
             let Ok(area_doc) = self.doc(&Document::Area(area.id.clone())) else {
                 continue;
@@ -334,7 +340,12 @@ impl<S: Store> Workspace<S> {
                 return Ok(area.id);
             }
         }
-        Err(Error::NotFound)
+        self.area_of_row_page(page)
+    }
+
+    fn area_of_row_page(&mut self, page: &PageId) -> Result<AreaId, Error> {
+        let table = self.table_of_row_page(page)?.ok_or(Error::NotFound)?;
+        self.live_table_area(&table)
     }
 
     pub(crate) fn table_doc(&mut self, table: &BlockId) -> Result<&mut AutoCommit, Error> {

@@ -241,7 +241,7 @@ impl<S: Store> Workspace<S> {
         let Some(database) = self.database(table)? else {
             return Ok(());
         };
-        let mut names: HashMap<BlockId, HashMap<RowId, String>> = HashMap::new();
+        let mut names: HashMap<BlockId, HashMap<RowId, (String, bool)>> = HashMap::new();
         for field in database
             .fields
             .iter()
@@ -259,20 +259,23 @@ impl<S: Store> Workspace<S> {
                 let Some(Cell::Links(linked)) = row.cell(&field.id).cloned() else {
                     continue;
                 };
-                let shown = linked
-                    .into_iter()
-                    .filter_map(|id| {
-                        let name = known.get(&id)?.clone();
-                        Some((id, name))
-                    })
-                    .collect();
+                let mut shown = Vec::new();
+                for id in linked {
+                    let Some((name, page)) = known.get(&id) else {
+                        continue;
+                    };
+                    if *page && !row.linked.contains(&id) {
+                        row.linked.push(id.clone());
+                    }
+                    shown.push((id, name.clone()));
+                }
                 row.links.push((field.id.clone(), shown));
             }
         }
         Ok(())
     }
 
-    fn row_names(&mut self, table: &BlockId) -> Result<HashMap<RowId, String>, Error> {
+    fn row_names(&mut self, table: &BlockId) -> Result<HashMap<RowId, (String, bool)>, Error> {
         let Some(database) = self.database(table)? else {
             return Ok(HashMap::new());
         };
@@ -298,7 +301,7 @@ impl<S: Store> Workspace<S> {
                     .cell(&first.id)
                     .map(|cell| cell.text(&first))
                     .unwrap_or_default();
-                (row.id, name)
+                (row.id, (name, row.page))
             })
             .collect())
     }

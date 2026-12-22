@@ -217,6 +217,7 @@ impl<S: Store> Workspace<S> {
             .map(|(document, _)| document.clone())
             .collect();
         let before = self.indexed(&shown)?;
+        let rows = self.rows_of(&shown)?;
         let mut touched = Vec::new();
         for (document, target) in targets {
             let doc = self.doc(&document)?;
@@ -231,7 +232,7 @@ impl<S: Store> Workspace<S> {
             let patches = doc
                 .diff(&current, &target)
                 .into_iter()
-                .filter(|patch| !hidden.contains(&patch.obj))
+                .filter(|patch| !hidden.contains(&patch.obj) && !patch::is_mark(patch))
                 .collect();
             patch::apply(doc, &mut patch::Ids::default(), patches)?;
             for view in &hidden {
@@ -272,6 +273,7 @@ impl<S: Store> Workspace<S> {
         if workspace_changed {
             touched.push(Document::Workspace);
         }
+        touched.extend(self.remark_row_pages(&touched.clone(), &rows)?);
         let connections = self.restored_connections(&touched)?;
         let (linked, mut linked_changes) = connection::connect(self, connections)?;
         touched.extend(linked);

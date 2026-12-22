@@ -6,6 +6,7 @@ mod conversations;
 mod history;
 mod markdown;
 mod pages;
+mod row_pages;
 mod tables;
 mod titles;
 

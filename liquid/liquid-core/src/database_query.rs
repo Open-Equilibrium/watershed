@@ -490,6 +490,8 @@ fn shown(live: &[&FieldId], row: &Indexed) -> Row {
         cells,
         computed: Vec::new(),
         links: Vec::new(),
+        page: row.written,
+        linked: Vec::new(),
     }
 }
 

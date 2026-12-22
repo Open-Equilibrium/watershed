@@ -37,6 +37,7 @@ pub(crate) const PAGE: &str = "page";
 pub(crate) const ICON: &str = "icon";
 pub(crate) const TILE: &str = "tile";
 pub(crate) const TEMPLATE: &str = "template";
+pub(crate) const WRITTEN: &str = "written";
 pub const GRID_COLUMNS: u8 = 12;
 pub const MAX_TILE_ROWS: u16 = 500;
 

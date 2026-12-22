@@ -1,0 +1,243 @@
+use std::collections::HashSet;
+
+use automerge::transaction::{CommitOptions, Transactable};
+use automerge::{ActorId, AutoCommit, ROOT};
+use sha2::{Digest, Sha256};
+
+use crate::model::{self, BLOCKS, TABLE, TABLES, VIEWS};
+use crate::store::Store;
+use crate::workspace::{Loaded, Workspace, Written};
+use crate::{BlockId, BlockKind, Changed, Document, Error, Mutation, PageId, RowId, database};
+
+const ROW: &str = "row";
+const FIXED: &str = "This Page belongs to a row: it is named by the row's first field and moves, is protected and is deleted with it.";
+
+fn digest(table: &BlockId, row: &RowId) -> [u8; 16] {
+    let hash = Sha256::digest(format!("row-page/{table}/{row}"));
+    std::array::from_fn(|at| hash[at])
+}
+
+pub(crate) fn id_of(table: &BlockId, row: &RowId) -> PageId {
+    let hex: String = digest(table, row)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    PageId::stored(&hex)
+}
+
+fn begin(device: &ActorId, table: &BlockId, row: &RowId) -> Result<Loaded, Error> {
+    let mut doc = model::document(&ActorId::from(&digest(table, row)[..]));
+    doc.put(ROOT, TABLE, table.as_str())?;
+    doc.put(ROOT, ROW, row.as_str())?;
+    model::create_maps(&mut doc, &[BLOCKS, VIEWS])?;
+    let options = CommitOptions::default().with_time(0);
+    let begun = doc
+        .commit_with(options)
+        .and_then(|hash| Some(doc.get_change_by_hash(&hash)?.bytes().into_owned()))
+        .ok_or(Error::NoChange)?;
+    Ok(Loaded {
+        begun: Some(begun),
+        ..Loaded::new(doc.with_actor(device.clone()), 0)
+    })
+}
+
+fn holder(doc: &AutoCommit, page: &PageId) -> Option<(BlockId, RowId)> {
+    let table = BlockId::stored(&model::string(doc, &ROOT, TABLE)?);
+    let row = RowId::stored(&model::string(doc, &ROOT, ROW)?);
+    (id_of(&table, &row) == *page).then_some((table, row))
+}
+
+impl<S: Store> Workspace<S> {
+    pub fn row_page(&mut self, table: &BlockId, row: &RowId) -> Result<PageId, Error> {
+        database::row_exists(self.table_doc(table)?, table, row)?;
+        let page = id_of(table, row);
+        if !self.row_pages.contains_key(&page) {
+            if self.any_page(&page).is_some() {
+                return Err(crate::id::taken());
+            }
+            self.row_pages
+                .insert(page.clone(), (table.clone(), row.clone()));
+        }
+        Ok(page)
+    }
+
+    pub fn row_of(&mut self, page: &PageId) -> Result<Option<(BlockId, RowId)>, Error> {
+        if let Some(known) = self.row_pages.get(page) {
+            return Ok(Some(known.clone()));
+        }
+        if self.any_page(page).is_some() {
+            return Ok(None);
+        }
+        let found = match self.doc(&Document::Page(page.clone())) {
+            Ok(doc) => holder(doc, page),
+            Err(Error::NotFound) => self.row_named(page)?,
+            Err(error) => return Err(error),
+        };
+        if let Some(found) = &found {
+            self.row_pages.insert(page.clone(), found.clone());
+        }
+        Ok(found)
+    }
+
+    fn row_named(&mut self, page: &PageId) -> Result<Option<(BlockId, RowId)>, Error> {
+        for table in self.tables()? {
+            let Ok((_, index)) = self.table_index(&table.id) else {
+                continue;
+            };
+            if let Some((row, _)) = index
+                .entries()
+                .find(|(row, _)| id_of(&table.id, row) == *page)
+            {
+                let row = row.clone();
+                return Ok(Some((table.id, row)));
+            }
+        }
+        Ok(None)
+    }
+
+    pub(crate) fn unwritten_row_page(&self, page: &PageId) -> Result<Loaded, Error> {
+        let (table, row) = self.row_pages.get(page).ok_or(Error::NotFound)?;
+        begin(&self.device, table, row)
+    }
+
+    pub(crate) fn table_of_row_page(&mut self, page: &PageId) -> Result<Option<BlockId>, Error> {
+        let Some((table, row)) = self.row_of(page)? else {
+            return Ok(None);
+        };
+        database::row_exists(self.table_doc(&table)?, &table, &row)?;
+        Ok(Some(table))
+    }
+
+    pub(crate) fn refuse_row_page(&mut self, mutation: &Mutation) -> Result<(), Error> {
+        let pages: Vec<&PageId> = match mutation {
+            Mutation::RenamePage { page, .. }
+            | Mutation::SetPageIcon { page, .. }
+            | Mutation::DeletePage { page }
+            | Mutation::ProtectPage { page, .. }
+            | Mutation::UnprotectPage { page }
+            | Mutation::DuplicatePage {
+                page,
+                template: false,
+                ..
+            } => vec![page],
+            Mutation::MovePage { page, parent, .. } => {
+                std::iter::once(page).chain(parent.as_ref()).collect()
+            }
+            _ => return Ok(()),
+        };
+        for page in pages {
+            if self.row_of(page)?.is_some() {
+                return Err(Error::Refused(FIXED.into()));
+            }
+        }
+        Ok(())
+    }
+
+    fn holds_content(&mut self, page: &PageId) -> Result<bool, Error> {
+        let (doc, order) = self.page(page)?;
+        Ok(order.placed_views().any(|view| {
+            view.kind != BlockKind::Section
+                || model::section_text(doc, view.block.as_str())
+                    .is_some_and(|text| text.chars().any(|c| c != '\n'))
+        }))
+    }
+
+    pub(crate) fn mark_row_pages(&mut self, written: &mut Written) -> Result<(), Error> {
+        let pages: Vec<PageId> = written
+            .touched
+            .iter()
+            .filter_map(|document| match document {
+                Document::Page(page) => Some(page.clone()),
+                _ => None,
+            })
+            .collect();
+        for page in pages {
+            let Some((table, row)) = holder(self.page_doc(&page)?, &page) else {
+                continue;
+            };
+            let holds = self.holds_content(&page)?;
+            let (doc, index) = match self.database_index(&table) {
+                Ok(found) => found,
+                Err(Error::NotFound) => continue,
+                Err(error) => return Err(error),
+            };
+            if database::mark_row(doc, index, &table, &row, holds)? {
+                let table_document = Document::Table(table.clone());
+                if !written.touched.contains(&table_document) {
+                    written.touched.push(table_document);
+                }
+                let changed = Changed::Table(table);
+                if !written.changed.contains(&changed) {
+                    written.changed.push(changed);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn rows_of(
+        &mut self,
+        documents: &[Document],
+    ) -> Result<HashSet<(BlockId, RowId)>, Error> {
+        let mut rows = HashSet::new();
+        for document in documents {
+            let Document::Table(table) = document else {
+                continue;
+            };
+            let (_, index) = self.database_index(table)?;
+            rows.extend(index.row_ids().into_iter().map(|row| (table.clone(), row)));
+        }
+        Ok(rows)
+    }
+
+    pub(crate) fn remark_row_pages(
+        &mut self,
+        documents: &[Document],
+        before: &HashSet<(BlockId, RowId)>,
+    ) -> Result<Vec<Document>, Error> {
+        for document in documents {
+            if let Some(loaded) = self.docs.get_mut(document) {
+                loaded.order = None;
+                loaded.databases.clear();
+            }
+        }
+        let mut written = Written {
+            touched: documents.to_vec(),
+            ..Written::default()
+        };
+        for (table, row) in self.rows_of(documents)?.difference(before) {
+            let page = Document::Page(id_of(table, row));
+            if !self.store.chunks(&page)?.is_empty() {
+                written.touched.push(page);
+            }
+        }
+        self.mark_row_pages(&mut written)?;
+        Ok(written
+            .touched
+            .into_iter()
+            .filter(|document| matches!(document, Document::Table(_)))
+            .collect())
+    }
+
+    pub(crate) fn leave_row_page(
+        &mut self,
+        table: &BlockId,
+        row: &RowId,
+        written: &mut Written,
+    ) -> Result<(), Error> {
+        let page = id_of(table, row);
+        match self.doc(&Document::Page(page.clone())) {
+            Ok(_) => self.leave_page(&page, written),
+            Err(Error::NotFound) => Ok(()),
+            Err(error) => Err(error),
+        }
+    }
+
+    pub(crate) fn live_table_area(&mut self, table: &BlockId) -> Result<crate::AreaId, Error> {
+        let doc = self.doc(&Document::Workspace)?;
+        let entry = model::live(doc, TABLES, table.as_str()).ok_or(Error::NotFound)?;
+        Ok(crate::AreaId::stored(
+            &model::string(doc, &entry, model::AREA).unwrap_or_default(),
+        ))
+    }
+}

@@ -1,0 +1,287 @@
+use liquid_core::{
+    AreaId, BlockId, Cell, Document, Error, FieldId, FieldKind, Found, MemoryStore, Mutation,
+    PageId, RowId, Store, Write,
+};
+
+use super::{entries, texts};
+use crate::common::*;
+
+struct Tickets {
+    w: Workspace,
+    area: AreaId,
+    board: PageId,
+    table: BlockId,
+    name: FieldId,
+    row: RowId,
+}
+
+fn tickets() -> Tickets {
+    let (mut w, area, board) = private_page("Ticket board");
+    let (tickets, _) = table(&mut w, &board, "Tickets");
+    let name = w.database(&tickets).unwrap().unwrap().fields[0].id.clone();
+    let bug = row(&mut w, &tickets);
+    set_cell(
+        &mut w,
+        &tickets,
+        &bug,
+        &name,
+        Cell::Text("CSV export breaks".into()),
+    );
+    Tickets {
+        w,
+        area,
+        board,
+        table: tickets,
+        name,
+        row: bug,
+    }
+}
+
+fn marked(w: &mut Workspace, table: &BlockId) -> Vec<bool> {
+    let rows = w.rows(table, &all()).unwrap().rows;
+    rows.into_iter().map(|row| row.page).collect()
+}
+
+fn found(w: &mut Workspace, text: &str) -> usize {
+    w.search(text, Found::Text, 10).unwrap().len()
+}
+
+fn chunks(w: &mut Workspace, page: &PageId) -> Vec<Vec<u8>> {
+    let mut store = w.replace_store(MemoryStore::default());
+    let chunks = store.chunks(&Document::Page(page.clone())).unwrap();
+    w.replace_store(store);
+    chunks
+}
+
+#[test]
+fn a_row_page_comes_into_being_with_its_first_block() {
+    let mut t = tickets();
+    let page = t.w.row_page(&t.table, &t.row).unwrap();
+    let before = entries(&mut t.w).len();
+    assert!(texts(&mut t.w, &page).is_empty());
+    assert_eq!(chunks(&mut t.w, &page), Vec::<Vec<u8>>::new());
+    assert_eq!(entries(&mut t.w).len(), before);
+    assert_eq!(marked(&mut t.w, &t.table), [false]);
+
+    let mut w = Workspace::open(t.w.into_store()).unwrap();
+    section(&mut w, &page, None, "Fields with commas break.");
+    assert_eq!(marked(&mut w, &t.table), [true]);
+    assert_eq!(found(&mut w, "commas"), 1);
+    assert_eq!(w.pages(&t.area).unwrap().len(), 1);
+
+    let mut w = Workspace::open(w.into_store()).unwrap();
+    assert_eq!(w.row_page(&t.table, &t.row).unwrap(), page);
+    assert_eq!(w.row_of(&page).unwrap(), Some((t.table.clone(), t.row)));
+    assert_eq!(texts(&mut w, &page), [["Fields with commas break."]]);
+    assert_eq!(marked(&mut w, &t.table), [true]);
+}
+
+#[test]
+fn two_devices_that_begin_at_the_same_time_end_with_one_page() {
+    let t = tickets();
+    let store = t.w.into_store();
+    let mut desk = Workspace::open(store.clone()).unwrap();
+    let mut laptop = Workspace::open(store).unwrap();
+    let page = desk.row_page(&t.table, &t.row).unwrap();
+    assert_eq!(laptop.row_page(&t.table, &t.row).unwrap(), page);
+    section(&mut desk, &page, None, "From the desk.");
+    section(&mut laptop, &page, None, "From the laptop.");
+    let sent = chunks(&mut laptop, &page);
+    let mut store = desk.into_store();
+    let writes: Vec<Write> = sent
+        .into_iter()
+        .map(|chunk| Write::Append {
+            document: Document::Page(page.clone()),
+            chunk,
+        })
+        .collect();
+    store.migrate(&writes).unwrap();
+    let mut desk = Workspace::open(store).unwrap();
+    let mut both = texts(&mut desk, &page).concat();
+    both.sort();
+    assert_eq!(both, ["From the desk.", "From the laptop."]);
+}
+
+#[test]
+fn an_emptied_row_page_counts_as_not_written_until_undo() {
+    let mut t = tickets();
+    let page = t.w.row_page(&t.table, &t.row).unwrap();
+    let (_, view) = section(&mut t.w, &page, None, "Steps");
+    t.w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(marked(&mut t.w, &t.table), [false]);
+    t.w.redo(&owner()).unwrap().unwrap();
+    assert_eq!(marked(&mut t.w, &t.table), [true]);
+    let empty = Mutation::RemoveView {
+        page: page.clone(),
+        view,
+    };
+    apply(&mut t.w, empty).unwrap();
+    assert_eq!(marked(&mut t.w, &t.table), [false]);
+    t.w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(marked(&mut t.w, &t.table), [true]);
+    assert_eq!(texts(&mut t.w, &page), [["Steps"]]);
+}
+
+#[test]
+fn reverting_the_first_block_keeps_the_mark_of_what_came_later() {
+    let mut t = tickets();
+    let page = t.w.row_page(&t.table, &t.row).unwrap();
+    let (_, first) = section(&mut t.w, &page, None, "First");
+    let begun = entries(&mut t.w)[0].actions.clone();
+    let code = Mutation::AddCalculationBlock {
+        id: None,
+        page: page.clone(),
+        after: Some(first),
+    };
+    apply(&mut t.w, code).unwrap();
+    t.w.revert(&owner(), &begun).unwrap();
+    assert_eq!(texts(&mut t.w, &page), [["Calculation"]]);
+    assert_eq!(marked(&mut t.w, &t.table), [true]);
+}
+
+#[test]
+fn deleting_a_row_takes_its_page_and_undo_brings_both_back() {
+    let mut t = tickets();
+    let page = t.w.row_page(&t.table, &t.row).unwrap();
+    section(&mut t.w, &page, None, "Fields with commas break.");
+    let (shown, view) = table_view(&mut t.w, &page, &t.table);
+    assert_eq!(shown, t.table);
+    let remove = Mutation::RemoveRow {
+        block: t.table.clone(),
+        row: t.row.clone(),
+    };
+    apply(&mut t.w, remove).unwrap();
+    assert_eq!(found(&mut t.w, "commas"), 0);
+    let views = t.w.table_views(&t.table).unwrap();
+    assert!(views.iter().all(|(_, shown)| *shown != view));
+    let gone = Mutation::AddSection {
+        id: None,
+        page: page.clone(),
+        after: None,
+        text: "late".into(),
+    };
+    assert_eq!(apply(&mut t.w, gone.clone()), Err(Error::NotFound));
+    assert_eq!(t.w.row_page(&t.table, &t.row), Err(Error::NotFound));
+
+    t.w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(found(&mut t.w, "commas"), 1);
+    assert_eq!(marked(&mut t.w, &t.table), [true]);
+    apply(&mut t.w, gone).unwrap();
+
+    let delete = Mutation::DeleteTable {
+        block: t.table.clone(),
+    };
+    apply(&mut t.w, delete).unwrap();
+    assert_eq!(found(&mut t.w, "commas"), 0);
+    t.w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(found(&mut t.w, "commas"), 1);
+    assert_eq!(marked(&mut t.w, &t.table), [true]);
+    let mut store = t.w.into_store();
+    let indexed = store.text_entries().unwrap().len();
+    store.index(&[], Some(0)).unwrap();
+    let mut w = Workspace::open(store).unwrap();
+    assert_eq!(found(&mut w, "commas"), 1);
+    assert_eq!(w.into_store().text_entries().unwrap().len(), indexed);
+}
+
+#[test]
+fn a_row_page_cannot_be_treated_as_a_page_of_the_explorer() {
+    let mut t = tickets();
+    let page = t.w.row_page(&t.table, &t.row).unwrap();
+    section(&mut t.w, &page, None, "Steps");
+    let board = t.board.clone();
+    for mutation in [
+        Mutation::RenamePage {
+            page: page.clone(),
+            title: "Other".into(),
+        },
+        Mutation::SetPageIcon {
+            page: page.clone(),
+            icon: "bug".into(),
+        },
+        Mutation::MovePage {
+            page: page.clone(),
+            parent: None,
+            place: liquid_core::Place::Last,
+        },
+        Mutation::MovePage {
+            page: board,
+            parent: Some(page.clone()),
+            place: liquid_core::Place::Last,
+        },
+        Mutation::DeletePage { page: page.clone() },
+        Mutation::DuplicatePage {
+            id: None,
+            page: page.clone(),
+            template: false,
+        },
+        Mutation::ProtectPage {
+            page: page.clone(),
+            roles: Vec::new(),
+        },
+        Mutation::UnprotectPage { page: page.clone() },
+    ] {
+        let refused = apply(&mut t.w, mutation);
+        assert!(
+            matches!(&refused, Err(Error::Refused(text)) if text.contains("belongs to a row")),
+            "{refused:?}"
+        );
+    }
+}
+
+#[test]
+fn an_id_an_ordinary_page_holds_is_never_a_row_page() {
+    let mut t = tickets();
+    let page = t.w.row_page(&t.table, &t.row).unwrap();
+    let take = Mutation::CreatePage {
+        id: Some(page.clone()),
+        area: t.area.clone(),
+        parent: None,
+        title: "Mine".into(),
+    };
+    assert!(matches!(
+        apply(&mut t.w, take.clone()),
+        Err(Error::Refused(_))
+    ));
+    let mut w = Workspace::open(t.w.into_store()).unwrap();
+    apply(&mut w, take).unwrap();
+    assert!(matches!(
+        w.row_page(&t.table, &t.row),
+        Err(Error::Refused(_))
+    ));
+}
+
+fn table_view(w: &mut Workspace, page: &PageId, table: &BlockId) -> (BlockId, liquid_core::ViewId) {
+    block(
+        w,
+        Mutation::AddTableView {
+            page: page.clone(),
+            after: None,
+            table: table.clone(),
+            title: String::new(),
+            tabs: Vec::new(),
+        },
+    )
+}
+
+#[test]
+fn a_linked_row_says_that_it_has_a_page() {
+    let mut t = tickets();
+    let epics = table_in_area(&mut t.w, &t.area, "Epics");
+    let epic = row(&mut t.w, &epics);
+    let link = field(&mut t.w, &t.table, "Epic", FieldKind::Link);
+    let to = Mutation::SetFieldLink {
+        block: t.table.clone(),
+        field: link.clone(),
+        table: Some(epics.clone()),
+    };
+    apply(&mut t.w, to).unwrap();
+    let linked = Cell::Links(vec![epic.clone()]);
+    set_cell(&mut t.w, &t.table, &t.row, &link, linked);
+    let shown = |w: &mut Workspace| w.rows(&t.table, &all()).unwrap().rows[0].linked.clone();
+    assert!(shown(&mut t.w).is_empty());
+    let page = t.w.row_page(&epics, &epic).unwrap();
+    section(&mut t.w, &page, None, "Goal");
+    assert_eq!(shown(&mut t.w), [epic]);
+    let _ = &t.name;
+}

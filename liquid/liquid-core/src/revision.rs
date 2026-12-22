@@ -859,8 +859,11 @@ impl<S: Store> Workspace<S> {
             changed.push(Changed::Capabilities);
         }
         let after = self.indexed(documents)?;
-        for (found, id) in &before {
-            if after.contains(&(*found, id.clone())) {
+        let shown: HashSet<&(crate::Found, String)> = after.iter().collect();
+        let known: HashSet<&(crate::Found, String)> = before.iter().collect();
+        for entry in &before {
+            let (found, id) = entry;
+            if shown.contains(entry) {
                 continue;
             }
             index.extend(unindexed(&mut self.store, *found, id)?);
@@ -868,8 +871,9 @@ impl<S: Store> Workspace<S> {
                 index.extend(self.unindexed_page(&PageId::stored(id))?);
             }
         }
-        for (found, id) in &after {
-            if *found == crate::Found::Page && !before.contains(&(*found, id.clone())) {
+        for entry in &after {
+            let (found, id) = entry;
+            if *found == crate::Found::Page && !known.contains(entry) {
                 index.extend(self.page_text(&PageId::stored(id))?);
             }
         }
