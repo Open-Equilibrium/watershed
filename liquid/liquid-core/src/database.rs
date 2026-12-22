@@ -164,13 +164,9 @@ impl Index {
                 }
             }
         }
-        if from < self.rows.len() {
-            let mut at = 0;
-            self.rows.retain(|row| {
-                at += 1;
-                at <= from || self.positions.contains_key(&row.id)
-            });
-        }
+        self.rows
+            .extract_if(from.., |row| !self.positions.contains_key(&row.id))
+            .for_each(drop);
         for row in placed.values() {
             from = from.min(self.spot(&row.sort, &row.id));
         }
