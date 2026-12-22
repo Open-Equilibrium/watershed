@@ -5,11 +5,11 @@ use meta_harness_core::{
     GuideStop, HandoffRequest, HtmlRender, ItemDetail, ItemId, ItemKind, ItemStatus, LineCount,
     McpSignIn, ModelChoice, ModelUsage, OptionValue, PendingRequest, PromptSuggestion,
     PullRequestArtifact, PullRequestCheck, PullRequestDetail, PullRequestFile, PullRequestLabel,
-    PullRequestSummary, Question, Reaction, Request, RequestId, ReviewGuide, ReviewGuideState,
-    ReviewPosition, ReviewThread, SecretField, SecretRequest, SetupPhase, SetupScript, SetupStage,
-    SetupStageKind, SetupStatus, Statistics, StepStatus, TaskStep, ThreadActivity, ThreadComment,
-    ThreadEvent, ThreadFailure, TimelineEvent, ToolAction, ToolCalls, ToolUse, TurnId,
-    TurnStatistics, Usage, WorktreeSetup,
+    PullRequestSummary, Question, Reaction, RepositoryDiff, Request, RequestId, ReviewGuide,
+    ReviewGuideState, ReviewPosition, ReviewThread, SecretField, SecretRequest, SetupPhase,
+    SetupScript, SetupStage, SetupStageKind, SetupStatus, Statistics, StepStatus, TaskStep,
+    ThreadActivity, ThreadComment, ThreadEvent, ThreadFailure, TimelineEvent, ToolAction,
+    ToolCalls, ToolUse, TurnDiff, TurnId, TurnStatistics, Usage, WorktreeSetup,
 };
 
 use crate::api::events::{
@@ -1146,4 +1146,49 @@ fn what_a_thread_waits_on_or_failed_with_crosses_with_its_hidden_characters_show
     assert_eq!(setup.script.unwrap().terminal, "setup-1");
     assert_eq!(setup.stages[0].tail, ["no<U+202E>"]);
     assert!(setup.handed_off);
+}
+
+#[test]
+fn a_turn_diff_names_the_files_of_each_repository_from_the_threads_folder() {
+    let patch = "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -1 +1 @@\n-one\n+two\n";
+    let repository = |name: &str, folder: &str, diff: &str| RepositoryDiff {
+        name: name.to_owned(),
+        repository_path: format!("/p/{name}"),
+        relative_path: folder.to_owned(),
+        diff: diff.to_owned(),
+    };
+    let sections = convert::diff_sections(TurnDiff {
+        diff: patch.to_owned(),
+        repositories: vec![
+            repository("api", "api", patch),
+            repository("web", "../web", patch),
+            repository("quiet", "quiet", ""),
+        ],
+    });
+    let listed: Vec<_> = sections
+        .iter()
+        .map(|(section, patches)| {
+            assert_eq!(patches.len(), 1);
+            assert!(patches[0].contains("+two"));
+            (
+                section.repository_path.as_deref(),
+                section.name.as_str(),
+                section.folder.as_str(),
+                section.files[0].path.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            (None, "", "", "a.rs"),
+            (Some("/p/api"), "api", "api", "api/a.rs"),
+            (Some("/p/web"), "web", "../web", "../web/a.rs"),
+        ]
+    );
+    let plain = convert::diff_sections(TurnDiff {
+        diff: String::new(),
+        repositories: Vec::new(),
+    });
+    assert!(plain.is_empty());
 }

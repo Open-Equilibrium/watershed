@@ -61,6 +61,12 @@ pub(super) async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Val
         ThreadCall::BrowserOpen { url, viewport } => to(thread
             .browser_open(url.as_deref(), viewport.as_ref())
             .await?),
+        ThreadCall::BrowserDownload { tab, id } => to(thread.browser_download(&tab, &id).await?),
+        ThreadCall::BrowserUpload {
+            tab,
+            chooser,
+            files,
+        } => to(thread.browser_upload(&tab, &chooser, &files).await?),
         ThreadCall::PreviewOpen(_)
         | ThreadCall::PreviewWrite { .. }
         | ThreadCall::PreviewClose
@@ -68,6 +74,7 @@ pub(super) async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Val
         ThreadCall::ListFiles(directory) => to(thread.list_files(directory.as_deref()).await?),
         ThreadCall::ReadFile(path) => to(thread.read_file(&path).await?),
         ThreadCall::WriteFile { path, contents } => to(thread.write_file(&path, &contents).await?),
+        ThreadCall::Terminals => to(thread.terminals().await?),
         ThreadCall::FileShell => to(thread.file_shell().await?),
         ThreadCall::HtmlRenderPage { attachment, title } => {
             to(thread.html_render_page(&attachment, &title).await?)
@@ -80,6 +87,8 @@ pub(super) async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Val
         ThreadCall::ReadAsset(path) => to(thread.read_asset(&path).await?),
         ThreadCall::ReadMedia(media) => to(thread.read_media(&media).await?),
         ThreadCall::CancelSetup => to(thread.cancel_setup().await?),
+        ThreadCall::RetrySetup(turn) => to(thread.retry_setup(turn).await?),
+        ThreadCall::MoveQueued { turn, before } => to(thread.move_queued(turn, before).await?),
         ThreadCall::RecoverFromLimit { resume, snooze } => {
             to(thread.recover_from_limit(resume, snooze).await?)
         }

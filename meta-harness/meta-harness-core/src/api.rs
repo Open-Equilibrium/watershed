@@ -17,7 +17,7 @@ pub const API_HEADER: &str = "meta-harness-api";
 
 pub const PAIRING_HEADER: &str = "meta-harness-pairing";
 
-pub const API_VERSION: u32 = 42;
+pub const API_VERSION: u32 = 46;
 
 pub const UNKNOWN_REQUEST: &str = "Meta-Harness does not understand this request";
 
@@ -186,6 +186,15 @@ pub(crate) enum HostCall {
     ChangeTask {
         id: String,
         change: crate::TaskChange,
+    },
+    AddTask(crate::NewTask),
+    TaskProjects,
+    TaskWebhook(String),
+    RenewTaskWebhook(String),
+    TaskDeliveries(String),
+    TaskRequest {
+        id: String,
+        delivery: String,
     },
     ToolApprovals,
     RevokeToolApprovals(Vec<crate::ToolApproval>),
@@ -408,6 +417,7 @@ pub(crate) enum ThreadCall {
         pid: u32,
         port: u16,
     },
+    Terminals,
     TerminalOpen {
         terminal: String,
         cols: u16,
@@ -446,6 +456,15 @@ pub(crate) enum ThreadCall {
     BrowserInput {
         connection: String,
         message: serde_json::Value,
+    },
+    BrowserDownload {
+        tab: String,
+        id: String,
+    },
+    BrowserUpload {
+        tab: String,
+        chooser: String,
+        files: Vec<crate::BrowserFile>,
     },
     ListFiles(Option<String>),
     ReadFile(String),
@@ -503,6 +522,11 @@ pub(crate) enum ThreadCall {
     LinkDecline(String),
     HandoffAdopt,
     CancelSetup,
+    RetrySetup(u64),
+    MoveQueued {
+        turn: u64,
+        before: Option<u64>,
+    },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -766,6 +790,11 @@ pub(crate) enum Stream {
         terminal: String,
         cols: u16,
         rows: u16,
+    },
+    CommandOutput {
+        root: String,
+        id: String,
+        item: crate::event::ItemId,
     },
     Preview {
         root: String,

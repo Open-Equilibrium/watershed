@@ -109,6 +109,24 @@ async fn missing_tab_closes(thread: &remote::Thread) {
     let tabs = thread.browser_tabs().await.unwrap();
     assert_eq!(tabs.current(), Vec::new());
 
+    let missing = thread
+        .browser_download("missing-tab", "missing")
+        .await
+        .unwrap_err();
+    assert!(missing.contains("404"), "{missing}");
+    let file = meta_harness_core::BrowserFile {
+        name: "a \"quoted\" name.json".to_owned(),
+        mime_type: "application/json".to_owned(),
+        bytes: b"{}".to_vec(),
+    };
+    for files in [vec![file], Vec::new()] {
+        let gone = thread
+            .browser_upload("missing-tab", "missing", files)
+            .await
+            .unwrap_err();
+        assert!(gone.contains("no longer open"), "{gone}");
+    }
+
     let mut view = thread
         .browser_view("viewer-1", "missing-tab", 800, 600)
         .await

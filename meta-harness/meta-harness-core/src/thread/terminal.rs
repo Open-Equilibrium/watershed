@@ -2,6 +2,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::Thread;
+use crate::git::text;
+use crate::host::{TERMINALS, each};
 use crate::t3::{Failure, Subscription};
 
 const HISTORY_BYTES: u64 = 512 * 1024;
@@ -109,11 +111,25 @@ impl Thread {
         cols: u16,
         rows: u16,
     ) -> Result<TerminalEvents, String> {
-        let mut input = self.terminal_launch(terminal, cols, rows);
-        input["maxHistoryBytes"] = json!(HISTORY_BYTES);
-        input["supportsSnapshotSequenceState"] = json!(true);
+        let input = json!({
+            "threadId": self.id,
+            "terminalId": terminal,
+            "cols": cols,
+            "rows": rows,
+            "maxHistoryBytes": HISTORY_BYTES,
+            "supportsSnapshotSequenceState": true,
+        });
         Ok(TerminalEvents(
             self.client.stream("terminal.attach", input).await?,
         ))
+    }
+
+    pub async fn terminals(&self) -> Result<Vec<String>, String> {
+        let listed = self.client.first(TERMINALS).await?.unwrap_or_default();
+        Ok(each(&listed["terminals"])
+            .filter(|terminal| terminal["threadId"] == self.id.as_str())
+            .filter(|terminal| matches!(terminal["status"].as_str(), Some("running" | "starting")))
+            .map(|terminal| text(&terminal["terminalId"]))
+            .collect())
     }
 }

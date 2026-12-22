@@ -7,6 +7,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import '../rust/api/session.dart';
+import 'browser_address.dart';
 import 'browser_failure.dart';
 import 'browser_pick.dart';
 import 'browser_viewport.dart';
@@ -131,8 +132,58 @@ enum BrowserAppearance {
 
 typedef BrowserEngineFactory = BrowserEngine Function(BrowserReport report);
 
+const _offersShown = 3;
+
+sealed class BrowserRequest {
+  const BrowserRequest();
+}
+
+class BrowserPopup extends BrowserRequest {
+  const BrowserPopup(this.url);
+
+  final Uri url;
+}
+
+class BrowserOffer extends BrowserRequest {
+  const BrowserOffer(this.url, this.name);
+
+  final Uri url;
+  final String name;
+}
+
+sealed class BrowserDownloadEnd {
+  const BrowserDownloadEnd();
+}
+
+abstract final class BrowserDownloads {
+  static final _ended = StreamController<BrowserDownloadEnd>.broadcast();
+
+  static Stream<BrowserDownloadEnd> get ended => _ended.stream;
+
+  static void end(BrowserDownloadEnd download) => _ended.add(download);
+}
+
+class BrowserSaved extends BrowserDownloadEnd {
+  const BrowserSaved(this.path);
+
+  final String path;
+}
+
+class BrowserSaveFailed extends BrowserDownloadEnd {
+  const BrowserSaveFailed(this.name, this.reason);
+
+  final String name;
+  final String reason;
+}
+
 abstract interface class BrowserEngine {
   Widget get view;
+
+  Stream<BrowserRequest> get requests;
+
+  Future<void> download(Uri url);
+
+  Future<void> focus();
 
   Future<void> load(Uri url);
 
@@ -184,11 +235,15 @@ class BrowserPage extends ChangeNotifier {
     _engine = create(_report);
     _picks = _engine.pickMessages.listen(_pickMessage);
     _separateClosed = _engine.separateClosed.listen((_) => _leftWindow());
+    _asked = _engine.requests.listen(_request);
   }
 
   late final BrowserEngine _engine;
   late final StreamSubscription<String> _picks;
   late final StreamSubscription<void> _separateClosed;
+  late final StreamSubscription<BrowserRequest> _asked;
+  final _requests = StreamController<BrowserRequest>.broadcast(sync: true);
+  final _offers = <BrowserOffer>[];
   var _separate = false;
   final _annotations = StreamController<BrowserPickSubmitted>.broadcast();
   final _failures = StreamController<String>.broadcast();
@@ -204,6 +259,7 @@ class BrowserPage extends ChangeNotifier {
   var _shots = 0;
   BrowserPickSelection? _selection;
   Uri? _unloaded;
+  int? _relayPort;
   var _disposed = false;
 
   BrowserStatus get status => _status;
@@ -224,6 +280,35 @@ class BrowserPage extends ChangeNotifier {
 
   BrowserPickTool get pickTool => _selection?.tool ?? BrowserPickTool.select;
 
+  Stream<BrowserRequest> get requests => _requests.stream;
+
+  List<BrowserOffer> get offers => List.unmodifiable(_offers);
+
+  void _request(BrowserRequest request) {
+    if (_disposed) return;
+    if (request is! BrowserOffer) {
+      _requests.add(request);
+      return;
+    }
+    _offers.add(request);
+    if (_offers.length > _offersShown) _offers.removeAt(0);
+    notifyListeners();
+  }
+
+  void drop(BrowserOffer offer) {
+    if (_offers.remove(offer)) notifyListeners();
+  }
+
+  Future<void> save(BrowserOffer offer) {
+    drop(offer);
+    return _call('download ${offer.name}', () => _engine.download(offer.url));
+  }
+
+  Future<void> focus() async {
+    if (_disposed || _separate || _status.url == null) return;
+    await _call('focus the page', _engine.focus);
+  }
+
   Stream<BrowserPickSubmitted> get annotations => _annotations.stream;
 
   BrowserMemo get memo => (
@@ -237,9 +322,21 @@ class BrowserPage extends ChangeNotifier {
 
   Uri? get unloadedUrl => _unloaded;
 
-  void openWhenShown(Uri url) {
+  bool mayRelay(Uri url) => _relayPort == url.port;
+
+  void allowRelay(Uri? url) {
+    if (_disposed) return;
+    _relayPort = _loopbackPort(url);
+    notifyListeners();
+  }
+
+  static int? _loopbackPort(Uri? url) =>
+      url != null && browserIsLoopback(url) ? url.port : null;
+
+  void openWhenShown(Uri url, {required bool mayRelay}) {
     _status = BrowserStatus(url: url);
     _unloaded = url;
+    _relayPort = mayRelay ? _loopbackPort(url) : null;
     notifyListeners();
   }
 
@@ -541,6 +638,8 @@ class BrowserPage extends ChangeNotifier {
       unawaited(_engine.separate(open: false).catchError((Object _) {}));
     }
     unawaited(_separateClosed.cancel());
+    unawaited(_asked.cancel());
+    unawaited(_requests.close());
     unawaited(_picks.cancel());
     unawaited(_annotations.close());
     unawaited(_failures.close());

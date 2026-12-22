@@ -62,7 +62,7 @@ pub(crate) fn paths(
     };
     let deps = change.deps().to_vec();
     let mut found: Vec<Vec<String>> = Vec::new();
-    for patch in doc.diff(&deps, &[*hash]) {
+    for patch in doc.diff(&deps, [*hash]) {
         let last = match &patch.action {
             automerge::PatchAction::PutMap { key, .. }
             | automerge::PatchAction::DeleteMap { key } => Some(key.as_str()),
@@ -243,7 +243,7 @@ impl<S: Store> Workspace<S> {
                 };
                 let doc = self.doc(document)?;
                 let past = doc.fork_at(deps)?;
-                let now = doc.fork_at(&[*hash])?;
+                let now = doc.fork_at([*hash])?;
                 for (target, _) in &found {
                     let before = summary(&past, target);
                     let after = summary(&now, target);

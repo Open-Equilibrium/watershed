@@ -9,6 +9,7 @@ import 'attachments.dart';
 import 'browser.dart';
 import 'capabilities.dart';
 import 'capability_sets.dart';
+import 'command_output.dart';
 import 'details.dart';
 import 'events.dart';
 import 'files.dart';
@@ -33,8 +34,11 @@ import 'usage.dart';
 import 'workflows.dart';
 
 // These functions are ignored because they are not marked as `pub`: `answers_devices`, `built_in_in`, `connect_remote_with`, `export_record_to`, `issue_link`, `new`, `outgoing_of`, `pump`, `range_diff`, `repeat`, `resubscribe`, `run`, `spawn_stream`, `start_built_in_in`, `subscribe_again`, `summary`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `drop`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `drop`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `agent_announcements_with`, `automations_with`, `events_with`, `follow`, `forward`, `lineage_with`, `servers_with`, `thread_changes_with`
+
+bool callUnanswered({required String error}) =>
+    RustLib.instance.api.crateApiSessionCallUnanswered(error: error);
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<AgentHost>>
 abstract class AgentHost implements RustOpaqueInterface {
@@ -52,6 +56,8 @@ abstract class AgentHost implements RustOpaqueInterface {
     required String instance,
     required String model,
   });
+
+  Future<BridgeAddedRoutine> addScheduledTask({required BridgeNewTask task});
 
   Stream<BridgeEvent> agentAnnouncements();
 
@@ -79,6 +85,7 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<BridgeAddedRoutine> agentRoutineAdd({
     required String name,
+    required String id,
     required String title,
     required String prompt,
     required BridgeSchedule schedule,
@@ -283,6 +290,8 @@ abstract class AgentHost implements RustOpaqueInterface {
     required String model,
   });
 
+  Future<String> renewScheduledTaskWebhook({required String id});
+
   Future<void> resumeWorkflow({required String runId});
 
   Future<void> revokeToolApprovals({
@@ -295,6 +304,19 @@ abstract class AgentHost implements RustOpaqueInterface {
     required String name,
     required String source,
   });
+
+  Future<List<BridgeWebhookDelivery>> scheduledTaskDeliveries({
+    required String id,
+  });
+
+  Future<List<BridgeTaskProject>> scheduledTaskProjects();
+
+  Future<BridgeWebhookRequest> scheduledTaskRequest({
+    required String id,
+    required String delivery,
+  });
+
+  Future<String> scheduledTaskWebhook({required String id});
 
   Stream<List<BridgeScheduledTask>> scheduledTasks();
 
@@ -452,6 +474,7 @@ abstract class AgentProject implements RustOpaqueInterface {
     required List<BridgeAttachment> attachments,
     required List<BridgeReviewComment> reviewComments,
     required List<BridgePreviewAnnotation> previewAnnotations,
+    required List<BridgeThreadReference> threads,
     required BridgeSetChoice choice,
     required BridgeToolChanges changes,
   });
@@ -466,6 +489,7 @@ abstract class AgentProject implements RustOpaqueInterface {
     required List<BridgeAttachment> attachments,
     required List<BridgeReviewComment> reviewComments,
     required List<BridgePreviewAnnotation> previewAnnotations,
+    required List<BridgeThreadReference> threads,
   });
 
   Future<void> undoThread({
@@ -525,6 +549,12 @@ abstract class AgentSession implements RustOpaqueInterface {
 
   Future<void> browserClose({required String tab});
 
+  Future<String> browserDownloadSave({
+    required String tab,
+    required String id,
+    required String name,
+  });
+
   Future<void> browserInput({
     required String connection,
     required String message,
@@ -546,6 +576,12 @@ abstract class AgentSession implements RustOpaqueInterface {
 
   Future<List<BridgeServerBrowserTab>> browserTabsSubscribe();
 
+  Future<void> browserUpload({
+    required String tab,
+    required String chooser,
+    required List<BridgeBrowserUpload> files,
+  });
+
   Stream<BridgeBrowserViewItem> browserView({
     required String connection,
     required String tab,
@@ -560,6 +596,13 @@ abstract class AgentSession implements RustOpaqueInterface {
   Future<void> cancelQueued({required PlatformInt64 turn});
 
   Future<bool> cancelSetup();
+
+  Stream<BridgeCommandOutput> commandOutput({
+    required PlatformInt64 view,
+    required PlatformInt64 item,
+  });
+
+  Future<void> commandOutputStop({required PlatformInt64 view});
 
   Future<void> confirmApplied({required PlatformInt64 applied});
 
@@ -650,6 +693,8 @@ abstract class AgentSession implements RustOpaqueInterface {
 
   Future<BridgeModelChoice?> model();
 
+  Future<void> moveQueued({required PlatformInt64 turn, PlatformInt64? before});
+
   Future<void> openInEditor({required String editor});
 
   Future<void> openPath({
@@ -675,6 +720,8 @@ abstract class AgentSession implements RustOpaqueInterface {
   Future<void> respond({required String request, required String decision});
 
   Future<void> restartSession();
+
+  Future<void> retrySetup({required PlatformInt64 turn});
 
   Future<String> revert({
     required PlatformInt64 turn,
@@ -768,9 +815,11 @@ abstract class AgentSession implements RustOpaqueInterface {
 
   Future<void> terminalWrite({required String terminal, required String data});
 
+  Future<List<String>> terminals();
+
   Future<String> title();
 
-  Future<List<BridgeFileChange>> turnChanges({
+  Future<List<BridgeDiffSection>> turnChanges({
     required PlatformInt64 from,
     required PlatformInt64 to,
     required bool hideWhitespace,
@@ -1637,6 +1686,7 @@ class BridgeThreadReference {
 class BridgeThreadSignals {
   final bool child;
   final String? sideChatOf;
+  final bool providerSubagent;
   final int subagents;
   final int terminals;
   final String? request;
@@ -1650,6 +1700,7 @@ class BridgeThreadSignals {
   const BridgeThreadSignals({
     required this.child,
     this.sideChatOf,
+    required this.providerSubagent,
     required this.subagents,
     required this.terminals,
     this.request,
@@ -1668,6 +1719,7 @@ class BridgeThreadSignals {
   int get hashCode =>
       child.hashCode ^
       sideChatOf.hashCode ^
+      providerSubagent.hashCode ^
       subagents.hashCode ^
       terminals.hashCode ^
       request.hashCode ^
@@ -1685,6 +1737,7 @@ class BridgeThreadSignals {
           runtimeType == other.runtimeType &&
           child == other.child &&
           sideChatOf == other.sideChatOf &&
+          providerSubagent == other.providerSubagent &&
           subagents == other.subagents &&
           terminals == other.terminals &&
           request == other.request &&
@@ -1726,6 +1779,9 @@ class BridgeThreadSummary {
   final List<BridgeLinkedPullRequest>? links;
   final List<BridgeLinkedIssue>? issues;
   final BridgeThreadSignals signals;
+  final String? provider;
+  final String? model;
+  final List<String> earlierProviders;
 
   const BridgeThreadSummary({
     required this.id,
@@ -1743,6 +1799,9 @@ class BridgeThreadSummary {
     this.links,
     this.issues,
     required this.signals,
+    this.provider,
+    this.model,
+    this.earlierProviders = const [],
   });
 
   @override
@@ -1761,7 +1820,10 @@ class BridgeThreadSummary {
       pullRequest.hashCode ^
       links.hashCode ^
       issues.hashCode ^
-      signals.hashCode;
+      signals.hashCode ^
+      provider.hashCode ^
+      model.hashCode ^
+      earlierProviders.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1782,7 +1844,10 @@ class BridgeThreadSummary {
           pullRequest == other.pullRequest &&
           links == other.links &&
           issues == other.issues &&
-          signals == other.signals;
+          signals == other.signals &&
+          provider == other.provider &&
+          model == other.model &&
+          earlierProviders == other.earlierProviders;
 }
 
 enum BridgeThreadUndo { settle, snooze, unpin }

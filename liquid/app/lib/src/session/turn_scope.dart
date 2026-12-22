@@ -51,7 +51,7 @@ typedef Compared = ({BridgeTurn from, BridgeTurn to});
 
 List<BridgeTurn> finished(List<BridgeTurn> turns) => [
   for (final turn in turns)
-    if (turn.checkpoint) turn,
+    if (turn.checkpoint || turn.repositoriesChanged) turn,
 ];
 
 Compared? compared(List<BridgeTurn> turns, DiffScope scope) {

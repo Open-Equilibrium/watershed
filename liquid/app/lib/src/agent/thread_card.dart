@@ -20,6 +20,7 @@ import 'statistics_chart.dart';
 import 'session_menus.dart';
 import 'thread_marks.dart';
 import 'thread_menu.dart';
+import 'thread_provider.dart';
 import 'threads_menu.dart';
 import 'thread_word.dart';
 import 'ticking.dart';
@@ -67,7 +68,12 @@ class ThreadCard extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: state.hostNotices.providers,
+    builder: (context, _, _) => _card(context),
+  );
+
+  Widget _card(BuildContext context) {
     final ws = context.ws;
     final chosen = selection?.holds(listed) ?? false;
     final several = chosen && selection!.threads.length > 1;
@@ -231,6 +237,7 @@ class ThreadCard extends StatelessWidget {
                           ],
                           ...workMarks(context, thread.signals),
                           HostPressureMark(state: state, listed: listed),
+                          ThreadProviderMarks(state: state, listed: listed),
                         ],
                       ),
                     ],
@@ -298,6 +305,8 @@ class ThreadCard extends StatelessWidget {
           TextSpan(text: '\n$branch', style: faint),
         if (thread.worktree case final worktree?)
           TextSpan(text: '\n$worktree', style: faint),
+        for (final line in threadProviderLines(state, listed))
+          TextSpan(text: '\n$line', style: faint),
         if (thread.pullRequest case final pr?)
           TextSpan(text: '\n${_pullRequestLine(pr)}', style: faint),
         for (final issue in thread.issues ?? const <BridgeLinkedIssue>[])

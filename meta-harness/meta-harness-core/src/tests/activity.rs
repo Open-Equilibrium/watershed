@@ -307,8 +307,8 @@ async fn a_message_keeps_its_files_and_picture_sizes_and_media_come_from_the_thr
         json!([
             {"_tag": "attachment", "attachmentId": "i", "fileName": "a.png", "mimeType": "image/png",
              "disposition": "inline"},
-            {"_tag": "workspace-file", "threadId": "thread-1", "path": "out/a.png"},
-            {"_tag": "workspace-file", "threadId": "thread-1", "path": "out/a.png"},
+            {"_tag": "media-file", "threadId": "thread-1", "path": "/repo/out/a.png"},
+            {"_tag": "media-file", "threadId": "thread-1", "path": "out/a.png"},
             {"_tag": "media-file", "threadId": "thread-1", "path": "/tmp/a.png"},
         ])
     );
