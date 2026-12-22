@@ -75,19 +75,15 @@ async fn instances(host: &remote::Host) {
         .await
         .unwrap();
     change(InstanceChange::Enable(false)).await.unwrap();
-    settle("switched off with its model", async || {
+    let second = async || {
         let statuses = host.provider_statuses().await.unwrap();
-        let status = statuses.iter().find(|s| s.instance == "pi_second")?;
-        let models = status.custom_models.as_deref()?;
-        (!status.enabled && status.removable && *models == ["own-model"]).then_some(())
-    })
-    .await;
+        statuses.into_iter().find(|s| s.instance == "pi_second")
+    };
+    let status = second().await.unwrap();
+    assert!(!status.enabled && status.removable);
+    assert_eq!(status.custom_models.unwrap(), ["own-model"]);
     change(InstanceChange::Remove).await.unwrap();
-    settle("removed", async || {
-        let statuses = host.provider_statuses().await.unwrap();
-        (statuses.iter().all(|s| s.instance != "pi_second")).then_some(())
-    })
-    .await;
+    assert_eq!(second().await, None);
     let kept = host.change_provider("codex", InstanceChange::Remove).await;
     assert_refused(kept, "cannot be removed");
     let model = host.text_generation_model().await.unwrap();

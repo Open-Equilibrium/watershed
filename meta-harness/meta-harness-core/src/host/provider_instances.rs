@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -7,6 +9,8 @@ use crate::t3::Client;
 const REGISTRY: &str = "acpRegistry";
 const MODEL_LENGTH: usize = 256;
 const ID_LENGTH: usize = 64;
+const LISTING_READS: usize = 40;
+const BETWEEN_READS: Duration = Duration::from_millis(250);
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct NewInstance {
@@ -33,7 +37,28 @@ impl Host {
         wanted: &InstanceChange,
     ) -> Result<(), String> {
         let _edit = self.provider_edits.lock().await;
-        change(&self.client, instance, wanted).await
+        change(&self.client, instance, wanted).await?;
+        for _ in 0..LISTING_READS {
+            match self.config().await {
+                Ok(config) if !listed(&config, instance, wanted) => {
+                    tokio::time::sleep(BETWEEN_READS).await;
+                }
+                _ => break,
+            }
+        }
+        Ok(())
+    }
+}
+
+fn listed(config: &Value, instance: &str, wanted: &InstanceChange) -> bool {
+    let provider = provider_of(config, instance);
+    match wanted {
+        InstanceChange::Add(_) => provider.is_some(),
+        InstanceChange::Remove => provider.is_none(),
+        InstanceChange::Enable(on) => {
+            provider.is_some_and(|provider| (provider["enabled"] != false) == *on)
+        }
+        InstanceChange::AddModel(_) | InstanceChange::RemoveModel(_) => true,
     }
 }
 

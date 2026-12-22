@@ -457,7 +457,11 @@ fn cause_text(cause: &Value) -> String {
         })
         .find_map(|reason| {
             let taken = (reason["threadIdTaken"] == true).then_some(THREAD_ID_TAKEN);
-            taken.or(reason["message"].as_str()).or(reason.as_str())
+            let setup = (reason["_tag"] == "ProviderSetupError").then_some(&reason["detail"]);
+            taken
+                .or(reason["message"].as_str())
+                .or(setup.and_then(Value::as_str))
+                .or(reason.as_str())
         })
         .map_or_else(|| cause.to_string(), str::to_owned)
 }

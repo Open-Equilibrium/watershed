@@ -30,6 +30,11 @@ fn idle_install() -> Value {
         "message": null})
 }
 
+fn refusal(why: &str) -> Value {
+    json!([{"_tag": "Fail", "error": {"_tag": "ProviderSetupError", "instanceId": "codex",
+        "operation": "subscribe", "detail": why}}])
+}
+
 fn auth(phase: &str, interaction: Value) -> Value {
     json!({"instanceId": "codex", "phase": phase, "flowId": "flow-1", "authorizationUrl": null,
     "expiresAt": null, "message": null, "interaction": interaction, "methods": [
@@ -265,10 +270,7 @@ async fn only_the_client_that_started_a_sign_in_sees_and_steers_it() {
 async fn a_provider_shows_the_half_of_its_setup_that_t3_offers() {
     let fake = Fake::start(|tag, _, id| match tag {
         AUTH => vec![chunk(id, vec![auth("idle", Value::Null)])],
-        _ => vec![fail(
-            id,
-            json!([{"_tag": "Fail", "error": {"message": "not available"}}]),
-        )],
+        _ => vec![fail(id, refusal("not available"))],
     })
     .await;
     let signs = SignIns::default();
@@ -277,13 +279,29 @@ async fn a_provider_shows_the_half_of_its_setup_that_t3_offers() {
         .unwrap();
     let ProviderSetup { install, sign_in } = setup.current();
     assert!(install.is_none() && sign_in.is_some());
-    let neither = Fake::start(|_, _, id| {
-        vec![fail(
-            id,
-            json!([{"_tag": "Fail", "error": {"message": "not available"}}]),
-        )]
-    })
-    .await;
+    let neither = Fake::start(|_, _, id| vec![fail(id, refusal("not available"))]).await;
     let refused = follow(&neither.client().await, &signs, "pi", &here("liquid")).await;
     assert_eq!(refused.err().as_deref(), Some("not available"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_provider_that_t3_rebuilds_is_waited_for_and_its_old_setup_ends() {
+    const GONE: &str = "This provider instance is no longer available.";
+    let asked = std::sync::atomic::AtomicUsize::new(0);
+    let fake = Fake::start(move |tag, _, id| match tag {
+        AUTH if asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 => {
+            vec![fail(id, refusal(GONE))]
+        }
+        AUTH => vec![chunk(id, vec![auth("idle", Value::Null)])],
+        _ => vec![chunk(id, vec![idle_install()])],
+    })
+    .await;
+    let signs = SignIns::default();
+    let client = fake.client().await;
+    let mut setup = follow(&client, &signs, "codex", &here("liquid"))
+        .await
+        .unwrap();
+    assert!(setup.current().sign_in.is_some());
+    fake.end(AUTH, refusal(GONE));
+    assert_eq!(within("the end", setup.changed()).await, None);
 }

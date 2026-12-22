@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
@@ -11,6 +12,9 @@ use crate::t3::{Client, Failure, Subscription, Watch};
 use crate::util::lock;
 
 const ELSEWHERE: &str = "Sign-in is in progress in another client.";
+const REBUILT: &str = "This provider instance is no longer available.";
+const REBUILD_TRIES: usize = 8;
+const REBUILD_PAUSE: Duration = Duration::from_millis(250);
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -268,15 +272,13 @@ fn why(failure: Failure) -> String {
 
 async fn next(stream: &mut Option<Subscription>) -> Option<Value> {
     match stream {
-        Some(open) => {
-            let item = open.recv().await;
-            if item.is_none() {
-                *stream = None;
-            }
-            item
-        }
+        Some(open) => open.recv().await,
         None => std::future::pending().await,
     }
+}
+
+fn rebuilding<T>(half: &Result<T, Failure>) -> bool {
+    matches!(half, Err(Failure::Refused(why)) if why == REBUILT)
 }
 
 pub(crate) async fn follow(
@@ -285,10 +287,18 @@ pub(crate) async fn follow(
     instance: &str,
     client: &SetupClient,
 ) -> Result<Watch<ProviderSetup>, String> {
-    let (installs, auths) = tokio::join!(
-        opened(t3, "provider.install.subscribe", instance),
-        opened(t3, "provider.auth.subscribe", instance),
-    );
+    let mut tries = 1;
+    let (installs, auths) = loop {
+        let halves = tokio::join!(
+            opened(t3, "provider.install.subscribe", instance),
+            opened(t3, "provider.auth.subscribe", instance),
+        );
+        if tries == REBUILD_TRIES || !(rebuilding(&halves.0) || rebuilding(&halves.1)) {
+            break halves;
+        }
+        tries += 1;
+        tokio::time::sleep(REBUILD_PAUSE).await;
+    };
     let (installs, auths) = match (installs, auths) {
         (Err(Failure::Refused(_)), Err(failure))
         | (Err(failure @ Failure::ConnectionLost), _)
@@ -316,12 +326,16 @@ pub(crate) async fn follow(
     let mut setup = ProviderSetup { install, sign_in };
     let (sender, latest) = tokio::sync::watch::channel(setup.clone());
     let task = tokio::spawn(async move {
-        while installs.is_some() || auths.is_some() {
-            tokio::select! {
-                state = next(&mut installs) => setup.install = state.as_ref().map(install_of),
-                state = next(&mut auths) => setup.sign_in = state.as_ref().map(&shown),
-            }
-            if sender.send(setup.clone()).is_err() {
+        loop {
+            let told = tokio::select! {
+                state = next(&mut installs) => {
+                    state.map(|state| setup.install = Some(install_of(&state)))
+                }
+                state = next(&mut auths) => {
+                    state.map(|state| setup.sign_in = Some(shown(&state)))
+                }
+            };
+            if told.is_none() || sender.send(setup.clone()).is_err() {
                 break;
             }
         }
