@@ -27,8 +27,10 @@ extension SessionActions on SessionState {
     Uint8List bytes,
   ) async => _in(environment).uploadAttachment(kind, name, mimeType, bytes);
 
-  Future<void> discardAttachment(String? environment, String id) async =>
-      _in(environment).discardAttachment(id);
+  Future<void> discardAttachment(String? environment, String id) async {
+    if (_startedWith.contains(id)) return;
+    await _in(environment).discardAttachment(id);
+  }
 
   Future<List<BridgeAttachment>> _withShots(
     List<BridgeAttachment> attachments,
@@ -619,8 +621,20 @@ extension ThreadActions on ThreadSession {
         try {
           host = this.host = hostToStart(address);
           _state.rekeyDraft(this, _state.environmentOf(address));
-          final started = startAttempted ? await _startedOn(host) : null;
-          if (started != null) {
+          if (_tried[MultiModelSend._nameOf(chosen)] case final tried?
+              when tried.at == _startHost) {
+            _tried.remove(MultiModelSend._nameOf(chosen));
+            _state.rekeyDraft(this, key.environment, thread: tried.thread);
+            startAttempted = true;
+          }
+          final earlier = startAttempted
+              ? await _lookUp(host, key.thread, root!)
+              : null;
+          if (earlier != null) {
+            root = earlier.root;
+            _state.rekeyDraft(this, key.environment, thread: earlier.thread);
+          }
+          if (earlier?.started case final started?) {
             resumed = true;
             next = started;
           } else {
@@ -757,34 +771,28 @@ extension ThreadActions on ThreadSession {
           .where((listed) => listed.thread.id == thread)
           .firstOrNull;
 
-  Future<({String root, SessionBackend? started})?> _lookUp(
+  Future<({String thread, String root, SessionBackend? started})> _lookUp(
     HostBackend host,
     String thread,
+    String root,
   ) async {
     final listed = await _listedOn(host, thread);
-    if (listed == null) return null;
+    if (listed == null) return (thread: thread, root: root, started: null);
     final left = await host.open(listed.root, thread);
     try {
       if ((await left.turns()).isNotEmpty) {
-        return (root: listed.root, started: left);
+        return (thread: thread, root: listed.root, started: left);
       }
     } on Object {
       left.close();
       rethrow;
     }
     left.close();
-    return (root: listed.root, started: null);
-  }
-
-  Future<SessionBackend?> _startedOn(HostBackend host) async {
-    final found = await _lookUp(host, key.thread);
-    if (found == null) return null;
-    if (found.started != null) {
-      root = found.root;
-    } else if (found.root != root) {
-      _state.rekeyDraft(this, key.environment, thread: _newThreadId());
-    }
-    return found.started;
+    return (
+      thread: listed.root == root ? thread : _newThreadId(),
+      root: root,
+      started: null,
+    );
   }
 
   Future<bool> _recorded() async {

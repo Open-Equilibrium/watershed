@@ -1,6 +1,15 @@
 part of 'session_state.dart';
 
-typedef _Tried = ({String thread, List<Object?> sent});
+typedef _StartHost = ({String? address, String? environment});
+typedef _Tried = ({String thread, _StartHost at, List<Object?> sent});
+
+class _AlreadyStarted implements Exception {
+  _AlreadyStarted(this.thread, this.at, this.root);
+
+  final String thread;
+  final _StartHost at;
+  final String root;
+}
 
 extension MultiModelSend on ThreadSession {
   void chooseModels(List<BridgeModelChoice>? next) {
@@ -10,6 +19,12 @@ extension MultiModelSend on ThreadSession {
     fallback.value = null;
     _modelPicked = true;
   }
+
+  static (String, String) _nameOf(BridgeModelChoice model) =>
+      (model.instance, model.model);
+
+  _StartHost get _startHost =>
+      (address: startAddress, environment: environment);
 
   bool get takesSeveralModels =>
       draft &&
@@ -50,7 +65,17 @@ extension MultiModelSend on ThreadSession {
     final mode = permissions.value;
     final (:choice, :changes) = tools.given;
     final prompt = picked == null ? text : _issuePrompt(picked.detail, text);
+    final at = _startHost;
     final sent = [
+      at,
+      root,
+      from,
+      mode,
+      choice,
+      ...changes.skills,
+      null,
+      ...changes.servers,
+      null,
       prompt,
       for (final attachment in attachments) attachment.id,
       ...reviewComments,
@@ -72,6 +97,8 @@ extension MultiModelSend on ThreadSession {
         try {
           final thread = await _startOnce(
             to,
+            at,
+            root,
             model,
             sent,
             (thread) => to.start(
@@ -104,11 +131,14 @@ extension MultiModelSend on ThreadSession {
     } finally {
       starting.value = false;
     }
-    final started = chosen.length - failed.length;
-    if (started > 0) {
+    final started = [
+      for (final model in chosen)
+        if (!failed.containsKey(model)) _nameOf(model),
+    ];
+    if (started.isNotEmpty) {
       _state.notify(
         NoticeLevel.info,
-        'Started ${plural(started, 'thread')} in background',
+        'Started ${plural(started.length, 'thread')} in background',
       );
       unawaited(_state.loadStart());
     }
@@ -116,45 +146,102 @@ extension MultiModelSend on ThreadSession {
       issue.value = null;
       return true;
     }
+    final earlier = failed.values.whereType<_AlreadyStarted>();
     _state.notify(
-      NoticeLevel.error,
+      earlier.length == failed.length ? NoticeLevel.info : NoticeLevel.error,
       [
         for (final MapEntry(key: model, value: error) in failed.entries)
-          'Could not start ${modelNameOf(providers.value, model)}: $error',
+          if (modelNameOf(providers.value, model) case final name)
+            error is _AlreadyStarted
+                ? 'The thread for $name was already started. '
+                      'Check it before you send again.'
+                : 'Could not start $name: $error',
       ].join('\n'),
+      open: switch (earlier.firstOrNull) {
+        null => null,
+        final first => () => _openEarlier(first),
+      },
+      openLabel: 'Open thread',
     );
-    unawaited(_state._discardShots(host, shots));
-    if (identical(models.value, chosen)) {
-      chooseModels([...chosen.where(failed.containsKey)]);
+    if (started.isEmpty && earlier.isEmpty) {
+      unawaited(_state._discardShots(host, shots));
+    } else {
+      _state._startedWith.addAll(attachments.map((file) => file.id));
+    }
+    final now = models.value ?? [?model.value];
+    final left = [
+      for (final model in now)
+        if (!started.contains(_nameOf(model))) model,
+    ];
+    if (left.length < now.length) {
+      chooseModels(left.isEmpty ? [...failed.keys] : left);
     }
     return false;
   }
 
+  void _openEarlier(_AlreadyStarted earlier) {
+    _state.revealThread?.call();
+    unawaited(
+      _state.openThread(
+        earlier.thread,
+        address: earlier.at.address,
+        root: earlier.root,
+      ),
+    );
+  }
+
   Future<String> _startOnce(
     HostBackend host,
+    _StartHost at,
+    String root,
     BridgeModelChoice model,
-    List<Object?> sent,
+    List<Object?> shown,
     Future<SessionBackend> Function(String thread) start,
   ) async {
-    final key = (model.instance, model.model);
-    if (_tried[key] case final tried?) {
-      final found = await _lookUp(host, tried.thread);
-      if (found != null) _tried.remove(key);
-      if (found?.started case final started?) {
+    final key = _nameOf(model);
+    final sent = [
+      ...model.optionIds,
+      null,
+      ...model.values,
+      null,
+      ...model.toggleIds,
+      null,
+      ...shown,
+    ];
+    final before = _tried[key];
+    final same = before == null || listEquals(before.sent, sent);
+    var thread = before?.thread ?? _newThreadId();
+    if (before != null) {
+      final there = before.at == at
+          ? host
+          : _state.liveHost(before.at.address, before.at.environment);
+      final found = await _lookUp(there, thread, root);
+      if (found.started case final started?) {
         started.close();
-        if (listEquals(tried.sent, sent)) return tried.thread;
+        _tried.remove(key);
+        if (same) return thread;
+        throw _AlreadyStarted(thread, before.at, found.root);
       }
+      thread = before.at == at ? found.thread : _newThreadId();
     }
-    final thread = _tried[key]?.thread ?? _newThreadId();
-    _tried[key] = (thread: thread, sent: sent);
+    _tried[key] = (
+      thread: thread,
+      at: at,
+      sent: same || thread != before.thread ? sent : const [],
+    );
     SessionBackend? opened;
     try {
       opened = await start(thread);
     } on Object {
       try {
-        opened = (await _lookUp(host, thread))?.started;
+        opened = (await _lookUp(host, thread, root)).started;
       } on Object catch (_) {}
       if (opened == null) rethrow;
+      if (_tried[key]!.sent.isEmpty) {
+        opened.close();
+        _tried.remove(key);
+        throw _AlreadyStarted(thread, at, root);
+      }
     }
     opened.close();
     _tried.remove(key);

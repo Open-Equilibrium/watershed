@@ -12,6 +12,7 @@ import 'chat_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'issues_page_test.dart' show detailOf, issueOf;
+import 'sets_kit.dart' show hostSetsOf;
 
 const _opus = Key('model claudeAgent claude-opus-5-5');
 const _sonnet = Key('model claudeAgent claude-sonnet-5-5');
@@ -23,6 +24,15 @@ const _gpt = BridgeModelChoice(
   optionIds: [],
   values: [],
 );
+const _annotation = BridgePreviewAnnotation(
+  pageUrl: 'http://localhost:3000/',
+  comment: 'Larger',
+  elements: [],
+  regionCount: 0,
+  strokeCount: 0,
+  screenshot: 'shot.png',
+  styleChanges: [],
+);
 
 void main() {
   late FakeAgentHost host;
@@ -33,6 +43,7 @@ void main() {
         open: null,
         prepare: (shown) {
           host = shown
+            ..hostSets = hostSetsOf()
             ..providerList = [
               providerOf(
                 models: [
@@ -215,20 +226,231 @@ void main() {
     expect(chat.draft.text, isEmpty);
   });
 
-  testWidgets('a changed prompt starts anew after a start nobody could '
-      'confirm', (tester) async {
-    final chat = await show(tester);
+  BridgeModelChoice opusAt(String effort) => BridgeModelChoice(
+    instance: 'claudeAgent',
+    model: 'claude-opus-5-5',
+    optionIds: const ['effort'],
+    values: [effort],
+  );
+
+  Future<String> loseOpus(WidgetTester tester, ChatBench chat) async {
     await choose(tester, [_sonnet]);
-    host.session.turnList = [turnOf(1)];
     host.failures['start'] = 'connection lost';
     host.failures['threads'] = 'connection lost';
     await chat.submit('Fix login');
-    final unknown = host.startThreads.first;
+    expect(chat.draft.text, 'Fix login');
+    expect(starts(), hasLength(2));
+    return host.startThreads.first;
+  }
 
-    host.threadList = [threadOf(unknown)];
+  final again = find.text(
+    'The thread for Claude Opus 5.5 was already started. '
+    'Check it before you send again.',
+  );
+
+  for (final (what, change) in <(String, Future<void> Function(ChatBench))>[
+    ('prompt', (chat) => chat.type('Fix the logout')),
+    ('set of files', (chat) => attach(chat.tester, chat)),
+    ('base branch', (chat) async => chat.state.thread.base.value = 'develop'),
+    (
+      'permission mode',
+      (chat) => chat.state.thread.setPermissions(BridgePermissions.supervised),
+    ),
+    ('model option', (chat) => chat.state.thread.setModel(opusAt('high'))),
+    ('tool set', (chat) => chat.state.thread.tools.pick(null)),
+    (
+      'project',
+      (chat) async {
+        chat.state.chooseStartRoot('/work/beta-web');
+        await chat.tester.pumpAndSettle();
+        chat.state.thread.chooseModels([choiceOf('claude-opus-5-5')]);
+      },
+    ),
+    (
+      'agent host',
+      (chat) async {
+        final other = FakeAgentHost()
+          ..environment = 'other'
+          ..providerList = host.providerList;
+        other.gitBackend.current = gitStatusOf();
+        await chat.state.addHost('remote', other);
+        await chat.state.startOn('remote');
+        chat.state.chooseStartRoot(acmeRoot);
+        await chat.tester.pumpAndSettle();
+        chat.state.thread.chooseModels([choiceOf('claude-opus-5-5')]);
+        other.failures['start'] = 'must not start';
+      },
+    ),
+  ]) {
+    testWidgets('a retry with a changed $what offers the thread that was '
+        'already started instead of starting or claiming one', (tester) async {
+      final chat = await show(tester);
+      final earlier = await loseOpus(tester, chat);
+      host
+        ..threadList = [threadOf(earlier, title: 'Earlier')]
+        ..session.turnList = [turnOf(1)];
+      await change(chat);
+      await tester.pumpAndSettle();
+      final text = chat.draft.text;
+      final before = chat.state.notices.value.length;
+      await chat.press(LogicalKeyboardKey.enter);
+      expectOne(again);
+      expect(chat.state.notices.value, hasLength(before + 1));
+      expect(starts(), hasLength(2));
+      expect(chat.draft.text, text);
+      expect(chat.state.thread.models.value?.single.model, 'claude-opus-5-5');
+
+      await tap(tester, find.byKey(const Key('status open')));
+      expect(chat.state.open.value.thread, earlier);
+    });
+  }
+
+  testWidgets('sending once more after the earlier thread was offered starts '
+      'a new one', (tester) async {
+    final chat = await show(tester);
+    final earlier = await loseOpus(tester, chat);
+    host
+      ..threadList = [threadOf(earlier)]
+      ..session.turnList = [turnOf(1)];
     await chat.submit('Fix the logout');
+    expect(starts(), hasLength(2));
+    await chat.press(LogicalKeyboardKey.enter);
     expect(starts().last, startOf('Fix the logout', 'claude-opus-5-5'));
-    expect(host.startThreads.last, isNot(unknown));
+    expect(host.startThreads.last, isNot(earlier));
+    expect(chat.draft.text, isEmpty);
+  });
+
+  testWidgets('going back to one model opens the thread that was already '
+      'started', (tester) async {
+    final chat = await show(tester);
+    final earlier = await loseOpus(tester, chat);
+    host
+      ..threadList = [threadOf(earlier)]
+      ..session.turnList = [turnOf(1)];
+    chat.state.thread.chooseModels(null);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(starts(), hasLength(2));
+    expect(chat.state.open.value.thread, earlier);
+    expectOne(
+      find.text(
+        'This thread was already started. Check it before you send again.',
+      ),
+    );
+    expect(chat.draft.text, 'Fix login');
+  });
+
+  testWidgets('a thread listed before its first turn is started again under '
+      'its own id', (tester) async {
+    final chat = await show(tester);
+    final earlier = await loseOpus(tester, chat);
+    host.threadList = [threadOf(earlier)];
+    await chat.press(LogicalKeyboardKey.enter);
+    expect(host.startThreads, hasLength(3));
+    expect(host.startThreads.last, earlier);
+    expect(chat.draft.text, isEmpty);
+  });
+
+  testWidgets('a retry that the running first start overtakes is no new start '
+      'when its settings differ', (tester) async {
+    final chat = await show(tester);
+    final earlier = await loseOpus(tester, chat);
+    host.threadList = [threadOf(earlier)];
+    await chat.state.thread.setPermissions(BridgePermissions.supervised);
+    final retry = host.gates['start'] = Completer<void>();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    host
+      ..session.turnList = [turnOf(1)]
+      ..failures['start'] = 'the thread exists';
+    retry.complete();
+    await tester.pumpAndSettle();
+    expectOne(again);
+    expect(chat.draft.text, 'Fix login');
+  });
+
+  for (final (what, change, left) in [
+    (
+      'changed options',
+      (ThreadSession thread) => thread.setModel(opusAt('high')),
+      [opusAt('high')],
+    ),
+    (
+      'another model added',
+      (ThreadSession thread) async =>
+          thread.chooseModels([...thread.models.value!, _gpt]),
+      [choiceOf('claude-opus-5-5'), _gpt],
+    ),
+    (
+      'only the started model chosen',
+      (ThreadSession thread) async {
+        thread.chooseModels(null);
+        await thread.setModel(choiceOf('claude-sonnet-5-5'));
+      },
+      [choiceOf('claude-opus-5-5')],
+    ),
+  ]) {
+    testWidgets('a started model leaves the choice even with $what while the '
+        'starts run', (tester) async {
+      final chat = await show(tester);
+      await choose(tester, [_sonnet]);
+      final opus = host.gates['start'] = Completer<void>();
+      await chat.type('Fix login');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      final thread = chat.state.thread;
+      expect(thread.starting.value, isTrue);
+      await change(thread);
+      host.failures['start'] = 'the host is busy';
+      opus.complete();
+      await tester.pumpAndSettle();
+      List<Object?> shown(BridgeModelChoice choice) => [
+        choice.instance,
+        choice.model,
+        ...choice.values,
+      ];
+      expect(thread.models.value!.map(shown), left.map(shown));
+      expect(chat.draft.text, 'Fix login');
+    });
+  }
+
+  testWidgets('uploads stay with the thread that started, also when their '
+      'chip is removed later', (tester) async {
+    final chat = await show(tester);
+    await choose(tester, [_sonnet]);
+    await attach(tester, chat);
+    void annotate() => chat.state.thread.annotate(
+      _annotation,
+      send: false,
+      screenshot: Uint8List(3),
+    );
+    annotate();
+    host.failures['start'] = 'the host is busy';
+    await chat.submit('Fix login');
+    expect(starts().every((call) => call.contains('att-1,att-2')), isTrue);
+    expect(host.discarded, isEmpty);
+    final files = chat.state.composerDrafts.attachments;
+    await files.remove(files.items.single.key);
+    await tester.pumpAndSettle();
+    expect(host.discarded, isEmpty);
+  });
+
+  testWidgets('uploads no thread started with are discarded', (tester) async {
+    final chat = await show(tester);
+    await choose(tester, [_sonnet]);
+    await attach(tester, chat);
+    chat.state.thread.annotate(
+      _annotation,
+      send: false,
+      screenshot: Uint8List(3),
+    );
+    host.openError = 'the host is busy';
+    await chat.submit('Fix login');
+    expect(host.discarded, ['att-2']);
+    final files = chat.state.composerDrafts.attachments;
+    await files.remove(files.items.single.key);
+    expect(host.discarded, ['att-2', 'att-1']);
   });
 
   testWidgets('no model of several gives way to a fallback', (tester) async {
