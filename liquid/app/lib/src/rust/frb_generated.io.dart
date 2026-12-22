@@ -339,6 +339,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeDatabase dco_decode_box_autoadd_bridge_database(dynamic raw);
 
   @protected
+  BridgeDefaultMergeMethod dco_decode_box_autoadd_bridge_default_merge_method(
+    dynamic raw,
+  );
+
+  @protected
   BridgeDrawing dco_decode_box_autoadd_bridge_drawing(dynamic raw);
 
   @protected
@@ -425,6 +430,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeModelChoice dco_decode_box_autoadd_bridge_model_choice(dynamic raw);
+
+  @protected
+  BridgeModelFallback dco_decode_box_autoadd_bridge_model_fallback(dynamic raw);
 
   @protected
   BridgeMutation dco_decode_box_autoadd_bridge_mutation(dynamic raw);
@@ -840,6 +848,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeDatabase dco_decode_bridge_database(dynamic raw);
 
   @protected
+  BridgeDefaultMergeMethod dco_decode_bridge_default_merge_method(dynamic raw);
+
+  @protected
   BridgeDependent dco_decode_bridge_dependent(dynamic raw);
 
   @protected
@@ -1196,6 +1207,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeModelChoice dco_decode_bridge_model_choice(dynamic raw);
+
+  @protected
+  BridgeModelFallback dco_decode_bridge_model_fallback(dynamic raw);
 
   @protected
   BridgeModelFavorite dco_decode_bridge_model_favorite(dynamic raw);
@@ -2506,6 +2520,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeDatabase? dco_decode_opt_box_autoadd_bridge_database(dynamic raw);
 
   @protected
+  BridgeDefaultMergeMethod?
+  dco_decode_opt_box_autoadd_bridge_default_merge_method(dynamic raw);
+
+  @protected
   BridgeDrawing? dco_decode_opt_box_autoadd_bridge_drawing(dynamic raw);
 
   @protected
@@ -2578,6 +2596,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeModelChoice? dco_decode_opt_box_autoadd_bridge_model_choice(
+    dynamic raw,
+  );
+
+  @protected
+  BridgeModelFallback? dco_decode_opt_box_autoadd_bridge_model_fallback(
     dynamic raw,
   );
 
@@ -3074,6 +3097,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeDefaultMergeMethod sse_decode_box_autoadd_bridge_default_merge_method(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeDrawing sse_decode_box_autoadd_bridge_drawing(
     SseDeserializer deserializer,
   );
@@ -3204,6 +3232,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeModelChoice sse_decode_box_autoadd_bridge_model_choice(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeModelFallback sse_decode_box_autoadd_bridge_model_fallback(
     SseDeserializer deserializer,
   );
 
@@ -3743,6 +3776,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeDatabase sse_decode_bridge_database(SseDeserializer deserializer);
 
   @protected
+  BridgeDefaultMergeMethod sse_decode_bridge_default_merge_method(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeDependent sse_decode_bridge_dependent(SseDeserializer deserializer);
 
   @protected
@@ -4187,6 +4225,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeModelChoice sse_decode_bridge_model_choice(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeModelFallback sse_decode_bridge_model_fallback(
     SseDeserializer deserializer,
   );
 
@@ -5971,6 +6014,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeDefaultMergeMethod?
+  sse_decode_opt_box_autoadd_bridge_default_merge_method(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeDrawing? sse_decode_opt_box_autoadd_bridge_drawing(
     SseDeserializer deserializer,
   );
@@ -6077,6 +6126,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeModelChoice? sse_decode_opt_box_autoadd_bridge_model_choice(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeModelFallback? sse_decode_opt_box_autoadd_bridge_model_fallback(
     SseDeserializer deserializer,
   );
 
@@ -6684,6 +6738,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_bridge_default_merge_method(
+    BridgeDefaultMergeMethod self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_bridge_drawing(
     BridgeDrawing self,
     SseSerializer serializer,
@@ -6848,6 +6908,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_bridge_model_choice(
     BridgeModelChoice self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_bridge_model_fallback(
+    BridgeModelFallback self,
     SseSerializer serializer,
   );
 
@@ -7557,6 +7623,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bridge_default_merge_method(
+    BridgeDefaultMergeMethod self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_dependent(
     BridgeDependent self,
     SseSerializer serializer,
@@ -8177,6 +8249,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_model_choice(
     BridgeModelChoice self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_model_fallback(
+    BridgeModelFallback self,
     SseSerializer serializer,
   );
 
@@ -10500,6 +10578,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_bridge_default_merge_method(
+    BridgeDefaultMergeMethod? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_bridge_drawing(
     BridgeDrawing? self,
     SseSerializer serializer,
@@ -10628,6 +10712,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_bridge_model_choice(
     BridgeModelChoice? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_bridge_model_fallback(
+    BridgeModelFallback? self,
     SseSerializer serializer,
   );
 

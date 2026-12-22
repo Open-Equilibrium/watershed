@@ -1652,6 +1652,7 @@ class BridgePullRequestDetail {
   final String? action;
   final String mergeMethod;
   final List<String> mergeMethods;
+  final String? defaultMergeMethod;
   final bool? autoMerge;
   final String? autoMergeMethod;
   final String? headSha;
@@ -1694,6 +1695,7 @@ class BridgePullRequestDetail {
     this.action,
     required this.mergeMethod,
     required this.mergeMethods,
+    this.defaultMergeMethod,
     this.autoMerge,
     this.autoMergeMethod,
     this.headSha,
@@ -1738,6 +1740,7 @@ class BridgePullRequestDetail {
       action.hashCode ^
       mergeMethod.hashCode ^
       mergeMethods.hashCode ^
+      defaultMergeMethod.hashCode ^
       autoMerge.hashCode ^
       autoMergeMethod.hashCode ^
       headSha.hashCode ^
@@ -1784,6 +1787,7 @@ class BridgePullRequestDetail {
           action == other.action &&
           mergeMethod == other.mergeMethod &&
           mergeMethods == other.mergeMethods &&
+          defaultMergeMethod == other.defaultMergeMethod &&
           autoMerge == other.autoMerge &&
           autoMergeMethod == other.autoMergeMethod &&
           headSha == other.headSha &&
