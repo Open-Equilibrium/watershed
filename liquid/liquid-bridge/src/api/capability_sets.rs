@@ -1,6 +1,8 @@
-use liquid_core::{CapabilityRef, CliId, FolderItem, Mutation, SetId};
+use liquid_core::{CapabilityNames, CapabilityRef, CliId, FolderItem, Mutation, SetId};
 
+use super::capabilities::BridgeBlock;
 use super::capabilities_area::{BridgeCapabilityEdit, created};
+use super::handoff::BridgeConfigKind;
 use super::replica::LiquidWorkspace;
 use crate::given::given;
 use crate::message::message;
@@ -45,9 +47,38 @@ pub struct BridgeSetLeft {
     pub entry: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeGone {
+    pub removed: Vec<BridgeBlock>,
+    pub undone: Vec<BridgeBlock>,
+}
+
+fn blocks(names: CapabilityNames) -> Vec<BridgeBlock> {
+    [
+        (BridgeConfigKind::Instruction, names.instructions),
+        (BridgeConfigKind::Skill, names.skills),
+        (BridgeConfigKind::McpServer, names.mcp_servers),
+    ]
+    .into_iter()
+    .flat_map(|(kind, names)| {
+        names
+            .into_iter()
+            .map(move |name| BridgeBlock { kind, name })
+    })
+    .collect()
+}
+
 impl LiquidWorkspace {
     pub fn capabilities_untouched(&self) -> Result<bool, String> {
         self.ask(|workspace| workspace.capabilities_untouched())
+    }
+
+    pub fn capabilities_gone(&self) -> Result<BridgeGone, String> {
+        let gone = self.ask(|workspace| workspace.gone_capabilities())?;
+        Ok(BridgeGone {
+            removed: blocks(gone.removed),
+            undone: blocks(gone.undone),
+        })
     }
 
     pub fn capabilities_unknown_sets(&self, set_ids: Vec<String>) -> Result<Vec<String>, String> {

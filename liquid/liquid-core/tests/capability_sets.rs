@@ -147,6 +147,11 @@ fn taken(id: &SetId, name: &str, skills: &[&str], servers: &[&str]) -> TakenSet 
     }
 }
 
+fn empty_sets(count: usize) -> Vec<TakenSet> {
+    let set = |at| taken(&SetId::new().unwrap(), &format!("Set {at}"), &[], &[]);
+    (0..count).map(set).collect()
+}
+
 fn tree(w: &mut Workspace) -> CapabilityTree {
     w.capabilities().unwrap().unwrap()
 }
@@ -669,7 +674,7 @@ fn sets_taken_over_pass_the_checks_of_created_ones_and_keep_what_the_workspace_h
         taken(&gone, "Back", &[], &["github"]),
         taken(&SetId::new().unwrap(), "two\nlines", &[], &["github"]),
     ];
-    sets.extend((0..70).map(|at| taken(&SetId::new().unwrap(), &format!("Set {at}"), &[], &[])));
+    sets.extend(empty_sets(61));
     let sets = TakenSets {
         default: Some(foreign.clone()),
         sets,
@@ -677,9 +682,12 @@ fn sets_taken_over_pass_the_checks_of_created_ones_and_keep_what_the_workspace_h
         server_ids: [("github".into(), deleted.clone())].into(),
     };
     done(&mut w, take_over_with("github", sets));
+    let title = "Took over 1 skill, 1 MCP server and 64 capability sets from This Mac";
+    assert_eq!(newest(&mut w), title, "the refused name is not counted");
     let held = tree(&mut w);
     assert_eq!(held.default_set, Some(foreign));
     assert_eq!(held.sets.len(), 64);
+    assert!(held.sets.iter().all(|set| !set.name.contains('\n')));
     let github = held.mcp_servers[0].code.clone();
     assert_ne!(github, deleted, "a used id is not taken again");
     let mut named: Vec<_> = held.sets.iter().map(|set| set.name.as_str()).collect();
@@ -688,6 +696,78 @@ fn sets_taken_over_pass_the_checks_of_created_ones_and_keep_what_the_workspace_h
     for set in &held.sets[..3] {
         assert_eq!(set.servers, std::slice::from_ref(&github));
     }
+}
+
+#[test]
+fn a_take_over_with_more_sets_than_fit_is_refused_before_anything_is_written() {
+    let mut w = capabilities();
+    let own = set(&mut w, "Hiring");
+    let (before, last) = (tree(&mut w), newest(&mut w));
+    let mut sets = empty_sets(65);
+    sets.push(taken(&own, "Hiring", &[], &[]));
+    let sets = TakenSets {
+        default: Some(sets[64].id.clone()),
+        sets,
+        ..TakenSets::default()
+    };
+    let request = Request {
+        actor: owner(),
+        origin: Origin::Ui,
+        mutation: take_over_with("github", sets),
+    };
+    let text = "A Workspace has at most 64 capability sets; this take-over brings 2 too many. \
+                Nothing was taken over.";
+    assert_eq!(w.apply(request), Err(Error::Refused(text.into())));
+    assert_eq!(tree(&mut w), before);
+    assert_eq!(newest(&mut w), last);
+}
+
+#[test]
+fn an_undone_take_over_is_told_apart_from_what_a_person_deleted() {
+    let mut w = capabilities();
+    let gone = |w: &mut Workspace| {
+        let gone = w.gone_capabilities().unwrap();
+        [gone.removed, gone.undone].map(|names| {
+            let sorted = names.instructions.into_iter().chain(names.skills);
+            sorted.chain(names.mcp_servers).collect::<Vec<_>>()
+        })
+    };
+    let nothing: [Vec<String>; 2] = Default::default();
+    let all = ["review".to_owned(), "github".to_owned()];
+    let sets = || TakenSets {
+        sets: empty_sets(1),
+        ..TakenSets::default()
+    };
+    done(&mut w, take_over_with("github", sets()));
+    assert_eq!(gone(&mut w), nothing);
+    w.undo(&owner()).unwrap();
+    assert_eq!(gone(&mut w), [vec![], all.to_vec()]);
+    let mut w = Workspace::open(w.into_store()).unwrap();
+    assert_eq!(gone(&mut w), [vec![], all.to_vec()]);
+    w.redo(&owner()).unwrap();
+    assert_eq!(gone(&mut w), nothing);
+
+    let held = tree(&mut w);
+    for item in [
+        CapabilityRef::Page(held.skills[0].page.clone()),
+        CapabilityRef::Code(held.mcp_servers[0].code.clone()),
+    ] {
+        done(&mut w, Mutation::DeleteCapability { item });
+    }
+    assert_eq!(gone(&mut w), [all.to_vec(), vec![]]);
+
+    done(&mut w, take_over_with("github", sets()));
+    w.undo(&owner()).unwrap();
+    assert_eq!(gone(&mut w), [vec![], all.to_vec()], "the newest counts");
+
+    let own = skill(&mut w, "review");
+    w.undo(&owner()).unwrap();
+    assert_eq!(gone(&mut w), [vec![], all.to_vec()]);
+    w.redo(&owner()).unwrap();
+    assert_eq!(gone(&mut w), [vec![], vec!["github".to_owned()]]);
+    let item = CapabilityRef::Page(own);
+    done(&mut w, Mutation::DeleteCapability { item });
+    assert_eq!(gone(&mut w), all.map(|name| vec![name]));
 }
 
 #[test]

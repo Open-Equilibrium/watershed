@@ -892,6 +892,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeGitStatus dco_decode_bridge_git_status(dynamic raw);
 
   @protected
+  BridgeGone dco_decode_bridge_gone(dynamic raw);
+
+  @protected
   BridgeGrant dco_decode_bridge_grant(dynamic raw);
 
   @protected
@@ -3539,6 +3542,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeGitStatus sse_decode_bridge_git_status(SseDeserializer deserializer);
+
+  @protected
+  BridgeGone sse_decode_bridge_gone(SseDeserializer deserializer);
 
   @protected
   BridgeGrant sse_decode_bridge_grant(SseDeserializer deserializer);
@@ -7061,6 +7067,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     BridgeGitStatus self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_bridge_gone(BridgeGone self, SseSerializer serializer);
 
   @protected
   void sse_encode_bridge_grant(BridgeGrant self, SseSerializer serializer);

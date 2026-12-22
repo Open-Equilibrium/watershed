@@ -20,6 +20,11 @@ export 'sync_report.dart';
 const answerWithin = Duration(seconds: 10);
 const _settle = Duration(milliseconds: 500);
 
+typedef GoneBlocks = ({
+  Set<CapabilityBlock> removed,
+  Set<CapabilityBlock> undone,
+});
+
 abstract interface class CapabilitiesModel {
   Future<AreaItems> items({bool fresh = false});
 
@@ -30,6 +35,8 @@ abstract interface class CapabilitiesModel {
   Future<void> takeOver(String host, BridgeBlockReport block);
 
   Future<bool> untouched();
+
+  Future<GoneBlocks> gone();
 
   Future<Set<String>> unknownSets(Set<String> ids);
 
@@ -90,6 +97,15 @@ class LiquidCapabilities implements CapabilitiesModel {
 
   @override
   Future<bool> untouched() => workspace.capabilitiesUntouched();
+
+  @override
+  Future<GoneBlocks> gone() async {
+    final gone = await workspace.capabilitiesGone();
+    Set<CapabilityBlock> blocks(List<BridgeBlock> blocks) => {
+      for (final block in blocks) (kind: block.kind, name: block.name),
+    };
+    return (removed: blocks(gone.removed), undone: blocks(gone.undone));
+  }
 
   @override
   Future<Set<String>> unknownSets(Set<String> ids) async =>
@@ -170,6 +186,7 @@ class CapabilitiesSync extends ChangeNotifier {
   bool _readAgain = false;
   bool _fresh = false;
   FirstOpen? _firstOpen;
+  bool _undecided = false;
   bool _checking = false;
   bool _recheck = false;
   bool _disposed = false;
@@ -299,7 +316,10 @@ class CapabilitiesSync extends ChangeNotifier {
     _desired = desired;
     _sets = export.sets;
     _unkept = unkept;
-    if (items.items.isNotEmpty) _setFirstOpen(null);
+    if (items.items.isNotEmpty) {
+      _undecided = false;
+      _setFirstOpen(null);
+    }
     checks?.checkAll(_codeFiles(items));
     unawaited(hosts.rememberArea(folder, items.area).catchError((Object _) {}));
     if (first) {
@@ -470,7 +490,12 @@ class CapabilitiesSync extends ChangeNotifier {
     try {
       do {
         host.again = false;
+        if (_items!.items.isEmpty && compared == null) {
+          unawaited(_checkFirstOpen().catchError(failed));
+          break;
+        }
         await _send(address, host, follows);
+        compared = null;
       } while (host.again && !_disposed);
     } finally {
       host.running = false;
@@ -527,7 +552,14 @@ class CapabilitiesSync extends ChangeNotifier {
         }
         brought = ids.difference(host.lost);
       }
-      final send = await _forHost(address, host, held, desired);
+      final send = {...await _forHost(address, host, held, desired)};
+      final undone = (await model.gone()).undone.difference({
+        ...send.keys,
+        ...held,
+        ...overwrite,
+      });
+      final left = await _versionsOn(address, environment, undone);
+      send.addAll(left);
       final report = await hosts.links.apply(
         address,
         follows,
@@ -539,6 +571,9 @@ class CapabilitiesSync extends ChangeNotifier {
         environment: environment,
       );
       _record(host, send, report);
+      for (final MapEntry(:key, :value) in left.entries) {
+        host.reports[key] = _differing(key, value);
+      }
       host
         ..held = (sets: sets)
         ..brought = brought
@@ -600,13 +635,44 @@ class CapabilitiesSync extends ChangeNotifier {
     }
   }
 
+  Future<Map<CapabilityBlock, Object>> _versionsOn(
+    String? address,
+    String? environment,
+    Set<CapabilityBlock> blocks,
+  ) async {
+    if (blocks.isEmpty) return const {};
+    final current = versionsOf(
+      await hosts.links.current(address, environment: environment),
+    );
+    return {for (final block in blocks) block: ?current[block]};
+  }
+
+  BridgeBlockReport _differing(CapabilityBlock block, Object version) =>
+      BridgeBlockReport(
+        kind: block.kind,
+        name: block.name,
+        state: BridgeBlockState.differs,
+        hostText: version is String ? version : null,
+        hostFiles: version is Map<String, String>
+            ? [
+                for (final MapEntry(:key, :value) in version.entries)
+                  BridgeCapabilityText(name: key, text: value),
+              ]
+            : null,
+      );
+
   bool _asks(String? address) =>
       _firstOpen == null && online(address) && _hosts[address]?.asks == true;
 
   void _accept(String? address, _Host host) {
     if (!_asks(address)) return;
     host.accepted = host.lost;
-    unawaited(_apply(address, compared: host));
+    unawaited(
+      (_items!.items.isEmpty
+              ? _checkFirstOpen()
+              : _apply(address, compared: host))
+          .catchError(failed),
+    );
   }
 
   ItemOnHost? stateOf(String? address, CapabilityBlock block) {
@@ -902,7 +968,22 @@ class CapabilitiesSync extends ChangeNotifier {
         } on Object {
           lost[address] = null;
         }
-        held[address] = configOf(report, items);
+        final undone =
+            {
+              for (final entry in report.blocks)
+                if (entry.state == BridgeBlockState.pending &&
+                    !_desired.containsKey(blockOf(entry)))
+                  blockOf(entry),
+            }.difference({
+              ...(await model.gone()).removed,
+              for (final name
+                  in sets[address]?.liquidSkills ?? const <String>[])
+                (kind: BridgeConfigKind.skill, name: name),
+            });
+        held[address] = {
+          ...configOf(report, items),
+          ...await _versionsOn(address, environment, undone),
+        };
       } on Object catch (error) {
         host
           ..failure = messageOf(error)
@@ -933,7 +1014,7 @@ class CapabilitiesSync extends ChangeNotifier {
         if (_stillHere(address, compared[address]!))
           address: compared[address]!,
     };
-    final untouched = agree && _firstOpen == null && await model.untouched();
+    final untouched = agree && !_undecided && await model.untouched();
     if (_disposed || _recheck || _items?.items.isNotEmpty == true) return;
     if (untouched) {
       for (final from in threadsFirst(holding.keys.toList())) {
@@ -1088,6 +1169,7 @@ class CapabilitiesSync extends ChangeNotifier {
   void _setFirstOpen(FirstOpen? next) {
     if (_disposed || (_firstOpen == null && next == null)) return;
     _firstOpen = next;
+    _undecided |= next != null;
     notifyListeners();
     _publish();
   }

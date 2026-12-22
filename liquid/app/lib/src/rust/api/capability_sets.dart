@@ -4,12 +4,15 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import 'capabilities.dart';
 import 'capabilities_area.dart';
+import 'handoff.dart';
 import 'history.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These functions are ignored because they are not marked as `pub`: `blocks`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeCapabilityFolder {
   final String id;
@@ -110,6 +113,24 @@ class BridgeCliEntry {
 }
 
 enum BridgeFolderKind { skill, mcpServer, cli }
+
+class BridgeGone {
+  final List<BridgeBlock> removed;
+  final List<BridgeBlock> undone;
+
+  const BridgeGone({required this.removed, required this.undone});
+
+  @override
+  int get hashCode => removed.hashCode ^ undone.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeGone &&
+          runtimeType == other.runtimeType &&
+          removed == other.removed &&
+          undone == other.undone;
+}
 
 class BridgeSetLeft {
   final String name;

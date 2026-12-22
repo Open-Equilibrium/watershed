@@ -90,7 +90,13 @@ fn title(label: Option<(Kind, String)>, mutation: &Mutation) -> String {
             skills,
             mcp_servers,
             sets,
-        } => take_over_title(host, instructions, skills, mcp_servers, sets.sets.len()),
+        } => take_over_title(
+            host,
+            instructions,
+            skills,
+            mcp_servers,
+            sets.usable().count(),
+        ),
         _ => String::new(),
     }
 }

@@ -5,7 +5,7 @@ use automerge::{AutoCommit, ObjId, ROOT};
 use serde::{Deserialize, Serialize};
 
 use crate::capability::Kind;
-use crate::capability_rules::{MAX_NAME, check_label};
+use crate::capability_rules::{MAX_NAME, check_label, refused};
 use crate::capability_set::{DEFAULT_SET, SETS, add_set, default_set, members, switch};
 use crate::model::{self, NAME};
 use crate::store::Store;
@@ -28,7 +28,17 @@ pub struct TakenSets {
     pub server_ids: BTreeMap<String, BlockId>,
 }
 
+impl TakenSet {
+    pub fn is_usable(&self) -> bool {
+        check_label(SETS.word, &self.name).is_ok()
+    }
+}
+
 impl TakenSets {
+    pub(crate) fn usable(&self) -> impl Iterator<Item = &TakenSet> {
+        self.sets.iter().filter(|set| set.is_usable())
+    }
+
     pub(crate) fn named(self) -> Self {
         let named = |set: TakenSet| TakenSet {
             skills: BTreeSet::new(),
@@ -71,6 +81,23 @@ impl<S: Store> Workspace<S> {
         Ok(free.then(|| id.clone()))
     }
 
+    pub(crate) fn check_taken_sets(&mut self, taken: &TakenSets) -> Result<(), Error> {
+        let (doc, _) = self.catalog_doc()?;
+        let mut ids: BTreeSet<String> = model::sorted(doc, SETS.map)
+            .into_iter()
+            .map(|entry| entry.id)
+            .collect();
+        ids.extend(taken.usable().map(|set| set.id.to_string()));
+        match ids.len().saturating_sub(SETS.most) {
+            0 => Ok(()),
+            over => Err(refused(&format!(
+                "A Workspace has at most {} capability sets; this take-over brings {over} too \
+                 many. Nothing was taken over.",
+                SETS.most
+            ))),
+        }
+    }
+
     pub(crate) fn write_taken_sets(&mut self, taken: &TakenSets) -> Result<bool, Error> {
         let content = self.content()?;
         let (doc, _) = self.catalog_doc()?;
@@ -106,7 +133,7 @@ fn take_set(doc: &mut AutoCommit, set: &TakenSet) -> Result<Option<ObjId>, Error
     let names: BTreeSet<String> = (live.iter())
         .filter_map(|entry| Some(entry.get(NAME)?.to_lowercase()))
         .collect();
-    if check_label(SETS.word, &set.name).is_err() || live.len() >= SETS.most {
+    if !set.is_usable() {
         return Ok(None);
     }
     let sets = model::ensure_map(doc, SETS.map)?;
