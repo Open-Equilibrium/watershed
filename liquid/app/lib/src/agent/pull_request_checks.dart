@@ -44,7 +44,7 @@ class PullRequestCheckRow extends StatelessWidget {
           Text(checkLabel(check), style: smallStyle(ws.textMuted)),
           if (url case final link?)
             InkWell(
-              onTap: () => unawaited(openInBrowser(state, link)),
+              onTap: () => unawaited(openLink(state, link)),
               child: Text('Details', style: smallStyle(ws.accent)),
             ),
         ],
@@ -78,6 +78,60 @@ class PullRequestCheckRow extends StatelessWidget {
     ),
     _ => (label: 'Merged', icon: LucideIcons.gitMerge, tone: ws.accent),
   };
+}
+
+({String label, IconData icon, Color tone})? pullRequestStatus(
+  BridgePullRequestSummary pull,
+  WsPalette ws,
+) {
+  if (pull.state != 'open') return null;
+  final checks = pull.checksState;
+  ({String label, IconData icon, Color tone})? rollup(String label) {
+    if (checks == null) return null;
+    final (icon, tone) = rollupIcon(checks, ws);
+    return (label: label, icon: icon, tone: tone);
+  }
+
+  if (checks == 'failing') return rollup('Checks failing');
+  if (pull.conflicting == true) {
+    return (
+      label: pull.base.isEmpty
+          ? 'Has conflicts'
+          : 'Conflicts with ${pull.base}',
+      icon: LucideIcons.triangleAlert,
+      tone: ws.danger,
+    );
+  }
+  if (pull.reviewDecision == 'changes-requested') {
+    return (
+      label: 'Changes requested',
+      icon: LucideIcons.messagesSquare,
+      tone: ws.warning,
+    );
+  }
+  if (pull.draft) {
+    return (
+      label: 'Draft',
+      icon: LucideIcons.gitPullRequestDraft,
+      tone: ws.textMuted,
+    );
+  }
+  if (pull.reviewRequested == true) {
+    return (label: 'Your review', icon: LucideIcons.eye, tone: ws.text);
+  }
+  if (checks == 'pending') return rollup('Checks running');
+  if (pull.reviewDecision == 'review-required') {
+    return (
+      label: 'Review required',
+      icon: LucideIcons.eye,
+      tone: ws.textMuted,
+    );
+  }
+  if (pull.reviewDecision == 'approved') {
+    return rollup('Ready to merge') ??
+        (label: 'Approved', icon: LucideIcons.checkCircle, tone: ws.success);
+  }
+  return rollup('Checks passing');
 }
 
 (IconData, Color) rollupIcon(String checksState, WsPalette ws) =>

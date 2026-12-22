@@ -869,7 +869,7 @@ class SectionBlockState extends State<SectionBlock>
       }
       return;
     }
-    unawaited(Links.browse(url));
+    unawaited(Links.open(url));
   }
 
   void _jump(int para) {

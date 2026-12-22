@@ -188,11 +188,15 @@ class ThreadMenu {
   List<RowAction?> get _ends => [
     RowAction(
       thread.archived ? 'Unarchive' : 'Archive thread',
-      () => unawaited(state.archive(listed, archived: !thread.archived)),
+      () => unawaited(
+        thread.archived
+            ? state.archive(listed, archived: false)
+            : confirmArchiveSession(context, state, listed),
+      ),
       enabled: !thread.running,
     ),
     RowAction(
-      'Delete…',
+      asksBeforeDelete(state) ? 'Delete…' : 'Delete',
       () => unawaited(confirmDeleteSession(context, state, listed)),
       danger: true,
     ),

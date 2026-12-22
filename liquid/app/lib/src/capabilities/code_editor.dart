@@ -13,6 +13,7 @@ import '../rust/api/capabilities.dart';
 import '../rust/api/replica.dart';
 import '../text.dart';
 import '../theme/icons.dart';
+import '../theme/look.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/code_block.dart';
@@ -579,7 +580,8 @@ class _CodeEditorState extends State<CodeEditor> {
   }
 
   double _lineHeight(BuildContext context) =>
-      MediaQuery.textScalerOf(context).scale(WsMetrics.fsCode) *
+      MediaQuery.textScalerOf(context)
+          .scale(context.look.used(LookFont.code).size) *
       (WsMetrics.lhCode / WsMetrics.fsCode);
 
   Widget _marker(BuildContext context, int index, BridgeDiagnostic error) {

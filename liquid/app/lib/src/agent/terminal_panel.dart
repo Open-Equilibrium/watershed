@@ -288,7 +288,7 @@ class _PaneState extends State<_Pane> {
               child: TerminalView(
                 controller: terminal.controller,
                 focusNode: terminal.focus,
-                theme: liquidTerminalTheme(context.ws),
+                theme: liquidTerminalTheme(context.ws, context.look),
               ),
             ),
           ),

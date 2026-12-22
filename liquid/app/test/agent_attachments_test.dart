@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/composer_attachments.dart';
+import 'package:liquid/src/agent/image_fit.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/rust/api/attachments.dart';
 import 'package:liquid/src/session/composer_drafts.dart';
@@ -48,13 +49,101 @@ void main() {
   Future<void> discard(String? address, String id) async =>
       discards.add('$address $id');
 
-  ComposerAttachments attachments() =>
-      ComposerAttachments(upload: upload, discard: discard);
+  ComposerAttachments attachments({
+    ImageFit fit = fitImage,
+    bool resizeImages = true,
+  }) => ComposerAttachments(
+    upload: upload,
+    discard: discard,
+    fit: fit,
+    resizeImages: () => resizeImages,
+  );
 
   MediaSource file(String name, int size) =>
       MediaSource.bytes(name, Uint8List(size));
 
   group('composer attachments', () {
+    test('an image is fitted before it is uploaded, as the setting says, and '
+        'takes the name of its new format', () async {
+      final asked = <String>[];
+      Future<FittedImage?> fit(
+        Uint8List bytes, {
+        required bool resize,
+        required int maxBytes,
+      }) async {
+        asked.add('${bytes.length} resize=$resize');
+        return (bytes: Uint8List(5), jpeg: bytes.length > 20);
+      }
+
+      for (final resize in [true, false]) {
+        final model = attachments(fit: fit, resizeImages: resize);
+        final refused = await model.add(
+          Future.value([
+            file('shot.png', 20),
+            file('large.png', 11 * 1024 * 1024),
+            file('photo.HEIC', 30),
+            file('notes.txt', 3),
+          ]),
+          'host-a',
+        );
+        await pumpEventQueue();
+        expect(refused, isEmpty);
+        expect(uploads, [
+          'host-a image shot.png image/png 5',
+          'host-a image large.jpg image/jpeg 5',
+          'host-a image photo.jpg image/jpeg 5',
+          'host-a file notes.txt text/plain 3',
+        ]);
+        expect(asked, [
+          '20 resize=$resize',
+          '${11 * 1024 * 1024} resize=$resize',
+          '30 resize=$resize',
+        ]);
+        uploads.clear();
+        asked.clear();
+      }
+    });
+
+    test('an image that cannot be read or made small enough is refused by '
+        'name', () async {
+      for (final (reason, text) in [
+        (ImageRefusal.unreadable, "'a.heic' is empty or could not be read."),
+        (ImageRefusal.tooLarge, "'a.heic' exceeds the 10 MB attachment limit."),
+      ]) {
+        final model = attachments(
+          fit: (_, {required resize, required maxBytes}) async =>
+              throw ImageRefused(reason),
+        );
+        expect(await model.add(Future.value([file('a.heic', 20)]), null), [
+          text,
+        ]);
+        expect(model.items, isEmpty);
+      }
+      expect(uploads, isEmpty);
+    });
+
+    test(
+      'nothing is sent while an image is still being made smaller',
+      () async {
+        final fitting = Completer<FittedImage?>();
+        final model = attachments(
+          fit: (_, {required resize, required maxBytes}) => fitting.future,
+        );
+        final seen = <bool>[];
+        model.addListener(() => seen.add(model.canSend));
+        final adding = model.add(Future.value([file('shot.png', 3)]), 'host-a');
+        expect(model.canSend, isFalse);
+        expect(model.uploading, isTrue);
+        expect(seen, [false]);
+        fitting.complete(null);
+        await adding;
+        await pumpEventQueue();
+        expect(model.ready, hasLength(1));
+        expect(model.canSend, isTrue);
+        expect(seen.last, isTrue);
+      },
+    );
+
     test('removing a ready file discards its upload', () async {
       final model = attachments();
       await model.add(Future.value([file('notes.txt', 3)]), 'host-a');
@@ -189,6 +278,29 @@ void main() {
       await chat.state.openThread(thread, root: acmeRoot);
       await chat.tester.pumpAndSettle();
     }
+
+    testWidgets('a message waits for the image that is being made smaller', (
+      tester,
+    ) async {
+      final chat = await showAttached(tester);
+      final reading = Completer<List<MediaSource>>();
+      unawaited(
+        chat.state.composerDrafts.attachments.add(reading.future, null),
+      );
+      await chat.enter('Look at this');
+      expect(
+        chat.session.calls.where((call) => call.startsWith('send')),
+        isEmpty,
+      );
+      expect(find.byTooltip('Wait for the uploads to finish'), findsOneWidget);
+      reading.complete([]);
+      await tester.pumpAndSettle();
+      await chat.submit();
+      expect(
+        chat.session.calls.where((call) => call.startsWith('send')),
+        hasLength(1),
+      );
+    });
 
     testWidgets('a message with only files sends T3’s prompt for files alone', (
       tester,

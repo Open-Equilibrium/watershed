@@ -1,6 +1,7 @@
 use serde_json::{Value, json};
 
 use crate::git::Git;
+use crate::git::reaction::{Reaction, reactions_of};
 use crate::git::read::{list, optional, optional_count, text, with};
 use crate::git::review_guide::ReviewGuideState;
 use crate::host::each;
@@ -20,6 +21,8 @@ pub struct ThreadComment {
     pub body: String,
     pub at: String,
     pub can_edit: bool,
+    #[serde(default)]
+    pub reactions: Vec<Reaction>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -67,6 +70,17 @@ pub struct TimelineEvent {
     pub author: Option<String>,
     pub text: String,
     pub state: Option<String>,
+    #[serde(default)]
+    pub id: Option<String>,
+    #[serde(default)]
+    pub reactions: Vec<Reaction>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+pub struct PullRequestActivity {
+    pub events: Vec<TimelineEvent>,
+    pub reactions: Vec<Reaction>,
+    pub truncated: bool,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
@@ -110,6 +124,7 @@ impl ThreadComment {
             body: text(&comment["body"]),
             at: text(&comment["createdAt"]),
             can_edit: comment["canEdit"] == true,
+            reactions: reactions_of(&comment["reactions"]),
         }
     }
 }
@@ -141,6 +156,8 @@ pub(crate) fn timeline_of(activity: &Value) -> Vec<TimelineEvent> {
         author: optional(&commit["authors"][0]["login"]),
         text: text(&commit["messageHeadline"]),
         state: None,
+        id: None,
+        reactions: Vec::new(),
     });
     let comments = each(&activity["comments"]).map(|comment| TimelineEvent {
         oid: None,
@@ -152,6 +169,8 @@ pub(crate) fn timeline_of(activity: &Value) -> Vec<TimelineEvent> {
         author: optional(&comment["author"]["login"]),
         text: text(&comment["body"]),
         state: optional(&comment["reviewState"]),
+        id: optional(&comment["id"]),
+        reactions: reactions_of(&comment["reactions"]),
     });
     let mut events: Vec<TimelineEvent> = commits.chain(comments).collect();
     events.sort_by(|a, b| a.at.cmp(&b.at));
@@ -159,9 +178,13 @@ pub(crate) fn timeline_of(activity: &Value) -> Vec<TimelineEvent> {
 }
 
 impl Git {
-    pub async fn pull_request_timeline(&self, number: u64) -> Result<Vec<TimelineEvent>, String> {
+    pub async fn pull_request_activity(&self, number: u64) -> Result<PullRequestActivity, String> {
         let activity = self.on_pull_request(number, "activity", json!({})).await?;
-        Ok(timeline_of(&activity))
+        Ok(PullRequestActivity {
+            events: timeline_of(&activity),
+            reactions: reactions_of(&activity["reactions"]),
+            truncated: activity["commentsTruncated"] == true,
+        })
     }
 
     pub async fn pull_request_threads(&self, number: u64) -> Result<Vec<ReviewThread>, String> {
@@ -242,9 +265,11 @@ impl Git {
         verdict: ReviewVerdict,
         body: &str,
         comments: &[LineComment],
+        expected_head_sha: Option<&str>,
     ) -> Result<(), String> {
         let comments: Value = comments.iter().map(LineComment::to_t3).collect();
-        let fields = json!({"verdict": verdict, "body": body, "comments": comments});
+        let fields = json!({"verdict": verdict, "body": body, "comments": comments,
+            "expectedHeadSha": expected_head_sha});
         self.act_on_pull_request(number, "submitReview", fields)
             .await
     }

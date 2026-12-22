@@ -3,10 +3,11 @@ use meta_harness_core::{
     BranchPullRequest, ChangedFile, ChatEvent, ChatEventKind, Context, FileAsset, FileOperation,
     GitStatus, GuideAttention, GuideExcerpt, GuideFile, GuideNote, GuideRun, GuideStop, HtmlRender,
     ItemDetail, ItemId, ItemKind, ItemStatus, LineCount, ModelChoice, ModelUsage, OptionValue,
-    PendingRequest, PullRequestCheck, PullRequestDetail, PullRequestFile, PullRequestSummary,
-    Question, Request, RequestId, ReviewGuide, ReviewGuideState, ReviewPosition, ReviewThread,
-    SecretField, SecretRequest, Statistics, StepStatus, TaskStep, ThreadComment, ThreadEvent,
-    TimelineEvent, ToolAction, ToolCalls, ToolUse, TurnId, TurnStatistics, Usage,
+    PendingRequest, PullRequestCheck, PullRequestDetail, PullRequestFile, PullRequestLabel,
+    PullRequestSummary, Question, Reaction, Request, RequestId, ReviewGuide, ReviewGuideState,
+    ReviewPosition, ReviewThread, SecretField, SecretRequest, Statistics, StepStatus, TaskStep,
+    ThreadComment, ThreadEvent, TimelineEvent, ToolAction, ToolCalls, ToolUse, TurnId,
+    TurnStatistics, Usage,
 };
 
 use crate::api::events::{
@@ -16,9 +17,9 @@ use crate::api::events::{
 };
 use crate::api::files::BridgeFileAsset;
 use crate::api::git::{
-    BridgeBranchPullRequest, BridgeGitStatus, BridgeGuideExcerpt, BridgeGuideRun, BridgeLineSide,
-    BridgePullRequestCheck, BridgePullRequestFile, BridgePullRequestSummary, BridgeReviewPosition,
-    BridgeTimelineEvent,
+    BridgeBranchPullRequest, BridgeGitStatus, BridgeGuideExcerpt, BridgeGuideRun, BridgeLineCount,
+    BridgeLineSide, BridgePullRequestCheck, BridgePullRequestFile, BridgePullRequestSummary,
+    BridgeReaction, BridgeReviewPosition, BridgeTimelineEvent,
 };
 use crate::api::session::BridgeSecretValue;
 use crate::api::thread::{BridgeContext, BridgeModelUsage, BridgeToolCalls, BridgeTurnStatistics};
@@ -478,6 +479,13 @@ fn a_pull_request_file_and_timeline_event_cross_with_hidden_characters_written_o
         author: Some("octo\u{200b}".to_owned()),
         text: "Looks\u{202e} good".to_owned(),
         state: Some("APPROVED".to_owned()),
+        id: Some("r1".to_owned()),
+        reactions: vec![Reaction {
+            content: "heart".to_owned(),
+            count: 1,
+            actors: vec!["an\u{200b}n".to_owned()],
+            mine: false,
+        }],
     });
     assert_eq!(
         event,
@@ -488,6 +496,13 @@ fn a_pull_request_file_and_timeline_event_cross_with_hidden_characters_written_o
             author: Some("octo<U+200B>".to_owned()),
             text: "Looks<U+202E> good".to_owned(),
             state: Some("APPROVED".to_owned()),
+            id: Some("r1".to_owned()),
+            reactions: Some(vec![BridgeReaction {
+                content: "heart".to_owned(),
+                count: 1,
+                actors: vec!["an<U+200B>n".to_owned()],
+                mine: false,
+            }]),
         }
     );
 }
@@ -512,6 +527,12 @@ fn a_pull_request_list_entry_crosses_with_its_author_and_branches_with_hidden_ch
         created: "2026-11-15T10:00:00.000Z".to_owned(),
         labels: vec!["bug\u{202e}".to_owned()],
         review_requested: true,
+        conflicting: true,
+        authored: false,
+        lines: Some(LineCount {
+            added: 3,
+            removed: 1,
+        }),
     });
     assert_eq!(
         summary,
@@ -532,6 +553,12 @@ fn a_pull_request_list_entry_crosses_with_its_author_and_branches_with_hidden_ch
             created: Some("2026-11-15T10:00:00.000Z".to_owned()),
             labels: Some(vec!["bug<U+202E>".to_owned()]),
             review_requested: Some(true),
+            conflicting: Some(true),
+            authored: Some(false),
+            lines: Some(BridgeLineCount {
+                added: 3,
+                removed: 1,
+            }),
         }
     );
 }
@@ -564,15 +591,47 @@ fn a_pull_request_crosses_with_its_checks_action_and_prompts_with_hidden_charact
         action: Some("fix".to_owned()),
         merge_method: "merge".to_owned(),
         merge_methods: vec!["merge".to_owned(), "squash".to_owned()],
+        default_merge_method: Some("squash".to_owned()),
         auto_merge: Some(false),
         auto_merge_method: None,
         head_sha: Some("abc1234".to_owned()),
         abilities: meta_harness_core::PullRequestAbilities {
             edit_comment: true,
+            edit: false,
+            label: Some(false),
+            verdicts: vec!["approve".to_owned()],
+            workflow_approvals: 2,
             ..Default::default()
         },
+        author: Some("octo\u{200b}".to_owned()),
+        viewer: Some("ann".to_owned()),
+        reviewers: vec!["b\u{202e}o".to_owned()],
+        labels: vec![PullRequestLabel {
+            name: "bug\u{200b}".to_owned(),
+            color: Some("d73a4a".to_owned()),
+        }],
+        review_decision: Some("approved".to_owned()),
     });
+    let can = detail.can.expect("the abilities cross");
+    assert_eq!(
+        (
+            can.edit,
+            can.label,
+            can.request_reviewers,
+            can.workflow_approvals
+        ),
+        (false, Some(false), None, 2)
+    );
+    assert_eq!(can.verdicts, ["approve"]);
+    assert_eq!(detail.raw_title.as_deref(), Some("Add\u{200b}it"));
+    assert_eq!(detail.raw_body.as_deref(), Some("Adds\u{202e}it.\n"));
+    assert_eq!(detail.author.as_deref(), Some("octo<U+200B>"));
+    assert_eq!(detail.viewer.as_deref(), Some("ann"));
+    assert_eq!(detail.reviewers.unwrap(), ["b<U+202E>o"]);
+    assert_eq!(detail.labels.unwrap()[0].name, "bug<U+200B>");
+    assert_eq!(detail.review_decision.as_deref(), Some("approved"));
     assert_eq!(detail.merge_methods, ["merge", "squash"]);
+    assert_eq!(detail.default_merge_method.as_deref(), Some("squash"));
     assert_eq!(
         (
             detail.auto_merge,
@@ -623,6 +682,7 @@ fn a_review_thread_crosses_with_hidden_characters_written_out_and_keeps_its_host
             body: "Fix\u{202e} this".to_owned(),
             at: "2026-12-01T10:00:00.000Z".to_owned(),
             can_edit: true,
+            reactions: Vec::new(),
         }],
         comment_count: 1,
         more: None,

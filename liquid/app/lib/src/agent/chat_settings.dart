@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../browser/browser_defaults.dart';
 import '../rust/api/session.dart';
 import '../settings_file.dart';
 
@@ -15,6 +16,13 @@ class ChatSettings {
     this.autoShowFloatingPreview = true,
     this.newThreadModel,
     this.newThreadPermissions,
+    this.lastMergeMethod,
+    this.openAtLastMessage = false,
+    this.resizeImages = true,
+    this.confirmArchive = false,
+    this.confirmDelete = true,
+    this.confirmTerminalClose = true,
+    this.browser = const BrowserDefaults(),
   });
 
   factory ChatSettings.fromJson(Map<String, Object?> json) => ChatSettings(
@@ -26,6 +34,16 @@ class ChatSettings {
     newThreadModel: _choiceOf(json['newThreadModel']),
     newThreadPermissions: BridgePermissions.values
         .asNameMap()[json['newThreadPermissions']],
+    lastMergeMethod: switch (json['lastMergeMethod']) {
+      final String method => method,
+      _ => null,
+    },
+    openAtLastMessage: json['openAtLastMessage'] == true,
+    resizeImages: json['resizeImages'] != false,
+    confirmArchive: json['confirmArchive'] == true,
+    confirmDelete: json['confirmDelete'] != false,
+    confirmTerminalClose: json['confirmTerminalClose'] != false,
+    browser: BrowserDefaults.fromJson(json['browser']),
   );
 
   final ToolCallVisibility toolCalls;
@@ -38,12 +56,33 @@ class ChatSettings {
 
   final BridgePermissions? newThreadPermissions;
 
+  final String? lastMergeMethod;
+
+  final bool openAtLastMessage;
+
+  final bool resizeImages;
+
+  final bool confirmArchive;
+
+  final bool confirmDelete;
+
+  final bool confirmTerminalClose;
+
+  final BrowserDefaults browser;
+
   ChatSettings copyWith({
     ToolCallVisibility? toolCalls,
     FollowUp? followUp,
     bool? autoShowFloatingPreview,
     ValueGetter<BridgeModelChoice?>? newThreadModel,
     ValueGetter<BridgePermissions?>? newThreadPermissions,
+    String? lastMergeMethod,
+    bool? openAtLastMessage,
+    bool? resizeImages,
+    bool? confirmArchive,
+    bool? confirmDelete,
+    bool? confirmTerminalClose,
+    BrowserDefaults? browser,
   }) => ChatSettings(
     toolCalls: toolCalls ?? this.toolCalls,
     followUp: followUp ?? this.followUp,
@@ -55,6 +94,13 @@ class ChatSettings {
     newThreadPermissions: newThreadPermissions == null
         ? this.newThreadPermissions
         : newThreadPermissions(),
+    lastMergeMethod: lastMergeMethod ?? this.lastMergeMethod,
+    openAtLastMessage: openAtLastMessage ?? this.openAtLastMessage,
+    resizeImages: resizeImages ?? this.resizeImages,
+    confirmArchive: confirmArchive ?? this.confirmArchive,
+    confirmDelete: confirmDelete ?? this.confirmDelete,
+    confirmTerminalClose: confirmTerminalClose ?? this.confirmTerminalClose,
+    browser: browser ?? this.browser,
   );
 
   Map<String, Object?> toJson() => {
@@ -64,6 +110,13 @@ class ChatSettings {
     if (newThreadModel case final choice?) 'newThreadModel': _jsonOf(choice),
     if (newThreadPermissions case final mode?)
       'newThreadPermissions': mode.name,
+    'lastMergeMethod': ?lastMergeMethod,
+    'openAtLastMessage': openAtLastMessage,
+    'resizeImages': resizeImages,
+    'confirmArchive': confirmArchive,
+    'confirmDelete': confirmDelete,
+    'confirmTerminalClose': confirmTerminalClose,
+    'browser': browser.toJson(),
   };
 }
 

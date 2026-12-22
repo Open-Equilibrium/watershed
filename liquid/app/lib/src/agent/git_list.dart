@@ -152,7 +152,7 @@ class GitSummaryRow extends StatelessWidget {
   final List<String> metadata;
   final String updated;
   final Icon? icon;
-  final Icon? check;
+  final Widget? check;
 
   @override
   Widget build(BuildContext context) {

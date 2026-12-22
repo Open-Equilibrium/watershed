@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/armed_action.dart';
+import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/pull_request_actions.dart';
 import 'package:liquid/src/agent/pull_request_guide.dart';
 import 'package:liquid/src/agent/pull_request_tab.dart';
@@ -40,19 +42,6 @@ const aFile = BridgePullRequestFile(
       '+new\n'
       '+more\n'
       ' keep\n',
-);
-
-BridgePullRequestFile fileOf(String path) => BridgePullRequestFile(
-  key: path,
-  path: path,
-  added: 1,
-  removed: 0,
-  patch:
-      'diff --git a/$path b/$path\n'
-      '--- a/$path\n'
-      '+++ b/$path\n'
-      '@@ -0,0 +1 @@\n'
-      '+line of $path\n',
 );
 
 BridgeThreadComment commentOf(String id, String body, {bool canEdit = false}) =>
@@ -117,7 +106,8 @@ void main() {
       ..changedFiles = [...files]
       ..timeline = [...timeline]
       ..threads = [...threads]
-      ..viewed = [...viewed];
+      ..viewed = [...viewed]
+      ..detail ??= detail;
     final host = FakeAgentHost(git: git)..session.gitBackend = git;
     final state = SessionState(host)..chooseStartRoot(acmeRoot);
     addTearDown(state.dispose);
@@ -146,7 +136,7 @@ void main() {
 
   testWidgets('the Code tab shows every changed file with its lines, as '
       'T3\'s does, and Show file tree lists them by folder', (tester) async {
-    await pump(tester, files: [aFile, fileOf('README.md')]);
+    await pump(tester, files: [aFile, pullFileOf('README.md')]);
     expectOne(find.text('src/a.rs'));
     expectOne(find.text('README.md'));
     expectOne(find.text('+2 −1'));
@@ -179,7 +169,7 @@ void main() {
     );
     final git = await pump(
       tester,
-      files: [spaced, fileOf('test/b_test.rs')],
+      files: [spaced, pullFileOf('test/b_test.rs')],
       threads: [threadOf('t1', path: 'src/b.rs', line: 2)],
       diff: const DiffSettings(hideWhitespace: true),
       timeline: const [
@@ -251,7 +241,7 @@ void main() {
       'n / m viewed, and Shift-click ticks the files between', (tester) async {
     final git = await pump(
       tester,
-      files: [aFile, fileOf('src/b.rs'), fileOf('src/c.rs')],
+      files: [aFile, pullFileOf('src/b.rs'), pullFileOf('src/c.rs')],
       viewed: const [BridgeFileViewed(key: 'src/b.rs', state: 'dismissed')],
       detail: pullRequestDetailOf(viewedFiles: 'host'),
     );
@@ -474,9 +464,9 @@ void main() {
     await pump(
       tester,
       files: [
-        for (var n = 0; n < 12; n++) fileOf('docs/f$n.md'),
+        for (var n = 0; n < 12; n++) pullFileOf('docs/f$n.md'),
         aFile,
-        for (var n = 12; n < 30; n++) fileOf('docs/f$n.md'),
+        for (var n = 12; n < 30; n++) pullFileOf('docs/f$n.md'),
       ],
       git: FakeGit()
         ..guide = BridgeReviewGuide(
@@ -555,7 +545,7 @@ void main() {
       ],
     );
     git.pullRequestCommitFiles = {
-      'c1': [fileOf('src/only.rs')],
+      'c1': [pullFileOf('src/only.rs')],
     };
     await tap(tester, find.text('All commits'));
     await tap(tester, find.text('First step'));
@@ -921,7 +911,7 @@ void main() {
     );
     expectNone(find.text('old'));
     git
-      ..changedFiles = [fileOf('src/a.rs'), fileOf('src/b.rs')]
+      ..changedFiles = [pullFileOf('src/a.rs'), pullFileOf('src/b.rs')]
       ..viewed = const [BridgeFileViewed(key: 'src/b.rs', state: 'viewed')]
       ..threads = [threadOf('t1', path: 'src/a.rs', line: 1)];
     await chooseMore(tester, 'Refresh');
@@ -986,7 +976,7 @@ void main() {
     final (_, git) = await pumpTab(tester);
     expectOne(find.text('src/a.rs'));
     git
-      ..changedFiles = [fileOf('other.rs')]
+      ..changedFiles = [pullFileOf('other.rs')]
       ..change(
         gitStatusOf(
           pullRequest: const BridgeBranchPullRequest(
@@ -1322,6 +1312,33 @@ void main() {
     await tester.pumpAndSettle();
     expectOne(find.text('Done'));
     expectOne(find.text('Submit review (1)'));
+  });
+
+  test('a pull request merges by its own pick, then its project’s default, '
+      'then the method last picked on this device, then the first allowed', () {
+    const all = ['merge', 'squash', 'rebase'];
+    BridgePullRequestDetail pull(
+      int number, {
+      String? byDefault,
+      List<String> allowed = all,
+    }) => pullRequestDetailOf(
+      number: number,
+      mergeMethods: allowed,
+      defaultMergeMethod: byDefault,
+    );
+    final settings = ChatSettingsController();
+    final picks = MergeMethodPicks()..kept = settings;
+    expect(picks.of(pull(1)), 'merge');
+    picks.pick(pull(1).url, 'rebase');
+    expect(picks.of(pull(1, byDefault: 'squash')), 'rebase');
+    expect(picks.of(pull(2, byDefault: 'squash')), 'squash');
+    expect(picks.of(pull(2)), 'rebase');
+    expect(picks.of(pull(2, allowed: ['merge', 'squash'])), 'merge');
+    final later = MergeMethodPicks()
+      ..kept = ChatSettingsController(
+        ChatSettings.fromJson(settings.value.toJson()),
+      );
+    expect(later.of(pull(3)), 'rebase');
   });
 
   testWidgets('a merge armed on one checkout is not armed on the next one that '

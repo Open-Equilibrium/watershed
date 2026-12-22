@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../format.dart';
+import '../rust/api/git.dart';
 import '../rust/api/session.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';

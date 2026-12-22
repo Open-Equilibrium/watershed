@@ -74,8 +74,8 @@ BridgeIssueDetail detailOf({
   List<BridgeIssueComment>? comments,
   bool react = false,
   bool audiences = false,
-  List<BridgeIssueReaction>? reactions,
-  List<BridgeIssueReaction> commentReactions = const [],
+  List<BridgeReaction>? reactions,
+  List<BridgeReaction> commentReactions = const [],
 }) => BridgeIssueDetail(
   summary: summary ?? crash,
   body: body,
@@ -629,7 +629,7 @@ void main() {
       detail: detailOf(
         react: true,
         reactions: const [
-          BridgeIssueReaction(
+          BridgeReaction(
             content: 'heart',
             count: 4,
             actors: ['ana', 'bo', 'cy'],
@@ -637,7 +637,7 @@ void main() {
           ),
         ],
         commentReactions: const [
-          BridgeIssueReaction(
+          BridgeReaction(
             content: 'eyes',
             count: 1,
             actors: ['dee'],

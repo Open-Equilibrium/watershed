@@ -126,7 +126,7 @@ class ComposerStash extends ChangeNotifier {
     final attachments = drafts.attachments;
     final prompt = drafts.composer.text.trimRight();
     final items = attachments.unsent;
-    if (prompt.isEmpty && items.isEmpty && attachments.settled) {
+    if (prompt.isEmpty && items.isEmpty && attachments.canSend) {
       if (entries.length == 1) return restore(entries.single);
       return toggle();
     }
@@ -135,7 +135,7 @@ class ComposerStash extends ChangeNotifier {
         'Retry or remove failed file uploads before stashing this prompt',
       );
     }
-    if (!attachments.settled) {
+    if (!attachments.canSend) {
       return _refuse('Wait for file uploads before stashing this prompt');
     }
     if (_stash.full) {

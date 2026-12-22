@@ -21,7 +21,7 @@ void closePanelTabs(
       if (tab is TerminalPanelTab) ...tab.terminals,
   ];
   if (!panels.canClose(ends)) return;
-  _confirm(context, ends, () {
+  _confirm(context, panels, ends, () {
     if (!identical(tabs, panels.tabs) || !panels.canClose(ends)) return;
     final closed = [...closing()];
     tabs.close(ids);
@@ -38,15 +38,22 @@ void closePanelTerminal(
 }) {
   final tabs = panels.tabs;
   if (!panels.canClose([id])) return;
-  _confirm(context, [id], () {
+  _confirm(context, panels, [id], () {
     if (!identical(tabs, panels.tabs) || !panels.canClose([id])) return;
     panels.closeTerminal(id);
     onClosed();
   });
 }
 
-void _confirm(BuildContext context, List<String> ids, VoidCallback close) {
-  if (ids.isEmpty) return close();
+void _confirm(
+  BuildContext context,
+  RightPanels panels,
+  List<String> ids,
+  VoidCallback close,
+) {
+  if (ids.isEmpty || !panels.chatSettings.value.confirmTerminalClose) {
+    return close();
+  }
   final names = [for (final id in ids) '"${terminalLabel(id)}"'];
   final one = ids.length == 1;
   unawaited(
