@@ -468,12 +468,17 @@ enum BridgeSubagentState {
 
 class BridgeUsageLimits {
   final String? notice;
+  final bool needsAccess;
   final List<BridgeUsageWindow> windows;
 
-  const BridgeUsageLimits({this.notice, required this.windows});
+  const BridgeUsageLimits({
+    this.notice,
+    required this.needsAccess,
+    required this.windows,
+  });
 
   @override
-  int get hashCode => notice.hashCode ^ windows.hashCode;
+  int get hashCode => notice.hashCode ^ needsAccess.hashCode ^ windows.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -481,6 +486,7 @@ class BridgeUsageLimits {
       other is BridgeUsageLimits &&
           runtimeType == other.runtimeType &&
           notice == other.notice &&
+          needsAccess == other.needsAccess &&
           windows == other.windows;
 }
 

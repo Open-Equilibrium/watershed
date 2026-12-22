@@ -228,6 +228,11 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<void> setTextGenerationModel({required BridgeModelChoice choice});
 
+  Future<void> setUsageAccess({
+    required String instance,
+    required bool allowed,
+  });
+
   Future<void> setUsagePrices({required BridgeUsagePriceChanges changes});
 
   Future<BridgeModelChoice?> sourceControlWriterModel();
@@ -1033,6 +1038,8 @@ class BridgeProviderStatus {
   final String headline;
   final String? detail;
   final String? version;
+  final String driver;
+  final bool? usageAccess;
 
   const BridgeProviderStatus({
     required this.instance,
@@ -1042,6 +1049,8 @@ class BridgeProviderStatus {
     required this.headline,
     this.detail,
     this.version,
+    required this.driver,
+    this.usageAccess,
   });
 
   @override
@@ -1052,7 +1061,9 @@ class BridgeProviderStatus {
       status.hashCode ^
       headline.hashCode ^
       detail.hashCode ^
-      version.hashCode;
+      version.hashCode ^
+      driver.hashCode ^
+      usageAccess.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1065,7 +1076,9 @@ class BridgeProviderStatus {
           status == other.status &&
           headline == other.headline &&
           detail == other.detail &&
-          version == other.version;
+          version == other.version &&
+          driver == other.driver &&
+          usageAccess == other.usageAccess;
 }
 
 enum BridgeProviderStatusKey { disabled, neutral, ready, warning, error }
