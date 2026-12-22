@@ -8,7 +8,7 @@ use crate::hosts::{Access, ClientKind};
 use crate::{
     GitActionRequest, HostSettingsPatch, ModelChoice, ModelFavorite, Outgoing, Permissions,
     ProjectSettingsPatch, PullRequestQuery, ReviewVerdict, Secret, StartThread, ThreadChange,
-    ThreadSummary, UsagePeriod, UsagePriceChange, UsageRead,
+    ThreadSummary, UsageAnswer, UsagePeriod, UsagePriceChange, UsageRead,
 };
 
 pub const CLIENT_HEADER: &str = "meta-harness-client";
@@ -17,7 +17,7 @@ pub const API_HEADER: &str = "meta-harness-api";
 
 pub const PAIRING_HEADER: &str = "meta-harness-pairing";
 
-pub const API_VERSION: u32 = 38;
+pub const API_VERSION: u32 = 39;
 
 pub const UNKNOWN_REQUEST: &str = "Meta-Harness does not understand this request";
 
@@ -163,6 +163,12 @@ pub(crate) enum HostCall {
     },
     UsagePrices,
     SetUsagePrices(Vec<UsagePriceChange>),
+    SetUsageAccess {
+        instance: String,
+        allowed: bool,
+        #[serde(default)]
+        how: UsageAnswer,
+    },
     UseResetCredit {
         instance: String,
         #[serde(default)]

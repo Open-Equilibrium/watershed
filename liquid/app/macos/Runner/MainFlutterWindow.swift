@@ -59,6 +59,7 @@ class MainFlutterWindow: NSWindow {
     }
     notifications = ThreadNotifications(
       messenger: flutterViewController.engine.binaryMessenger, window: self)
+    incomingLinks.attach(flutterViewController.engine.binaryMessenger)
     logKeysIfAsked()
 
     super.awakeFromNib()

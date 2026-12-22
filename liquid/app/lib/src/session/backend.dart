@@ -441,6 +441,10 @@ class HostBackend {
   Future<BridgeUsagePrices> usagePrices() => _host.usagePrices();
   Future<void> setUsagePrices(BridgeUsagePriceChanges changes) =>
       _host.setUsagePrices(changes: changes);
+  Future<bool> answerUsageAccess(String instance, {required bool allowed}) =>
+      _host.answerUsageAccess(instance: instance, allowed: allowed);
+  Future<void> changeUsageAccess(String instance, {required bool allowed}) =>
+      _host.changeUsageAccess(instance: instance, allowed: allowed);
   Future<BridgeResetCreditUse> useResetCredit(
     String instance,
     String? creditId,

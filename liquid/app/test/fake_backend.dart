@@ -548,6 +548,45 @@ class FakeAgentHost with CallHooks implements HostBackend {
     priceChanges.add(changes);
   }
 
+  final usageAnsweredElsewhere = <String>{};
+
+  @override
+  Future<bool> answerUsageAccess(
+    String instance, {
+    required bool allowed,
+  }) async {
+    calls.add('access $instance $allowed');
+    await hook('answerUsageAccess');
+    return !usageAnsweredElsewhere.contains(instance);
+  }
+
+  @override
+  Future<void> changeUsageAccess(
+    String instance, {
+    required bool allowed,
+  }) async {
+    calls.add('change access $instance $allowed');
+    await hook('changeUsageAccess');
+    providerStatusList = [
+      for (final status in providerStatusList)
+        status.instance != instance
+            ? status
+            : BridgeProviderStatus(
+                instance: status.instance,
+                name: status.name,
+                enabled: status.enabled,
+                status: status.status,
+                headline: status.headline,
+                detail: status.detail,
+                version: status.version,
+                driver: status.driver,
+                usageAccess: allowed,
+                update: status.update,
+                problem: status.problem,
+              ),
+    ];
+  }
+
   @override
   Future<BridgeResetCreditUse> useResetCredit(
     String instance,

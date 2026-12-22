@@ -6,10 +6,11 @@ use meta_harness_core::{
     ModelFallback, ModelPrice, Permissions, ProjectChoice, ProjectFile, ProjectFileStatus,
     ProjectScriptConfig, ProjectSettings, ProjectSettingsPatch, ProviderLimits, ResetCreditOption,
     ResetCreditUse, ResetCredits, Retention, Schedule, ScheduleKind, SettleAfter, SnoozeDay,
-    SnoozePreset, Span, TokenSplit, UsageBucket, UsageLimits, UsagePeriod, UsagePrices, UsageRead,
-    UsageSource, UsageSummary, WorkflowChoice, WorkflowDefinitions, WorkflowFile, WorkflowInbox,
-    WorkflowProblem, WorkflowQuestion, WorkflowRunDetail, WorkflowRunSummary, WorkflowStepEntry,
-    WorkflowWrite, WorktreeSubmodules, WritingMode, WritingStylePatch,
+    SnoozePreset, Span, TokenSplit, UsageAccessRequest, UsageBucket, UsageLimits, UsagePeriod,
+    UsagePrices, UsageRead, UsageSource, UsageSummary, WorkflowChoice, WorkflowDefinitions,
+    WorkflowFile, WorkflowInbox, WorkflowProblem, WorkflowQuestion, WorkflowRunDetail,
+    WorkflowRunSummary, WorkflowStepEntry, WorkflowWrite, WorktreeSubmodules, WritingMode,
+    WritingStylePatch,
 };
 
 use super::visible::Visible;
@@ -39,8 +40,8 @@ use crate::api::session::{BridgeModelFallback, BridgePermissions};
 use crate::api::usage::{
     BridgeCategoryCost, BridgeExternalUsage, BridgeLimitsAccount, BridgeModelAlias,
     BridgeModelPrice, BridgeProviderLimits, BridgeResetCreditOption, BridgeResetCreditUse,
-    BridgeResetCredits, BridgeTokenSplit, BridgeUsageBucket, BridgeUsagePeriod, BridgeUsagePrices,
-    BridgeUsageRead, BridgeUsageSource, BridgeUsageSummary,
+    BridgeResetCredits, BridgeTokenSplit, BridgeUsageAccessRequest, BridgeUsageBucket,
+    BridgeUsagePeriod, BridgeUsagePrices, BridgeUsageRead, BridgeUsageSource, BridgeUsageSummary,
 };
 use crate::api::workflows::{
     BridgeWorkflowChoice, BridgeWorkflowDefinitions, BridgeWorkflowDetail, BridgeWorkflowFile,
@@ -211,7 +212,10 @@ mirrors! {
     }
     (summary: UsageSummary) -> BridgeUsageSummary {
         read_at_ms, buckets, sources, pricing_source: summary.pricing_source.name(), priced_at_ms,
-        chatgpt_sharing,
+        chatgpt_sharing, access_requests, access_problem: summary.access_problem.text(),
+    }
+    (request: UsageAccessRequest) -> BridgeUsageAccessRequest {
+        instance, driver: request.driver.name(), name: request.name.name(),
     }
     (bucket: UsageBucket) -> BridgeUsageBucket {
         day, hour_start, provider: bucket.provider.name(), model: bucket.model.name(),

@@ -34,6 +34,7 @@ BridgeProviderStatus _status(BridgeProviderUpdate update) =>
     BridgeProviderStatus(
       instance: update.instance,
       name: update.name,
+      driver: 'codex',
       enabled: true,
       status: BridgeProviderStatusKey.ready,
       headline: 'Ready',

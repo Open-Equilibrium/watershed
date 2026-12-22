@@ -7,9 +7,11 @@ pub(crate) trait Keys {
     fn delete(&self, name: &str) -> Result<(), String>;
 }
 
-pub(crate) struct Keychain;
+pub(crate) struct Keychain(pub(crate) &'static str);
 
-const SERVICE: &str = "Liquid replica key";
+pub(crate) const REPLICA_KEYS: Keychain = Keychain("Liquid replica key");
+
+pub(crate) const PRIVATE_TEXT_KEYS: Keychain = Keychain("Liquid private text key");
 
 const TOKEN_SERVICE: &str = "Liquid agent host token";
 
@@ -76,6 +78,18 @@ pub(crate) fn replica_key(
         let _ = keys.delete(&path);
     }
     Ok(key)
+}
+
+pub(crate) fn private_text_key(keys: &dyn Keys) -> Result<[u8; 32], String> {
+    const NAME: &str = "private-text";
+    if let Some(key) = keys.read(NAME)? {
+        return Ok(key);
+    }
+    let mut key = [0u8; 32];
+    getrandom::fill(&mut key).map_err(|error| error.to_string())?;
+    keys.write(NAME, &key)?;
+    keys.read(NAME)?
+        .ok_or_else(|| "the keychain did not keep the key".into())
 }
 
 pub(crate) fn is_creating(dir: &Path) -> Result<bool, String> {
@@ -189,7 +203,7 @@ impl Keychain {
 
 impl Keys for Keychain {
     fn read(&self, name: &str) -> Result<Option<[u8; 32]>, String> {
-        match Self::entry(SERVICE, name)?.get_secret() {
+        match Self::entry(self.0, name)?.get_secret() {
             Ok(secret) => secret
                 .try_into()
                 .map(Some)
@@ -200,13 +214,13 @@ impl Keys for Keychain {
     }
 
     fn write(&self, name: &str, key: &[u8; 32]) -> Result<(), String> {
-        Self::entry(SERVICE, name)?
+        Self::entry(self.0, name)?
             .set_secret(key)
             .map_err(|error| error.to_string())
     }
 
     fn delete(&self, name: &str) -> Result<(), String> {
-        match Self::entry(SERVICE, name)?.delete_credential() {
+        match Self::entry(self.0, name)?.delete_credential() {
             Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
             Err(error) => Err(error.to_string()),
         }
