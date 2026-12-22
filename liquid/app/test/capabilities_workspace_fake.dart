@@ -6,6 +6,7 @@ import 'package:liquid/src/capabilities/sidebar.dart';
 import 'package:liquid/src/rust/api/capabilities.dart';
 import 'package:liquid/src/rust/api/capabilities_area.dart';
 import 'package:liquid/src/rust/api/capability_sets.dart';
+import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/history.dart';
 import 'package:liquid/src/rust/api/replica.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
@@ -625,7 +626,7 @@ class FakeCapabilities implements LiquidWorkspace {
   );
 
   @override
-  Future<List<BridgeSetLeft>> capabilitiesAddSets({
+  Future<BridgeTakenOver> capabilitiesAddSets({
     required String host,
     required BridgeCapabilities desired,
   }) async => throw UnimplementedError();
@@ -637,7 +638,7 @@ class FakeCapabilities implements LiquidWorkspace {
   }
 
   @override
-  Future<List<BridgeSetLeft>> capabilitiesImport({
+  Future<BridgeTakenOver> capabilitiesImport({
     required String host,
     required BridgeCapabilities desired,
   }) async {
@@ -645,9 +646,19 @@ class FakeCapabilities implements LiquidWorkspace {
     if (_pages.isNotEmpty || skills.isNotEmpty || mcp.isNotEmpty) {
       throw 'Capabilities already hold instructions, skills or MCP servers.';
     }
+    final created = <BridgeSentBlock>[];
     for (final server in desired.mcpServers) {
       final id = await capabilitiesNewMcpServer(name: server.name, url: false);
       code[id] = server.text;
+      created.add(
+        BridgeSentBlock(
+          block: BridgeBlock(
+            kind: BridgeConfigKind.mcpServer,
+            name: server.name,
+          ),
+          id: id,
+        ),
+      );
     }
     Future<void>.delayed(
       const Duration(milliseconds: 200),
@@ -655,7 +666,7 @@ class FakeCapabilities implements LiquidWorkspace {
         const BridgeResource(kind: BridgeResourceKind.capabilities),
       ),
     );
-    return const [];
+    return BridgeTakenOver(created: created, left: const []);
   }
 
   @override

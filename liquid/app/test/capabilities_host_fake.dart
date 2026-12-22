@@ -41,21 +41,30 @@ class FakeHost {
   FakeHost([Map<CapabilityBlock, Object>? blocks]) : blocks = blocks ?? {};
 
   Map<CapabilityBlock, Object> blocks;
-  Map<CapabilityBlock, Object> baseline = {};
+  final baselines = <String, Map<CapabilityBlock, Object>>{};
+  final sentBy = <String, BridgeSent?>{};
   BridgeHostSets? sets;
-  BridgeSent? sent;
   String? setsError;
   String? readSetsError;
   String? writeError;
   List<BridgeValueKeys> values = const [];
+
+  set baseline(Map<CapabilityBlock, Object> baseline) =>
+      baselines[area] = baseline;
+
+  BridgeSent? get sent => sentBy[area];
+
+  set sent(BridgeSent? sent) => sentBy[area] = sent;
 
   BridgeApplyReport plan(
     Map<CapabilityBlock, Object> desired,
     Set<CapabilityBlock> overwrite, {
     Set<CapabilityBlock> leave = const {},
     BridgeCapabilities? sending,
+    String workspace = area,
     required bool write,
   }) {
+    final baseline = baselines[workspace] ?? const {};
     final target = {...blocks};
     final next = {...baseline};
     final reports = <BridgeBlockReport>[];
@@ -106,11 +115,11 @@ class FakeHost {
     }
     if (write && writeError == null) {
       blocks = target;
-      baseline = next;
+      baselines[workspace] = next;
       if (sending != null) {
         sets = sending.sets;
-        sent = switch (sending.sent) {
-          final sent? => _taken(sent, differing, own, this.sent),
+        sentBy[workspace] = switch (sending.sent) {
+          final sent? => _taken(sent, differing, own, sentBy[workspace]),
           null => null,
         };
       }
@@ -251,6 +260,7 @@ class FakeHostLinks implements AgentHostLinks {
       {...overwrite.map(blockAt)},
       leave: {...leave.map(blockAt)},
       sending: desired,
+      workspace: follows.workspace,
       write: true,
     );
   }
@@ -264,7 +274,12 @@ class FakeHostLinks implements AgentHostLinks {
   }) async {
     final host = _on(address, environment);
     await stallCompare[address]?.future;
-    return host.plan(versionsOf(desired), {}, write: false);
+    return host.plan(
+      versionsOf(desired),
+      {},
+      workspace: workspace,
+      write: false,
+    );
   }
 
   @override
@@ -273,7 +288,10 @@ class FakeHostLinks implements AgentHostLinks {
     String? environment,
   }) async {
     final host = _on(address, environment);
-    final held = capabilitiesOf(host.blocks, sent: host.sent);
+    final held = capabilitiesOf(
+      host.blocks,
+      sent: host.sentBy[following[address]?.workspace ?? area],
+    );
     final change = during;
     during = null;
     await change?.call();
@@ -573,14 +591,19 @@ class FakeArea implements CapabilitiesModel {
     };
     bool live(String takeOver) =>
         now.containsKey(takeOver) || takeOvers.containsKey(takeOver);
+    final ended = {
+      for (final MapEntry(:key, :value) in taken.entries)
+        if (!live(key) &&
+            (before[value] == null || key.endsWith('/${before[value]}')))
+          value,
+    };
     return (
       leave: {
         for (final block in held)
           if (left(block) &&
               (!wanted.containsKey(block) || before.containsKey(block)))
             block,
-        for (final MapEntry(:key, :value) in taken.entries)
-          if (!live(key)) value,
+        ...ended,
       }.difference(overwritten),
       sent: _sent(
         wanted,
@@ -591,7 +614,7 @@ class FakeArea implements CapabilitiesModel {
         own: {
           ...had.where(known.contains),
           for (final MapEntry(key: block, value: id) in wanted.entries)
-            if (left(block)) ?id,
+            if (left(block) || ended.contains(block)) ?id,
         },
       ),
     );
@@ -627,7 +650,7 @@ class FakeArea implements CapabilitiesModel {
   });
 
   @override
-  Future<List<BridgeSetLeft>> import(
+  Future<BridgeTakenOver> import(
     String host,
     BridgeCapabilities desired,
   ) async {
@@ -641,11 +664,11 @@ class FakeArea implements CapabilitiesModel {
         when taken.sets.isNotEmpty && !refusesSets) {
       sets = taken;
     }
-    return left;
+    return _takenOver(config.keys);
   }
 
   @override
-  Future<List<BridgeSetLeft>> addSets(
+  Future<BridgeTakenOver> addSets(
     String host,
     BridgeCapabilities desired,
   ) async {
@@ -658,9 +681,11 @@ class FakeArea implements CapabilitiesModel {
         for (final name in set.servers) server(name),
       ],
     };
+    final created = <CapabilityBlock>[];
     versionsOf(desired).forEach((block, version) {
       if (used.contains(block) && !config.containsKey(block)) {
         create(block, _taken(version));
+        created.add(block);
       }
     });
     sets = BridgeHostSets(
@@ -670,8 +695,15 @@ class FakeArea implements CapabilitiesModel {
       servers: const [],
       liquidSkills: const [],
     );
-    return left;
+    return _takenOver(created);
   }
+
+  BridgeTakenOver _takenOver(Iterable<CapabilityBlock> created) =>
+      BridgeTakenOver(
+        created: _sent({for (final block in created) block: idAt(block)})
+            .blocks,
+        left: left,
+      );
 
   @override
   Future<void> startEmpty() async {

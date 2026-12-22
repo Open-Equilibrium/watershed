@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent_hosts/agent_hosts.dart';
 import 'package:liquid/src/capabilities/sync.dart';
 import 'package:liquid/src/rust/api/capabilities_area.dart';
 
@@ -34,6 +35,7 @@ class _OnHost {
 
   final Map<CapabilityBlock, _Held> items;
   final own = <String>{};
+  final recorded = <String>{};
   final deleted = <CapabilityBlock, Set<String>?>{};
   final chosen = <CapabilityBlock, String?>{};
   final overwritten = <CapabilityBlock>{};
@@ -47,7 +49,7 @@ class _World {
       if (heldBack case final block? when idAt(block) != null)
         BridgeCodeReview(code: idAt(block)!, action: 'a1', line: 1),
     ];
-    for (final address in hosts) {
+    for (final address in addresses) {
       final own = <CapabilityBlock, Object>{
         for (final block in blocks)
           if (random.nextBool()) block: version(),
@@ -60,7 +62,7 @@ class _World {
     }
   }
 
-  static const hosts = [null, laptop];
+  static const addresses = [null, laptop];
   static final blocks = [codeReview, github, deploy];
 
   final WidgetTester tester;
@@ -74,6 +76,7 @@ class _World {
   final failures = <Object>[];
   CapabilityBlock? heldBack;
   _Configuration? seen;
+  late AgentHostsController hosts;
   late CapabilitiesSync sync;
 
   int edits = 0;
@@ -112,8 +115,9 @@ class _World {
   }
 
   Future<void> start() async {
+    hosts = agentHosts(links, hosts: [saved('Laptop', laptop)]);
     sync = CapabilitiesSync(
-      hosts: agentHosts(links, hosts: [saved('Laptop', laptop)]),
+      hosts: hosts,
       model: model,
       folder: folder,
       failed: failures.add,
@@ -202,7 +206,7 @@ class _World {
       }
       return;
     }
-    final address = pick(hosts);
+    final address = pick(addresses);
     final differing = [
       for (final block in blocks)
         if (sync.stateOf(address, block) is Differs) block,
@@ -212,7 +216,9 @@ class _World {
     if (random.nextBool()) {
       steps.add('take over ${block.name} from $address');
       await changing(() => sync.takeOver(address, block));
-      held[address]!.chosen[block] = idAt(block);
+      held[address]!
+        ..chosen[block] = idAt(block)
+        ..overwritten.remove(block);
     } else {
       steps.add('overwrite ${block.name} on $address');
       held[address]!
@@ -223,9 +229,9 @@ class _World {
   }
 
   Future<void> disturb() async {
-    final address = pick(hosts);
+    final address = pick(addresses);
     final host = links.hosts[address]!;
-    switch (random.nextInt(7)) {
+    switch (random.nextInt(8)) {
       case 0 || 1:
         final online = links.online(address);
         steps.add('${online ? 'lose' : 'reach'} $address');
@@ -266,7 +272,55 @@ class _World {
           if (had?.id != null) held[address]!.deleted[block] = null;
         }
         await sync.retry(address);
+      case 7 when settledOn(address):
+        await visit(address, host);
     }
+  }
+
+  Future<void> visit(String? address, FakeHost host) async {
+    steps.add('$address follows another Workspace');
+    final sending = now;
+    final before = {...host.blocks};
+    held[address]!
+      ..chosen.clear()
+      ..overwritten.clear();
+    links.following[address] = other;
+    await hosts.refreshFollows(address);
+    for (var i = random.nextInt(3); i >= 0; i--) {
+      host.plan(
+        {
+          for (final block in blocks)
+            if (random.nextBool()) block: version(),
+        },
+        {},
+        workspace: other.workspace,
+        write: true,
+      );
+      await edit();
+    }
+    steps.add('$address is back with ${host.blocks}');
+    for (final block in blocks) {
+      final version = host.blocks[block];
+      if (sameVersion(version, before[block])) continue;
+      held[address]!.items.remove(block);
+      held[address]!.deleted.remove(block);
+      if (version == null) continue;
+      final known = host.baselines[area]?[block];
+      held[address]!.items[block] = (
+        version: version,
+        id: null,
+        equal: {if (sameVersion(version, known)) ?sending.ids[block]},
+        own: true,
+        taken: const {},
+      );
+    }
+    links.following[address] = studio;
+    await hosts.refreshFollows(address);
+    await settle();
+    seen = sending;
+    check(address, held[address]!);
+    seen = null;
+    count();
   }
 
   bool settledOn(String? address) =>
@@ -398,7 +452,10 @@ class _World {
           ? const <String>{}
           : {
               ...?before?.taken.where(liveTakeOver),
-              if (unsynced) ...takeOversOf(id),
+              if (unsynced)
+                ...takeOversOf(id)
+              else if (before == null)
+                ...takeOversOf(id).where(host.recorded.contains),
             };
       if (version == null) {
         host.items.remove(block);
@@ -419,6 +476,9 @@ class _World {
           own: own,
           taken: taken,
         );
+        host.recorded
+          ..removeAll(takeOversOf(id))
+          ..addAll(taken);
         continue;
       }
       final from = before?.id;
@@ -442,7 +502,10 @@ class _World {
         taken: equal ? taken : before?.taken ?? const {},
       );
     }
-    if (applied) host.own.removeWhere((id) => !live(id));
+    if (applied) {
+      host.own.removeWhere((id) => !live(id));
+      host.recorded.removeWhere((takeOver) => !liveTakeOver(takeOver));
+    }
   }
 }
 

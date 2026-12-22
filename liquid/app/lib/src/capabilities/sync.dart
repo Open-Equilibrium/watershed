@@ -22,7 +22,12 @@ const _settle = Duration(milliseconds: 500);
 
 typedef ForHost = ({Set<CapabilityBlock> leave, BridgeSent sent});
 
-typedef _Choice = ({String? id, bool overwrites, String? takeOver});
+typedef _Choice = ({
+  String? id,
+  Object? version,
+  bool overwrites,
+  String? takeOver,
+});
 
 abstract interface class CapabilitiesModel {
   Future<AreaItems> items({bool fresh = false});
@@ -44,9 +49,9 @@ abstract interface class CapabilitiesModel {
 
   Future<Set<String>> unknownSets(Set<String> ids);
 
-  Future<List<BridgeSetLeft>> import(String host, BridgeCapabilities desired);
+  Future<BridgeTakenOver> import(String host, BridgeCapabilities desired);
 
-  Future<List<BridgeSetLeft>> addSets(String host, BridgeCapabilities desired);
+  Future<BridgeTakenOver> addSets(String host, BridgeCapabilities desired);
 
   Future<void> startEmpty();
 }
@@ -137,14 +142,12 @@ class LiquidCapabilities implements CapabilitiesModel {
       (await workspace.capabilitiesUnknownSets(setIds: [...ids])).toSet();
 
   @override
-  Future<List<BridgeSetLeft>> import(String host, BridgeCapabilities desired) =>
+  Future<BridgeTakenOver> import(String host, BridgeCapabilities desired) =>
       workspace.capabilitiesImport(host: host, desired: desired);
 
   @override
-  Future<List<BridgeSetLeft>> addSets(
-    String host,
-    BridgeCapabilities desired,
-  ) => workspace.capabilitiesAddSets(host: host, desired: desired);
+  Future<BridgeTakenOver> addSets(String host, BridgeCapabilities desired) =>
+      workspace.capabilitiesAddSets(host: host, desired: desired);
 
   @override
   Future<void> startEmpty() => workspace.capabilitiesStartEmpty();
@@ -179,6 +182,7 @@ class _Host {
   void leave() {
     known = null;
     reports.clear();
+    overwrite.clear();
     lost = const {};
     accepted = const {};
     brought = null;
@@ -583,11 +587,6 @@ class CapabilitiesSync extends ChangeNotifier {
       for (final MapEntry(key: block, value: choice) in host.overwrite.entries)
         if (!held.contains(block) && _stands(block, choice)) block: choice,
     };
-    final overwrite = {
-      ...chosen.keys,
-      for (final skill in _items?.liquidSkills ?? const <BridgeSkill>[])
-        (kind: BridgeConfigKind.skill, name: skill.name),
-    };
     host
       ..sentAt = _clock()
       ..late = false
@@ -617,6 +616,18 @@ class CapabilitiesSync extends ChangeNotifier {
         environment: environment,
       );
       final now = versionsOf(current);
+      chosen.removeWhere((block, choice) {
+        final changed = !sameVersion(now[block], choice.version);
+        if (changed && host.overwrite[block] == choice) {
+          host.overwrite.remove(block);
+        }
+        return changed;
+      });
+      final overwrite = {
+        ...chosen.keys,
+        for (final skill in _items?.liquidSkills ?? const <BridgeSkill>[])
+          (kind: BridgeConfigKind.skill, name: skill.name),
+      };
       final send = await _forHost(address, environment, held, desired, now);
       final wanted = {...send.keys, ...desired.keys};
       now.removeWhere(
@@ -753,14 +764,17 @@ class CapabilitiesSync extends ChangeNotifier {
     final theirs = versionsOf(
       await hosts.links.current(address, environment: environment),
     );
-    final before = {for (final item in _items!.items) item.block};
-    final left = await model.addSets(name, capabilitiesOf(theirs, sets: sets));
+    final BridgeTakenOver(:created, :left) = await model.addSets(
+      name,
+      capabilitiesOf(theirs, sets: sets),
+    );
     await _read(fresh: true);
     final config = {
-      for (final item in _items!.items)
-        if (!before.contains(item.block)) item.block: ?theirs[item.block],
+      for (final BridgeSentBlock(:block) in created)
+        (kind: block.kind, name: block.name):
+            ?theirs[(kind: block.kind, name: block.name)],
     };
-    _takenWhole(host, config.keys);
+    _takenWhole(host, created, theirs);
     notice?.call(
       [
         'Took over ${takenText(config, sets, left)} from $name.',
@@ -770,11 +784,19 @@ class CapabilitiesSync extends ChangeNotifier {
     await _round();
   }
 
-  void _takenWhole(_Host host, Iterable<CapabilityBlock> blocks) {
-    for (final block in blocks) {
-      if (_idAt(block) case final id?) {
-        host.overwrite[block] = (id: id, overwrites: false, takeOver: null);
-      }
+  void _takenWhole(
+    _Host host,
+    List<BridgeSentBlock> created,
+    Map<CapabilityBlock, Object> theirs,
+  ) {
+    for (final BridgeSentBlock(:block, :id) in created) {
+      final at = (kind: block.kind, name: block.name);
+      host.overwrite[at] = (
+        id: id,
+        version: theirs[at],
+        overwrites: false,
+        takeOver: null,
+      );
     }
   }
 
@@ -898,7 +920,12 @@ class CapabilitiesSync extends ChangeNotifier {
     host.reports.remove(block);
     await _read(fresh: true);
     if (_idAt(block) case final id?) {
-      host.overwrite[block] = (id: id, overwrites: false, takeOver: taken);
+      host.overwrite[block] = (
+        id: id,
+        version: hostVersion(report),
+        overwrites: false,
+        takeOver: taken,
+      );
     }
     final waiting = [
       for (final other in followers)
@@ -917,11 +944,18 @@ class CapabilitiesSync extends ChangeNotifier {
   Future<void> Function() overwriter(String? address, CapabilityBlock block) {
     final host = _hostAt(address);
     final id = _idAt(block);
+    final report = host.reports[block];
+    final version = report == null ? null : hostVersion(report);
     return () async {
       if (!identical(host, _hostAt(address))) {
         throw StateError('Another agent host answers at this address now.');
       }
-      host.overwrite[block] = (id: id, overwrites: true, takeOver: null);
+      host.overwrite[block] = (
+        id: id,
+        version: version,
+        overwrites: true,
+        takeOver: null,
+      );
       await _apply(address);
     };
   }
@@ -1245,12 +1279,15 @@ class CapabilitiesSync extends ChangeNotifier {
     void Function()? taken,
   ]) async {
     final name = nameOf(address);
-    final left = await model.import(name, capabilitiesOf(config, sets: sets));
+    final BridgeTakenOver(:created, :left) = await model.import(
+      name,
+      capabilitiesOf(config, sets: sets),
+    );
     _setFirstOpen(null);
     await _read(fresh: true);
     taken?.call();
     for (final host in agreed.values) {
-      _takenWhole(host, config.keys);
+      _takenWhole(host, created, config);
     }
     final same = [
       for (final other in agreed.keys)

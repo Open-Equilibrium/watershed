@@ -1020,6 +1020,84 @@ void main() {
       expect(links.hosts[laptop]!.blocks[server('linear')], linear);
     });
 
+    testWidgets('keeps its own item when the Workspace got one of that name '
+        'just before its sets are added', (tester) async {
+      const own = '{"command":"own"}';
+      model = FakeArea({codeReview: 'Review'})..sets = _sets(servers: []);
+      links.hosts[laptop] = FakeHost({deploy: own})
+        ..sets = const BridgeHostSets(
+          sets: [
+            BridgeHostSet(
+              id: 't1',
+              name: 'Ops',
+              skills: [],
+              servers: ['deploy'],
+              tools: [],
+            ),
+          ],
+          skills: [],
+          servers: [],
+          liquidSkills: [],
+        );
+      final s = start(saved: [saved('Laptop', laptop)]);
+      await s.start();
+      await settle(tester);
+      model.create(deploy, '{"command":"ours"}');
+      hosts.capabilitiesResults.value[laptop]!.addSets!();
+      await settle(tester);
+
+      expect(notices.single, 'Took over 1 capability set from Laptop.');
+      expect(_idsOn(links.hosts[laptop]!), ['s1', 't1']);
+      expect(links.hosts[laptop]!.blocks[deploy], own);
+      expect(s.stateOf(laptop, deploy), isA<Differs>());
+    });
+
+    testWidgets('is asked again when its text changed before the choice '
+        'reached it', (tester) async {
+      model = FakeArea({codeReview: 'Review'});
+      links.hosts[laptop] = FakeHost({codeReview: 'Mine'});
+      final s = start(saved: [saved('Laptop', laptop)]);
+      await s.start();
+      await settle(tester);
+      links.reach(laptop, online: false);
+      await s.overwriter(laptop, codeReview)();
+      links.hosts[laptop]!.blocks[codeReview] = 'Newer';
+      links.reach(laptop);
+      await settle(tester);
+
+      expect(links.hosts[laptop]!.blocks[codeReview], 'Newer');
+      expect(s.stateOf(laptop, codeReview), isA<Differs>());
+
+      await s.overwriter(laptop, codeReview)();
+      await settle(tester);
+      expect(links.hosts[laptop]!.blocks[codeReview], 'Review');
+    });
+
+    testWidgets(
+      'that follows another Workspace meanwhile is asked again before '
+      'its text is overwritten',
+      (tester) async {
+        model = FakeArea({codeReview: 'Review'});
+        links.hosts[laptop] = FakeHost({codeReview: 'Mine'});
+        final s = start(saved: [saved('Laptop', laptop)]);
+        await s.start();
+        await settle(tester);
+        links.reach(laptop, online: false);
+        await s.overwriter(laptop, codeReview)();
+        links
+          ..following[laptop] = other
+          ..reach(laptop);
+        await settle(tester);
+        links.hosts[laptop]!.blocks[codeReview] = 'Newer';
+        links.following[laptop] = studio;
+        await hosts.refreshFollows(laptop);
+        await settle(tester);
+
+        expect(links.hosts[laptop]!.blocks[codeReview], 'Newer');
+        expect(s.stateOf(laptop, codeReview), isA<Differs>());
+      },
+    );
+
     testWidgets('keeps asking when its sets could not be added, and says why', (
       tester,
     ) async {
