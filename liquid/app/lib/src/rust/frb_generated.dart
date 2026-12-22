@@ -20189,13 +20189,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeAssignedRow dco_decode_bridge_assigned_row(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 4)
-      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
     return BridgeAssignedRow(
       table: dco_decode_String(arr[0]),
       row: dco_decode_String(arr[1]),
       automation: dco_decode_String(arr[2]),
       at: dco_decode_i_64(arr[3]),
+      title: dco_decode_String(arr[4]),
     );
   }
 
@@ -30328,11 +30329,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_row = sse_decode_String(deserializer);
     var var_automation = sse_decode_String(deserializer);
     var var_at = sse_decode_i_64(deserializer);
+    var var_title = sse_decode_String(deserializer);
     return BridgeAssignedRow(
       table: var_table,
       row: var_row,
       automation: var_automation,
       at: var_at,
+      title: var_title,
     );
   }
 
@@ -43796,6 +43799,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.row, serializer);
     sse_encode_String(self.automation, serializer);
     sse_encode_i_64(self.at, serializer);
+    sse_encode_String(self.title, serializer);
   }
 
   @protected

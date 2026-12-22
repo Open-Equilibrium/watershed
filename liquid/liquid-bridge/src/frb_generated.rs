@@ -22805,11 +22805,13 @@ impl SseDecode for crate::api::automation::BridgeAssignedRow {
         let mut var_row = <String>::sse_decode(deserializer);
         let mut var_automation = <String>::sse_decode(deserializer);
         let mut var_at = <i64>::sse_decode(deserializer);
+        let mut var_title = <String>::sse_decode(deserializer);
         return crate::api::automation::BridgeAssignedRow {
             table: var_table,
             row: var_row,
             automation: var_automation,
             at: var_at,
+            title: var_title,
         };
     }
 }
@@ -26572,21 +26574,22 @@ impl SseDecode for crate::api::workspace::BridgeMutationKind {
             89 => crate::api::workspace::BridgeMutationKind::PasteMarkdown,
             90 => crate::api::workspace::BridgeMutationKind::DuplicatePage,
             91 => crate::api::workspace::BridgeMutationKind::CreatePageFrom,
-            92 => crate::api::workspace::BridgeMutationKind::InsertTemplate,
-            93 => crate::api::workspace::BridgeMutationKind::DeletePage,
-            94 => crate::api::workspace::BridgeMutationKind::MovePage,
-            95 => crate::api::workspace::BridgeMutationKind::CopyBlock,
-            96 => crate::api::workspace::BridgeMutationKind::BindAppConnection,
-            97 => crate::api::workspace::BridgeMutationKind::UnbindAppConnection,
-            98 => crate::api::workspace::BridgeMutationKind::SetAppDraftConnection,
-            99 => crate::api::workspace::BridgeMutationKind::RemoveAppDraftConnection,
-            100 => crate::api::workspace::BridgeMutationKind::SetAppDraftFile,
-            101 => crate::api::workspace::BridgeMutationKind::RemoveAppDraftFile,
-            102 => crate::api::workspace::BridgeMutationKind::SetAppDraftCheck,
-            103 => crate::api::workspace::BridgeMutationKind::SetAppDraftSummary,
-            104 => crate::api::workspace::BridgeMutationKind::DiscardAppDraft,
-            105 => crate::api::workspace::BridgeMutationKind::ApplyAppDraft,
-            106 => crate::api::workspace::BridgeMutationKind::RestoreAppVersion,
+            92 => crate::api::workspace::BridgeMutationKind::CreateTickets,
+            93 => crate::api::workspace::BridgeMutationKind::InsertTemplate,
+            94 => crate::api::workspace::BridgeMutationKind::DeletePage,
+            95 => crate::api::workspace::BridgeMutationKind::MovePage,
+            96 => crate::api::workspace::BridgeMutationKind::CopyBlock,
+            97 => crate::api::workspace::BridgeMutationKind::BindAppConnection,
+            98 => crate::api::workspace::BridgeMutationKind::UnbindAppConnection,
+            99 => crate::api::workspace::BridgeMutationKind::SetAppDraftConnection,
+            100 => crate::api::workspace::BridgeMutationKind::RemoveAppDraftConnection,
+            101 => crate::api::workspace::BridgeMutationKind::SetAppDraftFile,
+            102 => crate::api::workspace::BridgeMutationKind::RemoveAppDraftFile,
+            103 => crate::api::workspace::BridgeMutationKind::SetAppDraftCheck,
+            104 => crate::api::workspace::BridgeMutationKind::SetAppDraftSummary,
+            105 => crate::api::workspace::BridgeMutationKind::DiscardAppDraft,
+            106 => crate::api::workspace::BridgeMutationKind::ApplyAppDraft,
+            107 => crate::api::workspace::BridgeMutationKind::RestoreAppVersion,
             _ => unreachable!("Invalid variant for BridgeMutationKind: {}", inner),
         };
     }
@@ -38390,6 +38393,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::automation::BridgeAssignedRow
             self.row.into_into_dart().into_dart(),
             self.automation.into_into_dart().into_dart(),
             self.at.into_into_dart().into_dart(),
+            self.title.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -43292,21 +43296,22 @@ impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeMutationKind
             Self::PasteMarkdown => 89.into_dart(),
             Self::DuplicatePage => 90.into_dart(),
             Self::CreatePageFrom => 91.into_dart(),
-            Self::InsertTemplate => 92.into_dart(),
-            Self::DeletePage => 93.into_dart(),
-            Self::MovePage => 94.into_dart(),
-            Self::CopyBlock => 95.into_dart(),
-            Self::BindAppConnection => 96.into_dart(),
-            Self::UnbindAppConnection => 97.into_dart(),
-            Self::SetAppDraftConnection => 98.into_dart(),
-            Self::RemoveAppDraftConnection => 99.into_dart(),
-            Self::SetAppDraftFile => 100.into_dart(),
-            Self::RemoveAppDraftFile => 101.into_dart(),
-            Self::SetAppDraftCheck => 102.into_dart(),
-            Self::SetAppDraftSummary => 103.into_dart(),
-            Self::DiscardAppDraft => 104.into_dart(),
-            Self::ApplyAppDraft => 105.into_dart(),
-            Self::RestoreAppVersion => 106.into_dart(),
+            Self::CreateTickets => 92.into_dart(),
+            Self::InsertTemplate => 93.into_dart(),
+            Self::DeletePage => 94.into_dart(),
+            Self::MovePage => 95.into_dart(),
+            Self::CopyBlock => 96.into_dart(),
+            Self::BindAppConnection => 97.into_dart(),
+            Self::UnbindAppConnection => 98.into_dart(),
+            Self::SetAppDraftConnection => 99.into_dart(),
+            Self::RemoveAppDraftConnection => 100.into_dart(),
+            Self::SetAppDraftFile => 101.into_dart(),
+            Self::RemoveAppDraftFile => 102.into_dart(),
+            Self::SetAppDraftCheck => 103.into_dart(),
+            Self::SetAppDraftSummary => 104.into_dart(),
+            Self::DiscardAppDraft => 105.into_dart(),
+            Self::ApplyAppDraft => 106.into_dart(),
+            Self::RestoreAppVersion => 107.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -49857,6 +49862,7 @@ impl SseEncode for crate::api::automation::BridgeAssignedRow {
         <String>::sse_encode(self.row, serializer);
         <String>::sse_encode(self.automation, serializer);
         <i64>::sse_encode(self.at, serializer);
+        <String>::sse_encode(self.title, serializer);
     }
 }
 
@@ -52681,21 +52687,22 @@ impl SseEncode for crate::api::workspace::BridgeMutationKind {
                 crate::api::workspace::BridgeMutationKind::PasteMarkdown => 89,
                 crate::api::workspace::BridgeMutationKind::DuplicatePage => 90,
                 crate::api::workspace::BridgeMutationKind::CreatePageFrom => 91,
-                crate::api::workspace::BridgeMutationKind::InsertTemplate => 92,
-                crate::api::workspace::BridgeMutationKind::DeletePage => 93,
-                crate::api::workspace::BridgeMutationKind::MovePage => 94,
-                crate::api::workspace::BridgeMutationKind::CopyBlock => 95,
-                crate::api::workspace::BridgeMutationKind::BindAppConnection => 96,
-                crate::api::workspace::BridgeMutationKind::UnbindAppConnection => 97,
-                crate::api::workspace::BridgeMutationKind::SetAppDraftConnection => 98,
-                crate::api::workspace::BridgeMutationKind::RemoveAppDraftConnection => 99,
-                crate::api::workspace::BridgeMutationKind::SetAppDraftFile => 100,
-                crate::api::workspace::BridgeMutationKind::RemoveAppDraftFile => 101,
-                crate::api::workspace::BridgeMutationKind::SetAppDraftCheck => 102,
-                crate::api::workspace::BridgeMutationKind::SetAppDraftSummary => 103,
-                crate::api::workspace::BridgeMutationKind::DiscardAppDraft => 104,
-                crate::api::workspace::BridgeMutationKind::ApplyAppDraft => 105,
-                crate::api::workspace::BridgeMutationKind::RestoreAppVersion => 106,
+                crate::api::workspace::BridgeMutationKind::CreateTickets => 92,
+                crate::api::workspace::BridgeMutationKind::InsertTemplate => 93,
+                crate::api::workspace::BridgeMutationKind::DeletePage => 94,
+                crate::api::workspace::BridgeMutationKind::MovePage => 95,
+                crate::api::workspace::BridgeMutationKind::CopyBlock => 96,
+                crate::api::workspace::BridgeMutationKind::BindAppConnection => 97,
+                crate::api::workspace::BridgeMutationKind::UnbindAppConnection => 98,
+                crate::api::workspace::BridgeMutationKind::SetAppDraftConnection => 99,
+                crate::api::workspace::BridgeMutationKind::RemoveAppDraftConnection => 100,
+                crate::api::workspace::BridgeMutationKind::SetAppDraftFile => 101,
+                crate::api::workspace::BridgeMutationKind::RemoveAppDraftFile => 102,
+                crate::api::workspace::BridgeMutationKind::SetAppDraftCheck => 103,
+                crate::api::workspace::BridgeMutationKind::SetAppDraftSummary => 104,
+                crate::api::workspace::BridgeMutationKind::DiscardAppDraft => 105,
+                crate::api::workspace::BridgeMutationKind::ApplyAppDraft => 106,
+                crate::api::workspace::BridgeMutationKind::RestoreAppVersion => 107,
                 _ => {
                     unimplemented!("");
                 }

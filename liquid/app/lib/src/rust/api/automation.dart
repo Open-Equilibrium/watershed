@@ -53,17 +53,23 @@ class BridgeAssignedRow {
   final String row;
   final String automation;
   final PlatformInt64 at;
+  final String title;
 
   const BridgeAssignedRow({
     required this.table,
     required this.row,
     required this.automation,
     required this.at,
+    required this.title,
   });
 
   @override
   int get hashCode =>
-      table.hashCode ^ row.hashCode ^ automation.hashCode ^ at.hashCode;
+      table.hashCode ^
+      row.hashCode ^
+      automation.hashCode ^
+      at.hashCode ^
+      title.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -73,7 +79,8 @@ class BridgeAssignedRow {
           table == other.table &&
           row == other.row &&
           automation == other.automation &&
-          at == other.at;
+          at == other.at &&
+          title == other.title;
 }
 
 class BridgeAttention {
