@@ -19,6 +19,7 @@ import '../session/session_state.dart';
 import '../shortcuts/keymap.dart';
 import '../text.dart';
 import '../theme/glass.dart';
+import '../theme/look.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'approval_card.dart';
@@ -449,6 +450,7 @@ class _ComposerState extends State<Composer> with Listening {
     final state = widget.state;
     final controller = widget.controller;
     final keys = Keymap.of(context);
+    final font = context.look.used(LookFont.prompt);
     Widget card(bool tide) => DragTarget<FileMention>(
       onWillAcceptWithDetails: (_) => !state.agents.earlier,
       onAcceptWithDetails: (details) {
@@ -660,7 +662,10 @@ class _ComposerState extends State<Composer> with Listening {
                                     minLines: 2,
                                     maxLines: null,
                                     style: TextStyle(
-                                      fontSize: WsMetrics.fsUi,
+                                      fontFamily: font.family.isEmpty
+                                          ? null
+                                          : font.family,
+                                      fontSize: font.size,
                                       height:
                                           WsMetrics.lhComposer / WsMetrics.fsUi,
                                       color: ws.text,

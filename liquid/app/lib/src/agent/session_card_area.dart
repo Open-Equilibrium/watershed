@@ -7,6 +7,7 @@ import '../session/turn_scope.dart';
 import '../session/session_state.dart';
 import '../rust/api/details.dart';
 import '../shortcuts/keymap.dart';
+import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/workspace_state.dart';
 import 'instruction_list.dart';
@@ -124,6 +125,7 @@ class SessionCardArea extends StatelessWidget {
         diffWidth: diffSettings.value.width,
         viewportWidth: viewportWidth,
         visibility: visibility,
+        widest: context.look.chatWidth.width,
       ),
       children: [
         LayoutId(id: _Area.chat, child: child),
@@ -166,8 +168,10 @@ class _CardArea extends MultiChildLayoutDelegate {
     required this.diffWidth,
     required this.viewportWidth,
     required this.visibility,
+    required this.widest,
   });
 
+  final double widest;
   final bool shown;
   final bool hasDiff;
   final double? diffWidth;
@@ -193,7 +197,7 @@ class _CardArea extends MultiChildLayoutDelegate {
     final area = Size(areaWidth, size.height);
     visibility.place(!hasChild(_Area.diff) && cardFitsBeside(area));
     final beside = visibility.beside;
-    final lane = chatLane(area.width, beside: beside);
+    final lane = chatLane(area.width, beside: beside, widest: widest);
     layoutChild(
       _Area.chat,
       BoxConstraints.tightFor(
@@ -220,5 +224,6 @@ class _CardArea extends MultiChildLayoutDelegate {
       oldDelegate.shown != shown ||
       oldDelegate.hasDiff != hasDiff ||
       oldDelegate.diffWidth != diffWidth ||
-      oldDelegate.viewportWidth != viewportWidth;
+      oldDelegate.viewportWidth != viewportWidth ||
+      oldDelegate.widest != widest;
 }

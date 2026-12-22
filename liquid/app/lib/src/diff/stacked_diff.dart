@@ -290,7 +290,7 @@ class _Row extends StatelessWidget {
   Widget build(BuildContext context) {
     final language = languageOf(change.shown);
     final wrap = settings.wordWrap;
-    final rowHeight = UnifiedLineRow.heightIn(MediaQuery.textScalerOf(context));
+    final rowHeight = UnifiedLineRow.heightIn(context);
     Widget sized(Widget row) =>
         wrap ? row : SizedBox(height: rowHeight, child: row);
     final shared = comments;

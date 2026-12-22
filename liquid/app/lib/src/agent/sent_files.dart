@@ -219,14 +219,7 @@ class _FilePreview extends StatelessWidget {
         children: [
           Flexible(
             child: SingleChildScrollView(
-              child: SelectableText(
-                text,
-                style: TextStyle(
-                  fontFamilyFallback: WsMetrics.fontMono,
-                  fontSize: WsMetrics.fsCompact,
-                  color: context.ws.text,
-                ),
-              ),
+              child: SelectableText(text, style: monoStyle(context)),
             ),
           ),
           if (file.bytes.length > _previewBytes)

@@ -17,7 +17,11 @@ import 'work_wording.dart';
 
 const workRowHeight = 28.0;
 
-List<InlineSpan> _inlineMarkdown(String text, TextStyle base, WsPalette ws) {
+List<InlineSpan> _inlineMarkdown(
+  BuildContext context,
+  String text,
+  TextStyle base,
+) {
   final spans = <InlineSpan>[];
   for (final block in ChatMarkdown.read(text)) {
     final runs = block.kind == BridgePastedKind.paragraph
@@ -33,7 +37,7 @@ List<InlineSpan> _inlineMarkdown(String text, TextStyle base, WsPalette ws) {
       spans.add(
         TextSpan(
           text: first && spans.isNotEmpty ? ' ${flat.trimLeft()}' : flat,
-          style: markedStyle(base, marks, ws),
+          style: markedStyle(base, marks, context.ws, context.look),
         ),
       );
       first = false;
@@ -78,7 +82,9 @@ class _ReasoningRowState extends State<ReasoningRow> {
                       style: muted,
                     )
                   : Text.rich(
-                      TextSpan(children: _inlineMarkdown(value, muted, ws)),
+                      TextSpan(
+                        children: _inlineMarkdown(context, value, muted),
+                      ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),

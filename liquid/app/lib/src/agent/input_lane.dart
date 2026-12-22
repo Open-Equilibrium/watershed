@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../controls.dart';
+import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'composer.dart';
 
@@ -26,7 +26,7 @@ class InputLane extends StatelessWidget {
     final input = this.input;
     if (input == null) return child;
     return CustomMultiChildLayout(
-      delegate: _LaneLayout(),
+      delegate: _LaneLayout(context.look.chatWidth.width),
       children: [
         LayoutId(id: _Part.content, child: child),
         LayoutId(id: _Part.input, child: input),
@@ -39,11 +39,15 @@ class InputLane extends StatelessWidget {
 enum _Part { content, input, above }
 
 class _LaneLayout extends MultiChildLayoutDelegate {
+  _LaneLayout(this.widest);
+
+  final double widest;
+
   @override
   void performLayout(Size size) {
     final width = math.max(
       0.0,
-      math.min(readingWidth, size.width - 2 * WsMetrics.space4),
+      math.min(widest, size.width - 2 * WsMetrics.space4),
     );
     final input = layoutChild(
       _Part.input,
@@ -77,5 +81,5 @@ class _LaneLayout extends MultiChildLayoutDelegate {
   }
 
   @override
-  bool shouldRelayout(_LaneLayout oldDelegate) => false;
+  bool shouldRelayout(_LaneLayout oldDelegate) => oldDelegate.widest != widest;
 }

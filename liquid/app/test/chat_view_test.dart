@@ -7,6 +7,7 @@ import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/chat_view.dart';
 import 'package:liquid/src/agent/folded_text.dart';
 import 'package:liquid/src/agent/html_render_webkit.dart';
+import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/diff/diff_panel.dart';
 import 'package:liquid/src/menu.dart';
@@ -16,6 +17,8 @@ import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/rust/api/workspace.dart' show BridgeTextStyle;
 import 'package:liquid/src/theme/icons.dart';
+import 'package:liquid/src/theme/look.dart';
+import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 
 import 'chat_kit.dart';
@@ -475,5 +478,28 @@ void main() {
     );
     expectOne(find.text('T3 Code'));
     expectOne(find.textContaining('Here is the draft you asked for.'));
+  });
+
+  testWidgets('messages and the composer grow with the chat width', (
+    tester,
+  ) async {
+    final chat = await showFinished(tester);
+    double composer() =>
+        tester.getSize(find.byKey(const Key('composer'))).width;
+    final comfortable = composer();
+    Future<void> widen(ChatWidth width) => tester.pumpWidget(
+      MaterialApp(
+        theme: liquidTheme(Brightness.light, Look(chatWidth: width)),
+        home: Scaffold(body: AgentShell(state: chat.state)),
+      ),
+    );
+    await widen(ChatWidth.wide);
+    await tester.pumpAndSettle();
+    final wide = composer();
+    expect(wide, greaterThan(comfortable));
+    await widen(ChatWidth.full);
+    await tester.pumpAndSettle();
+    expect(composer(), greaterThanOrEqualTo(wide));
+    expect(tester.takeException(), isNull);
   });
 }

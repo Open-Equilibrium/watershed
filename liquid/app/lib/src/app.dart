@@ -81,8 +81,8 @@ class _LiquidAppState extends State<LiquidApp> {
         builder: (context, current, _) => MaterialApp(
           title: 'Liquid',
           debugShowCheckedModeBanner: false,
-          theme: liquidTheme(Brightness.light),
-          darkTheme: liquidTheme(Brightness.dark),
+          theme: liquidTheme(Brightness.light, chosen.look),
+          darkTheme: liquidTheme(Brightness.dark, chosen.look),
           themeMode: chosen.theme.mode,
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
           supportedLocales: [

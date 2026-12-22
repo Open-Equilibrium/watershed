@@ -4,7 +4,9 @@ import 'agent/session_card_rows.dart';
 import 'agent/session_card_settings.dart';
 import 'controls.dart';
 import 'menu.dart';
+import 'settings/look_rows.dart';
 import 'settings_file.dart';
+import 'theme/look.dart';
 import 'theme/theme.dart';
 import 'theme/tokens.g.dart';
 
@@ -33,25 +35,31 @@ class Appearance {
   const Appearance({
     this.theme = ThemeChoice.system,
     this.textSize = TextSize.standard,
+    this.look = const Look(),
   });
 
   factory Appearance.fromJson(Map<String, Object?> json) => Appearance(
     theme: ThemeChoice.values.asNameMap()[json['theme']] ?? ThemeChoice.system,
     textSize:
         TextSize.values.asNameMap()[json['textSize']] ?? TextSize.standard,
+    look: Look.fromJson(json['look']),
   );
 
   final ThemeChoice theme;
   final TextSize textSize;
+  final Look look;
 
-  Appearance copyWith({ThemeChoice? theme, TextSize? textSize}) => Appearance(
-    theme: theme ?? this.theme,
-    textSize: textSize ?? this.textSize,
-  );
+  Appearance copyWith({ThemeChoice? theme, TextSize? textSize, Look? look}) =>
+      Appearance(
+        theme: theme ?? this.theme,
+        textSize: textSize ?? this.textSize,
+        look: look ?? this.look,
+      );
 
   Map<String, Object?> toJson() => {
     'theme': theme.name,
     'textSize': textSize.name,
+    'look': look.toJson(),
   };
 }
 
@@ -204,6 +212,10 @@ class AppearancePane extends StatelessWidget {
                 _ThreadDetailsMenu(settings: cards),
                 note: 'Choose what the thread details card shows. You can also right-click the card.',
               ),
+            LookRows(
+              look: chosen.look,
+              onChanged: (look) => _change((it) => it.copyWith(look: look)),
+            ),
           ],
         ),
       ),

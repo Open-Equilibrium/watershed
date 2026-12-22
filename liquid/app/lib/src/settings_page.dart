@@ -6,6 +6,7 @@ import 'appearance.dart';
 import 'settings/client_pages.dart';
 import 'settings/host_pages.dart';
 import 'settings/host_settings_pane.dart';
+import 'settings/look_rows.dart';
 import 'settings/projects_pane.dart';
 import 'settings/providers_pane.dart';
 import 'settings/source_control_pane.dart';
@@ -69,6 +70,7 @@ const _groups = [
 ];
 
 const _settingTexts = {
+  SettingsSection.appearance: lookTexts,
   SettingsSection.providers: providersTexts,
   SettingsSection.threads: threadsTexts,
   SettingsSection.sourceControl: sourceControlTexts,

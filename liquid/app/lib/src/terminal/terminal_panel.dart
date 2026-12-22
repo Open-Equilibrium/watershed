@@ -30,7 +30,7 @@ class TerminalPanel extends StatelessWidget {
                 : TerminalView(
                     key: ValueKey(active.id),
                     controller: active.controller,
-                    theme: liquidTerminalTheme(context.ws),
+                    theme: liquidTerminalTheme(context.ws, context.look),
                     autofocus: true,
                   ),
           ),

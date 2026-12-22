@@ -452,7 +452,7 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
                       if (index < offset) {
                         return Center(
                           child: SizedBox(
-                            width: readingWidth,
+                            width: context.look.chatWidth.width,
                             child: Padding(
                               padding: const EdgeInsets.only(
                                 bottom: WsMetrics.space4,
@@ -476,7 +476,7 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
                       return Center(
                         key: _itemKeys.putIfAbsent(item.id, GlobalKey.new),
                         child: SizedBox(
-                          width: readingWidth,
+                          width: context.look.chatWidth.width,
                           child: Padding(
                             padding: const EdgeInsets.only(
                               bottom: WsMetrics.space4,
@@ -585,7 +585,8 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
                         if (item.kind == BridgeItemKind.userMessage) item,
                     ],
                     persistent:
-                        (box.maxWidth - readingWidth) / 2 >= Minimap.gutter,
+                        (box.maxWidth - context.look.chatWidth.width) / 2 >=
+                        Minimap.gutter,
                     onJump: (prompt) => unawaited(_scrollToTurn(prompt.turn)),
                   ),
                 ),
