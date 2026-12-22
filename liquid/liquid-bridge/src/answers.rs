@@ -1,15 +1,16 @@
 use std::path::Path;
 
 use liquid_core::{
-    AreaId, BlockId, Error, FieldId, Found, GroupUnit, Hit, PageId, RowId, RowPlace, RowQuery,
-    Workspace,
+    AreaId, BlockId, Error, FieldId, Found, GroupUnit, Hit, PageId, Permission, RowId, RowPlace,
+    RowQuery, ViewId, Workspace,
 };
 
+use crate::api::joined::{BridgeJoinedTable, BridgeJoinedTables};
 use crate::api::role::BridgeRoleAllows;
 use crate::api::workspace::{
     BridgeAnswer, BridgeHit, BridgeQuery, BridgeQueryKind as Kind, BridgeShown,
 };
-use crate::given::{given, window};
+use crate::given::{each_given, given, window};
 use crate::message::message;
 use crate::mirror::Mirror;
 use crate::mirror::database::{filter, filters, sorts, totals};
@@ -74,11 +75,11 @@ impl<'a> Asked<'a> {
         Ok(workspace.row_place(&page)?)
     }
 
-    fn rows(
-        &self,
-        workspace: &mut Workspace<Replica>,
-        table: &BlockId,
-    ) -> Result<RowQuery, Unread> {
+    fn view(&self) -> Result<Option<ViewId>, String> {
+        given(&self.query.view, "view")
+    }
+
+    fn asked_rows(&self) -> Result<RowQuery, Unread> {
         let query = self.query;
         let search = query.search.clone();
         if search
@@ -87,8 +88,7 @@ impl<'a> Asked<'a> {
         {
             return Err(Unread("the search is too long".into()));
         }
-        let page: Option<PageId> = given(&query.page, "page")?;
-        let query = RowQuery {
+        Ok(RowQuery {
             sorts: sorts(&query.sorts)?,
             filters: filters(&query.filters)?,
             within: query.within.as_ref().map(filter).transpose()?,
@@ -99,8 +99,16 @@ impl<'a> Asked<'a> {
                 .map_or(GroupUnit::default(), Mirror::mirror),
             search,
             totals: totals(&query.totals)?,
-        };
-        Ok(workspace.on_page(page.as_ref(), table, query)?)
+        })
+    }
+
+    fn rows(
+        &self,
+        workspace: &mut Workspace<Replica>,
+        table: &BlockId,
+    ) -> Result<RowQuery, Unread> {
+        let page: Option<PageId> = given(&self.query.page, "page")?;
+        Ok(workspace.on_page(page.as_ref(), table, self.asked_rows()?)?)
     }
 
     pub(crate) fn answer(
@@ -203,6 +211,39 @@ impl<'a> Asked<'a> {
                     .mirror()
             }
             Kind::Database => answer.database = workspace.database(&self.block()?)?.mirror(),
+            Kind::JoinedTables => {
+                let (page, view) = (self.page()?, self.view()?.ok_or("view is missing")?);
+                let chosen = each_given(&self.query.tables, "table")?;
+                let shown = if chosen.is_empty() {
+                    workspace.joined_tables(&Permission::Owner, &page, &view)?
+                } else {
+                    workspace.joined_choice(&Permission::Owner, &page, &view, &chosen)?
+                };
+                let mut tables = Vec::new();
+                for table in shown.tables {
+                    let database = workspace.database(&table.id)?;
+                    tables.push(BridgeJoinedTable {
+                        id: table.id.mirror(),
+                        name: table.name,
+                        fields: database.map_or_else(Vec::new, |known| known.fields.mirror()),
+                    });
+                }
+                answer.joined = Some(BridgeJoinedTables {
+                    tables,
+                    columns: shown.columns.mirror(),
+                    incomplete: shown.incomplete,
+                });
+            }
+            Kind::Rows if self.query.view.is_some() => {
+                let (page, view) = (self.page()?, self.view()?.ok_or("view is missing")?);
+                let query = self.asked_rows()?;
+                let rows = workspace.joined_rows(&Permission::Owner, &page, &view, &query)?;
+                answer.totals = rows.totals.mirror();
+                answer.follows = rows.uses.mirror();
+                answer.count = rows.count.mirror();
+                answer.rows = rows.rows.mirror();
+                answer.incomplete = rows.incomplete;
+            }
             Kind::Rows => {
                 let table = self.block()?;
                 let rows = match self.row()? {
@@ -232,6 +273,18 @@ impl<'a> Asked<'a> {
             }
             Kind::Groups => {
                 let field: FieldId = given(&self.query.field, "field")?;
+                if let Some(view) = self.view()? {
+                    let (page, query) = (self.page()?, self.asked_rows()?);
+                    let groups = workspace.joined_groups(
+                        &Permission::Owner,
+                        &page,
+                        &view,
+                        &query,
+                        &field,
+                    )?;
+                    answer.groups = groups.mirror();
+                    return Ok(answer);
+                }
                 let table = self.block()?;
                 let query = self.rows(workspace, &table)?;
                 let groups = workspace.groups(&table, &query, &field)?;
@@ -310,6 +363,12 @@ fn hit_place(workspace: &mut Workspace<Replica>, hit: &Hit) -> Result<Option<Row
 
 struct Unread(String);
 
+impl From<&str> for Unread {
+    fn from(refusal: &str) -> Self {
+        Self(refusal.to_owned())
+    }
+}
+
 impl From<String> for Unread {
     fn from(refusal: String) -> Self {
         Self(refusal)
@@ -342,6 +401,8 @@ fn nothing() -> BridgeAnswer {
         media: None,
         drawing: None,
         database: None,
+        joined: None,
+        incomplete: false,
         rows: Vec::new(),
         row_page: None,
         groups: Vec::new(),

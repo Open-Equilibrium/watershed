@@ -95,6 +95,12 @@ pub(super) fn mutation(kind: BridgeMutationKind) -> BridgeMutation {
         template: None,
         source: None,
         table: None,
+        tables: Vec::new(),
+        column: None,
+        value: None,
+        values: Vec::new(),
+        after_table: None,
+        cells: Vec::new(),
     }
 }
 
@@ -114,6 +120,8 @@ pub(super) fn query(kind: BridgeQueryKind) -> BridgeQuery {
         row: None,
         search: None,
         totals: Vec::new(),
+        view: None,
+        tables: Vec::new(),
     }
 }
 

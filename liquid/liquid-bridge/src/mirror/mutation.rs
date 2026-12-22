@@ -1,4 +1,4 @@
-use liquid_core::{Cell, FieldKind, Mutation, Place, TabSetup};
+use liquid_core::{Cell, FieldId, FieldKind, Mutation, Place, RowId, TabSetup, ViewRow};
 
 use super::Mirror;
 use super::database::{filters, optional_fields, sorts};
@@ -43,6 +43,21 @@ impl BridgeMutation {
         let line = || needed(&self.line_setup, "line_setup").map(|setup| setup.clone().mirror());
         let automation = || needed(&self.automation_setup, "automation_setup")?.to_core();
         let role = || needed(&self.role_setup, "role_setup")?.to_core();
+        let group = || -> Result<Option<(FieldId, Cell)>, String> {
+            let cell = self.cell.as_ref();
+            cell.map(|cell| Ok((given(&self.field, "field")?, cell.to_core()?)))
+                .transpose()
+        };
+        let view_place = || -> Result<Place<ViewRow>, String> {
+            Ok(match place::<RowId>(self.last, &self.after)? {
+                Place::First => Place::First,
+                Place::Last => Place::Last,
+                Place::After(row) => Place::After(ViewRow {
+                    table: given(&self.after_table, "table")?,
+                    row,
+                }),
+            })
+        };
         Ok(mutations!(self {
             RenameWorkspace { name = text }
             SetWorkspaceIcon { icon = text }
@@ -122,6 +137,25 @@ impl BridgeMutation {
             DuplicateTable { page, after, table = block, name = text, tabs: tabs()?, id }
             AddTableView { page, after, table = block, title = text, tabs: tabs()? }
             SetViewTable { page, view, table = block }
+            SetViewTables { page, view, tables: each_given(&self.tables, "table")? }
+            JoinField { page, view, table, field, column }
+            JoinValue { page, view, table, option, value }
+            NameColumn { page, view, column, name = text }
+            ShowColumn { page, view, column, shown: self.on }
+            OrderValues { page, view, column, values: each_given(&self.values, "value")? }
+            AddColumn {
+                page, view, tables: each_given(&self.tables, "table")?, name = text,
+                kind: kind()?, column
+            }
+            AddViewRow {
+                page, view, block, place: view_place()?,
+                cells: each(&self.cells, |cell| {
+                    Ok((given(&cell.field, "field")?, cell.value.to_core()?))
+                })?
+            }
+            MoveViewRow {
+                page, view, block, row, place: view_place()?, group: group()?
+            }
             DeleteTable { block }
             RenameDatabase { block, name = text }
             SetTableIcon { block, icon = text }
@@ -143,10 +177,7 @@ impl BridgeMutation {
             RemoveRow { block, row }
             MoveRow {
                 block, row, place: place(self.last, &self.after)?,
-                group: match &self.cell {
-                    Some(cell) => Some((given(&self.field, "field")?, cell.to_core()?)),
-                    None => None,
-                }
+                group: group()?
             }
             SetCell { block, row, field, value: cell()? }
             SetFirstCell { block, row, field, kind: kind()?, value: cell()? }

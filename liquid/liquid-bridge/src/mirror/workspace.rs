@@ -42,6 +42,11 @@ mirrors! {
             BlockKind::Unknown(name) => Some(name.clone()),
             _ => None,
         },
+        tables: view
+            .joined
+            .as_ref()
+            .map_or_else(Vec::new, |_| view.tables().to_vec())
+            .mirror(),
         id, block, title, kind, tabs, tile,
     }
     (grant: AgentGrant) -> BridgeAgentGrant {
@@ -152,6 +157,7 @@ impl Mirror<BridgeDependent> for Dependent {
         let (kind, name) = match self {
             Self::Chart(name) => (BridgeDependentKind::Chart, name),
             Self::Calculation(name) => (BridgeDependentKind::Calculation, name),
+            Self::View(name) => (BridgeDependentKind::View, name),
             Self::OwnAutomation(name) => (BridgeDependentKind::OwnAutomation, name),
             Self::WorkspaceAutomation(name) => (BridgeDependentKind::WorkspaceAutomation, name),
         };
