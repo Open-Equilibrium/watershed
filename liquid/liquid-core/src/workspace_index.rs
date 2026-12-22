@@ -482,6 +482,29 @@ impl<S: Store> Workspace<S> {
                         .map(|(field, _)| (block.clone(), row.clone(), field.clone())),
                 );
             }
+            (Mutation::AddRows { block, rows: added }, Some(Created::Rows(made))) => {
+                for (row, set) in made.iter().zip(added) {
+                    rows.push((block.clone(), row.clone()));
+                    cells.extend(
+                        set.iter()
+                            .map(|(field, _)| (block.clone(), row.clone(), field.clone())),
+                    );
+                }
+            }
+            (Mutation::SetRows { block, rows: set }, _) => {
+                for (row, set) in set {
+                    cells.extend(
+                        set.iter()
+                            .map(|(field, _)| (block.clone(), row.clone(), field.clone())),
+                    );
+                }
+            }
+            (Mutation::RemoveRows { block, rows: gone }, _) => {
+                for row in gone {
+                    rows.push((block.clone(), row.clone()));
+                    named.push((block.clone(), Some(row.clone())));
+                }
+            }
             (
                 Mutation::SetCells {
                     block,

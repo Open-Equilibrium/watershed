@@ -21,6 +21,7 @@ pub const PAGES_DEFAULT: usize = 50;
 pub const PAGES_MAX: usize = 500;
 pub const ROWS_DEFAULT: usize = 50;
 pub const ROWS_MAX: usize = 200;
+pub const MAX_ROWS_PER_CHANGE: usize = 200;
 pub const HISTORY_DEFAULT: usize = 20;
 pub const HISTORY_MAX: usize = 200;
 

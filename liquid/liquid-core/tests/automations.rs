@@ -715,7 +715,7 @@ fn only_a_persons_change_starts_an_automation() {
     let add = json!({"table": "Expenses", "set": ["Amount=1"]});
     let added = b.w.cli(scribe.clone(), "row add", add).unwrap().0;
     only_amount(&mut b.w, 1.);
-    let set = json!({"table": "Expenses", "row": added["row"], "set": ["Amount=2"]});
+    let set = json!({"table": "Expenses", "rows": [added["row"]], "set": ["Amount=2"]});
     b.w.cli(scribe.clone(), "row set", set).unwrap();
     only_amount(&mut b.w, 2.);
     assert_eq!(runs(&mut b.w), 0);
@@ -727,7 +727,7 @@ fn only_a_persons_change_starts_an_automation() {
     };
     let suggest = role(&mut b.w, vec![suggest], vec![]);
     set_agent_role(&mut b.w, suggest);
-    let set = json!({"table": "Expenses", "row": added["row"], "set": ["Amount=3"]});
+    let set = json!({"table": "Expenses", "rows": [added["row"]], "set": ["Amount=3"]});
     b.w.cli(scribe, "row set", set).unwrap();
     let held = b.w.proposals().unwrap().remove(0).id;
     let approved = b.w.approve(&owner(), &Permission::Owner, &held).unwrap();

@@ -170,7 +170,8 @@ fn quoted(name: &str) -> String {
 fn purged_title(kind: &str) -> &'static str {
     match kind {
         "EditText" | "AddSection" | "EditSection" | "BreakSection" | "JoinSection" => "Edited text",
-        "SetCell" | "SetCells" | "AddRow" | "RemoveRow" | "MoveRow" => "Changed rows",
+        "SetCell" | "SetCells" | "SetRows" | "AddRow" | "AddRows" | "RemoveRow" | "RemoveRows"
+        | "MoveRow" => "Changed rows",
         "AddSource"
         | "RenameSource"
         | "RemoveSource"
@@ -707,6 +708,15 @@ impl<S: Store> Workspace<S> {
                 Mutation::RemoveRow { block, .. } => {
                     format!("Deleted a row of {}", table(self, block))
                 }
+                Mutation::AddRows { block, rows } => {
+                    format!("Added {} rows to {}", rows.len(), table(self, block))
+                }
+                Mutation::SetRows { block, rows } => {
+                    format!("Changed {} rows of {}", rows.len(), table(self, block))
+                }
+                Mutation::RemoveRows { block, rows } => {
+                    format!("Deleted {} rows of {}", rows.len(), table(self, block))
+                }
                 Mutation::MoveRow { block, .. } => format!("Moved a row of {}", table(self, block)),
                 Mutation::SetCell { block, .. } | Mutation::SetFirstCell { block, .. } => {
                     format!("Changed a cell of {}", table(self, block))
@@ -865,10 +875,10 @@ impl<S: Store> Workspace<S> {
         }
         match &action.operation {
             Operation::Mutation(mutation) => {
-                if let Some((table, row)) = mutation.row() {
-                    return Ok(*table == own.table && *row == own.row);
+                if let Some((table, rows)) = mutation.rows() {
+                    return Ok(*table == own.table && rows.contains(&&own.row));
                 }
-                if matches!(mutation, Mutation::AddRow { .. }) {
+                if matches!(mutation, Mutation::AddRow { .. } | Mutation::AddRows { .. }) {
                     return self.adds_row(action, &own.table, &own.row);
                 }
                 let every_row = matches!(

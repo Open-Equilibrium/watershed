@@ -4,8 +4,8 @@ mod common;
 
 use common::*;
 use liquid_core::{
-    Actor, AgentProfileId, AreaId, Cell, Created, FieldKind, Grant, Mutation, PageId, Repository,
-    Target, Template,
+    ActionId, Actor, AgentProfileId, AreaId, Cell, Created, FieldKind, Grant, Mutation, PageId,
+    Permission, Repository, Target, Template,
 };
 use serde_json::{Value, json};
 
@@ -20,7 +20,7 @@ fn liq_refuses_with_a_code_an_agent_can_act_on_and_changes_nothing() {
     field(&mut w, &table, "Receipt", FieldKind::File);
     let row = row(&mut w, &table).to_string();
     let actor = scribe(&mut w, Template::CanEdit);
-    let set = |cell: &str| json!({"table": "Costs", "row": row, "set": [cell]});
+    let set = |cell: &str| json!({"table": "Costs", "rows": [row], "set": [cell]});
 
     for cell in ["Cost=12.5", "Status=Open", "Paid=true"] {
         let (done, _) = w.cli(actor.clone(), "row set", set(cell)).unwrap();
@@ -43,9 +43,18 @@ fn liq_refuses_with_a_code_an_agent_can_act_on_and_changes_nothing() {
         ("row set", set("Receipt=a.pdf"), "unsupported"),
         ("row set", set("Cost"), "usage"),
         ("row set", set("Nope=1"), "not_found"),
-        ("row rm", costs("row", json!("no-id")), "not_found"),
+        ("row rm", costs("rows", json!(["no-id"])), "not_found"),
         ("row add", costs("set", json!("Cost=1")), "usage"),
         ("row add", costs("set", json!([1])), "usage"),
+        (
+            "row add",
+            costs("text", json!("{\"id\":\"x\",\"cells\":{}}")),
+            "not_found",
+        ),
+        ("row add", costs("text", json!("[]")), "usage"),
+        ("row add", costs("text", json!("\n")), "usage"),
+        ("row set", costs("rows", json!([])), "usage"),
+        ("row rm", costs("rows", json!([])), "usage"),
         ("table rows", costs("limit", json!(0)), "usage"),
         ("table rows", costs("limit", json!(1_000_000)), "limit"),
         ("table rows", costs("cursor", json!("next")), "usage"),
@@ -219,4 +228,122 @@ fn an_agent_finds_a_page_by_its_title_or_text_and_learns_nothing_of_the_others()
     ] {
         assert_eq!(pages(args.clone()).unwrap_err().code, code, "{args}");
     }
+}
+
+#[test]
+fn many_rows_change_in_one_action_that_undoes_as_one_or_not_at_all() {
+    let (mut w, area, _) = private_page("Trip");
+    let table = table_in_area(&mut w, &area, "Costs");
+    let status = field(&mut w, &table, "Status", FieldKind::Select);
+    for name in ["Open", "Done"] {
+        option(&mut w, &table, &status, name);
+    }
+    field(&mut w, &table, "Cost", FieldKind::Number);
+    field(&mut w, &table, "Receipt", FieldKind::File);
+    let actor = scribe(&mut w, Template::CanManage);
+    let actions = |w: &mut Workspace| w.history(None, 1_000).unwrap().len();
+    let liq = |w: &mut Workspace, command: &str, args: Value| {
+        w.cli(actor.clone(), command, args)
+            .map(|(answer, _)| answer)
+    };
+    let done = |w: &mut Workspace| {
+        let args = json!({"table": "Costs", "where": ["Status=Done"]});
+        liq(w, "table rows", args).unwrap()["count"]
+            .as_u64()
+            .unwrap()
+    };
+    let file = |lines: Vec<Value>| {
+        let lines: Vec<String> = lines.iter().map(Value::to_string).collect();
+        json!({"table": "Costs", "text": lines.join("\n")})
+    };
+
+    let before = actions(&mut w);
+    let lines = (0..100).map(|n| json!({"cells": {"Cost": n, "Status": "Open"}}));
+    let added = liq(&mut w, "row add", file(lines.collect())).unwrap();
+    let rows = added["rows"].as_array().unwrap().clone();
+    assert_eq!((rows.len(), actions(&mut w)), (100, before + 1));
+    let set = json!({"table": "Costs", "rows": rows, "set": ["Status=Done"]});
+    let set = liq(&mut w, "row set", set).unwrap();
+    assert_eq!((done(&mut w), actions(&mut w)), (100, before + 2));
+    let titles: Vec<String> = entries(&mut w)
+        .into_iter()
+        .take(2)
+        .map(|entry| entry.title)
+        .collect();
+    assert_eq!(
+        titles,
+        ["Changed 100 rows of “Costs”", "Added 100 rows to “Costs”"]
+    );
+
+    let undone = ActionId::parse(set["action"].as_str().unwrap()).unwrap();
+    w.revert(&owner(), &[undone]).unwrap();
+    assert_eq!(done(&mut w), 0);
+
+    let each = |n: usize, cells: Value| json!({"id": rows[n], "cells": cells});
+    let own = file(vec![
+        each(1, json!({"Cost": null, "Status": "Done"})),
+        each(2, json!({"Cost": 7.5})),
+    ]);
+    liq(&mut w, "row set", own).unwrap();
+    assert_eq!(done(&mut w), 1);
+    let listed = liq(&mut w, "table rows", json!({"table": "Costs", "limit": 3})).unwrap();
+    assert_eq!(listed["rows"][2]["cells"]["Cost"], 7.5);
+    assert!(listed["rows"][1]["cells"]["Cost"].is_null());
+
+    let before = actions(&mut w);
+    let many = |count: usize| (0..count).map(|_| json!({"cells": {}})).collect();
+    let refusals = [
+        (
+            "row set",
+            file(vec![
+                each(3, json!({"Cost": 1})),
+                each(4, json!({"Cost": "much"})),
+            ]),
+            "bad_value",
+            "Line 2",
+        ),
+        (
+            "row set",
+            file(vec![each(3, json!({"Receipt": null}))]),
+            "unsupported",
+            "Receipt",
+        ),
+        (
+            "row set",
+            file(vec![each(3, json!({"Cost": [1]}))]),
+            "bad_value",
+            "Cost",
+        ),
+        (
+            "row set",
+            json!({"table": "Costs", "rows": [rows[0], "00000000000000000000000000000000"], "set": ["Cost=1"]}),
+            "not_found",
+            "00000000000000000000000000000000",
+        ),
+        (
+            "row set",
+            file(vec![json!({"cells": {"Cost": 1}})]),
+            "usage",
+            "id",
+        ),
+        ("row add", file(many(201)), "limit", "200"),
+    ];
+    for (command, args, code, names) in refusals {
+        let failure = liq(&mut w, command, args.clone()).unwrap_err();
+        assert_eq!(failure.code, code, "{}", failure.error);
+        assert!(failure.error.contains(names), "{}", failure.error);
+    }
+    assert_eq!(actions(&mut w), before);
+
+    let gone = json!({"table": "Costs", "rows": rows[..60]});
+    liq(&mut w, "row rm", gone).unwrap();
+    let held = w.proposals().unwrap();
+    assert_eq!(held.len(), 1, "one proposal removes all sixty rows");
+    let gone = w
+        .approve(&owner(), &Permission::Owner, &held[0].id)
+        .unwrap()
+        .action;
+    assert_eq!(w.rows(&table, &all()).unwrap().count, 40);
+    w.revert(&owner(), &[gone]).unwrap();
+    assert_eq!(w.rows(&table, &all()).unwrap().count, 100);
 }

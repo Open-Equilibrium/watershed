@@ -743,9 +743,17 @@ pub enum Mutation {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         cells: Vec<(FieldId, Cell)>,
     },
+    AddRows {
+        block: BlockId,
+        rows: Vec<Vec<(FieldId, Cell)>>,
+    },
     RemoveRow {
         block: BlockId,
         row: RowId,
+    },
+    RemoveRows {
+        block: BlockId,
+        rows: Vec<RowId>,
     },
     MoveRow {
         block: BlockId,
@@ -764,6 +772,10 @@ pub enum Mutation {
         block: BlockId,
         row: RowId,
         cells: Vec<(FieldId, Cell)>,
+    },
+    SetRows {
+        block: BlockId,
+        rows: Vec<(RowId, Vec<(FieldId, Cell)>)>,
     },
     SetFirstCell {
         block: BlockId,
@@ -1058,13 +1070,17 @@ impl Mutation {
         }
     }
 
-    pub(crate) fn row(&self) -> Option<(&BlockId, &RowId)> {
+    pub(crate) fn rows(&self) -> Option<(&BlockId, Vec<&RowId>)> {
         match self {
             Self::SetCell { block, row, .. }
             | Self::SetCells { block, row, .. }
             | Self::SetFirstCell { block, row, .. }
             | Self::MoveRow { block, row, .. }
-            | Self::RemoveRow { block, row } => Some((block, row)),
+            | Self::RemoveRow { block, row } => Some((block, vec![row])),
+            Self::SetRows { block, rows } => {
+                Some((block, rows.iter().map(|(row, _)| row).collect()))
+            }
+            Self::RemoveRows { block, rows } => Some((block, rows.iter().collect())),
             _ => None,
         }
     }
@@ -1156,6 +1172,7 @@ pub enum Created {
     Table(BlockId),
     Field(FieldId),
     Row(RowId),
+    Rows(Vec<RowId>),
     Option(OptionId),
     Tab(TabId),
     Elements(Vec<crate::ElementId>),

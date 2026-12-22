@@ -1,6 +1,7 @@
 use std::collections::HashSet;
+use std::fmt::Display;
 
-use liquid_channel::{Failure, ROWS_DEFAULT, ROWS_MAX};
+use liquid_channel::{Failure, MAX_ROWS_PER_CHANGE, ROWS_DEFAULT, ROWS_MAX};
 use serde_json::{Value, json};
 
 use crate::agent::Gate;
@@ -16,13 +17,30 @@ use crate::{
     TableEntry, Workspace,
 };
 
+type Cells = Vec<(FieldId, Cell)>;
+
+const ONE_WAY: &str = "Give the values with --set or with --file, not both.";
+
+fn wrong_value(field: &Field, value: impl Display) -> Failure {
+    Failure::new(
+        "bad_value",
+        format!("{value} is no value for {}.", field.name),
+    )
+}
+
+fn settable(kind: FieldKind) -> bool {
+    matches!(
+        kind,
+        FieldKind::Text
+            | FieldKind::Date
+            | FieldKind::Number
+            | FieldKind::Checkbox
+            | FieldKind::Select
+    )
+}
+
 fn cell_of(field: &Field, text: &str) -> Result<Cell, Failure> {
-    let wrong = || {
-        Failure::new(
-            "bad_value",
-            format!("{text} is no value for {}.", field.name),
-        )
-    };
+    let wrong = || wrong_value(field, text);
     Ok(match field.kind {
         FieldKind::Text => Cell::Text(text.to_owned()),
         FieldKind::Date => Cell::Date(text.to_owned()),
@@ -102,16 +120,110 @@ fn assigned<'a>(
     Ok((field, cell_of(field, value)?))
 }
 
-fn set_cells(database: &Database, call: &Call) -> Result<Vec<(FieldId, Cell)>, Failure> {
+fn set_cells(database: &Database, call: &Call) -> Result<Cells, Failure> {
     let pairs = call.strings("set")?.into_iter();
     pairs
         .map(|pair| assigned(database, None, pair).map(|(field, cell)| (field.id.clone(), cell)))
         .collect()
 }
 
-fn row_id(call: &Call) -> Result<RowId, Failure> {
-    RowId::parse(call.required("row")?)
-        .ok_or_else(|| Failure::new("not_found", "No row with that id."))
+fn cell_from(field: &Field, value: &Value) -> Result<Cell, Failure> {
+    let text = match value {
+        Value::String(text) => text.clone(),
+        Value::Number(_) | Value::Bool(_) => value.to_string(),
+        Value::Null if settable(field.kind) => return Ok(Cell::Empty),
+        _ if settable(field.kind) => return Err(wrong_value(field, value)),
+        _ => String::new(),
+    };
+    cell_of(field, &text)
+}
+
+struct Line {
+    row: Option<RowId>,
+    cells: Cells,
+}
+
+fn line_from(database: &Database, line: &str) -> Result<Line, Failure> {
+    let line: Value = serde_json::from_str(line).map_err(|_| usage("This is no JSON object."))?;
+    let row = match line.get("id") {
+        None => None,
+        Some(id) => {
+            let id = id.as_str().unwrap_or_default();
+            Some(RowId::parse(id).ok_or_else(|| no_row(id))?)
+        }
+    };
+    let cells = line
+        .get("cells")
+        .and_then(Value::as_object)
+        .ok_or_else(|| usage("A line takes {\"cells\": {field: value}}."))?;
+    let cells = cells
+        .iter()
+        .map(|(name, value)| {
+            let field = field_named(database, name)?;
+            Ok((field.id.clone(), cell_from(field, value)?))
+        })
+        .collect::<Result<_, Failure>>()?;
+    Ok(Line { row, cells })
+}
+
+fn lines_of(database: &Database, text: &str) -> Result<Vec<Line>, Failure> {
+    let given: Vec<(usize, &str)> = text
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| !line.trim().is_empty())
+        .collect();
+    if given.is_empty() {
+        return Err(usage("The file holds no row."));
+    }
+    few_enough(given.len())?;
+    given
+        .into_iter()
+        .map(|(at, line)| {
+            line_from(database, line).map_err(|mut failure| {
+                failure.error = format!("Line {}: {}", at + 1, failure.error);
+                failure
+            })
+        })
+        .collect()
+}
+
+fn few_enough(rows: usize) -> Result<(), Failure> {
+    if rows > MAX_ROWS_PER_CHANGE {
+        return Err(Failure::limit(
+            "limit",
+            format!("One command changes at most {MAX_ROWS_PER_CHANGE} rows."),
+            MAX_ROWS_PER_CHANGE,
+            None,
+        ));
+    }
+    Ok(())
+}
+
+fn no_row(id: &str) -> Failure {
+    Failure::new("not_found", format!("No row with the id {id}."))
+}
+
+fn row_ids(call: &Call) -> Result<Vec<RowId>, Failure> {
+    let mut rows = Vec::new();
+    for id in call.strings("rows")? {
+        let row = RowId::parse(id).ok_or_else(|| no_row(id))?;
+        if !rows.contains(&row) {
+            rows.push(row);
+        }
+    }
+    few_enough(rows.len())?;
+    Ok(rows)
+}
+
+fn only<T>(mut items: Vec<T>) -> Result<T, Vec<T>> {
+    match items.pop() {
+        Some(item) if items.is_empty() => Ok(item),
+        Some(item) => {
+            items.push(item);
+            Err(items)
+        }
+        None => Err(items),
+    }
 }
 
 impl<S: Store> Workspace<S> {
@@ -268,12 +380,29 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn row_add(&mut self, call: &mut Call) -> Answer {
         let (block, database) = self.table_named(call)?;
-        let cells = set_cells(&database, call)?;
-        let filled = !cells.is_empty();
-        let add = Mutation::AddRow {
-            block,
-            place: Place::Last,
-            cells,
+        let set = set_cells(&database, call)?;
+        let rows = match call.text("text") {
+            Some(_) if !set.is_empty() => return Err(usage(ONE_WAY)),
+            Some(text) => {
+                let mut rows = Vec::new();
+                for line in lines_of(&database, text)? {
+                    if line.row.is_some() {
+                        return Err(usage("row add makes the ids of its rows itself."));
+                    }
+                    rows.push(line.cells);
+                }
+                rows
+            }
+            None => vec![set],
+        };
+        let filled = rows.iter().any(|cells| !cells.is_empty());
+        let add = match only(rows) {
+            Ok(cells) => Mutation::AddRow {
+                block,
+                place: Place::Last,
+                cells,
+            },
+            Err(rows) => Mutation::AddRows { block, rows },
         };
         if filled && self.gate(call.permission, &add)? == Gate::Propose {
             return Err(Failure::new(
@@ -283,28 +412,70 @@ impl<S: Store> Workspace<S> {
         }
         let applied = self.write_as(call, add)?;
         let mut added = answer(&applied);
-        if let Some(Created::Row(row)) = &applied.created {
-            added["row"] = json!(row.to_string());
+        match &applied.created {
+            Some(Created::Row(row)) => added["row"] = json!(row.to_string()),
+            Some(Created::Rows(rows)) => {
+                added["rows"] = rows.iter().map(ToString::to_string).collect();
+            }
+            _ => {}
         }
         Ok(added)
     }
 
     pub(crate) fn row_set(&mut self, call: &mut Call) -> Answer {
         let (block, database) = self.table_named(call)?;
-        let row = row_id(call)?;
-        let cells = set_cells(&database, call)?;
-        if cells.is_empty() {
+        let given = row_ids(call)?;
+        let set = set_cells(&database, call)?;
+        let rows: Vec<(RowId, Cells)> = match call.text("text") {
+            Some(_) if !given.is_empty() || !set.is_empty() => return Err(usage(ONE_WAY)),
+            Some(text) => {
+                let mut rows = Vec::new();
+                for line in lines_of(&database, text)? {
+                    let row = line
+                        .row
+                        .ok_or_else(|| usage("Each line of row set takes the id of its row."))?;
+                    rows.push((row, line.cells));
+                }
+                rows
+            }
+            None if given.is_empty() => return Err(usage("row set takes at least one row.")),
+            None => given.into_iter().map(|row| (row, set.clone())).collect(),
+        };
+        self.known_rows(&block, rows.iter().map(|(row, _)| row))?;
+        if rows.iter().all(|(_, cells)| cells.is_empty()) {
             return Ok(Value::Null);
         }
-        let set = Mutation::SetCells { block, row, cells };
+        let set = match only(rows) {
+            Ok((row, cells)) => Mutation::SetCells { block, row, cells },
+            Err(rows) => Mutation::SetRows { block, rows },
+        };
         Ok(answer(&self.write_as(call, set)?))
     }
 
     pub(crate) fn row_rm(&mut self, call: &mut Call) -> Answer {
         let block = self.table_id(call)?;
-        let row = row_id(call)?;
-        Ok(answer(
-            &self.write_as(call, Mutation::RemoveRow { block, row })?,
-        ))
+        let rows = row_ids(call)?;
+        if rows.is_empty() {
+            return Err(usage("row rm takes at least one row."));
+        }
+        self.known_rows(&block, rows.iter())?;
+        let remove = match only(rows) {
+            Ok(row) => Mutation::RemoveRow { block, row },
+            Err(rows) => Mutation::RemoveRows { block, rows },
+        };
+        Ok(answer(&self.write_as(call, remove)?))
+    }
+
+    fn known_rows<'a>(
+        &mut self,
+        table: &BlockId,
+        rows: impl Iterator<Item = &'a RowId>,
+    ) -> Result<(), Failure> {
+        let (_, index) = self.table_index(table)?;
+        let known: HashSet<RowId> = index.row_ids().into_iter().collect();
+        let mut missing = rows.filter(|row| !known.contains(*row));
+        missing
+            .next()
+            .map_or(Ok(()), |row| Err(no_row(row.as_str())))
     }
 }

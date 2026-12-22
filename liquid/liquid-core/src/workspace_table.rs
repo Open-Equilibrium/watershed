@@ -405,6 +405,44 @@ impl<S: Store> Workspace<S> {
         })
     }
 
+    pub(crate) fn write_row(
+        &mut self,
+        block: &BlockId,
+        place: Place<&RowId>,
+        cells: &[(FieldId, Cell)],
+    ) -> Result<RowId, Error> {
+        let (doc, index) = self.table_index(block)?;
+        let row = database::add_row(doc, index, block, place)?;
+        self.write_cells(block, &row, cells)?;
+        Ok(row)
+    }
+
+    pub(crate) fn write_cells(
+        &mut self,
+        block: &BlockId,
+        row: &RowId,
+        cells: &[(FieldId, Cell)],
+    ) -> Result<(), Error> {
+        for (field, value) in cells {
+            self.write_set_cell(block, row, field, value)?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn write_remove_rows(
+        &mut self,
+        block: &BlockId,
+        rows: &[RowId],
+    ) -> Result<Written, Error> {
+        let mut written = table_changed(block, None);
+        for row in rows {
+            let (doc, index) = self.table_index(block)?;
+            database::remove_row(doc, index, block, row)?;
+            self.leave_row_page(block, row, &mut written)?;
+        }
+        Ok(written)
+    }
+
     pub(crate) fn write_set_cell(
         &mut self,
         block: &BlockId,
