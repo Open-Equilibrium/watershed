@@ -69,15 +69,15 @@ void main() {
     final before = reads();
     for (final letter in 's for Rome'.split('')) {
       strike(tester, letter);
-      await tester.pump(typingPause ~/ 2);
+      await tester.pump(readBackPause ~/ 2);
     }
     expect(sections(), [
       ['Plans for Rome'],
     ]);
     expect(reads(), before);
-    await tester.pump(typingPause);
+    await tester.pump(readBackPause);
     expect(reads(), before + 1);
-    await tester.pump(typingPause * 3);
+    await tester.pump(readBackPause * 3);
     expect(reads(), before + 1);
   });
 
@@ -104,7 +104,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(editorOf(tester, 0).model.paras.single.text, 'Our Plans');
     expect(reads(), before + 1);
-    await tester.pump(typingPause * 3);
+    await tester.pump(readBackPause * 3);
     expect(reads(), before + 1);
   });
 
@@ -114,7 +114,7 @@ void main() {
     await place(tester, 0, (para: 0, offset: 4));
     await typeIn(tester, 's');
     await tester.pumpWidget(const SizedBox());
-    await tester.pump(typingPause * 3);
+    await tester.pump(readBackPause * 3);
     expect(tester.takeException(), isNull);
   });
 

@@ -30,7 +30,7 @@ import 'app_picker.dart';
 import 'table_pickers.dart';
 import 'workspace_state.dart';
 
-const typingPause = Duration(milliseconds: 400);
+const readBackPause = Duration(milliseconds: 400);
 
 typedef _Write = Future<void> Function(String block, String view);
 
@@ -298,7 +298,7 @@ class SectionBlockState extends State<SectionBlock>
       _writing = null;
       writing.complete();
       if (typed && mounted && _current) {
-        _pause = Timer(typingPause, () => unawaited(_read()));
+        _pause = Timer(readBackPause, () => unawaited(_read()));
       } else if (_block case final block?) {
         views.reread(block);
       }
