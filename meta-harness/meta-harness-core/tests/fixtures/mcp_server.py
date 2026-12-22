@@ -32,7 +32,7 @@ def answer(message):
         reply["result"] = {"protocolVersion": params["protocolVersion"], "capabilities": {"tools": {}},
                            "serverInfo": {"name": "fixture", "version": "1"}}
     elif method == "tools/list":
-        page = int(params.get("cursor") or 0)
+        page = int(params.get("cursor") or 0) if MODE != "endless" else 0
         reply["result"] = {"tools": PAGES[page]}
         if page + 1 < len(PAGES):
             reply["result"]["nextCursor"] = str(page + 1)
@@ -47,10 +47,14 @@ def answer(message):
 
 
 def lines():
-    for line in sys.stdin:
+    for line in iter(sys.stdin.readline, ""):
         reply = answer(json.loads(line))
+        if MODE == "deaf":
+            os.close(0)
         if reply:
             print(json.dumps(reply), flush=True)
+        if MODE == "deaf":
+            time.sleep(600)
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -58,6 +62,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     sessions = 0
     dropped = False
     gets = 0
+    lists = 0
 
     def log_message(self, *_):
         pass
@@ -110,6 +115,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.path == "/sign-in":
             return self.reply(401, WWW_Authenticate="Bearer")
         method = message.get("method")
+        if method == "tools/list":
+            Handler.lists += 1
+            if self.path == "/lapse" and Handler.lists == 3:
+                return self.reply(401)
+        if method == "initialize" and self.path == "/full" and Handler.sessions:
+            note("initialize")
+            error = {"code": 1, "message": "No room for\n another session"}
+            return self.reply(200, json.dumps({"jsonrpc": "2.0", "id": message["id"], "error": error}).encode())
         if method == "initialize":
             Handler.sessions += 1
             return self.reply(200, json.dumps(answer(message), indent=1).encode(),
@@ -118,7 +131,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.reply(400)
         if method == "tools/call" and not Handler.dropped:
             Handler.dropped = True
-        if Handler.dropped and self.path in ("/key", "/events") and self.headers.get("mcp-session-id") == "s1":
+        if Handler.dropped and self.path in ("/key", "/events", "/full") and self.headers.get("mcp-session-id") == "s1":
             return self.reply(404)
         reply = answer(message)
         if reply is None:
@@ -135,7 +148,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.reply(200, event.encode(), "text/event-stream")
 
 
-if MODE in ("lines", "leaky"):
+if MODE in ("lines", "leaky", "endless", "deaf"):
     lines()
 elif MODE == "url":
     http.server.ThreadingHTTPServer.request_queue_size = 64

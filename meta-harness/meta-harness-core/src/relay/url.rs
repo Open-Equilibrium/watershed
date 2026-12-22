@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use tokio::sync::{Notify, mpsc};
 use tokio::task::{AbortHandle, JoinSet};
 
-use super::{Ending, Link, Said, TOO_LARGE};
+use super::{Ending, Link, Said, TOO_LARGE, refused};
 use crate::util::{TIMEOUT, lock};
 
 const SESSION: HeaderName = HeaderName::from_static("mcp-session-id");
@@ -141,7 +141,6 @@ async fn deliver(remote: Arc<Remote>, mut messages: mpsc::UnboundedReceiver<Valu
             }
         }
     }
-    std::future::pending().await
 }
 
 impl Remote {
@@ -185,7 +184,12 @@ impl Remote {
         };
         let response = self.send(&begin, HeaderMap::new()).await?;
         let session = session_of(&response);
-        self.read(response, &begin, false).await?;
+        let answer = self.read(response, &begin, false).await?;
+        if !answer["result"].is_object() {
+            let reason = refused(&answer).unwrap_or_else(|| "it gave no result".to_owned());
+            let reason = format!("The MCP server began no new session: {reason}");
+            return Err(Failure::Other(reason));
+        }
         let names = State {
             begin: None,
             session: session.clone(),
@@ -203,7 +207,7 @@ impl Remote {
         if message["method"] == "initialize" {
             lock(&self.state).session = session_of(&response);
         }
-        self.read(response, message, true).await
+        self.read(response, message, true).await.map(drop)
     }
 
     fn names(&self) -> HeaderMap {
@@ -243,21 +247,26 @@ impl Remote {
         }
     }
 
-    async fn read(&self, mut response: Response, asked: &Value, pass: bool) -> Result<(), Failure> {
+    async fn read(
+        &self,
+        mut response: Response,
+        asked: &Value,
+        pass: bool,
+    ) -> Result<Value, Failure> {
         let mut events = Events::of(&response);
         let id = asked.get("id").filter(|_| asked.get("method").is_some());
-        let mut answered = id.is_none();
+        let mut answer = id.is_none().then_some(Value::Null);
         loop {
             while let Ok(Some(chunk)) = response.chunk().await {
                 for text in events.take(&chunk)? {
-                    answered |= self.hear(text, id, asked, pass).await;
+                    answer = self.hear(text, id, asked, pass).await.or(answer);
                 }
             }
             if let Some(text) = events.rest() {
-                answered |= self.hear(text, id, asked, pass).await;
+                answer = self.hear(text, id, asked, pass).await.or(answer);
             }
-            if answered {
-                return Ok(());
+            if let Some(answer) = answer {
+                return Ok(answer);
             }
             let resumed = self.resume(&mut events).await;
             response = resumed.ok_or_else(|| Failure::Other(ended_early(asked)))?;
@@ -287,22 +296,31 @@ impl Remote {
         self.taken(request.header(ACCEPT, EVENTS).send().await, session)
     }
 
-    async fn hear(&self, text: String, id: Option<&Value>, asked: &Value, pass: bool) -> bool {
-        let mut answered = false;
+    async fn hear(
+        &self,
+        text: String,
+        id: Option<&Value>,
+        asked: &Value,
+        pass: bool,
+    ) -> Option<Value> {
+        let mut answer = None;
         for message in each_message(&text) {
             let read: Value = serde_json::from_str(&message).unwrap_or_default();
             let answers = id.is_some() && read.get("id") == id && read.get("method").is_none();
-            answered |= answers;
-            if answers && asked["method"] == "initialize" {
-                let version = read["result"]["protocolVersion"].as_str();
-                let version = version.and_then(|version| HeaderValue::from_str(version).ok());
-                lock(&self.state).version = version;
+            if answers
+                && asked["method"] == "initialize"
+                && let Some(version) = read["result"]["protocolVersion"].as_str()
+            {
+                lock(&self.state).version = HeaderValue::from_str(version).ok();
             }
             if pass || !answers {
                 let _ = self.heard.send(Said::Message(message)).await;
             }
+            if answers {
+                answer = Some(read);
+            }
         }
-        answered
+        answer
     }
 
     async fn listen(&self) {
@@ -392,6 +410,7 @@ struct Events {
     id: Option<HeaderValue>,
     last: Option<HeaderValue>,
     again: Duration,
+    limit: usize,
 }
 
 impl Default for Events {
@@ -403,6 +422,7 @@ impl Default for Events {
             id: None,
             last: None,
             again: AGAIN,
+            limit: crate::api::MAX_MESSAGE_BYTES,
         }
     }
 }
@@ -427,15 +447,11 @@ impl Events {
     }
 
     fn take(&mut self, chunk: &[u8]) -> Result<Vec<String>, Failure> {
-        let held = self.bytes.len() + self.data.len() + chunk.len();
-        if held > crate::api::MAX_MESSAGE_BYTES {
-            return Err(Failure::Other(TOO_LARGE.to_owned()));
-        }
         let searched = self.bytes.len();
         self.bytes.extend_from_slice(chunk);
         let mut texts = Vec::new();
         if !self.streamed || !self.bytes[searched..].contains(&b'\n') {
-            return Ok(texts);
+            return self.fits(self.unread()).map(|()| texts);
         }
         let end = self.bytes.iter().rposition(|byte| *byte == b'\n');
         let rest = self.bytes.split_off(end.map_or(0, |end| end + 1));
@@ -444,17 +460,31 @@ impl Events {
             if line.is_empty() {
                 texts.extend(self.event());
             } else if let Some(data) = line.strip_prefix("data:") {
+                let data = data.strip_prefix(' ').unwrap_or(data);
+                self.fits(data.len())?;
                 if !self.data.is_empty() {
                     self.data.push('\n');
                 }
-                self.data.push_str(data.strip_prefix(' ').unwrap_or(data));
+                self.data.push_str(data);
             } else if let Some(id) = line.strip_prefix("id:") {
                 self.id = HeaderValue::from_str(id.trim()).ok();
             } else if let Some(Ok(wait)) = line.strip_prefix("retry:").map(|ms| ms.trim().parse()) {
                 self.again = Duration::from_millis(wait).clamp(SOONEST, LATEST);
             }
         }
-        Ok(texts)
+        self.fits(self.unread()).map(|()| texts)
+    }
+
+    fn unread(&self) -> usize {
+        let field = if self.streamed { "data: ".len() } else { 0 };
+        self.bytes.len().saturating_sub(field)
+    }
+
+    fn fits(&self, more: usize) -> Result<(), Failure> {
+        if self.data.len() + more > self.limit {
+            return Err(Failure::Other(TOO_LARGE.to_owned()));
+        }
+        Ok(())
     }
 
     fn event(&mut self) -> Option<String> {
@@ -482,6 +512,36 @@ impl Session {
         if names.contains_key(SESSION) {
             let goodbye = self.remote.client.delete(self.remote.url.clone());
             let _ = goodbye.headers(names).timeout(GOODBYE).send().await;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_message_of_a_stream_has_the_limit_to_itself_however_it_arrives() {
+        let stream = |limit| Events {
+            streamed: true,
+            limit,
+            ..Events::default()
+        };
+        let two = "data: 12345678\n\ndata: 87654321\n\ndata: 1";
+        for size in [1, two.len()] {
+            let mut events = stream(10);
+            let mut heard = Vec::new();
+            for chunk in two.as_bytes().chunks(size) {
+                heard.extend(events.take(chunk).ok().unwrap());
+            }
+            assert_eq!(heard, ["12345678", "87654321"]);
+        }
+        for long in [
+            "data: 12345678901\n",
+            "data: 123456\ndata: 7890\n",
+            "data: 12345678901",
+        ] {
+            assert!(stream(10).take(long.as_bytes()).is_err(), "{long}");
         }
     }
 }

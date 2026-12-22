@@ -7,7 +7,7 @@ use tokio::io::{
 };
 use tokio::sync::oneshot;
 
-use super::{Dir, until, within};
+use super::{Dir, ended, until, within};
 use crate::ToolChoice;
 use crate::config::{HostValues, ServerTools};
 use crate::relay::{Choices, Server, look, serve};
@@ -182,7 +182,7 @@ async fn an_agent_sees_and_calls_only_the_tools_its_set_gives() {
         (
             Ok(Some(ToolChoice::All)),
             &every[..],
-            &["read_thing", "write_thing", "unmarked"][..],
+            &["read_thing", "write_thing", "unmarked", "twin"][..],
         ),
         (
             Ok(Some(ToolChoice::ReadOnly)),
@@ -200,14 +200,16 @@ async fn an_agent_sees_and_calls_only_the_tools_its_set_gives() {
         assert_eq!(agent.tools().await, shown, "{choice:?}");
         for tool in ["read_thing", "write_thing", "unmarked", "twin"] {
             let said = agent.call(tool).await;
-            if tool != "twin" || choice != Ok(Some(ToolChoice::All)) {
-                assert_eq!(
-                    said == format!("ran {tool}"),
-                    runs.contains(&tool),
-                    "{choice:?} {said}"
-                );
+            if runs.contains(&tool) {
+                assert_eq!(said, format!("ran {tool}"), "{choice:?}");
+            } else {
+                let refused = format!("Meta-Harness refused {tool} ");
+                assert!(said.starts_with(&refused), "{choice:?} {said}");
             }
         }
+        let called = logged(&log).into_iter();
+        let called = called.filter_map(|line| Some(line.strip_prefix("tools/call ")?.to_owned()));
+        assert_eq!(called.collect::<Vec<_>>(), runs, "{choice:?}");
         let starts = matches!(choice, Ok(Some(_)));
         assert_eq!(log.exists(), starts, "{choice:?}");
         let told = agent.told.saw.lock().unwrap().clone();
@@ -323,10 +325,8 @@ async fn a_server_that_ignores_its_end_leaves_with_the_relay_and_all_it_started(
         let log = dir.join("log");
         let mut agent = Agent::start(command("stubborn", &log), Ok(Some(ToolChoice::ReadOnly)));
         agent.begin().await;
-        let pids: Vec<i32> = logged(&log)[0]
-            .split(' ')
-            .filter_map(|pid| pid.parse().ok())
-            .collect();
+        let started = logged(&log)[0].clone();
+        let pids: Vec<&str> = started.split(' ').skip(1).collect();
         assert_eq!(pids.len(), 2);
         if stopping {
             agent.stop.take().unwrap().send(()).unwrap();
@@ -337,11 +337,10 @@ async fn a_server_that_ignores_its_end_leaves_with_the_relay_and_all_it_started(
         } else {
             agent.leave().await;
         }
-        let lives = |pid: &i32| {
-            let pid = rustix::process::Pid::from_raw(*pid).unwrap();
-            rustix::process::test_kill_process(pid).is_ok()
-        };
-        until(format!("{pids:?} end"), || !pids.iter().any(lives)).await;
+        until(format!("{pids:?} end"), || {
+            pids.iter().all(|pid| ended(pid))
+        })
+        .await;
     }
 }
 
@@ -401,6 +400,70 @@ async fn a_url_server_gets_its_header_and_a_lost_session_begins_again() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_call_is_not_sent_again_when_the_server_refuses_a_new_session() {
+    let web = Web::start().await;
+    let mut agent = Agent::start(web.at("/full", None), Ok(Some(ToolChoice::All)));
+    agent.begin().await;
+    for _ in 0..2 {
+        let call = json!({"name": "read_thing", "arguments": {}});
+        let said = agent.ask("tools/call", call).await.to_string();
+        assert!(said.contains("No room for another session"), "{said}");
+    }
+    agent.leave().await;
+    let log = logged(&web.log);
+    let count = |line: &str| log.iter().filter(|logged| *logged == line).count();
+    let sent = [
+        "initialize",
+        "notifications/initialized",
+        "tools/call read_thing",
+    ]
+    .map(count);
+    assert_eq!(sent, [3, 1, 0], "{log:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_beyond_the_limit_ends_the_relay_and_the_servers_session() {
+    let web = Web::start().await;
+    let mut agent = Agent::start(web.at("/", None), Ok(Some(ToolChoice::All)));
+    agent.begin().await;
+    let part = vec![b' '; 1024 * 1024];
+    let mut to = agent.to.take().unwrap();
+    while to.write_all(&part).await.is_ok() {}
+    let ended = within("the relay's end", agent.relay).await.unwrap();
+    assert!(ended.unwrap_err().contains("larger than the limit"));
+    assert_eq!(logged(&web.log).last().unwrap(), "DELETE s1");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_that_stops_reading_ends_the_relay_instead_of_leaving_calls_open() {
+    let dir = Dir::new();
+    let mut agent = Agent::start(command("deaf", &dir.join("log")), Ok(Some(ToolChoice::All)));
+    let hello = json!({"protocolVersion": "2025-06-18", "capabilities": {}});
+    agent.ask("initialize", hello).await;
+    let call = r#"{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"unmarked"}}"#;
+    agent.say(call).await;
+    let ended = within("the relay's end", agent.from.next_line()).await;
+    assert_eq!(ended.unwrap(), None);
+    within("the relay", agent.relay).await.unwrap().unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_list_that_works_again_after_a_refused_sign_in_is_told_again() {
+    let web = Web::start().await;
+    let mut agent = Agent::start(web.at("/lapse", None), Ok(Some(ToolChoice::ReadOnly)));
+    agent.begin().await;
+    let listed = agent.tools().await;
+    let refused = agent.ask("tools/list", json!({})).await.to_string();
+    assert!(refused.contains("asks to sign in"), "{refused}");
+    assert_eq!(agent.tools().await, listed);
+    let told = agent.told.saw.lock().unwrap().clone();
+    let signs_in = told.iter().map(|seen| seen.signs_in);
+    assert_eq!(signs_in.collect::<Vec<_>>(), [false, true, false]);
+    assert_eq!(told[0], told[2]);
+    agent.leave().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn calls_that_lose_one_session_together_begin_a_single_new_one() {
     let web = Web::start().await;
     let mut agent = Agent::start(web.at("/key", Some("right")), Ok(Some(ToolChoice::All)));
@@ -410,10 +473,14 @@ async fn calls_that_lose_one_session_together_begin_a_single_new_one() {
                           "params": {"name": "read_thing", "arguments": {}}});
         agent.say(&call.to_string()).await;
     }
+    let mut answered = Vec::new();
     for _ in 10..18 {
-        let said = agent.heard().await;
-        assert!(said.contains("ran read_thing"), "{said}");
+        let said: Value = serde_json::from_str(&agent.heard().await).unwrap();
+        assert_eq!(said["result"]["content"][0]["text"], "ran read_thing");
+        answered.push(said["id"].as_u64().unwrap());
     }
+    answered.sort_unstable();
+    assert_eq!(answered, (10..18).collect::<Vec<_>>());
     agent.leave().await;
     let log = logged(&web.log);
     let count = |line: &str| log.iter().filter(|logged| *logged == line).count();
@@ -537,8 +604,13 @@ async fn a_look_up_lists_every_page_and_runs_no_tool() {
         args: Vec::new(),
         env: Vec::new(),
     };
-    let error = look::tools(missing).await.unwrap_err();
-    assert!(error.contains("no-such-program"), "{error}");
+    for (server, reason) in [
+        (missing, "no-such-program"),
+        (command("endless", &log), "more than 64 pages"),
+    ] {
+        let error = look::tools(server).await.unwrap_err();
+        assert!(error.contains(reason), "{error}");
+    }
 }
 
 #[test]

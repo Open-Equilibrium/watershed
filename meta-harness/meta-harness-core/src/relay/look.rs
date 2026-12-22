@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use super::{Link, Said, Server};
+use super::{Link, Said, Server, refused};
 use crate::config::ServerTools;
 
 const LOOK: Duration = Duration::from_secs(60);
@@ -38,10 +38,10 @@ async fn ask(link: &mut Link) -> Result<ServerTools, String> {
         crate::host::each(&result["tools"]).for_each(|tool| seen.add(tool));
         match result["nextCursor"].as_str() {
             Some(cursor) => params = json!({"cursor": cursor}),
-            None => break,
+            None => return Ok(seen),
         }
     }
-    Ok(seen)
+    Err(format!("It names more than {PAGES} pages of tools."))
 }
 
 fn send(link: &Link, message: Value) -> Result<(), String> {
@@ -75,11 +75,10 @@ async fn request(
             }
             send(link, answer)?;
         } else if message["id"] == id && message.get("method").is_none() {
-            if let Some(reason) = message["error"]["message"].as_str() {
-                let reason = crate::visible_name(&crate::util::collapse(reason));
-                return Err(crate::util::clamp(&reason, 200));
-            }
-            return Ok(Some(message["result"].take()));
+            return match refused(&message) {
+                Some(reason) => Err(reason),
+                None => Ok(Some(message["result"].take())),
+            };
         }
     }
 }

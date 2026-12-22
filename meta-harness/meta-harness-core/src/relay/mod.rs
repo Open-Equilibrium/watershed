@@ -214,18 +214,19 @@ pub(crate) async fn serve(
     let mut filter = Filter::new(name, link.is_some());
     let mut lines = Lines::of(agent);
     let mut stopped = std::pin::pin!(stopped);
-    let stopping = loop {
+    let ended = loop {
         let step = tokio::select! {
-            line = lines.next() => match line? {
-                Some(line) => filter.asked(&line, choices).await,
-                None => break false,
+            line = lines.next() => match line {
+                Ok(Some(line)) => filter.asked(&line, choices).await,
+                Ok(None) => break Ok(false),
+                Err(error) => break Err(error),
             },
             said = heard(&mut link) => match said {
                 Some(Said::Message(text)) => filter.answered(&text, choices).await,
                 Some(Said::SignIn(id)) => filter.refused_sign_in(id, choices).await,
-                None => break false,
+                None => break Ok(false),
             },
-            () = &mut stopped => break true,
+            () = &mut stopped => break Ok(true),
         };
         match step {
             Step::Send(message) => {
@@ -240,21 +241,31 @@ pub(crate) async fn serve(
                     out.flush().await
                 };
                 if written.await.is_err() {
-                    break false;
+                    break Ok(false);
                 }
             }
             Step::Nothing => {}
         }
     };
     if let Some(link) = link {
-        link.end(stopping).await;
+        link.end(ended == Ok(true)).await;
     }
-    Ok(())
+    ended.map(drop)
+}
+
+fn refused(answer: &Value) -> Option<String> {
+    let reason = answer["error"]["message"].as_str()?;
+    let reason = crate::visible_name(&crate::util::collapse(reason));
+    Some(crate::util::clamp(&reason, 200))
 }
 
 async fn heard(link: &mut Option<Link>) -> Option<Said> {
     match link {
-        Some(link) => link.from.recv().await,
+        Some(link) => tokio::select! {
+            biased;
+            said = link.from.recv() => said,
+            () = link.to.closed() => None,
+        },
         None => std::future::pending().await,
     }
 }

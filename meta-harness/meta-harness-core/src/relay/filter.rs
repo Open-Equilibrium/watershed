@@ -192,7 +192,12 @@ impl Filter {
         Step::Answer(one_line(&text))
     }
 
-    pub(super) async fn refused_sign_in(&self, id: Option<Value>, choices: &impl Choices) -> Step {
+    pub(super) async fn refused_sign_in(
+        &mut self,
+        id: Option<Value>,
+        choices: &impl Choices,
+    ) -> Step {
+        self.told = None;
         choices.saw(ServerTools::asking_to_sign_in()).await;
         let reason = format!(
             "{} asks to sign in, so Meta-Harness cannot limit its tools; give the thread a \

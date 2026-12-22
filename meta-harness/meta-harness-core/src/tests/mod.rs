@@ -102,6 +102,15 @@ pub(super) fn read(path: &Path) -> String {
 }
 
 #[cfg(unix)]
+pub(super) fn ended(pid: &str) -> bool {
+    let shown = std::process::Command::new("ps")
+        .args(["-o", "stat=", "-p", pid])
+        .output();
+    let state = String::from_utf8(shown.unwrap().stdout).unwrap();
+    state.trim().is_empty() || state.starts_with('Z')
+}
+
+#[cfg(unix)]
 pub(super) fn executable(path: &Path, script: &str) {
     use std::os::unix::fs::PermissionsExt;
     std::fs::write(path, script).unwrap();
