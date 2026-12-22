@@ -296,3 +296,42 @@ fn undo_passes_over_what_already_is_as_it_was() {
     w.undo(&owner()).unwrap().unwrap();
     assert_eq!(shown(&mut w, &costs), [Vec::new()]);
 }
+
+#[test]
+fn a_change_whose_redo_lost_its_content_for_good_is_not_offered_for_revert() {
+    let (mut w, area, trip) = private_page("Trip");
+    let scribe = scribe(&mut w, liquid_core::Template::CanEdit);
+    let made = apply(
+        &mut w,
+        Mutation::CreateTable {
+            id: None,
+            area,
+            name: "Costs".into(),
+        },
+    )
+    .unwrap();
+    let Some(Created::Table(costs)) = made.created else {
+        panic!("a Table")
+    };
+    let reverted = w.revert(&owner(), &[made.action]).unwrap().action;
+    w.undo(&owner()).unwrap().unwrap();
+    let request = liquid_core::Request {
+        actor: scribe,
+        origin: liquid_core::Origin::Cli,
+        mutation: Mutation::AddTableView {
+            page: trip.clone(),
+            after: None,
+            table: costs,
+            title: String::new(),
+            tabs: Vec::new(),
+        },
+    };
+    w.apply(request).unwrap();
+    w.redo(&owner()).unwrap().unwrap();
+    w.purge(&owner(), &liquid_core::Purge::Page(trip)).unwrap();
+    let listed = super::entries(&mut w).into_iter();
+    let mut listed = listed.filter(|entry| entry.actions.contains(&reverted));
+    assert!(!listed.next().unwrap().revertable);
+    let refused = w.revert(&owner(), &[reverted]);
+    assert_eq!(refused, Err(liquid_core::Error::Purged));
+}

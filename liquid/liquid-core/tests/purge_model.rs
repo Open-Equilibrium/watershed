@@ -844,9 +844,10 @@ impl Model {
         for entry in self.w.entries(&query).unwrap().entries {
             let group: Vec<usize> = entry.actions.iter().map(|id| self.position(id)).collect();
             let first = &self.acts[group[0]];
-            let expected = !first.stripped
+            let carried = &self.acts[self.carrier(group[0])];
+            let expected = !carried.stripped
                 && !undone.contains(&group[0])
-                && !first.touched.is_empty()
+                && !carried.touched.is_empty()
                 && !matches!(first.kind, Kind::Purge | Kind::Keep);
             if first.kind == Kind::Setup {
                 continue;

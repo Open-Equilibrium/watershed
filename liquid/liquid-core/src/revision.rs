@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use automerge::legacy::Key;
 
+use crate::revision_undo::{carrier, reverters};
 use crate::store::Store;
 use crate::workspace::Workspace;
 use crate::workspace_index::{page_entry, table_entry, unindexed};
@@ -223,6 +224,7 @@ impl<S: Store> Workspace<S> {
             .collect();
         let recent = self.reaching(&oldest)?;
         let undone = undone(&recent);
+        let reverters = reverters(&recent);
         let known: HashMap<ActionId, Action> = recent
             .into_iter()
             .chain(listed.iter().cloned())
@@ -291,6 +293,12 @@ impl<S: Store> Workspace<S> {
                 }
                 _ => None,
             };
+            let undone = undone.contains(&action.id);
+            let carried = carrier(&reverters, &action.id);
+            let revertable = !undone
+                && known.get(&carried).is_some_and(|carried| {
+                    revertable(carried) && !carried.changes.is_empty() && self.kept(carried)
+                });
             entries.push(Entry {
                 actions: vec![action.id.clone()],
                 at: action.at,
@@ -300,11 +308,8 @@ impl<S: Store> Workspace<S> {
                 permission: action.permission.clone(),
                 title: self.title(&action.operation, &titles, &known),
                 page: page_of(&action),
-                undone: undone.contains(&action.id),
-                revertable: revertable(&action)
-                    && !action.changes.is_empty()
-                    && !undone.contains(&action.id)
-                    && self.kept(&action),
+                undone,
+                revertable,
                 purged,
                 deleted_table,
                 deleted_page,

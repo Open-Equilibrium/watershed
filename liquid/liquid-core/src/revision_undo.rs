@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use automerge::transaction::CommitOptions;
 use automerge::{AutoCommit, ChangeHash, ROOT};
@@ -22,24 +22,25 @@ enum Visit {
     Stop,
 }
 
-fn reverter<'a>(recent: &'a [Action], id: &ActionId) -> Option<&'a Action> {
-    recent.iter().find(|action| {
-        matches!(&action.operation, Operation::Revert { reverted, .. } if reverted.contains(id))
-    })
+pub(crate) fn reverters(recent: &[Action]) -> HashMap<ActionId, ActionId> {
+    let mut by = HashMap::new();
+    for action in recent.iter().rev() {
+        if let Operation::Revert { reverted, .. } = &action.operation {
+            by.extend(reverted.iter().map(|id| (id.clone(), action.id.clone())));
+        }
+    }
+    by
 }
 
-fn carrier(recent: &[Action], id: &ActionId) -> ActionId {
-    let mut current = id.clone();
-    for _ in 0..recent.len() {
-        let Some(undo) = reverter(recent, &current) else {
+pub(crate) fn carrier(by: &HashMap<ActionId, ActionId>, id: &ActionId) -> ActionId {
+    let mut current = id;
+    for _ in 0..by.len() {
+        let Some(redo) = by.get(current).and_then(|undo| by.get(undo)) else {
             break;
         };
-        let Some(redo) = reverter(recent, &undo.id) else {
-            break;
-        };
-        current = redo.id.clone();
+        current = redo;
     }
-    current
+    current.clone()
 }
 
 pub(crate) fn commit_step(
@@ -93,9 +94,10 @@ impl<S: Store> Workspace<S> {
     pub fn revert(&mut self, actor: &Actor, ids: &[ActionId]) -> Result<Applied, Error> {
         self.permit(actor)?;
         let recent = self.reaching(ids)?;
+        let by = reverters(&recent);
         let mut carriers: Vec<ActionId> = Vec::new();
         for id in ids {
-            let carried = carrier(&recent, id);
+            let carried = carrier(&by, id);
             if !carriers.contains(&carried) {
                 carriers.push(carried);
             }
