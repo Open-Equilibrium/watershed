@@ -437,8 +437,6 @@ class _ProviderStatusRow extends StatelessWidget {
         ),
         if (status.update case final update?)
           ProviderUpdateLine(host: host, update: update, onDone: onUpdated),
-        if (status.removable)
-          Text(managedGapText, style: smallStyle(ws.textMuted)),
         if (reset.isNotEmpty)
           Semantics(
             liveRegion: true,

@@ -705,17 +705,12 @@ void main() {
       );
     });
 
-    testWidgets('that were added say what does not reach them', (tester) async {
-      const gap =
-          'Skills and instructions from Capabilities do not reach this '
-          'instance.';
-      await show(tester, [
-        _status(null),
-        _status(null, instance: 'codex_work', name: 'Work', removable: true),
-      ]);
-      expectOne(find.text(gap));
+    testWidgets('that are added say what their own folder is used for', (
+      tester,
+    ) async {
+      await show(tester, [_status(null)]);
       await tap(tester, find.text('Add…'));
-      expectOne(inside(find.byType(ActionDialog), find.text(gap)));
+      expectOne(find.textContaining("Holds this account's sign-in and threads."));
     });
 
     testWidgets('are added with an id of their own and no credential', (
