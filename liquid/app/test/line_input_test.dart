@@ -3,9 +3,11 @@ import 'dart:math';
 import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/editing/line_input.dart';
 
 import 'focus_kit.dart';
 import 'line_kit.dart';
+import 'mac_input.dart';
 
 const _pieces = [
   'a',
@@ -22,57 +24,6 @@ const _pieces = [
   '\r\n',
   '  x = 1;\r\n',
 ];
-
-class _System {
-  _System(this.tester);
-
-  final WidgetTester tester;
-  Object? _heard;
-  var value = TextEditingValue.empty;
-
-  bool get waiting => !identical(_heard, tester.testTextInput.editingState);
-
-  void hear() {
-    if (!waiting) return;
-    _heard = tester.testTextInput.editingState;
-    value = TextEditingValue.fromJSON(tester.testTextInput.editingState!);
-  }
-
-  void type(String typed) => say(
-    TextEditingValue(
-      text:
-          value.selection.textBefore(value.text) +
-          typed +
-          value.selection.textAfter(value.text),
-      selection: TextSelection.collapsed(
-        offset: value.selection.start + typed.length,
-      ),
-    ),
-  );
-
-  void say(TextEditingValue next) {
-    value = next;
-    tester.testTextInput.updateEditingValue(next);
-  }
-
-  void compose(String composed) {
-    final TextEditingValue(:text, :selection, :composing) = value;
-    final place = composing.isValid ? composing : selection;
-    say(
-      TextEditingValue(
-        text: text.replaceRange(place.start, place.end, composed),
-        selection: TextSelection.collapsed(
-          offset: place.start + composed.length,
-        ),
-        composing: composed.isEmpty
-            ? TextRange.empty
-            : TextRange(start: place.start, end: place.start + composed.length),
-      ),
-    );
-  }
-
-  void commit() => say(value.copyWith(composing: TextRange.empty));
-}
 
 class _Plain {
   _Plain(this.text);
@@ -96,6 +47,33 @@ class _Plain {
 
   void type(String typed, {bool step = true}) =>
       put(selection.start, selection.end, typed, step: step);
+
+  void cross(int start, int end, String typed) {
+    final caret = selection;
+    put(start, end, typed);
+    final after = follow(caret, start, end, typed.length);
+    selection = TextSelection(
+      baseOffset: caret.baseOffset < caret.extentOffset
+          ? min(caret.baseOffset, after.baseOffset)
+          : after.baseOffset,
+      extentOffset: caret.extentOffset < caret.baseOffset
+          ? min(caret.extentOffset, after.extentOffset)
+          : after.extentOffset,
+    );
+  }
+
+  static TextSelection follow(
+    TextSelection selection,
+    int start,
+    int end,
+    int inserted,
+  ) => TextSelection(
+    baseOffset: shifted(selection.baseOffset, start, end, inserted),
+    extentOffset: shifted(selection.extentOffset, start, end, inserted),
+  );
+
+  static int shifted(int at, int start, int end, int inserted) =>
+      at >= end ? at + inserted - end + start : min(at, start);
 
   void delete({required bool forward}) {
     final at = selection.extentOffset;
@@ -145,7 +123,7 @@ void main() {
         final random = Random(seed);
         final plain = _Plain(mixed(random, length));
         final kit = LineKit(plain.text);
-        final system = _System(tester);
+        final system = MacInput(tester);
         String? clipboard;
         tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
           SystemChannels.platform,
@@ -156,11 +134,16 @@ void main() {
         await kit.show(tester, lineApp(kit.field(window: window)));
         await tester.pump(const Duration(seconds: 1));
 
+        var stretch = (from: 0, whole: plain.selection);
         void check(String did) {
           system.hear();
           final TextEditingValue(:text, :selection, :composing) =
               kit.text.value;
-          final sent = system.value;
+          final sent = (
+            text: system.text,
+            selection: system.selection,
+            composing: system.marked,
+          );
           expect(text, plain.text, reason: did);
           expect(selection.baseOffset, plain.selection.baseOffset, reason: did);
           expect(
@@ -171,14 +154,20 @@ void main() {
           final from = selection.extentOffset - sent.selection.extentOffset;
           final to = from + sent.text.length;
           expect(text.substring(from, to), sent.text, reason: did);
+          stretch = (from: from, whole: selection);
           expect(_between(text, from), isTrue, reason: 'start after $did');
           expect(_between(text, to), isTrue, reason: 'end after $did');
-          expect(sent.text.length, lessThan(window * 2 + 40), reason: did);
+          expect(sent.text.length, lessThan(window * 2 + 100), reason: did);
           if (text.length <= window && !composing.isValid) {
             expect(sent.text, text, reason: did);
           }
-          expect(composing.isValid, sent.composing.isValid, reason: did);
-          if (composing.isValid) {
+          final marked = composing.isValid && !composing.isCollapsed;
+          expect(
+            marked,
+            sent.composing.isValid && !sent.composing.isCollapsed,
+            reason: did,
+          );
+          if (marked) {
             expect(composing.start, sent.composing.start + from, reason: did);
             expect(composing.end, sent.composing.end + from, reason: did);
           }
@@ -214,44 +203,72 @@ void main() {
         check('nothing');
         for (var step = 0; step < steps; step++) {
           var did = '';
-          switch (random.nextInt(12)) {
+          switch (random.nextInt(14)) {
             case 0 || 1 || 2:
               final typed = piece();
               did = 'typing "$typed"';
               plain.type(typed);
-              system.type(typed);
+              await system.type(typed);
             case 3:
               did = 'composing';
-              final confirms = random.nextInt(4);
-              for (final (index, composed) in ['k', 'か', '漢字'].indexed) {
-                if (index == 0) plain.step();
-                final place = system.value.composing;
-                if (index == 0) {
+              final start = plain.selection.start;
+              var length = 0;
+              Future<void> compose(String composed, [TextSelection? at]) async {
+                if (length == 0) {
+                  plain.step();
                   plain.type(composed, step: false);
                 } else {
-                  final end = plain.selection.extentOffset;
-                  plain.put(
-                    end - place.end + place.start,
-                    end,
-                    composed,
-                    step: false,
+                  plain.put(start, start + length, composed, step: false);
+                }
+                length = composed.length;
+                if (at != null) {
+                  plain.selection = TextSelection(
+                    baseOffset: start + at.start,
+                    extentOffset: start + at.end,
                   );
                 }
-                system.compose(composed);
+                await system.compose(composed, clause: at);
                 await tester.pump(const Duration(milliseconds: 600));
-                check('$did $composed at step $step');
+                check('$did "$composed" at step $step');
               }
-              if (confirms == 0) {
-                did = 'cancelling a composition';
-                final end = plain.selection.extentOffset;
-                plain.put(end - 2, end, '', step: false);
-                system.compose('');
-              } else if (confirms == 1) {
-                did = 'a change from outside while composing';
-                outside(step: false);
-              } else {
-                did = 'confirming a composition';
-                system.commit();
+
+              final most = 1 + random.nextInt(60);
+              final whole = 'きょうはtokyoいい' * 6;
+              for (var at = 1; at < most; at += 1 + random.nextInt(9)) {
+                await compose(whole.substring(0, at));
+              }
+              for (var turn = random.nextInt(4); turn >= 0; turn--) {
+                final words = '東京は良い天気' * 9;
+                final converted = words.substring(0, 1 + random.nextInt(60));
+                final clause = random.nextInt(converted.length);
+                await compose(
+                  converted,
+                  TextSelection(
+                    baseOffset: clause,
+                    extentOffset:
+                        clause + random.nextInt(converted.length - clause + 1),
+                  ),
+                );
+              }
+              switch (random.nextInt(5)) {
+                case 0:
+                  did = 'cancelling a composition';
+                  plain.put(start, start + length, '', step: false);
+                  await system.compose('');
+                case 1:
+                  did = 'a change from outside while composing';
+                  outside(step: false);
+                case 2 || 3:
+                  did = 'confirming a composition as other text';
+                  final last = piece();
+                  plain.put(start, start + length, last, step: false);
+                  await system.type(last);
+                default:
+                  did = 'confirming a composition';
+                  plain.selection = TextSelection.collapsed(
+                    offset: start + length,
+                  );
+                  await system.confirm();
               }
             case 4 || 5:
               did = 'backspace';
@@ -293,6 +310,65 @@ void main() {
                 extentOffset: at,
               );
               kit.text.selection = plain.selection;
+            case 12 || 13:
+              did = 'typing while the app changes something';
+              var (:from, :whole) = stretch;
+              switch (random.nextInt(4)) {
+                case 0:
+                  did = '$did, all selected';
+                  plain.selection = TextSelection(
+                    baseOffset: 0,
+                    extentOffset: plain.text.length,
+                  );
+                  kit.text.selection = plain.selection;
+                case 1:
+                  did = '$did, the caret elsewhere';
+                  plain.selection = TextSelection.collapsed(offset: far());
+                  kit.text.selection = plain.selection;
+                default:
+                  did = '$did, the text';
+                  final before = plain.text;
+                  outside();
+                  final (:start, :removed, :inserted) = changeBetween(
+                    before,
+                    plain.text,
+                    plain.selection.extentOffset,
+                  );
+                  final end = start + removed.length;
+                  from = _Plain.shifted(from, start, end, inserted.length);
+                  whole = _Plain.follow(whole, start, end, inserted.length);
+              }
+              await tester.pump(const Duration(milliseconds: 600));
+              if (!system.waiting) whole = plain.selection;
+              for (var key = random.nextInt(3); key >= 0; key--) {
+                final typed = piece();
+                final all = system.start + system.text.length - system.end;
+                final cut = whole.end - whole.start > system.text.length - all;
+                final stayed = whole == plain.selection;
+                final stands =
+                    from + system.text.length <= plain.text.length &&
+                    plain.text.startsWith(system.text, from);
+                final (start, end) = cut
+                    ? (whole.start, whole.end)
+                    : (from + system.start, from + system.end);
+                await system.type(typed);
+                await tester.pump(const Duration(milliseconds: 600));
+                final refused =
+                    did.endsWith('the text') && kit.text.text == plain.text;
+                if (stands && (stayed || !cut) && !refused) {
+                  stayed
+                      ? plain.put(start, end, typed)
+                      : plain.cross(start, end, typed);
+                  from = min(from, start);
+                  whole = TextSelection.collapsed(offset: start + typed.length);
+                }
+                expect(kit.text.text, plain.text, reason: '$did at step $step');
+                if (refused || !stands || cut && !stayed) break;
+                if (kit.text.selection == whole &&
+                    system.end == system.text.length) {
+                  plain.selection = whole;
+                }
+              }
           }
           await tester.pump(const Duration(milliseconds: 600));
           check('$did at step $step');
@@ -308,14 +384,14 @@ void main() {
     final after = mixed(random, 3000);
     final kit = LineKit('$before$after');
     kit.text.selection = TextSelection.collapsed(offset: before.length);
-    final system = _System(tester);
+    final system = MacInput(tester);
     await kit.show(tester, lineApp(kit.field(window: 120)));
     system.hear();
     var typed = '';
     for (var key = 0; key < 1500; key++) {
       final next = String.fromCharCode(97 + key % 26);
       typed += next;
-      system.type(next);
+      await system.type(next);
       await tester.pump();
       expect(kit.text.text, '$before$typed$after', reason: 'key $key');
       expect(
@@ -334,7 +410,7 @@ void main() {
           .join('\n'),
     );
     kit.text.selection = const TextSelection.collapsed(offset: 100);
-    final system = _System(tester);
+    final system = MacInput(tester);
     await kit.show(tester, lineApp(kit.field(window: 120)));
     system.hear();
     final before = kit.text.text;
@@ -344,29 +420,216 @@ void main() {
     );
     await tester.pump();
     final now = kit.text.text;
-    system.type('x');
+    await system.type('x');
     await tester.pump();
     expect(kit.text.text, now);
     expect(system.waiting, isTrue);
     system.hear();
-    system.type('y');
+    await system.type('y');
     await tester.pump();
     expect(kit.text.text, now.replaceRange(6000, 6000, 'y'));
+  });
+
+  for (final (name, before, after) in [
+    ('an empty text', '', ''),
+    ('the start of a short text', '', ' the rest'),
+    ('the middle of a short text', 'before ', ' after'),
+    ('the end of a short text', 'abc', ''),
+    ('the start of a long text', '', 'line of a file\n' * 6667),
+    ('the middle of a long text', '漢字 and 😀\r\n' * 4167, 'שלום\n' * 10000),
+    ('the end of a long text', 'line of a file\n' * 6667, ''),
+  ]) {
+    testWidgets('compositions of 1 to 60 characters at $name leave exactly '
+        'what they show', (tester) async {
+      final kit = LineKit('$before$after');
+      final system = MacInput(tester);
+      await kit.show(tester, lineApp(kit.field()));
+      final kana = 'とうきょうとちよだくかすみがせき' * 4;
+      final kanji = '東京都千代田区霞が関' * 6;
+
+      void heard() {
+        final had = (system.text, system.selection, system.marked);
+        system.hear();
+        final (text, selection, marked) = had;
+        expect(system.text, text);
+        expect(system.selection, selection);
+        if (!marked.isCollapsed) expect(system.marked, marked);
+      }
+
+      Future<void> compose(String composed, {TextSelection? clause}) async {
+        await system.compose(composed, clause: clause);
+        expect(kit.text.text, '$before$composed$after');
+        heard();
+      }
+
+      for (var length = 1; length <= 60; length++) {
+        for (final (converted, confirmed) in [
+          (kanji.substring(0, (length * 2 / 3).ceil()), true),
+          (kanji.substring(0, min(60, length + 7)), true),
+          (null, false),
+          (null, true),
+        ]) {
+          kit.text.value = TextEditingValue(
+            text: '$before$after',
+            selection: TextSelection.collapsed(offset: before.length),
+          );
+          system.hear();
+          for (var at = 1 + length % 3; at < length; at += 1 + length ~/ 8) {
+            await compose(kana.substring(0, at));
+          }
+          await compose(kana.substring(0, length));
+          var shown = kana.substring(0, length);
+          if (converted != null) {
+            final clause = TextSelection(
+              baseOffset: 0,
+              extentOffset: (converted.length / 2).ceil(),
+            );
+            await compose(converted, clause: clause);
+            await compose(kana.substring(0, length));
+            await compose(converted, clause: clause);
+            shown = converted;
+          }
+          if (confirmed && length.isEven) {
+            await system.confirm();
+          } else if (confirmed) {
+            await system.type(shown = '$shown.');
+          } else {
+            await compose('');
+            shown = '';
+          }
+          expect(kit.text.text, '$before$shown$after');
+          expect(kit.text.selection.extentOffset, before.length + shown.length);
+          heard();
+        }
+      }
+    });
+  }
+
+  for (final (name, caret) in [('start', 0), ('middle', 50000), ('end', -1)]) {
+    for (final action in ['a jump', 'Select All', 'a change here', 'far']) {
+      testWidgets('a key and a composition that crossed $action at the $name '
+          'of a long text never change it elsewhere', (tester) async {
+        final random = Random(caret);
+        final text = mixed(random, 100000);
+        final at = _edge(text, caret < 0 ? text.length : caret);
+        final kit = LineKit(text);
+        kit.text.selection = TextSelection.collapsed(offset: at);
+        final system = MacInput(tester);
+        await kit.show(tester, lineApp(kit.field()));
+        system.hear();
+        final all = TextSelection(baseOffset: 0, extentOffset: text.length);
+        final away = _edge(text, at < 60000 ? 90000 : 10000);
+        final selection = switch (action) {
+          'a jump' => TextSelection.collapsed(offset: away),
+          'Select All' => all,
+          _ => kit.text.selection,
+        };
+        final (start, end) = switch (action) {
+          'a change here' => (_edge(text, at - 9), _edge(text, at + 9)),
+          'far' => (away, _edge(text, away + 9)),
+          _ => (0, 0),
+        };
+        final now = text.replaceRange(start, end, '');
+        final here = at >= end ? at - end + start : at;
+        kit.text.value = TextEditingValue(
+          text: now,
+          selection: action == 'Select All' || action == 'a jump'
+              ? selection
+              : TextSelection.collapsed(offset: min(here, now.length)),
+        );
+        await tester.pump();
+
+        var typed = '';
+        Future<void> say(Future<void> reply, String shown) async {
+          await reply;
+          if (action != 'a change here') typed = shown;
+          expect(kit.text.text, now.replaceRange(here, here, typed));
+        }
+
+        await say(system.type('x'), 'x');
+        await say(system.compose('k'), 'xk');
+        await say(system.compose('か' * 20), 'x${'か' * 20}');
+        await say(system.compose('漢'), 'x漢');
+        await say(system.confirm(), 'x漢');
+        if (selection == all && name != 'end') {
+          expect(kit.text.selection.start, 0);
+          expect(kit.text.selection.end, kit.text.text.length);
+        }
+        system.hear();
+        final last = kit.text.value;
+        await system.type('y');
+        expect(kit.text.text, last.replaced(last.selection, 'y').text);
+      });
+    }
+  }
+
+  testWidgets('a key that crossed a jump between equal lines lands on its own '
+      'line', (tester) async {
+    final kit = LineKit('same\n' * 2000);
+    kit.text.selection = const TextSelection.collapsed(offset: 2500);
+    final system = MacInput(tester);
+    await kit.show(tester, lineApp(kit.field(window: 120)));
+    system.hear();
+    kit.text.selection = const TextSelection.collapsed(offset: 7500);
+    await tester.pump();
+    await system.type('x');
+    expect(kit.text.text.indexOf('x'), 2500);
+    system.hear();
+    await system.type('y');
+    expect(kit.text.text.indexOf('y'), 7501);
+  });
+
+  testWidgets('keys typed while the system still reads older windows never '
+      'land anywhere else', (tester) async {
+    final random = Random(7);
+    final before = mixed(random, 3000);
+    final after = mixed(random, 3000);
+    final kit = LineKit('$before$after');
+    kit.text.selection = TextSelection.collapsed(offset: before.length);
+    final system = MacInput(tester);
+    await kit.show(tester, lineApp(kit.field(window: 120)));
+    system.hear();
+    var typed = '';
+    var lost = 0;
+    for (var key = 0; key < 1500; key++) {
+      final next = String.fromCharCode(97 + key % 26);
+      await system.type(next);
+      if (kit.text.text == '$before$typed$after') {
+        lost++;
+      } else {
+        typed += next;
+      }
+      expect(kit.text.text, '$before$typed$after', reason: 'key $key');
+      if (random.nextInt(3) == 0) system.hear(1);
+      if (random.nextInt(20) == 0) system.hear();
+    }
+    expect(lost, lessThan(300));
+  });
+
+  testWidgets('characters the system cannot take do not stop typing', (
+    tester,
+  ) async {
+    final kit = LineKit('\uFEFFa\x00bc');
+    final system = MacInput(tester);
+    await kit.show(tester, lineApp(kit.field()));
+    system.hear();
+    await system.type('x');
+    await system.type('y');
+    expect(kit.text.text, '\uFEFFa\x00bcxy');
   });
 
   testWidgets('a composition confirmed as it stands ends its undo step', (
     tester,
   ) async {
     final kit = LineKit('');
-    final system = _System(tester);
+    final system = MacInput(tester);
     await kit.show(tester, lineApp(kit.field()));
     system.hear();
     for (final word in ['一', '二', '三']) {
-      system
-        ..compose('k')
-        ..compose(word);
+      await system.compose('k');
+      await system.compose(word);
       await tester.pump(const Duration(seconds: 1));
-      system.commit();
+      await system.confirm();
       await tester.pump(const Duration(seconds: 1));
     }
     expect(kit.text.text, '一二三');
@@ -379,11 +642,10 @@ void main() {
   testWidgets('typing in a read-only text keeps its selection', (tester) async {
     final kit = LineKit('one two');
     kit.text.selection = const TextSelection(baseOffset: 4, extentOffset: 7);
-    final system = _System(tester);
+    final system = MacInput(tester);
     await kit.show(tester, lineApp(kit.field(readOnly: true)));
-    system
-      ..hear()
-      ..type('x');
+    system.hear();
+    await system.type('x');
     await tester.pump();
     expect(kit.text.text, 'one two');
     expect(
@@ -392,12 +654,11 @@ void main() {
     );
     kit.text.selection = const TextSelection.collapsed(offset: 7);
     await tester.pump();
-    system
-      ..hear()
-      ..type('x');
+    system.hear();
+    await system.type('x');
     await tester.pump();
     expect(kit.text.selection, const TextSelection.collapsed(offset: 7));
     system.hear();
-    expect(system.value.text, 'one two');
+    expect(system.text, 'one two');
   });
 }

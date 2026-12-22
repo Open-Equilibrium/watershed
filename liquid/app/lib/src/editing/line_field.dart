@@ -304,9 +304,10 @@ class LineFieldState extends State<LineField>
     final now = widget.controller.value;
     if (now == before) return;
     _value = now;
+    TextChange? change;
     if (now.text != before.text) {
       final known = _known;
-      final change =
+      change =
           (identical(known?.text, now.text) ? known?.change : null) ??
           changeBetween(before.text, now.text, now.selection.extentOffset);
       final splice = _lines.change(now.text, change);
@@ -319,7 +320,7 @@ class LineFieldState extends State<LineField>
     if (now.text != before.text || now.selection != before.selection) {
       _goal = null;
     }
-    _input.sync();
+    _input.sync(change);
     _hold();
     _relight();
     setState(() {});
