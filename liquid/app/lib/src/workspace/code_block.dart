@@ -6,9 +6,11 @@ import 'package:flutter/services.dart';
 
 import '../after_build.dart';
 import '../controls.dart';
+import '../editing/line_field.dart';
+import '../editing/line_look.dart';
+import '../editing/lines.dart';
+import '../line_colours.dart';
 import '../menu.dart';
-import '../highlight.dart';
-import '../text.dart';
 import '../rust/api/workspace.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
@@ -77,28 +79,6 @@ TextEditingValue indentLines(TextEditingValue value, {required bool out}) {
   );
 }
 
-class CodeText extends TextEditingController {
-  CodeText.fromValue(super.value, this.language) : super.fromValue();
-
-  final String Function() language;
-
-  @override
-  TextSpan buildTextSpan({
-    required BuildContext context,
-    TextStyle? style,
-    required bool withComposing,
-  }) {
-    if (withComposing && !value.composing.isCollapsed) {
-      return super.buildTextSpan(
-        context: context,
-        style: style,
-        withComposing: withComposing,
-      );
-    }
-    return highlight(context, text, language: language());
-  }
-}
-
 class CodeBlock extends PageBlock {
   const CodeBlock({
     super.key,
@@ -117,9 +97,23 @@ class _CodeBlockState extends TextBlockState<CodeBlock> {
   _CodeBlockState() : super(BridgeQueryKind.code, 'Code Block');
 
   String _language = '';
+  String? _coloured;
+  LineColours _colours = LineColours('');
+  final _field = GlobalKey<LineFieldState>();
+
+  void _color(Lines lines, LineSplice? splice) {
+    if (_coloured == _language) return _colours.follow(lines, splice);
+    _coloured = _language;
+    _colours = LineColours(_language)..follow(lines, null);
+  }
+
+  LineLook _look(int line, Lines lines) {
+    if (_coloured != _language) _color(lines, null);
+    return LineLook(pieces: _colours.pieces(context, lines, line));
+  }
+
   @override
-  TextEditingController createController(TextEditingValue value) =>
-      CodeText.fromValue(value, () => _language);
+  Rect? caretRect() => _field.currentState?.caretRect;
 
   @override
   void received(BridgeAnswer answer) => _language = answer.language ?? '';
@@ -159,7 +153,7 @@ class _CodeBlockState extends TextBlockState<CodeBlock> {
     controller.selection = TextSelection.collapsed(
       offset: caret.offset.clamp(0, controller.text.length),
     );
-    revealEditableCaret(fieldKey, controller);
+    _field.currentState?.revealCaret();
   }
 
   bool get _editable => loaded && widget.views.ready.value;
@@ -182,14 +176,14 @@ class _CodeBlockState extends TextBlockState<CodeBlock> {
     if (!selection.isValid) return KeyEventResult.ignored;
     final key = event.logicalKey;
     if (key == LogicalKeyboardKey.tab) {
-      edit(indentLines(value, out: keys.isShiftPressed));
+      _edit(indentLines(value, out: keys.isShiftPressed));
       return KeyEventResult.handled;
     }
     if (keys.isShiftPressed) return KeyEventResult.ignored;
     final text = value.text;
     switch (key) {
       case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
-        edit(newLine(value));
+        _edit(newLine(value));
       case LogicalKeyboardKey.escape:
         _leave();
       case LogicalKeyboardKey.backspace when text.isEmpty:
@@ -198,6 +192,11 @@ class _CodeBlockState extends TextBlockState<CodeBlock> {
         return moveAtEdge(key, widget.index);
     }
     return KeyEventResult.handled;
+  }
+
+  void _edit(TextEditingValue value) {
+    edit(value);
+    _field.currentState?.revealCaret();
   }
 
   void _leave() {
@@ -269,49 +268,25 @@ class _CodeBlockState extends TextBlockState<CodeBlock> {
         ],
       ),
     );
-    final mono = codeStyle(context);
     final code = !loaded
         ? const LoadingRow()
-        : ListenableBuilder(
-            listenable: controller,
-            builder: (context, _) => LayoutBuilder(
-              builder: (context, constraints) {
-                final width = measureText(
-                  controller.text,
-                  mono,
-                  MediaQuery.textScalerOf(context),
-                ).width;
-                return ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxHeight: codeLines * WsMetrics.lhCode,
-                  ),
-                  child: SingleChildScrollView(
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: SizedBox(
-                        key: fieldKey,
-                        width: math.max(
-                          constraints.maxWidth,
-                          width + WsMetrics.space2,
-                        ),
-                        child: TextField(
-                          key: const Key('code'),
-                          controller: controller,
-                          focusNode: focus,
-                          readOnly: !_editable,
-                          maxLines: null,
-                          keyboardType: TextInputType.multiline,
-                          style: mono,
-                          decoration: InputDecoration.collapsed(
-                            hintText: 'Code',
-                            hintStyle: mono.copyWith(color: ws.textFaint),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              },
+        : ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxHeight: codeLines * WsMetrics.lhCode,
+            ),
+            child: KeyedSubtree(
+              key: const Key('code'),
+              child: LineField(
+                key: _field,
+                controller: controller,
+                focusNode: focus,
+                style: codeStyle(context),
+                readOnly: !_editable,
+                wrap: false,
+                onLines: _color,
+                look: _look,
+                hint: 'Code',
+              ),
             ),
           );
     return Container(

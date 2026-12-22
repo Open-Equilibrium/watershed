@@ -12,7 +12,6 @@ void main() {
   final kit = PageKit();
 
   final code = inside(find.byType(CodeBlock), find.byKey(const Key('code')));
-  TextField codeField(WidgetTester tester) => tester.widget<TextField>(code);
 
   List<BridgeBlockKind> kinds() => [
     for (final view in kit.fake.views[kit.page]!) view.kind,
@@ -33,9 +32,7 @@ void main() {
   Future<void> caretInCode(WidgetTester tester, int offset) async {
     await tester.tap(code);
     await tester.pump();
-    codeField(tester).controller!.selection = TextSelection.collapsed(
-      offset: offset,
-    );
+    codeIn(tester, code).selection = TextSelection.collapsed(offset: offset);
     await tester.pump();
   }
 
@@ -48,7 +45,7 @@ void main() {
     await input(tester, valueOf('if (total) {\n  return 0;\n  }', 28));
     expect(codeOf(0), 'if (total) {\n  return 0;\n  }');
 
-    codeField(tester).controller!.selection = const TextSelection(
+    codeIn(tester, code).selection = const TextSelection(
       baseOffset: 16,
       extentOffset: 28,
     );
@@ -60,7 +57,11 @@ void main() {
     await key(tester, LogicalKeyboardKey.tab);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
     expect(codeOf(0), 'if (total) {\nreturn 0;\n}');
-    expect(codeField(tester).focusNode!.hasFocus, isTrue, reason: 'no move');
+    expect(
+      linesIn(tester, code).widget.focusNode.hasFocus,
+      isTrue,
+      reason: 'no move',
+    );
   });
 
   testWidgets('the language picker filters and sets it', (tester) async {
@@ -172,7 +173,7 @@ void main() {
         expect(page.pixels, before, reason: 'frame $frame');
       }
 
-      expect(codeField(tester).focusNode!.hasFocus, isTrue);
+      expect(linesIn(tester, code).widget.focusNode.hasFocus, isTrue);
     },
   );
 
@@ -182,5 +183,23 @@ void main() {
       CodePart([for (var line = 0; line < 60; line++) 'line $line'].join('\n')),
     ]);
     await kit.expectCaretInViewAtBothEnds(tester, code, BridgeBlockKind.code);
+  });
+
+  testWidgets('a key in a long Code Block lays out a bounded number of lines', (
+    tester,
+  ) async {
+    await kit.show(tester, [
+      CodePart(
+        [for (var line = 0; line < 5000; line++) 'let v$line = $line;']
+            .join('\n'),
+      ),
+    ]);
+    await tester.tap(code);
+    await tester.pumpAndSettle();
+    expect(linesIn(tester, code).linesLaidOut, lessThan(200));
+    for (final line in [3, 4990]) {
+      expect(await linesLaidOutByKey(tester, code, line, 'a'), lessThan(4));
+      expect(await linesLaidOutByKey(tester, code, line, '/*'), lessThan(80));
+    }
   });
 }

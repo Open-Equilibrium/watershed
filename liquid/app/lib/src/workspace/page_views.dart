@@ -48,12 +48,6 @@ Rect? editableCaretRect(GlobalKey field, TextEditingController text) {
   return null;
 }
 
-void revealEditableCaret(GlobalKey field, TextEditingController text) {
-  if (_laidOutEditable(field) case final editable?) {
-    editable.showOnScreen(rect: _localCaret(editable, text));
-  }
-}
-
 RenderEditable? _laidOutEditable(GlobalKey field) {
   final editable = _renderEditable(field.currentContext?.findRenderObject());
   return editable != null && editable.attached && editable.hasSize
