@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import 'browser_address.dart';
 import 'browser_engine.dart';
+import 'browser_profiles.dart';
 import 'browser_viewport.dart';
 
 enum SearchEngine {
@@ -27,6 +28,7 @@ class BrowserDefaults {
     this.search = SearchEngine.duckduckgo,
     this.customSearch = '',
     this.openLinksInApp = false,
+    this.profiles = const BrowserProfiles(),
   });
 
   factory BrowserDefaults.fromJson(Object? json) {
@@ -45,6 +47,7 @@ class BrowserDefaults {
         _ => '',
       },
       openLinksInApp: json['openLinksInApp'] == true,
+      profiles: BrowserProfiles.fromJson(json['profiles']),
     );
   }
 
@@ -53,6 +56,7 @@ class BrowserDefaults {
   final SearchEngine search;
   final String customSearch;
   final bool openLinksInApp;
+  final BrowserProfiles profiles;
 
   String get searchTemplate => search != SearchEngine.custom
       ? search.template
@@ -66,12 +70,14 @@ class BrowserDefaults {
     SearchEngine? search,
     String? customSearch,
     bool? openLinksInApp,
+    BrowserProfiles? profiles,
   }) => BrowserDefaults(
     viewport: viewport == null ? this.viewport : viewport(),
     zoom: zoom ?? this.zoom,
     search: search ?? this.search,
     customSearch: customSearch ?? this.customSearch,
     openLinksInApp: openLinksInApp ?? this.openLinksInApp,
+    profiles: profiles ?? this.profiles,
   );
 
   Map<String, Object?> toJson() => {
@@ -80,5 +86,6 @@ class BrowserDefaults {
     'search': search.name,
     'customSearch': customSearch,
     'openLinksInApp': openLinksInApp,
+    'profiles': profiles.toJson(),
   };
 }

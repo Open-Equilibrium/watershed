@@ -12,7 +12,7 @@ void main() {
 
   setUp(() {
     engines = [];
-    pages = BrowserPages((report) {
+    pages = BrowserPages((report, _) {
       final engine = FakeBrowserEngine(report);
       engines.add(engine);
       return engine;
@@ -104,7 +104,7 @@ void main() {
       zoom: 1.5,
       viewport: (width: 800, height: 600, preset: null, aspectRatio: null),
     );
-    final pages = BrowserPages((report) {
+    final pages = BrowserPages((report, _) {
       final engine = FakeBrowserEngine(report);
       engines.add(engine);
       return engine;

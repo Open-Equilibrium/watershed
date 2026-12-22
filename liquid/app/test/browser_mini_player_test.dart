@@ -15,7 +15,7 @@ void main() {
 
   Future<void> show(WidgetTester tester) async {
     await tester.binding.setSurfaceSize(const Size(900, 700));
-    page = BrowserPage((report) => engine = FakeBrowserEngine(report));
+    page = BrowserPage((report, _) => engine = FakeBrowserEngine(report));
     addTearDown(page.dispose);
     docks = 0;
     closes = 0;

@@ -10,6 +10,7 @@ import '../rust/api/session.dart';
 import 'browser_address.dart';
 import 'browser_failure.dart';
 import 'browser_pick.dart';
+import 'browser_profiles.dart';
 import 'browser_viewport.dart';
 
 const browserZoomLevels = <double>[
@@ -118,6 +119,7 @@ typedef BrowserMemo = ({
   double zoom,
   DeviceViewport? viewport,
   BrowserAppearance appearance,
+  String profile,
 });
 
 enum BrowserAppearance {
@@ -130,7 +132,12 @@ enum BrowserAppearance {
   final String label;
 }
 
-typedef BrowserEngineFactory = BrowserEngine Function(BrowserReport report);
+typedef BrowserEngineFactory = BrowserEngine Function(
+  BrowserReport report,
+  String profile,
+);
+
+typedef BrowserPopupEngine = BrowserEngine Function(BrowserReport report);
 
 const _offersShown = 3;
 
@@ -151,7 +158,7 @@ class BrowserPopup extends BrowserRequest {
   final Uri? url;
   final Uri? asking;
   final bool window;
-  final BrowserEngineFactory engine;
+  final BrowserPopupEngine engine;
   BrowserPlace? place;
 }
 
@@ -252,13 +259,19 @@ abstract interface class BrowserEngine {
 }
 
 class BrowserPage extends ChangeNotifier {
-  BrowserPage(BrowserEngineFactory create, {this._zoom = 1, this._viewport}) {
-    _engine = create(_report);
+  BrowserPage(
+    BrowserEngineFactory create, {
+    this._zoom = 1,
+    this._viewport,
+    this.profile = 'default',
+  }) {
+    _engine = create(_report, profile);
     _picks = _engine.pickMessages.listen(_pickMessage);
     _separateClosed = _engine.separateClosed.listen((_) => _leftWindow());
     _asked = _engine.requests.listen(_request);
   }
 
+  final String profile;
   late final BrowserEngine _engine;
   late final StreamSubscription<String> _picks;
   late final StreamSubscription<void> _separateClosed;
@@ -284,6 +297,8 @@ class BrowserPage extends ChangeNotifier {
   var _disposed = false;
 
   BrowserStatus get status => _status;
+
+  bool get incognito => profile == BrowserProfile.incognito.id;
 
   bool get picking => _picking;
 
@@ -339,6 +354,7 @@ class BrowserPage extends ChangeNotifier {
     zoom: _zoom,
     viewport: _viewport,
     appearance: _appearance,
+    profile: profile,
   );
 
   BrowserAppearance get appearance => _appearance;

@@ -6,12 +6,16 @@ struct BrowserFault: Error, Equatable {
   let message: String
 }
 
+private let noProfile = BrowserFault(
+  code: "profile", message: "The Browser has no such profile here.")
+
 typealias BrowserAnswer = (Result<Any?, BrowserFault>) -> Void
 
 final class BrowserViews {
   private var views: [Int64: BrowserView] = [:]
   private var windows: [Int64: BrowserPopupWindow] = [:]
   private var popups: Int64 = 0
+  private let profiles = BrowserProfiles()
   private let send: (String, [String: Any], ((Any?) -> Void)?) -> Void
   private lazy var separates = SeparatePreviews { [weak self] id in
     self?.send("separateClosed", ["id": id], nil)
@@ -22,11 +26,22 @@ final class BrowserViews {
   func view(_ id: Int64) -> BrowserView? { views[id] }
 
   func call(_ method: String, _ args: [String: Any], answer: @escaping BrowserAnswer) {
+    let profile = args["profile"] as? String
+    switch method {
+    case "hasProfiles": return answer(.success(BrowserProfiles.supported))
+    case "clearProfile": return clear(profiles.store(profile), args["what"], answer)
+    case "deleteProfile":
+      return profiles.delete(profile) { failure in
+        answer(failure.map { .failure(BrowserFault(code: "profile", message: $0)) } ?? .success(nil))
+      }
+    default: break
+    }
     guard let id = args["id"] as? Int64 else {
       return answer(.failure(BrowserFault(code: "no-view", message: "The call names no page.")))
     }
     if method == "open" {
-      open(id)
+      guard let store = profiles.store(profile) else { return answer(.failure(noProfile)) }
+      if views[id] == nil { add(BrowserView.configuration(store: store), as: id) }
       return answer(.success(nil))
     }
     guard let view = views[id] else {
@@ -65,17 +80,7 @@ final class BrowserViews {
           result.mapError { BrowserFault(code: "script", message: $0.localizedDescription) })
       }
     case "inspect": return answer(.success(view.inspect()))
-    case "clear":
-      let types: Set<String> =
-        args["what"] as? String == "cookies"
-        ? [WKWebsiteDataTypeCookies]
-        : [
-          WKWebsiteDataTypeMemoryCache, WKWebsiteDataTypeDiskCache,
-          WKWebsiteDataTypeOfflineWebApplicationCache, WKWebsiteDataTypeFetchCache,
-        ]
-      return view.configuration.websiteDataStore.removeData(
-        ofTypes: types, modifiedSince: .distantPast
-      ) { answer(.success(nil)) }
+    case "clear": return clear(view.configuration.websiteDataStore, args["what"], answer)
     case "separate":
       guard args["open"] as? Bool == true else {
         separates.close(id)
@@ -100,9 +105,11 @@ final class BrowserViews {
     answer(.success(nil))
   }
 
-  private func open(_ id: Int64) {
-    guard views[id] == nil else { return }
-    add(BrowserView.configuration(store: .default()), as: id)
+  private func clear(_ store: WKWebsiteDataStore?, _ what: Any?, _ answer: @escaping BrowserAnswer) {
+    guard let store, let types = browserData(what as? String) else {
+      return answer(.failure(noProfile))
+    }
+    store.removeData(ofTypes: types, modifiedSince: .distantPast) { answer(.success(nil)) }
   }
 
   @discardableResult

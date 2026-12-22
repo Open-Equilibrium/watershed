@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'browser_defaults.dart';
 import 'browser_engine.dart';
 import 'browser_history.dart';
+import 'browser_profiles.dart';
 
 const browserLivePages = 8;
 
@@ -24,8 +25,12 @@ class BrowserPages extends ChangeNotifier {
 
   BrowserHistory historyOf(String project) => _histories.of(project);
 
-  BrowserPage pageOf(String thread, {BrowserEngineFactory? made}) {
-    final page = _live.remove(thread) ?? _revive(thread, made ?? _create);
+  BrowserPage pageOf(
+    String thread, {
+    BrowserPopupEngine? made,
+    String? profile,
+  }) {
+    final page = _live.remove(thread) ?? _revive(thread, made, profile);
     _live[thread] = page;
     while (_live.length > browserLivePages) {
       final oldest = _live.keys.first;
@@ -37,6 +42,9 @@ class BrowserPages extends ChangeNotifier {
   }
 
   int windowsOf(String page) => _live[page]?.windows ?? 0;
+
+  bool keeps(String page) =>
+      _memos[page]?.profile != BrowserProfile.incognito.id;
 
   BrowserMemo? memoOf(String page) => _memos[page];
 
@@ -70,15 +78,21 @@ class BrowserPages extends ChangeNotifier {
     super.dispose();
   }
 
-  BrowserPage _revive(String thread, BrowserEngineFactory create) {
+  BrowserPage _revive(
+    String thread,
+    BrowserPopupEngine? made,
+    String? profile,
+  ) {
     final memo = _memos[thread];
     final defaults = _defaults?.call() ?? const BrowserDefaults();
     final page = BrowserPage(
-      create,
+      made == null ? _create : (report, _) => made(report),
       zoom: defaults.zoom,
       viewport: defaults.viewport,
+      profile: memo?.profile ?? profile ?? defaults.profiles.start,
     );
     if (memo != null) page.restore(memo);
+    _memos[thread] = page.memo;
     page.requests.listen((request) => _onRequest?.call(thread, request));
     page.addListener(() {
       final title = _titleOf(page.status.title, page.status.url);

@@ -113,6 +113,7 @@ List<MenuEntry> browserDisplayMenu(
   required BrowserAppearance appearance,
   required ValueChanged<BrowserAppearance> onAppearance,
   required Widget zoom,
+  String? profile,
   required VoidCallback clearCookies,
   required VoidCallback clearCache,
   bool enabled = true,
@@ -134,6 +135,7 @@ List<MenuEntry> browserDisplayMenu(
   const MenuDivider(),
   MenuWidget(zoom),
   const MenuDivider(),
+  if (profile != null) MenuHeading('Profile: $profile'),
   MenuRow(label: 'Clear cookies', onTap: () => choose(clearCookies)),
   MenuRow(label: 'Clear cache', onTap: () => choose(clearCache)),
 ];

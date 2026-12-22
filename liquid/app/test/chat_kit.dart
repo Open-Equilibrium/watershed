@@ -161,8 +161,12 @@ class ChatBench {
   ShortcutSettings? shortcuts;
   var _sequence = 0;
 
-  FakeBrowserEngine _engine(BrowserReport report) {
-    final engine = FakeBrowserEngine(report, _engine);
+  FakeBrowserEngine _engine(BrowserReport report, String profile) {
+    final engine = FakeBrowserEngine(
+      report,
+      (report) => _engine(report, 'adopted'),
+      profile,
+    );
     engines.add(engine);
     return engine;
   }
@@ -360,6 +364,19 @@ class ChatBench {
     if (launcher.evaluate().isNotEmpty) return tap(tester, launcher);
     await tap(tester, add);
     await tap(tester, find.byKey(Key('add $label')));
+  }
+
+  Future<void> openBrowserIn(String profile) async {
+    final add = find.byKey(const Key('add panel surface'));
+    if (add.evaluate().isEmpty) await togglePanel();
+    final launcher = find.byKey(const Key('open Browser in a profile'));
+    if (launcher.evaluate().isNotEmpty) {
+      await tap(tester, launcher);
+    } else {
+      await tap(tester, add);
+      await tap(tester, find.bySemanticsLabel('Open browser in a profile'));
+    }
+    await tap(tester, find.text(profile).last);
   }
 
   static final address = find.byKey(const Key('browser address'));

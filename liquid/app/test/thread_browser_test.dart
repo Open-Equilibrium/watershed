@@ -409,6 +409,34 @@ void main() {
     expect(chat.engines.last.disposed, isTrue);
   });
 
+  testWidgets('an Incognito page names its profile, passes it on, moves to no '
+      'other browser and leaves no trace in Recently used', (tester) async {
+    final chat = await showChat(tester);
+    await chat.openBrowserIn('Incognito');
+    await chat.browseTo('secret.dev');
+    final page = chat.engines.single
+      ..finished(BrowserStatus(url: Uri.parse('https://secret.dev/')));
+    await tester.pumpAndSettle();
+    final badge = find.byKey(const Key('browser profile'));
+    expectOne(find.descendant(of: badge, matching: find.text('Incognito')));
+    await tap(tester, find.byKey(const Key('browser menu')));
+    expectOne(find.text('Profile: Incognito'));
+    expectNone(find.text(openInServerBrowser));
+    await key(tester, LogicalKeyboardKey.escape);
+
+    page.popup('https://secret.dev/2');
+    await tester.pumpAndSettle();
+    expectOne(find.descendant(of: badge, matching: find.text('Incognito')));
+    await tap(tester, chat.tab('secret.dev').first, buttons: kSecondaryButton);
+    await tap(tester, find.text('Duplicate'));
+    expect(chat.engines.last.profile, 'incognito');
+
+    await chat.openPanel('Browser');
+    expect(chat.addressText, isEmpty);
+    expectNone(badge);
+    expectNone(find.textContaining('secret.dev/'));
+  });
+
   testWidgets('a page on the web opens nothing on a remote agent host, and '
       'the preview in use stays', (tester) async {
     final chat = await showChat(tester);

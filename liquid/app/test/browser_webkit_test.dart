@@ -48,6 +48,7 @@ void main() {
     });
     engine = WebKitBrowserEngine(
       (status, {finished = false}) => told.add((status, finished)),
+      'default',
     );
     id = (calls.single.arguments as Map<Object?, Object?>)['id']! as int;
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
@@ -131,6 +132,24 @@ void main() {
     await native('closed', {});
     expect(asks.single, isA<BrowserLeft>());
     opened.dispose();
+  });
+
+  test('a page opens in its profile, and one that cannot loads nowhere '
+      'else', () async {
+    expect(calls.single.method, 'open');
+    expect(calls.single.arguments, {'id': id, 'profile': 'default'});
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      if (call.method == 'open') throw PlatformException(code: 'profile');
+      return null;
+    });
+    final refused = WebKitBrowserEngine((_, {finished = false}) {}, 'gone');
+    await expectLater(
+      refused.load(Uri.parse('https://a.dev/')),
+      throwsA(isA<PlatformException>()),
+    );
+    expect(calls.map((call) => call.method), isNot(contains('load')));
+    refused.dispose();
   });
 
   test('a closed page hears nothing more', () async {

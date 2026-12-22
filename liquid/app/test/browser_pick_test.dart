@@ -34,7 +34,7 @@ void main() {
   late List<BrowserPickSubmitted> annotated;
 
   setUp(() async {
-    page = BrowserPage((report) => engine = FakeBrowserEngine(report));
+    page = BrowserPage((report, _) => engine = FakeBrowserEngine(report));
     annotated = [];
     page.annotations.listen(annotated.add);
     await page.load(Uri.parse('https://example.com/docs'));

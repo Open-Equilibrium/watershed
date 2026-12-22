@@ -8,6 +8,7 @@ import '../browser/browser_address.dart';
 import '../browser/browser_engine.dart';
 import '../browser/browser_history.dart';
 import '../browser/browser_pages.dart';
+import '../browser/browser_profiles.dart';
 import '../browser/server_tabs.dart';
 import '../diff/diff_model.dart';
 import '../diff/diff_view.dart';
@@ -175,7 +176,13 @@ class RightPanels extends ChangeNotifier implements SideChats {
   void _restore(ThreadKey key, _ThreadPanel panel) {
     final saved = state.panelMemory.of(key);
     if (saved == null || panel.tabs.all.isNotEmpty) return;
-    restorePanel(panel.tabs, saved, _browsers, () => '${_pagesMade++}');
+    restorePanel(
+      panel.tabs,
+      saved,
+      _browsers,
+      chatSettings.value.browser.profiles,
+      () => '${_pagesMade++}',
+    );
     if (panel.tabs.active case FilePanelTab(:final path)) {
       panel.files.open(path);
     }
@@ -595,7 +602,11 @@ class RightPanels extends ChangeNotifier implements SideChats {
     popup.place = BrowserPlace.tab;
     final page = '${_pagesMade++}';
     _popups[page] = from;
-    final made = _browsers.pageOf(page, made: popup.engine);
+    final made = _browsers.pageOf(
+      page,
+      made: popup.engine,
+      profile: opener.profile,
+    );
     url == null
         ? made.showBlank()
         : made.openWhenShown(url, mayRelay: opener.mayRelay(url));
@@ -652,6 +663,12 @@ class RightPanels extends ChangeNotifier implements SideChats {
     _ => SinglePanelTab(kind),
   });
 
+  void addBrowser(String profile) {
+    final page = '${_pagesMade++}';
+    _browsers.pageOf(page, profile: profile);
+    _open(BrowserPanelTab(page));
+  }
+
   void select(String id) {
     tabs.select(id);
     takeFocus();
@@ -667,8 +684,9 @@ class RightPanels extends ChangeNotifier implements SideChats {
   void duplicate(String page) {
     final from = _browsers.pageOf(page);
     final next = '${_pagesMade++}';
+    final copy = _browsers.pageOf(next, profile: from.profile);
     if (from.status.url case final url?) {
-      _browsers.pageOf(next)
+      copy
         ..setViewport(from.viewport)
         ..openWhenShown(url, mayRelay: from.mayRelay(url));
     }
@@ -824,6 +842,7 @@ class ThreadRightPanel extends StatelessWidget {
   List<PanelOffer> _offers(bool git, bool pullRequest) {
     final project = panels.state.thread.session != null;
     final sideChat = panels.state.thread.sideChatRefusal;
+    final profiles = panels.chatSettings.value.browser.profiles.all;
     PanelOffer offer(PanelKind kind, String? missing, String? unavailable) => (
       kind: kind,
       open: () => switch (kind) {
@@ -833,6 +852,11 @@ class ThreadRightPanel extends StatelessWidget {
       },
       missing: missing,
       unavailable: unavailable,
+      profiles: [
+        if (kind == PanelKind.browser && profiles.length > 1)
+          for (final BrowserProfile(:id, :name) in profiles)
+            (name: name, open: () => panels.addBrowser(id)),
+      ],
     );
     return [
       offer(PanelKind.browser, null, null),
@@ -987,7 +1011,8 @@ class ThreadRightPanel extends StatelessWidget {
           },
           onReveal: (path) => unawaited(Process.run('open', ['-R', path])),
           onFloat: () => panels._floatBrowser(page),
-          onMoveToServer: session == null
+          onMoveToServer:
+              session == null || panels._browsers.pageOf(page).incognito
               ? null
               : () => unawaited(panels._moveToServer(page)),
           onAnnotate: (pick) => thread.annotate(

@@ -14,7 +14,7 @@ void main() {
   final landed = Uri.parse('https://example.com/landed');
 
   setUp(() async {
-    page = BrowserPage((report) => engine = FakeBrowserEngine(report));
+    page = BrowserPage((report, _) => engine = FakeBrowserEngine(report));
     await page.load(docs);
     failures = [];
     page.failures.listen(failures.add);
@@ -43,7 +43,9 @@ void main() {
 
   test('a pick that fails after its page is disposed ends quietly', () async {
     late FakeBrowserEngine shown;
-    final disposed = BrowserPage((report) => shown = FakeBrowserEngine(report));
+    final disposed = BrowserPage(
+      (report, _) => shown = FakeBrowserEngine(report),
+    );
     await disposed.load(docs);
     shown.pickError = StateError('no document');
     final start = disposed.startPick(testPalette);

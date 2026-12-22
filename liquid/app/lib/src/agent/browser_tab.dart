@@ -197,6 +197,7 @@ class _BrowserTabState extends State<BrowserTab> {
     final status = _status;
     final url = status.url;
     if (url != null &&
+        !widget.page.incognito &&
         !status.loading &&
         status.failure == null &&
         (url.isScheme('http') || url.isScheme('https'))) {
@@ -443,6 +444,7 @@ class _BrowserTabState extends State<BrowserTab> {
     final found = widget.page.found;
     final viewport = widget.page.viewport;
     final failure = _status.failure;
+    final profiles = widget.defaults.profiles;
     MenuRow onPage(
       ValueChanged<VoidCallback> choose,
       String label,
@@ -500,6 +502,8 @@ class _BrowserTabState extends State<BrowserTab> {
                   search: widget.defaults.searchTemplate,
                   listenable: widget.page,
                   actions: [
+                    if (widget.page.profile != profiles.start)
+                      _ProfileBadge(profiles.nameOf(widget.page.profile)),
                     LiquidIconButton(
                       key: const Key('browser open'),
                       icon: LucideIcons.externalLink,
@@ -593,6 +597,7 @@ class _BrowserTabState extends State<BrowserTab> {
                         page: widget.page,
                         enabled: url != null,
                       ),
+                      profile: profiles.nameOf(widget.page.profile),
                       clearCookies: () => unawaited(widget.page.clearCookies()),
                       clearCache: () => unawaited(widget.page.clearCache()),
                     ),
@@ -845,4 +850,30 @@ class _LaidOutPageState extends State<_LaidOutPage> {
 
   @override
   Widget build(BuildContext context) => widget.page.view;
+}
+
+class _ProfileBadge extends StatelessWidget {
+  const _ProfileBadge(this.name);
+
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    return Tooltip(
+      message: name,
+      child: Container(
+        key: const Key('browser profile'),
+        constraints: const BoxConstraints(maxWidth: 112),
+        padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
+        decoration: roundedBox(null, border: ws.borderStrong),
+        child: Text(
+          name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: smallStyle(ws.textMuted),
+        ),
+      ),
+    );
+  }
 }

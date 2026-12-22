@@ -10,8 +10,8 @@ import 'browser_failure.dart';
 import 'browser_pick.dart';
 import 'browser_pick_script.dart';
 
-BrowserEngine webKitBrowserEngine(BrowserReport report) =>
-    WebKitBrowserEngine(report);
+BrowserEngine webKitBrowserEngine(BrowserReport report, String profile) =>
+    WebKitBrowserEngine(report, profile);
 
 const _findScript = r'''(function (query, step) {
   var state = window.__liquidFind;
@@ -68,17 +68,20 @@ const shortcutScript = r'''(function () {
 })()''';
 
 class WebKitBrowserEngine implements BrowserEngine {
-  WebKitBrowserEngine(BrowserReport report) : this._(report, _next++);
+  WebKitBrowserEngine(BrowserReport report, String profile)
+    : this._(report, _next++, profile: profile);
 
   WebKitBrowserEngine._(
     this._report,
     this._id, {
     this._opened,
-    bool made = false,
+    String? profile,
   }) {
     _native.setMethodCallHandler(_fromNative);
     _engines[_id] = this;
-    if (!made) _call<void>('open').ignore();
+    _ready = profile == null
+        ? null
+        : (_call<void>('open', {'profile': profile})..ignore());
   }
 
   static const _native = MethodChannel('liquid/browser');
@@ -88,6 +91,7 @@ class WebKitBrowserEngine implements BrowserEngine {
   final BrowserReport _report;
   final int _id;
   final String? _opened;
+  late final Future<void>? _ready;
   final _requests = StreamController<BrowserRequest>.broadcast(sync: true);
   final _pageMessages = StreamController<String>.broadcast();
   final _pickMessages = StreamController<String>.broadcast();
@@ -109,12 +113,15 @@ class WebKitBrowserEngine implements BrowserEngine {
   );
 
   @override
-  Future<void> load(Uri url) => _call('load', {
-    'url': switch (_opened) {
-      final opened? when Uri.parse(opened) == url => opened,
-      _ => '$url',
-    },
-  });
+  Future<void> load(Uri url) async {
+    if (_ready case final ready?) await ready;
+    await _call<void>('load', {
+      'url': switch (_opened) {
+        final opened? when Uri.parse(opened) == url => opened,
+        _ => '$url',
+      },
+    });
+  }
 
   @override
   Stream<BrowserRequest> get requests => _requests.stream;
@@ -135,8 +142,7 @@ class WebKitBrowserEngine implements BrowserEngine {
         url: url == null ? null : Uri.parse(url),
         asking: Uri.tryParse('${asked['asking'] ?? ''}'),
         window: window,
-        engine: (report) =>
-            WebKitBrowserEngine._(report, view, opened: url, made: true),
+        engine: (report) => WebKitBrowserEngine._(report, view, opened: url),
       );
       _requests.add(popup);
       if (popup.place == BrowserPlace.window) windows++;

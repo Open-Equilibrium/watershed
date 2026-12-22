@@ -31,7 +31,8 @@ void main() {
   var floats = 0;
   final servers = ValueNotifier<List<BridgeLocalServer>>(const []);
 
-  BrowserPage newPage() => BrowserPage((report) => FakeBrowserEngine(report));
+  BrowserPage newPage() =>
+      BrowserPage((report, _) => FakeBrowserEngine(report));
 
   BrowserTab tabFor(
     BrowserPage shown, {
@@ -82,7 +83,7 @@ void main() {
     annotated = [];
     history = BrowserHistory();
     servers.value = const [];
-    page = BrowserPage((report) => engine = FakeBrowserEngine(report));
+    page = BrowserPage((report, _) => engine = FakeBrowserEngine(report));
     await pumpApp(
       tester,
       Scaffold(
@@ -342,7 +343,7 @@ void main() {
   testWidgets('a page that cannot be reached offers the agent host’s browser '
       'where a thread has one', (tester) async {
     var moves = 0;
-    final page = BrowserPage((report) => engine = FakeBrowserEngine(report));
+    final page = BrowserPage((report, _) => engine = FakeBrowserEngine(report));
     addTearDown(page.dispose);
     await pumpApp(
       tester,
@@ -761,12 +762,15 @@ void main() {
   ) async {
     await show(tester);
     final relay = FakeSession();
-    final revived = BrowserPage((report) => engine = FakeBrowserEngine(report));
+    final revived = BrowserPage(
+      (report, _) => engine = FakeBrowserEngine(report),
+    );
     revived.restore((
       url: Uri.parse('http://localhost:3000'),
       zoom: 1.0,
       viewport: null,
       appearance: BrowserAppearance.system,
+      profile: 'default',
     ));
     await showTab(tester, revived, remote: true, relay: relay);
     final again = FakeSession();
@@ -874,12 +878,15 @@ void main() {
     await show(tester);
     final relay = FakeSession()
       ..failures['preview open'] = 'Port 3000 is taken';
-    final revived = BrowserPage((report) => engine = FakeBrowserEngine(report));
+    final revived = BrowserPage(
+      (report, _) => engine = FakeBrowserEngine(report),
+    );
     revived.restore((
       url: Uri.parse('http://localhost:3000'),
       zoom: 1.0,
       viewport: null,
       appearance: BrowserAppearance.system,
+      profile: 'default',
     ));
     await showTab(tester, revived, remote: true, relay: relay);
     await tap(tester, find.text('Open'));
@@ -924,12 +931,15 @@ void main() {
     tester,
   ) async {
     await show(tester);
-    final revived = BrowserPage((report) => engine = FakeBrowserEngine(report));
+    final revived = BrowserPage(
+      (report, _) => engine = FakeBrowserEngine(report),
+    );
     revived.restore((
       url: Uri.parse('https://example.com'),
       zoom: 1.0,
       viewport: null,
       appearance: BrowserAppearance.system,
+      profile: 'default',
     ));
     await showTab(tester, revived);
     expect(engine.loads, [Uri.parse('https://example.com')]);
@@ -951,7 +961,7 @@ void main() {
     first.gates['preview open'] = opening;
     await typeAddress(tester, 'localhost:3000');
     FakeBrowserEngine? other;
-    final next = BrowserPage((report) => other = FakeBrowserEngine(report));
+    final next = BrowserPage((report, _) => other = FakeBrowserEngine(report));
     await showTab(
       tester,
       next,
@@ -1650,7 +1660,7 @@ void main() {
     expect(engine.appearances, [BrowserAppearance.dark]);
     expect(page.appearance, BrowserAppearance.dark);
     expect(page.memo.appearance, BrowserAppearance.dark);
-    final again = BrowserPage((report) => engine = FakeBrowserEngine(report))
+    final again = BrowserPage((report, _) => engine = FakeBrowserEngine(report))
       ..restore(page.memo);
     addTearDown(again.dispose);
     expect(engine.appearances, [BrowserAppearance.dark]);
@@ -1728,7 +1738,7 @@ void main() {
       await choose(tester, 'Hard reload');
       late FakeBrowserEngine otherEngine;
       final other = BrowserPage(
-        (report) => otherEngine = FakeBrowserEngine(report),
+        (report, _) => otherEngine = FakeBrowserEngine(report),
       );
       addTearDown(other.dispose);
       await other.load(Uri.parse('https://example.com/other'));

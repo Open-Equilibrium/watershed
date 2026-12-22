@@ -84,6 +84,87 @@ final class BrowserTests: XCTestCase {
     return answer ?? nil
   }
 
+  private func open(_ id: Int64, _ profile: String, in views: BrowserViews) -> BrowserView? {
+    var fault: BrowserFault?
+    views.call("open", ["id": id, "profile": profile]) {
+      if case .failure(let failure) = $0 { fault = failure }
+    }
+    XCTAssertEqual(views.view(id) == nil, fault != nil)
+    return views.view(id)
+  }
+
+  private func done(
+    _ method: String, _ args: [String: Any], in views: BrowserViews, line: UInt = #line
+  ) -> BrowserFault? {
+    var answer: BrowserFault??
+    views.call(method, args) {
+      if case .failure(let fault) = $0 { answer = .some(fault) } else { answer = .some(nil) }
+    }
+    spin("\(method) ends", until: { answer != nil }, line: line)
+    return answer ?? nil
+  }
+
+  func testEachProfileKeepsItsOwnSignInsAndLosesThemOnlyWhenCleared() throws {
+    guard BrowserProfiles.supported else { throw XCTSkip("Profiles need macOS 14.") }
+    let pages = try LocalPages { _ in ("text/html", "<title>Docs</title>") }
+    let page = pages.url("/")
+    let work = UUID().uuidString
+    let home = UUID().uuidString
+    let views = BrowserViews { _, _, _ in }
+    let read = "document.cookie + '|' + (localStorage.getItem('who') || '')"
+    func shown(_ id: Int64, _ profile: String) throws -> BrowserView {
+      let view = try XCTUnwrap(open(id, profile, in: views))
+      load(page, in: view)
+      return view
+    }
+    try autoreleasepool {
+      let first = try shown(1, work)
+      _ = asks("document.cookie = 'who=ada; max-age=600'; localStorage.setItem('who', 'ada')", first)
+      XCTAssertEqual(asks(read, try shown(2, work)) as? String, "who=ada|ada")
+      XCTAssertEqual(asks(read, try shown(3, home)) as? String, "|")
+      XCTAssertEqual(asks(read, try shown(4, "incognito")) as? String, "|")
+
+      XCTAssertNil(done("clearProfile", ["profile": home, "what": "all"], in: views))
+      XCTAssertEqual(asks(read, try shown(5, work)) as? String, "who=ada|ada")
+      XCTAssertNotNil(done("deleteProfile", ["profile": work], in: views))
+      XCTAssertNil(done("clearProfile", ["profile": work, "what": "sites"], in: views))
+      XCTAssertEqual(asks(read, try shown(6, work)) as? String, "|")
+      for id in Int64(1)...6 { views.call("close", ["id": id]) { _ in } }
+    }
+    for profile in [work, home] {
+      spin("the closed profile goes") {
+        self.done("deleteProfile", ["profile": profile], in: views) == nil
+      }
+      XCTAssertNil(done("deleteProfile", ["profile": profile], in: views), "again is no error")
+    }
+  }
+
+  func testIncognitoTabsShareOneMemoryAndNothingOfItIsWritten() throws {
+    let pages = try LocalPages { _ in ("text/html", "<title>Docs</title>") }
+    let page = pages.url("/")
+    let views = BrowserViews { _, _, _ in }
+    let first = try XCTUnwrap(open(1, "incognito", in: views))
+    XCTAssertFalse(first.configuration.websiteDataStore.isPersistent)
+    load(page, in: first)
+    _ = asks("document.cookie = 'who=ada; max-age=600'", first)
+    let second = try XCTUnwrap(open(2, "incognito", in: views))
+    load(page, in: second)
+    XCTAssertEqual(asks("document.cookie", second) as? String, "who=ada")
+    let later = try XCTUnwrap(open(1, "incognito", in: BrowserViews { _, _, _ in }))
+    load(page, in: later)
+    XCTAssertEqual(asks("document.cookie", later) as? String, "")
+  }
+
+  func testAPageNeverOpensInAnotherProfileThanTheOneItNames() {
+    let views = BrowserViews { _, _, _ in }
+    for profile in ["", "Default", "work", "00000000-0000-0000-0000-000000000000"] {
+      XCTAssertNil(open(1, profile, in: views), profile)
+      XCTAssertNotNil(done("clearProfile", ["profile": profile, "what": "all"], in: views))
+      XCTAssertNotNil(done("deleteProfile", ["profile": profile], in: views))
+    }
+    XCTAssertNotNil(done("open", ["id": Int64(1)], in: views))
+  }
+
   func testThePageCannotReachLiquidsChannels() throws {
     let pages = try LocalPages { _ in ("text/html", "<title>Docs</title>") }
     var heard: [BrowserEvent] = []
@@ -262,7 +343,7 @@ final class BrowserTests: XCTestCase {
       window.isReleasedWhenClosed = false
       var hear: (String, [String: Any], ((Any?) -> Void)?) -> Void = { _, _, _ in }
       views = BrowserViews { hear($0, $1, $2) }
-      views.call("open", ["id": Int64(1)]) { _ in }
+      views.call("open", ["id": Int64(1), "profile": "default"]) { _ in }
       page = try XCTUnwrap(views.view(1))
       page.frame = window.contentView!.bounds
       window.contentView?.addSubview(page)
@@ -305,6 +386,8 @@ final class BrowserTests: XCTestCase {
     XCTAssertEqual(shop.asked[0]["asking"] as? String, pages.url("/").absoluteString)
     XCTAssertEqual(shop.asked[0]["window"] as? Bool, true)
     let popup = try XCTUnwrap(shop.popup)
+    XCTAssertTrue(
+      popup.configuration.websiteDataStore === shop.page.configuration.websiteDataStore)
     spin("the window shows the page", until: { popup.window?.subtitle == "Account" })
     let window = try XCTUnwrap(popup.window)
     XCTAssertEqual(window.title, "http://localhost:\(pages.port)")

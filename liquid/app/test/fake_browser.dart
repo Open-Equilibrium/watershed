@@ -8,9 +8,10 @@ import 'package:liquid/src/browser/browser_failure.dart';
 import 'package:liquid/src/browser/browser_pick.dart';
 
 class FakeBrowserEngine implements BrowserEngine {
-  FakeBrowserEngine(this.report, [this.made]);
+  FakeBrowserEngine(this.report, [this.made, this.profile = 'default']);
 
-  final BrowserEngineFactory? made;
+  final BrowserPopupEngine? made;
+  final String profile;
   final BrowserReport report;
   final loads = <Uri>[];
   Uri? _shown;

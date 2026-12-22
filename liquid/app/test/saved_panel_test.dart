@@ -4,10 +4,13 @@ import 'dart:convert';
 import 'package:flterm/flterm.dart' show TerminalView;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/files_panel.dart';
 import 'package:liquid/src/agent/right_panels.dart' show popupLimit;
 import 'package:liquid/src/agent/tabs/sliding_tabs.dart';
+import 'package:liquid/src/browser/browser_defaults.dart';
 import 'package:liquid/src/browser/browser_engine.dart';
+import 'package:liquid/src/browser/browser_profiles.dart';
 import 'package:liquid/src/rust/api/private_text.dart';
 import 'package:liquid/src/session/private_text.dart';
 import 'package:liquid/src/session/session_state.dart';
@@ -45,10 +48,12 @@ void main() {
     List<String> threads = const ['thread-1', 'thread-2'],
     void Function(FakeSession session)? prepare,
     FutureOr<LiquidPrivateText> Function()? opened,
+    ChatSettingsController? chat,
   }) async {
     final texts = PrivateText(() async => (await opened?.call()) ?? store);
-    final chat = await showChat(
+    final bench = await showChat(
       tester,
+      chat: chat,
       privateText: texts,
       open: thread,
       threads: [for (final id in threads) threadOf(id, title: id)],
@@ -56,7 +61,7 @@ void main() {
     );
     unawaited(texts.load());
     await tester.pumpAndSettle();
-    return chat;
+    return bench;
   }
 
   String written() => [
@@ -95,6 +100,41 @@ void main() {
     await tap(tester, chat.tab('example.com'));
     expect(chat.addressText, contains('example.com/a'));
     expect(chat.engines.single.loads, [Uri.parse('https://example.com/a')]);
+  });
+
+  testWidgets('a tab comes back in its profile, an Incognito tab is never '
+      'written, and a tab of a removed profile stays away', (tester) async {
+    const work = 'aaaaaaaa-0000-4000-8000-000000000001';
+    const home = 'aaaaaaaa-0000-4000-8000-000000000002';
+    ChatSettingsController settings(List<BrowserProfile> own) =>
+        ChatSettingsController(
+          ChatSettings(
+            browser: BrowserDefaults(profiles: BrowserProfiles(own: own)),
+          ),
+        );
+    const kept = BrowserProfile(work, 'Work');
+    final before = await start(
+      tester,
+      chat: settings(const [kept, BrowserProfile(home, 'Home')]),
+    );
+    for (final (name, url) in [
+      ('Work', 'work.dev'),
+      ('Home', 'home.dev'),
+      ('Incognito', 'secret.dev'),
+    ]) {
+      await before.openBrowserIn(name);
+      await before.browseTo(url);
+    }
+    expect(
+      [for (final engine in before.engines) engine.profile],
+      [work, home, 'incognito'],
+    );
+    expect(tabs(tester), ['work.dev', 'home.dev', '[secret.dev]']);
+    expect(written(), allOf(contains('work.dev'), isNot(contains('secret'))));
+
+    final chat = await start(tester, chat: settings(const [kept]));
+    expect(tabs(tester), ['[work.dev]']);
+    expect(chat.engines.single.profile, work);
   });
 
   testWidgets('tabs a page opened come back as the person’s own: they load '

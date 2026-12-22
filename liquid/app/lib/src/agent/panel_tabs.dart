@@ -305,12 +305,5 @@ class PanelTabs extends ChangeNotifier {
     return 'term-$number';
   }
 
-  String unseenTerminal() {
-    final hex = randomHex(16);
-    final uuid = [
-      for (final (from, to) in [(0, 8), (8, 12), (12, 16), (16, 20), (20, 32)])
-        hex.substring(from, to),
-    ].join('-');
-    return '${freeTerminal()}-$uuid';
-  }
+  String unseenTerminal() => '${freeTerminal()}-${randomUuid()}';
 }
