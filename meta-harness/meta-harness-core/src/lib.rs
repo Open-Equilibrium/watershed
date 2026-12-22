@@ -15,6 +15,7 @@ mod host_settings;
 mod hosts;
 mod instruction_sources;
 mod platform;
+pub mod relay;
 pub mod remote;
 mod review;
 mod service;
@@ -39,8 +40,9 @@ pub use composer::Outgoing;
 pub use config::{
     Action, ApplyReport, Block, BlockKind, BlockReport, BlockState, Blocks, CapabilitySet, Change,
     Current, Diagnostic, Difference, Direction, Follows, HostSets, LogEntry, McpServer, Proposal,
-    Proposed, Sent, SentBlock, ServerVersion, SetChoice, Sets, SyntaxCheck, ToolChanges, ValueKeys,
-    ValueKind, Versions, diff_blocks, fixed_version,
+    Proposed, Sent, SentBlock, ServerTool, ServerTools, ServerVersion, SetChoice, Sets,
+    SyntaxCheck, ToolChanges, ToolChoice, ValueKeys, ValueKind, Versions, diff_blocks,
+    fixed_version,
 };
 pub use context::Context;
 pub use event::{

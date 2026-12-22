@@ -25,6 +25,7 @@ pub(crate) mod config;
 pub(crate) mod listener;
 mod preview;
 pub(crate) mod sets;
+pub(crate) mod tools;
 
 use crate::api::{
     self, Call, Checkout, HostCall, HostsCall, ProjectCall, Reply, Stream, ThreadCall,
@@ -68,6 +69,7 @@ pub fn default_home() -> Result<PathBuf, String> {
 pub struct ServiceConfig {
     pub home: PathBuf,
     pub t3: PathBuf,
+    pub relay: PathBuf,
     pub acp_agents: Vec<AcpAgent>,
 }
 
@@ -140,7 +142,10 @@ impl Service {
         );
         let name = host.environment_name().await?.to_lowercase();
         let links = Links::new(name.clone(), links_t3, links_home);
-        let tools = config::Tools::default();
+        let tools = config::Tools::new(crate::relay::Relay {
+            program: config.relay,
+            home: config.home.clone(),
+        });
         let pushed = tools.push(&store, &homes, &host.client).await;
         for error in pushed.failure.iter().chain(pushed.refused.values()) {
             eprintln!("meta: {error}");

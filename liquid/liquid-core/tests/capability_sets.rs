@@ -5,12 +5,12 @@ mod common;
 use std::collections::{BTreeMap, BTreeSet};
 
 use automerge::transaction::Transactable;
-use automerge::{AutoCommit, ROOT};
+use automerge::{AutoCommit, ROOT, ReadDoc};
 use common::*;
 use liquid_core::{
     BlockId, CapabilityRef, CapabilitySet, CapabilityTree, CliId, Created, Document, Error,
     FolderId, FolderItem, FolderKind, McpConnects, MemoryStore, Mutation, Origin, PageId, Request,
-    SetId, Store, TakenSet, TakenSets, Template, Write,
+    SetId, Store, TakenSet, TakenSets, Template, ToolChoice, Write,
 };
 
 fn done(w: &mut Workspace, mutation: Mutation) {
@@ -144,7 +144,21 @@ fn taken(id: &SetId, name: &str, skills: &[&str], servers: &[&str]) -> TakenSet 
         name: name.into(),
         skills: names(skills),
         servers: names(servers),
+        tools: BTreeMap::new(),
     }
+}
+
+fn limit(set: &SetId, server: &BlockId, tools: ToolChoice) -> Mutation {
+    Mutation::SetTools {
+        set: set.clone(),
+        server: server.clone(),
+        tools,
+    }
+}
+
+fn selected(tools: &[(&str, bool)]) -> ToolChoice {
+    let tools = tools.iter().map(|(name, on)| ((*name).to_owned(), *on));
+    ToolChoice::Selected(tools.collect())
 }
 
 fn empty_sets(count: usize) -> Vec<TakenSet> {
@@ -252,6 +266,151 @@ fn two_people_who_switch_different_entries_at_once_both_keep_their_switch() {
 }
 
 #[test]
+fn a_sets_tool_choice_shows_exports_and_undoes_and_stays_while_the_server_is_off() {
+    let mut w = capabilities();
+    let hiring = set(&mut w, "Hiring");
+    let github = server(&mut w, "github");
+    let asked = limit(&hiring, &github, ToolChoice::ReadOnly);
+    assert_eq!(apply(&mut w, asked.clone()), Err(Error::NotFound));
+    done(&mut w, switch(&hiring, &github, true));
+    assert_eq!(only_set(&mut w).tools, BTreeMap::new());
+
+    let one = selected(&[("read", true), ("write", false)]);
+    let two = selected(&[("read", true), ("write", true), ("new", false)]);
+    for (choice, title) in [
+        (
+            ToolChoice::ReadOnly,
+            "Limited “github.json” to reading in “Hiring”",
+        ),
+        (one.clone(), "Chose the tools of “github.json” in “Hiring”"),
+        (two.clone(), "Chose the tools of “github.json” in “Hiring”"),
+        (one.clone(), "Chose the tools of “github.json” in “Hiring”"),
+    ] {
+        done(&mut w, limit(&hiring, &github, choice.clone()));
+        assert_eq!(newest(&mut w), title);
+        assert_eq!(
+            only_set(&mut w).tools,
+            [(github.clone(), choice.clone())].into()
+        );
+        let exported = w.export_capabilities().unwrap().sets.remove(0);
+        assert_eq!(exported.tools, [("github".to_owned(), choice)].into());
+    }
+    assert_eq!(
+        apply(&mut w, limit(&hiring, &github, one.clone())),
+        Err(Error::NoChange)
+    );
+    w.undo(&owner()).unwrap();
+    assert_eq!(
+        only_set(&mut w).tools,
+        [(github.clone(), two.clone())].into()
+    );
+
+    done(&mut w, switch(&hiring, &github, false));
+    assert_eq!(only_set(&mut w).tools, BTreeMap::new());
+    done(&mut w, switch(&hiring, &github, true));
+    assert_eq!(only_set(&mut w).tools, [(github.clone(), two)].into());
+    done(&mut w, limit(&hiring, &github, ToolChoice::All));
+    assert_eq!(newest(&mut w), "Gave “Hiring” all tools of “github.json”");
+    assert_eq!(only_set(&mut w).tools, BTreeMap::new());
+
+    let many: Vec<String> = (0..513).map(|at| format!("t{at}")).collect();
+    let many: Vec<_> = many.iter().map(|tool| (tool.as_str(), true)).collect();
+    for refused in [
+        selected(&many),
+        selected(&[("", true)]),
+        selected(&[("a\nb", true)]),
+    ] {
+        assert!(apply(&mut w, limit(&hiring, &github, refused)).is_err());
+    }
+}
+
+#[test]
+fn two_people_who_choose_different_tools_at_once_both_keep_their_choice() {
+    let mut w = capabilities();
+    let hiring = set(&mut w, "Hiring");
+    let github = server(&mut w, "github");
+    done(&mut w, switch(&hiring, &github, true));
+    let start = selected(&[("read", false), ("write", false)]);
+    done(&mut w, limit(&hiring, &github, start));
+    let area = area_document(&mut w);
+    let base = w.into_store();
+    let mut one = Workspace::open(base.clone()).unwrap();
+    let mut other = Workspace::open(base).unwrap();
+    let reads = selected(&[("read", true), ("write", false)]);
+    let writes = selected(&[("read", false), ("write", true)]);
+    done(&mut one, limit(&hiring, &github, reads));
+    done(&mut other, limit(&hiring, &github, writes));
+    let mut both = merged(one.into_store(), other.into_store(), &area);
+    let kept = selected(&[("read", true), ("write", true)]);
+    assert_eq!(only_set(&mut both).tools, [(github, kept)].into());
+}
+
+#[test]
+fn two_people_who_first_limit_two_servers_of_an_older_set_at_once_both_keep_their_limit() {
+    let mut w = capabilities();
+    let hiring = set(&mut w, "Hiring");
+    let [github, mail] = ["github", "mail"].map(|name| server(&mut w, name));
+    for server in [&github, &mail] {
+        done(&mut w, switch(&hiring, server, true));
+    }
+    let area = area_document(&mut w);
+    let mut store = w.into_store();
+    let mut doc = area_bytes(&mut store, &area);
+    let (_, sets) = doc.get(ROOT, "sets").unwrap().unwrap();
+    let (_, older) = doc.get(&sets, hiring.as_str()).unwrap().unwrap();
+    if doc.get(&older, "tools").unwrap().is_some() {
+        doc.delete(&older, "tools").unwrap();
+    }
+    let base = with_area(store, &area, &mut doc);
+    let mut one = Workspace::open(base.clone()).unwrap();
+    let mut other = Workspace::open(base).unwrap();
+    let chosen = selected(&[("read", true), ("write", false)]);
+    done(&mut one, limit(&hiring, &github, ToolChoice::ReadOnly));
+    done(&mut other, limit(&hiring, &mail, chosen.clone()));
+    let mut both = merged(one.into_store(), other.into_store(), &area);
+    let kept = [(github, ToolChoice::ReadOnly), (mail, chosen)];
+    assert_eq!(only_set(&mut both).tools, kept.into());
+}
+
+#[test]
+fn a_choice_merged_beyond_the_limit_keeps_the_same_first_tools_everywhere() {
+    let mut w = capabilities();
+    let hiring = set(&mut w, "Hiring");
+    let github = server(&mut w, "github");
+    done(&mut w, switch(&hiring, &github, true));
+    let area = area_document(&mut w);
+    let base = w.into_store();
+    let many = |start: &str, on: bool| -> BTreeMap<String, bool> {
+        (0..300).map(|at| (format!("{start}{at:03}"), on)).collect()
+    };
+    let [one, other] = [("a", false), ("b", true)].map(|(start, on)| {
+        let mut w = Workspace::open(base.clone()).unwrap();
+        let tools = ToolChoice::Selected(many(start, on));
+        done(&mut w, limit(&hiring, &github, tools));
+        w.into_store()
+    });
+    let mut both = merged(one, other, &area);
+    let mut kept = many("b", true);
+    kept.extend(many("a", false).into_iter().take(212));
+    let kept = ToolChoice::Selected(kept);
+    assert_eq!(only_set(&mut both).tools, [(github, kept.clone())].into());
+
+    let exported = both.export_capabilities().unwrap().sets.remove(0);
+    let mut fresh = capabilities();
+    let sets = vec![TakenSet {
+        tools: exported.tools,
+        ..taken(&hiring, "Hiring", &[], &["github"])
+    }];
+    let sets = TakenSets {
+        sets,
+        ..TakenSets::default()
+    };
+    done(&mut fresh, take_over_with("github", sets));
+    let tools = only_set(&mut fresh).tools;
+    assert_eq!(tools.into_values().collect::<Vec<_>>(), [kept]);
+}
+
+#[test]
 fn deleting_an_entry_takes_it_out_of_every_set_and_undo_brings_it_back() {
     let mut w = capabilities();
     let sets = ["Hiring", "Everyday"].map(|name| set(&mut w, name));
@@ -260,6 +419,7 @@ fn deleting_an_entry_takes_it_out_of_every_set_and_undo_brings_it_back() {
     for set in &sets {
         done(&mut w, switch(set, &review, true));
         done(&mut w, switch(set, &github, true));
+        done(&mut w, limit(set, &github, ToolChoice::ReadOnly));
     }
     let before = tree(&mut w).sets;
     for item in [CapabilityRef::Page(review), CapabilityRef::Code(github)] {
@@ -267,7 +427,10 @@ fn deleting_an_entry_takes_it_out_of_every_set_and_undo_brings_it_back() {
         for set in &mut without {
             match &item {
                 CapabilityRef::Page(_) => set.skills.clear(),
-                CapabilityRef::Code(_) => set.servers.clear(),
+                CapabilityRef::Code(_) => {
+                    set.servers.clear();
+                    set.tools.clear();
+                }
             }
         }
         done(&mut w, Mutation::DeleteCapability { item });
@@ -589,7 +752,14 @@ fn a_new_workspace_takes_over_a_hosts_sets_with_its_ids_as_one_step_that_undo_ta
     let sets = TakenSets {
         default: Some(review.clone()),
         sets: vec![
-            taken(&hiring, "Hiring", &["review"], &["github", "gone"]),
+            TakenSet {
+                tools: [
+                    ("github".into(), ToolChoice::ReadOnly),
+                    ("gone".into(), ToolChoice::ReadOnly),
+                ]
+                .into(),
+                ..taken(&hiring, "Hiring", &["review"], &["github", "gone"])
+            },
             taken(&review, "Review", &[], &[]),
         ],
         skill_ids: [("review".into(), skill.clone())].into(),
@@ -607,13 +777,15 @@ fn a_new_workspace_takes_over_a_hosts_sets_with_its_ids_as_one_step_that_undo_ta
             set.name.clone(),
             set.skills.clone(),
             set.servers.clone(),
+            set.tools.clone(),
         )
     };
+    let reading = [(server.clone(), ToolChoice::ReadOnly)].into();
     assert_eq!(
         held.sets.iter().map(shown).collect::<Vec<_>>(),
         [
-            (hiring, "Hiring".into(), vec![skill], vec![server]),
-            (review, "Review".into(), vec![], vec![]),
+            (hiring, "Hiring".into(), vec![skill], vec![server], reading),
+            (review, "Review".into(), vec![], vec![], BTreeMap::new()),
         ]
     );
     let exported = w.export_capabilities().unwrap();
@@ -727,10 +899,12 @@ fn an_agent_changes_no_set() {
     let mut w = capabilities();
     let hiring = set(&mut w, "Hiring");
     let review = skill(&mut w, "review");
+    let github = server(&mut w, "github");
     let editor = scribe(&mut w, Template::CanManage);
     for mutation in [
         new_set("Mine"),
         switch(&hiring, &review, true),
+        limit(&hiring, &github, ToolChoice::All),
         Mutation::RenameSet {
             set: hiring.clone(),
             name: "Mine".into(),

@@ -6,11 +6,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::capability::Kind;
 use crate::capability_rules::{MAX_NAME, check_label, refused};
-use crate::capability_set::{DEFAULT_SET, SETS, add_set, default_set, members, switch};
+use crate::capability_set::{DEFAULT_SET, SETS, add_set, default_set, holds, members, switch};
+use crate::capability_tools::choose;
 use crate::model::{self, NAME};
 use crate::store::Store;
 use crate::workspace::Workspace;
-use crate::{BlockId, Document, Error, PageId, SetId};
+use crate::{BlockId, Document, Error, PageId, SetId, ToolChoice};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TakenSet {
@@ -18,6 +19,8 @@ pub struct TakenSet {
     pub name: String,
     pub skills: BTreeSet<String>,
     pub servers: BTreeSet<String>,
+    #[serde(default)]
+    pub tools: BTreeMap<String, ToolChoice>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -43,6 +46,7 @@ impl TakenSets {
         let named = |set: TakenSet| TakenSet {
             skills: BTreeSet::new(),
             servers: BTreeSet::new(),
+            tools: BTreeMap::new(),
             ..set
         };
         Self {
@@ -108,8 +112,18 @@ impl<S: Store> Workspace<S> {
             };
             let entries = [(Kind::Skill, &set.skills), (Kind::McpServer, &set.servers)];
             for (kind, names) in entries {
-                for entry in names.iter().filter_map(|name| content.named(kind, name)) {
-                    switch(doc, &held, members(kind)?, entry.as_str(), true)?;
+                for name in names {
+                    let Some(entry) = content.named(kind, name) else {
+                        continue;
+                    };
+                    let (key, entry) = (members(kind)?, entry.as_str());
+                    if holds(doc, &held, key, entry) {
+                        continue;
+                    }
+                    switch(doc, &held, key, entry, true)?;
+                    if let (Kind::McpServer, Some(choice)) = (kind, set.tools.get(name)) {
+                        choose(doc, &held, entry, choice)?;
+                    }
                 }
             }
             any = true;

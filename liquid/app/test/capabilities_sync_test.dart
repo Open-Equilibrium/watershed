@@ -17,6 +17,7 @@ BridgeHostSets _sets({
   String? defaultSet,
   List<String> servers = const ['github'],
   List<BridgeHostSet> more = const [],
+  List<BridgeToolChoice> tools = const [],
   List<BridgeSetEntry> catalog = const [
     BridgeSetEntry(name: 'github', id: 'm1'),
     BridgeSetEntry(name: 'linear', id: 'm2'),
@@ -24,7 +25,13 @@ BridgeHostSets _sets({
 }) => BridgeHostSets(
   defaultSet: defaultSet,
   sets: [
-    BridgeHostSet(id: 's1', name: name, skills: [], servers: servers),
+    BridgeHostSet(
+      id: 's1',
+      name: name,
+      skills: [],
+      servers: servers,
+      tools: tools,
+    ),
     ...more,
   ],
   skills: [],
@@ -37,11 +44,18 @@ const _review = BridgeHostSet(
   name: 'Review',
   skills: [],
   servers: [],
+  tools: [],
 );
 
 final _theirs = BridgeHostSets(
   sets: const [
-    BridgeHostSet(id: 't1', name: 'Hiring', skills: [], servers: ['github']),
+    BridgeHostSet(
+      id: 't1',
+      name: 'Hiring',
+      skills: [],
+      servers: ['github'],
+      tools: [],
+    ),
   ],
   skills: const [],
   servers: const [],
@@ -248,6 +262,24 @@ void main() {
     await change(_sets());
     expect(result(), 'Capabilities applied 09:10');
 
+    BridgeToolChoice only(List<String> tools) => BridgeToolChoice(
+      server: 'github',
+      mode: BridgeToolMode.selected,
+      tools: [
+        for (final tool in tools) BridgeToolSwitch(name: tool, enabled: true),
+      ],
+    );
+    await change(
+      _sets(
+        tools: [
+          only(['read']),
+        ],
+      ),
+    );
+    expect(result(), '1 change waits');
+    await change(_sets());
+    expect(result(), 'Capabilities applied 09:10');
+
     await change(_sets(servers: ['github', 'linear']));
     expect(result(), '1 change waits');
     expect(s.foot.single.text, 'Offline · 1 change waits');
@@ -257,6 +289,7 @@ void main() {
       name: 'Release',
       skills: [],
       servers: [],
+      tools: [],
     );
     await change(_sets(servers: [], more: [release], defaultSet: 's2'));
     expect(result(), '3 changes wait');
@@ -800,7 +833,13 @@ void main() {
       links.hosts[laptop]!.sets = _sets(
         more: const [
           _review,
-          BridgeHostSet(id: 'old', name: 'Old', skills: [], servers: []),
+          BridgeHostSet(
+            id: 'old',
+            name: 'Old',
+            skills: [],
+            servers: [],
+            tools: [],
+          ),
         ],
       );
       final s = start(saved: [saved('Laptop', laptop)]);

@@ -254,6 +254,19 @@ class RustAgentHostLinks implements AgentHostLinks {
   }) async => _connected(address, environment).capabilitiesFixVersion(server);
 
   @override
+  Future<List<BridgeServerTools>> serverTools(
+    String? address, {
+    String? environment,
+  }) async => _connected(address, environment).capabilitiesServerTools();
+
+  @override
+  Future<BridgeServerTools> lookUpTools(
+    String? address,
+    String server, {
+    String? environment,
+  }) async => _connected(address, environment).capabilitiesLookUpTools(server);
+
+  @override
   Future<BridgeFollowedSets> sets(
     String? address, {
     String? environment,

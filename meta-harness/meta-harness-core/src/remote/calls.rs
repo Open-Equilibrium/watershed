@@ -5,7 +5,7 @@ use crate::api::{
 };
 use crate::config::{
     ApplyReport, Block, Blocks, Change, Current, Follows, HostSets, LogEntry, McpServer, Proposal,
-    SetChoice, Sets, SyntaxCheck, ValueKind, Versions,
+    ServerTools, SetChoice, Sets, SyntaxCheck, ToolChoice, ValueKind, Versions,
 };
 use crate::hosts::{Access, ClientKind, HostList};
 use base64::Engine as _;
@@ -132,6 +132,20 @@ impl Host {
         set_version_check(on: bool) -> () => Call::Config(ConfigCall::SetVersionCheck(on));
         fix_version(server: McpServer) -> McpServer => Call::Config(ConfigCall::FixVersion(server));
         set_threads() -> BTreeMap<String, u64> => Call::Config(ConfigCall::SetThreads);
+        tool_choice(server: &str, thread: &str) -> Option<ToolChoice> =>
+            Call::Config(ConfigCall::ToolChoice {
+                server: server.to_owned(),
+                thread: thread.to_owned(),
+            });
+        saw_tools(server: &str, given: &str, tools: ServerTools) -> () =>
+            Call::Config(ConfigCall::SawTools {
+                server: server.to_owned(),
+                given: given.to_owned(),
+                tools,
+            });
+        look_up_tools(server: &str) -> ServerTools =>
+            Call::Config(ConfigCall::LookUpTools(server.to_owned()));
+        server_tools() -> BTreeMap<String, ServerTools> => Call::Config(ConfigCall::ServerTools);
         check(file: &str, text: &str, mcp_server: bool) -> SyntaxCheck =>
             Call::Config(ConfigCall::Check {
                 file: file.to_owned(),

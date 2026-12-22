@@ -20,6 +20,7 @@ mod capability_set;
 mod capability_taken;
 mod capability_text;
 mod capability_title;
+mod capability_tools;
 mod capability_transfer;
 mod chart;
 mod cli;
@@ -103,6 +104,7 @@ pub use capability_folder::{CapabilityFolder, CliEntry, FolderItem, FolderKind};
 pub use capability_sent::{CapabilityKind, CapabilityName, ForHost, SentCapabilities};
 pub use capability_set::{CapabilitySet, ExportedSet};
 pub use capability_taken::{TakenSet, TakenSets, cut_name, unlike};
+pub use capability_tools::{MAX_TOOLS, ToolChoice};
 pub use capability_transfer::CapabilityExport;
 pub use chart::{
     Chart, ChartKind, ChartPoint, ChartSetup, ChartSource, ChartValue, MAX_CHART_POINTS,

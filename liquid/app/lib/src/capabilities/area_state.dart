@@ -9,6 +9,7 @@ import '../session/session_state.dart' show NoticeLevel;
 import '../workspace/follow.dart';
 import '../workspace/workspace_state.dart';
 import 'catalog.dart';
+import 'server_tools.dart';
 import 'sync_report.dart';
 
 export 'catalog.dart';
@@ -40,6 +41,7 @@ class CapabilitySeams {
     this.checkSlot = _noPart,
     this.hosts = _noHosts,
     this.hostOnly = _noItems,
+    this.tools,
     this.changes,
   });
 
@@ -54,6 +56,7 @@ class CapabilitySeams {
   final Widget? Function(String codeId) checkSlot;
   final List<String> Function() hosts;
   final List<AreaItem> Function() hostOnly;
+  final ServerToolLists? tools;
   final Listenable? changes;
 }
 

@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 
+use super::capability_sets::only;
 use super::space::{Space, every_entry};
 use super::t3::{Home, start, stop};
 use crate::api::capabilities::{
@@ -337,6 +338,48 @@ fn undoing_a_deletion_and_then_the_take_over_leaves_the_item_on_its_host() {
     assert_eq!(mac.held(), list([]));
     stop(laptop.service);
     stop(mac.service);
+}
+
+#[test]
+fn the_tools_a_set_gives_survive_a_take_over_a_sync_and_the_undo_of_both() {
+    let (before, space) = (Space::new("sent-tools-before"), Space::new("sent-tools"));
+    let host = Host::new("sent-tools");
+    let github = add(&before, "github");
+    let set = before.capabilities_new_set("Hiring".into()).unwrap();
+    let on = [("read", true), ("send", false)];
+    before
+        .capabilities_switch_in_set(set.clone(), github.clone(), true)
+        .unwrap();
+    before
+        .capabilities_set_tools(set, only(&github, &on))
+        .unwrap();
+    let desired = before.capabilities_export().unwrap();
+    host.send("ws-before", desired, Vec::new());
+    let given = || {
+        let held = host.host.capabilities_current().unwrap();
+        let tools = held.sets.unwrap().sets.remove(0).tools;
+        (tools, held.sent.map(|sent| sent.own))
+    };
+    let taken = || {
+        host.take_over(&space);
+        let tree = space.capabilities().unwrap();
+        let id = tree.mcp_servers[0].id.clone();
+        assert_eq!(tree.sets[0].tools, [only(&id, &on)]);
+        host.sync(&space);
+        id
+    };
+    let id = taken();
+    assert_eq!(given(), (vec![only("github", &on)], Some(vec![id])));
+
+    undo_all(&space);
+    assert_eq!(host.sync(&space), list(["github"]));
+    assert_eq!(given().0, [only("github", &on)]);
+
+    let id = taken();
+    space.capabilities_rename(id.clone(), "gh".into()).unwrap();
+    host.sync(&space);
+    assert_eq!(given(), (vec![only("gh", &on)], Some(vec![id])));
+    stop(host.service);
 }
 
 #[test]
