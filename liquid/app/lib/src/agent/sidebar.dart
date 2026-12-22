@@ -13,7 +13,7 @@ import '../workspace/workspace_state.dart';
 import 'agents_section.dart';
 import 'rail.dart';
 import 'side_pages.dart';
-import 'threads_section.dart';
+import 'threads_panel.dart';
 import 'side_row.dart';
 
 class Sidebar extends StatelessWidget {
@@ -204,19 +204,16 @@ class Sidebar extends StatelessWidget {
                 onMove: onMove,
                 underRow: true,
               ),
-              SidebarHeading(
-                'Threads',
-                trailing: _NewThreadButton(
-                  onNew: onNewSession,
-                  onBuiltIn: onNewBuiltInThread,
-                ),
-              ),
               Expanded(
-                child: ThreadsSection(
+                child: ThreadsPanel(
                   state: state,
                   workspace: workspace,
                   onShow: onShowSession,
                   onMove: onMove,
+                  newThread: _NewThreadButton(
+                    onNew: onNewSession,
+                    onBuiltIn: onNewBuiltInThread,
+                  ),
                 ),
               ),
             ],

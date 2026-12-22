@@ -71,6 +71,7 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
 
   final _unfolded = <int>{};
 
+  final _find = TextEditingController();
   var _query = '';
   var _hits = const <ItemView>[];
   var _hit = 0;
@@ -87,6 +88,21 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
     _hit = 0;
     _reveal();
   });
+
+  void _findAsked() {
+    final thread = widget.state.thread;
+    final asked = widget.state.findAsked.value;
+    if (asked?.thread != thread.key || thread.items.value.isEmpty) return;
+    widget.state.findAsked.value = null;
+    _find.text = asked!.text;
+    _search(asked.text);
+  }
+
+  void _closeFind() {
+    _find.clear();
+    _search('');
+    widget.finding!.value = false;
+  }
 
   void _step(int by) {
     if (_hits.isEmpty) return;
@@ -108,13 +124,17 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
     listen(widget.state.scrollChatTo, _scrollRequested);
     listen(widget.state.scrollChatToEnd, _scrollToEnd);
     listen(widget.state.thread.items, _pruneItemKeys);
+    listen(widget.state.thread.items, _findAsked);
+    listen(widget.state.findAsked, _findAsked);
     listen(widget.state.thread.secretRequest, _secretAsked);
     _secretAsked();
+    _findAsked();
     _scroll.addListener(_scrolled);
   }
 
   @override
   void dispose() {
+    _find.dispose();
     _scroll.dispose();
     _away.dispose();
     super.dispose();
@@ -438,11 +458,12 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
                     valueListenable: widget.finding ?? _never,
                     builder: (context, finding, _) => finding
                         ? DocumentFind(
+                            controller: _find,
                             autofocus: true,
                             label: _count,
                             onQuery: _search,
                             onStep: _step,
-                            onClose: () => widget.finding!.value = false,
+                            onClose: _closeFind,
                           )
                         : const SizedBox.shrink(),
                   ),

@@ -17,6 +17,7 @@ import 'session/other_git_hosts.dart';
 import 'session/projects.dart';
 import 'session/review_drafts.dart';
 import 'session/session_state.dart';
+import 'session/sidebar_settings.dart';
 import 'session/thread_folders.dart';
 import 'workspace/workspace_state.dart';
 import 'workspace/workspaces.dart';
@@ -40,6 +41,7 @@ Launch launchFromEnvironment(
   ProjectList? projects,
   ChatSettingsController? chatSettings,
   OtherGitHosts? otherGitHosts,
+  SidebarSettingsController? sidebar,
 }) {
   final named = environment['LIQUID_PROJECT'];
   final first = launchProject(environment);
@@ -52,6 +54,7 @@ Launch launchFromEnvironment(
       reviewDrafts: pullRequestDrafts,
       chatSettings: chatSettings,
       otherGitHosts: otherGitHosts,
+      sidebar: sidebar,
       folders: home == null
           ? null
           : ThreadFolders('$home/Library/Application Support/Liquid/Threads'),

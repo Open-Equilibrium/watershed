@@ -239,6 +239,9 @@ class _AgentShellState extends State<AgentShell> with Listening {
     if (widget.state case final state?) {
       state.hostLabel = _hostName;
       listen(state.current, _threadChanged);
+      listen(state.findAsked, () {
+        if (state.findAsked.value != null) _finding.value = true;
+      });
       _bindThread();
       state.composerDrafts.createWith(
         (value) => CitationText.fromValue(value, onOpen: _openCitation),

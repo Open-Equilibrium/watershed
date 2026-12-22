@@ -16,19 +16,8 @@ import 'thread_list.dart';
 
 final _noPage = ValueNotifier<OpenPage?>(null);
 
-List<HostThread> _visibleThreads(SessionState state) {
-  final agentThreads = state.agents.threads;
-  return [
-    for (final listed in state.recent.value)
-      if (!listed.thread.archived &&
-          !listed.thread.signals.child &&
-          !agentThreads.contains((listed.host, listed.thread.id)))
-        listed,
-  ];
-}
-
 List<HostThread> sidebarThreads(SessionState state) =>
-    partitionThreads(_visibleThreads(state), state.clock()).ordered;
+    partitionThreads(visibleThreads(state), state.clock()).ordered;
 
 const _settledInitialCount = 10;
 const _settledPageCount = 25;
@@ -77,7 +66,7 @@ class _ThreadsSectionState extends State<ThreadsSection> {
         widget.workspace?.open ?? _noPage,
       ]),
       builder: (context, _) {
-        final visible = _visibleThreads(widget.state);
+        final visible = visibleThreads(widget.state);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

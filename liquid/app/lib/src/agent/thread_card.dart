@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../rust/api/session.dart';
 import '../session/projects.dart';
 import '../session/session_state.dart';
+import '../session/thread_search.dart';
 import '../theme/icons.dart';
 import '../theme/machine_icon.dart';
 import '../theme/theme.dart';
@@ -25,6 +26,8 @@ class ThreadCard extends StatelessWidget {
     required this.selected,
     required this.onShow,
     this.onMove,
+    this.marked = false,
+    this.excerpt,
   });
 
   final SessionState state;
@@ -33,6 +36,8 @@ class ThreadCard extends StatelessWidget {
   final bool selected;
   final VoidCallback? onShow;
   final void Function(HostThread listed)? onMove;
+  final bool marked;
+  final ({BridgeThreadMatch match, List<String> words})? excerpt;
 
   BridgeThreadSummary get thread => listed.thread;
 
@@ -66,15 +71,10 @@ class ThreadCard extends StatelessWidget {
           selected: selected,
           child: SideTap(
             key: Key('session-${thread.id}'),
-            onTap: () {
-              if (!state.isOpenThread(listed)) {
-                unawaited(state.openListed(listed));
-              }
-              onShow?.call();
-            },
+            onTap: () => openCard(state, listed, onShow),
             child: Ink(
               decoration: ShapeDecoration(
-                color: selected && !tide ? ws.hover : null,
+                color: marked || selected && !tide ? ws.hover : null,
                 shape: sideRowShape,
               ),
               child: _soft(
@@ -149,6 +149,8 @@ class ThreadCard extends StatelessWidget {
                           ?_pullRequestBadge(context),
                         ],
                       ),
+                      if (excerpt case final excerpt?)
+                        _Excerpt(match: excerpt.match, words: excerpt.words),
                       Row(
                         spacing: WsMetrics.space2,
                         children: [
@@ -245,6 +247,47 @@ class ThreadCard extends StatelessWidget {
         if (thread.pullRequest case final pr?)
           TextSpan(text: '\n${_pullRequestLine(pr)}', style: faint),
       ],
+    );
+  }
+}
+
+void openCard(SessionState state, HostThread listed, VoidCallback? onShow) {
+  if (!state.isOpenThread(listed)) unawaited(state.openListed(listed));
+  onShow?.call();
+}
+
+class _Excerpt extends StatelessWidget {
+  const _Excerpt({required this.match, required this.words});
+
+  final BridgeThreadMatch match;
+  final List<String> words;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    final snippet = match.snippet;
+    final strong = smallStyle(ws.text, WsMetrics.fwSemibold);
+    var at = 0;
+    return Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(
+            text: match.fromPerson ? 'You: ' : 'Agent: ',
+            style: smallStyle(match.fromPerson ? ws.accent : ws.success),
+          ),
+          for (final range in wordRanges(snippet, words)) ...[
+            TextSpan(text: snippet.substring(at, range.start)),
+            TextSpan(
+              text: snippet.substring(range.start, at = range.end),
+              style: strong,
+            ),
+          ],
+          TextSpan(text: snippet.substring(at)),
+        ],
+      ),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: smallStyle(ws.textMuted),
     );
   }
 }

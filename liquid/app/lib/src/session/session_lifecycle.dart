@@ -203,6 +203,11 @@ extension SessionLifecycle on SessionState {
         key.environment == _agents.environmentAt(listed.host);
   }
 
+  void findInThread(HostThread listed, String text) => findAsked.value = (
+    thread: _keyOn(listed.host, listed.thread.id),
+    text: text,
+  );
+
   bool isNoProject(HostThread listed) => isNoProjectRoot(listed.root);
 
   bool isNoProjectRoot(String root) =>

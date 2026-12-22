@@ -34,6 +34,7 @@ import 'git_state.dart';
 import 'github_remote.dart';
 import 'issue_branch.dart';
 import 'review_drafts.dart';
+import 'sidebar_settings.dart';
 
 export 'chat_items.dart';
 export 'git_state.dart';
@@ -110,9 +111,11 @@ class SessionState {
     ReviewDrafts? reviewDrafts,
     this.chatSettings,
     OtherGitHosts? otherGitHosts,
+    SidebarSettingsController? sidebar,
   }) : projects = projects ?? ProjectList(),
        reviewDrafts = reviewDrafts ?? ReviewDrafts(),
-       otherGitHosts = otherGitHosts ?? OtherGitHosts() {
+       otherGitHosts = otherGitHosts ?? OtherGitHosts(),
+       sidebar = sidebar ?? SidebarSettingsController() {
     _current = _newDraft(address: startsOn, environment: null, root: null);
     _lastDraft = _current;
     if (thisMac != null) {
@@ -146,6 +149,8 @@ class SessionState {
   final ChatSettingsController? chatSettings;
 
   final OtherGitHosts otherGitHosts;
+
+  final SidebarSettingsController sidebar;
 
   final githubProjects = ValueNotifier<bool>(false);
 
@@ -278,6 +283,7 @@ class SessionState {
   final _shots = Expando<Uint8List>();
 
   final scrollChatTo = ValueNotifier<int?>(null);
+  final findAsked = ValueNotifier<({ThreadKey thread, String text})?>(null);
   final scrollChatToEnd = ValueNotifier<int>(0);
 
   final recent = ValueNotifier<List<HostThread>>(const []);

@@ -1,6 +1,17 @@
 import '../rust/api/session.dart';
 import '../session/session_state.dart';
 
+List<HostThread> visibleThreads(SessionState state) {
+  final agentThreads = state.agents.threads;
+  return [
+    for (final listed in state.recent.value)
+      if (!listed.thread.archived &&
+          !listed.thread.signals.child &&
+          !agentThreads.contains((listed.host, listed.thread.id)))
+        listed,
+  ];
+}
+
 enum ThreadSection { pinned, working, active, snoozed, settled }
 
 class ThreadList {
