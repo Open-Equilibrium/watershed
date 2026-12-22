@@ -197,7 +197,7 @@ pub(super) async fn call(shared: &Shared, client: &str, call: ConfigCall) -> Res
             let report = store.apply(
                 &workspace,
                 &blocks,
-                sets.as_ref(),
+                sets.as_deref(),
                 [&overwrite, &leave],
                 write,
             )?;

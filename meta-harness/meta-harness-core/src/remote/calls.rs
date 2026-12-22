@@ -126,7 +126,7 @@ impl Host {
             overwrite: Vec<Block>,
             leave: Vec<Block>
         ) -> ApplyReport =>
-            Call::Config(ConfigCall::Apply { workspace, blocks, sets, overwrite, leave });
+            Call::Config(ConfigCall::Apply { workspace, blocks, sets: sets.map(Box::new), overwrite, leave });
         sets() -> HostSets => Call::Config(ConfigCall::Sets);
         versions() -> Versions => Call::Config(ConfigCall::Versions);
         set_version_check(on: bool) -> () => Call::Config(ConfigCall::SetVersionCheck(on));

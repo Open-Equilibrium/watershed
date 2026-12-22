@@ -570,7 +570,7 @@ pub(crate) enum ConfigCall {
     Apply {
         workspace: Follows,
         blocks: Blocks,
-        sets: Option<Sets>,
+        sets: Option<Box<Sets>>,
         overwrite: Vec<Block>,
         leave: Vec<Block>,
     },
