@@ -512,6 +512,17 @@ class FakeAgentHost with CallHooks implements HostBackend {
   }
 
   @override
+  Future<void> watchPullRequest(
+    String root,
+    String id,
+    BridgePullRequestKey key, {
+    required bool watching,
+  }) async => calls.add(
+    '${watching ? 'watch' : 'unwatch'} $id '
+    '${key.host}/${key.repository}#${key.number}',
+  );
+
+  @override
   Future<void> moveThread(String root, String id, String? target) async {
     calls.add('move $id $target');
     if (target != null) threadRoots[id] = target;

@@ -1021,6 +1021,17 @@ impl AgentProject {
         run(self.project.change(&id, &change))
     }
 
+    pub fn watch_pull_request(
+        &self,
+        id: String,
+        key: crate::api::git::BridgePullRequestKey,
+        watching: bool,
+    ) -> Result<(), String> {
+        let key = crate::mirror::Mirror::mirror(key);
+        let change = ThreadChange::WatchPullRequest { key, watching };
+        run(self.project.change(&id, &change))
+    }
+
     pub fn reorder_thread(
         &self,
         id: String,

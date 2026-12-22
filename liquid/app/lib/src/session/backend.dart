@@ -464,6 +464,15 @@ class HostBackend {
     root,
     (project) => project.unlinkPullRequest(id: id, key: key),
   );
+  Future<void> watchPullRequest(
+    String root,
+    String id,
+    BridgePullRequestKey key, {
+    required bool watching,
+  }) => _projects.use(
+    root,
+    (project) => project.watchPullRequest(id: id, key: key, watching: watching),
+  );
   Future<void> changeThread(
     String root,
     String id,

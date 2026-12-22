@@ -6,6 +6,7 @@ import '../format.dart';
 import '../menu.dart';
 import '../rust/api/git.dart';
 import '../session/session_state.dart';
+import '../theme/icons.dart';
 import '../theme/text_figures.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -37,6 +38,13 @@ class PullRequestRows extends StatelessWidget {
   final SessionState state;
   final VoidCallback onOpen;
 
+  static BridgeLinkedPullRequest? _watchOf(
+    HostThread? listed,
+    BridgeBranchPullRequest pr,
+  ) => listed?.thread.links
+      ?.where((link) => link.watching && link.pullRequest.url == pr.url)
+      .firstOrNull;
+
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<GitState>(
     valueListenable: state.thread.git,
@@ -45,13 +53,17 @@ class PullRequestRows extends StatelessWidget {
       builder: (context, status, _) {
         final pr = status?.pullRequest;
         if (status == null || pr == null) return const SizedBox.shrink();
-        return _PullRequestRow(
-          key: ValueKey((git, pr.number)),
-          state: state,
-          git: git,
-          terms: terminologyFor(status),
-          pr: pr,
-          onOpen: onOpen,
+        return ValueListenableBuilder(
+          valueListenable: state.recent,
+          builder: (context, _, _) => _PullRequestRow(
+            key: ValueKey((git, pr.number)),
+            state: state,
+            git: git,
+            terms: terminologyFor(status),
+            pr: pr,
+            watch: _watchOf(state.thread.listed, pr),
+            onOpen: onOpen,
+          ),
         );
       },
     ),
@@ -65,6 +77,7 @@ class _PullRequestRow extends StatefulWidget {
     required this.git,
     required this.terms,
     required this.pr,
+    required this.watch,
     required this.onOpen,
   });
 
@@ -72,6 +85,7 @@ class _PullRequestRow extends StatefulWidget {
   final GitState git;
   final Terminology terms;
   final BridgeBranchPullRequest pr;
+  final BridgeLinkedPullRequest? watch;
   final VoidCallback onOpen;
 
   @override
@@ -174,6 +188,32 @@ class _PullRequestRowState extends State<_PullRequestRow> {
         builder: (context, detail, _) => _row(context, detail),
       );
 
+  Widget? _watching(String state) {
+    final link = widget.watch;
+    final listed = widget.state.thread.listed;
+    if (link == null || listed == null || state != 'open') return null;
+    return Semantics(
+      button: true,
+      label: 'Stop watching #${widget.pr.number}',
+      child: Tooltip(
+        message:
+            'Watching: the agent wakes when checks finish, someone comments, '
+            'or the branch conflicts. Click to stop.',
+        child: InkWell(
+          borderRadius: BorderRadius.circular(WsMetrics.radius),
+          onTap: () => unawaited(
+            widget.state.watchPullRequest(listed, link, watching: false),
+          ),
+          child: Icon(
+            LucideIcons.eye,
+            size: WsMetrics.iconSm,
+            color: context.ws.textMuted,
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _row(BuildContext context, BridgePullRequestDetail? detail) {
     final ws = context.ws;
     final pr = widget.pr;
@@ -191,6 +231,7 @@ class _PullRequestRowState extends State<_PullRequestRow> {
         detail.checksState != 'none' &&
         !detail.conflicting &&
         !detail.draft;
+    final watching = _watching(detail?.state ?? pr.state);
     if (!showChecks && trailing == null) {
       return Tooltip(
         message: tooltip,
@@ -198,13 +239,14 @@ class _PullRequestRowState extends State<_PullRequestRow> {
           onTap: _open,
           children: [
             Icon(presentation.icon, size: 16, color: presentation.tone),
-            Flexible(
+            Expanded(
               child: Text(
                 '#${pr.number}: ${detail?.title ?? pr.title}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
             ),
+            ?watching,
           ],
         ),
       );
@@ -256,6 +298,7 @@ class _PullRequestRowState extends State<_PullRequestRow> {
               if (detail case final detail? when showChecks)
                 _ChecksBadge(state: widget.state, detail: detail),
               const Spacer(),
+              ?watching,
               if (trailing case final action?)
                 _TrailingButton(action: action, busy: _busy),
             ],

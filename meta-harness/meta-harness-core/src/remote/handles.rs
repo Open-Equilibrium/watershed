@@ -9,18 +9,18 @@ use super::{Host, Stream};
 use crate::api::{self, Call, Checkout, GitCall, ProjectCall, ThreadCall};
 use crate::{
     ArtifactPage, Automation, BranchCommits, BranchPullRequests, BrowserAdjust, BrowserFile,
-    BrowserViewItem, BrowserViewport, CommandOutputFrame, ContentQuery, ContentSearch, Context,
-    FileAsset, FileContents, FileEntry, FileShell, FileViewed, GitActionRequest, GitProgress,
-    GitStatus, Handoff, HandoffOption, HostResources, IssueCandidates, IssueComment, IssueDetail,
-    IssueEdit, IssueListing, IssueQuery, IssueRef, IssueScope, IssueThread, ItemId, LabelCandidate,
-    LineComment, LineCount, Lineage, LineageChanges, Listing, LocalServer, Media, ModelChoice,
-    Outgoing, Permissions, ProjectScript, PullRequestAction, PullRequestActivity,
-    PullRequestArtifacts, PullRequestAt, PullRequestDetail, PullRequestDiff, PullRequestEdit,
-    PullRequestListing, PullRequestQuery, PullRequestStack, Refs, RemoteBranches, Repository,
-    RequestId, ResolvedPullRequest, ReviewGuideState, ReviewThread, ReviewVerdict,
-    ReviewerCandidate, ServerBrowserTab, SetChoice, Snapshot, StartThread, Statistics,
-    TerminalEvent, ThreadChange, ThreadComment, ThreadEvent, ThreadSummary, ToolChanges, Turn,
-    TurnDiff, UsageLimits, Watch,
+    BrowserLook, BrowserViewItem, BrowserViewport, CommandOutputFrame, ContentQuery, ContentSearch,
+    Context, FileAsset, FileContents, FileEntry, FileShell, FileViewed, GitActionRequest,
+    GitProgress, GitStatus, Handoff, HandoffOption, HostResources, IssueCandidates, IssueComment,
+    IssueDetail, IssueEdit, IssueListing, IssueQuery, IssueRef, IssueScope, IssueThread, ItemId,
+    LabelCandidate, LineComment, LineCount, Lineage, LineageChanges, LinkedThreadFrame, Listing,
+    LocalServer, Media, ModelChoice, Outgoing, Permissions, ProjectScript, ProviderLimits,
+    PullRequestAction, PullRequestActivity, PullRequestArtifacts, PullRequestAt, PullRequestDetail,
+    PullRequestDiff, PullRequestEdit, PullRequestListing, PullRequestQuery, PullRequestStack, Refs,
+    RemoteBranches, Repository, RequestId, ResolvedPullRequest, ReviewGuideState, ReviewThread,
+    ReviewVerdict, ReviewerCandidate, ServerBrowserTab, SetChoice, Snapshot, StartThread,
+    Statistics, TerminalEvent, ThreadChange, ThreadComment, ThreadEvent, ThreadSummary,
+    ToolChanges, Turn, TurnDiff, UsageLimits, Watch,
 };
 
 fn text_path(path: &Path) -> Result<String, String> {

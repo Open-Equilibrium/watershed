@@ -830,6 +830,10 @@ pub enum ThreadChange {
         url: String,
     },
     UnlinkPullRequest(crate::PullRequestKey),
+    WatchPullRequest {
+        key: crate::PullRequestKey,
+        watching: bool,
+    },
     Undo {
         action: Undoable,
         before: Placement,
@@ -1274,6 +1278,13 @@ impl Project {
                 let mut command = key.link_fields();
                 command["type"] = json!("thread.pull-request.unlink");
                 command["threadId"] = json!(thread);
+                command
+            }
+            ThreadChange::WatchPullRequest { key, watching } => {
+                let mut command = key.link_fields();
+                command["type"] = json!("thread.pull-request.watch");
+                command["threadId"] = json!(thread);
+                command["watching"] = json!(watching);
                 command
             }
         };
