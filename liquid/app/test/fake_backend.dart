@@ -1707,6 +1707,14 @@ class FakeSession with CallHooks, HeldOpen implements SessionBackend {
   void emitTerminal(String terminal, BridgeTerminalEvent event) =>
       _terminal(terminal).add(event);
 
+  var terminalList = <String>[];
+
+  @override
+  Future<List<String>> terminals() async {
+    await hook('terminals');
+    return terminalList;
+  }
+
   @override
   Future<void> terminalOpen(
     String terminal, {

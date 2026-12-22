@@ -160,6 +160,16 @@ class PanelTabs extends ChangeNotifier {
     notifyListeners();
   }
 
+  void restore(
+    List<PanelTab> all, {
+    required String active,
+    required bool shown,
+    required bool maximized,
+  }) {
+    _maximized = maximized;
+    _set(all: all, active: active, shown: shown);
+  }
+
   void open(PanelTab tab) =>
       _set(all: of(tab.id) == null ? [..._all, tab] : null, active: tab.id);
 

@@ -23,6 +23,7 @@ class ThreadTerminal {
     this._session, {
     required this.onError,
     required this.onExit,
+    this.running,
   }) {
     controller
       ..onOutput = _typed
@@ -33,6 +34,7 @@ class ThreadTerminal {
   final SessionBackend _session;
   final ValueChanged<String> onError;
   final VoidCallback onExit;
+  final Future<bool>? Function()? running;
   final TerminalController controller = TerminalController();
   final focus = FocusNode(debugLabel: 'terminal');
   final finding = ValueNotifier(false);
@@ -75,6 +77,12 @@ class ThreadTerminal {
   Future<void> attach() async {
     if (_attached) return;
     _attached = true;
+    if (!_opened) {
+      if (running?.call() case final running?) {
+        if (!await running || _disposed) return;
+        _opened = true;
+      }
+    }
     if (!_opened) {
       try {
         await _session.terminalOpen(id, cols: _cols, rows: _rows);

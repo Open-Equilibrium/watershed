@@ -29,6 +29,7 @@ import 'model_favorites.dart';
 import 'agents_state.dart';
 import 'projects.dart';
 import 'private_text.dart';
+import 'panel_memory.dart';
 import 'prompt_stash.dart';
 import 'thread_folders.dart';
 import 'thread_undo.dart';
@@ -154,6 +155,7 @@ class SessionState {
        reviewDrafts = privateText?.comments ?? ReviewDrafts(),
        stash = privateText?.stash ?? PromptStash(),
        recentSearches = privateText?.searches ?? RecentSearches(),
+       panelMemory = privateText?.panels ?? PanelMemory(),
        otherGitHosts = otherGitHosts ?? OtherGitHosts(),
        sidebar = sidebar ?? SidebarSettingsController(),
        main = null {
@@ -171,6 +173,7 @@ class SessionState {
       reviewDrafts = shown.reviewDrafts,
       stash = shown.stash,
       recentSearches = shown.recentSearches,
+      panelMemory = shown.panelMemory,
       chatSettings = shown.chatSettings,
       otherGitHosts = shown.otherGitHosts,
       sidebar = shown.sidebar,
@@ -404,6 +407,7 @@ class SessionState {
   late final ValueNotifier<List<HostThread>> recent =
       main?.recent ?? ValueNotifier(const []);
   final RecentSearches recentSearches;
+  final PanelMemory panelMemory;
   late final StreamController<ThreadMove> _moves =
       main?._moves ?? StreamController.broadcast(sync: true);
   Stream<ThreadMove> get threadMoves => _moves.stream;

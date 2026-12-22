@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import '../format.dart';
 import '../rust/api/private_text.dart';
 import '../settings_file.dart';
+import 'panel_memory.dart';
 import 'prompt_stash.dart';
 import 'recent_searches.dart';
 import 'review_drafts.dart';
@@ -24,6 +25,7 @@ class PrivateText {
   late final stash = PromptStash(_opened);
   final comments = ReviewDrafts();
   final searches = RecentSearches();
+  final panels = PanelMemory();
 
   late final _savedComments = SavedSettings<_Json>(
     const {},
@@ -35,12 +37,22 @@ class PrivateText {
     _keepSearches,
     'the recent searches',
   );
+  late final _savedPanels = SavedSettings<_Json>(
+    const {},
+    (json) => _keep(_panels, json),
+    'the open panel tabs',
+  );
 
-  List<SavedSettings<Object?>> get settings => [_savedComments, _savedSearches];
+  List<SavedSettings<Object?>> get settings => [
+    _savedComments,
+    _savedSearches,
+    _savedPanels,
+  ];
 
   static const mostCommentBytes = 4 * 1024 * 1024;
   static const _comments = 'pull-request-comments';
   static const _searches = 'recent-searches';
+  static const _panels = 'panel-tabs';
 
   final _aside = <String, List<String>>{};
   Future<LiquidPrivateText>? _opening;
@@ -55,8 +67,8 @@ class PrivateText {
       await _opened();
     } on Object catch (error) {
       _savedComments.problem(
-        'Could not read the stashed prompts, unsent line comments and recent '
-        'searches: $error',
+        'Could not read the stashed prompts, unsent line comments, recent '
+        'searches and open panel tabs: $error',
       );
       _keepsNoComments(error);
     }
@@ -100,6 +112,15 @@ class PrivateText {
         _object,
       );
       _restoreSearches(saved);
+    });
+    await _part('the open panel tabs', () async {
+      final saved = await _read(store, _panels, 'the open panel tabs', _object);
+      final written = !panels.isEmpty;
+      panels
+        ..restore(saved)
+        ..saveTo = _savedPanels.change
+        ..prune();
+      if (written) panels.save();
     });
     final stashed = <StashedPrompt, String>{};
     for (final name in names) {

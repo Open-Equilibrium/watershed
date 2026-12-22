@@ -278,6 +278,9 @@ extension SessionHosts on SessionState {
       environment: environment,
       threads: threads,
     );
+    panelMemory.retain(environment, {
+      for (final listed in threads) listed.thread.id,
+    });
   }
 
   Future<List<HostThread>> _listSessions(

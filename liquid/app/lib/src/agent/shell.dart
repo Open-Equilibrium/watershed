@@ -1856,7 +1856,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
                 child: ListenableBuilder(
                   listenable: Listenable.merge([panels, thread.readingChat]),
                   builder: (context, _) {
-                    panels.serverTabs;
+                    panels.meetSession();
                     return SessionCardArea(
                       state: state,
                       workspace: widget.workspace,
