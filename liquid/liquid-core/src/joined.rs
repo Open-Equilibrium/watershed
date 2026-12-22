@@ -652,7 +652,7 @@ fn values_of(
     (groups, found)
 }
 
-fn table_field(tables: &[Member]) -> JoinedColumn {
+fn table_field(joined: &Joined, tables: &[Member]) -> JoinedColumn {
     JoinedColumn {
         field: Field {
             id: table_column(),
@@ -673,7 +673,7 @@ fn table_field(tables: &[Member]) -> JoinedColumn {
         },
         members: Vec::new(),
         values: Vec::new(),
-        shown: true,
+        shown: joined.shown.get(&table_column()).copied().unwrap_or(true),
         named: true,
         check: false,
         kind: None,
@@ -743,7 +743,7 @@ pub(crate) fn resolve(joined: &Joined, tables: &[Member], incomplete: bool) -> J
             kind: column.kind,
         });
         if nth == 0 {
-            found.push(table_field(tables));
+            found.push(table_field(joined, tables));
         }
     }
     unlike(&mut found, tables);

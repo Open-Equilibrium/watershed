@@ -186,13 +186,11 @@ class _FieldsList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final columns = [
-      for (final column in data.joined.columns)
-        if (column.field.id != tableColumn) column,
-    ];
+    final columns = data.joined.columns;
     final clashes = _clashes(columns);
     bool together(int at, BridgeJoinedColumn column) =>
         at == 0 ||
+        column.field.id == tableColumn ||
         column.members.length > 1 ||
         clashes.containsKey(column.field.id);
     Widget row(int at, BridgeJoinedColumn column) => _FieldRow(
@@ -258,10 +256,16 @@ class _FieldRow extends StatelessWidget {
 
   BridgeField get _field => column.field;
 
-  String get _tables => column.members
-      .map((member) => data.nameOf(member.table))
-      .toSet()
-      .join(', ');
+  bool get _builtIn => _field.id == tableColumn;
+
+  bool get _opens => !title && !_builtIn;
+
+  String get _tables => _builtIn
+      ? data.joined.tables.map((table) => titled(table.name)).join(', ')
+      : column.members
+            .map((member) => data.nameOf(member.table))
+            .toSet()
+            .join(', ');
 
   void _write(BridgeMutation change) =>
       unawaited(data.write(change).then((_) {}, onError: (_) {}));
@@ -318,11 +322,11 @@ class _FieldRow extends StatelessWidget {
               children: [
                 Expanded(
                   child: Semantics(
-                    button: !title,
-                    expanded: title ? null : open,
+                    button: _opens,
+                    expanded: _opens ? open : null,
                     child: InkWell(
                       key: Key('open field ${_field.id}'),
-                      onTap: title ? null : onOpen,
+                      onTap: _opens ? onOpen : null,
                       child: Row(
                         children: [
                           Icon(
@@ -372,7 +376,7 @@ class _FieldRow extends StatelessWidget {
               ],
             ),
           ),
-          if (open && !title)
+          if (open && _opens)
             Padding(
               padding: const EdgeInsets.fromLTRB(
                 24,

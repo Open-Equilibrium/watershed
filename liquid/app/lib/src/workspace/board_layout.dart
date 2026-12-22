@@ -283,7 +283,7 @@ class _BoardLayoutState extends CardLayoutState<BoardLayout> {
                   ),
                 ),
               ),
-          if (joined case final joined?)
+          if (joined case final joined? when joined.namesTables)
             Padding(
               padding: const EdgeInsets.only(top: WsMetrics.space1),
               child: TableChip(joined.nameOf(row.table)),

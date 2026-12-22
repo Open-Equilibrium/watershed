@@ -195,7 +195,8 @@ class _CalendarLayoutState extends CardLayoutState<CalendarLayout> {
           if (data.fieldIn(row, column) case final field?)
             if (cellOf(row, field.id) case final cell?)
               cellPlainText(field, cell, data.numbers, data.dayFormat),
-      ?joined?.nameOf(row.table),
+      if (joined case final joined? when joined.namesTables)
+        joined.nameOf(row.table),
     ].where((text) => text.isNotEmpty).join(' · ');
   }
 

@@ -230,7 +230,7 @@ extension _FakeJoined on FakeWorkspace {
               ),
         ),
       );
-      if (nth == 0) columns.add(_tablesColumn(tables));
+      if (nth == 0) columns.add(_tablesColumn(joined, tables));
     }
     return BridgeJoinedTables(
       tables: [
@@ -246,23 +246,24 @@ extension _FakeJoined on FakeWorkspace {
     );
   }
 
-  BridgeJoinedColumn _tablesColumn(List<String> tables) => BridgeJoinedColumn(
-    field: BridgeField(
-      id: _tableColumn,
-      name: 'Table',
-      kind: BridgeFieldKind.select,
-      options: [
-        for (final (at, table) in tables.indexed)
-          BridgeOption(id: table, name: databases[table]!.name, color: at),
-      ],
-      formula: '',
-    ),
-    members: const [],
-    values: const [],
-    shown: true,
-    named: true,
-    check: false,
-  );
+  BridgeJoinedColumn _tablesColumn(_Joined joined, List<String> tables) =>
+      BridgeJoinedColumn(
+        field: BridgeField(
+          id: _tableColumn,
+          name: 'Table',
+          kind: BridgeFieldKind.select,
+          options: [
+            for (final (at, table) in tables.indexed)
+              BridgeOption(id: table, name: databases[table]!.name, color: at),
+          ],
+          formula: '',
+        ),
+        members: const [],
+        values: const [],
+        shown: joined.shown[_tableColumn] ?? true,
+        named: true,
+        check: false,
+      );
 
   (List<BridgeOption>, List<BridgeValueMember>) _valuesOf(
     _Joined joined,

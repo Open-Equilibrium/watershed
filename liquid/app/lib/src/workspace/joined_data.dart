@@ -67,6 +67,8 @@ class JoinedData extends TableData {
         days: days,
       );
 
+  late final namesTables = joined.column(tableColumn)?.shown ?? true;
+
   String nameOf(String? table) => titled(joined.table(table)?.name);
 
   TableData table(String id) =>

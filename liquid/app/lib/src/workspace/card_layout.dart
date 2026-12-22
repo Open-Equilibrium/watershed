@@ -183,7 +183,10 @@ abstract class CardLayoutState<T extends CardLayout> extends State<T> {
       key: key ?? ValueKey('open ${rowKey(open)}'),
       beside: RowPopover.width,
       group: _popover,
-      height: RowPopover.heightFor(widget.data.of(open).database.fields.length),
+      height: RowPopover.heightFor(
+        widget.data.of(open).database.fields.length,
+        named: joined != null,
+      ),
       onTapOutside: (_) => setState(() => openRow = null),
       menu: (_) => RowPopover(
         data: widget.data,

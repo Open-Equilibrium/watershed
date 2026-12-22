@@ -143,20 +143,18 @@ class _JoinedColumnMenuState extends State<JoinedColumnMenu> {
           label: 'Sort descending',
           onTap: () => widget.onSort(true),
         ),
-        if (!_builtIn) ...[
-          const MenuDivider(),
+        const MenuDivider(),
+        MenuRow(
+          icon: LucideIcons.layoutList,
+          label: 'Fields and values…',
+          onTap: widget.onFields,
+        ),
+        if (!widget.fixed)
           MenuRow(
-            icon: LucideIcons.layoutList,
-            label: 'Fields and values…',
-            onTap: widget.onFields,
+            icon: LucideIcons.eyeOff,
+            label: 'Hide in this View',
+            onTap: widget.onHide,
           ),
-          if (!widget.fixed)
-            MenuRow(
-              icon: LucideIcons.eyeOff,
-              label: 'Hide in this View',
-              onTap: widget.onHide,
-            ),
-        ],
       ],
     );
   }

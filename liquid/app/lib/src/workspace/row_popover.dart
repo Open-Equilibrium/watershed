@@ -11,6 +11,8 @@ import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'joined_data.dart';
+import 'new_row_entry.dart';
 import 'row_delete.dart';
 import 'row_fields.dart';
 import 'table_data.dart';
@@ -34,7 +36,8 @@ class RowPopover extends StatefulWidget {
 
   static const width = 360.0;
 
-  static double heightFor(int fields) => 104 + 30.0 * fields;
+  static double heightFor(int fields, {bool named = false}) =>
+      (named ? 128 : 104) + 30.0 * fields;
 
   @override
   State<RowPopover> createState() => _RowPopoverState();
@@ -178,6 +181,11 @@ class _RowPopoverState extends State<RowPopover> {
                   ),
                 ],
               ),
+              if (widget.data case final JoinedData joined)
+                SizedBox(
+                  height: 24,
+                  child: TableChip(joined.nameOf(widget.row.table)),
+                ),
               const SizedBox(height: WsMetrics.space2),
               Flexible(
                 child: SingleChildScrollView(

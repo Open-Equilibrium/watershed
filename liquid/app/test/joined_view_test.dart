@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/workspace/joined_data.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'focus_kit.dart';
@@ -394,6 +395,32 @@ void main() {
     await tap(tester, find.text('Hide in this View'));
     expectNone(header('Assignee'));
     expect(kit.applied(BridgeMutationKind.removeField), isEmpty);
+  });
+
+  testWidgets('the Table column hides like any other and returns from '
+      'Fields', (tester) async {
+    await showBoth(tester);
+    await openColumn(tester, 'Table');
+    await tap(tester, find.text('Hide in this View'));
+    final hidden = kit.applied(BridgeMutationKind.showColumn).single;
+    expect((hidden.column, hidden.on_), (tableColumn, false));
+    expectNone(header('Table'));
+    await change(
+      BridgeMutationKind.setTabLayout,
+      layout: BridgeLayout.board,
+      tab: true,
+    );
+    await tester.pumpAndSettle();
+    expectNone(inside(card('Refund'), find.text('Requests')));
+    await tap(tester, card('Refund'));
+    expectOne(
+      inside(find.byKey(const Key('row popover')), find.text('Requests')),
+    );
+    await key(tester, LogicalKeyboardKey.escape);
+    await openFields(tester);
+    await tap(tester, find.bySemanticsLabel('Show Table'));
+    await key(tester, LogicalKeyboardKey.escape);
+    expectOne(inside(card('Refund'), find.text('Requests')));
   });
 
   testWidgets('a day of the Calendar offers only the Tables with that '

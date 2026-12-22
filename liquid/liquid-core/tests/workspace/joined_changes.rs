@@ -246,6 +246,9 @@ fn a_column_is_named_hidden_and_its_values_ordered_for_this_view_only() {
         .collect();
     order.reverse();
     let (page, view, column) = (desk.page.clone(), desk.view.clone(), status.field.id);
+    let table = desk.column("Table");
+    assert!(table.shown);
+    let table = table.field.id;
     for change in [
         Mutation::NameColumn {
             page: page.clone(),
@@ -259,9 +262,15 @@ fn a_column_is_named_hidden_and_its_values_ordered_for_this_view_only() {
             column: column.clone(),
             shown: false,
         },
+        Mutation::ShowColumn {
+            page: page.clone(),
+            view: view.clone(),
+            column: table.clone(),
+            shown: false,
+        },
         Mutation::OrderValues {
-            page,
-            view,
+            page: page.clone(),
+            view: view.clone(),
             column,
             values: order.clone(),
         },
@@ -270,6 +279,15 @@ fn a_column_is_named_hidden_and_its_values_ordered_for_this_view_only() {
     }
     let state = desk.column("State");
     assert!(!state.shown);
+    assert!(!desk.column("Table").shown);
+    let show = Mutation::ShowColumn {
+        page,
+        view,
+        column: table,
+        shown: true,
+    };
+    apply(&mut desk.w, show).unwrap();
+    assert!(desk.column("Table").shown);
     let values: Vec<_> = state
         .field
         .options
