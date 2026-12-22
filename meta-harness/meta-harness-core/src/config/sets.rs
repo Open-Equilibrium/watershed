@@ -3,7 +3,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
-use super::{Blocks, Follows, MAX_ENTRIES, MAX_NAME, MAX_TOTAL, check_name, json};
+use super::desired::{Plan, Verdict};
+use super::server_tools::digest;
+use super::tools::T3_NAME;
+use super::{
+    Block, Blocks, Follows, MAX_ENTRIES, MAX_NAME, MAX_TOTAL, ToolChoice, check_name, json,
+};
 use crate::store::failed;
 
 pub(crate) const SCHEMA: &str = "
@@ -21,6 +26,57 @@ pub struct Sets {
     pub skill_ids: BTreeMap<String, String>,
     #[serde(default)]
     pub server_ids: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sent: Option<Sent>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct Sent {
+    pub workspace: String,
+    pub blocks: Vec<SentBlock>,
+    pub own: Vec<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct SentBlock {
+    pub block: Block,
+    pub id: Option<String>,
+}
+
+impl Sent {
+    pub(crate) fn taken(mut self, plan: &Plan, before: Option<&Self>) -> Self {
+        let kept = |block: &Block| {
+            let mut verdicts = plan.verdicts.iter();
+            verdicts.any(|(at, verdict)| at == block && matches!(verdict, Verdict::Keep(_)))
+        };
+        let differing = self.blocks.iter().filter(|sent| kept(&sent.block));
+        let differing: Vec<String> = differing.filter_map(|sent| sent.id.clone()).collect();
+        let had = |id: &String| before.is_some_and(|before| before.own.contains(id));
+        self.own.retain(|id| had(id) || !differing.contains(id));
+        self.blocks
+            .retain(|sent| plan.target.holds(&sent.block) && !kept(&sent.block));
+        self
+    }
+}
+
+fn direct_name(server: &str, sets: &BTreeSet<&String>) -> String {
+    let end = format!("-direct-{}", &digest(&json(&(server, sets)))[..6]);
+    crate::util::prefix(server, T3_NAME - end.len()).to_owned() + &end
+}
+
+impl Sets {
+    pub(crate) fn limited_servers(&self) -> BTreeMap<String, String> {
+        let mut limited: BTreeMap<&String, BTreeSet<&String>> = BTreeMap::new();
+        for set in &self.sets {
+            for server in set.servers.iter().filter(|name| set.limit(name).is_some()) {
+                limited.entry(server).or_default().insert(&set.id);
+            }
+        }
+        limited
+            .into_iter()
+            .map(|(server, sets)| (server.clone(), direct_name(server, &sets)))
+            .collect()
+    }
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
@@ -35,6 +91,18 @@ pub struct CapabilitySet {
     pub name: String,
     pub skills: BTreeSet<String>,
     pub servers: BTreeSet<String>,
+    #[serde(default)]
+    pub tools: BTreeMap<String, ToolChoice>,
+}
+
+impl CapabilitySet {
+    pub(crate) fn limit(&self, server: &str) -> Option<&ToolChoice> {
+        let choice = self
+            .tools
+            .get(server)
+            .filter(|_| self.servers.contains(server));
+        choice.filter(|choice| choice.is_limited())
+    }
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
@@ -61,7 +129,10 @@ impl ToolChanges {
 }
 
 pub(crate) fn check(sets: &Sets, blocks: &Blocks) -> Result<(), String> {
-    let full = |set: &CapabilitySet| set.skills.len().max(set.servers.len()) > MAX_ENTRIES;
+    let full = |set: &CapabilitySet| {
+        let entries = [set.skills.len(), set.servers.len(), set.tools.len()];
+        entries.into_iter().any(|entries| entries > MAX_ENTRIES)
+    };
     if sets.sets.len() > MAX_SETS || sets.sets.iter().any(full) {
         return Err(format!(
             "A Workspace has at most {MAX_SETS} capability sets, each with at most {MAX_ENTRIES} \
@@ -75,7 +146,9 @@ pub(crate) fn check(sets: &Sets, blocks: &Blocks) -> Result<(), String> {
         set.skills
             .iter()
             .chain(&set.servers)
+            .chain(set.tools.keys())
             .try_for_each(|name| check_name(name))?;
+        set.tools.values().try_for_each(ToolChoice::check)?;
         if !ids.insert(&set.id) || !names.insert(set.name.to_lowercase()) {
             return Err(format!(
                 "Two capability sets share the name {:?} or its id.",

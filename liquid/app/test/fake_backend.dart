@@ -728,6 +728,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
     BridgeFollows follows,
     BridgeCapabilities desired,
     List<BridgeBlock> overwrite,
+    List<BridgeBlock> leave,
   ) async => const BridgeApplyReport(blocks: [], values: []);
 
   @override
@@ -746,6 +747,13 @@ class FakeAgentHost with CallHooks implements HostBackend {
   @override
   Future<BridgeFollowedSets> capabilitiesSets() async =>
       BridgeFollowedSets(workspace: follows?.workspace, sets: hostSets);
+
+  @override
+  Future<List<BridgeServerTools>> capabilitiesServerTools() async => const [];
+
+  @override
+  Future<BridgeServerTools> capabilitiesLookUpTools(String server) =>
+      throw UnimplementedError();
 
   @override
   Future<BridgeVersions> capabilitiesVersions() async => versions;

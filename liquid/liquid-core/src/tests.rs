@@ -3109,6 +3109,7 @@ fn an_export_stops_reading_at_the_first_text_past_its_limit() {
         instructions: texts.into(),
         skills: Default::default(),
         mcp_servers: Default::default(),
+        sets: Default::default(),
     };
     created(&mut workspace, Mutation::CreateCapabilities { id: None });
     apply(&mut workspace, take_over).unwrap();

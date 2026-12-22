@@ -274,6 +274,7 @@ pub(crate) fn set_of(id: &str, servers: &[&str]) -> CapabilitySet {
         name: id.to_owned(),
         skills: Default::default(),
         servers: servers.iter().map(|name| (*name).to_owned()).collect(),
+        tools: Default::default(),
     }
 }
 
@@ -302,7 +303,7 @@ pub(crate) async fn apply_sets(host: &remote::Host, workspace: &str, sets: Vec<C
         sets,
         ..Sets::default()
     };
-    host.apply(follows, blocks, Some(sets), Vec::new())
+    host.apply(follows, blocks, Some(sets), Vec::new(), Vec::new())
         .await
         .unwrap();
 }

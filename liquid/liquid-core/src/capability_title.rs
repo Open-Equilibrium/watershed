@@ -8,28 +8,35 @@ use crate::capability_transfer::{Items, Skills};
 use crate::model::{self, NAME};
 use crate::store::Store;
 use crate::workspace::Workspace;
-use crate::{FolderItem, Mutation};
+use crate::{FolderItem, Mutation, ToolChoice};
 
-fn take_over_title(host: &str, instructions: &Items, skills: &Skills, mcp: &Items) -> String {
+fn take_over_title(
+    host: &str,
+    instructions: &Items,
+    skills: &Skills,
+    mcp: &Items,
+    sets: usize,
+) -> String {
     let files = mcp.keys().map(|name| Kind::McpServer.stored_name(name));
     let mut names = instructions
         .keys()
         .chain(skills.keys())
         .cloned()
         .chain(files);
-    if let (Some(only), None) = (names.next(), names.next()) {
+    if let (Some(only), None, 0) = (names.next(), names.next(), sets) {
         return format!("Took over {only} from {host}");
     }
     let parts: Vec<String> = [
-        (instructions.len(), Kind::Instruction),
-        (skills.len(), Kind::Skill),
-        (mcp.len(), Kind::McpServer),
+        (instructions.len(), Kind::Instruction.word()),
+        (skills.len(), Kind::Skill.word()),
+        (mcp.len(), Kind::McpServer.word()),
+        (sets, SETS.word),
     ]
     .into_iter()
     .filter(|(count, _)| *count > 0)
-    .map(|(count, kind)| {
+    .map(|(count, word)| {
         let plural = if count == 1 { "" } else { "s" };
-        format!("{count} {}{plural}", kind.word())
+        format!("{count} {word}{plural}")
     })
     .collect();
     let listed = match parts.as_slice() {
@@ -82,7 +89,14 @@ fn title(label: Option<(Kind, String)>, mutation: &Mutation) -> String {
             instructions,
             skills,
             mcp_servers,
-        } => take_over_title(host, instructions, skills, mcp_servers),
+            sets,
+        } => take_over_title(
+            host,
+            instructions,
+            skills,
+            mcp_servers,
+            sets.usable().count(),
+        ),
         _ => String::new(),
     }
 }
@@ -126,6 +140,15 @@ impl<S: Store> Workspace<S> {
                     format!("Added {entry} to {set}")
                 } else {
                     format!("Removed {entry} from {set}")
+                }
+            }
+            Mutation::SetTools { set, server, tools } => {
+                let server = self.item_name(&CapabilityRef::Code(server.clone()));
+                let set = self.name_in(&SETS, set.as_str());
+                match tools {
+                    ToolChoice::All => format!("Gave {set} all tools of {server}"),
+                    ToolChoice::ReadOnly => format!("Limited {server} to reading in {set}"),
+                    ToolChoice::Selected(_) => format!("Chose the tools of {server} in {set}"),
                 }
             }
             Mutation::SetDefaultSet { set: Some(set) } => {

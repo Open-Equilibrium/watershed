@@ -115,10 +115,12 @@ class HostBackend {
     BridgeFollows follows,
     BridgeCapabilities desired,
     List<BridgeBlock> overwrite,
+    List<BridgeBlock> leave,
   ) => _host.capabilitiesApply(
     follows: follows,
     desired: desired,
     overwrite: overwrite,
+    leave: leave,
   );
 
   Future<BridgeApplyReport> capabilitiesCompare(
@@ -132,6 +134,12 @@ class HostBackend {
   Future<BridgeFollowedSets> capabilitiesSets() => _host.capabilitiesSets();
 
   Future<BridgeVersions> capabilitiesVersions() => _host.capabilitiesVersions();
+
+  Future<List<BridgeServerTools>> capabilitiesServerTools() =>
+      _host.capabilitiesServerTools();
+
+  Future<BridgeServerTools> capabilitiesLookUpTools(String server) =>
+      _host.capabilitiesLookUpTools(server: server);
 
   Future<void> capabilitiesSetVersionCheck(bool enabled) =>
       _host.capabilitiesSetVersionCheck(enabled: enabled);

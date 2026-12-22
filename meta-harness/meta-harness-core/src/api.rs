@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::config::{
-    Block, Blocks, Change, Follows, McpServer, SetChoice, Sets, ToolChanges, ValueKind,
+    Block, Blocks, Change, Follows, McpServer, ServerTools, SetChoice, Sets, ToolChanges, ValueKind,
 };
 use crate::files::ContentQuery;
 use crate::hosts::{Access, ClientKind};
@@ -578,8 +578,9 @@ pub(crate) enum ConfigCall {
     Apply {
         workspace: Follows,
         blocks: Blocks,
-        sets: Option<Sets>,
+        sets: Option<Box<Sets>>,
         overwrite: Vec<Block>,
+        leave: Vec<Block>,
     },
     Compare {
         workspace: String,
@@ -595,6 +596,17 @@ pub(crate) enum ConfigCall {
     SetVersionCheck(bool),
     FixVersion(McpServer),
     SetThreads,
+    ToolChoice {
+        server: String,
+        thread: String,
+    },
+    SawTools {
+        server: String,
+        given: String,
+        tools: ServerTools,
+    },
+    LookUpTools(String),
+    ServerTools,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

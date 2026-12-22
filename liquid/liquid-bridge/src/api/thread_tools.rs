@@ -2,6 +2,7 @@ use std::collections::HashMap;
 
 use meta_harness_core::McpServer;
 
+use crate::api::capability_sets::BridgeToolChoice;
 use crate::api::session::{AgentHost, AgentSession, run};
 use crate::mirror::Mirror;
 
@@ -11,6 +12,7 @@ pub struct BridgeHostSet {
     pub name: String,
     pub skills: Vec<String>,
     pub servers: Vec<String>,
+    pub tools: Vec<BridgeToolChoice>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -106,6 +108,21 @@ pub struct BridgeVersions {
     pub servers: Vec<BridgeServerVersion>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeServerTool {
+    pub name: String,
+    pub description: String,
+    pub reads: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeServerTools {
+    pub server: String,
+    pub tools: Vec<BridgeServerTool>,
+    pub signs_in: bool,
+    pub seen_ms: i64,
+}
+
 impl AgentHost {
     pub fn capabilities_sets(&self) -> Result<BridgeFollowedSets, String> {
         run(self.host.sets()).map(Mirror::mirror)
@@ -113,6 +130,15 @@ impl AgentHost {
 
     pub fn capabilities_versions(&self) -> Result<BridgeVersions, String> {
         run(self.host.versions()).map(Mirror::mirror)
+    }
+
+    pub fn capabilities_server_tools(&self) -> Result<Vec<BridgeServerTools>, String> {
+        run(self.host.server_tools()).map(Mirror::mirror)
+    }
+
+    pub fn capabilities_look_up_tools(&self, server: String) -> Result<BridgeServerTools, String> {
+        let seen = run(self.host.look_up_tools(&server))?;
+        Ok((server, seen).mirror())
     }
 
     pub fn capabilities_set_version_check(&self, enabled: bool) -> Result<(), String> {

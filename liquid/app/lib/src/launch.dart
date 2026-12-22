@@ -206,12 +206,13 @@ class RustAgentHostLinks implements AgentHostLinks {
     String? address,
     BridgeFollows follows,
     BridgeCapabilities desired,
-    List<BridgeBlock> overwrite, {
+    List<BridgeBlock> overwrite,
+    List<BridgeBlock> leave, {
     String? environment,
   }) async => _connected(
     address,
     environment,
-  ).capabilitiesApply(follows, desired, overwrite);
+  ).capabilitiesApply(follows, desired, overwrite, leave);
 
   @override
   Future<BridgeApplyReport> compare(
@@ -251,6 +252,19 @@ class RustAgentHostLinks implements AgentHostLinks {
     String server, {
     String? environment,
   }) async => _connected(address, environment).capabilitiesFixVersion(server);
+
+  @override
+  Future<List<BridgeServerTools>> serverTools(
+    String? address, {
+    String? environment,
+  }) async => _connected(address, environment).capabilitiesServerTools();
+
+  @override
+  Future<BridgeServerTools> lookUpTools(
+    String? address,
+    String server, {
+    String? environment,
+  }) async => _connected(address, environment).capabilitiesLookUpTools(server);
 
   @override
   Future<BridgeFollowedSets> sets(

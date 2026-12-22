@@ -37,6 +37,19 @@ pub struct ValueKeys {
     pub headers: BTreeSet<String>,
 }
 
+const LONG: usize = 8;
+const CUT_OFF: usize = 4;
+
+fn has(text: &str, value: &str) -> bool {
+    let inside = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
+    !value.is_empty()
+        && text.match_indices(value).any(|(at, _)| {
+            let (before, after) = (&text[..at], &text[at + value.len()..]);
+            let joined = inside(before.chars().next_back()) || inside(after.chars().next());
+            value.len() >= LONG || !joined
+        })
+}
+
 #[derive(Default, Clone, PartialEq, Eq)]
 pub(crate) struct HostValues(BTreeMap<(String, ValueKind, String), String>);
 
@@ -53,19 +66,29 @@ impl HostValues {
     }
 
     pub fn hide_in(&self, error: String) -> String {
-        let shown = self
-            .0
-            .values()
-            .filter(|value| !value.is_empty())
-            .any(|value| {
-                let quoted = json!(value).to_string();
-                error.contains(value) || error.contains(&quoted[1..quoted.len() - 1])
-            });
-        if shown {
+        if self.repeated_in(&error) {
             "T3 refused the MCP servers, and its reason repeats a stored value.".to_owned()
         } else {
             error
         }
+    }
+
+    pub fn repeated_in(&self, text: &str) -> bool {
+        if text.is_empty() {
+            return false;
+        }
+        let cut = text.trim_end().strip_suffix('…').map(str::trim_end);
+        let shows = |part: &str| {
+            let quoted = json!(part).to_string();
+            let begun = part.char_indices().skip(CUT_OFF).map(|(at, _)| &part[..at]);
+            has(text, part)
+                || has(text, &quoted[1..quoted.len() - 1])
+                || cut.is_some_and(|cut| begun.into_iter().any(|begun| cut.ends_with(begun)))
+        };
+        self.0.values().any(|value| {
+            let words = value.split_whitespace().filter(|word| word.len() >= LONG);
+            std::iter::once(value.trim()).chain(words).any(shows)
+        })
     }
 
     pub fn keys(&self, blocks: &Blocks) -> BTreeMap<String, ValueKeys> {
