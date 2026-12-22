@@ -218,7 +218,7 @@ impl<S: Store> Workspace<S> {
                 continue;
             };
             let deps = change.deps().to_vec();
-            if patch::touched(&doc.diff(&deps, &[*hash]))
+            if patch::touched(&doc.diff(&deps, [*hash]))
                 .iter()
                 .any(|(_, key)| key == page.as_str())
             {
