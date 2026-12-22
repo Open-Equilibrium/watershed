@@ -5,22 +5,65 @@ let browserDownloadLimit: Int64 = 1 << 30
 private let pressCounts: TimeInterval = 5
 private let menuPressCounts: TimeInterval = 60
 
+private let mostAsked = 32
+private let cannotResume =
+  "only the page itself can ask for it. Use the page's own button to download it."
+private let guardWorld = WKContentWorld.world(name: "liquid")
+private let pressScript = """
+  for (const kind of ['pointerdown', 'keydown']) {
+    addEventListener(kind, (event) => {
+      if (event.isTrusted) webkit.messageHandlers.press.postMessage(null)
+    }, { capture: true, passive: true })
+  }
+  """
+
+struct PageFrame: Equatable {
+  let main: Bool
+  let origin: String
+}
+
+extension PageFrame {
+  init(_ frame: WKFrameInfo) {
+    let origin = frame.securityOrigin
+    self.init(
+      main: frame.isMainFrame, origin: "\(origin.protocol)://\(origin.host):\(origin.port)")
+  }
+
+  init?(source action: WKNavigationAction) {
+    guard let frame = action.value(forKey: "sourceFrame") as? WKFrameInfo else { return nil }
+    self.init(frame)
+  }
+}
+
 final class PersonPress {
   private var until: TimeInterval = 0
+  private var frame: PageFrame?
 
   func note(_ event: NSEvent, now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
     switch event.type {
-    case .leftMouseDown, .otherMouseDown: until = now + pressCounts
-    case .rightMouseDown: until = now + menuPressCounts
+    case .leftMouseDown, .otherMouseDown: start(now + pressCounts)
+    case .rightMouseDown: start(now + menuPressCounts)
     case .keyDown where event.keyCode != 53 && !event.modifierFlags.contains(.command):
-      until = now + pressCounts
+      start(now + pressCounts)
     default: break
     }
   }
 
-  func take(now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
-    defer { until = 0 }
-    return now < until
+  func landed(in frame: PageFrame) { self.frame = frame }
+
+  func take(
+    by asking: PageFrame?, now: TimeInterval = ProcessInfo.processInfo.systemUptime
+  ) -> Bool {
+    guard now < until, let asking, asking == frame else { return false }
+    end()
+    return true
+  }
+
+  func end() { start(0) }
+
+  private func start(_ until: TimeInterval) {
+    self.until = until
+    frame = nil
   }
 }
 
@@ -44,8 +87,12 @@ enum BrowserRequest: Equatable {
 }
 
 func opensAsTab(_ request: URLRequest) -> Bool {
-  ["http", "https"].contains(request.url?.scheme?.lowercased() ?? "")
+  request.url.map(isWeb) == true
     && (request.httpMethod ?? "GET").uppercased() == "GET"
+}
+
+private func isWeb(_ url: URL) -> Bool {
+  ["http", "https"].contains(url.scheme?.lowercased() ?? "")
 }
 
 func isAttachment(_ response: URLResponse) -> Bool {
@@ -100,8 +147,12 @@ final class BrowserDownload: NSObject, WKDownloadDelegate {
     completionHandler(destination(for: response, name: suggestedFilename))
   }
 
-  func downloadDidFinish(_ download: WKDownload) {
+  func downloadDidFinish(_ download: WKDownload) { finished() }
+
+  func finished() {
     guard let file, !over else { return }
+    let size = try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? NSNumber
+    guard let size, size.int64Value <= limit else { return fail(tooLarge) }
     over = true
     report(.downloaded(file, name: name))
     ended(self)
@@ -142,6 +193,42 @@ final class BrowserDownload: NSObject, WKDownloadDelegate {
   }
 }
 
+final class BrowserDownloads {
+  private var running: Set<BrowserDownload> = []
+  private var quitting: NSObjectProtocol?
+
+  init() {
+    quitting = NotificationCenter.default.addObserver(
+      forName: NSApplication.willTerminateNotification, object: nil, queue: nil
+    ) { [weak self] _ in self?.drop() }
+  }
+
+  deinit { quitting.map(NotificationCenter.default.removeObserver) }
+
+  func follow(_ download: WKDownload, report: @escaping (BrowserRequest) -> Void) {
+    let following = BrowserDownload(report: report) { [weak self] in self?.running.remove($0) }
+    running.insert(following)
+    following.follow(download)
+  }
+
+  func drop() {
+    running.forEach { $0.drop() }
+    running = []
+  }
+}
+
+let browserDownloads = BrowserDownloads()
+
+private final class PressListener: NSObject, WKScriptMessageHandler {
+  private weak var press: PersonPress?
+
+  init(_ press: PersonPress) { self.press = press }
+
+  func userContentController(
+    _ controller: WKUserContentController, didReceive message: WKScriptMessage
+  ) { press?.landed(in: PageFrame(message.frameInfo)) }
+}
+
 final class BrowserGuard: NSObject, WKUIDelegate, WKNavigationDelegate {
   let press = PersonPress()
   private weak var webView: WKWebView?
@@ -149,7 +236,8 @@ final class BrowserGuard: NSObject, WKUIDelegate, WKNavigationDelegate {
   private weak var navigation: (NSObjectProtocol & WKNavigationDelegate)?
   private let report: (BrowserRequest) -> Void
   private var monitor: Any?
-  private var downloads: Set<BrowserDownload> = []
+  private var asked: [(url: URL?, main: Bool, frame: PageFrame?, resumable: Bool)] = []
+  private var explained = false
 
   init(_ webView: WKWebView, report: @escaping (BrowserRequest) -> Void) {
     self.webView = webView
@@ -160,6 +248,12 @@ final class BrowserGuard: NSObject, WKUIDelegate, WKNavigationDelegate {
     webView.configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
     webView.uiDelegate = self
     webView.navigationDelegate = self
+    let content = webView.configuration.userContentController
+    content.add(PressListener(press), contentWorld: guardWorld, name: "press")
+    content.addUserScript(
+      WKUserScript(
+        source: pressScript, injectionTime: .atDocumentStart, forMainFrameOnly: false,
+        in: guardWorld))
     monitor = NSEvent.addLocalMonitorForEvents(
       matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown, .keyDown]
     ) { [weak self] event in
@@ -170,15 +264,16 @@ final class BrowserGuard: NSObject, WKUIDelegate, WKNavigationDelegate {
 
   deinit {
     if let monitor { NSEvent.removeMonitor(monitor) }
-    downloads.forEach { $0.drop() }
   }
 
-  private func reaches(_ event: NSEvent) -> Bool {
+  func reaches(_ event: NSEvent) -> Bool {
     guard let webView, let window = webView.window, event.window === window else { return false }
     if event.type == .keyDown {
       return (window.firstResponder as? NSView)?.isDescendant(of: webView) ?? false
     }
-    return webView.bounds.contains(webView.convert(event.locationInWindow, from: nil))
+    guard let content = window.contentView else { return false }
+    let at = content.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow
+    return content.hitTest(at)?.isDescendant(of: webView) ?? false
   }
 
   override func responds(to selector: Selector!) -> Bool {
@@ -195,26 +290,37 @@ final class BrowserGuard: NSObject, WKUIDelegate, WKNavigationDelegate {
     webView?.startDownload(using: URLRequest(url: url)) { [weak self] in self?.follow($0) }
   }
 
-  private func follow(_ download: WKDownload) {
-    let following = BrowserDownload(report: report) { [weak self] in self?.downloads.remove($0) }
-    downloads.insert(following)
-    following.follow(download)
+  private func follow(_ download: WKDownload) { browserDownloads.follow(download, report: report) }
+
+  func mayDownload(_ url: URL?, name: String?, by frame: PageFrame?, resumable: Bool) -> Bool {
+    if press.take(by: frame) { return true }
+    guard let url else { return false }
+    let name = name ?? url.lastPathComponent
+    if resumable {
+      report(.offer(url, name: name))
+    } else if !explained {
+      explained = true
+      report(.failed(name: name, message: cannotResume))
+    }
+    return false
   }
 
-  private func mayDownload(_ url: URL?, name: String?) -> Bool {
-    if press.take() { return true }
-    if let url { report(.offer(url, name: name ?? url.lastPathComponent)) }
-    return false
+  func webView(_ webView: WKWebView, didCommit committed: WKNavigation!) {
+    press.end()
+    explained = false
+    navigation?.webView?(webView, didCommit: committed)
   }
 
   func webView(
     _ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
     for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures
   ) -> WKWebView? {
-    guard press.take(), let url = navigationAction.request.url else { return nil }
+    guard press.take(by: PageFrame(source: navigationAction)),
+      let url = navigationAction.request.url
+    else { return nil }
     if opensAsTab(navigationAction.request) {
       report(.popup(url))
-    } else if ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
+    } else if isWeb(url) {
       webView.load(navigationAction.request)
     }
     return nil
@@ -224,7 +330,7 @@ final class BrowserGuard: NSObject, WKUIDelegate, WKNavigationDelegate {
     _ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
     initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor ([URL]?) -> Void
   ) {
-    guard press.take() else { return completionHandler(nil) }
+    guard press.take(by: PageFrame(frame)) else { return completionHandler(nil) }
     let panel = NSOpenPanel()
     panel.canChooseFiles = true
     panel.canChooseDirectories = parameters.allowsDirectories
@@ -244,10 +350,14 @@ final class BrowserGuard: NSObject, WKUIDelegate, WKNavigationDelegate {
     _ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
     decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void
   ) {
+    let request = navigationAction.request
+    let source = PageFrame(source: navigationAction)
     if navigationAction.shouldPerformDownload {
-      let may = mayDownload(navigationAction.request.url, name: nil)
+      let may = mayDownload(request.url, name: nil, by: source, resumable: opensAsTab(request))
       return decisionHandler(may ? .download : .cancel)
     }
+    let main = navigationAction.targetFrame?.isMainFrame ?? false
+    asked = asked.suffix(mostAsked - 1) + [(request.url, main, source, opensAsTab(request))]
     guard let navigation,
       navigation.webView?(
         webView, decidePolicyFor: navigationAction, decisionHandler: decisionHandler) != nil
@@ -260,7 +370,13 @@ final class BrowserGuard: NSObject, WKUIDelegate, WKNavigationDelegate {
   ) {
     let response = navigationResponse.response
     if !navigationResponse.canShowMIMEType || isAttachment(response) {
-      let may = mayDownload(response.url, name: response.suggestedFilename)
+      let main = navigationResponse.isForMainFrame
+      let ask =
+        asked.last { $0.url == response.url && $0.main == main }
+        ?? asked.last { main && $0.main }
+      let may = mayDownload(
+        response.url, name: response.suggestedFilename, by: ask?.frame,
+        resumable: ask?.resumable ?? false)
       return decisionHandler(may ? .download : .cancel)
     }
     guard let navigation,
