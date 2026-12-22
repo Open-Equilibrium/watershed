@@ -457,40 +457,25 @@ class CapabilitiesSync extends ChangeNotifier {
 
   Future<Map<CapabilityBlock, Object>> _forHost(
     String? address,
-    _Host host,
-    Set<CapabilityBlock> held,
-    Map<CapabilityBlock, Object> desired,
-  ) async {
-    if (held.isEmpty) return desired;
-    final kept =
-        host.known ?? await _keptOn(address, host.environment, held, desired);
-    return {
-      for (final MapEntry(:key, :value) in desired.entries)
-        if (!held.contains(key)) key: value,
-      for (final block in held) block: ?kept[block],
-    };
-  }
-
-  Future<Map<CapabilityBlock, Object>> _keptOn(
-    String? address,
     String? environment,
     Set<CapabilityBlock> held,
     Map<CapabilityBlock, Object> desired,
+    Map<CapabilityBlock, Object> current,
   ) async {
+    if (held.isEmpty) return {...desired};
     final compared = await hosts.links.compare(
       address,
       _items!.area,
       capabilitiesOf(desired),
       environment: environment,
     );
-    final current = versionsOf(
-      await hosts.links.current(address, environment: environment),
-    );
     final differs = {
       for (final entry in compared.blocks)
         if (entry.state == BridgeBlockState.differs) blockOf(entry),
     };
     return {
+      for (final MapEntry(:key, :value) in desired.entries)
+        if (!held.contains(key)) key: value,
       for (final block in held)
         block: ?(differs.contains(block) ? desired[block] : current[block]),
     };
@@ -573,16 +558,16 @@ class CapabilitiesSync extends ChangeNotifier {
         }
         brought = ids.difference(host.lost);
       }
-      final send = {...await _forHost(address, host, held, desired)};
-      final wanted = {...send.keys, ...desired.keys};
       final current = await hosts.links.current(
         address,
         environment: environment,
       );
-      final now = versionsOf(current)
-        ..removeWhere(
-          (block, _) => overwrite.contains(block) && !wanted.contains(block),
-        );
+      final now = versionsOf(current);
+      final send = await _forHost(address, environment, held, desired, now);
+      final wanted = {...send.keys, ...desired.keys};
+      now.removeWhere(
+        (block, _) => overwrite.contains(block) && !wanted.contains(block),
+      );
       final plan = await model.forHost(
         held: {...now.keys},
         sent: current.sent,
@@ -639,7 +624,6 @@ class CapabilitiesSync extends ChangeNotifier {
             known.remove(block);
           }
         case BridgeBlockState.differs:
-          known.remove(block);
           host.reports[block] = entry;
         case BridgeBlockState.failed:
           failed = true;

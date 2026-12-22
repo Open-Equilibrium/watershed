@@ -1421,6 +1421,28 @@ void main() {
       });
     }
 
+    testWidgets('a held-back item does not take a name its host had by itself, '
+        'after a write that failed', (tester) async {
+      model = FakeArea({deploy: 'y'});
+      final host = links.hosts[null] = FakeHost({github: 'x'})
+        ..writeError = 'full';
+      await start().start();
+      await settle(tester);
+      await sync!.takeOver(null, github);
+      await settle(tester);
+      model
+        ..create(github, 'z')
+        ..reviews = () async => [
+          BridgeCodeReview(code: model.idAt(github), action: 'a1', line: 1),
+        ];
+      host.writeError = null;
+      await edited(tester);
+      model.reviews = () async => const [];
+      await edited(tester);
+      keeps(null, {deploy: 'y', github: 'x'});
+      expect(sync!.resultOf(github).differs, hasLength(1));
+    });
+
     testWidgets('what a host holds without a record of who sent it is a '
         'difference to decide', (tester) async {
       model = FakeArea({deploy: 'y'});
