@@ -237,6 +237,7 @@ impl<S: Store> Workspace<S> {
                 .collect(),
         };
         let nodes = tree(files);
+        let mut last = crate::model::LastKeys::new();
         let mut contents: Vec<(PageId, usize, Vec<Item>)> = Vec::new();
         for (key, node) in &nodes {
             let mut items = node
@@ -248,18 +249,12 @@ impl<S: Store> Workspace<S> {
                 Some((folder, _)) => import.pages.get(folder).cloned(),
                 None => parent.cloned(),
             };
-            let Some(Created::Page(page)) = self.step(
-                &Mutation::CreatePage {
-                    id: None,
-                    area: area.clone(),
-                    parent: above,
-                    title,
-                },
-                &mut import.written,
-            )?
-            else {
-                return Err(Error::NotFound);
-            };
+            let (page, doc, mut made) =
+                self.new_last_page(area, above.as_ref(), &title, &mut last)?;
+            let document = Document::Page(page.clone());
+            self.docs.insert(document, Loaded::new(doc, 0));
+            import.written.touched.append(&mut made.touched);
+            import.written.changed.append(&mut made.changed);
             import
                 .written
                 .created

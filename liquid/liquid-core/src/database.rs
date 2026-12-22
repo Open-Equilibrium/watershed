@@ -9,8 +9,8 @@ use crate::{BlockId, Cell, Error, FieldId, FieldKind, OptionId, Place, RowId};
 
 const DATABASE: &str = "database";
 const FIELDS: &str = "fields";
-const ROWS: &str = "rows";
-const CELLS: &str = "cells";
+pub(crate) const ROWS: &str = "rows";
+pub(crate) const CELLS: &str = "cells";
 pub(crate) const OPTIONS: &str = "options";
 const COLOR: &str = "color";
 const FORMULA: &str = "formula";
@@ -123,19 +123,11 @@ pub(crate) struct Indexed {
 impl Index {
     pub(crate) fn read(doc: &AutoCommit, block: &BlockId) -> Result<Self, Error> {
         let entry = entry(doc, block)?;
-        let fields = map(doc, &entry, FIELDS)?;
-        let kinds: HashMap<String, FieldKind> = model::sorted_in(doc, &fields)
-            .into_iter()
-            .filter_map(|field| Some((field.id.clone(), kind(field.get(KIND))?)))
-            .collect();
+        let kinds = kinds(doc, &entry)?;
         let rows_map = map(doc, &entry, ROWS)?;
         let rows = model::sorted_in(doc, &rows_map)
             .into_iter()
-            .map(|row| Indexed {
-                sort: row.sort().unwrap_or_default().to_string(),
-                cells: cells(doc, &rows_map, &row.id, &kinds),
-                id: RowId::stored(&row.id),
-            })
+            .map(|row| Indexed::read(doc, &rows_map, &row, &kinds))
             .collect();
         let mut index = Self {
             rows,
@@ -143,6 +135,34 @@ impl Index {
         };
         index.reposition(0);
         Ok(index)
+    }
+
+    pub(crate) fn reread(
+        &mut self,
+        doc: &AutoCommit,
+        block: &BlockId,
+        rows: &[RowId],
+    ) -> Result<(), Error> {
+        let entry = entry(doc, block)?;
+        let kinds = kinds(doc, &entry)?;
+        let rows_map = map(doc, &entry, ROWS)?;
+        for row in rows {
+            let stored = model::child(doc, &rows_map, row.as_str())
+                .and_then(|stored| model::entry_of(doc, row.as_str(), &stored));
+            let Some(stored) = stored else {
+                self.remove(row);
+                continue;
+            };
+            let read = Indexed::read(doc, &rows_map, &stored, &kinds);
+            match self.positions.get(row) {
+                Some(&at) if self.rows[at].sort == read.sort => self.rows[at] = read,
+                _ => {
+                    self.remove(row);
+                    self.place(read);
+                }
+            }
+        }
+        Ok(())
     }
 
     pub(crate) fn entries(&self) -> impl Iterator<Item = (&RowId, &HashMap<String, Cell>)> {
@@ -168,11 +188,15 @@ impl Index {
     }
 
     fn insert(&mut self, sort: String, id: RowId) {
+        let cells = HashMap::new();
+        self.place(Indexed { sort, id, cells });
+    }
+
+    fn place(&mut self, placed: Indexed) {
         let index = self
             .rows
-            .partition_point(|row| (&row.sort, &row.id) < (&sort, &id));
-        let cells = HashMap::new();
-        self.rows.insert(index, Indexed { sort, id, cells });
+            .partition_point(|row| (&row.sort, &row.id) < (&placed.sort, &placed.id));
+        self.rows.insert(index, placed);
         self.reposition(index);
     }
 
@@ -214,7 +238,28 @@ impl Index {
     }
 }
 
+fn kinds(doc: &AutoCommit, entry: &ObjId) -> Result<HashMap<String, FieldKind>, Error> {
+    let fields = map(doc, entry, FIELDS)?;
+    Ok(model::sorted_in(doc, &fields)
+        .into_iter()
+        .filter_map(|field| Some((field.id.clone(), kind(field.get(KIND))?)))
+        .collect())
+}
+
 impl Indexed {
+    fn read(
+        doc: &AutoCommit,
+        rows: &ObjId,
+        row: &model::Entry,
+        kinds: &HashMap<String, FieldKind>,
+    ) -> Self {
+        Self {
+            sort: row.sort().unwrap_or_default().to_string(),
+            cells: cells(doc, rows, &row.id, kinds),
+            id: RowId::stored(&row.id),
+        }
+    }
+
     fn set(&mut self, field: &FieldId, value: Cell) {
         if value == Cell::Empty {
             self.cells.remove(field.as_str());

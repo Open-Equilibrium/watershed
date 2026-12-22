@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use automerge::transaction::Transactable;
 use automerge::{ActorId, AutoCommit, ROOT};
@@ -6,6 +6,7 @@ use automerge::{ActorId, AutoCommit, ROOT};
 use crate::app::{AppRuntime, AppRuntimeSource, Hosted};
 use crate::history::Header;
 use crate::id::{random_bytes, taken};
+use crate::link_index;
 use crate::model::{self, AREAS, NAME, OWNER, PAGES, TABLES};
 use crate::order::Order;
 use crate::store::{Store, Write};
@@ -255,9 +256,25 @@ impl<S: Store> Workspace<S> {
     }
 
     pub fn retain_loaded(&mut self, mut keep: impl FnMut(&Document) -> bool) {
-        self.docs.retain(|document, _| {
-            matches!(document, Document::Workspace | Document::Area(_)) || keep(document)
-        });
+        let (mut kept, others): (HashSet<Document>, HashSet<Document>) =
+            self.docs.keys().cloned().partition(|document| {
+                matches!(document, Document::Workspace | Document::Area(_)) || keep(document)
+            });
+        if let Some(workspace) = self.docs.get(&Document::Workspace) {
+            let linked: Vec<Document> = others
+                .into_iter()
+                .filter(|document| {
+                    kept.iter().any(|known| match (known, document) {
+                        (Document::Table(known), Document::Table(table)) => {
+                            link_index::are_linked(&workspace.doc, known, table)
+                        }
+                        _ => false,
+                    })
+                })
+                .collect();
+            kept.extend(linked);
+        }
+        self.docs.retain(|document, _| kept.contains(document));
     }
 
     pub(crate) fn page(&mut self, page: &PageId) -> Result<(&mut AutoCommit, &mut Order), Error> {

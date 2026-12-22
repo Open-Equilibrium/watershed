@@ -6,7 +6,7 @@ use crate::app::OWNING_APP;
 use crate::connection::{self, Connection};
 use crate::model;
 use crate::order::Order;
-use crate::revision::{HISTORY_BATCH, SAVE_POINT_GAP_MS, Version};
+use crate::revision::{HISTORY_BATCH, Parts, SAVE_POINT_GAP_MS, Version};
 use crate::store::Store;
 use crate::workspace::Workspace;
 use crate::{
@@ -83,7 +83,7 @@ impl<S: Store> Workspace<S> {
                 || self
                     .doc(document)
                     .ok()
-                    .and_then(|doc| doc.get_change_by_hash(hash))
+                    .and_then(|doc| doc.get_change_meta_by_hash(hash).map(|_| ()))
                     .is_some()
         })
     }
@@ -216,7 +216,7 @@ impl<S: Store> Workspace<S> {
             .iter()
             .map(|(document, _)| document.clone())
             .collect();
-        let before = self.indexed(&shown)?;
+        let before = self.indexed(&shown, &Parts::new())?;
         let mut touched = Vec::new();
         for (document, target) in targets {
             let doc = self.doc(&document)?;
@@ -293,7 +293,7 @@ impl<S: Store> Workspace<S> {
             at: 0,
             approver: None,
         };
-        let (mut changed, index) = self.reindex(&touched, before)?;
+        let (mut changed, index) = self.reindex(&touched, before, &Parts::new())?;
         changed.append(&mut linked_changes);
         self.record(action, &touched, Vec::new(), index)?;
         Ok(Applied {

@@ -1,11 +1,12 @@
 use std::collections::{HashMap, HashSet};
 
+use automerge::legacy::{Key, ObjectId, OpId, OpType};
 use automerge::{AutoCommit, ChangeHash, ObjType, Prop, ROOT, ReadDoc, Value};
 
 use crate::model::{self, AREAS, BLOCKS, KIND, NAME, PAGES, TABLES, TITLE};
 use crate::store::Store;
 use crate::workspace::Workspace;
-use crate::{Action, ActionId, BlockId, Document, Error, PageId};
+use crate::{Action, ActionId, BlockId, Document, Error, PageId, patch};
 
 const LIMIT: usize = 300;
 const SKIP: &[&str] = &[
@@ -43,12 +44,16 @@ enum Target {
     Area(String),
 }
 
+fn key(prop: &Prop) -> String {
+    match prop {
+        Prop::Map(key) => key.clone(),
+        Prop::Seq(at) => at.to_string(),
+    }
+}
+
 fn keys(path: &[(automerge::ObjId, Prop)], last: Option<&str>) -> Vec<String> {
     path.iter()
-        .map(|(_, prop)| match prop {
-            Prop::Map(key) => key.clone(),
-            Prop::Seq(at) => at.to_string(),
-        })
+        .map(|(_, prop)| key(prop))
         .chain(last.map(str::to_string))
         .collect()
 }
@@ -62,18 +67,47 @@ pub(crate) fn paths(
     };
     let deps = change.deps().to_vec();
     let mut found: Vec<Vec<String>> = Vec::new();
-    for patch in doc.diff(&deps, &[*hash]) {
+    let mut seen = HashSet::new();
+    for patch in patch::of_change(doc, &change, false) {
         let last = match &patch.action {
             automerge::PatchAction::PutMap { key, .. }
             | automerge::PatchAction::DeleteMap { key } => Some(key.as_str()),
             _ => None,
         };
         let path = keys(&patch.path, last);
-        if !found.contains(&path) {
+        if seen.insert(path.clone()) {
             found.push(path);
         }
     }
     (deps, found)
+}
+
+pub(crate) fn written_paths(doc: &mut AutoCommit, hash: &ChangeHash) -> HashSet<Vec<String>> {
+    let Some(change) = doc.get_change_by_hash(hash) else {
+        return HashSet::new();
+    };
+    let mut above: HashMap<ObjectId, Vec<String>> = HashMap::new();
+    let mut found = HashSet::new();
+    for (id, operation) in (change.start_op().get()..).zip(change.decode().operations) {
+        let path = above.entry(operation.obj).or_insert_with_key(|object| {
+            let parents = doc.parents_at(patch::object(object), change.deps());
+            let mut path: Vec<_> = parents.into_iter().flatten().collect();
+            path.reverse();
+            path.iter().map(|parent| key(&parent.prop)).collect()
+        });
+        let mut path = path.clone();
+        if let Key::Map(last) = &operation.key {
+            path.push(last.to_string());
+        }
+        found.insert(path.clone());
+        if matches!(operation.action, OpType::Make(_)) {
+            if matches!(operation.key, Key::Seq(_)) {
+                path.push(String::new());
+            }
+            above.insert(ObjectId::Id(OpId(id, change.actor_id().clone())), path);
+        }
+    }
+    found
 }
 
 fn target(document: &Document, keys: &[String]) -> Option<Target> {
@@ -284,12 +318,15 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn touches_block(&mut self, action: &Action, block: &BlockId) -> bool {
         action.changes.iter().any(|(document, hash)| {
-            self.targets(document, hash).is_ok_and(|found| {
-                found.iter().any(|(target, _)| match target {
-                    Target::Block(id) | Target::Table(id) => id == block.as_str(),
-                    Target::Row(table, _) | Target::Field(table, _) => table == block.as_str(),
-                    _ => false,
-                })
+            self.doc(document).is_ok_and(|doc| {
+                written_paths(doc, hash)
+                    .iter()
+                    .filter_map(|path| target(document, path))
+                    .any(|target| match target {
+                        Target::Block(id) | Target::Table(id) => id == block.as_str(),
+                        Target::Row(table, _) | Target::Field(table, _) => table == block.as_str(),
+                        _ => false,
+                    })
             })
         })
     }
@@ -306,7 +343,7 @@ impl<S: Store> Workspace<S> {
             let doc = self.doc(&document)?;
             if then
                 .iter()
-                .any(|hash| doc.get_change_by_hash(hash).is_none())
+                .any(|hash| doc.get_change_meta_by_hash(hash).is_none())
             {
                 continue;
             }

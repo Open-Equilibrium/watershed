@@ -1,5 +1,6 @@
 use std::cell::RefCell;
 use std::cmp::Ordering;
+use std::collections::HashMap;
 use std::fmt;
 use std::rc::Rc;
 
@@ -49,6 +50,14 @@ pub trait Resolve {
 
     fn linked(&mut self, _link: &Reference, _field: &Reference) -> Operand {
         Operand::Value(Value::Error(Failure::Name))
+    }
+
+    fn settled(&self, _column: &[String; 2]) -> bool {
+        false
+    }
+
+    fn results(&mut self) -> Option<&mut HashMap<String, Result<Value, Failure>>> {
+        None
     }
 
     fn enter(&mut self) -> bool {
@@ -528,7 +537,7 @@ impl Eval<'_> {
                 }
                 left
             }
-            Expr::Call(name, args) => self.call(name, args).unwrap_or_else(Value::Error),
+            Expr::Call(name, args) => self.kept(name, args).unwrap_or_else(Value::Error),
         }
     }
 
@@ -603,6 +612,49 @@ impl Eval<'_> {
             Value::Text(_) => Err(Failure::Value),
             value => Ok(number(&value)? != 0.0),
         }
+    }
+
+    fn kept(&self, name: &str, args: &[Expr]) -> Outcome<Value> {
+        let Some(key) = self.key(name, args) else {
+            return self.call(name, args);
+        };
+        if let Some(results) = self.resolver.borrow_mut().results()
+            && let Some(result) = results.get(&key)
+        {
+            return result.clone();
+        }
+        let result = self.call(name, args);
+        if let Some(results) = self.resolver.borrow_mut().results() {
+            results.insert(key, result.clone());
+        }
+        result
+    }
+
+    fn key(&self, name: &str, args: &[Expr]) -> Option<String> {
+        if !REDUCERS.contains(&name) {
+            return None;
+        }
+        let mut key = name.to_string();
+        let mut reduces = false;
+        for arg in args {
+            let part = match arg {
+                Expr::Value(value) => format!(" ={value:?}"),
+                Expr::Ref(index) => match <&[String; 2]>::try_from(self.references[*index].ids()) {
+                    Ok(column) if self.resolver.borrow().settled(column) => {
+                        reduces = true;
+                        format!(" {column:?}")
+                    }
+                    Ok(_) => return None,
+                    Err(_) => match self.operand(arg) {
+                        Operand::Value(value) => format!(" {value:?}"),
+                        Operand::Range(_) => return None,
+                    },
+                },
+                _ => return None,
+            };
+            key.push_str(&part);
+        }
+        reduces.then_some(key)
     }
 
     fn call(&self, name: &str, args: &[Expr]) -> Outcome<Value> {
@@ -803,6 +855,20 @@ fn each(operands: &[Operand]) -> impl Iterator<Item = (&Value, bool)> {
         values.iter().map(move |value| (value, direct))
     })
 }
+
+const REDUCERS: [&str; 11] = [
+    "SUM",
+    "AVERAGE",
+    "PRODUCT",
+    "MIN",
+    "MAX",
+    "MEDIAN",
+    "COUNT",
+    "COUNTA",
+    "SUMIF",
+    "COUNTIF",
+    "AVERAGEIF",
+];
 
 fn arity(name: &str) -> Option<(usize, usize)> {
     Some(match name {

@@ -217,8 +217,7 @@ impl<S: Store> Workspace<S> {
             let Some(change) = doc.get_change_by_hash(hash) else {
                 continue;
             };
-            let deps = change.deps().to_vec();
-            if patch::touched(&doc.diff(&deps, &[*hash]))
+            if patch::touched(&patch::of_change(doc, &change, false))
                 .iter()
                 .any(|(_, key)| key == page.as_str())
             {
@@ -480,7 +479,7 @@ impl<S: Store> Workspace<S> {
             .chain(touched.iter().cloned())
             .collect();
         for kept in &shown {
-            self.changes_of(kept, &mut changed, &mut index)?;
+            self.changes_of(kept, None, &mut changed, &mut index)?;
         }
         for source in &sources {
             index.push(removed_index(Found::Source, source.as_str()));

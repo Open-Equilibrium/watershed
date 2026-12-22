@@ -166,3 +166,52 @@ fn lists_its_references_and_rejects_what_it_cannot_read() {
     }
     assert_eq!(shown(&nested(MAX_NESTING)), "1");
 }
+
+#[test]
+fn a_reduction_of_settled_columns_runs_once_for_the_same_values() {
+    struct Settled {
+        sheet: Sheet,
+        reads: usize,
+        results: HashMap<String, Result<Value, Failure>>,
+    }
+    impl Resolve for Settled {
+        fn resolve(&mut self, reference: &Reference) -> Operand {
+            self.reads += usize::from(reference.ids().len() == 2);
+            self.sheet.resolve(reference)
+        }
+
+        fn settled(&self, _column: &[String; 2]) -> bool {
+            true
+        }
+
+        fn results(&mut self) -> Option<&mut HashMap<String, Result<Value, Failure>>> {
+            Some(&mut self.results)
+        }
+    }
+    let mut settled = Settled {
+        sheet: Sheet::new(),
+        reads: 0,
+        results: HashMap::new(),
+    };
+    for (source, expected, reads) in [
+        ("SUM($A)", "1284.5", 1),
+        ("$L / SUM($A)", "0.557", 0),
+        ("AVERAGE($A)", "428.1", 1),
+        ("SUM($A, $N)", "1284.5", 1),
+        ("SUM($A, \"10\")", "1294.5", 1),
+        ("SUM($A, 10)", "1294.5", 1),
+        ("COUNTIF($C, \"Food\")", "2", 1),
+        ("COUNTIF($C, \"Fun\")", "1", 1),
+        ("SUMIF($C, \"Food\", $A)", "84.5", 2),
+        ("COUNTIF($C, \"Food\") + SUMIF($C, \"Food\", $A)", "86.5", 0),
+        ("MAX($A) - MIN($A)", "815.5", 2),
+    ] {
+        let formula = Formula::parse(&expand(source)).unwrap();
+        for reads in [reads, 0] {
+            settled.reads = 0;
+            let shown = formula.evaluate(&mut settled).to_string();
+            assert!(shown.starts_with(expected), "{source}: {shown}");
+            assert_eq!(settled.reads, reads, "{source}");
+        }
+    }
+}
