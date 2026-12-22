@@ -21,37 +21,32 @@ class ThreadSelection extends ChangeNotifier {
       if (holds(listed)) listed,
   ];
 
+  bool get active => threads.isNotEmpty;
+
+  void add(HostThread listed) {
+    _anchor = refOf(listed);
+    _refs.add(refOf(listed));
+    notifyListeners();
+  }
+
   void toggle(HostThread listed) {
     final ref = refOf(listed);
-    final open = this.open;
-    if (_refs.isEmpty && open != null && refOf(open) != ref) {
-      _refs.addAll([refOf(open), ref]);
-    } else if (!_refs.remove(ref)) {
-      _refs.add(ref);
-    }
-    if (_refs.contains(ref)) {
-      _anchor = ref;
-    } else if (_anchor == ref) {
-      _anchor = null;
-    }
+    if (!_refs.remove(ref)) return add(listed);
+    if (_anchor == ref) _anchor = null;
     notifyListeners();
   }
 
   void extendTo(HostThread listed) {
     final refs = [for (final shown in order) refOf(shown)];
     final open = this.open;
-    final anchor = _refs.isEmpty && open != null ? refOf(open) : _anchor;
+    final anchor = !active && open != null ? refOf(open) : _anchor;
     final from = anchor == null ? -1 : refs.indexOf(anchor);
     final to = refs.indexOf(refOf(listed));
-    if (from < 0 || to < 0) {
-      _refs.add(refOf(listed));
-      _anchor = refOf(listed);
-    } else {
-      _refs.addAll(
-        from <= to ? refs.sublist(from, to + 1) : refs.sublist(to, from + 1),
-      );
-      _anchor = anchor;
-    }
+    if (from < 0 || to < 0) return add(listed);
+    _refs.addAll(
+      from <= to ? refs.sublist(from, to + 1) : refs.sublist(to, from + 1),
+    );
+    _anchor = anchor;
     notifyListeners();
   }
 

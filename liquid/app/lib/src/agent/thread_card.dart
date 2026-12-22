@@ -55,8 +55,10 @@ class ThreadCard extends StatelessWidget {
     final selection = this.selection;
     if (selection != null) {
       final keys = HardwareKeyboard.instance;
-      if (keys.isMetaPressed) return selection.toggle(listed);
       if (keys.isShiftPressed) return selection.extendTo(listed);
+      if (keys.isMetaPressed && selection.active) {
+        return selection.toggle(listed);
+      }
       selection.clear();
     }
     openCard(state, listed, onShow);
@@ -79,6 +81,9 @@ class ThreadCard extends StatelessWidget {
       shown: selected,
       onShow: onShow,
       onMove: onMove,
+      onSelect: selection == null || chosen
+          ? null
+          : () => selection!.add(listed),
     );
     return RowMenu(
       actions: several

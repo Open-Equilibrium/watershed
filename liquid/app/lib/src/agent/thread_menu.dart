@@ -43,6 +43,7 @@ class ThreadMenu {
     required this.shown,
     required this.onShow,
     this.onMove,
+    this.onSelect,
   });
 
   final BuildContext context;
@@ -52,6 +53,7 @@ class ThreadMenu {
   final bool shown;
   final VoidCallback? onShow;
   final void Function(HostThread listed)? onMove;
+  final VoidCallback? onSelect;
 
   BridgeThreadSummary get thread => listed.thread;
 
@@ -207,6 +209,7 @@ class ThreadMenu {
       _toProject,
     _elsewhere,
     null,
+    if (onSelect case final onSelect?) RowAction('Select', onSelect),
     _copies,
     if (shown) ...[null, _export],
     null,

@@ -56,10 +56,10 @@ void main() {
   const command = LogicalKeyboardKey.metaLeft;
   const shift = LogicalKeyboardKey.shiftLeft;
 
-  testWidgets('⌘-click and Shift-click select threads, which settle together, '
+  testWidgets('Select and Shift-click select threads, which settle together, '
       'each on its own host', (tester) async {
     final bench = await showThreads(tester);
-    await clickWith(tester, command, 'one');
+    await bench.choose('Thread one', ['Select']);
     await clickWith(tester, shift, 'three');
     await clickWith(tester, command, 'two');
     await clickWith(tester, command, 'far');
@@ -75,10 +75,30 @@ void main() {
     expect(box.calls, contains('undo settle far'));
   });
 
+  testWidgets('Shift-click selects from the open thread, and ⌘-click selects '
+      'only while a selection exists', (tester) async {
+    final bench = await showThreads(tester);
+    await clickWith(tester, command, 'one');
+    expect(bench.host.calls, contains('open one'));
+
+    await clickWith(tester, shift, 'three');
+    expect(bench.host.calls, isNot(contains('open three')));
+    await bench.openMenu('Thread two');
+    expectOne(find.text('Settle (3)'));
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+
+    for (final id in ['one', 'two', 'three']) {
+      await clickWith(tester, command, id);
+    }
+    await clickWith(tester, command, 'two');
+    expect(bench.host.calls, contains('open two'));
+  });
+
   testWidgets('a failed bulk action names the threads and hosts it missed and '
       'keeps them selected', (tester) async {
     final bench = await showThreads(tester);
-    await clickWith(tester, command, 'one');
+    await clickWith(tester, shift, 'one');
     await clickWith(tester, command, 'far');
     box.failures['snoozeThread'] = StateError('offline');
     await bench.choose('Thread one', ['Snooze (2)', 'In 1 hour']);
@@ -97,7 +117,7 @@ void main() {
   testWidgets('deleting several threads asks first, and a plain click ends '
       'the selection', (tester) async {
     final bench = await showThreads(tester);
-    await clickWith(tester, command, 'one');
+    await clickWith(tester, shift, 'one');
     await clickWith(tester, command, 'two');
     await bench.choose('Thread one', ['Delete (2)']);
     expectOne(find.text('Delete 2 threads?'));
@@ -107,7 +127,7 @@ void main() {
       containsAll(['delete one worktree=false', 'delete two worktree=false']),
     );
 
-    await clickWith(tester, command, 'three');
+    await clickWith(tester, shift, 'three');
     await clickWith(tester, command, 'far');
     await tap(tester, _card('three'));
     expect(bench.host.calls, contains('open three'));
