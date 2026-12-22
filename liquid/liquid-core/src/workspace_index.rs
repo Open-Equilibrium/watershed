@@ -89,11 +89,9 @@ impl<S: Store> Workspace<S> {
             Found::Row => self.id_hits(query)?,
             _ => Vec::new(),
         };
-        for hit in self.store.search(&words, found, limit)? {
-            if hits.iter().all(|known| known.id != hit.id) {
-                hits.push(hit);
-            }
-        }
+        let named: HashSet<String> = hits.iter().map(|hit| hit.id.clone()).collect();
+        let worded = self.store.search(&words, found, limit)?.into_iter();
+        hits.extend(worded.filter(|hit| !named.contains(&hit.id)));
         hits.truncate(limit);
         Ok(hits)
     }

@@ -5,7 +5,8 @@ use automerge::{AutoCommit, ObjId, ObjType, ReadDoc, ScalarValue, Value};
 use serde::{Deserialize, Serialize};
 
 use crate::model::{self, BLOCKS, KIND, NAME, SORT, WRITTEN};
-use crate::numbering::{self, GIVEN, NUMBER, NumberedId, PREFIX};
+use crate::numbering::{self, GIVEN, NUMBER, PREFIX};
+use crate::shown_id::{self, MAX_NUMBER, NumberedId};
 use crate::{BlockId, Cell, Error, FieldId, FieldKind, OptionId, Place, RowId};
 
 const DATABASE: &str = "database";
@@ -31,6 +32,20 @@ pub struct Database {
     pub fields: Vec<Field>,
 }
 
+impl Field {
+    pub(crate) fn number_of(&self, id: &str) -> Option<u64> {
+        let own: Vec<&str> = std::iter::once(&self.prefix)
+            .chain(&self.former)
+            .map(String::as_str)
+            .collect();
+        shown_id::number_in(&own, id)
+    }
+
+    pub(crate) fn typed_number(&self, id: &str) -> Option<u64> {
+        shown_id::number(id.trim()).or_else(|| self.number_of(id))
+    }
+}
+
 impl Database {
     pub fn title(&self) -> Option<&Field> {
         self.fields.iter().find(|field| field.kind != FieldKind::Id)
@@ -47,6 +62,7 @@ pub struct Field {
     pub format: NumberFormat,
     pub link: Option<BlockId>,
     pub prefix: String,
+    pub former: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -160,7 +176,10 @@ impl Index {
             .map(|row| Indexed {
                 sort: row.sort().unwrap_or_default().to_string(),
                 written: row.get(WRITTEN) == Some("true"),
-                number: row.get(NUMBER).and_then(|number| number.parse().ok()),
+                number: row
+                    .get(NUMBER)
+                    .and_then(|number| number.parse().ok())
+                    .filter(|number| (1..=MAX_NUMBER).contains(number)),
                 cells: cells(doc, &rows_map, &row.id, &kinds),
                 id: RowId::stored(&row.id),
             })
@@ -1059,6 +1078,7 @@ pub(crate) fn read(doc: &AutoCommit, block: &BlockId) -> Result<Option<Database>
                 formula: field.get(FORMULA).unwrap_or_default().to_string(),
                 link: field.get(LINK).map(BlockId::stored),
                 prefix: field.get(PREFIX).unwrap_or_default().to_string(),
+                former: Vec::new(),
                 format: field
                     .get(FORMAT)
                     .and_then(|json| serde_json::from_str(json).ok())

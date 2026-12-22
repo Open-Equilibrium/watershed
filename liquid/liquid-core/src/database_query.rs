@@ -5,8 +5,9 @@ use std::collections::HashMap;
 use automerge::AutoCommit;
 use serde::{Deserialize, Serialize};
 
-use crate::database::{Database, Index, Indexed, OPTIONS, Row, field, map, read, valid_date};
+use crate::database::{Database, Field, Index, Indexed, OPTIONS, Row, field, map, valid_date};
 use crate::model;
+use crate::shown_id;
 use crate::{BlockId, Cell, Error, FieldId, FieldKind, RowId};
 
 pub const MAX_FILTER_TEXT: usize = 1_000;
@@ -127,10 +128,10 @@ pub(crate) fn rows(
     doc: &AutoCommit,
     index: &Index,
     block: &BlockId,
+    database: &Database,
     query: &RowQuery,
 ) -> Result<Rows, Error> {
-    let query = &usable(doc, block, query);
-    let database = read(doc, block)?.ok_or(Error::NotFound)?;
+    let query = &usable(doc, block, database, query);
     let live: Vec<&FieldId> = database.fields.iter().map(|field| &field.id).collect();
     let plain = query.filters.is_empty()
         && query.within.is_none()
@@ -145,7 +146,7 @@ pub(crate) fn rows(
             uses: Vec::new(),
         });
     }
-    let rows = matching(&database, query, index.rows.iter());
+    let rows = matching(database, query, index.rows.iter());
     Ok(Rows {
         count: rows.len(),
         rows: rows
@@ -167,7 +168,7 @@ pub(crate) fn indexed_groups(
     query: &RowQuery,
     field: &FieldId,
 ) -> Result<Vec<Group>, Error> {
-    let query = &usable(doc, block, query);
+    let query = &usable(doc, block, database, query);
     groups(
         database,
         query,
@@ -303,12 +304,45 @@ pub(crate) fn groups(
     Ok(groups)
 }
 
-fn usable(doc: &AutoCommit, block: &BlockId, query: &RowQuery) -> RowQuery {
+fn id_field<'a>(database: &'a Database, filter: &Filter) -> Option<&'a Field> {
+    let mut fields = database.fields.iter();
+    fields.find(|field| field.id == filter.field && field.kind == FieldKind::Id)
+}
+
+pub(crate) fn numbered(database: &Database, filters: &mut [Filter]) -> Result<(), Error> {
+    for filter in filters {
+        let Some(field) = id_field(database, filter) else {
+            continue;
+        };
+        if let Match::Is(value) | Match::IsNot(value) | Match::Above(value) | Match::Below(value) =
+            &mut filter.matches
+            && let Cell::Text(typed) = value
+        {
+            let number = field.typed_number(typed).ok_or_else(|| {
+                Error::Refused(format!("“{}” is no ID of this Table.", typed.trim()))
+            })?;
+            *value = Cell::Number(number as f64);
+        }
+    }
+    Ok(())
+}
+
+fn usable(doc: &AutoCommit, block: &BlockId, database: &Database, query: &RowQuery) -> RowQuery {
     let mut kept = query.clone();
     kept.sorts
         .retain(|sort| check_sort(doc, block, sort) != Err(Error::WrongKind));
-    kept.filters
-        .retain(|filter| check_filter(doc, block, filter) != Err(Error::WrongKind));
+    kept.filters.retain_mut(|filter| {
+        numbered(database, std::slice::from_mut(filter)).is_ok()
+            && check_filter(doc, block, filter) != Err(Error::WrongKind)
+    });
+    for filter in &mut kept.filters {
+        if let Some(field) = id_field(database, filter)
+            && let Match::Contains(part) = &mut filter.matches
+            && let Some(number) = field.number_of(part)
+        {
+            *part = shown_id::written(&field.prefix, number);
+        }
+    }
     kept
 }
 
@@ -344,6 +378,9 @@ pub(crate) fn matching<R: QueryRow>(
     if !R::COMPUTED
         && let Some(search) = query.search.as_deref().filter(|text| !text.is_empty())
     {
+        let mut ids = database.fields.iter();
+        let id = ids.find(|field| field.kind == FieldKind::Id);
+        let named = id.and_then(|field| field.number_of(search));
         let search = search.to_lowercase();
         let options: HashMap<_, _> = database
             .fields
@@ -357,6 +394,7 @@ pub(crate) fn matching<R: QueryRow>(
                 .iter()
                 .any(|field| match row.value(&field.id).as_deref() {
                     Some(Cell::Text(text)) => text.to_lowercase().contains(&search),
+                    Some(Cell::Id(id)) if named.is_some() => id.number == named,
                     Some(Cell::Id(id)) => id.to_string().to_lowercase().contains(&search),
                     Some(Cell::Select(option)) => options
                         .get(option.as_str())
@@ -541,12 +579,11 @@ fn given(cell: Option<&Cell>) -> Option<&Cell> {
 
 pub(crate) fn matches(cell: Option<&Cell>, matches: &Match) -> bool {
     if let Some(Cell::Id(id)) = given(cell) {
-        let number = id.number.map(|number| Cell::Number(number as f64));
-        let shown = Cell::Text(id.to_string());
-        return match matches {
-            Match::Contains(_) => self::matches(Some(&shown), matches),
-            _ => self::matches(number.as_ref(), matches),
+        let value = match (matches, id.number) {
+            (Match::Contains(_), _) => Some(Cell::Text(id.to_string())),
+            (_, number) => number.map(|number| Cell::Number(number as f64)),
         };
+        return self::matches(value.as_ref(), matches);
     }
     match (matches, given(cell)) {
         (Match::ThisRow, _) => false,

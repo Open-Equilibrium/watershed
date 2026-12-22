@@ -433,7 +433,8 @@ fn ids_sort_and_filter_as_numbers_and_are_found_in_the_table() {
     assert_eq!(read(w, vec![Match::Is(number(10.0))], false, ""), [10]);
     let between = vec![Match::Above(number(8.0)), Match::Below(number(11.0))];
     assert_eq!(read(w, between, false, ""), [9, 10]);
-    assert_eq!(read(w, vec![], false, "app-1"), [1, 10, 11, 12]);
+    assert_eq!(read(w, vec![], false, "app-1"), [1]);
+    assert_eq!(read(w, vec![], false, "1"), [1, 10, 11, 12]);
     assert_eq!(
         read(w, vec![Match::Contains("-12".into())], false, ""),
         [12]
@@ -568,4 +569,320 @@ fn a_prefix_two_devices_took_apart_leads_to_both_rows() {
     let mut found = hits(&mut w, "APP-1");
     found.sort();
     assert_eq!(found, ["Another one", "One"]);
+}
+
+fn numbers_where(
+    w: &mut Workspace,
+    table: &BlockId,
+    matches: Option<Match>,
+    search: &str,
+) -> Vec<u64> {
+    let fields = w.database(table).unwrap().unwrap().fields;
+    let id = fields
+        .into_iter()
+        .find(|field| field.kind == FieldKind::Id)
+        .unwrap()
+        .id;
+    let query = liquid_core::RowQuery {
+        filters: matches
+            .into_iter()
+            .map(|matches| Filter {
+                field: id.clone(),
+                matches,
+            })
+            .collect(),
+        search: Some(search.into()),
+        ..all()
+    };
+    let rows = w.rows(table, &query).unwrap().rows;
+    rows.iter()
+        .map(|row| match row.cell(&id) {
+            Some(Cell::Id(id)) => id.number.unwrap(),
+            other => panic!("{other:?}"),
+        })
+        .collect()
+}
+
+fn typed(id: &str) -> Cell {
+    Cell::Text(id.into())
+}
+
+#[test]
+fn an_id_is_the_same_however_it_is_written() {
+    let mut t = requests(&["row"; 12]);
+    let field = give_ids(&mut t.w, &t.table, "REQ");
+    set_prefix(&mut t.w, &t.table, &field, "APP");
+    let w = &mut t.w;
+    for same in [
+        "APP-12", "app 12", "app12", "APP-0012", " App-12 ", "req-12", "REQ012",
+    ] {
+        assert_eq!(hits(w, same).len(), 1, "{same}");
+        assert_eq!(numbers_where(w, &t.table, None, same), [12], "{same}");
+        let is = Some(Match::Is(typed(same)));
+        assert_eq!(numbers_where(w, &t.table, is, ""), [12], "{same}");
+        let contains = Some(Match::Contains(same.into()));
+        assert_eq!(numbers_where(w, &t.table, contains, ""), [12], "{same}");
+    }
+    let bare = Some(Match::Below(typed("002")));
+    assert_eq!(numbers_where(w, &t.table, bare, ""), [1]);
+    for none in ["APP-0", "APP--1", "APP-00000000000000001", "LAW-1", "A PP1"] {
+        assert!(hits(w, none).is_empty(), "{none}");
+        assert!(numbers_where(w, &t.table, None, none).is_empty(), "{none}");
+    }
+    let long = "a1".repeat(500);
+    assert!(hits(w, &long).is_empty());
+}
+
+#[test]
+fn an_id_under_a_prefix_that_ends_in_a_digit_belongs_to_the_table_that_has_it() {
+    let mut t = requests(&["a", "b", "c"]);
+    give_ids(&mut t.w, &t.table, "TASK2");
+    let area = t.w.areas().unwrap()[0].id.clone();
+    let other = table_in_area(&mut t.w, &area, "Other");
+    give_ids(&mut t.w, &other, "TASK");
+    let w = &mut t.w;
+    let is = Some(Match::Is(typed("task23")));
+    assert_eq!(numbers_where(w, &t.table, is, ""), [3]);
+    assert_eq!(numbers_where(w, &t.table, None, "TASK22"), [2]);
+    assert_eq!(hits(w, "task23"), ["c"]);
+
+    let area = w.areas().unwrap()[0].id.clone();
+    let keyed = table_in_area(w, &area, "Keys");
+    let name = w.database(&keyed).unwrap().unwrap().fields[0].id.clone();
+    for key in ["V25", "V212"] {
+        add(w, &keyed, &name, key);
+    }
+    apply(w, id_field_from(&keyed, "V2", &name)).unwrap();
+    assert_eq!(listed(w, &keyed), ["V2-5", "V2-12"]);
+}
+
+fn id_field_from(table: &BlockId, prefix: &str, column: &FieldId) -> Mutation {
+    Mutation::AddIdField {
+        block: table.clone(),
+        place: Place::First,
+        name: "ID".into(),
+        prefix: prefix.into(),
+        numbers: Some(column.clone()),
+    }
+}
+
+#[test]
+fn a_filter_by_id_is_kept_as_its_number_and_refused_when_it_is_no_id() {
+    let mut t = requests(&["a", "b"]);
+    let field = give_ids(&mut t.w, &t.table, "REQ");
+    set_prefix(&mut t.w, &t.table, &field, "APP");
+    let view = t.w.views(&t.page, 0, usize::MAX).unwrap().remove(0);
+    let filtered = |matches: Match| Mutation::SetTabFilter {
+        page: t.page.clone(),
+        view: view.id.clone(),
+        tab: view.tabs[0].id.clone(),
+        filters: vec![Filter {
+            field: field.clone(),
+            matches,
+        }],
+    };
+    apply(&mut t.w, filtered(Match::Is(typed("req 2")))).unwrap();
+    let kept = t.w.views(&t.page, 0, usize::MAX).unwrap().remove(0);
+    let filter = &kept.tabs[0].setup.filters[0];
+    assert_eq!(filter.matches, Match::Is(Cell::Number(2.0)));
+    assert_eq!(
+        apply(&mut t.w, filtered(Match::Is(typed("LAW-2")))).unwrap_err(),
+        Error::Refused("“LAW-2” is no ID of this Table.".into())
+    );
+
+    let reacting = |id: &str| Mutation::CreateAutomation {
+        setup: Box::new(AutomationSetup {
+            name: "Second".into(),
+            trigger: Some(Trigger::FieldChanged(t.table.clone(), t.name.clone())),
+            conditions: vec![Filter {
+                field: field.clone(),
+                matches: Match::Is(typed(id)),
+            }],
+            steps: Vec::new(),
+        }),
+    };
+    created(&mut t.w, reacting("app2"));
+    let setup = t.w.automations().unwrap().remove(0).setup;
+    assert_eq!(setup.conditions[0].matches, Match::Is(Cell::Number(2.0)));
+    let refused = apply(&mut t.w, reacting("LAW-2")).unwrap_err();
+    assert!(matches!(refused, Error::Refused(_)), "{refused:?}");
+}
+
+const HIGHEST: u64 = (1 << 53) - 1;
+
+#[test]
+fn the_highest_number_is_exact_and_the_last_one() {
+    let highest = format!("APP-{HIGHEST}");
+    let below = format!("APP-{}", HIGHEST - 1);
+    let mut t = requests(&[&below, &highest]);
+    apply(&mut t.w, id_field_from(&t.table, "APP", &t.name)).unwrap();
+    assert_eq!(listed(&mut t.w, &t.table), [below, highest.clone()]);
+    assert_eq!(hits(&mut t.w, &highest), [highest.as_str()]);
+    for matches in [
+        Match::Is(typed(&highest)),
+        Match::Above(Cell::Number((HIGHEST - 1) as f64)),
+    ] {
+        assert_eq!(
+            numbers_where(&mut t.w, &t.table, Some(matches), ""),
+            [HIGHEST]
+        );
+    }
+    let next = Mutation::AddRow {
+        block: t.table.clone(),
+        place: Place::Last,
+        cells: Vec::new(),
+    };
+    let used_up = Error::Refused("This Table has no number left for another row.".into());
+    assert_eq!(apply(&mut t.w, next).unwrap_err(), used_up);
+    assert_eq!(t.w.rows(&t.table, &all()).unwrap().count, 2);
+
+    let mut t = requests(&[&highest, "soon"]);
+    let refused = apply(&mut t.w, id_field_from(&t.table, "APP", &t.name)).unwrap_err();
+    assert_eq!(refused, used_up);
+}
+
+#[test]
+fn undoing_the_field_takes_back_the_numbers_it_gave() {
+    let mut t = requests(&["APP-12", "APP-7"]);
+    give_ids(&mut t.w, &t.table, "APP");
+    t.w.undo(&owner()).unwrap().unwrap();
+    t.w.redo(&owner()).unwrap().unwrap();
+    assert_eq!(listed(&mut t.w, &t.table), ["APP-1", "APP-2"]);
+    t.w.undo(&owner()).unwrap().unwrap();
+    let from_keys = id_field_from(&t.table, "APP", &t.name);
+    apply(&mut t.w, from_keys.clone()).unwrap();
+    assert_eq!(listed(&mut t.w, &t.table), ["APP-12", "APP-7"]);
+    t.w.undo(&owner()).unwrap().unwrap();
+    add(&mut t.w, &t.table, &t.name, "Third");
+    give_ids(&mut t.w, &t.table, "APP");
+    assert_eq!(listed(&mut t.w, &t.table), ["APP-1", "APP-2", "APP-3"]);
+}
+
+#[test]
+fn undoing_the_field_leaves_the_numbers_once_another_row_got_one() {
+    let mut t = requests(&["APP-12", "APP-7"]);
+    give_ids(&mut t.w, &t.table, "APP");
+    add(&mut t.w, &t.table, &t.name, "Third");
+    t.w.undo(&owner()).unwrap().unwrap();
+    t.w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(listed(&mut t.w, &t.table), ["", ""]);
+    assert_eq!(
+        apply(&mut t.w, id_field_from(&t.table, "APP", &t.name)).unwrap_err(),
+        Error::Refused("The rows of this Table keep the numbers they have.".into())
+    );
+    give_ids(&mut t.w, &t.table, "APP");
+    add(&mut t.w, &t.table, &t.name, "Fourth");
+    assert_eq!(listed(&mut t.w, &t.table), ["APP-1", "APP-2", "APP-4"]);
+}
+
+#[test]
+fn undoing_the_field_leaves_the_numbers_another_device_gave_as_well() {
+    let t = requests(&["One", "Two"]);
+    let store = t.w.into_store();
+    let mut desk = Workspace::open(store.clone()).unwrap();
+    let mut laptop = Workspace::open(store).unwrap();
+    give_ids(&mut desk, &t.table, "APP");
+    give_ids(&mut laptop, &t.table, "BUG");
+    let mut w = merged(desk, laptop, &[&t.table]);
+    assert_eq!(listed(&mut w, &t.table).len(), 2);
+    w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(listed(&mut w, &t.table), ["BUG-1", "BUG-2"]);
+}
+
+#[test]
+fn only_an_undo_that_brings_a_prefix_back_may_change_it() {
+    let mut t = requests(&["One"]);
+    let area = t.w.areas().unwrap()[0].id.clone();
+    let other = table_in_area(&mut t.w, &area, "Other");
+    let store = t.w.into_store();
+    let mut desk = Workspace::open(store.clone()).unwrap();
+    let mut laptop = Workspace::open(store).unwrap();
+    give_ids(&mut desk, &t.table, "APP");
+    let theirs = give_ids(&mut laptop, &other, "APP");
+    let mut w = merged(desk, laptop, &[&t.table, &other]);
+    let prefix = |w: &mut Workspace, table: &BlockId| {
+        w.database(table).unwrap().unwrap().fields[0].prefix.clone()
+    };
+    for table in [&t.table, &other] {
+        row(&mut w, table);
+        w.undo(&owner()).unwrap().unwrap();
+        assert_eq!(prefix(&mut w, table), "APP");
+    }
+    set_prefix(&mut w, &other, &theirs, "BUG");
+    w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(prefix(&mut w, &other), "APP2");
+    assert_eq!(prefix(&mut w, &t.table), "APP");
+}
+
+#[test]
+fn a_text_that_ends_in_an_id_leads_to_its_row() {
+    let mut t = requests(&["Quotes", "Exports"]);
+    let field = give_ids(&mut t.w, &t.table, "REQ");
+    set_prefix(&mut t.w, &t.table, &field, "APP");
+    let mut ending = |text: &str| {
+        let (id, hits) = t.w.id_at_end(text).unwrap()?;
+        let shown: Vec<_> = hits.into_iter().filter_map(|hit| hit.shown_id).collect();
+        Some((id, shown.join(" ")))
+    };
+    for (text, id, shown) in [
+        ("We wait for app-2", "app-2", "APP-2"),
+        ("über (APP 1", "APP 1", "APP-1"),
+        ("see REQ-02", "REQ-02", "APP-2"),
+        ("app2", "app2", "APP-2"),
+        ("the 9 APP-2", "APP-2", "APP-2"),
+        ("ISO-9001", "ISO-9001", ""),
+        ("app2-2", "app2-2", ""),
+    ] {
+        assert_eq!(ending(text), Some((id.into(), shown.into())), "{text}");
+    }
+    for text in ["", "app-2 ", "app-", "2", "x-app-2", "üapp-2", "1 2"] {
+        assert_eq!(ending(text), None, "{text}");
+    }
+    assert_eq!(ending(&"app2".repeat(1_000)), None);
+}
+
+fn offer(
+    w: &mut Workspace,
+    table: &BlockId,
+    prefix: Option<&str>,
+) -> (String, bool, bool, [usize; 2]) {
+    let offer = w.id_offer(table, prefix).unwrap();
+    let column = offer.column.is_some();
+    (
+        offer.prefix,
+        offer.numbered,
+        column,
+        [offer.from_column, offer.new_numbers],
+    )
+}
+
+#[test]
+fn a_column_of_keys_is_offered_with_what_becomes_of_every_row() {
+    let mut t = requests(&["OLD-7", "old 9", "OLD-7", "soon", ""]);
+    let kept = |prefix: &str| (prefix.to_owned(), false, true, [2, 3]);
+    assert_eq!(offer(&mut t.w, &t.table, None), kept("OLD"));
+    assert_eq!(offer(&mut t.w, &t.table, Some("new")), kept("NEW"));
+    apply(&mut t.w, id_field_from(&t.table, "OLD", &t.name)).unwrap();
+    assert_eq!(
+        listed(&mut t.w, &t.table),
+        ["OLD-7", "OLD-9", "OLD-10", "OLD-11", "OLD-12"]
+    );
+    let numbered = ("OLD".to_owned(), true, false, [0, 0]);
+    assert_eq!(offer(&mut t.w, &t.table, Some("OLD")), numbered);
+
+    let area = t.w.areas().unwrap()[0].id.clone();
+    let other = table_in_area(&mut t.w, &area, "2 Old-timers");
+    assert_eq!(
+        offer(&mut t.w, &other, None),
+        ("OLD2".to_owned(), false, false, [0, 0])
+    );
+    let name = t.w.database(&other).unwrap().unwrap().fields[0].id.clone();
+    for key in ["T21", "T22", "T213"] {
+        add(&mut t.w, &other, &name, key);
+    }
+    assert_eq!(offer(&mut t.w, &other, None).0, "T");
+    let two = ("T2".to_owned(), false, true, [3, 0]);
+    assert_eq!(offer(&mut t.w, &other, Some("T2")), two);
+    apply(&mut t.w, id_field_from(&other, "T2", &name)).unwrap();
+    assert_eq!(listed(&mut t.w, &other), ["T2-1", "T2-2", "T2-13"]);
 }

@@ -6,11 +6,12 @@ use automerge::{ActorId, AutoCommit, ROOT};
 use sha2::{Digest, Sha256};
 
 use crate::model::{self, BLOCKS, TABLE, TABLES, VIEWS, WRITTEN};
+use crate::numbering;
 use crate::store::Store;
 use crate::workspace::{Loaded, Workspace, Written};
 use crate::{
-    AreaId, BlockId, BlockKind, Changed, Dependent, Document, Error, Mutation, PageId, RowId, Used,
-    chart, database,
+    AreaId, BlockId, BlockKind, Changed, Dependent, Document, Error, FieldId, Mutation, PageId,
+    RowId, Used, chart, database,
 };
 
 const ROW: &str = "row";
@@ -85,6 +86,12 @@ pub struct RowPlace {
     pub row: RowId,
     pub title: String,
     pub written: bool,
+}
+
+#[derive(Default)]
+pub(crate) struct Held {
+    rows: HashSet<(BlockId, RowId)>,
+    prefixes: HashSet<(BlockId, FieldId, String)>,
 }
 
 impl<S: Store> Workspace<S> {
@@ -341,25 +348,26 @@ impl<S: Store> Workspace<S> {
         Ok(())
     }
 
-    pub(crate) fn rows_of(
-        &mut self,
-        documents: &[Document],
-    ) -> Result<HashSet<(BlockId, RowId)>, Error> {
-        let mut rows = HashSet::new();
+    pub(crate) fn rows_of(&mut self, documents: &[Document]) -> Result<Held, Error> {
+        let mut held = Held::default();
         for document in documents {
             let Document::Table(table) = document else {
                 continue;
             };
-            let (_, index) = self.database_index(table)?;
-            rows.extend(index.row_ids().into_iter().map(|row| (table.clone(), row)));
+            let (doc, index) = self.database_index(table)?;
+            let rows = index.row_ids().into_iter();
+            held.rows.extend(rows.map(|row| (table.clone(), row)));
+            let prefixes = numbering::prefixes(doc, table)?.into_iter();
+            held.prefixes
+                .extend(prefixes.map(|(field, prefix)| (table.clone(), field, prefix)));
         }
-        Ok(rows)
+        Ok(held)
     }
 
     pub(crate) fn remark_row_pages(
         &mut self,
         documents: &[Document],
-        before: &HashSet<(BlockId, RowId)>,
+        before: &Held,
     ) -> Result<Vec<Document>, Error> {
         for document in documents {
             if let Some(loaded) = self.docs.get_mut(document) {
@@ -371,8 +379,8 @@ impl<S: Store> Workspace<S> {
             touched: documents.to_vec(),
             ..Written::default()
         }
-        .also(self.settle_ids(documents)?);
-        for (table, row) in self.rows_of(documents)?.difference(before) {
+        .also(self.settle_ids(documents, &before.prefixes)?);
+        for (table, row) in self.rows_of(documents)?.rows.difference(&before.rows) {
             let page = Document::Page(id_of(table, row));
             if !self.store.chunks(&page)?.is_empty() {
                 written.touched.push(page);

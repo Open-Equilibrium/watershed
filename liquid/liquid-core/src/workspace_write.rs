@@ -621,7 +621,7 @@ impl<S: Store> Workspace<S> {
                 view,
                 tab,
                 filters,
-            } => self.write_tab(page, view, tab, |setup| setup.filters.clone_from(filters)),
+            } => self.write_tab_filters(page, view, tab, filters),
             Mutation::SetTabTotal {
                 page,
                 view,

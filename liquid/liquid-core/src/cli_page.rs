@@ -60,18 +60,19 @@ impl<S: Store> Workspace<S> {
             let readable = self.may_read(call, &Scope::Page(page.clone()))?;
             return Ok(readable.then_some(page));
         }
-        let named = match RowId::parse(given) {
-            Some(row) => {
-                let tables = self.readable_tables(call)?.into_iter();
-                tables.map(|table| (table.id, row.clone())).collect()
+        let mut named = Vec::new();
+        if let Some(row) = RowId::parse(given) {
+            let tables = self.readable_tables(call)?.into_iter();
+            named.extend(tables.map(|table| (table.id, row.clone())));
+        } else {
+            for (table, row) in self.rows_with_id(given)? {
+                if self.may_read(call, &Scope::Table(table.clone()))? {
+                    named.push((table, row));
+                }
             }
-            None => self.rows_with_id(given)?,
-        };
+        }
         let mut found = Vec::new();
         for (table, row) in named {
-            if !self.may_read(call, &Scope::Table(table.clone()))? {
-                continue;
-            }
             let place = self.visiting(Document::Table(table.clone()), |w| {
                 w.place_of_row(&table, &row)
             })?;

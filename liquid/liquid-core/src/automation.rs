@@ -443,12 +443,22 @@ impl<S: Store> Workspace<S> {
         }
     }
 
+    fn settled(&mut self, setup: &AutomationSetup) -> Result<AutomationSetup, Error> {
+        let mut setup = setup.clone();
+        if let Some(trigger) = &setup.trigger
+            && let Some(database) = self.database(trigger.table())?
+        {
+            database_query::numbered(&database, &mut setup.conditions)?;
+        }
+        self.check(&setup)?;
+        Ok(setup)
+    }
+
     pub(crate) fn write_create_automation(
         &mut self,
         setup: &AutomationSetup,
     ) -> Result<Written, Error> {
-        self.check(setup)?;
-        let setup = encode(setup)?;
+        let setup = encode(&self.settled(setup)?)?;
         let doc = self.doc(&Document::Workspace)?;
         let map = model::ensure_map(doc, AUTOMATIONS)?;
         let held = model::sorted_in(doc, &map);
@@ -469,8 +479,7 @@ impl<S: Store> Workspace<S> {
         automation: &AutomationId,
         setup: &AutomationSetup,
     ) -> Result<Written, Error> {
-        self.check(setup)?;
-        let setup = encode(setup)?;
+        let setup = encode(&self.settled(setup)?)?;
         let doc = self.doc(&Document::Workspace)?;
         let entry = entry(doc, automation)?;
         doc.put(&entry, SETUP, setup)?;

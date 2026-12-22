@@ -11,15 +11,26 @@ use crate::model::WRITTEN;
 use crate::numbering::{GIVEN, NUMBER};
 
 #[derive(Default)]
-pub(crate) struct Ids(HashMap<ObjId, ObjId>);
+pub(crate) struct Ids {
+    made: HashMap<ObjId, ObjId>,
+    numbers: bool,
+}
 
 impl Ids {
+    pub(crate) fn with_numbers(numbers: bool) -> Self {
+        Self {
+            numbers,
+            ..Self::default()
+        }
+    }
+
     fn keeps(&self, patch: &Patch) -> bool {
-        is_mark(patch) && (written(patch) || !self.0.contains_key(&patch.obj))
+        let applies = self.numbers || self.made.contains_key(&patch.obj);
+        is_mark(patch) && (written(patch) || !applies)
     }
 
     fn of(&self, obj: &ObjId) -> ObjId {
-        self.0.get(obj).cloned().unwrap_or_else(|| obj.clone())
+        self.made.get(obj).cloned().unwrap_or_else(|| obj.clone())
     }
 }
 
@@ -37,7 +48,7 @@ fn put_value(
                 Prop::Map(key) => doc.put_object(obj, key, *kind)?,
                 Prop::Seq(index) => doc.put_object(obj, index, *kind)?,
             };
-            ids.0.insert(source.clone(), made);
+            ids.made.insert(source.clone(), made);
         }
         Value::Scalar(scalar) => match prop {
             Prop::Map(key) => doc.put(obj, key, scalar.as_ref().clone())?,
@@ -65,7 +76,7 @@ pub(crate) fn apply(doc: &mut AutoCommit, ids: &mut Ids, patches: Vec<Patch>) ->
                     match value {
                         Value::Object(kind) => {
                             let made = doc.insert_object(&obj, index + at, *kind)?;
-                            ids.0.insert(source.clone(), made);
+                            ids.made.insert(source.clone(), made);
                         }
                         Value::Scalar(scalar) => {
                             doc.insert(&obj, index + at, scalar.as_ref().clone())?;

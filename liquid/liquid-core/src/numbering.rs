@@ -1,12 +1,12 @@
-use std::collections::HashSet;
-use std::fmt;
+use std::cmp::Reverse;
+use std::collections::{HashMap, HashSet};
 
 use automerge::transaction::Transactable;
-use automerge::{AutoCommit, ObjId, ROOT, ReadDoc, ScalarValue, Value};
-use serde::{Deserialize, Serialize};
+use automerge::{AutoCommit, ChangeHash, ObjId, ROOT, ReadDoc, ScalarValue, Value};
 
 use crate::database::{self, Index};
 use crate::model::{self, TABLES};
+use crate::shown_id::{self, MAX_NUMBER, MAX_PREFIX, allowed};
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::workspace_table::table_changed;
@@ -14,35 +14,18 @@ use crate::{
     BlockId, Cell, Created, Document, Error, FieldId, FieldKind, Found, Hit, Place, RowId,
 };
 
-pub const MAX_PREFIX: usize = 10;
-const MAX_NUMBER: u64 = 1 << 53;
 const REGISTERED: &str = "prefix:";
 pub(crate) const PREFIX: &str = "prefix";
 pub(crate) const NUMBER: &str = "row-number";
 pub(crate) const GIVEN: &str = "last-row-number";
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct NumberedId {
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct IdOffer {
     pub prefix: String,
-    pub number: Option<u64>,
-    pub shared: bool,
-}
-
-impl fmt::Display for NumberedId {
-    fn fmt(&self, to: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self.number {
-            Some(number) => write!(to, "{}-{number}", self.prefix),
-            None => write!(to, "{}-…", self.prefix),
-        }
-    }
-}
-
-fn allowed(prefix: &str) -> bool {
-    prefix.len() <= MAX_PREFIX
-        && prefix.starts_with(|first: char| first.is_ascii_uppercase())
-        && prefix
-            .bytes()
-            .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit())
+    pub numbered: bool,
+    pub column: Option<FieldId>,
+    pub from_column: usize,
+    pub new_numbers: usize,
 }
 
 fn checked(prefix: &str) -> Result<String, Error> {
@@ -55,33 +38,13 @@ fn checked(prefix: &str) -> Result<String, Error> {
     Ok(prefix)
 }
 
-fn whole(digits: &str) -> Option<u64> {
-    let plain = !digits.is_empty()
-        && !digits.starts_with('0')
-        && digits.bytes().all(|byte| byte.is_ascii_digit());
-    let number = plain.then(|| digits.parse().ok()).flatten()?;
-    (number < MAX_NUMBER).then_some(number)
-}
-
-fn read_id(text: &str) -> Vec<(String, u64)> {
-    let text = text.trim().to_ascii_uppercase();
-    let pair = |prefix: &str, digits: &str| {
-        Some((prefix.to_owned(), whole(digits)?)).filter(|(prefix, _)| allowed(prefix))
-    };
-    if let Some((prefix, digits)) = text.split_once(['-', ' ']) {
-        return pair(prefix, digits).into_iter().collect();
+fn next(last: u64) -> Result<u64, Error> {
+    if last >= MAX_NUMBER {
+        return Err(Error::Refused(
+            "This Table has no number left for another row.".into(),
+        ));
     }
-    (1..text.len())
-        .filter(|at| text.is_char_boundary(*at))
-        .filter_map(|at| pair(&text[..at], &text[at..]))
-        .collect()
-}
-
-pub(crate) fn number_in(prefix: &str, text: &str) -> Option<u64> {
-    whole(text.trim()).or_else(|| {
-        let mut read = read_id(text).into_iter();
-        Some(read.find(|(known, _)| known == prefix)?.1)
-    })
+    Ok(last + 1)
 }
 
 pub(crate) fn given(doc: &AutoCommit, table: &ObjId) -> Option<u64> {
@@ -92,6 +55,27 @@ pub(crate) fn given(doc: &AutoCommit, table: &ObjId) -> Option<u64> {
             Value::Object(_) => None,
         })
         .max()
+}
+
+pub(crate) fn gave_the_numbers(
+    doc: &AutoCommit,
+    block: &BlockId,
+    base: &[ChangeHash],
+    newest: ChangeHash,
+    undoing: bool,
+) -> bool {
+    let Ok(table) = database::entry(doc, block) else {
+        return false;
+    };
+    let count = |found: Result<Vec<(Value<'_>, ObjId)>, _>| -> Vec<u64> {
+        let found = found.unwrap_or_default().into_iter();
+        found.filter_map(|(value, _)| value.as_u64()).collect()
+    };
+    let gave = count(doc.get_all_at(&table, GIVEN, std::slice::from_ref(&newest)));
+    let now = count(doc.get_all(&table, GIVEN));
+    count(doc.get_all_at(&table, GIVEN, base)).is_empty()
+        && !gave.is_empty()
+        && now == if undoing { gave } else { Vec::new() }
 }
 
 fn put_number(doc: &mut AutoCommit, obj: &ObjId, key: &str, number: u64) -> Result<(), Error> {
@@ -106,46 +90,82 @@ pub(crate) fn number_row(
     let Some(last) = given(doc, table) else {
         return Ok(None);
     };
-    put_number(doc, row, NUMBER, last + 1)?;
-    put_number(doc, table, GIVEN, last + 1)?;
-    Ok(Some(last + 1))
+    let number = next(last)?;
+    put_number(doc, row, NUMBER, number)?;
+    put_number(doc, table, GIVEN, number)?;
+    Ok(Some(number))
+}
+
+fn numbers_of(index: &Index, column: &FieldId, prefix: &str) -> Vec<Option<u64>> {
+    let mut taken = HashSet::new();
+    let keys = index
+        .rows
+        .iter()
+        .map(|row| match row.cells.get(column.as_str()) {
+            Some(Cell::Text(key)) => shown_id::number(key.trim())
+                .or_else(|| shown_id::number_in(&[prefix], key))
+                .or_else(|| Some(shown_id::readings(key).first()?.1)),
+            Some(Cell::Number(key)) => shown_id::number(&key.to_string()),
+            _ => None,
+        });
+    keys.map(|number| number.filter(|number| taken.insert(*number)))
+        .collect()
+}
+
+fn commonest_prefix(index: &Index, column: &FieldId) -> Option<String> {
+    let mut filled = 0;
+    let mut prefixes: HashMap<String, usize> = HashMap::new();
+    for row in &index.rows {
+        if let Some(Cell::Text(key)) = row.cells.get(column.as_str()) {
+            filled += 1;
+            for (prefix, _) in shown_id::readings(key) {
+                *prefixes.entry(prefix).or_default() += 1;
+            }
+        }
+    }
+    let (prefix, count) = prefixes
+        .into_iter()
+        .max_by_key(|(prefix, count)| (*count, Reverse(prefix.len()), Reverse(prefix.clone())))?;
+    (count * 2 > filled).then_some(prefix)
+}
+
+fn prefix_from(name: &str) -> String {
+    let letters = name.chars().filter(char::is_ascii_alphanumeric);
+    letters
+        .skip_while(char::is_ascii_digit)
+        .take(3)
+        .collect::<String>()
+        .to_ascii_uppercase()
 }
 
 pub(crate) fn number_rows(
     doc: &mut AutoCommit,
     index: &mut Index,
     block: &BlockId,
-    column: Option<&FieldId>,
+    keys: Option<(&FieldId, &str)>,
 ) -> Result<bool, Error> {
     let table = database::entry(doc, block)?;
     let rows = database::map(doc, &table, database::ROWS)?;
-    let mut taken: HashSet<u64> = index.rows.iter().filter_map(|row| row.number).collect();
-    let mut brought = vec![None; index.rows.len()];
-    if let Some(field) = column {
-        for (row, number) in index.rows.iter().zip(&mut brought) {
-            *number = match row.cells.get(field.as_str()) {
-                _ if row.number.is_some() => None,
-                Some(Cell::Text(text)) => {
-                    whole(text.trim()).or_else(|| read_id(text).first().map(|(_, number)| *number))
-                }
-                Some(Cell::Number(number)) => whole(&number.to_string()),
-                _ => None,
-            }
-            .filter(|number| taken.insert(*number));
-        }
-    }
+    let brought = keys.map_or_else(
+        || vec![None; index.rows.len()],
+        |(column, prefix)| numbers_of(index, column, prefix),
+    );
+    let known = index.rows.iter().filter_map(|row| row.number);
+    let highest = known.chain(brought.iter().flatten().copied()).max();
     let before = given(doc, &table);
-    let highest = taken.iter().max().copied().unwrap_or_default();
-    let mut last = before.unwrap_or_default().max(highest);
+    let mut last = before.max(highest).unwrap_or_default();
     let mut wrote = false;
     for (row, brought) in index.rows.iter_mut().zip(brought) {
         if row.number.is_some() {
             continue;
         }
-        let number = brought.unwrap_or_else(|| {
-            last += 1;
-            last
-        });
+        let number = match brought {
+            Some(number) => number,
+            None => {
+                last = next(last)?;
+                last
+            }
+        };
         let entry = model::child(doc, &rows, row.id.as_str()).ok_or(Error::NotFound)?;
         put_number(doc, &entry, NUMBER, number)?;
         row.number = Some(number);
@@ -227,14 +247,21 @@ fn register(
     Ok(true)
 }
 
+fn held(doc: &AutoCommit, entry: &ObjId) -> Vec<String> {
+    doc.map_range(entry, ..)
+        .filter_map(|item| Some(item.key.strip_prefix(REGISTERED)?.to_owned()))
+        .collect()
+}
+
+fn registered(doc: &AutoCommit, table: &BlockId) -> Vec<String> {
+    model::child(doc, &ROOT, TABLES)
+        .and_then(|tables| model::child(doc, &tables, table.as_str()))
+        .map_or_else(Vec::new, |entry| held(doc, &entry))
+}
+
 pub(crate) fn release(doc: &mut AutoCommit, entry: &ObjId) -> Result<(), Error> {
-    let held: Vec<String> = doc
-        .map_range(entry, ..)
-        .map(|item| item.key.to_string())
-        .filter(|key| key.starts_with(REGISTERED))
-        .collect();
-    for key in held {
-        doc.delete(entry, key.as_str())?;
+    for prefix in held(doc, entry) {
+        doc.delete(entry, format!("{REGISTERED}{prefix}"))?;
     }
     Ok(())
 }
@@ -305,9 +332,19 @@ impl<S: Store> Workspace<S> {
         {
             return Err(Error::WrongKind);
         }
+        if numbers.is_some() && given(doc, &database::entry(doc, block)?).is_some() {
+            return Err(Error::Refused(
+                "The rows of this Table keep the numbers they have.".into(),
+            ));
+        }
         let field = database::add_field(doc, block, place, name, FieldKind::Id)?;
         put_prefix(doc, block, &field, &prefix)?;
-        number_rows(doc, index, block, numbers)?;
+        number_rows(
+            doc,
+            index,
+            block,
+            numbers.map(|column| (column, prefix.as_str())),
+        )?;
         Ok(table_changed(block, Some(Created::Field(field))).also(vec![Document::Workspace]))
     }
 
@@ -324,7 +361,11 @@ impl<S: Store> Workspace<S> {
         Ok(table_changed(block, None).also(vec![Document::Workspace]))
     }
 
-    pub(crate) fn settle_ids(&mut self, documents: &[Document]) -> Result<Vec<Document>, Error> {
+    pub(crate) fn settle_ids(
+        &mut self,
+        documents: &[Document],
+        before: &HashSet<(BlockId, FieldId, String)>,
+    ) -> Result<Vec<Document>, Error> {
         let mut touched = Vec::new();
         for document in documents {
             let Document::Table(table) = document else {
@@ -339,7 +380,10 @@ impl<S: Store> Workspace<S> {
                 continue;
             }
             number_rows(doc, index, table, None)?;
-            let wanted = prefixes(doc, table)?;
+            let mut wanted = prefixes(doc, table)?;
+            wanted.retain(|(field, prefix)| {
+                !before.contains(&(table.clone(), field.clone(), prefix.clone()))
+            });
             let workspace = self.doc(&Document::Workspace)?;
             let listed = model::child(workspace, &ROOT, TABLES)
                 .and_then(|tables| model::child(workspace, &tables, table.as_str()));
@@ -357,20 +401,89 @@ impl<S: Store> Workspace<S> {
         Ok(touched)
     }
 
+    pub(crate) fn own_prefixes(&mut self, table: &BlockId) -> Result<Vec<String>, Error> {
+        let mut own: Vec<String> = prefixes(self.table_doc(table)?, table)?
+            .into_iter()
+            .map(|(_, prefix)| prefix)
+            .collect();
+        for prefix in registered(self.doc(&Document::Workspace)?, table) {
+            if !own.contains(&prefix) {
+                own.push(prefix);
+            }
+        }
+        Ok(own)
+    }
+
+    pub fn id_offer(&mut self, table: &BlockId, prefix: Option<&str>) -> Result<IdOffer, Error> {
+        let database = self.database(table)?.ok_or(Error::NotFound)?;
+        let (doc, index) = self.table_index(table)?;
+        let counted = given(doc, &database::entry(doc, table)?).is_some();
+        let column = database
+            .fields
+            .iter()
+            .filter(|field| !counted && field.kind == FieldKind::Text)
+            .find_map(|field| Some((field.id.clone(), commonest_prefix(index, &field.id)?)));
+        let waiting = index.rows.iter().filter(|row| row.number.is_none()).count();
+        let numbered = waiting < index.rows.len();
+        let wanted = match (&column, prefix) {
+            (_, Some(prefix)) => prefix.trim().to_ascii_uppercase(),
+            (Some((_, prefix)), None) => prefix.clone(),
+            (None, None) => prefix_from(&database.name),
+        };
+        let prefix = match prefix {
+            None if allowed(&wanted) => free(self.doc(&Document::Workspace)?, &wanted, table),
+            _ => wanted,
+        };
+        let index = self.table_index(table)?.1;
+        let from_column = column.as_ref().map_or(0, |(column, _)| {
+            let numbers = numbers_of(index, column, &prefix);
+            numbers.into_iter().flatten().count()
+        });
+        Ok(IdOffer {
+            prefix,
+            numbered,
+            column: column.map(|(column, _)| column),
+            from_column,
+            new_numbers: waiting - from_column,
+        })
+    }
+
     pub fn rows_with_id(&mut self, id: &str) -> Result<Vec<(BlockId, RowId)>, Error> {
-        let mut found = Vec::new();
-        for (prefix, number) in read_id(id) {
+        let mut tables = Vec::new();
+        for (prefix, _) in shown_id::readings(id) {
             for table in owners(self.doc(&Document::Workspace)?, &prefix) {
-                let index = match self.table_index(&table) {
-                    Ok((_, index)) => index,
-                    Err(Error::NotFound) => continue,
-                    Err(error) => return Err(error),
-                };
-                let rows = index.rows.iter().filter(|row| row.number == Some(number));
-                found.extend(rows.map(|row| (table.clone(), row.id.clone())));
+                if !tables.contains(&table) {
+                    tables.push(table);
+                }
+            }
+        }
+        let mut found = Vec::new();
+        for table in tables {
+            match self.rows_named(&table, id) {
+                Ok(rows) => found.extend(rows.into_iter().map(|row| (table.clone(), row))),
+                Err(Error::NotFound) => {}
+                Err(error) => return Err(error),
             }
         }
         Ok(found)
+    }
+
+    pub(crate) fn rows_named(&mut self, table: &BlockId, id: &str) -> Result<Vec<RowId>, Error> {
+        let Some(number) = shown_id::number_in(&self.own_prefixes(table)?, id) else {
+            return Ok(Vec::new());
+        };
+        let rows = self.table_index(table)?.1.rows.iter();
+        Ok(rows
+            .filter(|row| row.number == Some(number))
+            .map(|row| row.id.clone())
+            .collect())
+    }
+
+    pub fn id_at_end(&mut self, text: &str) -> Result<Option<(String, Vec<Hit>)>, Error> {
+        let Some(id) = shown_id::at_end(text) else {
+            return Ok(None);
+        };
+        Ok(Some((id.to_owned(), self.id_hits(id)?)))
     }
 
     pub fn id_hits(&mut self, id: &str) -> Result<Vec<Hit>, Error> {

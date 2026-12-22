@@ -57,6 +57,7 @@ mod row_page;
 mod search;
 mod section;
 mod section_value;
+mod shown_id;
 mod skill_file;
 mod sort_key;
 mod source;
@@ -148,7 +149,7 @@ pub use mutation::{
     Actor, Applied, Cell, Changed, Created, Error, FieldKind, Limit, Mutation, Origin, Place,
     Request, TextStyle,
 };
-pub use numbering::{MAX_PREFIX, NumberedId};
+pub use numbering::IdOffer;
 pub use private_text::{MAX_PRIVATE_TEXT, PrivateText, PrivateTextStore};
 pub use proposal::Proposal;
 pub use repository_link::{GithubView, github_view};
@@ -167,6 +168,7 @@ pub use search::{
     Found, Hit, INDEX_VERSION, IndexEntry, IndexWrite, block_of, is_chunk_of, search_words,
 };
 pub use section::{Paragraph, Run, SectionEdit, TextMark};
+pub use shown_id::{MAX_PREFIX, NumberedId};
 pub use source::{SourceEntry, SourceKind, SourceUser};
 pub use source_file::{
     Column, FileEntry, MAX_SOURCE_FILE, Shown, SourceFile, SourceTable, list_source, read_source,

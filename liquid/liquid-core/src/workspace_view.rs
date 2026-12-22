@@ -2,6 +2,7 @@ use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ReadDoc};
 
 use crate::connection;
+use crate::database_query::{self, Filter};
 use crate::model::{
     self, APP, BLOCK, BLOCKS, GRID_COLUMNS, NAME, PAGE, SORT, TABLE, TILE, TITLE, VIEWS,
 };
@@ -388,6 +389,20 @@ impl<S: Store> Workspace<S> {
         self.write_tabs(page, view, |doc, entry| {
             tab::set(doc, entry, tab, &before, &after).map(|()| None)
         })
+    }
+
+    pub(crate) fn write_tab_filters(
+        &mut self,
+        page: &PageId,
+        view: &ViewId,
+        tab: &TabId,
+        filters: &[Filter],
+    ) -> Result<Written, Error> {
+        let table = table_of(self.page(page)?.1, view)?;
+        let database = self.database(&table)?.ok_or(Error::NotFound)?;
+        let mut filters = filters.to_vec();
+        database_query::numbered(&database, &mut filters)?;
+        self.write_tab(page, view, tab, |setup| setup.filters = filters)
     }
 
     pub(crate) fn write_tabs(

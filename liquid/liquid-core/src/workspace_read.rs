@@ -120,7 +120,16 @@ impl<S: Store> Workspace<S> {
             return Ok(None);
         };
         let read = database::read(self.doc(&Document::Table(table.clone()))?, table)?;
-        Ok(read.map(|database| database::Database { name, ..database }))
+        let Some(mut database) = read else {
+            return Ok(None);
+        };
+        database.name = name;
+        let ids = database.fields.iter_mut();
+        for field in ids.filter(|field| field.kind == FieldKind::Id) {
+            field.former = self.own_prefixes(table)?;
+            field.former.retain(|prefix| *prefix != field.prefix);
+        }
+        Ok(Some(database))
     }
 
     pub fn formula_last_values(
@@ -208,19 +217,16 @@ impl<S: Store> Workspace<S> {
         table: &BlockId,
         query: &database_query::RowQuery,
     ) -> Result<database_query::Rows, Error> {
-        if let Some(database) = self
-            .database(table)?
-            .filter(|database| database_query::by_formula(database, query))
-        {
+        let database = self.database(table)?.ok_or(Error::NotFound)?;
+        if database_query::by_formula(&database, query) {
             return self.formula_page(table, &database, query);
         }
         let (doc, index) = self.table_index(table)?;
-        let mut rows = database_query::rows(doc, index, table, query)?;
+        let mut rows = database_query::rows(doc, index, table, &database, query)?;
         rows.uses = self.fill_rows(table, &mut rows.rows)?;
         if !query.totals.is_empty() {
-            let all = self.all_rows(table, query, true)?.rows;
-            let fields = self.table_fields(table)?;
-            rows.totals = crate::total::compute(&all, &fields, &query.totals);
+            let all = self.all_rows(table, &database, query, true)?.rows;
+            rows.totals = crate::total::compute(&all, &database.fields, &query.totals);
         }
         Ok(rows)
     }
@@ -253,7 +259,7 @@ impl<S: Store> Workspace<S> {
             return database_query::groups(&database, query, field, rows);
         }
         if !query.totals.is_empty() {
-            let all = self.all_rows(table, query, query.limit > 0)?;
+            let all = self.all_rows(table, &database, query, query.limit > 0)?;
             return database_query::groups(&database, query, field, all.rows);
         }
         let (doc, index) = self.table_index(table)?;
@@ -340,7 +346,7 @@ impl<S: Store> Workspace<S> {
             totals: Vec::new(),
         };
         let (doc, index) = self.database_index(table)?;
-        let rows = database_query::rows(doc, index, table, &all)?.rows;
+        let rows = database_query::rows(doc, index, table, &database, &all)?.rows;
         Ok(rows
             .into_iter()
             .map(|row| {
@@ -361,7 +367,7 @@ impl<S: Store> Workspace<S> {
         database: &Database,
         query: &database_query::RowQuery,
     ) -> Result<(Vec<database::Row>, Vec<Used>), Error> {
-        let all = self.all_rows(table, query, false)?;
+        let all = self.all_rows(table, database, query, false)?;
         Ok((
             database_query::matching(database, query, all.rows.into_iter()),
             all.uses,
@@ -395,6 +401,7 @@ impl<S: Store> Workspace<S> {
     fn all_rows(
         &mut self,
         table: &BlockId,
+        database: &Database,
         query: &database_query::RowQuery,
         sorted: bool,
     ) -> Result<database_query::Rows, Error> {
@@ -408,7 +415,7 @@ impl<S: Store> Workspace<S> {
             all.sorts.clear();
         }
         let (doc, index) = self.database_index(table)?;
-        let mut rows = database_query::rows(doc, index, table, &all)?;
+        let mut rows = database_query::rows(doc, index, table, database, &all)?;
         rows.uses = self.fill_rows(table, &mut rows.rows)?;
         Ok(rows)
     }

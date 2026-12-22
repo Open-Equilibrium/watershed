@@ -13,7 +13,7 @@ use crate::row_page::id_of;
 use crate::store::Store;
 use crate::{
     BlockId, Cell, Created, Document, FieldId, FieldKind, Mutation, PageId, Place, Row, RowId,
-    TableEntry, Workspace, numbering,
+    TableEntry, Workspace,
 };
 
 fn cell_of(field: &Field, text: &str) -> Result<Cell, Failure> {
@@ -40,9 +40,7 @@ fn cell_of(field: &Field, text: &str) -> Result<Cell, Failure> {
                 .ok_or_else(wrong)?;
             Cell::Select(option.id.clone())
         }
-        FieldKind::Id => {
-            Cell::Number(numbering::number_in(&field.prefix, text).ok_or_else(wrong)? as f64)
-        }
+        FieldKind::Id => Cell::Number(field.typed_number(text).ok_or_else(wrong)? as f64),
         _ => return Err(unsettable(field)),
     })
 }
@@ -123,9 +121,8 @@ impl<S: Store> Workspace<S> {
         if let Some(row) = RowId::parse(given) {
             return Ok(row);
         }
-        let named = self.rows_with_id(given)?.into_iter();
-        let here = named.filter(|(holder, _)| holder == table);
-        let found = here.map(|(_, row)| (row, given.to_owned())).collect();
+        let named = self.rows_named(table, given)?.into_iter();
+        let found = named.map(|row| (row, given.to_owned())).collect();
         pick(given, "row", found)
     }
 
