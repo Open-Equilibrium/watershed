@@ -99,6 +99,11 @@ void main() {
     );
     await tap(tester, find.byTooltip('Close image preview'));
     expectNone(viewer);
+    await tabTo(tester, find.byType(PictureView).first);
+    await key(tester, LogicalKeyboardKey.enter);
+    expectOne(viewer);
+    await key(tester, LogicalKeyboardKey.escape);
+    expectNone(viewer);
 
     expectOne(find.text('c.txt'));
     expectNone(find.text('d.txt'));

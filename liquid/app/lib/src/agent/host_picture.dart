@@ -110,15 +110,18 @@ class PictureView extends StatelessWidget {
         ((bound ?? math.max(width ?? 0, height ?? 0) * 2) *
                 MediaQuery.devicePixelRatioOf(context))
             .round();
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(WsMetrics.radius),
+    );
     return Semantics(
-      button: true,
       image: true,
-      label: name.isEmpty ? 'Preview image' : 'Preview $name',
-      excludeSemantics: true,
-      child: MouseRegion(
+      child: ChromeButton(
+        label: name.isEmpty ? 'Preview image' : 'Preview $name',
         cursor: SystemMouseCursors.zoomIn,
-        child: GestureDetector(
-          onTap: onOpen,
+        onPressed: onOpen,
+        builder: (context, _, focused) => FocusRing(
+          shown: focused,
+          shape: shape,
           child: ClipRRect(
             borderRadius: BorderRadius.circular(WsMetrics.radius),
             child: ConstrainedBox(
