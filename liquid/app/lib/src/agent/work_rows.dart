@@ -474,8 +474,8 @@ class _ToolRowState extends State<ToolRow> {
           if (target.isNotEmpty || files.isNotEmpty)
             Text(about, style: monoStyle(context)),
           if (output.trim().isNotEmpty)
-            CommandOutput(
-              plainOutput(output),
+            StoredCommandOutput(
+              output,
               resizable: item.kind == BridgeItemKind.commandExecution,
             )
           else if (item.kind == BridgeItemKind.commandExecution)

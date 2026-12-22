@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/command_output.dart';
 import 'package:liquid/src/rust/api/command_output.dart';
 import 'package:liquid/src/theme/theme.dart';
 
@@ -92,16 +93,22 @@ void main() {
     );
   });
 
-  testWidgets('short output takes its own height, and of a very long one '
-      'only the end shows', (tester) async {
+  testWidgets('short output takes its own height, and stored output shows as '
+      'the bridge folds it', (tester) async {
     await open(tester, _lines(2));
     expect(tester.getSize(_box).height, lessThan(60));
     expectNone(find.text('Earlier output not shown'));
 
-    await open(tester, 'first\n${'${'x' * 99}\n' * 700}last');
+    StoredCommandOutput.read = (output) => BridgeCommandOutput(
+      text: 'end of ${output.length}',
+      styles: const [],
+      firstLine: 0,
+      truncated: true,
+      running: false,
+    );
+    await open(tester, 'first\nlast');
     expectOne(find.text('Earlier output not shown'));
-    expectOne(find.textContaining('last'));
-    expectNone(find.textContaining('first'));
+    expectOne(find.text('end of 10'));
   });
 
   Future<ChatBench> openLive(WidgetTester tester, {bool ended = false}) async {

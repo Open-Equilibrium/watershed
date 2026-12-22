@@ -11,22 +11,35 @@ import '../terminal/terminal_theme.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
-const _shown = 64 * 1024;
-
 typedef OpenOutput = Stream<BridgeCommandOutput> Function(int item);
 
-BridgeCommandOutput plainOutput(String output) {
-  final text = output.trimRight();
-  final cut = text.length > _shown;
-  final from = cut ? text.length - _shown : 0;
-  final line = cut ? text.indexOf('\n', from) : -1;
-  return BridgeCommandOutput(
-    text: text.substring(line < 0 ? from : line + 1),
-    styles: const [],
-    firstLine: 0,
-    truncated: cut,
-    running: false,
-  );
+class StoredCommandOutput extends StatefulWidget {
+  const StoredCommandOutput(this.output, {super.key, required this.resizable});
+
+  static BridgeCommandOutput Function(String output) read = (output) =>
+      storedOutput(text: output);
+
+  final String output;
+  final bool resizable;
+
+  @override
+  State<StoredCommandOutput> createState() => _StoredCommandOutputState();
+}
+
+class _StoredCommandOutputState extends State<StoredCommandOutput> {
+  late var _shown = StoredCommandOutput.read(widget.output);
+
+  @override
+  void didUpdateWidget(StoredCommandOutput old) {
+    super.didUpdateWidget(old);
+    if (old.output != widget.output) {
+      _shown = StoredCommandOutput.read(widget.output);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      CommandOutput(_shown, resizable: widget.resizable);
 }
 
 class LiveCommandOutput extends StatefulWidget {
