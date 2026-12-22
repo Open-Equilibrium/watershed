@@ -1,6 +1,6 @@
 use super::tokens::Token;
 
-const NAMES: [&str; 32] = [
+const NAMES: [&str; 33] = [
     "-webkit-datetime-edit",
     "-webkit-datetime-edit-fields-wrapper",
     "-webkit-datetime-edit-text",
@@ -33,7 +33,14 @@ const NAMES: [&str; 32] = [
     "-webkit-details-marker",
     "-webkit-file-upload-button",
     "-webkit-search-decoration",
+    "-webkit-scrollbar",
 ];
+
+const SCROLLBAR: &str = "::-webkit-scrollbar";
+
+pub fn is_scrollbar(tag: &str) -> bool {
+    tag == SCROLLBAR
+}
 
 pub fn is_part(tag: &str) -> bool {
     tag.starts_with("::")
@@ -58,7 +65,7 @@ fn instead(name: &str) -> &'static str {
         _ if name.contains("meter") => {
             "use ::-webkit-meter-bar, ::-webkit-meter-optimum-value, ::-webkit-meter-suboptimum-value or ::-webkit-meter-even-less-good-value"
         }
-        _ if name.contains("scrollbar") => "use scrollbar-width",
+        _ if name.contains("scrollbar") => "use scrollbar-width and scrollbar-color",
         "selection" => "selected text keeps the colour of the system",
         "details-content" => "put the content in a <div> and style that",
         "file-selector-button" => "an App opens no files",

@@ -90,3 +90,10 @@ progress::-moz-progress-bar, b { color: #ff0000; }
 input::-ms-thumb { color: #ff0000; }
 ---
 <div className="page"><details open={true}><summary>one</summary>text</details><details><summary className="list">two</summary>text</details><b>plain</b></div>
+
+=== scrollbar-hidden paint=2
+.box { overflow: auto; width: 100px; height: 60px; background: #eeeeee; margin-bottom: 6px; }
+.gone::-webkit-scrollbar { display: none; }
+.thin::-webkit-scrollbar { width: 0; height: 0; }
+---
+<div className="page"><div className="box gone">one two three four five</div><div className="box thin">one two three four five</div></div>

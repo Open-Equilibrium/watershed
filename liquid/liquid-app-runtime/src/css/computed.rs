@@ -724,6 +724,7 @@ impl Pass<'_, '_> {
             for (name, value) in props.filter(|(name, _)| stage.sets(name)) {
                 let value = match value.get("axis") {
                     Some(axis) => placed(values.get(name), axis, &value["all"]),
+                    None if matches!(name, "float" | "clear") => physical(value, base.parent),
                     None => value,
                 };
                 values.insert(name, value);
@@ -814,5 +815,17 @@ impl Pass<'_, '_> {
         }
         values.insert("animation-frames", json!(all));
         Ok(())
+    }
+}
+
+fn physical(side: Json, parent: &Computed) -> Json {
+    let back = parent
+        .values
+        .get("direction")
+        .is_some_and(|way| way == "rtl");
+    match (side.as_str(), back) {
+        (Some("inline-start"), false) | (Some("inline-end"), true) => json!("left"),
+        (Some("inline-start" | "inline-end"), _) => json!("right"),
+        _ => side,
     }
 }

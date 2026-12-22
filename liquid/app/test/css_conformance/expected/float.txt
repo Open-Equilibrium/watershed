@@ -358,3 +358,18 @@ div.page 0 20 400 230
 2x fff*8 eee*72
 4x fff*8 000*24 eee*4 000*16 eee*4 000*24
 1x fff*8 eee*72
+=== float-flow-sides e0c43ef5
+# 400
+div.page 0 0 400 102
+ p 0 0 400 30 | 60 5 260 20
+  i.start 0 0 60 20
+  i.end 360 0 40 50
+ p.after 0 36 400 30 | 0 41 80 20
+ p.last 0 72 400 30 | 0 77 80 20
+# 400 2x
+div.page 0 0 400 102
+ p 0 0 400 30 | 60 5 260 20
+  i.start 0 0 60 20
+  i.end 360 0 40 50
+ p.after 0 36 400 30 | 0 41 80 20
+ p.last 0 72 400 30 | 0 77 80 20

@@ -234,6 +234,17 @@ impl Selector {
         self.parts.last().into_iter().flat_map(|(_, tests)| tests)
     }
 
+    pub fn scroller(&self) -> Option<Self> {
+        let bar = matches!(self.parts.last()?, (Combinator::Host, tests)
+            if tests.iter().any(|test| matches!(test, Test::Part(tag) if parts::is_scrollbar(tag))));
+        bar.then(|| {
+            let mut host = self.clone();
+            host.parts.pop();
+            host.specificity -= 1;
+            host
+        })
+    }
+
     pub fn class(&self) -> Option<&str> {
         self.last().find_map(|test| match test {
             Test::Class(class) => Some(class.as_str()),

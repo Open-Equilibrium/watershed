@@ -131,3 +131,12 @@ li { background: #eee; }
   <p><img src="./photo.png" alt="" />A picture floats at its own height and words go round it as they come to it.</p>
   <ul><li><span className="num">12</span>an item with a number that floats</li></ul>
 </div>
+
+=== float-flow-sides
+.page p { margin: 0 0 6px; background: #eeeeee; }
+.start { float: inline-start; width: 60px; height: 20px; background: #ff0000; }
+.end { float: inline-end; width: 40px; height: 50px; background: #0000ff; }
+.after { clear: inline-start; }
+.last { clear: inline-end; }
+---
+<div className="page"><p><i className="start" /><i className="end" />one two three</p><p className="after">four</p><p className="last">five</p></div>

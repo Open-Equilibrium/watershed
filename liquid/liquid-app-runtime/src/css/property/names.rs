@@ -86,7 +86,7 @@ pub const KEYWORDS: &[(&str, &str)] = &[
         "none block inline inline-block flex inline-flex grid inline-grid flow-root contents list-item table inline-table table-caption table-row-group table-header-group table-footer-group table-row table-cell table-column table-column-group -webkit-box -webkit-inline-box",
     ),
     ("table-layout", "auto fixed"),
-    ("float", "none left right"),
+    ("float", "none left right inline-start inline-end"),
     ("column-fill", "balance auto"),
     ("column-span", "none all"),
     (
@@ -104,7 +104,7 @@ pub const KEYWORDS: &[(&str, &str)] = &[
         "break-after",
         "auto avoid avoid-column avoid-page column always all page left right",
     ),
-    ("clear", "none left right both"),
+    ("clear", "none left right both inline-start inline-end"),
     ("border-collapse", "separate collapse"),
     ("caption-side", "top bottom"),
     ("position", "static relative absolute fixed sticky"),

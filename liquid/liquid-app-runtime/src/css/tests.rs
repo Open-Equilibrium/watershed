@@ -732,7 +732,7 @@ fn a_field_part_is_styled_through_its_field_and_counts_as_no_child() {
     );
     for (css, hint) in [
         ("input::-webkit-slider-tick { color: red }", "slider-thumb"),
-        ("div::-webkit-scrollbar { width: 1px }", "scrollbar-width"),
+        ("div::-webkit-scrollbar { width: 6px }", "scrollbar-width"),
         (
             "input::-webkit-color-swatch p { color: red }",
             "nothing can follow",
