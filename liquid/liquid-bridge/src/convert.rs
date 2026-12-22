@@ -601,6 +601,7 @@ pub(crate) fn thread_summary(thread: ThreadSummary) -> BridgeThreadSummary {
         regenerating_title: thread.regenerating_title,
         pull_request: thread.pull_request.map(thread_pull_request),
         links: Some(thread.links.mirror()),
+        issues: Some(thread.issues.mirror()),
     }
 }
 

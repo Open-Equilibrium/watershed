@@ -291,6 +291,7 @@ pub struct BridgeThreadSummary {
     pub regenerating_title: bool,
     pub pull_request: Option<BridgeThreadPullRequest>,
     pub links: Option<Vec<crate::api::git::BridgeLinkedPullRequest>>,
+    pub issues: Option<Vec<crate::api::git::BridgeLinkedIssue>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

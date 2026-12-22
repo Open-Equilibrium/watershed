@@ -4,12 +4,12 @@ use meta_harness_core::{
     FileEntry, FileViewed, GitAction, GitHubRepository, GitHubRepositoryLookup, GitHubStatus,
     GitProgress, IssueCandidates, IssueComment, IssueDetail, IssueEdit, IssueEvent,
     IssueLinkedPullRequest, IssueListing, IssueQuery, IssueRef, IssueScope, IssueSummary,
-    IssueThread, IssueTracker, LabelCandidate, LineComment, LineCount, LinkedPullRequest,
-    PullRequestAbilities, PullRequestActivity, PullRequestAt, PullRequestDiff, PullRequestEdit,
-    PullRequestFile, PullRequestKey, PullRequestLabel, PullRequestListing, PullRequestQuery,
-    PullRequestStack, PullRequestSummary, Reaction, ReadProblem, Ref, Refs, RemoteBranch,
-    RemoteBranches, ResolvedPullRequest, ReviewPosition, ReviewVerdict, ReviewerCandidate,
-    StackHeads, StackLayer, ThreadComment, TimelineEvent,
+    IssueThread, IssueTracker, LabelCandidate, LineComment, LineCount, LinkedIssue,
+    LinkedPullRequest, PullRequestAbilities, PullRequestActivity, PullRequestAt, PullRequestDiff,
+    PullRequestEdit, PullRequestFile, PullRequestKey, PullRequestLabel, PullRequestListing,
+    PullRequestQuery, PullRequestStack, PullRequestSummary, Reaction, ReadProblem, Ref, Refs,
+    RemoteBranch, RemoteBranches, ResolvedPullRequest, ReviewPosition, ReviewVerdict,
+    ReviewerCandidate, StackHeads, StackLayer, ThreadComment, TimelineEvent,
 };
 
 use super::visible::Visible;
@@ -21,7 +21,7 @@ use crate::api::git::{
     BridgeIssueLinkedPullRequest, BridgeIssueListing, BridgeIssueProject, BridgeIssueQuery,
     BridgeIssueRef, BridgeIssueScope, BridgeIssueSummary, BridgeIssueThread, BridgeIssueTracker,
     BridgeLabelCandidate, BridgeLabelCandidates, BridgeLineComment, BridgeLineCount,
-    BridgeLineSide, BridgeLinkedPullRequest, BridgeListCursor, BridgePathEntry,
+    BridgeLineSide, BridgeLinkedIssue, BridgeLinkedPullRequest, BridgeListCursor, BridgePathEntry,
     BridgePullRequestAbilities, BridgePullRequestActivity, BridgePullRequestAt,
     BridgePullRequestDiff, BridgePullRequestEdit, BridgePullRequestFile, BridgePullRequestFilter,
     BridgePullRequestKey, BridgePullRequestLabel, BridgePullRequestListing, BridgePullRequestStack,
@@ -89,6 +89,10 @@ mirrors! {
     (pull: BridgePullRequestAt) -> PullRequestAt { project, repository, number: unsigned(pull.number) }
     (key: PullRequestKey) -> BridgePullRequestKey { host, repository, number }
     (key: BridgePullRequestKey) -> PullRequestKey { host, repository, number: unsigned(key.number) }
+    (link: LinkedIssue) -> BridgeLinkedIssue {
+        reference, source, url: link.url.name(), display_key: link.display_key.name(),
+        title: link.title.text(),
+    }
     (link: LinkedPullRequest) -> BridgeLinkedPullRequest { key, source, read, pull_request }
     (label: PullRequestLabel) -> BridgePullRequestLabel {
         name: label.name.name(), color,

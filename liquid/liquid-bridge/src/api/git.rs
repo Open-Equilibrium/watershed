@@ -282,6 +282,15 @@ pub struct BridgeLinkedPullRequest {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeLinkedIssue {
+    pub reference: BridgeIssueRef,
+    pub source: String,
+    pub url: String,
+    pub display_key: String,
+    pub title: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgePullRequestListing {
     pub pull_requests: Vec<BridgePullRequestSummary>,
     pub problems: Vec<String>,

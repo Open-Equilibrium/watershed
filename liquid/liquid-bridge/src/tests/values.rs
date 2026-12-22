@@ -29,6 +29,7 @@ fn same(bridge: impl Debug, core: impl Debug) {
             .iter()
             .fold(shown, |shown, prefix| shown.replace(prefix, ""))
             .replace("links: Some([])", "links: []")
+            .replace("issues: Some([])", "issues: []")
     };
     assert_eq!(plain(format!("{bridge:?}")), plain(format!("{core:?}")));
 }
@@ -80,6 +81,7 @@ fn a_thread_keeps_its_place_and_each_of_its_states() {
                 checks,
             }),
             links: Vec::new(),
+            issues: Vec::new(),
         };
         same(convert::thread_summary(summary.clone()), summary);
     }
