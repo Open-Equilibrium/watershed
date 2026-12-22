@@ -158,12 +158,20 @@ fn approvals_and_questions_write_out_the_hidden_characters_the_chat_shows() {
             kind: "command".to_owned(),
             prompt: "rm\u{202E}x\nls".to_owned(),
             reason: Some("why\u{2066}".to_owned()),
-            options: vec![ApprovalOption {
-                decision: "accept".to_owned(),
-                label: "Allow\u{200B}".to_owned(),
-                warning: Some("careful\u{202E}\nnow".to_owned()),
-                scope: Some("project".to_owned()),
-            }],
+            options: vec![
+                ApprovalOption {
+                    decision: "accept".to_owned(),
+                    label: "Allow\u{200B}".to_owned(),
+                    warning: Some("careful\u{202E}\nnow".to_owned()),
+                    scope: Some("project".to_owned()),
+                },
+                ApprovalOption {
+                    decision: "acceptForSession".to_owned(),
+                    label: "Always allow".to_owned(),
+                    warning: None,
+                    scope: None,
+                },
+            ],
         },
     });
     let approval = request.approval.expect("the approval");
@@ -173,6 +181,7 @@ fn approvals_and_questions_write_out_the_hidden_characters_the_chat_shows() {
     );
     assert_eq!(approval.reason.as_deref(), Some("why<U+2066>"));
     assert!(approval.options[0].for_project);
+    assert!(!approval.options[1].for_project);
     assert_eq!(approval.options[0].label, "Allow<U+200B>");
     assert_eq!(
         approval.options[0].warning.as_deref(),

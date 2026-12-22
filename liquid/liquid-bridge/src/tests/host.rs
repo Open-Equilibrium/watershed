@@ -513,6 +513,8 @@ fn host_notices_keep_their_numbers_and_show_hidden_characters_written_out() {
     assert_eq!(pressure.mac_agent_bytes, Some(7));
     assert_eq!(pressure.agents[0].agent, "Co<U+200B>dex");
     assert_eq!(pressure.agents[0].memory_bytes, 9);
+    assert!(pressure.by_cpu);
+    assert_eq!(pressure.agents[0].cpu_cores, Some(1.5));
 }
 
 #[test]
