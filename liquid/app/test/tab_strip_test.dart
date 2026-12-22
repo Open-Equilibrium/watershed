@@ -303,9 +303,8 @@ void main() {
     expect(calls, ['close']);
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
-  testWidgets('⌘W first closes what lies over or beside the tab', (
-    tester,
-  ) async {
+  testWidgets('⌘W first closes what lies over the tab or holds the '
+      'focus beside it', (tester) async {
     await show(tester, ['Plan']);
     await tap(tester, find.bySemanticsLabel('Messages'));
     await commandTap(tester, row('Fix login'));
@@ -324,6 +323,8 @@ void main() {
     expectNone(find.byType(DiffView));
     expect(bar(tester), ['Plan', '[Fix login]']);
 
+    await press(tester, LogicalKeyboardKey.keyD);
+    await tap(tester, find.byKey(const Key('composer')));
     await press(tester, LogicalKeyboardKey.keyW);
     expect(bar(tester), ['[Plan]']);
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));

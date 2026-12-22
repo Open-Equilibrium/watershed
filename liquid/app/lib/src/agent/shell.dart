@@ -833,6 +833,8 @@ class _AgentShellState extends State<AgentShell> with Listening {
     Command.newTab: () => _onTabs(_tabs.openNew),
     Command.closeTab: _closeShown,
     Command.reopenTab: () => _onTabs(_tabs.reopen),
+    Command.goBack: () => _onTabs(() => _tabs.go(-1)),
+    Command.goForward: () => _onTabs(() => _tabs.go(1)),
     Command.nextTab: () => _onTabs(() => _tabs.step(1)),
     Command.previousTab: () => _onTabs(() => _tabs.step(-1)),
     Command.settings: _toggleSettings,
@@ -1119,6 +1121,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
       onSelect: _selectTab,
       onClose: _closeTab,
       onNew: () => _onTabs(_tabs.openNew),
+      onGo: (by) => _onTabs(() => _tabs.go(by)),
     ),
   );
 
