@@ -112,8 +112,8 @@ pub(super) fn may_change(before: Option<&Value>, item: &Value) -> bool {
     before.is_none_or(|before| {
         let differs = |field: &&str| before[*field] != item[*field];
         before["progress"] != item["progress"]
-            || READ_FIELDS.iter().any(|field| differs(field))
-            || item["type"] == "user_message" && PROMPT_FIELDS.iter().any(|field| differs(field))
+            || READ_FIELDS.iter().any(differs)
+            || item["type"] == "user_message" && PROMPT_FIELDS.iter().any(differs)
     })
 }
 
