@@ -6,7 +6,7 @@ use super::font_face::Descriptors;
 use super::letter::out_of_flow;
 use super::media::Screen;
 use super::parts::is_part;
-use super::selector::{Element, Generated};
+use super::selector::{Element, Generated, closest};
 use super::sheet::Declarations;
 use super::styles::{Match, Styles};
 use super::tokens::{Scanner, print};
@@ -197,7 +197,7 @@ impl Pass<'_, '_> {
             None
         } else {
             let marker = self.styled(index, Some(Generated::Marker), &computed)?;
-            Some(json!([marker.id, self.words(&marker)]))
+            Some(json!([marker.id, self.words(index, &marker)]))
         };
         let mut children = Vec::new();
         if let Some(before) = self.generated(index, Generated::Before, "::before", &computed)? {
@@ -395,7 +395,7 @@ impl Pass<'_, '_> {
         }
         let computed = self.styled(index, Some(which), parent)?;
         self.counting.count(&computed.values, None, None);
-        let Some(text) = self.words(&computed) else {
+        let Some(text) = self.words(index, &computed) else {
             return Ok(None);
         };
         let children = match which {
@@ -410,8 +410,9 @@ impl Pass<'_, '_> {
         ))
     }
 
-    fn words(&mut self, computed: &Computed) -> Option<String> {
-        let text = self.counting.words(&computed.values)?;
+    fn words(&mut self, index: usize, computed: &Computed) -> Option<String> {
+        let spoken = || closest(At(self.elements, index), "lang");
+        let text = self.counting.words(&computed.values, &spoken)?;
         self.bytes += text.len();
         Some(text)
     }

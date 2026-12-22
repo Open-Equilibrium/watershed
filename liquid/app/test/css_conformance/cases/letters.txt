@@ -33,3 +33,12 @@ li::first-letter { font-size: 32px; }
 .up::first-letter { text-transform: uppercase; position: absolute; display: block; width: 300px; }
 ---
 <div className="page"><ul><li>one item</li><li><em>two</em> items</li></ul><p className="up">upper case</p></div>
+=== quotes-by-language paint=5
+p { margin: 0; }
+.own { quotes: "<" ">"; }
+.none q { quotes: none; }
+.mark::before { content: open-quote; }
+.mark::after { content: close-quote; }
+---
+<div className="page"><p><q>a <q>b <q>c</q></q></q></p><p lang="de"><q>a <q>b</q></q></p><p lang="fr"><q>a <q>b</q></q></p><p lang="de"><q lang="ru">a <q>b</q></q></p><p lang="hu-HU"><q>a <q>b</q></q></p><p lang="nl"><b className="mark">a</b></p><p className="own" lang="de"><q>a <q>b</q></q></p><p className="none"><q>a</q></p></div>
+

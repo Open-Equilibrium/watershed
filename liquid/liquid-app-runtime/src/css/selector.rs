@@ -460,7 +460,7 @@ fn holds_parent(tokens: &[Token]) -> bool {
     })
 }
 
-fn closest<E: Element>(element: E, name: &str) -> Option<String> {
+pub fn closest<E: Element>(element: E, name: &str) -> Option<String> {
     let up = std::iter::successors(Some(element), |at| at.parent());
     up.into_iter().find_map(|at| at.attribute(name))
 }
