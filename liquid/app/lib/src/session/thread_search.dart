@@ -193,19 +193,36 @@ class MessageSearch extends ChangeNotifier {
   }
 
   void open(MessageMatch found) {
-    final snippet = foldText(found.match.snippet);
-    final words = searchWords(query);
-    final whole = foldText(query);
+    final BridgeThreadMatch(:snippet, :fromPerson) = found.match;
+    final folded = foldText(snippet);
+    final words = searchWords(query)
+      ..sort((a, b) => b.length.compareTo(a.length));
+    final shown = [
+      foldText(query),
+      ...words,
+    ].where(folded.contains).firstOrNull;
+    if (shown == null) {
+      return _state.findInThread(found.listed, words.first, null);
+    }
+    final places = shown.allMatches(folded).toList();
+    bool edge(int at) =>
+        at < 0 ||
+        at >= folded.length ||
+        !RegExp(r'[\p{L}\p{N}]', unicode: true).hasMatch(folded[at]);
+    final place =
+        places
+            .where((place) => edge(place.start - 1) && edge(place.end))
+            .firstOrNull ??
+        places.where((place) => edge(place.start - 1)).firstOrNull ??
+        places.first;
     _state.findInThread(
       found.listed,
-      snippet.contains(whole)
-          ? query
-          : words
-                .where(snippet.contains)
-                .fold(
-                  '',
-                  (best, word) => word.length > best.length ? word : best,
-                ),
+      snippet.substring(place.start, place.end),
+      (
+        before: snippet.substring(0, place.start),
+        after: snippet.substring(place.end),
+        fromPerson: fromPerson,
+      ),
     );
   }
 

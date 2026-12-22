@@ -60,6 +60,10 @@ enum NoticeLevel { info, warning, error }
 
 typedef ThreadKey = ({String? environment, String thread});
 
+typedef FoundNear = ({String before, String after, bool fromPerson});
+
+typedef FindAsked = ({ThreadKey thread, String text, FoundNear? near});
+
 typedef UnsentDraft = ({ThreadSession draft, DraftPreview preview});
 
 typedef ThreadMove = ({ThreadKey from, ThreadKey? to});
@@ -352,7 +356,7 @@ class SessionState {
   final _shots = Expando<Uint8List>();
 
   final scrollChatTo = ValueNotifier<int?>(null);
-  final findAsked = ValueNotifier<({ThreadKey thread, String text})?>(null);
+  final findAsked = ValueNotifier<FindAsked?>(null);
   final scrollChatToEnd = ValueNotifier<int>(0);
 
   late final ValueNotifier<List<HostThread>> recent =

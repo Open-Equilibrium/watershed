@@ -19,6 +19,8 @@ const _retry = BridgeThreadMatch(
 );
 
 void main() {
+  setUp(readPlainMarkdown);
+
   Future<ChatBench> showThreads(WidgetTester tester) => showChat(
     tester,
     open: null,
@@ -90,8 +92,41 @@ void main() {
     expect(bench.host.calls, contains('open three'));
     final find_ = find.byKey(const Key('document find field'));
     expect(tester.widget<TextField>(find_).controller?.text, 'retry');
-    expectOne(find.text('1 of 1'));
+    expectOne(find.text('1/1'));
   });
+
+  testWidgets(
+    'a found message opens at its own place, written as in the thread',
+    (tester) async {
+      final bench = await showChat(
+        tester,
+        open: null,
+        size: const Size(1200, 800),
+        transcript: [
+          userMessage(1, 'Open the café at noon'),
+          reply(1, 'The café opens at noon'),
+          userMessage(2, 'Paint the décafé sign, then the café door green'),
+          reply(2, 'The café is painted'),
+        ],
+        threads: [threadOf('three', title: 'Write docs')],
+        prepare: (host) => host.matches = {
+          'cafe': const [
+            BridgeThreadMatch(
+              threadId: 'three',
+              snippet: '… the décafé sign, then the café door …',
+              fromPerson: true,
+            ),
+          ],
+        },
+      );
+      await search(tester, 'cafe');
+      await tap(tester, _row('three'));
+      expect(bench.host.calls, contains('open three'));
+      final find_ = find.byKey(const Key('document find field'));
+      expect(tester.widget<TextField>(find_).controller?.text, 'café');
+      expectOne(find.text('4/5'));
+    },
+  );
 
   testWidgets('a search that no host can answer says so', (tester) async {
     final bench = await showThreads(tester);

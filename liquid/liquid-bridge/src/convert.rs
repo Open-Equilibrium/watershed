@@ -1,12 +1,12 @@
 use meta_harness_core::{
-    AgentEvent, Automation, ChatItem, ChecksState, Context, FileAsset, GitStatus, Group, GuideRun,
-    GuideStop, HostResources, ItemDetail, ItemKind, ItemStatus, Lineage, LineageRow, LocalServer,
-    ModelChoice, OptionValue, Pace, PendingRequest, Placement, ProjectScript, Provider,
-    PullRequestCheck, PullRequestDetail, PullRequestFile, PullRequestState, PullRequestSummary,
-    Question, Relation, Repository, Request, ReviewGuideState, ReviewThread, RunStatus,
-    ScheduleKind, Signals, Snapshot, Statistics, StepStatus, ThreadChange, ThreadComment,
-    ThreadEvent, ThreadPullRequest, ThreadState, ThreadSummary, TimelineEvent, Turn, TurnStatus,
-    Undoable, Usage, UsageLimits, visible, visible_lines, visible_name,
+    AgentEvent, Attached, Automation, ChatItem, ChecksState, Context, FileAsset, GitStatus, Group,
+    GuideRun, GuideStop, HostResources, ItemDetail, ItemKind, ItemStatus, Lineage, LineageRow,
+    LocalServer, ModelChoice, OptionValue, Pace, PendingRequest, Placement, ProjectScript,
+    Provider, PullRequestCheck, PullRequestDetail, PullRequestFile, PullRequestState,
+    PullRequestSummary, Question, Relation, Repository, Request, ReviewGuideState, ReviewThread,
+    RunStatus, ScheduleKind, Signals, Snapshot, Statistics, StepStatus, ThreadChange,
+    ThreadComment, ThreadEvent, ThreadPullRequest, ThreadState, ThreadSummary, TimelineEvent, Turn,
+    TurnStatus, Undoable, Usage, UsageLimits, visible, visible_lines, visible_name,
 };
 
 use crate::api::details::{
@@ -54,6 +54,7 @@ pub(crate) fn event(kind: BridgeEventKind, sequence: i64) -> BridgeEvent {
         usage: None,
         request: None,
         request_id: None,
+        activity: None,
     }
 }
 
@@ -70,6 +71,7 @@ fn item_kind(kind: ItemKind) -> BridgeItemKind {
         ItemKind::ProposedPlan => BridgeItemKind::ProposedPlan,
         ItemKind::ApprovalRequest => BridgeItemKind::ApprovalRequest,
         ItemKind::SystemNotice => BridgeItemKind::SystemNotice,
+        ItemKind::Event => BridgeItemKind::Event,
     }
 }
 
@@ -78,10 +80,13 @@ fn item(
     kind: ItemKind,
     detail: &ItemDetail,
     status: Option<ItemStatus>,
-    duration_ms: Option<u64>,
+    (duration_ms, at_ms): (Option<u64>, Option<u64>),
+    attached: Attached,
 ) -> BridgeItem {
     let (tool, target) = match detail {
-        ItemDetail::Tool { name, target } => (Some(visible_name(name)), Some(visible_name(target))),
+        ItemDetail::Tool { name, target, .. } => {
+            (Some(visible_name(name)), Some(visible_name(target)))
+        }
         ItemDetail::None
         | ItemDetail::Tasks { .. }
         | ItemDetail::Routine { .. }
@@ -91,6 +96,7 @@ fn item(
         | ItemDetail::Request { .. }
         | ItemDetail::Steer { .. }
         | ItemDetail::Notice { .. }
+        | ItemDetail::Event(_)
         | ItemDetail::Sent { .. } => (None, None),
     };
     let routine = match detail {
@@ -143,7 +149,8 @@ fn item(
         target,
         ended: status.is_some(),
         failed: status == Some(ItemStatus::Failed),
-        stopped: status == Some(ItemStatus::Stopped),
+        stopped: matches!(status, Some(ItemStatus::Stopped | ItemStatus::Declined)),
+        declined: status == Some(ItemStatus::Declined),
         request_id: match detail {
             ItemDetail::Request { request } => Some(request.0.clone()),
             _ => None,
@@ -161,6 +168,17 @@ fn item(
             _ => None,
         },
         duration_ms: duration_ms.map(int),
+        at_ms: at_ms.map(int),
+        used: match detail {
+            ItemDetail::Tool { used, .. } => used.as_deref().cloned().mirror(),
+            _ => None,
+        },
+        event: match detail {
+            ItemDetail::Event(event) => Some(event.as_ref().clone().mirror()),
+            _ => None,
+        },
+        files: attached.files.mirror(),
+        sizes: attached.sizes.mirror(),
         steps,
         routine,
         opening,
@@ -295,6 +313,10 @@ impl From<ThreadEvent> for BridgeEvent {
             }
             AgentEvent::TurnsChanged => with(BridgeEventKind::TurnsChanged, None),
             AgentEvent::ThreadChanged => with(BridgeEventKind::ThreadChanged, None),
+            AgentEvent::ActivityChanged { activity } => BridgeEvent {
+                activity: Some((*activity).mirror()),
+                ..with(BridgeEventKind::ActivityChanged, None)
+            },
             AgentEvent::AgentChanged => with(BridgeEventKind::AgentChanged, None),
             AgentEvent::RolledBack => with(BridgeEventKind::RolledBack, None),
             AgentEvent::RequestOpened { request: pending } => BridgeEvent {
@@ -311,8 +333,10 @@ impl From<ThreadEvent> for BridgeEvent {
                 item: id,
                 kind,
                 detail,
+                at_ms,
+                attached,
             } => BridgeEvent {
-                item: Some(item(id, kind, &detail, None, None)),
+                item: Some(item(id, kind, &detail, None, (None, at_ms), attached)),
                 ..with(BridgeEventKind::ItemStarted, Some(turn.0))
             },
             AgentEvent::ContentDelta { item: id, delta } => BridgeEvent {
@@ -321,13 +345,25 @@ impl From<ThreadEvent> for BridgeEvent {
                     ItemKind::AssistantMessage,
                     &ItemDetail::None,
                     None,
-                    None,
+                    (None, None),
+                    Attached::default(),
                 )),
                 text: Some(delta),
                 ..with(BridgeEventKind::ContentDelta, None)
             },
-            AgentEvent::ItemUpdated { item: id, detail } => BridgeEvent {
-                item: Some(item(id, ItemKind::TaskList, &detail, None, None)),
+            AgentEvent::ItemUpdated {
+                item: id,
+                detail,
+                attached,
+            } => BridgeEvent {
+                item: Some(item(
+                    id,
+                    ItemKind::TaskList,
+                    &detail,
+                    None,
+                    (None, None),
+                    attached,
+                )),
                 ..with(BridgeEventKind::ItemUpdated, None)
             },
             AgentEvent::ItemCompleted {
@@ -337,8 +373,17 @@ impl From<ThreadEvent> for BridgeEvent {
                 text,
                 status,
                 duration_ms,
+                at_ms,
+                attached,
             } => BridgeEvent {
-                item: Some(item(id, kind, &ItemDetail::None, Some(status), duration_ms)),
+                item: Some(item(
+                    id,
+                    kind,
+                    &ItemDetail::None,
+                    Some(status),
+                    (duration_ms, at_ms),
+                    attached,
+                )),
                 text: Some(text),
                 ..with(BridgeEventKind::ItemCompleted, Some(turn.0))
             },
@@ -365,6 +410,7 @@ pub(crate) fn snapshot(snapshot: Snapshot) -> BridgeSnapshot {
         handoff: snapshot.handoff.map(crate::api::handoff::handoff_of),
         tools: snapshot.tools.mirror(),
         instructions: snapshot.instructions.mirror(),
+        activity: snapshot.activity.mirror(),
     }
 }
 
@@ -375,7 +421,8 @@ pub(crate) fn transcript_item(chat: ChatItem) -> BridgeTranscriptItem {
             chat.kind,
             &chat.detail,
             chat.status,
-            chat.duration_ms,
+            (chat.duration_ms, chat.at_ms),
+            chat.attached,
         ),
         turn: int(chat.turn.0),
         text: chat.text,

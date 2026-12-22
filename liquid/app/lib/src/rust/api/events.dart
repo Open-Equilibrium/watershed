@@ -4,8 +4,11 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import 'attachments.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
+
+import 'timeline.dart';
 
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
@@ -72,6 +75,7 @@ class BridgeEvent {
   final BridgeUsage? usage;
   final BridgeRequest? request;
   final String? requestId;
+  final BridgeThreadActivity? activity;
 
   const BridgeEvent({
     required this.kind,
@@ -82,6 +86,7 @@ class BridgeEvent {
     this.usage,
     this.request,
     this.requestId,
+    this.activity,
   });
 
   @override
@@ -93,7 +98,8 @@ class BridgeEvent {
       text.hashCode ^
       usage.hashCode ^
       request.hashCode ^
-      requestId.hashCode;
+      requestId.hashCode ^
+      activity.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -107,7 +113,8 @@ class BridgeEvent {
           text == other.text &&
           usage == other.usage &&
           request == other.request &&
-          requestId == other.requestId;
+          requestId == other.requestId &&
+          activity == other.activity;
 }
 
 enum BridgeEventKind {
@@ -116,6 +123,7 @@ enum BridgeEventKind {
   turnAborted,
   turnsChanged,
   threadChanged,
+  activityChanged,
   agentChanged,
   threadsChanged,
   rolledBack,
@@ -203,9 +211,15 @@ class BridgeItem {
   final bool ended;
   final bool failed;
   final bool stopped;
+  final bool declined;
   final String? requestId;
   final String? messageId;
   final PlatformInt64? durationMs;
+  final PlatformInt64? atMs;
+  final BridgeToolUse? used;
+  final BridgeChatEvent? event;
+  final List<BridgeAttachment> files;
+  final List<BridgeMediaSize> sizes;
   final List<BridgeTaskStep> steps;
   final String? routine;
   final BridgeOpening opening;
@@ -222,9 +236,15 @@ class BridgeItem {
     required this.ended,
     required this.failed,
     required this.stopped,
+    required this.declined,
     this.requestId,
     this.messageId,
     this.durationMs,
+    this.atMs,
+    this.used,
+    this.event,
+    required this.files,
+    required this.sizes,
     required this.steps,
     this.routine,
     required this.opening,
@@ -243,9 +263,15 @@ class BridgeItem {
       ended.hashCode ^
       failed.hashCode ^
       stopped.hashCode ^
+      declined.hashCode ^
       requestId.hashCode ^
       messageId.hashCode ^
       durationMs.hashCode ^
+      atMs.hashCode ^
+      used.hashCode ^
+      event.hashCode ^
+      files.hashCode ^
+      sizes.hashCode ^
       steps.hashCode ^
       routine.hashCode ^
       opening.hashCode ^
@@ -266,9 +292,15 @@ class BridgeItem {
           ended == other.ended &&
           failed == other.failed &&
           stopped == other.stopped &&
+          declined == other.declined &&
           requestId == other.requestId &&
           messageId == other.messageId &&
           durationMs == other.durationMs &&
+          atMs == other.atMs &&
+          used == other.used &&
+          event == other.event &&
+          files == other.files &&
+          sizes == other.sizes &&
           steps == other.steps &&
           routine == other.routine &&
           opening == other.opening &&
@@ -290,6 +322,7 @@ enum BridgeItemKind {
   proposedPlan,
   approvalRequest,
   systemNotice,
+  event,
 }
 
 enum BridgeOpening { none, start, handoff }

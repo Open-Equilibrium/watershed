@@ -110,6 +110,31 @@ void main() {
     expect(inCard('timer', find.text('Woke')), findsNothing);
   });
 
+  testWidgets(
+    'the open thread tells the same state as any other while it runs',
+    (tester) async {
+      BridgeThreadSummary running(BridgeThreadState state) =>
+          threadOf('one', title: 'Fix login', running: true, state: state);
+      final bench = await show(tester, [running(BridgeThreadState.working)]);
+      final turns = [runningTurn(1)];
+      bench.host.session = FakeSession(id: 'one')
+        ..current = snapshotOf(turns: turns)
+        ..turnList = turns;
+      await tap(tester, find.text('Fix login'));
+      for (final (state, word) in [
+        (BridgeThreadState.working, 'Working'),
+        (BridgeThreadState.waiting, 'Waiting'),
+        (BridgeThreadState.connecting, 'Connecting'),
+      ]) {
+        bench.host.announceThreads([running(state)]);
+        await tester.pump(const Duration(milliseconds: 50));
+        await tester.pump();
+        expect(bench.state.thread.status.value, RunStatus.running);
+        expectOne(inCard('one', find.text(word)));
+      }
+    },
+  );
+
   testWidgets('threads of a lost agent host stay listed and those at work say '
       'whether it is tried again', (tester) async {
     final bench = await show(tester, [

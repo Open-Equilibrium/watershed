@@ -744,6 +744,16 @@ extension ThreadActions on ThreadSession {
 
   Future<void> stop() => _state.act(() => _open.stop(), 'stop the turn');
 
+  Future<void> recoverFromLimit({bool? resume, bool? snooze}) => _state.act(
+    () => _open.recoverFromLimit(resume: resume, snooze: snooze),
+    resume == null ? 'snooze thread' : 'change auto-resume',
+  );
+
+  Future<void> downloadSent(BridgeAttachment file) => _state.act(() async {
+    final where = await _open.saveAttachment(file);
+    _state.notify(NoticeLevel.info, 'Saved to $where');
+  }, 'save ${file.shown}');
+
   Future<void> sendQueuedNow(BridgeTurn turn) => _state.act(
     () => _open.sendQueuedNow(turn.number),
     'send the queued message',

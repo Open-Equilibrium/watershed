@@ -22,6 +22,8 @@ fn started(item: u64) -> ThreadEvent {
         item: ItemId(item),
         kind: ItemKind::CommandExecution,
         detail: ItemDetail::None,
+        at_ms: None,
+        attached: Default::default(),
     })
 }
 

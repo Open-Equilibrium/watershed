@@ -42,7 +42,13 @@ pub(crate) fn of(thread: &Value) -> Signals {
     let tasks = &thread["pendingBackgroundTasks"];
     let own = thread_state::asks(thread).is_some();
     let background_wake = thread["latestRunBackgroundWake"] == true;
-    let monitored = background_wake && each(tasks).any(|task| task["kind"] == "monitor");
+    let monitored = background_wake
+        && each(tasks).any(|task| {
+            task["kind"] == "monitor"
+                && !task["taskId"]
+                    .as_str()
+                    .is_some_and(|id| id.starts_with("pull-request-watch:"))
+        });
     let finished = matches!(thread["status"].as_str(), Some("idle" | "completed"))
         && !monitored
         && !thread_state::held_by_background_work(thread);
@@ -209,6 +215,17 @@ mod tests {
                 json!({"latestRunBackgroundWake": true, "pendingBackgroundTasks": [{"kind": "monitor"}]}),
                 false,
             ),
+            (
+                json!({"latestRunBackgroundWake": true, "pendingBackgroundTasks":
+                    [{"kind": "monitor", "taskId": "pull-request-watch:github.com/a/b#7"}]}),
+                true,
+            ),
+            (
+                json!({"pendingBackgroundTasks":
+                    [{"kind": "monitor", "taskId": "pull-request-watch:github.com/a/b#7", "awaited": true}]}),
+                false,
+            ),
+            (json!({"status": "queued"}), false),
         ] {
             let mut thread = json!({"id": "t", "status": "idle", "latestRunCompletedAt": done});
             for (key, value) in extra.as_object().into_iter().flatten() {

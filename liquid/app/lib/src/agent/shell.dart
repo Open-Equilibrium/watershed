@@ -318,6 +318,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
         );
       }
       listen(state.current, _bindThread);
+      listen(state.current, _closeOtherFind);
       _bindThread();
       state.composerDrafts.createWith(
         (value) => CitationText.fromValue(value, onOpen: _openCitation),
@@ -405,6 +406,13 @@ class _AgentShellState extends State<AgentShell> with Listening {
     final thread = widget.state?.thread;
     thread?.request.addListener(_requestChanged);
     _bound = thread;
+  }
+
+  void _closeOtherFind() {
+    final state = widget.state!;
+    if (state.findAsked.value?.thread != state.thread.key) {
+      _finding.value = false;
+    }
   }
 
   void _addToChat(String mention) {

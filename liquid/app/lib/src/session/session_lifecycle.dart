@@ -282,10 +282,12 @@ extension SessionLifecycle on SessionState {
         key.environment == listed.environment;
   }
 
-  void findInThread(HostThread listed, String text) => findAsked.value = (
-    thread: (environment: listed.environment, thread: listed.thread.id),
-    text: text,
-  );
+  void findInThread(HostThread listed, String text, FoundNear? near) =>
+      findAsked.value = (
+        thread: (environment: listed.environment, thread: listed.thread.id),
+        text: text,
+        near: near,
+      );
 
   bool isNoProject(HostThread listed) => isNoProjectRoot(listed.root);
 

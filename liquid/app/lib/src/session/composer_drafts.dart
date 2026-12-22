@@ -4,6 +4,9 @@ import '../agent/citation_text.dart';
 import '../agent/composer_attachments.dart';
 import '../rust/api/session.dart';
 import '../text.dart';
+import 'assistant_citation.dart';
+
+typedef TakenDraft = ({DraftKey key, String text, AssistantCitation? reply});
 
 typedef DraftKey = ({String? environment, String? thread, bool newAgent});
 
@@ -25,6 +28,7 @@ class _KeptDrafts {
   final stored = <DraftKey, TextEditingValue>{};
   final files = <DraftKey, ComposerAttachments>{};
   final reviews = <DraftKey, ValueNotifier<List<BridgeReviewComment>>>{};
+  final replies = <DraftKey, AssistantCitation>{};
   final dropped = <DraftKey>{};
   final live = <ComposerDrafts>{};
 }
@@ -51,6 +55,7 @@ class ComposerDrafts extends ChangeNotifier {
   Map<DraftKey, ComposerAttachments> get _storedFiles => _kept.files;
   Map<DraftKey, ValueNotifier<List<BridgeReviewComment>>> get _reviews =>
       _kept.reviews;
+  Map<DraftKey, AssistantCitation> get _replies => _kept.replies;
   Set<DraftKey> get _dropped => _kept.dropped;
   DraftKey _key;
   DraftPreview? _arrived;
@@ -96,6 +101,27 @@ class ComposerDrafts extends ChangeNotifier {
 
   ValueNotifier<List<BridgeReviewComment>> reviewsOf(DraftKey key) =>
       _reviews.putIfAbsent(key, () => ValueNotifier(const []));
+
+  AssistantCitation? get reply => _replies[_key];
+
+  void replyTo(AssistantCitation? citation, {DraftKey? draft}) {
+    final key = draft ?? _key;
+    if (citation == null) {
+      _replies.remove(key);
+    } else if (!_dropped.contains(key)) {
+      _replies[key] = citation;
+    }
+    for (final drafts in [..._kept.live]) {
+      if (identical(drafts, this) || drafts._key == key) {
+        drafts.notifyListeners();
+      }
+    }
+  }
+
+  String withReply(String text) => switch (reply) {
+    final reply? => '${assistantCitationLink(reply)} $text',
+    null => text,
+  };
 
   void createWith(
     TextEditingController Function(TextEditingValue value) create,
@@ -195,10 +221,12 @@ class ComposerDrafts extends ChangeNotifier {
     _stored.remove(key);
     _storedFiles.remove(key)?.clear();
     _reviews.remove(key);
+    _replies.remove(key);
   }
 
   void rekey(DraftKey from, DraftKey to) {
     if (from == to) return;
+    if (_replies.remove(from) case final reply?) _replies[to] = reply;
     if (_reviews.remove(from) case final reviews?) _reviews[to] = reviews;
     if (_key == from) {
       _stored.remove(to);
@@ -228,10 +256,22 @@ class ComposerDrafts extends ChangeNotifier {
 
   void replace(String text) => _write(textAtEnd(text));
 
-  ({DraftKey key, String text}) takeSent() {
-    final taken = (key: _key, text: _composer.text);
+  TakenDraft takeSent({bool withReply = true}) {
+    final taken = (
+      key: _key,
+      text: _composer.text,
+      reply: withReply ? reply : null,
+    );
+    if (taken.reply != null) replyTo(null);
     _write(TextEditingValue.empty);
     return taken;
+  }
+
+  void giveBack(TakenDraft taken, DraftKey target) {
+    if (taken.reply case final reply? when !_replies.containsKey(target)) {
+      replyTo(reply, draft: target);
+    }
+    merge(target, taken.text);
   }
 
   void _keep(DraftKey target, TextEditingValue value) {

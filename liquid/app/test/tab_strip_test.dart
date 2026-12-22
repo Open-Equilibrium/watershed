@@ -278,11 +278,13 @@ void main() {
   testWidgets('a found message opens its thread from a Page and jumps to the '
       'text; ⌘F and ⌘Z act on the tab that shows', (tester) async {
     await show(tester, ['Plan']);
-    host.sessions['thread-2']!.current = snapshotOf(
-      transcript: [
-        chatItem(item(1, BridgeItemKind.userMessage), 1, 'wait and retry'),
-      ],
-    );
+    for (final thread in host.sessions.values) {
+      thread.current = snapshotOf(
+        transcript: [
+          chatItem(item(1, BridgeItemKind.userMessage), 1, 'wait and retry'),
+        ],
+      );
+    }
     host.matches = {
       'retry': const [
         BridgeThreadMatch(
@@ -315,7 +317,14 @@ void main() {
     await commandTap(tester, find.byKey(const Key('session-thread-2')));
     expect(bar(tester), ['Plan', '[Add tests]']);
     expect(tester.widget<TextField>(found).controller?.text, 'retry');
-    expectOne(find.text('1 of 1'));
+    expectOne(find.text('1/1'));
+    await tap(tester, find.byTooltip('Clear thread search'));
+    await tap(tester, find.byKey(const Key('shelf-settled')));
+    await tap(tester, row('Fix login'));
+    expect(bar(tester), ['Plan', '[Fix login]']);
+    expectNone(found);
+    await press(tester, LogicalKeyboardKey.keyF);
+    expect(tester.widget<TextField>(found).controller?.text, isEmpty);
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
   testWidgets('one list holds Pages and threads, and selecting a tab brings '

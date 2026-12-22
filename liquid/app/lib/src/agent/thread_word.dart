@@ -70,7 +70,11 @@ ThreadWord _threadWord(SessionState state, HostThread listed) {
     if (request?.approval != null) return ThreadWord.approval;
     if (request != null) return ThreadWord.input;
     if (state.thread.status.value == RunStatus.running) {
-      return ThreadWord.working;
+      return switch (listed.thread.state) {
+        BridgeThreadState.connecting => ThreadWord.connecting,
+        BridgeThreadState.waiting => ThreadWord.waiting,
+        _ => ThreadWord.working,
+      };
     }
   }
   return switch (listed.thread.state) {
