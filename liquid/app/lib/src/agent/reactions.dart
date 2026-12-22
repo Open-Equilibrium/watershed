@@ -9,7 +9,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
-const issueReactionKinds = [
+const reactionKinds = [
   ('thumbs-up', '👍', 'thumbs up'),
   ('thumbs-down', '👎', 'thumbs down'),
   ('laugh', '😄', 'laugh'),
@@ -21,11 +21,11 @@ const issueReactionKinds = [
 ];
 
 String _emoji(String content) =>
-    issueReactionKinds.where((kind) => kind.$1 == content).firstOrNull?.$2 ??
+    reactionKinds.where((kind) => kind.$1 == content).firstOrNull?.$2 ??
     content;
 
 String _name(String content) =>
-    issueReactionKinds.where((kind) => kind.$1 == content).firstOrNull?.$3 ??
+    reactionKinds.where((kind) => kind.$1 == content).firstOrNull?.$3 ??
     content;
 
 String _list(List<String> names) => switch (names) {
@@ -35,7 +35,7 @@ String _list(List<String> names) => switch (names) {
   _ => '${names.sublist(0, names.length - 1).join(', ')}, and ${names.last}',
 };
 
-String issueReactionTooltip(BridgeReaction reaction) {
+String reactionTooltip(BridgeReaction reaction) {
   final named = [
     if (reaction.mine && reaction.actors.length < reaction.count) 'You',
     ...reaction.actors,
@@ -48,8 +48,8 @@ String issueReactionTooltip(BridgeReaction reaction) {
       '${_name(reaction.content)} emoji';
 }
 
-class IssueReactionBar extends StatefulWidget {
-  const IssueReactionBar({
+class ReactionBar extends StatefulWidget {
+  const ReactionBar({
     super.key,
     required this.reactions,
     required this.canReact,
@@ -61,14 +61,14 @@ class IssueReactionBar extends StatefulWidget {
   final Future<bool> Function(String content, bool reacted) onReact;
 
   @override
-  State<IssueReactionBar> createState() => _IssueReactionBarState();
+  State<ReactionBar> createState() => _ReactionBarState();
 }
 
-class _IssueReactionBarState extends State<IssueReactionBar> {
+class _ReactionBarState extends State<ReactionBar> {
   final _pending = <String, bool>{};
 
   @override
-  void didUpdateWidget(IssueReactionBar old) {
+  void didUpdateWidget(ReactionBar old) {
     super.didUpdateWidget(old);
     if (identical(old.reactions, widget.reactions)) return;
     _pending.removeWhere(
@@ -97,7 +97,7 @@ class _IssueReactionBarState extends State<IssueReactionBar> {
         );
       }
     }
-    return [for (final (content, _, _) in issueReactionKinds) ?held[content]];
+    return [for (final (content, _, _) in reactionKinds) ?held[content]];
   }
 
   Future<void> _toggle(String content, bool reacted) async {
@@ -121,7 +121,7 @@ class _IssueReactionBarState extends State<IssueReactionBar> {
       children: [
         for (final reaction in shown)
           Tooltip(
-            message: issueReactionTooltip(reaction),
+            message: reactionTooltip(reaction),
             child: Semantics(
               button: true,
               toggled: reaction.mine,
@@ -176,7 +176,7 @@ class _IssueReactionBarState extends State<IssueReactionBar> {
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    for (final (content, emoji, name) in issueReactionKinds)
+                    for (final (content, emoji, name) in reactionKinds)
                       Semantics(
                         button: true,
                         label: name,
