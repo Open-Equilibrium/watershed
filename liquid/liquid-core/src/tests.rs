@@ -2451,6 +2451,8 @@ fn unknown_block<S: Store>(workspace: &mut Workspace<S>, page: &PageId, kind: &s
         ],
     )
     .unwrap();
+    let loaded = workspace.docs.get_mut(&Document::Page(page.clone()));
+    loaded.unwrap().order = None;
     block
 }
 
@@ -3187,4 +3189,164 @@ fn a_table_that_cannot_be_read_is_never_taken_for_a_page_or_row_that_is_gone() {
     let failed = workspace.cli(owner, "table read", read).unwrap_err();
     assert_eq!(failed.code, "failed");
     assert!(!workspace.is_table_loaded(&tables[1]));
+}
+
+struct Shown {
+    workspace: Workspace<Flaky>,
+    page: PageId,
+    view: ViewId,
+    tables: Vec<BlockId>,
+}
+
+fn view_over(tables: usize) -> Shown {
+    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let (area, page) = new_page(&mut workspace);
+    let tables: Vec<BlockId> = (0..tables)
+        .map(|nth| {
+            let table = Mutation::CreateTable {
+                id: None,
+                area: area.clone(),
+                name: format!("Table {nth}"),
+            };
+            match created(&mut workspace, table) {
+                Created::Table(table) => table,
+                other => panic!("a Table, not {other:?}"),
+            }
+        })
+        .collect();
+    let view = Mutation::AddTableView {
+        page: page.clone(),
+        after: None,
+        table: tables[0].clone(),
+        title: "Everything".into(),
+        tabs: Vec::new(),
+    };
+    let Created::Block { view, .. } = created(&mut workspace, view) else {
+        panic!("a View")
+    };
+    Shown {
+        workspace,
+        page,
+        view,
+        tables,
+    }
+}
+
+impl Shown {
+    fn choose(&mut self, tables: &[BlockId]) -> Result<Applied, Error> {
+        let choose = Mutation::SetViewTables {
+            page: self.page.clone(),
+            view: self.view.clone(),
+            tables: tables.to_vec(),
+        };
+        apply(&mut self.workspace, choose)
+    }
+
+    fn reopened(self, change: impl FnOnce(&mut Flaky)) -> Self {
+        let mut store = self.workspace.into_store();
+        change(&mut store);
+        Self {
+            workspace: Workspace::open(store).unwrap(),
+            ..self
+        }
+    }
+
+    fn delete(&mut self, table: &BlockId) -> Result<Applied, Error> {
+        let delete = Mutation::DeleteTable {
+            block: table.clone(),
+        };
+        apply(&mut self.workspace, delete)
+    }
+
+    fn shows(&mut self) -> Vec<BlockId> {
+        let view = self.workspace.view(&self.page, &self.view).unwrap();
+        view.unwrap().tables().to_vec()
+    }
+}
+
+#[test]
+fn too_many_tables_are_refused_before_one_of_them_is_read() {
+    let mut shown = view_over(1);
+    let mut area = None;
+    for known in shown.workspace.areas().unwrap() {
+        area = Some(known.id);
+    }
+    let mut tables = shown.tables.clone();
+    while tables.len() <= crate::MAX_VIEW_TABLES {
+        let table = Mutation::CreateTable {
+            id: None,
+            area: area.clone().unwrap(),
+            name: "More".into(),
+        };
+        let Created::Table(table) = created(&mut shown.workspace, table) else {
+            panic!("a Table")
+        };
+        tables.push(table);
+    }
+    let mut shown = shown.reopened(|_| {});
+    assert_eq!(shown.choose(&tables).unwrap_err(), Error::TooMany);
+    assert!(!shown.workspace.is_table_loaded(&tables[1]));
+}
+
+#[test]
+fn deleting_a_table_reads_only_the_pages_whose_views_show_it() {
+    let mut shown = view_over(4);
+    let [first, second, third, apart] = shown.tables.clone().try_into().unwrap();
+    shown
+        .choose(&[first.clone(), second.clone(), third.clone()])
+        .unwrap();
+    let (_, other) = new_page(&mut shown.workspace);
+    let unreadable = [Document::Page(other), Document::Table(apart)];
+    for document in unreadable {
+        shown = shown.reopened(|store| store.unreadable = Some(document));
+        shown.delete(&second).unwrap();
+        assert_eq!(shown.shows(), [first.clone(), third.clone()]);
+        shown.workspace.store.unreadable = None;
+        apply_undo(&mut shown.workspace);
+        assert_eq!(shown.shows().len(), 3);
+    }
+}
+
+fn apply_undo<S: Store>(workspace: &mut Workspace<S>) {
+    workspace
+        .undo(&Actor::Person(PersonId::new("benni")))
+        .unwrap();
+}
+
+#[test]
+fn a_view_brought_back_or_met_by_a_new_index_still_leaves_a_deleted_table() {
+    let mut shown = view_over(3);
+    let tables = shown.tables.clone();
+    let version = shown.choose(&tables).unwrap().action;
+    let owner = Actor::Person(PersonId::new("benni"));
+    let page = shown.page.clone();
+    shown.choose(&tables[..1]).unwrap();
+    shown.delete(&tables[1]).unwrap();
+    apply_undo(&mut shown.workspace);
+    assert_eq!(shown.shows(), tables[..1]);
+    apply_undo(&mut shown.workspace);
+    shown.delete(&tables[1]).unwrap();
+    assert_eq!(shown.shows(), [tables[0].clone(), tables[2].clone()]);
+    apply_undo(&mut shown.workspace);
+    shown.choose(&tables[..1]).unwrap();
+    shown.workspace.restore(&owner, &page, &version).unwrap();
+    shown.delete(&tables[2]).unwrap();
+    assert_eq!(shown.shows(), tables[..2]);
+    apply_undo(&mut shown.workspace);
+    let mut shown = shown.reopened(|store| store.inner.drop_index());
+    shown.delete(&tables[1]).unwrap();
+    assert_eq!(shown.shows(), [tables[0].clone(), tables[2].clone()]);
+}
+
+#[test]
+fn a_view_on_a_page_is_found_without_reading_the_pages_of_rows() {
+    let mut shown = view_over(3);
+    let tables = shown.tables.clone();
+    shown.choose(&tables[..2]).unwrap();
+    let apart = Document::Table(tables[2].clone());
+    let mut shown = shown.reopened(|store| store.unreadable = Some(apart));
+    let read = serde_json::json!({"view": shown.view.to_string()});
+    let owner = Actor::Person(PersonId::new("benni"));
+    let (rows, _) = shown.workspace.cli(owner, "view rows", read).unwrap();
+    assert_eq!(rows["count"], 0);
 }

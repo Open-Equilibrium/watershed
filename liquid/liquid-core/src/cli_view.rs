@@ -11,7 +11,8 @@ use crate::row_json::{cell_json, value_json};
 use crate::row_page::id_of;
 use crate::store::Store;
 use crate::{
-    BlockKind, Document, FieldId, JoinedColumn, JoinedRow, PageId, TabSetup, ViewId, Workspace,
+    BlockKind, Document, Error, FieldId, JoinedColumn, JoinedRow, PageId, TabSetup, ViewId,
+    Workspace,
 };
 
 fn column_named<'a>(plan: &'a Plan, name: &str) -> Result<&'a JoinedColumn, Failure> {
@@ -122,26 +123,28 @@ impl<S: Store> Workspace<S> {
     fn view_named(&mut self, call: &Call) -> Result<(PageId, ViewId), Failure> {
         let given = call.required("view")?;
         let view = ViewId::parse(given).ok_or_else(|| missing("View"))?;
-        let mut pages: Vec<PageId> = self
-            .readable_pages(call)?
-            .into_iter()
-            .map(|(_, page)| page.id)
-            .collect();
+        for (_, page) in self.readable_pages(call)? {
+            if self.shows_view(&page.id, &view)? {
+                return Ok((page.id, view));
+            }
+        }
         for table in self.readable_tables(call)? {
-            for page in self.written_row_pages(&table.id)? {
-                if self.may_read(call, &Scope::Page(page.clone()))? {
-                    pages.push(page);
+            let rows = Document::Table(table.id.clone());
+            for page in self.visiting(rows, |w| w.written_row_pages(&table.id))? {
+                if self.may_read(call, &Scope::Page(page.clone()))?
+                    && self.shows_view(&page, &view)?
+                {
+                    return Ok((page, view));
                 }
             }
         }
-        for page in pages {
-            let shown = Document::Page(page.clone());
-            let found = self.visiting(shown, |w| w.view(&page, &view))?;
-            if found.is_some_and(|found| found.kind == BlockKind::Database) {
-                return Ok((page, view));
-            }
-        }
         Err(missing("View"))
+    }
+
+    fn shows_view(&mut self, page: &PageId, view: &ViewId) -> Result<bool, Error> {
+        let shown = Document::Page(page.clone());
+        let found = self.visiting(shown, |w| w.view(page, view))?;
+        Ok(found.is_some_and(|found| found.kind == BlockKind::Database))
     }
 
     fn tab_setup(

@@ -6,7 +6,8 @@ use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::{
     BlockId, BlockKind, Cell, Changed, Created, Document, Error, Field, FieldId, Found, Hit,
-    INDEX_VERSION, IndexEntry, IndexWrite, Mutation, PageId, RowId, database, model, search_words,
+    INDEX_VERSION, IndexEntry, IndexWrite, Mutation, PageId, RowId, ViewId, database, model,
+    search_words,
 };
 
 pub(crate) fn row_key(table: &BlockId, row: &RowId) -> String {
@@ -202,7 +203,57 @@ impl<S: Store> Workspace<S> {
             writes.extend(unindexed(&mut self.store, Found::Text, block.as_str())?);
             writes.push(removed(Found::Media, block.as_str()));
         }
+        writes.push(removed(Found::View, page.as_str()));
         Ok(writes)
+    }
+
+    fn view_writes(&mut self, page: &PageId) -> Result<Vec<IndexWrite>, Error> {
+        let mut tables: Vec<&str> = self
+            .page(page)?
+            .1
+            .placed_views()
+            .filter_map(|view| view.joined.as_ref())
+            .flat_map(|joined| &joined.tables)
+            .map(BlockId::as_str)
+            .collect();
+        tables.sort_unstable();
+        tables.dedup();
+        let text = tables.join(" ");
+        let held = self.store.indexed(Found::View, page.as_str())?;
+        if held.first().map_or("", |(_, held)| held) == text {
+            return Ok(Vec::new());
+        }
+        Ok(vec![IndexWrite {
+            found: Found::View,
+            id: page.to_string(),
+            entry: (!text.is_empty()).then_some(IndexEntry { page: None, text }),
+        }])
+    }
+
+    pub(crate) fn joined_views(&mut self, table: &BlockId) -> Result<Vec<(PageId, ViewId)>, Error> {
+        let words = [table.to_string()];
+        let mut pages: Vec<PageId> = self
+            .store
+            .search(&words, Found::View, usize::MAX)?
+            .into_iter()
+            .map(|hit| PageId::stored(&hit.id))
+            .collect();
+        pages.sort_unstable();
+        let mut found = Vec::new();
+        for page in pages {
+            let shown = Document::Page(page.clone());
+            let views = match self.visiting(shown, |w| w.views(&page, 0, usize::MAX)) {
+                Err(Error::NotFound) => continue,
+                views => views?,
+            };
+            let over = views.into_iter().filter(|view| {
+                view.joined
+                    .as_ref()
+                    .is_some_and(|joined| joined.tables.contains(table))
+            });
+            found.extend(over.map(|view| (page.clone(), view.id)));
+        }
+        Ok(found)
     }
 
     pub(crate) fn page_text(&mut self, page: &PageId) -> Result<Vec<IndexWrite>, Error> {
@@ -211,6 +262,7 @@ impl<S: Store> Workspace<S> {
         for block in &blocks {
             writes.extend(self.block_entries(page, block)?);
         }
+        writes.extend(self.view_writes(page)?);
         Ok(writes)
     }
 
@@ -572,12 +624,28 @@ impl<S: Store> Workspace<S> {
         for (table, ids) in by_table {
             writes.extend(self.row_writes(&table, Some(&ids))?);
         }
+        let mut pages: Vec<PageId> = Vec::new();
         for changed in &written.changed {
             match changed {
                 Changed::Block(page, block) => blocks.push((page.clone(), block.clone())),
                 Changed::Table(table) => tables.push(table.clone()),
+                Changed::Views(page) => pages.push(page.clone()),
                 _ => {}
             }
+        }
+        pages.extend(
+            written
+                .new
+                .iter()
+                .filter_map(|(document, _)| match document {
+                    Document::Page(page) => Some(page.clone()),
+                    _ => None,
+                }),
+        );
+        pages.sort();
+        pages.dedup();
+        for page in pages {
+            writes.extend(self.view_writes(&page)?);
         }
         blocks.sort();
         blocks.dedup();

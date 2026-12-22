@@ -86,21 +86,6 @@ impl<S: Store> Workspace<S> {
         Ok(pages)
     }
 
-    pub(crate) fn joined_views(&mut self, table: &BlockId) -> Result<Vec<(PageId, ViewId)>, Error> {
-        let mut found = Vec::new();
-        for page in self.pages_besides(table)? {
-            let document = Document::Page(page.clone());
-            let views = self.visiting(document, |w| w.views(&page, 0, usize::MAX))?;
-            let over = views.into_iter().filter(|view| {
-                view.joined
-                    .as_ref()
-                    .is_some_and(|joined| joined.tables.contains(table))
-            });
-            found.extend(over.map(|view| (page.clone(), view.id)));
-        }
-        Ok(found)
-    }
-
     fn dependents_of(&mut self, table: &BlockId) -> Result<Vec<Dependent>, Error> {
         if self.table_name(table)?.is_none() {
             return Err(Error::NotFound);
@@ -336,6 +321,9 @@ impl<S: Store> Workspace<S> {
         let shown = self.table_views(table)?;
         let mut left = Written::default();
         for (page, view) in self.joined_views(table)? {
+            if self.row_of(&page)?.is_some_and(|(own, _)| own == *table) {
+                continue;
+            }
             left.absorb(self.write_leave_view(&page, &view, table)?);
         }
         let database = self.database(table)?.ok_or(Error::NotFound)?;

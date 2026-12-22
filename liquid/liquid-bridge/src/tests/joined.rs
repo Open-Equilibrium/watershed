@@ -110,8 +110,6 @@ fn a_view_over_two_tables_reads_moves_and_adds_rows_of_both() {
         (&*requests.table, "Refund"),
     ];
     assert_eq!(named(&rows()), both);
-    let groups = query!(Groups, page = page, view = &view, field = &status.field.id);
-    assert_eq!(named(&space.find(groups).groups[0].rows), both);
 
     space.make(mutation!(
         MoveViewRow,
@@ -166,4 +164,49 @@ fn a_view_over_two_tables_reads_moves_and_adds_rows_of_both() {
     );
     assert_eq!(heard.lock().unwrap().len(), before + 1);
     assert_eq!(named(&rows())[0].1, "Refund now");
+
+    let waiting = mutation!(
+        AddOption,
+        block = &requests.table,
+        field = &requests.status,
+        text = "Waiting"
+    );
+    let waiting = space.make(waiting).option.unwrap();
+    let printer = space.row(&requests.table);
+    for (field, value) in [
+        (
+            &requests.title,
+            written(BridgeCellKind::Text, "Printer jams"),
+        ),
+        (&requests.status, written(BridgeCellKind::Select, &waiting)),
+    ] {
+        space.fill(&requests.table, &printer, field, value);
+    }
+    let joined = query!(JoinedTables, page = page, view = &view);
+    let values = &space.find(joined).joined.unwrap().columns[2].values;
+    let shown_as = |option: &str| {
+        let value = values.iter().find(|value| value.option == option);
+        value.map(|value| value.value.as_str())
+    };
+    let groups = query!(Groups, page = page, view = &view, field = &status.field.id);
+    let groups = space.find(groups).groups;
+    let told: Vec<_> = groups
+        .iter()
+        .map(|group| (group.value.text.as_deref(), named(&group.rows)))
+        .collect();
+    assert_eq!(
+        told,
+        [
+            (None, vec![(&*tickets.table, "Dark mode")]),
+            (
+                shown_as(&tickets.backlog),
+                vec![
+                    (&*requests.table, "Refund now"),
+                    (&*tickets.table, "Login fails"),
+                ]
+            ),
+            (shown_as(&waiting), vec![(&*requests.table, "Printer jams")]),
+        ]
+    );
+    assert_eq!(shown_as(&requests.backlog), shown_as(&tickets.backlog));
 }

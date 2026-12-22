@@ -8,7 +8,7 @@ use liquid_core::{
 use crate::api::joined::{BridgeJoinedTable, BridgeJoinedTables};
 use crate::api::role::BridgeRoleAllows;
 use crate::api::workspace::{
-    BridgeAnswer, BridgeHit, BridgeQuery, BridgeQueryKind as Kind, BridgeShown,
+    BridgeAnswer, BridgeFound, BridgeHit, BridgeQuery, BridgeQueryKind as Kind, BridgeShown,
 };
 use crate::given::{each_given, given, window};
 use crate::message::message;
@@ -17,13 +17,13 @@ use crate::mirror::database::{filter, filters, sorts, totals};
 use crate::replica_store::Replica;
 use crate::threads;
 
-const SEARCHED: [Found; 6] = [
-    Found::Page,
-    Found::Table,
-    Found::Text,
-    Found::Source,
-    Found::Row,
-    Found::Media,
+const SEARCHED: [(Found, BridgeFound); 6] = [
+    (Found::Page, BridgeFound::Page),
+    (Found::Table, BridgeFound::Table),
+    (Found::Text, BridgeFound::Text),
+    (Found::Source, BridgeFound::Source),
+    (Found::Row, BridgeFound::Row),
+    (Found::Media, BridgeFound::Media),
 ];
 
 pub(crate) struct Asked<'a> {
@@ -265,13 +265,16 @@ impl<'a> Asked<'a> {
             }
             Kind::Search => {
                 let text = self.query.search.as_deref().unwrap_or_default();
-                for found in SEARCHED {
-                    let hits = workspace.search(text, found, self.limit)?;
+                for (kind, found) in SEARCHED {
+                    let hits = workspace.search(text, kind, self.limit)?;
                     for hit in hits {
                         let place = hit_place(workspace, &hit)?;
                         answer.hits.push(BridgeHit {
+                            found,
+                            id: hit.id,
+                            page: hit.page.mirror(),
                             row_page: place.mirror(),
-                            ..hit.mirror()
+                            text: hit.text,
                         });
                     }
                 }
