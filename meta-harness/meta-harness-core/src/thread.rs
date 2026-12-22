@@ -18,6 +18,7 @@ pub(crate) mod details;
 pub(crate) mod files;
 mod forward;
 pub(crate) mod lineage;
+mod mcp_sign_in;
 mod notices;
 pub(crate) mod record;
 pub(crate) mod repositories;
@@ -36,6 +37,7 @@ pub use details::{
 };
 pub(crate) use details::{editor_ids, routine};
 pub use lineage::{Group, Lineage, LineageRow, Relation};
+pub use mcp_sign_in::McpSignInPage;
 pub use notices::{CompactFirst, PromptSuggestion, ThreadFailure};
 pub use preview::{
     BrowserAdjust, BrowserViewItem, BrowserViewport, ServerBrowserTab, ServerBrowserTabState,

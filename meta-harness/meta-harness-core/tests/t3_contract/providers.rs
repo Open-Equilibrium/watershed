@@ -1,19 +1,23 @@
 use super::*;
 use meta_harness_core::{
-    InstallPhase, InstanceChange, NewInstance, ProviderSetup, ProviderSignIn, SignInPhase,
-    SignInStep, Watch,
+    InstallPhase, InstanceChange, NewInstance, PastedBack, ProviderSetup, ProviderSignIn,
+    SignInPhase, SignInStep, Watch,
 };
 use std::os::unix::fs::PermissionsExt;
 
 const SIGNED_OUT_CLAUDE: &str = r#"#!/bin/sh
 page=https://claude.ai/oauth/authorize
 case "$*" in
-  "auth status"*) echo '{"loggedIn": false}'; exit 1 ;;
+  "auth status"*)
+    [ -f "$CLAUDE_CONFIG_DIR/account" ] && { echo '{"loggedIn": true}'; exit 0; }
+    echo '{"loggedIn": false}'; exit 1 ;;
   "auth logout"*) exit 0 ;;
   "auth login"*)
     "$BROWSER" "$page?redirect_uri=http%3A%2F%2Flocalhost%3A54545%2Fcallback"
     echo "$page?code=true"
-    exec sleep 60 ;;
+    read -r code
+    [ "$code" = "one#time" ] || exit 1
+    echo account > "$CLAUDE_CONFIG_DIR/account" ;;
   *) echo "2.1.200 (Claude Code)" ;;
 esac
 "#;
@@ -152,11 +156,17 @@ async fn sign_in(local: &remote::Host, device: &remote::Host) {
 
     device.start_sign_in("fake", Some("console")).await.unwrap();
     let shown = until(&mut there, waiting).await;
-    assert_eq!(shown.step, Some(SignInStep::Typed));
-    device
-        .cancel_sign_in("fake", &shown.flow.unwrap())
-        .await
-        .unwrap();
+    let code = Some(PastedBack::Code);
+    assert!(matches!(&shown.step, Some(SignInStep::Browser { paste, .. }) if *paste == code));
+    let flow = shown.flow.unwrap();
+    let pasted = |text: &str| Secret::from(text.to_owned());
+    let stranger = local.finish_sign_in("fake", &flow, pasted("one#time"));
+    assert_refused(stranger.await, "another client");
+    let finish = |text| device.finish_sign_in("fake", &flow, pasted(text));
+    assert_refused(finish("one time").await, "claude.ai shows");
+    finish("one#time").await.unwrap();
+    until(&mut there, |s| s.phase == SignInPhase::Succeeded).await;
+    assert!(finish("one#time").await.is_err());
 }
 
 pub(super) async fn refused_to_hosts(host: &remote::Host) {
@@ -166,6 +176,8 @@ pub(super) async fn refused_to_hosts(host: &remote::Host) {
     assert_refused(host.cancel_install("codex", "op").await, refused);
     assert_refused(host.start_sign_in("codex", None).await, refused);
     assert_refused(host.accept_sign_in("codex", "f", "s").await, refused);
+    let pasted = Secret::from("code".to_owned());
+    assert_refused(host.finish_sign_in("codex", "f", pasted).await, refused);
     assert_refused(host.cancel_sign_in("codex", "f").await, refused);
     assert_refused(host.sign_out("fake").await, refused);
     let change = InstanceChange::Enable(false);

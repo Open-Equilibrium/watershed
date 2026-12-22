@@ -49,7 +49,7 @@ pub use config::{
 pub use context::Context;
 pub use event::{
     AgentEvent, ApprovalOption, Attached, ChatEvent, ChatEventKind, ChatEventState, FileOperation,
-    HandoffRequest, HtmlRender, ItemDetail, ItemId, ItemKind, ItemStatus, MediaSize,
+    HandoffRequest, HtmlRender, ItemDetail, ItemId, ItemKind, ItemStatus, McpSignIn, MediaSize,
     PendingRequest, Question, Request, RequestId, Secret, SecretField, SecretRequest, StepStatus,
     TaskStep, ToolAction, ToolUse, TurnId, Usage,
 };
@@ -90,8 +90,8 @@ pub use host::project_settings::{
 pub use host::projects::HostProject;
 pub use host::provider_instances::{InstanceChange, NewInstance};
 pub use host::provider_setup::{
-    InstallPhase, ProviderInstall, ProviderSetup, ProviderSignIn, SetupClient, SignInMethod,
-    SignInPhase, SignInStep,
+    InstallPhase, PastedBack, ProviderInstall, ProviderSetup, ProviderSignIn, SetupClient,
+    SignInMethod, SignInPhase, SignInStep,
 };
 pub use host::provider_status::{
     ProviderProblem, ProviderStatus, ProviderStatusKey, SetupNeed, SetupOffer,
@@ -135,8 +135,8 @@ pub use thread::files::{
 pub use thread::{
     Automation, BackgroundKind, BackgroundTask, BrowserAdjust, BrowserViewItem, BrowserViewport,
     ChatItem, CompactFirst, Delivery, FileShell, Group, HostResources, LimitPause, Lineage,
-    LineageRow, LocalServer, Pace, ProjectScript, PromptSuggestion, Relation, RemoteOpenTarget,
-    Repository, RunPhase, RunStatus, Schedule, ScheduleKind, ServerBrowserTab,
+    LineageRow, LocalServer, McpSignInPage, Pace, ProjectScript, PromptSuggestion, Relation,
+    RemoteOpenTarget, Repository, RunPhase, RunStatus, Schedule, ScheduleKind, ServerBrowserTab,
     ServerBrowserTabState, SetupPhase, SetupScript, SetupStage, SetupStageKind, SetupStatus,
     Snapshot, SubagentAsk, SubagentRow, SubagentState, TerminalEvent, ThreadActivity, ThreadEvent,
     ThreadFailure, Turn, TurnFile, TurnStatus, UsageLimits, UsageWindow, WorktreeSetup,

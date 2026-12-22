@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use super::{Host, each, text};
 use crate::Secret;
 use crate::t3::{Client, Failure, Subscription, Watch};
-use crate::util::lock;
+use crate::util::{echoes, lock};
 use crate::visible::visible_name;
 
 const INSTALL: &str = "provider.install.subscribe";
@@ -19,6 +19,8 @@ const REBUILT: &str = "This provider instance is no longer available.";
 const REBUILD_TRIES: usize = 8;
 const REBUILD_PAUSE: Duration = Duration::from_millis(250);
 const LONG_REBUILD_PAUSE: Duration = Duration::from_secs(1);
+const CODE_FIELD: &str = "code";
+const PASTED_LENGTH: usize = 16_384;
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -68,6 +70,13 @@ pub struct SignInMethod {
     pub description: Option<String>,
 }
 
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum PastedBack {
+    Code,
+    Address,
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum SignInStep {
@@ -75,6 +84,8 @@ pub enum SignInStep {
         id: String,
         url: Secret,
         consent: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        paste: Option<PastedBack>,
     },
     DeviceCode {
         url: Secret,
@@ -160,6 +171,16 @@ impl Host {
         accept(&self.client, &self.sign_ins, instance, flow, step, client).await
     }
 
+    pub async fn finish_sign_in(
+        &self,
+        instance: &str,
+        flow: &str,
+        pasted: &Secret,
+        client: &SetupClient,
+    ) -> Result<(), String> {
+        finish(&self.client, &self.sign_ins, instance, flow, pasted, client).await
+    }
+
     pub async fn cancel_sign_in(
         &self,
         instance: &str,
@@ -202,7 +223,7 @@ pub(crate) async fn start(
 ) -> Result<(), String> {
     let _start = signs.starting.lock().await;
     let (state, _) = opened(t3, AUTH, instance).await.map_err(why)?;
-    let current = sign_in_of(&state, client.same_machine);
+    let current = sign_in_of(&state);
     if current.phase.active() {
         signs.check(instance, client)?;
     }
@@ -213,7 +234,7 @@ pub(crate) async fn start(
     if let Some(method) = method {
         if !current.methods.iter().any(|known| known.id == method) {
             return Err(
-                "This way to sign in needs something typed. Sign in on the agent host \
+                "This way to sign in asks for a password or key. Sign in on the agent host \
                         with the provider's own command."
                     .to_owned(),
             );
@@ -242,6 +263,61 @@ pub(crate) async fn accept(
     .map(|_| ())
 }
 
+pub(crate) async fn finish(
+    t3: &Client,
+    signs: &SignIns,
+    instance: &str,
+    flow: &str,
+    pasted: &Secret,
+    client: &SetupClient,
+) -> Result<(), String> {
+    signs.check(instance, client)?;
+    let pasted = pasted_back(pasted)?;
+    let (state, _) = opened(t3, AUTH, instance).await.map_err(why)?;
+    let current = sign_in_of(&state);
+    let Some(SignInStep::Browser { paste: Some(_), .. }) = current.step else {
+        return Err("This sign-in waits for nothing pasted.".to_owned());
+    };
+    if current.flow.as_deref() != Some(flow) {
+        return Err("This sign-in has ended. Start it again.".to_owned());
+    }
+    let interaction = &state["interaction"];
+    let (call, payload) = if interaction["type"] == "credentials" {
+        let response = json!({"type": "credentials", "values": {CODE_FIELD: pasted}});
+        (
+            "provider.auth.respond",
+            json!({"instanceId": instance, "flowId": flow, "interactionId": interaction["id"],
+                "response": response}),
+        )
+    } else {
+        (
+            "provider.auth.complete",
+            json!({"instanceId": instance, "flowId": flow, "callbackUrl": pasted}),
+        )
+    };
+    let sent = t3.call(call, payload).await;
+    sent.map(|_| ()).map_err(|error| unsaid(error, pasted))
+}
+
+pub(crate) fn pasted_back(pasted: &Secret) -> Result<&str, String> {
+    let pasted = pasted.trim();
+    if pasted.is_empty() || pasted.len() > PASTED_LENGTH || pasted.contains(char::is_control) {
+        return Err("Paste the code or the address from your browser.".to_owned());
+    }
+    Ok(pasted)
+}
+
+pub(crate) fn unsaid(error: String, pasted: &str) -> String {
+    let written = pasted.split(['?', '&', '#', '=']).map(str::to_owned);
+    let address = Url::parse(pasted).ok();
+    let read = address.iter().flat_map(|address| address.query_pairs());
+    let mut parts = written.chain(read.map(|(_, value)| value.into_owned()));
+    if echoes(&error, pasted) || parts.any(|part| part.len() > 5 && echoes(&error, &part)) {
+        return "What you pasted was not accepted. Start the sign-in again.".to_owned();
+    }
+    error
+}
+
 pub(crate) async fn cancel(
     t3: &Client,
     signs: &SignIns,
@@ -266,7 +342,7 @@ pub(crate) async fn sign_out(
 ) -> Result<(), String> {
     let _start = signs.starting.lock().await;
     let (state, _) = opened(t3, AUTH, instance).await.map_err(why)?;
-    if sign_in_of(&state, client.same_machine).phase.active() {
+    if sign_in_of(&state).phase.active() {
         signs.check(instance, client)?;
     }
     t3.call("provider.auth.logout", json!({"instanceId": instance}))
@@ -346,7 +422,7 @@ pub(crate) async fn follow(
     let owners = signs.owners.clone();
     let asked = instance.clone();
     let shown = move |state: &Value| {
-        let sign_in = sign_in_of(state, client.same_machine);
+        let sign_in = sign_in_of(state);
         if sign_in.phase.active() && lock(&owners).get(&asked) != Some(&client) {
             return ProviderSignIn {
                 flow: None,
@@ -397,7 +473,7 @@ fn install_of(state: &Value) -> ProviderInstall {
     }
 }
 
-fn sign_in_of(state: &Value, same_machine: bool) -> ProviderSignIn {
+fn sign_in_of(state: &Value) -> ProviderSignIn {
     let phase: SignInPhase = serde_json::from_value(state["phase"].clone()).unwrap_or_default();
     ProviderSignIn {
         phase,
@@ -412,25 +488,36 @@ fn sign_in_of(state: &Value, same_machine: bool) -> ProviderSignIn {
             })
             .collect(),
         step: (phase == SignInPhase::Waiting)
-            .then(|| step_of(state, same_machine))
+            .then(|| step_of(state))
             .flatten(),
     }
 }
 
-fn step_of(state: &Value, same_machine: bool) -> Option<SignInStep> {
+fn step_of(state: &Value) -> Option<SignInStep> {
     let interaction = &state["interaction"];
-    let bare = interaction.is_null();
-    let pasted = bare || interaction["acceptsCallback"] == true;
-    let url = match interaction["type"].as_str() {
-        Some("browser") if pasted && interaction["callbackKind"] == "code" => {
-            return Some(SignInStep::Typed);
+    let code_only = || {
+        let mut fields = each(&interaction["fields"]);
+        fields.next().is_some_and(|field| {
+            field["name"] == CODE_FIELD && field["secret"] != true && fields.next().is_none()
+        })
+    };
+    let (url, paste) = match interaction["type"].as_str() {
+        None if interaction.is_null() => (&state["authorizationUrl"], Some(PastedBack::Address)),
+        Some("deviceCode") => (&interaction["url"], None),
+        Some("browser") => {
+            let paste = match interaction["callbackKind"].as_str() {
+                Some("code") => PastedBack::Code,
+                _ => PastedBack::Address,
+            };
+            let accepts = interaction["acceptsCallback"] == true;
+            (&interaction["url"], accepts.then_some(paste))
         }
-        Some("browser" | "deviceCode") => &interaction["url"],
-        None if bare => &state["authorizationUrl"],
+        Some("credentials") if state["authorizationUrl"].is_string() && code_only() => {
+            (&state["authorizationUrl"], Some(PastedBack::Code))
+        }
         _ => return Some(SignInStep::Typed),
     };
-    let url = url.as_str()?;
-    let Some(url) = safe_address(url) else {
+    let Some(url) = safe_address(url.as_str()?) else {
         return Some(SignInStep::UnsafeLink);
     };
     let url = Secret::from(url);
@@ -440,17 +527,15 @@ fn step_of(state: &Value, same_machine: bool) -> Option<SignInStep> {
             code: text(&interaction["userCode"]).into(),
         });
     }
-    if pasted && !same_machine {
-        return Some(SignInStep::Typed);
-    }
     Some(SignInStep::Browser {
         id: text(&interaction["id"]),
         url,
         consent: interaction["requiresConsent"] == true,
+        paste,
     })
 }
 
-pub(super) fn safe_address(address: &str) -> Option<String> {
+pub(crate) fn safe_address(address: &str) -> Option<String> {
     let misleading = |c: char| c == '\\' || c.is_whitespace() || c.is_control();
     if address.contains(misleading) || visible_name(address) != address {
         return None;

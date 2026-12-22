@@ -310,7 +310,11 @@ async fn stopped_commands_steers_and_notices_match_their_live_updates() {
     };
     assert_eq!(initial[0].status, Some(ItemStatus::Stopped));
     assert_eq!(initial[1].detail, steer(true));
-    assert_eq!(initial[2].detail, ItemDetail::Notice { warning: true });
+    let notice = ItemDetail::Notice {
+        warning: true,
+        sign_in: None,
+    };
+    assert_eq!(initial[2].detail, notice);
     assert_eq!(initial[2].text, "Rate limit");
     fake.push(SUBSCRIBE,vec![
         event(1,"turn-item.updated",json!({"id":"c","runId":"r","type":"command_execution","status":"cancelled","input":"npm test"})),

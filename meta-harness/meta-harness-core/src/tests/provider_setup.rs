@@ -5,9 +5,11 @@ use serde_json::{Value, json};
 
 use super::fake_t3::{Fake, chunk, fail, ok};
 use super::within;
+use crate::Secret;
+use crate::api::HostCall;
 use crate::host::provider_setup::{
-    InstallPhase, ProviderSetup, SetupClient, SignInPhase, SignInStep, SignIns, accept, cancel,
-    cancel_install, follow, install, sign_out, start,
+    InstallPhase, PastedBack, ProviderSetup, SetupClient, SignInPhase, SignInStep, SignIns, accept,
+    cancel, cancel_install, finish, follow, install, sign_out, start,
 };
 
 const INSTALL: &str = "provider.install.subscribe";
@@ -145,7 +147,13 @@ async fn a_sign_in_shows_the_page_or_the_code_and_never_logs_either() {
     let page = "https://auth.openai.com/authorize?state=private";
     let client = here("liquid");
     let shown = step(auth("waiting", browser(page, json!({}))), &client).await;
-    let Some(SignInStep::Browser { id, url, consent }) = &shown else {
+    let Some(SignInStep::Browser {
+        id,
+        url,
+        consent,
+        paste: None,
+    }) = &shown
+    else {
         panic!("{shown:?}");
     };
     assert_eq!((&**id, &**url, *consent), ("i-1", page, false));
@@ -163,32 +171,169 @@ async fn a_sign_in_shows_the_page_or_the_code_and_never_logs_either() {
     assert!(!format!("{shown:?}").contains("ABCD"));
 }
 
+fn pasted(text: &str) -> Secret {
+    Secret::from(text.to_owned())
+}
+
+fn code_login() -> Value {
+    let fields = json!([{"name": "code", "label": "Code from the page", "secret": false}]);
+    let mut state = auth(
+        "waiting",
+        json!({"type": "credentials", "id": "i-1", "fields": fields}),
+    );
+    state["authorizationUrl"] = json!("https://accounts.google.com/o/oauth2/auth");
+    state
+}
+
 #[tokio::test(flavor = "multi_thread")]
-async fn a_sign_in_that_needs_something_typed_is_named_and_carries_no_link() {
+async fn a_code_or_address_the_browser_shows_is_passed_once_to_the_waiting_sign_in() {
     let page = "https://claude.ai/oauth/authorize";
-    let pasted = |kind: &str| json!({"acceptsCallback": true, "callbackKind": kind});
-    for (interaction, client) in [
-        (browser(page, pasted("code")), here("liquid")),
-        (browser(page, pasted("url")), away("ipad")),
+    let accepts = |kind: Value| {
+        let extra = json!({"acceptsCallback": true, "callbackKind": kind});
+        auth("waiting", browser(page, extra))
+    };
+    let mut bare = auth("waiting", Value::Null);
+    bare["authorizationUrl"] = json!(page);
+    let complete = "provider.auth.complete";
+    for (state, client, kind, call) in [
         (
-            json!({"type": "credentials", "id": "i-1", "fields": [
-                {"name": "apiKey", "label": "API key", "secret": true}]}),
+            accepts(json!("code")),
             here("liquid"),
+            PastedBack::Code,
+            complete,
         ),
         (
-            json!({"type": "terminal", "id": "i-1", "output": "Password:"}),
+            accepts(json!("url")),
+            away("ipad"),
+            PastedBack::Address,
+            complete,
+        ),
+        (
+            accepts(Value::Null),
             here("liquid"),
+            PastedBack::Address,
+            complete,
+        ),
+        (bare, away("ipad"), PastedBack::Address, complete),
+        (
+            code_login(),
+            away("ipad"),
+            PastedBack::Code,
+            "provider.auth.respond",
         ),
     ] {
-        let shown = step(auth("waiting", interaction.clone()), &client).await;
-        assert_eq!(shown, Some(SignInStep::Typed), "{interaction}");
+        let fake = host_showing(state.clone()).await;
+        let t3 = fake.client().await;
+        let signs = SignIns::default();
+        signs.claim("codex", &client);
+        let setup = follow(&t3, &signs, "codex", &client).await.unwrap();
+        let shown = setup.current().sign_in.unwrap().step;
+        assert!(
+            matches!(shown, Some(SignInStep::Browser { paste: Some(p), .. }) if p == kind),
+            "{state}: {shown:?}"
+        );
+        for refused in [
+            finish(&t3, &signs, "codex", "flow-1", &pasted(" "), &client).await,
+            finish(&t3, &signs, "codex", "flow-1", &pasted("a\nb"), &client).await,
+            finish(&t3, &signs, "codex", "flow-0", &pasted("one-time"), &client).await,
+        ] {
+            refused.unwrap_err();
+        }
+        finish(
+            &t3,
+            &signs,
+            "codex",
+            "flow-1",
+            &pasted(" one-time\n"),
+            &client,
+        )
+        .await
+        .unwrap();
+        let sent = if call == complete {
+            json!({"instanceId": "codex", "flowId": "flow-1", "callbackUrl": "one-time"})
+        } else {
+            json!({"instanceId": "codex", "flowId": "flow-1", "interactionId": "i-1",
+                "response": {"type": "credentials", "values": {"code": "one-time"}}})
+        };
+        let mut calls = fake.payloads(complete);
+        calls.extend(fake.payloads("provider.auth.respond"));
+        assert_eq!(calls, [sent]);
+        assert_eq!(fake.payloads(call).len(), 1);
     }
-    let local = browser(page, pasted("url"));
-    let shown = step(auth("waiting", local), &here("liquid")).await;
-    assert!(
-        matches!(shown, Some(SignInStep::Browser { .. })),
-        "{shown:?}"
-    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_password_a_key_and_a_terminal_have_no_field() {
+    let field = |name: &str, secret: bool| json!({"name": name, "label": "It", "secret": secret});
+    let asks = |fields: Value| {
+        let mut state = code_login();
+        state["interaction"]["fields"] = fields;
+        state
+    };
+    let mut without_page = code_login();
+    without_page["authorizationUrl"] = Value::Null;
+    let terminal = json!({"type": "terminal", "id": "i-1", "output": "Password:"});
+    let client = here("liquid");
+    for state in [
+        asks(json!([field("apiKey", true)])),
+        asks(json!([field("code", true)])),
+        asks(json!([field("password", false)])),
+        asks(json!([field("code", false), field("password", false)])),
+        asks(json!([])),
+        without_page,
+        auth("waiting", terminal),
+        auth("waiting", browser("https://auth.example/", json!({}))),
+    ] {
+        let fake = host_showing(state.clone()).await;
+        let t3 = fake.client().await;
+        let signs = SignIns::default();
+        signs.claim("codex", &client);
+        if state["interaction"]["type"] != "browser" {
+            let setup = follow(&t3, &signs, "codex", &client).await.unwrap();
+            let shown = setup.current().sign_in.unwrap().step;
+            assert_eq!(shown, Some(SignInStep::Typed), "{state}");
+        }
+        let refused = finish(&t3, &signs, "codex", "flow-1", &pasted("one-time"), &client).await;
+        refused.unwrap_err();
+        for call in ["provider.auth.complete", "provider.auth.respond"] {
+            assert!(fake.payloads(call).is_empty(), "{state}");
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pasted_code_shows_in_no_error_and_no_debug_output() {
+    let extra = json!({"acceptsCallback": true, "callbackKind": "code"});
+    let state = auth("waiting", browser("https://claude.ai/oauth", extra));
+    let answers = |detail: &'static str| {
+        let state = state.clone();
+        Fake::start(move |tag, _, id| match tag {
+            AUTH => vec![chunk(id, vec![state.clone()])],
+            _ => vec![fail(id, refusal("codex", detail))],
+        })
+    };
+    let client = here("liquid");
+    let signs = SignIns::default();
+    signs.claim("codex", &client);
+    let one_time = pasted("fake-one-time#fake-state");
+    for (detail, shown) in [
+        ("Could not read fake-one-time#fake-state.", None),
+        ("invalid_grant fake-one-time", None),
+        ("A code was already sent.", Some("already sent")),
+    ] {
+        let t3 = answers(detail).await;
+        let t3 = t3.client().await;
+        let refused = finish(&t3, &signs, "codex", "flow-1", &one_time, &client).await;
+        let error = refused.unwrap_err();
+        assert!(!error.contains("fake-"), "{error}");
+        assert!(shown.is_none_or(|shown| error.contains(shown)), "{error}");
+    }
+    let call = HostCall::FinishSignIn {
+        instance: "codex".to_owned(),
+        flow: "flow-1".to_owned(),
+        pasted: one_time,
+    };
+    assert!(!format!("{call:?}").contains("fake-"));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -216,7 +361,7 @@ async fn a_sign_in_page_opens_over_https_only() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn only_ways_to_sign_in_without_typing_are_offered() {
+async fn a_way_to_sign_in_with_a_password_or_key_is_not_offered() {
     let fake = host_showing(auth("idle", Value::Null)).await;
     let client = fake.client().await;
     let (signs, liquid) = (SignIns::default(), here("liquid"));
@@ -225,7 +370,7 @@ async fn only_ways_to_sign_in_without_typing_are_offered() {
     assert_eq!(methods.len(), 1);
     assert_eq!((&*methods[0].id, &*methods[0].name), ("chatgpt", "ChatGPT"));
     let refused = start(&client, &signs, "codex", Some("apiKey"), &liquid).await;
-    assert!(refused.unwrap_err().contains("typed"));
+    assert!(refused.unwrap_err().contains("password or key"));
     assert!(fake.payloads("provider.auth.start").is_empty());
 }
 
@@ -272,6 +417,7 @@ async fn only_the_client_that_started_a_sign_in_sees_and_steers_it() {
         for refused in [
             start(&client, &signs, "codex", None, &other).await,
             accept(&client, &signs, "codex", "flow-1", "i-1", &other).await,
+            finish(&client, &signs, "codex", "flow-1", &pasted("code"), &other).await,
             cancel(&client, &signs, "codex", "flow-1", &other).await,
         ] {
             assert!(refused.unwrap_err().contains("another client"));

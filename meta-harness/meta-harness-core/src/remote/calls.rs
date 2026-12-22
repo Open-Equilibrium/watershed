@@ -139,6 +139,12 @@ impl Host {
                 flow: flow.to_owned(),
                 step: step.to_owned(),
             });
+        finish_sign_in(instance: &str, flow: &str, pasted: crate::Secret) -> () =>
+            Call::Host(HostCall::FinishSignIn {
+                instance: instance.to_owned(),
+                flow: flow.to_owned(),
+                pasted,
+            });
         cancel_sign_in(instance: &str, flow: &str) -> () =>
             Call::Host(HostCall::CancelSignIn {
                 instance: instance.to_owned(),

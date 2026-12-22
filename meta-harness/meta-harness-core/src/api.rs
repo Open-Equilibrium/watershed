@@ -173,6 +173,11 @@ pub(crate) enum HostCall {
         flow: String,
         step: String,
     },
+    FinishSignIn {
+        instance: String,
+        flow: String,
+        pasted: Secret,
+    },
     CancelSignIn {
         instance: String,
         flow: String,
@@ -390,6 +395,11 @@ pub(crate) enum ThreadCall {
         values: Vec<(String, Secret)>,
     },
     DeclineSecret(String),
+    StartMcpSignIn(String),
+    FinishMcpSignIn {
+        server: String,
+        address: Secret,
+    },
     SetBranch {
         branch: String,
         worktree: Option<String>,

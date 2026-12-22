@@ -26,6 +26,7 @@ mod instruction_sources;
 mod issue;
 mod lineage;
 mod listener;
+mod mcp_sign_in;
 mod notices;
 mod projection;
 mod provider_instances;
