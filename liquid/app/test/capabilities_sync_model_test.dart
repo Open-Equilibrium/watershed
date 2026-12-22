@@ -3,7 +3,6 @@ import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/capabilities/sync.dart';
 import 'package:liquid/src/rust/api/capabilities_area.dart';
-import 'package:liquid/src/rust/api/handoff.dart';
 
 import 'capabilities_host_fake.dart';
 
