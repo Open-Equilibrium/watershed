@@ -10,7 +10,18 @@ typedef CreditRead = ({
   String? problem,
 });
 
-typedef _Use = ({String window, String? outcome, bool pending});
+typedef CreditHold = ({bool using, String reason});
+
+class _Use {
+  _Use(this.account, this.window);
+
+  final LimitAccount account;
+  final String window;
+  String? outcome;
+  int? answeredAt;
+  var running = true;
+  var freed = false;
+}
 
 final _uses = Expando<CreditUses>();
 
@@ -22,52 +33,87 @@ class CreditUses extends ChangeNotifier {
 
   final SessionState _state;
 
-  final _spent = <Redeem, _Use>{};
+  final _spent = <_Use>[];
+  var _marks = 0;
 
   CreditRead? read;
 
-  bool pending(Set<Redeem> account) =>
-      account.any((redeem) => _spent[redeem]?.pending ?? false);
+  int mark() => ++_marks;
 
-  String? status(Set<Redeem> account, String window) {
-    for (final redeem in account) {
-      final use = _spent[redeem];
-      if (use != null && use.window == window) {
+  CreditHold? hold(LimitAccount account) {
+    for (final use in _spent) {
+      if (use.freed || !use.account.sharesSubscription(account)) continue;
+      return use.running
+          ? (using: true, reason: 'Using reset credit…')
+          : (
+              using: false,
+              reason:
+                  'Read the limits of '
+                  '${_state.hostNameOf(use.account.redeem.host)} again first',
+            );
+    }
+    return null;
+  }
+
+  String? status(LimitAccount account, String window) {
+    for (final use in _spent) {
+      if (use.window == window && use.account.sharesSubscription(account)) {
         return use.outcome ?? 'Using reset credit…';
       }
     }
     return null;
   }
 
-  void forgetAnswered() => _spent.removeWhere((_, use) => !use.pending);
-
-  Future<void> use(Redeem redeem, String window, String? creditId) async {
-    void show(String? outcome, {required bool pending}) {
-      _spent[redeem] = (window: window, outcome: outcome, pending: pending);
-      notifyListeners();
+  void readSucceeded(String? host, String? environment, int startedAt) {
+    var freed = false;
+    for (final use in _spent) {
+      final redeem = use.account.redeem;
+      final answeredAt = use.answeredAt;
+      if (use.freed || answeredAt == null || startedAt < answeredAt) continue;
+      if (redeem.host != host || redeem.environment != environment) continue;
+      use.freed = freed = true;
     }
+    if (freed) notifyListeners();
+  }
 
-    show(null, pending: true);
-    String? outcome;
+  void forgetAnswered() =>
+      _spent.removeWhere((use) => use.freed && !use.running);
+
+  Future<void> use(
+    LimitAccount account,
+    String window,
+    String? creditId,
+  ) async {
+    final redeem = account.redeem;
+    final use = _Use(account, window);
+    _spent
+      ..removeWhere((old) => old.account.sharesSubscription(account))
+      ..add(use);
+    notifyListeners();
     try {
       final host = _state.liveHost(redeem.host, redeem.environment);
       try {
-        outcome = resetOutcome(
+        use.outcome = resetOutcome(
           await host.useResetCredit(redeem.instance, creditId),
         );
       } on Object catch (error) {
-        outcome = '$error';
+        use.outcome = '$error';
       }
-      show(outcome, pending: true);
+      use.answeredAt = mark();
+      notifyListeners();
+      final started = mark();
       final limits = await host.usageLimits(fresh: true);
       read = (redeem: redeem, limits: limits, problem: null);
+      readSucceeded(redeem.host, redeem.environment, started);
     } on Object catch (error) {
-      if (outcome == null) {
-        outcome = '$error';
+      if (use.answeredAt == null) {
+        use.outcome = '$error';
+        use.freed = true;
       } else {
         read = (redeem: redeem, limits: null, problem: '$error');
       }
     }
-    show(outcome, pending: false);
+    use.running = false;
+    notifyListeners();
   }
 }

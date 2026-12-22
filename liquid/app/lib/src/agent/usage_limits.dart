@@ -26,6 +26,8 @@ class LimitAccount {
     required this.hosts,
     required this.redeem,
     required this.redeems,
+    required this.identity,
+    required this.workspace,
     required this.windows,
     required this.checkedAt,
     required this.credits,
@@ -41,12 +43,22 @@ class LimitAccount {
   final List<String> hosts;
   final Redeem redeem;
   final Set<Redeem> redeems;
+  final String identity;
+  final String? workspace;
   final List<BridgeUsageWindow> windows;
   final int checkedAt;
   final BridgeResetCredits? credits;
   final bool zeroSpendCap;
 
   String get title => name ?? driverName(driver);
+
+  bool sharesSubscription(LimitAccount other) =>
+      redeems.any(other.redeems.contains) ||
+      (identity.isNotEmpty &&
+          identity == other.identity &&
+          (workspace == null ||
+              other.workspace == null ||
+              workspace == other.workspace));
 }
 
 String _identity(BridgeLimitsAccount account) {
@@ -103,6 +115,8 @@ List<LimitAccount> collectLimitAccounts(List<HostLimits> hosts) {
         hosts: [host.label],
         redeem: redeem,
         redeems: {redeem},
+        identity: account == null ? '' : _identity(account),
+        workspace: account?.workspaceId,
         windows: entry.limits.windows,
         checkedAt: account?.checkedAtMs ?? 0,
         credits: account?.resetCredits,
@@ -132,6 +146,8 @@ List<LimitAccount> collectLimitAccounts(List<HostLimits> hosts) {
         hosts: [...had.hosts, if (!had.hosts.contains(host.label)) host.label],
         redeem: winner.redeem,
         redeems: {...had.redeems, redeem},
+        identity: had.identity,
+        workspace: had.workspace ?? next.workspace,
         windows: winner.windows,
         checkedAt: winner.checkedAt,
         credits: winner.credits,
@@ -151,6 +167,8 @@ List<LimitAccount> collectLimitAccounts(List<HostLimits> hosts) {
         hosts: account.hosts,
         redeem: credited[key]?.redeem ?? account.redeem,
         redeems: account.redeems,
+        identity: account.identity,
+        workspace: account.workspace,
         windows: account.windows,
         checkedAt: account.checkedAt,
         credits: credited[key]?.credits,

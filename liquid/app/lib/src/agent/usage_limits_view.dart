@@ -96,8 +96,8 @@ class _UsageLimitsViewState extends State<UsageLimitsView> {
       ),
     );
     if (confirmed != true || !mounted) return;
-    if (widget.credits.pending(account.redeems)) return;
-    await widget.credits.use(account.redeem, window, choice.creditId);
+    if (widget.credits.hold(account) != null) return;
+    await widget.credits.use(account, window, choice.creditId);
   }
 
   @override
@@ -261,7 +261,7 @@ class _UsageLimitsViewState extends State<UsageLimitsView> {
           ],
         ),
         for (final (account, _) in window.columns)
-          if (widget.credits.status(account.redeems, key) case final status?)
+          if (widget.credits.status(account, key) case final status?)
             Text(
               '${_shortName(account)}: $status',
               style: smallStyle(ws.textMuted),
@@ -411,7 +411,7 @@ class _UsageLimitsViewState extends State<UsageLimitsView> {
               window: member.window,
               restores: reset?.restores ?? 0,
               now: now,
-              busy: widget.credits.pending(account.redeems),
+              hold: widget.credits.hold(account),
               choose: choose,
             ),
           ),
@@ -561,7 +561,7 @@ class _SegmentDetails extends StatefulWidget {
     required this.window,
     required this.restores,
     required this.now,
-    required this.busy,
+    required this.hold,
     required this.choose,
   });
 
@@ -569,7 +569,7 @@ class _SegmentDetails extends StatefulWidget {
   final BridgeUsageWindow window;
   final int restores;
   final int now;
-  final bool busy;
+  final CreditHold? hold;
   final ValueChanged<ResetChoice> choose;
 
   @override
@@ -583,6 +583,7 @@ class _SegmentDetailsState extends State<_SegmentDetails> {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final account = widget.account;
+    final hold = widget.hold;
     final window = widget.window;
     final now = widget.now;
     final muted = smallStyle(ws.textMuted);
@@ -646,9 +647,11 @@ class _SegmentDetailsState extends State<_SegmentDetails> {
                 if (choice.available > 0)
                   SecondaryButton(
                     focusable: true,
-                    label: widget.busy ? 'Using…' : choice.action,
-                    onPressed: widget.busy ? null : () => widget.choose(choice),
-                    disabledReason: widget.busy ? 'Using reset credit…' : null,
+                    label: hold?.using ?? false ? 'Using…' : choice.action,
+                    onPressed: hold != null
+                        ? null
+                        : () => widget.choose(choice),
+                    disabledReason: hold?.reason,
                   ),
               ],
             ),

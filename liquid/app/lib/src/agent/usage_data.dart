@@ -195,11 +195,14 @@ class UsageData extends ChangeNotifier {
     if (host == null) return;
     final environment = state.environmentOf(address);
     final turn = _nextTurn(address);
+    final credits = CreditUses.of(state);
+    final started = credits.mark();
     try {
       final limits = await host.usageLimits(fresh: fresh);
       if (_limitTurns[address] != turn) return;
       _limits[address] = (environment, limits);
       _limitErrors.remove(address);
+      credits.readSucceeded(address, environment, started);
     } on Object catch (error) {
       if (_limitTurns[address] != turn) return;
       _limitErrors[address] = '$error';

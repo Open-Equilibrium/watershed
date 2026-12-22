@@ -291,6 +291,70 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  Future<void> expectOffer(WidgetTester tester, {required bool open}) async {
+    await tap(tester, banked().last);
+    final button = tester.widget<SecondaryButton>(
+      find.widgetWithText(SecondaryButton, 'Use reset'),
+    );
+    expect(button.onPressed, open ? isNotNull : isNull);
+    await key(tester, LogicalKeyboardKey.escape);
+  }
+
+  testWidgets('a use whose limits could not be read again keeps the account '
+      'blocked until they are', (tester) async {
+    final host = await pumpPage(tester, limits: credited());
+    host.failures['useResetCredit'] = StateError('the connection closed');
+    host.failures['usageLimits'] = StateError('the connection closed');
+    await spend(tester);
+    await expectOffer(tester, open: false);
+    host.failures['usageLimits'] = StateError('still closed');
+    await tap(tester, find.byTooltip('Refresh limits'));
+    await expectOffer(tester, open: false);
+    await tap(tester, find.byTooltip('Refresh limits'));
+    await expectOffer(tester, open: true);
+  });
+
+  testWidgets('a use holds the account when only another agent host with its '
+      'login is shown, and only the redeeming host\'s read frees it', (
+    tester,
+  ) async {
+    final host = await pumpPage(tester, limits: credited(email: 'a@b.c'));
+    final gate = host.gates['useResetCredit'] = Completer<void>();
+    await spend(tester);
+    final studio = FakeAgentHost()..limitsList = credited(email: 'a@b.c');
+    await state.addHost('studio', studio);
+    await tester.pumpAndSettle();
+    Future<void> toggle(String name) async {
+      await tap(tester, find.byType(GhostButton).first);
+      await tap(
+        tester,
+        find.descendant(of: find.byType(Menu), matching: find.text(name)),
+      );
+      await key(tester, LogicalKeyboardKey.escape);
+    }
+
+    await toggle('This Mac');
+    await expectBusy(tester);
+    await tester.pumpWidget(const SizedBox.shrink());
+    final slow = host.gates['usageLimits'] = Completer<void>();
+    await pumpApp(tester, page());
+    await expectBusy(tester);
+    await toggle('This Mac');
+    host.failures['usageLimits'] = StateError('the connection closed');
+    gate.complete();
+    await tester.pumpAndSettle();
+    slow.complete();
+    await tester.pumpAndSettle();
+    await tap(tester, find.byTooltip('Refresh limits'));
+    await expectOffer(tester, open: false);
+    await toggle('This Mac');
+    await expectOffer(tester, open: true);
+    expect(
+      [...host.calls, ...studio.calls].where((call) => call.startsWith('use ')),
+      hasLength(1),
+    );
+  });
+
   testWidgets('a reset credit can be spent with the keyboard, and never by a '
       'stray Enter', (tester) async {
     final host = await pumpPage(tester, limits: credited());
