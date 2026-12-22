@@ -562,3 +562,22 @@ fn a_view_refuses_what_only_one_table_can_have() {
     };
     assert!(apply(&mut desk.w, too_many).is_err());
 }
+
+fn last_action(desk: &mut Desk) -> liquid_core::ActionId {
+    desk.w.history(None, 1).unwrap()[0].id.clone()
+}
+
+#[test]
+fn a_version_after_a_view_went_back_to_one_table_still_shows_it() {
+    let mut desk = Desk::new();
+    let page = desk.page.clone();
+    let tickets = desk.tickets.id.clone();
+    desk.choose(std::slice::from_ref(&tickets));
+    let version = last_action(&mut desk);
+    section(&mut desk.w, &page, None, "Notes");
+    let mut preview = desk.w.preview(&page, &version).unwrap();
+    assert!(preview.view(&page, &desk.view).unwrap().is_some());
+    desk.w.restore(&owner(), &page, &version).unwrap();
+    let view = desk.w.view(&page, &desk.view).unwrap().unwrap();
+    assert_eq!((view.block, view.joined.is_none()), (tickets, true));
+}

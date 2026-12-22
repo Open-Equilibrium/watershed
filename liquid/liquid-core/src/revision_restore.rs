@@ -24,10 +24,9 @@ fn all_gone(
     let (Value::Object(_), joined) = doc.get_at(view, model::TABLES, at).ok()?? else {
         return None;
     };
-    Some(
-        doc.map_range_at(&joined, .., at)
-            .all(|item| tables.contains(item.key.as_ref() as &str)),
-    )
+    let mut known = doc.map_range_at(&joined, .., at).peekable();
+    known.peek()?;
+    Some(known.all(|item| tables.contains(item.key.as_ref() as &str)))
 }
 
 fn deleted_views(doc: &AutoCommit, at: &[ChangeHash], tables: &HashSet<String>) -> HashSet<ObjId> {
