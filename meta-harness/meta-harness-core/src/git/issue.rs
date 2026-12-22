@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::project::{github_repository_of, project_at};
+use super::reaction::Reaction;
 use super::read::{list, names, optional, searched, text, with};
 use super::repository::repository_lookup;
 use super::{Git, ReadProblem};
@@ -117,21 +118,13 @@ pub struct IssueListing {
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct IssueReaction {
-    pub content: String,
-    pub count: u32,
-    pub actors: Vec<String>,
-    pub mine: bool,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct IssueComment {
     pub id: String,
     pub author: Option<String>,
     pub body: String,
     pub at: String,
     pub internal: bool,
-    pub reactions: Vec<IssueReaction>,
+    pub reactions: Vec<Reaction>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -178,7 +171,7 @@ pub struct IssueAbilities {
 pub struct IssueDetail {
     pub summary: IssueSummary,
     pub body: String,
-    pub reactions: Option<Vec<IssueReaction>>,
+    pub reactions: Option<Vec<Reaction>>,
     pub comments: Vec<IssueComment>,
     pub comments_cursor: Option<String>,
     pub comments_unavailable: bool,

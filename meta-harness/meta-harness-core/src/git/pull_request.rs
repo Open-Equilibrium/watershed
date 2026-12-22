@@ -9,18 +9,25 @@ use crate::host::{each, shell_snapshot};
 
 mod detail;
 mod diff;
+mod edit;
+mod link;
 mod listing;
 mod prompt;
 mod review;
+mod stack;
 
-pub use detail::{PullRequestAbilities, PullRequestCheck, PullRequestDetail};
+pub use detail::{PullRequestAbilities, PullRequestCheck, PullRequestDetail, PullRequestLabel};
 pub(crate) use diff::read_diff;
 pub use diff::{PullRequestDiff, PullRequestFile};
-pub use listing::{PullRequestListing, PullRequestQuery, PullRequestSummary};
+pub use edit::{LabelCandidate, PullRequestEdit, ReviewerCandidate};
+pub(crate) use link::links_of;
+pub use link::{LinkedPullRequest, PullRequestKey};
+pub use listing::{PullRequestAt, PullRequestListing, PullRequestQuery, PullRequestSummary};
 pub use review::{
-    FileViewed, LineComment, ReviewPosition, ReviewThread, ReviewVerdict, ThreadComment,
-    TimelineEvent,
+    FileViewed, LineComment, PullRequestActivity, ReviewPosition, ReviewThread, ReviewVerdict,
+    ThreadComment, TimelineEvent,
 };
+pub use stack::{PullRequestStack, StackHeads, StackLayer};
 #[cfg(test)]
 pub(crate) use {diff::files_of, review::timeline_of};
 
@@ -57,6 +64,16 @@ pub struct ResolvedPullRequest {
     pub base: String,
     pub head: String,
     pub state: String,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+pub struct PullRequestAction {
+    pub action: String,
+    pub merge_method: Option<String>,
+    pub update_method: Option<String>,
+    pub expected_head_sha: Option<String>,
+    #[serde(default)]
+    pub stack: Option<StackHeads>,
 }
 
 pub(crate) fn of_thread(thread: &Value) -> Option<ThreadPullRequest> {
@@ -106,19 +123,26 @@ impl Git {
         .await
     }
 
+    pub async fn forget_pull_request(&self, number: u64) -> Result<(), String> {
+        let reference = self.pull_request_reference(number).await?;
+        let payload = json!({"reference": reference});
+        let sent = self.client.call("pullRequests.invalidate", payload).await;
+        sent.map(drop)
+    }
+
     pub async fn run_pull_request_action(
         &self,
         number: u64,
-        action: &str,
-        merge_method: Option<&str>,
-        update_method: Option<&str>,
-        expected_head_sha: Option<&str>,
+        action: &PullRequestAction,
     ) -> Result<(), String> {
+        let stack = action.stack.as_ref();
         let fields = json!({
-            "action": action,
-            "mergeMethod": merge_method,
-            "updateMethod": update_method,
-            "expectedHeadSha": expected_head_sha,
+            "action": action.action,
+            "mergeMethod": action.merge_method,
+            "updateMethod": action.update_method,
+            "expectedHeadSha": action.expected_head_sha,
+            "stackNumber": stack.map(|stack| stack.number),
+            "expectedStackHeads": stack.map(StackHeads::to_t3),
         });
         self.act_on_pull_request(number, "runAction", fields).await
     }

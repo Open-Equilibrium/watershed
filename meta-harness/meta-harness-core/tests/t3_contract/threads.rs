@@ -207,6 +207,23 @@ pub(super) async fn placement(host: &remote::Host) {
             .is_empty()
     );
 
+    let url = "https://github.com/owner/repo/pull/8".to_owned();
+    project
+        .change(&id, &ThreadChange::LinkPullRequest { url: url.clone() })
+        .await
+        .unwrap();
+    let links = listed(&project, &id).await.links;
+    assert_eq!(links.len(), 1, "{links:?}");
+    assert_eq!(
+        (links[0].source.as_str(), links[0].pull_request.url.clone()),
+        ("manual", url)
+    );
+    project
+        .change(&id, &ThreadChange::UnlinkPullRequest(links[0].key.clone()))
+        .await
+        .unwrap();
+    assert!(listed(&project, &id).await.links.is_empty());
+
     project
         .change(&id, &ThreadChange::MarkUnread)
         .await

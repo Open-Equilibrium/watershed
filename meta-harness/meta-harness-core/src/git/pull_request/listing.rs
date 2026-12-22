@@ -6,11 +6,12 @@ use crate::git::project::{project_at, projects_of};
 use crate::git::read::{
     cursors, failure_of, filled, list, names, number, optional, problem_of, searched, text, with,
 };
-use crate::git::{Git, ReadProblem};
+use crate::git::{Git, LineCount, ReadProblem};
 use crate::host::{each, shell_snapshot};
 
 const PROJECT_IDS_PER_LIST: usize = 100;
 const PULL_REQUEST_LIST_LIMIT: usize = 50;
+const SIZES_PER_CALL: usize = 500;
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq, Eq)]
 pub struct PullRequestQuery {
@@ -45,6 +46,19 @@ pub struct PullRequestSummary {
     pub created: String,
     pub labels: Vec<String>,
     pub review_requested: bool,
+    #[serde(default)]
+    pub conflicting: bool,
+    #[serde(default)]
+    pub authored: bool,
+    #[serde(default)]
+    pub lines: Option<LineCount>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct PullRequestAt {
+    pub project: String,
+    pub repository: String,
+    pub number: u64,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq, Eq)]
@@ -70,9 +84,12 @@ impl PullRequestQuery {
 }
 
 impl PullRequestSummary {
-    fn of(entry: &Value, shell: &Value) -> Self {
+    pub(super) fn of(entry: &Value, viewers: &Value, shell: &Value) -> Self {
         let project =
             projects_of(shell).find(|p| p["id"] == entry["projectId"] && p["deletedAt"].is_null());
+        let author = optional(&entry["author"]["login"]);
+        let host = text(&entry["host"]);
+        let viewer = optional(&entry["viewer"]).or_else(|| optional(&viewers[host.as_str()]));
         Self {
             number: number(&entry["number"]),
             title: text(&entry["title"]),
@@ -81,7 +98,10 @@ impl PullRequestSummary {
             draft: entry["isDraft"] == true,
             base: text(&entry["baseBranch"]),
             head: text(&entry["headBranch"]),
-            author: optional(&entry["author"]["login"]),
+            authored: author.is_some()
+                && author.as_deref().map(str::to_lowercase)
+                    == viewer.as_deref().map(str::to_lowercase),
+            author,
             updated: text(&entry["updatedAt"]),
             checks_state: optional(&entry["checksState"]),
             review_decision: optional(&entry["reviewDecision"]),
@@ -90,8 +110,15 @@ impl PullRequestSummary {
             created: text(&entry["createdAt"]),
             labels: names(&entry["labels"], "name"),
             review_requested: entry["viewerReviewRequested"] == true,
+            conflicting: entry["state"] == "open" && entry["mergeability"] == "conflicting",
+            lines: measured(entry),
         }
     }
+}
+
+fn measured(entry: &Value) -> Option<LineCount> {
+    Some(LineCount::of(entry, "additions", "deletions"))
+        .filter(|lines| lines.added > 0 || lines.removed > 0)
 }
 
 impl PullRequestListing {
@@ -109,7 +136,7 @@ impl PullRequestListing {
             }
         };
         self.pull_requests.extend(list(&result["entries"], |entry| {
-            PullRequestSummary::of(entry, shell)
+            PullRequestSummary::of(entry, &result["viewers"], shell)
         }));
         self.next_cursors.extend(cursors(&result["nextCursors"]));
         let failed = Some(&unavailable).filter(|failure| failure.is_object());
@@ -170,5 +197,41 @@ impl Git {
                 .sort_by(|a, b| b.updated.cmp(&a.updated));
         }
         Ok(listing)
+    }
+
+    pub async fn pull_request_sizes(
+        &self,
+        pulls: &[PullRequestAt],
+    ) -> Result<Vec<Option<LineCount>>, String> {
+        let shell = shell_snapshot(&self.client).await?;
+        let ids: Vec<&Value> = pulls
+            .iter()
+            .map(|pull| project_at(&shell, &pull.project).map_or(&Value::Null, |p| &p["id"]))
+            .collect();
+        let refs: Vec<Value> = pulls
+            .iter()
+            .zip(&ids)
+            .filter(|(_, id)| !id.is_null())
+            .map(|(pull, id)| {
+                json!({"projectId": id, "repository": pull.repository, "number": pull.number})
+            })
+            .collect();
+        let mut stats = Vec::new();
+        for batch in refs.chunks(SIZES_PER_CALL) {
+            let payload = json!({"refs": batch});
+            let mut answer = self.client.call("pullRequests.listStats", payload).await?;
+            if let Value::Array(read) = answer["stats"].take() {
+                stats.extend(read);
+            }
+        }
+        let size = |(pull, id): (&PullRequestAt, &&Value)| {
+            let stat = stats.iter().find(|stat| {
+                stat["projectId"] == **id
+                    && stat["number"] == pull.number
+                    && stat["repository"] == pull.repository
+            })?;
+            Some(LineCount::of(stat, "additions", "deletions"))
+        };
+        Ok(pulls.iter().zip(&ids).map(size).collect())
     }
 }

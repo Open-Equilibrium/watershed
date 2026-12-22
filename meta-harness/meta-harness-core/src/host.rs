@@ -512,6 +512,7 @@ pub(crate) fn thread_summary(t: &Value) -> ThreadSummary {
         placement: thread_placement::of(t),
         regenerating_title: !t["titleRegeneration"].is_null(),
         pull_request: crate::git::pull_request::of_thread(t),
+        links: crate::git::pull_request::links_of(t),
     }
 }
 
@@ -592,6 +593,8 @@ pub struct ThreadSummary {
     pub regenerating_title: bool,
     #[serde(default)]
     pub pull_request: Option<crate::ThreadPullRequest>,
+    #[serde(default)]
+    pub links: Vec<crate::LinkedPullRequest>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -622,6 +625,10 @@ pub enum ThreadChange {
         title: String,
     },
     UnlinkIssue(crate::IssueRef),
+    LinkPullRequest {
+        url: String,
+    },
+    UnlinkPullRequest(crate::PullRequestKey),
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -1021,6 +1028,22 @@ impl Project {
             ThreadChange::UnlinkIssue(reference) => {
                 let mut command = reference.link_fields();
                 command["type"] = json!("thread.issue.unlink");
+                command["threadId"] = json!(thread);
+                command
+            }
+            ThreadChange::LinkPullRequest { url } => {
+                let mut command = crate::PullRequestKey::of_url(url)
+                    .ok_or("This is not the address of a pull request.")?
+                    .link_fields();
+                command["type"] = json!("thread.pull-request.link");
+                command["threadId"] = json!(thread);
+                command["url"] = json!(url.trim());
+                command["source"] = json!("manual");
+                command
+            }
+            ThreadChange::UnlinkPullRequest(key) => {
+                let mut command = key.link_fields();
+                command["type"] = json!("thread.pull-request.unlink");
                 command["threadId"] = json!(thread);
                 command
             }

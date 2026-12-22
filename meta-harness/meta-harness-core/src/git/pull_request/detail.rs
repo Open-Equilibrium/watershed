@@ -1,7 +1,7 @@
 use serde_json::Value;
 
 use crate::git::LineCount;
-use crate::git::read::{count, list, number, optional, optional_count, strings, text};
+use crate::git::read::{count, list, names, number, optional, optional_count, strings, text};
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct PullRequestCheck {
@@ -9,6 +9,12 @@ pub struct PullRequestCheck {
     pub status: String,
     pub description: Option<String>,
     pub url: Option<String>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct PullRequestLabel {
+    pub name: String,
+    pub color: Option<String>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -34,6 +40,16 @@ pub struct PullRequestDetail {
     pub auto_merge_method: Option<String>,
     pub head_sha: Option<String>,
     pub abilities: PullRequestAbilities,
+    #[serde(default)]
+    pub author: Option<String>,
+    #[serde(default)]
+    pub viewer: Option<String>,
+    #[serde(default)]
+    pub reviewers: Vec<String>,
+    #[serde(default)]
+    pub labels: Vec<PullRequestLabel>,
+    #[serde(default)]
+    pub review_decision: Option<String>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq, Eq)]
@@ -47,6 +63,34 @@ pub struct PullRequestAbilities {
     pub range_comment: bool,
     pub reply: bool,
     pub resolve: bool,
+    #[serde(default)]
+    pub edit: bool,
+    #[serde(default)]
+    pub maintainer_edits: Option<bool>,
+    #[serde(default)]
+    pub label: Option<bool>,
+    #[serde(default)]
+    pub request_reviewers: Option<bool>,
+    #[serde(default)]
+    pub search_reviewers: bool,
+    #[serde(default)]
+    pub react: bool,
+    #[serde(default)]
+    pub comment: bool,
+    #[serde(default)]
+    pub verdicts: Vec<String>,
+    #[serde(default)]
+    pub approval_advisory: bool,
+    #[serde(default)]
+    pub workflow_approvals: u32,
+    #[serde(default)]
+    pub stacks: bool,
+    #[serde(default)]
+    pub stack_actions: bool,
+    #[serde(default)]
+    pub stack_auto_merge: bool,
+    #[serde(default)]
+    pub stack_rebase: bool,
 }
 
 impl PullRequestDetail {
@@ -61,12 +105,12 @@ impl PullRequestDetail {
                 state = text(&checks["state"]);
             }
         }
+        let open = state == "open";
+        let abilities = PullRequestAbilities::of(pull, checks, open);
         let checks = list(listed, PullRequestCheck::of);
         let rollup = checks_state(&checks);
-        let open = state == "open";
         let draft = pull["isDraft"] == true;
         let conflicting = open && pull["mergeability"] == "conflicting";
-        let abilities = PullRequestAbilities::of(pull, open);
         let mut merge_methods = strings(&pull["capabilities"]["mergeMethods"]);
         merge_methods.retain(|method| pull["mergeCapabilities"][method] == true);
         let action = match rollup {
@@ -101,12 +145,20 @@ impl PullRequestDetail {
             auto_merge_method: optional(&pull["autoMergeMethod"]),
             head_sha: optional(&pull["headSha"]),
             abilities,
+            author: optional(&pull["author"]["login"]),
+            viewer: optional(&pull["viewer"]),
+            reviewers: names(&pull["reviewers"], "login"),
+            labels: list(&pull["labels"], |label| PullRequestLabel {
+                name: text(&label["name"]),
+                color: optional(&label["color"]),
+            }),
+            review_decision: optional(&pull["reviewDecision"]),
         }
     }
 }
 
 impl PullRequestAbilities {
-    fn of(pull: &Value, open: bool) -> Self {
+    fn of(pull: &Value, checks: &Value, open: bool) -> Self {
         let (offered, viewer) = (&pull["capabilities"], &pull["viewerPermissions"]);
         let granted = |field: &str| {
             let mut granted = strings(&offered[field]);
@@ -119,6 +171,19 @@ impl PullRequestAbilities {
         let behind =
             open && pull["baseComparison"] == "behind" && pull["mergeability"] == "mergeable";
         let review = &offered["review"];
+        let edit = &offered["edit"];
+        let mut verdicts = strings(&review["verdicts"]);
+        let given = strings(&viewer["verdicts"]);
+        verdicts.retain(|verdict| given.contains(verdict));
+        let stack_actions = offered["stackActions"] == true;
+        let awaiting = [
+            &checks["workflowApprovalsRequired"],
+            &pull["workflowApprovalsRequired"],
+        ];
+        let awaiting = awaiting
+            .into_iter()
+            .find_map(optional_count)
+            .unwrap_or_default();
         let mut actions = granted("actions");
         if offered["deleteBranch"] != true {
             actions.retain(|action| action != "delete-branch");
@@ -136,8 +201,39 @@ impl PullRequestAbilities {
             range_comment: review["rangeComment"] == true,
             reply: review["reply"] == true,
             resolve: review["resolve"] == true && viewer["resolve"] != false,
+            edit: edit["changeRequest"] == true && may_edit(pull),
+            maintainer_edits: pull["maintainerCanModify"].as_bool().filter(|_| {
+                open && edit["maintainerEdits"] == true && viewer["maintainerEdits"] == true
+            }),
+            label: (offered["labels"] == true).then(|| viewer["labels"] != false),
+            request_reviewers: (offered["reviewers"]["request"] == true
+                && offered["reviewers"]["listCandidates"] == true)
+                .then(|| viewer["requestReviewers"] == true),
+            search_reviewers: offered["reviewers"]["searchCandidates"] == true,
+            react: offered["reactions"] == true,
+            comment: offered["comment"] == true && viewer["comment"] == true,
+            verdicts,
+            approval_advisory: viewer["approvalAdvisory"] == true,
+            workflow_approvals: match open && permits(pull, "approve-workflows") {
+                true => awaiting,
+                false => 0,
+            },
+            stacks: offered["stacks"] == true,
+            stack_actions,
+            stack_auto_merge: stack_actions && offered["stackAutoMerge"] == true,
+            stack_rebase: stack_actions && viewer["stackRebase"] == true,
         }
     }
+}
+
+fn may_edit(pull: &Value) -> bool {
+    let viewer = &pull["viewerPermissions"];
+    let login = |value: &Value| optional(value).map(|login| login.trim().to_lowercase());
+    viewer["editChangeRequest"].as_bool().unwrap_or_else(|| {
+        let author = login(&pull["author"]["login"]);
+        (author.is_some() && author == login(&pull["viewer"]))
+            || strings(&viewer["actions"]).iter().any(|a| a == "merge")
+    })
 }
 
 fn permits(pull: &Value, action: &str) -> bool {
