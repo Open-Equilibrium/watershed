@@ -1,12 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../format.dart';
-import '../rust/api/attachments.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'composer_attachments.dart';
+import 'image_viewer.dart';
 
 class AttachmentStrip extends StatelessWidget {
   const AttachmentStrip({super.key, required this.attachments});
@@ -41,7 +43,34 @@ class _Chip extends StatelessWidget {
   const _Chip({required this.item, required this.attachments});
 
   final ComposerAttachment item;
+  static const _thumbnail = 24.0;
+
   final ComposerAttachments attachments;
+
+  void _view(BuildContext context) {
+    final images = [
+      for (final each in attachments.items)
+        if (each.image) each.key,
+    ];
+    unawaited(
+      showImageViewer(
+        context,
+        changes: attachments,
+        index: images.indexOf(item.key),
+        images: () => [
+          for (final each in attachments.items)
+            if (attachments.imageOf(each) case final bytes?)
+              (
+                name: each.name,
+                bytes: bytes,
+                onDraw: each.state == ComposerAttachmentState.ready
+                    ? (name, png) => attachments.redraw(each.key, name, png)
+                    : null,
+              ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -56,13 +85,29 @@ class _Chip extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(
-            item.kind == BridgeAttachmentKind.image
-                ? LucideIcons.image
-                : LucideIcons.file,
-            size: 14,
-            color: ws.textMuted,
-          ),
+          if (attachments.imageOf(item) case final bytes?)
+            Tooltip(
+              message: 'Preview ${item.name}',
+              child: InkWell(
+                borderRadius: BorderRadius.circular(WsMetrics.radius),
+                onTap: () => _view(context),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(WsMetrics.radius),
+                  child: Image.memory(
+                    bytes,
+                    width: _thumbnail,
+                    height: _thumbnail,
+                    cacheWidth: 2 * _thumbnail.toInt(),
+                    fit: BoxFit.cover,
+                    gaplessPlayback: true,
+                    errorBuilder: (_, _, _) =>
+                        Icon(LucideIcons.image, size: 14, color: ws.textMuted),
+                  ),
+                ),
+              ),
+            )
+          else
+            Icon(LucideIcons.file, size: 14, color: ws.textMuted),
           const SizedBox(width: WsMetrics.space2),
           Flexible(
             child: Text(

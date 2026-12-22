@@ -219,6 +219,15 @@ class ChatBench {
     await tester.pumpAndSettle();
   }
 
+  static final attach = find.byTooltip('Attach files or a folder');
+
+  Future<void> attachFiles() => attachFilesIn(tester);
+
+  static Future<void> attachFilesIn(WidgetTester tester) async {
+    await tap(tester, attach);
+    await tap(tester, find.text('Files…'));
+  }
+
   Future<void> submit([String? text]) async {
     if (text != null) await type(text);
     await tap(tester, find.byTooltip('Submit message'));
