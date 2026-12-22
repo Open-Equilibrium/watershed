@@ -9,6 +9,7 @@ use tokio_tungstenite::tungstenite::Message;
 use crate::remote::{Host, connection_lost};
 
 const SECOND: Duration = Duration::from_secs(1);
+const GUARD: Duration = Duration::from_secs(120);
 const MANY: usize = 8 * 1024 * 1024;
 
 async fn carry(
@@ -46,6 +47,17 @@ async fn linked(up: usize, down: usize, answer: String) -> Host {
     Host::over(client).await
 }
 
+async fn until_answered<T>(call: impl Future<Output = T>, meanwhile: impl Future) -> T {
+    let both = async {
+        tokio::pin!(call);
+        tokio::select! {
+            answer = &mut call => answer,
+            _ = meanwhile => call.await,
+        }
+    };
+    timeout(GUARD, both).await.expect("an answer in time")
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_probe_leaves_a_link_that_is_busy_with_one_long_message() {
     let refused = json!({"id": 1, "error": "no"}).to_string();
@@ -57,12 +69,8 @@ async fn a_probe_leaves_a_link_that_is_busy_with_one_long_message() {
             sleep(SECOND * 4).await;
             host.probe().await;
         }
-        std::future::pending::<()>().await;
     };
-    let answer = tokio::select! {
-        answer = upload => answer,
-        () = probes => unreachable!(),
-    };
+    let answer = until_answered(upload, probes).await;
     assert_eq!(answer.unwrap_err(), "no");
 
     let long = json!({"id": 1, "error": long}).to_string();
@@ -71,12 +79,8 @@ async fn a_probe_leaves_a_link_that_is_busy_with_one_long_message() {
     let probe = async {
         sleep(SECOND * 2).await;
         host.probe().await;
-        std::future::pending::<()>().await;
     };
-    let answer = tokio::select! {
-        answer = download => answer,
-        () = probe => unreachable!(),
-    };
+    let answer = until_answered(download, probe).await;
     assert_eq!(answer.unwrap_err().len(), MANY);
 }
 
@@ -99,16 +103,13 @@ async fn neither_waiting_frames_nor_more_probes_nor_small_calls_keep_a_dead_link
         host.status().await
     };
     let busy = async {
-        loop {
+        for _ in 0..20 {
             sleep(SECOND).await;
             host.probe().await;
             let _ = timeout(SECOND / 10, host.providers()).await;
         }
     };
-    let answer = tokio::select! {
-        answer = status => answer,
-        () = busy => unreachable!(),
-    };
+    let answer = until_answered(status, busy).await;
     let error = answer.unwrap_err();
     assert!(connection_lost(&error), "{error}");
     assert!(asked.elapsed() < SECOND * 7, "{:?}", asked.elapsed());

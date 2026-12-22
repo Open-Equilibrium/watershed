@@ -509,7 +509,10 @@ async fn a_host_tells_each_change_of_its_threads_and_terminals_also_after_one_st
     fake.received(SHELL, 1).await;
     fake.received(TERMINALS, 2).await;
     let quiet = std::time::Duration::from_secs(1);
-    while tokio::time::timeout(quiet, changes.changed()).await.is_ok() {}
+    super::within("the first news to end", async {
+        while tokio::time::timeout(quiet, changes.changed()).await.is_ok() {}
+    })
+    .await;
     let mut told = async |by: &str| {
         tokio::time::timeout(std::time::Duration::from_secs(5), changes.changed())
             .await
