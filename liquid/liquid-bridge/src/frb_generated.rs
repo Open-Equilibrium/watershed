@@ -13089,7 +13089,7 @@ fn wire__crate__api__replica__LiquidWorkspace_capabilities_for_host_impl(
             let api_sent =
                 <Option<crate::api::capabilities::BridgeSent>>::sse_decode(&mut deserializer);
             let api_sending =
-                <Vec<crate::api::capabilities::BridgeBlock>>::sse_decode(&mut deserializer);
+                <Vec<crate::api::capabilities::BridgeSentBlock>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, String>((move || {
