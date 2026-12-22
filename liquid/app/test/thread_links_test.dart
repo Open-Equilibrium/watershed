@@ -131,9 +131,8 @@ void main() {
 
   final composer = find.byKey(const Key('composer'));
 
-  FocusNode composerFocus(WidgetTester tester) => tester
-      .widget<EditableText>(inside(composer, find.byType(EditableText)))
-      .focusNode;
+  FocusNode composerFocus(WidgetTester tester) =>
+      textIn(tester, composer).focus;
 
   Future<SessionState> showWaiting(WidgetTester tester) async {
     final state = SessionState(null);
@@ -201,7 +200,7 @@ void main() {
   for (final (what, act) in <(String, Future<void> Function(WidgetTester))>[
     (
       'something is typed',
-      (tester) => tester.enterText(composer, 'Write this down'),
+      (tester) => writeIn(tester, composer, 'Write this down'),
     ),
     ('a key is pressed', (tester) => key(tester, LogicalKeyboardKey.keyA)),
     (
@@ -245,7 +244,7 @@ void main() {
   testWidgets('a link that comes while a message is written never puts the '
       'caret or the next keys into the other thread', (tester) async {
     final bench = await show(tester);
-    await tester.enterText(composer, 'Half a sen');
+    await writeIn(tester, composer, 'Half a sen');
     expect(composerFocus(tester).hasFocus, isTrue);
     await ask(tester, linkTo(bench.host.environment, 'two'));
     expect(bench.state.thread.key.thread, 'two');
@@ -257,7 +256,7 @@ void main() {
     await ask(tester, linkTo(bench.host.environment, 'one'));
     expect(bench.state.composerDrafts.composer.text, 'Half a sen');
 
-    await tester.enterText(composer, 'Half a sentence');
+    await writeIn(tester, composer, 'Half a sentence');
     await ask(tester, linkTo(bench.host.environment, 'one'));
     expect(composerFocus(tester).hasFocus, isTrue);
   });
