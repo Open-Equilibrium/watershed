@@ -1982,6 +1982,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeUsage dco_decode_bridge_usage(dynamic raw);
 
   @protected
+  BridgeUsageAccessRequest dco_decode_bridge_usage_access_request(dynamic raw);
+
+  @protected
   BridgeUsageBucket dco_decode_bridge_usage_bucket(dynamic raw);
 
   @protected
@@ -2683,6 +2686,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeTurnStatistics> dco_decode_list_bridge_turn_statistics(
+    dynamic raw,
+  );
+
+  @protected
+  List<BridgeUsageAccessRequest> dco_decode_list_bridge_usage_access_request(
     dynamic raw,
   );
 
@@ -5652,6 +5660,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeUsage sse_decode_bridge_usage(SseDeserializer deserializer);
 
   @protected
+  BridgeUsageAccessRequest sse_decode_bridge_usage_access_request(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeUsageBucket sse_decode_bridge_usage_bucket(
     SseDeserializer deserializer,
   );
@@ -6647,6 +6660,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeTurnStatistics> sse_decode_list_bridge_turn_statistics(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BridgeUsageAccessRequest> sse_decode_list_bridge_usage_access_request(
     SseDeserializer deserializer,
   );
 
@@ -10536,6 +10554,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_bridge_usage(BridgeUsage self, SseSerializer serializer);
 
   @protected
+  void sse_encode_bridge_usage_access_request(
+    BridgeUsageAccessRequest self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_usage_bucket(
     BridgeUsageBucket self,
     SseSerializer serializer,
@@ -11798,6 +11822,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_turn_statistics(
     List<BridgeTurnStatistics> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_usage_access_request(
+    List<BridgeUsageAccessRequest> self,
     SseSerializer serializer,
   );
 
