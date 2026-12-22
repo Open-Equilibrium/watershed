@@ -164,6 +164,20 @@ class ThreadsPane extends StatelessWidget {
               ),
             ),
           ],
+          const SettingsSectionTitle('Composer'),
+          switchSetting(
+            suggestNextPromptText,
+            key: const Key('suggest-prompts'),
+            resetLabel: 'Reset suggest next prompt to default',
+            defaultValue: true,
+            value: settings.suggestPrompts,
+            onChanged: (on) => save(
+              BridgeHostSettingsPatch(
+                settleAfterOff: false,
+                suggestPrompts: on,
+              ),
+            ),
+          ),
           const SettingsSectionTitle('Background'),
           switchSetting(
             continueAfterRestartsText,
@@ -340,6 +354,10 @@ const keepThreadsWithAPrText = SettingText(
   'Keep threads with a PR',
   'Inactivity does not settle threads with a pull request. Merge and close still do.',
 );
+const suggestNextPromptText = SettingText(
+  'Suggest next prompt',
+  'Show a predicted next message in the empty composer after a turn, for providers that support it. Tab uses it. Each is an extra cached request on your plan. Open threads may need a restart to pick up a change.',
+);
 const threadTitleInstructionsText = SettingText(
   'Thread title instructions',
   'Appended to the prompt for new and regenerated thread titles.',
@@ -358,5 +376,6 @@ const threadsTexts = [
   autoSettleInactiveThreadsText,
   daysOfInactivityBeforeAutoSettleText,
   keepThreadsWithAPrText,
+  suggestNextPromptText,
   threadTitleInstructionsText,
 ];

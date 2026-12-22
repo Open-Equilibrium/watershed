@@ -13,9 +13,11 @@ mod config;
 mod details;
 mod fake_t3;
 mod git;
+mod github_accounts;
 mod handoff;
 mod homes;
 mod host;
+mod host_notices;
 mod host_settings;
 mod hosts;
 mod html_render;
@@ -23,6 +25,7 @@ mod instruction_sources;
 mod issue;
 mod lineage;
 mod listener;
+mod notices;
 mod projection;
 mod pull_request;
 #[cfg(unix)]
@@ -37,6 +40,7 @@ mod thread;
 mod thread_sets;
 mod timeline;
 mod timeouts;
+mod tool_approvals;
 mod tools;
 mod usage;
 #[cfg(unix)]

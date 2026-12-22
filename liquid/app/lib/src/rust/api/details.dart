@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeAutomation {
   final String id;
@@ -17,6 +17,7 @@ class BridgeAutomation {
   final PlatformInt64? nextRunMs;
   final BridgeRunStatus lastRun;
   final String? blockedByPolicy;
+  final BridgeDelivery? delivery;
 
   const BridgeAutomation({
     required this.id,
@@ -26,6 +27,7 @@ class BridgeAutomation {
     this.nextRunMs,
     required this.lastRun,
     this.blockedByPolicy,
+    this.delivery,
   });
 
   @override
@@ -36,7 +38,8 @@ class BridgeAutomation {
       enabled.hashCode ^
       nextRunMs.hashCode ^
       lastRun.hashCode ^
-      blockedByPolicy.hashCode;
+      blockedByPolicy.hashCode ^
+      delivery.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -49,8 +52,11 @@ class BridgeAutomation {
           enabled == other.enabled &&
           nextRunMs == other.nextRunMs &&
           lastRun == other.lastRun &&
-          blockedByPolicy == other.blockedByPolicy;
+          blockedByPolicy == other.blockedByPolicy &&
+          delivery == other.delivery;
 }
+
+enum BridgeDelivery { queue, steerOrStart }
 
 class BridgeHostResources {
   final double? cpuUtilization;
@@ -328,7 +334,7 @@ class BridgeRepository {
           pullRequest == other.pullRequest;
 }
 
-enum BridgeRunStatus { never, running, succeeded, failed }
+enum BridgeRunStatus { never, queued, running, succeeded, failed }
 
 class BridgeSchedule {
   final BridgeScheduleKind kind;
@@ -468,17 +474,12 @@ enum BridgeSubagentState {
 
 class BridgeUsageLimits {
   final String? notice;
-  final bool needsAccess;
   final List<BridgeUsageWindow> windows;
 
-  const BridgeUsageLimits({
-    this.notice,
-    required this.needsAccess,
-    required this.windows,
-  });
+  const BridgeUsageLimits({this.notice, required this.windows});
 
   @override
-  int get hashCode => notice.hashCode ^ needsAccess.hashCode ^ windows.hashCode;
+  int get hashCode => notice.hashCode ^ windows.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -486,7 +487,6 @@ class BridgeUsageLimits {
       other is BridgeUsageLimits &&
           runtimeType == other.runtimeType &&
           notice == other.notice &&
-          needsAccess == other.needsAccess &&
           windows == other.windows;
 }
 

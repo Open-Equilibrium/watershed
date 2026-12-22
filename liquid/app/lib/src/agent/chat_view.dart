@@ -11,6 +11,7 @@ import '../format.dart';
 import '../found_text.dart';
 import '../listening.dart';
 import '../rust/api/events.dart';
+import '../rust/api/timeline.dart';
 import '../rust/api/thread.dart';
 import '../session/session_state.dart';
 import '../theme/glass.dart';
@@ -34,6 +35,8 @@ import 'limit_notice.dart';
 import 'new_agent_page.dart';
 import 'secret_card.dart';
 import 'start_page.dart';
+import 'thread_problems.dart';
+import 'worktree_setup.dart';
 
 class ChatView extends StatefulWidget {
   const ChatView({
@@ -41,6 +44,7 @@ class ChatView extends StatefulWidget {
     required this.state,
     this.input,
     this.onOpenDiff,
+    this.onOpenTerminal,
     this.cards,
     this.finding,
     this.chatSettings,
@@ -54,6 +58,8 @@ class ChatView extends StatefulWidget {
   final ChatSettingsController? chatSettings;
 
   final ValueChanged<int>? onOpenDiff;
+
+  final ValueChanged<String>? onOpenTerminal;
 
   final Widget? input;
 
@@ -404,349 +410,439 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
     return InputLane(
       input: widget.input,
       above: widget.input == null ? null : pill,
-      child: ListenableBuilder(
-        listenable: Listenable.merge([
-          thread.items,
-          thread.readingChat,
-          thread.starting,
-          thread.request,
-          thread.secretRequest,
-          state.agents.mentions,
-          state.agents.composing,
-          thread.turns,
-          thread.activity,
-          ?widget.cards?.changes,
-          ?widget.chatSettings,
-        ]),
-        builder: (context, _) {
-          final activity = thread.activity.value;
-          final limited = {
-            for (final id in activity.limit?.items ?? const <BigInt>[])
-              id.toInt(),
-          };
-          final items = [
-            for (final item in shownItems(
-              thread.items.value,
-              widget.chatSettings?.value.toolCalls ??
-                  ToolCallVisibility.showAll,
-            ))
-              if (item.kind != BridgeItemKind.approvalRequest &&
-                  !limited.contains(item.id) &&
-                  !isWithdrawn(item))
-                item,
-          ];
-          if (state.agents.composing.value) return NewAgentPage(state: state);
-          if (items.isEmpty) {
-            final loading = thread.newAgent
-                ? thread.starting.value
-                : thread.session != null && thread.readingChat.value;
-            return loading
-                ? const Padding(
-                    padding: EdgeInsets.only(top: WsMetrics.space5),
-                    child: Align(
-                      alignment: Alignment.topCenter,
-                      child: LoadingRow(),
-                    ),
-                  )
-                : StartPage(state: state);
-          }
-          _openAtLastMessage(items);
-          final extras = agentExtras(state, items);
-          final replies = replyPlaces(items, {
-            for (final turn in thread.turns.value)
-              if (turn.status == BridgeTurnStatus.running) turn.number.toInt(),
-          });
-          final (rows: unfolded, :folds) = foldTurns(
-            groupRows(items, extras),
-            extras,
-            thread.turns.value,
-            _unfolded,
-          );
-          final working = thread.turns.value
-              .where((turn) => turn.status == BridgeTurnStatus.running)
-              .lastOrNull;
-          final workingTurn = working?.number.toInt();
-          final phase = items.any(isCompacting) ? null : activity.phase;
-          final agents = workingTurn == null
-              ? null
-              : activeAgents(items, workingTurn);
-          final agentsFolded =
-              agents != null && _agentsFolded.contains(workingTurn);
-          final rows = agentsFolded
-              ? [
-                  for (final row in unfolded)
-                    if (row.first.turn != workingTurn ||
-                        !foldsWithAgents(row.first) ||
-                        (extras.mentionsAfter[row.last.id]?.isNotEmpty ??
-                            false))
-                      row,
-                ]
-              : unfolded;
-          final waiting =
-              thread.request.value != null ||
-              thread.secretRequest.value != null;
-          final last = items.lastWhere(
-            (item) => item.turnEnd == null,
-            orElse: () => items.last,
-          );
-          final live = workingTurn == last.turn;
-          WorkGroup group(List<ItemView> row) => WorkGroup(
-            items: row,
-            root: thread.root,
-            live: live && identical(row.last, last),
-            waiting: waiting,
-          );
-          final thinking =
-              working != null &&
-              phase == null &&
-              !agentsFolded &&
-              !waiting &&
-              !(live && (isWork(last) || isCompacting(last))) &&
-              !(last.kind == BridgeItemKind.assistantMessage &&
-                  last.turnEnd == null &&
-                  last.outcome.value == null);
-          final above = [
-            if (_secrets.isNotEmpty)
-              Column(
-                spacing: WsMetrics.space4,
-                children: [
-                  for (final request in _secrets)
-                    SecretCard(
-                      key: ValueKey(request.id),
-                      state: state,
-                      request: request,
-                    ),
-                ],
-              ),
-            if (activity.limit case final limit?)
-              LimitNotice(state: state, limit: limit, asking: waiting),
-            if (activity.background.isNotEmpty)
-              BackgroundWork(
-                tasks: activity.background,
-                onStop: working == null ? thread.stop : null,
-              ),
-            if (phase != null ||
-                (workingTurn != null && !onlyCompacts(items, workingTurn)))
-              WorkingRow(
-                startedMs: working?.startedMs?.toInt(),
-                phase: phase,
-                agents: agents,
-                open: !agentsFolded,
-                onToggle: () => setState(
-                  () => agentsFolded
-                      ? _agentsFolded.remove(workingTurn)
-                      : _agentsFolded.add(workingTurn!),
-                ),
-                awaiting: switch (thread.request.value ??
-                    thread.secretRequest.value) {
-                  null => null,
-                  final request when request.approval != null =>
-                    'Waiting for approval',
-                  _ => 'Waiting for input',
-                },
-              ),
-            if (thinking)
-              ThinkingRow(
-                label: switch (subagentsAtTail(items)) {
-                  0 => 'Thinking',
-                  1 => 'Waiting on a subagent',
-                  final count => 'Waiting on ${plural(count, 'subagent')}',
-                },
-              ),
-            ...?widget.cards?.of(thread.session == null ? null : thread.key),
-          ];
-          final offset = above.length;
-          return LayoutBuilder(
-            builder: (context, box) => Stack(
-              children: [
-                Align(
-                  alignment: Alignment.topCenter,
-                  child: HeldList.builder(
-                    controller: _scroll,
-                    onMetrics: _scrolled,
-                    findChildIndexCallback: (key) {
-                      final at = rows.indexWhere(
-                        (row) => _itemKeys[row.first.id] == key,
-                      );
-                      return at < 0 ? null : offset + rows.length - 1 - at;
-                    },
-                    padding: EdgeInsets.only(
-                      left: WsMetrics.space4,
-                      right: WsMetrics.space4,
-                      top: WsMetrics.space5,
-                      bottom:
-                          (widget.input == null ? 0 : inputClearance) +
-                          WsMetrics.space1 +
-                          _ScrollToEnd.height +
-                          WsMetrics.space5,
-                    ),
-                    itemCount: rows.length + offset,
-                    itemBuilder: (context, index) {
-                      if (index < offset) {
-                        return Center(
-                          child: SizedBox(
-                            width: context.look.chatWidth.width,
-                            child: Padding(
-                              padding: const EdgeInsets.only(
-                                bottom: WsMetrics.space4,
-                              ),
-                              child: above[index],
-                            ),
+      child: Column(
+        children: [
+          ThreadProblems(key: ObjectKey(thread), state: state),
+          Expanded(
+            child: ListenableBuilder(
+              listenable: Listenable.merge([
+                thread.items,
+                thread.readingChat,
+                thread.starting,
+                thread.request,
+                thread.secretRequest,
+                state.agents.mentions,
+                state.agents.composing,
+                thread.turns,
+                thread.activity,
+                ?widget.cards?.changes,
+                ?widget.chatSettings,
+              ]),
+              builder: (context, _) {
+                final activity = thread.activity.value;
+                final limited = {
+                  for (final id in activity.limit?.items ?? const <BigInt>[])
+                    id.toInt(),
+                };
+                final items = [
+                  for (final item in shownItems(
+                    thread.items.value,
+                    widget.chatSettings?.value.toolCalls ??
+                        ToolCallVisibility.showAll,
+                  ))
+                    if (item.kind != BridgeItemKind.approvalRequest &&
+                        !limited.contains(item.id) &&
+                        !isWithdrawn(item))
+                      item,
+                ];
+                if (state.agents.composing.value) {
+                  return NewAgentPage(state: state);
+                }
+                if (items.isEmpty) {
+                  final loading = thread.newAgent
+                      ? thread.starting.value
+                      : thread.session != null && thread.readingChat.value;
+                  return loading
+                      ? const Padding(
+                          padding: EdgeInsets.only(top: WsMetrics.space5),
+                          child: Align(
+                            alignment: Alignment.topCenter,
+                            child: LoadingRow(),
                           ),
-                        );
-                      }
-                      final at = rows.length - 1 - (index - offset);
-                      final row = rows[at];
-                      final item = row.first;
-                      final before = at > 0 ? rows[at - 1] : null;
-                      final continuesSteer =
-                          before != null &&
-                          before.length == 1 &&
-                          before.first.kind == BridgeItemKind.userMessage &&
-                          before.first.steer.value != null &&
-                          item.steer.value != null;
-                      final fold = folds[item.id];
-                      return Center(
-                        key: _itemKeys.putIfAbsent(item.id, GlobalKey.new),
-                        child: SizedBox(
-                          width: context.look.chatWidth.width,
-                          child: Padding(
-                            padding: const EdgeInsets.only(
-                              bottom: WsMetrics.space4,
+                        )
+                      : StartPage(state: state);
+                }
+                _openAtLastMessage(items);
+                final extras = agentExtras(state, items);
+                final replies = replyPlaces(items, {
+                  for (final turn in thread.turns.value)
+                    if (turn.status == BridgeTurnStatus.running)
+                      turn.number.toInt(),
+                });
+                final (rows: unfolded, :folds) = foldTurns(
+                  groupRows(items, extras),
+                  extras,
+                  thread.turns.value,
+                  _unfolded,
+                );
+                final working = thread.turns.value
+                    .where((turn) => turn.status == BridgeTurnStatus.running)
+                    .lastOrNull;
+                final workingTurn = working?.number.toInt();
+                final setup = activity.setup;
+                final phase = items.any(isCompacting)
+                    ? null
+                    : setupHoldsAgent(setup)
+                    ? BridgeRunPhase.preparingWorktree
+                    : activity.phase;
+                final agents = workingTurn == null
+                    ? null
+                    : activeAgents(items, workingTurn);
+                final agentsFolded =
+                    agents != null && _agentsFolded.contains(workingTurn);
+                final rows = agentsFolded
+                    ? [
+                        for (final row in unfolded)
+                          if (row.first.turn != workingTurn ||
+                              !foldsWithAgents(row.first) ||
+                              (extras.mentionsAfter[row.last.id]?.isNotEmpty ??
+                                  false))
+                            row,
+                      ]
+                    : unfolded;
+                final waiting =
+                    thread.request.value != null ||
+                    thread.secretRequest.value != null;
+                final last = items.lastWhere(
+                  (item) => item.turnEnd == null,
+                  orElse: () => items.last,
+                );
+                final live = workingTurn == last.turn;
+                WorkGroup group(List<ItemView> row) => WorkGroup(
+                  items: row,
+                  root: thread.root,
+                  live: live && identical(row.last, last),
+                  waiting: waiting,
+                );
+                final thinking =
+                    working != null &&
+                    phase == null &&
+                    !agentsFolded &&
+                    !waiting &&
+                    !(live && (isWork(last) || isCompacting(last))) &&
+                    !(last.kind == BridgeItemKind.assistantMessage &&
+                        last.turnEnd == null &&
+                        last.outcome.value == null);
+                final showsWorking =
+                    phase != null ||
+                    (workingTurn != null && !onlyCompacts(items, workingTurn));
+                final background =
+                    setup != null &&
+                        setup.handedOff &&
+                        setup.phase == BridgeSetupPhase.running
+                    ? setup
+                    : null;
+                final prompts = items.where(
+                  (item) => item.kind == BridgeItemKind.userMessage,
+                );
+                final setupAfter =
+                    setup != null &&
+                        setup.handedOff &&
+                        background == null &&
+                        prompts.length == 1
+                    ? prompts.single.id
+                    : null;
+                Widget setupCard(BridgeWorktreeSetup setup) =>
+                    WorktreeSetupCard(
+                      setup: setup,
+                      root: thread.root,
+                      onCancel: setup.handedOff
+                          ? null
+                          : () => unawaited(thread.cancelSetup()),
+                      onOpenTerminal: widget.onOpenTerminal,
+                    );
+                final above = [
+                  if (_secrets.isNotEmpty)
+                    Column(
+                      spacing: WsMetrics.space4,
+                      children: [
+                        for (final request in _secrets)
+                          SecretCard(
+                            key: ValueKey(request.id),
+                            state: state,
+                            request: request,
+                          ),
+                      ],
+                    ),
+                  if (activity.limit case final limit?)
+                    LimitNotice(state: state, limit: limit, asking: waiting),
+                  if (activity.background.isNotEmpty)
+                    BackgroundWork(
+                      tasks: activity.background,
+                      onStop: working == null ? thread.stop : null,
+                    ),
+                  if (setup != null &&
+                      setupAfter == null &&
+                      !(background != null && showsWorking))
+                    setupCard(setup),
+                  if (showsWorking)
+                    WorkingRow(
+                      trailing: background == null
+                          ? null
+                          : BackgroundSetupChip(
+                              setup: background,
+                              onOpenTerminal: widget.onOpenTerminal,
                             ),
-                            child: RepaintBoundary(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  if (fold != null)
-                                    TurnFold(
-                                      label: fold.label,
-                                      open: fold.open,
-                                      onToggle: () => setState(
-                                        () => fold.open
-                                            ? _unfolded.remove(item.turn)
-                                            : _unfolded.add(item.turn),
-                                      ),
+                      startedMs: working?.startedMs?.toInt(),
+                      phase: phase,
+                      agents: agents,
+                      open: !agentsFolded,
+                      onToggle: () => setState(
+                        () => agentsFolded
+                            ? _agentsFolded.remove(workingTurn)
+                            : _agentsFolded.add(workingTurn!),
+                      ),
+                      awaiting: switch (thread.request.value ??
+                          thread.secretRequest.value) {
+                        null => null,
+                        final request when request.approval != null =>
+                          'Waiting for approval',
+                        _ => 'Waiting for input',
+                      },
+                    ),
+                  if (thinking)
+                    ThinkingRow(
+                      label: switch (subagentsAtTail(items)) {
+                        0 => 'Thinking',
+                        1 => 'Waiting on a subagent',
+                        final count =>
+                          'Waiting on ${plural(count, 'subagent')}',
+                      },
+                    ),
+                  ...?widget.cards?.of(
+                    thread.session == null ? null : thread.key,
+                  ),
+                ];
+                final offset = above.length;
+                return LayoutBuilder(
+                  builder: (context, box) => Stack(
+                    children: [
+                      Align(
+                        alignment: Alignment.topCenter,
+                        child: HeldList.builder(
+                          controller: _scroll,
+                          onMetrics: _scrolled,
+                          findChildIndexCallback: (key) {
+                            final at = rows.indexWhere(
+                              (row) => _itemKeys[row.first.id] == key,
+                            );
+                            return at < 0
+                                ? null
+                                : offset + rows.length - 1 - at;
+                          },
+                          padding: EdgeInsets.only(
+                            left: WsMetrics.space4,
+                            right: WsMetrics.space4,
+                            top: WsMetrics.space5,
+                            bottom:
+                                (widget.input == null ? 0 : inputClearance) +
+                                WsMetrics.space1 +
+                                _ScrollToEnd.height +
+                                WsMetrics.space5,
+                          ),
+                          itemCount: rows.length + offset,
+                          itemBuilder: (context, index) {
+                            if (index < offset) {
+                              return Center(
+                                child: SizedBox(
+                                  width: context.look.chatWidth.width,
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(
+                                      bottom: WsMetrics.space4,
                                     ),
-                                  if (fold == null || fold.open) ...[
-                                    if (row.length > 1)
-                                      group(row)
-                                    else ...[
-                                      if (extras.divider.contains(item.id))
-                                        const SinceLastVisit(),
-                                      if (item.routine != null)
-                                        RoutineHeading(
-                                          state: state,
-                                          item: item,
-                                        ),
-                                      switch (item.turnEnd) {
-                                        final turn? => GitStatusBuilder(
-                                          state: state,
-                                          builder: (git) => TurnChanges(
-                                            turn: turn,
-                                            onOpenDiff:
-                                                !git.gitThread ||
-                                                    widget.onOpenDiff == null
-                                                ? null
-                                                : () => widget.onOpenDiff!(
-                                                    turn.number,
-                                                  ),
-                                            onRevert: () => unawaited(
-                                              confirmRevert(
-                                                context,
-                                                thread,
-                                                turn.number,
-                                              ),
+                                    child: above[index],
+                                  ),
+                                ),
+                              );
+                            }
+                            final at = rows.length - 1 - (index - offset);
+                            final row = rows[at];
+                            final item = row.first;
+                            final before = at > 0 ? rows[at - 1] : null;
+                            final continuesSteer =
+                                before != null &&
+                                before.length == 1 &&
+                                before.first.kind ==
+                                    BridgeItemKind.userMessage &&
+                                before.first.steer.value != null &&
+                                item.steer.value != null;
+                            final fold = folds[item.id];
+                            return Center(
+                              key: _itemKeys.putIfAbsent(
+                                item.id,
+                                GlobalKey.new,
+                              ),
+                              child: SizedBox(
+                                width: context.look.chatWidth.width,
+                                child: Padding(
+                                  padding: const EdgeInsets.only(
+                                    bottom: WsMetrics.space4,
+                                  ),
+                                  child: RepaintBoundary(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        if (fold != null)
+                                          TurnFold(
+                                            label: fold.label,
+                                            open: fold.open,
+                                            onToggle: () => setState(
+                                              () => fold.open
+                                                  ? _unfolded.remove(item.turn)
+                                                  : _unfolded.add(item.turn),
                                             ),
                                           ),
-                                        ),
-                                        null when isWork(item) => group(row),
-                                        null => FoundText(
-                                          pattern: _find.pattern,
-                                          active: _find.activeIn(item),
-                                          place: _find.place,
-                                          child: ItemTile(
-                                            item: item,
-                                            state: state,
-                                            workspace: widget.cards?.workspace,
-                                            openCode: widget.openCode,
-                                            replyPlace: replies[item.id],
-                                            continuesSteer: continuesSteer,
-                                          ),
-                                        ),
-                                      },
-                                    ],
-                                    if (extras.lastOfTurn.contains(row.last.id))
-                                      AgentTurnLines(
-                                        state: state,
-                                        turn: item.turn,
-                                      ),
-                                    for (final mention
-                                        in extras.mentionsAfter[row.last.id] ??
-                                            const [])
-                                      MentionBlock(
-                                        state: state,
-                                        mention: mention,
-                                      ),
-                                  ],
-                                ],
+                                        if (fold == null || fold.open) ...[
+                                          if (row.length > 1)
+                                            group(row)
+                                          else ...[
+                                            if (extras.divider.contains(
+                                              item.id,
+                                            ))
+                                              const ChatDivider(
+                                                label: 'Since your last visit',
+                                              ),
+                                            if (item.freshSession)
+                                              const ChatDivider(
+                                                label: 'New session',
+                                                icon: LucideIcons.eraser,
+                                              ),
+                                            if (item.routine != null)
+                                              RoutineHeading(
+                                                state: state,
+                                                item: item,
+                                              ),
+                                            switch (item.turnEnd) {
+                                              final turn? => GitStatusBuilder(
+                                                state: state,
+                                                builder: (git) => TurnChanges(
+                                                  turn: turn,
+                                                  onOpenDiff:
+                                                      !git.gitThread ||
+                                                          widget.onOpenDiff ==
+                                                              null
+                                                      ? null
+                                                      : () =>
+                                                            widget.onOpenDiff!(
+                                                              turn.number,
+                                                            ),
+                                                  onRevert: () => unawaited(
+                                                    confirmRevert(
+                                                      context,
+                                                      thread,
+                                                      turn.number,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                              null when isWork(item) => group(
+                                                row,
+                                              ),
+                                              null => FoundText(
+                                                pattern: _find.pattern,
+                                                active: _find.activeIn(item),
+                                                place: _find.place,
+                                                child: ItemTile(
+                                                  item: item,
+                                                  state: state,
+                                                  workspace:
+                                                      widget.cards?.workspace,
+                                                  openCode: widget.openCode,
+                                                  replyPlace: replies[item.id],
+                                                  continuesSteer:
+                                                      continuesSteer,
+                                                ),
+                                              ),
+                                            },
+                                          ],
+                                          if (setupAfter == item.id)
+                                            Padding(
+                                              padding: const EdgeInsets.only(
+                                                top: WsMetrics.space4,
+                                              ),
+                                              child: setupCard(setup!),
+                                            ),
+                                          if (extras.lastOfTurn.contains(
+                                            row.last.id,
+                                          ))
+                                            AgentTurnLines(
+                                              state: state,
+                                              turn: item.turn,
+                                            ),
+                                          for (final mention
+                                              in extras.mentionsAfter[row
+                                                      .last
+                                                      .id] ??
+                                                  const [])
+                                            MentionBlock(
+                                              state: state,
+                                              mention: mention,
+                                            ),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                                ),
                               ),
-                            ),
-                          ),
+                            );
+                          },
                         ),
-                      );
-                    },
-                  ),
-                ),
-                if (widget.input == null)
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: WsMetrics.space1,
-                    child: Center(child: pill),
-                  ),
-                Positioned(
-                  top: WsMetrics.space5,
-                  bottom: widget.input == null
-                      ? WsMetrics.space5
-                      : inputClearance,
-                  left: WsMetrics.space2,
-                  width: WsMetrics.space7,
-                  child: Minimap(
-                    prompts: [
-                      for (final item in items)
-                        if (item.kind == BridgeItemKind.userMessage) item,
+                      ),
+                      if (widget.input == null)
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: WsMetrics.space1,
+                          child: Center(child: pill),
+                        ),
+                      Positioned(
+                        top: WsMetrics.space5,
+                        bottom: widget.input == null
+                            ? WsMetrics.space5
+                            : inputClearance,
+                        left: WsMetrics.space2,
+                        width: WsMetrics.space7,
+                        child: Minimap(
+                          prompts: [
+                            for (final item in items)
+                              if (item.kind == BridgeItemKind.userMessage) item,
+                          ],
+                          persistent:
+                              (box.maxWidth - context.look.chatWidth.width) /
+                                  2 >=
+                              Minimap.gutter,
+                          onJump: (prompt) =>
+                              unawaited(_scrollToTurn(prompt.turn)),
+                        ),
+                      ),
+                      Positioned(
+                        top: WsMetrics.space4,
+                        right: WsMetrics.space5,
+                        child: ValueListenableBuilder(
+                          valueListenable: widget.finding ?? _never,
+                          builder: (context, finding, _) => finding
+                              ? DocumentFind(
+                                  controller: _field,
+                                  autofocus: true,
+                                  hint: 'Find in thread',
+                                  closeTooltip: 'Close find',
+                                  matches: _find.count,
+                                  label: _find.label,
+                                  onQuery: _search,
+                                  onStep: _step,
+                                  onClose: _closeFind,
+                                )
+                              : const SizedBox.shrink(),
+                        ),
+                      ),
                     ],
-                    persistent:
-                        (box.maxWidth - context.look.chatWidth.width) / 2 >=
-                        Minimap.gutter,
-                    onJump: (prompt) => unawaited(_scrollToTurn(prompt.turn)),
                   ),
-                ),
-                Positioned(
-                  top: WsMetrics.space4,
-                  right: WsMetrics.space5,
-                  child: ValueListenableBuilder(
-                    valueListenable: widget.finding ?? _never,
-                    builder: (context, finding, _) => finding
-                        ? DocumentFind(
-                            controller: _field,
-                            autofocus: true,
-                            hint: 'Find in thread',
-                            closeTooltip: 'Close find',
-                            matches: _find.count,
-                            label: _find.label,
-                            onQuery: _search,
-                            onStep: _step,
-                            onClose: _closeFind,
-                          )
-                        : const SizedBox.shrink(),
-                  ),
-                ),
-              ],
+                );
+              },
             ),
-          );
-        },
+          ),
+        ],
       ),
     );
   }

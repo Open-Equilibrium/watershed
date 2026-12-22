@@ -42,6 +42,16 @@ class RunnerTests: XCTestCase {
     XCTAssertEqual(types?.first?["CFBundleURLSchemes"] as? [String], ["liquid"])
   }
 
+  func testACopyWithNothingToWriteLeavesTheClipboardAsItWas() {
+    let board = NSPasteboard.withUniqueName()
+    defer { board.releaseGlobally() }
+    XCTAssertTrue(writeClipboard(["text": "kept", "html": "<b>kept</b>"], to: board))
+    XCTAssertFalse(writeClipboard([:], to: board))
+    XCTAssertFalse(writeClipboard(["text": 1, "image": "no"], to: board))
+    XCTAssertEqual(board.string(forType: .string), "kept")
+    XCTAssertEqual(board.string(forType: .html), "<b>kept</b>")
+  }
+
   func testRefusedHelperShowsItsOwnMessage() {
     let refusal = helperRefusal(status: 1, said: Data("  Caps Lock is still held by Liquid\n".utf8))
     XCTAssertEqual(refusal.localizedDescription, "Caps Lock is still held by Liquid")

@@ -3,8 +3,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../agent_hosts/agent_hosts.dart';
-import '../rust/api/events.dart';
 import 'backend.dart';
+import 'host_notices.dart';
 
 class AgentHostSet {
   AgentHostSet(this._announced, this._threadsChanged);
@@ -17,12 +17,14 @@ class AgentHostSet {
         ({
           HostBackend backend,
           String environment,
-          List<StreamSubscription<BridgeEvent>> heard,
+          List<StreamSubscription<Object?>> heard,
         })
       >{};
   final _machines = <String?, String>{};
   final _names = <String?, String>{};
   final _environments = <String?, String>{};
+
+  final notices = HostNotices();
 
   final problems = ValueNotifier<Map<String?, String>>(const {});
 
@@ -77,6 +79,10 @@ class AgentHostSet {
       heard: [
         host.agentAnnouncements().listen((_) => _announced()),
         host.threadChanges().listen((_) => _threadsChanged(address)),
+        host.notices().listen(
+          (told) => notices.put(address, told),
+          onError: (Object _) => notices.remove(address),
+        ),
       ],
     );
     if (machine == null) {
@@ -89,6 +95,7 @@ class AgentHostSet {
   void close(String? address) {
     final host = _hosts.remove(address);
     if (host == null) return;
+    notices.remove(address);
     for (final heard in host.heard) {
       heard.cancel();
     }

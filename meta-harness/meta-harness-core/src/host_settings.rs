@@ -138,6 +138,8 @@ pub struct HostSettings {
     pub worktree_policy_overrides: bool,
     pub workflows: bool,
     #[serde(default)]
+    pub auto_update_providers: bool,
+    #[serde(default)]
     pub merge_method: DefaultMergeMethod,
     #[serde(default)]
     pub remove_agent_credits: bool,
@@ -147,6 +149,8 @@ pub struct HostSettings {
     pub continue_after_restarts: bool,
     #[serde(default)]
     pub keep_awake: bool,
+    #[serde(default)]
+    pub suggest_prompts: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -174,11 +178,15 @@ pub struct HostSettingsPatch {
     pub worktree_on_merge: Option<bool>,
     pub worktree_unchanged: Option<bool>,
     pub workflows: Option<bool>,
+    #[serde(default)]
+    pub auto_update_providers: Option<bool>,
     pub merge_method: Option<DefaultMergeMethod>,
     pub remove_agent_credits: Option<bool>,
     pub git_fetch_seconds: Option<u32>,
     pub continue_after_restarts: Option<bool>,
     pub keep_awake: Option<bool>,
+    #[serde(default)]
+    pub suggest_prompts: Option<bool>,
 }
 
 fn flag(value: &Value, default: bool) -> bool {
@@ -256,6 +264,7 @@ impl HostSettings {
                 Some("custom" | "off")
             ),
             workflows: flag(&settings["workflowsEnabled"], false),
+            auto_update_providers: flag(&settings["autoUpdateProviders"], false),
             merge_method: parse(
                 &settings["pullRequestMergeMethod"],
                 DefaultMergeMethod::LastSelected,
@@ -264,6 +273,7 @@ impl HostSettings {
             git_fetch_seconds: git_fetch_seconds(settings),
             continue_after_restarts: flag(&settings["continueThreadsAfterServerUpdate"], true),
             keep_awake: flag(&settings["keepAwakeWhileAgentsWork"], true),
+            suggest_prompts: flag(&settings["promptSuggestionsEnabled"], false),
         }
     }
 }
@@ -366,6 +376,8 @@ impl HostSettingsPatch {
                 some(&self.auto_resume_limited_threads),
             ),
             ("workflowsEnabled", some(&self.workflows)),
+            ("autoUpdateProviders", some(&self.auto_update_providers)),
+            ("promptSuggestionsEnabled", some(&self.suggest_prompts)),
             ("snoozeLimitedThreads", some(&self.snooze_limited_threads)),
             (
                 "addProjectBaseDirectory",

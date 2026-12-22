@@ -79,6 +79,7 @@ pub(super) async fn stored_records(host: &remote::Host, home: &Path) {
                 review_comments: vec![comment.clone()],
                 preview_annotations: vec![annotation, bare],
                 attachments: vec![shot.clone()],
+                ..Outgoing::default()
             },
         )
         .await

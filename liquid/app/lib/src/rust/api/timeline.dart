@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 enum BridgeBackgroundKind { subagent, command, monitor, task }
 
@@ -136,6 +136,24 @@ enum BridgeChatEventState {
   stopped,
 }
 
+class BridgeCompactFirst {
+  final PlatformInt64 tokens;
+  final PlatformInt64 fromMs;
+
+  const BridgeCompactFirst({required this.tokens, required this.fromMs});
+
+  @override
+  int get hashCode => tokens.hashCode ^ fromMs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeCompactFirst &&
+          runtimeType == other.runtimeType &&
+          tokens == other.tokens &&
+          fromMs == other.fromMs;
+}
+
 enum BridgeFileOperation { create, edit }
 
 class BridgeLimitPause {
@@ -197,21 +215,137 @@ class BridgeMediaSize {
           height == other.height;
 }
 
+class BridgePromptSuggestion {
+  final String run;
+  final String text;
+
+  const BridgePromptSuggestion({required this.run, required this.text});
+
+  @override
+  int get hashCode => run.hashCode ^ text.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgePromptSuggestion &&
+          runtimeType == other.runtimeType &&
+          run == other.run &&
+          text == other.text;
+}
+
 enum BridgeRunPhase { preparingWorktree, compacting }
+
+enum BridgeSetupPhase { running, done, failed, cancelled }
+
+class BridgeSetupScript {
+  final String name;
+  final String command;
+  final String terminal;
+
+  const BridgeSetupScript({
+    required this.name,
+    required this.command,
+    required this.terminal,
+  });
+
+  @override
+  int get hashCode => name.hashCode ^ command.hashCode ^ terminal.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeSetupScript &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          command == other.command &&
+          terminal == other.terminal;
+}
+
+class BridgeSetupStage {
+  final BridgeSetupStageKind kind;
+  final BridgeSetupStatus status;
+  final PlatformInt64? startedMs;
+  final PlatformInt64? endedMs;
+  final int? percent;
+  final String? detail;
+  final List<String> tail;
+
+  const BridgeSetupStage({
+    required this.kind,
+    required this.status,
+    this.startedMs,
+    this.endedMs,
+    this.percent,
+    this.detail,
+    this.tail = const [],
+  });
+
+  @override
+  int get hashCode =>
+      kind.hashCode ^
+      status.hashCode ^
+      startedMs.hashCode ^
+      endedMs.hashCode ^
+      percent.hashCode ^
+      detail.hashCode ^
+      tail.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeSetupStage &&
+          runtimeType == other.runtimeType &&
+          kind == other.kind &&
+          status == other.status &&
+          startedMs == other.startedMs &&
+          endedMs == other.endedMs &&
+          percent == other.percent &&
+          detail == other.detail &&
+          tail == other.tail;
+}
+
+enum BridgeSetupStageKind {
+  checkProject,
+  fetch,
+  checkout,
+  submodules,
+  script,
+  agent,
+}
+
+enum BridgeSetupStatus { pending, running, done, skipped, warning, failed }
 
 class BridgeThreadActivity {
   final BridgeRunPhase? phase;
   final List<BridgeBackgroundTask> background;
   final BridgeLimitPause? limit;
+  final BridgePromptSuggestion? suggestion;
+  final BridgeCompactFirst? compactFirst;
+  final BridgeWorktreeSetup? setup;
+  final BridgeThreadFailure? failure;
+  final PlatformInt64 revision;
 
   const BridgeThreadActivity({
     this.phase,
     required this.background,
     this.limit,
+    this.suggestion,
+    this.compactFirst,
+    this.setup,
+    this.failure,
+    this.revision = 0,
   });
 
   @override
-  int get hashCode => phase.hashCode ^ background.hashCode ^ limit.hashCode;
+  int get hashCode =>
+      phase.hashCode ^
+      background.hashCode ^
+      limit.hashCode ^
+      suggestion.hashCode ^
+      compactFirst.hashCode ^
+      setup.hashCode ^
+      failure.hashCode ^
+      revision.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -220,7 +354,36 @@ class BridgeThreadActivity {
           runtimeType == other.runtimeType &&
           phase == other.phase &&
           background == other.background &&
-          limit == other.limit;
+          limit == other.limit &&
+          suggestion == other.suggestion &&
+          compactFirst == other.compactFirst &&
+          setup == other.setup &&
+          failure == other.failure &&
+          revision == other.revision;
+}
+
+class BridgeThreadFailure {
+  final String message;
+  final String? detail;
+  final String source;
+
+  const BridgeThreadFailure({
+    required this.message,
+    this.detail,
+    required this.source,
+  });
+
+  @override
+  int get hashCode => message.hashCode ^ detail.hashCode ^ source.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeThreadFailure &&
+          runtimeType == other.runtimeType &&
+          message == other.message &&
+          detail == other.detail &&
+          source == other.source;
 }
 
 enum BridgeToolAction {
@@ -282,4 +445,59 @@ class BridgeToolUse {
           act == other.act &&
           source == other.source &&
           integration == other.integration;
+}
+
+class BridgeWorktreeSetup {
+  final BridgeSetupPhase phase;
+  final PlatformInt64? startedMs;
+  final PlatformInt64? endedMs;
+  final String? branch;
+  final String? base;
+  final String? worktree;
+  final BridgeSetupScript? script;
+  final List<BridgeSetupStage> stages;
+  final String? error;
+  final bool handedOff;
+
+  const BridgeWorktreeSetup({
+    required this.phase,
+    this.startedMs,
+    this.endedMs,
+    this.branch,
+    this.base,
+    this.worktree,
+    this.script,
+    required this.stages,
+    this.error,
+    this.handedOff = false,
+  });
+
+  @override
+  int get hashCode =>
+      phase.hashCode ^
+      startedMs.hashCode ^
+      endedMs.hashCode ^
+      branch.hashCode ^
+      base.hashCode ^
+      worktree.hashCode ^
+      script.hashCode ^
+      stages.hashCode ^
+      error.hashCode ^
+      handedOff.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeWorktreeSetup &&
+          runtimeType == other.runtimeType &&
+          phase == other.phase &&
+          startedMs == other.startedMs &&
+          endedMs == other.endedMs &&
+          branch == other.branch &&
+          base == other.base &&
+          worktree == other.worktree &&
+          script == other.script &&
+          stages == other.stages &&
+          error == other.error &&
+          handedOff == other.handedOff;
 }

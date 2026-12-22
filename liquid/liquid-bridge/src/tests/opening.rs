@@ -18,12 +18,12 @@ impl Memory {
 }
 
 #[derive(Default)]
-struct Scripted<'a> {
-    inner: Option<&'a Memory>,
-    key: Option<[u8; 32]>,
-    refuse_write: bool,
-    refuse_delete: bool,
-    unreadable: Option<String>,
+pub(super) struct Scripted<'a> {
+    pub(super) inner: Option<&'a Memory>,
+    pub(super) key: Option<[u8; 32]>,
+    pub(super) refuse_write: bool,
+    pub(super) refuse_delete: bool,
+    pub(super) unreadable: Option<String>,
 }
 
 impl Keys for Scripted<'_> {
@@ -276,7 +276,7 @@ fn a_staging_folder_a_crashed_adoption_left_is_removed_once_no_session_holds_the
 #[test]
 #[ignore = "needs the operating system's keychain"]
 fn the_keychain_keeps_a_replica_key() {
-    let keychain = crate::keys::Keychain;
+    let keychain = crate::keys::REPLICA_KEYS;
     let name = "liquid-bridge-test";
     keychain.delete(name).unwrap();
     assert_eq!(keychain.read(name).unwrap(), None);

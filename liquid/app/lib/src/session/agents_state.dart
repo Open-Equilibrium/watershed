@@ -282,12 +282,14 @@ class AgentsState {
     String title,
     String prompt,
     BridgeSchedule schedule,
+    BridgeDelivery delivery,
   ) => _state.attempt(() async {
     final added = await hosted.host.agentRoutineAdd(
       hosted.agent.id,
       title,
       prompt,
       schedule,
+      delivery,
     );
     await load();
     return added;

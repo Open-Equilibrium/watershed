@@ -14,6 +14,7 @@ import '../theme/icons.dart';
 import '../theme/machine_icon.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'host_pressure.dart';
 import 'side_row.dart';
 import 'statistics_chart.dart';
 import 'session_menus.dart';
@@ -229,6 +230,7 @@ class ThreadCard extends StatelessWidget {
                             ),
                           ],
                           ...workMarks(context, thread.signals),
+                          HostPressureMark(state: state, listed: listed),
                         ],
                       ),
                     ],
@@ -302,6 +304,8 @@ class ThreadCard extends StatelessWidget {
           TextSpan(text: '\n${issueLine(issue)}', style: faint),
         if (thread.signals.terminals case final count when count > 0)
           TextSpan(text: '\n${terminalLine(count)}', style: faint),
+        if (threadPressure(state, listed) case final note?)
+          TextSpan(text: '\n$note', style: faint),
       ],
     );
   }

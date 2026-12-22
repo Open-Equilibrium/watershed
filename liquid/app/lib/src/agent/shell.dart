@@ -48,6 +48,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/automations.dart';
+import '../workspace/chat_code.dart';
 import '../workspace/command_center.dart';
 import '../workspace/history_dialog.dart';
 import '../workspace/missing_workspace.dart';
@@ -252,6 +253,9 @@ class _AgentShellState extends State<AgentShell> with Listening {
       openCode: widget.capabilities == null ? null : _openCapability,
       onDiff: (turn) => _openDiff(OneTurn(turn)),
       onHosts: () => _settings.value = SettingsSection.agentHosts,
+      onRun: (command) => _panels?.runCommand(command),
+      onTerminal: (id) => _panels?.openTerminal(id),
+      diffSettings: _diffSettings,
     ),
     null => null,
   };
@@ -1399,6 +1403,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
     onNewSession: _newSession,
     onNewBuiltInThread: _newBuiltInThread,
     onShowSession: _showSession,
+    onProviders: _showProviders,
     onProjectSettings: _showProjectSettings,
     onMove: widget.state == null ? null : _continueElsewhere,
   );
@@ -1544,6 +1549,11 @@ class _AgentShellState extends State<AgentShell> with Listening {
     _settings.value = SettingsSection.projects;
   }
 
+  void _showProviders(String? address) {
+    _settingsAt = (address: address, root: '');
+    _settings.value = SettingsSection.providers;
+  }
+
   void _followHost() {
     final state = widget.state;
     final section = _settings.value;
@@ -1600,6 +1610,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
                     final (_, address, environment, _) = _hosted!;
                     return ProvidersPane(
                       host: host,
+                      updates: widget.state?.hostNotices.updates,
                       onAccess: (instance) => widget.state?.tellUsageAccess((
                         host: address,
                         environment: environment,
@@ -1833,7 +1844,8 @@ class _AgentShellState extends State<AgentShell> with Listening {
                       diffSettings: _diffSettings,
                       viewportWidth: MediaQuery.sizeOf(context).width,
                       onChanges: _openDiff,
-                      onRunScript: panels.runScript,
+                      onRunScript: (script) =>
+                          panels.runCommand(' ${script.command}'),
                       onPullRequest: _openPullRequest,
                       onDismiss: _closeCardPopover,
                       maximized: panels.tabs.maximized,
@@ -1851,25 +1863,36 @@ class _AgentShellState extends State<AgentShell> with Listening {
                       child: _dropping(
                         state,
                         thread,
-                        ChatView(
-                          state: state,
-                          input: _areas.around(
-                            FocusArea.input,
-                            ActionArea(
-                              state: state,
-                              composer: state.composerDrafts.composer,
-                              composerFocus: _composerFocus,
-                              chatSettings: _chatSettings,
-                              shown: _threadShows,
-                            ),
+                        ListenableBuilder(
+                          listenable: _diffSettings,
+                          builder: (context, chat) => ChatCodeScope(
+                            wrap: _diffSettings.value.wordWrap,
+                            onRun: panels.runCommand,
+                            onError: (text) =>
+                                state.notify(NoticeLevel.error, text),
+                            child: chat!,
                           ),
-                          cards: _cards,
-                          finding: _finding,
-                          onOpenDiff: (turn) => _openDiff(OneTurn(turn)),
-                          chatSettings: _chatSettings,
-                          openCode: widget.capabilities == null
-                              ? null
-                              : _openCapability,
+                          child: ChatView(
+                            state: state,
+                            input: _areas.around(
+                              FocusArea.input,
+                              ActionArea(
+                                state: state,
+                                composer: state.composerDrafts.composer,
+                                composerFocus: _composerFocus,
+                                chatSettings: _chatSettings,
+                                shown: _threadShows,
+                              ),
+                            ),
+                            cards: _cards,
+                            finding: _finding,
+                            onOpenDiff: (turn) => _openDiff(OneTurn(turn)),
+                            onOpenTerminal: panels.openTerminal,
+                            chatSettings: _chatSettings,
+                            openCode: widget.capabilities == null
+                                ? null
+                                : _openCapability,
+                          ),
                         ),
                       ),
                     );

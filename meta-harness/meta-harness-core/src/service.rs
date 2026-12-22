@@ -743,6 +743,8 @@ impl Session {
             HostCall::Projects => to(host.projects().await?),
             HostCall::GitProjects => to(host.git_projects().await?),
             HostCall::GitHubStatus => to(host.github_status().await?),
+            HostCall::GitHubAccounts => to(host.github_accounts().await?),
+            HostCall::SetGitHubAccount(rule) => to(host.set_github_account(&rule).await?),
             HostCall::LookupRepository { repository } => {
                 to(host.lookup_repository(&repository).await?)
             }
@@ -788,6 +790,12 @@ impl Session {
                 to(host.update_project_settings(&root, &patch).await?)
             }
             HostCall::ProviderStatuses => to(host.provider_statuses().await?),
+            HostCall::UpdateProvider(instance) => to(host.update_provider(&instance).await?),
+            HostCall::ToolApprovals => to(host.tool_approvals().await?),
+            HostCall::RevokeToolApprovals(approvals) => {
+                to(host.revoke_tool_approvals(&approvals).await?)
+            }
+            HostCall::RefreshProvider(instance) => to(host.refresh_provider(&instance).await?),
             HostCall::Usage { period, how } => to(host.usage(&period, how).await?),
             HostCall::UsageLimits { fresh } => to(host.usage_limits(fresh).await?),
             HostCall::UsagePrices => to(host.usage_prices().await?),
@@ -927,8 +935,13 @@ impl Session {
             ThreadCall::SetTools { set, changes } => {
                 to(sets::switch(&self.shared, &thread, &set, changes).await?)
             }
-            ThreadCall::SetAutomationEnabled { id, enabled } => {
-                agents::set_automation_enabled(&self.shared, &thread, id, enabled).await
+            ThreadCall::SetAutomationEnabled { ref id, enabled } => {
+                let change = (id.clone(), "enabled", enabled.into());
+                agents::change_automation(&self.shared, &thread, call, change).await
+            }
+            ThreadCall::SetAutomationDelivery { ref id, delivery } => {
+                let change = (id.clone(), "sendMode", delivery.mode().into());
+                agents::change_automation(&self.shared, &thread, call, change).await
             }
             call => calls::thread_call(&thread, call).await,
         }
@@ -959,6 +972,10 @@ impl Session {
             Stream::ThreadChanges => {
                 let changes = self.host().thread_changes().await?;
                 answer(out, id, Value::Null, watch_items(changes)).await;
+            }
+            Stream::HostNotices => {
+                let watch = self.host().notices().await?;
+                answer(out, id, to(watch.current())?, watch_items(watch)).await;
             }
             Stream::Servers { root, id: thread } => {
                 let watch = self.thread(&root, &thread).await?.servers().await?;

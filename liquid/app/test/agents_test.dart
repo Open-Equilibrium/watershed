@@ -328,10 +328,16 @@ void main() {
       find.byKey(const Key('routine-prompt')),
       'A feed sent: {{body}}',
     );
+    expectOne(find.textContaining('Waits for the current turn to finish'));
+    await tap(tester, find.text('Steer or start'));
+    expectOne(find.textContaining('Steers the current turn when it can'));
     await tap(tester, find.byKey(const Key('routine-add')));
     expect(
       chat.host.calls,
-      contains('agent routine agent-news-bot A feed sent: {{body}} webhook'),
+      contains(
+        'agent routine agent-news-bot A feed sent: {{body}} webhook '
+        'steerOrStart',
+      ),
     );
     expectOne(find.text('http://127.0.0.1:3773/api/hooks/task-9/secret'));
   });

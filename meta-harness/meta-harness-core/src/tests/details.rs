@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 use super::fake_t3::{chunk, ok};
 use super::thread::{follow_answering, projection};
 use super::within;
-use crate::thread::Pace;
+use crate::thread::{Delivery, Pace, RunStatus};
 
 const SERVERS: &str = "subscribeDiscoveredLocalServers";
 const TASKS: &str = "scheduledTasks.subscribe";
@@ -93,10 +93,10 @@ async fn the_automations_of_a_thread_show_their_schedule_and_state_and_can_be_ru
         json!([
             {"id":"task-1","title":"Nightly\u{202e}check","enabled":true,"runtime_mode":"full-access",
              "schedule":{"kind":"FixedTime","every_ms":null,"time_of_day":"09:30","weekdays":[1,3],"run_at":null},
-             "next_run_ms":4070943000000_u64,"last_run":"Never","blocked_by_policy":null},
+             "next_run_ms":4070943000000_u64,"last_run":"Never","blocked_by_policy":null,"delivery":"queue"},
             {"id":"task-2","title":"Poll","enabled":false,"runtime_mode":"approval-required",
              "schedule":{"kind":"Interval","every_ms":300000,"time_of_day":null,"weekdays":[],"run_at":null},
-             "next_run_ms":null,"last_run":"Failed","blocked_by_policy":"Webhooks are disabled by policy."}
+             "next_run_ms":null,"last_run":"Failed","blocked_by_policy":"Webhooks are disabled by policy.","delivery":"queue"}
         ])
     );
     thread
@@ -118,6 +118,76 @@ async fn the_automations_of_a_thread_show_their_schedule_and_state_and_can_be_ru
         fake.payloads("scheduledTasks.runNow"),
         vec![json!({"id": "task-1"})]
     );
+}
+
+#[test]
+fn an_automation_waits_in_the_queue_or_steers_and_says_that_its_run_is_still_queued() {
+    let shown = |more: Value| {
+        let mut task = tasks()["tasks"][2].clone();
+        for (key, value) in more.as_object().unwrap() {
+            task[key] = value.clone();
+        }
+        let automation = crate::thread::routine(&task).unwrap();
+        (automation.last_run, automation.delivery)
+    };
+    let queue = Some(Delivery::Queue);
+    assert_eq!(
+        shown(json!({"lastRunQueued": true, "sendMode": "auto"})),
+        (RunStatus::Queued, Some(Delivery::SteerOrStart))
+    );
+    let running = shown(json!({"lastRunInProgress": true}));
+    assert_eq!(running, (RunStatus::Running, queue));
+    let failed = shown(json!({"lastRunStatus": "failed", "lastRunQueued": true}));
+    assert_eq!(failed, (RunStatus::Failed, queue));
+    let own_thread = shown(json!({"threadMode": "new_thread", "sendMode": "auto"}));
+    assert_eq!(own_thread, (RunStatus::Succeeded, None));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_delivery_is_saved_with_the_automation_as_it_stands_and_only_on_its_own_thread() {
+    let (fake, thread) = follow_answering(projection(json!({})), 1, |tag, _, id| match tag {
+        TASKS => {
+            let mut listed = tasks();
+            let mut own = listed["tasks"][1].clone();
+            own["id"] = json!("task-4");
+            own["threadMode"] = json!("new_thread");
+            listed["tasks"][1]["creationSource"] = json!("mcp");
+            listed["tasks"].as_array_mut().unwrap().push(own);
+            vec![chunk(id, vec![listed])]
+        }
+        _ => vec![ok(id, json!({"task": {}}))],
+    })
+    .await;
+    let deliver = |id: &str| SetAutomationDelivery {
+        id: id.into(),
+        delivery: Delivery::SteerOrStart,
+    };
+    thread.forward(deliver("task-2")).await.unwrap();
+    let saved = fake.payloads("scheduledTasks.upsert").remove(0);
+    let kept = [
+        "id",
+        "title",
+        "prompt",
+        "enabled",
+        "schedule",
+        "runtimeMode",
+        "projectId",
+        "threadId",
+        "threadMode",
+        "creationSource",
+        "sendMode",
+        "requireExisting",
+    ]
+    .map(|key| saved[key].clone());
+    assert_eq!(
+        json!(kept),
+        json!(["task-2", "Poll", "poll", false, {"type": "interval", "everyMs": 300000},
+            "approval-required", "project-1", "thread-1", "continue", "mcp", "auto", true])
+    );
+    for refused in ["task-3", "task-4"] {
+        assert!(thread.forward(deliver(refused)).await.is_err(), "{refused}");
+    }
+    assert_eq!(fake.payloads("scheduledTasks.upsert").len(), 1);
 }
 
 fn usage_config() -> Value {

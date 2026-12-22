@@ -9,21 +9,22 @@ use meta_harness_core::{
     Attachment, Automation, LineageChanges, LocalServer, ModelFavorite, Outgoing,
     PreviewAnnotation, PreviewElement, PreviewRect, PreviewStyleChange, ProviderStatusKey,
     ReviewComment, StartThread, ThreadChange, ThreadEvent, ThreadSummary, TurnStatus, Watch,
-    Workspace, default_home, visible, visible_name,
+    Workspace, default_home, visible, visible_lines, visible_name,
 };
 use tokio::runtime::{Runtime, RuntimeFlavor};
 
 use crate::api::agents::{bridge_permissions, permissions_of};
 use crate::api::attachments::{BridgeAttachment, BridgeAttachmentKind};
 use crate::api::details::{
-    BridgeAutomation, BridgeHostResources, BridgeLineage, BridgeLocalServer, BridgeProjectScript,
-    BridgeRepository, BridgeUsageLimits,
+    BridgeAutomation, BridgeDelivery, BridgeHostResources, BridgeLineage, BridgeLocalServer,
+    BridgeProjectScript, BridgeRepository, BridgeUsageLimits,
 };
 use crate::api::events::{BridgeEvent, BridgeEventKind, BridgeFileChange};
 use crate::api::files::{
     BridgeContentSearch, BridgeFileAsset, BridgeFileContents, BridgeFileListing,
 };
 use crate::api::git::GitCheckout;
+use crate::api::host_notices::BridgeProviderUpdate;
 use crate::api::host_settings::{BridgeHostSettings, BridgeHostSettingsPatch};
 use crate::api::record::{README, THREAD_FILE, download_dir, record_name, write_folder};
 use crate::api::terminal::{BridgeTerminalEvent, grid};
@@ -197,6 +198,15 @@ pub struct BridgeProviderStatus {
     pub version: Option<String>,
     pub driver: String,
     pub usage_access: Option<bool>,
+    pub update: Option<BridgeProviderUpdate>,
+    pub problem: Option<BridgeProviderProblem>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeProviderProblem {
+    pub title: String,
+    pub message: String,
+    pub warning: bool,
 }
 
 #[flutter_rust_bridge::frb]
@@ -449,6 +459,7 @@ pub struct AgentHost {
     pub(crate) local: bool,
     announcements: stream::Generation,
     thread_changes: stream::Generation,
+    pub(crate) notices: stream::Generation,
 }
 
 impl AgentHost {
@@ -464,6 +475,7 @@ impl AgentHost {
             local: true,
             announcements: stream::Generation::default(),
             thread_changes: stream::Generation::default(),
+            notices: stream::Generation::default(),
         })
     }
 
@@ -481,6 +493,7 @@ impl AgentHost {
             local: false,
             announcements: stream::Generation::default(),
             thread_changes: stream::Generation::default(),
+            notices: stream::Generation::default(),
         })
     }
 
@@ -597,8 +610,18 @@ impl AgentHost {
                 version: status.version,
                 driver: status.driver,
                 usage_access: status.usage_access,
+                update: status.update.mirror(),
+                problem: status.problem.map(|problem| BridgeProviderProblem {
+                    title: visible_name(&problem.title),
+                    message: visible_lines(&problem.message),
+                    warning: problem.warning,
+                }),
             })
             .collect())
+    }
+
+    pub fn refresh_provider(&self, instance: String) -> Result<(), String> {
+        run(self.host.refresh_provider(&instance))
     }
 
     pub fn environment_name(&self) -> Result<String, String> {
@@ -779,6 +802,7 @@ fn outgoing_of(
             .into_iter()
             .map(PreviewAnnotation::from)
             .collect(),
+        ..Outgoing::default()
     }
 }
 
@@ -1233,6 +1257,7 @@ impl AgentSession {
         snapshot
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn send(
         &self,
         text: String,
@@ -1240,12 +1265,19 @@ impl AgentSession {
         attachments: Vec<BridgeAttachment>,
         review_comments: Vec<BridgeReviewComment>,
         preview_annotations: Vec<BridgePreviewAnnotation>,
+        fresh: bool,
+        compact: bool,
     ) -> Result<(), String> {
-        run(self.thread.send_with(
-            &text,
-            steer,
-            outgoing_of(attachments, review_comments, preview_annotations),
-        ))
+        let outgoing = Outgoing {
+            fresh,
+            compact,
+            ..outgoing_of(attachments, review_comments, preview_annotations)
+        };
+        run(self.thread.send_with(&text, steer, outgoing))
+    }
+
+    pub fn cancel_setup(&self) -> Result<bool, String> {
+        run(self.thread.cancel_setup())
     }
 
     pub fn stop(&self) -> Result<(), String> {
@@ -1512,6 +1544,14 @@ impl AgentSession {
 
     pub fn set_automation_enabled(&self, id: String, enabled: bool) -> Result<(), String> {
         run(self.thread.set_automation_enabled(&id, enabled))
+    }
+
+    pub fn set_automation_delivery(
+        &self,
+        id: String,
+        delivery: BridgeDelivery,
+    ) -> Result<(), String> {
+        run(self.thread.set_automation_delivery(&id, delivery.mirror()))
     }
 
     pub fn run_automation_now(&self, id: String) -> Result<(), String> {

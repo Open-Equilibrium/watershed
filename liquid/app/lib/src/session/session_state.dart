@@ -16,6 +16,7 @@ import '../rust/api/git.dart';
 import '../rust/api/github.dart';
 import '../rust/api/handoff.dart';
 import 'host_link.dart';
+import 'host_notices.dart';
 import '../rust/api/session.dart';
 import '../rust/api/source.dart';
 import '../rust/api/thread.dart';
@@ -27,6 +28,7 @@ import 'composer_menu.dart';
 import 'model_favorites.dart';
 import 'agents_state.dart';
 import 'projects.dart';
+import 'private_text.dart';
 import 'prompt_stash.dart';
 import 'thread_folders.dart';
 import 'thread_undo.dart';
@@ -143,12 +145,14 @@ class SessionState {
     String? startsOn,
     ProjectList? projects,
     this.folders,
-    ReviewDrafts? reviewDrafts,
+    PrivateText? privateText,
     this.chatSettings,
     OtherGitHosts? otherGitHosts,
     SidebarSettingsController? sidebar,
   }) : projects = projects ?? ProjectList(),
-       reviewDrafts = reviewDrafts ?? ReviewDrafts(),
+       reviewDrafts = privateText?.comments ?? ReviewDrafts(),
+       stash = privateText?.stash ?? PromptStash(),
+       recentSearches = privateText?.searches ?? RecentSearches(),
        otherGitHosts = otherGitHosts ?? OtherGitHosts(),
        sidebar = sidebar ?? SidebarSettingsController(),
        main = null {
@@ -164,6 +168,8 @@ class SessionState {
       projects = shown.projects,
       folders = shown.folders,
       reviewDrafts = shown.reviewDrafts,
+      stash = shown.stash,
+      recentSearches = shown.recentSearches,
       chatSettings = shown.chatSettings,
       otherGitHosts = shown.otherGitHosts,
       sidebar = shown.sidebar,
@@ -221,6 +227,9 @@ class SessionState {
     agents.composing.value ? newAgentDraft : draftOfThread(thread.key),
   );
 
+  late final ValueNotifier<Set<String>> dismissedProblems =
+      main?.dismissedProblems ?? ValueNotifier(const {});
+
   late final AgentHostSet _agents =
       main?._agents ?? AgentHostSet(_agentsAnnounced, _rereadThreads);
 
@@ -266,6 +275,8 @@ class SessionState {
   String Function(String? address)? hostLabel;
 
   ValueNotifier<Map<String?, String>> get hostProblems => _agents.problems;
+
+  HostNotices get hostNotices => _agents.notices;
 
   final sessionProblem = ValueNotifier<String?>(null);
 
@@ -366,7 +377,7 @@ class SessionState {
 
   final lastCitation = ValueNotifier<AssistantCitation?>(null);
   final ReviewDrafts reviewDrafts;
-  late final PromptStash stash = main?.stash ?? PromptStash();
+  final PromptStash stash;
 
   final replyDrafts = <(PullRequestPlace, String), String>{};
 
@@ -389,7 +400,7 @@ class SessionState {
 
   late final ValueNotifier<List<HostThread>> recent =
       main?.recent ?? ValueNotifier(const []);
-  final recentSearches = RecentSearches();
+  final RecentSearches recentSearches;
   late final StreamController<ThreadMove> _moves =
       main?._moves ?? StreamController.broadcast(sync: true);
   Stream<ThreadMove> get threadMoves => _moves.stream;
