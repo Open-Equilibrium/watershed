@@ -28,7 +28,19 @@ class FilesController extends ChangeNotifier {
   int opens = 0;
   final edits = <String, FileEdit>{};
   final _written = <String, String>{};
+  final _notWritten = <String>{};
   Future<Object?> _writes = Future.value();
+  VoidCallback? _flush;
+
+  Future<Set<UnsavedFile>> saveEdits(Duration wait) async {
+    _notWritten.clear();
+    _flush?.call();
+    await _writes.then<void>((_) {}).timeout(wait, onTimeout: () {});
+    return {
+      for (final path in {...edits.keys, ..._notWritten})
+        (path: path, text: edits[path]?.text),
+    };
+  }
 
   void open(String path, {int? line}) {
     this.path = path;
@@ -45,6 +57,7 @@ class FilesController extends ChangeNotifier {
 }
 
 typedef FileEdit = ({String text, String baseline});
+typedef UnsavedFile = ({String path, String? text});
 
 final renderMarkdown = ValueNotifier(true);
 
@@ -163,8 +176,11 @@ class _FilesPanelState extends State<FilesPanel> {
     widget.files.addListener(_opened);
     _unsaved.addListener(_edited);
     _release = widget.session.hold();
+    widget.files._flush = _flush;
     if (widget.files.path != null) _opened();
   }
+
+  void _flush() => _editor?.flush();
 
   void _releaseOnceWritten() =>
       unawaited(widget.files._writes.whenComplete(_release));
@@ -174,7 +190,9 @@ class _FilesPanelState extends State<FilesPanel> {
     super.didUpdateWidget(old);
     if (old.files != widget.files) {
       old.files.removeListener(_opened);
+      if (old.files._flush == _flush) old.files._flush = null;
       widget.files.addListener(_opened);
+      widget.files._flush = _flush;
     }
     if (old.session != widget.session ||
         old.local != widget.local ||
@@ -182,7 +200,7 @@ class _FilesPanelState extends State<FilesPanel> {
       _links = _readLinks();
     }
     if (old.session != widget.session) {
-      _editor?.flush();
+      _flush();
       _releaseOnceWritten();
       _release = widget.session.hold();
       _folders.follow(widget.session);
@@ -197,6 +215,7 @@ class _FilesPanelState extends State<FilesPanel> {
   @override
   void dispose() {
     widget.files.removeListener(_opened);
+    if (widget.files._flush == _flush) widget.files._flush = null;
     _releaseOnceWritten();
     _find.dispose();
     _uncopied?.cancel();
@@ -254,7 +273,7 @@ class _FilesPanelState extends State<FilesPanel> {
     _find.close();
     _copied = false;
     if (path == null) {
-      _editor?.flush();
+      _flush();
       setState(() {
         _reading = null;
         _asset = null;
@@ -262,7 +281,7 @@ class _FilesPanelState extends State<FilesPanel> {
       });
       return;
     }
-    _editor?.flush();
+    _flush();
     _unsaved.value = false;
     final files = widget.files;
     files._writes = files._writes.then((_) => files._written.remove(path));
@@ -370,6 +389,7 @@ class _FilesPanelState extends State<FilesPanel> {
         final current = await session.readFile(path);
         if (current.text != (files._written[path] ?? baseline)) {
           files._written.remove(path);
+          files._notWritten.add(path);
           tell(
             '$path changed on disk, so it shows the new version. Your last '
             'edits were not saved.',
@@ -382,6 +402,7 @@ class _FilesPanelState extends State<FilesPanel> {
         if (identical(session, _readFrom)) files._written[path] = text;
         return (written: true, disk: null);
       } on Object {
+        files._notWritten.add(path);
         tell(
           mounted && identical(session, widget.session)
               ? 'Could not save file. Please try again.'

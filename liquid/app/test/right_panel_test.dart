@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show AppExitResponse;
 
 import 'package:flterm/flterm.dart' show TerminalView;
 import 'package:flutter/gestures.dart';
@@ -171,6 +172,63 @@ void main() {
       await tester.pump(const Duration(milliseconds: 600));
       await tester.pumpAndSettle();
       expect(again.files['a.dart'], 'mine\n');
+    });
+  }
+
+  testWidgets('an edit typed just before Liquid quits is written before the '
+      'app ends', (tester) async {
+    final chat = await showChat(tester);
+    final session = chat.session..files['a.dart'] = 'a\n';
+    await chat.openPanel('Files');
+    await tap(tester, find.text('a.dart'));
+    await tester.enterText(find.byKey(const Key('file editor')), 'mine\n');
+    final writes = session.gates['write'] = Completer<void>();
+    AppExitResponse? answer;
+    unawaited(
+      tester.binding.handleRequestAppExit().then((given) => answer = given),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(session.calls, contains('write file a.dart'));
+    expect(answer, isNull);
+    expect(session.closed, isFalse);
+    writes.complete();
+    await tester.pumpAndSettle();
+    expect(answer, AppExitResponse.exit);
+    expect(session.files['a.dart'], 'mine\n');
+  });
+
+  for (final hangs in [false, true]) {
+    testWidgets('a write that ${hangs ? 'does not end' : 'fails'} keeps Liquid '
+        'open once and says so, and quitting again leaves', (tester) async {
+      final chat = await showChat(tester);
+      final session = chat.session..files['a.dart'] = 'a\n';
+      await chat.openPanel('Files');
+      await tap(tester, find.text('a.dart'));
+      final editor = find.byKey(const Key('file editor'));
+      await tester.enterText(editor, 'mine\n');
+      if (hangs) {
+        session.gates['write'] = Completer<void>();
+      } else {
+        session.writeError = StateError('disk full');
+      }
+      Future<AppExitResponse?> quit() async {
+        AppExitResponse? answer;
+        unawaited(
+          tester.binding.handleRequestAppExit().then((given) => answer = given),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 4));
+        await tester.pump();
+        return answer;
+      }
+
+      expect(await quit(), AppExitResponse.cancel);
+      expectOne(
+        find.textContaining('a.dart is not saved. Quit again to leave'),
+      );
+      expect(tester.widget<TextField>(editor).controller!.text, 'mine\n');
+      expect(session.closed, isFalse);
+      expect(await quit(), AppExitResponse.exit);
     });
   }
 

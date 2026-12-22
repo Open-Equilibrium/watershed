@@ -121,6 +121,13 @@ class RightPanels extends ChangeNotifier {
 
   FilesController get files => _panel.files;
 
+  Future<Set<UnsavedFile>> saveEdits(Duration wait) async => {
+    for (final unsaved in await Future.wait([
+      for (final panel in _threads.values) panel.files.saveEdits(wait),
+    ]))
+      ...unsaved,
+  };
+
   bool get _git => state.thread.git.value.gitThread;
 
   List<PanelTab> get listed => [
