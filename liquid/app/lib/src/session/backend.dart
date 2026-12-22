@@ -14,6 +14,7 @@ import '../rust/api/git.dart';
 import '../rust/api/github.dart';
 import '../rust/api/github_accounts.dart';
 import '../rust/api/handoff.dart' as handoff;
+import '../rust/api/host_notices.dart';
 import '../rust/api/project_settings.dart';
 import '../rust/api/session.dart';
 import '../rust/api/terminal.dart';
@@ -233,6 +234,11 @@ class HostBackend {
   Stream<BridgeEvent> threadChanges() =>
       stopOnCancel(_host.threadChanges(), _host.threadChangesStop);
 
+  Stream<BridgeHostNotices> notices() =>
+      stopOnCancel(_host.notices(), _host.noticesStop);
+
+  Future<void> updateProvider(String instance) =>
+      _host.updateProvider(instance: instance);
 
   Future<List<BridgeToolApproval>> toolApprovals() => _host.toolApprovals();
 
@@ -256,6 +262,7 @@ class HostBackend {
     name: name,
     account: account,
   );
+
   Future<List<BridgeThreadMatch>> searchThreads(String query) =>
       _host.searchThreads(query: query);
 

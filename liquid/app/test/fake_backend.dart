@@ -16,6 +16,7 @@ import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/github.dart';
 import 'package:liquid/src/rust/api/github_accounts.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
+import 'package:liquid/src/rust/api/host_notices.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/rust/api/project_settings.dart';
 import 'package:liquid/src/rust/api/section.dart';
@@ -725,6 +726,16 @@ class FakeAgentHost with CallHooks implements HostBackend {
   @override
   Stream<BridgeEvent> threadChanges() => threadNews.stream;
 
+  final noticeNews = StreamController<BridgeHostNotices>.broadcast(sync: true);
+
+  @override
+  Stream<BridgeHostNotices> notices() => noticeNews.stream;
+
+  @override
+  Future<void> updateProvider(String instance) async {
+    calls.add('update provider $instance');
+    await hook('updateProvider');
+  }
 
   List<BridgeToolApproval> toolApprovalList = [];
 
@@ -768,6 +779,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
     calls.add('github account $host ${kind.name} $name $account');
     await hook('setGithubAccount');
   }
+
   void announceThreads(List<BridgeThreadSummary> threads) {
     threadList = threads;
     threadNews.add(event(BridgeEventKind.threadsChanged, 0));

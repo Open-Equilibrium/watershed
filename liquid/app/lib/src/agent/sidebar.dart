@@ -12,6 +12,7 @@ import '../workspace/explorer.dart';
 import '../workspace/workspace_state.dart';
 import 'agents_section.dart';
 import 'folder_drop.dart';
+import 'provider_update_pill.dart';
 import 'rail.dart';
 import 'side_pages.dart';
 import 'threads_panel.dart';
@@ -32,6 +33,7 @@ class Sidebar extends StatelessWidget {
     required this.onNewSession,
     required this.onNewBuiltInThread,
     required this.onShowSession,
+    required this.onProviders,
     this.onMove,
     this.onProjectSettings,
   });
@@ -54,6 +56,7 @@ class Sidebar extends StatelessWidget {
   final VoidCallback onNewSession;
   final VoidCallback onNewBuiltInThread;
   final VoidCallback onShowSession;
+  final ValueChanged<String?> onProviders;
 
   final void Function(HostThread listed)? onMove;
 
@@ -244,6 +247,7 @@ class Sidebar extends StatelessWidget {
         ),
         page(LucideIcons.barChart3, 'Usage', AgentPage.usage),
         page(LucideIcons.gitBranch, 'Workflows', AgentPage.workflows),
+        ProviderUpdatePill(state: state, onProviders: onProviders),
       ],
     );
     return FolderDrop(state: state, onShow: onShowSession, child: list);
