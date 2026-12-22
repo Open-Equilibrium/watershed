@@ -98,6 +98,14 @@ extension SessionLifecycle on SessionState {
     unawaited(loadStart());
   }
 
+  void openDraft(ThreadSession draft) {
+    if (!_drafts.contains(draft)) return;
+    agents.composing.value = false;
+    _adopt(draft);
+    _showStartCheckout();
+    unawaited(loadStart());
+  }
+
   ThreadSession? _unsentDraft(
     String? address,
     String? environment,

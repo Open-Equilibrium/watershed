@@ -15,7 +15,7 @@ import 'handoff_notice.dart';
 import 'question_card.dart';
 import 'reply_chip.dart';
 
-bool _asksQuestions(BridgeRequest? request) =>
+bool asksQuestions(BridgeRequest? request) =>
     request != null && request.approval == null;
 
 class ActionArea extends StatefulWidget {
@@ -43,12 +43,12 @@ class _ActionAreaState extends State<ActionArea> with Listening {
   @override
   void initState() {
     super.initState();
-    _questioning = _asksQuestions(widget.state.thread.request.value);
+    _questioning = asksQuestions(widget.state.thread.request.value);
     listen(widget.state.thread.request, _changed);
   }
 
   void _changed() {
-    final questioning = _asksQuestions(widget.state.thread.request.value);
+    final questioning = asksQuestions(widget.state.thread.request.value);
     if (_questioning && !questioning) {
       afterBuild(() => widget.composerFocus?.requestFocus());
     }

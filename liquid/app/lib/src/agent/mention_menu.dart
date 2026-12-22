@@ -6,9 +6,18 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'agents_section.dart';
 
-final _mentionQuery = RegExp(r'^([@$/])(\S*)$');
+enum MentionKind {
+  agent('Agents', '@'),
+  file('Files', '@'),
+  skill('Skills', r'$'),
+  builtIn('Commands', '/'),
+  command('Commands', '/');
 
-enum MentionKind { agent, file, skill, command }
+  const MentionKind(this.heading, this.sign);
+
+  final String heading;
+  final String sign;
+}
 
 typedef MentionChoice = ({
   String name,
@@ -18,33 +27,10 @@ typedef MentionChoice = ({
   String icon,
 });
 
-({String trigger, String query})? mentionOf(TextEditingValue value) {
-  final match = _mentionQuery.firstMatch(value.text);
-  if (match == null || value.selection.baseOffset != value.text.length) {
-    return null;
-  }
-  return (trigger: match[1]!, query: match[2]!);
-}
-
-String? mentionQuery(TextEditingValue value) {
-  final mention = mentionOf(value);
-  return mention?.trigger == '@' ? mention!.query : null;
-}
-
-List<MentionChoice> mentionChoices(
-  TextEditingValue value, {
-  List<MentionChoice> agents = const [],
-}) {
-  final query = mentionQuery(value);
-  if (query == null) return const [];
-  final wanted = query.toLowerCase();
-  return [
-    for (final agent in agents)
-      if (agent.name.toLowerCase().contains(wanted) ||
-          (agent.label ?? '').toLowerCase().contains(wanted))
-        agent,
-  ];
-}
+String _labelOf(MentionChoice choice) => switch (choice.kind) {
+  MentionKind.command || MentionKind.builtIn => '/${choice.name}',
+  _ => choice.label ?? choice.name,
+};
 
 class MentionMenu extends StatelessWidget {
   const MentionMenu({
@@ -60,13 +46,18 @@ class MentionMenu extends StatelessWidget {
   final ValueChanged<MentionChoice> onChoose;
   final ValueChanged<int> onHover;
 
+  static const _labelWidth = 220.0;
+
   static double heightFor(List<MentionChoice> choices) => Menu.heightOf([
     for (final (index, choice) in choices.indexed) ...[
-      if (index == 0 || choices[index - 1].kind != choice.kind)
-        const MenuHeading(''),
-      MenuRow(label: choice.label ?? choice.name),
+      if (_startsGroup(choices, index)) const MenuHeading(''),
+      MenuRow(label: _labelOf(choice)),
     ],
   ]);
+
+  static bool _startsGroup(List<MentionChoice> choices, int index) =>
+      index == 0 ||
+      choices[index - 1].kind.heading != choices[index].kind.heading;
 
   @override
   Widget build(BuildContext context) {
@@ -78,13 +69,8 @@ class MentionMenu extends StatelessWidget {
       onTake: (index) => onChoose(choices[index]),
       before: {
         for (final (index, choice) in choices.indexed)
-          if (index == 0 || choices[index - 1].kind != choice.kind)
-            index: MenuHeading(switch (choice.kind) {
-              MentionKind.agent => 'Agents',
-              MentionKind.file => 'Files',
-              MentionKind.skill => 'Skills',
-              MentionKind.command => 'Commands',
-            }),
+          if (_startsGroup(choices, index))
+            index: MenuHeading(choice.kind.heading),
       },
       width: 340,
     ).menu((index, take) {
@@ -105,19 +91,37 @@ class MentionMenu extends StatelessWidget {
             size: WsMetrics.iconMd,
             color: ws.textMuted,
           ),
-          MentionKind.command => Icon(
+          MentionKind.command || MentionKind.builtIn => Icon(
             LucideIcons.terminal,
             size: WsMetrics.iconMd,
             color: ws.textMuted,
           ),
         },
-        child: Text(
-          choice.label ?? choice.name,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: choice.kind == MentionKind.agent ? null : monoStyle(context),
+        child: Row(
+          spacing: WsMetrics.space3,
+          children: [
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: _labelWidth),
+              child: Text(
+                _labelOf(choice),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: choice.kind == MentionKind.agent
+                    ? null
+                    : monoStyle(context),
+              ),
+            ),
+            Expanded(
+              child: Text(
+                choice.detail,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.end,
+                style: smallStyle(ws.textFaint),
+              ),
+            ),
+          ],
         ),
-        trailing: Text(choice.detail, style: smallStyle(ws.textFaint)),
         onTap: take,
       );
     }, framed: true);
