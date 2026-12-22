@@ -7,8 +7,6 @@ import '../rust/api/session.dart';
 import '../session/session_state.dart';
 import 'thread_list.dart';
 
-typedef _Watched = ({String environment, NotificationGate gate});
-
 class ThreadNotifications {
   ThreadNotifications(
     this._state,
@@ -35,7 +33,7 @@ class ThreadNotifications {
   late final AppLifecycleListener _lifecycle;
   late NotificationMode _mode;
 
-  final _watched = <String?, _Watched>{};
+  final _gates = <String, NotificationGate>{};
   final _shown = <NotifiedThread, int>{};
   final _notices = <NotifiedThread, Notice>{};
 
@@ -53,72 +51,76 @@ class ThreadNotifications {
     _state.open.removeListener(_threadOpened);
     _settings.removeListener(_settingsChanged);
     _lifecycle.dispose();
-    _unwatch((_) => true);
+    _unwatch(const {});
     _withdrawAll();
     _system.onOpen = null;
   }
 
-  void _unwatch(bool Function(String? address) test) =>
-      _watched.removeWhere((address, watched) {
-        if (!test(address)) return false;
-        watched.gate.dispose();
-        return true;
-      });
+  void _unwatch(Set<String> kept) => _gates.removeWhere((environment, gate) {
+    if (kept.contains(environment)) return false;
+    gate.dispose();
+    return true;
+  });
 
   void _observe() {
-    if (!_settings.value.watches) return _unwatch((_) => true);
-    final addresses = _state.hostAddresses.toSet();
-    _unwatch((address) {
-      if (addresses.contains(address)) return false;
-      _withdraw([
-        for (final thread in _shown.keys)
-          if (thread.environment == _watched[address]!.environment) thread,
-      ]);
-      return true;
-    });
-    for (final address in addresses) {
-      final environment = _state.environmentOf(address);
-      if (environment == null) {
-        _watched[address]?.gate.pause();
+    if (!_settings.value.watches) return _unwatch(const {});
+    final answering = {
+      for (final address in _state.hostAddresses)
+        ?_state.environmentOf(address),
+    };
+    final rows = <String, Map<String, List<HostThread>>>{
+      for (final environment in answering) environment: {},
+    };
+    for (final listed in _state.recent.value) {
+      if (listed.thread.signals.child) continue;
+      ((rows[listed.environment] ??= {})[listed.thread.id] ??= []).add(listed);
+    }
+    _unwatch(rows.keys.toSet());
+    _withdraw([
+      for (final thread in _shown.keys)
+        if (!rows.containsKey(thread.environment)) thread,
+    ]);
+    for (final MapEntry(key: environment, value: threads) in rows.entries) {
+      final gate = _gates[environment] ??= NotificationGate(
+        (thread, kind) =>
+            _present((environment: environment, thread: thread), kind),
+      );
+      if (!answering.contains(environment)) {
+        gate.pause();
         continue;
       }
-      if (_watched[address]?.environment != environment) {
-        _unwatch((watched) => watched == address);
-      }
-      final gate = (_watched[address] ??= (
-        environment: environment,
-        gate: NotificationGate(
-          (thread, kind) =>
-              _present((environment: environment, thread: thread), kind),
-        ),
-      )).gate;
-      final threads = [
-        for (final listed in _state.recent.value)
-          if (listed.address == address && !listed.thread.signals.child) listed,
-      ];
-      gate.retain({for (final listed in threads) listed.thread.id});
-      for (final listed in threads) {
-        _seen(environment, listed);
+      gate.retain(threads.keys.toSet());
+      for (final MapEntry(key: id, value: rows) in threads.entries) {
+        final thread = _answering(rows).thread;
+        _seen((environment: environment, thread: id), thread);
         gate.observe(
-          listed.thread.id,
-          _observation(listed.thread),
-          archived: listed.thread.archived,
+          id,
+          _observation(thread),
+          archived: thread.archived,
           silenced:
-              listed.thread.signals.quiet ||
-              !_inScope(listed) ||
-              _snoozed(listed.thread),
+              thread.signals.quiet || !rows.any(_inScope) || _snoozed(thread),
         );
       }
     }
   }
 
+  HostThread _answering(List<HostThread> rows) => rows.firstWhere(
+    (listed) => _state.answers(listed.address),
+    orElse: () => rows.first,
+  );
+
   static ThreadObservation _observation(BridgeThreadSummary thread) {
     final signals = thread.signals;
     final need = _need(thread);
+    final failed = switch (need) {
+      BridgeThreadState.limited || BridgeThreadState.failed => true,
+      _ => false,
+    };
     return ThreadObservation(
       attention: need == null
           ? null
-          : '${need.name}:${signals.request ?? signals.run}',
+          : '${failed ? 'failed' : need.name}:'
+                '${signals.request ?? signals.run}',
       request: need == null ? null : signals.request,
       finishedMs: need == null ? signals.finishedMs : null,
       backgroundWake: signals.backgroundWake,
@@ -148,17 +150,19 @@ class ThreadNotifications {
   bool _inScope(HostThread listed) =>
       _state.sidebar.value.shows((address: listed.address, root: listed.root));
 
-  HostThread? _listed(NotifiedThread thread) => _state.recent.value
-      .where(
-        (listed) =>
-            listed.thread.id == thread.thread &&
-            _state.environmentOf(listed.address) == thread.environment,
-      )
-      .firstOrNull;
+  List<HostThread> _rows(NotifiedThread thread) => [
+    for (final listed in _state.recent.value)
+      if (listed.thread.id == thread.thread &&
+          listed.environment == thread.environment)
+        listed,
+  ];
+
+  bool _hidden(NotifiedThread thread) => !_rows(thread).any(_inScope);
 
   void _present(NotifiedThread thread, NotificationKind kind) {
-    final listed = _listed(thread);
-    if (listed == null || !_inScope(listed)) return;
+    final rows = _rows(thread).where(_inScope).toList();
+    if (rows.isEmpty) return;
+    final listed = _answering(rows);
     final (:mode, :inApp) = (
       mode: _settings.value.mode,
       inApp: _settings.value.inApp,
@@ -196,7 +200,8 @@ class ThreadNotifications {
   }
 
   void _open(NotifiedThread thread) {
-    if (_listed(thread) case final listed?) onOpen(listed);
+    final rows = _rows(thread);
+    if (rows.isNotEmpty) onOpen(_answering(rows));
   }
 
   void _openNotified(NotifiedThread thread) {
@@ -204,11 +209,10 @@ class ThreadNotifications {
     _open(thread);
   }
 
-  void _seen(String environment, HostThread listed) {
-    final thread = (environment: environment, thread: listed.thread.id);
-    final before = _shown[thread];
-    if (before != null && (listed.thread.visitedMs ?? 0) > before) {
-      _withdraw([thread]);
+  void _seen(NotifiedThread notified, BridgeThreadSummary thread) {
+    final before = _shown[notified];
+    if (before != null && (thread.visitedMs ?? 0) > before) {
+      _withdraw([notified]);
     }
   }
 
@@ -226,13 +230,8 @@ class ThreadNotifications {
   void _withdrawAll() => _withdraw(_shown.keys.toList());
 
   void _scopeChanged() {
-    bool hidden(NotifiedThread thread) {
-      final listed = _listed(thread);
-      return listed == null || !_inScope(listed);
-    }
-
-    _withdraw(_shown.keys.where(hidden).toList());
-    _closeNotices(hidden);
+    _withdraw(_shown.keys.where(_hidden).toList());
+    _closeNotices(_hidden);
     _observe();
   }
 

@@ -108,19 +108,19 @@ void main() {
     ]);
     expect(system.log, ['show one: Thread completed / Fix login', 'badge 1']);
     system.log.clear();
-    for (final (state, title) in [
+    for (final (index, (state, title)) in [
       (BridgeThreadState.pendingApproval, 'Approval needed'),
       (BridgeThreadState.awaitingInput, 'Input needed'),
       (BridgeThreadState.failed, 'Thread failed'),
       (BridgeThreadState.limited, 'Usage limit reached'),
-    ]) {
+    ].indexed) {
       await change(tester, bench, [
         done('one', 'Fix login'),
         threadOf(
           'two',
           title: 'Write docs',
           state: state,
-          signals: signalsOf(run: 'run-1'),
+          signals: signalsOf(run: 'run-$index'),
         ),
       ]);
       expect(system.log, ['show two: $title / Write docs', 'badge 2']);
@@ -236,6 +236,45 @@ void main() {
     );
     await tester.pump();
     expect(system.log.first, 'show one: Thread completed / Fix login');
+  });
+
+  testWidgets('a limited run alerts once, also after its thread was read and '
+      'marked unread', (tester) async {
+    final bench = await show(tester, alerts);
+    away(tester);
+    final limited = signalsOf(run: 'run-1', failedRun: true);
+    for (final state in [
+      BridgeThreadState.limited,
+      null,
+      BridgeThreadState.limited,
+    ]) {
+      await change(tester, bench, [
+        threadOf('one', title: 'Fix login', state: state, signals: limited),
+      ]);
+    }
+    expect(system.log, [
+      'show one: Usage limit reached / Fix login',
+      'badge 1',
+    ]);
+  });
+
+  testWidgets('an agent host at two addresses tells once', (tester) async {
+    final bench = await show(tester, alerts);
+    final again = FakeAgentHost()
+      ..environment = bench.host.environment
+      ..threadList = [threadOf('one', title: 'Fix login', running: true)];
+    await bench.state.addHost('again', again);
+    await tester.pumpAndSettle();
+    away(tester);
+    await change(tester, bench, [done('one', 'Fix login')]);
+    again.announceThreads([done('one', 'Fix login')]);
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(system.log, ['show one: Thread completed / Fix login', 'badge 1']);
+
+    system.log.clear();
+    await bench.state.removeHost('again');
+    await tester.pump();
+    expect(system.log, isEmpty);
   });
 
   testWidgets('Settings › General asks macOS only when notifications are '
