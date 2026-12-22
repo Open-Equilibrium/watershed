@@ -468,7 +468,7 @@ class RightPanels extends ChangeNotifier implements SideChats {
 
   bool _floats(String id) {
     final page = _browsers.pageOf(id);
-    final url = page.status.url;
+    final url = page.target;
     return url != null &&
         page.unloadedUrl == null &&
         !page.separate &&
@@ -498,7 +498,7 @@ class RightPanels extends ChangeNotifier implements SideChats {
     final servers = serverTabs;
     final from = tabs;
     final page = _browsers.pageOf(id);
-    final url = page.status.url;
+    final url = page.target;
     if (servers == null || url == null) return;
     onShowThread();
     final opened = await servers.open(
@@ -553,9 +553,16 @@ class RightPanels extends ChangeNotifier implements SideChats {
           panel.tabs.close([tab.id], next: opener.id);
           release([tab]);
         });
+      case BrowserRefused(:final url):
+        _refuseLoopback(url);
       case BrowserOffer():
     }
   }
+
+  void _refuseLoopback(Uri url) => _inform(
+    'A page asked for ${browserHostOf(url)} on the agent host. Enter the '
+    'address yourself to open it.',
+  );
 
   void _downloadEnded(BrowserDownloadEnd download) => switch (download) {
     BrowserSaved(:final path) => _inform('Saved to $path'),
@@ -568,16 +575,12 @@ class RightPanels extends ChangeNotifier implements SideChats {
     final BrowserPopup(:url, :asking) = popup;
     final shown = identical(panel, _threads[state.thread.key]);
     final opener = _browsers.pageOf(from);
-    final relayed =
-        url != null &&
-        browserIsLoopback(url) &&
-        !(shown && state.thread.address == null);
+    popup
+      ..remote = !(shown && state.thread.address == null)
+      ..relayPort = opener.relayPort;
+    final relayed = popup.remote && url != null && browserIsLoopback(url);
     if (relayed && !(asking != null && browserIsLoopback(asking))) {
-      _inform(
-        'A page asked for ${url.authority} on the agent host. Enter the '
-        'address yourself to open it.',
-      );
-      return;
+      return _refuseLoopback(url);
     }
     var open = 0;
     for (final BrowserPanelTab(:page)
@@ -595,10 +598,7 @@ class RightPanels extends ChangeNotifier implements SideChats {
     popup.place = BrowserPlace.tab;
     final page = '${_pagesMade++}';
     _popups[page] = from;
-    final made = _browsers.pageOf(page, made: popup.engine);
-    url == null
-        ? made.showBlank()
-        : made.openWhenShown(url, mayRelay: opener.mayRelay(url));
+    _browsers.pageOf(page, made: popup.engine).openFor(popup, opener);
     final tab = BrowserPanelTab(page);
     shown ? _open(tab) : panel.tabs.open(tab);
   }
@@ -667,7 +667,7 @@ class RightPanels extends ChangeNotifier implements SideChats {
   void duplicate(String page) {
     final from = _browsers.pageOf(page);
     final next = '${_pagesMade++}';
-    if (from.status.url case final url?) {
+    if (from.target case final url?) {
       _browsers.pageOf(next)
         ..setViewport(from.viewport)
         ..openWhenShown(url, mayRelay: from.mayRelay(url));
@@ -876,7 +876,7 @@ class ThreadRightPanel extends StatelessWidget {
 
   SlidingTab _look(PanelTab tab) => (
     title: switch (tab) {
-      BrowserPanelTab(:final page) => panels._browsers.titleOf(page),
+      BrowserPanelTab(:final page) => panels._browsers.titleOf(page).text,
       ServerPanelTab(:final tab) => switch (panels._servers.value?.tab(tab)) {
         final server? => serverTabTitle(server),
         null => PanelKind.browser.label,
@@ -888,6 +888,12 @@ class ThreadRightPanel extends StatelessWidget {
         subagent: subagent,
       ),
       SinglePanelTab(:final kind) => kind.label,
+    },
+    address: switch (tab) {
+      BrowserPanelTab(:final page) => panels._browsers.titleOf(page).address,
+      ServerPanelTab(:final tab) =>
+        panels._servers.value?.tab(tab)?.title?.isEmpty ?? true,
+      _ => false,
     },
     preview: tab is FilePanelTab && !tab.kept,
     status: tab is ThreadPanelTab

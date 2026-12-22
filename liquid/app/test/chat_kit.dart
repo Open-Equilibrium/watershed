@@ -348,7 +348,10 @@ class ChatBench {
       of: find.byKey(const Key('right panel')),
       matching: find.byType(SlidingTabs<String>),
     ),
-    matching: find.text(label),
+    matching: find.byWidgetPredicate(
+      (widget) =>
+          widget is Text && (widget.semanticsLabel ?? widget.data) == label,
+    ),
   );
 
   Future<void> togglePanel() => press(LogicalKeyboardKey.keyB, option: true);

@@ -46,6 +46,7 @@ double zoomStep(double zoom, int by) {
 class BrowserStatus {
   const BrowserStatus({
     this.url,
+    this.wished,
     this.loading = false,
     this.canGoBack = false,
     this.canGoForward = false,
@@ -54,11 +55,22 @@ class BrowserStatus {
   });
 
   final Uri? url;
+  final Uri? wished;
   final bool loading;
   final bool canGoBack;
   final bool canGoForward;
   final String? title;
   final BrowserFailure? failure;
+
+  Uri? get address => wished ?? url;
+
+  BrowserStatus wishing(Uri wished) => BrowserStatus(
+    url: url,
+    wished: wished,
+    canGoBack: canGoBack,
+    canGoForward: canGoForward,
+    title: title,
+  );
 }
 
 enum BrowserShortcut { zoomIn, zoomOut, resetZoom, find, reload, address }
@@ -153,6 +165,14 @@ class BrowserPopup extends BrowserRequest {
   final bool window;
   final BrowserEngineFactory engine;
   BrowserPlace? place;
+  var remote = false;
+  int? relayPort;
+}
+
+class BrowserRefused extends BrowserRequest {
+  const BrowserRefused(this.url);
+
+  final Uri url;
 }
 
 class BrowserLeft extends BrowserRequest {
@@ -281,6 +301,7 @@ class BrowserPage extends ChangeNotifier {
   BrowserPickSelection? _selection;
   Uri? _unloaded;
   int? _relayPort;
+  var _askedByPage = false;
   var _disposed = false;
 
   BrowserStatus get status => _status;
@@ -328,22 +349,26 @@ class BrowserPage extends ChangeNotifier {
   }
 
   Future<void> focus() async {
-    if (_disposed || _separate || _status.url == null) return;
+    if (_disposed || _separate || target == null) return;
     await _call('focus the page', _engine.focus);
   }
 
   Stream<BrowserPickSubmitted> get annotations => _annotations.stream;
 
-  BrowserMemo get memo => (
-    url: _status.url,
-    zoom: _zoom,
-    viewport: _viewport,
-    appearance: _appearance,
-  );
+  BrowserMemo get memo =>
+      (url: target, zoom: _zoom, viewport: _viewport, appearance: _appearance);
 
   BrowserAppearance get appearance => _appearance;
 
   Uri? get unloadedUrl => _unloaded;
+
+  Uri? get target => _unloaded ?? _status.address;
+
+  Uri? get covered => _unloaded != null || _status.failure != null
+      ? target
+      : _status.url ?? _status.wished;
+
+  int? get relayPort => _relayPort;
 
   bool mayRelay(Uri url) => _relayPort == url.port;
 
@@ -356,13 +381,23 @@ class BrowserPage extends ChangeNotifier {
   static int? _loopbackPort(Uri? url) =>
       url != null && browserIsLoopback(url) ? url.port : null;
 
-  void showBlank() {
-    _status = BrowserStatus(url: Uri.parse('about:blank'));
+  void openFor(BrowserPopup popup, BrowserPage opener) {
+    _askedByPage = true;
+    _status = BrowserStatus(url: Uri.parse('about:blank'), wished: popup.url);
+    _unloaded = popup.url;
+    _relayPort = opener._relayPort;
+    notifyListeners();
+  }
+
+  void wish(Uri url) {
+    if (_disposed) return;
+    _askedByPage = false;
+    _status = _status.wishing(url);
     notifyListeners();
   }
 
   void openWhenShown(Uri url, {required bool mayRelay}) {
-    _status = BrowserStatus(url: url);
+    _status = BrowserStatus(wished: url);
     _unloaded = url;
     _relayPort = mayRelay ? _loopbackPort(url) : null;
     notifyListeners();
@@ -374,7 +409,7 @@ class BrowserPage extends ChangeNotifier {
     if (memo.appearance != BrowserAppearance.system) {
       unawaited(setAppearance(memo.appearance));
     }
-    _status = BrowserStatus(url: memo.url);
+    _status = BrowserStatus(wished: memo.url);
     _unloaded = memo.url;
   }
 
@@ -395,9 +430,12 @@ class BrowserPage extends ChangeNotifier {
 
   Future<void> load(Uri url) {
     _unloaded = null;
+    final wished = _askedByPage ? null : url;
+    _askedByPage = false;
     _report(
       BrowserStatus(
-        url: url,
+        url: _status.url,
+        wished: wished,
         loading: true,
         canGoBack: _status.canGoBack,
         canGoForward: _status.canGoForward,
@@ -456,7 +494,7 @@ class BrowserPage extends ChangeNotifier {
     _zoom = factor;
     notifyListeners();
     if (_picking) unawaited(cancelPick());
-    if (_status.url == null) return;
+    if (target == null) return;
     await _call('zoom the page', () => _engine.zoom(factor));
   }
 
@@ -483,7 +521,7 @@ class BrowserPage extends ChangeNotifier {
   }
 
   Future<void> openSeparate() async {
-    if (_disposed || _separate || _status.url == null) return;
+    if (_disposed || _separate || target == null) return;
     if (_picking) unawaited(cancelPick());
     _separate = true;
     notifyListeners();
@@ -653,7 +691,8 @@ class BrowserPage extends ChangeNotifier {
       _selection = null;
     }
     _status = BrowserStatus(
-      url: status.url ?? _status.url,
+      url: status.url,
+      wished: status.wished ?? (status.url == null ? _status.address : null),
       loading: status.loading,
       canGoBack: status.canGoBack,
       canGoForward: status.canGoForward,

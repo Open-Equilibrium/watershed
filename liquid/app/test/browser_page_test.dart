@@ -100,6 +100,42 @@ void main() {
     expect(engine.finds, hasLength(finds + 1));
   });
 
+  test('an address is the page’s own only once WebKit has it', () async {
+    late FakeBrowserEngine engine;
+    final page = BrowserPage((report) => engine = FakeBrowserEngine(report));
+    addTearDown(page.dispose);
+    engine.commits = false;
+    await page.load(docs);
+    expect((page.status.url, page.status.wished), (null, docs));
+    engine.navigated(const BrowserStatus());
+    expect((page.status.url, page.status.wished), (null, docs));
+    engine.navigated(BrowserStatus(url: docs));
+    expect((page.status.url, page.status.wished), (docs, null));
+    await page.load(landed);
+    expect((page.status.url, page.status.wished), (docs, landed));
+    engine.navigated(BrowserStatus(url: docs));
+    expect(page.status.wished, isNull);
+    expect(page.memo.url, docs);
+  });
+
+  test(
+    'a page another page opened never wishes for an address itself',
+    () async {
+      late FakeBrowserEngine shown;
+      final opened = BrowserPage((report) => shown = FakeBrowserEngine(report));
+      addTearDown(opened.dispose);
+      shown.commits = false;
+      opened.openFor(engine.popup('https://bank.dev/'), page);
+      expect(opened.unloadedUrl, Uri.parse('https://bank.dev/'));
+      await opened.load(Uri.parse('https://bank.dev/'));
+      expect(opened.status.wished, isNull);
+      expect(opened.status.url, Uri.parse('about:blank'));
+      expect(shown.loads, [Uri.parse('https://bank.dev/')]);
+      await opened.load(landed);
+      expect(opened.status.wished, landed);
+    },
+  );
+
   test('a load that fails ends loading', () async {
     await page.reload();
     engine.navigated(BrowserStatus(url: docs, loading: true));

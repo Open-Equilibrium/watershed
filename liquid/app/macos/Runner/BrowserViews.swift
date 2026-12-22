@@ -12,6 +12,8 @@ final class BrowserViews {
   private var views: [Int64: BrowserView] = [:]
   private var windows: [Int64: BrowserPopupWindow] = [:]
   private var popups: Int64 = 0
+  private var placing: Set<Int64> = []
+  private var left: Set<Int64> = []
   private let send: (String, [String: Any], ((Any?) -> Void)?) -> Void
   private lazy var separates = SeparatePreviews { [weak self] id in
     self?.send("separateClosed", ["id": id], nil)
@@ -125,9 +127,17 @@ final class BrowserViews {
     let id = popups
     let view = add(configuration, as: id, shown: blankPage)
     view.guardian.hold(popup.url)
-    send("popup", popup.arguments(id: opener, view: id)) { [weak self] place in
-      guard let self, self.views[id] === view else { return }
-      switch place as? String {
+    placing.insert(id)
+    send("popup", popup.arguments(id: opener, view: id)) { [weak self] answer in
+      guard let self else { return }
+      self.placing.remove(id)
+      let gone = self.left.remove(id) != nil
+      guard self.views[id] === view else { return }
+      let answer = answer as? [String: Any] ?? [:]
+      if answer["remote"] as? Bool == true { view.guardian.reach = .only(answer["relay"] as? Int) }
+      switch answer["place"] as? String {
+      case "tab" where gone: self.send("closed", ["id": id], nil)
+      case "window" where gone: self.left(id, opener: opener)
       case "tab" where self.views[opener] != nil:
         if popup.url == nil { view.guardian.letGo() }
       case "window" where self.views[opener] != nil:
@@ -169,6 +179,7 @@ final class BrowserViews {
     case .message(let channel, let text):
       send("message", ["id": id, "channel": channel, "text": text], nil)
     case .request(let request): send("request", request.arguments(id: id), nil)
+    case .closed where placing.contains(id): left.insert(id)
     case .closed: if id < 0 { send("closed", ["id": id], nil) }
     }
   }

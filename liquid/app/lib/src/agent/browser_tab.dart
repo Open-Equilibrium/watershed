@@ -110,9 +110,10 @@ class _BrowserTabState extends State<BrowserTab> {
   void initState() {
     super.initState();
     widget.page.addListener(_pageChanged);
+    _focus.addListener(_leftAddress);
     _listenPage();
     _showPageAddress();
-    _resume(relayChanged: true);
+    _resumeSoon(relayChanged: true);
   }
 
   @override
@@ -133,7 +134,7 @@ class _BrowserTabState extends State<BrowserTab> {
       }
     }
     if (relayChanged) _closeRelay();
-    if (pageChanged || relayChanged) _resume(relayChanged: relayChanged);
+    if (pageChanged || relayChanged) _resumeSoon(relayChanged: relayChanged);
   }
 
   @override
@@ -167,6 +168,9 @@ class _BrowserTabState extends State<BrowserTab> {
     bool pastCache = false,
   }) async {
     final page = widget.page;
+    if (page.unloadedUrl == null && page.status.url != address) {
+      page.wish(address);
+    }
     final shown = page.unloadedUrl == null && page.status.failure == null;
     try {
       await relay.previewOpen(address.port);
@@ -188,6 +192,10 @@ class _BrowserTabState extends State<BrowserTab> {
 
   Uri? _handedOver;
 
+  void _leftAddress() {
+    if (!_focus.hasFocus) _showPageAddress();
+  }
+
   void _pageChanged() {
     final unloaded = widget.page.unloadedUrl;
     if (unloaded != null && !identical(unloaded, _handedOver)) {
@@ -197,6 +205,7 @@ class _BrowserTabState extends State<BrowserTab> {
     final status = _status;
     final url = status.url;
     if (url != null &&
+        status.wished == null &&
         !status.loading &&
         status.failure == null &&
         (url.isScheme('http') || url.isScheme('https'))) {
@@ -206,7 +215,10 @@ class _BrowserTabState extends State<BrowserTab> {
   }
 
   void _showPageAddress() {
-    writeText(_address, TextEditingValue(text: _status.url?.toString() ?? ''));
+    writeText(
+      _address,
+      TextEditingValue(text: _status.address?.toString() ?? ''),
+    );
   }
 
   bool _viaRelay(Uri address) => widget.remote && browserIsLoopback(address);
@@ -214,9 +226,18 @@ class _BrowserTabState extends State<BrowserTab> {
   bool _mayLoad(Uri address) =>
       !_viaRelay(address) || widget.page.mayRelay(address);
 
+  void _resumeSoon({required bool relayChanged}) {
+    final page = widget.page;
+    scheduleMicrotask(() {
+      if (mounted && identical(page, widget.page)) {
+        _resume(relayChanged: relayChanged);
+      }
+    });
+  }
+
   void _resume({required bool relayChanged}) {
     _handedOver = widget.page.unloadedUrl;
-    final url = _status.url;
+    final url = widget.page.target;
     if (url == null || !_mayLoad(url)) return;
     if (_viaRelay(url) && widget.relay == null) return;
     if (widget.page.unloadedUrl != null || (relayChanged && _viaRelay(url))) {
@@ -243,7 +264,7 @@ class _BrowserTabState extends State<BrowserTab> {
   }
 
   void _openFind() {
-    if (widget.page.status.url == null) return;
+    if (widget.page.target == null) return;
     if (!_finding) {
       _findText.clear();
       setState(() => _finding = true);
@@ -298,7 +319,7 @@ class _BrowserTabState extends State<BrowserTab> {
       case BrowserShortcut.find:
         _openFind();
       case BrowserShortcut.reload:
-        if (_status.url != null) _reload();
+        if (widget.page.target != null) _reload();
       case BrowserShortcut.address:
         _focusAddress();
     }
@@ -313,14 +334,14 @@ class _BrowserTabState extends State<BrowserTab> {
   }
 
   void _hardReload() {
-    final url = _status.url;
+    final url = widget.page.target;
     if (url == null) return;
     if (_viaRelay(url)) {
       final relay = widget.relay;
       if (relay == null) return widget.onError(_noSession);
       widget.page.allowRelay(url);
       unawaited(_openRelay(relay, url, pastCache: true));
-    } else if (_status.failure != null) {
+    } else if (_mustLoad) {
       _load(url);
     } else {
       unawaited(widget.page.hardReload());
@@ -405,9 +426,11 @@ class _BrowserTabState extends State<BrowserTab> {
 
   void _step(int by) => unawaited(widget.page.stepFind(forward: by > 0));
 
+  bool get _mustLoad => _status.failure != null || _status.url == null;
+
   void _refresh() {
-    final url = _status.url;
-    if (url != null && (_viaRelay(url) || _status.failure != null)) {
+    final url = widget.page.target;
+    if (url != null && (_viaRelay(url) || _mustLoad)) {
       _open(url);
       return;
     }
@@ -415,10 +438,8 @@ class _BrowserTabState extends State<BrowserTab> {
   }
 
   void _reload() {
-    final url = _status.url;
-    if (url != null &&
-        _mayLoad(url) &&
-        (_viaRelay(url) || _status.failure != null)) {
+    final url = widget.page.target;
+    if (url != null && _mayLoad(url) && (_viaRelay(url) || _mustLoad)) {
       _load(url);
     } else if (widget.page.unloadedUrl == null) {
       unawaited(widget.page.reload());
@@ -438,7 +459,7 @@ class _BrowserTabState extends State<BrowserTab> {
 
   @override
   Widget build(BuildContext context) {
-    final url = _status.url;
+    final url = widget.page.target;
     final loading = _status.loading;
     final found = widget.page.found;
     final viewport = widget.page.viewport;
@@ -491,6 +512,11 @@ class _BrowserTabState extends State<BrowserTab> {
                       : _refresh,
                   address: _address,
                   focus: _focus,
+                  note: _status.wished == null
+                      ? null
+                      : loading
+                      ? 'Opening'
+                      : 'Not open',
                   onKeyEvent: _key,
                   onError: widget.onError,
                   navigate: (url) {
@@ -532,9 +558,9 @@ class _BrowserTabState extends State<BrowserTab> {
                       icon: LucideIcons.camera,
                       tooltip: 'Capture screenshot',
                       disabledReason: openPageFirst,
-                      onPressed: url == null || _capturing
+                      onPressed: _status.url == null || _capturing
                           ? null
-                          : () => unawaited(_capture(url)),
+                          : () => unawaited(_capture(_status.url!)),
                     ),
                     if (widget.onFloat case final float?)
                       LiquidIconButton(
@@ -625,11 +651,11 @@ class _BrowserTabState extends State<BrowserTab> {
                     )
                   else
                     _page(viewport),
-                  if (url != null &&
-                      widget.page.unloadedUrl != null &&
-                      !_mayLoad(url))
+                  if (widget.page.unloadedUrl case final url?)
                     Positioned.fill(
-                      child: BrowserWaiting(url: url, onOpen: () => _open(url)),
+                      child: _mayLoad(url)
+                          ? ColoredBox(color: context.ws.card)
+                          : BrowserWaiting(url: url, onOpen: () => _open(url)),
                     ),
                   if (url != null && failure != null && !loading)
                     Positioned.fill(

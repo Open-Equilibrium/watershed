@@ -4,6 +4,7 @@ import WebKit
 let browserDownloadLimit: Int64 = 1 << 30
 private let pressCounts: TimeInterval = 5
 private let menuPressCounts: TimeInterval = 60
+private let hostInPrompt = 60
 
 private let mostAsked = 32
 private let cannotResume =
@@ -66,13 +67,47 @@ final class PersonPress {
   }
 }
 
+func isLoopback(_ url: URL) -> Bool {
+  guard var host = url.host?.lowercased() else { return false }
+  if host.hasSuffix(".") { host.removeLast() }
+  if host == "localhost" || host.hasSuffix(".localhost") { return true }
+  var short = in_addr()
+  if inet_aton(host, &short) != 0 {
+    let address = UInt32(bigEndian: short.s_addr)
+    return address >> 24 == 127 || address == 0
+  }
+  var long = in6_addr()
+  guard inet_pton(AF_INET6, host, &long) == 1 else { return false }
+  let bytes = withUnsafeBytes(of: &long) { Array($0) }
+  let empty = { (part: ArraySlice<UInt8>) in part.allSatisfy { $0 == 0 } }
+  if empty(bytes[..<15]) && bytes[15] <= 1 { return true }
+  return empty(bytes[..<10]) && bytes[10...11] == [0xff, 0xff]
+    && (bytes[12] == 127 || empty(bytes[12...]))
+}
+
+enum LoopbackReach: Equatable {
+  case any
+  case only(Int?)
+
+  func allows(_ url: URL) -> Bool {
+    guard case .only(let port) = self, isLoopback(url) else { return true }
+    return portOf(url) == port
+  }
+}
+
+private func portOf(_ url: URL) -> Int {
+  url.port ?? (url.scheme?.lowercased() == "https" ? 443 : 80)
+}
+
 enum BrowserRequest: Equatable {
+  case loopback(URL)
   case offer(URL, name: String)
   case downloaded(URL, name: String)
   case failed(name: String, message: String)
 
   func arguments(id: Int64) -> [String: Any] {
     switch self {
+    case .loopback(let url): return ["id": id, "kind": "loopback", "url": url.absoluteString]
     case .offer(let url, let name):
       return ["id": id, "kind": "offer", "url": url.absoluteString, "name": name]
     case .downloaded(let file, let name):
@@ -220,7 +255,9 @@ final class BrowserGuard: NSObject, WKUIDelegate, WKNavigationDelegate {
   private var asked: [(url: URL?, main: Bool, frame: PageFrame?, resumable: Bool)] = []
   private var explained = false
   private var first: URL?
-  private var held: [(url: URL?, answer: (WKNavigationActionPolicy) -> Void)]?
+  private var held: [(main: Bool, url: URL?, answer: (WKNavigationActionPolicy) -> Void)]?
+  private var refused = false
+  var reach = LoopbackReach.any
 
   init(report: @escaping (BrowserRequest) -> Void) { self.report = report }
 
@@ -260,16 +297,32 @@ final class BrowserGuard: NSObject, WKUIDelegate, WKNavigationDelegate {
   func letGo(_ allowed: Bool = true) {
     let waiting = held ?? []
     held = nil
+    let last = waiting.lastIndex { $0.main }
     for (index, each) in waiting.enumerated() {
-      each.answer(allowed && index == waiting.count - 1 ? .allow : .cancel)
+      let now = allowed && (!each.main || index == last && reaches(each.url))
+      each.answer(now ? .allow : .cancel)
     }
   }
 
   func letGo(to url: URL) -> Bool {
-    guard let held, let first else { return false }
-    let same = (held.last.map { $0.url } ?? first) == url
-    letGo(same)
-    return same
+    let own = isLoopback(url)
+    if own && reach != .any { reach = .only(portOf(url)) }
+    guard let held, let first, (held.last { $0.main }.map { $0.url } ?? first) == url else {
+      letGo(false)
+      if !own && reach != .any { reach = .only(nil) }
+      return false
+    }
+    letGo()
+    return true
+  }
+
+  private func reaches(_ url: URL?) -> Bool {
+    guard let url, !reach.allows(url) else { return true }
+    if !refused {
+      refused = true
+      report(.loopback(url))
+    }
+    return false
   }
 
   func start(_ url: URL) {
@@ -294,25 +347,26 @@ final class BrowserGuard: NSObject, WKUIDelegate, WKNavigationDelegate {
   func webView(_ webView: WKWebView, didCommit committed: WKNavigation!) {
     press.end()
     explained = false
+    refused = false
     view?.committed()
   }
 
   func webViewDidClose(_ webView: WKWebView) { view?.tell(.closed) }
 
   func webView(_ webView: WKWebView, didStartProvisionalNavigation started: WKNavigation!) {
-    view?.started()
+    view?.started(started)
   }
 
   func webView(_ webView: WKWebView, didFinish finished: WKNavigation!) { view?.finished() }
 
   func webView(_ webView: WKWebView, didFail failed: WKNavigation!, withError error: Error) {
-    view?.failed(error)
+    view?.failed(error, of: failed)
   }
 
   func webView(
     _ webView: WKWebView, didFailProvisionalNavigation failed: WKNavigation!,
     withError error: Error
-  ) { view?.failed(error) }
+  ) { view?.failed(error, of: failed) }
 
   func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { view?.crashed() }
 
@@ -340,7 +394,8 @@ final class BrowserGuard: NSObject, WKUIDelegate, WKNavigationDelegate {
     panel.canChooseFiles = true
     panel.canChooseDirectories = parameters.allowsDirectories
     panel.allowsMultipleSelection = parameters.allowsMultipleSelection
-    panel.message = "Choose what \(frame.securityOrigin.host) gets."
+    let host = frontCut(frame.securityOrigin.host) { $0.count <= hostInPrompt }
+    panel.message = "Choose what \(host) gets."
     let answer: (NSApplication.ModalResponse) -> Void = { response in
       completionHandler(response == .OK ? panel.urls : nil)
     }
@@ -366,9 +421,9 @@ final class BrowserGuard: NSObject, WKUIDelegate, WKNavigationDelegate {
     else { return decisionHandler(.cancel) }
     asked = asked.suffix(mostAsked - 1) + [(request.url, main, source, canRepeat(request))]
     if held != nil {
-      held?.append((request.url, decisionHandler))
+      held?.append((main, request.url, decisionHandler))
     } else {
-      decisionHandler(.allow)
+      decisionHandler(!main || reaches(request.url) ? .allow : .cancel)
     }
   }
 
