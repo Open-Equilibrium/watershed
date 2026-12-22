@@ -21,6 +21,7 @@ import 'dialog_field.dart';
 import 'task_setup_fields.dart';
 import 'webhook_fields.dart';
 import 'webhook_signature.dart';
+import 'key_pastes.dart';
 
 enum Runs { every, atTime, once, webhook }
 
@@ -427,19 +428,28 @@ class _RoutineDialogState extends State<RoutineDialog> {
         },
         DialogField(
           'Title',
-          child: TextField(
-            controller: _title,
-            decoration: const InputDecoration(isDense: true),
+          child: WithoutKeys(
+            builder: (keys) => TextField(
+              key: const Key('routine-title'),
+              controller: _title,
+              decoration: const InputDecoration(isDense: true),
+              inputFormatters: [keys],
+              contextMenuBuilder: keys.menu,
+            ),
           ),
         ),
         DialogField(
           'Prompt',
-          child: TextField(
-            key: const Key('routine-prompt'),
-            controller: _prompt,
-            minLines: 3,
-            maxLines: 6,
-            decoration: const InputDecoration(isDense: true),
+          child: WithoutKeys(
+            builder: (keys) => TextField(
+              key: const Key('routine-prompt'),
+              controller: _prompt,
+              minLines: 3,
+              maxLines: 6,
+              decoration: const InputDecoration(isDense: true),
+              inputFormatters: [keys],
+              contextMenuBuilder: keys.menu,
+            ),
           ),
         ),
         if (_delivers case final delivery?)

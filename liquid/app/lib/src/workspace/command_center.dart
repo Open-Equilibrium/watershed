@@ -32,6 +32,7 @@ import 'page_icon.dart';
 import 'source_kind.dart' show sourceIcon;
 import 'section/section_links.dart' show pageLink;
 import 'workspace_state.dart';
+import '../agent/key_pastes.dart';
 
 const _width = 560.0;
 const _top = 64.0;
@@ -876,13 +877,17 @@ class _CommandCenterState extends State<CommandCenter> {
                               bottom: BorderSide(color: ws.glassRim),
                             ),
                           ),
-                          child: TextField(
-                            controller: _text,
-                            focusNode: _focus,
-                            style: _query.copyWith(color: ws.text),
-                            decoration: InputDecoration.collapsed(
-                              hintText: null,
-                              hint: _placeholder(context),
+                          child: WithoutKeys(
+                            builder: (keys) => TextField(
+                              controller: _text,
+                              focusNode: _focus,
+                              style: _query.copyWith(color: ws.text),
+                              decoration: InputDecoration.collapsed(
+                                hintText: null,
+                                hint: _placeholder(context),
+                              ),
+                              inputFormatters: [keys],
+                              contextMenuBuilder: keys.menu,
                             ),
                           ),
                         ),

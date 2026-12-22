@@ -10,6 +10,7 @@ import 'browser_style_panel.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'key_pastes.dart';
 
 const _boxWidth = 352.0;
 const browserAnnotationArmDelay = Duration(milliseconds: 300);
@@ -173,17 +174,23 @@ class _BrowserAnnotationBoxState extends State<BrowserAnnotationBox> {
     );
   }
 
-  Widget _commentField() => TextField(
-    key: const Key('browser annotation comment'),
-    controller: _comment,
-    focusNode: _commentFocus,
-    minLines: 1,
-    maxLines: 4,
-    inputFormatters: [LengthLimitingTextInputFormatter(browserCommentMax)],
-    decoration: const InputDecoration(
-      hintText: 'Describe the change…',
-      isDense: true,
-      border: InputBorder.none,
+  Widget _commentField() => WithoutKeys(
+    builder: (keys) => TextField(
+      key: const Key('browser annotation comment'),
+      controller: _comment,
+      focusNode: _commentFocus,
+      minLines: 1,
+      maxLines: 4,
+      contextMenuBuilder: keys.menu,
+      inputFormatters: [
+        keys,
+        LengthLimitingTextInputFormatter(browserCommentMax),
+      ],
+      decoration: const InputDecoration(
+        hintText: 'Describe the change…',
+        isDense: true,
+        border: InputBorder.none,
+      ),
     ),
   );
 }

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/key_pastes.dart';
 import 'package:liquid/src/capabilities/check.dart';
 import 'package:liquid/src/capabilities/code_editor.dart';
 import 'package:liquid/src/capabilities/value_chips.dart';
@@ -11,6 +12,7 @@ import 'package:liquid/src/workspace/formula_text.dart' show chipMark;
 import 'package:liquid/src/workspace/paste.dart';
 
 import 'focus_kit.dart';
+import 'pasted_keys_kit.dart';
 
 class FakeDocuments implements CodeDocuments {
   FakeDocuments(this.text);
@@ -120,6 +122,15 @@ void main() {
       BridgeDiagnostic(line: 6, column: 42, message: "expected ':'"),
     ],
   );
+
+  testWidgets('key lines pasted into an instruction are left out and said so', (
+    tester,
+  ) async {
+    await show(tester, text: '', fileName: 'AGENTS.md');
+    await pasteInto(tester, code, 'A=${fakeKey()}\nGo on');
+    expect(controller(tester).text, 'Go on');
+    expect(notices, [keyLeftOut]);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
   testWidgets('checks on open and after a typing pause, keyed to the text', (
     tester,

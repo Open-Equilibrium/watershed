@@ -7,7 +7,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:liquid/src/agent/citation_text.dart';
-import 'package:liquid/src/agent/pasted_key_chips.dart';
+import 'package:liquid/src/agent/key_pastes.dart';
 import 'package:liquid/src/agent/rich_text/rich_field.dart';
 import 'package:liquid/src/editing/line_history.dart';
 import 'package:liquid/src/theme/theme.dart';

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 
+import '../agent/key_pastes.dart';
 import '../controls.dart';
 import '../highlight.dart';
 import '../menu.dart';
@@ -235,6 +236,10 @@ class _CodeEditorState extends State<CodeEditor> {
   );
   late final _chips = ValueChipFormatter(
     onKept: (count) => widget.statusNotice?.call(keptNotice(count)),
+  );
+  late final _keys = PromptFormatter(
+    onKeys: (_) => widget.statusNotice?.call(keyLeftOut),
+    fillSecret: (_) => false,
   );
   final _chipKeys = <GlobalKey<ValueChipState>>[];
   final _popups = <OverlayPortalController>[];
@@ -694,7 +699,7 @@ class _CodeEditorState extends State<CodeEditor> {
                   focusNode: _focus,
                   maxLines: null,
                   keyboardType: TextInputType.multiline,
-                  inputFormatters: [if (widget.mcpServer) _chips],
+                  inputFormatters: [widget.mcpServer ? _chips : _keys],
                   style: mono,
                   decoration: InputDecoration.collapsed(
                     hintText: 'Code',
@@ -714,7 +719,9 @@ class _CodeEditorState extends State<CodeEditor> {
       children: [
         Padding(
           padding: const EdgeInsetsDirectional.only(start: _lane),
-          child: field,
+          child: widget.mcpServer
+              ? field
+              : KeyPastes(keys: _keys, child: field),
         ),
         if (review != null && changed != null)
           PositionedDirectional(

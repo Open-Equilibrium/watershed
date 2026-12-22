@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/session/pasted_keys.dart';
@@ -15,22 +16,38 @@ String fakeKey([String seed = '']) =>
 
 Finder keyChip(String name) => find.bySemanticsLabel('$name, pasted key');
 
+Future<void> pasteInto(
+  WidgetTester tester,
+  Finder field,
+  String text, {
+  bool plain = false,
+  bool fromMenu = false,
+}) async {
+  tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+    SystemChannels.platform,
+    (call) async => switch (call.method) {
+      'Clipboard.getData' => {'text': text},
+      'Clipboard.hasStrings' => {'value': true},
+      _ => null,
+    },
+  );
+  final read = readClipboard;
+  readClipboard = () async => Pasted(text: text);
+  addTearDown(() => readClipboard = read);
+  await tap(
+    tester,
+    field,
+    buttons: fromMenu ? kSecondaryButton : kPrimaryButton,
+  );
+  if (fromMenu) return tap(tester, find.text('Paste'));
+  if (plain) await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+  await chord(tester, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.keyV);
+  if (plain) await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+}
+
 extension PastedKeysBench on ChatBench {
   List<PastedKey> get keys => state.composerDrafts.keys.items;
 
-  Future<void> paste(String text, {bool plain = false, Finder? into}) async {
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      SystemChannels.platform,
-      (call) async => switch (call.method) {
-        'Clipboard.getData' => {'text': text},
-        'Clipboard.hasStrings' => {'value': true},
-        _ => null,
-      },
-    );
-    final read = readClipboard;
-    readClipboard = () async => Pasted(text: text);
-    addTearDown(() => readClipboard = read);
-    await tap(tester, into ?? composer);
-    await press(LogicalKeyboardKey.keyV, shift: plain);
-  }
+  Future<void> paste(String text, {bool plain = false, Finder? into}) =>
+      pasteInto(tester, into ?? composer, text, plain: plain);
 }

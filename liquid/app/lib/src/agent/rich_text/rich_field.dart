@@ -8,7 +8,7 @@ import '../../editing/line_history.dart';
 import '../../shortcuts/keymap.dart';
 import '../../workspace/paste.dart';
 import '../citation_text.dart';
-import '../pasted_key_chips.dart';
+import '../key_pastes.dart';
 import 'inline_markdown.dart';
 import 'pasted_links.dart';
 import 'prompt_chips.dart';

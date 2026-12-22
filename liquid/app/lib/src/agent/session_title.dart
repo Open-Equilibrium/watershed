@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../listening.dart';
 import '../text.dart';
 import '../session/session_state.dart';
+import 'key_pastes.dart';
 
 class SessionTitle extends StatefulWidget {
   const SessionTitle({super.key, required this.state, this.style});
@@ -63,13 +64,20 @@ class _SessionTitleState extends State<SessionTitle>
           const SingleActivator(LogicalKeyboardKey.escape): () =>
               setState(() => _renaming = false),
         },
-        child: TextField(
-          key: const Key('rename field'),
-          controller: _field,
-          autofocus: true,
-          style: widget.style,
-          decoration: const InputDecoration.collapsed(hintText: 'Thread name'),
-          onSubmitted: (_) => _save(),
+        child: WithoutKeys(
+          onLeftOut: () => widget.state.notify(NoticeLevel.warning, keyLeftOut),
+          builder: (keys) => TextField(
+            key: const Key('rename field'),
+            controller: _field,
+            autofocus: true,
+            style: widget.style,
+            decoration: const InputDecoration.collapsed(
+              hintText: 'Thread name',
+            ),
+            onSubmitted: (_) => _save(),
+            inputFormatters: [keys],
+            contextMenuBuilder: keys.menu,
+          ),
         ),
       );
     }

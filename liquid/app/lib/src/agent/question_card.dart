@@ -14,6 +14,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'citation_text.dart';
+import 'key_pastes.dart';
 import 'pasted_key_chips.dart';
 import 'read_delay.dart';
 
@@ -248,29 +249,22 @@ class _QuestionCardState extends State<QuestionCard> with ReadDelay {
                       if (question.custom)
                         composingField(
                           _textOf(question),
-                          Focus(
-                            canRequestFocus: false,
-                            skipTraversal: true,
-                            onKeyEvent: (_, event) =>
-                                _pastedKeys.pastesPlain(event, _field)
-                                ? KeyEventResult.handled
-                                : KeyEventResult.ignored,
-                            child: Actions(
-                              actions: _pastedKeys.actions,
-                              child: TextField(
-                                key: const Key('answer'),
-                                controller: _textOf(question),
-                                focusNode: _field,
-                                inputFormatters: [_pastedKeys],
-                                onEditingComplete: () {},
-                                onChanged: (value) =>
-                                    setState(() => _typed[question.id] = value),
-                                decoration: InputDecoration.collapsed(
-                                  hintText: question.options.isEmpty
-                                      ? 'Type your answer'
-                                      : 'Type your own answer, or leave this blank to use the selected option',
-                                  hintStyle: TextStyle(color: ws.textFaint),
-                                ),
+                          KeyPastes(
+                            keys: _pastedKeys,
+                            child: TextField(
+                              key: const Key('answer'),
+                              controller: _textOf(question),
+                              focusNode: _field,
+                              inputFormatters: [_pastedKeys],
+                              contextMenuBuilder: _pastedKeys.menu,
+                              onEditingComplete: () {},
+                              onChanged: (value) =>
+                                  setState(() => _typed[question.id] = value),
+                              decoration: InputDecoration.collapsed(
+                                hintText: question.options.isEmpty
+                                    ? 'Type your answer'
+                                    : 'Type your own answer, or leave this blank to use the selected option',
+                                hintStyle: TextStyle(color: ws.textFaint),
                               ),
                             ),
                           ),

@@ -7,6 +7,7 @@ import '../rust/api/session.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../agent/key_pastes.dart';
 
 class ReviewCommentBlock extends StatelessWidget {
   const ReviewCommentBlock({
@@ -116,16 +117,20 @@ class _ReviewCommentBoxState extends State<ReviewCommentBox> {
             Semantics(
               label: 'Comment on lines ${widget.rangeLabel}',
               textField: true,
-              child: TextField(
-                key: const Key('diff-comment-field'),
-                controller: _text,
-                autofocus: true,
-                minLines: 2,
-                maxLines: 6,
-                decoration: const InputDecoration(
-                  hintText: 'Add a comment…',
-                  isDense: true,
-                  border: InputBorder.none,
+              child: WithoutKeys(
+                builder: (keys) => TextField(
+                  key: const Key('diff-comment-field'),
+                  controller: _text,
+                  autofocus: true,
+                  minLines: 2,
+                  maxLines: 6,
+                  decoration: const InputDecoration(
+                    hintText: 'Add a comment…',
+                    isDense: true,
+                    border: InputBorder.none,
+                  ),
+                  inputFormatters: [keys],
+                  contextMenuBuilder: keys.menu,
                 ),
               ),
             ),

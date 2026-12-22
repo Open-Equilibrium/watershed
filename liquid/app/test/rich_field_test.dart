@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/citation_text.dart';
-import 'package:liquid/src/agent/pasted_key_chips.dart';
+import 'package:liquid/src/agent/key_pastes.dart';
 import 'package:liquid/src/agent/rich_text/rich_field.dart';
 import 'package:liquid/src/editing/line_field.dart';
 import 'package:liquid/src/editing/line_history.dart';
@@ -148,7 +148,6 @@ class _Bench {
           logicalKey: LogicalKeyboardKey.keyV,
           timeStamp: Duration.zero,
         ),
-        focus,
       );
       for (final key in held) {
         await tester.sendKeyUpEvent(key);

@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -10,117 +8,10 @@ import '../session/pasted_keys.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import '../workspace/paste.dart' show isPlainPaste;
-import 'citation_text.dart';
 import 'secured_key.dart';
 
-const _shortestKey = 32;
 const _width = 320.0;
 const _chipWidth = 224.0;
-
-class PromptFormatter extends TextInputFormatter {
-  PromptFormatter({required this.onKeys, required this.fillSecret});
-
-  final ValueChanged<List<PastedKey>> onKeys;
-  final bool Function(String value) fillSecret;
-  late final actions = <Type, Action<Intent>>{
-    UndoTextIntent: _Restores<UndoTextIntent>(this),
-    RedoTextIntent: _Restores<RedoTextIntent>(this),
-  };
-  var _plain = false;
-  var _restoring = false;
-
-  bool pastesPlain(KeyEvent event, FocusNode? field) {
-    if (!isPlainPaste(event)) return false;
-    if (event is KeyDownEvent) unawaited(_pastePlain(field));
-    return true;
-  }
-
-  bool get plain => _plain;
-
-  Future<void> _pastePlain(FocusNode? field) async {
-    const cause = SelectionChangedCause.keyboard;
-    final context = field?.context;
-    if (context == null) return;
-    final editor = context.findAncestorStateOfType<EditableTextState>();
-    _plain = true;
-    try {
-      if (editor != null) {
-        await editor.pasteText(cause);
-      } else if (Actions.invoke(context, const PasteTextIntent(cause))
-          case final Future<void> pasted) {
-        await pasted;
-      }
-    } finally {
-      _plain = false;
-    }
-  }
-
-  String? withoutKeys(String pasted) {
-    final found = _plain || pasted.length < _shortestKey
-        ? null
-        : splitPastedKeys(pasted);
-    if (found == null) return pasted;
-    final (:keys, :text) = found;
-    if (keys.length == 1 && text.isEmpty && fillSecret(keys.single.value)) {
-      return null;
-    }
-    onKeys(keys);
-    return text;
-  }
-
-  @override
-  TextEditingValue formatEditUpdate(
-    TextEditingValue oldValue,
-    TextEditingValue newValue,
-  ) {
-    if (_restoring) return newValue;
-    final range = _entered(oldValue, newValue);
-    final entered = range.textInside(newValue.text);
-    final kept = withoutKeys(entered);
-    if (kept == null) return oldValue;
-    return withWholeTokens(
-      oldValue,
-      kept == entered
-          ? newValue
-          : TextEditingValue(
-              text: newValue.text.replaceRange(range.start, range.end, kept),
-              selection: TextSelection.collapsed(
-                offset: range.start + kept.length,
-              ),
-            ),
-    );
-  }
-
-  static TextRange _entered(TextEditingValue before, TextEditingValue next) {
-    final range = insertedRange(before, next);
-    final TextRange(:start, :end) = before.composing;
-    final replaced = range.end - (next.text.length - before.text.length);
-    return start < 0 || range.start < start || replaced > end
-        ? range
-        : TextRange(
-            start: start,
-            end: end + next.text.length - before.text.length,
-          );
-  }
-}
-
-class _Restores<T extends Intent> extends Action<T> {
-  _Restores(this.formatter);
-
-  final PromptFormatter formatter;
-
-  @override
-  Object? invoke(T intent) {
-    formatter._restoring = true;
-    try {
-      callingAction?.invoke(intent);
-    } finally {
-      formatter._restoring = false;
-    }
-    return null;
-  }
-}
 
 class SecureKeysButton extends StatelessWidget {
   const SecureKeysButton({

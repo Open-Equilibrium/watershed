@@ -42,6 +42,7 @@ import 'mention_menu.dart';
 import 'mention_offers.dart';
 import 'next_send.dart';
 import 'next_thread.dart';
+import 'key_pastes.dart';
 import 'pasted_key_chips.dart';
 import 'primary_action.dart';
 import 'prompt_history.dart';
@@ -741,6 +742,7 @@ class _ComposerState extends State<Composer> with Listening {
         controller: widget.controller,
         focusNode: widget.focusNode,
         inputFormatters: [_pastedKeys],
+        contextMenuBuilder: _pastedKeys.menu,
         minLines: 2,
         maxLines: null,
         style: style,
@@ -949,10 +951,7 @@ class _ComposerState extends State<Composer> with Listening {
                             canRequestFocus: false,
                             skipTraversal: true,
                             onKeyEvent: (node, event) =>
-                                _pastedKeys.pastesPlain(
-                                      event,
-                                      widget.focusNode,
-                                    ) ||
+                                _pastedKeys.pastesPlain(event) ||
                                     _stash.key(event) ==
                                         KeyEventResult.handled ||
                                     _mentions.key(event) ==

@@ -8,6 +8,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'image_marks.dart';
+import 'key_pastes.dart';
 
 enum DrawingTool {
   draw('Draw', 'Draw freehand (D)', LucideIcons.pencil),
@@ -254,16 +255,20 @@ class DrawingSurface extends StatelessWidget {
                   borderRadius: BorderRadius.circular(WsMetrics.radius),
                   child: Padding(
                     padding: const EdgeInsets.all(WsMetrics.space2),
-                    child: TextField(
-                      key: const Key('drawing label'),
-                      controller: drawing.label,
-                      autofocus: true,
-                      style: uiStyle(context.ws.text),
-                      decoration: const InputDecoration.collapsed(
-                        hintText: 'Text label',
+                    child: WithoutKeys(
+                      builder: (keys) => TextField(
+                        key: const Key('drawing label'),
+                        controller: drawing.label,
+                        autofocus: true,
+                        style: uiStyle(context.ws.text),
+                        decoration: const InputDecoration.collapsed(
+                          hintText: 'Text label',
+                        ),
+                        onChanged: (_) => drawing.typed(),
+                        onSubmitted: (_) => drawing.finishLabel(),
+                        inputFormatters: [keys],
+                        contextMenuBuilder: keys.menu,
                       ),
-                      onChanged: (_) => drawing.typed(),
-                      onSubmitted: (_) => drawing.finishLabel(),
                     ),
                   ),
                 ),

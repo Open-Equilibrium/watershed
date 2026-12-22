@@ -17,6 +17,7 @@ import 'cli_page.dart';
 import 'how_used.dart';
 import 'set_page.dart';
 import 'sets_popover.dart';
+import '../agent/key_pastes.dart';
 
 const _propertyName = 88.0;
 const _settle = Duration(milliseconds: 600);
@@ -181,17 +182,21 @@ class _DescriptionState extends State<_Description> {
             child: Text('Description', style: style),
           ),
           Expanded(
-            child: TextField(
-              key: const Key('skill description'),
-              controller: _text,
-              maxLines: null,
-              onChanged: _typed,
-              onTapOutside: (_) => _save(),
-              style: style.copyWith(color: ws.text),
-              decoration: InputDecoration.collapsed(
-                hintText: 'What it does and when to use it',
-                hintStyle: TextStyle(color: ws.textFaint),
-              ).copyWith(isDense: true),
+            child: WithoutKeys(
+              builder: (keys) => TextField(
+                key: const Key('skill description'),
+                controller: _text,
+                maxLines: null,
+                onChanged: _typed,
+                onTapOutside: (_) => _save(),
+                style: style.copyWith(color: ws.text),
+                decoration: InputDecoration.collapsed(
+                  hintText: 'What it does and when to use it',
+                  hintStyle: TextStyle(color: ws.textFaint),
+                ).copyWith(isDense: true),
+                inputFormatters: [keys],
+                contextMenuBuilder: keys.menu,
+              ),
             ),
           ),
         ],

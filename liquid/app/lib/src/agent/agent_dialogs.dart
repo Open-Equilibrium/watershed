@@ -6,6 +6,7 @@ import '../controls.dart';
 import '../owned_subtree.dart';
 import '../workspace/page_icon.dart';
 import '../session/agents_state.dart';
+import 'key_pastes.dart';
 
 Future<void> showRenameAgent(
   BuildContext context,
@@ -142,13 +143,17 @@ class _TextDialogState extends State<_TextDialog> {
     title: widget.title,
     actions: [PrimaryButton(label: widget.action, onPressed: _save)],
     children: [
-      TextField(
-        key: const Key('agent-text'),
-        controller: _text,
-        autofocus: true,
-        minLines: widget.lines,
-        maxLines: widget.lines,
-        decoration: const InputDecoration(isDense: true),
+      WithoutKeys(
+        builder: (keys) => TextField(
+          key: const Key('agent-text'),
+          controller: _text,
+          autofocus: true,
+          minLines: widget.lines,
+          maxLines: widget.lines,
+          decoration: const InputDecoration(isDense: true),
+          inputFormatters: [keys],
+          contextMenuBuilder: keys.menu,
+        ),
       ),
       Text(widget.hint, style: DangerDialog.text(context)),
     ],

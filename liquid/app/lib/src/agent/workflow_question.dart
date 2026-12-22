@@ -5,6 +5,7 @@ import '../rust/api/workflows.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'key_pastes.dart';
 
 String questionKey(BridgeWorkflowQuestion question) =>
     '${question.runId}\u0000${question.name}\u0000${question.asked}';
@@ -138,19 +139,23 @@ class _WorkflowQuestionCardState extends State<WorkflowQuestionCard> {
                 const SingleActivator(LogicalKeyboardKey.enter, control: true):
                     _confirm,
               },
-              child: TextField(
-                key: ValueKey('reason ${question.runId} ${question.name}'),
-                controller: _reason,
-                focusNode: _reasonFocus,
-                enabled: _pending == null,
-                minLines: 2,
-                maxLines: 4,
-                style: compactStyle(ws.text),
-                decoration: InputDecoration(
-                  isDense: true,
-                  hintText: 'Reason. Goes with whichever answer you pick.',
-                  hintStyle: TextStyle(color: ws.textFaint),
-                  border: const OutlineInputBorder(),
+              child: WithoutKeys(
+                builder: (keys) => TextField(
+                  key: ValueKey('reason ${question.runId} ${question.name}'),
+                  controller: _reason,
+                  focusNode: _reasonFocus,
+                  enabled: _pending == null,
+                  minLines: 2,
+                  maxLines: 4,
+                  style: compactStyle(ws.text),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    hintText: 'Reason. Goes with whichever answer you pick.',
+                    hintStyle: TextStyle(color: ws.textFaint),
+                    border: const OutlineInputBorder(),
+                  ),
+                  inputFormatters: [keys],
+                  contextMenuBuilder: keys.menu,
                 ),
               ),
             ),
