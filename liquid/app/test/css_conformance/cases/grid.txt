@@ -436,3 +436,12 @@ button { aspect-ratio: 1; padding: 0; border: 1px solid; font: inherit; }
   <div className="wide"><i /><i /></div>
   <div className="held">c</div><div className="set">d</div>
 </div></div>
+
+=== share-of-a-shape
+.g { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+.s { aspect-ratio: 2; padding: 0; border: 0; } .t { height: 100%; width: 50%; background: red; display: block; } .o { overflow: hidden; }
+.h { position: relative; } .h > i { position: absolute; inset: 0; }
+.f { display: grid; grid-template-rows: 1fr auto; height: 100px; } .f > div { min-height: 0; }
+.v { display: flex; align-items: end; height: 50px; } .v > span { height: 100%; width: 10px; } .v i { display: block; height: 40%; }
+---
+<div className="page"><div className="g"><div className="s"><div className="t" /></div><button className="s o"><svg className="t" viewBox="0 0 30 40" /></button><div className="s h"><i /><svg className="t" viewBox="0 0 30 40" /></div></div><div className="f"><div><svg className="t" viewBox="0 0 30 40" /></div><p>X</p></div><div className="v"><span><i /></span></div></div>
