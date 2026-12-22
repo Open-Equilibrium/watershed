@@ -1,0 +1,132 @@
+import 'package:liquid/src/rust/api/details.dart';
+import 'package:liquid/src/rust/api/usage.dart';
+
+BridgeUsageBucket bucketOf({
+  String day = '2026-12-08',
+  String? hourStart,
+  String provider = 'claude',
+  String model = 'opus',
+  String? path,
+  int uncached = 0,
+  int cached = 0,
+  int cacheCreation = 0,
+  int output = 0,
+  int reasoning = 0,
+  double cost = 0,
+  double saved = 0,
+  BridgeCategoryCost? parts,
+  double fast = 0,
+  double ultrafast = 0,
+  double premium = 0,
+  int records = 1,
+  int unpriced = 0,
+  int? unpricedTokens,
+}) => BridgeUsageBucket(
+  day: day,
+  hourStart: hourStart,
+  provider: provider,
+  model: model,
+  sourcePath: path,
+  split: BridgeTokenSplit(
+    uncached: uncached,
+    cached: cached,
+    cacheCreation: cacheCreation,
+    output: output,
+  ),
+  reasoning: reasoning,
+  costUsd: cost,
+  cacheSavingsUsd: saved,
+  categoryCost: parts,
+  fastCostUsd: fast,
+  ultrafastCostUsd: ultrafast,
+  speedPremiumUsd: premium,
+  records: records,
+  unpricedRecords: unpriced,
+  unpricedTokens: unpricedTokens,
+);
+
+BridgeUsageSource sourceOf({
+  String provider = 'claude',
+  String machine = 'laptop',
+  String path = '/home/.claude',
+  String? shown,
+  String volume = 'v1',
+  String? physical,
+  String status = 'ok',
+  int sessions = 1,
+  int malformed = 0,
+  String? message,
+  bool refreshing = false,
+}) => BridgeUsageSource(
+  hostId: machine,
+  provider: provider,
+  homePath: path,
+  shownPath: shown ?? path,
+  volumeId: volume,
+  physicalSourceId: physical,
+  status: status,
+  malformedRecords: malformed,
+  distinctSessions: sessions,
+  message: message,
+  refreshing: refreshing,
+);
+
+BridgeUsageSummary summaryOf({
+  List<BridgeUsageBucket> buckets = const [],
+  List<BridgeUsageSource>? sources,
+  int readAt = 1000,
+  String? pricing,
+  int? pricedAt,
+  bool sharing = false,
+}) => BridgeUsageSummary(
+  readAtMs: readAt,
+  buckets: buckets,
+  sources:
+      sources ??
+      [
+        for (final provider in {for (final bucket in buckets) bucket.provider})
+          sourceOf(provider: provider, path: '/home/.$provider'),
+      ],
+  pricingSource: pricing,
+  pricedAtMs: pricedAt,
+  chatgptSharing: sharing,
+);
+
+BridgeResetCredits creditsOf({
+  required int available,
+  int? expiresAt,
+  List<BridgeResetCreditOption>? options,
+}) => BridgeResetCredits(
+  available: available,
+  nextExpiresAtMs: expiresAt,
+  options: options,
+);
+
+BridgeProviderLimits limitsOf({
+  String driver = 'claudeAgent',
+  String instance = 'claude',
+  String? name,
+  String? email,
+  String? plan,
+  int? checkedAt,
+  List<BridgeUsageWindow> windows = const [],
+  String? notice,
+  bool quiet = false,
+  BridgeExternalUsage? external,
+  BridgeResetCredits? credits,
+}) => BridgeProviderLimits(
+  provider: name ?? instance,
+  limits: BridgeUsageLimits(notice: notice, windows: windows),
+  account: BridgeLimitsAccount(
+    instance: instance,
+    driver: driver,
+    name: name,
+    email: email,
+    plan: plan,
+    checkedAtMs: checkedAt,
+    quiet: quiet,
+    zeroSpendCap: false,
+    external_: external,
+    resetCredits: credits,
+  ),
+);

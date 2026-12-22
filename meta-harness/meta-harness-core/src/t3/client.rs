@@ -403,6 +403,13 @@ fn dispatch(link: &Link, ack: &mpsc::UnboundedSender<Message>, mut frame: Value)
     }
 }
 
+const THREAD_ID_TAKEN: &str = "T3 already has a thread with this id.";
+
+pub(crate) fn thread_id_taken(error: &str, thread: &str) -> bool {
+    error == THREAD_ID_TAKEN
+        || error == format!("Thread {thread} already exists. Use a new thread id.")
+}
+
 fn cause_text(cause: &Value) -> String {
     let causes = cause
         .as_array()
@@ -416,7 +423,10 @@ fn cause_text(cause: &Value) -> String {
                 "error"
             }]
         })
-        .find_map(|reason| reason["message"].as_str().or(reason.as_str()))
+        .find_map(|reason| {
+            let taken = (reason["threadIdTaken"] == true).then_some(THREAD_ID_TAKEN);
+            taken.or(reason["message"].as_str()).or(reason.as_str())
+        })
         .map_or_else(|| cause.to_string(), str::to_owned)
 }
 

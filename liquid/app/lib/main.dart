@@ -8,6 +8,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_io.dart'
 
 import 'src/agent/issue_views.dart';
 import 'src/agent/layout_settings.dart';
+import 'src/agent/usage_preferences.dart';
 import 'src/browser/browser_capture.dart';
 import 'src/browser/browser_history.dart';
 import 'src/whiteboard/board_controller.dart';
@@ -20,9 +21,12 @@ import 'src/diff/diff_settings.dart';
 import 'src/agent/chat_settings.dart';
 import 'src/agent/session_card_settings.dart';
 import 'src/launch.dart';
+import 'src/notifications/notification_settings.dart';
+import 'src/notifications/system_notifications.dart';
 import 'src/session/other_git_hosts.dart';
 import 'src/session/projects.dart';
 import 'src/session/review_drafts.dart';
+import 'src/session/sidebar_settings.dart';
 import 'src/rust/frb_generated.dart';
 import 'src/settings_file.dart';
 import 'src/shortcuts/key_log.dart';
@@ -57,12 +61,20 @@ Future<void> main() async {
   final otherGitHosts = await OtherGitHosts.load(
     SettingsFile(File('$settings/git_hosts.json')),
   );
+  final sidebar = await SidebarSettingsController.load(
+    SettingsFile(File('$settings/sidebar.json')),
+  );
+  final notifications = await NotificationSettingsController.load(
+    SettingsFile(File('$settings/notifications.json')),
+    ChannelNotifications(),
+  );
   final launch = launchFromEnvironment(
     Platform.environment,
     startAddress: agentHosts.activeAddress,
     projects: projects,
     chatSettings: chatSettings,
     otherGitHosts: otherGitHosts,
+    sidebar: sidebar,
   );
   if (launch.problem case final problem?) stderr.writeln('Liquid: $problem');
   final links = RustAgentHostLinks(launch.state, Platform.environment);
@@ -94,6 +106,15 @@ Future<void> main() async {
   issueViews
     ..restore(issueViewsSaved.value)
     ..saveTo = issueViewsSaved.change;
+  final usageFile = SettingsFile(File('$settings/usage.json'));
+  final usageSaved = SavedSettings<Map<String, Object?>>(
+    await usageFile.load() ?? const {},
+    usageFile.save,
+    'the Usage page choices',
+  );
+  usagePreferences
+    ..restore(usageSaved.value)
+    ..saveTo = usageSaved.change;
   final movedRowsFile = SettingsFile(File('$settings/moved_rows.json'));
   final movedRowsSaved = SavedSettings<Map<String, Object?>>(
     await movedRowsFile.load() ?? const {},
@@ -142,6 +163,7 @@ Future<void> main() async {
         const ChannelLiquidKeyHost(),
       ),
       chatSettings: chatSettings,
+      notifications: notifications,
       diffSettings: await DiffSettingsController.load(
         SettingsFile(File('$settings/diff.json')),
       ),
@@ -157,10 +179,12 @@ Future<void> main() async {
       otherSettings: [
         inks,
         issueViewsSaved,
+        usageSaved,
         browserSaved,
         draftsSaved,
         movedRowsSaved,
         otherGitHosts,
+        sidebar,
       ],
       agentHosts: hosts,
     ),

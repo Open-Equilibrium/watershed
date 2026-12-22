@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeAutomation {
   final String id;
@@ -485,6 +485,11 @@ class BridgeUsageLimits {
 }
 
 class BridgeUsageWindow {
+  final String id;
+  final String kind;
+  final double usedPercent;
+  final PlatformInt64? durationMins;
+  final PlatformInt64? windowEndMs;
   final String label;
   final PlatformInt64 remainingPercent;
   final PlatformInt64? resetsAtMs;
@@ -492,6 +497,11 @@ class BridgeUsageWindow {
   final PlatformInt64? windowLeftPercent;
 
   const BridgeUsageWindow({
+    this.id = r"",
+    this.kind = r"",
+    this.usedPercent = 0,
+    this.durationMins,
+    this.windowEndMs,
     required this.label,
     required this.remainingPercent,
     this.resetsAtMs,
@@ -501,6 +511,11 @@ class BridgeUsageWindow {
 
   @override
   int get hashCode =>
+      id.hashCode ^
+      kind.hashCode ^
+      usedPercent.hashCode ^
+      durationMins.hashCode ^
+      windowEndMs.hashCode ^
       label.hashCode ^
       remainingPercent.hashCode ^
       resetsAtMs.hashCode ^
@@ -512,6 +527,11 @@ class BridgeUsageWindow {
       identical(this, other) ||
       other is BridgeUsageWindow &&
           runtimeType == other.runtimeType &&
+          id == other.id &&
+          kind == other.kind &&
+          usedPercent == other.usedPercent &&
+          durationMins == other.durationMins &&
+          windowEndMs == other.windowEndMs &&
           label == other.label &&
           remainingPercent == other.remainingPercent &&
           resetsAtMs == other.resetsAtMs &&

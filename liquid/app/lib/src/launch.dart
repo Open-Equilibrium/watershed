@@ -17,6 +17,7 @@ import 'session/other_git_hosts.dart';
 import 'session/projects.dart';
 import 'session/review_drafts.dart';
 import 'session/session_state.dart';
+import 'session/sidebar_settings.dart';
 import 'session/thread_folders.dart';
 import 'workspace/workspace_state.dart';
 import 'workspace/workspaces.dart';
@@ -40,6 +41,7 @@ Launch launchFromEnvironment(
   ProjectList? projects,
   ChatSettingsController? chatSettings,
   OtherGitHosts? otherGitHosts,
+  SidebarSettingsController? sidebar,
 }) {
   final named = environment['LIQUID_PROJECT'];
   final first = launchProject(environment);
@@ -52,6 +54,7 @@ Launch launchFromEnvironment(
       reviewDrafts: pullRequestDrafts,
       chatSettings: chatSettings,
       otherGitHosts: otherGitHosts,
+      sidebar: sidebar,
       folders: home == null
           ? null
           : ThreadFolders('$home/Library/Application Support/Liquid/Threads'),
@@ -137,13 +140,13 @@ class RustAgentHostLinks implements AgentHostLinks {
     }
   }
 
-  void _retryLater(String? address) {
+  bool _retryLater(String? address) {
     final since = _connectedAt.remove(address);
     if (since != null && _clock().difference(since) >= _stableAfter) {
       _failures.remove(address);
     }
     final firstLoss = since != null && (_failures[address] ?? 0) == 0;
-    if (_refusal(address) != null) return;
+    if (_refusal(address) != null) return false;
     final failures = (_failures[address] ?? 0) + 1;
     _failures[address] = failures;
     final random = _random.nextDouble();
@@ -155,6 +158,7 @@ class RustAgentHostLinks implements AgentHostLinks {
       _retries.remove(address);
       unawaited(connect(address));
     });
+    return true;
   }
 
   void retryAll() {
@@ -206,12 +210,13 @@ class RustAgentHostLinks implements AgentHostLinks {
     String? address,
     BridgeFollows follows,
     BridgeCapabilities desired,
-    List<BridgeBlock> overwrite, {
+    List<BridgeBlock> overwrite,
+    List<BridgeBlock> leave, {
     String? environment,
   }) async => _connected(
     address,
     environment,
-  ).capabilitiesApply(follows, desired, overwrite);
+  ).capabilitiesApply(follows, desired, overwrite, leave);
 
   @override
   Future<BridgeApplyReport> compare(
@@ -251,6 +256,19 @@ class RustAgentHostLinks implements AgentHostLinks {
     String server, {
     String? environment,
   }) async => _connected(address, environment).capabilitiesFixVersion(server);
+
+  @override
+  Future<List<BridgeServerTools>> serverTools(
+    String? address, {
+    String? environment,
+  }) async => _connected(address, environment).capabilitiesServerTools();
+
+  @override
+  Future<BridgeServerTools> lookUpTools(
+    String? address,
+    String server, {
+    String? environment,
+  }) async => _connected(address, environment).capabilitiesLookUpTools(server);
 
   @override
   Future<BridgeFollowedSets> sets(

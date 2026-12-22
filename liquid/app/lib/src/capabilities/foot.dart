@@ -69,8 +69,14 @@ class _FootRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final failed = row.kind == FootKind.failed;
+    final color = switch (row.kind) {
+      FootKind.failed => ws.danger,
+      FootKind.asks => ws.warning,
+      FootKind.offline || FootKind.none => ws.textMuted,
+    };
     final mark = switch (row.kind) {
       FootKind.failed => LucideIcons.circleX,
+      FootKind.asks => LucideIcons.triangleAlert,
       FootKind.offline => LucideIcons.clock,
       FootKind.none => null,
     };
@@ -118,18 +124,14 @@ class _FootRow extends StatelessWidget {
                       spacing: WsMetrics.space1,
                       children: [
                         if (mark case final mark?)
-                          Icon(
-                            mark,
-                            size: 12,
-                            color: failed ? ws.danger : ws.textMuted,
-                          ),
+                          Icon(mark, size: 12, color: color),
                         Flexible(
                           child: Text(
                             row.text,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              color: failed ? ws.danger : ws.textMuted,
+                              color: color,
                               fontSize: WsMetrics.fsSmall,
                               fontWeight: failed ? WsMetrics.fwSemibold : null,
                             ),

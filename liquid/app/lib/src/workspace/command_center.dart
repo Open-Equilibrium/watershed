@@ -13,6 +13,7 @@ import '../theme/theme.dart';
 import '../theme/tumbled.dart';
 import '../theme/tokens.g.dart';
 import '../session/session_state.dart';
+import '../session/thread_search.dart';
 import '../shortcuts/keymap.dart';
 import 'block_insert.dart';
 import 'lookup.dart';
@@ -78,6 +79,7 @@ typedef CommandAction = ({
 });
 
 typedef CommandThread = ({
+  HostThread listed,
   String title,
   String project,
   Future<void> Function() open,
@@ -162,6 +164,7 @@ class _CommandCenterState extends State<CommandCenter> {
   int _chosen = 0;
   Timer? _settle;
   int _searches = 0;
+  MessageSearch? _messages;
 
   WorkspaceState get _state => widget.state;
 
@@ -169,12 +172,16 @@ class _CommandCenterState extends State<CommandCenter> {
   void initState() {
     super.initState();
     _text.addListener(_typed);
+    if (widget.sessions case final sessions?) {
+      _messages = MessageSearch(sessions)..addListener(_messagesFound);
+    }
     afterBuild(_focus.requestFocus);
   }
 
   @override
   void dispose() {
     _settle?.cancel();
+    _messages?.dispose();
     _text.dispose();
     _focus.dispose();
     if (_before case final before?
@@ -184,9 +191,12 @@ class _CommandCenterState extends State<CommandCenter> {
     super.dispose();
   }
 
+  void _messagesFound() => setState(() {});
+
   void _typed() {
     setState(() => _chosen = 0);
     final typed = _text.text;
+    _messages?.search(_searchable(typed) ? typed : '');
     _settle?.cancel();
     if (!_searchable(typed)) return;
     _settle = Timer(const Duration(milliseconds: 120), () => _search(typed));
@@ -522,6 +532,27 @@ class _CommandCenterState extends State<CommandCenter> {
         ),
   ];
 
+  List<_Item> _inMessages(String needle) {
+    final threads = {
+      for (final thread in widget.threads())
+        if (!thread.title.toLowerCase().contains(needle)) thread.listed: thread,
+    };
+    return [
+      for (final found
+          in _messages?.among(threads.keys) ?? const <MessageMatch>[])
+        _Item(
+          group: 'In messages',
+          icon: LucideIcons.messagesSquare,
+          label: found.listed.thread.title,
+          detail: found.match.snippet,
+          run: () async {
+            _messages?.open(found);
+            await threads[found.listed]!.open();
+          },
+        ),
+    ];
+  }
+
   List<_Item> _mentions(String needle) => [
     for (final agent in widget.agents)
       if ([
@@ -709,6 +740,7 @@ class _CommandCenterState extends State<CommandCenter> {
               ),
             },
         ..._threads(needle),
+        ..._inMessages(needle),
       ];
     }
     return [

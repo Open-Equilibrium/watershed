@@ -36,15 +36,17 @@ class SwitchMark extends StatelessWidget {
 class EntryLine extends StatelessWidget {
   const EntryLine({
     super.key,
-    required this.icon,
+    this.icon,
     required this.name,
+    this.title,
     this.trailing,
     this.indented = false,
     this.inset = 0,
   });
 
-  final IconData icon;
+  final IconData? icon;
   final String name;
+  final Widget? title;
   final Widget? trailing;
   final bool indented;
   final double inset;
@@ -61,8 +63,9 @@ class EntryLine extends StatelessWidget {
       child: Row(
         spacing: 10,
         children: [
-          Icon(icon, size: WsMetrics.iconMd, color: ws.textMuted),
-          Expanded(child: Text(name, style: uiStyle(ws.text))),
+          if (icon case final icon?)
+            Icon(icon, size: WsMetrics.iconMd, color: ws.textMuted),
+          Expanded(child: title ?? Text(name, style: uiStyle(ws.text))),
           ?trailing,
         ],
       ),
@@ -73,8 +76,9 @@ class EntryLine extends StatelessWidget {
 class EntrySwitch extends StatefulWidget {
   const EntrySwitch({
     super.key,
-    required this.icon,
+    this.icon,
     required this.name,
+    this.title,
     required this.label,
     required this.on,
     required this.onChanged,
@@ -82,10 +86,12 @@ class EntrySwitch extends StatefulWidget {
     this.focusNode,
     this.indented = false,
     this.inset = 0,
+    this.markOnly = false,
   });
 
-  final IconData icon;
+  final IconData? icon;
   final String name;
+  final Widget? title;
   final String label;
   final bool on;
   final ValueChanged<bool>? onChanged;
@@ -93,6 +99,7 @@ class EntrySwitch extends StatefulWidget {
   final FocusNode? focusNode;
   final bool indented;
   final double inset;
+  final bool markOnly;
 
   @override
   State<EntrySwitch> createState() => _EntrySwitchState();
@@ -110,6 +117,10 @@ class _EntrySwitchState extends State<EntrySwitch> {
     final round = BorderRadius.circular(WsMetrics.radius);
     final floating = widget.inset > 0;
     final enabled = widget.onChanged != null;
+    final mark = Opacity(
+      opacity: enabled ? 1 : 0.45,
+      child: SwitchMark(on: widget.on),
+    );
     final lit = enabled && floating && (_hovered || _focused);
     return Semantics(
       container: true,
@@ -150,24 +161,24 @@ class _EntrySwitchState extends State<EntrySwitch> {
                   ),
                   borderRadius: round,
                 ),
-                child: EntryLine(
-                  icon: widget.icon,
-                  name: widget.name,
-                  indented: widget.indented,
-                  inset: widget.inset,
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    spacing: 10,
-                    children: [
-                      if (widget.note case final note?)
-                        Text(note, style: smallStyle(ws.textFaint)),
-                      Opacity(
-                        opacity: enabled ? 1 : 0.45,
-                        child: SwitchMark(on: widget.on),
+                child: widget.markOnly
+                    ? mark
+                    : EntryLine(
+                        icon: widget.icon,
+                        name: widget.name,
+                        title: widget.title,
+                        indented: widget.indented,
+                        inset: widget.inset,
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          spacing: 10,
+                          children: [
+                            if (widget.note case final note?)
+                              Text(note, style: smallStyle(ws.textFaint)),
+                            mark,
+                          ],
+                        ),
                       ),
-                    ],
-                  ),
-                ),
               ),
             ),
           ),

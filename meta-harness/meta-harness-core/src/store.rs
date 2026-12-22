@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -7,9 +8,9 @@ use serde::Deserialize;
 
 use crate::config::{
     Action, ApplyReport, Block, BlockState, Blocks, Catalog, Current, Follows, HostSets, LogEntry,
-    MAX_ENTRIES, MAX_SUMMARY, Managed, Proposal, Proposed, Sets, ValueKind, Versions, apply,
-    check_blocks, check_change, check_size, check_text, desired, diff_blocks, json, sets, tools,
-    values, versions,
+    MAX_ENTRIES, MAX_SUMMARY, Managed, Proposal, Proposed, ServerTools, Sets, ValueKind, Versions,
+    apply, check_blocks, check_change, check_size, check_text, desired, diff_blocks, json,
+    server_tools, sets, tools, values, versions,
 };
 use crate::thread_sets::Offered;
 
@@ -47,7 +48,7 @@ impl Store {
         }
         let tx = db.transaction().map_err(failed)?;
         tx.execute_batch(&format!(
-            "{SCHEMA} {} {} {} {} {} {} {} {} {} {}",
+            "{SCHEMA} {} {} {} {} {} {} {} {} {} {} {}",
             crate::hosts::SCHEMA,
             crate::agents::SCHEMA,
             crate::arrival::SCHEMA,
@@ -56,6 +57,7 @@ impl Store {
             sets::SCHEMA,
             tools::SCHEMA,
             versions::SCHEMA,
+            server_tools::SCHEMA,
             crate::instruction_sources::SCHEMA,
             crate::thread_sets::SCHEMA
         ))
@@ -133,9 +135,16 @@ impl Store {
     pub fn catalog(&self) -> Result<Catalog, String> {
         let db = self.db();
         let Current { blocks, sets, .. } = current(&db)?;
+        let values = values::load(&db)?;
+        let seen = server_tools::all(&db, &blocks, &values)?;
+        let limited = sets.as_ref().map(Sets::limited_servers).unwrap_or_default();
+        let mut direct = limited.clone();
+        direct.retain(|name, _| seen.get(name).is_some_and(|seen| seen.signs_in));
         Ok(Catalog {
             blocks,
-            values: values::load(&db)?,
+            values,
+            limited: limited.into_keys().collect(),
+            direct,
             sets: sets.is_some(),
             managed: tools::load(&db)?,
         })
@@ -145,6 +154,22 @@ impl Store {
         let db = self.db();
         let Current { blocks, sets, .. } = current(&db)?;
         Ok(Offered::of(sets, &blocks, tools::load(&db)?))
+    }
+
+    pub fn server_tools(&self) -> Result<BTreeMap<String, ServerTools>, String> {
+        let db = self.db();
+        server_tools::all(&db, &current(&db)?.blocks, &values::load(&db)?)
+    }
+
+    pub fn saw_tools(
+        &self,
+        server: &str,
+        asked: &str,
+        seen: ServerTools,
+    ) -> Result<ServerTools, String> {
+        let db = self.db();
+        let (blocks, values) = (current(&db)?.blocks, values::load(&db)?);
+        server_tools::save(&db, &blocks, &values, server, asked, seen, now_ms())
     }
 
     pub fn hold(&self, managed: &Managed) -> Result<(), String> {
@@ -213,7 +238,7 @@ impl Store {
     }
 
     pub fn follow(&self, follows: &Follows) -> Result<(), String> {
-        desired::check(follows, &[])?;
+        desired::check(follows, &[], &[])?;
         desired::follow(&self.db(), follows)
     }
 
@@ -223,7 +248,7 @@ impl Store {
         desired::followed(&db, workspace)?;
         let base = current(&db)?;
         let baseline = desired::baseline(&db, workspace)?;
-        let plan = desired::plan(&base.blocks, &baseline, wanted, &[]);
+        let plan = desired::plan(&base.blocks, &baseline, wanted, &[], &[]);
         Ok(plan.report(base.revision, base.values, || BlockState::Pending))
     }
 
@@ -232,10 +257,10 @@ impl Store {
         workspace: &Follows,
         wanted: &Blocks,
         sets: Option<&Sets>,
-        overwrite: &[Block],
+        [overwrite, leave]: [&[Block]; 2],
         write: impl Fn(&Blocks) -> Result<(), String>,
     ) -> Result<ApplyReport, String> {
-        desired::check(workspace, overwrite)?;
+        desired::check(workspace, overwrite, leave)?;
         check_blocks(wanted)?;
         sets.map_or(Ok(()), |sets| sets::check(sets, wanted))?;
         let mut db = self.db();
@@ -243,15 +268,25 @@ impl Store {
         desired::followed(&tx, &workspace.workspace)?;
         let base = current(&tx)?;
         let baseline = desired::baseline(&tx, &workspace.workspace)?;
-        let plan = desired::plan(&base.blocks, &baseline, wanted, overwrite);
+        let plan = desired::plan(&base.blocks, &baseline, wanted, overwrite, leave);
         check_size(&plan.target)?;
         desired::follow(&tx, workspace)?;
         desired::set_baseline(&tx, &workspace.workspace, &plan.baseline)?;
         if let Some(sets) = sets {
-            if let Some(before) = sets::load(&tx)? {
-                crate::thread_sets::follow_names(&tx, &before, sets)?;
+            let before = sets::load(&tx)?;
+            if let Some(before) = &before {
+                crate::thread_sets::follow_names(&tx, before, sets)?;
             }
-            sets::save(&tx, sets)?;
+            let before = before.and_then(|before| before.sent);
+            let sent = sets.sent.clone();
+            let sent = sent.map(|sent| sent.taken(&plan, before.as_ref()));
+            sets::save(
+                &tx,
+                &Sets {
+                    sent,
+                    ..sets.clone()
+                },
+            )?;
         }
         if plan.target == base.blocks {
             if !self.reconciled() {

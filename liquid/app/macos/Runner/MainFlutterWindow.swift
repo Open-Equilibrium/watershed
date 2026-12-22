@@ -8,6 +8,8 @@ import WebKit
 import webview_flutter_wkwebview
 
 class MainFlutterWindow: NSWindow {
+  private var notifications: ThreadNotifications?
+
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
     let windowFrame = self.frame
@@ -52,6 +54,8 @@ class MainFlutterWindow: NSWindow {
       self?.titleBarCall(call)
       result(nil)
     }
+    notifications = ThreadNotifications(
+      messenger: flutterViewController.engine.binaryMessenger, window: self)
     logKeysIfAsked()
 
     super.awakeFromNib()

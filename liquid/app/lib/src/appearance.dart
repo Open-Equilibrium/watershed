@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'agent/session_card_rows.dart';
 import 'agent/session_card_settings.dart';
 import 'controls.dart';
+import 'format.dart';
 import 'menu.dart';
 import 'settings_file.dart';
 import 'theme/theme.dart';
@@ -28,30 +29,55 @@ enum TextSize {
   final double scale;
 }
 
+enum TimeFormat { system, hour12, hour24 }
+
+const timeFormatTitle = 'Time format';
+const timeFormatNote = 'System default follows your OS clock preference.';
+const usageConsumedTitle = 'Show usage consumed';
+const usageConsumedNote =
+    'Fill usage limit bars from 0% to 100% used instead of draining the '
+    'remaining allowance.';
+
 @immutable
 class Appearance {
   const Appearance({
     this.theme = ThemeChoice.system,
     this.textSize = TextSize.standard,
+    this.timeFormat = TimeFormat.system,
+    this.showUsageConsumed = false,
   });
 
   factory Appearance.fromJson(Map<String, Object?> json) => Appearance(
     theme: ThemeChoice.values.asNameMap()[json['theme']] ?? ThemeChoice.system,
     textSize:
         TextSize.values.asNameMap()[json['textSize']] ?? TextSize.standard,
+    timeFormat:
+        TimeFormat.values.asNameMap()[json['timeFormat']] ?? TimeFormat.system,
+    showUsageConsumed: json['showUsageConsumed'] == true,
   );
 
   final ThemeChoice theme;
   final TextSize textSize;
+  final TimeFormat timeFormat;
+  final bool showUsageConsumed;
 
-  Appearance copyWith({ThemeChoice? theme, TextSize? textSize}) => Appearance(
+  Appearance copyWith({
+    ThemeChoice? theme,
+    TextSize? textSize,
+    TimeFormat? timeFormat,
+    bool? showUsageConsumed,
+  }) => Appearance(
     theme: theme ?? this.theme,
     textSize: textSize ?? this.textSize,
+    timeFormat: timeFormat ?? this.timeFormat,
+    showUsageConsumed: showUsageConsumed ?? this.showUsageConsumed,
   );
 
   Map<String, Object?> toJson() => {
     'theme': theme.name,
     'textSize': textSize.name,
+    'timeFormat': timeFormat.name,
+    'showUsageConsumed': showUsageConsumed,
   };
 }
 
@@ -71,6 +97,55 @@ class AppearanceController extends SavedSettings<Appearance> {
       json == null ? const Appearance() : Appearance.fromJson(json),
       file,
     );
+  }
+}
+
+class DisplayFormats extends StatefulWidget {
+  const DisplayFormats({
+    super.key,
+    required this.appearance,
+    required this.child,
+  });
+
+  final Appearance appearance;
+  final Widget child;
+
+  @override
+  State<DisplayFormats> createState() => _DisplayFormatsState();
+}
+
+class _DisplayFormatsState extends State<DisplayFormats> {
+  (bool, bool)? _applied;
+
+  void _redraw() {
+    if (!mounted) return;
+    void mark(Element element) {
+      element.markNeedsBuild();
+      element.visitChildren(mark);
+    }
+
+    context.visitChildElements(mark);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final next = (
+      switch (widget.appearance.timeFormat) {
+        TimeFormat.system => MediaQuery.alwaysUse24HourFormatOf(context),
+        TimeFormat.hour12 => false,
+        TimeFormat.hour24 => true,
+      },
+      widget.appearance.showUsageConsumed,
+    );
+    if (next != _applied) {
+      if (_applied != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _redraw());
+      }
+      _applied = next;
+      clockIs24Hour = next.$1;
+      usageShownAsUsed = next.$2;
+    }
+    return widget.child;
   }
 }
 
@@ -197,6 +272,30 @@ class AppearancePane extends StatelessWidget {
                 onSelect: (size) =>
                     _change((it) => it.copyWith(textSize: size)),
               ),
+            ),
+            row(
+              timeFormatTitle,
+              Segments(
+                options: const [
+                  (TimeFormat.system, 'System default'),
+                  (TimeFormat.hour12, '12-hour'),
+                  (TimeFormat.hour24, '24-hour'),
+                ],
+                selected: chosen.timeFormat,
+                onSelect: (format) =>
+                    _change((it) => it.copyWith(timeFormat: format)),
+              ),
+              note: timeFormatNote,
+            ),
+            row(
+              usageConsumedTitle,
+              Switch(
+                value: chosen.showUsageConsumed,
+                activeTrackColor: ws.accent,
+                onChanged: (on) =>
+                    _change((it) => it.copyWith(showUsageConsumed: on)),
+              ),
+              note: usageConsumedNote,
             ),
             if (cardSettings case final cards?)
               row(

@@ -115,6 +115,77 @@ fn routine_changes_are_found_by_what_the_person_sees() {
 }
 
 #[test]
+fn a_routine_deleted_with_its_thread_returns_unless_its_time_or_its_address_is_gone() {
+    let task = |enabled: bool, schedule: serde_json::Value| serde_json::json!({"enabled": enabled, "schedule": schedule});
+    let once = serde_json::json!({"type": "once", "runAt": "1970-01-01T00:00:10.000Z"});
+    let returns = |enabled, schedule: &serde_json::Value, now_ms| {
+        agents::can_return(&task(enabled, schedule.clone()), now_ms)
+    };
+    assert!(returns(true, &once, 9_999));
+    assert!(!returns(true, &once, 10_000));
+    assert!(returns(false, &once, 10_000));
+    assert!(returns(
+        true,
+        &serde_json::json!({"type": "interval", "everyMs": 1}),
+        0
+    ));
+    assert!(!returns(true, &serde_json::json!({"type": "webhook"}), 0));
+}
+
+#[test]
+fn a_routine_whose_last_state_is_not_known_or_not_the_person_s_returns_paused() {
+    let task = |id: &str, title: &str, enabled: bool| serde_json::json!({"id": id, "title": title, "enabled": enabled});
+    let seen = agents::Snapshot {
+        routines: vec![
+            task("a", "A", true),
+            task("b", "B", true),
+            task("c", "C", false),
+        ],
+        ..Default::default()
+    };
+    let listed = vec![task("a", "A", true), task("b", "Changed", true)];
+    assert_eq!(
+        agents::last_state(&seen, Some(&listed)),
+        [
+            (task("a", "A", true), false),
+            (task("b", "Changed", false), true)
+        ],
+        "a change made during an unfinished turn"
+    );
+    assert_eq!(
+        agents::last_state(&seen, None),
+        [
+            (task("a", "A", false), true),
+            (task("b", "B", false), true),
+            (task("c", "C", false), false)
+        ],
+        "T3 was not followed until the deletion"
+    );
+}
+
+#[test]
+fn a_named_agent_is_asked_its_first_request_only_in_its_first_thread() {
+    let home = Dir::new();
+    let store = Store::open(&home.join("meta-harness.sqlite")).unwrap();
+    let new = NewAgent {
+        request: Some("Collect the first feeds.".to_owned()),
+        ..new_agent(Permissions::Auto)
+    };
+    let agent = agents::create(&store.db(), &home, &new, "thread-1").unwrap();
+    let asked = |generation, named| {
+        let agent = crate::Agent {
+            generation,
+            named,
+            ..agent.clone()
+        };
+        agents::opening(&agent, "", None).contains("Collect the first feeds.")
+    };
+    assert!(asked(0, true));
+    assert!(!asked(1, true));
+    assert!(asked(1, false), "its job is known only from the request");
+}
+
+#[test]
 fn an_adopted_routine_keeps_only_its_own_fields_and_at_most_the_link_s_access() {
     let carried = |mode: &str| {
         serde_json::json!({"id": "foreign", "threadId": "other", "projectId": "other",
@@ -392,6 +463,31 @@ async fn an_agent_never_records_narrower_access_than_its_thread_or_routines_keep
     }
 }
 
+#[test]
+fn what_was_sent_before_is_known_before_it_is_replaced_or_nothing_is_written() {
+    let home = Dir::new();
+    let store = Store::open(&home.join("meta-harness.sqlite")).unwrap();
+    let new = new_agent(Permissions::Auto);
+    let id = agents::create(&store.db(), &home, &new, "thread-1")
+        .unwrap()
+        .id;
+    let mark = || agents::mark_of(&store.db(), &id, agents::Mark::Sent).unwrap();
+    let note = |handoff: &str| {
+        let sent = agents::Sent {
+            handoff: handoff.to_owned(),
+            ..Default::default()
+        };
+        agents::note_sent(&store.db(), &id, sent)
+    };
+    assert_eq!(note("first").unwrap(), None);
+    let first = mark();
+    assert_eq!(note("second").unwrap(), first);
+    let unreadable = Some("not a record");
+    agents::set_mark(&store.db(), &id, agents::Mark::Sent, unreadable).unwrap();
+    assert!(note("third").is_err());
+    assert_eq!(mark().as_deref(), unreadable);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_routine_added_or_changed_after_it_was_sent_stays_on_the_host_the_agent_left() {
     use super::fake_t3::{chunk, ok};
@@ -404,12 +500,17 @@ async fn a_routine_added_or_changed_after_it_was_sent_stays_on_the_host_the_agen
     let id = agents::create(&store.db(), &home, &new, "thread-1")
         .unwrap()
         .id;
-    let sent = |handoff: &str| agents::sent(&store.db(), &id, handoff).unwrap();
+    let sent = || agents::sent(&store.db(), &id).unwrap().unwrap();
     let note = |handoff: &str, routines: &[serde_json::Value]| {
-        agents::note_sent(&store.db(), &id, handoff, routines).unwrap();
+        let sent = agents::Sent {
+            handoff: handoff.to_owned(),
+            routines: routines.to_vec(),
+            ..Default::default()
+        };
+        agents::note_sent(&store.db(), &id, sent).unwrap()
     };
-    note("earlier", &[copy("other", "poll")]);
-    assert_eq!(sent("move"), None);
+    assert_eq!(note("earlier", &[copy("other", "poll")]), None);
+    assert_eq!(sent().handoff, "earlier");
     note("move", &[copy("kept", "poll"), copy("edited", "poll")]);
     let next = [
         copy("kept", "poll"),
@@ -417,8 +518,13 @@ async fn a_routine_added_or_changed_after_it_was_sent_stays_on_the_host_the_agen
         copy("added", "poll"),
     ];
     note("move", &next);
-    let sent = sent("move").unwrap();
-    assert_eq!(sent, [copy("kept", "poll")]);
+    let sent = sent();
+    assert_eq!(sent.handoff, "move");
+    assert_eq!(sent.routines, [copy("kept", "poll")]);
+    for id in ["kept", "edited", "added"] {
+        assert!(sent.ids.contains(&serde_json::json!(id)), "{id}");
+    }
+    assert!(!sent.ids.contains(&serde_json::json!("other")));
 
     let tasks = [
         task("kept", "poll"),
@@ -436,7 +542,7 @@ async fn a_routine_added_or_changed_after_it_was_sent_stays_on_the_host_the_agen
         },
     )
     .await;
-    thread.remove_sent_routines(&sent).await.unwrap();
+    thread.remove_sent_routines(&sent.routines).await.unwrap();
     let removed = fake.payloads("scheduledTasks.delete");
     assert_eq!(removed, [serde_json::json!({"id": "kept"})]);
 }

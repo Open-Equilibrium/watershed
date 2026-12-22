@@ -17,7 +17,7 @@ import 'area_state.dart';
 import 'catalog_changes.dart';
 import 'catalog_dialogs.dart';
 import 'entry_menus.dart';
-import 'sync_report.dart';
+import 'server_row.dart';
 
 class SetPage extends StatelessWidget {
   const SetPage({
@@ -169,11 +169,12 @@ class SetPage extends StatelessWidget {
         BridgeFolderKind.mcpServer,
         servers,
         (server) => server.folder,
-        (server, indented) => _switch(
-          server.id,
-          serverName(server.name),
-          LucideIcons.plug,
-          indented,
+        (server, indented) => ServerRow(
+          key: ValueKey('${set.id} ${server.id}'),
+          caps: caps,
+          set: set,
+          server: server,
+          indented: indented,
         ),
       ),
     ];

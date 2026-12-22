@@ -113,10 +113,11 @@ Future<void> openInFavorite(
   if (links == null) return;
   final editor = links.preferred(favorite, file: path != null);
   if (editor == null) {
-    return state.notify(
+    state.notify(
       NoticeLevel.warning,
       links.unavailable ?? 'No installed editors found',
     );
+    return;
   }
   await links.openWith(state, editor, path: path);
 }

@@ -96,3 +96,32 @@ fn discarding_an_arrival_leaves_other_files_beside_its_memory() {
         arrival::place_memory(&store, &home, &id, &copied).unwrap();
     }
 }
+
+#[test]
+fn a_move_that_arrived_is_known_after_its_agent_left_until_too_many_did() {
+    let home = Dir::new();
+    let store = Store::open(&home.join("meta-harness.sqlite")).unwrap();
+    let db = store.db();
+    let leave = |thread: &str| {
+        let new = super::agents::new_agent(crate::Permissions::Auto);
+        let id = agents::create(&db, &home, &new, thread).unwrap().id;
+        agents::set_mark(&db, &id, agents::Mark::Carried, Some("move")).unwrap();
+        agents::remove(&db, &id).unwrap();
+    };
+    let acknowledged = |thread, handoff| arrival::acknowledged(&db, thread, handoff).unwrap();
+    let forgotten = |thread| arrival::may_be_forgotten(&db, thread).unwrap();
+    leave("thread-1");
+    assert!(acknowledged("thread-1", "move"));
+    assert!(!acknowledged("thread-1", "other") && forgotten("thread-1"));
+    assert!(!acknowledged("thread-2", "move") && !forgotten("thread-2"));
+
+    let fill = "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?1)
+                INSERT INTO agent_arrived SELECT 'full-' || i, 'move' FROM n";
+    db.execute(fill, [arrival::MAX_ARRIVED]).unwrap();
+    leave("thread-3");
+    let count = "SELECT count(*) FROM agent_arrived";
+    let count: i64 = db.query_row(count, [], |row| row.get(0)).unwrap();
+    assert_eq!(count, arrival::MAX_ARRIVED);
+    assert!(acknowledged("thread-3", "move"));
+    assert!(!acknowledged("thread-1", "move") && forgotten("thread-1"));
+}

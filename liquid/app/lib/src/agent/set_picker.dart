@@ -206,6 +206,7 @@ class _SetPickerState extends State<SetPicker> {
         ?providerNote(
           widget.thread.providers.value,
           widget.thread.model.value?.instance,
+          sets,
         ),
         if (custom) customTools,
         if (shown.pending)
@@ -343,7 +344,11 @@ class AgentSetRow extends StatelessWidget {
           current: (id) => id == current,
           onPick: closed ? null : choose,
           caption: [
-            ?providerNote(thread.providers.value, agent.model.instance),
+            ?providerNote(
+              thread.providers.value,
+              agent.model.instance,
+              offered,
+            ),
             closed
                 ? setClosed
                 : 'Applies to ${hosted.title} from the next message.',

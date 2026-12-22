@@ -98,6 +98,7 @@ pub(crate) fn plan(
     baseline: &Blocks,
     desired: &Blocks,
     overwrite: &[Block],
+    leave: &[Block],
 ) -> Plan {
     let mut plan = Plan {
         target: host.clone(),
@@ -105,12 +106,13 @@ pub(crate) fn plan(
         verdicts: Vec::new(),
     };
     let overwrite: BTreeSet<&Block> = overwrite.iter().collect();
+    let leave: BTreeSet<&Block> = leave.iter().collect();
     macro_rules! reconcile {
         ($field:ident, $kind:ident, $value:ident) => {
             plan_map(
                 BlockKind::$kind,
                 [&host.$field, &baseline.$field, &desired.$field],
-                &overwrite,
+                [&overwrite, &leave],
                 [&mut plan.target.$field, &mut plan.baseline.$field],
                 &mut plan.verdicts,
                 |name, $value| Change::$kind { name, $value },
@@ -124,7 +126,7 @@ pub(crate) fn plan(
 fn plan_map<T: Clone + PartialEq>(
     kind: BlockKind,
     [host, baseline, desired]: [&BTreeMap<String, T>; 3],
-    overwrite: &BTreeSet<&Block>,
+    [overwrite, leave]: [&BTreeSet<&Block>; 2],
     [target, next]: [&mut BTreeMap<String, T>; 2],
     verdicts: &mut Vec<(Block, Verdict)>,
     change: impl Fn(String, Option<T>) -> Change,
@@ -149,11 +151,14 @@ fn plan_map<T: Clone + PartialEq>(
         let verdict = if h == d {
             set(next, name, d);
             Verdict::Same
-        } else if h == b || overwrite.contains(&block) {
+        } else if overwrite.contains(&block) || h == b && !leave.contains(&block) {
             set(target, name, d);
             set(next, name, d);
             Verdict::Take
         } else {
+            if leave.contains(&block) {
+                next.remove(name);
+            }
             Verdict::Keep(change(name.clone(), h.cloned()))
         };
         if h.is_some() || d.is_some() {
@@ -162,7 +167,7 @@ fn plan_map<T: Clone + PartialEq>(
     }
 }
 
-pub(crate) fn check(follows: &Follows, overwrite: &[Block]) -> Result<(), String> {
+pub(crate) fn check(follows: &Follows, overwrite: &[Block], leave: &[Block]) -> Result<(), String> {
     for (what, text) in [
         ("A Workspace id", &follows.workspace),
         ("A Workspace name", &follows.name),
@@ -172,9 +177,9 @@ pub(crate) fn check(follows: &Follows, overwrite: &[Block]) -> Result<(), String
         }
         check_text(what, text, MAX_SUMMARY)?;
     }
-    if overwrite.len() > 3 * MAX_ENTRIES {
+    if overwrite.len().max(leave.len()) > 3 * MAX_ENTRIES {
         return Err(format!(
-            "At most {} blocks can be overwritten at once.",
+            "At most {} blocks can be overwritten or left alone at once.",
             3 * MAX_ENTRIES
         ));
     }

@@ -10,6 +10,7 @@ import 'package:liquid/src/agent/chat_view.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/agent/tabs/sliding_tabs.dart';
 import 'package:liquid/src/controls.dart';
+import 'package:liquid/src/notifications/notification_settings.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
@@ -83,6 +84,7 @@ Future<ChatBench> showChat(
   List<BridgeThreadSummary> threads = const [],
   ChatSettingsController? chat,
   ShortcutSettings? shortcuts,
+  NotificationSettingsController? notifications,
   String root = acmeRoot,
   List<BridgeHostProject> gitProjects = const [acmeGitProject],
   String? open = 'thread-1',
@@ -113,7 +115,7 @@ Future<ChatBench> showChat(
   bench.state.chooseStartRoot(root);
   await bench.state.loadStart();
   if (open != null) await bench.state.openThread(open, root: root);
-  await bench.show(chat);
+  await bench.show(chat, notifications);
   return bench;
 }
 
@@ -150,7 +152,10 @@ class ChatBench {
       if (!call.startsWith('changes')) call,
   ];
 
-  Future<void> show([ChatSettingsController? chat]) => pumpApp(
+  Future<void> show([
+    ChatSettingsController? chat,
+    NotificationSettingsController? notifications,
+  ]) => pumpApp(
     tester,
     AgentShell(
       state: state,
@@ -160,6 +165,7 @@ class ChatBench {
         final shortcuts? => ShortcutController.memory(shortcuts),
         null => null,
       },
+      notifications: notifications,
       browserEngine: (report) {
         engines.add(FakeBrowserEngine(report));
         return engines.last;

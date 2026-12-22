@@ -123,6 +123,7 @@ fn take_over(host: &str, instructions: Texts, skills: Skills, servers: Texts) ->
             .map(|(name, held)| ((*name).into(), Some(files(held))))
             .collect(),
         mcp_servers: texts(servers),
+        sets: Default::default(),
     }
 }
 

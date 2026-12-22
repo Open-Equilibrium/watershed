@@ -457,7 +457,7 @@ class WorkspaceState {
     await settled;
     final BridgeReverted reverted;
     try {
-      reverted = await workspace.revert(actions: actions);
+      reverted = await edited(workspace.revert(actions: actions));
     } on Object catch (error) {
       report('Liquid did not revert this: $error');
       return null;
@@ -502,9 +502,17 @@ class WorkspaceState {
     }
   }
 
+  final edits = ValueNotifier<int>(0);
+
+  Future<T> edited<T>(Future<T> change) async {
+    final done = await change;
+    if (!_disposed) edits.value++;
+    return done;
+  }
+
   Future<void> undo() => track(_revise(workspace.undo, 'undo'));
 
-  Future<void> redo() => track(_revise(workspace.redo, 'redo'));
+  Future<void> redo() => track(_revise(() => edited(workspace.redo()), 'redo'));
 
   Future<void> _revise(Future<bool> Function() revise, String what) async {
     await settled;
@@ -542,7 +550,7 @@ class WorkspaceState {
   Future<void> _press(String table, String row, String field) async {
     await settled;
     try {
-      _ran(await workspace.press(table: table, row: row, field: field));
+      _ran(await edited(workspace.press(table: table, row: row, field: field)));
     } on Object catch (error) {
       report('Liquid did not run this button: $error');
     }
@@ -672,7 +680,7 @@ class WorkspaceState {
     if (path == null) return;
     try {
       final source = await track(
-        workspace.addSource(area: area, parent: parent, path: path),
+        edited(workspace.addSource(area: area, parent: parent, path: path)),
       );
       _notify(
         NoticeLevel.info,
@@ -752,7 +760,7 @@ class WorkspaceState {
     if (paths.isEmpty) return;
     try {
       final page = await track(
-        workspace.importMarkdown(area: area, paths: paths),
+        edited(workspace.importMarkdown(area: area, paths: paths)),
       );
       final name = paths.length == 1
           ? '“${paths.single.split(Platform.pathSeparator).last}”'
@@ -985,7 +993,10 @@ class WorkspaceState {
   ) async {
     if (chain?.refused case final refused?) throw refused;
     try {
-      return await workspace.apply(mutation: change);
+      final applying = workspace.apply(mutation: change);
+      return await (change.kind == BridgeMutationKind.followConversationTitle
+          ? applying
+          : edited(applying));
     } on Object catch (error) {
       chain?.refused = error;
       rethrow;
@@ -1483,6 +1494,7 @@ class WorkspaceState {
     apps.dispose();
     pageHistory.dispose();
     history.dispose();
+    edits.dispose();
     reviews.dispose();
     named.dispose();
     folded.dispose();

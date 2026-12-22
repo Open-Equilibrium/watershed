@@ -18,6 +18,7 @@ class RowAction {
     this.disabledReason,
     this.detail,
     this.checked = false,
+    this.icon,
   }) : children = null;
 
   const RowAction.submenu(this.label, List<RowAction?> this.children)
@@ -26,9 +27,11 @@ class RowAction {
       enabled = true,
       disabledReason = null,
       detail = null,
-      checked = false;
+      checked = false,
+      icon = null;
 
   final String label;
+  final IconData? icon;
   final VoidCallback onSelected;
   final bool danger;
 
@@ -45,10 +48,41 @@ class RowAction {
 
 void _noAction() {}
 
+List<MenuEntry> menuEntries(
+  List<RowAction?> actions,
+  ValueChanged<RowAction> choose,
+) => [
+  for (final action in actions)
+    if (action == null)
+      const MenuDivider()
+    else if (action.children case final children?)
+      MenuRow.submenu(
+        label: action.label,
+        submenu: menuEntries(children, choose),
+      )
+    else
+      MenuRow(
+        label: action.label,
+        icon: action.icon,
+        danger: action.danger,
+        detail: action.detail,
+        checked: action.checked,
+        disabledReason: action.disabledReason,
+        onTap: action.enabled ? () => choose(action) : null,
+      ),
+];
+
 class RowMenu extends StatefulWidget {
-  const RowMenu({super.key, required this.actions, required this.builder});
+  const RowMenu({
+    super.key,
+    required this.actions,
+    this.tools = const [],
+    required this.builder,
+  });
 
   final List<RowAction?> actions;
+
+  final List<Widget> tools;
 
   final Widget Function(BuildContext context, Widget menu, bool shown) builder;
 
@@ -60,30 +94,8 @@ class _RowMenuState extends State<RowMenu> {
   bool _hovered = false;
   bool _focused = false;
 
-  List<MenuEntry> _entries(ValueChanged<RowAction> choose) => [
-    for (final action in widget.actions)
-      if (action == null)
-        const MenuDivider()
-      else if (action.children case final children?)
-        MenuRow.submenu(
-          label: action.label,
-          submenu: [
-            for (final child in children)
-              if (child == null) const MenuDivider() else _row(child, choose),
-          ],
-        )
-      else
-        _row(action, choose),
-  ];
-
-  MenuRow _row(RowAction action, ValueChanged<RowAction> choose) => MenuRow(
-    label: action.label,
-    danger: action.danger,
-    detail: action.detail,
-    checked: action.checked,
-    disabledReason: action.disabledReason,
-    onTap: action.enabled ? () => choose(action) : null,
-  );
+  List<MenuEntry> _entries(ValueChanged<RowAction> choose) =>
+      menuEntries(widget.actions, choose);
 
   Future<void> _open(Offset at) async {
     final chosen = await showContextMenu<RowAction>(context, at, _entries);
@@ -109,11 +121,17 @@ class _RowMenuState extends State<RowMenu> {
     child: Focus(
       canRequestFocus: false,
       onFocusChange: (focused) => setState(() => _focused = focused),
-      child: MenuButton<RowAction>(
-        icon: LucideIcons.ellipsis,
-        tooltip: 'More actions',
-        entries: _entries,
-        onSelected: (action) => action.onSelected(),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ...widget.tools,
+          MenuButton<RowAction>(
+            icon: LucideIcons.ellipsis,
+            tooltip: 'More actions',
+            entries: _entries,
+            onSelected: (action) => action.onSelected(),
+          ),
+        ],
       ),
     ),
   );

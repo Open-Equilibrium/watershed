@@ -22,6 +22,7 @@ import '../diff/diff_view.dart';
 import '../rust/api/thread_tools.dart';
 import '../listening.dart';
 import '../owned_subtree.dart';
+import '../notifications/notification_settings.dart';
 import '../session/agents_state.dart';
 import '../session/assistant_citation.dart';
 import '../session/backend.dart';
@@ -32,7 +33,7 @@ import '../session/turn_scope.dart';
 import '../settings/client_pages.dart';
 import '../settings/first_start.dart';
 import '../settings/host_pages.dart';
-import '../settings/host_settings_pane.dart' show LiveHost;
+import '../settings/host_settings_pane.dart' show LiveHost, SettingsPane;
 import '../settings/projects_pane.dart';
 import '../settings/providers_pane.dart';
 import '../settings/source_control_pane.dart';
@@ -93,12 +94,15 @@ import 'sidebar.dart';
 import 'start_page.dart';
 import 'statistics_panel.dart';
 import 'status_bar.dart';
+import 'thread_list.dart';
+import 'thread_notifications.dart';
 import 'tabs/kept_scroll.dart';
 import 'tabs/new_tab_page.dart';
 import 'tabs/open_tabs.dart';
 import 'tabs/tab_place.dart';
 import 'tabs/tab_strip.dart';
 import 'threads_section.dart';
+import 'thread_undo_keys.dart';
 import 'title_bar.dart';
 
 class AgentShell extends StatefulWidget {
@@ -112,6 +116,7 @@ class AgentShell extends StatefulWidget {
     this.shortcuts,
     this.diffSettings,
     this.chatSettings,
+    this.notifications,
     this.cardSettings,
     this.layout,
     this.otherSettings = const [],
@@ -139,6 +144,8 @@ class AgentShell extends StatefulWidget {
   final DiffSettingsController? diffSettings;
 
   final ChatSettingsController? chatSettings;
+
+  final NotificationSettingsController? notifications;
 
   final SessionCardSettingsController? cardSettings;
 
@@ -254,11 +261,14 @@ class _AgentShellState extends State<AgentShell> with Listening {
     _shortcuts,
     _diffSettings,
     _chatSettings,
+    widget.notifications,
     _cardSettings,
     _layout,
     widget.appearance,
     ...widget.otherSettings,
   ];
+
+  ThreadNotifications? _notifications;
 
   final _saveFailure = ValueNotifier<SaveFailure?>(null);
 
@@ -318,7 +328,22 @@ class _AgentShellState extends State<AgentShell> with Listening {
       state
         ..showThread = _showAside
         ..revealThread = _reveal;
+      listen(state.findAsked, () {
+        if (state.findAsked.value != null) _finding.value = true;
+      });
+      if (widget.notifications case final settings?) {
+        _notifications = ThreadNotifications(
+          state,
+          settings,
+          shown: Listenable.merge([state.open, _tabs, _settings, _page]),
+          isShown: (listed) =>
+              _threadShows() && state.isOpenThread(listed) ||
+              _settings.value == null && _conversations!.shows(listed),
+          onOpen: (listed) => _tabs.aside(() => _openThread(listed)),
+        );
+      }
       listen(state.current, _bindThread);
+      listen(state.current, _closeOtherFind);
       _bindThread();
       state.composerDrafts.createWith(
         (value) => CitationText.fromValue(value, onOpen: _openCitation),
@@ -408,6 +433,13 @@ class _AgentShellState extends State<AgentShell> with Listening {
     _bound = thread;
   }
 
+  void _closeOtherFind() {
+    final state = widget.state!;
+    if (state.findAsked.value?.thread != state.thread.key) {
+      _finding.value = false;
+    }
+  }
+
   void _addToChat(String mention) {
     final drafts = widget.state!.composerDrafts;
     final text = withMention(drafts.composer.text, mention);
@@ -458,6 +490,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
       widget.state?.revealThread = null;
     }
     _cards?.dispose();
+    _notifications?.dispose();
     widget.workspaces?.shellUnmounted();
     HardwareKeyboard.instance.removeHandler(_liquidTap);
     HardwareKeyboard.instance.removeHandler(_keyDown);
@@ -659,7 +692,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
     final threads = sidebarThreads(state);
     if (threads.isEmpty) return;
     final at = threads.indexWhere(state.isOpenThread);
-    _jumpToThread(state, (at < 0 && by < 0 ? 0 : at) + by, wrap: true);
+    _openThread(threads[((at < 0 && by < 0 ? 0 : at) + by) % threads.length]);
   }
 
   KeyEventResult _tabKeys(KeyEvent event) {
@@ -720,11 +753,6 @@ class _AgentShellState extends State<AgentShell> with Listening {
 
   void _stepTurn(int by) {
     if (_tabs.showsThread) widget.state!.stepChat.value = by;
-  }
-
-  void _openThread(HostThread listed) {
-    _showSession();
-    unawaited(widget.state!.openListed(listed));
   }
 
   final _page = ValueNotifier<AgentPage?>(null);
@@ -795,10 +823,19 @@ class _AgentShellState extends State<AgentShell> with Listening {
     widget.state?.openSource(cite.threadId, environment: cite.environmentId),
   );
 
-  void _jumpToThread(SessionState state, int index, {bool wrap = false}) {
+  void _jumpToThread(SessionState state, int index) {
+    final drafts = state.unsentDrafts;
+    if (index < drafts.length) {
+      state.openDraft(drafts[index].draft);
+      return _showSession();
+    }
     final threads = sidebarThreads(state);
-    if (index >= threads.length && !wrap) return;
-    final listed = threads[index % threads.length];
+    final at = index - drafts.length;
+    if (at < threads.length) _openThread(threads[at]);
+  }
+
+  void _openThread(HostThread listed) {
+    final state = widget.state!;
     _showSession();
     if (!state.isOpenThread(listed) || state.thread.openFailed.value) {
       unawaited(state.openListed(listed));
@@ -920,6 +957,16 @@ class _AgentShellState extends State<AgentShell> with Listening {
     _settings.value = null;
     unawaited(workspace.newPage(area).catchError((_) {}));
   }
+
+  Widget _withThreadUndo(Widget child) => switch (widget.state) {
+    final state? => ThreadUndoKeys(
+      undo: state.threadUndo,
+      paged: () => widget.workspace?.open.value != null,
+      edits: widget.workspace?.edits,
+      child: child,
+    ),
+    null => child,
+  };
 
   late final Map<Command, VoidCallback> _actions = {
     if (widget.state case final state?) ...{
@@ -1148,114 +1195,119 @@ class _AgentShellState extends State<AgentShell> with Listening {
           child: UndoScope(
             state: widget.workspace,
             active: () => _settings.value == null,
-            child: FocusScope(
-              child: Focus(
-                focusNode: _focus,
-                autofocus: true,
-                skipTraversal: true,
-                child: _withSettings(
-                  _withCommandCenter(
-                    Material(
-                      key: const Key('window'),
-                      color: ws.chrome,
-                      child: FocusTraversalGroup(
-                        policy: OrderedTraversalPolicy(),
-                        child: Stack(
-                          children: [
-                            Positioned.fill(
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  FocusTraversalOrder(
-                                    order: const NumericFocusOrder(2),
-                                    child: FocusTraversalGroup(
-                                      child: Rail(
-                                        items: _railItems,
-                                        selected: _section,
-                                        onSelect: _pickSection,
-                                        onSettings: _toggleSettings,
-                                      ),
-                                    ),
-                                  ),
-                                  if (_sidebarShown)
-                                    FocusTraversalOrder(
-                                      order: const NumericFocusOrder(3),
-                                      child: FocusTraversalGroup(
-                                        child: OpensAside(
-                                          aside: _tabs.aside,
-                                          child: _areas.around(
-                                            FocusArea.sidebar,
-                                            _sidebar(),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  Expanded(
-                                    child: FocusTraversalOrder(
-                                      order: const NumericFocusOrder(4),
-                                      child: FocusTraversalGroup(
-                                        child: _areas.around(
-                                          FocusArea.content,
-                                          _content(),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Positioned.fill(
-                              child: FocusTraversalOrder(
-                                order: const NumericFocusOrder(1),
-                                child: FocusTraversalGroup(
-                                  child: Stack(
-                                    children: [
-                                      const Positioned(
-                                        left: 0,
-                                        top: 0,
-                                        right: 0,
-                                        height: WsMetrics.rowHeader,
-                                        child: TitleBar(),
-                                      ),
-                                      if (widget.workspace != null)
-                                        PositionedDirectional(
-                                          start: railWidth + WsMetrics.space3,
-                                          top: WsMetrics.space3,
-                                          child: CommandCenterEntry(
-                                            onPressed: _showCommandCenter,
-                                          ),
-                                        ),
-                                      PositionedDirectional(
-                                        start: _toggleStart,
-                                        top: WsMetrics.space3,
-                                        child: SidebarToggle(
-                                          shown: _sidebarShown,
-                                          onToggle: _toggleSidebar,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                            if (widget.workspaces?.missing == null)
-                              PositionedDirectional(
-                                start:
-                                    (_sidebarShown ? _cardStart : _toggleEnd) +
-                                    WsMetrics.space3,
-                                top: 0,
-                                end: WsMetrics.space3,
-                                height: WsMetrics.rowHeader,
-                                child: FocusTraversalOrder(
-                                  order: const NumericFocusOrder(3.5),
-                                  child: _strip(),
-                                ),
-                              ),
-                            if (_recent case final recent?)
+            child: _withThreadUndo(
+              FocusScope(
+                child: Focus(
+                  focusNode: _focus,
+                  autofocus: true,
+                  skipTraversal: true,
+                  child: _withSettings(
+                    _withCommandCenter(
+                      Material(
+                        key: const Key('window'),
+                        color: ws.chrome,
+                        child: FocusTraversalGroup(
+                          policy: OrderedTraversalPolicy(),
+                          child: Stack(
+                            children: [
                               Positioned.fill(
-                                child: RecentThreadList(threads: recent),
+                                child: Row(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    FocusTraversalOrder(
+                                      order: const NumericFocusOrder(2),
+                                      child: FocusTraversalGroup(
+                                        child: Rail(
+                                          items: _railItems,
+                                          selected: _section,
+                                          onSelect: _pickSection,
+                                          onSettings: _toggleSettings,
+                                        ),
+                                      ),
+                                    ),
+                                    if (_sidebarShown)
+                                      FocusTraversalOrder(
+                                        order: const NumericFocusOrder(3),
+                                        child: FocusTraversalGroup(
+                                          child: OpensAside(
+                                            aside: _tabs.aside,
+                                            child: _areas.around(
+                                              FocusArea.sidebar,
+                                              _sidebar(),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    Expanded(
+                                      child: FocusTraversalOrder(
+                                        order: const NumericFocusOrder(4),
+                                        child: FocusTraversalGroup(
+                                          child: _areas.around(
+                                            FocusArea.content,
+                                            _content(),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
-                          ],
+                              Positioned.fill(
+                                child: FocusTraversalOrder(
+                                  order: const NumericFocusOrder(1),
+                                  child: FocusTraversalGroup(
+                                    child: Stack(
+                                      children: [
+                                        const Positioned(
+                                          left: 0,
+                                          top: 0,
+                                          right: 0,
+                                          height: WsMetrics.rowHeader,
+                                          child: TitleBar(),
+                                        ),
+                                        if (widget.workspace != null)
+                                          PositionedDirectional(
+                                            start: railWidth + WsMetrics.space3,
+                                            top: WsMetrics.space3,
+                                            child: CommandCenterEntry(
+                                              onPressed: _showCommandCenter,
+                                            ),
+                                          ),
+                                        PositionedDirectional(
+                                          start: _toggleStart,
+                                          top: WsMetrics.space3,
+                                          child: SidebarToggle(
+                                            shown: _sidebarShown,
+                                            onToggle: _toggleSidebar,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              if (widget.workspaces?.missing == null)
+                                PositionedDirectional(
+                                  start:
+                                      (_sidebarShown
+                                          ? _cardStart
+                                          : _toggleEnd) +
+                                      WsMetrics.space3,
+                                  top: 0,
+                                  end: WsMetrics.space3,
+                                  height: WsMetrics.rowHeader,
+                                  child: FocusTraversalOrder(
+                                    order: const NumericFocusOrder(3.5),
+                                    child: _strip(),
+                                  ),
+                                ),
+                              if (_recent case final recent?)
+                                Positioned.fill(
+                                  child: RecentThreadList(threads: recent),
+                                ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -1300,11 +1352,8 @@ class _AgentShellState extends State<AgentShell> with Listening {
     onNewSession: _newSession,
     onNewBuiltInThread: _newBuiltInThread,
     onShowSession: _showSession,
-    onMove: widget.state == null
-        ? null
-        : (listed) => unawaited(
-            handoffSession(context, widget.state!, listed, nameOf: _hostName),
-          ),
+    onProjectSettings: _showProjectSettings,
+    onMove: widget.state == null ? null : _continueElsewhere,
   );
 
   Widget _content() => switch (widget.workspaces?.missing) {
@@ -1437,16 +1486,31 @@ class _AgentShellState extends State<AgentShell> with Listening {
 
   (SettingsSection?, String?, String, HostBackend)? _hosted;
 
+  ProjectPlace? _settingsAt;
+
+  void _continueElsewhere(HostThread listed) => unawaited(
+    handoffSession(context, widget.state!, listed, nameOf: _hostName),
+  );
+
+  void _showProjectSettings(ProjectPlace project) {
+    _settingsAt = project;
+    _settings.value = SettingsSection.projects;
+  }
+
   void _followHost() {
     final state = widget.state;
     final section = _settings.value;
-    final address = state?.startHostAddress;
+    if (section == null) _settingsAt = null;
+    final address = switch (_settingsAt) {
+      final place? => place.address,
+      null => state?.startHostAddress,
+    };
     final environment = state?.environmentOf(address);
     if (_hosted case (final shown?, final at, final known, _)
         when shown == section && at == address && known != environment) {
       return;
     }
-    final host = state?.startHost;
+    final host = state?.hostOf(address);
     _hosted = host == null ? null : (section, address, environment!, host);
   }
 
@@ -1499,17 +1563,32 @@ class _AgentShellState extends State<AgentShell> with Listening {
                   ),
                   worktrees: _hostPane((host) => WorktreesPane(host: host)),
                   labs: _hostPane((host) => LabsPane(host: host)),
-                  general: _pane(
+                  general: switch ((
                     widget.workspace,
-                    (workspace) => WorkspaceGeneralPane(
-                      state: workspace,
-                      dir: switch (widget.workspaces) {
-                        final workspaces? when workspaces.entries.isNotEmpty =>
-                          workspaces.entries[workspaces.at].dir,
-                        _ => 'Workspace',
-                      },
+                    switch (widget.notifications) {
+                      final settings? => NotificationsSection(
+                        settings: settings,
+                      ),
+                      null => null,
+                    },
+                  )) {
+                    (final workspace?, final notifications) =>
+                      WorkspaceGeneralPane(
+                        state: workspace,
+                        notifications: notifications,
+                        dir: switch (widget.workspaces) {
+                          final workspaces?
+                              when workspaces.entries.isNotEmpty =>
+                            workspaces.entries[workspaces.at].dir,
+                          _ => 'Workspace',
+                        },
+                      ),
+                    (null, final notifications?) => SettingsPane(
+                      title: 'General',
+                      children: [notifications],
                     ),
-                  ),
+                    _ => null,
+                  },
                   roles: _pane(
                     widget.workspace,
                     (workspace) => RolesPane(state: workspace),
@@ -1613,8 +1692,12 @@ class _AgentShellState extends State<AgentShell> with Listening {
                 finds: _skillFinds,
                 threads: () => [
                   if (widget.state case final state?)
-                    for (final listed in sidebarThreads(state))
+                    for (final listed in partitionThreads(
+                      unscopedThreads(state),
+                      state.clock(),
+                    ).ordered)
                       (
+                        listed: listed,
                         title: listed.thread.title,
                         project: projectName(listed.root),
                         open: () async => _openThread(listed),
@@ -1669,6 +1752,10 @@ class _AgentShellState extends State<AgentShell> with Listening {
           onDetails: _toggleCard,
           panels: panels,
           onPanel: _togglePanel,
+          onFind: () => _finding.value = true,
+          onNewThread: _composerFocus.requestFocus,
+          onMove: _continueElsewhere,
+          onProjectSettings: _showProjectSettings,
         ),
         Expanded(
           child: Stack(

@@ -20,6 +20,12 @@ extension CatalogChanges on CapabilitiesState {
         'change ${set.name}',
       );
 
+  Future<void> chooseTools(BridgeCapabilitySet set, BridgeToolChoice choice) =>
+      change(
+        () => api.capabilitiesSetTools(setId: set.id, choice: choice),
+        'change ${set.name}',
+      );
+
   Future<void> setDefaultSet(BridgeCapabilitySet? set) => change(
     () => api.capabilitiesSetDefaultSet(setId: set?.id),
     'change the default for new threads',

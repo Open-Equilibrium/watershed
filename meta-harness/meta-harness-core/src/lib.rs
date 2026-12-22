@@ -15,6 +15,7 @@ mod host_settings;
 mod hosts;
 mod instruction_sources;
 mod platform;
+pub mod relay;
 pub mod remote;
 mod review;
 mod service;
@@ -24,6 +25,7 @@ mod t3;
 mod thread;
 pub mod thread_placement;
 mod thread_sets;
+pub mod thread_signals;
 pub mod thread_state;
 mod util;
 mod visible;
@@ -39,8 +41,9 @@ pub use composer::Outgoing;
 pub use config::{
     Action, ApplyReport, Block, BlockKind, BlockReport, BlockState, Blocks, CapabilitySet, Change,
     Current, Diagnostic, Difference, Direction, Follows, HostSets, LogEntry, McpServer, Proposal,
-    Proposed, ServerVersion, SetChoice, Sets, SyntaxCheck, ToolChanges, ValueKeys, ValueKind,
-    Versions, diff_blocks, fixed_version,
+    Proposed, Sent, SentBlock, ServerTool, ServerTools, ServerVersion, SetChoice, Sets,
+    SyntaxCheck, ToolChanges, ToolChoice, ValueKeys, ValueKind, Versions, diff_blocks,
+    fixed_version,
 };
 pub use context::Context;
 pub use event::{
@@ -74,7 +77,10 @@ pub use host::project_settings::{
 pub use host::projects::HostProject;
 pub use host::provider_status::{ProviderStatus, ProviderStatusKey};
 pub use host::usage::{
-    ProviderLimits, TokenSplit, UsageModel, UsagePoint, UsageProvider, UsageReport, local_time_zone,
+    CategoryCost, ExternalUsage, LimitsAccount, ModelAlias, ModelPrice, ProviderLimits,
+    ResetCreditOption, ResetCreditUse, ResetCredits, TokenSplit, UsageBucket, UsagePeriod,
+    UsagePriceChange, UsagePrices, UsageRead, UsageSource, UsageSummary, current_period,
+    local_time_zone,
 };
 pub use host::workflows::{
     WorkflowChoice, WorkflowDefinitions, WorkflowFile, WorkflowInbox, WorkflowProblem,
@@ -83,7 +89,7 @@ pub use host::workflows::{
 pub use host::{
     AcpAgent, Catalog, Host, HostConfig, HostThread, Model, ModelChoice, ModelFavorite,
     ModelOption, ModelOptionChoice, OptionValue, Permissions, Project, Provider, ProviderSkill,
-    SlashCommand, StartThread, ThreadChange, ThreadMatch, ThreadSummary, Workspace,
+    SlashCommand, StartThread, ThreadChange, ThreadMatch, ThreadSummary, Undoable, Workspace,
 };
 pub use host_settings::{
     BranchNamingMode, HostSettings, HostSettingsPatch, KeepWhen, Retention, SettleAfter, SnoozeDay,
@@ -113,6 +119,7 @@ pub use thread::{
 };
 pub use thread_placement::Placement;
 pub use thread_sets::{CarriedTools, ThreadSet, ThreadTools};
+pub use thread_signals::{LinkedIssue, Signals};
 pub use thread_state::ThreadState;
 pub use util::rfc3339_millis;
 pub use visible::{from_visible, visible, visible_lines, visible_name};

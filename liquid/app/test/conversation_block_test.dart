@@ -20,9 +20,12 @@ import 'package:liquid/src/rust/api/files.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/rust/api/timeline.dart';
 import 'package:liquid/src/agent/tabs/tab_strip.dart';
+import 'package:liquid/src/agent/usage_limits_panel.dart';
 import 'package:liquid/src/capabilities/area_state.dart';
+import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/conversation.dart';
+import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
@@ -38,6 +41,7 @@ import 'fake_backend.dart';
 import 'fake_workspace.dart';
 import 'focus_kit.dart';
 import 'page_kit.dart' show section, typeIn;
+import 'usage_kit.dart';
 
 BridgeConversationThread conversationAt(
   String thread,
@@ -874,6 +878,99 @@ void main() {
       ),
       isEmpty,
     );
+  });
+
+  void report(_Kit kit, int accounts) => kit.host.limitsList = [
+    for (var at = 0; at < accounts; at++)
+      limitsOf(
+        instance: at == 0 ? 'claude' : 'claude-$at',
+        windows: const [
+          BridgeUsageWindow(
+            id: 'five_hour',
+            kind: 'session',
+            usedPercent: 75,
+            label: 'Session',
+            remainingPercent: 25,
+          ),
+          BridgeUsageWindow(
+            id: 'seven_day',
+            kind: 'weekly',
+            usedPercent: 40,
+            label: 'Weekly',
+            remainingPercent: 60,
+          ),
+        ],
+        credits: creditsOf(available: 2),
+      ),
+  ];
+
+  Future<void> showLimits(WidgetTester tester, Finder tile) async {
+    await tester.ensureVisible(composerIn(tile));
+    await tester.enterText(composerIn(tile), '/usage-limits ');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+  }
+
+  Finder limitsIn(Finder tile, Finder finder) => find.descendant(
+    of: find.descendant(of: tile, matching: find.byType(UsageLimitsBanner)),
+    matching: finder,
+  );
+
+  testWidgets('a reset credit in use in one conversation is not offered in '
+      'another', (tester) async {
+    final kit = _Kit(tester);
+    for (final (thread, title) in [
+      ('thread-1', 'Fix login'),
+      ('thread-2', 'Add tests'),
+    ]) {
+      kit.on(thread, title: title).chosen = choiceOf('claude-opus-5-5');
+    }
+    report(kit, 1);
+    await kit.show([
+      conversationAt('thread-1', 'Fix login'),
+      conversationAt('thread-2', 'Add tests'),
+    ]);
+    await showLimits(tester, tiles.first);
+    await showLimits(tester, tiles.last);
+    await tester.ensureVisible(tiles.first);
+    await tester.pumpAndSettle();
+    final gate = kit.host.gates['useResetCredit'] = Completer<void>();
+    final use = limitsIn(tiles.first, find.text('Use reset'));
+    await tester.ensureVisible(use);
+    await tap(tester, use);
+    await tap(tester, find.text('Use credit'));
+    final other = tester.widget<SecondaryButton>(
+      limitsIn(tiles.last, find.byType(SecondaryButton)),
+    );
+    expect(other.label, 'Using…');
+    expect(other.onPressed, isNull);
+    gate.complete();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('limits leave the prompt of the lowest conversation usable', (
+    tester,
+  ) async {
+    final kit = _Kit(tester);
+    kit.on('thread-1', title: 'Fix login', messages: 1).chosen = choiceOf(
+      'claude-opus-5-5',
+    );
+    report(kit, 3);
+    await kit.show([conversationAt('thread-1', 'Fix login')]);
+    await tester.drag(
+      find.byKey(const Key('conversation height')),
+      const Offset(0, -900),
+      touchSlopY: 0,
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pumpAndSettle();
+    expect(kit.conversationOn(0).height, minConversationHeight);
+    final plain = tester.getSize(composerIn(tiles));
+    await showLimits(tester, tiles);
+    expectOne(limitsIn(tiles, find.text('3 accounts')));
+    expect(tester.getSize(composerIn(tiles)), plain);
+    expectOne(composerIn(tiles).hitTestable());
+    expectOne(limitsIn(tiles, find.text('Use reset').first).hitTestable());
   });
 
   testWidgets('⌘F finds in the conversation that has the focus', (

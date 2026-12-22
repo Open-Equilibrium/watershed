@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../agent/chat_settings.dart';
+import '../format.dart';
 import '../random_hex.dart';
 import '../agent_hosts/agent_hosts.dart';
 import 'turn_scope.dart';
@@ -28,6 +29,7 @@ import 'agents_state.dart';
 import 'projects.dart';
 import 'prompt_stash.dart';
 import 'thread_folders.dart';
+import 'thread_undo.dart';
 import 'backend.dart';
 import 'chat_items.dart';
 import 'diff_state.dart';
@@ -35,10 +37,13 @@ import 'other_git_hosts.dart';
 import 'git_state.dart';
 import 'github_remote.dart';
 import 'issue_branch.dart';
+import 'recent_searches.dart';
 import 'review_drafts.dart';
+import 'sidebar_settings.dart';
 
 export 'chat_items.dart';
 export 'git_state.dart';
+export 'sidebar_settings.dart' show ProjectPlace;
 
 part 'session_actions.dart';
 part 'session_events.dart';
@@ -54,6 +59,12 @@ enum RunStatus { idle, running, waitingForYou }
 enum NoticeLevel { info, warning, error }
 
 typedef ThreadKey = ({String? environment, String thread});
+
+typedef FoundNear = ({String before, String after, bool fromPerson});
+
+typedef FindAsked = ({ThreadKey thread, String text, FoundNear? near});
+
+typedef UnsentDraft = ({ThreadSession draft, DraftPreview preview});
 
 typedef ThreadMove = ({ThreadKey from, ThreadKey? to});
 
@@ -90,6 +101,7 @@ class HostThread {
   const HostThread({
     required this.host,
     required this.address,
+    required this.environment,
     required this.root,
     required this.thread,
     this.machine,
@@ -97,6 +109,7 @@ class HostThread {
 
   final HostBackend host;
   final String? address;
+  final String environment;
   final String root;
   final BridgeThreadSummary thread;
 
@@ -112,9 +125,11 @@ class SessionState {
     ReviewDrafts? reviewDrafts,
     this.chatSettings,
     OtherGitHosts? otherGitHosts,
+    SidebarSettingsController? sidebar,
   }) : projects = projects ?? ProjectList(),
        reviewDrafts = reviewDrafts ?? ReviewDrafts(),
        otherGitHosts = otherGitHosts ?? OtherGitHosts(),
+       sidebar = sidebar ?? SidebarSettingsController(),
        main = null {
     _current = _newDraft(address: startsOn, environment: null, root: null);
     _start();
@@ -130,6 +145,7 @@ class SessionState {
       reviewDrafts = shown.reviewDrafts,
       chatSettings = shown.chatSettings,
       otherGitHosts = shown.otherGitHosts,
+      sidebar = shown.sidebar,
       openHost = shown.openHost,
       hostLabel = shown.hostLabel,
       clock = shown.clock {
@@ -184,9 +200,11 @@ class SessionState {
   );
 
   late final AgentHostSet _agents =
-      main?._agents ?? AgentHostSet(_agentsAnnounced);
+      main?._agents ?? AgentHostSet(_agentsAnnounced, _rereadThreads);
 
   late final agents = AgentsState(this);
+
+  late final threadUndo = ThreadUndo(this);
 
   final ProjectList projects;
 
@@ -195,6 +213,8 @@ class SessionState {
   final ChatSettingsController? chatSettings;
 
   final OtherGitHosts otherGitHosts;
+
+  final SidebarSettingsController sidebar;
 
   late final ValueNotifier<bool> githubProjects =
       main?.githubProjects ?? ValueNotifier(false);
@@ -227,7 +247,9 @@ class SessionState {
 
   final sessionProblem = ValueNotifier<String?>(null);
 
-  void Function(String? address)? onHostLost;
+  bool Function(String? address)? onHostLost;
+
+  Set<String?> _reconnecting = const {};
 
   String? get startAddress => _startDraft.startAddress;
 
@@ -334,11 +356,13 @@ class SessionState {
   final _shots = Expando<Uint8List>();
 
   final scrollChatTo = ValueNotifier<int?>(null);
+  final findAsked = ValueNotifier<FindAsked?>(null);
   final scrollChatToEnd = ValueNotifier<int>(0);
   final stepChat = ValueNotifier<int?>(null);
 
   late final ValueNotifier<List<HostThread>> recent =
       main?.recent ?? ValueNotifier(const []);
+  final recentSearches = RecentSearches();
   late final StreamController<ThreadMove> _moves =
       main?._moves ?? StreamController.broadcast(sync: true);
   Stream<ThreadMove> get threadMoves => _moves.stream;
@@ -346,8 +370,11 @@ class SessionState {
       main?.snoozePresets ?? ValueNotifier(null);
 
   int _listings = 0;
+  int _threadReads = 0;
+  final _threadLists =
+      <String?, ({int read, String? environment, List<HostThread> threads})>{};
 
-  void notify(
+  Notice notify(
     NoticeLevel level,
     String text, {
     VoidCallback? undo,
@@ -365,6 +392,15 @@ class SessionState {
     notice.value = next;
     final all = [...notices.value, next];
     notices.value = all.length > noticeLimit ? all.skip(1).toList() : all;
+    return next;
+  }
+
+  void withdraw(Notice withdrawn) {
+    if (identical(notice.value, withdrawn)) notice.value = null;
+    notices.value = [
+      for (final kept in notices.value)
+        if (!identical(kept, withdrawn)) kept,
+    ];
   }
 
   void dismissNotice() => notice.value = null;

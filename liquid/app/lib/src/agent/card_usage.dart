@@ -48,20 +48,21 @@ class _WindowRow extends StatelessWidget {
     final resetsAt = window.resetsAtMs;
     final resets = formatUntil(resetsAt);
     final pace = window.pace;
+    final shown = shownUsage(left);
     return StatisticsRow(
       label: window.label,
       bar: FillBar(
-        fraction: left / 100,
+        fraction: shown / 100,
         track: ws.borderStrong,
         fill: tone ?? ws.textFaint,
         mark: ws.textMuted,
       ),
       value: Text(
-        '$left%',
+        '$shown%',
         style: tone == null ? null : TextStyle(color: tone),
       ),
       tip: [
-        '${window.label}: $left% left',
+        '${window.label}: $shown% $shownUsageWord',
         if (resets != null) 'Resets in $resets · ${formatClockMs(resetsAt!)}',
         if (pace != null) _paceLabel(pace),
       ],

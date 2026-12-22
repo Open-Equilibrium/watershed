@@ -230,7 +230,7 @@ impl Checker {
             .kill_on_drop(true)
             .spawn()
             .map_err(|e| format!("Could not start {program}: {e}"))?;
-        let mut running = Running::of(&child);
+        let mut running = crate::platform::Running::of(&child);
         let (Some(mut stdin), Some(stdout), Some(stderr)) =
             (child.stdin.take(), child.stdout.take(), child.stderr.take())
         else {
@@ -265,29 +265,6 @@ impl Checker {
                 self.timeout.as_secs_f32()
             )
         })
-    }
-}
-
-struct Running {
-    pid: Option<u32>,
-    _tree: Option<crate::platform::Tree>,
-}
-
-impl Running {
-    fn of(child: &tokio::process::Child) -> Self {
-        let pid = child.id();
-        Self {
-            pid,
-            _tree: pid.and_then(crate::platform::hold_tree),
-        }
-    }
-}
-
-impl Drop for Running {
-    fn drop(&mut self) {
-        if let Some(pid) = self.pid {
-            crate::platform::kill(pid);
-        }
     }
 }
 

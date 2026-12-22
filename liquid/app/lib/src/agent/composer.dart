@@ -38,6 +38,7 @@ import 'next_thread.dart';
 import 'primary_action.dart';
 import 'prompt_history.dart';
 import 'start_page.dart';
+import 'usage_limits_panel.dart';
 
 const double actionAreaHeight = 150;
 
@@ -74,9 +75,12 @@ class _ComposerState extends State<Composer> with Listening {
   final _primary = GlobalKey<PrimaryActionState>();
   var _submitting = 0;
   final _menus = ComposerMenus();
+  late final _usage = UsageLimitsPanel(widget.state);
   late final _mentions = MentionOffers(
     widget.state,
     onModel: () => _menus.model.currentState?.show(),
+    usage: _usage,
+    plainDraft: () => _plainDraft,
   );
   late final _stash = ComposerStash(widget.state, write: _mentions.write);
   late final _intake = ComposerIntake(
@@ -101,6 +105,14 @@ class _ComposerState extends State<Composer> with Listening {
 
   bool get _steers => _thread.status.value != RunStatus.idle && steerFirst;
 
+  bool get _plainDraft =>
+      _editing == null &&
+      _attachments.idle &&
+      _thread.diff.comments.value.isEmpty &&
+      widget.state.annotations.value.isEmpty &&
+      _thread.issue.value == null &&
+      widget.state.composerDrafts.reply == null;
+
   void _rebuild() => setState(() {});
 
   @override
@@ -113,6 +125,10 @@ class _ComposerState extends State<Composer> with Listening {
     listen(_mentions, _rebuild);
     listen(_stash, _rebuild);
     widget.controller.addListener(_offer);
+    listen(_usage, _usageChanged);
+    listen(_thread.model, _usage.follow);
+    listen(_thread.turns, _usage.follow);
+    listen(_thread.request, _usage.follow);
     listen(widget.state.agents.list, _offer);
     listen(widget.state.toolsChanged, _toolsChanged);
     listen(widget.state.annotationSend, _sendAnnotated);
@@ -186,6 +202,7 @@ class _ComposerState extends State<Composer> with Listening {
     _mentions.dispose();
     _stash.dispose();
     super.dispose();
+    _usage.dispose();
   }
 
   KeyEventResult _keyEvent(FocusNode node, KeyEvent event) {
@@ -239,6 +256,12 @@ class _ComposerState extends State<Composer> with Listening {
   void _offer() {
     if (identical(widget.controller, widget.state.composerDrafts.composer)) {
       _stash.typed();
+      _mentions.offer();
+    }
+  }
+
+  void _usageChanged() {
+    if (identical(widget.controller, widget.state.composerDrafts.composer)) {
       _mentions.offer();
     }
   }
@@ -323,6 +346,12 @@ class _ComposerState extends State<Composer> with Listening {
     final drafts = widget.state.composerDrafts;
     if (!identical(widget.controller, drafts.composer)) return false;
     final typed = drafts.composer.text.trim();
+    if (_plainDraft && isUsageLimitsCommand(typed)) {
+      final opened = await _usage.open();
+      if (!mounted || drafts.composer.text.trim() != typed) return false;
+      if (opened == UsageOpen.opened) drafts.replace('');
+      if (opened != UsageOpen.notOffered) return false;
+    }
     final files = _attachments.ready;
     final reviews = _thread.diff.comments.value;
     final annotations = widget.state.annotations.value;
@@ -417,7 +446,10 @@ class _ComposerState extends State<Composer> with Listening {
     _submitting--;
     if (mounted) setState(() {});
     from.release(attachments, delivered: sent);
-    if (sent) return true;
+    if (sent) {
+      _usage.clearFor(owner);
+      return true;
+    }
     if (reviewComments.isNotEmpty) {
       owner.diff.comments.value = [
         ...reviewComments,
@@ -721,40 +753,46 @@ class _ComposerState extends State<Composer> with Listening {
         ),
       ),
     );
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AnchoredMenu(
-          controller: _stash.menu,
-          above: true,
-          end: true,
-          onTapOutside: (_) => _stash.close(),
-          menu: (context) => StashMenu(stash: _stash, now: state.clock()),
-          child: StashBadge(
-            stash: _stash,
-            onTap: () {
-              widget.focusNode?.requestFocus();
-              _stash.toggle();
-            },
+    return LayoutBuilder(
+      builder: (context, space) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AnchoredMenu(
+            controller: _stash.menu,
+            above: true,
+            end: true,
+            onTapOutside: (_) => _stash.close(),
+            menu: (context) => StashMenu(stash: _stash, now: state.clock()),
+            child: StashBadge(
+              stash: _stash,
+              onTap: () {
+                widget.focusNode?.requestFocus();
+                _stash.toggle();
+              },
+            ),
           ),
-        ),
-        Flexible(
-          child: ValueListenableBuilder(
-            valueListenable: _thread.sessionBuiltIn,
-            builder: (context, opened, _) => card(opened || _thread.builtIn),
+          UsageLimitsBanner(
+            panel: _usage,
+            room: space.maxHeight - actionAreaHeight,
           ),
-        ),
-        ListenableBuilder(
-          listenable: _thread.items,
-          builder: (context, _) => _thread.items.value.isEmpty
-              ? Padding(
-                  padding: const EdgeInsets.only(top: WsMetrics.space2),
-                  child: StartStrip(state: state, menus: _menus),
-                )
-              : const SizedBox.shrink(),
-        ),
-      ],
+          Flexible(
+            child: ValueListenableBuilder(
+              valueListenable: _thread.sessionBuiltIn,
+              builder: (context, opened, _) => card(opened || _thread.builtIn),
+            ),
+          ),
+          ListenableBuilder(
+            listenable: _thread.items,
+            builder: (context, _) => _thread.items.value.isEmpty
+                ? Padding(
+                    padding: const EdgeInsets.only(top: WsMetrics.space2),
+                    child: StartStrip(state: state, menus: _menus),
+                  )
+                : const SizedBox.shrink(),
+          ),
+        ],
+      ),
     );
   }
 }

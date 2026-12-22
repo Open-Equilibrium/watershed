@@ -440,6 +440,7 @@ fn a_view_tab_link_is_sent_as_its_github_address_and_again_when_its_source_chang
         instructions: [("Triage".to_owned(), Some(text))].into(),
         skills: Default::default(),
         mcp_servers: Default::default(),
+        sets: Default::default(),
     };
     apply(&mut w, write).unwrap();
     assert_eq!(

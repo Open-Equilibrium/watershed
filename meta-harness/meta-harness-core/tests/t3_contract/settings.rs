@@ -1,7 +1,7 @@
 use super::*;
 use meta_harness_core::{
-    BlockState, HostSettingsPatch, ProjectScriptConfig, ProjectSettingsPatch,
-    default_snooze_presets,
+    BlockState, HostSettingsPatch, ModelAlias, ModelPrice, ProjectScriptConfig,
+    ProjectSettingsPatch, UsagePriceChange, UsageRead, current_period, default_snooze_presets,
 };
 
 pub(super) async fn round_trip(host: &remote::Host, home: &Path) {
@@ -12,13 +12,15 @@ pub(super) async fn round_trip(host: &remote::Host, home: &Path) {
 }
 
 pub(super) async fn empty_usage(host: &remote::Host) {
-    let report = host
-        .usage(30, &meta_harness_core::local_time_zone())
-        .await
-        .unwrap();
-    assert_eq!(report.cost_usd, 0.0);
-    assert_eq!(report.total_tokens, 0);
-    assert!(report.providers.is_empty());
+    for days in [1, 30] {
+        let period = current_period(days).unwrap();
+        for how in [UsageRead::Provisional, UsageRead::Complete] {
+            let summary = host.usage(&period, how).await.unwrap();
+            assert!(summary.buckets.is_empty(), "{summary:?}");
+        }
+    }
+    custom_prices(host).await;
+    assert!(host.use_reset_credit("missing", None).await.is_err());
     for fresh in [false, true] {
         let limits = host.usage_limits(fresh).await.unwrap();
         assert!(
@@ -26,6 +28,37 @@ pub(super) async fn empty_usage(host: &remote::Host) {
             "{limits:?}"
         );
     }
+}
+
+async fn custom_prices(host: &remote::Host) {
+    let price = ModelPrice {
+        model: "contract-model".into(),
+        input: 1.5,
+        output: 6.0,
+        cache_read: Some(0.0),
+        cache_write: None,
+    };
+    let alias = ModelAlias {
+        model: "contract-alias".into(),
+        counted_as: "contract-model".into(),
+    };
+    host.set_usage_prices(&[
+        UsagePriceChange::Price(price.clone()),
+        UsagePriceChange::Alias(alias.clone()),
+    ])
+    .await
+    .unwrap();
+    let prices = host.usage_prices().await.unwrap();
+    assert!(prices.models == [price], "the price came back changed");
+    assert_eq!(prices.aliases, [alias]);
+    host.set_usage_prices(&[
+        UsagePriceChange::RemovePrice("contract-model".into()),
+        UsagePriceChange::RemoveAlias("contract-alias".into()),
+    ])
+    .await
+    .unwrap();
+    let prices = host.usage_prices().await.unwrap();
+    assert!(prices.models.is_empty() && prices.aliases.is_empty());
 }
 
 async fn workflows(host: &remote::Host) {
@@ -287,7 +320,7 @@ async fn t3_holds_the_catalogs_servers_and_skills_next_to_the_persons_own() {
     };
     let apply = async |blocks: &Blocks, sets: Option<Sets>| {
         let report = host
-            .apply(north.clone(), blocks.clone(), sets, Vec::new())
+            .apply(north.clone(), blocks.clone(), sets, Vec::new(), Vec::new())
             .await
             .unwrap();
         let failed = |state: &BlockState| matches!(state, BlockState::Failed(_));

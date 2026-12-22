@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
     show Int64List;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/format.dart';
 import 'package:liquid/src/agent/agent_chat.dart';
 import 'package:liquid/src/agent/mention_menu.dart';
 import 'package:liquid/src/controls.dart';
@@ -165,6 +166,26 @@ void main() {
     expectNone(chat.composer);
     await tap(tester, find.text('Open current thread'));
     expect(chat.host.calls, contains('open thread-2'));
+  });
+
+  testWidgets('a routine run says when it started in the chosen time format', (
+    tester,
+  ) async {
+    clockIs24Hour = false;
+    addTearDown(() => clockIs24Hour = true);
+    await show(
+      tester,
+      transcript: [
+        chatItem(
+          item(11, BridgeItemKind.userMessage, ended: true, routine: 'task-1'),
+          1,
+          'Read the feeds.',
+        ),
+      ],
+    );
+    final started = formatClock(DateTime.fromMillisecondsSinceEpoch(1000));
+    expectOne(find.textContaining('Morning news · '));
+    expectOne(find.textContaining(started));
   });
 
   testWidgets('a change to the open agent shows at once in the card and the '

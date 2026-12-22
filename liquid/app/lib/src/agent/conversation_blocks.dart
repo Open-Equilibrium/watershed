@@ -59,6 +59,13 @@ class ConversationBlocks {
     () => _held.remove((page, block))?._close(),
   );
 
+  bool shows(HostThread listed) => _held.values.any(
+    (held) =>
+        held._visible &&
+        held.place == ConversationPlace.shown &&
+        held._isAt((environment: listed.environment, thread: listed.thread.id)),
+  );
+
   void dispose() {
     for (final held in [..._held.values]) {
       held._close();

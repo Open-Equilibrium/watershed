@@ -5,7 +5,7 @@ use crate::api::{
 };
 use crate::config::{
     ApplyReport, Block, Blocks, Change, Current, Follows, HostSets, LogEntry, McpServer, Proposal,
-    SetChoice, Sets, SyntaxCheck, ValueKind, Versions,
+    ServerTools, SetChoice, Sets, SyntaxCheck, ToolChoice, ValueKind, Versions,
 };
 use crate::hosts::{Access, ClientKind, HostList};
 use base64::Engine as _;
@@ -13,7 +13,8 @@ use base64::Engine as _;
 use crate::{
     Attachment, AttachmentKind, GitHubRepositoryLookup, GitHubStatus, HostProject, HostSettings,
     HostSettingsPatch, HostThread, ModelChoice, ModelFavorite, ProjectSettings,
-    ProjectSettingsPatch, Provider, ProviderLimits, ProviderStatus, ToolChanges, UsageReport,
+    ProjectSettingsPatch, Provider, ProviderLimits, ProviderStatus, ResetCreditUse, ThreadMatch,
+    ToolChanges, UsagePeriod, UsagePriceChange, UsagePrices, UsageRead, UsageSummary,
     WorkflowDefinitions, WorkflowInbox, WorkflowRunDetail, WorkflowWrite,
 };
 
@@ -24,6 +25,10 @@ impl Host {
         self.items(api::Stream::AgentAnnouncements).await
     }
 
+    pub async fn thread_changes(&self) -> Result<crate::remote::Stream<()>, String> {
+        self.items(api::Stream::ThreadChanges).await
+    }
+
     calls! {
         upload_attachment(kind: AttachmentKind, name: &str, mime_type: &str, bytes: &[u8]) -> Attachment =>
             Call::Host(HostCall::UploadAttachment {
@@ -32,6 +37,8 @@ impl Host {
             });
         status() -> api::Status => Call::Host(HostCall::Status);
         threads() -> Vec<HostThread> => Call::Host(HostCall::Threads);
+        search_threads(query: &str) -> Vec<ThreadMatch> =>
+            Call::Host(HostCall::SearchThreads { query: query.to_owned() });
         providers() -> Vec<Provider> => Call::Host(HostCall::Providers);
         environment_name() -> String => Call::Host(HostCall::EnvironmentName);
         environment_machine() -> String => Call::Host(HostCall::EnvironmentMachine);
@@ -76,10 +83,18 @@ impl Host {
                 patch: patch.clone(),
             });
         provider_statuses() -> Vec<ProviderStatus> => Call::Host(HostCall::ProviderStatuses);
-        usage(days: u32, time_zone: &str) -> UsageReport =>
-            Call::Host(HostCall::Usage { days, time_zone: time_zone.to_owned() });
+        usage(period: &UsagePeriod, how: UsageRead) -> UsageSummary =>
+            Call::Host(HostCall::Usage { period: period.clone(), how });
         usage_limits(fresh: bool) -> Vec<ProviderLimits> =>
             Call::Host(HostCall::UsageLimits { fresh });
+        usage_prices() -> UsagePrices => Call::Host(HostCall::UsagePrices);
+        set_usage_prices(changes: &[UsagePriceChange]) -> () =>
+            Call::Host(HostCall::SetUsagePrices(changes.to_vec()));
+        use_reset_credit(instance: &str, credit_id: Option<&str>) -> ResetCreditUse =>
+            Call::Host(HostCall::UseResetCredit {
+                instance: instance.to_owned(),
+                credit_id: credit_id.map(str::to_owned),
+            });
         workflow_runs() -> WorkflowInbox => Call::Host(HostCall::Workflows);
         workflow_run(run_id: &str) -> WorkflowRunDetail =>
             Call::Host(HostCall::WorkflowRun(run_id.to_owned()));
@@ -123,14 +138,29 @@ impl Host {
             workspace: Follows,
             blocks: Blocks,
             sets: Option<Sets>,
-            overwrite: Vec<Block>
+            overwrite: Vec<Block>,
+            leave: Vec<Block>
         ) -> ApplyReport =>
-            Call::Config(ConfigCall::Apply { workspace, blocks, sets, overwrite });
+            Call::Config(ConfigCall::Apply { workspace, blocks, sets: sets.map(Box::new), overwrite, leave });
         sets() -> HostSets => Call::Config(ConfigCall::Sets);
         versions() -> Versions => Call::Config(ConfigCall::Versions);
         set_version_check(on: bool) -> () => Call::Config(ConfigCall::SetVersionCheck(on));
         fix_version(server: McpServer) -> McpServer => Call::Config(ConfigCall::FixVersion(server));
         set_threads() -> BTreeMap<String, u64> => Call::Config(ConfigCall::SetThreads);
+        tool_choice(server: &str, thread: &str) -> Option<ToolChoice> =>
+            Call::Config(ConfigCall::ToolChoice {
+                server: server.to_owned(),
+                thread: thread.to_owned(),
+            });
+        saw_tools(server: &str, given: &str, tools: ServerTools) -> () =>
+            Call::Config(ConfigCall::SawTools {
+                server: server.to_owned(),
+                given: given.to_owned(),
+                tools,
+            });
+        look_up_tools(server: &str) -> ServerTools =>
+            Call::Config(ConfigCall::LookUpTools(server.to_owned()));
+        server_tools() -> BTreeMap<String, ServerTools> => Call::Config(ConfigCall::ServerTools);
         check(file: &str, text: &str, mcp_server: bool) -> SyntaxCheck =>
             Call::Config(ConfigCall::Check {
                 file: file.to_owned(),
@@ -149,6 +179,11 @@ impl Host {
             Call::Hosts(HostsCall::Carry { thread: thread.to_owned(), carry: Box::new(carry) });
         carry_tools(thread: &str, tools: crate::CarriedTools) -> () =>
             Call::Hosts(HostsCall::CarryTools { thread: thread.to_owned(), tools });
+        agent_adopted(thread: &str, handoff: &str) -> bool =>
+            Call::Hosts(HostsCall::Adopted {
+                thread: thread.to_owned(),
+                handoff: handoff.to_owned(),
+            });
         revoke_client(name: &str) -> () => Call::Hosts(HostsCall::Revoke(name.to_owned()));
         host_add(address: &str, code: &str, access: Option<Access>) -> (String, Access) =>
             Call::Hosts(HostsCall::Add {

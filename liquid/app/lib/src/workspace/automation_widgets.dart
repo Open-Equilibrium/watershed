@@ -18,7 +18,7 @@ String lastRun(BridgeLastRun? last) {
       '${last.notified} ${last.notified == 1 ? 'notification' : 'notifications'}',
   ];
   return [
-    '$day ${DateFormat.Hm('en_US').format(at)}',
+    '$day ${formatClock(at)}',
     if (did.isEmpty) 'changed nothing' else did.join(' · '),
   ].join(' · ');
 }

@@ -1,9 +1,9 @@
 use std::path::{Path, PathBuf};
 
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
 
-use crate::agents::{self, CarriedFile, Mark, NewAgent, Snapshot};
+use crate::agents::{self, AgentChangeKind, CarriedFile, Mark, NewAgent, Snapshot};
 use crate::store::failed;
 
 pub(crate) const SCHEMA: &str = "
@@ -12,7 +12,12 @@ CREATE TABLE IF NOT EXISTS agent_arrival (
 CREATE TABLE IF NOT EXISTS agent_arrival_routine (
     agent TEXT NOT NULL, routine TEXT NOT NULL, written TEXT NOT NULL, settled INTEGER NOT NULL,
     PRIMARY KEY (agent, routine));
+CREATE TABLE IF NOT EXISTS agent_arrived (thread TEXT PRIMARY KEY, handoff TEXT NOT NULL);
 ";
+
+pub(crate) const MAX_ARRIVED: i64 = 1000;
+
+pub(crate) type Change = (AgentChangeKind, Option<String>, Option<String>);
 
 pub(crate) struct Arrival<'a> {
     pub id: &'a str,
@@ -23,6 +28,7 @@ pub(crate) struct Arrival<'a> {
     pub set: Option<&'a str>,
     pub handoff: &'a str,
     pub seen: &'a Snapshot,
+    pub changes: Vec<Change>,
 }
 
 pub(crate) struct RoutineCopy {
@@ -42,7 +48,7 @@ pub(crate) fn begin(db: &Connection, thread: &str) -> Result<String, String> {
         .map_err(failed)
 }
 
-pub(crate) fn finish(db: &mut Connection, arrival: &Arrival) -> Result<(), String> {
+pub(crate) fn finish(db: &mut Connection, arrival: Arrival) -> Result<(), String> {
     let id = arrival.id;
     let tx = db.transaction().map_err(failed)?;
     let instructions = &arrival.seen.instructions;
@@ -54,6 +60,9 @@ pub(crate) fn finish(db: &mut Connection, arrival: &Arrival) -> Result<(), Strin
     agents::set_tools(&tx, id, arrival.set)?;
     agents::set_seen(&tx, id, arrival.seen)?;
     agents::set_mark(&tx, id, Mark::Carried, Some(arrival.handoff))?;
+    for change in arrival.changes {
+        agents::record(&tx, id, arrival.thread, None, false, change)?;
+    }
     tx.execute("DELETE FROM agent_arrival_routine WHERE agent = ?1", [id])
         .map_err(failed)?;
     crate::thread_sets::keep_copy(&tx, arrival.thread)?;
@@ -73,8 +82,41 @@ pub(crate) fn end(db: &Connection, id: &str) -> Result<(), String> {
 
 pub(crate) fn acknowledged(db: &Connection, thread: &str, handoff: &str) -> Result<bool, String> {
     let sql = "SELECT EXISTS (SELECT 1 FROM agent_profile p JOIN agent_thread t ON t.agent = p.id
-               WHERE t.thread = ?1 AND p.carried = ?2 AND ?2 <> '')";
+               WHERE t.thread = ?1 AND p.carried = ?2 AND ?2 <> '')
+               OR EXISTS (SELECT 1 FROM agent_arrived WHERE thread = ?1 AND handoff = ?2)";
     db.query_row(sql, [thread, handoff], |row| row.get(0))
+        .map_err(failed)
+}
+
+pub(crate) fn remember(db: &Connection, id: &str) -> Result<(), String> {
+    db.execute(
+        "INSERT OR REPLACE INTO agent_arrived (thread, handoff)
+         SELECT t.thread, p.carried FROM agent_profile p JOIN agent_thread t ON t.agent = p.id
+         WHERE p.id = ?1 AND t.generation = 0 AND p.carried <> ''",
+        [id],
+    )
+    .map_err(failed)?;
+    db.execute(
+        "DELETE FROM agent_arrived WHERE rowid NOT IN
+         (SELECT rowid FROM agent_arrived ORDER BY rowid DESC LIMIT ?1)",
+        [MAX_ARRIVED],
+    )
+    .map_err(failed)
+    .map(|_| ())
+}
+
+pub(crate) fn may_be_forgotten(db: &Connection, thread: &str) -> Result<bool, String> {
+    let sql = "SELECT EXISTS (SELECT 1 FROM agent_thread WHERE thread = ?1)
+               OR EXISTS (SELECT 1 FROM agent_arrived WHERE thread = ?1)
+               OR (SELECT count(*) FROM agent_arrived) >= ?2";
+    db.query_row(sql, params![thread, MAX_ARRIVED], |row| row.get(0))
+        .map_err(failed)
+}
+
+pub(crate) fn unfinished(db: &Connection, thread: &str) -> Result<Option<String>, String> {
+    let sql = "SELECT agent FROM agent_arrival WHERE thread = ?1";
+    db.query_row(sql, [thread], |row| row.get(0))
+        .optional()
         .map_err(failed)
 }
 
