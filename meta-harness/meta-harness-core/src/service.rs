@@ -737,6 +737,7 @@ impl Session {
                 to(host.lookup_repository(&repository).await?)
             }
             HostCall::Threads => to(host.threads().await?),
+            HostCall::SearchThreads { query } => to(host.search_threads(&query).await?),
             HostCall::CloneProject { remote_url, path } => {
                 to(host.clone_project(&remote_url, &path).await?)
             }
@@ -833,7 +834,6 @@ impl Session {
             }
             ProjectCall::Rename { thread, title } => to(project.rename(&thread, &title).await?),
             ProjectCall::Change { thread, change } => to(project.change(&thread, &change).await?),
-            ProjectCall::Search { query } => to(project.search(&query).await?),
             ProjectCall::MoveThread { thread, root } => {
                 to(project.move_thread(&thread, root.as_deref()).await?)
             }
@@ -924,6 +924,10 @@ impl Session {
             Stream::AgentAnnouncements => {
                 let items = agent_announcement_items(self.shared.announced.subscribe());
                 answer(out, id, Value::Null, items).await;
+            }
+            Stream::ThreadChanges => {
+                let changes = self.host().thread_changes().await?;
+                answer(out, id, Value::Null, watch_items(changes)).await;
             }
             Stream::Servers { root, id: thread } => {
                 let watch = self.thread(&root, &thread).await?.servers().await?;

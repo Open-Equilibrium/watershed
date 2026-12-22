@@ -116,10 +116,12 @@ class WorkspaceGeneralPane extends StatefulWidget {
     super.key,
     required this.state,
     this.dir = 'Workspace',
+    this.notifications,
   });
 
   final WorkspaceState state;
   final String dir;
+  final Widget? notifications;
 
   @override
   State<WorkspaceGeneralPane> createState() => _WorkspaceGeneralPaneState();
@@ -183,6 +185,7 @@ class _WorkspaceGeneralPaneState extends State<WorkspaceGeneralPane>
               ?.copyWith(fontWeight: WsMetrics.fwSemibold),
         ),
         const SizedBox(height: WsMetrics.space4),
+        ?widget.notifications,
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
