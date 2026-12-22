@@ -1,3 +1,5 @@
+import '../../editing/lines.dart';
+
 enum InlineMark { bold, italic, strike, code }
 
 typedef InlinePiece = ({int start, int end, Set<InlineMark> marks});
@@ -36,6 +38,7 @@ List<InlinePiece> inlineMarkdown(
   for (final (:start, :end) in whole) {
     text = text.replaceRange(start, end, '\uFFFC' * (end - start));
   }
+  text = Lines.drawn(text);
   final root = <InlinePiece>[];
   if (text.isEmpty) return root;
   if (!text.contains(_delimiters)) {

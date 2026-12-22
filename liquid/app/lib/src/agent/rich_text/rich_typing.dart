@@ -54,7 +54,7 @@ extension on RichDraft {
     final lead = kinds[line].lead;
     final start = _lines.startOf(line) + lead;
     if (offset < start) return null;
-    final content = _lines.shown(line).substring(lead);
+    final content = _lines.raw(line).substring(lead);
     final column = offset - start;
     final whole = _wholeIn(line, lead);
     final blank = typed.trim().isEmpty;
@@ -292,7 +292,7 @@ extension on RichDraft {
       return null;
     }
     final start = _lines.startOf(line);
-    final body = _lines.shown(line);
+    final body = _lines.raw(line);
     if (replaced.start == start && replaced.end == start + body.length) {
       if (line < 2 || !_blank(line - 1)) return null;
       final above = kinds[line - 2];

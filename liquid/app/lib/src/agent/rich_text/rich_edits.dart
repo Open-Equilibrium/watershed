@@ -30,12 +30,11 @@ extension RichEdits on RichDraft {
     if (now.inCode || caret - start > now.lead) return null;
     final above = line == 0 ? null : kinds[line - 1];
     TextEditingValue bare({String before = '', String after = ''}) {
-      final content = _lines
-          .shown(line)
-          .substring(min(now.lead, _lines.shown(line).length));
+      final text = _lines.raw(line);
+      final content = text.substring(min(now.lead, text.length));
       return _applied(value.text, (
         start: start,
-        end: _lines.endOf(line),
+        end: start + text.length,
         text: '$before$content$after',
         caret: start + before.length,
       ));
@@ -120,12 +119,15 @@ extension RichEdits on RichDraft {
         ));
       }
       final moved = [
-        for (var line = first; line <= last; line++)
+        for (final code
+            in text
+                .substring(_lines.startOf(first), _lines.endOf(last))
+                .split('\n'))
           back
-              ? _lines.shown(line).replaceFirst(RegExp('^(?:\t| {1,2})'), '')
-              : _lines.shown(line).trim().isEmpty
-              ? _lines.shown(line)
-              : '  ${_lines.shown(line)}',
+              ? code.replaceFirst(RegExp('^(?:\t| {1,2})'), '')
+              : code.trim().isEmpty
+              ? code
+              : '  $code',
       ];
       return _kept(value, first, last, moved.join('\n'));
     }
@@ -226,7 +228,7 @@ extension RichEdits on RichDraft {
     ) {
       if (kinds[line].inCode) continue;
       final lead = kinds[line].lead;
-      final content = _lines.shown(line).substring(lead);
+      final content = _lines.raw(line).substring(lead);
       final start = _lines.startOf(line) + lead;
       final runs = <InlineRun>[];
       final picked = <bool>[];
@@ -279,11 +281,8 @@ extension RichEdits on RichDraft {
           _lines.startOf(line) + kinds[line].lead + next.length - text.length;
       if (index == 0) from = start + source.starts[picked.indexOf(true)];
       to = start + source.ends[picked.lastIndexOf(true)];
-      next = next.replaceRange(
-        start,
-        _lines.endOf(line) + next.length - text.length,
-        source.text,
-      );
+      final length = _lines.raw(line).length - kinds[line].lead;
+      next = next.replaceRange(start, start + length, source.text);
     }
     return TextEditingValue(
       text: next,
