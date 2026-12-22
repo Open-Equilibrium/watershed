@@ -622,6 +622,7 @@ class BridgeHit {
   final String? page;
   final BridgeRowPage? rowPage;
   final String text;
+  final String? shownId;
 
   const BridgeHit({
     required this.found,
@@ -629,6 +630,7 @@ class BridgeHit {
     this.page,
     this.rowPage,
     required this.text,
+    this.shownId,
   });
 
   @override
@@ -637,7 +639,8 @@ class BridgeHit {
       id.hashCode ^
       page.hashCode ^
       rowPage.hashCode ^
-      text.hashCode;
+      text.hashCode ^
+      shownId.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -648,7 +651,8 @@ class BridgeHit {
           id == other.id &&
           page == other.page &&
           rowPage == other.rowPage &&
-          text == other.text;
+          text == other.text &&
+          shownId == other.shownId;
 }
 
 class BridgeMutation {
@@ -705,6 +709,7 @@ class BridgeMutation {
   final String? source;
   final String? table;
   final String? agent;
+  final String? prefix;
 
   const BridgeMutation({
     required this.kind,
@@ -760,6 +765,7 @@ class BridgeMutation {
     this.source,
     this.table,
     this.agent,
+    this.prefix,
   });
 
   @override
@@ -816,7 +822,8 @@ class BridgeMutation {
       template.hashCode ^
       source.hashCode ^
       table.hashCode ^
-      agent.hashCode;
+      agent.hashCode ^
+      prefix.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -875,7 +882,8 @@ class BridgeMutation {
           template == other.template &&
           source == other.source &&
           table == other.table &&
-          agent == other.agent;
+          agent == other.agent &&
+          prefix == other.prefix;
 }
 
 enum BridgeMutationKind {
@@ -938,6 +946,8 @@ enum BridgeMutationKind {
   renameDatabase,
   setTableIcon,
   addField,
+  addIdField,
+  setPrefix,
   renameField,
   setFieldFormula,
   setFieldKind,
@@ -1172,6 +1182,7 @@ enum BridgeQueryKind {
   proposals,
   agentRoles,
   agentGrants,
+  rowsWithId,
 }
 
 class BridgeResource {
