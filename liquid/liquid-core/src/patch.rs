@@ -1,9 +1,10 @@
 use std::collections::HashMap;
 
+use automerge::legacy::{ObjectId, OpId};
 use automerge::marks::Mark;
 use automerge::transaction::Transactable;
 use automerge::{
-    AutoCommit, ObjId, ObjType, Patch, PatchAction, Prop, ROOT, ReadDoc, ScalarValue, Value,
+    AutoCommit, Change, ObjId, ObjType, Patch, PatchAction, Prop, ROOT, ReadDoc, ScalarValue, Value,
 };
 
 use crate::Error;
@@ -108,6 +109,57 @@ pub(crate) fn apply(doc: &mut AutoCommit, ids: &mut Ids, patches: Vec<Patch>) ->
         }
     }
     Ok(())
+}
+
+fn shown_objects(patch: &Patch) -> Vec<&ObjId> {
+    match &patch.action {
+        PatchAction::PutMap { value, .. } | PatchAction::PutSeq { value, .. } => value
+            .0
+            .is_object()
+            .then_some(&value.1)
+            .into_iter()
+            .collect(),
+        PatchAction::Insert { values, .. } => values
+            .iter()
+            .filter(|(value, _, _)| value.is_object())
+            .map(|(_, id, _)| id)
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+pub(crate) fn of_change(doc: &mut AutoCommit, change: &Change, back: bool) -> Vec<Patch> {
+    let made = |object: &ObjId| {
+        matches!(object, ObjId::Id(counter, actor, _)
+            if actor == change.actor_id()
+                && (change.start_op().get()..=change.max_op()).contains(counter))
+    };
+    let (this, deps) = (vec![change.hash()], change.deps().to_vec());
+    let (from, to) = if back { (this, deps) } else { (deps, this) };
+    let mut objects: Vec<ObjId> = change
+        .decode()
+        .operations
+        .into_iter()
+        .map(|operation| match operation.obj {
+            ObjectId::Root => ROOT,
+            ObjectId::Id(OpId(counter, actor)) => ObjId::Id(counter, actor, 0),
+        })
+        .filter(|object| !back || !made(object))
+        .collect();
+    objects.sort();
+    objects.dedup();
+    let mut patches = Vec::new();
+    for object in &objects {
+        patches.extend(doc.diff_obj(object, &from, &to, false).unwrap_or_default());
+    }
+    let reappears = patches
+        .iter()
+        .flat_map(shown_objects)
+        .any(|object| !made(object));
+    if reappears {
+        return doc.diff(&from, &to);
+    }
+    patches
 }
 
 pub(crate) fn touched(patches: &[Patch]) -> Vec<(ObjId, String)> {

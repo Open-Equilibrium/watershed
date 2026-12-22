@@ -83,7 +83,7 @@ impl<S: Store> Workspace<S> {
                 || self
                     .doc(document)
                     .ok()
-                    .and_then(|doc| doc.get_change_by_hash(hash))
+                    .and_then(|doc| doc.get_change_meta_by_hash(hash).map(|_| ()))
                     .is_some()
         })
     }

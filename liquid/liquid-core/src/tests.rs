@@ -3123,3 +3123,113 @@ fn an_export_stops_reading_at_the_first_text_past_its_limit() {
     assert_eq!(export(1_000), Error::Storage("unreadable".into()));
     assert_eq!(export(50), Error::TooLarge);
 }
+
+#[test]
+fn the_patches_of_a_change_match_a_comparison_of_the_whole_document() {
+    let owner = Actor::Person(PersonId::new("benni"));
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    let (block, first) = add_text(&mut workspace, &page, None, "one two");
+    let (_, second) = add_text(&mut workspace, &page, Some(first.clone()), "three");
+    let splice = crate::SectionEdit::Splice {
+        at: 4,
+        delete: 2,
+        insert: "x".into(),
+    };
+    let split = crate::SectionEdit::Split {
+        at: 3,
+        style: crate::TextStyle::Bullet,
+    };
+    let Created::Block { block: table, .. } = created(
+        &mut workspace,
+        Mutation::AddDatabaseBlock {
+            id: None,
+            page: page.clone(),
+            after: None,
+            name: "Costs".into(),
+            layout: Layout::Table,
+        },
+    ) else {
+        panic!("a Table")
+    };
+    let field = workspace.database(&table).unwrap().unwrap().fields[0]
+        .id
+        .clone();
+    let Created::Row(row) = created(
+        &mut workspace,
+        Mutation::AddRow {
+            block: table.clone(),
+            place: Place::Last,
+            cells: vec![(field.clone(), crate::Cell::Text("Rent".into()))],
+        },
+    ) else {
+        panic!("a row")
+    };
+    let cell = |value| Mutation::SetCell {
+        block: table.clone(),
+        row: row.clone(),
+        field: field.clone(),
+        value,
+    };
+    for mutation in [
+        Mutation::EditSection {
+            page: page.clone(),
+            block: block.clone(),
+            edits: vec![splice, split],
+        },
+        Mutation::EditSection {
+            page: page.clone(),
+            block: block.clone(),
+            edits: vec![
+                crate::SectionEdit::Indent { at: 3, level: 1 },
+                crate::SectionEdit::Split {
+                    at: 8,
+                    style: crate::TextStyle::Quote,
+                },
+                crate::SectionEdit::Splice {
+                    at: 3,
+                    delete: 6,
+                    insert: String::new(),
+                },
+            ],
+        },
+        Mutation::MoveViews {
+            page: page.clone(),
+            first: second.clone(),
+            last: second.clone(),
+            after: None,
+        },
+        cell(crate::Cell::Text("Food".into())),
+        cell(crate::Cell::Empty),
+        Mutation::RemoveRow {
+            block: table.clone(),
+            row: row.clone(),
+        },
+        Mutation::RemoveView {
+            page: page.clone(),
+            view: second,
+        },
+    ] {
+        apply(&mut workspace, mutation).unwrap();
+        workspace.undo(&owner).unwrap().unwrap();
+        workspace.redo(&owner).unwrap().unwrap();
+    }
+    let mut compared = 0;
+    for action in workspace.history(None, usize::MAX).unwrap() {
+        for (document, hash) in &action.changes {
+            let doc = workspace.doc(document).unwrap();
+            let change = doc.get_change_by_hash(hash).unwrap();
+            let deps = change.deps().to_vec();
+            assert_eq!(
+                crate::patch::of_change(doc, &change, false),
+                doc.diff(&deps, &[*hash]),
+            );
+            assert_eq!(
+                crate::patch::of_change(doc, &change, true),
+                doc.diff(&[*hash], &deps),
+            );
+            compared += 1;
+        }
+    }
+    assert!(compared > 20);
+}

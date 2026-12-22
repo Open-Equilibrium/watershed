@@ -5,7 +5,7 @@ use automerge::{AutoCommit, ChangeHash, ObjType, Prop, ROOT, ReadDoc, Value};
 use crate::model::{self, AREAS, BLOCKS, KIND, NAME, PAGES, TABLES, TITLE};
 use crate::store::Store;
 use crate::workspace::Workspace;
-use crate::{Action, ActionId, BlockId, Document, Error, PageId};
+use crate::{Action, ActionId, BlockId, Document, Error, PageId, patch};
 
 const LIMIT: usize = 300;
 const SKIP: &[&str] = &[
@@ -62,7 +62,7 @@ pub(crate) fn paths(
     };
     let deps = change.deps().to_vec();
     let mut found: Vec<Vec<String>> = Vec::new();
-    for patch in doc.diff(&deps, &[*hash]) {
+    for patch in patch::of_change(doc, &change, false) {
         let last = match &patch.action {
             automerge::PatchAction::PutMap { key, .. }
             | automerge::PatchAction::DeleteMap { key } => Some(key.as_str()),
@@ -306,7 +306,7 @@ impl<S: Store> Workspace<S> {
             let doc = self.doc(&document)?;
             if then
                 .iter()
-                .any(|hash| doc.get_change_by_hash(hash).is_none())
+                .any(|hash| doc.get_change_meta_by_hash(hash).is_none())
             {
                 continue;
             }

@@ -111,9 +111,8 @@ impl<S: Store> Workspace<S> {
         for (document, hash) in actions.iter().flat_map(|action| &action.changes) {
             let doc = self.doc(document).map_err(|_| Error::Purged)?;
             let change = doc.get_change_by_hash(hash).ok_or(Error::Purged)?;
-            let deps = change.deps().to_vec();
             let current = doc.get_heads();
-            let undoes: HashSet<_> = patch::touched(&doc.diff(&deps, &[*hash]))
+            let undoes: HashSet<_> = patch::touched(&patch::of_change(doc, &change, false))
                 .into_iter()
                 .collect();
             let group: Vec<ChangeHash> = actions
@@ -209,16 +208,8 @@ impl<S: Store> Workspace<S> {
             };
             let mut replay = Vec::new();
             for hash in order {
-                let deps = doc
-                    .get_change_by_hash(&hash)
-                    .ok_or(Error::Purged)?
-                    .deps()
-                    .to_vec();
-                replay.push(if anchors.is_some() {
-                    probe.diff(&deps, &[hash])
-                } else {
-                    probe.diff(&[hash], &deps)
-                });
+                let change = doc.get_change_by_hash(&hash).ok_or(Error::Purged)?;
+                replay.push(patch::of_change(&mut probe, &change, anchors.is_none()));
             }
             let mut fork = match anchors {
                 Some(anchors) => {

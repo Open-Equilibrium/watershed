@@ -315,8 +315,7 @@ impl<S: Store> Workspace<S> {
             let Some(change) = doc.get_change_by_hash(hash) else {
                 continue;
             };
-            let deps = change.deps().to_vec();
-            let keys = crate::patch::touched(&doc.diff(&deps, &[*hash]));
+            let keys = crate::patch::touched(&crate::patch::of_change(doc, &change, false));
             undoes.entry(document.clone()).or_default().extend(keys);
         }
         for action in recent[..oldest].iter().rev() {
@@ -331,8 +330,7 @@ impl<S: Store> Workspace<S> {
                 let Some(change) = doc.get_change_by_hash(hash) else {
                     continue;
                 };
-                let deps = change.deps().to_vec();
-                if crate::patch::touched(&doc.diff(&deps, &[*hash]))
+                if crate::patch::touched(&crate::patch::of_change(doc, &change, false))
                     .iter()
                     .any(|key| keys.contains(key))
                 {
@@ -793,7 +791,7 @@ impl<S: Store> Workspace<S> {
         action.changes.iter().all(|(document, hash)| {
             self.doc(document)
                 .ok()
-                .and_then(|doc| doc.get_change_by_hash(hash))
+                .and_then(|doc| doc.get_change_meta_by_hash(hash).map(|_| ()))
                 .is_some()
         })
     }
