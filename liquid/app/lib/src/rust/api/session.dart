@@ -406,6 +406,7 @@ abstract class AgentProject implements RustOpaqueInterface {
     required List<BridgeAttachment> attachments,
     required List<BridgeReviewComment> reviewComments,
     required List<BridgePreviewAnnotation> previewAnnotations,
+    required List<BridgeThreadReference> threads,
     required BridgeSetChoice choice,
     required BridgeToolChanges changes,
   });
@@ -420,6 +421,7 @@ abstract class AgentProject implements RustOpaqueInterface {
     required List<BridgeAttachment> attachments,
     required List<BridgeReviewComment> reviewComments,
     required List<BridgePreviewAnnotation> previewAnnotations,
+    required List<BridgeThreadReference> threads,
   });
 
   Future<void> undoThread({

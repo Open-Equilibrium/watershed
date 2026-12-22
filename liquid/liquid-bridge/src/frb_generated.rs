@@ -6118,6 +6118,8 @@ fn wire__crate__api__session__AgentProject_start_impl(
                 <Vec<crate::api::session::BridgeReviewComment>>::sse_decode(&mut deserializer);
             let api_preview_annotations =
                 <Vec<crate::api::session::BridgePreviewAnnotation>>::sse_decode(&mut deserializer);
+            let api_threads =
+                <Vec<crate::api::session::BridgeThreadReference>>::sse_decode(&mut deserializer);
             let api_choice =
                 <crate::api::thread_tools::BridgeSetChoice>::sse_decode(&mut deserializer);
             let api_changes =
@@ -6152,6 +6154,7 @@ fn wire__crate__api__session__AgentProject_start_impl(
                         api_attachments,
                         api_review_comments,
                         api_preview_annotations,
+                        api_threads,
                         api_choice,
                         api_changes,
                     )?;
@@ -6199,6 +6202,8 @@ fn wire__crate__api__session__AgentProject_start_built_in_impl(
                 <Vec<crate::api::session::BridgeReviewComment>>::sse_decode(&mut deserializer);
             let api_preview_annotations =
                 <Vec<crate::api::session::BridgePreviewAnnotation>>::sse_decode(&mut deserializer);
+            let api_threads =
+                <Vec<crate::api::session::BridgeThreadReference>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, String>((move || {
@@ -6227,6 +6232,7 @@ fn wire__crate__api__session__AgentProject_start_built_in_impl(
                         api_attachments,
                         api_review_comments,
                         api_preview_annotations,
+                        api_threads,
                     )?;
                     std::result::Result::Ok(output_ok)
                 })())

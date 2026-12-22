@@ -722,6 +722,7 @@ abstract class RustLibApi extends BaseApi {
     required List<BridgeAttachment> attachments,
     required List<BridgeReviewComment> reviewComments,
     required List<BridgePreviewAnnotation> previewAnnotations,
+    required List<BridgeThreadReference> threads,
     required BridgeSetChoice choice,
     required BridgeToolChanges changes,
   });
@@ -737,6 +738,7 @@ abstract class RustLibApi extends BaseApi {
     required List<BridgeAttachment> attachments,
     required List<BridgeReviewComment> reviewComments,
     required List<BridgePreviewAnnotation> previewAnnotations,
+    required List<BridgeThreadReference> threads,
   });
 
   Future<void> crateApiSessionAgentProjectUndoThread({
@@ -6758,6 +6760,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required List<BridgeAttachment> attachments,
     required List<BridgeReviewComment> reviewComments,
     required List<BridgePreviewAnnotation> previewAnnotations,
+    required List<BridgeThreadReference> threads,
     required BridgeSetChoice choice,
     required BridgeToolChanges changes,
   }) {
@@ -6783,6 +6786,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             previewAnnotations,
             serializer,
           );
+          sse_encode_list_bridge_thread_reference(threads, serializer);
           sse_encode_box_autoadd_bridge_set_choice(choice, serializer);
           sse_encode_box_autoadd_bridge_tool_changes(changes, serializer);
           pdeCallFfi(
@@ -6811,6 +6815,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           attachments,
           reviewComments,
           previewAnnotations,
+          threads,
           choice,
           changes,
         ],
@@ -6835,6 +6840,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           "attachments",
           "reviewComments",
           "previewAnnotations",
+          "threads",
           "choice",
           "changes",
         ],
@@ -6852,6 +6858,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required List<BridgeAttachment> attachments,
     required List<BridgeReviewComment> reviewComments,
     required List<BridgePreviewAnnotation> previewAnnotations,
+    required List<BridgeThreadReference> threads,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -6873,6 +6880,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             previewAnnotations,
             serializer,
           );
+          sse_encode_list_bridge_thread_reference(threads, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -6897,6 +6905,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           attachments,
           reviewComments,
           previewAnnotations,
+          threads,
         ],
         apiImpl: this,
       ),
@@ -6917,6 +6926,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           "attachments",
           "reviewComments",
           "previewAnnotations",
+          "threads",
         ],
       );
 
@@ -53298,6 +53308,7 @@ class AgentProjectImpl extends RustOpaque implements AgentProject {
     required List<BridgeAttachment> attachments,
     required List<BridgeReviewComment> reviewComments,
     required List<BridgePreviewAnnotation> previewAnnotations,
+    required List<BridgeThreadReference> threads,
     required BridgeSetChoice choice,
     required BridgeToolChanges changes,
   }) => RustLib.instance.api.crateApiSessionAgentProjectStart(
@@ -53313,6 +53324,7 @@ class AgentProjectImpl extends RustOpaque implements AgentProject {
     attachments: attachments,
     reviewComments: reviewComments,
     previewAnnotations: previewAnnotations,
+    threads: threads,
     choice: choice,
     changes: changes,
   );
@@ -53327,6 +53339,7 @@ class AgentProjectImpl extends RustOpaque implements AgentProject {
     required List<BridgeAttachment> attachments,
     required List<BridgeReviewComment> reviewComments,
     required List<BridgePreviewAnnotation> previewAnnotations,
+    required List<BridgeThreadReference> threads,
   }) => RustLib.instance.api.crateApiSessionAgentProjectStartBuiltIn(
     that: this,
     thread: thread,
@@ -53338,6 +53351,7 @@ class AgentProjectImpl extends RustOpaque implements AgentProject {
     attachments: attachments,
     reviewComments: reviewComments,
     previewAnnotations: previewAnnotations,
+    threads: threads,
   );
 
   Future<void> undoThread({
