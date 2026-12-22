@@ -1982,6 +1982,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeTable dco_decode_bridge_table(dynamic raw);
 
   @protected
+  BridgeTakenBlock dco_decode_bridge_taken_block(dynamic raw);
+
+  @protected
   BridgeTargetKind dco_decode_bridge_target_kind(dynamic raw);
 
   @protected
@@ -2833,6 +2836,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeTable> dco_decode_list_bridge_table(dynamic raw);
+
+  @protected
+  List<BridgeTakenBlock> dco_decode_list_bridge_taken_block(dynamic raw);
 
   @protected
   List<BridgeTaskProject> dco_decode_list_bridge_task_project(dynamic raw);
@@ -5929,6 +5935,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeTable sse_decode_bridge_table(SseDeserializer deserializer);
 
   @protected
+  BridgeTakenBlock sse_decode_bridge_taken_block(SseDeserializer deserializer);
+
+  @protected
   BridgeTargetKind sse_decode_bridge_target_kind(SseDeserializer deserializer);
 
   @protected
@@ -7132,6 +7141,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeTable> sse_decode_list_bridge_table(SseDeserializer deserializer);
+
+  @protected
+  List<BridgeTakenBlock> sse_decode_list_bridge_taken_block(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<BridgeTaskProject> sse_decode_list_bridge_task_project(
@@ -11154,6 +11168,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_bridge_table(BridgeTable self, SseSerializer serializer);
 
   @protected
+  void sse_encode_bridge_taken_block(
+    BridgeTakenBlock self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_target_kind(
     BridgeTargetKind self,
     SseSerializer serializer,
@@ -12695,6 +12715,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_table(
     List<BridgeTable> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_taken_block(
+    List<BridgeTakenBlock> self,
     SseSerializer serializer,
   );
 
