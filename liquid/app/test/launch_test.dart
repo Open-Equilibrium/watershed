@@ -145,6 +145,7 @@ void main() {
         () => links.setVersionCheck(studio, on: false, environment: 'env-old'),
         () => links.fixVersion(studio, '{}', environment: 'env-old'),
         () => links.setThreads(studio, environment: 'env-old'),
+        () => links.sets(studio, environment: 'env-old'),
         () => links.check(
           studio,
           'mail.json',

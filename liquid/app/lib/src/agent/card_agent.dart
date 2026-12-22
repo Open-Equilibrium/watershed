@@ -130,7 +130,10 @@ class _AgentSectionState extends State<AgentSection> with Listening {
                       onTap: () => unawaited(
                         showAgentIcon(context, agents, widget.hosted),
                       ),
-                      child: AgentIcon(title: agent.title, icon: agent.icon),
+                      child: AgentIcon(
+                        title: agent.named ? agent.title : null,
+                        icon: agent.icon,
+                      ),
                     ),
                   ),
                   Flexible(

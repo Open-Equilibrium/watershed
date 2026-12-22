@@ -227,7 +227,7 @@ class _ComposerState extends State<Composer> with Listening {
   }
 
   void _toolsChanged() {
-    _mentions.forget();
+    _mentions.forgetCatalog();
     _offer();
   }
 

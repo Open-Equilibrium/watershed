@@ -70,6 +70,15 @@ fn updated(thread: Value) -> Value {
     json!({"kind": "thread.updated", "location": "active", "thread": thread})
 }
 
+fn at(sequence: u64, mut item: Value) -> Value {
+    if item["snapshot"].is_object() {
+        item["snapshot"]["snapshotSequence"] = sequence.into();
+    } else {
+        item["sequence"] = sequence.into();
+    }
+    item
+}
+
 fn managed(sets: &Sets) -> Managed {
     let every = sets.sets.iter();
     Managed {
@@ -294,7 +303,7 @@ async fn a_refused_thread_waits_while_other_threads_change_and_tries_again_once_
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_thread_t3_removes_loses_its_set_but_an_archived_one_and_an_agents_own_keep_theirs() {
-    let threads = ["gone", "archived", "own", "listed"];
+    let threads = ["gone", "archived", "own", "last", "listed"];
     let rows = threads.map(|thread| row(thread, json!({}), Value::Null));
     let [first, failing] = [(); 2].map(|()| std::sync::atomic::AtomicBool::new(true));
     let once = |flag: &std::sync::atomic::AtomicBool| {
@@ -302,7 +311,7 @@ async fn a_thread_t3_removes_loses_its_set_but_an_archived_one_and_an_agents_own
     };
     let fake = Fake::start(move |tag, _, id| match tag {
         SHELL if once(&first) => vec![chunk(id, vec![listed(rows.to_vec())])],
-        SHELL => vec![chunk(id, vec![listed(vec![rows[3].clone()])])],
+        SHELL => vec![chunk(id, vec![listed(vec![rows[4].clone()])])],
         "orchestration.getArchivedShellSnapshot" if once(&failing) => {
             let refusal = json!([{"_tag": "Fail", "error": {"message": "Later."}}]);
             vec![fail(id, refusal)]
@@ -320,13 +329,13 @@ async fn a_thread_t3_removes_loses_its_set_but_an_archived_one_and_an_agents_own
     fake.received(SHELL, 1).await;
     fake.push(
         SHELL,
-        ["gone", "archived", "own"]
+        ["gone", "archived", "own", "last"]
             .map(|thread| json!({"kind": "thread.removed", "location": "active", "threadId": thread}))
             .to_vec(),
     );
     let kept = || thread_sets::all(&following.store.db()).unwrap();
-    until("the removed thread's set is dropped".to_owned(), || {
-        !kept().contains_key("gone")
+    until("the last removal is handled".to_owned(), || {
+        !kept().contains_key("last")
     })
     .await;
     let kept: Vec<_> = kept().into_keys().collect();
@@ -478,19 +487,21 @@ async fn an_apply_switches_idle_threads_on_before_it_returns() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn an_apply_switches_each_thread_once_while_the_host_follows_t3() {
-    let state = std::sync::Mutex::new((String::new(), json!({})));
+    let state = std::sync::Mutex::new((String::new(), json!({}), 1));
     let fake = Fake::start(move |tag, command, id| {
-        let (follower, tools) = &mut *state.lock().unwrap();
+        let (follower, tools, sequence) = &mut *state.lock().unwrap();
         if tag == SHELL {
             if follower.is_empty() {
                 id.clone_into(follower);
             }
             let idle = row("idle", tools.clone(), Value::Null);
-            return vec![chunk(id, vec![listed(vec![idle])])];
+            return vec![chunk(id, vec![at(*sequence, listed(vec![idle]))])];
         }
         *tools = command["toolOverrides"].clone();
-        let shown = updated(row("idle", tools.clone(), Value::Null));
-        vec![chunk(follower, vec![shown]), ok(id, json!({}))]
+        *sequence += 1;
+        let shown = at(*sequence, updated(row("idle", tools.clone(), Value::Null)));
+        let answer = ok(id, json!({"sequence": *sequence}));
+        vec![chunk(follower, vec![shown]), answer]
     })
     .await;
     let everyday = |server| sets(None, &[("everyday", &[], &[server])]);
@@ -508,6 +519,129 @@ async fn an_apply_switches_each_thread_once_while_the_host_follows_t3() {
     let sent = pushed(&fake).into_iter().map(|(_, servers)| servers);
     let each_once = ["mail", "wiki", "news"].map(|server| json!({server: true}));
     assert_eq!(sent.collect::<Vec<_>>(), each_once);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_event_older_than_what_the_host_read_or_sent_never_makes_it_send_again() {
+    let mail = |thread: &str| row(thread, json!({"mcpServers": {"mail": true}}), Value::Null);
+    let state = std::sync::Mutex::new((String::new(), 0));
+    let fake = Fake::start(move |tag, _, id| {
+        let (follower, sent) = &mut *state.lock().unwrap();
+        if tag == SHELL {
+            let first = follower.is_empty();
+            if first {
+                id.clone_into(follower);
+            }
+            let rows = listed(vec![mail("idle"), mail("changed")]);
+            return vec![chunk(id, vec![at(if first { 1 } else { 5 }, rows)])];
+        }
+        *sent += 1;
+        let mut answer = vec![ok(id, json!({"sequence": 6 + *sent}))];
+        if *sent == 2 {
+            let older = [(4, "idle"), (6, "idle"), (9, "changed")];
+            let older = older.map(|(sequence, thread)| at(sequence, updated(mail(thread))));
+            answer.push(chunk(follower, older.to_vec()));
+        }
+        answer
+    })
+    .await;
+    let everyday = |server| sets(None, &[("everyday", &[], &[server])]);
+    let bound = [("idle", "everyday"), ("changed", "everyday")];
+    let following = Following::start(&fake, &bound, Some(everyday("mail"))).await;
+    fake.received(SHELL, 1).await;
+    apply(&following.store, &everyday("wiki"));
+    let settling = following.tools.settle(&following.client, &following.store);
+    settling.await.unwrap();
+    fake.received(COMMAND, 3).await;
+    let sent: Vec<_> = pushed(&fake)
+        .into_iter()
+        .map(|(thread, _)| thread)
+        .collect();
+    assert_eq!(sent, ["changed", "idle", "changed"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_event_t3_labels_older_than_it_is_still_brings_what_the_thread_does_now() {
+    let on = |server: &str| json!({"mcpServers": {server: true}});
+    let state = std::sync::Mutex::new((String::new(), 0));
+    let fake = Fake::start(move |tag, _, id| {
+        let (follower, sent) = &mut *state.lock().unwrap();
+        let ended = row("ended", on("mail"), Value::Null);
+        let changed = row("changed", json!({}), Value::Null);
+        let started = row("started", on("wiki"), json!("run-2"));
+        match tag {
+            SHELL if *sent >= 3 => {
+                let now = listed(vec![ended, changed, started]);
+                return vec![chunk(id, vec![at(20, now)])];
+            }
+            SHELL => {
+                let first = follower.is_empty();
+                if first {
+                    id.clone_into(follower);
+                }
+                let idle = ["changed", "gone", "started"];
+                let mut before = idle.map(|id| row(id, on("mail"), Value::Null)).to_vec();
+                before.push(row("ended", on("mail"), json!("run-1")));
+                return vec![chunk(
+                    id,
+                    vec![at(if first { 1 } else { 5 }, listed(before))],
+                )];
+            }
+            COMMAND => *sent += 1,
+            _ => return vec![ok(id, json!({"threads": []}))],
+        }
+        let sequence = *sent + if *sent > 3 { 20 } else { 5 };
+        let mut answer = vec![ok(id, json!({"sequence": sequence}))];
+        if *sent == 3 {
+            let gone = json!({"kind": "thread.removed", "location": "active", "threadId": "gone"});
+            let late = [updated(ended), updated(changed), updated(started), gone];
+            let late = late.map(|item| at(4, item)).to_vec();
+            answer.push(chunk(follower, late));
+        }
+        answer
+    })
+    .await;
+    let everyday = |server| sets(None, &[("everyday", &[], &[server])]);
+    let bound = ["changed", "ended", "gone", "started"].map(|thread| (thread, "everyday"));
+    let following = Following::start(&fake, &bound, Some(everyday("mail"))).await;
+    fake.received(SHELL, 1).await;
+    apply(&following.store, &everyday("wiki"));
+    let settling = following.tools.settle(&following.client, &following.store);
+    settling.await.unwrap();
+    fake.received(COMMAND, 5).await;
+    following.apply(everyday("news"));
+    let news = || {
+        let sent = pushed(&fake).into_iter();
+        sent.filter(|(_, on)| on["news"] == true).count()
+    };
+    until("the edited set".to_owned(), || news() == 2).await;
+    let sent: Vec<_> = pushed(&fake).into_iter().map(|(id, _)| id).collect();
+    assert_eq!(sent[..3], ["changed", "gone", "started"]);
+    assert_eq!(sent[3..], ["changed", "ended", "changed", "ended"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_snapshot_of_only_repository_identities_keeps_the_threads_known() {
+    let fake = Fake::start(answering(vec![row("idle", json!({}), Value::Null)])).await;
+    let everyday = |server| sets(None, &[("everyday", &[], &[server])]);
+    let bound = [("idle", "everyday")];
+    let following = Following::start(&fake, &bound, Some(everyday("mail"))).await;
+    fake.received(COMMAND, 1).await;
+    let mut identities = listed(vec![]);
+    identities["resolvedRepositoryIdentityRoots"] = json!(["/repo"]);
+    let later = updated(row("later", json!({}), Value::Null));
+    fake.push(SHELL, vec![identities, later]);
+    thread_sets::set(&following.store.db(), "later", Some(&to("everyday"))).unwrap();
+    following.tools.wake();
+    fake.received(COMMAND, 2).await;
+    following.apply(everyday("wiki"));
+    until("both threads have the edited set".to_owned(), || {
+        let wiki = pushed(&fake)
+            .into_iter()
+            .filter(|(_, on)| on["wiki"] == true);
+        wiki.count() == 2
+    })
+    .await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
