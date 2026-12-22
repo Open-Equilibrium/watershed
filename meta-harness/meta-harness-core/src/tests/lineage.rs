@@ -381,6 +381,9 @@ fn subagents_nest_with_their_progress_and_leave_out_reverted_runs() {
     assert_eq!(rows[0].model.as_deref(), Some("claude-opus-5-5"));
     assert_eq!((rows[0].children, rows[1].branch.clone()), (1, None));
     assert_eq!(rows[2].place.as_deref(), Some("studio"));
+    assert_eq!(rows[2].place_environment.as_deref(), Some("e"));
+    assert_eq!(rows[2].place_thread.as_deref(), Some("t"));
+    assert_eq!(rows[2].thread, None);
     assert_eq!(rows[3].ended_ms, millis(&json!(START)));
 }
 

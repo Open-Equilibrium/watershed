@@ -325,6 +325,7 @@ pub struct BridgeThreadSummary {
 pub struct BridgeThreadSignals {
     pub child: bool,
     pub side_chat_of: Option<String>,
+    pub provider_subagent: bool,
     pub subagents: u32,
     pub terminals: u32,
     pub request: Option<String>,

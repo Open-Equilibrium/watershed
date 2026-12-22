@@ -613,6 +613,7 @@ fn thread_signals(signals: Signals) -> BridgeThreadSignals {
     BridgeThreadSignals {
         child: signals.child,
         side_chat_of: signals.side_chat_of,
+        provider_subagent: signals.provider_subagent,
         subagents: signals.subagents,
         terminals: signals.terminals,
         request: signals.request,
@@ -1163,6 +1164,8 @@ fn subagent(row: SubagentRow) -> BridgeSubagent {
         phase: row.phase.map(|phase| visible_name(&phase)),
         cached: row.cached,
         place: row.place.map(|place| visible_name(&place)),
+        place_environment: row.place_environment,
+        place_thread: row.place_thread,
         model: row.model.map(|model| visible_name(&model)),
         branch: row.branch.map(|branch| visible_name(&branch)),
         detail: row.detail.map(|detail| visible_name(&detail)),

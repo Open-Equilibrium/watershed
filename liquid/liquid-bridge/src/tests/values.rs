@@ -289,6 +289,8 @@ fn a_lineage_keeps_each_relation_group_and_count() {
             phase: Some("Find".into()),
             cached: true,
             place: Some("studio".into()),
+            place_environment: Some("studio-id".into()),
+            place_thread: Some("far".into()),
             model: Some("claude-opus-5-5".into()),
             branch: Some("scout".into()),
             detail: Some("Reading".into()),
