@@ -11,6 +11,7 @@ import 'package:liquid/src/rust/api/chart.dart';
 import 'package:liquid/src/rust/api/conversation.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/history.dart';
+import 'package:liquid/src/rust/api/joined.dart';
 import 'package:liquid/src/rust/api/media.dart';
 import 'package:liquid/src/rust/api/replica.dart';
 import 'package:liquid/src/rust/api/role.dart';
@@ -22,6 +23,7 @@ import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 
 part 'fake_workspace_blocks.dart';
+part 'fake_workspace_joined.dart';
 part 'fake_workspace_pages.dart';
 part 'fake_workspace_queries.dart';
 part 'fake_workspace_roles.dart';
@@ -109,6 +111,8 @@ class FakeWorkspace implements LiquidWorkspace {
   final databases = <String, BridgeDatabase>{};
   final rows = <String, List<BridgeRow>>{};
   final tables = <BridgeTable>[];
+  final closed = <String>{};
+  final _joined = <String, _Joined>{};
   final whiteboards = <String, BridgeDrawing>{};
   final calculations = <String, List<BridgeLine>>{};
   final conversations = <String, BridgeConversation>{};
@@ -558,6 +562,7 @@ class FakeWorkspace implements LiquidWorkspace {
     }
     applied.add(mutation);
     final result =
+        _joinedMutation(mutation) ??
         _rolesMutation(mutation) ??
         _pagesMutation(mutation) ??
         _textMutation(mutation) ??

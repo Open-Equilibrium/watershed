@@ -75,8 +75,14 @@ extension _FakeQueries on FakeWorkspace {
       List<BridgeAppEntry> apps = const [],
       BridgeApp? app,
       BridgeRowPage? rowPage,
+      BridgeJoinedTables? joined,
+      BridgeConversion? conversion,
+      bool incomplete = false,
     }) => BridgeAnswer(
       rowPage: rowPage,
+      joined: joined,
+      conversion: conversion,
+      incomplete: incomplete,
       apps: apps,
       app: app,
       proposals: proposals,
@@ -229,6 +235,30 @@ extension _FakeQueries on FakeWorkspace {
               : textsOf(place.page).firstOrNull ?? '',
         );
       }(),
+      BridgeQueryKind.joinedTables => answer(
+        joined: _resolved(
+          views[query.page]!.firstWhere((view) => view.id == query.view),
+          query.tables,
+        ),
+      ),
+      BridgeQueryKind.conversion => answer(conversion: _conversion(query)),
+      BridgeQueryKind.rows when query.view != null => _overTables(query, (
+        inside,
+        told,
+      ) {
+        final shown = _shownRows(inside);
+        return answer(
+          count: shown.length,
+          rows: [for (final row in window(shown)) _nativeRow(row.id)],
+          totals: [for (final total in query.totals) _total(shown, total)],
+          incomplete: told.incomplete,
+        );
+      }),
+      BridgeQueryKind.groups when query.view != null => _overTables(
+        query,
+        (inside, told) =>
+            answer(groups: _joinedGroups(inside), incomplete: told.incomplete),
+      ),
       BridgeQueryKind.rows => () {
         final shown = _shownRows(query);
         return answer(
