@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/controls.dart';
+import 'package:liquid/src/entry_switch.dart';
+import 'package:liquid/src/rust/api/capability_sets.dart';
 import 'package:liquid/src/rust/api/thread_tools.dart';
 
 import 'capabilities_connected_kit.dart';
@@ -136,6 +140,48 @@ void main() {
     expectOne(find.text('3 of 4 tools'));
   });
 
+  testWidgets('a finished look-up shows although an older reading of the host '
+      'is still on its way or the next one fails', (tester) async {
+    await open(tester);
+    await _tap(tester, find.text('all tools'));
+    final stall = kit.links.stallTools = Completer<void>();
+    await tester.pump(const Duration(minutes: 1));
+    kit.links.reach(null, online: false);
+    kit.links.reach(null);
+    kit.links.look = (_) => _seen([_read]);
+    await _tap(tester, find.text('Look up on This Mac'));
+    expectOne(find.text('issue_read'));
+    stall.complete();
+    await settle(tester);
+    expectOne(find.text('issue_read'));
+
+    kit.links.toolsError = StateError('The connection broke');
+    kit.links.look = (_) => _seen([_read, _write], at: 2);
+    await _tap(tester, find.byTooltip('Look up again on This Mac'));
+    expectOne(find.text('issue_write'));
+  });
+
+  testWidgets('a server switched with the keyboard keeps the focus on its '
+      'switch', (tester) async {
+    await open(tester, seen: _seen([_read]));
+    Focus.of(
+      tester.element(
+        find
+            .descendant(
+              of: _switchOf('github'),
+              matching: find.byType(SwitchMark),
+            )
+            .first,
+      ),
+    ).requestFocus();
+    await tester.pump();
+    for (final tools in [findsNothing, findsOneWidget, findsNothing]) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await settle(tester);
+      expect(find.text('all tools'), tools);
+    }
+  });
+
   testWidgets('Read only can be chosen before the tools are known', (
     tester,
   ) async {
@@ -159,7 +205,7 @@ void main() {
       ),
     );
     expectNone(find.text('Read only'));
-    expectNone(find.byType(Segments));
+    expectNone(find.byType(Segments<BridgeToolMode>));
     expectOne(find.text('Look up again on This Mac'));
   });
 

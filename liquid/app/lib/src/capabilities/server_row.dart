@@ -43,6 +43,7 @@ class ServerRow extends StatefulWidget {
 
 class _ServerRowState extends State<ServerRow> {
   final _find = TextEditingController();
+  final _switch = FocusNode();
   var _open = false;
   var _writes = 0;
   BridgeToolChoice? _wanted;
@@ -69,6 +70,7 @@ class _ServerRowState extends State<ServerRow> {
   @override
   void dispose() {
     _find.dispose();
+    _switch.dispose();
     super.dispose();
   }
 
@@ -97,6 +99,7 @@ class _ServerRowState extends State<ServerRow> {
         name: _name,
         label: '$_name in ${set.name}',
         on: false,
+        focusNode: _switch,
         indented: widget.indented,
         onChanged: flip,
       );
@@ -113,6 +116,7 @@ class _ServerRowState extends State<ServerRow> {
               name: _name,
               label: '$_name in ${set.name}',
               on: true,
+              focusNode: _switch,
               onChanged: flip,
             ),
           ],

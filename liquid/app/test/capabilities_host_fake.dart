@@ -257,6 +257,8 @@ class FakeHostLinks implements AgentHostLinks {
 
   final toolsOn = <String?, List<BridgeServerTools>>{};
   final looks = <(String?, String)>[];
+  Completer<void>? stallTools;
+  Object? toolsError;
   BridgeServerTools Function(String server)? look;
 
   @override
@@ -265,7 +267,10 @@ class FakeHostLinks implements AgentHostLinks {
     String? environment,
   }) async {
     _on(address, environment);
-    return toolsOn[address] ?? const [];
+    final tools = toolsOn[address] ?? const <BridgeServerTools>[];
+    if (toolsError case final error?) throw error;
+    await stallTools?.future;
+    return tools;
   }
 
   @override

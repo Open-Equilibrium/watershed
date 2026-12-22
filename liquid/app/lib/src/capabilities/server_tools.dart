@@ -43,12 +43,19 @@ class ServerToolLists extends HostReadings<List<BridgeServerTools>> {
     changed();
     final address = hosts.first;
     try {
-      await links.lookUpTools(
+      final found = await links.lookUpTools(
         address,
         server,
         environment: links.environmentOf(address),
       );
-      await refresh(address);
+      replace(
+        address,
+        (held) => [
+          for (final known in held ?? const <BridgeServerTools>[])
+            if (known.server != server) known,
+          found,
+        ],
+      );
     } on Object catch (error) {
       _problems[server] = messageOf(error);
     }

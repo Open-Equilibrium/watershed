@@ -21,6 +21,7 @@ abstract class HostReadings<T extends Object> extends ChangeNotifier {
   late final AppLifecycleListener _lifecycle;
   final _reads = <String?, _Read<T>>{};
   final _reading = <String?>{};
+  final _outdated = <String?>{};
   bool _disposed = false;
 
   @protected
@@ -73,9 +74,22 @@ abstract class HostReadings<T extends Object> extends ChangeNotifier {
     }
     _reading.remove(address);
     if (_disposed) return;
+    if (_outdated.remove(address)) return refresh(address);
     _reads[address] = (at: _clock(), applied: applied, value: value);
     notifyListeners();
     if (applied != sync.appliedOn(address)) look();
+  }
+
+  @protected
+  void replace(String? address, T Function(T? held) next) {
+    final read = _reads[address];
+    _reads[address] = (
+      at: read?.at ?? DateTime(0),
+      applied: read?.applied,
+      value: next(read?.value),
+    );
+    if (_reading.contains(address)) _outdated.add(address);
+    changed();
   }
 
   @protected
