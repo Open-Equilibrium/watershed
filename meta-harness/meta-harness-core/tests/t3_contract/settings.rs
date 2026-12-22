@@ -65,13 +65,17 @@ async fn workflows(host: &remote::Host) {
     let inbox = host.workflow_runs().await.unwrap();
     assert!(inbox.runs.is_empty());
     assert!(inbox.questions.is_empty());
+    assert!(host.host_settings().await.unwrap().suggest_prompts);
     host.update_host_settings(&HostSettingsPatch {
         workflows: Some(true),
+        suggest_prompts: Some(false),
         ..HostSettingsPatch::default()
     })
     .await
     .unwrap();
-    assert!(host.host_settings().await.unwrap().workflows);
+    let changed = host.host_settings().await.unwrap();
+    assert!(changed.workflows && !changed.suggest_prompts);
+    host.refresh_provider("claudeAgent").await.unwrap();
     let saved = host
         .save_workflow_definition("liquid-check.ts", "export const notAWorkflow = 1;\n")
         .await
@@ -142,7 +146,7 @@ async fn settings(host: &remote::Host, home: &Path) {
         "branch_naming_mode":"static","branch_name_prefix":"t3","branch_name_instructions":"",
         "worktree_keep_when":"uncommitted-changes","worktree_after":"off","worktree_settled_after":"off",
         "worktree_on_delete":false,"worktree_on_merge":false,"worktree_unchanged":false,
-        "worktree_policy_overrides":false,"workflows":false
+        "worktree_policy_overrides":false,"workflows":false,"suggest_prompts":true
     });
     assert_eq!(json!(host.host_settings().await.unwrap()), expected);
     let patch = json!({

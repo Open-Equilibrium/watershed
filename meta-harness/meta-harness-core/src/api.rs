@@ -146,6 +146,7 @@ pub(crate) enum HostCall {
         patch: ProjectSettingsPatch,
     },
     ProviderStatuses,
+    RefreshProvider(String),
     Usage {
         period: UsagePeriod,
         #[serde(default)]
@@ -429,6 +430,7 @@ pub(crate) enum ThreadCall {
     },
     HandoffCancel,
     HandoffAdopt,
+    CancelSetup,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]

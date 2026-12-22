@@ -123,6 +123,8 @@ pub struct HostSettings {
     pub worktree_unchanged: bool,
     pub worktree_policy_overrides: bool,
     pub workflows: bool,
+    #[serde(default)]
+    pub suggest_prompts: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -150,6 +152,8 @@ pub struct HostSettingsPatch {
     pub worktree_on_merge: Option<bool>,
     pub worktree_unchanged: Option<bool>,
     pub workflows: Option<bool>,
+    #[serde(default)]
+    pub suggest_prompts: Option<bool>,
 }
 
 fn flag(value: &Value, default: bool) -> bool {
@@ -227,6 +231,7 @@ impl HostSettings {
                 Some("custom" | "off")
             ),
             workflows: flag(&settings["workflowsEnabled"], false),
+            suggest_prompts: flag(&settings["promptSuggestionsEnabled"], false),
         }
     }
 }
@@ -303,6 +308,7 @@ impl HostSettingsPatch {
                 some(&self.auto_resume_limited_threads),
             ),
             ("workflowsEnabled", some(&self.workflows)),
+            ("promptSuggestionsEnabled", some(&self.suggest_prompts)),
             ("snoozeLimitedThreads", some(&self.snooze_limited_threads)),
             (
                 "addProjectBaseDirectory",

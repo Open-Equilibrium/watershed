@@ -26,6 +26,7 @@ async fn a_thread_reports_its_other_checkouts_in_last_change_order_and_its_own_s
             "projects":[{"id":"p","scripts":[{"id":"dev","name":"Dev server","command":"pnpm dev"}]}]
         }})])],
         "server.getConfig"=>vec![ok(id,json!({"settings":{"defaultProjectScripts":[{"id":"other","name":"Other"}]}}))],
+        "orchestration.subscribePromptSuggestion"|"subscribeWorktreeSetup"=>vec![ok(id,json!({}))],
         _=>panic!("unexpected request {tag}"),
     }).await;
     let repos = thread.repositories().await.unwrap();

@@ -1,5 +1,8 @@
 use super::*;
-use meta_harness_core::{IssueRef, ItemKind, StepStatus, TaskStep, Undoable};
+use meta_harness_core::{
+    IssueRef, ItemKind, Outgoing, ProjectScriptConfig, ProjectSettingsPatch, SetupPhase,
+    SetupStageKind, SetupStatus, StepStatus, TaskStep, Undoable,
+};
 
 pub(super) async fn revert_worktree(host: &remote::Host) {
     let (_dir, repo, _) = fixture();
@@ -101,6 +104,79 @@ pub(super) async fn revert_worktree(host: &remote::Host) {
             .unwrap()
             .iter()
             .all(|t| t.id != owned.id())
+    );
+}
+
+pub(super) async fn setup_and_fresh_session(host: &remote::Host) {
+    let (_dir, repo, _) = fixture();
+    let project = host.project(&repo).await.unwrap();
+    let scripts = Some(vec![ProjectScriptConfig {
+        name: "Install".into(),
+        command: "echo broken; exit 3".into(),
+        icon: "configure".into(),
+        run_on_worktree_create: true,
+        ..Default::default()
+    }]);
+    let patch = ProjectSettingsPatch {
+        scripts,
+        ..Default::default()
+    };
+    host.update_project_settings(&repo.to_string_lossy(), &patch)
+        .await
+        .unwrap();
+    let thread = project
+        .start(start("append one", worktree(), Permissions::FullAccess))
+        .await
+        .unwrap();
+    let ended = |s: &Snapshot| {
+        completed(1)(s)
+            && s.activity
+                .setup
+                .as_ref()
+                .is_some_and(|setup| setup.phase == SetupPhase::Done)
+    };
+    let setup = wait(&thread, ended).await.activity.setup.unwrap();
+    assert!(setup.handed_off, "{setup:?}");
+    assert_eq!(setup.script.unwrap().name, "Install");
+    let script = setup
+        .stages
+        .iter()
+        .find(|stage| stage.kind == SetupStageKind::Script);
+    assert_eq!(script.unwrap().status, SetupStatus::Failed);
+    assert!(!thread.cancel_setup().await.unwrap());
+
+    let fresh = Outgoing {
+        fresh: true,
+        ..Outgoing::default()
+    };
+    thread.send_with("append two", true, fresh).await.unwrap();
+    let snapshot = wait(&thread, completed(2)).await;
+    assert_eq!(snapshot.activity.setup, None);
+    let told: Vec<bool> = snapshot
+        .transcript
+        .iter()
+        .filter(|item| item.kind == ItemKind::UserMessage)
+        .map(|item| item.attached.fresh_session)
+        .collect();
+    assert_eq!(told, [false, true]);
+
+    let compact = Outgoing {
+        compact: true,
+        ..Outgoing::default()
+    };
+    thread
+        .send_with("append three", false, compact)
+        .await
+        .unwrap();
+    let snapshot = wait(&thread, |s| s.turns.len() == 4).await;
+    let prompts: Vec<&str> = snapshot
+        .turns
+        .iter()
+        .map(|turn| turn.prompt.as_str())
+        .collect();
+    assert_eq!(
+        prompts,
+        ["append one", "append two", "/compact", "append three"]
     );
 }
 
