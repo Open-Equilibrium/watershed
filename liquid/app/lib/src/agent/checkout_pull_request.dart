@@ -15,11 +15,27 @@ final _command = RegExp(r'^gh\s+pr\s+checkout\s+(\S+)$');
 final _number = RegExp(r'^#?(\d+)$');
 const stopFirstNotice = 'Stop the current turn to switch worktrees.';
 
-typedef StartPlace = ({String? address, String? root});
+typedef StartPlace = ({String? address, String? environment, String? root});
 
 StartPlace startOf(ThreadSession thread) => thread.draft
-    ? (address: thread.startAddress, root: thread.startRoot.value)
-    : (address: thread.address, root: thread.root);
+    ? (
+        address: thread.startAddress,
+        environment: thread.startEnvironment,
+        root: thread.startRoot.value,
+      )
+    : (
+        address: thread.address,
+        environment: thread.environment,
+        root: thread.root,
+      );
+
+void startSession(SessionState state, StartPlace start) {
+  state.revealThread?.call();
+  state.newSession(
+    start: (address: start.address, root: start.root),
+    environment: start.environment,
+  );
+}
 
 bool refusedWhileRunning(SessionState state, ThreadSession thread) {
   if (thread.status.value == RunStatus.idle) return false;
@@ -47,9 +63,6 @@ Future<void> showCheckoutPullRequestDialog(
   final shown = thread ?? state.thread;
   final checkout = git ?? shown.git.value.backend;
   final place = start ?? startOf(shown);
-  final environment = start == null
-      ? shown.environment
-      : state.environmentOf(start.address);
   return showOwnedDialog<void>(
     context: context,
     builder: (_) => _CheckoutPullRequest(
@@ -59,7 +72,6 @@ Future<void> showCheckoutPullRequestDialog(
       reference: reference,
       git: checkout,
       start: place,
-      environment: environment,
     ),
   );
 }
@@ -72,7 +84,6 @@ class _CheckoutPullRequest extends StatefulWidget {
     required this.reference,
     required this.git,
     required this.start,
-    required this.environment,
   });
 
   final SessionState state;
@@ -81,7 +92,6 @@ class _CheckoutPullRequest extends StatefulWidget {
   final String? reference;
   final GitBackend git;
   final StartPlace start;
-  final String? environment;
 
   @override
   State<_CheckoutPullRequest> createState() => _CheckoutPullRequestState();
@@ -180,8 +190,7 @@ class _CheckoutPullRequestState extends State<_CheckoutPullRequest> {
         worktree: worktree,
       );
       if (mounted) Navigator.of(context).pop();
-      state.revealThread?.call();
-      state.newSession(start: widget.start, environment: widget.environment);
+      startSession(state, widget.start);
       state.draftFor(state.thread, checked);
     } on Object catch (error) {
       final failure = 'Failed to prepare $singular thread';

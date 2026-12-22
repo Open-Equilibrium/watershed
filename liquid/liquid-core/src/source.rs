@@ -226,7 +226,7 @@ impl<S: Store> Workspace<S> {
             },
         })?;
         if let Some(Created::Source(source)) = &applied.created {
-            self.store.locate(source, Some(path))?;
+            self.store.locate(source, path)?;
         }
         Ok(applied)
     }
@@ -240,7 +240,7 @@ impl<S: Store> Workspace<S> {
         self.permit(actor)?;
         self.area_of_source(source)?;
         std::fs::metadata(path).map_err(|_| Error::NotFound)?;
-        self.store.locate(source, Some(path))
+        self.store.locate(source, path)
     }
 
     pub fn source_root(&mut self, source: &SourceId) -> Result<PathBuf, Error> {

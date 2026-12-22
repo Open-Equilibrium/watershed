@@ -74,6 +74,29 @@ void main() {
     expectNone(inPicker('· 1 change'));
   });
 
+  testWidgets('a skill and an MCP server with one name are switched apart', (
+    tester,
+  ) async {
+    const entry = BridgeSetEntry(name: 'standup', id: 'server standup');
+    final sets = hostSetsOf();
+    final host = SetsHost(
+      sets: BridgeHostSets(
+        defaultSet: sets.defaultSet,
+        sets: sets.sets,
+        skills: sets.skills,
+        servers: const [entry],
+        liquidSkills: sets.liquidSkills,
+      ),
+    );
+    await showThread(tester, host, tools: toolsOf(set: 'set-hiring'));
+    await _adjust(tester);
+    await tap(tester, toolSwitch('standup', server: true));
+    final changes = host.session.tools!.changes;
+    expect(_switches(changes.servers), [('standup', true)]);
+    expect(changes.skills, isEmpty);
+    expect(_on(tester, 'standup'), isFalse);
+  });
+
   testWidgets('No set turns on only what a new thread needs, which starts '
       'with it', (tester) async {
     final host = SetsHost(sets: hostSetsOf(defaultSet: null));

@@ -172,7 +172,6 @@ class FakeReads implements RepositoryReads {
   String hostName(String? environment) =>
       hosts[environment] ?? 'the agent host';
 
-  @override
   String? addressOf(String? environment) =>
       environment == 'env-mac' ? null : environment;
 
@@ -185,7 +184,12 @@ class FakeReads implements RepositoryReads {
     checkedNames.add(repository.name);
     await checkoutGate?.future;
     return hasCheckout
-        ? (git: git, address: addressOf(environment), root: '/work/watershed')
+        ? (
+            git: git,
+            address: addressOf(environment),
+            environment: environment,
+            root: '/work/watershed',
+          )
         : null;
   }
 

@@ -378,6 +378,49 @@ fn sets_clis_and_folders_are_edited_through_the_bridge_and_each_edit_is_heard() 
 }
 
 #[test]
+fn choosing_what_is_already_so_succeeds_and_records_nothing() {
+    let space = Space::new("capability-no-change");
+    space.capabilities().unwrap();
+    let skill = space.capabilities_new_skill("review".into(), "Checks.".into(), true, None);
+    let skill = skill.unwrap();
+    let server = space.capabilities_new_mcp_server("mail".into(), false, None);
+    let server = server.unwrap();
+    let set = space.capabilities_new_set("Hiring".into()).unwrap();
+    let cli = space.capabilities_new_cli("GitHub".into(), "gh".into(), "Issues.".into());
+    let cli = cli.unwrap();
+    let folder = space.capabilities_new_folder(BridgeFolderKind::Cli, "Daily".into());
+    let folder = folder.unwrap();
+    let choose = || {
+        [
+            space.capabilities_rename_set(set.clone(), "Hiring".into()),
+            space.capabilities_switch_in_set(set.clone(), skill.clone(), true),
+            space.capabilities_set_default_set(Some(set.clone())),
+            space.capabilities_edit_cli(
+                cli.clone(),
+                "GitHub".into(),
+                "gh".into(),
+                "Issues.".into(),
+            ),
+            space.capabilities_rename_folder(folder.clone(), "Daily".into()),
+            space.capabilities_move_to_folder(
+                cli.clone(),
+                BridgeFolderKind::Cli,
+                Some(folder.clone()),
+            ),
+            space.capabilities_skip_version(server.clone(), "1.2.3".into()),
+            space.capabilities_rename(skill.clone(), "review".into()),
+            space.capabilities_set_description(skill.clone(), "Checks.".into()),
+            space.capabilities_set_by_name(skill.clone(), true),
+        ]
+    };
+    assert_eq!(choose(), [const { Ok(()) }; 10]);
+    let changes = space.hear(1, all_of(BridgeResourceKind::Capabilities));
+    let opened = changes.lock().unwrap().len();
+    assert_eq!(choose(), [const { Ok(()) }; 10]);
+    assert_eq!(changes.lock().unwrap().len(), opened);
+}
+
+#[test]
 fn a_set_name_a_host_would_refuse_never_keeps_the_other_capabilities_from_it() {
     let long = "é".repeat(40);
     let names = [

@@ -24,6 +24,7 @@ class ThreadTools extends ChangeNotifier {
 
   _HostSets? _found;
   int _reads = 0;
+  List<Object?> _told = const [];
   BridgeThreadTools? _reported;
   ToolsPick _picked = (choice: defaultSet, changes: noToolChanges);
   ToolsPick? _wanted;
@@ -71,6 +72,11 @@ class ThreadTools extends ChangeNotifier {
 
   ToolsPick get given {
     if (_tide) return (choice: noSet, changes: noToolChanges);
+    if (_wanted == null &&
+        _reported == null &&
+        _picked.choice.kind == BridgeSetChoiceKind.defaultSet) {
+      return _picked;
+    }
     return switch (shown ?? _reported) {
       final shown? => (
         choice: choiceOfSet(shown.setId),
@@ -209,6 +215,27 @@ class ThreadTools extends ChangeNotifier {
 
   void _changed() {
     notifyListeners();
-    if (identical(_state.thread, _thread)) _state.toolsChanged.value++;
+    if (!identical(_state.thread, _thread)) return;
+    final offered = _offered;
+    if (listEquals(offered, _told)) return;
+    _told = offered;
+    _state.toolsChanged.value++;
+  }
+
+  List<Object?> get _offered {
+    final (:choice, :changes) = given;
+    final sets = this.sets;
+    final set = sets == null ? null : setNamed(sets, shown?.setId);
+    return [
+      _thread.session,
+      choice,
+      ...changes.skills,
+      null,
+      ...changes.servers,
+      null,
+      ...?set?.skills,
+      null,
+      ...?set?.servers,
+    ];
   }
 }

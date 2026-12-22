@@ -45,6 +45,19 @@ void main() {
     await beside.place(listed('thread-2'));
   }
 
+  testWidgets('a new thread beside the shown one follows the Default set', (
+    tester,
+  ) async {
+    await start(tester);
+    await state.openListed(listed('thread-1'));
+    host
+      ..hostSets = hostSetsOf(defaultSet: hiring.id)
+      ..announceAgentChange();
+    await tester.pump();
+    expect(beside.thread.draft, isTrue);
+    expect(beside.thread.tools.shown?.setId, hiring.id);
+  });
+
   testWidgets('a second session follows its own thread on the same host', (
     tester,
   ) async {

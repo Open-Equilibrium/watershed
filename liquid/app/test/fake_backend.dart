@@ -1972,9 +1972,12 @@ class FakeGit with CallHooks implements GitBackend {
     );
   }
 
+  Completer<void>? worktreeGate;
+
   @override
   Future<BridgeCheckedOut> pullRequestWorktree(String url) async {
     calls.add('pr worktree $url');
+    await worktreeGate?.future;
     return const BridgeCheckedOut(branch: 'feature', worktree: '/worktrees/pr');
   }
 

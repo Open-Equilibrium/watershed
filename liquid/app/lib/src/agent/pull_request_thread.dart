@@ -260,7 +260,11 @@ class _PullRequestThreadViewState extends State<PullRequestThreadView> {
                           icon: LucideIcons.wrench,
                           label: _preparing
                               ? 'Preparing...'
-                              : (fixesHere(widget.state, widget.project)
+                              : (fixesIn(
+                                      widget.state.thread,
+                                      widget.state,
+                                      widget.project,
+                                    )
                                     ? 'Fix'
                                     : 'Fix in a thread'),
                           onPressed: () => unawaited(_fix(detail)),

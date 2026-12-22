@@ -113,6 +113,22 @@ void main() {
     }
   });
 
+  testWidgets('the details card shows ? for an agent without a name', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      agents: [agentOf('ops', named: false, thread: 'thread-1')],
+    );
+    expectOne(find.text('Not named yet'));
+    expectOne(
+      find.descendant(
+        of: find.byKey(const Key('agent icon')),
+        matching: find.text('?'),
+      ),
+    );
+  });
+
   testWidgets('a mention answer shows the agent’s icon now, or the one it kept '
       'when the agent is no longer listed', (tester) async {
     await show(

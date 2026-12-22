@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/capabilities/area_state.dart';
+import 'package:liquid/src/capabilities/sidebar_row.dart';
 import 'package:liquid/src/controls.dart';
+import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/capability_sets.dart';
 
 import 'capabilities_workspace_fake.dart';
@@ -122,6 +124,26 @@ void main() {
     await tap(tester, find.widgetWithText(DangerButton, 'Delete'));
     expectOne(inSidebar('budget-check'));
     expect(kit.api.folders, isEmpty);
+  });
+
+  testWidgets('Enter and Space on a row’s More open its menu and leave the '
+      'row alone', (tester) async {
+    await kit.show(tester, arrange: _office);
+    final more = find.descendant(
+      of: find.ancestor(
+        of: inSidebar('Office'),
+        matching: find.byType(CapabilitySideRow),
+      ),
+      matching: find.byType(MenuButton<VoidCallback>),
+    );
+    for (final press in [LogicalKeyboardKey.enter, LogicalKeyboardKey.space]) {
+      await tabTo(tester, more);
+      await key(tester, press);
+      expectOne(find.text('Delete folder…'));
+      await key(tester, LogicalKeyboardKey.escape);
+      expectNone(find.text('Delete folder…'));
+      expectOne(inSidebar('calendar'));
+    }
   });
 
   testWidgets('a closed folder says that an entry in it differs', (

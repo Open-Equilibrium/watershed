@@ -319,11 +319,11 @@ fn opened_path(_file: &std::fs::File) -> std::io::Result<PathBuf> {
     Err(std::io::ErrorKind::Unsupported.into())
 }
 
-pub(crate) fn pack(agent: &Agent, routines: Vec<Value>) -> Result<AgentCarry, String> {
-    let root = root_of(&agent.memory)?;
+pub(crate) fn carried_files(folder: &Path) -> Result<Vec<CarriedFile>, String> {
+    let root = root_of(folder)?;
     let mut carried = 0;
     let mut files = Vec::new();
-    for (path, full, _) in memory_files(&agent.memory)? {
+    for (path, full, _) in memory_files(folder)? {
         let bytes = read_within(&root, &full, carried)?;
         carried += bytes.len() as u64;
         files.push(CarriedFile {
@@ -331,6 +331,22 @@ pub(crate) fn pack(agent: &Agent, routines: Vec<Value>) -> Result<AgentCarry, St
             bytes: URL_SAFE_NO_PAD.encode(&bytes),
         });
     }
+    Ok(files)
+}
+
+pub(crate) fn retitle(files: &mut [CarriedFile], title: &str) {
+    let carried = files.iter_mut().find(|file| file.path == INSTRUCTIONS);
+    if let Some(file) = carried
+        && let Ok(bytes) = URL_SAFE_NO_PAD.decode(&file.bytes)
+        && let Ok(text) = String::from_utf8(bytes)
+        && heading(&text).is_some_and(|heading| heading != title)
+    {
+        file.bytes = URL_SAFE_NO_PAD.encode(with_heading(&text, title));
+    }
+}
+
+pub(crate) fn pack(agent: &Agent, routines: Vec<Value>) -> Result<AgentCarry, String> {
+    let files = carried_files(&agent.memory)?;
     Ok(AgentCarry {
         name: agent.name.clone(),
         title: agent.title.clone(),
@@ -345,7 +361,11 @@ pub(crate) fn pack(agent: &Agent, routines: Vec<Value>) -> Result<AgentCarry, St
     })
 }
 
-pub(crate) fn unpack(folder: &Path, files: &[CarriedFile]) -> Result<(), String> {
+pub(crate) fn unpack(
+    folder: &Path,
+    files: &[CarriedFile],
+    unchanged: impl FnOnce(&Path) -> Result<(), String>,
+) -> Result<(), String> {
     let previous = folder.with_extension("replaced");
     if previous.exists() && !folder.exists() {
         std::fs::rename(&previous, folder)
@@ -354,9 +374,33 @@ pub(crate) fn unpack(folder: &Path, files: &[CarriedFile]) -> Result<(), String>
     let staging = folder.with_extension("unpacking");
     let _ = std::fs::remove_dir_all(&staging);
     crate::store::create_private_dir(&staging)?;
-    let placed = stage(&staging, files, MAX_MEMORY_BYTES).and_then(|()| swap(&staging, folder));
+    let placed =
+        stage(&staging, files, MAX_MEMORY_BYTES).and_then(|()| swap(&staging, folder, unchanged));
     let _ = std::fs::remove_dir_all(&staging);
     placed
+}
+
+pub(crate) fn remove_memory(folder: &Path) -> Result<(), String> {
+    let remove = |path: &Path| match std::fs::remove_dir_all(path) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+            Err(format!("Could not remove {}: {error}", path.display()))
+        }
+        _ => Ok(()),
+    };
+    let (previous, staging) = (
+        folder.with_extension("replaced"),
+        folder.with_extension("unpacking"),
+    );
+    remove(&staging)?;
+    for path in [folder, &previous] {
+        if path.exists() {
+            std::fs::rename(path, &staging)
+                .map_err(|error| format!("Could not remove {}: {error}", path.display()))?;
+            remove(&staging)?;
+        }
+    }
+    let _ = folder.parent().map(std::fs::remove_dir);
+    Ok(())
 }
 
 pub(crate) fn stage(staging: &Path, files: &[CarriedFile], limit: u64) -> Result<(), String> {
@@ -367,9 +411,10 @@ pub(crate) fn stage(staging: &Path, files: &[CarriedFile], limit: u64) -> Result
         let relative = Path::new(&file.path);
         let plain = relative
             .components()
-            .all(|part| matches!(part, std::path::Component::Normal(_)));
+            .all(|part| matches!(part, std::path::Component::Normal(_)))
+            && !file.path.split('/').any(|part| matches!(part, "" | "."));
         let renamed = cfg!(windows) && file.path.contains(['\\', ':']);
-        if !plain || renamed || file.path.is_empty() {
+        if !plain || renamed {
             return Err(format!(
                 "A carried memory file has no plain path: {:?}",
                 file.path
@@ -416,7 +461,11 @@ pub(crate) fn stage(staging: &Path, files: &[CarriedFile], limit: u64) -> Result
     Ok(())
 }
 
-fn swap(staging: &Path, folder: &Path) -> Result<(), String> {
+fn swap(
+    staging: &Path,
+    folder: &Path,
+    unchanged: impl FnOnce(&Path) -> Result<(), String>,
+) -> Result<(), String> {
     let previous = folder.with_extension("replaced");
     let _ = std::fs::remove_dir_all(&previous);
     let moved = match std::fs::rename(folder, &previous) {
@@ -424,11 +473,16 @@ fn swap(staging: &Path, folder: &Path) -> Result<(), String> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
         Err(error) => return Err(format!("Could not replace {}: {error}", folder.display())),
     };
-    if let Err(error) = std::fs::rename(staging, folder) {
+    let checked = if moved { unchanged(&previous) } else { Ok(()) };
+    let placed = checked.and_then(|()| {
+        std::fs::rename(staging, folder)
+            .map_err(|error| format!("Could not write {}: {error}", folder.display()))
+    });
+    if let Err(error) = placed {
         if moved {
             let _ = std::fs::rename(&previous, folder);
         }
-        return Err(format!("Could not write {}: {error}", folder.display()));
+        return Err(error);
     }
     if let Err(error) = crate::platform::sync_folder(folder) {
         if moved
@@ -462,7 +516,11 @@ pub(crate) fn instructions_file(agent: &Agent) -> PathBuf {
 }
 
 pub(crate) fn instructions(agent: &Agent) -> Result<String, String> {
-    let path = instructions_file(agent);
+    instructions_in(&agent.memory)
+}
+
+pub(crate) fn instructions_in(memory: &Path) -> Result<String, String> {
+    let path = memory.join(INSTRUCTIONS);
     match std::fs::read_to_string(&path) {
         Ok(text) => Ok(text),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
@@ -474,7 +532,7 @@ pub(crate) fn write_instructions(agent: &Agent, text: &str) -> Result<(), String
     crate::store::write_private(&instructions_file(agent), text)
 }
 
-fn check_name(name: &str) -> Result<(), String> {
+pub(crate) fn check_name(name: &str) -> Result<(), String> {
     let mut chars = name.chars();
     let valid = chars.next().is_some_and(|c| c.is_ascii_lowercase())
         && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
@@ -533,6 +591,7 @@ pub(crate) fn migrate(db: &Connection) -> Result<(), String> {
             ("carried", "TEXT"),
             ("move_failed", "TEXT"),
             ("set_id", "TEXT"),
+            ("sent", "TEXT"),
         ],
     )
     .map(|_| ())
@@ -545,36 +604,44 @@ pub(crate) fn create(
     thread: &str,
 ) -> Result<Agent, String> {
     let id = crate::t3::fresh_id("agent");
-    let (name, named) = match &new.name {
-        Some(name) => (name.clone(), true),
-        None => (id.clone(), false),
-    };
-    check_name(&name)?;
-    if get(db, home, &name)?.is_some() {
+    let name = new.name.as_ref().unwrap_or(&id);
+    check_name(name)?;
+    if get(db, home, name)?.is_some() {
         return Err(format!("An agent named {name} already exists."));
     }
     let memory = memory(home, &id);
     crate::store::create_private_dir(&memory)?;
-    let text = if named {
-        with_heading(&format!("\n{}\n", new.instructions.trim()), &name)
+    let text = if new.name.is_some() {
+        with_heading(&format!("\n{}\n", new.instructions.trim()), name)
     } else {
         new.instructions.trim().to_owned()
     };
     crate::store::write_private(&memory.join(INSTRUCTIONS), &text)?;
+    insert(db, &id, new, thread, &text)?;
+    get(db, home, &id)?.ok_or_else(|| format!("Agent {name} was not stored."))
+}
+
+pub(crate) fn insert(
+    db: &Connection,
+    id: &str,
+    new: &NewAgent,
+    thread: &str,
+    seen: &str,
+) -> Result<(), String> {
     db.execute(
         "INSERT INTO agent_profile (id, name, named, root, model, permissions, request, thread,
          previous, generation, seen_instructions, seen_routines, created_ms)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL, 0, ?9, '[]', ?10)",
         params![
             id,
-            name,
-            named,
+            new.name.as_deref().unwrap_or(id),
+            new.name.is_some(),
             new.root,
             json(&new.model),
             json(&new.permissions),
             new.request,
             thread,
-            text,
+            seen,
             sql(now_ms())
         ],
     )
@@ -583,8 +650,8 @@ pub(crate) fn create(
         "INSERT INTO agent_thread (agent, thread, generation) VALUES (?1, ?2, 0)",
         params![id, thread],
     )
-    .map_err(failed)?;
-    get(db, home, &id)?.ok_or_else(|| format!("Agent {name} was not stored."))
+    .map_err(failed)
+    .map(|_| ())
 }
 
 const COLUMNS: &str =
@@ -678,6 +745,7 @@ pub(crate) fn check_icon(icon: &str) -> Result<(), String> {
 pub(crate) enum Mark {
     Carried,
     MoveFailed,
+    Sent,
 }
 
 impl Mark {
@@ -685,6 +753,7 @@ impl Mark {
         match self {
             Self::Carried => "carried",
             Self::MoveFailed => "move_failed",
+            Self::Sent => "sent",
         }
     }
 }
@@ -706,6 +775,30 @@ pub(crate) fn set_mark(
         mark.column()
     );
     update(db, id, &sql, params![id, to])
+}
+
+pub(crate) fn note_sent(
+    db: &Connection,
+    id: &str,
+    handoff: &str,
+    routines: &[Value],
+) -> Result<(), String> {
+    let earlier = sent(db, id, handoff)?;
+    let always: Vec<_> = routines
+        .iter()
+        .filter(|routine| earlier.as_ref().is_none_or(|sent| sent.contains(routine)))
+        .collect();
+    let sent = serde_json::json!([handoff, always]).to_string();
+    set_mark(db, id, Mark::Sent, Some(&sent))
+}
+
+pub(crate) fn sent(db: &Connection, id: &str, handoff: &str) -> Result<Option<Vec<Value>>, String> {
+    let Some(sent) = mark_of(db, id, Mark::Sent)? else {
+        return Ok(None);
+    };
+    let (of, routines): (String, Vec<Value>) =
+        serde_json::from_str(&sent).map_err(|e| e.to_string())?;
+    Ok((of == handoff).then_some(routines))
 }
 
 pub(crate) fn set_icon(db: &Connection, id: &str, icon: &str) -> Result<(), String> {
@@ -751,7 +844,12 @@ pub(crate) fn threads(db: &Connection, id: &str) -> Result<Vec<String>, String> 
 
 pub(crate) fn remove(db: &Connection, id: &str) -> Result<(), String> {
     update(db, id, "DELETE FROM agent_profile WHERE id = ?1", [id])?;
-    for table in ["agent_thread", "agent_change", "agent_mention"] {
+    for table in [
+        "agent_thread",
+        "agent_change",
+        "agent_mention",
+        "agent_arrival",
+    ] {
         db.execute(&format!("DELETE FROM {table} WHERE agent = ?1"), [id])
             .map_err(failed)?;
     }

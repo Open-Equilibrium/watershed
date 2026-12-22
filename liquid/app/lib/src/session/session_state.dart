@@ -182,7 +182,7 @@ class SessionState {
   );
 
   late final AgentHostSet _agents =
-      main?._agents ?? AgentHostSet(() => unawaited(agents.agentChanged()));
+      main?._agents ?? AgentHostSet(_agentsAnnounced);
 
   late final agents = AgentsState(this);
 

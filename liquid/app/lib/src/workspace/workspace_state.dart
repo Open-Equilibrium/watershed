@@ -480,6 +480,28 @@ class WorkspaceState {
               'thing. History can restore a version of the Page.',
       });
 
+  Future<void> purge(
+    String what, {
+    String? page,
+    String? table,
+    String? source,
+  }) async {
+    try {
+      final held = await workspace.purge(
+        page: page,
+        table: table,
+        source: source,
+      );
+      if (held == null) return;
+      report(
+        'Liquid deleted $what, but the database log on this device still holds '
+        'the content. Quit and reopen Liquid to clear the log: $held',
+      );
+    } on Object catch (error) {
+      report('Liquid did not delete $what: $error');
+    }
+  }
+
   Future<void> undo() => track(_revise(workspace.undo, 'undo'));
 
   Future<void> redo() => track(_revise(workspace.redo, 'redo'));

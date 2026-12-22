@@ -351,16 +351,45 @@ impl Thread {
             .collect())
     }
 
+    pub(crate) async fn remove_sent_routines(&self, sent: &[Value]) -> Result<(), String> {
+        for routine in self.routine_tasks().await? {
+            if sent.contains(&routine) {
+                self.remove_routine(routine["id"].as_str().unwrap_or_default())
+                    .await?;
+            } else {
+                eprintln!(
+                    "meta: the routine {} of the moved thread {} was changed after it was sent \
+                     and stays on this host",
+                    routine["title"], self.id
+                );
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) async fn save_routine(&self, copy: &Value, existing: bool) -> Result<Value, String> {
+        let mut task = self.bind_routine(copy);
+        if existing {
+            task["requireExisting"] = json!(true);
+        }
+        let saved = self.store_routine(&task).await?;
+        Ok(crate::agents::routine_copy(&saved))
+    }
+
+    pub(crate) fn bind_routine(&self, copy: &Value) -> Value {
         let mut task = copy.clone();
         task["threadId"] = json!(self.id);
         task["projectId"] = self.state().projection.thread["projectId"].clone();
         task["threadMode"] = json!("continue");
-        if existing {
-            task["requireExisting"] = json!(true);
-        }
-        let answer = self.client.call("scheduledTasks.upsert", task).await?;
-        Ok(crate::agents::routine_copy(&answer["task"]))
+        task
+    }
+
+    pub(crate) async fn store_routine(&self, task: &Value) -> Result<Value, String> {
+        let answer = self
+            .client
+            .call("scheduledTasks.upsert", task.clone())
+            .await?;
+        Ok(answer["task"].clone())
     }
 
     pub(crate) async fn rebind_routines(&self, to: &Thread) -> Result<(), String> {

@@ -28,6 +28,7 @@ class TableWriter {
     BridgeNumberFormat? format,
     String? option,
     String? link,
+    bool on = false,
   }) => mutation(
     kind,
     page: views.page,
@@ -43,6 +44,7 @@ class TableWriter {
     format: format,
     option: option,
     link: link,
+    on: on,
   );
 
   Future<BridgeApplied> write(BridgeMutation change) =>

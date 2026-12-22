@@ -16,7 +16,8 @@ macro_rules! mutations {
     };
     ($asked:ident { $($kind:ident $fields:tt)* }) => {
         match $asked.kind {
-            $(BridgeMutationKind::$kind => mutations!(@@ $asked $kind $fields)),*
+            $(BridgeMutationKind::$kind => mutations!(@@ $asked $kind $fields),)*
+            BridgeMutationKind::LinkRow => return Err("a link is written with its stored cell".into()),
         }
     };
 }

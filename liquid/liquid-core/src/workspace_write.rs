@@ -1,7 +1,7 @@
 use automerge::ROOT;
 use automerge::transaction::Transactable;
 
-use crate::agent_grant::GrantState;
+use crate::agent_grant::{self, GrantState};
 use crate::model::{ICON, NAME};
 use crate::role::Scope;
 use crate::store::Store;
@@ -668,28 +668,37 @@ impl<S: Store> Workspace<S> {
             Mutation::UnprotectSource { source } => {
                 self.write_unprotect(&Scope::Source(source.clone()))
             }
-            Mutation::RequestAgentGrant { thread, profile } => {
-                self.write_request_agent_grant(thread, profile)
-            }
+            Mutation::RequestAgentGrant {
+                host,
+                thread,
+                profile,
+            } => self.write_request_agent_grant(host, thread, profile),
             Mutation::AllowAgentGrant {
+                host,
                 thread,
                 profile,
                 role,
                 area,
                 expires,
             } => {
-                let written =
-                    self.write_allow_agent_grant(thread, profile, role, area.as_ref(), *expires)?;
-                self.end_thread_checks(thread);
+                let written = self.write_allow_agent_grant(
+                    host,
+                    thread,
+                    profile,
+                    role,
+                    area.as_ref(),
+                    *expires,
+                )?;
+                self.end_thread_checks(&agent_grant::key(host, thread));
                 Ok(written)
             }
-            Mutation::DenyAgentGrant { thread } => {
-                let written = self.write_agent_grant_state(thread, GrantState::Denied)?;
+            Mutation::DenyAgentGrant { host, thread } => {
+                let written = self.write_agent_grant_state(host, thread, GrantState::Denied)?;
                 self.end_unlive_checks();
                 Ok(written)
             }
-            Mutation::RevokeAgentGrant { thread } => {
-                let written = self.write_agent_grant_state(thread, GrantState::Revoked)?;
+            Mutation::RevokeAgentGrant { host, thread } => {
+                let written = self.write_agent_grant_state(host, thread, GrantState::Revoked)?;
                 self.end_unlive_checks();
                 Ok(written)
             }

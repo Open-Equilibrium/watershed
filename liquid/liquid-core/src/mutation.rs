@@ -14,6 +14,8 @@ pub enum Actor {
     Agent {
         profile: AgentProfileId,
         for_person: PersonId,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        host: String,
         thread: String,
     },
     App {
@@ -805,10 +807,14 @@ pub enum Mutation {
         source: crate::SourceId,
     },
     RequestAgentGrant {
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        host: String,
         thread: String,
         profile: AgentProfileId,
     },
     AllowAgentGrant {
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        host: String,
         thread: String,
         profile: AgentProfileId,
         role: crate::RoleId,
@@ -816,9 +822,13 @@ pub enum Mutation {
         expires: Option<i64>,
     },
     DenyAgentGrant {
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        host: String,
         thread: String,
     },
     RevokeAgentGrant {
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        host: String,
         thread: String,
     },
     CreateCapabilities {

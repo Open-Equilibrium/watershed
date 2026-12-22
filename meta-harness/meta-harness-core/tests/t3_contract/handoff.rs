@@ -79,6 +79,7 @@ async fn a_second_same_named_host_carries_its_own_memory_and_routines_and_announ
     );
     assert!(source.agents().await.unwrap().is_empty());
     assert!(source.agent_routines("news-bot").await.is_err());
+    assert!(routines_of(&thread).await.is_empty());
 }
 
 async fn moved_from_a(link: &Hosts, repo_a: &Path, repo_b: &Path) -> String {
@@ -234,22 +235,326 @@ async fn only_the_paired_origin_can_retry_a_failed_carry_and_introduce_the_renam
     let next = moved_from_a(&link, &repo_a, &repo_b).await;
     store
         .execute_batch(
-            "CREATE TRIGGER keep_agent BEFORE DELETE ON agent_profile
+            "CREATE TRIGGER keep_arrival BEFORE DELETE ON agent_arrival
              BEGIN SELECT RAISE(ABORT, 'kept'); END;",
         )
         .unwrap();
     refuse_second_routine(&carrier, &project.open(&next).await.unwrap()).await;
-    assert!(
-        host.agents()
-            .await
-            .unwrap()
-            .iter()
-            .any(|a| a.thread == next)
-    );
+    let listed = host.agents().await.unwrap();
+    assert!(listed.iter().all(|agent| agent.thread != next));
+    store.execute_batch("DROP TRIGGER keep_arrival").unwrap();
+    carrier.adopt_agent(&next, news_carry()).await.unwrap();
 }
 
 fn news_carry() -> AgentCarry {
     carried("# news-bot\nKeep the news page current.")
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_adoption_that_was_cut_off_is_finished_by_the_same_carry() {
+    let dir = tempdir::Dir::new();
+    let (repo_a, repo_b, link) = linked_repos(dir.path()).await;
+    let id = moved_from_a(&link, &repo_a, &repo_b).await;
+    let (host, store) = (&link.b.1, store(dir.path(), "b"));
+    let thread = host
+        .project(&repo_b)
+        .await
+        .unwrap()
+        .open(&id)
+        .await
+        .unwrap();
+    settle("the thread runs with full access", async || {
+        thread.set_permissions(Permissions::FullAccess).await.ok()
+    })
+    .await;
+    let carrier = linked_as(&dir.path().join("a")).await;
+    keep_arrivals(&store);
+    let mut profile = news_carry();
+    profile.handoff = "this-move".into();
+    profile.routines = vec![routine_copy("Morning"), routine_copy("Evening")];
+
+    store
+        .execute_batch(
+            "CREATE TRIGGER refuse_carried BEFORE UPDATE OF carried ON agent_profile
+             BEGIN SELECT RAISE(ABORT, 'refused'); END;
+             CREATE TRIGGER keep_agent BEFORE DELETE ON agent_profile
+             BEGIN SELECT RAISE(ABORT, 'kept'); END;",
+        )
+        .unwrap();
+    assert!(carrier.adopt_agent(&id, profile.clone()).await.is_err());
+    store
+        .execute_batch("DROP TRIGGER refuse_carried; DROP TRIGGER keep_agent;")
+        .unwrap();
+    carrier.adopt_agent(&id, profile.clone()).await.unwrap();
+    let first = arrived_whole(host, &thread).await;
+    let routines = host.agent_routines("news-bot").await.unwrap();
+    assert_eq!(routines.len(), 2);
+    host.agent_routine_remove("news-bot", &routines[0].id)
+        .await
+        .unwrap();
+    assert_eq!(first.permissions, Permissions::Auto);
+    assert_eq!(thread.permissions().await.unwrap(), Some(Permissions::Auto));
+
+    cut_off(host, &store).await;
+    carrier.adopt_agent(&id, profile.clone()).await.unwrap();
+    assert_eq!(arrived_whole(host, &thread).await.id, first.id);
+    assert_eq!(routines_of(&thread).await, ["Evening", "Morning"]);
+    carrier.adopt_agent(&id, profile).await.unwrap();
+    assert_eq!(host.agents().await.unwrap().len(), 1);
+}
+
+fn keep_arrivals(store: &rusqlite::Connection) {
+    store
+        .execute_batch(
+            "CREATE TABLE kept_arrival AS SELECT * FROM agent_arrival;
+             CREATE TABLE kept_routine AS SELECT * FROM agent_arrival_routine;
+             CREATE TRIGGER keep_arrival BEFORE DELETE ON agent_arrival
+             BEGIN INSERT INTO kept_arrival VALUES (OLD.agent, OLD.thread, OLD.memory); END;
+             CREATE TRIGGER keep_routine BEFORE DELETE ON agent_arrival_routine
+             BEGIN INSERT INTO kept_routine
+                   VALUES (OLD.agent, OLD.routine, OLD.written, OLD.settled); END;",
+        )
+        .unwrap();
+}
+
+async fn cut_off(host: &remote::Host, store: &rusqlite::Connection) {
+    settle("the opening message is sent", async || {
+        let sql = "SELECT count(*) FROM agent_arrival";
+        let open: i64 = store.query_row(sql, [], |row| row.get(0)).unwrap();
+        (open == 0).then_some(())
+    })
+    .await;
+    let sql = "SELECT id FROM agent_profile";
+    let id: String = store.query_row(sql, [], |row| row.get(0)).unwrap();
+    store
+        .execute_batch("DELETE FROM agent_profile; DELETE FROM agent_thread;")
+        .unwrap();
+    assert!(host.agents().await.unwrap().is_empty());
+    for table in ["arrival", "arrival_routine"] {
+        let kept = table.trim_start_matches("arrival_");
+        let sql = format!(
+            "INSERT OR REPLACE INTO agent_{table} SELECT * FROM kept_{kept}
+             WHERE agent = ?1 ORDER BY rowid"
+        );
+        assert!(store.execute(&sql, [&id]).unwrap() > 0, "{table}");
+    }
+}
+
+async fn routines_of(thread: &remote::Thread) -> Vec<String> {
+    let routines = thread.automations().await.unwrap().current();
+    let mut titles: Vec<_> = routines.into_iter().map(|routine| routine.title).collect();
+    titles.sort();
+    titles
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cut_off_adoption_leaves_no_routine_behind_and_takes_the_version_carried_last() {
+    let dir = tempdir::Dir::new();
+    let (repo_a, repo_b, link) = linked_repos(dir.path()).await;
+    let id = moved_from_a(&link, &repo_a, &repo_b).await;
+    let (host, store) = (&link.b.1, store(dir.path(), "b"));
+    let thread = host
+        .project(&repo_b)
+        .await
+        .unwrap()
+        .open(&id)
+        .await
+        .unwrap();
+    let carrier = linked_as(&dir.path().join("a")).await;
+    keep_arrivals(&store);
+    let mut profile = news_carry();
+    profile.routines = ["Morning", "Evening", "Night"].map(routine_copy).into();
+    for (index, routine) in profile.routines.iter_mut().enumerate() {
+        routine["id"] = json!(format!("source-{index}"));
+    }
+
+    store
+        .execute_batch(
+            "CREATE TRIGGER lose_answer BEFORE UPDATE ON agent_arrival_routine
+             BEGIN SELECT RAISE(ABORT, 'lost'); END;",
+        )
+        .unwrap();
+    assert_refused(carrier.adopt_agent(&id, profile.clone()).await, "lost");
+    assert!(routines_of(&thread).await.is_empty());
+    store.execute_batch("DROP TRIGGER lose_answer").unwrap();
+    carrier.adopt_agent(&id, profile.clone()).await.unwrap();
+
+    cut_off(host, &store).await;
+    let mut unsafe_path = profile.clone();
+    unsafe_path.files[0].path = "../instructions.md".into();
+    assert!(carrier.adopt_agent(&id, unsafe_path).await.is_err());
+    assert!(routines_of(&thread).await.is_empty());
+    carrier.adopt_agent(&id, profile.clone()).await.unwrap();
+    assert_eq!(routines_of(&thread).await, ["Evening", "Morning", "Night"]);
+
+    cut_off(host, &store).await;
+    let mut edited = profile.clone();
+    edited.files = carried("# news-bot\nKeep it brief.").files;
+    edited.permissions = Permissions::Supervised;
+    edited.routines.remove(1);
+    edited.routines[0]["title"] = json!("Dawn");
+    carrier.adopt_agent(&id, edited).await.unwrap();
+    assert_eq!(
+        host.agent_instructions("news-bot").await.unwrap(),
+        "# news-bot\nKeep it brief."
+    );
+    assert_eq!(routines_of(&thread).await, ["Dawn", "Night"]);
+    let routines = host.agent_routines("news-bot").await.unwrap();
+    assert!(
+        routines
+            .iter()
+            .all(|r| r.runtime_mode == "approval-required")
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_adoption_refuses_a_copy_that_was_edited_on_this_host_and_keeps_it() {
+    let dir = tempdir::Dir::new();
+    let (repo_a, repo_b, link) = linked_repos(dir.path()).await;
+    let id = moved_from_a(&link, &repo_a, &repo_b).await;
+    let (host, store) = (&link.b.1, store(dir.path(), "b"));
+    let project = host.project(&repo_b).await.unwrap();
+    let thread = project.open(&id).await.unwrap();
+    let carrier = linked_as(&dir.path().join("a")).await;
+    keep_arrivals(&store);
+    let mut profile = news_carry();
+    profile.routines = ["Morning", "Evening"].map(routine_copy).into();
+    carrier.adopt_agent(&id, profile.clone()).await.unwrap();
+    let memory = host.agents().await.unwrap()[0].memory.clone();
+    let instructions = memory.join("instructions.md");
+    const EDITED: &str = "was changed on this host";
+
+    cut_off(host, &store).await;
+    let routines = thread.automations().await.unwrap().current();
+    let morning = routines.iter().find(|r| r.title == "Morning").unwrap();
+    let toggle = async |on| {
+        thread
+            .set_automation_enabled(&morning.id, on)
+            .await
+            .unwrap()
+    };
+    toggle(false).await;
+    for _ in 0..2 {
+        assert_refused(carrier.adopt_agent(&id, profile.clone()).await, EDITED);
+        assert!(host.agents().await.unwrap().is_empty());
+        assert_eq!(routines_of(&thread).await, ["Morning"]);
+    }
+    toggle(true).await;
+    carrier.adopt_agent(&id, profile.clone()).await.unwrap();
+    assert_eq!(routines_of(&thread).await, ["Evening", "Morning"]);
+
+    cut_off(host, &store).await;
+    let copied = std::fs::read(&instructions).unwrap();
+    std::fs::write(&instructions, "# news-bot\nMine.").unwrap();
+    for _ in 0..2 {
+        assert_refused(carrier.adopt_agent(&id, profile.clone()).await, EDITED);
+        let kept = std::fs::read_to_string(&instructions).unwrap();
+        assert_eq!(kept, "# news-bot\nMine.");
+    }
+    std::fs::write(&instructions, copied).unwrap();
+    carrier.adopt_agent(&id, profile).await.unwrap();
+    assert_eq!(host.agents().await.unwrap()[0].memory, memory);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_copy_that_t3_ran_or_moved_with_its_thread_is_no_edit() {
+    let dir = tempdir::Dir::new();
+    let (repo_a, repo_b, link) = linked_repos(dir.path()).await;
+    let id = moved_from_a(&link, &repo_a, &repo_b).await;
+    let (host, store) = (&link.b.1, store(dir.path(), "b"));
+    let project = host.project(&repo_b).await.unwrap();
+    let thread = project.open(&id).await.unwrap();
+    wait(&thread, completed(1)).await;
+    let carrier = linked_as(&dir.path().join("a")).await;
+    keep_arrivals(&store);
+    let soon = "SELECT strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '+20 seconds')";
+    let soon: String = store.query_row(soon, [], |row| row.get(0)).unwrap();
+    let mut profile = news_carry();
+    profile.routines = ["Morning", "Once"].map(routine_copy).into();
+    profile.routines[1]["schedule"] = json!({"type": "once", "runAt": soon});
+    carrier.adopt_agent(&id, profile.clone()).await.unwrap();
+    assert_eq!(routines_of(&thread).await, ["Morning", "Once"]);
+
+    cut_off(host, &store).await;
+    settle("the one-time routine ran", async || {
+        (routines_of(&thread).await == ["Morning"]).then_some(())
+    })
+    .await;
+    let mut unsafe_path = profile.clone();
+    unsafe_path.files[0].path = "../instructions.md".into();
+    assert!(carrier.adopt_agent(&id, unsafe_path).await.is_err());
+    assert!(routines_of(&thread).await.is_empty());
+    carrier.adopt_agent(&id, profile.clone()).await.unwrap();
+    assert_eq!(routines_of(&thread).await, ["Morning"]);
+
+    cut_off(host, &store).await;
+    let other = dir.path().join("other");
+    seed_repo(&other);
+    host.project(&other).await.unwrap();
+    let root = other.canonicalize().unwrap();
+    settle("the thread moves to another project", async || {
+        project.move_thread(&id, root.to_str()).await.ok()
+    })
+    .await;
+    carrier.adopt_agent(&id, profile).await.unwrap();
+    let agents = host.agents().await.unwrap();
+    assert_eq!(Path::new(&agents[0].root), root);
+    assert_eq!(agents[0].thread, id);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_refused_adoption_leaves_no_capability_set_and_the_next_one_brings_its_own() {
+    let dir = tempdir::Dir::new();
+    let (repo_a, repo_b, link) = linked_repos(dir.path()).await;
+    let host = &link.b.1;
+    let sets = vec![set_of("everyday", &["alpha"]), set_of("hiring", &["beta"])];
+    apply_sets(host, "w1", sets).await;
+    let id = moved_from_a(&link, &repo_a, &repo_b).await;
+    let project = host.project(&repo_b).await.unwrap();
+    let thread = project.open(&id).await.unwrap();
+    let carrier = linked_as(&dir.path().join("a")).await;
+    let mut profile = news_carry();
+    let on = |set: &str| {
+        Some(CarriedTools {
+            workspace: "w1".to_owned(),
+            set: Some(set.to_owned()),
+            changes: Default::default(),
+        })
+    };
+    profile.set = on("hiring");
+    let store = store(dir.path(), "b");
+    store
+        .execute_batch(
+            "CREATE TRIGGER refuse_agent BEFORE INSERT ON agent_profile
+             BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+        )
+        .unwrap();
+    assert!(carrier.adopt_agent(&id, profile.clone()).await.is_err());
+    on_set(&thread, ThreadSet::None, &[]).await;
+    store.execute_batch("DROP TRIGGER refuse_agent").unwrap();
+    profile.set = on("everyday");
+    carrier.adopt_agent(&id, profile).await.unwrap();
+    on_set(&thread, ThreadSet::Id("everyday".to_owned()), &["alpha"]).await;
+    let agents = host.agents().await.unwrap();
+    assert_eq!(agents[0].set.as_deref(), Some("everyday"));
+}
+
+async fn arrived_whole(host: &remote::Host, thread: &remote::Thread) -> Agent {
+    let opened = |s: &Snapshot| {
+        let opening = "You are news-bot, a persistent agent.";
+        let turns = s.turns.iter();
+        turns
+            .filter(|turn| turn.prompt.starts_with(opening))
+            .count()
+    };
+    wait(thread, |s| opened(s) == 1).await;
+    assert_eq!(
+        host.agent_instructions("news-bot").await.unwrap(),
+        "# news-bot\nKeep the news page current."
+    );
+    let mut agents = host.agents().await.unwrap();
+    assert_eq!(agents.len(), 1);
+    agents.remove(0)
 }
 
 fn hiring() -> ThreadSet {

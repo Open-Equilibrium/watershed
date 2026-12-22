@@ -196,8 +196,8 @@ impl<'a> Asked<'a> {
             Kind::AgentGrants => {
                 let mut grants = workspace.agent_grants()?;
                 for grant in &mut grants {
-                    if let Some(profile) =
-                        registry.and_then(|folder| threads::profile_of(folder, &grant.thread))
+                    if let Some(profile) = registry
+                        .and_then(|folder| threads::profile_on(folder, &grant.host, &grant.thread))
                     {
                         grant.profile = profile;
                     }

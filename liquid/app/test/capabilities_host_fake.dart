@@ -40,6 +40,7 @@ class FakeHost {
   Map<CapabilityBlock, Object> baseline = {};
   BridgeHostSets? sets;
   String? setsError;
+  String? readSetsError;
   String? writeError;
   List<BridgeValueKeys> values = const [];
 
@@ -276,6 +277,19 @@ class FakeHostLinks implements AgentHostLinks {
     await stallFix?.future;
     _on(address, environment);
     return fixes[server] ?? (throw StateError('no registry'));
+  }
+
+  @override
+  Future<BridgeFollowedSets> sets(
+    String? address, {
+    String? environment,
+  }) async {
+    final host = _on(address, environment);
+    if (host.readSetsError case final error?) throw StateError(error);
+    return BridgeFollowedSets(
+      workspace: following[address]?.workspace,
+      sets: host.sets,
+    );
   }
 
   @override

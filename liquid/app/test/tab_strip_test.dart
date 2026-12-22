@@ -106,6 +106,7 @@ void main() {
   Future<FakeGit> showSource(WidgetTester tester) async {
     final git = FakeGit()..issueDetails['97'] = detailOf(summary: _issue);
     host = FakeAgentHost(git: git)
+      ..environment = 'env-mac'
       ..threadList = [threadOf('thread-1', title: 'Fix login')];
     host.threadRoots['thread-1'] = '/work/watershed';
     host.sessions['thread-1'] = FakeSession()..sessionTitle = 'Fix login';
@@ -176,10 +177,15 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> ask(WidgetTester tester, String thread) async {
+  Future<void> ask(
+    WidgetTester tester,
+    String thread, {
+    String on = fakeEnvironment,
+  }) async {
     kit.fake
       ..agentGrants = [
         BridgeAgentGrant(
+          host: on,
           thread: thread,
           profile: 'agent-scribe',
           state: BridgeGrantState.requested,
@@ -386,13 +392,16 @@ void main() {
     await show(tester);
     final there = FakeAgentHost()
       ..environment = 'env-remote'
-      ..threadList = [threadOf('thread-9', title: 'Tune cache')]
-      ..sessions['thread-9'] = (FakeSession()..sessionTitle = 'Tune cache');
+      ..threadList = [threadOf('thread-1', title: 'Tune cache')]
+      ..sessions['thread-1'] = (FakeSession()..sessionTitle = 'Tune cache');
     await session.addHost('remote', there);
     await tester.pumpAndSettle();
-    Future<void> openFromNewTab(String thread) async {
+    Future<void> openFromNewTab(
+      String thread, {
+      String on = fakeEnvironment,
+    }) async {
       await press(tester, LogicalKeyboardKey.keyT);
-      await ask(tester, thread);
+      await ask(tester, thread, on: on);
       session.notice.value!.open!();
       await tester.pumpAndSettle();
     }
@@ -401,28 +410,36 @@ void main() {
     await openFromNewTab('thread-1');
     expect(bar(tester), contains('[Fix login]'));
     expect(session.thread.session, isNotNull);
-    await openFromNewTab('thread-9');
+    await openFromNewTab('thread-1', on: 'env-remote');
     expect(bar(tester), contains('[Tune cache]'));
-    expect(session.thread.key, (environment: 'env-remote', thread: 'thread-9'));
+    expect(session.thread.key, (environment: 'env-remote', thread: 'thread-1'));
     expect(session.thread.session, isNotNull);
     await openFromNewTab('thread-2');
     expect(bar(tester), contains('[Add tests]'));
     expect(session.thread.session, isNotNull);
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
-  testWidgets('Open on a notice whose thread is unknown leaves the shown tab', (
-    tester,
-  ) async {
-    await show(tester);
-    await press(tester, LogicalKeyboardKey.keyT);
-    final shown = bar(tester);
-    expect(shown, contains('[New tab]'));
-    await ask(tester, 'thread-gone');
-    session.notice.value!.open!();
-    await tester.pumpAndSettle();
-    expect(session.notice.value?.text, contains('its folder is unknown'));
-    expect(bar(tester), shown);
-  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  testWidgets(
+    'Open on a notice whose thread cannot be found says so in the tab '
+    'of that thread',
+    (tester) async {
+      await show(tester);
+      await tap(tester, find.bySemanticsLabel('Messages'));
+      await tap(tester, row('Fix login'));
+      await press(tester, LogicalKeyboardKey.keyT);
+      await ask(tester, 'thread-gone');
+      session.notice.value!.open!();
+      await tester.pumpAndSettle();
+      expect(session.thread.key, (
+        environment: fakeEnvironment,
+        thread: 'thread-gone',
+      ));
+      expect(session.thread.openFailed.value, isTrue);
+      expect(bar(tester), hasLength(2));
+      expect(bar(tester).first, 'Fix login');
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+  );
 
   testWidgets('an agent opens in a new tab from its menu', (tester) async {
     await show(

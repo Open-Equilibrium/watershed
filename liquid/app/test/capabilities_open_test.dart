@@ -7,6 +7,7 @@ import 'package:liquid/src/capabilities/sidebar.dart';
 import 'package:liquid/src/capabilities/sync.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 
 import 'capabilities_workspace_fake.dart';
@@ -186,6 +187,8 @@ void main() {
         ),
       ),
     );
+    expect(find.textContaining('and they differ.'), findsOneWidget);
+    expect(find.textContaining('capability set'), findsNothing);
     expect(find.text('Capabilities'), findsWidgets);
     expect(
       find.text('Studio North · followed by This Mac, Build server and Laptop'),
@@ -219,5 +222,41 @@ void main() {
     );
     await tester.tap(find.text('Take over').last);
     expect(taken, ['Build server']);
+  });
+
+  testWidgets('the first-open screen warns at a host whose sets are lost and '
+      'names no difference when there is none', (tester) async {
+    var taken = 0;
+    await pumpApp(
+      tester,
+      Scaffold(
+        body: FirstOpenScreen(
+          page: FirstOpen(
+            area: 'Studio North',
+            followers: const ['This Mac'],
+            hosts: [
+              FirstOpenHost(
+                address: null,
+                name: 'This Mac',
+                threads: true,
+                primary: true,
+                counts: (instructions: 1, skills: 0, mcpServers: 0),
+                lostSets: 3,
+                takeOver: () async => taken++,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    final warning = find.text(
+      '3 capability sets of This Mac are not taken over. Threads and agents '
+      'that use one lose its tools until you give them a set again.',
+    );
+    final color = tester.element(warning).ws.warning;
+    expect(tester.widget<Text>(warning).style!.color, color);
+    expect(find.textContaining('differ'), findsNothing);
+    await tester.tap(find.text('Take over'));
+    expect(taken, 1);
   });
 }

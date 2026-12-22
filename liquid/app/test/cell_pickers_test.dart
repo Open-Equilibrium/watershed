@@ -156,6 +156,13 @@ void main() {
     );
   }
 
+  List<String> links() => [
+    for (final row in kit.fake.rows[kit.fake.views[kit.page]!.single.block]!)
+      for (final held in row.cells)
+        if (row.id == 'r1' && held.field == 'host')
+          for (final link in held.value.links) link.id,
+  ];
+
   testWidgets('a second tap on a link cell opens its table\'s rows, and a row '
       'chosen links the cell', (tester) async {
     await showHosts(tester);
@@ -165,9 +172,8 @@ void main() {
     await tap(tester, cellOf('r1', 'host'));
     await tap(tester, find.byKey(const ValueKey('link choice ana')));
 
-    final set = kit.applied(BridgeMutationKind.setCell).single;
-    expect(set.row, 'r1');
-    expect(set.cell!.links.map((link) => link.id), ['ana']);
+    final set = kit.applied(BridgeMutationKind.linkRow).single;
+    expect((set.row, set.link, set.on_), ('r1', 'ana', true));
     expectOne(inside(cellOf('r1', 'host'), find.text('Ana')));
   });
 
@@ -204,12 +210,6 @@ void main() {
       expect(checked('ana'), isFalse);
       await tap(tester, choice('bo'));
       expect((checked('ana'), checked('bo')), (false, true));
-      Iterable<String> links() => kit
-          .applied(BridgeMutationKind.setCell)
-          .last
-          .cell!
-          .links
-          .map((link) => link.id);
       expect(links(), ['bo']);
       kit.fake.gate = Completer();
       await tap(tester, choice('ana'));
@@ -220,4 +220,38 @@ void main() {
       expect(links(), ['ana']);
     });
   }
+
+  testWidgets('a link chosen from an older row keeps one added elsewhere', (
+    tester,
+  ) async {
+    await showHosts(tester);
+    await tap(tester, cellOf('r1', 'host'));
+    await tap(tester, cellOf('r1', 'host'));
+    final block = kit.fake.views[kit.page]!.single.block;
+    kit.fake.rows[block] = [
+      for (final row in kit.fake.rows[block]!)
+        row.id != 'r1'
+            ? row
+            : BridgeRow(
+                id: row.id,
+                cells: [
+                  ...row.cells,
+                  const BridgeFieldCell(
+                    field: 'host',
+                    value: BridgeCell(
+                      kind: BridgeCellKind.links,
+                      number: 0,
+                      checked: false,
+                      files: [],
+                      links: [BridgeLinkedRow(id: 'bo', name: 'Bo')],
+                    ),
+                  ),
+                ],
+                computed: const [],
+              ),
+    ];
+
+    await tap(tester, find.byKey(const ValueKey('link choice ana')));
+    expect(links(), ['bo', 'ana']);
+  });
 }
