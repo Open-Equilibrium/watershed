@@ -165,7 +165,7 @@ impl Tickets {
     fn started(&mut self, thread: &str) -> String {
         let start = self.asked();
         let ready = std::slice::from_ref(&start);
-        self.w.confirm_starts(ready).unwrap();
+        self.w.confirm_starts(ready, &[]).unwrap();
         assert!(self.w.send_start(&start, thread).unwrap());
         start
     }
@@ -216,7 +216,8 @@ fn a_row_changes_only_after_the_host_took_it() {
 
     let before = t.w.history(None, 50).unwrap().len();
     assert!(!t.w.send_start(&start.id, "t1").unwrap(), "not confirmed");
-    t.w.confirm_starts(std::slice::from_ref(&start.id)).unwrap();
+    t.w.confirm_starts(std::slice::from_ref(&start.id), &[])
+        .unwrap();
     assert!(t.w.send_start(&start.id, "t1").unwrap());
     t.untouched();
     let sent = t.w.starts().unwrap().remove(0);
@@ -268,6 +269,9 @@ fn a_refused_start_writes_nothing_and_a_second_press_keeps_the_thread_to_look_up
     let retried = t.w.starts().unwrap().remove(0);
     assert_eq!(retried.state, StartState::Asked);
     assert_eq!(retried.thread.as_deref(), Some("t1"));
+    t.w.confirm_starts(&[], std::slice::from_ref(&start))
+        .unwrap();
+    assert_eq!(t.state(), StartState::Canceled, "declined, yet maybe taken");
     t.w.drop_start(&start).unwrap();
     assert!(t.w.starts().unwrap().is_empty());
 }
@@ -285,6 +289,70 @@ fn a_refused_start_is_asked_for_again_without_the_trigger() {
     );
     assert!(!t.w.retry_start(&start).unwrap());
     assert!(!t.w.retry_start("gone").unwrap());
+}
+
+#[test]
+fn a_canceled_start_that_was_sent_before_is_looked_up_first() {
+    let mut t = Tickets::on();
+    let start = t.started("t1");
+    t.w.refuse_start(&start, "no answer").unwrap();
+    t.w.retry_start(&start).unwrap();
+    assert!(t.w.cancel_start(&start).unwrap());
+    assert_eq!(t.state(), StartState::Canceled, "the host may have it");
+    t.w.drop_start(&start).unwrap();
+
+    let start = t.started("t1");
+    t.w.refuse_start(&start, "no answer").unwrap();
+    assert!(t.w.cancel_start(&start).unwrap());
+    assert_eq!(t.state(), StartState::Canceled, "refused, yet maybe taken");
+    t.w.drop_start(&start).unwrap();
+
+    let start = t.asked();
+    t.w.confirm_starts(std::slice::from_ref(&start), &[])
+        .unwrap();
+    t.w.refuse_start(&start, "no such project").unwrap();
+    assert!(t.w.cancel_start(&start).unwrap());
+    assert!(t.w.starts().unwrap().is_empty(), "never sent");
+}
+
+#[test]
+fn a_waiting_start_sends_nothing_once_its_role_may_no_longer_read() {
+    let mut t = Tickets::on();
+    let elsewhere = area(&mut t.w, "Elsewhere");
+    let allows = |area: &AreaId| {
+        vec![Grant {
+            target: Target::Area(area.clone()),
+            allows: EDIT,
+        }]
+    };
+    let narrow = role(&mut t.w, allows(&t.area), vec![]);
+    let automation = t.automation.clone();
+    apply(
+        &mut t.w,
+        SetAutomationRole {
+            automation,
+            role: narrow.clone(),
+        },
+    )
+    .unwrap();
+    let start = t.asked();
+    t.w.confirm_starts(std::slice::from_ref(&start), &[])
+        .unwrap();
+    let order = t.w.start_order(&start).unwrap().unwrap();
+    assert!(order.message.contains("CSV export breaks"));
+
+    let mut roles = t.w.roles().unwrap().into_iter();
+    let mut setup = roles.find(|role| role.id == narrow).unwrap().setup;
+    setup.grants = allows(&elsewhere);
+    let set = SetRole {
+        role: narrow,
+        setup,
+    };
+    apply(&mut t.w, set).unwrap();
+    let order = t.w.start_order(&start).unwrap().unwrap();
+    assert_eq!((order.title.as_str(), order.message.as_str()), ("", ""));
+    assert!(order.stale.unwrap().contains("Tickets"));
+    assert_eq!(t.w.starts().unwrap()[0].title, "");
 }
 
 #[test]
@@ -312,7 +380,8 @@ fn an_answer_for_an_earlier_start_never_changes_the_one_that_replaced_it() {
 fn a_canceled_start_is_never_sent_nor_accepted() {
     let mut t = Tickets::on();
     let start = t.asked();
-    t.w.confirm_starts(std::slice::from_ref(&start)).unwrap();
+    t.w.confirm_starts(std::slice::from_ref(&start), &[])
+        .unwrap();
     assert!(t.w.cancel_start(&start).unwrap());
     assert!(!t.w.send_start(&start, "t1").unwrap());
     assert!(t.w.starts().unwrap().is_empty(), "nothing was on its way");
@@ -368,23 +437,26 @@ fn an_order_says_when_it_no_longer_applies() {
 
 #[test]
 fn a_change_after_the_start_keeps_the_thread_on_the_row_and_grants_nothing() {
-    let mut t = Tickets::on();
-    let start = t.started("t1");
-    apply(
-        &mut t.w,
-        RemoveAutomation {
-            automation: t.automation.clone(),
-        },
-    )
-    .unwrap();
-    let ran =
-        t.w.accept_start(&start, Some(&other_agents()))
-            .unwrap()
-            .unwrap();
-    assert!(ran.outcome.is_err());
-    assert_eq!(t.worker().unwrap().thread, "t1");
-    assert_eq!(t.cell(&t.status.clone()), Empty);
-    assert!(t.w.agent_grants().unwrap().is_empty());
+    for removed in [true, false] {
+        let mut t = Tickets::on();
+        let start = t.started("t1");
+        if removed {
+            let automation = t.automation.clone();
+            apply(&mut t.w, RemoveAutomation { automation }).unwrap();
+        } else {
+            let mut setup = t.stored().setup;
+            setup.name = "Other".into();
+            t.change(setup);
+        }
+        let ran =
+            t.w.accept_start(&start, Some(&other_agents()))
+                .unwrap()
+                .unwrap();
+        assert!(ran.outcome.is_err());
+        assert_eq!(t.worker().unwrap().thread, "t1");
+        assert_eq!(t.cell(&t.status.clone()), Empty);
+        assert!(t.w.agent_grants().unwrap().is_empty());
+    }
 }
 
 #[test]
@@ -717,6 +789,27 @@ fn delete_for_good_leaves_nothing_of_an_assigned_row_on_the_device() {
         for trace in [gone.as_str(), secret] {
             assert!(!key.contains(trace) && !value.contains(trace), "{key}");
         }
+    }
+}
+
+#[test]
+fn delete_for_good_of_a_deleted_table_forgets_its_starts_and_threads() {
+    let mut t = Tickets::on();
+    t.accepted("t1");
+    t.asked();
+    let table = t.table.clone();
+    apply(
+        &mut t.w,
+        DeleteTable {
+            block: table.clone(),
+        },
+    )
+    .unwrap();
+    t.w.purge(&owner(), &Purge::Table(table.clone())).unwrap();
+    for (key, value) in t.w.into_store().remembered_under("").unwrap() {
+        let traces = [table.as_str(), t.row.as_str()];
+        let traced = |text: &str| traces.iter().any(|trace| text.contains(trace));
+        assert!(!traced(&key) && !traced(&value), "{key}");
     }
 }
 

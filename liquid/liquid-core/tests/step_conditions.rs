@@ -643,7 +643,8 @@ fn an_agent_starts_only_when_its_step_runs() {
     assert_eq!(order.stale.as_deref(), Some(stale));
     d.set(&d.priority.clone(), Select(d.high.clone()));
 
-    d.w.confirm_starts(std::slice::from_ref(&start)).unwrap();
+    d.w.confirm_starts(std::slice::from_ref(&start), &[])
+        .unwrap();
     assert!(d.w.send_start(&start, "t1").unwrap());
     d.set(&d.priority.clone(), Select(d.low.clone()));
     let ran = d.w.accept_start(&start, None).unwrap().unwrap();

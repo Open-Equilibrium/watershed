@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../agent/permissions_menu.dart' show permissionsText;
 import '../controls.dart';
+import '../format.dart' show plural;
 import '../owned_subtree.dart';
 import '../rust/api/automation.dart';
 import '../theme/theme.dart';
@@ -100,20 +101,27 @@ Future<int?> askManyRows(BuildContext context, ManyRows many, String table) =>
         void pick(int count) => Navigator.of(context).pop(count);
         final rest = count - 3;
         return ActionDialog(
-          title: 'Assign $count rows at once?',
-          actions: [
-            PrimaryButton(
-              label: 'Assign the first ${RowAgents.askAbove}',
-              onPressed: () => pick(RowAgents.askAbove),
-            ),
-            SecondaryButton(
-              label: 'Assign all $count',
-              onPressed: () => pick(count),
-            ),
-          ],
+          title: 'Assign ${plural(count, 'row')} at once?',
+          actions: count > RowAgents.askAbove
+              ? [
+                  PrimaryButton(
+                    label: 'Assign the first ${RowAgents.askAbove}',
+                    onPressed: () => pick(RowAgents.askAbove),
+                  ),
+                  SecondaryButton(
+                    label: 'Assign all $count',
+                    onPressed: () => pick(count),
+                  ),
+                ]
+              : [
+                  PrimaryButton(
+                    label: 'Assign ${plural(count, 'row')}',
+                    onPressed: () => pick(count),
+                  ),
+                ],
           children: [
             Text(
-              'One change of yours reached $count rows of $table. '
+              'One change of yours reached ${plural(count, 'row')} of $table. '
               '“${first.name}” would assign each to ${assignedTo(first.to)}. '
               'Nothing has started yet. Your change itself is saved.',
               style: DangerDialog.text(context),
@@ -121,7 +129,7 @@ Future<int?> askManyRows(BuildContext context, ManyRows many, String table) =>
             Text(
               [
                 for (final start in many.starts.take(3)) titled(start.title),
-                'and $rest more',
+                if (rest > 0) 'and $rest more',
               ].join('\n'),
               style: compactStyle(context.ws.text),
             ),

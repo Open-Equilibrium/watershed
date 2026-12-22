@@ -366,7 +366,7 @@ impl<S: Store> Workspace<S> {
             _ => &owned[..],
         };
         for table in tables {
-            recorded.writes.extend(self.forget_starts(table)?);
+            recorded.writes.extend(self.forget_starts(table, removed)?);
         }
         let vanished = match target {
             Purge::Page(page) => self.area_of(page).is_err(),

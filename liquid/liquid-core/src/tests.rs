@@ -80,6 +80,7 @@ mod start;
 struct Flaky {
     inner: MemoryStore,
     failing: bool,
+    writes_left: Option<usize>,
     index_failing: bool,
     indexed_failing: bool,
     history_failing: bool,
@@ -88,6 +89,19 @@ struct Flaky {
     unreadable_once: Option<Document>,
     discarded: Vec<String>,
     written_index: Vec<crate::IndexWrite>,
+}
+
+impl Flaky {
+    fn write(&mut self) -> Result<(), Error> {
+        match &mut self.writes_left {
+            Some(0) => Err(Error::Storage("disk full".into())),
+            Some(left) => {
+                *left -= 1;
+                Ok(())
+            }
+            None => Ok(()),
+        }
+    }
 }
 
 impl Store for Flaky {
@@ -103,15 +117,18 @@ impl Store for Flaky {
         if self.failing {
             return Err(Error::Storage("disk full".into()));
         }
+        self.write()?;
         self.written_index.extend(commit.index.iter().cloned());
         self.inner.commit(commit)
     }
 
     fn clear_log(&mut self) -> Result<(), Error> {
+        self.write()?;
         self.inner.clear_log()
     }
 
     fn migrate(&mut self, writes: &[crate::Write]) -> Result<(), Error> {
+        self.write()?;
         self.inner.migrate(writes)
     }
 
@@ -155,6 +172,7 @@ impl Store for Flaky {
         if self.failing {
             return Err(Error::Storage("disk full".into()));
         }
+        self.write()?;
         self.inner.put_part(upload, index, bytes)
     }
 
@@ -165,15 +183,18 @@ impl Store for Flaky {
         size: u64,
         parts: u64,
     ) -> Result<(), Error> {
+        self.write()?;
         self.inner.finish_upload(upload, attachment, size, parts)
     }
 
     fn discard_upload(&mut self, upload: &str) -> Result<(), Error> {
         self.discarded.push(upload.to_string());
+        self.write()?;
         self.inner.discard_upload(upload)
     }
 
     fn forget(&mut self, attachment: &AttachmentId) -> Result<(), Error> {
+        self.write()?;
         self.inner.forget(attachment)
     }
 
@@ -197,6 +218,7 @@ impl Store for Flaky {
     }
 
     fn remember(&mut self, key: &str, value: Option<&str>, most: usize) -> Result<(), Error> {
+        self.write()?;
         self.inner.remember(key, value, most)
     }
 
@@ -205,6 +227,7 @@ impl Store for Flaky {
     }
 
     fn locate(&mut self, source: &crate::SourceId, path: &str) -> Result<(), Error> {
+        self.write()?;
         self.inner.locate(source, path)
     }
 
@@ -217,6 +240,7 @@ impl Store for Flaky {
         source: &crate::SourceId,
         host: Option<&str>,
     ) -> Result<(), Error> {
+        self.write()?;
         self.inner.set_read_through(source, host)
     }
 
@@ -224,6 +248,7 @@ impl Store for Flaky {
         if self.index_failing {
             return Err(Error::Storage("disk full".into()));
         }
+        self.write()?;
         self.inner.index(writes, version)
     }
 

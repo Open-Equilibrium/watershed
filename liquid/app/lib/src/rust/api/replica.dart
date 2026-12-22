@@ -237,7 +237,10 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required PlatformInt64 applied,
   });
 
-  Future<void> confirmStarts({required List<String> starts});
+  Future<void> confirmStarts({
+    required List<String> confirmed,
+    required List<String> declined,
+  });
 
   Future<String> deny({required String proposal});
 
