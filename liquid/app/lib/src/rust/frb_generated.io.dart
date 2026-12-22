@@ -1063,6 +1063,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeForHost dco_decode_bridge_for_host(dynamic raw);
 
   @protected
+  BridgeForceStop dco_decode_bridge_force_stop(dynamic raw);
+
+  @protected
+  BridgeForceStopEnd dco_decode_bridge_force_stop_end(dynamic raw);
+
+  @protected
   BridgeFound dco_decode_bridge_found(dynamic raw);
 
   @protected
@@ -4428,6 +4434,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeForHost sse_decode_bridge_for_host(SseDeserializer deserializer);
+
+  @protected
+  BridgeForceStop sse_decode_bridge_force_stop(SseDeserializer deserializer);
+
+  @protected
+  BridgeForceStopEnd sse_decode_bridge_force_stop_end(
+    SseDeserializer deserializer,
+  );
 
   @protected
   BridgeFound sse_decode_bridge_found(SseDeserializer deserializer);
@@ -8868,6 +8882,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_bridge_for_host(BridgeForHost self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_bridge_force_stop(
+    BridgeForceStop self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_force_stop_end(
+    BridgeForceStopEnd self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_bridge_found(BridgeFound self, SseSerializer serializer);
