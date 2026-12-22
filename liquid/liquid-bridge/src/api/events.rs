@@ -1,3 +1,5 @@
+use flutter_rust_bridge::frb;
+
 use crate::api::attachments::BridgeAttachment;
 use crate::api::timeline::{BridgeChatEvent, BridgeMediaSize, BridgeThreadActivity, BridgeToolUse};
 
@@ -51,6 +53,7 @@ pub enum BridgeItemKind {
     Event,
 }
 
+#[frb]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeItem {
     pub id: i64,
@@ -69,6 +72,8 @@ pub struct BridgeItem {
     pub event: Option<BridgeChatEvent>,
     pub files: Vec<BridgeAttachment>,
     pub sizes: Vec<BridgeMediaSize>,
+    #[frb(default = false)]
+    pub fresh_session: bool,
     pub steps: Vec<BridgeTaskStep>,
     pub routine: Option<String>,
     pub opening: BridgeOpening,

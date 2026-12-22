@@ -1,3 +1,6 @@
+use flutter_rust_bridge::frb;
+
+#[frb]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeHostSettings {
     pub settle_on_merge: bool,
@@ -26,6 +29,8 @@ pub struct BridgeHostSettings {
     pub worktree_unchanged: bool,
     pub worktree_policy_overrides: bool,
     pub workflows: bool,
+    #[frb(default = false)]
+    pub suggest_prompts: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -118,4 +123,5 @@ pub struct BridgeHostSettingsPatch {
     pub worktree_on_merge: Option<bool>,
     pub worktree_unchanged: Option<bool>,
     pub workflows: Option<bool>,
+    pub suggest_prompts: Option<bool>,
 }

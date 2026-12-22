@@ -100,7 +100,15 @@ fn begin(project: &AgentProject, prompt: &str) -> AgentSession {
 
 fn send(session: &AgentSession, prompt: &str) {
     session
-        .send(prompt.to_owned(), false, Vec::new(), Vec::new(), Vec::new())
+        .send(
+            prompt.to_owned(),
+            false,
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            false,
+            false,
+        )
         .expect("sent");
 }
 
@@ -109,6 +117,14 @@ fn turn_ended(event: &BridgeEvent) -> bool {
         event.kind,
         BridgeEventKind::TurnCompleted | BridgeEventKind::TurnAborted
     )
+}
+
+fn follows(snapshot: &BridgeSnapshot, event: &BridgeEvent) -> bool {
+    event.sequence > snapshot.sequence
+        || event
+            .activity
+            .as_ref()
+            .is_some_and(|activity| activity.revision > snapshot.activity.revision)
 }
 
 fn follow_until(
@@ -124,7 +140,7 @@ fn follow_until(
     while !done(session, &snapshot, &events) {
         let event =
             next_before(&receiver, deadline).expect("the session goes on before its deadline");
-        assert!(event.sequence > snapshot.sequence || event.kind == BridgeEventKind::FellBehind);
+        assert!(event.kind == BridgeEventKind::FellBehind || follows(&snapshot, &event));
         events.push(event);
         session.confirm_applied(i64::try_from(events.len()).expect("count"));
     }
@@ -443,7 +459,7 @@ fn an_event_stream_takes_the_subscription_it_names() {
         .recv_timeout(Duration::from_secs(60))
         .expect("the first subscription's events");
     assert!(
-        first.snapshot.sequence < event.sequence && event.sequence <= second.snapshot.sequence,
+        follows(&first.snapshot, &event) && event.sequence <= second.snapshot.sequence,
         "{event:?} is not between the snapshots"
     );
     assert!(
@@ -667,6 +683,8 @@ fn the_details_card_reads_and_acts_on_a_session_through_the_bridge() {
         Vec::new(),
         Vec::new(),
         Vec::new(),
+        false,
+        false,
     )
     .expect("sent");
     until(|| {
@@ -789,7 +807,15 @@ fn follows_end_when_replaced_stopped_or_their_session_or_checkout_drops() {
 fn queued_behind_a_running_turn(project: &AgentProject, prompt: &str) -> AgentSession {
     let session = begin(project, "wait");
     session
-        .send(prompt.to_owned(), false, Vec::new(), Vec::new(), Vec::new())
+        .send(
+            prompt.to_owned(),
+            false,
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            false,
+            false,
+        )
         .expect("queued");
     until(|| {
         session

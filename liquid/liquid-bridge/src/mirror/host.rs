@@ -176,7 +176,7 @@ mirrors! {
         worktrees_directory, worktree_submodules, branch_naming_mode, branch_name_prefix,
         branch_name_instructions, worktree_keep_when, worktree_after, worktree_settled_after,
         worktree_on_delete, worktree_on_merge, worktree_unchanged, worktree_policy_overrides,
-        workflows,
+        workflows, suggest_prompts,
     }
     (patch: BridgeHostSettingsPatch) -> HostSettingsPatch {
         settle_on_merge,
@@ -197,6 +197,7 @@ mirrors! {
         worktrees_directory, worktree_submodules, branch_naming_mode, branch_name_prefix,
         branch_name_instructions, worktree_keep_when, worktree_after, worktree_settled_after,
         worktree_on_delete, worktree_on_merge, worktree_unchanged, workflows,
+        suggest_prompts,
     }
     (summary: UsageSummary) -> BridgeUsageSummary {
         read_at_ms, buckets, sources, pricing_source: summary.pricing_source.name(), priced_at_ms,

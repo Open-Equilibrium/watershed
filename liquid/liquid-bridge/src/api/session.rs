@@ -9,7 +9,7 @@ use meta_harness_core::{
     Attachment, Automation, LineageChanges, LocalServer, ModelFavorite, Outgoing,
     PreviewAnnotation, PreviewElement, PreviewRect, PreviewStyleChange, ProviderStatusKey,
     ReviewComment, StartThread, ThreadChange, ThreadEvent, ThreadSummary, TurnStatus, Watch,
-    Workspace, default_home, visible, visible_name,
+    Workspace, default_home, visible, visible_lines, visible_name,
 };
 use tokio::runtime::{Runtime, RuntimeFlavor};
 
@@ -195,6 +195,14 @@ pub struct BridgeProviderStatus {
     pub headline: String,
     pub detail: Option<String>,
     pub version: Option<String>,
+    pub problem: Option<BridgeProviderProblem>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeProviderProblem {
+    pub title: String,
+    pub message: String,
+    pub warning: bool,
 }
 
 #[flutter_rust_bridge::frb]
@@ -592,8 +600,17 @@ impl AgentHost {
                 headline: status.headline,
                 detail: status.detail,
                 version: status.version,
+                problem: status.problem.map(|problem| BridgeProviderProblem {
+                    title: visible_name(&problem.title),
+                    message: visible_lines(&problem.message),
+                    warning: problem.warning,
+                }),
             })
             .collect())
+    }
+
+    pub fn refresh_provider(&self, instance: String) -> Result<(), String> {
+        run(self.host.refresh_provider(&instance))
     }
 
     pub fn environment_name(&self) -> Result<String, String> {
@@ -757,6 +774,7 @@ fn outgoing_of(
             .into_iter()
             .map(PreviewAnnotation::from)
             .collect(),
+        ..Outgoing::default()
     }
 }
 
@@ -1196,6 +1214,7 @@ impl AgentSession {
         snapshot
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn send(
         &self,
         text: String,
@@ -1203,12 +1222,19 @@ impl AgentSession {
         attachments: Vec<BridgeAttachment>,
         review_comments: Vec<BridgeReviewComment>,
         preview_annotations: Vec<BridgePreviewAnnotation>,
+        fresh: bool,
+        compact: bool,
     ) -> Result<(), String> {
-        run(self.thread.send_with(
-            &text,
-            steer,
-            outgoing_of(attachments, review_comments, preview_annotations),
-        ))
+        let outgoing = Outgoing {
+            fresh,
+            compact,
+            ..outgoing_of(attachments, review_comments, preview_annotations)
+        };
+        run(self.thread.send_with(&text, steer, outgoing))
+    }
+
+    pub fn cancel_setup(&self) -> Result<bool, String> {
+        run(self.thread.cancel_setup())
     }
 
     pub fn stop(&self) -> Result<(), String> {
