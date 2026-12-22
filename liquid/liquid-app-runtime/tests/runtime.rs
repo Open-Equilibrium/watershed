@@ -262,6 +262,7 @@ fn an_app_shows_the_hour_of_the_zone_that_is_set_in_winter_and_in_summer() {
     for (zone, hours) in [
         ("Europe/Vienna", ["13:0", "14:0"]),
         ("America/New_York", ["7:0", "8:0"]),
+        (":/usr/share/zoneinfo.default/Asia/Tokyo", ["21:0", "21:0"]),
     ] {
         let mut worker = confined(WORKER, &[WORKER, "--confinement", "seatbelt"]);
         let (_, seen) = answers(worker.env_clear().env("TZ", zone).current_dir("/"), &input);
@@ -299,15 +300,15 @@ fn the_seatbelt_profile_runs_only_the_worker_and_denies_reading_writing_and_loop
     let zones = Path::new("/var/db/timezone/zoneinfo")
         .canonicalize()
         .unwrap();
-    let beside_the_zones = zones.with_file_name("versions.plist");
-    assert!(beside_the_zones.is_file());
     let mut foreign = confined(WORKER, &["/bin/cat", secret.to_str().unwrap()]);
     let foreign = foreign.output().unwrap();
     assert_eq!(foreign.status.code(), Some(71), "only the worker may run");
     for tool in [
         vec!["/bin/cat", secret.to_str().unwrap()],
         vec!["/bin/cat", "/etc/hosts"],
-        vec!["/bin/cat", beside_the_zones.to_str().unwrap()],
+        vec!["/bin/cat", "/usr/share/dict/README"],
+        vec!["/bin/ls", "/usr/share"],
+        vec!["/bin/ls", zones.parent().unwrap().to_str().unwrap()],
         vec!["/bin/ls", "/private/etc"],
         vec!["/bin/ls", "/private/var"],
         vec!["/bin/ls", "/private/var/db/timezone"],
