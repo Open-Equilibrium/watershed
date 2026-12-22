@@ -73,6 +73,7 @@ pub struct BridgeUsageSource {
     pub host_id: String,
     pub provider: String,
     pub home_path: String,
+    pub shown_path: String,
     pub volume_id: String,
     pub physical_source_id: Option<String>,
     pub status: String,

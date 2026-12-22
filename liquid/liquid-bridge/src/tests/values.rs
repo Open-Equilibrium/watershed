@@ -26,13 +26,16 @@ use crate::api::workflows::BridgeWorkflowStep;
 use crate::convert;
 use crate::mirror::Mirror;
 
+fn plain(shown: impl Debug) -> String {
+    ["Bridge", "Lineage", "Preview", "Thread"]
+        .iter()
+        .fold(format!("{shown:?}"), |shown, prefix| {
+            shown.replace(prefix, "")
+        })
+}
+
 fn same(bridge: impl Debug, core: impl Debug) {
-    let plain = |shown: String| {
-        ["Bridge", "Lineage", "Preview", "Thread"]
-            .iter()
-            .fold(shown, |shown, prefix| shown.replace(prefix, ""))
-    };
-    assert_eq!(plain(format!("{bridge:?}")), plain(format!("{core:?}")));
+    assert_eq!(plain(bridge), plain(core));
 }
 
 #[test]
@@ -228,7 +231,7 @@ fn a_usage_summary_keeps_its_counts_and_writes_out_hidden_characters() {
             hour_start: Some("2026-12-08T09:00:00.000Z".into()),
             provider: provider.into(),
             model: model.into(),
-            source_path: Some("/home/p".into()),
+            source_path: Some("/home/\u{fe0f}p".into()),
             split: TokenSplit {
                 uncached: 10,
                 cached: 20,
@@ -254,7 +257,7 @@ fn a_usage_summary_keeps_its_counts_and_writes_out_hidden_characters() {
         sources: vec![UsageSource {
             host_id: "laptop".into(),
             provider: provider.into(),
-            home_path: "/home/p".into(),
+            home_path: "/home/\u{fe0f}p".into(),
             volume_id: "v1".into(),
             physical_source_id: Some("disk:1".into()),
             status: "failed".into(),
@@ -283,9 +286,11 @@ fn a_usage_summary_keeps_its_counts_and_writes_out_hidden_characters() {
         format!("{queued:?}"),
         written.replace("WorkflowStepEntry", "BridgeWorkflowStep")
     );
-    same(
-        shown,
-        summary("cl<U+200B>i", "op<U+202E>us", "No<U+202E> file"),
+    let written_out = format!("shown_path: {:?}, ", "/home/<U+FE0F>p");
+    assert_eq!(
+        plain(shown).replace(&written_out, ""),
+        plain(summary("cl<U+200B>i", "op<U+202E>us", "No<U+202E> file")),
+        "a path stays as T3 sent it and is written out only beside it"
     );
 }
 
@@ -315,7 +320,7 @@ fn account_names_and_prices_stay_out_of_the_bridges_debug_output() {
         model: "gpt".into(),
         input: 1.25,
         output: 10.0,
-        cache_read: None,
+        cache_read: Some(0.625),
         cache_write: Some(3.75),
     };
     let changes = BridgeUsagePriceChanges {
@@ -328,10 +333,9 @@ fn account_names_and_prices_stay_out_of_the_bridges_debug_output() {
         removed_aliases: vec!["gone".into()],
     };
     let logged = format!("{changes:?}");
-    assert!(
-        !logged.contains("1.25") && !logged.contains("3.75"),
-        "{logged}"
-    );
+    for amount in ["1.25", "10.0", "0.625", "3.75"] {
+        assert!(!logged.contains(amount), "{amount} is in {logged}");
+    }
     assert_eq!(
         changes.changes(),
         [
@@ -339,7 +343,7 @@ fn account_names_and_prices_stay_out_of_the_bridges_debug_output() {
                 model: "gpt".into(),
                 input: 1.25,
                 output: 10.0,
-                cache_read: None,
+                cache_read: Some(0.625),
                 cache_write: Some(3.75),
             }),
             UsagePriceChange::RemovePrice("old".into()),

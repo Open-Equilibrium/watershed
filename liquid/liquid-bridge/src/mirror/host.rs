@@ -208,8 +208,8 @@ mirrors! {
     (split: TokenSplit) -> BridgeTokenSplit { uncached, cached, cache_creation, output }
     (cost: CategoryCost) -> BridgeCategoryCost { input, cache_read, cache_write, output }
     (source: UsageSource) -> BridgeUsageSource {
-        host_id, provider: source.provider.name(), home_path: source.home_path.name(), volume_id,
-        physical_source_id, status, malformed_records, distinct_sessions,
+        host_id, provider: source.provider.name(), shown_path: source.home_path.clone().name(),
+        home_path, volume_id, physical_source_id, status, malformed_records, distinct_sessions,
         message: source.message.name(), refreshing,
     }
     (prices: UsagePrices) -> BridgeUsagePrices { models, aliases }
