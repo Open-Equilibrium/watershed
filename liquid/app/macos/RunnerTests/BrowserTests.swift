@@ -172,7 +172,9 @@ final class BrowserTests: XCTestCase {
     let cookies = try XCTUnwrap(browserData("cookies"))
     let cache = try XCTUnwrap(browserData("cache"))
     XCTAssertTrue(every.isSubset(of: cookies.union(cache)))
-    XCTAssertTrue(cookies.contains(WKWebsiteDataTypeFileSystem))
+    if #available(macOS 13.0, *) {
+      XCTAssertTrue(cookies.contains(WKWebsiteDataTypeFileSystem))
+    }
     XCTAssertTrue(cookies.contains(WKWebsiteDataTypeWebSQLDatabases))
     XCTAssertFalse(cookies.contains(WKWebsiteDataTypeDiskCache))
     XCTAssertNil(browserData("sites"))
