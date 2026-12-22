@@ -1,9 +1,10 @@
 use std::collections::{HashMap, HashSet};
 
-use automerge::{AutoCommit, ChangeHash, ObjId, ROOT, ReadDoc, Value};
+use automerge::{AutoCommit, ChangeHash, ObjId, Patch, ROOT, ReadDoc, Value};
 
 use crate::app::OWNING_APP;
 use crate::connection::{self, Connection};
+use crate::inverse::Made;
 use crate::model;
 use crate::order::Order;
 use crate::revision::{HISTORY_BATCH, Parts, SAVE_POINT_GAP_MS, Version};
@@ -218,6 +219,7 @@ impl<S: Store> Workspace<S> {
             .collect();
         let before = self.indexed(&shown, &Parts::new())?;
         let mut touched = Vec::new();
+        let mut copied = Vec::new();
         for (document, target) in targets {
             let doc = self.doc(&document)?;
             let current = doc.get_heads();
@@ -228,12 +230,19 @@ impl<S: Store> Workspace<S> {
                 Document::Page(_) => deleted_views(doc, &target, &deleted),
                 _ => HashSet::new(),
             };
-            let patches = doc
+            let patches: Vec<Patch> = doc
                 .diff(&current, &target)
                 .into_iter()
                 .filter(|patch| !hidden.contains(&patch.obj))
                 .collect();
-            patch::apply(doc, &mut patch::Ids::default(), patches)?;
+            let filled = patch::filled(&patches);
+            let mut ids = patch::Ids::default();
+            patch::apply(doc, &mut ids, patches)?;
+            let mut made = Made::default();
+            for sequence in &filled {
+                made.restored(doc, (sequence, &ids.of(sequence)), &target)?;
+            }
+            copied.extend(made.noted(&document));
             for view in &hidden {
                 model::mark_deleted(doc, view)?;
             }
@@ -287,6 +296,7 @@ impl<S: Store> Workspace<S> {
             operation: Operation::Restore {
                 page: page.clone(),
                 to: to.clone(),
+                copied,
             },
             changes: Vec::new(),
             heads: Vec::new(),

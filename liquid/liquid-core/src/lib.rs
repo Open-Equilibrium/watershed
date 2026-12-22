@@ -131,7 +131,7 @@ pub use formula::{
     Failure, Formula, MAX_FORMULA, MAX_NESTING, MAX_TEXT, Operand, Reference, Resolve, Syntax,
     Value,
 };
-pub use history::{Action, Document, Operation, Permission, Purge, RevertKind};
+pub use history::{Action, Copied, Document, Operation, Permission, Purge, RevertKind};
 pub use id::{
     ActionId, AgentProfileId, AreaId, AutomationId, BlockId, CliId, ElementId, FieldId, FolderId,
     LineId, OptionId, PageId, ParagraphId, PersonId, ProposalId, RoleId, RowId, SetId, SourceId,

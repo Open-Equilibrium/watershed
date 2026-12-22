@@ -1,5 +1,4 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use std::ops::RangeInclusive;
 
 use automerge::legacy::{Key, ObjectId, OpId, OpType};
 use automerge::marks::Mark;
@@ -10,10 +9,11 @@ use automerge::{
 };
 
 use crate::patch::object;
-use crate::{Error, section, section_value};
+use crate::{Copied, Document, Error, section, section_value};
 
 type Heads<'a> = Option<&'a [ChangeHash]>;
 
+#[derive(Clone)]
 enum Step {
     Key(String),
     Item(ObjId, ObjId),
@@ -122,15 +122,6 @@ impl Units {
         marks.sort_by_key(|mark| mark.start);
         Ok(Self { items, marks })
     }
-
-    fn places(&self) -> HashMap<&ObjId, usize> {
-        let ids = self.items.iter().map(|unit| &unit.id);
-        ids.enumerate().map(|(at, id)| (id, at)).collect()
-    }
-
-    fn alike(&self, other: &Self) -> bool {
-        all_alike(&self.items, &other.items)
-    }
 }
 
 fn name_each(
@@ -147,17 +138,6 @@ fn name_each(
         unit.id = found.ok_or(Error::OutOfRange)?.1;
     }
     Ok(())
-}
-
-fn all_alike<'a>(
-    one: impl IntoIterator<Item = &'a Unit, IntoIter: ExactSizeIterator>,
-    other: impl IntoIterator<Item = &'a Unit, IntoIter: ExactSizeIterator>,
-) -> bool {
-    let (one, other) = (one.into_iter(), other.into_iter());
-    one.len() == other.len()
-        && one
-            .zip(other)
-            .all(|(one, other)| one.value.alike(&other.value))
 }
 
 struct Paint<'a>(Vec<&'a Mark>);
@@ -188,99 +168,106 @@ impl<'a> Paint<'a> {
     }
 }
 
-pub(crate) struct Copies {
-    from: Vec<ChangeHash>,
-    gone: Vec<ChangeHash>,
-    base: Vec<ChangeHash>,
-    made: Vec<ChangeHash>,
-    by: Vec<(ActorId, RangeInclusive<u64>)>,
-}
+pub(crate) type Copies = HashMap<ObjId, ObjId>;
 
-impl Copies {
-    pub(crate) fn of_revert(reverted: &[Change], revert: &[Change]) -> Option<Self> {
-        let from = reverted.first()?.deps().to_vec();
-        let gone = vec![reverted.last()?.hash()];
-        Self::new(from, Some(gone), revert)
-    }
+#[derive(Default)]
+pub(crate) struct Made(Vec<(ObjId, ObjId)>);
 
-    pub(crate) fn of_restore(from: Vec<ChangeHash>, restore: &[Change]) -> Option<Self> {
-        Self::new(from, None, restore)
-    }
-
-    fn new(from: Vec<ChangeHash>, gone: Option<Vec<ChangeHash>>, by: &[Change]) -> Option<Self> {
-        let inserts = |change: &Change| change.decode().operations.iter().any(|op| op.insert);
-        if !by.iter().any(inserts) {
-            return None;
+impl Made {
+    pub(crate) fn noted(self, document: &Document) -> Vec<Copied> {
+        let mut runs: Vec<Copied> = Vec::new();
+        let mut last: Option<(ActorId, ActorId)> = None;
+        for (from, made) in self.0 {
+            let (ObjId::Id(from, by, _), ObjId::Id(made, now_by, _)) = (from, made) else {
+                continue;
+            };
+            let same = last
+                .as_ref()
+                .is_some_and(|last| last.0 == by && last.1 == now_by);
+            match runs.last_mut() {
+                Some(run)
+                    if same && run.from.0 + run.count == from && run.made.0 + run.count == made =>
+                {
+                    run.count += 1;
+                }
+                _ => runs.push(Copied {
+                    document: document.clone(),
+                    from: (from, by.to_hex_string()),
+                    made: (made, now_by.to_hex_string()),
+                    count: 1,
+                }),
+            }
+            last = Some((by, now_by));
         }
-        let base = by.first()?.deps().to_vec();
-        Some(Self {
-            from,
-            gone: gone.unwrap_or_else(|| base.clone()),
-            base,
-            made: vec![by.last()?.hash()],
-            by: by
-                .iter()
-                .map(|change| {
-                    let made = change.start_op().get()..=change.max_op();
-                    (change.actor_id().clone(), made)
-                })
-                .collect(),
-        })
+        runs
     }
 
-    fn made(&self, id: &ObjId) -> bool {
-        matches!(id, ObjId::Id(counter, actor, _) if self
-            .by
-            .iter()
-            .any(|(by, made)| by == actor && made.contains(counter)))
-    }
-
-    fn follow(
-        &self,
+    pub(crate) fn restored(
+        &mut self,
         doc: &AutoCommit,
-        path: &[Step],
-        copied: &mut HashMap<ObjId, ObjId>,
+        (from, here): (&ObjId, &ObjId),
+        then: &[ChangeHash],
     ) -> Result<(), Error> {
-        let read = |heads: &[ChangeHash]| match by_keys(doc, path, Some(heads)) {
-            Some(found) => Units::read(doc, &found, Some(heads)),
-            None => Ok(Units::default()),
-        };
-        let mut made = read(&self.made)?.items;
-        made.retain(|unit| self.made(&unit.id));
-        if made.is_empty() {
-            return Ok(());
-        }
-        let (gone, base, kept) = (read(&self.gone)?, read(&self.base)?, read(&self.made)?);
-        let (gone, base, kept) = (gone.places(), base.places(), kept.places());
-        let mut from = read(&self.from)?.items;
-        let lost = |unit: &Unit| !gone.contains_key(&unit.id);
-        let moved = |unit: &Unit| {
-            newest(&unit.id, copied, &base).is_some() && newest(&unit.id, copied, &kept).is_none()
-        };
-        from.retain(|unit| lost(unit) || moved(unit));
-        if from.len() != made.len() {
-            from.retain(|unit| moved(unit) || newest(&unit.id, copied, &base).is_none());
-        }
-        if all_alike(&from, &made) {
-            let pairs = from.into_iter().zip(made);
-            copied.extend(pairs.map(|(from, made)| (from.id, made.id)));
-        }
+        let (then, now) = (
+            Units::read(doc, from, Some(then))?,
+            Units::read(doc, here, None)?,
+        );
+        let none = Copies::new();
+        let (kept, stayed) = (
+            places(&then.items, &now.items, &none),
+            places(&now.items, &then.items, &none),
+        );
+        let pairs = without(&then.items, &kept).zip(without(&now.items, &stayed));
+        self.0
+            .extend(pairs.map(|(from, made)| (from.id.clone(), made.id.clone())));
         Ok(())
     }
 }
 
-fn newest(
-    id: &ObjId,
-    copied: &HashMap<ObjId, ObjId>,
-    shown: &HashMap<&ObjId, usize>,
-) -> Option<usize> {
-    let mut id = id;
-    loop {
-        if let Some(at) = shown.get(id) {
-            return Some(*at);
-        }
-        id = copied.get(id)?;
+pub(crate) fn follow(copied: &[Copied], document: &Document, copies: &mut Copies) {
+    for run in copied.iter().filter(|run| run.document == *document) {
+        let (Ok(by), Ok(now_by)) = (
+            ActorId::try_from(run.from.1.as_str()),
+            ActorId::try_from(run.made.1.as_str()),
+        ) else {
+            continue;
+        };
+        copies.extend((0..run.count).map(|at| {
+            (
+                ObjId::Id(run.from.0 + at, by.clone(), 0),
+                ObjId::Id(run.made.0 + at, now_by.clone(), 0),
+            )
+        }));
     }
+}
+
+fn places(units: &[Unit], among: &[Unit], copies: &Copies) -> Vec<Option<usize>> {
+    let alike = |(one, other): &(&Unit, &Unit)| one.id == other.id;
+    let head = units.iter().zip(among).take_while(alike).count();
+    let ends = units[head..].iter().rev().zip(among[head..].iter().rev());
+    let tail = ends.take_while(alike).count();
+    let (end, among_end) = (units.len() - tail, among.len() - tail);
+    let ids = among[head..among_end].iter().map(|unit| &unit.id);
+    let changed: HashMap<&ObjId, usize> = ids.zip(head..).collect();
+    let newest = |unit: &Unit| {
+        let mut id = &unit.id;
+        loop {
+            if let Some(at) = changed.get(id) {
+                return Some(*at);
+            }
+            id = copies.get(id)?;
+        }
+    };
+    (0..head)
+        .map(Some)
+        .chain(units[head..end].iter().map(newest))
+        .chain((among_end..among.len()).map(Some))
+        .collect()
+}
+
+fn without<'a>(units: &'a [Unit], places: &'a [Option<usize>]) -> impl Iterator<Item = &'a Unit> {
+    let missing = units.iter().zip(places).filter(|(_, at)| at.is_none());
+    missing.map(|(unit, _)| unit)
 }
 
 fn held(doc: &AutoCommit, map: &ObjId, key: &str, heads: Heads) -> Option<Held> {
@@ -314,7 +301,9 @@ struct Aligned {
     before: Units,
     after: Units,
     now: Units,
-    live: HashMap<ObjId, usize>,
+    kept: Vec<Option<usize>>,
+    before_now: Vec<Option<usize>>,
+    after_now: Vec<Option<usize>>,
 }
 
 impl Aligned {
@@ -323,7 +312,7 @@ impl Aligned {
         path: &[Step],
         sequence: &ObjId,
         (before, after): (&[ChangeHash], &[ChangeHash]),
-        since: Option<&[Copies]>,
+        copies: &Copies,
     ) -> Result<Self, Error> {
         let then = |heads: &[ChangeHash]| {
             if by_keys(doc, path, Some(heads)).as_ref() == Some(sequence) {
@@ -338,35 +327,18 @@ impl Aligned {
             Some(here) => Units::read(doc, here, None)?,
             None => Units::default(),
         };
-        let live = if let Some(since) = since {
-            let mut copied = HashMap::new();
-            for copies in since {
-                copies.follow(doc, path, &mut copied)?;
-            }
-            let shown = now.places();
-            before
-                .items
-                .iter()
-                .chain(&after.items)
-                .filter_map(|unit| Some((unit.id.clone(), newest(&unit.id, &copied, &shown)?)))
-                .collect()
-        } else if after.alike(&now) {
-            let ids = after.items.iter().map(|unit| unit.id.clone());
-            ids.enumerate().map(|(at, id)| (id, at)).collect()
-        } else {
-            return Err(Error::Conflict);
-        };
         Ok(Self {
             here,
+            kept: places(&before.items, &after.items, &Copies::new()),
+            before_now: places(&before.items, &now.items, copies),
+            after_now: places(&after.items, &now.items, copies),
             before,
             after,
             now,
-            live,
         })
     }
 
     fn gaps(&self) -> BTreeMap<usize, Vec<usize>> {
-        let after = self.after.places();
         let mut gaps: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
         let mut left: Option<(usize, usize)> = None;
         let mut lost: Vec<usize> = Vec::new();
@@ -382,13 +354,13 @@ impl Aligned {
             };
             gaps.entry(gap).or_default().append(lost);
         };
-        for (at, unit) in self.before.items.iter().enumerate() {
-            match self.live.get(&unit.id) {
-                Some(&shown) => {
-                    place(&mut lost, left, Some((at, shown)));
-                    left = Some((at, shown));
+        for (at, (shown, kept)) in self.before_now.iter().zip(&self.kept).enumerate() {
+            match shown {
+                Some(shown) => {
+                    place(&mut lost, left, Some((at, *shown)));
+                    left = Some((at, *shown));
                 }
-                None if !after.contains_key(&unit.id) => lost.push(at),
+                None if kept.is_none() => lost.push(at),
                 None => {}
             }
         }
@@ -397,19 +369,15 @@ impl Aligned {
     }
 
     fn rewrite(&self) -> Rewrite {
-        let (before, after) = (self.before.places(), self.after.places());
         let mut was: Vec<(Option<usize>, Option<usize>)> = vec![(None, None); self.now.items.len()];
-        for unit in &self.before.items {
-            if let Some(&at) = self.live.get(&unit.id) {
-                was[at].0 = before.get(&unit.id).copied();
+        for (then, shown) in self.before_now.iter().enumerate() {
+            if let Some(shown) = shown {
+                was[*shown].0 = Some(then);
             }
         }
-        for unit in &self.after.items {
-            if let Some(&at) = self.live.get(&unit.id) {
-                was[at].1 = after.get(&unit.id).copied();
-                if !before.contains_key(&unit.id) {
-                    was[at].0 = None;
-                }
+        for (then, shown) in self.after_now.iter().enumerate() {
+            if let Some(shown) = shown {
+                was[*shown].1 = Some(then);
             }
         }
         let mut gaps = self.gaps();
@@ -425,7 +393,8 @@ impl Aligned {
                     delete: 0,
                     insert: lost
                         .iter()
-                        .map(|&at| self.before.items[at].value.clone())
+                        .map(|&at| &self.before.items[at])
+                        .map(|unit| (unit.id.clone(), unit.value.clone()))
                         .collect(),
                 });
                 for at in lost {
@@ -434,10 +403,10 @@ impl Aligned {
                     end += width;
                 }
             }
-            let Some(unit) = self.now.items.get(at) else {
+            let Some((unit, was)) = self.now.items.get(at).zip(was.get(at)) else {
                 break;
             };
-            match was[at] {
+            match *was {
                 (None, Some(_)) => match splices.last_mut() {
                     Some(last) if last.at == end && last.insert.is_empty() => {
                         last.delete += unit.width;
@@ -498,10 +467,10 @@ impl Aligned {
                     return None;
                 }
             }
-            let Some(unit) = items.get(at) else {
+            let Some((unit, was)) = items.get(at).zip(was.get(at)) else {
                 break;
             };
-            match (was[at], unit.value.opens()) {
+            match (*was, unit.value.opens()) {
                 ((None, Some(_)), _) => {}
                 (_, false) => headless = true,
                 (_, true) => return headless.then_some(at),
@@ -569,7 +538,7 @@ enum Source {
 struct Splice {
     at: usize,
     delete: usize,
-    insert: Vec<Held>,
+    insert: Vec<(ObjId, Held)>,
 }
 
 struct Painted {
@@ -602,7 +571,11 @@ impl Rewrite {
             splices: vec![Splice {
                 at: 0,
                 delete: 0,
-                insert: units.items.into_iter().map(|unit| unit.value).collect(),
+                insert: units
+                    .items
+                    .into_iter()
+                    .map(|unit| (unit.id, unit.value))
+                    .collect(),
             }],
         }
     }
@@ -612,6 +585,7 @@ impl Rewrite {
         doc: &mut AutoCommit,
         sequence: &ObjId,
         heads: &[ChangeHash],
+        copies: &mut Made,
     ) -> Result<(), Error> {
         let text = doc.object_type(sequence)? == ObjType::Text;
         for splice in self.splices {
@@ -624,25 +598,27 @@ impl Rewrite {
                 }
             }
             let mut at = splice.at;
-            let mut typed = String::new();
-            for held in splice.insert {
+            let mut typed = Typed::default();
+            for (id, held) in splice.insert {
                 if let Held::Scalar(ScalarValue::Str(unit)) = &held
                     && text
                 {
-                    typed.push_str(unit);
+                    typed.text.push_str(unit);
+                    typed.from.push(id);
                     continue;
                 }
-                at = type_in(doc, sequence, at, &mut typed)?;
+                at = typed.write(doc, sequence, at, copies)?;
                 match held {
                     Held::Scalar(value) => doc.insert(sequence, at, value)?,
                     Held::Object(kind, from) => {
                         let made = doc.insert_object(sequence, at, kind)?;
-                        revive(doc, (kind, &from), heads, &made)?;
+                        revive(doc, (kind, &from), heads, &made, copies)?;
                     }
                 }
+                copies.0.push((id, id_at(doc, sequence, at)?));
                 at += 1;
             }
-            type_in(doc, sequence, at, &mut typed)?;
+            typed.write(doc, sequence, at, copies)?;
         }
         if !text {
             return Ok(());
@@ -665,6 +641,7 @@ impl Rewrite {
                 doc.put(&made, key, value)?;
             }
             doc.splice_text(sequence, at + 1, 1, "")?;
+            copies.0.push((from, made));
         }
         Ok(())
     }
@@ -707,19 +684,36 @@ fn paint(
     Ok(())
 }
 
-fn type_in(
-    doc: &mut AutoCommit,
-    text: &ObjId,
-    at: usize,
-    typed: &mut String,
-) -> Result<usize, Error> {
-    if typed.is_empty() {
-        return Ok(at);
+fn id_at(doc: &AutoCommit, sequence: &ObjId, at: usize) -> Result<ObjId, Error> {
+    Ok(doc.get(sequence, at)?.ok_or(Error::OutOfRange)?.1)
+}
+
+#[derive(Default)]
+struct Typed {
+    text: String,
+    from: Vec<ObjId>,
+}
+
+impl Typed {
+    fn write(
+        &mut self,
+        doc: &mut AutoCommit,
+        sequence: &ObjId,
+        at: usize,
+        copies: &mut Made,
+    ) -> Result<usize, Error> {
+        if self.from.is_empty() {
+            return Ok(at);
+        }
+        doc.splice_text(sequence, at, 0, &self.text)?;
+        if let ObjId::Id(first, actor, _) = id_at(doc, sequence, at)? {
+            let made = (first..).map(|counter| ObjId::Id(counter, actor.clone(), 0));
+            copies.0.extend(self.from.drain(..).zip(made));
+        }
+        let end = at + self.text.encode_utf16().count();
+        self.text.clear();
+        Ok(end)
     }
-    doc.splice_text(text, at, 0, typed)?;
-    let end = at + typed.encode_utf16().count();
-    typed.clear();
-    Ok(end)
 }
 
 fn put(
@@ -728,12 +722,13 @@ fn put(
     key: &str,
     value: Held,
     heads: &[ChangeHash],
+    copies: &mut Made,
 ) -> Result<(), Error> {
     match value {
         Held::Scalar(value) => doc.put(map, key, value)?,
         Held::Object(kind, from) => {
             let made = doc.put_object(map, key, kind)?;
-            revive(doc, (kind, &from), heads, &made)?;
+            revive(doc, (kind, &from), heads, &made, copies)?;
         }
     }
     Ok(())
@@ -744,10 +739,11 @@ fn revive(
     (kind, from): (ObjType, &ObjId),
     heads: &[ChangeHash],
     made: &ObjId,
+    copies: &mut Made,
 ) -> Result<(), Error> {
     if matches!(kind, ObjType::Text | ObjType::List) {
         let units = Units::read(doc, from, Some(heads))?;
-        return Rewrite::whole(units).write(doc, made, heads);
+        return Rewrite::whole(units).write(doc, made, heads, copies);
     }
     let fields: Vec<(String, Held)> = doc
         .map_range_at(from, .., heads)
@@ -757,7 +753,7 @@ fn revive(
         })
         .collect();
     for (key, value) in fields {
-        put(doc, made, &key, value, heads)?;
+        put(doc, made, &key, value, heads, copies)?;
     }
     Ok(())
 }
@@ -798,13 +794,7 @@ fn touched(doc: &AutoCommit, changes: &[Change]) -> BTreeMap<ObjId, Touched> {
                 }
             };
             if matches!(operation.action, OpType::Make(_)) {
-                let mut path: Vec<Step> = Vec::new();
-                for above in &entry.path {
-                    path.push(match above {
-                        Step::Key(key) => Step::Key(key.clone()),
-                        Step::Item(sequence, item) => Step::Item(sequence.clone(), item.clone()),
-                    });
-                }
+                let mut path = entry.path.clone();
                 path.push(step);
                 let made = all.entry(object(&ObjectId::Id(OpId(id, change.actor_id().clone()))));
                 made.or_default().path = path;
@@ -841,11 +831,7 @@ pub(crate) struct Inverse {
 }
 
 impl Inverse {
-    pub(crate) fn of(
-        doc: &AutoCommit,
-        changes: &[Change],
-        since: Option<&[Copies]>,
-    ) -> Result<Self, Error> {
+    pub(crate) fn of(doc: &AutoCommit, changes: &[Change], copies: &Copies) -> Result<Self, Error> {
         if !unbroken(changes) {
             return Err(Error::Conflict);
         }
@@ -869,7 +855,7 @@ impl Inverse {
             }
             for (path, sequence) in sequences {
                 if !aligned.contains_key(sequence) {
-                    let found = Aligned::new(doc, path, sequence, (&before, &after), since)?;
+                    let found = Aligned::new(doc, path, sequence, (&before, &after), copies)?;
                     aligned.insert(sequence, found);
                 }
             }
@@ -917,10 +903,11 @@ impl Inverse {
         })
     }
 
-    pub(crate) fn write(self, doc: &mut AutoCommit) -> Result<(), Error> {
+    pub(crate) fn write(self, doc: &mut AutoCommit) -> Result<Made, Error> {
+        let mut copies = Made::default();
         for (map, key, value) in self.maps {
             match value {
-                Some(value) => put(doc, &map, &key, value, &self.before)?,
+                Some(value) => put(doc, &map, &key, value, &self.before, &mut copies)?,
                 None => {
                     if doc.get(&map, key.as_str())?.is_some() {
                         doc.delete(&map, key.as_str())?;
@@ -929,9 +916,9 @@ impl Inverse {
             }
         }
         for (sequence, rewrite) in self.sequences {
-            rewrite.write(doc, &sequence, &self.before)?;
+            rewrite.write(doc, &sequence, &self.before, &mut copies)?;
         }
-        Ok(())
+        Ok(copies)
     }
 }
 
@@ -945,14 +932,12 @@ fn walk(
         Step::Key(key) => by_key(doc, &map, key, heads),
         Step::Item(sequence, item) => {
             let aligned = aligned.get(sequence)?;
+            let then = &aligned.after.items;
+            let at = then.iter().position(|unit| unit.id == *item)?;
             if heads.is_some() {
-                let mut then = aligned.after.items.iter();
-                return then
-                    .find(|unit| unit.id == *item)
-                    .map(|unit| unit.id.clone());
+                return Some(item.clone());
             }
-            let at = aligned.live.get(item)?;
-            Some(aligned.now.items[*at].id.clone())
+            Some(aligned.now.items[aligned.after_now[at]?].id.clone())
         }
     })
 }

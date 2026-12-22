@@ -345,7 +345,7 @@ impl<S: Store> Workspace<S> {
             let later = recent[..oldest].iter().rev();
             later.filter(|action| !ids.contains(&action.id))
         };
-        let standing = crate::revision_undo::left_standing(later(), None);
+        let standing = crate::revision_undo::left_standing(later());
         for action in later().filter(|action| standing.contains(&action.id)) {
             for (document, hash) in &action.changes {
                 let Some(keys) = undoes.get(document) else {
@@ -424,7 +424,7 @@ impl<S: Store> Workspace<S> {
                     name.map_or("an Automation".into(), |name| quoted(&name))
                 )
             }
-            Operation::Revert { reverted, kind } => {
+            Operation::Revert { reverted, kind, .. } => {
                 let mut first = reverted.first().and_then(|id| known.get(id)).cloned();
                 if let (
                     RevertKind::Redo,
@@ -433,6 +433,7 @@ impl<S: Store> Workspace<S> {
                             Operation::Revert {
                                 kind: RevertKind::Undo,
                                 reverted: undone,
+                                ..
                             },
                         ..
                     }),

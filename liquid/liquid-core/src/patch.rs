@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use automerge::legacy::{ObjectId, OpId};
 use automerge::marks::Mark;
@@ -13,7 +13,7 @@ use crate::Error;
 pub(crate) struct Ids(HashMap<ObjId, ObjId>);
 
 impl Ids {
-    fn of(&self, obj: &ObjId) -> ObjId {
+    pub(crate) fn of(&self, obj: &ObjId) -> ObjId {
         self.0.get(obj).cloned().unwrap_or_else(|| obj.clone())
     }
 }
@@ -109,6 +109,16 @@ pub(crate) fn apply(doc: &mut AutoCommit, ids: &mut Ids, patches: Vec<Patch>) ->
         }
     }
     Ok(())
+}
+
+pub(crate) fn filled(patches: &[Patch]) -> BTreeSet<ObjId> {
+    let inserts = patches.iter().filter(|patch| {
+        matches!(
+            patch.action,
+            PatchAction::SpliceText { .. } | PatchAction::Insert { .. }
+        )
+    });
+    inserts.map(|patch| patch.obj.clone()).collect()
 }
 
 fn shown_objects(patch: &Patch) -> Vec<&ObjId> {

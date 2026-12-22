@@ -432,7 +432,8 @@ fn walked_beside_an_agent(seed: u64, count: usize) {
     for _ in 0..count {
         let mutation = written.step(false).unwrap();
         live.push(format!("{mutation:?}"));
-        if apply(&mut written.workspace, mutation).is_ok() {
+        let before = written.shown();
+        if apply(&mut written.workspace, mutation).is_ok() && written.shown() != before {
             standing += 1;
         }
         if written.steps.below(3) == 0

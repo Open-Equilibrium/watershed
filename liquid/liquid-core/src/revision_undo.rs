@@ -3,13 +3,13 @@ use std::collections::HashSet;
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, Change, ChangeHash};
 
-use crate::inverse::{Copies, Inverse, unbroken};
+use crate::inverse::{Copies, Inverse, follow, unbroken};
 use crate::revision::{Part, Parts, batch_after, revertable, together};
 use crate::store::Store;
 use crate::workspace::Workspace;
 use crate::{
-    Action, ActionId, Actor, Applied, BlockId, Document, Error, Mutation, Operation, Origin,
-    PageId, Permission, RevertKind, section,
+    Action, ActionId, Actor, Applied, BlockId, Copied, Document, Error, Mutation, Operation,
+    Origin, PageId, Permission, RevertKind, section,
 };
 
 enum Visit {
@@ -56,22 +56,11 @@ fn loaded_changes(doc: &mut AutoCommit, hashes: &[ChangeHash]) -> Result<Vec<Cha
         .collect()
 }
 
-pub(crate) fn left_standing<'a>(
-    later: impl Iterator<Item = &'a Action>,
-    document: Option<&Document>,
-) -> HashSet<&'a ActionId> {
+pub(crate) fn left_standing<'a>(later: impl Iterator<Item = &'a Action>) -> HashSet<&'a ActionId> {
     let mut standing = HashSet::new();
-    let mut elsewhere = HashSet::new();
     for action in later {
-        if document.is_some_and(|document| action.changes.iter().all(|(kept, _)| kept != document))
-        {
-            elsewhere.insert(&action.id);
-            continue;
-        }
         if let Operation::Revert { reverted, .. } = &action.operation
-            && reverted
-                .iter()
-                .all(|id| standing.contains(id) || elsewhere.contains(id))
+            && reverted.iter().all(|id| standing.contains(id))
         {
             for id in reverted {
                 standing.remove(id);
@@ -81,6 +70,18 @@ pub(crate) fn left_standing<'a>(
         }
     }
     standing
+}
+
+fn copies_since(later: &[Action], document: &Document) -> Copies {
+    let mut copies = Copies::new();
+    for action in later.iter().rev() {
+        if let Operation::Revert { copied, .. } | Operation::Restore { copied, .. } =
+            &action.operation
+        {
+            follow(copied, document, &mut copies);
+        }
+    }
+    copies
 }
 
 impl<S: Store> Workspace<S> {
@@ -147,62 +148,32 @@ impl<S: Store> Workspace<S> {
         }
         let before = self.indexed(&stepped, &parts)?;
         let repositories = self.repositories()?;
-        let action = Action {
-            id: ActionId::new()?,
+        let id = ActionId::new()?;
+        let action = |copied| Action {
+            id,
             actor: actor.clone(),
             origin: Origin::Ui,
             permission: Permission::Owner,
             operation: Operation::Revert {
                 reverted: actions.iter().map(|action| action.id.clone()).collect(),
                 kind,
+                copied,
             },
             changes: Vec::new(),
             heads: Vec::new(),
             at: 0,
             approver: None,
         };
-        let written = self
-            .take_back(actions, &recent, &stepped, &parts)
-            .and_then(|touched| {
-                self.refuse_repository_clash(&repositories)?;
-                self.settle(action, &stepped, touched, before, &parts)
-            });
+        let written =
+            self.take_back(actions, &recent, &stepped, &parts)
+                .and_then(|(touched, copied)| {
+                    self.refuse_repository_clash(&repositories)?;
+                    self.settle(action(copied), &stepped, touched, before, &parts)
+                });
         if written.is_err() {
             self.rollback();
         }
         written
-    }
-
-    fn copies_since(
-        &mut self,
-        document: &Document,
-        later: &[Action],
-        recent: &[Action],
-    ) -> Result<Vec<Copies>, Error> {
-        let mut copies = Vec::new();
-        for action in later.iter().rev() {
-            let made = oldest_first(std::iter::once(action), document);
-            if made.is_empty() {
-                continue;
-            }
-            copies.extend(match &action.operation {
-                Operation::Revert { reverted, .. } => {
-                    let reverted = recent.iter().filter(|action| reverted.contains(&action.id));
-                    let reverted = oldest_first(reverted, document);
-                    let doc = self.doc(document)?;
-                    let reverted = loaded_changes(doc, &reverted)?;
-                    Copies::of_revert(&reverted, &loaded_changes(doc, &made)?)
-                }
-                Operation::Restore { to, .. } => {
-                    let then = self.heads_at(std::slice::from_ref(document), to)?;
-                    let made = loaded_changes(self.doc(document)?, &made)?;
-                    let then = then.into_iter().next();
-                    then.and_then(|(_, heads)| Copies::of_restore(heads, &made))
-                }
-                _ => None,
-            });
-        }
-        Ok(copies)
     }
 
     fn take_back(
@@ -211,7 +182,7 @@ impl<S: Store> Workspace<S> {
         recent: &[Action],
         documents: &[Document],
         parts: &Parts,
-    ) -> Result<Vec<Document>, Error> {
+    ) -> Result<(Vec<Document>, Vec<Copied>), Error> {
         let tables: Vec<BlockId> = self.tables()?.into_iter().map(|table| table.id).collect();
         let newest = recent
             .iter()
@@ -219,24 +190,12 @@ impl<S: Store> Workspace<S> {
         let later = &recent[..newest.unwrap_or_default()];
         let mut touched = documents.to_vec();
         let mut sections: Vec<(PageId, BlockId)> = Vec::new();
+        let mut copied = Vec::new();
         for document in documents {
             let doc = self.doc(document)?;
             let changes = loaded_changes(doc, &oldest_first(actions.iter(), document))?;
-            let nothing_stands = left_standing(later.iter().rev(), Some(document)).is_empty();
-            let as_it_was = if nothing_stands {
-                Inverse::of(doc, &changes, None)
-            } else {
-                Err(Error::Conflict)
-            };
-            let inverse = match as_it_was {
-                Err(Error::Conflict) => {
-                    let copies = self.copies_since(document, later, recent)?;
-                    Inverse::of(self.doc(document)?, &changes, Some(&copies))?
-                }
-                as_it_was => as_it_was?,
-            };
-            let doc = self.doc(document)?;
-            inverse.write(doc)?;
+            let inverse = Inverse::of(doc, &changes, &copies_since(later, document))?;
+            copied.extend(inverse.write(doc)?.noted(document));
             if let Document::Page(page) = document {
                 let migrated = match parts.get(document) {
                     Some(Part::Texts(blocks)) => section::migrate_texts(doc, blocks)?,
@@ -266,7 +225,7 @@ impl<S: Store> Workspace<S> {
             loaded.is_some_and(|loaded| loaded.doc.pending_ops() > 0)
         });
         if written {
-            Ok(touched)
+            Ok((touched, copied))
         } else {
             Err(Error::NoChange)
         }

@@ -299,3 +299,43 @@ fn a_read_through_host_survives_a_reopen_until_it_is_cleared_or_its_source_is_re
     assert_eq!(store().read_through(&source).unwrap(), None);
     assert_eq!(store().source_path(&source).unwrap(), None);
 }
+
+#[test]
+fn text_an_undo_or_a_restore_brought_back_is_still_known_after_a_reopen() {
+    let mut db = create(&path());
+    let p = page(&mut db);
+    let block = section(&mut db, &p);
+    let shown = |db: &mut Replica| -> String {
+        let paragraphs = db.section(&p, &block).unwrap().unwrap();
+        paragraphs
+            .iter()
+            .map(|paragraph| paragraph.text())
+            .collect()
+    };
+    let beside = |db: &mut Replica, at: usize, text: &str| {
+        db.apply(Request {
+            actor: owner(),
+            origin: Origin::Cli,
+            mutation: edit(&p, &block, at, 0, text),
+        })
+        .unwrap();
+    };
+    beside(&mut db, 1, "!");
+    let one = apply(&mut db, edit(&p, &block, 1, 0, "one ")).action;
+    beside(&mut db, 1, "?");
+    let two = apply(&mut db, edit(&p, &block, 6, 0, "two ")).action;
+    beside(&mut db, 11, ".");
+    apply(&mut db, edit(&p, &block, 1, 5, ""));
+    let whole = db.undo(&owner()).unwrap().unwrap().action;
+    assert_eq!(shown(&mut db), "?one two !.");
+    apply(&mut db, edit(&p, &block, 1, 11, ""));
+    db.restore(&owner(), &p, &whole).unwrap();
+    assert_eq!(shown(&mut db), "?one two !.");
+    drop(db);
+    let mut db = reopen();
+    beside(&mut db, 12, "…");
+    db.revert(&owner(), &[two]).unwrap();
+    assert_eq!(shown(&mut db), "?one !.…");
+    db.revert(&owner(), &[one]).unwrap();
+    assert_eq!(shown(&mut db), "?!.…");
+}
