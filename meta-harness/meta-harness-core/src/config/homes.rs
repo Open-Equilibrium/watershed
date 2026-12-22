@@ -49,7 +49,9 @@ impl Homes {
         if !home.join(MANAGED).exists() {
             return Ok(());
         }
-        write_skills(home, &BTreeMap::new())?;
+        if !is_link(&home.join("skills")) {
+            write_skills(home, &BTreeMap::new())?;
+        }
         remove(&home.join(harness.instructions()))?;
         remove(&home.join(MANAGED))
     }

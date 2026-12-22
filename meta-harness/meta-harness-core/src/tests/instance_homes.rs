@@ -858,7 +858,9 @@ async fn a_sweep_follows_no_link_out_of_the_home_and_names_it() {
     for name in ["plugins", "backups", "debug", "history.jsonl"] {
         lead(mine.join(name));
     }
-    std::fs::remove_file(work.join(".meta-harness-skills.json")).ok();
+    std::fs::create_dir_all(work.join(".tmp/plugins")).unwrap();
+    lead(work.join(".tmp/plugins/deep"));
+    assert!(work.join(".meta-harness-skills.json").is_file());
     assert_eq!(host.push().await, None);
     for file in files {
         assert_eq!(read(&person.join(file)), "{}", "{file}");
