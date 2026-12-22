@@ -474,3 +474,147 @@ div.page 0 0 400 450
 1x fff*4 - 000*15
 1x fff*4 - 000*14 -
 1x fff*4 000*15
+=== small-caps-made ddc4583c
+# 400
+div.page 0 0 400 268.5
+ div.row.v1 0 0 102.47 25.5 | 0 2 102.47 21
+ div.row.v2 0 25.5 85.52 25.5 | 0 27.5 85.52 21
+ div.row.v3 0 51 102.47 25.5 | 0 53 102.47 21
+ div.row.v4 0 76.5 85.52 25.5 | 0 78.5 85.52 21
+ div.row.v5 0 102 85.44 25.5 | 0 104 85.44 21
+ div.row.v6 0 127.5 101.53 25.5 | 0 129.5 101.53 21
+ div.row.v7 0 153 101.53 25.5 | 0 155 101.53 21
+ div.row.ahem.v1 0 178.5 94 30 | 0 183.5 94 20
+ div.row.ahem.v2 0 208.5 70 30 | 0 213.5 70 20
+ div.row.ahem.v5 0 238.5 76 30 | 0 243.5 76 20
+:
+1x fff*21 -*3
+1x - fff - fff*11 -*4 fff*4 -*2
+1x -*3 fff -*8 fff*2 -*4 fff*3 -*5
+1x -*5 fff - fff -*4 fff*2 -*5 fff -*6
+1x - fff*2 -*2 fff - fff*9 - fff - fff - fff -*3
+2x fff
+1x fff*18 -
+1x fff*3 - fff -*6 fff*2 -*3 fff*2 -*3
+1x -*2 fff -*3 fff -*4 fff -*4 fff -*4
+1x -*4 fff - fff -*4 fff*2 -*3 fff -*4
+2x fff
+1x fff*22 -*2
+1x - fff - fff - fff*5 - fff*3 -*4 fff*4 -*3
+1x -*3 fff -*8 fff*2 -*2 fff - fff*3 -*5
+1x -*5 fff - fff -*4 fff*2 -*5 fff -*6
+3x fff
+1x fff*18 -
+1x -*11 fff -*4 fff*2 -*3
+1x -*6 fff -*4 fff*2 -*3 fff -*4
+1x -*4 fff - fff -*4 fff*2 -*3 fff -*4
+2x fff
+1x fff*5 - fff*12 -*2
+1x fff*4 -*3 fff -*3 fff -*3 fff*3 -*2
+1x -*11 fff -*4 fff -*4
+1x -*10 fff*3 -*3 fff -*4
+2x fff
+1x fff*21 -*2
+1x - fff - fff*3 - fff*6 -*5 fff*3 -*3
+1x -*12 fff -*2 fff*2 - fff*3 -*4
+1x -*11 fff*3 -*4 fff*2 -*5
+1x - fff*2 - fff*2 - fff -*3 fff*3 -*2 fff - fff*2 - fff -
+1x fff
+1x fff*21 -*2
+1x fff*2 - fff*3 - fff*7 - fff -*2 fff*4 -*2
+1x -*3 fff -*8 fff -*5 fff*3 -*3
+1x -*11 fff*3 -*4 fff*2 -*5
+1x -*2 fff -*8 fff*3 -*5 fff - fff -*3
+2x fff
+1x -*5 fff*8 -*11
+1x 000*5 fff*8 - 000*9 -
+3x 000*8 - fff*4 - 000*9 -
+1x 000*5 -*4 fff*4 - 000*9 -
+3x fff
+1x -*7 fff*3 -*8
+3x 000*7 fff*3 - 000*6 -
+2x fff
+1x fff*3 -*6
+1x fff*3 - 000*4 -
+3x 000*8 - fff*3 000*7
+1x -*4 000*4 - fff*3 -*7
+# 400 2x
+div.page 0 0 400 268.5
+ div.row.v1 0 0 102.46 25.5 | 0 2 102.46 21.5
+ div.row.v2 0 25.5 85.52 25.5 | 0 27.5 85.52 21.5
+ div.row.v3 0 51 102.46 25.5 | 0 53 102.46 21.5
+ div.row.v4 0 76.5 85.52 25.5 | 0 78.5 85.52 21.5
+ div.row.v5 0 102 85.43 25.5 | 0 104 85.43 21.5
+ div.row.v6 0 127.5 101.53 25.5 | 0 129.5 101.53 21.5
+ div.row.v7 0 153 101.53 25.5 | 0 155 101.53 21.5
+ div.row.ahem.v1 0 178.5 94 30 | 0 183.5 94 20
+ div.row.ahem.v2 0 208.5 70 30 | 0 213.5 70 20
+ div.row.ahem.v5 0 238.5 76 30 | 0 243.5 76 20
+:
+1x fff*22 -*2
+1x fff*14 -*3 000 fff*4 000
+1x 000 -*2 fff -*8 fff*3 - fff - fff*3 -*2 fff -
+1x -*3 fff - fff - fff - fff -*2 fff*3 -*3 fff*3 000 - fff -*2
+1x fff*20 - fff -*3
+3x fff
+1x fff*3 - fff*4 -*3 fff*2 -*2 fff*3 -*3
+1x -*2 fff -*3 fff -*4 fff*2 - fff - fff*2 -*3
+1x -*3 fff*2 - fff -*4 fff*2 -*3 fff -*4
+2x fff
+1x fff*22 -*2
+1x - fff - fff*11 -*2 000 - fff*4 000 -
+1x 000 -*2 fff -*8 fff*3 - fff - fff*3 -*2 fff*2 -
+1x -*5 fff - fff -*4 fff*3 - 000 -*2 fff -*3 fff*2 -
+3x fff
+1x fff*18 -
+1x - fff*2 - fff -*6 fff -*4 fff*2 -*3
+1x -*2 fff - fff - fff -*4 fff*2 -*2 fff*2 -*4
+1x - fff - fff*2 - fff - fff*5 - fff - fff*2 -*3
+2x fff
+1x fff*19 -
+1x fff*5 -*2 fff*6 -*2 fff*3 -*2
+1x -*6 fff -*4 fff -*2 fff*4 -*3
+1x -*10 fff*4 -*2 fff -*4
+2x fff
+1x fff*21 -*2
+1x - fff - fff*3 - fff*7 - fff -*2 fff*4 - 000
+1x 000 -*2 fff -*3 fff -*4 fff*2 - fff*2 - fff*3 -*4
+1x -*11 fff*3 -*2 000 - fff*2 -*5
+2x fff
+1x fff*21 -*2
+1x fff*6 - fff*7 - fff -*2 fff*4 -*2
+1x 000 fff - fff*2 - 000 - fff -*3 fff*2 - fff*2 - fff*3 -*3
+1x 000*2 -*3 fff -*5 fff*3 - fff - fff*4 -*4
+1x -*2 fff - fff -*6 fff*3 -*2 fff - fff*2 - fff -*3
+3x fff
+1x 000*5 fff*8 - 000*9 -
+3x 000*8 - fff*4 - 000*9 -
+1x 000*5 -*4 fff*4 - 000*9 -
+3x fff
+1x -*7 fff*3 -*8
+3x 000*7 fff*3 - 000*6 -
+3x fff
+1x fff*3 - 000*4 -
+3x 000*8 - fff*3 000*7
+1x -*4 000*4 - fff*3 -*7
+=== system-letter-widths bae980b5
+# 400
+div.page 0 0 400 115.72
+ div.v1 0 0 81.88 6.83
+ div.v2 0 7.83 106.61 8.53
+ div.v3 0 17.36 130.39 10.89
+ div.v4 0 29.25 158.63 12.61
+ div.v5 0 42.86 242.58 20.31
+ div.v6 0 64.17 275.45 21.34
+ div.v7 0 86.52 94 7.89
+ div.v8 0 95.41 250.97 20.31
+# 400 2x
+div.page 0 0 400 115.76
+ div.v1 0 0 81.88 6.84
+ div.v2 0 7.84 106.61 8.54
+ div.v3 0 17.38 130.39 10.9
+ div.v4 0 29.27 158.63 12.62
+ div.v5 0 42.89 242.58 20.31
+ div.v6 0 64.2 275.45 21.35
+ div.v7 0 86.55 94 7.89
+ div.v8 0 95.45 250.98 20.31

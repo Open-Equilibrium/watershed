@@ -229,3 +229,13 @@ html { background: #ff0; }
 .v6 { background: radial-gradient(in srgb-linear, #f00, #00f 60px); }
 ---
 <div className="page"><div className="row v1" /><div className="row v2" /><div className="row v3" /><div className="row v4" /><div className="row v5" /><div className="row v6" /></div>
+
+=== gradient-hues paint=5
+.row { width: 180px; height: 20px; margin-bottom: 5px; }
+.v1 { background: linear-gradient(90deg in oklch longer hue, #f00 0 100%); }
+.v2 { background: linear-gradient(90deg in hsl longer hue, #f00, #00f); }
+.v3 { background: linear-gradient(90deg in hsl increasing hue, #f00, #00f, #f00); }
+.v4 { background: linear-gradient(90deg in hsl decreasing hue, #f00, #0f0); }
+.v5 { background: conic-gradient(in hsl longer hue, #0c0 0 100%); }
+---
+<div className="page"><div className="row v1" /><div className="row v2" /><div className="row v3" /><div className="row v4" /><div className="row v5" /></div>

@@ -410,6 +410,8 @@ final class LineBreaker {
           ends: unit.ends,
         );
         if (unit.width == 0) continue;
+      } else if (end < _units.length && !unit.tab) {
+        units[at] = _closing(unit);
       }
       if (unit.dash > 0 && end < _units.length) units[at] = unit.withDash();
       break;
@@ -422,6 +424,27 @@ final class LineBreaker {
       units,
       x,
       forced: units.any((unit) => unit.forced) || end == _units.length,
+    );
+  }
+
+  Unit _closing(Unit unit) {
+    final Piece(:text, :style, :kind) = pieces[unit.piece];
+    if (kind != PieceKind.text || unit.to >= text.length || unit.to < 1) {
+      return unit;
+    }
+    final last = unit.to - 1;
+    if (unit.width == 0 || isBlank(text.codeUnitAt(last))) return unit;
+    final own = text.substring(unit.from, unit.to);
+    final whole = shaper.shape(text, style);
+    return Unit(
+      unit.piece,
+      from: unit.from,
+      to: unit.to,
+      width:
+          unit.width +
+          shaper.shape(own, style).between(0, own.length) -
+          whole.between(unit.from, unit.to),
+      ends: unit.ends,
     );
   }
 

@@ -35,9 +35,10 @@ final class SvgText {
 
   String get words => _words.text;
 
-  double _shift(CssStyle style) {
+  double _shift(CssStyle style, double scale) {
+    double whole(double length) => (length * scale).roundToDouble() / scale;
     final font = shaper.strut(style);
-    final (up, down) = (font.exactAscent, font.exactDescent);
+    final (up, down) = (whole(font.exactAscent), whole(font.exactDescent));
     return switch (style.str('dominant-baseline')) {
       'middle' =>
         box.style.n('x-height') / 2 * style.fontSize / box.style.fontSize,
@@ -179,7 +180,7 @@ final class SvgText {
 
   Rect _rectOf(_Run run) {
     final (:shaped, :owner, :at, :turn, :part) = run;
-    final base = at.dy + _shift(owner.style);
+    final base = at.dy + _shift(owner.style, 1);
     final rect =
         part ??
         Rect.fromLTRB(
@@ -222,7 +223,8 @@ final class SvgText {
     final matrix = canvas.getTransform();
     final (across, down, top) = (matrix[1], matrix[5], matrix[13]);
     final flat = across.abs() < 1e-6 && matrix[4].abs() < 1e-6 && down != 0;
-    final base = at.dy + _shift(owner.style);
+    final grown = math.sqrt((matrix[0] * down - across * matrix[4]).abs());
+    final base = at.dy + _shift(owner.style, grown > 0 ? grown : 1);
     final level = flat
         ? ((top + down * base).roundToDouble() - top) / down
         : base;

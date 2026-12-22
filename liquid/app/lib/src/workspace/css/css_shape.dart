@@ -7,6 +7,7 @@ import 'css_fonts.dart';
 import 'css_ink.dart';
 import 'css_limits.dart';
 import 'css_style.dart';
+import 'css_weight.dart';
 
 const _probe = 1000.0;
 
@@ -30,12 +31,13 @@ final class Shaped {
     Metrics font,
     double size, {
     this.lead = 0,
+    this.more = const [],
     Iterable<(Metrics, double)> others = const [],
   }) : exactAscent = font.ascent * size,
        exactDescent = font.descent * size,
        descent = (font.descent * size).roundToDouble(),
        gap = font.gap * size,
-       baseline = paragraph.alphabeticBaseline {
+       baseline = (paragraph.alphabeticBaseline + 0.5).floorToDouble() {
     ascent = exactAscent.roundToDouble();
     if (font.raised) ascent += (0.15 * (ascent + descent)).roundToDouble();
     var (most, least) = _reach(font, size);
@@ -52,6 +54,7 @@ final class Shaped {
   final String text;
   final ui.Paragraph paragraph;
   final double lead;
+  final Iterable<ui.Paragraph> more;
   final double exactAscent;
   final double exactDescent;
   late double ascent;
@@ -64,8 +67,13 @@ final class Shaped {
 
   double get tall => ascent + descent + gap.roundToDouble();
 
-  void paint(ui.Canvas canvas, ui.Offset start) =>
-      canvas.drawParagraph(paragraph, start - ui.Offset(lead, baseline));
+  void paint(ui.Canvas canvas, ui.Offset start) {
+    final at = start - ui.Offset(lead, baseline);
+    canvas.drawParagraph(paragraph, at);
+    for (final over in more) {
+      canvas.drawParagraph(over, at);
+    }
+  }
 
   double get width => between(0, text.length);
 
@@ -234,7 +242,11 @@ final class TextShaper {
   }) {
     Shaped made() {
       final strangers = _strangers(text, style);
-      final spans = [
+      final drift = _drift(text, style);
+      final inks = brush != null || stroked
+          ? const <ui.Paint>[]
+          : inksOf(colour ?? style.inked);
+      List<(String, TextStyle)> spansIn(ui.Color? colour, ui.Paint? brush) => [
         ...style.spans(
           text,
           ink.fonts,
@@ -242,16 +254,18 @@ final class TextShaper {
           spread: spread,
           stroked: stroked,
           brush: brush,
-          drift: _drift(text, style),
+          drift: drift,
           strangers: strangers.keys.toSet(),
         ),
       ];
+      final spans = spansIn(inks.firstOrNull?.color ?? colour, brush);
       return Shaped(
         text,
         _set(spans),
         _metricsOf(style),
         style.fontSize,
         lead: spans.first.$2.letterSpacing! / 2,
+        more: [for (final ink in inks.skip(1)) _set(spansIn(null, ink))],
         others: strangers.values,
       );
     }

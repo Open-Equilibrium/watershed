@@ -347,6 +347,7 @@ impl Way {
     fn turn(&self, from: f64, into: f64) -> f64 {
         let apart = (into - from).rem_euclid(360.0);
         match self.hue.as_str() {
+            "longer" if apart == 0.0 => 360.0,
             "longer" if apart > 0.0 && apart < 180.0 => apart - 360.0,
             "longer" | "increasing" => apart,
             "decreasing" if apart > 0.0 => apart - 360.0,
