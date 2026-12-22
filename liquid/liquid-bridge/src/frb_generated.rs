@@ -1151,6 +1151,8 @@ fn wire__crate__api__session__AgentHost_capabilities_apply_impl(
                 <crate::api::capabilities::BridgeCapabilities>::sse_decode(&mut deserializer);
             let api_overwrite =
                 <Vec<crate::api::capabilities::BridgeBlock>>::sse_decode(&mut deserializer);
+            let api_leave =
+                <Vec<crate::api::capabilities::BridgeBlock>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, String>((move || {
@@ -1173,6 +1175,7 @@ fn wire__crate__api__session__AgentHost_capabilities_apply_impl(
                         api_follows,
                         api_desired,
                         api_overwrite,
+                        api_leave,
                     )?;
                     std::result::Result::Ok(output_ok)
                 })())
@@ -19768,10 +19771,10 @@ impl SseDecode for crate::api::capabilities::BridgeFollows {
 impl SseDecode for crate::api::capability_sets::BridgeForHost {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut var_keep = <Vec<crate::api::capabilities::BridgeBlock>>::sse_decode(deserializer);
+        let mut var_leave = <Vec<crate::api::capabilities::BridgeBlock>>::sse_decode(deserializer);
         let mut var_sent = <crate::api::capabilities::BridgeSent>::sse_decode(deserializer);
         return crate::api::capability_sets::BridgeForHost {
-            keep: var_keep,
+            leave: var_leave,
             sent: var_sent,
         };
     }
@@ -23072,9 +23075,11 @@ impl SseDecode for crate::api::capabilities::BridgeSent {
         let mut var_workspace = <String>::sse_decode(deserializer);
         let mut var_blocks =
             <Vec<crate::api::capabilities::BridgeSentBlock>>::sse_decode(deserializer);
+        let mut var_own = <Vec<String>>::sse_decode(deserializer);
         return crate::api::capabilities::BridgeSent {
             workspace: var_workspace,
             blocks: var_blocks,
+            own: var_own,
         };
     }
 }
@@ -23084,11 +23089,9 @@ impl SseDecode for crate::api::capabilities::BridgeSentBlock {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_block = <crate::api::capabilities::BridgeBlock>::sse_decode(deserializer);
         let mut var_id = <Option<String>>::sse_decode(deserializer);
-        let mut var_own = <bool>::sse_decode(deserializer);
         return crate::api::capabilities::BridgeSentBlock {
             block: var_block,
             id: var_id,
-            own: var_own,
         };
     }
 }
@@ -32494,7 +32497,7 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::capabilities::BridgeFollows>
 impl flutter_rust_bridge::IntoDart for crate::api::capability_sets::BridgeForHost {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
-            self.keep.into_into_dart().into_dart(),
+            self.leave.into_into_dart().into_dart(),
             self.sent.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -36723,6 +36726,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::capabilities::BridgeSent {
         [
             self.workspace.into_into_dart().into_dart(),
             self.blocks.into_into_dart().into_dart(),
+            self.own.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -36744,7 +36748,6 @@ impl flutter_rust_bridge::IntoDart for crate::api::capabilities::BridgeSentBlock
         [
             self.block.into_into_dart().into_dart(),
             self.id.into_into_dart().into_dart(),
-            self.own.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -40674,7 +40677,7 @@ impl SseEncode for crate::api::capabilities::BridgeFollows {
 impl SseEncode for crate::api::capability_sets::BridgeForHost {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <Vec<crate::api::capabilities::BridgeBlock>>::sse_encode(self.keep, serializer);
+        <Vec<crate::api::capabilities::BridgeBlock>>::sse_encode(self.leave, serializer);
         <crate::api::capabilities::BridgeSent>::sse_encode(self.sent, serializer);
     }
 }
@@ -43126,6 +43129,7 @@ impl SseEncode for crate::api::capabilities::BridgeSent {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.workspace, serializer);
         <Vec<crate::api::capabilities::BridgeSentBlock>>::sse_encode(self.blocks, serializer);
+        <Vec<String>>::sse_encode(self.own, serializer);
     }
 }
 
@@ -43134,7 +43138,6 @@ impl SseEncode for crate::api::capabilities::BridgeSentBlock {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <crate::api::capabilities::BridgeBlock>::sse_encode(self.block, serializer);
         <Option<String>>::sse_encode(self.id, serializer);
-        <bool>::sse_encode(self.own, serializer);
     }
 }
 

@@ -115,20 +115,20 @@ class BridgeCliEntry {
 enum BridgeFolderKind { skill, mcpServer, cli }
 
 class BridgeForHost {
-  final List<BridgeBlock> keep;
+  final List<BridgeBlock> leave;
   final BridgeSent sent;
 
-  const BridgeForHost({required this.keep, required this.sent});
+  const BridgeForHost({required this.leave, required this.sent});
 
   @override
-  int get hashCode => keep.hashCode ^ sent.hashCode;
+  int get hashCode => leave.hashCode ^ sent.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is BridgeForHost &&
           runtimeType == other.runtimeType &&
-          keep == other.keep &&
+          leave == other.leave &&
           sent == other.sent;
 }
 

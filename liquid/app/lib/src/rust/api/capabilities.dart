@@ -212,11 +212,16 @@ class BridgeFollows {
 class BridgeSent {
   final String workspace;
   final List<BridgeSentBlock> blocks;
+  final List<String> own;
 
-  const BridgeSent({required this.workspace, required this.blocks});
+  const BridgeSent({
+    required this.workspace,
+    required this.blocks,
+    required this.own,
+  });
 
   @override
-  int get hashCode => workspace.hashCode ^ blocks.hashCode;
+  int get hashCode => workspace.hashCode ^ blocks.hashCode ^ own.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -224,18 +229,18 @@ class BridgeSent {
       other is BridgeSent &&
           runtimeType == other.runtimeType &&
           workspace == other.workspace &&
-          blocks == other.blocks;
+          blocks == other.blocks &&
+          own == other.own;
 }
 
 class BridgeSentBlock {
   final BridgeBlock block;
   final String? id;
-  final bool own;
 
-  const BridgeSentBlock({required this.block, this.id, required this.own});
+  const BridgeSentBlock({required this.block, this.id});
 
   @override
-  int get hashCode => block.hashCode ^ id.hashCode ^ own.hashCode;
+  int get hashCode => block.hashCode ^ id.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -243,8 +248,7 @@ class BridgeSentBlock {
       other is BridgeSentBlock &&
           runtimeType == other.runtimeType &&
           block == other.block &&
-          id == other.id &&
-          own == other.own;
+          id == other.id;
 }
 
 class BridgeSkill {
