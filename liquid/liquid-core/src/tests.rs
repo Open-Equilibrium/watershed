@@ -86,10 +86,12 @@ struct Flaky {
     discarded: Vec<String>,
     written_index: Vec<crate::IndexWrite>,
     actions_read: usize,
+    chunk_reads: usize,
 }
 
 impl Store for Flaky {
     fn chunks(&mut self, document: &Document) -> Result<Vec<Vec<u8>>, Error> {
+        self.chunk_reads += 1;
         let once = self.unreadable_once.take_if(|known| known == document);
         if once.is_some() || self.unreadable.as_ref() == Some(document) {
             return Err(Error::Storage("unreadable".into()));
@@ -3457,4 +3459,39 @@ fn the_newest_entries_are_read_without_the_whole_history() {
     workspace.store.actions_read = 0;
     workspace.entries(&query(1)).unwrap();
     assert_eq!(workspace.store.actions_read, 128);
+}
+
+#[test]
+fn a_table_linked_with_a_followed_one_stays_loaded_and_another_does_not() {
+    let Varied { mut workspace, .. } = varied();
+    let (_, page) = new_page(&mut workspace);
+    let add = Mutation::AddDatabaseBlock {
+        id: None,
+        page,
+        after: None,
+        name: "Trips".into(),
+        layout: Layout::Table,
+    };
+    created(&mut workspace, add);
+    let tables = workspace.tables().unwrap();
+    let id = |name: &str| {
+        let table = tables.iter().find(|table| table.name == name).unwrap();
+        table.id.clone()
+    };
+    let (costs, deals, trips) = (id("Costs"), id("Deals"), id("Trips"));
+    let mut reads_of = |followed: &BlockId, read: &BlockId| {
+        for table in [&costs, &deals, &trips] {
+            workspace.rows(table, &row_query()).unwrap();
+        }
+        workspace.retain_loaded(
+            |document| matches!(document, Document::Table(table) if table == followed),
+        );
+        workspace.store.chunk_reads = 0;
+        workspace.rows(read, &row_query()).unwrap();
+        workspace.store.chunk_reads
+    };
+    assert_eq!(reads_of(&deals, &deals), 0);
+    assert_eq!(reads_of(&costs, &deals), 0);
+    assert_eq!(reads_of(&deals, &trips), 1);
+    assert_eq!(reads_of(&trips, &costs), 1);
 }

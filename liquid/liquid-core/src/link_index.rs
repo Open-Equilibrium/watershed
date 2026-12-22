@@ -28,6 +28,15 @@ pub(crate) fn linkers(doc: &AutoCommit, target: &BlockId) -> Vec<BlockId> {
         .collect()
 }
 
+pub(crate) fn are_linked(doc: &AutoCommit, one: &BlockId, other: &BlockId) -> bool {
+    let links = |target: &BlockId, linker: &BlockId| {
+        model::child(doc, &ROOT, LINKERS)
+            .and_then(|map| model::child(doc, &map, target.as_str()))
+            .is_some_and(|found| matches!(doc.get(&found, linker.as_str()), Ok(Some(_))))
+    };
+    links(one, other) || links(other, one)
+}
+
 pub(crate) fn relink(
     doc: &mut AutoCommit,
     linker: &BlockId,
