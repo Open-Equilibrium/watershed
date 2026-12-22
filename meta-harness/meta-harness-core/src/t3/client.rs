@@ -420,12 +420,12 @@ fn dispatch(link: &Link, ack: &mpsc::UnboundedSender<Message>, mut frame: Value)
             };
             match lock(link).waiters.remove(&request_id) {
                 Some(Waiter::Call(reply)) => {
-                    let _ = reply.send(result.map_err(|cause| cause_text(&cause)));
+                    let _ = reply.send(result.map_err(|cause| reason_of(&cause).0));
                 }
                 Some(Waiter::Stream { failure, .. }) => {
                     if let Err(cause) = result {
-                        *lock(&failure) =
-                            Some(Failure::Refused(cause_text(&cause), reason_of(&cause)));
+                        let (text, reason) = reason_of(&cause);
+                        *lock(&failure) = Some(Failure::Refused(text, reason));
                     }
                 }
                 None => {}
@@ -442,30 +442,28 @@ pub(crate) fn thread_id_taken(error: &str, thread: &str) -> bool {
         || error == format!("Thread {thread} already exists. Use a new thread id.")
 }
 
-fn reasons(cause: &Value) -> impl Iterator<Item = &Value> {
+fn reason_of(cause: &Value) -> (String, Value) {
     let causes = cause
         .as_array()
         .map_or(std::slice::from_ref(cause), Vec::as_slice);
-    causes.iter().map(|cause| {
+    let mut reasons = causes.iter().map(|cause| {
         &cause[if cause["_tag"] == "Die" {
             "defect"
         } else {
             "error"
         }]
-    })
-}
-
-fn reason_of(cause: &Value) -> Value {
-    reasons(cause).next().cloned().unwrap_or_default()
-}
-
-fn cause_text(cause: &Value) -> String {
-    reasons(cause)
+    });
+    reasons
+        .clone()
         .find_map(|reason| {
             let taken = (reason["threadIdTaken"] == true).then_some(THREAD_ID_TAKEN);
-            taken.or(reason["message"].as_str()).or(reason.as_str())
+            let text = taken.or(reason["message"].as_str()).or(reason.as_str())?;
+            Some((text.to_owned(), reason.clone()))
         })
-        .map_or_else(|| cause.to_string(), str::to_owned)
+        .unwrap_or_else(|| {
+            let first = reasons.find(|reason| !reason.is_null());
+            (cause.to_string(), first.cloned().unwrap_or_default())
+        })
 }
 
 fn request_frame(id: &str, tag: &str, payload: Value) -> Message {
