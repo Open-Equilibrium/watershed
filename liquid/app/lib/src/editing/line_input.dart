@@ -5,11 +5,12 @@ import 'package:flutter/widgets.dart';
 
 import 'lines.dart';
 
-typedef _Part = ({TextEditingValue value, int from});
+typedef _Part = ({TextEditingValue value, int from, TextSelection chosen});
+typedef _Edit = ({int start, int end, String inserted});
 
-class LineInput with TextInputClient {
+class LineInput with TextInputClient, DeltaTextInputClient {
   static const _remembered = 8;
-  static const _small = 16;
+  static final _unsendable = RegExp('[\x00\uFEFF]');
 
   LineInput({required this.read, required this.write, required this.closed});
 
@@ -19,25 +20,27 @@ class LineInput with TextInputClient {
 
   int? window;
   TextInputConnection? _connection;
-  final _known = <_Part>[(value: TextEditingValue.empty, from: 0)];
-
-  TextEditingValue get _sent => _known.last.value;
-  int get _from => _known.last.from;
+  final _known = <_Part>[];
+  var _sent = TextEditingValue.empty;
+  var _cut = const TextRange.collapsed(0);
+  var _replying = false;
 
   bool get open => _connection?.attached ?? false;
 
-  bool get _composing =>
-      _sent.composing.isValid && !_sent.composing.isCollapsed;
-
   void attach(TextInputConfiguration configuration) {
     if (open) return;
-    _connection = TextInput.attach(this, configuration);
+    _connection = TextInput.attach(
+      this,
+      configuration.copyWith(enableDeltaModel: true),
+    );
     restart();
     _connection!.show();
   }
 
   void configure(TextInputConfiguration configuration) {
-    if (open) _connection!.updateConfig(configuration);
+    if (open) {
+      _connection!.updateConfig(configuration.copyWith(enableDeltaModel: true));
+    }
   }
 
   void detach() {
@@ -47,31 +50,78 @@ class LineInput with TextInputClient {
 
   void restart() {
     if (!open) return;
-    final part = _windowed(read());
     _known.clear();
-    _send(part);
+    _send(_fresh(read()));
   }
 
-  void sync() {
+  void sync([TextChange? change]) {
     if (!open) return;
-    final value = read();
-    final part = _composing && value.composing.isValid
-        ? _part(value, _from, _from + _sent.text.length)
-        : _windowed(value);
-    part.value == _sent ? _keep(part) : _send(part);
+    if (change != null) _follow(change);
+    if (!_replying) _settle();
+  }
+
+  void _follow(TextChange change) {
+    for (final (index, (:value, :from, :chosen)) in _known.indexed) {
+      _known[index] = (
+        value: value,
+        from: _after(change, from),
+        chosen: _chosenAfter(change, chosen),
+      );
+    }
+    _cut = TextRange(
+      start: _after(change, _cut.start),
+      end: _after(change, _cut.end),
+    );
+  }
+
+  static int _after(TextChange change, int at) {
+    final (:start, :removed, :inserted) = change;
+    if (at >= start + removed.length) {
+      return at + inserted.length - removed.length;
+    }
+    return min(at, start);
+  }
+
+  static TextSelection _chosenAfter(TextChange change, TextSelection chosen) =>
+      chosen.isValid
+      ? chosen.copyWith(
+          baseOffset: _after(change, chosen.baseOffset),
+          extentOffset: _after(change, chosen.extentOffset),
+        )
+      : chosen;
+
+  void _settle({bool again = false}) {
+    final now = read();
+    var part = _filled(_sent.composing) && now.composing.isValid
+        ? _part(now, _cut.start, _cut.end)
+        : _windowed(now);
+    if (_doubled(part, now.text)) part = _fresh(now);
+    if (again || part.value != _sent) return _send(part);
+    _cut = _reach(part);
+    if (_known.lastOrNull != part) _remember(part);
   }
 
   void _send(_Part part) {
-    _keep(part);
+    _sent = part.value;
+    _cut = _reach(part);
+    _remember(part);
     _connection!.setEditingState(part.value);
   }
 
-  void _keep(_Part part) {
-    if (_known.lastOrNull == part) return;
-    if (window == null) _known.clear();
+  void _remember(_Part part) {
     _known.add(part);
     if (_known.length > _remembered) _known.removeAt(0);
   }
+
+  bool _doubled(_Part part, String text) =>
+      part.value.text.length < text.length &&
+      _known.any(
+        (other) =>
+            other.from != part.from && other.value.text == part.value.text,
+      );
+
+  static TextRange _reach(_Part part) =>
+      TextRange(start: part.from, end: part.from + part.value.text.length);
 
   void place({
     required Size size,
@@ -90,21 +140,37 @@ class LineInput with TextInputClient {
     final length = value.text.length;
     final window = this.window;
     if (window == null || length <= window) return _part(value, 0, length);
-    final caret = value.selection.isValid ? value.selection.extentOffset : 0;
+    final caret = _caret(value);
     final margin = window ~/ 4;
-    final from = _from;
-    final to = from + _sent.text.length;
-    if (_sent.text.isNotEmpty &&
+    final TextRange(start: from, end: to) = _cut;
+    if (from < to &&
         to <= length &&
         to - from <= window * 2 &&
         (from == 0 || caret - from >= margin) &&
         (to == length || to - caret >= margin)) {
       return _part(value, from, to);
     }
-    return _part(value, caret - window ~/ 2, caret + window ~/ 2);
+    return _fresh(value);
   }
 
-  _Part _part(TextEditingValue value, int from, int to) {
+  _Part _fresh(TextEditingValue value) {
+    final length = value.text.length;
+    final window = this.window;
+    if (window == null || length <= window) return _part(value, 0, length);
+    var reach = window ~/ 2;
+    final caret = _caret(value);
+    var part = _part(value, caret - reach, caret + reach);
+    while (_doubled(part, value.text)) {
+      reach++;
+      part = _part(value, caret - reach, caret + reach);
+    }
+    return part;
+  }
+
+  static int _caret(TextEditingValue value) =>
+      value.selection.isValid ? value.selection.extentOffset : 0;
+
+  static _Part _part(TextEditingValue value, int from, int to) {
     final TextEditingValue(:text, :selection, :composing) = value;
     from = _around(text, from).stringBeforeLength;
     final last = _around(text, to);
@@ -112,8 +178,9 @@ class LineInput with TextInputClient {
     int within(int at) => at.clamp(from, to) - from;
     return (
       from: from,
+      chosen: selection,
       value: TextEditingValue(
-        text: text.substring(from, to),
+        text: _sendable(text.substring(from, to)),
         selection: selection.isValid
             ? selection.copyWith(
                 baseOffset: within(selection.baseOffset),
@@ -134,110 +201,228 @@ class LineInput with TextInputClient {
   static CharacterRange _around(String text, int at) =>
       CharacterRange.at(text, at.clamp(0, text.length));
 
+  static String _sendable(String text) => text.contains(_unsendable)
+      ? text.replaceAll(_unsendable, '\uFFFD')
+      : text;
+
+  @override
+  void updateEditingValueWithDeltas(List<TextEditingDelta> deltas) {
+    for (final delta in deltas) {
+      if (!open) return;
+      final meant = _meant(delta);
+      if (meant == null) return _send(_fresh(read()));
+      final (:at, :sure) = meant;
+      final before = _known[at].value;
+      final edit = _editOf(before, delta);
+      _reply(
+        at,
+        edit,
+        TextEditingValue(
+          text: _applied(before.text, edit),
+          selection: delta.selection,
+          composing: delta.composing,
+        ),
+        sure: sure,
+      );
+    }
+  }
+
   @override
   void updateEditingValue(TextEditingValue value) {
     if (value == _sent) return;
-    final now = read();
-    final (:part, :change) = _understood(now, value);
-    if (part == null) return _send(_windowed(now));
-    final late = part != _known.last;
-    final from = change != null && now.selection.isValid
-        ? min(part.from, change.start)
-        : part.from;
-    _keep((value: value, from: from));
-    write(
-      TextEditingValue(
-        text: change == null
-            ? now.text
-            : now.text.replaceRange(
-                change.start,
-                change.start + change.removed.length,
-                change.inserted,
-              ),
-        selection: change == null && value.selection == part.value.selection
-            ? now.selection
-            : _moved(value.selection, from),
-        composing: _range(value.composing, from),
-      ),
-      change,
-    );
-    if (!open) return;
-    late && _sent == value ? _send(_windowed(read())) : sync();
-  }
-
-  ({_Part? part, TextChange? change}) _understood(
-    TextEditingValue now,
-    TextEditingValue value,
-  ) {
-    final last = _known.last;
-    if (value.text == last.value.text) return (part: last, change: null);
-    if (_overSelection(now, value) case final change?) {
-      return (part: last, change: change);
+    final TextEditingValue(:text, :selection) = _sent;
+    final over = _filled(selection)
+        ? value.text.length - selection.textAfter(text).length
+        : -1;
+    final _Edit? edit;
+    if (value.text == text) {
+      edit = null;
+    } else if (over >= selection.start &&
+        value.text.startsWith(selection.textBefore(text)) &&
+        value.text.endsWith(selection.textAfter(text))) {
+      edit = (
+        start: selection.start,
+        end: selection.end,
+        inserted: value.text.substring(selection.start, over),
+      );
+    } else {
+      final (:start, :removed, :inserted) = changeBetween(
+        text,
+        value.text,
+        value.selection.extentOffset,
+      );
+      edit = (start: start, end: start + removed.length, inserted: inserted);
     }
-    var part = last;
-    var change = _between(last, value);
-    if (_size(change) > _small) {
-      for (final other in _known.reversed.skip(1)) {
-        if (!now.text.startsWith(other.value.text, other.from)) continue;
-        final found = _between(other, value);
-        if (_size(found) < _size(change)) (part, change) = (other, found);
-      }
-      final composed = _range(part.value.composing, part.from);
-      final end = change.start + change.removed.length;
-      if (window case final window?
-          when now.text.length > window &&
-              change.removed.length > window ~/ 2 &&
-              (change.start < composed.start || end > composed.end)) {
-        return (part: null, change: null);
-      }
-    }
-    return (part: part, change: _size(change) == 0 ? null : change);
+    _reply(_known.length - 1, edit, value);
   }
 
-  static int _size(TextChange change) =>
-      change.removed.length + change.inserted.length;
-
-  TextChange _between(_Part part, TextEditingValue value) {
-    final change = changeBetween(
-      part.value.text,
-      value.text,
-      value.selection.extentOffset,
-    );
-    return (
-      start: part.from + change.start,
-      removed: change.removed,
-      inserted: change.inserted,
-    );
-  }
-
-  TextChange? _overSelection(TextEditingValue now, TextEditingValue value) {
-    final TextEditingValue(text: sent, selection: selected) = _sent;
-    if (!selected.isValid || now.selection.isCollapsed) return null;
-    final before = selected.start;
-    final after = sent.length - selected.end;
-    final text = value.text;
-    if (text.length < before + after ||
-        !text.startsWith(sent.substring(0, before)) ||
-        !text.endsWith(sent.substring(selected.end))) {
+  ({int at, bool sure})? _meant(TextEditingDelta delta) {
+    final now = read().text;
+    final alike = [
+      for (final (index, part) in _known.indexed)
+        if (part.value.text == delta.oldText) index,
+    ];
+    if (alike.isEmpty) return null;
+    final fitting = alike.length == 1
+        ? alike
+        : [
+            for (final index in alike)
+              if (_fits(_known[index].value, delta)) index,
+          ];
+    final at = fitting.lastOrNull ?? alike.last;
+    final TextRange(:start, :end) = _reach(_known[at]);
+    if (end > now.length ||
+        _sendable(now.substring(start, end)) != delta.oldText ||
+        _doubled(_known[at], now)) {
       return null;
     }
-    return (
-      start: now.selection.start,
-      removed: now.selection.textInside(now.text),
-      inserted: text.substring(before, text.length - after),
-    );
+    return (at: at, sure: fitting.length == 1);
   }
 
-  TextSelection _moved(TextSelection selection, int from) => selection.isValid
+  static bool _fits(TextEditingValue before, TextEditingDelta delta) {
+    final TextEditingValue(:text, :selection, :composing) = before;
+    final after = _applied(text, _editOf(before, delta));
+    final range = _filled(composing) ? composing : selection;
+    if (!range.isValid) return false;
+    final end = after.length - text.length + range.end;
+    return end >= range.start &&
+        after.startsWith(range.textBefore(text)) &&
+        after.endsWith(range.textAfter(text)) &&
+        delta.selection.start >= range.start &&
+        delta.selection.end <= end &&
+        (delta.composing.isValid || delta.selection.start == end);
+  }
+
+  static String _applied(String text, _Edit? edit) => edit == null
+      ? text
+      : text.replaceRange(edit.start, edit.end, edit.inserted);
+
+  static _Edit? _editOf(TextEditingValue before, TextEditingDelta delta) {
+    final TextEditingValue(:selection, composing: marked) = before;
+    final now = delta.composing;
+    if (now.isValid && now.isCollapsed && !delta.selection.isCollapsed) {
+      return null;
+    }
+    if (now.isValid &&
+        now.start == marked.start &&
+        _filled(marked) &&
+        _filled(selection)) {
+      final after = delta.apply(before).text;
+      final length = now.end - now.start;
+      if (after.length ==
+          selection.textBefore(before.text).length +
+              length +
+              selection.textAfter(before.text).length) {
+        return (
+          start: marked.start,
+          end: marked.end,
+          inserted: after.substring(selection.start, selection.start + length),
+        );
+      }
+    }
+    return switch (delta) {
+      TextEditingDeltaInsertion(:final insertionOffset, :final textInserted) =>
+        (start: insertionOffset, end: insertionOffset, inserted: textInserted),
+      TextEditingDeltaDeletion(:final deletedRange) => (
+        start: deletedRange.start,
+        end: deletedRange.end,
+        inserted: '',
+      ),
+      TextEditingDeltaReplacement(
+        :final replacedRange,
+        :final replacementText,
+      ) =>
+        (
+          start: replacedRange.start,
+          end: replacedRange.end,
+          inserted: replacementText,
+        ),
+      _ => null,
+    };
+  }
+
+  void _reply(int at, _Edit? edit, TextEditingValue value, {bool sure = true}) {
+    final part = _known[at];
+    final crossed = at < _known.length - 1;
+    final now = read();
+    final (value: before, :from, :chosen) = part;
+    final stayed = _alike(now.selection, chosen);
+    TextChange? change;
+    if (edit != null) {
+      final whole =
+          _filled(before.selection) &&
+          edit.start == before.selection.start &&
+          edit.end == before.selection.end;
+      final cut = whole && chosen.end - chosen.start > edit.end - edit.start;
+      if (cut && !stayed) return _send(_fresh(now));
+      final start = cut ? chosen.start : from + edit.start;
+      final end = cut ? chosen.end : from + edit.end;
+      final removed = now.text.substring(start, end);
+      if (removed != edit.inserted) {
+        change = (start: start, removed: removed, inserted: edit.inserted);
+      }
+    }
+    final place = change == null ? from : min(from, change.start);
+    final selection = edit == null && _alike(value.selection, before.selection)
+        ? chosen
+        : _moved(value.selection, place);
+    final next = TextEditingValue(
+      text: change == null
+          ? now.text
+          : now.text.replaceRange(
+              change.start,
+              change.start + change.removed.length,
+              change.inserted,
+            ),
+      selection: stayed
+          ? selection
+          : change == null
+          ? now.selection
+          : _grown(change, now.selection),
+      composing: stayed && value.composing.isValid
+          ? TextRange(
+              start: value.composing.start + place,
+              end: value.composing.end + place,
+            )
+          : TextRange.empty,
+    );
+    _known.removeRange(0, at + 1);
+    _replying = true;
+    try {
+      write(next, change);
+    } finally {
+      _replying = false;
+    }
+    if (!open) return;
+    final after = (value: value, from: place, chosen: selection);
+    _known.insert(0, after);
+    if (!crossed) {
+      _sent = value;
+      _cut = _reach(after);
+    }
+    _settle(again: !sure);
+  }
+
+  static bool _filled(TextRange range) => range.isValid && !range.isCollapsed;
+
+  static TextSelection _grown(TextChange change, TextSelection selection) {
+    final after = _chosenAfter(change, selection);
+    if (!_filled(selection) || selection.start != change.start) return after;
+    return selection.baseOffset < selection.extentOffset
+        ? after.copyWith(baseOffset: change.start)
+        : after.copyWith(extentOffset: change.start);
+  }
+
+  static bool _alike(TextSelection a, TextSelection b) =>
+      a.baseOffset == b.baseOffset && a.extentOffset == b.extentOffset;
+
+  static TextSelection _moved(TextSelection selection, int from) =>
+      selection.isValid
       ? selection.copyWith(
           baseOffset: selection.baseOffset + from,
           extentOffset: selection.extentOffset + from,
         )
       : selection;
-
-  TextRange _range(TextRange range, int from) => range.isValid
-      ? TextRange(start: range.start + from, end: range.end + from)
-      : TextRange.empty;
 
   @override
   TextEditingValue get currentTextEditingValue => _sent;
