@@ -90,7 +90,7 @@ Use these names consistently. For behavior see the [topic index](README.md#topic
 - **Browser annotation** — marked elements, regions, strokes, styles and screenshot sent as `preview-annotation`. **Separate preview window** — floating panel holding the live Browser page.
 - **Device toolbar** — responsive, preset or custom page sizing. **Aspect-ratio lock** — preserves proportions when one dimension changes.
 - **Pull requests page** — project PR list. **Pull request tab** — branch PR details and review controls. **Linked items** — right-panel tab with the issues and PRs linked to a thread. **Review guide** — requested agent tour of a change.
-- **Issues page** — project issue list and details. **Workflows page** — host runs and steps. **Usage page** — cost or tokens by provider and time window, and subscription limits. **Reset credit** — provider-granted, one-time reset of a subscription limit.
+- **Issues page** — project issue list and details. **Workflows page** — host runs and steps. **Usage page** — cost or tokens by provider and time window, and subscription limits. **Reset credit** — provider-granted, one-time reset of a subscription limit. **Usage access** — T3's per provider instance permission to read that agent's usage on its host.
 
 ## Apps and extensions
 
