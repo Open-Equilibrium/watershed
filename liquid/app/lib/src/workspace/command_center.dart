@@ -344,6 +344,14 @@ class _CommandCenterState extends State<CommandCenter> {
             detail: 'in ${_nameOf(area)}',
             run: () => _state.newPageFrom(area, template.id),
           ),
+      if (_sourceArea case final area?)
+        _Item(
+          group: 'Workspace',
+          icon: LucideIcons.kanban,
+          label: 'New ticket board',
+          detail: 'in ${_nameOf(area)}',
+          run: () => _state.newTickets(area),
+        ),
       if (views != null)
         _Item(
           group: 'This Page',
