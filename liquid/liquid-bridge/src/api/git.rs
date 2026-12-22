@@ -346,6 +346,7 @@ pub struct BridgePullRequestDetail {
     pub action: Option<String>,
     pub merge_method: String,
     pub merge_methods: Vec<String>,
+    pub default_merge_method: Option<String>,
     pub auto_merge: Option<bool>,
     pub auto_merge_method: Option<String>,
     pub head_sha: Option<String>,

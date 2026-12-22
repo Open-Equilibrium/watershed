@@ -591,6 +591,7 @@ fn a_pull_request_crosses_with_its_checks_action_and_prompts_with_hidden_charact
         action: Some("fix".to_owned()),
         merge_method: "merge".to_owned(),
         merge_methods: vec!["merge".to_owned(), "squash".to_owned()],
+        default_merge_method: Some("squash".to_owned()),
         auto_merge: Some(false),
         auto_merge_method: None,
         head_sha: Some("abc1234".to_owned()),
@@ -630,6 +631,7 @@ fn a_pull_request_crosses_with_its_checks_action_and_prompts_with_hidden_charact
     assert_eq!(detail.labels.unwrap()[0].name, "bug<U+200B>");
     assert_eq!(detail.review_decision.as_deref(), Some("approved"));
     assert_eq!(detail.merge_methods, ["merge", "squash"]);
+    assert_eq!(detail.default_merge_method.as_deref(), Some("squash"));
     assert_eq!(
         (
             detail.auto_merge,

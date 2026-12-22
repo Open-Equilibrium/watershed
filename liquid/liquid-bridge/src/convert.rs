@@ -744,6 +744,7 @@ pub(crate) fn pull_request_detail(detail: PullRequestDetail) -> BridgePullReques
         action: detail.action,
         merge_method: detail.merge_method,
         merge_methods: detail.merge_methods,
+        default_merge_method: detail.default_merge_method,
         auto_merge: detail.auto_merge,
         auto_merge_method: detail.auto_merge_method,
         head_sha: detail.head_sha,

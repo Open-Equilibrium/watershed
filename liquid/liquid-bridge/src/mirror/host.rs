@@ -1,13 +1,14 @@
 use meta_harness_core::{
     AddedRoutine, Agent, AgentChange, AgentChangeKind, Attachment, AttachmentKind,
-    BranchNamingMode, Change, ContentMatch, ContentSearch, Difference, Direction, FileContents,
-    HandoffOption, HostProject, HostSettings, HostSettingsPatch, KeepWhen, Listing, Mention,
-    Permissions, ProjectChoice, ProjectFile, ProjectFileStatus, ProjectScriptConfig,
-    ProjectSettings, ProjectSettingsPatch, ProviderLimits, Retention, Schedule, ScheduleKind,
-    SettleAfter, SnoozeDay, SnoozePreset, Span, TokenSplit, UsageLimits, UsageModel, UsagePoint,
-    UsageProvider, UsageReport, WorkflowChoice, WorkflowDefinitions, WorkflowFile, WorkflowInbox,
-    WorkflowProblem, WorkflowQuestion, WorkflowRunDetail, WorkflowRunSummary, WorkflowStepEntry,
-    WorkflowWrite, WorktreeSubmodules, WritingMode, WritingStylePatch,
+    BranchNamingMode, Change, ContentMatch, ContentSearch, DefaultMergeMethod, Difference,
+    Direction, FileContents, HandoffOption, HostProject, HostSettings, HostSettingsPatch, KeepWhen,
+    Listing, Mention, ModelFallback, Permissions, ProjectChoice, ProjectFile, ProjectFileStatus,
+    ProjectScriptConfig, ProjectSettings, ProjectSettingsPatch, ProviderLimits, Retention,
+    Schedule, ScheduleKind, SettleAfter, SnoozeDay, SnoozePreset, Span, TokenSplit, UsageLimits,
+    UsageModel, UsagePoint, UsageProvider, UsageReport, WorkflowChoice, WorkflowDefinitions,
+    WorkflowFile, WorkflowInbox, WorkflowProblem, WorkflowQuestion, WorkflowRunDetail,
+    WorkflowRunSummary, WorkflowStepEntry, WorkflowWrite, WorktreeSubmodules, WritingMode,
+    WritingStylePatch,
 };
 
 use super::visible::Visible;
@@ -25,15 +26,15 @@ use crate::api::handoff::{
     BridgeProjectChoice,
 };
 use crate::api::host_settings::{
-    BridgeBranchNamingMode, BridgeHostSettings, BridgeHostSettingsPatch, BridgeKeepWhen,
-    BridgeRetention, BridgeSnoozeDay, BridgeSnoozeKind, BridgeSnoozePreset,
+    BridgeBranchNamingMode, BridgeDefaultMergeMethod, BridgeHostSettings, BridgeHostSettingsPatch,
+    BridgeKeepWhen, BridgeRetention, BridgeSnoozeDay, BridgeSnoozeKind, BridgeSnoozePreset,
     BridgeWorktreeSubmodules, BridgeWritingMode,
 };
 use crate::api::project_settings::{
     BridgeProjectAction, BridgeProjectFile, BridgeProjectFileStatus, BridgeProjectSettings,
     BridgeProjectSettingsPatch,
 };
-use crate::api::session::BridgePermissions;
+use crate::api::session::{BridgeModelFallback, BridgePermissions};
 use crate::api::usage::{
     BridgeProviderLimits, BridgeTokenSplit, BridgeUsageModel, BridgeUsagePoint,
     BridgeUsageProvider, BridgeUsageReport,
@@ -55,6 +56,7 @@ same_kinds! {
     BridgeDirection = Direction { Add, Replace, Remove }
     BridgeWorktreeSubmodules = WorktreeSubmodules { Inherit, Recursive, TopLevel, Skip }
     BridgeBranchNamingMode = BranchNamingMode { Static, Semantic, Custom }
+    BridgeDefaultMergeMethod = DefaultMergeMethod { LastSelected, Merge, Squash, Rebase }
     BridgeKeepWhen = KeepWhen { AnyLocalFiles, UncommittedChanges, TrackedChanges }
     BridgeSnoozeDay = SnoozeDay {
         Today, Tomorrow, Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday,
@@ -148,6 +150,11 @@ mirrors! {
     (patch: BridgeProjectSettingsPatch) -> ProjectSettingsPatch {
         scripts: patch.actions.mirror(), auto_pull,
     }
+    (fallback: ModelFallback) -> BridgeModelFallback {
+        choice: convert::model_choice(&fallback.choice),
+        provider: fallback.provider.name(),
+        resets_ms: fitting(fallback.resets_ms),
+    }
     (settings: HostSettings) -> BridgeHostSettings {
         settle_on_merge,
         settle_after_days: match settings.settle_after {
@@ -164,7 +171,8 @@ mirrors! {
         worktrees_directory, worktree_submodules, branch_naming_mode, branch_name_prefix,
         branch_name_instructions, worktree_keep_when, worktree_after, worktree_settled_after,
         worktree_on_delete, worktree_on_merge, worktree_unchanged, worktree_policy_overrides,
-        workflows,
+        workflows, merge_method, remove_agent_credits, git_fetch_seconds,
+        continue_after_restarts, keep_awake,
     }
     (patch: BridgeHostSettingsPatch) -> HostSettingsPatch {
         settle_on_merge,
@@ -185,6 +193,8 @@ mirrors! {
         worktrees_directory, worktree_submodules, branch_naming_mode, branch_name_prefix,
         branch_name_instructions, worktree_keep_when, worktree_after, worktree_settled_after,
         worktree_on_delete, worktree_on_merge, worktree_unchanged, workflows,
+        merge_method, remove_agent_credits, git_fetch_seconds, continue_after_restarts,
+        keep_awake,
     }
     (report: UsageReport) -> BridgeUsageReport {
         cost_usd, total_tokens, providers, problems: report.problems.text(), sessions, records,

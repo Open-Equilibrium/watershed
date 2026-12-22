@@ -239,6 +239,13 @@ pub struct BridgeModelChoice {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeModelFallback {
+    pub choice: BridgeModelChoice,
+    pub provider: String,
+    pub resets_ms: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeModelFavorite {
     pub provider: String,
     pub model: String,
@@ -534,6 +541,23 @@ impl AgentHost {
 
     pub fn source_control_writer_model(&self) -> Result<Option<BridgeModelChoice>, String> {
         Ok(run(self.host.source_control_writer_model())?.map(|m| convert::model_choice(&m)))
+    }
+
+    pub fn fallback_model(&self) -> Result<Option<BridgeModelChoice>, String> {
+        Ok(run(self.host.fallback_model())?.map(|m| convert::model_choice(&m)))
+    }
+
+    pub fn set_fallback_model(&self, choice: Option<BridgeModelChoice>) -> Result<(), String> {
+        let choice = choice.map(convert::to_model_choice).transpose()?;
+        run(self.host.set_fallback_model(choice.as_ref()))
+    }
+
+    pub fn model_fallback(
+        &self,
+        wanted: BridgeModelChoice,
+    ) -> Result<Option<BridgeModelFallback>, String> {
+        let wanted = convert::to_model_choice(wanted)?;
+        Ok(run(self.host.model_fallback(&wanted))?.map(Mirror::mirror))
     }
 
     pub fn set_source_control_writer_model(
