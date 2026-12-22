@@ -116,6 +116,7 @@ pub struct BridgeTestMessage {
     pub message: String,
 }
 
+#[flutter_rust_bridge::frb]
 #[derive(Debug, Clone, PartialEq)]
 pub struct BridgeStep {
     pub kind: BridgeStepKind,
@@ -128,6 +129,8 @@ pub struct BridgeStep {
     pub area: Option<String>,
     pub parent: Option<String>,
     pub assign: Option<BridgeAssign>,
+    #[frb(default = "const []")]
+    pub only_if: Vec<BridgeFilter>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -165,6 +168,8 @@ pub struct BridgeLastRun {
     pub notified: i64,
     #[frb(default = 0)]
     pub assigned: i64,
+    #[frb(default = 0)]
+    pub skipped: i64,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -187,7 +192,26 @@ pub struct BridgeRan {
     pub failure: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgePlannedStep {
+    pub what: String,
+    pub skipped: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeTestPlan {
+    pub title: String,
+    pub steps: Vec<BridgePlannedStep>,
+    pub failure: Option<String>,
+}
+
 impl LiquidWorkspace {
+    pub fn test_plan(&self, automation: String) -> Result<BridgeTestPlan, String> {
+        let automation = given(&automation, "automation")?;
+        self.ask(|workspace| workspace.test_plan(&automation))
+            .map(Mirror::mirror)
+    }
+
     pub fn starts(&self) -> Result<Vec<BridgeStart>, String> {
         self.ask(|workspace| workspace.starts()).map(Mirror::mirror)
     }

@@ -55,6 +55,14 @@ pub struct BridgeObjectChange {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeSkippedStep {
+    pub step: i64,
+    pub what: String,
+    pub reason: String,
+}
+
+#[flutter_rust_bridge::frb]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeEntry {
     pub actions: Vec<String>,
     pub at: i64,
@@ -73,6 +81,8 @@ pub struct BridgeEntry {
     pub deleted_source: Option<String>,
     pub to_review: bool,
     pub kept_by: Option<BridgeActor>,
+    #[frb(default = "const []")]
+    pub skipped: Vec<BridgeSkippedStep>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -1,6 +1,6 @@
 use liquid_core::{Attention, Dependent};
 
-use super::space::{Space, all_of, cell, mutation, number, query, written};
+use super::space::{Space, all_of, cell, every_entry, mutation, number, query, written};
 use crate::api::automation::{
     BridgeAssign, BridgeAttention, BridgeAttentionKind, BridgeAutomationSetup, BridgeNamedAgent,
     BridgeNewThread, BridgeStartState, BridgeStep, BridgeStepCell, BridgeStepKind, BridgeTrigger,
@@ -25,6 +25,7 @@ pub(super) fn step(kind: BridgeStepKind) -> BridgeStep {
         area: None,
         parent: None,
         assign: None,
+        only_if: Vec::new(),
     }
 }
 
@@ -202,6 +203,66 @@ fn an_automation_keeps_its_setup_and_reports_its_runs() {
     let nameless = when(BridgeTriggerKind::RowAdded, &table, None, vec![empty]);
     let refused = space.apply(mutation!(CreateAutomation, automation_setup = nameless));
     assert_eq!(refused.unwrap_err(), "field is missing or no identity");
+}
+
+#[test]
+fn a_step_keeps_its_condition_and_says_why_it_was_skipped() {
+    let space = Space::new("only-if");
+    let table = space.table("Tickets");
+    let points = space.field(&table, "Points", BridgeFieldKind::Number);
+    let button = space.field(&table, "Check", BridgeFieldKind::Button);
+    let only_large = BridgeStep {
+        message: Some("Large".into()),
+        only_if: vec![BridgeFilter {
+            field: points.clone(),
+            matches: BridgeMatch::Above,
+            value: Some(number(5.0)),
+            until: None,
+        }],
+        ..step(BridgeStepKind::Notify)
+    };
+    let set = BridgeStep {
+        field: Some(points.clone()),
+        value: Some(number(3.0)),
+        ..step(BridgeStepKind::Set)
+    };
+    let setup = when(
+        BridgeTriggerKind::Clicked,
+        &table,
+        Some(&button),
+        vec![set, only_large],
+    );
+    let create = mutation!(CreateAutomation, automation_setup = setup.clone());
+    let automation = space.make(create).automation.unwrap();
+    let listed = || space.find(query!(Automations)).automations.remove(0);
+    assert_eq!(listed().setup, setup);
+    let row = space.row(&table);
+
+    let reason = "only if “Points” is more than “5”";
+    let plan = space.test_plan(automation).unwrap();
+    let shown: Vec<_> = plan
+        .steps
+        .iter()
+        .map(|step| (step.what.as_str(), step.skipped.as_deref()))
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            ("set “Points”", None),
+            ("show a notification", Some(reason))
+        ]
+    );
+    assert_eq!(plan.failure, None);
+
+    let ran = space.press(table, row, button).unwrap().remove(0);
+    assert_eq!((ran.failure, ran.notices), (None, Vec::new()));
+    assert_eq!(listed().last.unwrap().skipped, 1);
+    let run = space.history(every_entry()).unwrap().entries.remove(0);
+    let skipped = &run.skipped[0];
+    assert_eq!(
+        (skipped.step, skipped.what.as_str(), skipped.reason.as_str()),
+        (2, "show a notification", reason)
+    );
 }
 
 #[test]
