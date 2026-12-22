@@ -118,8 +118,28 @@ fn wide_rows_and_long_cells_are_cut() {
 }
 
 #[test]
+fn many_long_cells_of_one_row_are_cut_before_they_fill_the_memory() {
+    let columns = (0..12).map(|at| {
+        format!(
+            "t{at} GENERATED ALWAYS AS (char(0, 228, 128512) || printf('%.*c', size, 'x')) VIRTUAL"
+        )
+    });
+    let sql = format!(
+        "PRAGMA encoding = 'UTF-16le'; CREATE TABLE Big (size, {});
+         INSERT INTO Big VALUES (12000000);",
+        columns.collect::<Vec<_>>().join(",")
+    );
+    let page = open(&database("long", &sql)).unwrap().0.page(0, 0).unwrap();
+    let cut = format!("␀ä😀{}", "x".repeat(1021));
+    assert_eq!(
+        page.rows,
+        [[vec!["12000000".to_owned()], vec![cut; 12]].concat()]
+    );
+}
+
+#[test]
 fn text_with_zero_characters_is_shown_whole_in_every_encoding() {
-    for encoding in ["UTF-8", "UTF-16le"] {
+    for encoding in ["UTF-8", "UTF-16le", "UTF-16be"] {
         let file = database(
             "zero",
             &format!(
@@ -266,10 +286,15 @@ fn a_damaged_file_never_does_more_than_fail() {
 #[test]
 fn a_reader_that_cannot_start_is_refused_and_the_worker_still_needs_its_confinement() {
     let here = std::env::current_dir().unwrap();
-    let up = here.components().skip(1).map(|_| "..").collect::<PathBuf>();
-    let relative = up.join(Path::new(WORKER).strip_prefix("/").unwrap());
-    assert!(relative.is_relative() && relative.is_file());
-    assert!(DatabaseReader::open(&relative, confinement(), b"").is_ok());
+    let shared = here.ancestors().find_map(|above| {
+        let below = Path::new(WORKER).strip_prefix(above).ok()?;
+        let up = here.strip_prefix(above).ok()?.components().map(|_| "..");
+        Some(up.collect::<PathBuf>().join(below))
+    });
+    if let Some(relative) = shared {
+        assert!(relative.is_relative() && relative.is_file());
+        assert!(DatabaseReader::open(&relative, confinement(), b"").is_ok());
+    }
     let missing = Path::new("/nonexistent/worker");
     assert!(DatabaseReader::open(missing, confinement(), b"").is_err());
     let status = Command::new(WORKER).arg("--database").status().unwrap();

@@ -7,9 +7,10 @@ use crate::{
 use rusqlite::{
     Connection, MAIN_DB,
     config::DbConfig,
+    functions::{Context, FunctionFlags},
     hooks::{AuthAction, AuthContext, Authorization},
     limits::Limit,
-    types::ValueRef,
+    types::{Value, ValueRef},
 };
 use serde::Serialize;
 use std::io::{Read, Write};
@@ -17,6 +18,7 @@ use std::io::{Read, Write};
 const MAX_TABLES: usize = 100;
 const MAX_COLUMNS: usize = 50;
 const MAX_CELL_CHARS: usize = 1024;
+const SHOWN: &str = "liquid_shown";
 const PAGE_ROWS: u64 = 50;
 const HEAP_BYTES: usize = 256 * 1024 * 1024;
 const HEADER_BYTES: usize = 100;
@@ -127,13 +129,7 @@ impl Database {
         }
         let cells = columns
             .iter()
-            .map(|name| {
-                let name = quoted(name);
-                format!(
-                    "CASE WHEN typeof({name}) = 'blob' THEN length({name}) \
-                     ELSE CAST({name} AS TEXT) END"
-                )
-            })
+            .map(|name| format!("CAST({SHOWN}({}) AS TEXT)", quoted(name)))
             .collect::<Vec<_>>()
             .join(",");
         let select = format!(
@@ -142,11 +138,7 @@ impl Database {
         );
         let mut reading = self.connection.prepare(&select)?;
         let rows = reading
-            .query_map([], |row| {
-                (0..columns.len())
-                    .map(|at| Ok(shown(row.get_ref(at)?)))
-                    .collect()
-            })?
+            .query_map([], |row| (0..columns.len()).map(|at| row.get(at)).collect())?
             .collect::<Result<_, _>>()?;
         Ok(DatabaseRows {
             columns: columns
@@ -158,22 +150,20 @@ impl Database {
     }
 }
 
-fn shown(cell: ValueRef<'_>) -> String {
-    match cell {
-        ValueRef::Null => "NULL".to_owned(),
-        ValueRef::Integer(1) => "[blob: 1 byte]".to_owned(),
-        ValueRef::Integer(bytes) => format!("[blob: {bytes} bytes]"),
-        ValueRef::Real(number) => number.to_string(),
-        ValueRef::Text(text) | ValueRef::Blob(text) => {
+fn shown(call: &mut Context<'_>) -> rusqlite::Result<Value> {
+    Ok(match call.get_raw(0) {
+        ValueRef::Null => "NULL".to_owned().into(),
+        ValueRef::Integer(number) => number.into(),
+        ValueRef::Real(number) => number.into(),
+        ValueRef::Blob([_]) => "[blob: 1 byte]".to_owned().into(),
+        ValueRef::Blob(bytes) => format!("[blob: {} bytes]", bytes.len()).into(),
+        ValueRef::Text(text) => {
             let start = &text[..text.len().min(MAX_CELL_CHARS * char::MAX_LEN_UTF8)];
-            let shown = String::from_utf8_lossy(start);
-            let visible = shown.chars().map(|letter| match letter {
-                '\0' => '␀',
-                letter => letter,
-            });
-            visible.take(MAX_CELL_CHARS).collect()
+            let visible = String::from_utf8_lossy(start).replace('\0', "␀");
+            let cut = visible.chars().take(MAX_CELL_CHARS).collect::<String>();
+            cut.into()
         }
-    }
+    })
 }
 
 fn quoted(name: &str) -> String {
@@ -215,6 +205,8 @@ fn confine(connection: &mut Connection) -> rusqlite::Result<()> {
     ] {
         connection.set_limit(limit, most)?;
     }
+    let flags = FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DIRECTONLY;
+    connection.create_scalar_function(SHOWN, 1, flags, shown)?;
     connection.pragma_update(None, "query_only", true)?;
     connection.pragma_update(None, "cell_size_check", true)?;
     connection.pragma_update(None, "temp_store", "memory")?;
