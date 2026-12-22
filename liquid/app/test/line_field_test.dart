@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/editing/line_field.dart';
+import 'package:liquid/src/editing/line_history.dart';
 import 'package:liquid/src/editing/line_look.dart';
 import 'package:liquid/src/editing/lines.dart';
 import 'package:liquid/src/theme/theme.dart';
@@ -102,6 +103,21 @@ TextEditingValue _typedAt(String text, String typed) => TextEditingValue(
   text: '$text$typed',
   selection: TextSelection.collapsed(offset: text.length + typed.length),
 );
+
+class _Settling extends TextEditingController {
+  _Settling(String text) : super(text: text);
+
+  @override
+  set value(TextEditingValue next) {
+    final text = next.text.replaceAll('x', 'y\nz');
+    super.value = text == next.text
+        ? next
+        : TextEditingValue(
+            text: text,
+            selection: TextSelection.collapsed(offset: text.length),
+          );
+  }
+}
 
 List<String> _calls(WidgetTester tester) => [
   for (final call in tester.testTextInput.log) call.method,
@@ -845,6 +861,78 @@ void main() {
     );
     expect(_text.text, 'spoken');
     semantics.dispose();
+  });
+
+  testWidgets('lines and steps back follow the text a formatter or the '
+      'controller makes of an edit', (tester) async {
+    for (var seed = 0; seed < 10; seed++) {
+      final random = Random(seed);
+      const start = 'one\ntwo\n\nthree four\nfive';
+      _hold(start);
+      _text = _Settling(start);
+      addTearDown(_text.dispose);
+      final history = LineHistory();
+      await _pump(
+        tester,
+        LineField(
+          controller: _text,
+          focusNode: _focus,
+          style: _style,
+          history: history,
+          inputFormatters: [
+            TextInputFormatter.withFunction(
+              (_, next) => next.copyWith(text: next.text.replaceAll('b', 'c')),
+            ),
+          ],
+        ),
+      );
+      final states = [start];
+      var at = 0;
+      for (var step = 0; step < 60; step++) {
+        final text = states[at];
+        switch (random.nextInt(4)) {
+          case 0:
+            _state(tester).undo();
+            at = max(0, at - 1);
+          case 1:
+            _state(tester).redo();
+            at = min(states.length - 1, at + 1);
+          default:
+            final from = random.nextInt(text.length + 1);
+            final to = min(text.length, from + random.nextInt(6));
+            final typed = ['', 'a', 'b', 'x', '\n', 'x\nb'][random.nextInt(6)];
+            history.single(
+              () => _state(tester).replace(
+                TextRange(start: from, end: to),
+                typed,
+                SelectionChangedCause.keyboard,
+              ),
+            );
+            final next = text
+                .replaceRange(from, to, typed)
+                .replaceAll('b', 'c')
+                .replaceAll('x', 'y\nz');
+            if (next != text) {
+              states
+                ..length = at + 1
+                ..add(next);
+              at++;
+            }
+        }
+        await tester.pump();
+        final reason = 'seed $seed, step $step';
+        expect(_text.text, states[at], reason: reason);
+        final lines = _state(tester).lines;
+        final fresh = Lines(states[at]);
+        expect(lines.text, fresh.text, reason: reason);
+        expect(
+          [for (var line = 0; line < lines.count; line++) lines.startOf(line)],
+          [for (var line = 0; line < fresh.count; line++) fresh.startOf(line)],
+          reason: reason,
+        );
+      }
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 
   testWidgets('stays in a lazy list while it has the focus', (tester) async {
