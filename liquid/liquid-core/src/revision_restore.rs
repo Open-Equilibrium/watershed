@@ -36,6 +36,8 @@ pub struct RowVersion {
     pub fields: bool,
 }
 
+type RowThen = (BlockId, RowId, Vec<(FieldId, Cell)>);
+
 impl<S: Store> Workspace<S> {
     fn deleted_tables(&mut self) -> Result<HashSet<String>, Error> {
         let workspace = self.doc(&Document::Workspace)?;
@@ -207,11 +209,7 @@ impl<S: Store> Workspace<S> {
             .collect())
     }
 
-    fn row_at(
-        &mut self,
-        page: &PageId,
-        to: &ActionId,
-    ) -> Result<(BlockId, RowId, Vec<(FieldId, Cell)>), Error> {
+    fn row_at(&mut self, page: &PageId, to: &ActionId) -> Result<RowThen, Error> {
         let (table, row) = self.row_of(page)?.ok_or(Error::NotFound)?;
         let document = Document::Table(table.clone());
         let heads = self

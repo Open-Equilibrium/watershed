@@ -225,6 +225,20 @@ impl<S: Store> Workspace<S> {
         Ok(rows)
     }
 
+    pub fn one_row(&mut self, table: &BlockId, row: &RowId) -> Result<database_query::Rows, Error> {
+        let fields = self.table_fields(table)?;
+        let live: Vec<&FieldId> = fields.iter().map(|field| &field.id).collect();
+        let (_, index) = self.table_index(table)?;
+        let mut rows = database_query::search_rows(index, &live, Some(std::slice::from_ref(row)));
+        let uses = self.fill_rows(table, &mut rows)?;
+        Ok(database_query::Rows {
+            count: rows.len(),
+            rows,
+            totals: Vec::new(),
+            uses,
+        })
+    }
+
     pub fn groups(
         &mut self,
         table: &BlockId,

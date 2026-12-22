@@ -8,9 +8,13 @@ use sha2::{Digest, Sha256};
 use crate::model::{self, BLOCKS, TABLE, TABLES, VIEWS, WRITTEN};
 use crate::store::Store;
 use crate::workspace::{Loaded, Workspace, Written};
-use crate::{BlockId, BlockKind, Changed, Document, Error, Mutation, PageId, RowId, database};
+use crate::{
+    AreaId, BlockId, BlockKind, Changed, Dependent, Document, Error, Mutation, PageId, RowId, Used,
+    chart, database,
+};
 
 const ROW: &str = "row";
+const EXCERPT: usize = 200;
 pub(crate) const FIXED: &str = "This Page belongs to a row: it is named by the row's first field and moves, is protected and is deleted with it.";
 
 fn digest(table: &BlockId, row: &RowId) -> [u8; 16] {
@@ -73,7 +77,86 @@ fn holder(doc: &AutoCommit, page: &PageId) -> Option<(BlockId, RowId)> {
     (id_of(&table, &row) == *page).then_some((table, row))
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RowPlace {
+    pub page: PageId,
+    pub area: AreaId,
+    pub table: BlockId,
+    pub row: RowId,
+    pub title: String,
+    pub written: bool,
+}
+
 impl<S: Store> Workspace<S> {
+    pub fn row_place(&mut self, page: &PageId) -> Result<Option<RowPlace>, Error> {
+        let Some((table, row)) = self.row_of(page)? else {
+            return Ok(None);
+        };
+        let index = match self.table_index(&table) {
+            Ok((_, index)) => index,
+            Err(Error::NotFound) => return Ok(None),
+            Err(error) => return Err(error),
+        };
+        let Some(written) = index
+            .rows
+            .iter()
+            .find(|known| known.id == row)
+            .map(|known| known.written)
+        else {
+            return Ok(None);
+        };
+        Ok(Some(RowPlace {
+            page: page.clone(),
+            area: self.live_table_area(&table)?,
+            title: self.row_title(&table, &row)?,
+            table,
+            row,
+            written,
+        }))
+    }
+
+    pub fn page_excerpt(&mut self, page: &PageId) -> Result<Option<String>, Error> {
+        let (doc, order) = self.page(page)?;
+        Ok(order
+            .placed_views()
+            .filter(|view| view.kind == BlockKind::Section)
+            .filter_map(|view| model::section_text(doc, view.block.as_str()))
+            .find_map(|text| {
+                let line = text.lines().find(|line| !line.trim().is_empty())?;
+                Some(line.trim().chars().take(EXCERPT).collect())
+            }))
+    }
+
+    pub fn row_dependents(
+        &mut self,
+        table: &BlockId,
+        row: &RowId,
+    ) -> Result<Vec<Dependent>, Error> {
+        let page = self.row_page(table, row)?;
+        let mut users = Vec::new();
+        for view in self.views(&page, 0, usize::MAX)? {
+            if view.kind == BlockKind::Chart {
+                users.extend(chart::users(self, &page, &view.block)?);
+            }
+        }
+        users.sort();
+        users.dedup();
+        let mut found = Vec::new();
+        for user in users {
+            let name = match user {
+                Used::Block(reader, _) if reader == page => continue,
+                Used::Block(reader, block) => self
+                    .views(&reader, 0, usize::MAX)?
+                    .into_iter()
+                    .find(|view| view.block == block)
+                    .map(|view| view.title),
+                Used::Table(reader) => self.table_name(&reader)?,
+            };
+            found.extend(name.map(Dependent::Calculation));
+        }
+        Ok(found)
+    }
+
     pub fn row_page(&mut self, table: &BlockId, row: &RowId) -> Result<PageId, Error> {
         database::row_exists(self.table_doc(table)?, table, row)?;
         let page = id_of(table, row);
@@ -365,10 +448,10 @@ impl<S: Store> Workspace<S> {
         Ok(())
     }
 
-    pub(crate) fn live_table_area(&mut self, table: &BlockId) -> Result<crate::AreaId, Error> {
+    pub(crate) fn live_table_area(&mut self, table: &BlockId) -> Result<AreaId, Error> {
         let doc = self.doc(&Document::Workspace)?;
         let entry = model::live(doc, TABLES, table.as_str()).ok_or(Error::NotFound)?;
-        Ok(crate::AreaId::stored(
+        Ok(AreaId::stored(
             &model::string(doc, &entry, model::AREA).unwrap_or_default(),
         ))
     }

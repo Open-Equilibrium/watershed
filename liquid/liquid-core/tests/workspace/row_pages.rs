@@ -1,7 +1,7 @@
 use liquid_core::{
-    AreaId, BlockId, Cell, ChartKind, ChartSetup, ChartSource, ChartValue, Document, EntryQuery,
-    Error, FieldId, FieldKind, Filter, Found, Match, MemoryStore, Mutation, PageId, Purge, RowId,
-    Store, Write,
+    AreaId, BlockId, Cell, ChartKind, ChartSetup, ChartSource, ChartValue, Dependent, Document,
+    EntryQuery, Error, FieldId, FieldKind, Filter, Found, Match, MemoryStore, Mutation, PageId,
+    Purge, RowId, RowPlace, Store, Write,
 };
 
 use super::entries;
@@ -618,4 +618,71 @@ fn a_chart_on_a_row_page_depends_on_the_table_it_reads() {
         let expected = usize::from(*table == costs);
         assert_eq!(t.w.table_dependents(table).unwrap().len(), expected);
     }
+}
+
+#[test]
+fn a_row_tells_where_its_page_is_and_what_else_reads_it() {
+    let mut t = tickets();
+    let page = t.w.row_page(&t.table, &t.row).unwrap();
+    let place = |written| RowPlace {
+        page: page.clone(),
+        area: t.area.clone(),
+        table: t.table.clone(),
+        row: t.row.clone(),
+        title: "CSV export breaks".into(),
+        written,
+    };
+    assert_eq!(t.w.row_place(&page).unwrap(), Some(place(false)));
+    assert_eq!(t.w.row_place(&t.board).unwrap(), None);
+    assert_eq!(t.w.page_excerpt(&page).unwrap(), None);
+    section(&mut t.w, &page, None, "Fields with commas break.\nMore");
+    assert_eq!(t.w.row_place(&page).unwrap(), Some(place(true)));
+    let excerpt = t.w.page_excerpt(&page).unwrap();
+    assert_eq!(excerpt.as_deref(), Some("Fields with commas break."));
+    let one = t.w.one_row(&t.table, &t.row).unwrap();
+    assert_eq!((one.count, one.rows[0].page), (1, true));
+    assert_eq!(one.rows, t.w.rows(&t.table, &all()).unwrap().rows);
+
+    let add = Mutation::AddChartBlock {
+        id: None,
+        page: page.clone(),
+        after: None,
+    };
+    let (chart, _) = block(&mut t.w, add);
+    let (sums, view) = block(
+        &mut t.w,
+        Mutation::AddCalculationBlock {
+            id: None,
+            page: t.board.clone(),
+            after: None,
+        },
+    );
+    let title = Mutation::RenameView {
+        page: t.board.clone(),
+        view,
+        title: "Sums".into(),
+    };
+    apply(&mut t.w, title).unwrap();
+    assert!(t.w.row_dependents(&t.table, &t.row).unwrap().is_empty());
+    let line = Mutation::AddLine {
+        page: t.board.clone(),
+        block: sums,
+        after: None,
+        line: liquid_core::LineSetup {
+            label: "Total".into(),
+            formula: format!("SUM({{{page}.{chart}}})"),
+            style: liquid_core::LineStyle::Plain,
+        },
+    };
+    apply(&mut t.w, line).unwrap();
+    assert_eq!(
+        t.w.row_dependents(&t.table, &t.row).unwrap(),
+        [Dependent::Calculation("Sums".into())]
+    );
+    let remove = Mutation::RemoveRow {
+        block: t.table.clone(),
+        row: t.row.clone(),
+    };
+    apply(&mut t.w, remove).unwrap();
+    assert_eq!(t.w.row_place(&page).unwrap(), None);
 }

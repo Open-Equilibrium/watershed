@@ -762,8 +762,8 @@ fn a_row_page_follows_the_access_to_its_table() {
     set(&mut w, vec![on_table(EDIT)]);
     as_scribe(&mut w).unwrap();
     let pending = w.to_review().unwrap();
-    assert_eq!(pending[0].pages, [own.clone()]);
-    assert_eq!(pending[0].tables, [tickets.clone()]);
+    assert_eq!(pending[0].pages, std::slice::from_ref(&own));
+    assert_eq!(pending[0].tables, std::slice::from_ref(&tickets));
     assert_eq!(w.review_marks(&own).unwrap().blocks.len(), 1);
     let on_area = Grant {
         target: Target::Area(area),
