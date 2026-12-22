@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_view.dart';
 import 'package:liquid/src/agent/rail.dart';
+import 'package:liquid/src/agent/shell_menus.dart';
 import 'package:liquid/src/agent/tabs/new_tab_page.dart';
 import 'package:liquid/src/agent/tabs/tab_strip.dart';
 import 'package:liquid/src/diff/diff_view.dart';
@@ -12,6 +13,7 @@ import 'package:liquid/src/rust/api/agents.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings_page.dart';
+import 'package:liquid/src/shortcuts/keymap.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
 import 'package:liquid/src/workspace/command_center.dart';
 import 'package:liquid/src/workspace/page_view.dart';
@@ -232,6 +234,40 @@ void main() {
 
     await press(tester, LogicalKeyboardKey.keyW);
     expect(bar(tester), ['[Plan]']);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets('⌘W from the menu bar leaves what is behind a dialog alone', (
+    tester,
+  ) async {
+    await show(tester, ['Plan']);
+    await tap(tester, find.bySemanticsLabel('Messages'));
+    await commandTap(tester, row('Fix login'));
+    void closeFromMenu() => tester
+        .widget<AppMenuBar>(find.byType(AppMenuBar))
+        .actions[Command.closeTab]!();
+    Future<void> overDialog(Type behind) async {
+      final dialog = showDialog<void>(
+        context: tester.element(find.byType(TabStrip)),
+        builder: (context) => const AlertDialog(title: Text('Rename')),
+      );
+      await tester.pumpAndSettle();
+      closeFromMenu();
+      await tester.pumpAndSettle();
+      expectOne(find.text('Rename'));
+      expectOne(find.byType(behind));
+      Navigator.of(tester.element(find.text('Rename'))).pop();
+      await dialog;
+      await tester.pumpAndSettle();
+    }
+
+    await press(tester, LogicalKeyboardKey.keyD);
+    await overDialog(DiffView);
+    await press(tester, LogicalKeyboardKey.comma);
+    await overDialog(SettingsPage);
+    closeFromMenu();
+    await tester.pumpAndSettle();
+    expectNone(find.byType(SettingsPage));
+    expectOne(find.byType(DiffView));
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
   testWidgets('an agent opens in a new tab from its menu', (tester) async {

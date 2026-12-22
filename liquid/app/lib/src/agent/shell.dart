@@ -527,8 +527,10 @@ class _AgentShellState extends State<AgentShell> with Listening {
     }
   }
 
+  bool get _onTop => ModalRoute.of(context)?.isCurrent ?? true;
+
   void _onTabs(VoidCallback change) {
-    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    if (!_onTop) return;
     _settings.value = null;
     _page.value = null;
     change();
@@ -543,6 +545,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
   });
 
   void _closeShown() {
+    if (!_onTop) return;
     if (_settings.value != null) return _toggleSettings();
     if (_overlays.where((overlay) => overlay.$2()).firstOrNull
         case (final close, _)?) {
@@ -590,8 +593,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
   }
 
   KeyEventResult _tabKeys(KeyEvent event) {
-    if (_settings.value != null ||
-        !(ModalRoute.of(context)?.isCurrent ?? true)) {
+    if (_settings.value != null || !_onTop) {
       return KeyEventResult.ignored;
     }
     for (final MapEntry(:key, :value) in {
