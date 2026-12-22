@@ -98,7 +98,7 @@ class ComposerStash extends ChangeNotifier {
     count: entries.length,
     chosen: chosen,
     onChoose: choose,
-    onTake: (index) => unawaited(restore(entries[index])),
+    onTake: (index) => restore(entries[index]),
     onEscape: close,
     width: 480,
   );
@@ -111,7 +111,7 @@ class ComposerStash extends ChangeNotifier {
         !keyboard.isShiftPressed &&
         !keyboard.isAltPressed &&
         entries.isNotEmpty) {
-      if (event is KeyDownEvent) unawaited(delete(entries[chosen]));
+      if (event is KeyDownEvent) delete(entries[chosen]);
       return KeyEventResult.handled;
     }
     return picker.key(event);
@@ -146,21 +146,26 @@ class ComposerStash extends ChangeNotifier {
     }
     _working = true;
     try {
-      final entry = await _stash.add(prompt, [
+      final files = [
         for (final item in items)
           (
-            file: (name: item.name, image: item.image),
+            name: item.name,
+            image: item.image,
             bytes: await attachments.contentOf(item.key),
           ),
-      ], _state.clock());
+      ];
       final same =
           drafts.key == key &&
           drafts.composer.text.trimRight() == prompt &&
           listEquals(attachments.unsent, items);
-      if (!same) {
-        await _drop(entry);
-        return;
-      }
+      if (!same) return;
+      _stash.add(
+        StashedPrompt(
+          stashedMs: _state.clock().millisecondsSinceEpoch,
+          prompt: prompt,
+          files: files,
+        ),
+      );
       close();
       write(TextEditingValue.empty);
       for (final item in items) {
@@ -173,42 +178,25 @@ class ComposerStash extends ChangeNotifier {
     }
   }
 
-  Future<void> restore(StashedPrompt entry) async {
+  void restore(StashedPrompt entry) {
     if (_working) return;
-    _working = true;
     final drafts = _state.composerDrafts;
-    final key = drafts.key;
-    try {
-      final files = await _stash.read(entry);
-      if (drafts.key != key || !entries.contains(entry)) return;
-      final refused = drafts.attachments.addAllOrNone(
-        files,
-        _state.composerEnvironment,
-      );
-      if (refused.isNotEmpty) return refused.forEach(_refuse);
-      _stash.take(entry);
-      close();
-      final typed = drafts.composer.text.trimRight();
-      if (entry.prompt.isNotEmpty) {
-        write(
-          textAtEnd(typed.isEmpty ? entry.prompt : '$typed\n\n${entry.prompt}'),
-        );
-      }
-      await _stash.delete(entry);
-    } on Object catch (error) {
-      _refuse('Could not restore this prompt: $error');
-    } finally {
-      _working = false;
-    }
+    final refused = drafts.attachments.addAllOrNone([
+      for (final file in entry.files) (name: file.name, bytes: file.bytes),
+    ], _state.composerEnvironment);
+    if (refused.isNotEmpty) return refused.forEach(_refuse);
+    _stash.remove(entry);
+    close();
+    if (entry.prompt.isEmpty) return;
+    final typed = drafts.composer.text.trimRight();
+    write(
+      textAtEnd(typed.isEmpty ? entry.prompt : '$typed\n\n${entry.prompt}'),
+    );
   }
 
-  Future<void> delete(StashedPrompt entry) async {
-    await _drop(entry);
+  void delete(StashedPrompt entry) {
+    _stash.remove(entry);
     if (entries.isEmpty) close();
-  }
-
-  Future<void> _drop(StashedPrompt entry) async {
-    if (_stash.take(entry)) await _stash.delete(entry);
   }
 }
 
@@ -240,7 +228,7 @@ class StashMenu extends StatelessWidget {
         final images = entry.files.where((file) => file.image).length;
         final files = entry.files.length - images;
         return MenuRow.custom(
-          key: ValueKey(entry.id),
+          key: ObjectKey(entry),
           onTap: take,
           leading: Icon(
             LucideIcons.fileText,
@@ -250,7 +238,7 @@ class StashMenu extends StatelessWidget {
           trailing: LiquidIconButton(
             icon: LucideIcons.x,
             tooltip: 'Delete stashed prompt',
-            onPressed: () => unawaited(stash.delete(entry)),
+            onPressed: () => stash.delete(entry),
           ),
           child: Row(
             spacing: WsMetrics.space3,

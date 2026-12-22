@@ -10,21 +10,25 @@ import 'package:liquid/src/workspace/media_block.dart';
 import 'chat_kit.dart';
 import 'focus_kit.dart';
 
-class _Files implements StashFiles {
-  final kept = <String, List<Uint8List>>{};
-  Completer<void>? writing;
+class _SlowFile extends Fake implements File {
+  _SlowFile(this.reading);
+
+  final Future<void>? Function() reading;
 
   @override
-  Future<void> write(String id, List<Uint8List> files) async {
-    kept[id] = files;
-    await writing?.future;
+  Future<Uint8List> readAsBytes() async {
+    await reading();
+    return Uint8List.fromList([1, 2, 3]);
   }
+}
+
+final class _SlowFiles extends IOOverrides {
+  Completer<void>? reading;
 
   @override
-  Future<List<Uint8List>> read(String id, int count) async => kept[id]!;
-
-  @override
-  Future<void> delete(String id) async => kept.remove(id);
+  File createFile(String path) => path == '/work/notes.txt'
+      ? _SlowFile(() => reading?.future)
+      : super.createFile(path);
 }
 
 void main() {
@@ -56,15 +60,13 @@ void main() {
       'composer of any thread brings the only one back', (tester) async {
     pickNotes();
     final chat = await showTwoThreads(tester);
-    final files = chat.state.stash.files = _Files();
     expectNone(badge);
     await chat.attachFiles();
     await stash(chat, 'Plan the release');
     expect(chat.draft.text, isEmpty);
     expectNone(find.text('notes.txt'));
-    expect(files.kept.values.single, [
-      [1, 2, 3],
-    ]);
+    expect(chat.state.stash.value.single.files.single.bytes, [1, 2, 3]);
+    expect(chat.host.discarded, ['att-1']);
     expect(find.descendant(of: badge, matching: find.text('1')), findsOne);
     expect(
       tester.getSemantics(badge),
@@ -77,7 +79,6 @@ void main() {
     expect(chat.draft.text, 'Plan the release');
     expectOne(find.text('notes.txt'));
     expectNone(badge);
-    expect(files.kept, isEmpty);
     await chat.submit();
     expect(chat.actions.single, startsWith('send Plan the release attachme'));
   });
@@ -112,24 +113,10 @@ void main() {
     expect(chat.draft.text, 'First\n\nThird');
   });
 
-  testWidgets('deleting a stashed prompt deletes its files', (tester) async {
-    pickNotes();
-    final chat = await showChat(tester);
-    final files = chat.state.stash.files = _Files();
-    await chat.attachFiles();
-    await stash(chat, 'Plan the release');
-    expect(files.kept, hasLength(1));
-    await tap(tester, badge);
-    await chat.press(LogicalKeyboardKey.backspace);
-    expect(files.kept, isEmpty);
-    expectNone(badge);
-  });
-
   testWidgets('a stashed prompt whose files do not all fit stays in the stash '
       'and leaves the composer as it is', (tester) async {
     pick(['one.txt', 'two.txt']);
     final chat = await showChat(tester);
-    final files = chat.state.stash.files = _Files();
     await chat.attachFiles();
     await stash(chat, 'Plan the release');
 
@@ -141,8 +128,9 @@ void main() {
     expectOne(find.text('You can attach up to 100 files per message.'));
     expect(chat.draft.text, 'My draft');
     expect(attached(chat), hasLength(99));
-    expect(chat.state.stash.value.single.prompt, 'Plan the release');
-    expect(files.kept.values.single, hasLength(2));
+    final kept = chat.state.stash.value.single;
+    expect(kept.prompt, 'Plan the release');
+    expect(kept.files, hasLength(2));
   });
 
   testWidgets('⌘S while a message is being sent leaves its files alone and '
@@ -219,21 +207,26 @@ void main() {
   testWidgets('files sent while they are being stashed stay with the message', (
     tester,
   ) async {
-    pickNotes();
+    final files = _SlowFiles();
+    IOOverrides.global = files;
+    addTearDown(() => IOOverrides.global = null);
+    final pickFiles = MediaPlatform.pickFiles;
+    addTearDown(() => MediaPlatform.pickFiles = pickFiles);
+    MediaPlatform.pickFiles = () async => const [
+      MediaSource.file('notes.txt', '/work/notes.txt', 3),
+    ];
     final chat = await showChat(tester);
-    final files = chat.state.stash.files = _Files();
     await chat.attachFiles();
     await tap(tester, chat.composer);
-    files.writing = Completer<void>();
+    files.reading = Completer<void>();
     await stash(chat);
     final sending = chat.session.gates['send'] = Completer<void>();
     await chat.submit();
-    files.writing!.complete();
+    files.reading!.complete();
     await tester.pumpAndSettle();
     expect(attached(chat), ['notes.txt']);
     expect(chat.host.discarded, isEmpty);
     expect(chat.state.stash.value, isEmpty);
-    expect(files.kept, isEmpty);
     sending.complete();
     await tester.pumpAndSettle();
   });
@@ -260,40 +253,10 @@ void main() {
     final chat = await showChat(tester);
     chat.state.stash.value = [
       for (var index = 0; index < PromptStash.most; index++)
-        StashedPrompt(id: '$index', stashedMs: 0, prompt: 'Prompt $index'),
+        StashedPrompt(stashedMs: 0, prompt: 'Prompt $index'),
     ];
     await stash(chat, 'One more');
     expectOne(find.textContaining('The stash holds 100 prompts.'));
     expect(chat.draft.text, 'One more');
-  });
-
-  test('stashed prompts and their files survive a restart', () async {
-    final folder = Directory.systemTemp.createTempSync('stash');
-    addTearDown(() => folder.deleteSync(recursive: true));
-    Map<String, Object?>? saved;
-    PromptStash open() => PromptStash()
-      ..files = StashFolder(folder.path)
-      ..restore(saved)
-      ..saveTo = (json) async => saved = json;
-    await open().add('Plan', [
-      (file: (name: 'a.png', image: true), bytes: Uint8List.fromList([7])),
-    ], DateTime(2026));
-
-    final reopened = open();
-    final entry = reopened.value.single;
-    expect(entry.prompt, 'Plan');
-    expect((await reopened.read(entry)).single.bytes, [7]);
-    await reopened.delete(entry);
-    expect(folder.listSync(), isEmpty);
-  });
-
-  test('a saved stash cannot name a folder outside its own', () {
-    final stash = PromptStash()
-      ..restore({
-        'prompts': [
-          {'id': '../../x', 'stashedMs': 1, 'prompt': 'x', 'files': <Object>[]},
-        ],
-      });
-    expect(stash.value, isEmpty);
   });
 }

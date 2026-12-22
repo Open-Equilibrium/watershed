@@ -110,12 +110,10 @@ class SessionState {
     ProjectList? projects,
     this.folders,
     ReviewDrafts? reviewDrafts,
-    PromptStash? stash,
     this.chatSettings,
     OtherGitHosts? otherGitHosts,
   }) : projects = projects ?? ProjectList(),
        reviewDrafts = reviewDrafts ?? ReviewDrafts(),
-       stash = stash ?? PromptStash(),
        otherGitHosts = otherGitHosts ?? OtherGitHosts() {
     _current = _newDraft(address: startsOn, environment: null, root: null);
     _lastDraft = _current;
@@ -269,7 +267,7 @@ class SessionState {
 
   final lastCitation = ValueNotifier<AssistantCitation?>(null);
   final ReviewDrafts reviewDrafts;
-  final PromptStash stash;
+  final stash = PromptStash();
 
   final replyDrafts = <(PullRequestPlace, String), String>{};
 
