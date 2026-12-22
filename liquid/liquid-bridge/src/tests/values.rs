@@ -1,13 +1,13 @@
 use std::fmt::Debug;
 
 use meta_harness_core::{
-    Agent, AgentChange, AgentChangeKind, BrowserViewport, ChatItem, ChecksState, GitHubStatus,
-    Group, HostResources, IssueLinkedPullRequest, ItemDetail, ItemId, ItemKind, Lineage,
-    LineageRow, ModelChoice, Pace, Permissions, Placement, PreviewAnnotation, ProjectScript,
-    PullRequestState, Refs, Relation, RemoteBranches, Repository, ServerBrowserTab,
-    ServerBrowserTabState, ThreadPullRequest, ThreadState, ThreadSummary, TokenSplit, TurnId,
-    UsageLimits, UsageModel, UsagePoint, UsageProvider, UsageReport, UsageWindow,
-    WorkflowStepEntry,
+    Agent, AgentChange, AgentChangeKind, BrowserViewport, CategoryCost, ChatItem, ChecksState,
+    GitHubStatus, Group, HostResources, IssueLinkedPullRequest, ItemDetail, ItemId, ItemKind,
+    LimitsAccount, Lineage, LineageRow, ModelAlias, ModelChoice, ModelPrice, Pace, Permissions,
+    Placement, PreviewAnnotation, ProjectScript, ProviderLimits, PullRequestState, Refs, Relation,
+    RemoteBranches, Repository, ServerBrowserTab, ServerBrowserTabState, ThreadPullRequest,
+    ThreadState, ThreadSummary, TokenSplit, TurnId, UsageBucket, UsageLimits, UsagePriceChange,
+    UsageSource, UsageSummary, UsageWindow, WorkflowStepEntry,
 };
 
 use crate::api::agents::{BridgeAgent, BridgeAgentChange};
@@ -18,7 +18,10 @@ use crate::api::session::{
     BridgePreviewAnnotation, BridgePreviewElement, BridgePreviewRect, BridgeStyleChange,
     BridgeThreadChange,
 };
-use crate::api::usage::BridgeUsageReport;
+use crate::api::usage::{
+    BridgeModelAlias, BridgeModelPrice, BridgeProviderLimits, BridgeUsagePriceChanges,
+    BridgeUsageSummary,
+};
 use crate::api::workflows::BridgeWorkflowStep;
 use crate::convert;
 use crate::mirror::Mirror;
@@ -189,6 +192,11 @@ fn a_host_keeps_its_repositories_scripts_load_and_usage_limits() {
     };
     same(convert::host_resources(load.clone()), load);
     let window = |pace| UsageWindow {
+        id: "primary".into(),
+        kind: "session".into(),
+        used_percent: 40.0,
+        duration_mins: Some(300),
+        window_end_ms: Some(2_000),
         label: "5h".into(),
         remaining_percent: 60,
         resets_at_ms: Some(2_000),
@@ -212,51 +220,55 @@ fn a_host_keeps_its_repositories_scripts_load_and_usage_limits() {
 }
 
 #[test]
-fn a_usage_report_keeps_its_counts_and_writes_out_hidden_characters() {
-    let report = |provider: &str, model: &str, problem: &str| {
-        let split = TokenSplit {
-            uncached: 10,
-            cached: 20,
-            cache_creation: 5,
-            output: 100,
-        };
-        let model = UsageModel {
+fn a_usage_summary_keeps_its_counts_and_writes_out_hidden_characters() {
+    let summary = |provider: &str, model: &str, problem: &str| UsageSummary {
+        read_at_ms: 9,
+        buckets: vec![UsageBucket {
+            day: "2026-12-08".into(),
+            hour_start: Some("2026-12-08T09:00:00.000Z".into()),
+            provider: provider.into(),
             model: model.into(),
+            source_path: Some("/home/p".into()),
+            split: TokenSplit {
+                uncached: 10,
+                cached: 20,
+                cache_creation: 5,
+                output: 100,
+            },
+            reasoning: 4,
             cost_usd: 1.5,
-            total_tokens: 101,
-            unpriced: true,
-            records: 3,
-            unpriced_records: 4,
-            split: split.clone(),
-        };
-        UsageReport {
-            cost_usd: 2.5,
-            total_tokens: 135,
-            providers: vec![UsageProvider {
-                provider: provider.into(),
-                cost_usd: 2.0,
-                total_tokens: 120,
-                models: vec![model],
-                sessions: 2,
-            }],
-            problems: vec![problem.into()],
-            sessions: 6,
-            records: 7,
-            unpriced_records: 8,
-            split,
             cache_savings_usd: 0.25,
-            points: vec![UsagePoint {
-                at: "2026-12-08".into(),
-                provider: provider.into(),
-                cost_usd: 1.0,
-                total_tokens: 50,
-            }],
-            pricing_source: Some("LiteLLM".into()),
-            priced_at_ms: Some(1_000),
-        }
+            category_cost: Some(CategoryCost {
+                input: 0.5,
+                cache_read: 0.25,
+                cache_write: 0.25,
+                output: 0.5,
+            }),
+            fast_cost_usd: 0.5,
+            ultrafast_cost_usd: 0.25,
+            speed_premium_usd: 0.125,
+            records: 3,
+            unpriced_records: 1,
+            unpriced_tokens: Some(7),
+        }],
+        sources: vec![UsageSource {
+            host_id: "laptop".into(),
+            provider: provider.into(),
+            home_path: "/home/p".into(),
+            volume_id: "v1".into(),
+            physical_source_id: Some("disk:1".into()),
+            status: "failed".into(),
+            malformed_records: 2,
+            distinct_sessions: 6,
+            message: Some(problem.into()),
+            refreshing: true,
+        }],
+        pricing_source: Some("LiteLLM".into()),
+        priced_at_ms: Some(1_000),
+        chatgpt_sharing: true,
     };
-    let shown: BridgeUsageReport =
-        report("cl\u{200b}i", "op\u{202e}us", "No\u{202e} file").mirror();
+    let shown: BridgeUsageSummary =
+        summary("cl\u{200b}i", "op\u{202e}us", "No\u{202e} file").mirror();
     let step = |name: &str| WorkflowStepEntry {
         name: name.into(),
         kind: "ask".into(),
@@ -273,7 +285,70 @@ fn a_usage_report_keeps_its_counts_and_writes_out_hidden_characters() {
     );
     same(
         shown,
-        report("cl<U+200B>i", "op<U+202E>us", "No<U+202E> file"),
+        summary("cl<U+200B>i", "op<U+202E>us", "No<U+202E> file"),
+    );
+}
+
+#[test]
+fn account_names_and_prices_stay_out_of_the_bridges_debug_output() {
+    let shown: BridgeProviderLimits = ProviderLimits {
+        provider: "Work Codex".into(),
+        limits: UsageLimits::default(),
+        account: LimitsAccount {
+            instance: "codex_work".into(),
+            driver: "codex".into(),
+            name: Some("Work Codex".into()),
+            email: Some("person@example.com".into()),
+            credential_fingerprint: Some("secret-print".into()),
+            ..Default::default()
+        },
+    }
+    .mirror();
+    let account = shown.account.as_ref().expect("the account");
+    assert_eq!(account.email.as_deref(), Some("person@example.com"));
+    let logged = format!("{shown:?} {account:?}");
+    for private in ["person@example.com", "Work Codex", "secret-print"] {
+        assert!(!logged.contains(private), "{private} is in {logged}");
+    }
+
+    let price = BridgeModelPrice {
+        model: "gpt".into(),
+        input: 1.25,
+        output: 10.0,
+        cache_read: None,
+        cache_write: Some(3.75),
+    };
+    let changes = BridgeUsagePriceChanges {
+        prices: vec![price.clone()],
+        removed_prices: vec!["old".into()],
+        aliases: vec![BridgeModelAlias {
+            model: "fable".into(),
+            counted_as: "gpt".into(),
+        }],
+        removed_aliases: vec!["gone".into()],
+    };
+    let logged = format!("{changes:?}");
+    assert!(
+        !logged.contains("1.25") && !logged.contains("3.75"),
+        "{logged}"
+    );
+    assert_eq!(
+        changes.changes(),
+        [
+            UsagePriceChange::Price(ModelPrice {
+                model: "gpt".into(),
+                input: 1.25,
+                output: 10.0,
+                cache_read: None,
+                cache_write: Some(3.75),
+            }),
+            UsagePriceChange::RemovePrice("old".into()),
+            UsagePriceChange::Alias(ModelAlias {
+                model: "fable".into(),
+                counted_as: "gpt".into(),
+            }),
+            UsagePriceChange::RemoveAlias("gone".into()),
+        ]
     );
 }
 

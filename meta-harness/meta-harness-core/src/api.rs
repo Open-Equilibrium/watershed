@@ -8,7 +8,7 @@ use crate::hosts::{Access, ClientKind};
 use crate::{
     GitActionRequest, HostSettingsPatch, ModelChoice, ModelFavorite, Outgoing, Permissions,
     ProjectSettingsPatch, PullRequestQuery, ReviewVerdict, StartThread, ThreadChange,
-    ThreadSummary,
+    ThreadSummary, UsagePeriod, UsagePriceChange, UsageRead,
 };
 
 pub const CLIENT_HEADER: &str = "meta-harness-client";
@@ -147,11 +147,19 @@ pub(crate) enum HostCall {
     },
     ProviderStatuses,
     Usage {
-        days: u32,
-        time_zone: String,
+        period: UsagePeriod,
+        #[serde(default)]
+        how: UsageRead,
     },
     UsageLimits {
         fresh: bool,
+    },
+    UsagePrices,
+    SetUsagePrices(Vec<UsagePriceChange>),
+    UseResetCredit {
+        instance: String,
+        #[serde(default)]
+        credit_id: Option<String>,
     },
     Workflows,
     WorkflowRun(String),

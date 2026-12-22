@@ -1045,6 +1045,11 @@ pub(crate) fn usage_limits(limits: UsageLimits) -> BridgeUsageLimits {
             .windows
             .into_iter()
             .map(|window| BridgeUsageWindow {
+                id: window.id,
+                kind: window.kind,
+                used_percent: window.used_percent,
+                duration_mins: window.duration_mins.map(int),
+                window_end_ms: window.window_end_ms.map(int),
                 label: visible_name(&window.label),
                 remaining_percent: window.remaining_percent,
                 resets_at_ms: window.resets_at_ms.map(int),

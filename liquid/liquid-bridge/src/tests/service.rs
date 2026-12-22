@@ -12,6 +12,7 @@ use crate::api::session::{
 };
 use crate::api::thread::{BridgeTurn, BridgeTurnStatus};
 use crate::api::thread_tools::{BridgeSetChoice, BridgeToolChanges};
+use crate::api::usage::BridgeUsageRead;
 
 const THREAD: &str = "thread-0000000000000000000000a1";
 
@@ -147,7 +148,10 @@ fn what_a_host_refuses_or_leaves_out_reaches_liquid_with_its_reason() {
     let answer = host.answer_workflow(run(), "ship".into(), "yes".into(), None);
     off(&answer.unwrap_err());
     assert!(host.workflow_runs().unwrap().runs.is_empty());
-    assert_eq!(host.usage(7).unwrap().sessions, 0);
+    let period = host.usage_period(7).unwrap();
+    let usage = host.usage(period, BridgeUsageRead::Complete).unwrap();
+    assert!(usage.buckets.is_empty());
+    assert!(host.usage_prices().unwrap().models.is_empty());
     stop(service);
 }
 

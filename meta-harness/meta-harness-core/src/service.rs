@@ -764,8 +764,16 @@ impl Session {
                 to(host.update_project_settings(&root, &patch).await?)
             }
             HostCall::ProviderStatuses => to(host.provider_statuses().await?),
-            HostCall::Usage { days, time_zone } => to(host.usage(days, &time_zone).await?),
+            HostCall::Usage { period, how } => to(host.usage(&period, how).await?),
             HostCall::UsageLimits { fresh } => to(host.usage_limits(fresh).await?),
+            HostCall::UsagePrices => to(host.usage_prices().await?),
+            HostCall::SetUsagePrices(changes) => to(host.set_usage_prices(&changes).await?),
+            HostCall::UseResetCredit {
+                instance,
+                credit_id,
+            } => to(host
+                .use_reset_credit(&instance, credit_id.as_deref())
+                .await?),
             HostCall::Workflows => to(host.workflow_runs().await?),
             HostCall::WorkflowRun(run_id) => to(host.workflow_run(&run_id).await?),
             HostCall::AnswerWorkflow {
