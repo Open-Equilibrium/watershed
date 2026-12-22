@@ -15,6 +15,11 @@ class ChatSettings {
     this.autoShowFloatingPreview = true,
     this.newThreadModel,
     this.newThreadPermissions,
+    this.openAtLastMessage = false,
+    this.resizeImages = true,
+    this.confirmArchive = false,
+    this.confirmDelete = true,
+    this.confirmTerminalClose = true,
   });
 
   factory ChatSettings.fromJson(Map<String, Object?> json) => ChatSettings(
@@ -26,6 +31,11 @@ class ChatSettings {
     newThreadModel: _choiceOf(json['newThreadModel']),
     newThreadPermissions: BridgePermissions.values
         .asNameMap()[json['newThreadPermissions']],
+    openAtLastMessage: json['openAtLastMessage'] == true,
+    resizeImages: json['resizeImages'] != false,
+    confirmArchive: json['confirmArchive'] == true,
+    confirmDelete: json['confirmDelete'] != false,
+    confirmTerminalClose: json['confirmTerminalClose'] != false,
   );
 
   final ToolCallVisibility toolCalls;
@@ -38,12 +48,27 @@ class ChatSettings {
 
   final BridgePermissions? newThreadPermissions;
 
+  final bool openAtLastMessage;
+
+  final bool resizeImages;
+
+  final bool confirmArchive;
+
+  final bool confirmDelete;
+
+  final bool confirmTerminalClose;
+
   ChatSettings copyWith({
     ToolCallVisibility? toolCalls,
     FollowUp? followUp,
     bool? autoShowFloatingPreview,
     ValueGetter<BridgeModelChoice?>? newThreadModel,
     ValueGetter<BridgePermissions?>? newThreadPermissions,
+    bool? openAtLastMessage,
+    bool? resizeImages,
+    bool? confirmArchive,
+    bool? confirmDelete,
+    bool? confirmTerminalClose,
   }) => ChatSettings(
     toolCalls: toolCalls ?? this.toolCalls,
     followUp: followUp ?? this.followUp,
@@ -55,6 +80,11 @@ class ChatSettings {
     newThreadPermissions: newThreadPermissions == null
         ? this.newThreadPermissions
         : newThreadPermissions(),
+    openAtLastMessage: openAtLastMessage ?? this.openAtLastMessage,
+    resizeImages: resizeImages ?? this.resizeImages,
+    confirmArchive: confirmArchive ?? this.confirmArchive,
+    confirmDelete: confirmDelete ?? this.confirmDelete,
+    confirmTerminalClose: confirmTerminalClose ?? this.confirmTerminalClose,
   );
 
   Map<String, Object?> toJson() => {
@@ -64,6 +94,11 @@ class ChatSettings {
     if (newThreadModel case final choice?) 'newThreadModel': _jsonOf(choice),
     if (newThreadPermissions case final mode?)
       'newThreadPermissions': mode.name,
+    'openAtLastMessage': openAtLastMessage,
+    'resizeImages': resizeImages,
+    'confirmArchive': confirmArchive,
+    'confirmDelete': confirmDelete,
+    'confirmTerminalClose': confirmTerminalClose,
   };
 }
 

@@ -119,11 +119,42 @@ class _RowMenuState extends State<RowMenu> {
   );
 }
 
+Future<void> confirmArchiveSession(
+  BuildContext context,
+  SessionState state,
+  HostThread listed,
+) async {
+  if (state.chatSettings?.value.confirmArchive ?? false) {
+    final confirmed = await showOwnedDialog<bool>(
+      context: context,
+      builder: (context) => ActionDialog(
+        title: 'Archive thread “${listed.thread.title}”?',
+        actions: [
+          PrimaryButton(
+            label: 'Archive thread',
+            onPressed: () => Navigator.of(context).pop(true),
+          ),
+        ],
+        children: const [],
+      ),
+    );
+    if (confirmed != true) return;
+  }
+  await state.archive(listed, archived: true);
+}
+
+bool asksBeforeDelete(SessionState state) =>
+    state.chatSettings?.value.confirmDelete ?? true;
+
 Future<void> confirmDeleteSession(
   BuildContext context,
   SessionState state,
   HostThread listed,
 ) async {
+  if (!asksBeforeDelete(state)) {
+    await state.delete(listed, worktree: false);
+    return;
+  }
   final deleteWorktree = await showOwnedDialog<bool>(
     context: context,
     builder: (context) => _DeleteThreadDialog(state: state, listed: listed),

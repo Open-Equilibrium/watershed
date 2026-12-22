@@ -28,6 +28,32 @@ void main() {
     expect(restored.newThreadPermissions, BridgePermissions.auto);
   });
 
+  test('the opening place, image resizing and confirmations survive a '
+      'chat.json round trip and start as T3 Code has them', () {
+    const defaults = ChatSettings();
+    expect(defaults.openAtLastMessage, isFalse);
+    expect(defaults.resizeImages, isTrue);
+    expect(defaults.confirmArchive, isFalse);
+    expect(defaults.confirmDelete, isTrue);
+    expect(defaults.confirmTerminalClose, isTrue);
+    final changed = ChatSettings.fromJson(
+      defaults
+          .copyWith(
+            openAtLastMessage: true,
+            resizeImages: false,
+            confirmArchive: true,
+            confirmDelete: false,
+            confirmTerminalClose: false,
+          )
+          .toJson(),
+    );
+    expect(changed.openAtLastMessage, isTrue);
+    expect(changed.resizeImages, isFalse);
+    expect(changed.confirmArchive, isTrue);
+    expect(changed.confirmDelete, isFalse);
+    expect(changed.confirmTerminalClose, isFalse);
+  });
+
   test(
     'a saved model whose option ids and values differ in count is dropped',
     () {

@@ -6,6 +6,7 @@ import 'package:liquid/src/agent/chat_item.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/chat_view.dart';
 import 'package:liquid/src/agent/folded_text.dart';
+import 'package:liquid/src/agent/held_list.dart';
 import 'package:liquid/src/agent/html_render_webkit.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/controls.dart';
@@ -97,6 +98,37 @@ void main() {
     expectOne(find.text('Edit from here?'));
     await tap(tester, find.text('Revert files too'));
     expect(chat.actions.last, 'revert 1 files=true');
+  });
+
+  testWidgets('a thread opens at its end, or with your last message at the top '
+      'when the setting says so', (tester) async {
+    for (final atLast in [false, true]) {
+      await showChat(
+        tester,
+        size: const Size(1600, 700),
+        chat: ChatSettingsController(ChatSettings(openAtLastMessage: atLast)),
+        transcript: [
+          for (var turn = 1; turn < 6; turn++) ...[
+            userMessage(turn, 'Question $turn'),
+            reply(
+              turn,
+              [for (var i = 0; i < 40; i++) 'Line $i of $turn'].join('\n\n'),
+            ),
+          ],
+        ],
+      );
+      await tester.pumpAndSettle();
+      final list = tester.getRect(find.byType(HeldList));
+      final question = find.text('Question 5').hitTestable();
+      if (atLast) {
+        expectOne(question);
+        final top = tester.getTopLeft(question).dy - list.top;
+        expect(top, inInclusiveRange(0, 60));
+      } else {
+        expectNone(question);
+        expectOne(find.textContaining('Line 39 of 5').hitTestable());
+      }
+    }
   });
 
   testWidgets('a finished reply offers Copy, Reply and Fork with its time, on '
