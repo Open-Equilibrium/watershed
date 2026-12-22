@@ -205,4 +205,10 @@ impl AgentHost {
         let change = InstanceChange::RemoveModel(from_visible(&model));
         run(self.host.change_provider(&instance, change))
     }
+
+    pub fn unused_home_read(&self, instance: String) -> Result<(), String> {
+        run(self
+            .host
+            .change_provider(&instance, InstanceChange::UnusedHomeRead))
+    }
 }

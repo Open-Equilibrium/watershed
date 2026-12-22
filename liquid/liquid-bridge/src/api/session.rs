@@ -213,6 +213,13 @@ pub struct BridgeProviderStatus {
     pub custom_models: Option<Vec<String>>,
     #[frb(default = false)]
     pub removable: bool,
+    pub unused_home: Option<BridgeUnusedHome>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeUnusedHome {
+    pub folder: String,
+    pub holds: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -641,6 +648,10 @@ impl AgentHost {
                     .custom_models
                     .map(|models| models.iter().map(|model| visible_name(model)).collect()),
                 removable: status.removable,
+                unused_home: status.unused_home.map(|unused| BridgeUnusedHome {
+                    folder: visible_name(&unused.folder),
+                    holds: unused.holds,
+                }),
             })
             .collect())
     }
