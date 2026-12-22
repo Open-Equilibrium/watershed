@@ -70,6 +70,10 @@ pub(super) async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Val
             reveal,
         } => to(thread.open_path(&path, &editor, reveal).await?),
         ThreadCall::ReadAsset(path) => to(thread.read_asset(&path).await?),
+        ThreadCall::ReadMedia(media) => to(thread.read_media(&media).await?),
+        ThreadCall::RecoverFromLimit { resume, snooze } => {
+            to(thread.recover_from_limit(resume, snooze).await?)
+        }
         ThreadCall::SearchFiles(query) => to(thread.search_files(&query).await?),
         ThreadCall::UsageLimits => to(thread.usage_limits().await?),
         ThreadCall::Repositories => to(thread.repositories().await?),

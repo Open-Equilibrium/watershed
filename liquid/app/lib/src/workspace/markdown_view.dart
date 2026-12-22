@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
 
+import '../found_text.dart';
 import '../highlight.dart';
 import '../session/assistant_citation.dart';
 import '../rust/api/markdown.dart';
@@ -63,10 +64,29 @@ String chatMarkdownPlainText(String text) {
         BridgePastedKind.table => _tableRows(
           block.text,
         ).expand((row) => row).join(),
+        BridgePastedKind.image => '',
         _ => block.text,
       },
   ].join();
 }
+
+List<String> chatMarkdownTexts(String text) => [
+  for (final block in ChatMarkdown.read(text))
+    ...switch (block.kind) {
+      BridgePastedKind.paragraph => [
+        block.paragraph.runs.map((run) => run.text).join(),
+      ],
+      BridgePastedKind.table => _tableRows(block.text).expand((row) => row),
+      BridgePastedKind.code => [block.text],
+      BridgePastedKind.image when _onWeb(block.source ?? '') => [
+        block.text.isEmpty ? block.source! : block.text,
+      ],
+      _ => const <String>[],
+    },
+];
+
+bool _onWeb(String source) =>
+    source.startsWith('http://') || source.startsWith('https://');
 
 class MarkdownView extends StatefulWidget {
   const MarkdownView({
@@ -79,6 +99,7 @@ class MarkdownView extends StatefulWidget {
     this.openCode,
     this.openSource,
     this.onCite,
+    this.picture,
   });
 
   final String text;
@@ -95,6 +116,8 @@ class MarkdownView extends StatefulWidget {
 
   final bool chat;
 
+  final Widget Function(String source, String name)? picture;
+
   final void Function(int task, bool done)? onTask;
 
   @override
@@ -109,6 +132,7 @@ class _MarkdownViewState extends State<MarkdownView> {
   var _selected = '';
   var _anchor = Offset.zero;
   var _focusingCite = false;
+  late FoundMarks _marks;
 
   @override
   void dispose() {
@@ -209,6 +233,7 @@ class _MarkdownViewState extends State<MarkdownView> {
   @override
   Widget build(BuildContext context) {
     _drop();
+    _marks = FoundMarks(context);
     final ws = context.ws;
     final items = widget.chat
         ? ChatMarkdown.read(widget.text)
@@ -279,7 +304,7 @@ class _MarkdownViewState extends State<MarkdownView> {
                             ),
                           ],
                         ),
-                      Text.rich(
+                      _marks.text(
                         highlight(context, item.text, language: item.language),
                         style: const TextStyle(
                           fontFamilyFallback: WsMetrics.fontMono,
@@ -288,6 +313,11 @@ class _MarkdownViewState extends State<MarkdownView> {
                       ),
                     ],
                   ),
+                ),
+                BridgePastedKind.image => _picture(
+                  ws,
+                  item.source ?? '',
+                  item.text,
                 ),
                 BridgePastedKind.table => _table(ws, item.text),
                 BridgePastedKind.math => _framed(
@@ -298,6 +328,26 @@ class _MarkdownViewState extends State<MarkdownView> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _picture(WsPalette ws, String source, String name) {
+    final web = _onWeb(source);
+    final picture = widget.picture;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: WsMetrics.space2),
+      child: web || picture == null
+          ? _marks.text(
+              TextSpan(
+                text: name.isEmpty ? source : name,
+                style: TextStyle(color: web ? ws.accent : ws.text),
+                recognizer: web ? _open(source) : null,
+              ),
+            )
+          : Align(
+              alignment: Alignment.centerLeft,
+              child: picture(source, name),
+            ),
     );
   }
 
@@ -317,8 +367,8 @@ class _MarkdownViewState extends State<MarkdownView> {
                   for (final cell in row)
                     Padding(
                       padding: const EdgeInsets.all(WsMetrics.space2),
-                      child: Text(
-                        cell,
+                      child: _marks.text(
+                        TextSpan(text: cell),
                         style: TextStyle(
                           fontWeight: index == 0
                               ? WsMetrics.fwSemibold
@@ -351,7 +401,7 @@ class _MarkdownViewState extends State<MarkdownView> {
     final (_, _, top) = paragraphMetrics(paragraph.style);
     final done = paragraph.style == BridgeTextStyle.done;
     final base = paragraphStyle(context, paragraph.style);
-    Widget text = Text.rich(
+    Widget text = _marks.text(
       TextSpan(
         style: base,
         children: [

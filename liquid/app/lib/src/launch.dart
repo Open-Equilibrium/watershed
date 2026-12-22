@@ -206,12 +206,13 @@ class RustAgentHostLinks implements AgentHostLinks {
     String? address,
     BridgeFollows follows,
     BridgeCapabilities desired,
-    List<BridgeBlock> overwrite, {
+    List<BridgeBlock> overwrite,
+    List<BridgeBlock> leave, {
     String? environment,
   }) async => _connected(
     address,
     environment,
-  ).capabilitiesApply(follows, desired, overwrite);
+  ).capabilitiesApply(follows, desired, overwrite, leave);
 
   @override
   Future<BridgeApplyReport> compare(

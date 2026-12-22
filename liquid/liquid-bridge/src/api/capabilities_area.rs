@@ -290,6 +290,7 @@ impl LiquidWorkspace {
             skills,
             mcp_servers: export.mcp_servers.mirror(),
             sets: Some(sets),
+            sent: None,
         })
     }
 
@@ -335,27 +336,29 @@ impl LiquidWorkspace {
         {
             return Err("Capabilities already hold instructions, skills or MCP servers.".into());
         }
+        let skills = desired
+            .skills
+            .into_iter()
+            .filter(|skill| !is_ours(&skill.name))
+            .map(|skill| (skill.name, Some(skill.files.mirror())))
+            .collect();
+        let mcp_servers = texts(desired.mcp_servers);
+        let sets = desired.sets.as_ref().map(taken_sets).unwrap_or_default();
+        let left = desired
+            .sets
+            .map(|held| left_out(held, &sets, &skills, &mcp_servers))
+            .unwrap_or_default();
         let take = Mutation::TakeOver {
             host,
             instructions: texts(desired.instructions),
-            skills: desired
-                .skills
-                .into_iter()
-                .filter(|skill| !is_ours(&skill.name))
-                .map(|skill| (skill.name, Some(skill.files.mirror())))
-                .collect(),
-            mcp_servers: texts(desired.mcp_servers),
-            sets: desired.sets.as_ref().map(taken_sets).unwrap_or_default(),
+            skills,
+            mcp_servers,
+            sets,
         };
-        if nothing(&take) {
-            return Ok(Vec::new());
+        if !nothing(&take) {
+            self.ensure(take)?;
         }
-        self.ensure(take)?;
-        let Some(sets) = desired.sets else {
-            return Ok(Vec::new());
-        };
-        let taken = self.ask(|workspace| workspace.export_capabilities())?;
-        Ok(left_out(sets, &taken))
+        Ok(left)
     }
 
     pub(super) fn item(&self, item: &str) -> Result<CapabilityRef, String> {

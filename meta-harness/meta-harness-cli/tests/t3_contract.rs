@@ -93,9 +93,13 @@ impl Contract {
             workspace: "w1".to_owned(),
             name: "North".to_owned(),
         };
-        let applied = self
-            .host
-            .apply(north, self.blocks.clone(), Some(sets), Vec::new());
+        let applied = self.host.apply(
+            north,
+            self.blocks.clone(),
+            Some(sets),
+            Vec::new(),
+            Vec::new(),
+        );
         applied.await.unwrap();
     }
 

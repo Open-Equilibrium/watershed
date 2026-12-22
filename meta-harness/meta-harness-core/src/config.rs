@@ -27,7 +27,7 @@ pub use check::{Diagnostic, SyntaxCheck};
 pub use desired::{ApplyReport, Block, BlockKind, BlockReport, BlockState, Follows};
 pub(crate) use homes::{Homes, provider_instances};
 pub use server_tools::{ServerTool, ServerTools, ToolChoice};
-pub use sets::{CapabilitySet, HostSets, SetChoice, Sets, ToolChanges};
+pub use sets::{CapabilitySet, HostSets, Sent, SentBlock, SetChoice, Sets, ToolChanges};
 pub(crate) use tools::{Catalog, Managed};
 pub(crate) use values::HostValues;
 pub use values::{ValueKeys, ValueKind};
@@ -41,6 +41,16 @@ pub struct Blocks {
     pub skills: BTreeMap<String, BTreeMap<String, String>>,
     #[serde(default)]
     pub mcp_servers: BTreeMap<String, McpServer>,
+}
+
+impl Blocks {
+    pub(crate) fn holds(&self, block: &Block) -> bool {
+        match block.kind {
+            BlockKind::Instruction => self.instructions.contains_key(&block.name),
+            BlockKind::Skill => self.skills.contains_key(&block.name),
+            BlockKind::McpServer => self.mcp_servers.contains_key(&block.name),
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]

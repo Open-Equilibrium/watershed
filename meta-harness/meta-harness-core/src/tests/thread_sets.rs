@@ -260,7 +260,9 @@ fn north() -> Follows {
 
 fn apply(store: &Store, sets: &Sets) {
     store
-        .apply(&north(), &Blocks::default(), Some(sets), &[], |_| Ok(()))
+        .apply(&north(), &Blocks::default(), Some(sets), [&[], &[]], |_| {
+            Ok(())
+        })
         .unwrap();
     store.hold(&managed(sets)).unwrap();
 }
@@ -924,7 +926,7 @@ async fn a_thread_never_turns_on_what_a_person_added_to_t3_or_switched_off_there
         &[("everyday", &["review", "screen"], &["docs", "mail", "wiki"])];
     let sets = sets(Some("everyday"), everyday);
     store
-        .apply(&north(), &blocks, Some(&sets), &[], |_| Ok(()))
+        .apply(&north(), &blocks, Some(&sets), [&[], &[]], |_| Ok(()))
         .unwrap();
     let client = fake.client().await;
     let homes = Homes::under(&dir.join("meta"));

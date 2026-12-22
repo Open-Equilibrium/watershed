@@ -87,26 +87,23 @@ pub(crate) fn taken_sets(held: &BridgeHostSets) -> TakenSets {
     }
 }
 
-pub(crate) fn left_out(held: BridgeHostSets, taken: &CapabilityExport) -> Vec<BridgeSetLeft> {
+pub(crate) fn left_out<S, M>(
+    held: BridgeHostSets,
+    taken: &TakenSets,
+    skills: &BTreeMap<String, S>,
+    servers: &BTreeMap<String, M>,
+) -> Vec<BridgeSetLeft> {
+    let usable = |id: &str| (taken.sets.iter()).any(|set| set.id.as_str() == id && set.is_usable());
     let mut left = Vec::new();
-    for BridgeHostSet {
-        id,
-        name,
-        skills,
-        servers,
-        ..
-    } in held.sets
-    {
-        let Some(found) = taken.sets.iter().find(|found| found.id == id) else {
+    for set in held.sets {
+        let name = set.name;
+        if !usable(&set.id) {
             left.push(BridgeSetLeft { name, entry: None });
             continue;
-        };
-        let skills = skills
-            .into_iter()
-            .filter(|entry| !is_ours(entry) && !found.skills.contains(entry));
-        let servers = servers
-            .into_iter()
-            .filter(|entry| !found.servers.contains(entry));
+        }
+        let skills =
+            (set.skills.into_iter()).filter(|entry| !is_ours(entry) && !skills.contains_key(entry));
+        let servers = (set.servers.into_iter()).filter(|entry| !servers.contains_key(entry));
         left.extend(skills.chain(servers).map(|entry| BridgeSetLeft {
             name: name.clone(),
             entry: Some(entry),

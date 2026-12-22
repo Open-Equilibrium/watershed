@@ -92,7 +92,10 @@ fn take(fixture: &Fixture, blocks: &Blocks, sets: Option<&Sets>) -> crate::confi
         workspace: "w1".to_owned(),
         name: "North".to_owned(),
     };
-    fixture.store.apply(&north, blocks, sets, &[], ok).unwrap()
+    fixture
+        .store
+        .apply(&north, blocks, sets, [&[], &[]], ok)
+        .unwrap()
 }
 
 fn asked(store: &Store, server: &str) -> String {

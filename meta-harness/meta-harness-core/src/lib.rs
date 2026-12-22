@@ -40,14 +40,16 @@ pub use composer::Outgoing;
 pub use config::{
     Action, ApplyReport, Block, BlockKind, BlockReport, BlockState, Blocks, CapabilitySet, Change,
     Current, Diagnostic, Difference, Direction, Follows, HostSets, LogEntry, McpServer, Proposal,
-    Proposed, ServerTool, ServerTools, ServerVersion, SetChoice, Sets, SyntaxCheck, ToolChanges,
-    ToolChoice, ValueKeys, ValueKind, Versions, diff_blocks, fixed_version,
+    Proposed, Sent, SentBlock, ServerTool, ServerTools, ServerVersion, SetChoice, Sets,
+    SyntaxCheck, ToolChanges, ToolChoice, ValueKeys, ValueKind, Versions, diff_blocks,
+    fixed_version,
 };
 pub use context::Context;
 pub use event::{
-    AgentEvent, ApprovalOption, HtmlRender, ItemDetail, ItemId, ItemKind, ItemStatus,
-    PendingRequest, Question, Request, RequestId, Secret, SecretField, SecretRequest, StepStatus,
-    TaskStep, TurnId, Usage,
+    AgentEvent, ApprovalOption, Attached, ChatEvent, ChatEventKind, ChatEventState, FileOperation,
+    HtmlRender, ItemDetail, ItemId, ItemKind, ItemStatus, MediaSize, PendingRequest, Question,
+    Request, RequestId, Secret, SecretField, SecretRequest, StepStatus, TaskStep, ToolAction,
+    ToolUse, TurnId, Usage,
 };
 pub use git::{
     BranchChanges, BranchPullRequest, BranchPullRequests, ChangedFile, FileEntry, Git, GitAction,
@@ -101,14 +103,14 @@ pub use t3::{Watch, t3_version};
 pub(crate) use thread::Thread;
 pub(crate) use thread::files;
 pub use thread::files::{
-    ContentMatch, ContentQuery, ContentSearch, FileAsset, FileContents, Listing, Span,
+    ContentMatch, ContentQuery, ContentSearch, FileAsset, FileContents, Listing, Media, Span,
 };
 pub use thread::{
-    Automation, BrowserAdjust, BrowserViewItem, BrowserViewport, ChatItem, FileShell, Group,
-    HostResources, Lineage, LineageRow, LocalServer, Pace, ProjectScript, Relation,
-    RemoteOpenTarget, Repository, RunStatus, Schedule, ScheduleKind, ServerBrowserTab,
-    ServerBrowserTabState, Snapshot, TerminalEvent, ThreadEvent, Turn, TurnFile, TurnStatus,
-    UsageLimits, UsageWindow,
+    Automation, BackgroundKind, BackgroundTask, BrowserAdjust, BrowserViewItem, BrowserViewport,
+    ChatItem, FileShell, Group, HostResources, LimitPause, Lineage, LineageRow, LocalServer, Pace,
+    ProjectScript, Relation, RemoteOpenTarget, Repository, RunPhase, RunStatus, Schedule,
+    ScheduleKind, ServerBrowserTab, ServerBrowserTabState, Snapshot, TerminalEvent, ThreadActivity,
+    ThreadEvent, Turn, TurnFile, TurnStatus, UsageLimits, UsageWindow,
 };
 pub use thread_placement::Placement;
 pub use thread_sets::{CarriedTools, ThreadSet, ThreadTools};

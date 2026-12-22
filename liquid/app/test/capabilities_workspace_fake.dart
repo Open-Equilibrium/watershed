@@ -608,6 +608,19 @@ class FakeCapabilities implements LiquidWorkspace {
       _pages.isEmpty && skills.isEmpty && mcp.isEmpty;
 
   @override
+  Future<BridgeForHost> capabilitiesForHost({
+    required List<BridgeBlock> held,
+    BridgeSent? sent,
+    required List<BridgeBlock> sending,
+  }) async => BridgeForHost(
+    leave: [
+      for (final block in held)
+        if (!sending.contains(block)) block,
+    ],
+    sent: const BridgeSent(workspace: 'area', blocks: [], own: []),
+  );
+
+  @override
   Future<List<BridgeSetLeft>> capabilitiesImport({
     required String host,
     required BridgeCapabilities desired,

@@ -1,5 +1,9 @@
-use liquid_core::{CapabilityRef, CliId, FolderItem, Mutation, SetId};
+use liquid_core::{
+    CapabilityKind, CapabilityName, CapabilityRef, CliId, FolderItem, Mutation, SentCapabilities,
+    SetId,
+};
 
+use super::capabilities::{BridgeBlock, BridgeSent, BridgeSentBlock};
 use super::capabilities_area::{BridgeCapabilityEdit, created};
 use super::replica::LiquidWorkspace;
 use super::thread_tools::BridgeToolSwitch;
@@ -61,9 +65,62 @@ pub struct BridgeSetLeft {
     pub entry: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeForHost {
+    pub leave: Vec<BridgeBlock>,
+    pub sent: BridgeSent,
+}
+
+fn block((kind, name): CapabilityName) -> BridgeBlock {
+    BridgeBlock {
+        kind: kind.mirror(),
+        name,
+    }
+}
+
+fn named(block: BridgeBlock) -> CapabilityName {
+    (block.kind.mirror(), block.name)
+}
+
 impl LiquidWorkspace {
     pub fn capabilities_untouched(&self) -> Result<bool, String> {
         self.ask(|workspace| workspace.capabilities_untouched())
+    }
+
+    pub fn capabilities_for_host(
+        &self,
+        held: Vec<BridgeBlock>,
+        sent: Option<BridgeSent>,
+        sending: Vec<BridgeBlock>,
+    ) -> Result<BridgeForHost, String> {
+        let workspace = self.capabilities()?.area;
+        let sent = sent.filter(|sent| sent.workspace == workspace);
+        let sent = sent.map_or_else(SentCapabilities::default, |sent| SentCapabilities {
+            items: (sent.blocks.into_iter())
+                .map(|sent| (named(sent.block), sent.id))
+                .collect(),
+            own: sent.own.into_iter().collect(),
+        });
+        let held = held.into_iter().map(named).collect();
+        let sending = sending.into_iter().map(named).collect();
+        let mut plan = self.ask(|space| space.capabilities_for_host(&held, &sent, &sending))?;
+        let shipped = super::skills::names().map(|name| (CapabilityKind::Skill, name.to_owned()));
+        let shipped = shipped.filter(|name| sending.contains(name));
+        plan.sent.items.extend(shipped.map(|name| (name, None)));
+        let items = plan.sent.items.into_iter();
+        Ok(BridgeForHost {
+            leave: plan.leave.into_iter().map(block).collect(),
+            sent: BridgeSent {
+                workspace,
+                blocks: items
+                    .map(|(name, id)| BridgeSentBlock {
+                        block: block(name),
+                        id,
+                    })
+                    .collect(),
+                own: plan.sent.own.into_iter().collect(),
+            },
+        })
     }
 
     pub fn capabilities_unknown_sets(&self, set_ids: Vec<String>) -> Result<Vec<String>, String> {

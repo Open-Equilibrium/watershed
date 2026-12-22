@@ -137,6 +137,7 @@ impl<S: Store> Workspace<S> {
             return Err(Error::NoChange);
         }
         check_take_over(instructions, skills, mcp)?;
+        self.check_taken_sets(sets)?;
         let first = self.never_had_a_set()?;
         let (_, mut written) = self.catalog_doc()?;
         self.write_removed(Kind::Instruction, instructions, &mut written)?;

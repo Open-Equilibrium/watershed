@@ -161,6 +161,11 @@ fn selected(tools: &[(&str, bool)]) -> ToolChoice {
     ToolChoice::Selected(tools.collect())
 }
 
+fn empty_sets(count: usize) -> Vec<TakenSet> {
+    let set = |at| taken(&SetId::new().unwrap(), &format!("Set {at}"), &[], &[]);
+    (0..count).map(set).collect()
+}
+
 fn tree(w: &mut Workspace) -> CapabilityTree {
     w.capabilities().unwrap().unwrap()
 }
@@ -841,7 +846,7 @@ fn sets_taken_over_pass_the_checks_of_created_ones_and_keep_what_the_workspace_h
         taken(&gone, "Back", &[], &["github"]),
         taken(&SetId::new().unwrap(), "two\nlines", &[], &["github"]),
     ];
-    sets.extend((0..70).map(|at| taken(&SetId::new().unwrap(), &format!("Set {at}"), &[], &[])));
+    sets.extend(empty_sets(61));
     let sets = TakenSets {
         default: Some(foreign.clone()),
         sets,
@@ -849,9 +854,12 @@ fn sets_taken_over_pass_the_checks_of_created_ones_and_keep_what_the_workspace_h
         server_ids: [("github".into(), deleted.clone())].into(),
     };
     done(&mut w, take_over_with("github", sets));
+    let title = "Took over 1 skill, 1 MCP server and 64 capability sets from This Mac";
+    assert_eq!(newest(&mut w), title, "the refused name is not counted");
     let held = tree(&mut w);
     assert_eq!(held.default_set, Some(foreign));
     assert_eq!(held.sets.len(), 64);
+    assert!(held.sets.iter().all(|set| !set.name.contains('\n')));
     let github = held.mcp_servers[0].code.clone();
     assert_ne!(github, deleted, "a used id is not taken again");
     let mut named: Vec<_> = held.sets.iter().map(|set| set.name.as_str()).collect();
@@ -860,6 +868,30 @@ fn sets_taken_over_pass_the_checks_of_created_ones_and_keep_what_the_workspace_h
     for set in &held.sets[..3] {
         assert_eq!(set.servers, std::slice::from_ref(&github));
     }
+}
+
+#[test]
+fn a_take_over_with_more_sets_than_fit_is_refused_before_anything_is_written() {
+    let mut w = capabilities();
+    let own = set(&mut w, "Hiring");
+    let (before, last) = (tree(&mut w), newest(&mut w));
+    let mut sets = empty_sets(65);
+    sets.push(taken(&own, "Hiring", &[], &[]));
+    let sets = TakenSets {
+        default: Some(sets[64].id.clone()),
+        sets,
+        ..TakenSets::default()
+    };
+    let request = Request {
+        actor: owner(),
+        origin: Origin::Ui,
+        mutation: take_over_with("github", sets),
+    };
+    let text = "A Workspace has at most 64 capability sets; this take-over brings 2 too many. \
+                Nothing was taken over.";
+    assert_eq!(w.apply(request), Err(Error::Refused(text.into())));
+    assert_eq!(tree(&mut w), before);
+    assert_eq!(newest(&mut w), last);
 }
 
 #[test]

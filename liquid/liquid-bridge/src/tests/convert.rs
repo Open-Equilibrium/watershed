@@ -1,11 +1,12 @@
 use meta_harness_core::{
-    AgentEvent, ApprovalOption, BranchChanges, BranchPullRequest, ChangedFile, Context, FileAsset,
+    AgentEvent, ApprovalOption, Attached, Attachment, AttachmentKind, BranchChanges,
+    BranchPullRequest, ChangedFile, ChatEvent, ChatEventKind, Context, FileAsset, FileOperation,
     GitStatus, GuideAttention, GuideExcerpt, GuideFile, GuideNote, GuideRun, GuideStop, HtmlRender,
     ItemDetail, ItemId, ItemKind, ItemStatus, LineCount, ModelChoice, ModelUsage, OptionValue,
     PendingRequest, PullRequestCheck, PullRequestDetail, PullRequestFile, PullRequestSummary,
     Question, Request, RequestId, ReviewGuide, ReviewGuideState, ReviewPosition, ReviewThread,
     SecretField, SecretRequest, Statistics, StepStatus, TaskStep, ThreadComment, ThreadEvent,
-    TimelineEvent, ToolCalls, TurnId, TurnStatistics, Usage,
+    TimelineEvent, ToolAction, ToolCalls, ToolUse, TurnId, TurnStatistics, Usage,
 };
 
 use crate::api::events::{
@@ -21,6 +22,7 @@ use crate::api::git::{
 };
 use crate::api::session::BridgeSecretValue;
 use crate::api::thread::{BridgeContext, BridgeModelUsage, BridgeToolCalls, BridgeTurnStatistics};
+use crate::api::timeline::{BridgeChatEventKind, BridgeFileOperation, BridgeToolAction};
 use crate::convert;
 
 fn sequenced(sequence: u64, event: AgentEvent) -> BridgeEvent {
@@ -118,6 +120,8 @@ fn a_task_list_crosses_with_its_steps_and_each_change_of_them() {
             item: ItemId(4),
             kind: ItemKind::TaskList,
             detail: tasks([StepStatus::Running, StepStatus::Pending]),
+            at_ms: None,
+            attached: Default::default(),
         },
     );
     let updated = sequenced(
@@ -125,6 +129,7 @@ fn a_task_list_crosses_with_its_steps_and_each_change_of_them() {
         AgentEvent::ItemUpdated {
             item: ItemId(4),
             detail: tasks([StepStatus::Completed, StepStatus::Running]),
+            attached: Default::default(),
         },
     );
 
@@ -748,6 +753,7 @@ fn a_finished_html_render_crosses_as_an_update_with_its_page_reference() {
                 height: 420,
                 heights: vec![(728, 400)],
             }),
+            attached: Default::default(),
         },
     );
     assert_eq!(updated.kind, BridgeEventKind::ItemUpdated);
@@ -774,6 +780,7 @@ fn a_send_to_user_message_crosses_as_an_update_with_its_text() {
             detail: ItemDetail::Sent {
                 text: "## Draft".to_owned(),
             },
+            attached: Default::default(),
         },
     );
     assert_eq!(
@@ -793,10 +800,105 @@ fn a_stopped_item_crosses_as_ended_and_stopped_but_not_failed() {
             text: String::new(),
             status: ItemStatus::Stopped,
             duration_ms: Some(40),
+            at_ms: None,
+            attached: Default::default(),
         },
     );
     let item = stopped.item.expect("the stopped item");
     assert!(item.ended && item.stopped && !item.failed);
+}
+
+#[test]
+fn a_step_an_event_and_a_declined_end_cross_with_what_they_did() {
+    let started = |kind, detail| {
+        sequenced(
+            1,
+            AgentEvent::ItemStarted {
+                turn: TurnId(1),
+                item: ItemId(1),
+                kind,
+                detail,
+                at_ms: Some(7),
+                attached: Default::default(),
+            },
+        )
+        .item
+        .expect("the started item")
+    };
+    let edit = started(
+        ItemKind::FileChange,
+        ItemDetail::Tool {
+            name: "edit".to_owned(),
+            target: "a.rs".to_owned(),
+            used: Some(Box::new(ToolUse {
+                action: ToolAction::Edit,
+                files: vec!["a\u{202E}.rs".to_owned()],
+                operation: Some(FileOperation::Create),
+                program: Some("cargo\u{200B}".to_owned()),
+                tool: Some("open\u{2066}".to_owned()),
+                act: Some("click\u{202E}".to_owned()),
+                ..ToolUse::default()
+            })),
+        },
+    );
+    let used = edit.used.expect("what the step did");
+    assert_eq!(edit.at_ms, Some(7));
+    assert_eq!(used.action, BridgeToolAction::Edit);
+    assert_eq!(used.operation, Some(BridgeFileOperation::Create));
+    assert_eq!(used.files, ["a<U+202E>.rs"]);
+    assert_eq!(used.program.as_deref(), Some("cargo<U+200B>"));
+    assert_eq!(used.tool.as_deref(), Some("open<U+2066>"));
+    assert_eq!(used.act.as_deref(), Some("click<U+202E>"));
+    let compacted = started(
+        ItemKind::Event,
+        ItemDetail::Event(Box::new(ChatEvent {
+            kind: ChatEventKind::Compaction,
+            tokens: Some((900, 90)),
+            from: vec!["Codex\u{202E}".to_owned()],
+            to: Some("Claude\u{200B}".to_owned()),
+            ..ChatEvent::default()
+        })),
+    )
+    .event
+    .expect("what happened");
+    assert_eq!(compacted.kind, BridgeChatEventKind::Compaction);
+    assert_eq!(
+        (compacted.tokens_before, compacted.tokens_after),
+        (Some(900), Some(90))
+    );
+    assert_eq!(compacted.from, ["Codex<U+202E>"]);
+    assert_eq!(compacted.to.as_deref(), Some("Claude<U+200B>"));
+    let declined = sequenced(
+        2,
+        AgentEvent::ItemCompleted {
+            turn: TurnId(1),
+            item: ItemId(1),
+            kind: ItemKind::CommandExecution,
+            text: String::new(),
+            status: ItemStatus::Declined,
+            duration_ms: None,
+            at_ms: None,
+            attached: Attached {
+                files: vec![Attachment {
+                    kind: AttachmentKind::File,
+                    id: "f".to_owned(),
+                    name: "a\u{202E}.txt".to_owned(),
+                    mime_type: "text/plain".to_owned(),
+                    size_bytes: 1,
+                }],
+                sizes: Vec::new(),
+            },
+        },
+    )
+    .item
+    .expect("the declined item");
+    let file = declined.files[0].clone();
+    assert_eq!(
+        (&*file.name, &*file.shown),
+        ("a\u{202E}.txt", "a<U+202E>.txt")
+    );
+    assert_eq!(Attachment::from(file).name, "a\u{202E}.txt");
+    assert!(declined.stopped && declined.declined && !declined.failed);
 }
 
 #[test]
@@ -809,6 +911,8 @@ fn a_started_item_crosses_with_the_request_warning_or_message_id_it_names() {
                 item: ItemId(4),
                 kind,
                 detail,
+                at_ms: None,
+                attached: Default::default(),
             },
         )
         .item

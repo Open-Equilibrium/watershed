@@ -3,9 +3,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
+use super::desired::{Plan, Verdict};
 use super::server_tools::digest;
 use super::tools::T3_NAME;
-use super::{Blocks, Follows, MAX_ENTRIES, MAX_NAME, MAX_TOTAL, ToolChoice, check_name, json};
+use super::{
+    Block, Blocks, Follows, MAX_ENTRIES, MAX_NAME, MAX_TOTAL, ToolChoice, check_name, json,
+};
 use crate::store::failed;
 
 pub(crate) const SCHEMA: &str = "
@@ -23,6 +26,37 @@ pub struct Sets {
     pub skill_ids: BTreeMap<String, String>,
     #[serde(default)]
     pub server_ids: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sent: Option<Sent>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct Sent {
+    pub workspace: String,
+    pub blocks: Vec<SentBlock>,
+    pub own: Vec<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct SentBlock {
+    pub block: Block,
+    pub id: Option<String>,
+}
+
+impl Sent {
+    pub(crate) fn taken(mut self, plan: &Plan, before: Option<&Self>) -> Self {
+        let kept = |block: &Block| {
+            let mut verdicts = plan.verdicts.iter();
+            verdicts.any(|(at, verdict)| at == block && matches!(verdict, Verdict::Keep(_)))
+        };
+        let differing = self.blocks.iter().filter(|sent| kept(&sent.block));
+        let differing: Vec<String> = differing.filter_map(|sent| sent.id.clone()).collect();
+        let had = |id: &String| before.is_some_and(|before| before.own.contains(id));
+        self.own.retain(|id| had(id) || !differing.contains(id));
+        self.blocks
+            .retain(|sent| plan.target.holds(&sent.block) && !kept(&sent.block));
+        self
+    }
 }
 
 fn direct_name(server: &str, sets: &BTreeSet<&String>) -> String {
