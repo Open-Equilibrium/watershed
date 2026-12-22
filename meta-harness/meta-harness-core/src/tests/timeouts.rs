@@ -1,6 +1,9 @@
 use std::time::Duration;
 
+use futures_util::{SinkExt, StreamExt};
+use serde_json::json;
 use tokio::net::TcpListener;
+use tokio_tungstenite::tungstenite::Message;
 
 use crate::remote::{Host, connection_lost};
 
@@ -37,5 +40,34 @@ async fn a_peer_that_goes_silent_after_connecting_fails_its_calls() {
         .await
         .expect("the call gives up");
     let error = answer.expect_err("a silent peer fails the call");
+    assert!(connection_lost(&error), "{error}");
+}
+
+#[tokio::test]
+async fn a_probe_ends_a_dead_connection_soon_and_leaves_a_live_one() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("ws://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        let (socket, _) = listener.accept().await.unwrap();
+        let mut socket = tokio_tungstenite::accept_async(socket).await.unwrap();
+        while let Some(Ok(message)) = socket.next().await {
+            if message.is_text() {
+                let answer = json!({"id": 1, "error": "no"}).to_string();
+                socket.send(Message::Text(answer.into())).await.unwrap();
+                break;
+            }
+        }
+        std::future::pending::<()>().await;
+    });
+    let host = Host::connect_to(&url, "token", "test").await.unwrap();
+    host.probe().await;
+    let answer = super::within("an answer after the pong", host.status()).await;
+    assert_eq!(answer.unwrap_err(), "no");
+    tokio::time::pause();
+    let answer = async || tokio::time::timeout(Duration::from_secs(20), host.status()).await;
+    assert!(answer().await.is_err(), "a live connection stays");
+    host.probe().await;
+    let error = answer().await.expect("the dead connection ends");
+    let error = error.unwrap_err();
     assert!(connection_lost(&error), "{error}");
 }
