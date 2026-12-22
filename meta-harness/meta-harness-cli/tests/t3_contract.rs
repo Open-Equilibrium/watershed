@@ -323,6 +323,7 @@ async fn an_agent_cannot_use_the_commands_that_act_for_a_person() {
         &["attach", "t"],
         &["sessions", "answer", "t", "r", "accept"],
         &["schedule", "list"],
+        &["metrics"],
     ] {
         for thread in [None, Some("thread-1")] {
             let (code, error) = meta(args, thread);

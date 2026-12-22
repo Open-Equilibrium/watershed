@@ -4,6 +4,7 @@ mod guard;
 mod hosts;
 mod install;
 mod login;
+mod metrics;
 mod pairing;
 mod runs;
 mod schedule;
@@ -81,13 +82,14 @@ usage: meta <command>
   schedule edit TASK        change what the options of add name, and nothing else
   schedule pause | resume | run | remove TASK
                             run starts it now
+  metrics [--days N]        print the tokens, cost and limits of the last 30 or N days
   install [--prefix PATH] [--no-service]
                             on Windows: install this download and start the login service
   service install           start the login service, also after each login and crash
   service uninstall         stop and remove the login service
   uninstall                 remove the login service and this installation; data stays
 
-run, attach, sessions and schedule take --json for scripts and refuse to run inside an
+run, attach, sessions, schedule and metrics take --json for scripts and refuse to run inside an
 agent's session or a thread's terminal.
 Meta-Harness keeps its data in META_HARNESS_HOME, else ~/.meta-harness.";
 
@@ -157,6 +159,7 @@ async fn run(args: &[&str]) -> Result<ExitCode, String> {
         ["schedule", rest @ ..] => {
             say(&schedule::schedule(&guard::person(&home).await?, rest).await?)
         }
+        ["metrics", rest @ ..] => say(&metrics::metrics(&guard::person(&home).await?, rest).await?),
         ["serve"] => serve(home).await,
         ["serve", "--home", folder, "--log", log] => {
             log_to(Path::new(log))?;

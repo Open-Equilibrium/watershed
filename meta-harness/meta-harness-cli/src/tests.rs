@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use meta_harness_core::{Access, AcpAgent, ClientKind, Service, ServiceConfig, TurnStatus, remote};
 use serde_json::{Value, json};
 
+use crate::metrics::metrics;
 use crate::runs::{End, attach, run};
 use crate::schedule::schedule;
 use crate::sessions::{open, sessions};
@@ -331,5 +332,11 @@ async fn a_script_starts_reads_answers_steers_and_stops_threads() {
     let refused = sessions(&host, &["answer", secret, request, "tok_1"]).await;
     assert!(refused.unwrap_err().contains("enter it in Liquid"));
 
+    let used = metrics(&host, &["--days", "7", "--json"]).await.unwrap();
+    let used: Value = serde_json::from_str(&used).unwrap();
+    assert_eq!(
+        (&used["days"], used["models"].is_array()),
+        (&json!(7), true)
+    );
     service.stop().await;
 }
