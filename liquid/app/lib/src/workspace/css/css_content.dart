@@ -106,7 +106,7 @@ final class ContentPainter {
       case 'svg':
         final whole = _snapped(at, box, box.rect);
         final by = whole.topLeft - box.rect.topLeft - at;
-        SvgPainter(box, measure.shaper).paint(
+        SvgPainter(box, measure.shaper, away: seatOf(box) - at).paint(
           canvas,
           space.shift(by),
           clipped: box.clips,
@@ -199,7 +199,11 @@ final class ContentPainter {
         ..clipRRect(_filled(at, box));
       final size = concrete(measure.natural(drawing)!, space.size);
       final placed = fitted(space, size, fit, box);
-      SvgPainter(drawing, measure.shaper).paint(canvas, placed);
+      SvgPainter(
+        drawing,
+        measure.shaper,
+        away: seatOf(box) - at,
+      ).paint(canvas, placed);
       canvas.restore();
     } else if (ink.images('${box.props['src']}') case final image?) {
       _picture(canvas, space, at, box, image);

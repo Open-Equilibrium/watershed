@@ -29,15 +29,50 @@ void main() {
     expect(seen, [0, 191, 255, 255, 102, 0]);
   });
 
+  test('a rectangle in a picture set down between dots', () async {
+    const rect = Rect.fromLTRB(1.25, 0, 3.75, 1);
+    final seen = await _alphas((canvas) {
+      canvas.translate(0.75, 0);
+      final recorder = PictureRecorder();
+      final inner = Canvas(recorder);
+      expect(
+        fillSharp(inner, rect, ink(), away: const Offset(0.75, 0)),
+        isTrue,
+      );
+      canvas.drawPicture(recorder.endRecording());
+    }, 6);
+    expect(seen, [0, 0, 255, 255, 128, 0]);
+  });
+
   test('a line within one dot shows by its width', () async {
     final line = ink()..strokeWidth = 0.4;
     final path = Path()
       ..moveTo(1.5, -4)
       ..lineTo(1.5, 4);
     final seen = await _alphas((canvas) {
-      expect(fillSharp(canvas, straightLine(path, line)!, line), isTrue);
+      expect(
+        fillSharp(canvas, straightLines(path, line)!.single, line),
+        isTrue,
+      );
     }, 3);
     expect(seen, [0, 102, 0]);
+  });
+
+  test('each straight line of a path shares its own dots', () async {
+    final path = Path()
+      ..moveTo(1.25, -4)
+      ..lineTo(1.25, 4)
+      ..moveTo(4.75, -4)
+      ..lineTo(4.75, 4);
+    final line = ink()..strokeWidth = 1;
+    final seen = await _alphas((canvas) {
+      for (final band in straightLines(path, line)!) {
+        fillSharp(canvas, band, line);
+      }
+    }, 6);
+    expect(seen, [64, 191, 0, 0, 191, 64]);
+    line.color = const Color(0x80000000);
+    expect(straightLines(path, line), isNull);
   });
 
   test('a frame between dots shares them between its sides', () async {
@@ -73,7 +108,7 @@ void main() {
       ..moveTo(0, 0)
       ..lineTo(4, 0)
       ..lineTo(2, 0);
-    expect(straightLine(bent, ink()..strokeWidth = 1), isNull);
+    expect(straightLines(bent, ink()..strokeWidth = 1), isNull);
   });
 
   test('a half ticked box shows a dash', () async {
@@ -81,7 +116,7 @@ void main() {
       final box = Box('input', {
         'type': 'checkbox',
         if (half) 'half': true else 'checked': true,
-      }, CssStyle(const {'appearance': 'auto'}));
+      }, CssStyle(const {'appearance': 'auto'}))..size = const Size(32, 32);
       final recorder = PictureRecorder();
       NativePainter(
         Canvas(recorder),

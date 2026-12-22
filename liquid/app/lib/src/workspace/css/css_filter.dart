@@ -261,6 +261,21 @@ ColorFilter? _colourFilter(String name, double amount) {
   return null;
 }
 
+List<ColorFilter>? tints(List<Object?> filters) {
+  final made = <ColorFilter>[];
+  for (final raw in filters) {
+    final part = raw! as List<Object?>;
+    final name = '${part[0]}';
+    if (name == 'drop-shadow' || name == 'blur' && number(part[1]) <= 0) {
+      continue;
+    }
+    final next = name == 'blur' ? null : _colourFilter(name, number(part[1]));
+    if (next == null) return null;
+    made.add(next);
+  }
+  return made;
+}
+
 bool namesFilter(Object? filter) => filter is List && filter.first == 'url';
 
 bool changes(List<Object?> filters) =>

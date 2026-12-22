@@ -639,3 +639,18 @@ svg { display: block; width: 120px; height: 90px; } text { font: 0.5px Ahem; fil
 .page { padding: 4.3px; } .m { shape-rendering: crispEdges; } .k rect { fill: rgba(200, 30, 60, 0.4); stroke: #246; stroke-width: 1.3; }
 ---
 <div className="page"><svg className="m" width="87" height="45" viewBox="0 0 6 3"><rect x="0" y="0" width="1" height="1" /><rect x="1" y="0" width="1" height="1" /><rect x="2" y="1" width="1" height="1" /><rect x="3" y="1" width="1.02" height="1" /><rect x="4" y="1" width="1" height="1" /><rect x="4" y="2" width="1" height="1" /></svg><svg className="k" width="90" height="50"><rect x="4.4" y="3.2" width="30" height="20" /><rect x="50.1" y="8.7" width="22.3" height="31" /></svg></div>
+
+=== lines-of-one-path-between-dots widths=300 paint=1
+.h { padding-top: .39px; } .p { position: relative; } svg { display: block; width: 100%; }
+---
+<div className="h"><div className="p"><svg viewBox="0 0 160 60"><rect width="160" height="60" fill="#d9e4ea" /><path d="M10.2 4V56M20.1 4V56M4 30.4H156" stroke="#234" strokeWidth="3" /><path d="M60.2 4V56M70.1 4V56M54 44.4H156" stroke="#a34" strokeOpacity=".5" strokeWidth="3" /><line x1="90" x2="150" y1="10" y2="10" stroke="#a34" strokeWidth="2.3" strokeDasharray="7.1 3.3" /></svg></div></div>
+
+=== drawings-end-at-whole-dots widths=300,301 paint=1
+.h { padding-top: .1px; } svg { display: block; width: 100%; } .i { display: inline; width: 33.3px; height: 20.3px; } .b { padding: 1.3px; border: 1px solid #a00; } .r { border-radius: 5px; }
+---
+<div className="h">
+  <svg viewBox="0 0 400 110.0667"><rect width="400" height="110.0667" fill="#393" /></svg>
+  <svg className="b" viewBox="0 0 400 53"><rect width="500" height="80" fill="#339" /></svg>
+  <svg className="b r" viewBox="0 0 400 53"><rect width="500" height="80" fill="#339" /></svg>
+  <svg className="i" viewBox="0 0 10 5" preserveAspectRatio="none"><rect width="10" height="5" fill="#933" /></svg>
+</div>

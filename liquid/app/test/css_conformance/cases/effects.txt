@@ -268,3 +268,8 @@
 .v4 { left: 320px; filter: blur(8px); transform: scale(0.5); }
 ---
 <div className="page"><div className="v1" /><div className="v2" /><div className="v3">x</div><div className="v4" /></div>
+
+=== colours-changed-in-turn widths=300,301 paint=1
+.h { padding-top: .27px; } .a, .b, .c { height: 31.4px; border: 3px solid #a50; background: linear-gradient(90deg, #3b4248 50%, #fff 50%); margin-bottom: 4px; } .a { filter: grayscale(1) brightness(1.5) contrast(1.4); } .b { filter: contrast(1.4) brightness(1.5) opacity(.6) sepia(.4); } .c { filter: invert(1) hue-rotate(50deg); will-change: transform; opacity: .7; }
+---
+<div className="h"><div className="a" /><div className="b" /><div className="c" /></div>

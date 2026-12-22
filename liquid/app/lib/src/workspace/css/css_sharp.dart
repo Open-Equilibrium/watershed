@@ -2,11 +2,21 @@ import 'package:flutter/painting.dart';
 
 const _whole = 1 / 256;
 
-bool fillSharp(Canvas canvas, Rect rect, Paint paint, {Rect? hole}) {
+const _bands = 512;
+
+bool fillSharp(
+  Canvas canvas,
+  Rect rect,
+  Paint paint, {
+  Rect? hole,
+  Offset away = Offset.zero,
+}) {
   final m = canvas.getTransform();
   if (paint.shader != null || paint.maskFilter != null) return false;
   if (paint.imageFilter != null || paint.colorFilter != null) return false;
   if (m[1] != 0 || m[4] != 0 || m[3] != 0 || m[7] != 0) return false;
+  m[12] += away.dx;
+  m[13] += away.dy;
   if (m[0] <= 0 || m[5] <= 0 || rect.isEmpty || !rect.isFinite) return false;
   Rect dots(Rect given) {
     final placed = Rect.fromLTRB(
@@ -91,23 +101,30 @@ double _share(Rect? shape, Rect cell) {
   return (outer: bounds.inflate(half), inner: bounds.deflate(half));
 }
 
-Rect? straightLine(Path path, Paint paint) {
-  final bounds = path.getBounds();
-  final half = paint.strokeWidth / 2;
-  final flat = bounds.height == 0 && bounds.width > 0;
-  if (!flat && !(bounds.width == 0 && bounds.height > 0)) return null;
+List<Rect>? straightLines(Path path, Paint paint) {
   if (paint.strokeCap == StrokeCap.round) return null;
-  final metrics = path.computeMetrics().iterator;
-  if (!metrics.moveNext()) return null;
-  final length = metrics.current.length;
-  if ((length - bounds.longestSide).abs() > 1e-3 || metrics.moveNext()) {
-    return null;
-  }
+  final half = paint.strokeWidth / 2;
   final more = paint.strokeCap == StrokeCap.square ? half : 0.0;
-  return Rect.fromLTRB(
-    bounds.left - (flat ? more : half),
-    bounds.top - (flat ? half : more),
-    bounds.right + (flat ? more : half),
-    bounds.bottom + (flat ? half : more),
-  );
+  final bands = <Rect>[];
+  for (final metric in path.computeMetrics()) {
+    final start = metric.getTangentForOffset(0)?.position;
+    final end = metric.getTangentForOffset(metric.length)?.position;
+    if (metric.isClosed || start == null || end == null) return null;
+    final band = Rect.fromPoints(start, end);
+    final flat = band.height == 0;
+    if (!flat && band.width > 0 || band.longestSide <= 0) return null;
+    if ((metric.length - band.longestSide).abs() > 1e-3) return null;
+    if (bands.length == _bands) return null;
+    bands.add(
+      Rect.fromLTRB(
+        band.left - (flat ? more : half),
+        band.top - (flat ? half : more),
+        band.right + (flat ? more : half),
+        band.bottom + (flat ? half : more),
+      ),
+    );
+  }
+  final clear = paint.color.a < 1 || paint.blendMode != BlendMode.srcOver;
+  if (bands.isEmpty || bands.length > 1 && clear) return null;
+  return bands;
 }

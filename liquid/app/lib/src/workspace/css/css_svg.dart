@@ -20,10 +20,12 @@ const _black = Color(0xff000000);
 const _crisp = {'crispedges', 'optimizespeed'};
 
 final class SvgPainter {
-  SvgPainter(this.svg, this.shaper, [Rect? view]) : view = view ?? viewOf(svg);
+  SvgPainter(this.svg, this.shaper, {Rect? view, this.away = Offset.zero})
+    : view = view ?? viewOf(svg);
 
   final Box svg;
   final TextShaper shaper;
+  final Offset away;
   Rect view;
   var _solid = false;
   late final _servers = SvgServers(ink, _shape);
@@ -36,7 +38,7 @@ final class SvgPainter {
 
   void paint(Canvas canvas, Rect rect, {bool clipped = true, RRect? shape}) {
     canvas.save();
-    if (shape != null && !shape.isRect) {
+    if (shape != null) {
       canvas.clipRRect(shape);
     } else if (clipped) {
       canvas.clipRect(rect);
@@ -251,7 +253,9 @@ final class SvgPainter {
           final fill = _filled(canvas, box, bounds, alpha);
           if (fill == null) continue;
           fill.isAntiAlias = !crisp;
-          if (sharpBox(box) && fillSharp(canvas, bounds, fill)) continue;
+          if (sharpBox(box) && fillSharp(canvas, bounds, fill, away: away)) {
+            continue;
+          }
           canvas.drawPath(path, fill);
         case 'stroke':
           final stroke = _stroked(canvas, box, bounds, alpha);
@@ -312,14 +316,30 @@ final class SvgPainter {
         for (final dash in pattern) dash * scale,
       ], resolve(style.map['stroke-dashoffset'], basis) * scale);
     }
-    final band = straightLine(line, stroke);
-    if (band != null && fillSharp(canvas, band, stroke)) return;
+    final bands = stroke.shader == null ? straightLines(line, stroke) : null;
+    if (bands != null) {
+      final fill = Paint()
+        ..color = stroke.color
+        ..isAntiAlias = stroke.isAntiAlias;
+      for (final band in bands) {
+        if (!fillSharp(canvas, band, fill, away: away)) {
+          canvas.drawRect(band, fill);
+        }
+      }
+      return;
+    }
     if (sharpBox(box) &&
         pattern.isEmpty &&
         style.n('stroke-miterlimit', 4) > math.sqrt2) {
       final frame = straightFrame(line, stroke);
       if (frame != null &&
-          fillSharp(canvas, frame.outer, stroke, hole: frame.inner)) {
+          fillSharp(
+            canvas,
+            frame.outer,
+            stroke,
+            hole: frame.inner,
+            away: away,
+          )) {
         return;
       }
     }
