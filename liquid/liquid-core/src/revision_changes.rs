@@ -318,12 +318,15 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn touches_block(&mut self, action: &Action, block: &BlockId) -> bool {
         action.changes.iter().any(|(document, hash)| {
-            self.targets(document, hash).is_ok_and(|found| {
-                found.iter().any(|(target, _)| match target {
-                    Target::Block(id) | Target::Table(id) => id == block.as_str(),
-                    Target::Row(table, _) | Target::Field(table, _) => table == block.as_str(),
-                    _ => false,
-                })
+            self.doc(document).is_ok_and(|doc| {
+                written_paths(doc, hash)
+                    .iter()
+                    .filter_map(|path| target(document, path))
+                    .any(|target| match target {
+                        Target::Block(id) | Target::Table(id) => id == block.as_str(),
+                        Target::Row(table, _) | Target::Field(table, _) => table == block.as_str(),
+                        _ => false,
+                    })
             })
         })
     }
