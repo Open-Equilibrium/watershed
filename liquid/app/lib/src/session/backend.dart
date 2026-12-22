@@ -272,6 +272,36 @@ class HostBackend {
   Future<void> deleteScheduledTask(String id) =>
       _host.deleteScheduledTask(id: id);
 
+  Future<BridgeAddedRoutine> addScheduledTask(
+    String title,
+    String prompt,
+    BridgeSchedule schedule,
+    BridgeDelivery delivery,
+    List<BridgeWebhookFilter> filters,
+    BridgeTaskSetup setup,
+  ) => _host.addScheduledTask(
+    title: title,
+    prompt: prompt,
+    schedule: schedule,
+    delivery: delivery,
+    filters: filters,
+    setup: setup,
+  );
+
+  Future<List<BridgeTaskProject>> taskProjects() =>
+      _host.scheduledTaskProjects();
+
+  Future<String> taskWebhook(String id) => _host.scheduledTaskWebhook(id: id);
+
+  Future<String> renewTaskWebhook(String id) =>
+      _host.renewScheduledTaskWebhook(id: id);
+
+  Future<List<BridgeWebhookDelivery>> taskDeliveries(String id) =>
+      _host.scheduledTaskDeliveries(id: id);
+
+  Future<BridgeWebhookRequest> taskRequest(String id, String delivery) =>
+      _host.scheduledTaskRequest(id: id, delivery: delivery);
+
   Future<void> updateProvider(String instance) =>
       _host.updateProvider(instance: instance);
 

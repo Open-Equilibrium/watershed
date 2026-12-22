@@ -193,7 +193,7 @@ extension SessionHosts on SessionState {
         final starred = await view.favorites();
         draft.providers.value = listed;
         draft.favorites.value = starred;
-        draft.model.value ??= _offeredDefault(listed) ?? _firstModel(listed);
+        draft.model.value ??= startModel(listed);
         await _standIn(draft, view);
       }
       final git = draft.git.value;

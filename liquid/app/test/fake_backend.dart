@@ -816,6 +816,63 @@ class FakeAgentHost with CallHooks implements HostBackend {
 
   final taskEdits = <BridgeTaskEdit>[];
 
+  final taskSetups = <BridgeTaskSetup>[];
+  final taskFilters = <List<BridgeWebhookFilter>>[];
+
+  @override
+  Future<BridgeAddedRoutine> addScheduledTask(
+    String title,
+    String prompt,
+    BridgeSchedule schedule,
+    BridgeDelivery delivery,
+    List<BridgeWebhookFilter> filters,
+    BridgeTaskSetup setup,
+  ) async {
+    calls.add('add $title ${schedule.kind.name} ${delivery.name}');
+    taskSetups.add(setup);
+    taskFilters.add(filters);
+    await hook('addScheduledTask');
+    return BridgeAddedRoutine(
+      id: 'task-8',
+      webhook: schedule.kind == BridgeScheduleKind.webhook
+          ? await taskWebhook('task-8')
+          : null,
+    );
+  }
+
+  List<BridgeTaskProject> taskProjectList = [];
+
+  @override
+  Future<List<BridgeTaskProject>> taskProjects() async {
+    await hook('taskProjects');
+    return taskProjectList;
+  }
+
+  var _rotated = 0;
+
+  @override
+  Future<String> taskWebhook(String id) async =>
+      'http://mini.example:3773/api/hooks/$id/token-$_rotated';
+
+  @override
+  Future<String> renewTaskWebhook(String id) async {
+    calls.add('rotate $id');
+    _rotated++;
+    return taskWebhook(id);
+  }
+
+  List<BridgeWebhookRequest> requestList = [];
+
+  @override
+  Future<List<BridgeWebhookDelivery>> taskDeliveries(String id) async {
+    await hook('taskDeliveries');
+    return [for (final request in requestList) request.delivery];
+  }
+
+  @override
+  Future<BridgeWebhookRequest> taskRequest(String id, String delivery) async =>
+      requestList.firstWhere((request) => request.delivery.id == delivery);
+
   @override
   Future<void> deleteScheduledTask(String id) async => calls.add('delete $id');
 

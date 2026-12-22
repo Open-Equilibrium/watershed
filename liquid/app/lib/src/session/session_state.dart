@@ -294,6 +294,9 @@ class SessionState {
         : null;
   }
 
+  BridgeModelChoice? startModel(List<BridgeProvider> offered) =>
+      _offeredDefault(offered) ?? _firstModel(offered);
+
   void _chatDefaultsChanged() {
     final setting = chatSettings?.value.newThreadPermissions;
     if (setting != _permissionSetting) {
@@ -308,10 +311,7 @@ class SessionState {
     if (choice != _modelSetting) {
       _modelSetting = choice;
       if (thread.draft) {
-        thread._startWith(
-          _offeredDefault(thread.providers.value) ??
-              _firstModel(thread.providers.value),
-        );
+        thread._startWith(startModel(thread.providers.value));
         if (thread.viewHost case final host?) {
           unawaited(_standIn(thread, host));
         }
