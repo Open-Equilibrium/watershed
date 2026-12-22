@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../agent/browser_rows.dart';
 import '../agent/chat_settings.dart';
 import '../agent/model_picker.dart' show ModelMenu;
 import '../agent/permissions_menu.dart' show permissionsText;
@@ -9,7 +10,6 @@ import '../controls.dart';
 import '../diff/diff_settings.dart';
 import '../rust/api/session.dart';
 import '../session/session_state.dart';
-import 'browser_rows.dart';
 import 'host_settings_pane.dart';
 
 SettingRow _choice<T>(

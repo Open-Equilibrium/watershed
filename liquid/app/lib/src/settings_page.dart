@@ -169,6 +169,8 @@ class _SettingsPageState extends State<SettingsPage> {
       final appearance? => AppearancePane(
         appearance: appearance,
         cardSettings: widget.cardSettings,
+        lookRows: (look, onChanged) =>
+            LookRows(look: look, onChanged: onChanged),
       ),
       null => null,
     },

@@ -7,8 +7,11 @@ import '../controls.dart';
 import '../menu.dart';
 import '../owned_subtree.dart';
 import '../session/session_state.dart';
+import '../terminal/thread_terminal.dart';
 import '../theme/icons.dart';
+import '../workspace/confirm_danger.dart';
 import '../workspace/section/section_links.dart' show Links;
+import 'chat_settings.dart';
 
 class RowAction {
   const RowAction(
@@ -143,6 +146,19 @@ Future<void> confirmArchiveSession(
   }
   await state.archive(listed, archived: true);
 }
+
+Future<bool> confirmCloseTerminal(
+  BuildContext context,
+  ChatSettingsController? settings,
+  ThreadTerminal terminal,
+) async =>
+    !(settings?.value.confirmTerminalClose ?? true) ||
+    await confirmDanger(
+      context,
+      title: 'Close terminal “${terminal.label}”?',
+      action: 'Close terminal',
+      text: 'This stops the running process and clears its history.',
+    );
 
 bool asksBeforeDelete(SessionState state) =>
     state.chatSettings?.value.confirmDelete ?? true;

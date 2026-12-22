@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../agent/browser_zoom.dart' show zoomPercent;
+import 'browser_zoom.dart' show zoomPercent;
 import '../browser/browser_address.dart';
 import '../browser/browser_defaults.dart';
 import '../browser/browser_engine.dart';
@@ -13,9 +13,9 @@ import '../menu.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'host_settings_pane.dart';
-import 'number_field.dart';
-import 'setting_menu.dart';
+import '../settings/host_settings_pane.dart';
+import '../settings/number_field.dart';
+import '../settings/setting_menu.dart';
 
 const _responsive = (width: 1280, height: 800, preset: null, aspectRatio: null);
 

@@ -357,7 +357,11 @@ class ThreadRightPanel extends StatelessWidget {
         final terminals = panels.terminals;
         return terminals == null
             ? null
-            : TerminalPanel(terminals: terminals, settings: state.chatSettings);
+            : TerminalPanel(
+                terminals: terminals,
+                confirmClose: (context, terminal) =>
+                    confirmCloseTerminal(context, state.chatSettings, terminal),
+              );
       case RightTab.pullRequest:
         return PullRequestTab(state: state, diffSettings: diffSettings);
       case RightTab.linked:

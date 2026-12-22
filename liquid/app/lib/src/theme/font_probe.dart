@@ -11,7 +11,6 @@ double _width(String text, List<String> families) {
       style: TextStyle(
         fontFamily: families.first,
         fontFamilyFallback: families,
-        fontSize: 32,
       ),
     ),
     textDirection: TextDirection.ltr,

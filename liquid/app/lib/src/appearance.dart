@@ -4,7 +4,6 @@ import 'agent/session_card_rows.dart';
 import 'agent/session_card_settings.dart';
 import 'controls.dart';
 import 'menu.dart';
-import 'settings/look_rows.dart';
 import 'settings_file.dart';
 import 'theme/look.dart';
 import 'theme/theme.dart';
@@ -125,11 +124,14 @@ class AppearancePane extends StatelessWidget {
     super.key,
     required this.appearance,
     this.cardSettings,
+    this.lookRows,
   });
 
   final AppearanceController appearance;
 
   final SessionCardSettingsController? cardSettings;
+
+  final Widget Function(Look look, ValueChanged<Look> onChanged)? lookRows;
 
   void _change(Appearance Function(Appearance appearance) change) =>
       appearance.change(change(appearance.value));
@@ -212,9 +214,9 @@ class AppearancePane extends StatelessWidget {
                 _ThreadDetailsMenu(settings: cards),
                 note: 'Choose what the thread details card shows. You can also right-click the card.',
               ),
-            LookRows(
-              look: chosen.look,
-              onChanged: (look) => _change((it) => it.copyWith(look: look)),
+            ?lookRows?.call(
+              chosen.look,
+              (look) => _change((it) => it.copyWith(look: look)),
             ),
           ],
         ),

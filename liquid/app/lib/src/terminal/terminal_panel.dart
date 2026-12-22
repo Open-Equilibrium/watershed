@@ -3,19 +3,22 @@ import 'dart:async';
 import 'package:flterm/flterm.dart' show TerminalView;
 import 'package:flutter/material.dart';
 
-import '../agent/chat_settings.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import '../workspace/confirm_danger.dart';
 import 'terminal_theme.dart';
 import 'thread_terminal.dart';
 import 'thread_terminals.dart';
 
-class TerminalPanel extends StatelessWidget {
-  const TerminalPanel({super.key, required this.terminals, this.settings});
+typedef TerminalQuestion = Future<bool> Function(
+  BuildContext context,
+  ThreadTerminal terminal,
+);
 
-  final ChatSettingsController? settings;
+class TerminalPanel extends StatelessWidget {
+  const TerminalPanel({super.key, required this.terminals, this.confirmClose});
+
+  final TerminalQuestion? confirmClose;
 
   final ThreadTerminals terminals;
 
@@ -27,7 +30,7 @@ class TerminalPanel extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _Tabs(terminals: terminals, settings: settings),
+          _Tabs(terminals: terminals, confirmClose: confirmClose),
           Expanded(
             child: active == null
                 ? const SizedBox.shrink()
@@ -45,10 +48,10 @@ class TerminalPanel extends StatelessWidget {
 }
 
 class _Tabs extends StatelessWidget {
-  const _Tabs({required this.terminals, required this.settings});
+  const _Tabs({required this.terminals, required this.confirmClose});
 
   final ThreadTerminals terminals;
-  final ChatSettingsController? settings;
+  final TerminalQuestion? confirmClose;
 
   @override
   Widget build(BuildContext context) {
@@ -68,7 +71,7 @@ class _Tabs extends StatelessWidget {
                     _Tab(
                       terminal: terminal,
                       terminals: terminals,
-                      settings: settings,
+                      confirmClose: confirmClose,
                     ),
                 ],
               ),
@@ -92,24 +95,17 @@ class _Tab extends StatelessWidget {
   const _Tab({
     required this.terminal,
     required this.terminals,
-    required this.settings,
+    required this.confirmClose,
   });
 
   final ThreadTerminal terminal;
   final ThreadTerminals terminals;
-  final ChatSettingsController? settings;
+  final TerminalQuestion? confirmClose;
 
   Future<void> _close(BuildContext context) async {
-    if ((settings?.value.confirmTerminalClose ?? true) &&
-        !await confirmDanger(
-          context,
-          title: 'Close terminal “${terminal.label}”?',
-          action: 'Close terminal',
-          text: 'This stops the running process and clears its history.',
-        )) {
-      return;
+    if (await confirmClose?.call(context, terminal) ?? true) {
+      await terminals.close(terminal);
     }
-    await terminals.close(terminal);
   }
 
   @override

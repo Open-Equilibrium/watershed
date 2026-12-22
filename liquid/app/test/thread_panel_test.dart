@@ -169,6 +169,7 @@ void main() {
 
   testWidgets('the Terminal tab follows the open thread: after a switch its '
       'terminals and their input belong to the new thread', (tester) async {
+    runIdleTasksDuringAnimations(tester);
     final chat = await showTwoThreads(tester);
     final first = chat.session;
     await chat.openPanel('Terminal');
@@ -199,5 +200,9 @@ void main() {
       hasLength(1),
     );
     expect(first.calls, isNot(contains(startsWith('terminal write'))));
+
+    await tap(tester, find.byTooltip('Close Terminal'));
+    expectOne(find.text('Close terminal “Terminal 1”?'));
+    expect(second.calls, isNot(contains('terminal close term-1')));
   });
 }
