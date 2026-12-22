@@ -5,6 +5,8 @@ import 'package:liquid/src/theme/light_seam.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
 
+import 'seam_kit.dart';
+
 final _theme = liquidTheme(.light);
 
 class _Device {
@@ -56,18 +58,6 @@ Future<void> _show(
   ),
 );
 
-int _lit(WidgetTester tester) => tester
-    .widgetList<CustomPaint>(
-      find.descendant(
-        of: find.byType(LightSeam),
-        matching: find.byType(CustomPaint),
-      ),
-    )
-    .where(
-      (paint) => paint.foregroundPainter.runtimeType.toString() == '_Light',
-    )
-    .length;
-
 bool _ticking() => SchedulerBinding.instance.transientCallbackCount > 0;
 
 void main() {
@@ -79,19 +69,19 @@ void main() {
     final seam = _seam(lights, (id: 'a', at: 10));
     await _show(tester, [seam]);
     await tester.pump();
-    expect(_lit(tester), 1);
+    expect(lit(tester), 1);
     await tester.pump(WsMetrics.motionSeam ~/ 2);
-    expect(_lit(tester), 1);
+    expect(lit(tester), 1);
     await tester.pump(WsMetrics.motionSeam);
     await tester.pump();
-    expect(_lit(tester), 0);
+    expect(lit(tester), 0);
     expect(_ticking(), isFalse);
     expect(tester.binding.hasScheduledFrame, isFalse);
 
     await _show(tester, [const SizedBox()]);
     await _show(tester, [seam]);
     await tester.pump();
-    expect(_lit(tester), 0);
+    expect(lit(tester), 0);
   });
 
   testWidgets('a change seen before Liquid was closed is not lit again, a '
@@ -106,7 +96,7 @@ void main() {
       _seam(reopened, (id: 'b', at: 20), key: const Key('new')),
     ]);
     await tester.pump();
-    expect(_lit(tester), 1);
+    expect(lit(tester), 1);
     expect(
       find.descendant(
         of: find.byKey(const Key('new')),
@@ -129,12 +119,12 @@ void main() {
     ]);
     await tester.pump();
     expect(find.byType(LightSeam, skipOffstage: false), findsOneWidget);
-    expect(_lit(tester), 0);
+    expect(lit(tester), 0);
     expect(tester.binding.hasScheduledFrame, isFalse);
     scroll.jumpTo(150);
     await tester.pump();
     await tester.pump();
-    expect(_lit(tester), 1);
+    expect(lit(tester), 1);
     await tester.pumpAndSettle();
   });
 
@@ -145,7 +135,7 @@ void main() {
       _seam(lights, (id: 'b', at: 20)),
     ]);
     await tester.pump();
-    expect(_lit(tester), 2);
+    expect(lit(tester), 2);
     await tester.pump(WsMetrics.motionSeam ~/ 2);
     expect(SchedulerBinding.instance.transientCallbackCount, 1);
     await tester.pumpAndSettle();
@@ -165,7 +155,7 @@ void main() {
       _seam(lights, (id: 'b', at: 20)),
     ]);
     await tester.pump();
-    expect(_lit(tester), 1);
+    expect(lit(tester), 1);
     await tester.pumpAndSettle();
   });
 
@@ -176,12 +166,12 @@ void main() {
     final seam = _seam(lights, (id: 'a', at: 10));
     await _show(tester, still: true, [seam]);
     await tester.pump();
-    expect(_lit(tester), 0);
+    expect(lit(tester), 0);
     expect(_ticking(), isFalse);
     await _show(tester, [const SizedBox()]);
     await _show(tester, [seam]);
     await tester.pump();
-    expect(_lit(tester), 0);
+    expect(lit(tester), 0);
   });
 
   testWidgets('a light stops when its place goes', (tester) async {
@@ -221,6 +211,6 @@ void main() {
       _seam(await device.open(), many.last),
     ]);
     await tester.pump();
-    expect(_lit(tester), 0);
+    expect(lit(tester), 0);
   });
 }

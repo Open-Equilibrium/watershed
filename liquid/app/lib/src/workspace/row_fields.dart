@@ -10,6 +10,7 @@ import '../rust/api/workspace.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'agent_cell.dart';
+import 'agent_review.dart';
 import 'cell_pickers.dart';
 import 'cell_values.dart';
 import 'field_panel.dart' show fieldKindIcon;
@@ -229,28 +230,43 @@ class _RowFieldsState extends State<RowFields> {
     _closePick();
   }
 
+  Widget _reviewed(BridgeField field, BridgeCell? held, Widget child) =>
+      reviewedCell(
+        context,
+        _data.block,
+        widget.row.id,
+        field.id,
+        child,
+        kind: field.kind,
+        value: held,
+      );
+
   Widget _shown(BridgeField field, BridgeCell? held) {
     final empty = switch (field.kind) {
       BridgeFieldKind.checkbox || BridgeFieldKind.formula => false,
       BridgeFieldKind.link => held == null || held.links.isEmpty,
       _ => held == null,
     };
-    return empty
-        ? Text('Empty', style: compactStyle(context.ws.textFaint))
-        : CellView(
-            cell: held,
-            kind: field.kind,
-            options: _data.options,
-            numbers: _data.numbers,
-            days: _data.dayFormat,
-            format: field.format,
-            onLink: switch (field.link) {
-              final table? => (row) => unawaited(
-                _data.views.state.openRow(table, row),
-              ),
-              null => null,
-            },
-          );
+    return _reviewed(
+      field,
+      held,
+      empty
+          ? Text('Empty', style: compactStyle(context.ws.textFaint))
+          : CellView(
+              cell: held,
+              kind: field.kind,
+              options: _data.options,
+              numbers: _data.numbers,
+              days: _data.dayFormat,
+              format: field.format,
+              onLink: switch (field.link) {
+                final table? => (row) => unawaited(
+                  _data.views.state.openRow(table, row),
+                ),
+                null => null,
+              },
+            ),
+    );
   }
 
   Widget _picked(
@@ -288,18 +304,22 @@ class _RowFieldsState extends State<RowFields> {
         if (!focused) _typed(field, text.text);
       },
       onKeyEvent: (_, event) => _key(field, event),
-      child: TextField(
-        focusNode: _nodeOf(field.id),
-        controller: text,
-        onSubmitted: (typed) {
-          _typed(field, typed);
-          widget.onSubmitted?.call();
-        },
-        textAlign: TextAlign.left,
-        style: compactStyle(ws.text),
-        decoration: InputDecoration.collapsed(
-          hintText: 'Empty',
-          hintStyle: TextStyle(color: ws.textFaint),
+      child: _reviewed(
+        field,
+        held,
+        TextField(
+          focusNode: _nodeOf(field.id),
+          controller: text,
+          onSubmitted: (typed) {
+            _typed(field, typed);
+            widget.onSubmitted?.call();
+          },
+          textAlign: TextAlign.left,
+          style: compactStyle(ws.text),
+          decoration: InputDecoration.collapsed(
+            hintText: 'Empty',
+            hintStyle: TextStyle(color: ws.textFaint),
+          ),
         ),
       ),
     );

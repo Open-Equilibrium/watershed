@@ -4,18 +4,37 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderStack;
 
 import '../controls.dart';
+import '../rust/api/database.dart';
 import '../rust/api/history.dart';
 import '../session/agents_state.dart' show HostAgent;
 import '../theme/glass.dart' show GlassRim;
 import '../theme/icons.dart';
+import '../theme/light_seam.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'history_dialog.dart' show agentName, whenOf;
 import 'workspace_state.dart';
 
+typedef _Place = ({
+  BridgeReviewMarkKind? kind,
+  String block,
+  String? row,
+  String? field,
+});
+
+_Place _placeOf(BridgeReviewMark mark) =>
+    (kind: mark.kind, block: mark.block, row: mark.row, field: mark.field);
+
+_Place _inRow(String table, String row) =>
+    (kind: null, block: table, row: row, field: null);
+
+SeamChange _changeOf(BridgePending pending) =>
+    (id: pending.action, at: pending.at);
+
 class PageReview extends ChangeNotifier {
   PageReview(this.state, this.page, this.agents) {
     state.reviews.addListener(_changed);
+    _sort();
     unawaited(_read());
   }
 
@@ -28,10 +47,42 @@ class PageReview extends ChangeNotifier {
   int _reads = 0;
   bool _disposed = false;
 
-  List<BridgePending> get steps => [
-    for (final pending in state.reviews.value)
-      if (shows(pending) && pending.action != marks.created) pending,
-  ];
+  var _pendings = const <String, BridgePending>{};
+  var _places = const <_Place, BridgeReviewMark>{};
+  var _numbers = const <String, List<int>>{};
+  var _steps = const <BridgePending>[];
+
+  List<BridgePending> get steps => _steps;
+
+  void _sort() {
+    _pendings = {
+      for (final pending in state.reviews.value) pending.action: pending,
+    };
+    _steps = [
+      for (final pending in state.reviews.value)
+        if (shows(pending) && pending.action != marks.created) pending,
+    ];
+    final numbers = {
+      for (final (index, step) in _steps.indexed) step.action: index + 1,
+    };
+    final places = <_Place, BridgeReviewMark>{};
+    final byBlock = <String, Set<int>>{};
+    for (final mark in marks.marks) {
+      if (!_pendings.containsKey(mark.action)) continue;
+      final (kind: _, :block, :row, field: _) = _placeOf(mark);
+      places.putIfAbsent(_placeOf(mark), () => mark);
+      if (row != null) {
+        places.putIfAbsent(_inRow(block, row), () => mark);
+      }
+      if (numbers[mark.action] case final number?) {
+        (byBlock[block] ??= {}).add(number);
+      }
+    }
+    _places = places;
+    _numbers = byBlock.map(
+      (block, numbers) => MapEntry(block, numbers.toList()..sort()),
+    );
+  }
 
   @protected
   bool shows(BridgePending pending) => pending.pages.contains(page);
@@ -65,7 +116,10 @@ class PageReview extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _changed() => unawaited(_read());
+  void _changed() {
+    _sort();
+    unawaited(_read());
+  }
 
   Future<void> _read() async {
     final read = ++_reads;
@@ -73,31 +127,21 @@ class PageReview extends ChangeNotifier {
       final found = await readMarks();
       if (_disposed || read != _reads) return;
       marks = found;
+      _sort();
       notifyListeners();
     } on Object catch (error) {
       if (!_disposed) state.readFailed(error);
     }
   }
 
-  BridgePending? _pending(String action) => state.reviews.value
-      .where((pending) => pending.action == action)
-      .firstOrNull;
+  BridgePending? _pending(String action) => _pendings[action];
 
   BridgeReviewMark? _find(
     BridgeReviewMarkKind kind,
     String block, {
     String? row,
     String? field,
-  }) => marks.marks
-      .where(
-        (mark) =>
-            mark.kind == kind &&
-            mark.block == block &&
-            mark.row == row &&
-            mark.field == field &&
-            _pending(mark.action) != null,
-      )
-      .firstOrNull;
+  }) => _places[(kind: kind, block: block, row: row, field: field)];
 
   BridgeReviewMark? block(String block) =>
       _find(BridgeReviewMarkKind.block, block);
@@ -107,6 +151,17 @@ class PageReview extends ChangeNotifier {
 
   BridgeReviewMark? cell(String table, String row, String field) =>
       _find(BridgeReviewMarkKind.cell, table, row: row, field: field);
+
+  BridgeReviewMark? inRow(String table, String row) =>
+      _places[_inRow(table, row)];
+
+  SeamChange? get change => switch (shown) {
+    final shown? => _changeOf(shown),
+    null => null,
+  };
+
+  SeamChange changeOf(BridgeReviewMark mark) =>
+      _changeOf(_pending(mark.action)!);
 
   List<BridgeReviewMark> removed(String table) => [
     for (final mark in marks.marks)
@@ -175,16 +230,7 @@ class PageReview extends ChangeNotifier {
         null => false,
       };
 
-  List<int> numbersAt(String block) {
-    final steps = this.steps;
-    return {
-      for (final mark in marks.marks)
-        if (mark.block == block)
-          if (steps.indexWhere((step) => step.action == mark.action)
-              case final index when index >= 0)
-            index + 1,
-    }.toList()..sort();
-  }
+  List<int> numbersAt(String block) => _numbers[block] ?? const [];
 
   @override
   void dispose() {
@@ -218,32 +264,79 @@ class ReviewView extends InheritedWidget {
   bool updateShouldNotify(ReviewView old) => view != old.view;
 }
 
+const _valueRoom = EdgeInsets.symmetric(horizontal: 4, vertical: 1);
+const _blockRoom = EdgeInsets.symmetric(
+  horizontal: WsMetrics.space2,
+  vertical: WsMetrics.space1,
+);
+const _overBorder = EdgeInsets.all(-1);
+
 Widget reviewedCell(
   BuildContext context,
   String table,
   String row,
   String field,
-  Widget child,
-) {
+  Widget child, {
+  required BridgeFieldKind kind,
+  required BridgeCell? value,
+}) {
   final review = ReviewScope.of(context);
   if (review == null) return child;
   final cell = review.cell(table, row, field);
-  final added = cell == null ? review.row(table, row) : null;
-  final mark = cell ?? added;
+  final mark = cell ?? review.row(table, row);
   if (mark == null) return child;
-  final ws = context.ws;
+  final empty = kind != .checkbox && (value == null || value.kind == .empty);
+  final tag = kind == .select && !empty;
   return Tooltip(
     key: ValueKey('review cell $row $field'),
     message: review.describe(mark, cell != null ? 'Changed' : 'Added'),
-    child: DecoratedBox(
-      decoration: BoxDecoration(
-        color: ws.tideUnder,
-        border: Border(bottom: BorderSide(color: ws.tide, width: 2)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 1),
-        child: child,
-      ),
+    child: cell == null
+        ? child
+        : LightSeam(
+            lights: review.state.seamLights,
+            change: review.changeOf(cell),
+            radius: tag ? WsMetrics.radius : 2,
+            room: tag ? .zero : _valueRoom,
+            child: empty
+                ? SizedBox(
+                    width: .infinity,
+                    height: WsMetrics.lhCompact,
+                    child: child,
+                  )
+                : child,
+          ),
+  );
+}
+
+Widget? reviewedRow(BuildContext context, String table, String row) {
+  final review = ReviewScope.of(context);
+  final mark = review?.row(table, row);
+  if (review == null || mark == null) return null;
+  return LightSeam(
+    key: ValueKey('review row $row'),
+    lights: review.state.seamLights,
+    change: review.changeOf(mark),
+    child: const SizedBox.expand(),
+  );
+}
+
+Widget reviewedCard(
+  BuildContext context,
+  String table,
+  String row,
+  Widget child,
+) {
+  final review = ReviewScope.of(context);
+  final mark = review?.inRow(table, row);
+  if (review == null || mark == null) return child;
+  return Tooltip(
+    key: ValueKey('review card $row'),
+    message: review.describe(mark, mark.kind == .row ? 'Added' : 'Changed'),
+    child: LightSeam(
+      lights: review.state.seamLights,
+      change: review.changeOf(mark),
+      room: _overBorder,
+      child: child,
     ),
   );
 }
@@ -266,15 +359,21 @@ class ReviewRemoved extends StatelessWidget {
       child: Tooltip(
         message: [for (final mark in removed) review.describe(mark, 'Removed')]
             .join('\n'),
-        child: Container(
+        child: Padding(
           key: ValueKey('review removed $table'),
-          margin: const EdgeInsets.only(top: WsMetrics.space2),
-          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-          decoration: roundedBox(ws.recess, border: ws.border),
-          child: Text(
-            '$count ${count == 1 ? 'row' : 'rows'} removed by '
-            '${by.length == 1 ? by.single : 'agents'}',
-            style: compactStyle(ws.textMuted),
+          padding: const EdgeInsets.all(WsMetrics.space3),
+          child: LightSeam(
+            lights: review.state.seamLights,
+            change: review.changeOf(removed.first),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+              decoration: roundedBox(ws.recess),
+              child: Text(
+                '$count ${count == 1 ? 'row' : 'rows'} removed by '
+                '${by.length == 1 ? by.single : 'agents'}',
+                style: compactStyle(ws.textMuted),
+              ),
+            ),
           ),
         ),
       ),
@@ -335,6 +434,17 @@ class ReviewMarked extends StatelessWidget {
                 message: review.describe(mark, 'Changed'),
                 child: viewed,
               ),
+        if (mark != null)
+          Positioned.fill(
+            child: LightSeam(
+              key: ValueKey('review seam $block'),
+              lights: review.state.seamLights,
+              change: review.changeOf(mark),
+              room: _blockRoom,
+              radius: 1,
+              child: const SizedBox.expand(),
+            ),
+          ),
         if (review.anchorsBlock(view, block))
           Positioned(
             left: 0,
@@ -363,49 +473,60 @@ class ReviewBanner extends StatelessWidget {
       final created = review.created;
       if (created == null) return const SizedBox.shrink();
       final ws = context.ws;
-      return Container(
+      return Padding(
         key: const Key('review banner'),
-        color: ws.tideUnder,
-        padding: const EdgeInsetsDirectional.only(
-          start: WsMetrics.space6,
-          end: 10,
-          top: WsMetrics.space2,
-          bottom: WsMetrics.space2,
+        padding: const EdgeInsets.symmetric(
+          horizontal: WsMetrics.space4,
+          vertical: WsMetrics.space3,
         ),
-        child: Row(
-          spacing: WsMetrics.space2,
-          children: [
-            Expanded(
-              child: Text.rich(
-                TextSpan(
-                  children: [
+        child: LightSeam(
+          lights: review.state.seamLights,
+          change: _changeOf(created),
+          child: Container(
+            decoration: roundedBox(ws.subtle),
+            padding: const EdgeInsetsDirectional.only(
+              start: WsMetrics.space4,
+              end: WsMetrics.space2,
+              top: WsMetrics.space2,
+              bottom: WsMetrics.space2,
+            ),
+            child: Row(
+              spacing: WsMetrics.space2,
+              children: [
+                Expanded(
+                  child: Text.rich(
                     TextSpan(
-                      text: review.nameOf(created.actor),
-                      style: TextStyle(
-                        color: ws.tide,
-                        fontWeight: WsMetrics.fwSemibold,
-                      ),
+                      children: [
+                        TextSpan(
+                          text: review.nameOf(created.actor),
+                          style: TextStyle(
+                            color: ws.tide,
+                            fontWeight: WsMetrics.fwSemibold,
+                          ),
+                        ),
+                        TextSpan(
+                          text: ' created this Page · ${whenOf(created.at)}',
+                        ),
+                      ],
                     ),
-                    TextSpan(
-                      text: ' created this Page · ${whenOf(created.at)}',
-                    ),
-                  ],
+                    style: compactStyle(ws.text),
+                  ),
                 ),
-                style: compactStyle(ws.text),
-              ),
+                SecondaryButton(
+                  key: const Key('review banner revert'),
+                  label: 'Revert',
+                  onPressed: () =>
+                      unawaited(review.state.revertChanges([created.action])),
+                ),
+                PrimaryButton(
+                  key: const Key('review banner keep'),
+                  label: 'Keep',
+                  onPressed: () =>
+                      unawaited(review.state.keep([created.action])),
+                ),
+              ],
             ),
-            SecondaryButton(
-              key: const Key('review banner revert'),
-              label: 'Revert',
-              onPressed: () =>
-                  unawaited(review.state.revertChanges([created.action])),
-            ),
-            PrimaryButton(
-              key: const Key('review banner keep'),
-              label: 'Keep',
-              onPressed: () => unawaited(review.state.keep([created.action])),
-            ),
-          ],
+          ),
         ),
       );
     },

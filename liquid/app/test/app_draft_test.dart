@@ -7,6 +7,7 @@ import 'package:liquid/src/rust/api/workspace.dart';
 import 'fake_workspace.dart';
 import 'focus_kit.dart';
 import 'page_kit.dart';
+import 'seam_kit.dart';
 
 const _draft = BridgeAppDraft(
   files: [BridgeAppFile(path: 'ui.tsx', text: 'New line\n')],
@@ -86,6 +87,26 @@ Future<void> _hover(WidgetTester tester, String text) async {
 }
 
 void main() {
+  for (final (writer, kind, id, seamed) in [
+    ('an agent', BridgeActorKind.agent, 'liquid-ai', findsOneWidget),
+    ('a person', BridgeActorKind.person, 'benedikt', findsNothing),
+  ]) {
+    testWidgets('a draft by $writer shows '
+        '${seamed == findsNothing ? 'no' : 'the'} Light seam', (tester) async {
+      await _openDraft(
+        tester,
+        BridgeAppDraft(
+          files: _draft.files,
+          check: _draft.check,
+          author: BridgeActor(kind: kind, id: id),
+          changes: _draft.changes,
+          connections: _draft.connections,
+        ),
+      );
+      expect(seamOver(find.byKey(const Key('app draft'))), seamed);
+    });
+  }
+
   testWidgets('Review changes lists the connections the draft changes', (
     tester,
   ) async {

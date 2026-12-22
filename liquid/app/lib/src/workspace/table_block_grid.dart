@@ -69,6 +69,8 @@ class _ColumnMenuButton extends StatelessWidget {
   );
 }
 
+const _rowSeam = 3.0;
+
 extension _TableBlockGrid on _TableBlockState {
   void _setTotal(BridgeField field, BridgeTotal? total) => _setQuery(
     _tabWrite(BridgeMutationKind.setTabTotal, field: field.id, total: total),
@@ -623,15 +625,23 @@ extension _TableBlockGrid on _TableBlockState {
                             row != null) {
                           return Align(
                             alignment: Alignment.centerLeft,
-                            child: AgentCell(
-                              state: _state,
-                              table: _block,
-                              row: row.id,
-                              title: rowTitle(row, _database!),
-                              worker: workerOn(row),
-                              onRemove: () => unawaited(
-                                _table.setCell(row.id, field.id, emptyValue),
+                            child: reviewedCell(
+                              context,
+                              _block,
+                              row.id,
+                              field.id,
+                              AgentCell(
+                                state: _state,
+                                table: _block,
+                                row: row.id,
+                                title: rowTitle(row, _database!),
+                                worker: workerOn(row),
+                                onRemove: () => unawaited(
+                                  _table.setCell(row.id, field.id, emptyValue),
+                                ),
                               ),
+                              kind: field.kind,
+                              value: cells[field.id],
                             ),
                           );
                         }
@@ -654,6 +664,8 @@ extension _TableBlockGrid on _TableBlockState {
                                     cells[field.id],
                                     _cells.uploadsOf(row.id, field.id),
                                   ),
+                                  kind: field.kind,
+                                  value: cells[field.id],
                                 ),
                         );
                         if (index > 0 || row == null) return shown;
@@ -680,6 +692,15 @@ extension _TableBlockGrid on _TableBlockState {
                       builder: (context, offered, _) => Stack(
                         children: [
                           shown,
+                          if (reviewedRow(context, _block, row.id)
+                              case final seam?)
+                            Positioned(
+                              left: _rowSeam,
+                              top: _rowSeam,
+                              right: _addWidth,
+                              bottom: _rowSeam + 1,
+                              child: seam,
+                            ),
                           ?reviewRowTarget(context, _block, row.id),
                           if (offered.isNotEmpty)
                             Positioned(
