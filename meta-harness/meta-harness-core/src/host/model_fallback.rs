@@ -40,11 +40,18 @@ fn exhausted_window<'a>(provider: &'a Value, model: &str, now_ms: i64) -> Option
         "claudeAgent" if any(["five_hour", "seven_day"]) => Some("monthly_spend"),
         _ => None,
     };
+    let slug = match driver {
+        "antigravity" => each(&provider["models"])
+            .find(|entry| each(&entry["aliases"]).any(|alias| alias == model))
+            .and_then(|entry| entry["slug"].as_str())
+            .unwrap_or(model),
+        _ => model,
+    };
     let sub_provider = model.split('/').next().unwrap_or_default();
     let mut exhausted = windows.iter().copied().filter(|window| {
         Some(id(window)) != outside_plan
             && window["usedPercent"].as_f64().unwrap_or_default() >= FULLY_USED_PERCENT
-            && names(&window["modelIds"], model)
+            && (names(&window["modelIds"], model) || names(&window["modelIds"], slug))
             && names(&window["providerIds"], sub_provider)
             && resets_ms(window).is_none_or(|resets| resets > now_ms)
     });
@@ -71,10 +78,6 @@ fn exhausted_window<'a>(provider: &'a Value, model: &str, now_ms: i64) -> Option
             used("apiPercentUsed").filter(|_| !own || used("autoPercentUsed").is_some())
         }
         "antigravity" => {
-            let slug = each(&provider["models"])
-                .find(|entry| each(&entry["aliases"]).any(|alias| alias == model))
-                .and_then(|entry| entry["slug"].as_str())
-                .unwrap_or(model);
             let gemini = slug.starts_with("gemini-");
             let metered = gemini || slug.starts_with("claude-") || slug.starts_with("gpt-");
             exhausted.find(|window| {
@@ -105,6 +108,8 @@ pub(crate) fn fallback_for(
         && next["installed"] == true
         && next["auth"]["status"] != "unauthenticated"
         && next["availability"] != "unavailable"
+        && next["status"] != "error"
+        && next["status"] != "disabled"
         && exhausted_window(next, &choice.model, now_ms).is_none();
     usable.then(|| ModelFallback {
         choice,

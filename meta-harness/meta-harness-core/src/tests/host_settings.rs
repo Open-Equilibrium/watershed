@@ -183,6 +183,15 @@ fn a_model_falls_back_only_while_its_own_allowance_is_used_up() {
         0
     ));
 
+    let mut named = provider("antigravity", vec![used("gemini-weekly", 100)]);
+    named["models"] = json!([{"slug": "gemini-4-pro", "aliases": ["default"]}]);
+    for listed in ["gemini-4-pro", "default"] {
+        named["usageLimits"]["windows"][0]["modelIds"] = json!([listed]);
+        assert!(falls_back(named.clone(), "default", 0), "{listed}");
+    }
+    named["usageLimits"]["windows"][0]["modelIds"] = json!(["gemini-4-flash"]);
+    assert!(!falls_back(named, "default", 0));
+
     let go = provider("opencode", vec![used("go_weekly", 100)]);
     assert!(falls_back(go.clone(), "opencode-go/glm", 0));
     assert!(!falls_back(go, "anthropic/claude", 0));
@@ -216,6 +225,8 @@ fn a_fallback_that_cannot_run_is_not_offered() {
         json!({"installed": false}),
         json!({"auth": {"status": "unauthenticated"}}),
         json!({"availability": "unavailable"}),
+        json!({"status": "error"}),
+        json!({"status": "disabled"}),
         json!({"usageLimits": {"windows": [used("weekly", 100)]}}),
     ] {
         assert_eq!(
@@ -224,6 +235,7 @@ fn a_fallback_that_cannot_run_is_not_offered() {
             "{changes}"
         );
     }
+    assert!(fallback_for(&with(json!({"status": "warning"})), &wanted, 0).is_some());
     let mut unset = with(json!({}));
     unset["settings"]["fallbackModelSelection"] = serde_json::Value::Null;
     assert_eq!(fallback_for(&unset, &wanted, 0), None);
