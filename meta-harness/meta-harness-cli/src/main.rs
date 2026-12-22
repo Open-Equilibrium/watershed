@@ -30,7 +30,7 @@ usage: meta <command>
   config revert REVISION    propose going back to an earlier revision
   config pending            list the proposals that wait for a decision
   config approve NUMBER     approve a proposal; new harness sessions use the new revision
-  config reject NUMBER      reject a proposal
+  config reject NUMBER      reject a proposal; approve and reject are not for agents
   config log                print the append-only configuration log
   config mcp set-env SERVER KEY | set-header SERVER KEY
                             set this host's value for an MCP server's variable or header from
@@ -173,6 +173,9 @@ async fn run(args: &[&str]) -> Result<ExitCode, sessions::Refused> {
             let status = connect(&home).await?.status().await?;
             println!("{}", status_text(&status));
             Ok(())
+        }
+        ["config", "approve" | "reject", ..] => {
+            config(&guard::person(&home).await?, &args[1..]).await
         }
         ["config", rest @ ..] => config(&connect(&home).await?, rest).await,
         ["remote", rest @ ..] => hosts::remote(&connect(&home).await?, rest).await,

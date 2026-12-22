@@ -295,6 +295,16 @@ async fn listed(host: &remote::Host) -> Vec<String> {
     threads.into_iter().map(|listed| listed.thread.id).collect()
 }
 
+struct Serving(std::process::Child);
+
+impl Drop for Serving {
+    fn drop(&mut self) {
+        let service = rustix::process::Pid::from_child(&self.0);
+        rustix::process::kill_process(service, rustix::process::Signal::TERM).unwrap();
+        self.0.wait().unwrap();
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn an_agent_cannot_use_the_commands_that_act_for_a_person() {
     let (dir, _repo, home) = fixture();
@@ -312,18 +322,33 @@ async fn an_agent_cannot_use_the_commands_that_act_for_a_person() {
                 .env("META_HARNESS_HOME", &home),
         };
         let done = command.output().unwrap();
+        let mut told = done.stdout;
+        told.extend(done.stderr);
         (
             done.status.code(),
-            String::from_utf8_lossy(&done.stderr).into_owned(),
+            String::from_utf8_lossy(&told).into_owned(),
         )
     };
     assert_eq!(meta(&["status"], None).0, Some(0));
+    let change = dir.path().join("change.json");
+    let text = r#"[{"instruction": {"name": "rules", "text": "Run the tests."}}]"#;
+    std::fs::write(&change, text).unwrap();
+    let (code, proposal) = meta(&["config", "propose", change.to_str().unwrap()], None);
+    assert_eq!(code, Some(0), "{proposal}");
+    let approve = ["config", "approve", proposal.trim()];
+    for args in [["config", "show"], ["config", "pending"], ["config", "log"]] {
+        assert_eq!(meta(&args, None).0, Some(0), "{args:?}");
+    }
+    let (_, error) = meta(&["config", "revert", "99"], None);
+    assert!(error.contains("no revision 99"), "{error}");
     for args in [
         &["run", "Hi", "--model", "scripted/scripted"][..],
         &["attach", "t"],
         &["sessions", "answer", "t", "r", "accept"],
         &["schedule", "list"],
         &["metrics"],
+        &approve,
+        &["config", "reject", proposal.trim()],
     ] {
         for thread in [None, Some("thread-1")] {
             let (code, error) = meta(args, thread);
@@ -332,4 +357,22 @@ async fn an_agent_cannot_use_the_commands_that_act_for_a_person() {
         }
     }
     service.stop().await;
+
+    let serving = std::process::Command::new(env!("CARGO_BIN_EXE_meta"))
+        .arg("serve")
+        .env("META_HARNESS_HOME", &home)
+        .spawn();
+    let _serving = Serving(serving.unwrap());
+    let ready = async {
+        while remote::Host::connect(&home, "contract").await.is_err() {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(60), ready)
+        .await
+        .unwrap();
+    for args in [&["schedule", "list"][..], &approve] {
+        let (code, told) = meta(args, None);
+        assert_eq!(code, Some(0), "{args:?}: {told}");
+    }
 }
