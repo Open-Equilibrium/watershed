@@ -25203,8 +25203,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeSource dco_decode_bridge_source(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 6)
-      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
     return BridgeSource(
       id: dco_decode_String(arr[0]),
       parent: dco_decode_opt_String(arr[1]),
@@ -25212,6 +25212,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       kind: dco_decode_bridge_source_kind(arr[3]),
       repository: dco_decode_opt_box_autoadd_bridge_source_repository(arr[4]),
       protected: dco_decode_bool(arr[5]),
+      gone: dco_decode_bool(arr[6]),
     );
   }
 
@@ -36667,6 +36668,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       deserializer,
     );
     var var_protected = sse_decode_bool(deserializer);
+    var var_gone = sse_decode_bool(deserializer);
     return BridgeSource(
       id: var_id,
       parent: var_parent,
@@ -36674,6 +36676,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       kind: var_kind,
       repository: var_repository,
       protected: var_protected,
+      gone: var_gone,
     );
   }
 
@@ -49364,6 +49367,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       serializer,
     );
     sse_encode_bool(self.protected, serializer);
+    sse_encode_bool(self.gone, serializer);
   }
 
   @protected

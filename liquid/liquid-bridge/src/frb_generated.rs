@@ -29620,6 +29620,7 @@ impl SseDecode for crate::api::source::BridgeSource {
         let mut var_repository =
             <Option<crate::api::source::BridgeSourceRepository>>::sse_decode(deserializer);
         let mut var_protected = <bool>::sse_decode(deserializer);
+        let mut var_gone = <bool>::sse_decode(deserializer);
         return crate::api::source::BridgeSource {
             id: var_id,
             parent: var_parent,
@@ -29627,6 +29628,7 @@ impl SseDecode for crate::api::source::BridgeSource {
             kind: var_kind,
             repository: var_repository,
             protected: var_protected,
+            gone: var_gone,
         };
     }
 }
@@ -47800,6 +47802,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::source::BridgeSource {
             self.kind.into_into_dart().into_dart(),
             self.repository.into_into_dart().into_dart(),
             self.protected.into_into_dart().into_dart(),
+            self.gone.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -56010,6 +56013,7 @@ impl SseEncode for crate::api::source::BridgeSource {
             serializer,
         );
         <bool>::sse_encode(self.protected, serializer);
+        <bool>::sse_encode(self.gone, serializer);
     }
 }
 
