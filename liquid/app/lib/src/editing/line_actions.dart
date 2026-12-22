@@ -32,7 +32,8 @@ extension on LineFieldState {
       bool toExtent = false,
       bool keepsGoal = false,
     }) => own<T>((intent) {
-      final (selection, goal) = _moved(
+      final goal = keepsGoal ? _goalFrom(_value.selection.extent) : null;
+      final (selection, to) = _moved(
         intent,
         target,
         characters: characters,
@@ -40,7 +41,7 @@ extension on LineFieldState {
         toExtent: toExtent,
       );
       select(selection, SelectionChangedCause.keyboard);
-      if (keepsGoal) _goal = goal;
+      if (goal != null) _goal = (x: goal.x, at: to);
     }, selected);
 
     Action<T> delete<T extends DirectionalTextEditingIntent>(
@@ -48,13 +49,19 @@ extension on LineFieldState {
       bool characters = false,
     }) => own<T>((intent) {
       final selection = _value.selection;
-      final to = selection.isCollapsed
-          ? target(selection.extent, intent.forward).offset
-          : selection.extentOffset;
-      final from = selection.isCollapsed
-          ? selection.extentOffset
-          : selection.baseOffset;
-      if (selection.isCollapsed && from == to) {
+      if (!selection.isCollapsed) {
+        return replace(
+          TextRange(
+            start: _aroundCharacter(selection.start, false),
+            end: _aroundCharacter(selection.end, true),
+          ),
+          '',
+          SelectionChangedCause.keyboard,
+        );
+      }
+      final from = selection.extentOffset;
+      final to = target(selection.extent, intent.forward).offset;
+      if (from == to) {
         final start = _lines.startOf(_lines.lineAt(from));
         if (!characters || intent.forward || from == start) return;
         return replace(
@@ -176,7 +183,7 @@ extension on LineFieldState {
     };
   }
 
-  (TextSelection, double?) _moved(
+  (TextSelection, TextPosition) _moved(
     DirectionalCaretMovementIntent intent,
     _Target target, {
     required bool characters,
@@ -185,12 +192,10 @@ extension on LineFieldState {
   }) {
     final selection = _value.selection;
     if (characters && intent.collapseSelection && !selection.isCollapsed) {
-      return (
-        TextSelection.collapsed(
-          offset: intent.forward ? selection.end : selection.start,
-        ),
-        null,
+      final to = TextPosition(
+        offset: intent.forward ? selection.end : selection.start,
       );
+      return (TextSelection.fromPosition(to), to);
     }
     final base = selection.baseOffset;
     final fromBase =
@@ -213,7 +218,7 @@ extension on LineFieldState {
           : expand
           ? selection.expandTo(to, toExtent || selection.isCollapsed)
           : selection.extendTo(to),
-      _goal,
+      to,
     );
   }
 

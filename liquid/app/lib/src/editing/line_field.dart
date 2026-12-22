@@ -96,6 +96,8 @@ class LineField extends StatefulWidget {
   State<LineField> createState() => LineFieldState();
 }
 
+typedef _Goal = ({double x, TextPosition at});
+
 class LineFieldState extends State<LineField>
     with AutomaticKeepAliveClientMixin
     implements LineOwner {
@@ -136,7 +138,7 @@ class LineFieldState extends State<LineField>
   Timer? _blinking;
   var _lit = true;
   var _inHistory = false;
-  double? _goal;
+  _Goal? _goal;
   var _widest = 0.0;
   var _textWidth = 0.0;
   var _style = const TextStyle();
@@ -188,6 +190,10 @@ class LineFieldState extends State<LineField>
     _begin();
     widget.controller.addListener(_changed);
     widget.focusNode.addListener(_focusChanged);
+    if (!_focused) return;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _focused) _focusChanged();
+    });
   }
 
   @override
@@ -208,6 +214,10 @@ class LineFieldState extends State<LineField>
       _input
         ..window = widget.inputWindow
         ..restart();
+    }
+    if (oldWidget.history != widget.history) {
+      oldWidget.history?.seal();
+      history.open(_value.text);
     }
     if (oldWidget.focusNode != widget.focusNode) {
       oldWidget.focusNode.removeListener(_focusChanged);
@@ -233,7 +243,7 @@ class LineFieldState extends State<LineField>
     if (_menu.isShown) _menu.remove();
     _ownScroll.dispose();
     _ownSideways.dispose();
-    _ownHistory?.dispose();
+    history.seal();
     _ink.dispose();
     super.dispose();
   }
@@ -570,7 +580,14 @@ class LineFieldState extends State<LineField>
     return _vertical(selection.extent, !first) == null;
   }
 
-  TextPosition? _vertical(TextPosition from, bool forward) {
+  _Goal _goalFrom(TextPosition from) {
+    if (_goal case final goal? when goal.at.offset == from.offset) return goal;
+    final x = _localRect(from.offset, from.affinity)?.left ?? _textLeft;
+    return (x: x, at: from);
+  }
+
+  TextPosition? _vertical(TextPosition caret, bool forward) {
+    final (:x, at: from) = _goalFrom(caret);
     final line = _lines.lineAt(from.offset);
     final into = _intoLine(line);
     if (into == null) {
@@ -584,19 +601,18 @@ class LineFieldState extends State<LineField>
     }
     final text = _texts[_ids[line]]!;
     final start = _lines.startOf(line);
-    final caret = text.caretRect(from.offset - start, from.affinity);
+    final rect = text.caretRect(from.offset - start, from.affinity);
     final left =
         widget.padding.left + MatrixUtils.transformPoint(into, Offset.zero).dx;
-    final x = _goal ??= caret.left + left;
     final step = _lineHeight / 4 * (forward ? 1 : -1);
     for (
-      var y = caret.center.dy + step;
+      var y = rect.center.dy + step;
       y > 0 && y < text.size.height;
       y += step
     ) {
       final at = text.positionAt(Offset(x - left, y));
       final found = text.caretRect(at.offset, at.affinity).center.dy;
-      if (forward ? found > caret.bottom : found < caret.top) {
+      if (forward ? found > rect.bottom : found < rect.top) {
         return TextPosition(offset: start + at.offset, affinity: at.affinity);
       }
     }
@@ -620,15 +636,12 @@ class LineFieldState extends State<LineField>
     );
   }
 
-  TextPosition _page(TextPosition from, bool forward) {
+  TextPosition _page(TextPosition caret, bool forward) {
+    final (:x, at: from) = _goalFrom(caret);
     final rect = _localRect(from.offset, from.affinity);
     final height = _box?.size.height ?? 0;
-    final caret =
-        rect?.center ??
-        Offset(_textLeft, _corner(_lines.lineAt(from.offset)).dy);
-    final x = _goal ??= caret.dx;
-    final y =
-        caret.dy + max(height - _lineHeight, _lineHeight) * (forward ? 1 : -1);
+    final top = rect?.center.dy ?? _corner(_lines.lineAt(from.offset)).dy;
+    final y = top + max(height - _lineHeight, _lineHeight) * (forward ? 1 : -1);
     final content = y - widget.padding.top + _pixels();
     if (content < 0) return const TextPosition(offset: 0);
     if (content >= _heights.total) {
@@ -696,6 +709,18 @@ class LineFieldState extends State<LineField>
 
   int _character(int offset, bool forward) =>
       _step(offset, forward, (line) => CharacterBoundary(_lines.shown(line)));
+
+  int _aroundCharacter(int offset, bool forward) {
+    final line = _lines.lineAt(offset);
+    final column = offset - _lines.startOf(line);
+    final text = _lines.shown(line);
+    if (column == 0 || column >= text.length) return offset;
+    final characters = CharacterBoundary(text);
+    final found = forward
+        ? characters.getTrailingTextBoundaryAt(column - 1)
+        : characters.getLeadingTextBoundaryAt(column);
+    return offset - column + found!;
+  }
 
   int _word(int offset, bool forward) {
     final painter = TextPainter(textDirection: Directionality.of(context));

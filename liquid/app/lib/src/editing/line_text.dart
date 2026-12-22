@@ -49,7 +49,7 @@ class LineText extends SingleChildRenderObjectWidget {
     required TextDirection direction,
     required TextScaler scaler,
   }) : super(
-         child: RichText(
+         child: _Paragraph(
            text: map.span(style),
            textDirection: direction,
            textScaler: scaler,
@@ -72,6 +72,40 @@ class LineText extends SingleChildRenderObjectWidget {
       renderObject
         ..map = map
         ..wrap = wrap;
+}
+
+class _Paragraph extends RichText {
+  _Paragraph({
+    required super.text,
+    required super.textDirection,
+    required super.textScaler,
+    required super.softWrap,
+    required super.strutStyle,
+  });
+
+  @override
+  RenderParagraph createRenderObject(BuildContext context) => _RenderParagraph(
+    text,
+    textDirection: textDirection!,
+    textScaler: textScaler,
+    softWrap: softWrap,
+    strutStyle: strutStyle,
+    locale: Localizations.maybeLocaleOf(context),
+  );
+}
+
+class _RenderParagraph extends RenderParagraph {
+  _RenderParagraph(
+    super.text, {
+    required super.textDirection,
+    required super.textScaler,
+    required super.softWrap,
+    required super.strutStyle,
+    required super.locale,
+  });
+
+  @override
+  void describeSemanticsConfiguration(SemanticsConfiguration config) {}
 }
 
 class RenderLineText extends RenderProxyBox {
@@ -154,10 +188,6 @@ class RenderLineText extends RenderProxyBox {
         hitTest: (result, position) =>
             paragraph.hitTest(result, position: position),
       );
-
-  @override
-  void visitChildrenForSemantics(RenderObjectVisitor visitor) =>
-      paragraph.visitChildren(visitor);
 
   Rect caretRect(
     int column, [

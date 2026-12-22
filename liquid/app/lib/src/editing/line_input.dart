@@ -149,7 +149,7 @@ class LineInput with TextInputClient {
         ),
         null,
       );
-      return;
+      return sync();
     }
     final change = _change(now, sent, value);
     if (now.selection.isValid && change.start < _from) _from = change.start;
@@ -166,6 +166,7 @@ class LineInput with TextInputClient {
       ),
       change,
     );
+    sync();
   }
 
   TextChange _change(

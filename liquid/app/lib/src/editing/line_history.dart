@@ -159,5 +159,5 @@ class LineHistory {
     return step;
   }
 
-  void dispose() => _open?.cancel();
+  void dispose() => seal();
 }
