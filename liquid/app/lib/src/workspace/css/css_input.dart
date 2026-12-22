@@ -384,7 +384,7 @@ final class CssInput {
   void click(Box box, Offset at, [Json? value]) {
     pressed(box);
     final details = value ?? {...heldKeys(), ..._client(at)};
-    final field = _labelled(box);
+    final field = labelled(box);
     final href = box.address;
     final (life, since) = (events.life, DateTime.now());
     events.send(
@@ -400,7 +400,7 @@ final class CssInput {
     );
   }
 
-  Box? _labelled(Box box) {
+  Box? labelled(Box box) {
     final label = box.chain.where((up) => up.tag == 'label').firstOrNull;
     if (label == null || box.chain.any((up) => up.acts && up.within(label))) {
       return null;

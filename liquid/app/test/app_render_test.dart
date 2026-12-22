@@ -75,10 +75,15 @@ final class _Rendered {
       el('div', 9, 4, [el('div', 10, 5, [])]),
       el('div', 12, 6, [el('div', 13, 5, [])]),
       el('input', 11, 1, [], {'type': 'file', 'aria-label': 'Statement'}),
-      el('input', 14, 1, [], {
-        'type': 'date',
-        'aria-label': 'Day',
-        ..._on('onChange', 8),
+      el('label', 19, 1, [
+        'Day',
+        el('input', 14, 1, [], {'type': 'date', ..._on('onChange', 8)}),
+      ]),
+      el('label', 20, 1, ['City'], {'htmlFor': 'city'}),
+      el('input', 21, 1, [], {
+        'id': 'city',
+        'value': '',
+        ..._on('onChange', 11),
       }),
       el('input', 15, 1, [], {
         'type': 'range',
@@ -160,7 +165,7 @@ void main() {
     await acts.act('type:Name>Ada');
     await acts.act('key:!');
     await acts.act('key:Backspace*2');
-    final field = tester.widget<TextField>(find.byType(TextField));
+    final field = tester.widget<TextField>(find.byType(TextField).first);
     expect(field.controller!.text, 'Ad');
 
     expect(shown.refused, isEmpty);
@@ -182,6 +187,7 @@ void main() {
       ('type:Day>2027-01-03', '2027-01-03'),
       ('type:Size>7', '7'),
       ('type:Month>november', '11'),
+      ('type:City>Graz', 'Graz'),
     ]) {
       await shown.acts.act(step);
       expect(shown.events('onInput').last['value'], sent, reason: step);
@@ -230,7 +236,7 @@ void main() {
     for (final (step, hint) in [
       (
         'click:Go',
-        '“Save”, “Board”, “Name”, “Far down”, “the site”, “Statement”, “Day”, “Size”, “Month”',
+        '“Save”, “Board”, “Name”, “Far down”, “the site”, “Statement”, “Size”, “Month”',
       ),
       ('key:ArrowLeft', 'Click an element first'),
       ('key:Hyper', 'Unknown key'),

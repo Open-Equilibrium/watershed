@@ -99,8 +99,12 @@ final class RenderActs {
       case 'type':
         final (label, text) = _given(arg);
         final at = await _shownAt(label);
-        if (!fill(view.input, boxOf(view, label), text)) {
+        final box = boxOf(view, label);
+        if (!fill(view.input, box, text)) {
           _click(at);
+          if (view.input.labelled(box) case final field?) {
+            view.input.focusOf(field).requestFocus();
+          }
           await _rest(100);
           typeText(text);
         }

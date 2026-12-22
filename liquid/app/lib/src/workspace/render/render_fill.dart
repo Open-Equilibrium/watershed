@@ -16,7 +16,8 @@ const _shapes = {
   'color': (r'#[0-9a-fA-F]{6}', '#1f6feb'),
 };
 
-bool fill(CssInput input, Box box, String text) {
+bool fill(CssInput input, Box named, String text) {
+  final box = input.labelled(named) ?? named;
   final value = switch (box.tag) {
     'select' when !box.lists => _choice(box, text),
     'input' when box.kind == 'range' => _amount(box, text),

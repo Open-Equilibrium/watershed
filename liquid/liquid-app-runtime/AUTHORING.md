@@ -5,6 +5,7 @@ Write TSX and CSS as for a web page. Liquid draws them itself, with the look of 
 ## Files
 
 - `app.ts` holds the data, `ui.tsx` exports the view as default. Import from `liquid:app` only, never from `react`. Start from the files `app new` makes.
+- An action's arguments are never optional: pass each one it declares, with `""` or `-1` for none.
 - Import every stylesheet (`import "./styles.css"`) and picture (`import photo from "./photo.png"`). In CSS write `url("./paper.png")`.
 - A picture or font is stored as base64 text: `base64 -i photo.png | liq app draft write <app> photo.png`. One write is at most 256 KB.
 - System fonts exist only on some computers: add the font file, or name a fallback.
@@ -29,7 +30,7 @@ Write TSX and CSS as for a web page. Liquid draws them itself, with the look of 
 
 ## Drawing
 
-- Charts and icons: inline `<svg>`. Code that decides each frame: `<canvas animate draw={(c, { time, dt, width, height }) => …}>`, sized in CSS, seconds as unit, state in `useRef`. Do not call a state setter every frame.
+- Charts and icons: inline `<svg>`. Code that decides each frame: `<canvas animate draw={(c, { time, dt, width, height }) => …}>`, sized in CSS, seconds as unit, state in `useRef`. Do not call a state setter every frame; `useInterval` takes 50 ms or more.
 - A view is limited in elements and bytes: draw a dense map as one `<path>` per colour or on a canvas.
 - Give every field a `<label>` or `aria-label`, and every meaningful `svg` and `canvas` a `role="img"` and an `aria-label`. Screen readers and agents get only that text.
 
@@ -37,4 +38,4 @@ Write TSX and CSS as for a web page. Liquid draws them itself, with the look of 
 
 `app check` measures nothing. After it passes, render the draft and open the picture: light, `--dark`, `--width 340`, and once with long names.
 
-`liq app render <app> shot.png --do "click:Add" --do "type:Name>Ada"` acts on a copy, as a person would, and then takes the picture. Steps, in order: `click:Label`, `hover:Label`, `type:Label>text` (a date as `2026-12-31`, a choice by its words), `key:Enter`, `key:ArrowLeft*3`, `key:Shift+ArrowLeft` or `hold:ArrowLeft>0.5` (seconds) to the element with the focus (click it first), `drag:Label>40,0`, `scroll:300` for the Page, `scroll:Label>200` inside an element, `wait:1` in seconds. A label is the element's text or `aria-label`; `.2` names the third element that reacts. Each render starts afresh. No step can choose a file: to see what follows, let the draft start with a file's text, then take it out again. `notes` names elements wider than the App.
+`liq app render <app> shot.png --do "click:Add" --do "type:Name>Ada"` acts on a copy, as a person would, and then takes the picture. Steps, in order: `click:Label`, `hover:Label`, `type:Label>text` (a date as `2026-12-31`, a choice by its words), `key:Enter`, `key:ArrowLeft*3`, `key:Shift+ArrowLeft` or `hold:ArrowLeft>0.5` (seconds) to the element with the focus (click it first), `drag:Label>40,0`, `scroll:300` for the Page, `scroll:Label>200` inside an element, `wait:1` in seconds. Try every action once this way. A label is the element's text or `aria-label`; `.2` names the third element that reacts. Each render starts afresh. No step can choose a file: to see what follows, let the draft start with a file's text, then take it out again. `notes` names elements wider than the App.
