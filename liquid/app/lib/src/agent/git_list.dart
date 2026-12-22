@@ -13,7 +13,9 @@ import 'page_notice.dart';
 
 String activityTime(String at) {
   final time = DateTime.tryParse(at)?.toLocal();
-  return time == null ? at : DateFormat('MMM d, HH:mm').format(time);
+  return time == null
+      ? at
+      : '${DateFormat('MMM d').format(time)}, ${formatClock(time)}';
 }
 
 abstract class GitListState<W extends StatefulWidget> extends State<W> {

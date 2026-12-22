@@ -69,6 +69,10 @@ const _groups = [
 ];
 
 const _settingTexts = {
+  SettingsSection.appearance: [
+    SettingText(timeFormatTitle, timeFormatNote),
+    SettingText(usageConsumedTitle, usageConsumedNote),
+  ],
   SettingsSection.providers: providersTexts,
   SettingsSection.threads: threadsTexts,
   SettingsSection.sourceControl: sourceControlTexts,

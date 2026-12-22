@@ -7,6 +7,7 @@ import 'package:liquid/src/agent/session_card_settings.dart';
 import 'package:liquid/src/app.dart';
 import 'package:liquid/src/appearance.dart';
 import 'package:liquid/src/diff/diff_settings.dart';
+import 'package:liquid/src/format.dart';
 import 'package:liquid/src/launch.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings_file.dart';
@@ -65,6 +66,36 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets('Appearance chooses the time format and whether limits show '
+      'what is used, and every clock and limit follows', (tester) async {
+    addTearDown(() {
+      clockIs24Hour = true;
+      usageShownAsUsed = false;
+    });
+    final appearance = AppearanceController();
+    await pumpApp(tester, appearance: appearance);
+    final afternoon = DateTime(2026, 12, 8, 14, 5);
+    expect(formatClock(afternoon), '2:05 PM', reason: 'the OS clock');
+    await appearance.change(
+      appearance.value.copyWith(timeFormat: TimeFormat.hour24),
+    );
+    await tester.pumpAndSettle();
+    expect(formatClock(afternoon), '14:05');
+    await appearance.change(
+      appearance.value.copyWith(
+        timeFormat: TimeFormat.hour12,
+        showUsageConsumed: true,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect((formatClock(afternoon), shownUsage(60)), ('2:05 PM', 40));
+    final kept = Appearance.fromJson(appearance.value.toJson());
+    expect(
+      (kept.timeFormat, kept.showUsageConsumed),
+      (TimeFormat.hour12, true),
+    );
+  });
 
   testWidgets('the rail\'s gear opens Settings, where theme and text size '
       'apply at once, and the thread details rows are set', (tester) async {
