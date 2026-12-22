@@ -317,3 +317,13 @@ input, textarea, select { field-sizing: content; font: 20px Ahem; }
 .a { line-height: 13.3px; } .b { line-height: 1.75; padding: 6px 4px; width: 70px; } .c { line-height: 14.6px; text-align: right; } .d { line-height: 14.6px; text-align: center; letter-spacing: 1px; }
 ---
 <div className="page"><textarea className="a" defaultValue="XX X&#10;X XX XXX XX XXXX&#10;&#10;XXX" /><textarea className="b" defaultValue="XX X&#10;X XX&#10;XXX&#10;XXXX&#10;XX" /><textarea className="c" defaultValue="XX X&#10;X XX XX X X" /><textarea className="d" defaultValue="XX X&#10;X XX XXX" /><textarea className="a" placeholder="XX X XXXX X" /></div>
+
+=== corner-to-pull paint=1
+body { background: #888; } textarea { display: block; width: 40px; height: 30px; margin: 3px; border: 0; padding: 0; background: #7a8; } .b { border: 2px solid red; border-radius: 4px; } .c { width: 41.4px; height: 33.3px; margin: 3.3px; }
+---
+<div className="page"><textarea /><textarea className="b" /><textarea className="c" /><textarea dir="rtl" /></div>
+
+=== filled-behind-a-legend paint=1
+.page { font: 10px Ahem; color: #0000; } fieldset { margin: 0 0 5px; border: 1px solid #369; padding: 6px; background: #fc6; } .r { border-radius: 8px; border-width: 3px; } .g { background: linear-gradient(red, blue); } .t { border-color: rgba(0, 90, 0, 0.5); border-width: 4px; }
+---
+<div className="page"><fieldset><legend>xx</legend>x</fieldset><fieldset className="r"><legend>xx</legend>x</fieldset><fieldset className="r g"><legend>xx</legend>x</fieldset><fieldset className="r t"><legend>xx</legend>x</fieldset></div>

@@ -413,29 +413,32 @@ void paintArrow(Canvas canvas, Box box, Rect space) {
 }
 
 void paintHandle(Canvas canvas, Box box, Rect space) {
-  canvas.save();
-  final corner = _scaled(canvas, space, box.style.zoom);
-  if (box.style.rtl) {
-    canvas
-      ..translate(corner.left + corner.right, 0)
-      ..scale(-1, 1);
-  }
-  final Rect(right: x, bottom: y) = corner;
-  void line(int length, double right, Color colour) {
+  final scale = box.style.zoom;
+  final wide = scale.ceil();
+  final edge = 2 * scale;
+  final (right, bottom) = (space.right.roundToDouble(), space.bottom.round());
+  Path lines(int light) {
     final path = Path();
-    for (var step = 0; step < length; step++) {
-      path.addRect(
-        Rect.fromLTWH(x - right - step, y - 2 - length + step, 1, 1),
-      );
+    for (final reach in [9 * scale, 16 * scale / 3]) {
+      final far = reach.roundToDouble();
+      final long = far - edge - light;
+      for (var up = 0; up <= far + wide; up++) {
+        for (var side = 0; side <= far + wide; side++) {
+          final off = side + up + 1 + light - far - edge;
+          final along = up - side;
+          if (off.abs() >= wide / math.sqrt2) continue;
+          if (along > long || along <= -long) continue;
+          final x = box.style.rtl
+              ? space.left.roundToDouble() + side
+              : right - side - 1;
+          path.addRect(Rect.fromLTWH(x, bottom - up - 1.0, 1, 1));
+        }
+      }
     }
-    canvas.drawPath(path, Paint()..color = colour);
+    return path;
   }
 
-  const shade = Color(0x99000000);
-  const shine = Color(0x99ffffff);
-  line(7, 3, shade);
-  line(6, 3, shine);
-  line(3, 3, shade);
-  line(2, 3, shine);
-  canvas.restore();
+  canvas
+    ..drawPath(lines(0), Paint()..color = const Color(0x99000000))
+    ..drawPath(lines(wide), Paint()..color = const Color(0x99ffffff));
 }

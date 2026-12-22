@@ -30,7 +30,7 @@ void paintDecor(
   drawOuterShadows(canvas, style, shape);
   final edged = style.bordered && bordered;
   final meets = edged && style.rounded && _filled(style);
-  final hidden = meets ? _hiddenEdge(style) : null;
+  final hidden = meets && gap == null ? _hiddenEdge(style) : null;
   final cut = meets && hidden == null && gap == null;
   if (cut) {
     canvas
@@ -51,6 +51,9 @@ void paintDecor(
           : hidden == null
           ? null
           : insetShape(shape, hidden),
+      inside: gap != null && edged && _hiddenEdge(style) != null
+          ? insetShape(shape, box.border)
+          : null,
     );
   }
   drawInsetShadows(canvas, box, shape);
