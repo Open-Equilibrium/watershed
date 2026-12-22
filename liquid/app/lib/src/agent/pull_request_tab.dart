@@ -478,8 +478,7 @@ class _PullRequestViewState extends State<PullRequestView> {
                   LiquidIconButton(
                     icon: LucideIcons.externalLink,
                     tooltip: 'Open in browser',
-                    onPressed: () =>
-                        unawaited(openInBrowser(widget.state, pr.url)),
+                    onPressed: () => unawaited(openLink(widget.state, pr.url)),
                   ),
                   if (detail case final detail?)
                     PullRequestMoreMenu(
@@ -704,7 +703,7 @@ class _PullRequestViewState extends State<PullRequestView> {
           refresh: _refresh,
           onRetry: () => setState(() => unawaited(_readStack())),
           onOpenLayer: (number) => unawaited(
-            openInBrowser(
+            openLink(
               state,
               detail.url.replaceFirst(RegExp(r'\d+$'), '$number'),
             ),

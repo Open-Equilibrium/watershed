@@ -203,8 +203,7 @@ class _RepositoryPeekState extends State<RepositoryPeek> {
           LiquidIconButton(
             icon: LucideIcons.externalLink,
             tooltip: openLabel(widget.row.url),
-            onPressed: () =>
-                unawaited(openInBrowser(widget.state, widget.row.url)),
+            onPressed: () => unawaited(openLink(widget.state, widget.row.url)),
           ),
           if (widget.onExpand case final onExpand?)
             LiquidIconButton(

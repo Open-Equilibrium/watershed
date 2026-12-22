@@ -20,6 +20,7 @@ import 'link_pull_request.dart';
 import 'linked_pull_request_order.dart';
 import 'page_notice.dart';
 import 'pull_request_summary_row.dart';
+import '../workspace/section/section_links.dart' show linkModifierHeld;
 import 'session_menus.dart';
 
 const _sources = {
@@ -56,14 +57,6 @@ class _LinkedItemsTabState extends State<LinkedItemsTab> {
     super.dispose();
   }
 
-  bool get _outside {
-    final keys = HardwareKeyboard.instance;
-    return keys.isMetaPressed ||
-        keys.isControlPressed ||
-        keys.isShiftPressed ||
-        keys.isAltPressed;
-  }
-
   Future<RepositoryCheckout?> _checkoutOf(BridgePullRequestKey key) async {
     final at = key.repository.split('/');
     if (key.host != 'github.com' || at.length != 2) return null;
@@ -75,7 +68,7 @@ class _LinkedItemsTabState extends State<LinkedItemsTab> {
 
   Future<void> _openPullRequest(BridgeLinkedPullRequest link) async {
     final url = link.pullRequest.url;
-    if (_outside) return openInBrowser(_state, url);
+    if (linkModifierHeld) return openLink(_state, url);
     final opening = ++_opening;
     final RepositoryCheckout? checkout;
     try {
@@ -88,14 +81,14 @@ class _LinkedItemsTabState extends State<LinkedItemsTab> {
       return;
     }
     if (!mounted || opening != _opening) return;
-    if (checkout == null) return openInBrowser(_state, url);
+    if (checkout == null) return openLink(_state, url);
     _show(PullRequestRow(link.pullRequest), checkout);
   }
 
   void _openIssue(BridgeLinkedIssue link) {
     final root = _thread.root;
-    if (_outside || root == null) {
-      unawaited(openInBrowser(_state, link.url));
+    if (linkModifierHeld || root == null) {
+      unawaited(openLink(_state, link.url));
       return;
     }
     _show(

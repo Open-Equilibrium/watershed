@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../format.dart';
 import '../menu.dart';
@@ -16,6 +15,7 @@ import 'pull_request_actions.dart';
 import 'pull_request_prompts.dart';
 import 'pull_request_checks.dart';
 import 'session_card_rows.dart';
+import '../workspace/section/section_links.dart' show linkModifierHeld;
 import 'session_menus.dart';
 
 Future<bool> confirmMerge(
@@ -82,11 +82,7 @@ class _PullRequestRowState extends State<_PullRequestRow> {
   bool _busy = false;
 
   void _open() {
-    final keys = HardwareKeyboard.instance;
-    if (keys.isMetaPressed ||
-        keys.isControlPressed ||
-        keys.isShiftPressed ||
-        keys.isAltPressed) {
+    if (linkModifierHeld) {
       unawaited(openInBrowser(widget.state, widget.pr.url));
     } else {
       widget.onOpen();

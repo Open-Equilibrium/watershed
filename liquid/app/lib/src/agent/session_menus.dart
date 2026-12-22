@@ -8,6 +8,7 @@ import '../menu.dart';
 import '../owned_subtree.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
+import '../workspace/section/section_links.dart' show Links;
 
 class RowAction {
   const RowAction(
@@ -272,6 +273,10 @@ Future<void> openInBrowser(SessionState state, String url) async {
     return;
   }
   await _openWithSystem(state, url);
+}
+
+Future<void> openLink(SessionState state, String url) async {
+  if (!Links.openedInApp(url)) await openInBrowser(state, url);
 }
 
 bool _isLoopbackHttp(String url) {

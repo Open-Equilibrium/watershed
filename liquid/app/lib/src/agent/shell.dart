@@ -190,6 +190,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
       engine: widget.browserEngine ?? webKitBrowserEngine,
       chatSettings: _chatSettings,
       onShowThread: _showThread,
+      showsThread: _threadShows,
     ),
     null => null,
   };

@@ -204,7 +204,7 @@ class _MarkdownViewState extends State<MarkdownView> {
         if (source != null && openSource != null) {
           return openSource(source.source, source.list, source.tab);
         }
-        unawaited(Links.browse(url));
+        unawaited(Links.open(url));
       };
     _taps.add(tap);
     return tap;

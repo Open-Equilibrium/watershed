@@ -506,7 +506,7 @@ class _PullRequestMoreMenuState extends State<PullRequestMoreMenu> {
           label: openLabel(detail.url),
           icon: LucideIcons.arrowUpRight,
           onTap: () =>
-              choose(() => unawaited(openInBrowser(widget.state, detail.url))),
+              choose(() => unawaited(openLink(widget.state, detail.url))),
         ),
         MenuRow(
           label: 'Copy link',

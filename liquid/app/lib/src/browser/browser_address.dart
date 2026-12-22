@@ -9,7 +9,9 @@ final _otherScheme = RegExp(r'^[a-z][a-z\d+.-]*:', caseSensitive: false);
 final _dottedHost = RegExp(r'^[^.]+(?:\.[^.]+)+\.?$');
 final _whitespace = RegExp(r'\s');
 
-Uri? browserAddressOf(String input) {
+const duckDuckGoSearch = 'https://duckduckgo.com/?q=%s';
+
+Uri? browserAddressOf(String input, {String search = duckDuckGoSearch}) {
   final text = input.trim();
   if (text.isEmpty) return null;
   if (_explicitAuthority.hasMatch(text)) {
@@ -17,14 +19,14 @@ Uri? browserAddressOf(String input) {
     if (uri == null || !_isWeb(uri)) throw _refused();
     return uri;
   }
-  if (_whitespace.hasMatch(text)) return _search(text);
+  if (_whitespace.hasMatch(text)) return _search(text, search);
   final bare = _hostAndPort.hasMatch(text);
   if (!bare && _otherScheme.hasMatch(text)) throw _refused();
   final loopback = Uri.tryParse('http://$text');
   if (loopback != null && browserIsLoopback(loopback)) return loopback;
   final web = Uri.tryParse('https://$text');
   if (web != null && (bare || _dottedHost.hasMatch(web.host))) return web;
-  return _search(text);
+  return _search(text, search);
 }
 
 bool browserMayShow(Uri uri) =>
@@ -80,7 +82,20 @@ int? _ipv4Part(String part) {
 bool _isWeb(Uri uri) =>
     (uri.scheme == 'http' || uri.scheme == 'https') && uri.host.isNotEmpty;
 
-Uri _search(String text) => Uri.https('duckduckgo.com', '/', {'q': text});
+bool isSearchTemplate(String template) {
+  if (!template.contains('%s')) return false;
+  final first = Uri.tryParse(_filled(template, 'a'));
+  final second = Uri.tryParse(_filled(template, 'b'));
+  return first != null &&
+      second != null &&
+      _isWeb(first) &&
+      first.authority == second.authority;
+}
+
+String _filled(String template, String text) =>
+    template.replaceAll('%s', Uri.encodeComponent(text));
+
+Uri _search(String text, String template) => Uri.parse(_filled(template, text));
 
 FormatException _refused() =>
     const FormatException('The Browser tab opens only web pages.');

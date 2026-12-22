@@ -16,6 +16,7 @@ import '../session/backend.dart';
 import '../session/session_state.dart';
 import '../terminal/terminal_panel.dart';
 import '../terminal/thread_terminals.dart';
+import '../workspace/section/section_links.dart' show Links;
 import 'browser_mini_player.dart';
 import 'browser_tab.dart';
 import 'chat_settings.dart';
@@ -57,7 +58,13 @@ class RightPanels {
     required BrowserEngineFactory engine,
     required this.chatSettings,
     required this.onShowThread,
-  }) : _browsers = BrowserPages(engine, histories: browserHistories) {
+    required this.showsThread,
+  }) : _browsers = BrowserPages(
+         engine,
+         histories: browserHistories,
+         defaults: () => chatSettings.value.browser,
+       ) {
+    Links.inApp = _openLink;
     state.current.addListener(_threadChanged);
     _moves = state.threadMoves.listen(_threadMoved);
   }
@@ -65,6 +72,7 @@ class RightPanels {
   final SessionState state;
   final ChatSettingsController chatSettings;
   final VoidCallback onShowThread;
+  final bool Function() showsThread;
   final BrowserPages _browsers;
   final _pageIds = <ThreadKey, String>{};
   var _pagesMade = 0;
@@ -197,6 +205,17 @@ class RightPanels {
     _pageIds.putIfAbsent(state.thread.key, () => '${_pagesMade++}'),
   );
 
+  bool _openLink(Uri url) {
+    if (!chatSettings.value.browser.openLinksInApp ||
+        !showsThread() ||
+        state.thread.session == null) {
+      return false;
+    }
+    _browserPage.openWhenShown(url);
+    select(RightTab.browser);
+    return true;
+  }
+
   void select(RightTab next) {
     onShowThread();
     if (next == RightTab.browser) _floating.value = null;
@@ -230,6 +249,7 @@ class RightPanels {
   }
 
   void dispose() {
+    if (Links.inApp == _openLink) Links.inApp = null;
     state.current.removeListener(_threadChanged);
     unawaited(_moves.cancel());
     for (final shown in [tab, files, _floating, _server, _floatingServer]) {
@@ -266,7 +286,11 @@ class ThreadRightPanel extends StatelessWidget {
     return GitStatusBuilder(
       state: panels.state,
       builder: (git) => ListenableBuilder(
-        listenable: Listenable.merge([?tabs, panels._server]),
+        listenable: Listenable.merge([
+          ?tabs,
+          panels._server,
+          panels.chatSettings,
+        ]),
         builder: (context, _) {
           final shown = shownRightTab(tab, git: git.gitThread);
           return RightPanel(
@@ -303,6 +327,7 @@ class ThreadRightPanel extends StatelessWidget {
       case RightTab.browser:
         return BrowserTab(
           page: panels._browserPage,
+          defaults: panels.chatSettings.value.browser,
           remote: thread.address != null,
           relay: session,
           history: panels._browsers.historyOf(
@@ -330,7 +355,9 @@ class ThreadRightPanel extends StatelessWidget {
         );
       case RightTab.terminal:
         final terminals = panels.terminals;
-        return terminals == null ? null : TerminalPanel(terminals: terminals);
+        return terminals == null
+            ? null
+            : TerminalPanel(terminals: terminals, settings: state.chatSettings);
       case RightTab.pullRequest:
         return PullRequestTab(state: state, diffSettings: diffSettings);
       case RightTab.linked:
@@ -356,6 +383,7 @@ class ThreadRightPanel extends StatelessWidget {
         if (session == null || server == null) return null;
         return ServerBrowserTab(
           key: ValueKey(server.tab),
+          defaults: panels.chatSettings.value.browser,
           session: session,
           tab: server,
           onMoveHere: () => panels._moveHere(server.tab),

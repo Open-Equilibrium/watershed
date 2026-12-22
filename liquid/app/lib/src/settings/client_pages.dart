@@ -9,6 +9,7 @@ import '../controls.dart';
 import '../diff/diff_settings.dart';
 import '../rust/api/session.dart';
 import '../session/session_state.dart';
+import 'browser_rows.dart';
 import 'host_settings_pane.dart';
 
 SettingRow _choice<T>(
@@ -171,8 +172,13 @@ class ChatPane extends StatelessWidget {
                 settings.change(chat.copyWith(confirmTerminalClose: on)),
           ),
           const SettingsSectionTitle('Browser'),
+          ...browserRows(
+            chat.browser,
+            (browser) => settings.change(chat.copyWith(browser: browser)),
+          ),
           switchSetting(
             autoShowFloatingPreviewText,
+            key: const Key('auto-show-preview'),
             value: chat.autoShowFloatingPreview,
             resetLabel: 'Reset auto-show floating preview to default',
             defaultValue: true,
@@ -300,6 +306,7 @@ const chatTexts = [
   confirmArchiveText,
   confirmDeleteText,
   confirmTerminalCloseText,
+  ...browserTexts,
   autoShowFloatingPreviewText,
 ];
 

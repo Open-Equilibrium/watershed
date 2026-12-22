@@ -1,4 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/browser/browser_defaults.dart';
+import 'package:liquid/src/browser/browser_engine.dart';
 import 'package:liquid/src/browser/browser_history.dart';
 import 'package:liquid/src/browser/browser_pages.dart';
 
@@ -94,5 +96,37 @@ void main() {
     expect(history.length, browserHistoryMax);
     expect(pages.historyOf('host|/b').recent, isEmpty);
     expect(pages.historyOf('host|/a'), same(history));
+  });
+
+  test('a new page starts with the chosen size and zoom, a parked one keeps '
+      'its own', () async {
+    var defaults = const BrowserDefaults(
+      zoom: 1.5,
+      viewport: (width: 800, height: 600, preset: null, aspectRatio: null),
+    );
+    final pages = BrowserPages((report) {
+      final engine = FakeBrowserEngine(report);
+      engines.add(engine);
+      return engine;
+    }, defaults: () => defaults);
+    addTearDown(pages.disposeAll);
+    final first = pages.pageOf('t0');
+    expect(first.zoom, 1.5);
+    expect(first.viewport?.width, 800);
+    await first.load(Uri.parse('https://example.com/0'));
+    engines.single.report(
+      BrowserStatus(url: Uri.parse('https://example.com/0')),
+      finished: true,
+    );
+    expect(engines.single.zooms, [1.5]);
+    first.setViewport(null);
+    await first.resetZoom();
+
+    defaults = const BrowserDefaults(zoom: 2);
+    for (var i = 1; i <= browserLivePages; i++) {
+      expect(pages.pageOf('t$i').zoom, 2);
+    }
+    expect(pages.pageOf('t0').zoom, 1);
+    expect(pages.pageOf('t0').viewport, isNull);
   });
 }

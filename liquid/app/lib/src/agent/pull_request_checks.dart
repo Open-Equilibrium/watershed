@@ -44,7 +44,7 @@ class PullRequestCheckRow extends StatelessWidget {
           Text(checkLabel(check), style: smallStyle(ws.textMuted)),
           if (url case final link?)
             InkWell(
-              onTap: () => unawaited(openInBrowser(state, link)),
+              onTap: () => unawaited(openLink(state, link)),
               child: Text('Details', style: smallStyle(ws.accent)),
             ),
         ],
