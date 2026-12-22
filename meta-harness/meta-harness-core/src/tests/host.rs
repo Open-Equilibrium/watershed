@@ -245,10 +245,13 @@ async fn a_side_chat_closed_unused_is_deleted_and_one_with_a_message_stays() {
             .await
             .unwrap();
         assert_eq!(gone, !kept);
-        let sent = &fake.payloads("orchestration.dispatchCommand")[0];
-        assert_eq!(sent["type"], "thread.delete");
-        assert_eq!(sent["threadId"], "thread-1");
-        assert_eq!(sent["onlyIfUnused"], true);
+        let deleted: Vec<_> = fake
+            .payloads("orchestration.dispatchCommand")
+            .into_iter()
+            .filter(|p| p["type"] == "thread.delete")
+            .map(|p| (p["threadId"].clone(), p["onlyIfUnused"].clone()))
+            .collect();
+        assert_eq!(deleted, [(json!("thread-1"), json!(true))]);
     }
 }
 
