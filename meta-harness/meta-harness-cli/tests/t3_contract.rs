@@ -294,3 +294,36 @@ async fn listed(host: &remote::Host) -> Vec<String> {
     let threads = host.threads().await.unwrap();
     threads.into_iter().map(|listed| listed.thread.id).collect()
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_cannot_use_the_commands_that_act_for_a_person() {
+    let (dir, _repo, home) = fixture();
+    let service = Service::start(service_config(&home)).await.unwrap();
+    let unserved = dir.path().join("unserved");
+    let meta = |args: &[&str], thread: Option<&str>| {
+        let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_meta"));
+        command.args(args);
+        match thread {
+            Some(thread) => command
+                .env("T3CODE_THREAD_ID", thread)
+                .env("META_HARNESS_HOME", &unserved),
+            None => command
+                .env_remove("T3CODE_THREAD_ID")
+                .env("META_HARNESS_HOME", &home),
+        };
+        let done = command.output().unwrap();
+        (
+            done.status.code(),
+            String::from_utf8_lossy(&done.stderr).into_owned(),
+        )
+    };
+    assert_eq!(meta(&["status"], None).0, Some(0));
+    for args in [&["schedule", "list"][..]] {
+        for thread in [None, Some("thread-1")] {
+            let (code, error) = meta(args, thread);
+            assert_eq!(code, Some(1), "{args:?}");
+            assert!(error.contains("inside an agent's session"), "{error}");
+        }
+    }
+    service.stop().await;
+}

@@ -1,7 +1,9 @@
 use std::path::PathBuf;
 
 use meta_harness_core::{Access, AcpAgent, ClientKind, Service, ServiceConfig, remote};
+use serde_json::{Value, json};
 
+use crate::schedule::schedule;
 use crate::testing::Dir;
 use crate::{agents, hosts, value_from};
 
@@ -53,10 +55,7 @@ fn repository(dir: &std::path::Path) -> String {
 }
 
 #[cfg(unix)]
-#[tokio::test(flavor = "multi_thread")]
-async fn the_host_and_agent_commands_reach_the_service_and_report_its_refusals() {
-    let dir = Dir::new();
-    let home = dir.join("home");
+async fn service(home: &std::path::Path) -> (Service, remote::Host) {
     let t3 = PathBuf::from(std::env::var_os("META_HARNESS_T3").expect("META_HARNESS_T3 is set"));
     let script = concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -69,14 +68,22 @@ async fn the_host_and_agent_commands_reach_the_service_and_report_its_refusals()
         models: vec!["scripted".to_owned()],
     };
     let config = ServiceConfig {
-        home: home.clone(),
+        home: home.to_owned(),
         t3,
         relay: PathBuf::from("meta"),
         acp_agents: vec![scripted],
     };
     let local = Some(vec![std::net::Ipv4Addr::LOCALHOST.into()]);
     let service = Service::start_with_remote(config, local).await.unwrap();
-    let host = remote::Host::connect(&home, "cli").await.unwrap();
+    let host = remote::Host::connect(home, "cli").await.unwrap();
+    (service, host)
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn the_host_and_agent_commands_reach_the_service_and_report_its_refusals() {
+    let dir = Dir::new();
+    let (service, host) = service(&dir.join("home")).await;
 
     hosts::remote(&host, &["status"]).await.unwrap();
     let off = hosts::invite(&host, &["--device"]).await.unwrap_err();
@@ -127,28 +134,47 @@ async fn the_host_and_agent_commands_reach_the_service_and_report_its_refusals()
     ];
     agents::agent(&host, &created).await.unwrap();
     agents::agent(&host, &["list"]).await.unwrap();
-    let routine = [
-        "routine", "add", "bot", "--every", "1h", "--prompt", "Check.",
-    ];
-    agents::agent(&host, &routine).await.unwrap();
-    agents::agent(&host, &["routines", "bot"]).await.unwrap();
-    let id = host.agent_routines("bot").await.unwrap()[0].id.clone();
-    agents::agent(&host, &["routine", "remove", "bot", &id])
-        .await
-        .unwrap();
+    let every = ["add", "bot", "--every", "1h", "--prompt", "Check."];
+    schedule(&host, &every).await.unwrap();
+    let tasks = async || {
+        let text = schedule(&host, &["list", "--json"]).await.unwrap();
+        serde_json::from_str::<Value>(&text).unwrap()
+    };
+    let listed = tasks().await;
+    let id = listed[0]["id"].as_str().unwrap();
+    assert_eq!(
+        (&listed[0]["agent"], &listed[0]["prompt"]),
+        (&json!("bot"), &json!("Check."))
+    );
+    for change in [
+        &["edit", id, "--every", "2h", "--title", "Hourly"][..],
+        &["pause", id],
+    ] {
+        schedule(&host, change).await.unwrap();
+    }
+    let listed = tasks().await;
+    let hours = &listed[0]["schedule"]["every_ms"];
+    assert_eq!(
+        (&listed[0]["title"], hours, &listed[0]["enabled"]),
+        (&json!("Hourly"), &json!(7_200_000), &json!(false))
+    );
+    assert_eq!(listed[0]["prompt"], "Check.");
+    let text = schedule(&host, &["list"]).await.unwrap();
+    assert!(text.contains("every 2h, paused  Hourly  (bot)"), "{text}");
+    schedule(&host, &["resume", id]).await.unwrap();
+    schedule(&host, &["remove", id]).await.unwrap();
+    assert_eq!(tasks().await, json!([]));
+    assert!(schedule(&host, &["run", id]).await.is_err());
     agents::agent(&host, &["remove", "bot"]).await.unwrap();
     assert!(host.agents().await.unwrap().is_empty());
     for refused in [
         &["remove", "nobody"][..],
-        &["routines", "nobody"],
-        &[
-            "routine", "add", "nobody", "--every", "1h", "--prompt", "Check.",
-        ],
-        &["routine", "remove", "nobody", "r1"],
         &["create", "bot", "--project", "/", "--model", "nosuch/model"],
         &["bogus"],
     ] {
         assert!(agents::agent(&host, refused).await.is_err(), "{refused:?}");
     }
+    let nobody = ["add", "nobody", "--every", "1h", "--prompt", "Check."];
+    assert!(schedule(&host, &nobody).await.is_err());
     service.stop().await;
 }

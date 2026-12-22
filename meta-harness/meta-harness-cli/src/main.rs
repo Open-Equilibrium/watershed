@@ -1,8 +1,11 @@
 mod agents;
+mod args;
+mod guard;
 mod hosts;
 mod install;
 mod login;
 mod pairing;
+mod schedule;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -52,19 +55,22 @@ usage: meta <command>
                             auto-accept-edits, auto or full-access
   agent list                print the persistent agents as JSON
   agent remove NAME         remove an agent and its routines; its memory folder stays
-  agent routines NAME       print the agent's routines as JSON
-  agent routine add NAME (--every 30m|2h|1d | --at HH:MM [--days mon,fri] | --once ISO
-        | --webhook) --prompt TEXT [--title TEXT]
-                            wake the agent on a schedule or webhook; --once takes a date and
-                            time with an offset, such as 2026-12-01T07:30:00+01:00
-  agent routine remove NAME ID
-                            remove one of the agent's routines
+  schedule list             print the scheduled tasks of this host
+  schedule add AGENT (--every 30m|2h|1d | --at HH:MM [--days mon,fri] | --once ISO | --webhook)
+        --prompt TEXT [--title TEXT] [--delivery queue|steer]
+                            wake a persistent agent on a schedule or webhook; --once takes a date
+                            and time with an offset, such as 2026-12-01T07:30:00+01:00
+  schedule edit TASK        change what the options of add name, and nothing else
+  schedule pause | resume | run | remove TASK
+                            run starts it now
   install [--prefix PATH] [--no-service]
                             on Windows: install this download and start the login service
   service install           start the login service, also after each login and crash
   service uninstall         stop and remove the login service
   uninstall                 remove the login service and this installation; data stays
 
+schedule takes --json for scripts and refuses to run inside an agent's session or a thread's
+terminal.
 Meta-Harness keeps its data in META_HARNESS_HOME, else ~/.meta-harness.";
 
 const CLIENT: &str = "meta";
@@ -84,7 +90,7 @@ fn main() -> ExitCode {
         .build()
         .expect("the runtime starts");
     match runtime.block_on(run(&args)) {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(code) => code,
         Err(error) => {
             eprintln!("meta: {error}");
             ExitCode::FAILURE
@@ -105,19 +111,22 @@ fn relay_tools(args: &[&str]) -> ! {
     std::process::exit(i32::from(ended.is_err()))
 }
 
-async fn run(args: &[&str]) -> Result<(), String> {
+async fn run(args: &[&str]) -> Result<ExitCode, String> {
     if matches!(args, [] | ["help" | "--help" | "-h"]) {
         println!("{USAGE}");
-        return Ok(());
+        return Ok(ExitCode::SUCCESS);
     }
     if let ["install", rest @ ..] = args {
-        return install::install_download(rest);
+        return install::install_download(rest).map(|()| ExitCode::SUCCESS);
     }
     if let Some(message) = missing(args) {
         return Err(message.to_owned());
     }
     let home = default_home()?;
     match args {
+        ["schedule", rest @ ..] => {
+            say(&schedule::schedule(&guard::person(&home).await?, rest).await?)
+        }
         ["serve"] => serve(home).await,
         ["serve", "--home", folder, "--log", log] => {
             log_to(Path::new(log))?;
@@ -138,6 +147,7 @@ async fn run(args: &[&str]) -> Result<(), String> {
         ["uninstall"] => install::uninstall(),
         _ => Err(format!("unknown command \"{}\"\n{USAGE}", args.join(" "))),
     }
+    .map(|()| ExitCode::SUCCESS)
 }
 
 fn missing(args: &[&str]) -> Option<&'static str> {
@@ -155,12 +165,6 @@ fn missing(args: &[&str]) -> Option<&'static str> {
         ["host", "revoke"] => "meta host revoke needs a host name",
         ["agent", "create"] => "meta agent create needs an agent name",
         ["agent", "remove"] => "meta agent remove needs an agent name",
-        ["agent", "routines"] => "meta agent routines needs an agent name",
-        ["agent", "routine", "add"] => "meta agent routine add needs an agent name",
-        ["agent", "routine", "remove"] => {
-            "meta agent routine remove needs an agent name and a routine ID"
-        }
-        ["agent", "routine", "remove", _] => "meta agent routine remove needs a routine ID",
         ["service"] => "meta service needs install or uninstall",
         _ => return None,
     })
@@ -186,10 +190,20 @@ async fn connect(home: &Path) -> Result<remote::Host, String> {
     remote::Host::connect(home, CLIENT).await
 }
 
-fn print(value: &impl serde::Serialize) -> Result<(), String> {
-    let text = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
+fn pretty(value: &impl serde::Serialize) -> Result<String, String> {
+    serde_json::to_string_pretty(value).map_err(|e| e.to_string())
+}
+
+fn say(text: &str) -> Result<(), String> {
+    if text.is_empty() {
+        return Ok(());
+    }
     println!("{text}");
     Ok(())
+}
+
+fn print(value: &impl serde::Serialize) -> Result<(), String> {
+    say(&pretty(value)?)
 }
 
 fn number(text: &str) -> Result<u64, String> {
