@@ -1211,3 +1211,36 @@ div.page 0 0 200 374
  p.w.r.o 0 10 124 42
   span 2 12 120 20 | 2 12 60 10, 2 22 60 10
   b 2 40 30 10 | 2 40 30 10
+=== bubbles-that-fit-their-group 6d3d405a
+# 400
+div.page 0 0 200 138
+ section.group.mine 72 0 128 38
+  p.bubble 72 0 128 18
+   span 76 4 120 10 | 76 4 120 10
+  p.bubble 74 20 126 18
+   span 78 24 80 10 | 78 24 80 10
+   time 166 24 30 10 | 166 24 30 10
+ section.group 0 42 164 46
+  p.bubble 0 42 164 46
+   span 4 46 156 20 | 4 46 140 10, 4 56 70 10
+   time 130 74 30 10 | 130 74 30 10
+ section.group.mine 36 92 164 46
+  p.bubble 36 92 164 46
+   span 40 96 156 20 | 40 96 140 10, 40 106 70 10
+   time 166 124 30 10 | 166 124 30 10
+# 400 2x
+div.page 0 0 200 138
+ section.group.mine 72 0 128 38
+  p.bubble 72 0 128 18
+   span 76 4 120 10 | 76 4 120 10
+  p.bubble 74 20 126 18
+   span 78 24 80 10 | 78 24 80 10
+   time 166 24 30 10 | 166 24 30 10
+ section.group 0 42 164 46
+  p.bubble 0 42 164 46
+   span 4 46 156 20 | 4 46 140 10, 4 56 70 10
+   time 130 74 30 10 | 130 74 30 10
+ section.group.mine 36 92 164 46
+  p.bubble 36 92 164 46
+   span 40 96 156 20 | 40 96 140 10, 40 106 70 10
+   time 166 124 30 10 | 166 124 30 10

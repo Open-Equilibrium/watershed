@@ -641,6 +641,7 @@ impl Pass<'_, '_, '_> {
             let inputs = LayoutInput {
                 available_space,
                 run_mode: RunMode::ComputeSize,
+                axis: RequestedAxis::Horizontal,
                 ..inputs
             };
             self.child(id, inputs, None).size.width
