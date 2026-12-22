@@ -333,6 +333,8 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<void> setUsagePrices({required BridgeUsagePriceChanges changes});
 
+  Future<void> signOut({required String instance});
+
   Future<BridgeModelChoice?> sourceControlWriterModel();
 
   Future<void> startSignIn({required String instance, String? method});

@@ -7,7 +7,6 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `followed_setup`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `provider_setup_with`
 
@@ -155,6 +154,7 @@ class BridgeSetupOffer {
   final String? installCommand;
   final String? signInCommand;
   final String? docs;
+  final bool canSignOut;
 
   const BridgeSetupOffer({
     required this.installed,
@@ -165,6 +165,7 @@ class BridgeSetupOffer {
     this.installCommand,
     this.signInCommand,
     this.docs,
+    required this.canSignOut,
   });
 
   @override
@@ -176,7 +177,8 @@ class BridgeSetupOffer {
       missing.hashCode ^
       installCommand.hashCode ^
       signInCommand.hashCode ^
-      docs.hashCode;
+      docs.hashCode ^
+      canSignOut.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -190,7 +192,8 @@ class BridgeSetupOffer {
           missing == other.missing &&
           installCommand == other.installCommand &&
           signInCommand == other.signInCommand &&
-          docs == other.docs;
+          docs == other.docs &&
+          canSignOut == other.canSignOut;
 }
 
 class BridgeSignInMethod {
