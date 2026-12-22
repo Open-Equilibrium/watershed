@@ -82,6 +82,19 @@ class CopyPromptLink extends StatelessWidget {
   );
 }
 
+class OpenAutomation extends StatelessWidget {
+  const OpenAutomation({super.key, required this.onOpen});
+
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    onTap: onOpen,
+    borderRadius: BorderRadius.circular(WsMetrics.radius),
+    child: Text('Open automation', style: smallStyle(context.ws.textMuted)),
+  );
+}
+
 class MessageTime extends StatelessWidget {
   const MessageTime(this.atMs, {super.key, required this.now});
 

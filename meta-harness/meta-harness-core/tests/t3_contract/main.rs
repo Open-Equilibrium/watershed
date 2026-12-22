@@ -6,10 +6,10 @@ use meta_harness_core::{
     Access, Agent, AgentCarry, AgentChange, AgentChangeKind, Blocks, CONNECTION_FILE,
     CapabilitySet, CarriedFile, Change, ChatEventKind, ClientKind, Delivery, Follows, GitAction,
     GitActionRequest, GitProgress, Host, HostConfig, InstructionOrigin, InstructionSource,
-    ItemDetail, McpServer, NewAgent, NewRoutine, Permissions, PullRequestQuery, ReviewVerdict,
-    Schedule, ScheduleKind, ScheduledTask, Secret, Service, ServiceConfig, SetChoice, Sets,
-    Snapshot, StartThread, TaskChange, TaskEdit, ThreadChange, ThreadSet, ThreadSummary,
-    ThreadTools, ToolChanges, TurnStatus, ValueKind, Workspace, remote, t3_version,
+    ItemDetail, McpServer, NewAgent, NewRoutine, NewTask, Permissions, PullRequestQuery,
+    ReviewVerdict, Schedule, ScheduleKind, ScheduledTask, Secret, Service, ServiceConfig,
+    SetChoice, Sets, Snapshot, StartThread, TaskChange, TaskEdit, ThreadChange, ThreadSet,
+    ThreadSummary, ThreadTools, ToolChanges, TurnStatus, ValueKind, Workspace, remote, t3_version,
 };
 use serde_json::json;
 use std::path::{Path, PathBuf};
@@ -32,6 +32,7 @@ mod links;
 mod preview;
 mod queue;
 mod remote_access;
+mod scheduled_tasks;
 mod secrets;
 mod service;
 mod settings;
@@ -65,5 +66,6 @@ async fn a_host_serves_independent_projects_then_applies_shared_changes_and_rest
     agents::changes(&host).await;
     agents::chat(&host).await;
     settings::round_trip(&host, home).await;
+    scheduled_tasks::without_an_agent(&host, home).await;
     agents::rollover(service, &host, home).await;
 }

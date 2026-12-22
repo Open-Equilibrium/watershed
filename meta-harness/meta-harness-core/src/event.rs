@@ -260,6 +260,11 @@ impl From<String> for Secret {
     }
 }
 
+pub(crate) fn echoes(error: &str, secret: &str) -> bool {
+    let quoted = serde_json::json!(secret).to_string();
+    error.contains(secret) || error.contains(&quoted[1..quoted.len() - 1])
+}
+
 impl std::fmt::Debug for Secret {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("Secret(..)")

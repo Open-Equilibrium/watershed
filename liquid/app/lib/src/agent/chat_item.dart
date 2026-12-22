@@ -348,6 +348,13 @@ class ItemTile extends StatelessWidget {
               ],
             ),
             actions: [
+              if (item.routine case final routine?)
+                OpenAutomation(
+                  onOpen: () => state.taskAsked.value = (
+                    address: thread.address,
+                    task: routine,
+                  ),
+                ),
               ?_time(item.facts.value.atMs),
               LiquidIconButton(
                 icon: LucideIcons.pencil,
@@ -397,7 +404,8 @@ class ItemTile extends StatelessWidget {
           BridgeItemKind.event => EventRow(
             state: state,
             item: item,
-            onOpenThread: (id) => unawaited(thread.openRelated(id)),
+            onOpenThread: (id, [intent]) =>
+                unawaited(thread.openRelated(id, intent: intent)),
             onRetry:
                 item.facts.value.event?.kind == BridgeChatEventKind.interrupted
                 ? _retry

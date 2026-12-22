@@ -1,6 +1,7 @@
 use super::{Thread, record::turn_of};
 use crate::event::{
     ApprovalOption, PendingRequest, Question, Request, RequestId, SecretField, SecretRequest,
+    echoes,
 };
 use crate::t3::Projection;
 use serde_json::{Value, json};
@@ -190,11 +191,7 @@ impl Thread {
             _ => return Err("This request asks for different values.".to_owned()),
         };
         self.answer_request(request, answer).await.map_err(|error| {
-            let echoed = values.iter().any(|(_, value)| {
-                let quoted = json!(value).to_string();
-                error.contains(value) || error.contains(&quoted[1..quoted.len() - 1])
-            });
-            if echoed {
+            if values.iter().any(|(_, value)| echoes(&error, value)) {
                 "T3 refused the answer.".to_owned()
             } else {
                 error

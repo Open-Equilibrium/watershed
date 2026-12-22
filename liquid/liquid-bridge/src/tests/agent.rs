@@ -329,7 +329,10 @@ fn a_session_streams_diffs_reverts_and_exports_through_the_bridge() {
     send(&session, "append second");
     follow_turns(&session, 2);
 
-    let changes = session.turn_changes(2, 2, false).expect("changes");
+    let sections = session.turn_changes(2, 2, false).expect("changes");
+    assert_eq!(sections.len(), 1);
+    assert_eq!(sections[0].repository_path, None);
+    let changes = &sections[0].files;
     assert_eq!(changes.len(), 1);
     assert_eq!(
         (changes[0].path.as_str(), changes[0].added),
@@ -1366,6 +1369,7 @@ fn a_session_reads_searches_attaches_and_drives_a_terminal_through_the_bridge() 
     thread
         .terminal_open("main".to_owned(), 80, 24)
         .expect("the terminal opens");
+    assert_eq!(thread.terminals().expect("terminals"), ["main"]);
     thread
         .terminal_write("main".to_owned(), "true\n".to_owned())
         .expect("input is written");

@@ -18,6 +18,7 @@ import 'package:liquid/src/rust/api/thread.dart';
 import 'chat_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'scheduled_tasks_kit.dart';
 
 BridgeAgentChange _change(
   int id,
@@ -188,6 +189,33 @@ void main() {
     expectOne(find.textContaining(started));
   });
 
+  testWidgets('a message a routine sent opens that routine in its settings', (
+    tester,
+  ) async {
+    final chat = await show(
+      tester,
+      transcript: [
+        userMessage(1, 'What is new?'),
+        chatItem(
+          item(12, BridgeItemKind.userMessage, ended: true, routine: 'task-1'),
+          1,
+          'Look for releases.',
+        ),
+      ],
+    );
+    chat.host.scheduledTaskList = [
+      scheduledTaskOf('other', 'Digest'),
+      scheduledTaskOf('task-1', 'Morning news'),
+    ];
+    expectOne(find.text('Open automation'));
+    await chat.hover(find.text('Look for releases.'));
+    await tap(tester, find.text('Open automation'));
+    expectOne(find.text('Edit task'));
+    expectOne(
+      find.widgetWithText(TextField, 'Read the feeds of Morning news.'),
+    );
+  });
+
   testWidgets('a change to the open agent shows at once in the card and the '
       'header, whenever the thread learns its title', (tester) async {
     final chat = await show(
@@ -331,6 +359,8 @@ void main() {
     expectOne(find.textContaining('Waits for the current turn to finish'));
     await tap(tester, find.text('Steer or start'));
     expectOne(find.textContaining('Steers the current turn when it can'));
+    chat.host.failures['agentRoutineAdd'] = 'The connection closed.';
+    await tap(tester, find.byKey(const Key('routine-add')));
     await tap(tester, find.byKey(const Key('routine-add')));
     expect(
       chat.host.calls,
@@ -340,6 +370,7 @@ void main() {
       ),
     );
     expectOne(find.text('http://127.0.0.1:3773/api/hooks/task-9/secret'));
+    expect(chat.host.taskIds, [isNotEmpty, chat.host.taskIds.first]);
   });
 
   testWidgets('an agent’s changes show after its turn with undo and run now, '

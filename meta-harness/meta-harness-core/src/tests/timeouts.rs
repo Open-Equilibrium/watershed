@@ -5,7 +5,7 @@ use serde_json::json;
 use tokio::net::TcpListener;
 use tokio_tungstenite::tungstenite::Message;
 
-use crate::remote::{Host, connection_lost};
+use crate::remote::{Host, answer_lost, connection_lost};
 
 const GUARD: Duration = Duration::from_secs(600);
 
@@ -40,7 +40,7 @@ async fn a_peer_that_goes_silent_after_connecting_fails_its_calls() {
         .await
         .expect("the call gives up");
     let error = answer.expect_err("a silent peer fails the call");
-    assert!(connection_lost(&error), "{error}");
+    assert!(connection_lost(&error) && answer_lost(&error), "{error}");
 }
 
 #[tokio::test]

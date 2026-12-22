@@ -7,6 +7,7 @@ import '../session/backend.dart';
 import 'browser_viewport.dart';
 
 const serverMoveFailed = 'Unable to move the browser tab';
+const _popupWait = Duration(seconds: 5);
 const serverCloseFailed = 'Unable to close the browser tab';
 
 String serverTabTitle(BridgeServerBrowserTab tab) {
@@ -60,7 +61,26 @@ class ServerTabs extends ChangeNotifier {
   final _opened = <BridgeServerBrowserTab>[];
   List<BridgeServerBrowserTab>? _listed;
   StreamSubscription<List<BridgeServerBrowserTab>>? _changes;
+  ({String tab, VoidCallback show, Timer expiry})? _awaited;
   var _disposed = false;
+
+  void whenListed(String id, VoidCallback show) {
+    _awaited?.expiry.cancel();
+    _awaited = (
+      tab: id,
+      show: show,
+      expiry: Timer(_popupWait, () => _awaited = null),
+    );
+    _showAwaited();
+  }
+
+  void _showAwaited() {
+    final awaited = _awaited;
+    if (awaited == null || tab(awaited.tab) == null) return;
+    awaited.expiry.cancel();
+    _awaited = null;
+    awaited.show();
+  }
 
   List<BridgeServerBrowserTab> get tabs => [
     for (final tab in [...?_listed, ..._opened])
@@ -110,6 +130,7 @@ class ServerTabs extends ChangeNotifier {
     _suppressed.removeWhere((tab) => !ids.contains(tab));
     _changed();
     reveals.forEach(onReveal);
+    _showAwaited();
   }
 
   Future<BridgeServerBrowserTab?> open({
@@ -150,6 +171,7 @@ class ServerTabs extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _awaited?.expiry.cancel();
     unawaited(_changes?.cancel());
     super.dispose();
   }

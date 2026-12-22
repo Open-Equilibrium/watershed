@@ -26,7 +26,8 @@ pub(super) const PAUSE_MOST: Duration = Duration::from_secs(60);
 pub(super) const FIRST_WAIT: Duration = Duration::from_secs(10);
 
 const CLOSED: &str = "T3 closed the connection";
-const LOST_CALL: &str = "T3 closed the connection before it answered; the call was not sent again";
+pub(crate) const LOST_CALL: &str =
+    "T3 closed the connection before it answered; the call was not sent again";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Failure {
@@ -219,9 +220,7 @@ impl Client {
             link: self.link.clone(),
             id,
         };
-        answer
-            .await
-            .map_err(|_| "T3 connection is closed".to_owned())?
+        answer.await.map_err(|_| LOST_CALL.to_owned())?
     }
 
     pub async fn command(&self, tag: &str, mut payload: Value) -> Result<Value, String> {

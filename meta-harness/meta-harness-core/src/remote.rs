@@ -59,6 +59,10 @@ const CONNECTION_ERRORS: [&str; 3] = [
     "Could not reach Meta-Harness",
 ];
 
+pub fn answer_lost(error: &str) -> bool {
+    error == LOST_CALL || error == crate::t3::LOST_CALL
+}
+
 pub fn connection_lost(error: &str) -> bool {
     CONNECTION_ERRORS
         .iter()

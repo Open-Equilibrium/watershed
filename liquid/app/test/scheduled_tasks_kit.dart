@@ -12,6 +12,9 @@ BridgeScheduledTask scheduledTaskOf(
   BridgeDelivery? delivery = BridgeDelivery.queue,
   BridgeRunStatus lastRun = BridgeRunStatus.never,
   BridgeSchedule? schedule,
+  String? policy,
+  BridgeTaskSetup? setup,
+  BridgeWebhookSettings? webhook,
 }) => BridgeScheduledTask(
   automation: BridgeAutomation(
     id: id,
@@ -20,10 +23,13 @@ BridgeScheduledTask scheduledTaskOf(
     enabled: enabled,
     lastRun: lastRun,
     delivery: delivery,
+    blockedByPolicy: policy,
   ),
   prompt: 'Read the feeds of $title.',
   thread: thread,
   failure: failure,
+  setup: setup,
+  webhook: webhook,
 );
 
 BridgeSchedule scheduleAt(String time, List<int> days) => BridgeSchedule(

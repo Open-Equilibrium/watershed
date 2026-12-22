@@ -148,6 +148,8 @@ pub struct BridgeSubagent {
     pub phase: Option<String>,
     pub cached: bool,
     pub place: Option<String>,
+    pub place_environment: Option<String>,
+    pub place_thread: Option<String>,
     pub model: Option<String>,
     pub branch: Option<String>,
     pub detail: Option<String>,

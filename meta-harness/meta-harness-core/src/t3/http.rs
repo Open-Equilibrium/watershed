@@ -9,6 +9,7 @@ use tokio::sync::Mutex;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::http::Response as WsResponse;
 
+use crate::thread::Form;
 use crate::util::TIMEOUT;
 
 pub(crate) type Issue = Arc<dyn Fn() -> BoxFuture<'static, Result<String, String>> + Send + Sync>;
@@ -25,6 +26,13 @@ const TUNNEL_PORT_REFUSED: &str = "x-t3-tunnel-port-refused";
 pub(crate) struct Fetched {
     pub mime_type: String,
     pub bytes: Vec<u8>,
+}
+
+#[derive(Clone, Copy)]
+enum Body<'a> {
+    Empty,
+    Json(&'a Value),
+    Form(&'a Form),
 }
 
 pub(crate) struct Http {
@@ -53,30 +61,29 @@ impl Http {
     }
 
     pub async fn get(&self, path: &str) -> Result<Fetched, String> {
-        let response = self.request(Method::GET, path, None).await?;
+        self.fetch(self.route(path)?, MAX_BYTES).await
+    }
+
+    async fn fetch(&self, url: Url, limit: usize) -> Result<Fetched, String> {
+        let response = self.request(Method::GET, url, Body::Empty).await?;
         let mime_type = response
             .headers()
             .get(CONTENT_TYPE)
             .and_then(|value| value.to_str().ok())
             .unwrap_or("application/octet-stream")
             .to_owned();
-        let bytes = read_capped(response, MAX_BYTES).await?;
+        let bytes = read_capped(response, limit).await?;
         Ok(Fetched { mime_type, bytes })
     }
 
     pub async fn post(&self, path: &str, body: &Value) -> Result<Value, String> {
-        let response = self.request(Method::POST, path, Some(body)).await?;
+        let url = self.route(path)?;
+        let response = self.request(Method::POST, url, Body::Json(body)).await?;
         let bytes = read_capped(response, MAX_BYTES).await?;
         serde_json::from_slice(&bytes).map_err(|e| format!("T3 answered with no JSON: {e}"))
     }
 
-    async fn request(
-        &self,
-        method: Method,
-        path: &str,
-        body: Option<&Value>,
-    ) -> Result<Response, String> {
-        let url = self.route(path)?;
+    async fn request(&self, method: Method, url: Url, body: Body<'_>) -> Result<Response, String> {
         let response = self
             .authenticated(
                 |token| self.send(&method, &url, body, token),
@@ -97,16 +104,20 @@ impl Http {
         &self,
         method: &Method,
         url: &Url,
-        body: Option<&Value>,
+        body: Body<'_>,
         token: String,
     ) -> Result<Response, String> {
         let mut request = self
             .client
             .request(method.clone(), url.clone())
             .bearer_auth(token);
-        if let Some(body) = body {
-            request = request.json(body);
-        }
+        request = match body {
+            Body::Empty => request,
+            Body::Json(body) => request.json(body),
+            Body::Form(form) => request
+                .header(CONTENT_TYPE, &form.content_type)
+                .body(form.body.clone()),
+        };
         request
             .send()
             .await
@@ -150,10 +161,8 @@ impl Http {
         width: u16,
         height: u16,
     ) -> Result<Socket, String> {
-        let mut url = self.route("/api/preview-stream/ws")?;
+        let mut url = self.browser_route("ws", thread, tab)?;
         url.query_pairs_mut()
-            .append_pair("threadId", thread)
-            .append_pair("tabId", tab)
             .append_pair("maxWidth", &width.to_string())
             .append_pair("maxHeight", &height.to_string());
         self.socket(url).await?.map_err(|refusal| {
@@ -162,6 +171,40 @@ impl Http {
                 refusal.status()
             )
         })
+    }
+
+    fn browser_route(&self, route: &str, thread: &str, tab: &str) -> Result<Url, String> {
+        let mut url = self.route(&format!("/api/preview-stream/{route}"))?;
+        url.query_pairs_mut()
+            .append_pair("threadId", thread)
+            .append_pair("tabId", tab);
+        Ok(url)
+    }
+
+    pub async fn browser_download(
+        &self,
+        thread: &str,
+        tab: &str,
+        id: &str,
+        limit: usize,
+    ) -> Result<Fetched, String> {
+        let mut url = self.browser_route("download", thread, tab)?;
+        url.query_pairs_mut().append_pair("id", id);
+        self.fetch(url, limit).await
+    }
+
+    pub async fn browser_upload(
+        &self,
+        thread: &str,
+        tab: &str,
+        chooser: &str,
+        form: &Form,
+    ) -> Result<(), String> {
+        let mut url = self.browser_route("upload", thread, tab)?;
+        url.query_pairs_mut().append_pair("chooser", chooser);
+        self.request(Method::POST, url, Body::Form(form))
+            .await
+            .map(drop)
     }
 
     async fn socket(
@@ -348,6 +391,29 @@ mod tests {
         assert_eq!(two.unwrap(), json!({}));
         assert!(text.contains("Bearer session-1"), "{text}");
         assert_eq!(issued.load(Ordering::SeqCst), 2);
+    }
+
+    #[tokio::test]
+    async fn a_download_names_its_tab_and_stops_at_the_limit() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let http = Http::new(&origin, numbered_sessions().1).unwrap();
+        for (limit, accepted) in [(2, true), (1, false)] {
+            let server = async {
+                let (mut socket, text) = asked(&listener).await;
+                socket.write_all(ANSWERED.as_bytes()).await.unwrap();
+                text
+            };
+            let (text, reply) =
+                tokio::join!(server, http.browser_download("t 1", "tab&1", "d=1", limit));
+            assert!(
+                text.starts_with(
+                    "GET /api/preview-stream/download?threadId=t+1&tabId=tab%261&id=d%3D1 "
+                ),
+                "{text}"
+            );
+            assert_eq!(reply.is_ok(), accepted);
+        }
     }
 
     #[tokio::test]

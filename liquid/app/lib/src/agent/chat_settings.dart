@@ -8,6 +8,10 @@ enum ToolCallVisibility { showAll, hideSuccessful, hideAll, zen }
 
 enum FollowUp { steer, queue }
 
+enum SideThreadPlace { panel, main }
+
+enum SideThreadIntent { primary, alternate, panel, main }
+
 @immutable
 class ChatSettings {
   const ChatSettings({
@@ -18,6 +22,7 @@ class ChatSettings {
     this.newThreadPermissions,
     this.lastMergeMethod,
     this.openAtLastMessage = false,
+    this.sideThreads = SideThreadPlace.panel,
     this.resizeImages = true,
     this.confirmArchive = false,
     this.confirmDelete = true,
@@ -39,6 +44,9 @@ class ChatSettings {
       _ => null,
     },
     openAtLastMessage: json['openAtLastMessage'] == true,
+    sideThreads:
+        SideThreadPlace.values.asNameMap()[json['sideThreads']] ??
+        SideThreadPlace.panel,
     resizeImages: json['resizeImages'] != false,
     confirmArchive: json['confirmArchive'] == true,
     confirmDelete: json['confirmDelete'] != false,
@@ -60,6 +68,8 @@ class ChatSettings {
 
   final bool openAtLastMessage;
 
+  final SideThreadPlace sideThreads;
+
   final bool resizeImages;
 
   final bool confirmArchive;
@@ -78,6 +88,7 @@ class ChatSettings {
     ValueGetter<BridgePermissions?>? newThreadPermissions,
     String? lastMergeMethod,
     bool? openAtLastMessage,
+    SideThreadPlace? sideThreads,
     bool? resizeImages,
     bool? confirmArchive,
     bool? confirmDelete,
@@ -96,12 +107,22 @@ class ChatSettings {
         : newThreadPermissions(),
     lastMergeMethod: lastMergeMethod ?? this.lastMergeMethod,
     openAtLastMessage: openAtLastMessage ?? this.openAtLastMessage,
+    sideThreads: sideThreads ?? this.sideThreads,
     resizeImages: resizeImages ?? this.resizeImages,
     confirmArchive: confirmArchive ?? this.confirmArchive,
     confirmDelete: confirmDelete ?? this.confirmDelete,
     confirmTerminalClose: confirmTerminalClose ?? this.confirmTerminalClose,
     browser: browser ?? this.browser,
   );
+
+  SideThreadPlace sideThreadPlace(SideThreadIntent intent) => switch (intent) {
+    SideThreadIntent.primary => sideThreads,
+    SideThreadIntent.alternate => SideThreadPlace.values.firstWhere(
+      (place) => place != sideThreads,
+    ),
+    SideThreadIntent.panel => SideThreadPlace.panel,
+    SideThreadIntent.main => SideThreadPlace.main,
+  };
 
   Map<String, Object?> toJson() => {
     'toolCalls': toolCalls.name,
@@ -112,6 +133,7 @@ class ChatSettings {
       'newThreadPermissions': mode.name,
     'lastMergeMethod': ?lastMergeMethod,
     'openAtLastMessage': openAtLastMessage,
+    'sideThreads': sideThreads.name,
     'resizeImages': resizeImages,
     'confirmArchive': confirmArchive,
     'confirmDelete': confirmDelete,

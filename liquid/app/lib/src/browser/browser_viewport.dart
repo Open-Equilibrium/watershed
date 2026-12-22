@@ -47,6 +47,30 @@ typedef DeviceViewport = ({
   double? aspectRatio,
 });
 
+Map<String, Object?> viewportToJson(DeviceViewport size) => {
+  'width': size.width,
+  'height': size.height,
+  'preset': ?size.preset?.id,
+  'aspectRatio': ?size.aspectRatio,
+};
+
+DeviceViewport? viewportFromJson(Object? json) => switch (json) {
+  {'width': final int width, 'height': final int height}
+      when deviceViewportFits(width, height) =>
+    (
+      width: width,
+      height: height,
+      preset: devicePresets
+          .where((preset) => preset.id == json['preset'])
+          .firstOrNull,
+      aspectRatio: switch (json['aspectRatio']) {
+        final num ratio when ratio > 0 => ratio.toDouble(),
+        _ => null,
+      },
+    ),
+  _ => null,
+};
+
 const deviceViewportMaxArea = 3840 * 2160;
 
 bool deviceDimensionFits(int value) =>

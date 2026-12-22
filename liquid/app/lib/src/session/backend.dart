@@ -229,12 +229,14 @@ class HostBackend {
       _host.agentApply(name: name, change: change);
   Future<BridgeAddedRoutine> agentRoutineAdd(
     String name,
+    String id,
     String title,
     String prompt,
     BridgeSchedule schedule,
     BridgeDelivery delivery,
   ) => _host.agentRoutineAdd(
     name: name,
+    id: id,
     title: title,
     prompt: prompt,
     schedule: schedule,
@@ -274,6 +276,23 @@ class HostBackend {
 
   Future<void> deleteScheduledTask(String id) =>
       _host.deleteScheduledTask(id: id);
+
+  Future<BridgeAddedRoutine> addScheduledTask(BridgeNewTask task) =>
+      _host.addScheduledTask(task: task);
+
+  Future<List<BridgeTaskProject>> taskProjects() =>
+      _host.scheduledTaskProjects();
+
+  Future<String> taskWebhook(String id) => _host.scheduledTaskWebhook(id: id);
+
+  Future<String> renewTaskWebhook(String id) =>
+      _host.renewScheduledTaskWebhook(id: id);
+
+  Future<List<BridgeWebhookDelivery>> taskDeliveries(String id) =>
+      _host.scheduledTaskDeliveries(id: id);
+
+  Future<BridgeWebhookRequest> taskRequest(String id, String delivery) =>
+      _host.scheduledTaskRequest(id: id, delivery: delivery);
 
   Future<void> updateProvider(String instance) =>
       _host.updateProvider(instance: instance);
@@ -637,7 +656,7 @@ class SessionBackend with HeldOpen {
   Future<void> retrySetup(int turn) => _session.retrySetup(turn: turn);
   Future<void> stop() => _session.stop();
   Future<List<BridgeTurn>> turns() => _session.turns();
-  Future<List<BridgeFileChange>> turnChanges(
+  Future<List<BridgeDiffSection>> turnChanges(
     int from,
     int to, {
     required bool hideWhitespace,
@@ -754,6 +773,13 @@ class SessionBackend with HeldOpen {
         connection: connection,
         message: jsonEncode(message),
       );
+  Future<String> browserDownloadSave(String tab, String id, String name) =>
+      _session.browserDownloadSave(tab: tab, id: id, name: name);
+  Future<void> browserUpload(
+    String tab,
+    String chooser,
+    List<BridgeBrowserUpload> files,
+  ) => _session.browserUpload(tab: tab, chooser: chooser, files: files);
   Future<List<BridgeAutomation>> automations() =>
       _session.automationsSubscribe();
   Stream<List<BridgeAutomation>> automationChanges() => _sessionStream(
@@ -780,6 +806,8 @@ class SessionBackend with HeldOpen {
   Future<void> openInEditor(String editor) =>
       _session.openInEditor(editor: editor);
   Future<BridgeHostResources> hostResources() => _session.hostResources();
+
+  Future<List<String>> terminals() => _session.terminals();
 
   static var _outputViews = 0;
 

@@ -157,9 +157,17 @@ class _SlidingTabsState<T extends Object> extends State<SlidingTabs<T>> {
     );
   }
 
+  bool _movesWith(T tab, T dragged) =>
+      tab == dragged ||
+      widget.picked.contains(dragged) && widget.picked.contains(tab);
+
   void _drag(T tab, double by) {
-    final last = widget.all.length - 1;
-    setState(() => _dragLeft = (_dragLeft + by).clamp(0.0, last * _width));
+    final moving = widget.all.where((other) => _movesWith(other, tab)).toList();
+    final before = moving.indexOf(tab);
+    final last = widget.all.length - moving.length + before;
+    setState(
+      () => _dragLeft = (_dragLeft + by).clamp(before * _width, last * _width),
+    );
     widget.onMove(tab, (_dragLeft / _width).round());
     _reveal(_dragLeft);
   }
@@ -242,9 +250,11 @@ class _SlidingTabsState<T extends Object> extends State<SlidingTabs<T>> {
             clipBehavior: Clip.none,
             children: [
               for (final (index, tab) in all.indexed)
-                if (tab != dragged) _placed(tab, index, all, still),
+                if (dragged == null || !_movesWith(tab, dragged))
+                  _placed(tab, index, all, still),
               if (dragged != null && all.contains(dragged))
-                _placed(dragged, all.indexOf(dragged), all, still),
+                for (final (index, tab) in all.indexed)
+                  if (_movesWith(tab, dragged)) _placed(tab, index, all, still),
             ],
           ),
         ),
@@ -253,14 +263,17 @@ class _SlidingTabsState<T extends Object> extends State<SlidingTabs<T>> {
   }
 
   Widget _placed(T tab, int index, List<T> all, bool still) {
-    final dragged = tab == _dragged;
+    final held = _dragged;
+    final dragged = held != null && _movesWith(tab, held);
     return AnimatedPositionedDirectional(
       key: ValueKey(tab),
       duration: dragged || _dragged == null || still
           ? Duration.zero
           : WsMetrics.motionFast,
       curve: Curves.easeOut,
-      start: dragged ? _dragLeft : index * _width,
+      start: dragged
+          ? _dragLeft + (index - all.indexOf(held)) * _width
+          : index * _width,
       top: _tabTop,
       width: _width,
       height: widget.height - _tabTop,
@@ -281,7 +294,7 @@ class _SlidingTabsState<T extends Object> extends State<SlidingTabs<T>> {
             ? () => widget.onKeep?.call(tab)
             : null,
         onDragStart: () {
-          widget.onSelect(tab);
+          if (!widget.picked.contains(tab)) widget.onSelect(tab);
           setState(() {
             _dragged = tab;
             _dragLeft = index * _width;
