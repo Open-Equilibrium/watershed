@@ -37,6 +37,13 @@ class MainFlutterWindow: NSWindow {
       name: "liquid/open", binaryMessenger: flutterViewController.engine.binaryMessenger
     ).setMethodCallHandler(openFilesOrFolders)
     FlutterMethodChannel(
+      name: "liquid/fonts", binaryMessenger: flutterViewController.engine.binaryMessenger
+    ).setMethodCallHandler { call, result in
+      result(
+        call.method == "families"
+          ? NSFontManager.shared.availableFontFamilies : FlutterMethodNotImplemented)
+    }
+    FlutterMethodChannel(
       name: "liquid/ink", binaryMessenger: flutterViewController.engine.binaryMessenger
     ).setMethodCallHandler(recognizeInk)
     browserChannel = FlutterMethodChannel(
