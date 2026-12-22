@@ -171,8 +171,9 @@ fn what_happened_between_turns_is_an_event_and_an_unknown_kind_keeps_its_name() 
         ),
         (
             json!({"id": "ask", "type": "handoff_request", "status": "waiting", "handoffStatus": "pending",
-                "environmentId": "b", "inherited": true}),
-            json!({"kind": "HandoffRequest", "state": "Waiting", "source": "pending"}),
+                "title": "Move this thread", "environmentId": "b", "label": "Desk", "projectId": "p",
+                "continuationPrompt": "Run the tests", "inherited": true}),
+            json!({"kind": "HandoffRequest", "state": "Waiting", "title": "Move this thread", "source": "pending"}),
         ),
         (
             json!({"id": "ask", "type": "handoff_request", "status": "completed", "handoffStatus": "accepted",
