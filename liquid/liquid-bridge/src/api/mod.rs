@@ -24,6 +24,7 @@ pub mod host_settings;
 pub mod hosts;
 pub mod markdown;
 pub mod media;
+pub mod private_text;
 pub mod project_settings;
 pub(crate) mod record;
 pub mod replica;

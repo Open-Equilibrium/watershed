@@ -1647,6 +1647,7 @@ name = "liquid-core"
 version = "0.0.0"
 dependencies = [
  "automerge",
+ "aws-lc-rs",
  "encoding_rs",
  "getrandom 0.4.4",
  "liquid-app-runtime",

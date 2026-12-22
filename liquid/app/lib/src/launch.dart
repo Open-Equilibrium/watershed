@@ -14,8 +14,8 @@ import 'rust/api/session.dart';
 import 'rust/api/thread_tools.dart';
 import 'session/backend.dart';
 import 'session/other_git_hosts.dart';
+import 'session/private_text.dart';
 import 'session/projects.dart';
-import 'session/review_drafts.dart';
 import 'session/session_state.dart';
 import 'session/sidebar_settings.dart';
 import 'session/thread_folders.dart';
@@ -42,6 +42,7 @@ Launch launchFromEnvironment(
   ChatSettingsController? chatSettings,
   OtherGitHosts? otherGitHosts,
   SidebarSettingsController? sidebar,
+  PrivateText? privateText,
 }) {
   final named = environment['LIQUID_PROJECT'];
   final first = launchProject(environment);
@@ -51,7 +52,7 @@ Launch launchFromEnvironment(
       null,
       startsOn: startAddress,
       projects: projects ?? ProjectList(first: first),
-      reviewDrafts: pullRequestDrafts,
+      privateText: privateText,
       chatSettings: chatSettings,
       otherGitHosts: otherGitHosts,
       sidebar: sidebar,
