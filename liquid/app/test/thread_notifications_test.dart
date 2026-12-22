@@ -1,0 +1,284 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/notifications/notification_gate.dart';
+import 'package:liquid/src/notifications/notification_settings.dart';
+import 'package:liquid/src/notifications/system_notifications.dart';
+import 'package:liquid/src/rust/api/session.dart';
+import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/settings_page.dart';
+
+import 'chat_kit.dart';
+import 'fake_backend.dart';
+import 'focus_kit.dart';
+
+class _System implements SystemNotifications {
+  final log = <String>[];
+  Future<bool> Function() permission = () async => true;
+  void Function(NotifiedThread thread)? open;
+
+  @override
+  set onOpen(void Function(NotifiedThread thread)? open) => this.open = open;
+
+  @override
+  Future<bool> askPermission() {
+    log.add('ask');
+    return permission();
+  }
+
+  @override
+  void show(
+    NotifiedThread thread, {
+    required String title,
+    required String body,
+  }) => log.add('show ${thread.thread}: $title / $body');
+
+  @override
+  void withdraw(Iterable<NotifiedThread> threads) =>
+      log.add('withdraw ${threads.map((thread) => thread.thread).join(' ')}');
+
+  @override
+  void badge(int count) => log.add('badge $count');
+
+  @override
+  void play(NotificationKind kind) => log.add('play ${kind.name}');
+}
+
+final _now = DateTime(2026, 3, 2, 12);
+final _nowMs = _now.millisecondsSinceEpoch;
+
+void main() {
+  late _System system;
+  setUp(() => system = _System());
+
+  BridgeThreadSummary done(String id, String title, {int? visitedMs}) =>
+      threadOf(
+        id,
+        title: title,
+        state: BridgeThreadState.completed,
+        visitedMs: visitedMs,
+        signals: signalsOf(run: 'run-1', finishedMs: _nowMs),
+      );
+
+  Future<ChatBench> show(
+    WidgetTester tester,
+    NotificationSettings settings, {
+    List<BridgeThreadSummary>? threads,
+  }) => showChat(
+    tester,
+    open: null,
+    size: const Size(1200, 900),
+    clock: () => _now,
+    notifications: NotificationSettingsController(system, settings),
+    threads:
+        threads ??
+        [
+          threadOf('one', title: 'Fix login', running: true),
+          threadOf('two', title: 'Write docs', running: true),
+        ],
+  );
+
+  void away(WidgetTester tester) {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    addTearDown(
+      () => tester.binding.handleAppLifecycleStateChanged(
+        AppLifecycleState.resumed,
+      ),
+    );
+  }
+
+  Future<void> change(
+    WidgetTester tester,
+    ChatBench bench,
+    List<BridgeThreadSummary> threads,
+  ) async {
+    bench.host.announceThreads(threads);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+
+  const alerts = NotificationSettings(mode: NotificationMode.notifications);
+
+  testWidgets('a thread that ends, fails or asks while Liquid is in the '
+      'background shows its title only and counts on the Dock', (tester) async {
+    final bench = await show(tester, alerts);
+    away(tester);
+    await change(tester, bench, [
+      done('one', 'Fix login'),
+      threadOf('two', title: 'Write docs', running: true),
+    ]);
+    expect(system.log, ['show one: Thread completed / Fix login', 'badge 1']);
+    system.log.clear();
+    for (final (state, title) in [
+      (BridgeThreadState.pendingApproval, 'Approval needed'),
+      (BridgeThreadState.awaitingInput, 'Input needed'),
+      (BridgeThreadState.failed, 'Thread failed'),
+      (BridgeThreadState.limited, 'Usage limit reached'),
+    ]) {
+      await change(tester, bench, [
+        done('one', 'Fix login'),
+        threadOf(
+          'two',
+          title: 'Write docs',
+          state: state,
+          signals: signalsOf(run: 'run-1'),
+        ),
+      ]);
+      expect(system.log, ['show two: $title / Write docs', 'badge 2']);
+      system.log.clear();
+    }
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(system.log, ['withdraw one two', 'badge 0']);
+  });
+
+  testWidgets('a notification opens its thread, and goes once the thread was '
+      'read elsewhere', (tester) async {
+    final bench = await show(tester, alerts);
+    away(tester);
+    await change(tester, bench, [
+      done('one', 'Fix login'),
+      done('two', 'Write docs'),
+    ]);
+    system.log.clear();
+    await change(tester, bench, [
+      done('one', 'Fix login', visitedMs: _nowMs + 1),
+      done('two', 'Write docs'),
+    ]);
+    expect(system.log, ['withdraw one', 'badge 1']);
+
+    system.open!((environment: bench.host.environment, thread: 'two'));
+    await tester.pumpAndSettle();
+    expect(bench.state.thread.key.thread, 'two');
+    expect(system.log.last, 'badge 0');
+  });
+
+  testWidgets('nothing shows when Liquid has the focus, for snoozed, quiet or '
+      'hidden threads, or when notifications are off', (tester) async {
+    final bench = await show(
+      tester,
+      const NotificationSettings(mode: NotificationMode.notificationsAndSound),
+    );
+    await change(tester, bench, [
+      done('one', 'Fix login'),
+      threadOf('two', title: 'Write docs', running: true),
+    ]);
+    expect(system.log, ['play completion']);
+    system.log.clear();
+
+    away(tester);
+    await bench.state.sidebar.showProjects([(address: null, root: '/other')]);
+    await change(tester, bench, [
+      done('one', 'Fix login'),
+      done('two', 'Write docs'),
+    ]);
+    await bench.state.sidebar.showProjects(const []);
+    await change(tester, bench, [
+      done('one', 'Fix login'),
+      done('two', 'Write docs'),
+      threadOf('snoozed', title: 'Later', running: true),
+      threadOf('quiet', title: 'Stopped', running: true),
+    ]);
+    await change(tester, bench, [
+      threadOf(
+        'snoozed',
+        title: 'Later',
+        placement: placementOf(snoozedUntilMs: _nowMs + 60000),
+        signals: signalsOf(finishedMs: _nowMs),
+      ),
+      threadOf(
+        'quiet',
+        title: 'Stopped',
+        signals: signalsOf(finishedMs: _nowMs, quiet: true),
+      ),
+    ]);
+    expect(system.log, isEmpty);
+  });
+
+  testWidgets('another thread shows a notice in the app when that is on', (
+    tester,
+  ) async {
+    final bench = await show(tester, const NotificationSettings(inApp: true));
+    await change(tester, bench, [
+      done('one', 'Fix login'),
+      threadOf('two', title: 'Write docs', running: true),
+    ]);
+    expect(system.log, isEmpty);
+    expectOne(find.text('Thread completed: Fix login'));
+    await tap(tester, find.text('Open thread'));
+    expect(bench.state.thread.key.thread, 'one');
+    expect(bench.state.notice.value, isNull);
+
+    await change(tester, bench, [
+      threadOf(
+        'one',
+        title: 'Fix login',
+        state: BridgeThreadState.failed,
+        signals: signalsOf(run: 'run-2'),
+      ),
+      threadOf('two', title: 'Write docs', running: true),
+    ]);
+    expect(bench.state.notice.value, isNull);
+  });
+
+  testWidgets('a host that was lost tells what happened meanwhile', (
+    tester,
+  ) async {
+    final bench = await show(tester, alerts);
+    away(tester);
+    bench.state.failHost(null, 'offline');
+    await tester.pump();
+    await bench.state.addHost(
+      null,
+      FakeAgentHost()
+        ..environment = bench.host.environment
+        ..threadList = [done('one', 'Fix login')],
+    );
+    await tester.pump();
+    expect(system.log.first, 'show one: Thread completed / Fix login');
+  });
+
+  testWidgets('Settings › General asks macOS only when notifications are '
+      'chosen, and keeps the old choice when it refuses', (tester) async {
+    final settings = NotificationSettingsController(system);
+    await showChat(
+      tester,
+      open: null,
+      size: const Size(1400, 1000),
+      notifications: settings,
+    );
+    await tap(tester, find.byTooltip('Settings'));
+    await tap(tester, find.text(SettingsSection.general.label).first);
+    expectOne(find.text('Thread notifications'));
+    await tap(tester, find.text('Sound only'));
+    expect(settings.value.mode, NotificationMode.sound);
+    expect(system.log, isEmpty);
+
+    system.permission = () async => false;
+    await tap(tester, find.text('Notifications with sound'));
+    expect(system.log, ['ask']);
+    expect(settings.value.mode, NotificationMode.sound);
+    expectOne(
+      find.textContaining('Allow notifications in your system settings'),
+    );
+
+    system.permission = () async => throw StateError('none');
+    await tap(tester, find.text('Notifications only'));
+    expectOne(find.textContaining('unavailable on this device'));
+
+    system.permission = () async => true;
+    await tap(tester, find.text('Notifications only'));
+    expect(settings.value.mode, NotificationMode.notifications);
+    expectOne(find.textContaining('System alerts when a thread finishes'));
+  });
+
+  test('the choice is kept, and starts off', () {
+    expect(const NotificationSettings().watches, isFalse);
+    const chosen = NotificationSettings(
+      mode: NotificationMode.sound,
+      inApp: true,
+    );
+    final read = NotificationSettings.fromJson(chosen.toJson());
+    expect((read.mode, read.inApp), (chosen.mode, chosen.inApp));
+  });
+}

@@ -20,6 +20,8 @@ import 'src/diff/diff_settings.dart';
 import 'src/agent/chat_settings.dart';
 import 'src/agent/session_card_settings.dart';
 import 'src/launch.dart';
+import 'src/notifications/notification_settings.dart';
+import 'src/notifications/system_notifications.dart';
 import 'src/session/other_git_hosts.dart';
 import 'src/session/projects.dart';
 import 'src/session/review_drafts.dart';
@@ -60,6 +62,10 @@ Future<void> main() async {
   );
   final sidebar = await SidebarSettingsController.load(
     SettingsFile(File('$settings/sidebar.json')),
+  );
+  final notifications = await NotificationSettingsController.load(
+    SettingsFile(File('$settings/notifications.json')),
+    ChannelNotifications(),
   );
   final launch = launchFromEnvironment(
     Platform.environment,
@@ -147,6 +153,7 @@ Future<void> main() async {
         const ChannelLiquidKeyHost(),
       ),
       chatSettings: chatSettings,
+      notifications: notifications,
       diffSettings: await DiffSettingsController.load(
         SettingsFile(File('$settings/diff.json')),
       ),

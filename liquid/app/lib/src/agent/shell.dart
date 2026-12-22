@@ -22,6 +22,7 @@ import '../diff/diff_view.dart';
 import '../rust/api/thread_tools.dart';
 import '../listening.dart';
 import '../owned_subtree.dart';
+import '../notifications/notification_settings.dart';
 import '../session/agents_state.dart';
 import '../session/assistant_citation.dart';
 import '../session/backend.dart';
@@ -31,7 +32,7 @@ import '../session/turn_scope.dart';
 import '../settings/client_pages.dart';
 import '../settings/first_start.dart';
 import '../settings/host_pages.dart';
-import '../settings/host_settings_pane.dart' show LiveHost;
+import '../settings/host_settings_pane.dart' show LiveHost, SettingsPane;
 import '../settings/projects_pane.dart';
 import '../settings/providers_pane.dart';
 import '../settings/source_control_pane.dart';
@@ -85,6 +86,7 @@ import 'sidebar.dart';
 import 'statistics_panel.dart';
 import 'status_bar.dart';
 import 'thread_list.dart';
+import 'thread_notifications.dart';
 import 'threads_section.dart';
 import 'thread_undo_keys.dart';
 import 'title_bar.dart';
@@ -100,6 +102,7 @@ class AgentShell extends StatefulWidget {
     this.shortcuts,
     this.diffSettings,
     this.chatSettings,
+    this.notifications,
     this.cardSettings,
     this.layout,
     this.otherSettings = const [],
@@ -127,6 +130,8 @@ class AgentShell extends StatefulWidget {
   final DiffSettingsController? diffSettings;
 
   final ChatSettingsController? chatSettings;
+
+  final NotificationSettingsController? notifications;
 
   final SessionCardSettingsController? cardSettings;
 
@@ -187,11 +192,14 @@ class _AgentShellState extends State<AgentShell> with Listening {
     _shortcuts,
     _diffSettings,
     _chatSettings,
+    widget.notifications,
     _cardSettings,
     _layout,
     widget.appearance,
     ...widget.otherSettings,
   ];
+
+  ThreadNotifications? _notifications;
 
   final _saveFailure = ValueNotifier<SaveFailure?>(null);
 
@@ -244,6 +252,18 @@ class _AgentShellState extends State<AgentShell> with Listening {
       listen(state.findAsked, () {
         if (state.findAsked.value != null) _finding.value = true;
       });
+      if (widget.notifications case final settings?) {
+        _notifications = ThreadNotifications(
+          state,
+          settings,
+          isShown: (listed) =>
+              state.isOpenThread(listed) &&
+              widget.workspace?.open.value == null &&
+              _page.value == null &&
+              _settings.value == null,
+          onOpen: (listed) => _openListed(state, listed),
+        );
+      }
       _bindThread();
       state.composerDrafts.createWith(
         (value) => CitationText.fromValue(value, onOpen: _openCitation),
@@ -384,6 +404,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
   @override
   void dispose() {
     _cards?.dispose();
+    _notifications?.dispose();
     widget.workspaces?.shellUnmounted();
     HardwareKeyboard.instance.removeHandler(_liquidTap);
     HardwareKeyboard.instance.removeHandler(_keyDown);
@@ -499,7 +520,10 @@ class _AgentShellState extends State<AgentShell> with Listening {
     final threads = sidebarThreads(state);
     final at = index - drafts.length;
     if (at >= threads.length) return;
-    final listed = threads[at];
+    _openListed(state, threads[at]);
+  }
+
+  void _openListed(SessionState state, HostThread listed) {
     _showSession();
     if (!state.isOpenThread(listed) || state.thread.openFailed.value) {
       unawaited(state.openListed(listed));
@@ -1095,17 +1119,32 @@ class _AgentShellState extends State<AgentShell> with Listening {
                   ),
                   worktrees: _hostPane((host) => WorktreesPane(host: host)),
                   labs: _hostPane((host) => LabsPane(host: host)),
-                  general: _pane(
+                  general: switch ((
                     widget.workspace,
-                    (workspace) => WorkspaceGeneralPane(
-                      state: workspace,
-                      dir: switch (widget.workspaces) {
-                        final workspaces? when workspaces.entries.isNotEmpty =>
-                          workspaces.entries[workspaces.at].dir,
-                        _ => 'Workspace',
-                      },
+                    switch (widget.notifications) {
+                      final settings? => NotificationsSection(
+                        settings: settings,
+                      ),
+                      null => null,
+                    },
+                  )) {
+                    (final workspace?, final notifications) =>
+                      WorkspaceGeneralPane(
+                        state: workspace,
+                        notifications: notifications,
+                        dir: switch (widget.workspaces) {
+                          final workspaces?
+                              when workspaces.entries.isNotEmpty =>
+                            workspaces.entries[workspaces.at].dir,
+                          _ => 'Workspace',
+                        },
+                      ),
+                    (null, final notifications?) => SettingsPane(
+                      title: 'General',
+                      children: [notifications],
                     ),
-                  ),
+                    _ => null,
+                  },
                   roles: _pane(
                     widget.workspace,
                     (workspace) => RolesPane(state: workspace),

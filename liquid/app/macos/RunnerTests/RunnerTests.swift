@@ -6,6 +6,22 @@ import XCTest
 @testable import Liquid
 
 class RunnerTests: XCTestCase {
+  func testThreadNotificationTellsTheThreadAndStaysSilent() throws {
+    let thread = [
+      "environment": "env-1", "thread": "one", "title": "Thread completed", "body": "Fix login",
+    ]
+    let content = try XCTUnwrap(threadNotificationContent(thread))
+    XCTAssertEqual(content.title, "Thread completed")
+    XCTAssertEqual(content.body, "Fix login")
+    XCTAssertNil(content.sound)
+    XCTAssertEqual(
+      content.userInfo as? [String: String], ["environment": "env-1", "thread": "one"])
+    XCTAssertNil(threadNotificationContent(["thread": "one"]))
+    XCTAssertNotEqual(
+      threadNotificationIdentifier(thread),
+      threadNotificationIdentifier(["environment": "env-2", "thread": "one"]))
+  }
+
   func testRefusedHelperShowsItsOwnMessage() {
     let refusal = helperRefusal(status: 1, said: Data("  Caps Lock is still held by Liquid\n".utf8))
     XCTAssertEqual(refusal.localizedDescription, "Caps Lock is still held by Liquid")
