@@ -347,8 +347,9 @@ class CiWorkflowContractTest(unittest.TestCase):
                 "1|build -p liquid-app-runtime --features worker,unconfined-for-tests --locked",
                 f"1|{nextest} --workspace --all-features",
                 f"1|llvm-cov report --fail-under-lines 85 --ignore-filename-regex {EXCLUSIONS} --show-missing-lines"]))
+            worker = "|build --locked -p liquid-app-runtime --features worker,unconfined-for-tests"
             self.assertEqual(gate("windows"), (0, [f"|{nextest} -p meta-harness-core"]))
-            self.assertEqual(gate("flutter"), (0, ["|test --concurrency=3 test"]))
+            self.assertEqual(gate("flutter"), (0, [worker, "|test --concurrency=3 test"]))
             for suite in ("coverage", "windows"):
                 self.assertNotEqual(gate(suite, STUB_FAIL="nextest")[0], 0)
             shards, build = root / "target/shards", "build -p liquid-app-runtime --features worker,unconfined-for-tests --locked"
@@ -388,7 +389,8 @@ class CiWorkflowContractTest(unittest.TestCase):
                 return [line for _, log in runs for line in log]
 
             ran = dart_shards("0 2", "3 0")
-            self.assertTrue(all(line.startswith("|test --concurrency=3 --coverage test/") for line in ran))
+            self.assertEqual(ran[::2], [worker, worker])
+            self.assertTrue(all(line.startswith("|test --concurrency=3 --coverage test/") for line in ran[1::2]))
             self.assertEqual(sorted(word for line in ran for word in line.split() if "test/" in word),
                              ["test/a_test.dart", "test/b/b_test.dart", "test/c_test.dart"])
             self.assertEqual(gate("dart-coverage")[0], 0)
@@ -406,9 +408,9 @@ class CiWorkflowContractTest(unittest.TestCase):
             self.assertNotEqual(gate("dart-coverage")[0], 0)
             self.assertNotEqual(gate("dart-shard", SHARD="9/9")[0], 0)
             commit("liquid/app/test/a_test.dart")
-            self.assertEqual(gate("flutter", GATE_BASE="HEAD~1"), (0, ["|test --concurrency=3 test/a_test.dart"]))
+            self.assertEqual(gate("flutter", GATE_BASE="HEAD~1"), (0, [worker, "|test --concurrency=3 test/a_test.dart"]))
             commit("liquid/app/test/a_test.dart", "scripts/check-new.mjs")
-            self.assertEqual(gate("flutter", GATE_BASE="HEAD~1"), (0, ["|test --concurrency=3 test"]))
+            self.assertEqual(gate("flutter", GATE_BASE="HEAD~1"), (0, [worker, "|test --concurrency=3 test"]))
             self.assertEqual(gate("windows", GATE_BASE="HEAD~1"), (0, [f"|{nextest} -p meta-harness-core"]))
 
     def test_runs_cover_main_pull_requests_and_requests_and_supersede_stale_ones(self) -> None:
