@@ -600,6 +600,7 @@ pub(crate) fn thread_summary(thread: ThreadSummary) -> BridgeThreadSummary {
         placement: placement(thread.placement),
         regenerating_title: thread.regenerating_title,
         pull_request: thread.pull_request.map(thread_pull_request),
+        links: Some(thread.links.mirror()),
     }
 }
 
@@ -712,12 +713,21 @@ pub(crate) fn git_status(status: GitStatus) -> BridgeGitStatus {
 }
 
 pub(crate) fn pull_request_detail(detail: PullRequestDetail) -> BridgePullRequestDetail {
+    let can = detail.abilities.clone().mirror();
     let fix_prompt = visible(&detail.fix_prompt());
     let resolve_prompt = visible(&detail.resolve_prompt());
     BridgePullRequestDetail {
         number: int(detail.number),
         title: visible_name(&detail.title),
         body: visible_lines(&detail.body),
+        raw_title: Some(detail.title),
+        raw_body: Some(detail.body),
+        author: detail.author.as_deref().map(visible_name),
+        viewer: detail.viewer.as_deref().map(visible_name),
+        reviewers: Some(detail.reviewers.iter().map(|r| visible_name(r)).collect()),
+        labels: Some(detail.labels.mirror()),
+        review_decision: detail.review_decision,
+        can: Some(can),
         url: detail.url,
         state: detail.state,
         draft: detail.draft,
@@ -757,6 +767,7 @@ pub(crate) fn thread_comment(comment: ThreadComment) -> BridgeThreadComment {
         body: visible_lines(&comment.body),
         at: comment.at,
         can_edit: comment.can_edit,
+        reactions: Some(comment.reactions.mirror()),
     }
 }
 
@@ -885,6 +896,8 @@ pub(crate) fn timeline_event(event: TimelineEvent) -> BridgeTimelineEvent {
         author: event.author.map(|author| visible_name(&author)),
         text: visible(&event.text),
         state: event.state,
+        id: event.id,
+        reactions: Some(event.reactions.mirror()),
     }
 }
 
@@ -912,6 +925,9 @@ pub(crate) fn pull_request_summary(summary: PullRequestSummary) -> BridgePullReq
                 .collect(),
         ),
         review_requested: Some(summary.review_requested),
+        conflicting: Some(summary.conflicting),
+        authored: Some(summary.authored),
+        lines: summary.lines.mirror(),
     }
 }
 

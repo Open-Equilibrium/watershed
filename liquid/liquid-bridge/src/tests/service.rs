@@ -88,7 +88,7 @@ fn what_a_host_refuses_or_leaves_out_reaches_liquid_with_its_reason() {
     };
     let review = |body: &str| {
         let verdict = crate::api::git::BridgeReviewVerdict::Approve;
-        git.submit_pull_request_review(1, verdict, body.into(), Vec::new())
+        git.submit_pull_request_review(1, verdict, body.into(), Vec::new(), None)
     };
     let viewed = BridgeViewedChange {
         key: "a.txt".into(),
@@ -98,7 +98,7 @@ fn what_a_host_refuses_or_leaves_out_reaches_liquid_with_its_reason() {
         git.pull_requests(filter).err(),
         git.pull_request(1).err(),
         git.pull_request_files(1, None).err(),
-        git.pull_request_timeline(1).err(),
+        git.pull_request_activity(1).err(),
         git.pull_request_threads(1).err(),
         git.pull_request_viewed(1).err(),
         git.review_guide(1).err(),
@@ -112,7 +112,7 @@ fn what_a_host_refuses_or_leaves_out_reaches_liquid_with_its_reason() {
         git.update_pull_request_comment(1, "c".into(), "No.".into())
             .err(),
         git.comment_on_pull_request(1, "Good.".into()).err(),
-        git.run_pull_request_action(1, "merge".into(), None, None, None)
+        git.run_pull_request_action(1, "merge".into(), None, None, None, None)
             .err(),
     ] {
         assert_eq!(refused.as_deref(), Some(unknown));

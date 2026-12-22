@@ -28,6 +28,7 @@ fn same(bridge: impl Debug, core: impl Debug) {
         ["Bridge", "Lineage", "Preview", "Thread"]
             .iter()
             .fold(shown, |shown, prefix| shown.replace(prefix, ""))
+            .replace("links: Some([])", "links: []")
     };
     assert_eq!(plain(format!("{bridge:?}")), plain(format!("{core:?}")));
 }
@@ -78,6 +79,7 @@ fn a_thread_keeps_its_place_and_each_of_its_states() {
                 state: pull,
                 checks,
             }),
+            links: Vec::new(),
         };
         same(convert::thread_summary(summary.clone()), summary);
     }

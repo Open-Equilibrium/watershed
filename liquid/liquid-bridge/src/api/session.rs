@@ -290,6 +290,7 @@ pub struct BridgeThreadSummary {
     pub placement: BridgeThreadPlacement,
     pub regenerating_title: bool,
     pub pull_request: Option<BridgeThreadPullRequest>,
+    pub links: Option<Vec<crate::api::git::BridgeLinkedPullRequest>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -829,6 +830,21 @@ impl AgentProject {
         reference: crate::api::git::BridgeIssueRef,
     ) -> Result<(), String> {
         let change = ThreadChange::UnlinkIssue(crate::api::git::core_ref(reference));
+        run(self.project.change(&id, &change))
+    }
+
+    pub fn link_pull_request(&self, id: String, url: String) -> Result<(), String> {
+        let url = meta_harness_core::from_visible(&url);
+        let change = ThreadChange::LinkPullRequest { url };
+        run(self.project.change(&id, &change))
+    }
+
+    pub fn unlink_pull_request(
+        &self,
+        id: String,
+        key: crate::api::git::BridgePullRequestKey,
+    ) -> Result<(), String> {
+        let change = ThreadChange::UnlinkPullRequest(crate::mirror::Mirror::mirror(key));
         run(self.project.change(&id, &change))
     }
 
