@@ -30,6 +30,7 @@ mod handoff;
 mod issues;
 mod links;
 mod preview;
+mod queue;
 mod remote_access;
 mod secrets;
 mod service;
@@ -58,6 +59,7 @@ async fn a_host_serves_independent_projects_then_applies_shared_changes_and_rest
         Box::pin(git::project_operations(&host)),
         Box::pin(git::initial_branches(&host)),
         Box::pin(preview::relay(&host)),
+        Box::pin(queue::queued_messages(&host)),
     );
     agents::changes(&host).await;
     agents::chat(&host).await;

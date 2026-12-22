@@ -77,7 +77,7 @@ pub(super) fn turn_status(run: &Value) -> TurnStatus {
 pub(super) fn turns(projection: &Projection) -> Vec<Turn> {
     let prompts = projection.prompts();
     let ready = checkpoints(projection);
-    projection
+    let mut turns: Vec<Turn> = projection
         .runs
         .iter()
         .filter(|run| run["status"] != "rolled_back")
@@ -106,9 +106,12 @@ pub(super) fn turns(projection: &Projection) -> Vec<Turn> {
                 files,
                 checkpoint: checkpoint.is_some(),
                 retryable: super::setup::retryable(projection, run),
+                queued: super::queue::queued_message(projection, run),
             }
         })
-        .collect()
+        .collect();
+    super::queue::in_order(projection, &mut turns);
+    turns
 }
 
 pub(super) fn turn_of(projection: &Projection, record: &Value) -> TurnId {
@@ -214,6 +217,24 @@ pub(crate) fn failed(item: &Value) -> bool {
         || (item["output"]["isError"] == true && item["type"] == "dynamic_tool")
 }
 
+pub(super) fn file(file: &Value) -> Option<Attachment> {
+    let field = |key: &str| file[key].as_str().unwrap_or_default().to_owned();
+    Some(Attachment {
+        kind: if file["type"] == "image" {
+            AttachmentKind::Image
+        } else {
+            AttachmentKind::File
+        },
+        id: file["id"].as_str()?.to_owned(),
+        name: field("name"),
+        mime_type: field("mimeType"),
+        size_bytes: file["fullSizeBytes"]
+            .as_u64()
+            .or_else(|| file["sizeBytes"].as_u64())
+            .unwrap_or_default(),
+    })
+}
+
 pub(super) fn attached(item: &Value) -> Attached {
     if !matches!(
         item["type"].as_str(),
@@ -221,23 +242,6 @@ pub(super) fn attached(item: &Value) -> Attached {
     ) {
         return Attached::default();
     }
-    let file = |file: &Value| {
-        let field = |key: &str| file[key].as_str().unwrap_or_default().to_owned();
-        Some(Attachment {
-            kind: if file["type"] == "image" {
-                AttachmentKind::Image
-            } else {
-                AttachmentKind::File
-            },
-            id: file["id"].as_str()?.to_owned(),
-            name: field("name"),
-            mime_type: field("mimeType"),
-            size_bytes: file["fullSizeBytes"]
-                .as_u64()
-                .or_else(|| file["sizeBytes"].as_u64())
-                .unwrap_or_default(),
-        })
-    };
     let side = |value: &Value| {
         value
             .as_u64()

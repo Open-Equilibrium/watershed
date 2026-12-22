@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use serde_json::Value;
 
 use super::activity::{activity, may_change};
+use super::queue::position;
 use super::record::{
     at, attached as attached_to, describe, duration, ended, status_of, text_of, turn_of, turns,
     usage_of,
@@ -125,7 +126,14 @@ fn translate(state: &mut State, change: Change) -> Vec<AgentEvent> {
             let was = before.as_ref().and_then(|run| run["status"].as_str());
             let status = payload["status"].as_str();
             if was == status {
-                return Vec::new();
+                let moved = status == Some("queued")
+                    && before
+                        .as_ref()
+                        .is_some_and(|run| position(run) != position(payload));
+                return moved
+                    .then_some(AgentEvent::TurnsChanged)
+                    .into_iter()
+                    .collect();
             }
             match status {
                 Some("starting" | "running")

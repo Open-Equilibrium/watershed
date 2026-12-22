@@ -126,11 +126,11 @@ pub use thread::{
     Automation, BackgroundKind, BackgroundTask, BrowserAdjust, BrowserViewItem, BrowserViewport,
     ChatItem, CommandOutputFrame, CommandOutputKind, CompactFirst, Delivery, FileShell, Group,
     HostResources, LimitPause, Lineage, LineageRow, LocalServer, Pace, ProjectScript,
-    PromptSuggestion, Relation, RemoteOpenTarget, Repository, RunPhase, RunStatus, Schedule,
-    ScheduleKind, ServerBrowserTab, ServerBrowserTabState, SetupPhase, SetupScript, SetupStage,
-    SetupStageKind, SetupStatus, Snapshot, SubagentAsk, SubagentRow, SubagentState, TerminalEvent,
-    ThreadActivity, ThreadEvent, ThreadFailure, Turn, TurnFile, TurnStatus, UsageLimits,
-    UsageWindow, WorktreeSetup,
+    PromptSuggestion, QueuedMessage, QueuedSource, Relation, RemoteOpenTarget, Repository,
+    RunPhase, RunStatus, Schedule, ScheduleKind, ServerBrowserTab, ServerBrowserTabState,
+    SetupPhase, SetupScript, SetupStage, SetupStageKind, SetupStatus, Snapshot, SubagentAsk,
+    SubagentRow, SubagentState, TerminalEvent, ThreadActivity, ThreadEvent, ThreadFailure, Turn,
+    TurnFile, TurnStatus, UsageLimits, UsageWindow, WorktreeSetup,
 };
 pub use thread_placement::Placement;
 pub use thread_sets::{CarriedTools, ThreadSet, ThreadTools};

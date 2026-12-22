@@ -20,6 +20,7 @@ pub(crate) mod files;
 mod forward;
 pub(crate) mod lineage;
 mod notices;
+mod queue;
 pub(crate) mod record;
 pub(crate) mod repositories;
 mod requests;
@@ -42,6 +43,7 @@ pub use notices::{CompactFirst, PromptSuggestion, ThreadFailure};
 pub use preview::{
     BrowserAdjust, BrowserViewItem, BrowserViewport, ServerBrowserTab, ServerBrowserTabState,
 };
+pub use queue::{QueuedMessage, QueuedSource};
 use record::{active, checkpoints, predecessor, run_id, turns};
 pub(crate) use record::{describe, duration, failed, usage_of};
 pub use repositories::{ProjectScript, Repository};
@@ -92,6 +94,8 @@ pub struct Turn {
     pub checkpoint: bool,
     #[serde(default)]
     pub retryable: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub queued: Option<QueuedMessage>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]

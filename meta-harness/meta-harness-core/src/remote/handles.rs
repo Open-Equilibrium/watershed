@@ -223,6 +223,7 @@ impl Thread {
         handoff_adopt() -> () => ThreadCall::HandoffAdopt;
         cancel_setup() -> bool => ThreadCall::CancelSetup;
         retry_setup(turn: u64) -> () => ThreadCall::RetrySetup(turn);
+        move_queued(turn: u64, before: Option<u64>) -> () => ThreadCall::MoveQueued { turn, before };
         send_with(text: &str, steer: bool, outgoing: Outgoing) -> () =>
             ThreadCall::Send { text: text.to_owned(), steer, outgoing };
         diff(from: u64, to: u64, ignore_whitespace: bool) -> String =>

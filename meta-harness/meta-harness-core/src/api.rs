@@ -445,6 +445,10 @@ pub(crate) enum ThreadCall {
     HandoffAdopt,
     CancelSetup,
     RetrySetup(u64),
+    MoveQueued {
+        turn: u64,
+        before: Option<u64>,
+    },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]

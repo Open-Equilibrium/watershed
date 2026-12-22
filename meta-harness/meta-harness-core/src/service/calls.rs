@@ -73,6 +73,7 @@ pub(super) async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Val
         ThreadCall::ReadMedia(media) => to(thread.read_media(&media).await?),
         ThreadCall::CancelSetup => to(thread.cancel_setup().await?),
         ThreadCall::RetrySetup(turn) => to(thread.retry_setup(turn).await?),
+        ThreadCall::MoveQueued { turn, before } => to(thread.move_queued(turn, before).await?),
         ThreadCall::RecoverFromLimit { resume, snooze } => {
             to(thread.recover_from_limit(resume, snooze).await?)
         }

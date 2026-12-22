@@ -29,6 +29,7 @@ mod listener;
 mod notices;
 mod projection;
 mod pull_request;
+mod queue;
 #[cfg(unix)]
 mod relay;
 mod remote;
