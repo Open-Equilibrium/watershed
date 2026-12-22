@@ -117,21 +117,33 @@ void main() {
     expectOne(_row('one'));
   });
 
-  testWidgets('an empty search field offers the recent searches', (
-    tester,
-  ) async {
-    await showThreads(tester);
+  testWidgets('an empty search field offers the recent searches, by keyboard '
+      'too, and keeps them out of the saved settings', (tester) async {
+    final bench = await showThreads(tester);
     await search(tester, 'login');
     await key(tester, LogicalKeyboardKey.escape);
     expectOne(find.text('login'));
+    expect('${bench.state.sidebar.value.toJson()}', isNot(contains('login')));
     await tap(tester, find.text('login'));
     expectOne(_row('one'));
     expect(_row('two'), findsNothing);
 
     await key(tester, LogicalKeyboardKey.escape);
-    await tap(tester, find.text('Clear search history'));
+    await key(tester, LogicalKeyboardKey.arrowDown);
+    await key(tester, LogicalKeyboardKey.arrowDown);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
     expect(find.text('login'), findsNothing);
+    expect(find.text('Clear search history'), findsNothing);
     await key(tester, LogicalKeyboardKey.escape);
     expectOne(_row('two'));
+  });
+
+  testWidgets('a click clears the search history', (tester) async {
+    await showThreads(tester);
+    await search(tester, 'login');
+    await key(tester, LogicalKeyboardKey.escape);
+    await tap(tester, find.text('Clear search history'));
+    expect(find.text('login'), findsNothing);
   });
 }

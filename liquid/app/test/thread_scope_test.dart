@@ -121,7 +121,6 @@ void main() {
 
   test('the scope is kept in the sidebar settings', () {
     const settings = SidebarSettings(
-      searches: ['login'],
       projects: [
         (address: null, root: '/work/web'),
         (address: 'build-box', root: '/srv/api'),
@@ -129,7 +128,6 @@ void main() {
       hiddenHosts: [null, 'old-box'],
     );
     final read = SidebarSettings.fromJson(settings.toJson());
-    expect(read.searches, settings.searches);
     expect(read.projects, settings.projects);
     expect(read.hiddenHosts, settings.hiddenHosts);
   });

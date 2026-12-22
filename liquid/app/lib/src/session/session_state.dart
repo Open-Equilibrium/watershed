@@ -35,6 +35,7 @@ import 'other_git_hosts.dart';
 import 'git_state.dart';
 import 'github_remote.dart';
 import 'issue_branch.dart';
+import 'recent_searches.dart';
 import 'review_drafts.dart';
 import 'sidebar_settings.dart';
 
@@ -298,6 +299,7 @@ class SessionState {
   final recent = ValueNotifier<List<HostThread>>(const []);
   final _moves = StreamController<ThreadMove>.broadcast(sync: true);
   Stream<ThreadMove> get threadMoves => _moves.stream;
+  final recentSearches = RecentSearches();
   final snoozePresets = ValueNotifier<List<BridgeSnoozePreset>?>(null);
 
   int _listings = 0;

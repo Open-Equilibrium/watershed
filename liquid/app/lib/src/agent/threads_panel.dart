@@ -41,6 +41,8 @@ class ThreadsPanel extends StatefulWidget {
   State<ThreadsPanel> createState() => _ThreadsPanelState();
 }
 
+const _forget = #forget;
+
 typedef _Found = ({HostThread listed, MessageMatch? message});
 
 class _ThreadsPanelState extends State<ThreadsPanel> with Listening {
@@ -59,6 +61,7 @@ class _ThreadsPanelState extends State<ThreadsPanel> with Listening {
     listen(_messages, _rebuild);
     listen(_state.recent, _rebuild);
     listen(_state.sidebar, _rebuild);
+    listen(_state.recentSearches, _rebuild);
     listen(_state.open, _widen);
   }
 
@@ -92,9 +95,7 @@ class _ThreadsPanelState extends State<ThreadsPanel> with Listening {
   bool get _searching => _field.text.trim().isNotEmpty;
 
   bool get _offersRecent =>
-      !_searching &&
-      _focus.hasFocus &&
-      _state.sidebar.value.searches.isNotEmpty;
+      !_searching && _focus.hasFocus && _state.recentSearches.value.isNotEmpty;
 
   List<_Found> get _found {
     final candidates = visibleThreads(_state);
@@ -115,13 +116,19 @@ class _ThreadsPanelState extends State<ThreadsPanel> with Listening {
     _focus.requestFocus();
   }
 
+  void _forgetSearches() {
+    _marked = null;
+    _state.recentSearches.forget();
+    _focus.requestFocus();
+  }
+
   void _clear() {
-    unawaited(_state.sidebar.rememberSearch(_field.text));
+    _state.recentSearches.remember(_field.text);
     _field.clear();
   }
 
   void _opened(_Found found) {
-    unawaited(_state.sidebar.rememberSearch(_field.text));
+    _state.recentSearches.remember(_field.text);
     if (found.message case final message?) _messages.open(message);
     widget.onShow();
   }
@@ -130,7 +137,7 @@ class _ThreadsPanelState extends State<ThreadsPanel> with Listening {
 
   void _step(int by) {
     final keys = _offersRecent
-        ? <Object>[..._state.sidebar.value.searches]
+        ? <Object>[..._state.recentSearches.value, _forget]
         : <Object>[for (final found in _found) _keyOf(found.listed)];
     if (keys.isEmpty) return;
     final at = keys.indexOf(_marked ?? '');
@@ -145,8 +152,11 @@ class _ThreadsPanelState extends State<ThreadsPanel> with Listening {
   void _enter() {
     if (_field.value.isComposingRangeValid) return;
     if (_offersRecent) {
-      if (_marked case final String search) _use(search);
-      return;
+      return switch (_marked) {
+        final String search => _use(search),
+        _forget => _forgetSearches(),
+        _ => null,
+      };
     }
     if (!_searching) return;
     final found = _found;
@@ -154,7 +164,7 @@ class _ThreadsPanelState extends State<ThreadsPanel> with Listening {
         found.where((one) => _keyOf(one.listed) == _marked).firstOrNull ??
         found.firstOrNull;
     if (chosen == null) {
-      unawaited(_state.sidebar.rememberSearch(_field.text));
+      _state.recentSearches.remember(_field.text);
       return;
     }
     openCard(_state, chosen.listed, () => _opened(chosen));
@@ -193,13 +203,10 @@ class _ThreadsPanelState extends State<ThreadsPanel> with Listening {
         ..._results(context)
       else if (_offersRecent)
         _RecentSearches(
-          searches: _state.sidebar.value.searches,
+          searches: _state.recentSearches.value,
           marked: _marked,
           onUse: _use,
-          onForget: () {
-            unawaited(_state.sidebar.forgetSearches());
-            _focus.requestFocus();
-          },
+          onForget: _forgetSearches,
         )
       else ...[
         DraftRows(
@@ -321,6 +328,11 @@ class _RecentSearches extends StatelessWidget {
   final ValueChanged<String> onUse;
   final VoidCallback onForget;
 
+  ShapeDecoration _decoration(WsPalette ws, Object row) => ShapeDecoration(
+    color: row == marked ? ws.hover : null,
+    shape: sideRowShape,
+  );
+
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -334,10 +346,7 @@ class _RecentSearches extends StatelessWidget {
           children: [
             for (final search in searches)
               Ink(
-                decoration: ShapeDecoration(
-                  color: search == marked ? ws.hover : null,
-                  shape: sideRowShape,
-                ),
+                decoration: _decoration(ws, search),
                 child: SideLine(
                   onTap: () => onUse(search),
                   children: [
@@ -356,18 +365,21 @@ class _RecentSearches extends StatelessWidget {
                   ],
                 ),
               ),
-            SideLine(
-              onTap: onForget,
-              children: [
-                Expanded(
-                  child: Text(
-                    'Clear search history',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: smallStyle(ws.textMuted),
+            Ink(
+              decoration: _decoration(ws, _forget),
+              child: SideLine(
+                onTap: onForget,
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Clear search history',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: smallStyle(ws.textMuted),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ],
         ),
