@@ -9,8 +9,8 @@ use super::{Mirror, mirrors, same_fields, same_kinds};
 use crate::api::automation::{
     BridgeAssign, BridgeAssignedRow, BridgeAttention, BridgeAttentionKind, BridgeAutomationSetup,
     BridgeLastRun, BridgeNamedAgent, BridgeNewThread, BridgeOrder, BridgeRan, BridgeStart,
-    BridgeStep, BridgeStepCell, BridgeStepKind, BridgeTrigger, BridgeTriggerKind, BridgeWorker,
-    BridgeWorkspaceAutomation,
+    BridgeStartState, BridgeStep, BridgeStepCell, BridgeStepKind, BridgeTrigger, BridgeTriggerKind,
+    BridgeWorker, BridgeWorkspaceAutomation,
 };
 use crate::api::session::{BridgeModelChoice, BridgePermissions};
 use crate::given::{each, given, needed};
@@ -30,7 +30,7 @@ mirrors! {
         failure: ran.outcome.err().map(message),
     }
     (worker: Worker) -> BridgeWorker {
-        host, host_name, thread, title, agent, assignment: worker.message,
+        host, host_name, thread, agent, assignment: worker.message,
     }
     (order: Order) -> BridgeOrder { title, message, previous, stale }
     (row: AssignedRow) -> BridgeAssignedRow { table, row, automation, at, title }
@@ -43,10 +43,16 @@ mirrors! {
         title,
         to,
         thread,
-        assignment: start.message,
+        state: match &start.state {
+            StartState::Asked => BridgeStartState::Asked,
+            StartState::Ready => BridgeStartState::Ready,
+            StartState::Sending => BridgeStartState::Sending,
+            StartState::Canceled => BridgeStartState::Canceled,
+            StartState::Refused(_) => BridgeStartState::Refused,
+        },
         refused: match start.state {
-            StartState::Asked => None,
             StartState::Refused(reason) => Some(reason),
+            _ => None,
         },
     }
 }
@@ -110,7 +116,10 @@ impl BridgeAssign {
         let to = match (&self.agent, &self.thread) {
             (Some(agent), None) => Assignee::Agent(agent.clone().mirror()),
             (None, Some(thread)) => Assignee::Thread(Box::new(thread.to_core()?)),
-            _ => return Err("the step names no agent".into()),
+            (Some(_), Some(_)) => {
+                return Err("the step names both an agent and a new thread; choose one".into());
+            }
+            (None, None) => return Err("the step names no agent".into()),
         };
         Ok(Assign {
             host: self.host.clone(),

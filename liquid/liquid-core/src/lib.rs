@@ -62,6 +62,7 @@ mod source;
 mod source_file;
 mod source_repository;
 mod source_tab;
+mod start;
 mod store;
 mod tab;
 mod text_diff;
@@ -91,8 +92,7 @@ pub use app_draft::{
 };
 pub use app_run::{APP_PAGE_ROWS, ActionRun, MAX_APP_PAGE_ROWS, QueryLease, QueryRun};
 pub use assign::{
-    Access, Assign, AssignedRow, Assignee, MAX_TASK, ModelPick, NamedAgent, NewThread, Order,
-    Start, StartState, ThreadPermissions, Worker,
+    Access, Assign, Assignee, MAX_TASK, ModelPick, NamedAgent, NewThread, ThreadPermissions, Worker,
 };
 pub use attachment::{Attachment, AttachmentId, MAX_ATTACHMENT, Media, PART, Upload};
 pub use automation::{
@@ -173,6 +173,7 @@ pub use source_file::{
 };
 pub use source_repository::Repository;
 pub use source_tab::{SourceFilter, SourceList, SourceTab, SourceTabSetup};
+pub use start::{AssignedRow, Order, Start, StartState};
 pub use store::{Commit, MemoryStore, Store, Write};
 pub use tab::{Layout, MAX_TABS, Tab, TabSetup};
 pub use total::{FieldTotal, Total};

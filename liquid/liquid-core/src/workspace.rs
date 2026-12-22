@@ -33,6 +33,7 @@ pub struct Workspace<S: Store> {
     pub(crate) host_epoch: u64,
     pub(crate) checks: HashMap<(String, BlockId), crate::app_check::AppCheck>,
     pub(crate) page_bytes: usize,
+    pub(crate) pending: Vec<Write>,
 }
 
 pub(crate) struct Loaded {
@@ -175,6 +176,7 @@ impl<S: Store> Workspace<S> {
             host_epoch: 0,
             checks: HashMap::new(),
             page_bytes: crate::MAX_PAGE_BYTES,
+            pending: Vec::new(),
         })
     }
 

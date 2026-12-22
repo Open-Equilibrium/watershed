@@ -71,6 +71,16 @@ fn encrypted_replica_is_searchable_after_compaction() {
         [("recent".into(), "p".into())]
     );
     assert!(sql.remembered_under("p").unwrap().is_empty());
+    sql.remember("cut\0short", Some("q"), 9).unwrap();
+    for prefix in ["cut", "cut\0", "cut\0short"] {
+        assert_eq!(sql.remembered_under(prefix).unwrap().len(), 1, "{prefix:?}");
+    }
+    let several = ["one", "two"].map(|key| liquid_core::Write::Remember {
+        key: key.into(),
+        value: Some(key.into()),
+    });
+    sql.migrate(&several).unwrap();
+    assert_eq!(sql.remembered("two").unwrap().as_deref(), Some("two"));
     assert_eq!(sql.index_version().unwrap(), liquid_core::INDEX_VERSION);
     assert_eq!(sql.text_entries().unwrap()[0].1.as_ref(), Some(&p));
     let wal = fs::read(path().with_extension("db-wal")).unwrap();

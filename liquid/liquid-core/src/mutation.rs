@@ -95,7 +95,7 @@ impl Cell {
                 .collect::<Vec<_>>()
                 .join(", "),
             Cell::Links(_) => String::new(),
-            Cell::Agent(worker) => worker.title.clone(),
+            Cell::Agent(worker) => worker.label().to_owned(),
         }
     }
 }

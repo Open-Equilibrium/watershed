@@ -27,6 +27,10 @@ pub enum Write {
     Forget {
         attachment: AttachmentId,
     },
+    Remember {
+        key: String,
+        value: Option<String>,
+    },
 }
 
 pub trait Store {
@@ -133,6 +137,9 @@ impl MemoryStore {
                 }
                 Write::Forget { attachment } => {
                     self.forget(attachment)?;
+                }
+                Write::Remember { key, value } => {
+                    self.remember(key, value.as_deref(), crate::MAX_DEVICE_VALUES)?;
                 }
             }
         }

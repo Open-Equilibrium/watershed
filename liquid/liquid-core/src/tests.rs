@@ -74,6 +74,8 @@ fn text_of<S: Store>(
     Some(lines.join("\n"))
 }
 
+mod start;
+
 #[derive(Default)]
 struct Flaky {
     inner: MemoryStore,
@@ -81,6 +83,7 @@ struct Flaky {
     index_failing: bool,
     indexed_failing: bool,
     history_failing: bool,
+    device_failing: bool,
     unreadable: Option<Document>,
     unreadable_once: Option<Document>,
     discarded: Vec<String>,
@@ -183,6 +186,9 @@ impl Store for Flaky {
     }
 
     fn remembered(&mut self, key: &str) -> Result<Option<String>, Error> {
+        if self.device_failing {
+            return Err(Error::Storage("disk full".into()));
+        }
         self.inner.remembered(key)
     }
 

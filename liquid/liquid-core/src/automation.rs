@@ -549,11 +549,19 @@ impl<S: Store> Workspace<S> {
         on: bool,
     ) -> Result<Written, Error> {
         let stored = self.automation(automation)?;
+        let mut written = written();
         if on && stored.attention.is_some() {
             self.check(&stored.setup).map_err(|_| Error::NotAllowed)?;
         }
+        let whole = match on {
+            true => self.with_agent_field(&stored.setup, &mut written)?,
+            false => stored.setup.clone(),
+        };
         let doc = self.doc(&Document::Workspace)?;
         let entry = entry(doc, automation)?;
+        if whole != stored.setup {
+            doc.put(&entry, SETUP, encode(&whole)?)?;
+        }
         if on && stored.attention.is_some() {
             doc.delete(&entry, ATTENTION)?;
         }
@@ -561,7 +569,7 @@ impl<S: Store> Workspace<S> {
         if on && !stored.on && stored.setup.assigns().is_some() {
             doc.put(&entry, SWITCHED, ActionId::new()?.as_str())?;
         }
-        Ok(written())
+        Ok(written)
     }
 
     pub(crate) fn write_automation_role(

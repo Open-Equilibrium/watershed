@@ -632,4 +632,14 @@ fn only_a_persons_change_starts_an_automation() {
     let amount = b.amount.clone();
     assert_eq!(b.set(&row, &amount, Number(4.)).ran.len(), 1);
     assert!(!entries(&mut b.w)[1].quiet);
+    let added = AddRow {
+        block: b.t.clone(),
+        place: Place::Last,
+        cells: Vec::new(),
+    };
+    let added = apply(&mut b.w, added).unwrap();
+    assert_eq!(added.ran.len(), 1, "a person's new row starts one too");
+    let rows = b.w.rows(&b.t, &all()).unwrap().rows;
+    let review = Select(b.review.clone());
+    assert_eq!(rows.last().unwrap().cell(&b.category), Some(&review));
 }

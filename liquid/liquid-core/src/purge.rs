@@ -355,6 +355,13 @@ impl<S: Store> Workspace<S> {
             ));
         }
         let mut recorded = Recorded::default();
+        let tables = match target {
+            Purge::Table(table) => std::slice::from_ref(table),
+            _ => &owned[..],
+        };
+        for table in tables {
+            recorded.writes.extend(self.forget_starts(table)?);
+        }
         let vanished = match target {
             Purge::Page(page) => self.area_of(page).is_err(),
             _ => removed,

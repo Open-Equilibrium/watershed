@@ -66,9 +66,17 @@ pub struct BridgeWorker {
     pub host: String,
     pub host_name: String,
     pub thread: String,
-    pub title: String,
     pub agent: Option<BridgeNamedAgent>,
     pub assignment: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeStartState {
+    Asked,
+    Ready,
+    Sending,
+    Canceled,
+    Refused,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -81,7 +89,7 @@ pub struct BridgeStart {
     pub title: String,
     pub to: BridgeAssign,
     pub thread: Option<String>,
-    pub assignment: String,
+    pub state: BridgeStartState,
     pub refused: Option<String>,
 }
 
@@ -184,32 +192,41 @@ impl LiquidWorkspace {
         self.ask(|workspace| workspace.starts()).map(Mirror::mirror)
     }
 
-    pub fn start_order(&self, start: String) -> Result<BridgeOrder, String> {
+    pub fn confirm_starts(&self, starts: Vec<String>) -> Result<(), String> {
+        self.change_start(|workspace| workspace.confirm_starts(&starts))
+    }
+
+    pub fn start_order(&self, start: String) -> Result<Option<BridgeOrder>, String> {
         self.ask(|workspace| workspace.start_order(&start))
             .map(Mirror::mirror)
     }
 
-    pub fn send_start(&self, start: String, thread: String) -> Result<(), String> {
+    pub fn send_start(&self, start: String, thread: String) -> Result<bool, String> {
         self.change_start(|workspace| workspace.send_start(&start, &thread))
     }
 
-    pub fn refuse_start(&self, start: String, reason: String) -> Result<(), String> {
+    pub fn refuse_start(&self, start: String, reason: String) -> Result<bool, String> {
         self.change_start(|workspace| workspace.refuse_start(&start, &reason))
     }
 
-    pub fn retry_start(&self, start: String) -> Result<(), String> {
+    pub fn retry_start(&self, start: String) -> Result<bool, String> {
         self.change_start(|workspace| workspace.retry_start(&start))
     }
 
-    pub fn drop_start(&self, start: String) -> Result<(), String> {
+    pub fn cancel_start(&self, start: String) -> Result<bool, String> {
+        self.change_start(|workspace| workspace.cancel_start(&start))
+    }
+
+    pub fn drop_start(&self, start: String) -> Result<bool, String> {
         self.change_start(|workspace| workspace.drop_start(&start))
     }
 
-    pub fn accept_start(&self, start: String, title: String) -> Result<BridgeRan, String> {
+    pub fn accept_start(&self, start: String) -> Result<Option<BridgeRan>, String> {
         let mut inner = self.writable().map_err(message)?;
         let starts = inner.workspace.starts().map_err(message)?;
-        let known = starts.into_iter().find(|known| known.id == start);
-        let known = known.ok_or("the start is gone")?;
+        let Some(known) = starts.into_iter().find(|known| known.id == start) else {
+            return Ok(None);
+        };
         let local = threads::host().is_some_and(|host| host == known.to.host);
         let profile = local.then(|| {
             let folder = self.registry.as_deref();
@@ -218,9 +235,7 @@ impl LiquidWorkspace {
                 .and_then(|folder| threads::profile_on(folder, &known.to.host, thread))
                 .unwrap_or_else(|| liquid_core::AgentProfileId::new(liquid_core::OTHER_AGENTS))
         });
-        let ran = inner
-            .workspace
-            .accept_start(&start, &title, profile.as_ref());
+        let ran = inner.workspace.accept_start(&start, profile.as_ref());
         inner.settle(ran).map(Mirror::mirror).map_err(message)
     }
 

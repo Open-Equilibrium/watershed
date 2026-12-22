@@ -2,9 +2,9 @@ use liquid_core::{Attention, Dependent};
 
 use super::space::{Space, all_of, cell, mutation, number, query, written};
 use crate::api::automation::{
-    BridgeAssign, BridgeAttention, BridgeAttentionKind, BridgeAutomationSetup, BridgeNewThread,
-    BridgeStep, BridgeStepCell, BridgeStepKind, BridgeTrigger, BridgeTriggerKind,
-    BridgeWorkspaceAutomation,
+    BridgeAssign, BridgeAttention, BridgeAttentionKind, BridgeAutomationSetup, BridgeNamedAgent,
+    BridgeNewThread, BridgeStartState, BridgeStep, BridgeStepCell, BridgeStepKind, BridgeTrigger,
+    BridgeTriggerKind, BridgeWorkspaceAutomation,
 };
 use crate::api::database::{
     BridgeCell, BridgeCellKind, BridgeFieldKind, BridgeFilter, BridgeLinkedRow, BridgeMatch,
@@ -250,13 +250,8 @@ fn an_automation_problem_names_the_lost_table_template_or_option() {
     assert_eq!(option.option.as_deref(), Some("Done"));
 }
 
-#[test]
-fn a_row_is_assigned_once_the_host_took_it() {
-    let space = Space::new("assign");
-    let table = space.table("Tickets");
-    let button = space.field(&table, "Assign", BridgeFieldKind::Button);
-    let row = space.row(&table);
-    let to = BridgeAssign {
+fn new_thread(space: &Space) -> BridgeAssign {
+    BridgeAssign {
         host: "studio".into(),
         host_name: "studio".into(),
         agent: None,
@@ -275,7 +270,16 @@ fn a_row_is_assigned_once_the_host_took_it() {
             area: Some(space.area.clone()),
         }),
         task: "Fix the ticket".into(),
-    };
+    }
+}
+
+#[test]
+fn a_row_is_assigned_once_the_host_took_it() {
+    let space = Space::new("assign");
+    let table = space.table("Tickets");
+    let button = space.field(&table, "Assign", BridgeFieldKind::Button);
+    let row = space.row(&table);
+    let to = new_thread(&space);
     let assign = BridgeStep {
         assign: Some(to.clone()),
         ..step(BridgeStepKind::Assign)
@@ -306,28 +310,58 @@ fn a_row_is_assigned_once_the_host_took_it() {
         (&start.row, &start.thread, &start.refused),
         (&row, &None, &None)
     );
-    let order = space.start_order(start.id.clone()).unwrap();
+    let order = space.start_order(start.id.clone()).unwrap().unwrap();
     assert_eq!((order.stale, order.previous), (None, None));
     assert!(order.message.ends_with("Task\nFix the ticket"));
     space
-        .refuse_start(start.id.clone(), "no such folder".into())
+        .confirm_starts(vec![start.id.clone(), "gone".into()])
         .unwrap();
-    let refused = space.starts().unwrap().remove(0).refused;
-    assert_eq!(refused.as_deref(), Some("no such folder"));
-    space
-        .press(table.clone(), row.clone(), button.clone())
-        .unwrap();
-    space
-        .send_start(start.id.clone(), "thread-7".into())
-        .unwrap();
-    let ran = space
-        .accept_start(start.id.clone(), "Login fails".into())
-        .unwrap();
+    let refused = space.refuse_start(start.id.clone(), "no such folder".into());
+    assert_eq!(refused, Ok(true));
+    let refused = space.starts().unwrap().remove(0);
+    assert_eq!(refused.state, BridgeStartState::Refused);
+    assert_eq!(refused.refused.as_deref(), Some("no such folder"));
+    let before = starts.lock().unwrap().len();
+    assert_eq!(space.retry_start(start.id.clone()), Ok(true));
+    assert_eq!(starts.lock().unwrap().len(), before + 1, "a host hears it");
+    let retried = space.starts().unwrap().remove(0);
+    assert_eq!(
+        (retried.state, retried.refused),
+        (BridgeStartState::Ready, None)
+    );
+    let sent = space.send_start(start.id.clone(), "thread-7".into());
+    assert_eq!(sent, Ok(true));
+    let ran = space.accept_start(start.id.clone()).unwrap().unwrap();
     assert_eq!((ran.failure, ran.action.is_some()), (None, true));
     assert!(space.starts().unwrap().is_empty());
     let found = space.row_of_thread("studio".into(), "thread-7".into());
     assert_eq!(found.unwrap().unwrap().row, row);
     let last = space.find(query!(Automations)).automations.remove(0).last;
     assert_eq!(last.unwrap().assigned, 1);
-    assert!(space.accept_start(start.id, String::new()).is_err());
+    assert_eq!(space.accept_start(start.id.clone()), Ok(None));
+    assert_eq!(space.send_start(start.id, "thread-8".into()), Ok(false));
+}
+
+#[test]
+fn a_step_for_an_agent_and_a_new_thread_at_once_says_what_is_wrong() {
+    let space = Space::new("both");
+    let table = space.table("Tickets");
+    let assign = BridgeAssign {
+        agent: Some(BridgeNamedAgent {
+            id: "builder".into(),
+            name: "Builder".into(),
+        }),
+        ..new_thread(&space)
+    };
+    let both = BridgeStep {
+        assign: Some(assign),
+        ..step(BridgeStepKind::Assign)
+    };
+    let setup = when(BridgeTriggerKind::RowAdded, &table, None, vec![both]);
+    let refused = space.apply(mutation!(CreateAutomation, automation_setup = setup));
+    assert!(
+        refused
+            .unwrap_err()
+            .contains("both an agent and a new thread")
+    );
 }
