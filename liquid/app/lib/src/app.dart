@@ -12,6 +12,7 @@ import 'capabilities/area_state.dart';
 import 'capabilities/connected.dart';
 import 'diff/diff_settings.dart';
 import 'launch.dart';
+import 'notifications/notification_settings.dart';
 import 'settings_file.dart';
 import 'settings_page.dart';
 import 'shortcuts/shortcut_store.dart';
@@ -30,6 +31,7 @@ class LiquidApp extends StatefulWidget {
     this.shortcuts,
     this.diffSettings,
     this.chatSettings,
+    this.notifications,
     this.cardSettings,
     this.layout,
     this.otherSettings = const [],
@@ -50,6 +52,7 @@ class LiquidApp extends StatefulWidget {
   final DiffSettingsController? diffSettings;
 
   final ChatSettingsController? chatSettings;
+  final NotificationSettingsController? notifications;
   final SessionCardSettingsController? cardSettings;
   final LayoutSettingsController? layout;
   final List<SavedSettings<Object?>> otherSettings;
@@ -124,6 +127,7 @@ class _LiquidAppState extends State<LiquidApp> {
                       shortcuts: widget.shortcuts,
                       diffSettings: widget.diffSettings,
                       chatSettings: widget.chatSettings,
+                      notifications: widget.notifications,
                       cardSettings: widget.cardSettings,
                       layout: widget.layout,
                       otherSettings: widget.otherSettings,

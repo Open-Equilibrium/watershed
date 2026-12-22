@@ -50,10 +50,10 @@ class AgentsState {
     return agent != null && _state.thread.key.thread != agent.thread;
   }
 
-  Set<(HostBackend, String)> get threads => {
-    for (final hosted in list.value)
-      for (final thread in hosted.agent.threads) (hosted.host, thread),
-  };
+  final _threads = <String, Set<String>>{};
+
+  bool ownsThread(HostThread listed) =>
+      _threads[listed.environment]?.contains(listed.thread.id) ?? false;
 
   HostAgent? on(HostBackend? host, bool Function(BridgeAgent agent) match) =>
       list.value
@@ -73,16 +73,21 @@ class AgentsState {
     if (_state.main case final main?) return main.agents.load();
     final loading = ++_loads;
     final found = <HostAgent>[];
+    final threads = <String, Set<String>>{};
     for (final address in _state.hostAddresses) {
       final host = _state.hostOf(address);
       if (host == null) continue;
       try {
-        for (final agent in await host.agents()) {
+        final environment = _state.environmentOf(address)!;
+        final agents = await host.agents();
+        threads[environment] = {for (final agent in agents) ...agent.threads};
+        for (final agent in agents) {
           found.add(HostAgent(host: host, address: address, agent: agent));
         }
       } on Object catch (_) {}
     }
     if (loading != _loads) return;
+    _threads.addAll(threads);
     list.value = found;
   }
 

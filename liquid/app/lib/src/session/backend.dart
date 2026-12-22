@@ -115,10 +115,12 @@ class HostBackend {
     BridgeFollows follows,
     BridgeCapabilities desired,
     List<BridgeBlock> overwrite,
+    List<BridgeBlock> leave,
   ) => _host.capabilitiesApply(
     follows: follows,
     desired: desired,
     overwrite: overwrite,
+    leave: leave,
   );
 
   Future<BridgeApplyReport> capabilitiesCompare(
@@ -132,6 +134,12 @@ class HostBackend {
   Future<BridgeFollowedSets> capabilitiesSets() => _host.capabilitiesSets();
 
   Future<BridgeVersions> capabilitiesVersions() => _host.capabilitiesVersions();
+
+  Future<List<BridgeServerTools>> capabilitiesServerTools() =>
+      _host.capabilitiesServerTools();
+
+  Future<BridgeServerTools> capabilitiesLookUpTools(String server) =>
+      _host.capabilitiesLookUpTools(server: server);
 
   Future<void> capabilitiesSetVersionCheck(bool enabled) =>
       _host.capabilitiesSetVersionCheck(enabled: enabled);
@@ -217,6 +225,12 @@ class HostBackend {
 
   Stream<BridgeEvent> agentAnnouncements() =>
       stopOnCancel(_host.agentAnnouncements(), _host.agentAnnouncementsStop);
+
+  Stream<BridgeEvent> threadChanges() =>
+      stopOnCancel(_host.threadChanges(), _host.threadChangesStop);
+
+  Future<List<BridgeThreadMatch>> searchThreads(String query) =>
+      _host.searchThreads(query: query);
 
   Future<SessionBackend> start(
     String root,
@@ -347,6 +361,16 @@ class HostBackend {
     root,
     (project) => project.changeThread(id: id, change: change),
   );
+  Future<void> undoThread(
+    String root,
+    String id,
+    BridgeThreadUndo action,
+    BridgeThreadPlacement before,
+  ) => _projects.use(
+    root,
+    (project) => project.undoThread(id: id, action: action, before: before),
+  );
+
   Future<void> snoozeThread(String root, String id, {required int untilMs}) =>
       _projects.use(
         root,
