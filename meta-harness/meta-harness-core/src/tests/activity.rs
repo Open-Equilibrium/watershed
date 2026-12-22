@@ -33,12 +33,16 @@ async fn work_that_outlives_its_turn_is_background_work_and_a_live_turns_own_wor
             "providerThreads": [{"id": "p", "pendingBackgroundTasks": [
                 {"taskId": "t1", "kind": "command", "description": "bash -lc 'npm run dev'"},
                 {"taskId": "t2", "kind": "monitor", "description": "Sign in", "awaited": true, "needsUserAction": true},
+                {"taskId": "t3", "nativeItemId": "tool-3", "kind": "command", "description": "npm test"},
                 {"taskId": "front", "kind": "command", "description": "own"},
+                {"taskId": "t4", "nativeItemId": "front", "kind": "command", "description": "own"},
             ]}],
             "turnItems": [
                 {"id": "a", "runId": "r1", "type": "subagent", "status": "running", "title": "/root/map_it",
                  "progress": "Reading", "childThreadId": "c", "startedAt": STOPPED},
                 {"id": "b", "runId": "r1", "type": "command_execution", "status": "completed", "input": "ls"},
+                {"id": "d", "runId": "r1", "type": "command_execution", "status": "running", "input": "npm test",
+                 "nativeItemRef": {"nativeId": "tool-3"}},
                 {"id": "f", "runId": "r2", "type": "command_execution", "status": "running", "input": "own",
                  "nativeItemRef": {"nativeId": "front"}},
             ],
@@ -52,10 +56,11 @@ async fn work_that_outlives_its_turn_is_background_work_and_a_live_turns_own_wor
         json!([
             ["t1", "Command", "npm run dev", false, false],
             ["t2", "Monitor", "Sign in", true, true],
+            ["t3", "Command", "npm test", false, false],
             ["a", "Subagent", "Map It", true, false],
         ])
     );
-    let agent = &snapshot.activity.background[2];
+    let agent = &snapshot.activity.background[3];
     assert_eq!(agent.progress.as_deref(), Some("Reading"));
     assert_eq!(agent.thread.as_deref(), Some("c"));
     assert!(agent.started_ms.is_some());
@@ -90,7 +95,7 @@ async fn work_that_outlives_its_turn_is_background_work_and_a_live_turns_own_wor
             _ => None,
         })
         .collect();
-    assert_eq!(told, [2, 0]);
+    assert_eq!(told, [3, 1]);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -108,6 +113,7 @@ async fn a_turn_at_its_usage_limit_offers_the_reset_and_forgets_it_once_another_
     let (snapshot, mut events) = thread.subscribe();
     let limit = snapshot.activity.limit.expect("the thread is at its limit");
     assert!(limit.schedulable && limit.snoozed);
+    assert_eq!(limit.reset_ms, Some(1_794_754_800_000));
     assert_eq!(limit.resumes_ms, limit.reset_ms);
     assert_eq!(limit.items, [snapshot.transcript[0].id]);
 
@@ -127,6 +133,74 @@ async fn a_turn_at_its_usage_limit_offers_the_reset_and_forgets_it_once_another_
         AgentEvent::ActivityChanged { activity } if activity.limit.is_none()
     )));
     assert!(thread.recover_from_limit(Some(true), None).await.is_err());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_queued_turn_withdrawn_while_an_earlier_one_ran_is_not_the_latest() {
+    for (withdrawn, listed) in [("2026-11-15T10:00:30.000Z", 0), (RESET, 1)] {
+        let mut queued = ended("r2", 2, "cancelled");
+        queued["startedAt"] = Value::Null;
+        queued["completedAt"] = json!(withdrawn);
+        let (_fake, thread) = follow(
+            projection(json!({
+                "runs": [queued, ended("r1", 1, "rolled_back")],
+                "providerThreads": [{"id": "p", "pendingBackgroundTasks": [
+                    {"taskId": "t", "kind": "command", "description": "npm test"},
+                ]}],
+            })),
+            0,
+        )
+        .await;
+        assert_eq!(thread.snapshot().activity.background.len(), listed);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_reset_or_a_compaction_told_late_reaches_who_follows() {
+    let message = |compacts: Value| {
+        json!({"id": "u", "runId": "r2", "type": "user_message", "status": "completed",
+            "text": "Go", "idleCompaction": compacts})
+    };
+    let failure = |reset: Value| {
+        json!({"id": "e", "runId": "r1", "nodeId": "root", "type": "error", "status": "failed",
+            "updatedAt": STOPPED, "failure": {"class": "usage_limit", "message": "Limit", "resetAt": reset}})
+    };
+    let (fake, thread) = follow(
+        projection(json!({
+            "runs": [ended("r1", 1, "failed")],
+            "turnItems": [failure(Value::Null), message(Value::Null)],
+        })),
+        0,
+    )
+    .await;
+    let (_, mut events) = thread.subscribe();
+    fake.push(
+        SUBSCRIBE,
+        vec![
+            event(1, "turn-item.updated", failure(json!(RESET))),
+            event(2, "run.created", run("r2", 2, "running", "m2")),
+            event(3, "turn-item.updated", message(json!("onReturn"))),
+        ],
+    );
+    let told: Vec<_> = until_sequence(&fake, &mut events, 4)
+        .await
+        .into_iter()
+        .filter_map(|event| match event {
+            AgentEvent::ActivityChanged { activity } => Some((
+                activity.limit.and_then(|limit| limit.reset_ms).is_some(),
+                activity.phase,
+            )),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        told,
+        [
+            (true, None),
+            (false, None),
+            (false, Some(RunPhase::Compacting))
+        ]
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

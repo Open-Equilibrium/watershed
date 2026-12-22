@@ -77,18 +77,29 @@ fn live(run: &Value) -> bool {
     )
 }
 
+const READ_FIELDS: [&str; 16] = [
+    "type",
+    "status",
+    "runId",
+    "nodeId",
+    "startedAt",
+    "idleCompaction",
+    "failure",
+    "nativeItemRef",
+    "input",
+    "origin",
+    "subagentId",
+    "monitor",
+    "title",
+    "prompt",
+    "toolName",
+    "childThreadId",
+];
+
 pub(super) fn may_change(before: Option<&Value>, item: &Value) -> bool {
-    is(
-        &item["type"],
-        &[
-            "command_execution",
-            "dynamic_tool",
-            "subagent",
-            "compaction",
-            "error",
-        ],
-    ) && before.is_none_or(|before| {
-        before["status"] != item["status"] || before["progress"] != item["progress"]
+    before.is_none_or(|before| {
+        before["progress"] != item["progress"]
+            || READ_FIELDS.iter().any(|field| before[field] != item[field])
     })
 }
 
@@ -124,24 +135,22 @@ fn phase(projection: &Projection) -> Option<RunPhase> {
 }
 
 fn latest_run(projection: &Projection) -> Option<&Value> {
-    let ordinal = |run: &Value| run["ordinal"].as_u64();
-    let outlived = |run: &Value| {
-        let Some(cancelled) = millis(&run["completedAt"]) else {
-            return false;
-        };
-        run["status"] == "cancelled"
-            && run["startedAt"].is_null()
-            && projection.runs.iter().any(|earlier| {
-                ordinal(earlier) < ordinal(run)
-                    && earlier["status"] != "queued"
-                    && millis(&earlier["completedAt"]).is_none_or(|at| at >= cancelled)
-            })
-    };
-    projection
-        .runs
-        .iter()
-        .filter(|run| !live(run) && !outlived(run))
-        .max_by_key(|run| ordinal(run))
+    let mut runs: Vec<&Value> = projection.runs.iter().collect();
+    runs.sort_by_key(|run| run["ordinal"].as_u64());
+    let mut latest = None;
+    let mut busy_until = None;
+    for run in runs {
+        let completed = millis(&run["completedAt"]);
+        let withdrawn = run["status"] == "cancelled" && run["startedAt"].is_null();
+        let outlived = withdrawn && completed.is_some() && busy_until >= completed;
+        if !live(run) && !outlived {
+            latest = Some(run);
+        }
+        if run["status"] != "queued" {
+            busy_until = busy_until.max(completed.or(Some(u64::MAX)));
+        }
+    }
+    latest
 }
 
 fn limited_run(projection: &Projection) -> Option<(&Value, &Value)> {
@@ -260,6 +269,7 @@ fn background(projection: &Projection, limited: Option<&Value>) -> Vec<Backgroun
         .map(|item| native(item))
         .collect();
     let mut tasks: Vec<BackgroundTask> = Vec::new();
+    let mut listed = HashSet::new();
     let active = &thread["activeProviderThreadId"];
     let rostered = projection
         .provider_threads
@@ -267,13 +277,16 @@ fn background(projection: &Projection, limited: Option<&Value>) -> Vec<Backgroun
         .filter(|owner| active.is_null() || owner["id"] == *active)
         .flat_map(|owner| list(&owner["pendingBackgroundTasks"]));
     for task in rostered {
-        let Some(id) = text(&task["taskId"]).filter(|id| !foreground.contains(id)) else {
+        let Some(id) = text(&task["taskId"]) else {
             continue;
         };
-        if tasks.iter().any(|known| known.id == id) {
+        let key = text(&task["nativeItemId"]).unwrap_or_else(|| id.clone());
+        if foreground.contains(&id)
+            || foreground.contains(&key)
+            || tasks.iter().any(|known| known.id == id)
+        {
             continue;
         }
-        let key = text(&task["nativeItemId"]).unwrap_or_else(|| id.clone());
         let item = working.iter().rfind(|item| native(item) == key);
         let kind = match task["kind"].as_str() {
             Some("subagent") => BackgroundKind::Subagent,
@@ -291,6 +304,7 @@ fn background(projection: &Projection, limited: Option<&Value>) -> Vec<Backgroun
             id,
             kind,
         });
+        listed.insert(key);
     }
     for item in working.iter().filter(|item| !elsewhere(item)) {
         if item["type"] == "dynamic_tool" && item["input"]["persistent"] == true {
@@ -301,7 +315,7 @@ fn background(projection: &Projection, limited: Option<&Value>) -> Vec<Backgroun
         } else {
             native(item)
         };
-        if tasks.iter().any(|known| known.id == id) {
+        if listed.contains(&native(item)) || tasks.iter().any(|known| known.id == id) {
             continue;
         }
         let kind = match item["type"].as_str() {
