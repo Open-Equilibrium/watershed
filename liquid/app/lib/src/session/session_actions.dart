@@ -859,6 +859,7 @@ extension ThreadActions on ThreadSession {
     final before = _modelChange;
     if (before == null) _modelInEffect = model.value;
     model.value = next;
+    fallback.value = null;
     final change = _applyModel(session, next, before);
     _modelChange = change;
     await change;

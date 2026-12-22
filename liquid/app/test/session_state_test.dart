@@ -691,6 +691,17 @@ void main() {
       expect(composer.thread.model.value, spare);
       expect(composer.thread.fallback.value, isNotNull);
 
+      await composer.openThread('thread-1', root: acmeRoot);
+      composer.thread.fallback.value = ModelStandIn(
+        wanted: choiceOf('claude-opus-5-5'),
+        provider: 'Claude',
+      );
+      await composer.thread.setModel(_opus);
+      expect(composer.thread.fallback.value, isNull);
+      expect(composer.thread.wantedModel, _opus);
+      composer.newSession();
+      await pumpEventQueue();
+
       final limited = project.fallbackFor;
       project.fallbackFor = null;
       await composer.loadStart();
