@@ -7,6 +7,8 @@ use serde_json::{Value, json};
 use std::cell::Cell;
 use std::ptr::{null, null_mut};
 
+mod floats;
+
 fn words(_: usize, asked: Asked) -> Measured {
     let (known, room) = (asked.known, asked.room);
     let room = match (known[0], room[0]) {
@@ -19,6 +21,7 @@ fn words(_: usize, asked: Asked) -> Measured {
         width,
         height: 10.0 * (100.0 / width.max(1.0)).ceil(),
         baseline: Some(8.0),
+        floats: Vec::new(),
     }
 }
 
@@ -371,7 +374,18 @@ thread_local! {
     static REFUSED: Cell<bool> = const { Cell::new(false) };
 }
 
-extern "C" fn meddling(_: u32, _: f32, _: f32, _: f32, _: f32, _: f32, out: *mut f32) {
+extern "C" fn meddling(
+    _: u32,
+    _: f32,
+    _: f32,
+    _: f32,
+    _: f32,
+    _: f32,
+    _: *const f32,
+    _: i32,
+    out: *mut f32,
+    _: u32,
+) {
     let (tree, style) = (ASKED.get(), b"{}");
     let changed = unsafe {
         liquid_app_layout_dirty(tree, 0)

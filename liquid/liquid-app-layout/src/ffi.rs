@@ -2,18 +2,24 @@
     clippy::missing_safety_doc,
     reason = "one contract for all: `json` is null or `len` readable bytes; `tree` is null or a \
               handle from `new` that no `free` has taken; `out` is null or `out_len` initialised \
-              floats nobody else uses during the call; `measure` writes three floats and returns"
+              floats nobody else uses during the call; `measure` reads the bands it is given, writes at most as many floats as `slot` \
+              holds and returns"
 )]
 
+use crate::floats::{Band, Floated};
 use crate::tree::{Asked, Available, FIELDS, LayoutTree, Measured};
 use serde_json::Value;
 use std::cell::RefCell;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-pub type MeasureFn = extern "C" fn(u32, f32, f32, f32, f32, f32, *mut f32);
+pub type MeasureFn = extern "C" fn(u32, f32, f32, f32, f32, f32, *const f32, i32, *mut f32, u32);
 
 pub struct Handle(RefCell<LayoutTree>);
 
+const ANSWER: usize = 3;
+const BAND: usize = 3;
+const FLOATED: usize = 4;
+const LONGEST: f32 = 1e6;
 const UNKNOWN: f32 = -1.0;
 const MIN_CONTENT: f32 = -2.0;
 const MAX_CONTENT: f32 = -3.0;
@@ -52,8 +58,10 @@ fn answered(measure: MeasureFn, node: usize, asked: Asked) -> Measured {
     let [known_width, known_height] = asked.known.map(|known| known.unwrap_or(UNKNOWN));
     let [width, height] = asked.room.map(code);
     let basis = asked.basis.unwrap_or(UNKNOWN);
-    let mut answer = [0.0, 0.0, UNKNOWN];
-    let slot = answer.as_mut_ptr();
+    let bands: Vec<f32> = asked.around.iter().flatten().flat_map(edges).collect();
+    let count = asked.around.as_ref().map_or(-1, |bands| bands.len() as i32);
+    let mut answer = vec![0.0; ANSWER + asked.floats * FLOATED];
+    answer[2] = UNKNOWN;
     measure(
         node as u32,
         known_width,
@@ -61,13 +69,34 @@ fn answered(measure: MeasureFn, node: usize, asked: Asked) -> Measured {
         width,
         height,
         basis,
-        slot,
+        bands.as_ptr(),
+        count,
+        answer.as_mut_ptr(),
+        asked.floats as u32,
     );
-    let [width, height, baseline] = answer;
+    let (sizes, floats) = answer.split_at(ANSWER);
     Measured {
-        width,
-        height,
-        baseline: (baseline >= 0.0).then_some(baseline),
+        width: sizes[0],
+        height: sizes[1],
+        baseline: (sizes[2] >= 0.0).then_some(sizes[2]),
+        floats: floats.chunks_exact(FLOATED).map(floated).collect(),
+    }
+}
+
+fn edges(band: &Band) -> [f32; BAND] {
+    [band.y, band.x, band.width]
+}
+
+fn floated(given: &[f32]) -> Floated {
+    let extent = |at: usize| match given[at].is_finite() {
+        true => given[at].clamp(0.0, LONGEST),
+        false => 0.0,
+    };
+    Floated {
+        y: extent(0),
+        width: extent(1),
+        height: extent(2),
+        right: given[3] > 0.0,
     }
 }
 

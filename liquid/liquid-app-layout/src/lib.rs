@@ -1,5 +1,6 @@
 mod columns;
 mod ffi;
+mod floats;
 mod grid;
 mod legend;
 mod length;
@@ -14,6 +15,7 @@ pub use ffi::{
     Handle, MeasureFn, liquid_app_layout_compute, liquid_app_layout_dirty, liquid_app_layout_free,
     liquid_app_layout_new, liquid_app_layout_style,
 };
+pub use floats::{Band, Floated};
 pub use tree::{Asked, Available, FIELDS, LayoutTree, Measured};
 
 pub const MAX_BOXES: usize = 8_192;

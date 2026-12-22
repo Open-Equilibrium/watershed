@@ -2,7 +2,7 @@ use crate::grid;
 use crate::length::{Calcs, number};
 use serde_json::{Map, Value};
 use taffy::prelude::*;
-use taffy::{LengthPercentageAuto, Overflow, Point};
+use taffy::{Clear, Float, LengthPercentageAuto, Overflow, Point};
 
 struct Reader<'a> {
     calcs: Calcs,
@@ -103,6 +103,17 @@ impl Reader<'_> {
                 y: overflow(self.text("overflow-y")),
             },
             position: position(self.text("position")),
+            float: match self.text("float") {
+                "left" => Float::Left,
+                "right" => Float::Right,
+                _ => Float::None,
+            },
+            clear: match self.text("clear") {
+                "left" => Clear::Left,
+                "right" => Clear::Right,
+                "both" => Clear::Both,
+                _ => Clear::None,
+            },
             inset: self.sides(|reader, side| reader.auto(side, auto)),
             size: Size {
                 width: self.dimension("width"),
