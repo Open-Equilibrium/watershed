@@ -339,6 +339,24 @@ void main() {
     expect(bench.text.text, '- - a\n- b');
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
+  testWidgets('an item is drawn further in than the one it belongs to', (
+    tester,
+  ) async {
+    final bench = _Bench(tester);
+    addTearDown(bench.focus.dispose);
+    await bench.show('- [ ] a\n  - b\n    - [x] c\n      - d\n- e|');
+    double left(int line) {
+      final field = tester.state<LineFieldState>(find.byType(LineField));
+      final end = field.lines.endOf(line);
+      return field.rectAt(end - 1)!.left;
+    }
+
+    expect(left(1), greaterThan(left(0) + 10));
+    expect(left(2), greaterThan(left(1) + 10));
+    expect(left(3), greaterThan(left(2) + 10));
+    expect(left(4), closeTo(left(0), 1));
+  });
+
   testWidgets('marks are hidden until the caret is beside them', (
     tester,
   ) async {

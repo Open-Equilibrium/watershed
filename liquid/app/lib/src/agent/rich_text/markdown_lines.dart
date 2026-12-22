@@ -47,7 +47,7 @@ class MarkdownLine {
       kind == LineKind.code ||
       kind == LineKind.closing;
 
-  static final _task = RegExp(r'^([ \t]*-[ \t]+)\[([ xX])\]([ \t]*)');
+  static final _task = RegExp(r'^([ \t]*)-[ \t]+\[([ xX])\]([ \t]*)');
   static final _ordered = RegExp(r'^([ \t]*)(\d{1,9}[.)])((?:[ \t]+)|$)');
   static final _bullet = RegExp(r'^([ \t]*)([-*+])((?:[ \t]+)|$)');
   static final _heading = RegExp(r'^(#{1,6})([ \t]+)');
