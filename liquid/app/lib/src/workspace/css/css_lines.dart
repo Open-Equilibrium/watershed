@@ -166,6 +166,7 @@ final class LinePlacer {
   var _filled = false;
   double _x = 0;
   double _own = 0;
+  double _begun = 0;
   double _y = 0;
 
   InlineLines place(
@@ -510,6 +511,10 @@ final class LinePlacer {
         (last.rtl ? last.from == unit.to : last.to == unit.from) &&
         !unit.tab &&
         last.rect.right == _x) {
+      if (piece.joints.contains(last.rtl ? unit.to : unit.from)) {
+        _begun = _x;
+        _own = 0;
+      }
       _own += wide;
       last
         ..from = math.min(last.from, unit.from)
@@ -518,10 +523,11 @@ final class LinePlacer {
         ..rect = Rect.fromLTRB(
           last.rect.left,
           last.rect.top,
-          _x = last.rect.left + shaper.raised(_own, piece.style),
+          _x = _begun + shaper.raised(_own, piece.style),
           last.rect.bottom,
         );
     } else if (!unit.tab && unit.to > unit.from) {
+      _begun = _x;
       _own = wide;
       final part = TextPart(unit.piece, unit.from, unit.to)
         ..spread = spread

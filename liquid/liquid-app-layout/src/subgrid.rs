@@ -9,8 +9,8 @@ use taffy::{
     MaybeResolve, ResolveOrZero, compute_grid_layout,
 };
 
-const ACROSS: usize = 0;
-const DOWN: usize = 1;
+pub(crate) const ACROSS: usize = 0;
+pub(crate) const DOWN: usize = 1;
 pub(crate) const MAX_SHARED_DEPTH: usize = 16;
 
 type Lines = [(usize, usize); 2];
@@ -52,6 +52,7 @@ pub(crate) struct Probe {
     placing: bool,
     pub(crate) info: Option<DetailedGridInfo<String>>,
     pub(crate) places: HashMap<usize, Layout>,
+    pub(crate) known: Vec<(usize, Size<Option<f32>>)>,
 }
 
 impl Probe {
@@ -64,9 +65,9 @@ impl Probe {
     }
 }
 
-struct Found {
+pub(crate) struct Found {
     output: LayoutOutput,
-    info: DetailedGridInfo<String>,
+    pub(crate) info: DetailedGridInfo<String>,
     places: HashMap<usize, Layout>,
 }
 
@@ -134,7 +135,7 @@ fn sizes(widths: &[f32]) -> Vec<GridTemplateComponent<String>> {
     widths.iter().map(track).collect()
 }
 
-fn widths(tracks: &DetailedGridTracksInfo<String>) -> Vec<f32> {
+pub(crate) fn widths(tracks: &DetailedGridTracksInfo<String>) -> Vec<f32> {
     let width = |track: &Line<f32>| (track.end - track.start).max(0.0);
     tracks.positions.iter().map(width).collect()
 }
@@ -239,7 +240,7 @@ impl Pass<'_, '_, '_> {
         true
     }
 
-    fn probe(
+    pub(crate) fn probe(
         &mut self,
         id: NodeId,
         inputs: LayoutInput,
@@ -578,7 +579,7 @@ impl Pass<'_, '_, '_> {
         Some(Box::new(across))
     }
 
-    fn fix(
+    pub(crate) fn fix(
         &mut self,
         id: NodeId,
         axis: usize,
@@ -631,17 +632,16 @@ impl Pass<'_, '_, '_> {
         if self.leads(id) || self.follows(id).contains(&true) {
             return self.leading(id, inputs).unwrap_or(LayoutOutput::HIDDEN);
         }
-        for at in 0..self.node(id).children.len() {
-            let kid = self.node(id).children[at];
-            self.tree.nodes[kid].guise = None;
-            self.tree.nodes[kid].sized.set(false);
-        }
-        let node = self.node(id);
-        let mut kids = node.children.iter().map(|kid| &self.tree.nodes[*kid]);
-        if kids.any(Node::turns) {
+        self.bare(id);
+        if self.any_turns(id) {
             return self.turned(id, inputs);
         }
-        compute_grid_layout(self, id, inputs)
+        self.gridded(id, inputs)
+    }
+
+    pub(crate) fn any_turns(&self, id: NodeId) -> bool {
+        let mut kids = self.node(id).children.iter();
+        kids.any(|kid| self.tree.nodes[*kid].turns())
     }
 
     fn turned(&mut self, id: NodeId, mut inputs: LayoutInput) -> LayoutOutput {
@@ -669,11 +669,8 @@ impl Pass<'_, '_, '_> {
             };
             let size = compute_grid_layout(self, id, asked).size;
             inputs.known_dimensions.height = Some(size.height);
-            for kid in kids {
-                self.tree.nodes[kid].sized.set(false);
-            }
         }
-        compute_grid_layout(self, id, inputs)
+        self.gridded(id, inputs)
     }
 
     fn leading(&mut self, id: NodeId, inputs: LayoutInput) -> Option<LayoutOutput> {

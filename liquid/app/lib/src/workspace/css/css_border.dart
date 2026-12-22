@@ -7,6 +7,7 @@ import 'css_control.dart';
 import 'css_edge.dart';
 import 'css_ink.dart';
 import 'css_line.dart';
+import 'css_space.dart';
 import 'css_style.dart';
 import 'css_value.dart';
 
@@ -364,15 +365,24 @@ RRect insetShape(RRect shape, EdgeInsets by) {
   );
 }
 
-RRect innerShape(Box box, Offset at) => insetShape(
-  box.style.shape(at & box.size),
-  box.grid?.collapsed ?? false ? EdgeInsets.zero : box.border,
-);
+RRect innerShape(Box box, Offset at) {
+  final (style, shared) = (box.style, box.grid?.collapsed ?? false);
+  final [left, top, right, bottom] = style.borderWidths;
+  return insetShape(
+    style.shape(snapped(at & box.size, seatOf(box) - at)),
+    !shared
+        ? box.border
+        : style.rounded
+        ? EdgeInsets.fromLTRB(left, top, right, bottom)
+        : EdgeInsets.zero,
+  );
+}
 
 RRect clipShape(Box box, Offset at) {
   final style = box.style;
-  if (style.clipsX && style.clipsY) return innerShape(box, at);
-  final inner = box.inner.shift(at);
+  final shape = innerShape(box, at);
+  if (style.clipsX && style.clipsY) return shape;
+  final inner = shape.outerRect;
   const far = 1e5;
   return RRect.fromRectAndRadius(
     Rect.fromLTRB(

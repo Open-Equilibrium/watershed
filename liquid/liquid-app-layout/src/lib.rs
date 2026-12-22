@@ -1,10 +1,12 @@
 mod columns;
 mod ffi;
+mod flex;
 mod floats;
 mod grid;
 mod legend;
 mod length;
 mod limits;
+mod parts;
 mod ratio;
 mod replaced;
 mod seen;
@@ -13,6 +15,7 @@ mod subgrid;
 mod table;
 mod tree;
 mod units;
+mod whole;
 
 pub use ffi::{
     Handle, MeasureFn, liquid_app_layout_compute, liquid_app_layout_dirty, liquid_app_layout_free,

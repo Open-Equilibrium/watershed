@@ -21,6 +21,7 @@ void paintBackground(
   AppInk ink, {
   double alpha = 1,
   RRect? under,
+  RRect? inside,
 }) {
   final style = box.style;
   final layers = style.list('background-image');
@@ -48,7 +49,7 @@ void paintBackground(
       box,
       rect,
       shape,
-      under: under,
+      under: inside ?? under,
       style.cycled('background-clip', index),
     );
     _layer(
@@ -246,7 +247,9 @@ void _layer(
       canvas.restore();
       return;
     }
-    paint.shader = gradient(layer, whole);
+    paint
+      ..color = const Color(0xff000000)
+      ..shader = gradient(layer, whole, alpha);
     if (covers) {
       canvas.drawRRect(area, paint);
     } else {

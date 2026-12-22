@@ -26,18 +26,29 @@ final _joined = RegExp(
 );
 
 final class SvgText implements Bounded {
-  SvgText(this.shaper, this.box, this.view);
+  SvgText(
+    this.shaper,
+    this.box,
+    this.view, {
+    this.scale = 1,
+    this.away = Offset.zero,
+  });
 
   final TextShaper shaper;
   final Box box;
   final Size view;
+  final double scale;
+  final Offset away;
 
   late final SvgWords _words = SvgWords(box, view);
 
   String get words => _words.text;
 
+  double _whole(double length, double scale) =>
+      (length * scale).roundToDouble() / scale;
+
   double _shift(CssStyle style, double scale) {
-    double whole(double length) => (length * scale).roundToDouble() / scale;
+    double whole(double length) => _whole(length, scale);
     final font = shaper.strut(style);
     final (up, down) = (whole(font.exactAscent), whole(font.exactDescent));
     return switch (style.str('dominant-baseline')) {
@@ -181,14 +192,14 @@ final class SvgText implements Bounded {
 
   Rect _rectOf(_Run run) {
     final (:shaped, :owner, :at, :turn, :part) = run;
-    final base = at.dy + _shift(owner.style, 1);
+    final base = at.dy + _shift(owner.style, scale);
     final rect =
         part ??
         Rect.fromLTRB(
           at.dx,
-          base - shaped.exactAscent,
+          base - _whole(shaped.exactAscent, scale),
           at.dx + shaped.width,
-          base + shaped.exactDescent,
+          base + _whole(shaped.exactDescent, scale),
         );
     return turn == null ? rect : MatrixUtils.transformRect(turn, rect);
   }
@@ -223,14 +234,16 @@ final class SvgText implements Bounded {
   void _paint(Canvas canvas, _Run run, SvgBrush brush) {
     final (:shaped, :owner, :at, turn: _, part: _) = run;
     final matrix = canvas.getTransform();
-    final (across, down, top) = (matrix[1], matrix[5], matrix[13]);
+    final (across, down) = (matrix[1], matrix[5]);
+    final (left, top) = (matrix[12] + away.dx, matrix[13] + away.dy);
     final flat = across.abs() < 1e-6 && matrix[4].abs() < 1e-6 && down != 0;
     final grown = math.sqrt((matrix[0] * down - across * matrix[4]).abs());
     final base = at.dy + _shift(owner.style, grown > 0 ? grown : 1);
     final along = matrix[0].abs() < 1e-6 && down.abs() < 1e-6;
-    final (lean, start) = along ? (matrix[4], matrix[12]) : (down, top);
+    final (lean, start) = along ? (matrix[4], left) : (down, top);
+    final slip = box.style.transformed ? 1e-4 : 0.0;
     final level = flat || along && lean != 0
-        ? ((start + lean * base).roundToDouble() - start) / lean
+        ? ((start + lean * base - slip).roundToDouble() - start) / lean
         : base;
     for (final name in paintOrder(owner.style)) {
       final paint = brush(owner, name, bounds);

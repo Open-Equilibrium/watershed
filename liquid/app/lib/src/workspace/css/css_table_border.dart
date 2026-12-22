@@ -234,15 +234,11 @@ final class _GridPainter {
     for (var place = 0; place < many; place++) {
       final edge = _edge(line, place, level);
       if (edge == null) continue;
-      final first = _joint(
-        edge,
-        line,
-        place,
-        _edge(line, place - 1, level),
-        level,
-      );
+      final before = _edge(line, place - 1, level);
+      final first = _joint(edge, line, place, before, level);
+      final led = before != null && before != edge && !_beats(edge, before);
       var from = _start(level, place, first.width);
-      if (!first.covers) from += first.width;
+      if (!first.covers || led) from += first.width;
       while (true) {
         final next = _edge(line, place + 1, level);
         final last = _joint(edge, line, place + 1, next, level);

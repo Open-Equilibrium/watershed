@@ -41,12 +41,14 @@ pub enum Guise {
     Body,
 }
 
+const OUTER: usize = usize::MAX;
+
 #[derive(Clone, Copy)]
 pub struct At<'a, 't>(pub &'a Elements<'t>, pub usize);
 
 impl<'t> At<'_, 't> {
     fn node(&self) -> &Node<'t> {
-        &self.0.nodes[self.1]
+        &self.0.nodes[if self.1 == OUTER { 0 } else { self.1 }]
     }
 
     pub fn written(&self) -> String {
@@ -62,6 +64,9 @@ impl<'t> At<'_, 't> {
 
 impl Element for At<'_, '_> {
     fn is(self, tag: &str) -> bool {
+        if self.1 == OUTER {
+            return tag == "html";
+        }
         let held = self.node().tag;
         if self.1 == 0 && self.0.guise.get() != Guise::Both {
             let html = self.0.guise.get() == Guise::Html;
@@ -148,6 +153,9 @@ impl Element for At<'_, '_> {
     }
 
     fn parent(self) -> Option<Self> {
+        if self.1 == 0 && self.0.guise.get() == Guise::Body {
+            return Some(At(self.0, OUTER));
+        }
         self.node().parent.map(|parent| At(self.0, parent))
     }
 

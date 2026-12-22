@@ -5,6 +5,7 @@ import 'css_control.dart';
 import 'css_kinds.dart';
 import 'css_shape.dart';
 import 'css_space.dart';
+import 'css_style.dart';
 
 bool splitsDots(Box box, TextShaper shaper) {
   final line = shaper.lineHeight(box.style);
@@ -23,8 +24,8 @@ final class AreaLines extends CustomPainter {
   final ScrollController scroll;
   final AreaText look;
 
-  TextPainter _set(String words, TextStyle style) => TextPainter(
-    text: TextSpan(text: words, style: style),
+  TextPainter _set(String words, TextStyle style, CssStyle own) => TextPainter(
+    text: shaper.written(words, own, style),
     textDirection: box.style.rtl ? TextDirection.rtl : TextDirection.ltr,
     textAlign: look.side,
     strutStyle: StrutStyle.fromTextStyle(style, forceStrutHeight: true),
@@ -36,9 +37,11 @@ final class AreaLines extends CustomPainter {
     final style = written.isEmpty ? look.hint : look.style;
     final words = written.isEmpty ? box.word('placeholder') ?? '' : written;
     if (style == null || words.isEmpty) return;
+    final given = written.isEmpty ? box.placeholder! : box.style;
     final high = (shaper.lineHeight(box.style) * 64).floorToDouble() / 64;
     final wide = size.width - caretGap - box.style.zoom;
-    final whole = _set(words, style)..layout(minWidth: wide, maxWidth: wide);
+    final whole = _set(words, style, given)
+      ..layout(minWidth: wide, maxWidth: wide);
     final offset = scroll.hasClients ? scroll.offset : 0.0;
     final first =
         box.contentRect.top +
@@ -54,7 +57,7 @@ final class AreaLines extends CustomPainter {
       final down = first + line.lineNumber * high;
       if (down < -high) continue;
       if (down - high * 2 > box.size.height) break;
-      final own = _set(part.trimRight(), style)..layout();
+      final own = _set(part.trimRight(), style, given)..layout();
       own
         ..paint(
           canvas,

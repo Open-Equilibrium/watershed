@@ -5,9 +5,10 @@ import 'package:flutter/painting.dart';
 import 'package:vector_math/vector_math_64.dart' show Matrix4;
 
 import 'css_lerp.dart';
+import 'css_shaders.dart';
 import 'css_value.dart';
 
-ui.Shader gradient(Json layer, Rect rect) {
+ui.Shader gradient(Json layer, Rect rect, [double alpha = 1]) {
   final raw = layer['s']! as List<Object?>;
   final mode = layer['r'] == true ? TileMode.repeated : TileMode.clamp;
   final size = rect.size;
@@ -27,47 +28,65 @@ ui.Shader gradient(Json layer, Rect rect) {
         (x, y) = (math.sin(angle), -math.cos(angle));
       }
       final length = (size.width * x).abs() + (size.height * y).abs();
-      final (colours, places) = _stopsOf(raw, length);
+      final (colours, places) = _stopsOf(raw, length, alpha);
       final start = rect.center - Offset(x, y) * (length / 2);
       final along = Offset(x, y) * length;
       final (first, last) = _span(places, mode);
+      final turned = Matrix4.translationValues(start.dx, start.dy, 0)
+        ..rotateZ(math.atan2(y, x))
+        ..scaleByDouble(length, length, 1, 1);
+      final even = _ramp(Ramp.linear, turned, colours, places, mode);
+      if (even != null) return even;
+      final (made, at) = _premixed(colours, places);
       return ui.Gradient.linear(
         start + along * first,
         start + along * last,
-        colours,
-        _within(places, first, last),
+        made,
+        _within(at, first, last),
         mode,
       );
     case 'conic':
       final centre = rect.topLeft + positionOf(layer['at'], size);
-      final (colours, places) = _stopsOf(raw, 100);
+      final (colours, places) = _stopsOf(raw, 100, alpha);
       final (first, last) = _span(places, mode);
+      final turned = Matrix4.translationValues(centre.dx, centre.dy, 0)
+        ..rotateZ((number(layer['a']) - 90) * math.pi / 180);
+      final even = _ramp(Ramp.sweep, turned, colours, places, mode);
+      if (even != null) return even;
+      final (made, at) = _premixed(colours, places);
       return ui.Gradient.sweep(
         centre,
-        colours,
-        _within(places, first, last),
+        made,
+        _within(at, first, last),
         mode,
         first * 2 * math.pi,
         last * 2 * math.pi,
-        (Matrix4.translationValues(centre.dx, centre.dy, 0)
-              ..rotateZ((number(layer['a']) - 90) * math.pi / 180)
-              ..translateByDouble(-centre.dx, -centre.dy, 0, 1))
-            .storage,
+        (turned..translateByDouble(-centre.dx, -centre.dy, 0, 1)).storage,
       );
     default:
       final at = positionOf(layer['at'], size);
       final centre = rect.topLeft + at;
       final radii = _radii(layer, size, at);
-      final (colours, places) = _stopsOf(raw, radii.width);
+      final (colours, places) = _stopsOf(raw, radii.width, alpha);
       final (first, last) = _span(places, mode);
+      final placed = Matrix4.translationValues(centre.dx, centre.dy, 0);
+      final even = _ramp(
+        Ramp.radial,
+        placed.clone()..scaleByDouble(radii.width, radii.height, 1, 1),
+        colours,
+        places,
+        mode,
+      );
+      if (even != null) return even;
       final squash = radii.height / math.max(radii.width, 1e-6);
+      final (made, spots) = _premixed(colours, places);
       return ui.Gradient.radial(
         centre,
         math.max(radii.width * last, 1e-3),
-        colours,
-        _within(places, 0, last),
+        made,
+        _within(spots, 0, last),
         mode,
-        (Matrix4.translationValues(centre.dx, centre.dy, 0)
+        (placed
               ..scaleByDouble(1, squash, 1, 1)
               ..translateByDouble(-centre.dx, -centre.dy, 0, 1))
             .storage,
@@ -75,7 +94,25 @@ ui.Shader gradient(Json layer, Rect rect) {
   }
 }
 
-(List<Color>, List<double>) _stopsOf(List<Object?> raw, double length) {
+ui.Shader? _ramp(
+  Ramp kind,
+  Matrix4 place,
+  List<Color> colours,
+  List<double> places,
+  TileMode mode,
+) => CssShaders.ramp(
+  kind,
+  place,
+  colours,
+  places,
+  span: mode == TileMode.repeated ? (places.first, places.last) : null,
+);
+
+(List<Color>, List<double>) _stopsOf(
+  List<Object?> raw,
+  double length,
+  double alpha,
+) {
   if (raw.isEmpty) {
     return (const [Color(0x00000000), Color(0x00000000)], const [0, 1]);
   }
@@ -124,7 +161,13 @@ ui.Shader gradient(Json layer, Rect rect) {
       at.add(least);
     }
   }
-  return _premixed(made, at);
+  return (
+    [
+      for (final colour in made)
+        alpha == 1 ? colour : colour.withValues(alpha: colour.a * alpha),
+    ],
+    at,
+  );
 }
 
 void _bend(List<Color> colours, List<double?> places, int hint) {

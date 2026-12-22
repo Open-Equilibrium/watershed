@@ -162,7 +162,7 @@ final class ScenePainter {
   ) {
     final zoom = box.style.zoom;
     final area = Offset.zero & box.size / zoom;
-    final painter = SvgPainter(box, content.measure.shaper, area);
+    final painter = SvgPainter(box, content.measure.shaper, view: area);
     final place = Matrix4.translationValues(at.dx, at.dy, 0)
       ..scaleByDouble(zoom, zoom, 1, 1);
     final here = Matrix4.fromFloat64List(context.canvas.getTransform())
@@ -202,11 +202,14 @@ final class ScenePainter {
       });
     }
     final space = ink.upright(placeOf(_root, box).storage);
-    final filter = imageFilter([
+    final parts = [
       ...filters,
       if (_folded(style)) ['opacity', style.opacity],
-    ], space);
+    ];
+    final colours = tints(parts);
+    final filter = colours == null ? imageFilter(parts, space) : null;
     if (box.heavy) {
+      if (colours != null) return _tinted(context, at, box, colours);
       if (filter == null) return _backed(context, at, box);
       void turned(
         PaintingContext context,
@@ -243,11 +246,35 @@ final class ScenePainter {
         canvas.restore();
       }
     }
-    if (filter == null) return _content(context, at, box);
+    for (final colour in (colours ?? const []).reversed) {
+      canvas.saveLayer(null, Paint()..colorFilter = colour);
+    }
+    if (filter == null) {
+      _content(context, at, box);
+      for (final _ in colours ?? const <ColorFilter>[]) {
+        canvas.restore();
+      }
+      return;
+    }
     space.layer(
       canvas,
       Paint()..imageFilter = filter,
       () => _content(context, at, box),
+    );
+  }
+
+  void _tinted(
+    PaintingContext context,
+    Offset at,
+    Box box,
+    List<ColorFilter> colours,
+  ) {
+    if (colours.isEmpty) return _backed(context, at, box);
+    context.pushColorFilter(
+      Offset.zero,
+      colours.last,
+      (context, _) =>
+          _tinted(context, at, box, colours.sublist(0, colours.length - 1)),
     );
   }
 

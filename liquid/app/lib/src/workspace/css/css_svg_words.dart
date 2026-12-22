@@ -62,7 +62,7 @@ final class SvgWords {
 
   void _write(String raw, Box owner, Box? path) {
     final keeps = _keeps(owner);
-    for (final rune in raw.runes) {
+    for (final rune in owner.style.cased(raw).runes) {
       final space =
           rune == 0x20 || rune == 0x0a || rune == 0x09 || rune == 0x0d;
       if (space && !keeps && (_text.isEmpty || _text.last == ' ')) continue;

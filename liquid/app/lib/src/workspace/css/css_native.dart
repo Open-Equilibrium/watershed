@@ -247,17 +247,21 @@ final class NativePainter {
   }
 
   Rect get _square {
-    final (side, zoom) = (rect.shortestSide, box.style.zoom);
+    final zoom = box.style.zoom;
+    double whole(double size) =>
+        (size.roundToDouble() / zoom + 1e-3).floorToDouble();
+    final (wide, tall) = (whole(box.size.width), whole(box.size.height));
+    final side = math.min(wide, tall);
     double spare(double room) =>
         ((room - side) * zoom / 2 + 1e-3).floorToDouble() / zoom;
-    return rect.topLeft + Offset(spare(rect.width), spare(rect.height)) &
-        Size.square(side);
+    return rect.topLeft + Offset(spare(wide), spare(tall)) & Size.square(side);
   }
 
   void _check(_Palette own) {
     final square = _square;
     const corner = Radius.circular(2);
-    if (box.props['checked'] != true) {
+    final half = box.props['half'] == true;
+    if (!half && box.props['checked'] != true) {
       final shape = RRect.fromRectAndRadius(square.deflate(0.5), corner);
       _fill(own.field[_state], (paint) => canvas.drawRRect(shape, paint));
       canvas.drawRRect(shape, _pen(own.tickLine[_state]));
@@ -270,6 +274,20 @@ final class NativePainter {
       (paint) =>
           canvas.drawRRect(RRect.fromRectAndRadius(square, corner), paint),
     );
+    if (half) {
+      final (across, down) = (square.width * 3 / 16, square.width * 27 / 64);
+      final dash = Rect.fromLTRB(
+        square.left + across,
+        square.top + down,
+        square.right - across,
+        square.bottom - down,
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(dash, corner).scaleRadii(),
+        Paint()..color = off ? own.markOff : own.mark,
+      );
+      return;
+    }
     final step = square.width * 0.2;
     canvas.drawPath(
       Path()
@@ -399,29 +417,32 @@ void paintArrow(Canvas canvas, Box box, Rect space) {
 }
 
 void paintHandle(Canvas canvas, Box box, Rect space) {
-  canvas.save();
-  final corner = _scaled(canvas, space, box.style.zoom);
-  if (box.style.rtl) {
-    canvas
-      ..translate(corner.left + corner.right, 0)
-      ..scale(-1, 1);
-  }
-  final Rect(right: x, bottom: y) = corner;
-  void line(int length, double right, Color colour) {
+  final scale = box.style.zoom;
+  final wide = scale.ceil();
+  final edge = 2 * scale;
+  final (right, bottom) = (space.right.roundToDouble(), space.bottom.round());
+  Path lines(int light) {
     final path = Path();
-    for (var step = 0; step < length; step++) {
-      path.addRect(
-        Rect.fromLTWH(x - right - step, y - 2 - length + step, 1, 1),
-      );
+    for (final reach in [9 * scale, 16 * scale / 3]) {
+      final far = reach.roundToDouble();
+      final long = far - edge - light;
+      for (var up = 0; up <= far + wide; up++) {
+        for (var side = 0; side <= far + wide; side++) {
+          final off = side + up + 1 + light - far - edge;
+          final along = up - side;
+          if (off.abs() >= wide / math.sqrt2) continue;
+          if (along > long || along <= -long) continue;
+          final x = box.style.rtl
+              ? space.left.roundToDouble() + side
+              : right - side - 1;
+          path.addRect(Rect.fromLTWH(x, bottom - up - 1.0, 1, 1));
+        }
+      }
     }
-    canvas.drawPath(path, Paint()..color = colour);
+    return path;
   }
 
-  const shade = Color(0x99000000);
-  const shine = Color(0x99ffffff);
-  line(7, 3, shade);
-  line(6, 3, shine);
-  line(3, 3, shade);
-  line(2, 3, shine);
-  canvas.restore();
+  canvas
+    ..drawPath(lines(0), Paint()..color = const Color(0x99000000))
+    ..drawPath(lines(wide), Paint()..color = const Color(0x99ffffff));
 }

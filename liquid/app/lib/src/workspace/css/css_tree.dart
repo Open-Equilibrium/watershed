@@ -1,5 +1,4 @@
 import 'css_box.dart';
-import 'css_case.dart';
 import 'css_columns.dart';
 import 'css_control.dart';
 import 'css_crossed.dart';
@@ -358,15 +357,14 @@ final class _Run {
       spaced = text.endsWith(' ') || text.endsWith('\n');
     }
     final given = text;
-    final spoken = style.map['font-locale'] as String?;
-    text = switch (style.str('text-transform')) {
-      'uppercase' => inUpper(text, spoken),
-      'lowercase' => inLower(text, spoken),
-      'capitalize' => inTitle(text, spoken, before: last),
-      _ => text,
-    };
+    text = style.cased(text, before: last);
     if (given.isNotEmpty) last = String.fromCharCode(given.runes.last);
-    pieces.add(Piece(PieceKind.text, host, text: text));
+    if (pieces.lastOrNull case final Piece piece
+        when piece.kind == PieceKind.text && identical(piece.host, host)) {
+      pieces.last = Piece.joined(piece, text);
+    } else {
+      pieces.add(Piece(PieceKind.text, host, text: text));
+    }
   }
 
   void marker() {

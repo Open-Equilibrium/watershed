@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart'
 import 'package:vector_math/vector_math_64.dart' show Matrix4;
 
 import 'css_caps.dart';
+import 'css_case.dart';
 import 'css_fonts.dart';
 import 'css_halves.dart';
 import 'css_path.dart';
@@ -139,6 +140,16 @@ final class CssStyle {
   Object? cycled(String name, int index) {
     final values = list(name);
     return values.isEmpty ? null : values[index % values.length];
+  }
+
+  String cased(String text, {String? before}) {
+    final spoken = map['font-locale'] as String?;
+    return switch (str('text-transform')) {
+      'uppercase' => inUpper(text, spoken),
+      'lowercase' => inLower(text, spoken),
+      'capitalize' => inTitle(text, spoken, before: before),
+      _ => text,
+    };
   }
 
   late final String display = str('display', 'inline');

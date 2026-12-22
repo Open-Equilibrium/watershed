@@ -39,4 +39,29 @@ void main() {
     expect(at(sunk.topLeft + const Offset(5, -90)), isNot('low'));
     expect(at(app.rect(app.box('box')).center), 'box');
   });
+
+  testWidgets('words written in parts are set as one', (tester) async {
+    final app = await apps.open(
+      tester,
+      '<p className="p">{12}:{30} <b>a</b>{"b"}</p>',
+    );
+    final pieces = app.box('p').children.single.pieces!;
+    expect(
+      [for (final piece in pieces) piece.text].where((text) => text != ''),
+      ['12:30 ', 'a', 'b'],
+    );
+  });
+
+  testWidgets('each part of a word is as wide as its own whole units', (
+    tester,
+  ) async {
+    final app = await apps.open(
+      tester,
+      '<div><b className="parts">{"x"}{"x"}</b><b className="whole">xx</b></div>',
+      css: 'b { display: inline-block; font: 10.02px Ahem; }',
+    );
+    double units(String name) => app.box(name).size.width * 64;
+    expect(units('whole'), (2 * 10.02 * 64).ceil());
+    expect(units('parts'), 2 * (10.02 * 64).ceil());
+  });
 }

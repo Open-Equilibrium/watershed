@@ -4,6 +4,8 @@ import 'dart:ui';
 
 import 'package:vector_math/vector_math_64.dart' show Matrix4;
 
+const _blurStep = 64.0;
+
 final class Upright {
   const Upright.plain([this.scale = 1]) : grow = 1, undo = null, redo = null;
 
@@ -42,5 +44,31 @@ final class Upright {
       ..restore()
       ..restore()
       ..restore();
+  }
+
+  void even(Canvas canvas, Paint paint, Rect place, void Function() draw) {
+    final m = canvas.getTransform();
+    final (across, down) = (m[0], m[5]);
+    if (redo != null || across <= 0 || down <= 0) {
+      return layer(canvas, paint, draw);
+    }
+    final left = (place.left * across + m[12]).floorToDouble();
+    final top = (place.top * down + m[13]).floorToDouble();
+    double stepped(double length) => (length / _blurStep).ceil() * _blurStep;
+    final right = left + stepped(place.right * across + m[12] - left);
+    final bottom = top + stepped(place.bottom * down + m[13] - top);
+    Rect at(double x, double y, double width, double height) => Rect.fromLTWH(
+      (x - m[12]) / across,
+      (y - m[13]) / down,
+      width / across,
+      height / down,
+    );
+    final corner = Paint()..color = const Color(0x01000000);
+    layer(canvas, paint, bounds: at(left, top, right - left, bottom - top), () {
+      canvas
+        ..drawRect(at(left, top, 1, 1), corner)
+        ..drawRect(at(right - 1, bottom - 1, 1, 1), corner);
+      draw();
+    });
   }
 }

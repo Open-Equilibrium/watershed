@@ -1,34 +1,77 @@
+import 'dart:math' as math;
+
 import 'package:flutter/painting.dart';
 
-typedef _Span = ({double from, double to, double cover});
+const _whole = 1 / 256;
 
-bool fillSharp(Canvas canvas, Rect rect, Paint paint) {
+const _bands = 512;
+
+bool fillSharp(
+  Canvas canvas,
+  Rect rect,
+  Paint paint, {
+  Rect? hole,
+  Offset away = Offset.zero,
+}) {
   final m = canvas.getTransform();
-  if (paint.shader != null || paint.maskFilter != null) return false;
+  if (paint.maskFilter != null) return false;
   if (paint.imageFilter != null || paint.colorFilter != null) return false;
   if (m[1] != 0 || m[4] != 0 || m[3] != 0 || m[7] != 0) return false;
-  if (m[0] <= 0 || m[5] <= 0 || !paint.isAntiAlias) return false;
-  if (rect.isEmpty || !rect.isFinite) return false;
-  final across = _spans(rect.left * m[0] + m[12], rect.right * m[0] + m[12]);
-  final down = _spans(rect.top * m[5] + m[13], rect.bottom * m[5] + m[13]);
-  if (across.length + down.length == 2 &&
-      across.first.cover == 1 &&
-      down.first.cover == 1) {
-    return false;
+  m[12] += away.dx;
+  m[13] += away.dy;
+  if (m[0] <= 0 || m[5] <= 0 || rect.isEmpty || !rect.isFinite) return false;
+  Rect dots(Rect given) {
+    final placed = Rect.fromLTRB(
+      given.left * m[0] + m[12],
+      given.top * m[5] + m[13],
+      given.right * m[0] + m[12],
+      given.bottom * m[5] + m[13],
+    );
+    double near(double edge) {
+      final whole = edge.roundToDouble();
+      return !paint.isAntiAlias
+          ? (edge + 0.5).floorToDouble()
+          : (edge - whole).abs() < _whole
+          ? whole
+          : edge;
+    }
+
+    return Rect.fromLTRB(
+      near(placed.left),
+      near(placed.top),
+      near(placed.right),
+      near(placed.bottom),
+    );
   }
-  final colour = paint.color;
+
+  final outer = dots(rect);
+  final inner = hole == null || hole.isEmpty ? null : dots(hole);
+  final across = _cuts([outer.left, outer.right, ?inner?.left, ?inner?.right]);
+  final down = _cuts([outer.top, outer.bottom, ?inner?.top, ?inner?.bottom]);
+  if (paint.isAntiAlias && inner == null && across.length + down.length == 4) {
+    if (outer.width >= 1 && outer.height >= 1) return false;
+  }
   final part = Paint()
     ..isAntiAlias = false
+    ..shader = paint.shader
     ..blendMode = paint.blendMode;
-  for (final y in down) {
-    for (final x in across) {
-      part.color = colour.withValues(alpha: colour.a * x.cover * y.cover);
+  for (var y = 1; y < down.length; y++) {
+    for (var x = 1; x < across.length; x++) {
+      final cell = Rect.fromLTRB(
+        across[x - 1],
+        down[y - 1],
+        across[x],
+        down[y],
+      );
+      final share = _share(outer, cell) - _share(inner, cell);
+      if (share <= 0) continue;
+      part.color = paint.color.withValues(alpha: paint.color.a * share);
       canvas.drawRect(
         Rect.fromLTRB(
-          (x.from - m[12]) / m[0],
-          (y.from - m[13]) / m[5],
-          (x.to - m[12]) / m[0],
-          (y.to - m[13]) / m[5],
+          (cell.left - m[12]) / m[0],
+          (cell.top - m[13]) / m[5],
+          (cell.right - m[12]) / m[0],
+          (cell.bottom - m[13]) / m[5],
         ),
         part,
       );
@@ -37,44 +80,118 @@ bool fillSharp(Canvas canvas, Rect rect, Paint paint) {
   return true;
 }
 
-const _whole = 1 / 256;
+List<double> _cuts(List<double> edges) => {
+  for (final edge in edges) ...[edge.floorToDouble(), edge.ceilToDouble()],
+}.toList()..sort();
 
-List<_Span> _spans(double from, double to) {
-  final (first, last) = (
-    (from + _whole).floorToDouble(),
-    (to - _whole).ceilToDouble(),
-  );
-  if (last - first <= 1) {
-    return [(from: first, to: first + 1, cover: to - from)];
-  }
-  final (inner, outer) = (
-    from - first > _whole ? first + 1 : first,
-    last - to > _whole ? last - 1 : last,
-  );
-  return [
-    if (inner > first) (from: first, to: inner, cover: inner - from),
-    if (outer > inner) (from: inner, to: outer, cover: 1),
-    if (last > outer) (from: outer, to: last, cover: to - outer),
-  ];
+double _share(Rect? shape, Rect cell) {
+  final both = shape?.intersect(cell);
+  if (both == null || both.width <= 0 || both.height <= 0) return 0;
+  return both.width * both.height / (cell.width * cell.height);
 }
 
-Rect? straightLine(Path path, Paint paint) {
+({Rect outer, Rect inner})? straightFrame(Path path, Paint paint) {
+  if (paint.strokeJoin != StrokeJoin.miter || !framed(path)) return null;
   final bounds = path.getBounds();
   final half = paint.strokeWidth / 2;
-  final flat = bounds.height == 0 && bounds.width > 0;
-  if (!flat && !(bounds.width == 0 && bounds.height > 0)) return null;
-  if (paint.strokeCap == StrokeCap.round) return null;
-  final metrics = path.computeMetrics().iterator;
-  if (!metrics.moveNext()) return null;
-  final length = metrics.current.length;
-  if ((length - bounds.longestSide).abs() > 1e-3 || metrics.moveNext()) {
-    return null;
-  }
-  final more = paint.strokeCap == StrokeCap.square ? half : 0.0;
-  return Rect.fromLTRB(
-    bounds.left - (flat ? more : half),
-    bounds.top - (flat ? half : more),
-    bounds.right + (flat ? more : half),
-    bounds.bottom + (flat ? half : more),
-  );
+  return (outer: bounds.inflate(half), inner: bounds.deflate(half));
 }
+
+bool framed(Path path) {
+  final bounds = path.getBounds();
+  final metrics = path.computeMetrics().iterator;
+  if (!metrics.moveNext() || !metrics.current.isClosed) return false;
+  final length = metrics.current.length;
+  final around = 2 * (bounds.width + bounds.height);
+  return (length - around).abs() <= around * 1e-4 && !metrics.moveNext();
+}
+
+List<Rect>? straightLines(Path path, Paint paint) {
+  if (paint.strokeCap == StrokeCap.round) return null;
+  final half = paint.strokeWidth / 2;
+  final more = paint.strokeCap == StrokeCap.square ? half : 0.0;
+  final bands = <Rect>[];
+  for (final metric in path.computeMetrics()) {
+    final start = metric.getTangentForOffset(0)?.position;
+    final end = metric.getTangentForOffset(metric.length)?.position;
+    if (metric.isClosed || start == null || end == null) return null;
+    final band = Rect.fromPoints(start, end);
+    final flat = band.height == 0;
+    if (!flat && band.width > 0 || band.longestSide <= 0) return null;
+    if ((metric.length - band.longestSide).abs() > 1e-3) return null;
+    if (bands.length == _bands) return null;
+    bands.add(
+      Rect.fromLTRB(
+        band.left - (flat ? more : half),
+        band.top - (flat ? half : more),
+        band.right + (flat ? more : half),
+        band.bottom + (flat ? half : more),
+      ),
+    );
+  }
+  final clear = paint.color.a < 1 || paint.blendMode != BlendMode.srcOver;
+  if (bands.isEmpty || bands.length > 1 && clear) return null;
+  return bands;
+}
+
+bool thinned(Canvas canvas, Paint stroke) {
+  final m = canvas.getTransform();
+  double dots(double x, double y) {
+    final (across, down) = (x.abs(), y.abs());
+    final long = math.max(across, down) + math.min(across, down) / 2;
+    return stroke.strokeWidth * long;
+  }
+
+  if (m[3] != 0 || m[7] != 0) return false;
+  final (wide, high) = (dots(m[0], m[1]), dots(m[4], m[5]));
+  final share = (wide + high) / 2;
+  if (wide > 1 || high > 1 || share <= 0) return false;
+  final colour = stroke.color;
+  stroke
+    ..color = colour.withValues(alpha: colour.a * share)
+    ..strokeWidth /= share;
+  return true;
+}
+
+bool lineOnly(Path path) {
+  for (final metric in path.computeMetrics()) {
+    final start = metric.getTangentForOffset(0)?.position;
+    final end = metric.getTangentForOffset(metric.length)?.position;
+    if (metric.isClosed || start == null || end == null) return false;
+    if ((metric.length - (end - start).distance).abs() > 1e-3) return false;
+  }
+  return true;
+}
+
+Path? leaningLines(Path path, Paint paint, {bool hair = false}) {
+  if (paint.strokeCap == StrokeCap.round) return null;
+  final half = paint.strokeWidth / 2;
+  final more = paint.strokeCap == StrokeCap.square ? half : 0.0;
+  final lines = Path();
+  var count = 0;
+  for (final metric in path.computeMetrics()) {
+    final start = metric.getTangentForOffset(0)?.position;
+    final end = metric.getTangentForOffset(metric.length)?.position;
+    if (metric.isClosed || start == null || end == null) return null;
+    final way = end - start;
+    if ((metric.length - way.distance).abs() > 1e-3 || way == Offset.zero) {
+      return null;
+    }
+    if (++count > _bands) return null;
+    final along = way / way.distance;
+    final narrow = hair ? math.max(along.dx.abs(), along.dy.abs()) : 1.0;
+    final side = Offset(-along.dy, along.dx) * half * narrow;
+    final (from, to) = (start - along * more, end + along * more);
+    final middle = (from + to) / 2;
+    for (final (first, last) in [(from, middle), (middle, to)]) {
+      final corners = [first + side, last + side, last - side, first - side];
+      lines.addPolygon(corners, true);
+    }
+  }
+  return count == 0 ? null : lines;
+}
+
+Path ringOf(Rect oval, double width) => Path()
+  ..fillType = PathFillType.evenOdd
+  ..addOval(oval.inflate(width / 2))
+  ..addOval(oval.deflate(math.min(width / 2, oval.shortestSide / 2)));

@@ -62,11 +62,14 @@ final class ColumnStrip {
     return (first, math.max(first, _at(top + held.size.height - 0.02)));
   }
 
-  late final _band = Box(
-    '#band',
-    const {},
-    CssStyle(const {'overflow-x': 'hidden', 'overflow-y': 'hidden'}),
-  )..size = Size(2e5, height);
+  late final _band = () {
+    final band = Box(
+      '#band',
+      const {},
+      CssStyle(const {'overflow-x': 'hidden', 'overflow-y': 'hidden'}),
+    )..size = Size(2e5, height);
+    return band..owner = band;
+  }();
 
   BoxClip band(int column) => (_band, Offset(-1e5, column * height));
 

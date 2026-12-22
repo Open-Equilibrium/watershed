@@ -221,6 +221,21 @@ table { width: 100%; border-collapse: collapse; } td, th { border-bottom: 1px so
 ---
 <div className="page"><div className="s"><table><tbody><tr><th>X</th><td>X</td></tr><tr><th>X</th><td>X</td></tr></tbody></table></div><div className="s o"><table><tbody><tr><th>X</th><td>X</td></tr><tr><th>X</th><td>X</td></tr></tbody></table></div><table className="t"><tbody><tr><th>X</th><td>X</td></tr><tr><th>X</th><td>X</td></tr></tbody></table></div>
 
+=== round-tables-of-shared-lines paint=1
+.page { padding: 5px; } table { border-collapse: collapse; background: #fc0; border: 1px solid #369; width: 100px; margin-bottom: 7px; font: 10px Ahem; color: transparent; } td { padding: 2px; border-bottom: 1px solid #a33; } .r { border-radius: 8px; } .o { overflow: hidden; } .t { border-width: 5px; }
+---
+<div className="page"><table className="r"><tbody><tr><td>X</td></tr></tbody></table><table className="r o"><tbody><tr><td>X</td></tr></tbody></table><table className="o"><tbody><tr><td>X</td></tr></tbody></table><table className="o t"><tbody><tr><td>X</td></tr></tbody></table><table className="r o t"><tbody><tr><td>X</td></tr></tbody></table><table className="r o"><caption>X</caption><tbody><tr><td>X</td></tr></tbody></table></div>
+
+=== lines-between-marked-rows paint=1
+.page { padding: 5px; } table { border-collapse: collapse; width: 100px; margin-bottom: 7px; font: 10px Ahem; color: transparent; } td { padding: 4px; } tr { border-bottom: 1px solid #ccc; } .a { border-left: 4px solid #a60; } .b { border-left: 4px solid #063; } .d { border: 1px solid #ccc; } .d tr { border-bottom: 0; } .d td { border-bottom: 1px solid #ccc; } .e { font-size: 20px; } .e tr { border-bottom: 0; } .e td { border-bottom: 7px solid #ccc; } .e .a { border-left: 9px solid #a60; } .e .b { border-left: 9px solid #063; } .f td { border-left: 7px solid #ccc; } .f .x { border-top: 9px solid #a60; } .f .y { border-top: 9px solid #063; } .c td { border-bottom: 3px solid #c33; border-right: 2px solid #36c; }
+---
+<div className="page"><table><tbody><tr className="a"><td>X</td><td>X</td></tr><tr className="b"><td>X</td><td>X</td></tr><tr className="c"><td>X</td><td>X</td></tr><tr className="a c"><td>X</td><td>X</td></tr></tbody></table><table className="d"><tbody><tr><td>X</td><td>X</td></tr><tr className="a"><td>X</td><td>X</td></tr><tr className="b"><td>X</td><td>X</td></tr><tr className="b"><td>X</td><td>X</td></tr><tr className="a"><td>X</td><td>X</td></tr></tbody></table><table className="e"><tbody><tr className="a"><td>X</td></tr><tr className="b"><td>X</td></tr><tr className="a"><td>X</td></tr></tbody></table><table className="e f"><tbody><tr><td className="x">X</td><td className="y">X</td><td className="x">X</td></tr></tbody></table></div>
+
+=== rows-with-shadows-inside paint=1
+.page { padding: 5px; font: 10px Ahem; color: transparent; } table { border-collapse: collapse; width: 100px; margin-bottom: 6px; } .s { border-collapse: separate; border-spacing: 0; } td { padding: 6px; border-top: 1px solid #ccc; } .g { box-shadow: inset 4px 0 0 #063; } .h { box-shadow: inset 0 -3px 0 #c33, inset 0 0 0 1px #36c; } tr:nth-child(even) { background: #ffd; } .k { background: rgba(0, 0, 0, 0.2); }
+---
+<div className="page"><table><tbody><tr className="g"><td>X</td><td>X</td></tr><tr className="g"><td className="k">X</td><td>X</td></tr><tr className="h"><td>X</td><td>X</td></tr></tbody></table><table className="s"><tbody><tr className="g"><td>X</td><td>X</td></tr><tr className="h"><td>X</td><td>X</td></tr></tbody></table></div>
+
 === menus-in-cells
 .page { font: 10px/1.4 Ahem; } table { width: 100%; min-width: 220px; border-spacing: 0; } td { padding: 2px 5px; } .o { overflow-x: auto; width: 200px; }
 button { font: inherit; } select { font: inherit; border: 1px solid #333; padding: 3px 6px; background: transparent; } .n { appearance: none; } input { font: inherit; width: 100%; box-sizing: border-box; } label input { width: 13px; }
@@ -257,3 +272,8 @@ tfoot th { z-index: 3; }
     </table>
   </div>
 </div>
+
+=== cells-of-their-own-over-shared-lines paint=1
+.page { padding: 5px; font: 10px Ahem; color: transparent; } table { border-collapse: collapse; margin-bottom: 6px; } td, th { padding: 6px; border: 3px solid #369; background: #fc6; } .a { position: relative; } .b { position: sticky; top: 0; box-shadow: inset 0 -2px 0 red; } .c { opacity: 0.5; } .d { position: relative; z-index: 1; background: linear-gradient(red, blue); border-width: 5px; } .e { overflow: hidden; border-radius: 6px; }
+---
+<div className="page"><table><thead><tr><th className="b">X</th><th className="a">X</th><th>X</th></tr></thead><tbody><tr><td className="c">X</td><td>X</td><td className="d">X</td></tr><tr><td>X</td><td className="e">X</td><td>X</td></tr></tbody></table></div>

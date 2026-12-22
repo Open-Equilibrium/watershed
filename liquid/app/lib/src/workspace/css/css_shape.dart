@@ -32,6 +32,7 @@ class Shaped {
     this.paragraph, {
     required this.lead,
     required this.more,
+    required this.size,
     required this.exactAscent,
     required this.exactDescent,
     required this.ascent,
@@ -49,7 +50,7 @@ class Shaped {
     Metrics font,
     double size, {
     double lead = 0,
-    Iterable<ui.Paragraph> more = const [],
+    Iterable<(ui.Paragraph, ui.Paint?)> more = const [],
     Iterable<(Metrics, double)> others = const [],
   }) {
     final descent = (font.descent * size).roundToDouble();
@@ -68,6 +69,7 @@ class Shaped {
       paragraph,
       lead: lead,
       more: more,
+      size: size,
       exactAscent: font.ascent * size,
       exactDescent: font.descent * size,
       ascent: ascent,
@@ -83,7 +85,8 @@ class Shaped {
   final String text;
   final ui.Paragraph paragraph;
   final double lead;
-  final Iterable<ui.Paragraph> more;
+  final double size;
+  final Iterable<(ui.Paragraph, ui.Paint?)> more;
   final double exactAscent;
   double get letterAscent => ascent;
   final double exactDescent;
@@ -107,8 +110,11 @@ class Shaped {
   ]) {
     final at = start + thrown - ui.Offset(lead, baseline);
     canvas.drawParagraph(paragraph, at);
-    for (final over in more) {
-      canvas.drawParagraph(over, at);
+    for (final (words, over) in more) {
+      final area = (at & ui.Size(words.longestLine, words.height)).inflate(
+        size,
+      );
+      drawCoat(canvas, over, area, () => canvas.drawParagraph(words, at));
     }
   }
 
@@ -327,6 +333,29 @@ final class TextShaper {
     }();
   }
 
+  TextSpan written(String text, CssStyle style, TextStyle look) {
+    final strangers = _strangers(text, style).keys.toSet();
+    return TextSpan(
+      style: look,
+      children: [
+        for (final (part, font) in style.spans(
+          text,
+          ink.fonts,
+          drift: _drift(text, style, strangers),
+          strangers: strangers,
+        ))
+          TextSpan(
+            text: part,
+            style: font.copyWith(
+              color: look.color,
+              height: look.height,
+              fontSize: math.max(font.fontSize!, look.fontSize!),
+            ),
+          ),
+      ],
+    );
+  }
+
   Shaped shape(
     String text,
     CssStyle style, {
@@ -359,8 +388,8 @@ final class TextShaper {
       final strangers = others.keys.toSet();
       final drift = _drift(text, style, strangers);
       final inks = brush != null || stroked
-          ? const <ui.Paint>[]
-          : inksOf(colour ?? style.inked);
+          ? const <Coat>[]
+          : coatsOf(text, colour ?? style.inked);
       List<(String, TextStyle)> spansIn(ui.Color? colour, ui.Paint? brush) => [
         ...style.spans(
           rtl ? '$text\u200f' : text,
@@ -373,7 +402,7 @@ final class TextShaper {
           strangers: strangers,
         ),
       ];
-      final spans = spansIn(inks.firstOrNull?.color ?? colour, brush);
+      final spans = spansIn(inks.firstOrNull?.ink.color ?? colour, brush);
       return Shaped(
         text,
         _set(spans, rtl: rtl),
@@ -381,7 +410,8 @@ final class TextShaper {
         style.fontSize,
         lead: spans.first.$2.letterSpacing! / 2,
         more: [
-          for (final ink in inks.skip(1)) _set(spansIn(null, ink), rtl: rtl),
+          for (final (:ink, :over) in inks.skip(1))
+            (_set(spansIn(null, ink), rtl: rtl), over),
         ],
         others: others.values,
       );

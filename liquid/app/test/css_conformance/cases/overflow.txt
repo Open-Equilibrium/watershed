@@ -163,3 +163,9 @@
   <div className="box line edged">words in a <b>line that</b> is long</div>
   <div className="box grid"><i className="a">one</i><i className="b">two</i><i className="c">three</i></div>
 </div>
+
+=== contents-end-with-their-snapped-frame paint=1
+.page { padding: 5.3px 4.6px; } .w { overflow: hidden; border: 1px solid #369; margin-bottom: 7.4px; width: 101.3px; background: #fff; } .w div { background: #c33; height: 13.4px; } .r { border-radius: 4px; border: 0; height: 9.3px; background: #ccc; } .x { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font: 10px Ahem; color: transparent; } td { border-bottom: 1px solid #396; height: 11.4px; padding: 0; }
+---
+<div className="page"><div className="w"><div /></div><div className="w r"><div /></div><div className="w x"><table><tbody><tr><td>X</td></tr><tr><td>X</td></tr></tbody></table></div><div className="w x"><div /></div></div>

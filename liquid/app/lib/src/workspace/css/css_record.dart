@@ -170,14 +170,19 @@ final class _Recorder {
     _inside(at, box, _inline);
     if (box.clips && !box.layered) _content.bars(_surface, at, box);
     if (box.layered && !box.flat) _outlined.add((box, at, const []));
-    for (final (box, at, clips) in _outlined) {
+    _outline(0);
+  }
+
+  void _outline(int from) {
+    for (final (box, at, clips) in _outlined.skip(from)) {
       final canvas = _surface..save();
-      for (final (box, at) in clips) {
+      for (final (box, at) in clips.skip(_clips.length)) {
         canvas.clipRRect(clipShape(box, at));
       }
       _content.outline(canvas, at, box, _owner);
       canvas.restore();
     }
+    _outlined.length = from;
   }
 
   void _inside(Offset at, Box box, void Function(Offset at, Box box) visit) {
@@ -210,7 +215,6 @@ final class _Recorder {
 
   void _floats(Offset at, Box box) => _inside(at, box, (at, child) {
     if (child.base.floats) {
-      _back(at, child);
       _within(at, child);
     } else if (child.isText || !child.alone) {
       _floats(at, child);
@@ -220,7 +224,6 @@ final class _Recorder {
   void _inline(Offset at, Box box) {
     if (box.base.floats) return;
     if (box.alone) {
-      _back(at, box);
       _within(at, box);
     } else {
       _ahead(at, box);
@@ -228,9 +231,12 @@ final class _Recorder {
   }
 
   void _within(Offset at, Box box) {
+    final before = _outlined.length;
+    _back(at, box);
     _blocks(at, box);
     _floats(at, box);
     _ahead(at, box);
+    _outline(before);
   }
 
   void _ahead(Offset at, Box box) {

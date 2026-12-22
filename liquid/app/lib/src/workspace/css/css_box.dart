@@ -20,20 +20,38 @@ import 'css_value.dart';
 enum PieceKind { text, atomic, float, open, close, spot }
 
 final class Piece {
-  const Piece(this.kind, this.host, {this.text = '', this.edge = true});
+  const Piece(this.kind, this.host, {this.text = '', this.edge = true})
+    : joints = const [];
+
+  Piece.joined(Piece before, String text)
+    : kind = before.kind,
+      host = before.host,
+      text = '${before.text}$text',
+      joints = [...before.joints, before.text.length],
+      edge = true;
 
   const Piece.atomic(this.host)
     : kind = PieceKind.atomic,
       text = '\ufffc',
+      joints = const [],
       edge = true;
 
-  const Piece.float(this.host) : kind = PieceKind.float, text = '', edge = true;
+  const Piece.float(this.host)
+    : kind = PieceKind.float,
+      text = '',
+      joints = const [],
+      edge = true;
 
-  const Piece.spot(this.host) : kind = PieceKind.spot, text = '', edge = false;
+  const Piece.spot(this.host)
+    : kind = PieceKind.spot,
+      text = '',
+      joints = const [],
+      edge = false;
 
   final PieceKind kind;
   final Box host;
   final String text;
+  final List<int> joints;
   final bool edge;
 
   bool get atomic => kind == PieceKind.atomic;
@@ -117,7 +135,25 @@ final class Box {
 
   Rect get rect => Offset.zero & size;
 
-  Rect get frame => inset.deflateRect(rect);
+  Rect get frame => (parent == null ? _around : inset).deflateRect(rect);
+
+  EdgeInsets get _around {
+    if (style.display != 'block' || style.clipsX || style.clipsY) return inset;
+    final flow = children.where((c) => !c.style.loose && !c.style.floats);
+    if (flow.isEmpty || flow.any((child) => child.isText)) return inset;
+    final edge = border + padding;
+    final sized = const [
+      'height',
+      'min-height',
+    ].any((name) => !const [null, 'auto', 0].contains(style.map[name]));
+    final last = flow.last;
+    return EdgeInsets.only(
+      top: edge.top > 0 ? 0 : math.max(0, flow.first.pos.dy),
+      bottom: edge.bottom > 0 || sized
+          ? 0
+          : math.max(0, size.height - last.pos.dy - last.size.height),
+    );
+  }
 
   Rect get inner => border.deflateRect(rect);
 

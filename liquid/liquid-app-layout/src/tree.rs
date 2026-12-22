@@ -1,3 +1,4 @@
+use crate::flex::Held;
 use crate::floats::{self, Band, Floated};
 use crate::length::Calcs;
 use crate::limits::{self, Limits};
@@ -5,7 +6,7 @@ use crate::replaced::{Ask, Natural, shares};
 use crate::seen::{self, Seen};
 use crate::subgrid::{Probe, Shares};
 use crate::table::Part;
-use crate::units::{nearest, raised};
+use crate::units::{cut, nearest, raised};
 use crate::{MAX_BOX_DEPTH, MAX_BOXES, MAX_LAYOUT_STEPS, style};
 use serde_json::{Map, Value};
 use std::cell::Cell;
@@ -18,8 +19,8 @@ use taffy::{
     BlockContext, Cache, CacheTree, CalcHandle, DetailedGridInfo, DetailedLayoutInfo,
     LayoutBlockContainer, LayoutContainingBlock, LayoutFlexboxContainer, LayoutGridContainer,
     LayoutPartialTree, MaybeResolve, ResolveOrZero, TraversePartialTree, compute_block_layout,
-    compute_cached_layout, compute_flexbox_layout, compute_hidden_layout, compute_leaf_layout,
-    compute_oof_layout, compute_root_layout,
+    compute_cached_layout, compute_hidden_layout, compute_leaf_layout, compute_oof_layout,
+    compute_root_layout,
 };
 
 pub const FIELDS: usize = 17;
@@ -270,6 +271,7 @@ impl LayoutTree {
             measure,
             steps: 0,
             asking: false,
+            held: Held::default(),
             probe: None,
         };
         if !pass.unshare() {
@@ -334,6 +336,7 @@ pub(crate) struct Pass<'t, 'm, 'f> {
     measure: &'m mut Measure<'f>,
     pub(crate) steps: usize,
     asking: bool,
+    pub(crate) held: Held,
     pub(crate) probe: Option<Probe>,
 }
 
@@ -606,7 +609,7 @@ impl Pass<'_, '_, '_> {
         let node = self.node(id);
         match (node.style.display, node.children.is_empty()) {
             (Display::None, _) => compute_hidden_layout(self, id),
-            (Display::Flex, false) => compute_flexbox_layout(self, id, inputs),
+            (Display::Flex, false) => self.flexible(id, inputs),
             (Display::Grid, false) => {
                 let asking = inputs.run_mode == RunMode::ComputeSize;
                 let outer = std::mem::replace(&mut self.asking, asking);
@@ -807,7 +810,16 @@ impl LayoutPartialTree for Pass<'_, '_, '_> {
             probe.places.insert(id.into(), *layout);
             return;
         }
-        self.node_mut(id).layout = *layout;
+        let spreads = self
+            .node(id)
+            .parent
+            .is_some_and(|parent| self.spreads(parent.into()));
+        let place = |at: f32| if spreads { at } else { cut(at) };
+        let location = layout.location.map(place);
+        self.node_mut(id).layout = Layout {
+            location,
+            ..*layout
+        };
     }
 
     fn resolve_calc_value(&self, handle: CalcHandle, basis: f32) -> f32 {
@@ -815,9 +827,22 @@ impl LayoutPartialTree for Pass<'_, '_, '_> {
     }
 
     fn compute_child_layout(&mut self, id: NodeId, inputs: LayoutInput) -> LayoutOutput {
-        let Some(probe) = self.probe.take() else {
+        let Some(mut probe) = self.probe.take() else {
+            let known_dimensions = self.held.hold(id, inputs.known_dimensions);
+            let inputs = LayoutInput {
+                known_dimensions,
+                ..inputs
+            };
             return self.child(id, inputs, None);
         };
+        if inputs.run_mode == RunMode::PerformLayout {
+            let known = inputs.known_dimensions;
+            probe.known.push((id.into(), known));
+            if let (Some(width), Some(height)) = (known.width, known.height) {
+                self.probe = Some(probe);
+                return LayoutOutput::from_outer_size(Size { width, height });
+            }
+        }
         let asked = probe.asks(inputs);
         let output = asked.map_or(LayoutOutput::HIDDEN, |inputs| self.child(id, inputs, None));
         self.probe = Some(probe);

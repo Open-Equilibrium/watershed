@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/painting.dart';
 import 'package:vector_math/vector_math_64.dart' show Matrix4;
 
@@ -18,12 +20,15 @@ const _black = Color(0xff000000);
 const _crisp = {'crispedges', 'optimizespeed'};
 
 final class SvgPainter {
-  SvgPainter(this.svg, this.shaper, [Rect? view]) : view = view ?? viewOf(svg);
+  SvgPainter(this.svg, this.shaper, {Rect? view, this.away = Offset.zero})
+    : view = view ?? viewOf(svg);
 
   final Box svg;
   final TextShaper shaper;
+  final Offset away;
   Rect view;
   var _solid = false;
+  var _grown = 1.0;
   late final _servers = SvgServers(ink, _shape);
   late final effects = SvgEffects(ink, _shape, _silhouette);
   final _drawing = <Box>{};
@@ -34,7 +39,7 @@ final class SvgPainter {
 
   void paint(Canvas canvas, Rect rect, {bool clipped = true, RRect? shape}) {
     canvas.save();
-    if (shape != null && !shape.isRect) {
+    if (shape != null) {
       canvas.clipRRect(shape);
     } else if (clipped) {
       canvas.clipRect(rect);
@@ -56,6 +61,7 @@ final class SvgPainter {
   void _shape(Canvas canvas, Box box) {
     final style = box.style;
     if (undrawnShapes.contains(box.tag) || style.display == 'none') return;
+    _grown = math.max(_density(canvas), 1e-3);
     final matrix = shapeMatrix(box, view, worded: _worded);
     final dressed = SvgEffects.on(box);
     final grouped =
@@ -129,7 +135,8 @@ final class SvgPainter {
 
   Rect? _bounds(Box box) => boundsOf(box, view, _worded);
 
-  Rect _worded(Box text) => SvgText(shaper, text, view.size).bounds;
+  Rect _worded(Box text) =>
+      SvgText(shaper, text, view.size, scale: _grown).bounds;
 
   void _marks(Canvas canvas, Box shape) {
     final outer = _context;
@@ -249,8 +256,11 @@ final class SvgPainter {
           final fill = _filled(canvas, box, bounds, alpha);
           if (fill == null) continue;
           fill.isAntiAlias = !crisp;
-          if (sharpBox(box) && fillSharp(canvas, bounds, fill)) continue;
-          canvas.drawPath(path, fill);
+          final straight = sharpBox(box) || fill.shader != null && framed(path);
+          if (straight && fillSharp(canvas, bounds, fill, away: away)) {
+            continue;
+          }
+          if (!lineOnly(path)) canvas.drawPath(path, fill);
         case 'stroke':
           final stroke = _stroked(canvas, box, bounds, alpha);
           if (stroke == null) continue;
@@ -290,6 +300,7 @@ final class SvgPainter {
   }
 
   void _line(Canvas canvas, Box box, Path path, Paint stroke, double zoom) {
+    var hair = stroke.isAntiAlias && thinned(canvas, stroke);
     final style = box.style;
     final basis = diagonal(view.size);
     var pattern = [
@@ -310,13 +321,61 @@ final class SvgPainter {
         for (final dash in pattern) dash * scale,
       ], resolve(style.map['stroke-dashoffset'], basis) * scale);
     }
-    final band = straightLine(line, stroke);
-    if (band != null && fillSharp(canvas, band, stroke)) return;
+    final bands = stroke.shader == null ? straightLines(line, stroke) : null;
+    if (bands != null && _upright(canvas)) {
+      final fill = Paint()
+        ..color = stroke.color
+        ..isAntiAlias = stroke.isAntiAlias;
+      for (final band in bands) {
+        if (!fillSharp(canvas, band, fill, away: away)) {
+          canvas.drawRect(band, fill);
+        }
+      }
+      return;
+    }
+    if (sharpBox(box) &&
+        pattern.isEmpty &&
+        style.n('stroke-miterlimit', 4) > math.sqrt2) {
+      final frame = straightFrame(line, stroke);
+      if (frame != null &&
+          fillSharp(
+            canvas,
+            frame.outer,
+            stroke,
+            hole: frame.inner,
+            away: away,
+          )) {
+        return;
+      }
+    }
+    if (!stroke.isAntiAlias) hair = thinned(canvas, stroke);
+    if (hair && box.tag == 'circle' && pattern.isEmpty) {
+      canvas.drawPath(
+        ringOf(line.getBounds(), stroke.strokeWidth),
+        stroke..style = PaintingStyle.fill,
+      );
+      return;
+    }
+    if (leaningLines(line, stroke, hair: hair) case final lines?) {
+      canvas.drawPath(lines, stroke..style = PaintingStyle.fill);
+      return;
+    }
     canvas.drawPath(line, stroke);
   }
 
+  bool _upright(Canvas canvas) {
+    final m = canvas.getTransform();
+    return m[1] == 0 && m[4] == 0;
+  }
+
   void _text(Canvas canvas, Box box, double alpha) {
-    final text = SvgText(shaper, box, view.size);
+    final text = SvgText(
+      shaper,
+      box,
+      view.size,
+      scale: math.max(_density(canvas), 1e-3),
+      away: away,
+    );
     box.shapeCache = text;
     text.paint(canvas, (owner, name, bounds) {
       var clear = alpha;

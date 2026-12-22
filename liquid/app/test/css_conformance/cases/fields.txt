@@ -410,3 +410,33 @@ input { display: block; padding: 0; border: 0; font: 20px Hand; }
 <div className="page">
   <input type="date" /><input type="time" /><input type="month" /><input type="week" /><input type="datetime-local" /><input type="time" step="0.001" />
 </div>
+
+=== corner-to-pull paint=1
+body { background: #888; } textarea { display: block; width: 40px; height: 30px; margin: 3px; border: 0; padding: 0; background: #7a8; } .b { border: 2px solid red; border-radius: 4px; } .c { width: 41.4px; height: 33.3px; margin: 3.3px; }
+---
+<div className="page"><textarea /><textarea className="b" /><textarea className="c" /><textarea dir="rtl" /></div>
+
+=== filled-behind-a-legend paint=1
+.page { font: 10px Ahem; color: #0000; } fieldset { margin: 0 0 5px; border: 1px solid #369; padding: 6px; background: #fc6; } .r { border-radius: 8px; border-width: 3px; } .g { background: linear-gradient(red, blue); } .t { border-color: rgba(0, 90, 0, 0.5); border-width: 4px; }
+---
+<div className="page"><fieldset><legend>xx</legend>x</fieldset><fieldset className="r"><legend>xx</legend>x</fieldset><fieldset className="r g"><legend>xx</legend>x</fieldset><fieldset className="r t"><legend>xx</legend>x</fieldset></div>
+
+=== ticks-of-odd-sizes paint=1
+.page { display: flex; flex-wrap: wrap; gap: 6.3px; width: 200px; padding: 4.3px; } input { margin: 0; flex: none; } .a { width: 17.6px; height: 17.6px; } .b { width: 16.4px; height: 16.4px; } .c { width: 22.7px; height: 15.6px; } .d { width: 15.3px; height: 23.6px; } .e { zoom: 1.5; }
+---
+<div className="page"><input type="checkbox" className="a" defaultChecked={true} /><input type="checkbox" className="b" /><input type="checkbox" className="c" defaultChecked={true} /><input type="checkbox" className="d" /><input type="radio" className="a" defaultChecked={true} /><input type="radio" className="b" /><input type="radio" className="c" defaultChecked={true} /><input type="radio" className="d" /><input type="radio" className="b e" defaultChecked={true} /></div>
+
+=== sliders-without-dots paint=1
+.page { padding: 5px; } input { width: 200px; display: block; }
+---
+<div className="page"><input type="range" step="10" disabled={true} /><input type="range" step="10" /></div>
+
+=== ticks-between-dots paint=1
+.page { height: 60px; position: relative; } input { margin: 0; position: absolute; width: 17.6px; height: 17.6px; left: 4.6px; top: 5.24px; } .b { left: 30.24px; top: 5.6px; } .c { left: 60.24px; width: 16.8px; } .d { left: 4.3px; top: 32.4px; }  .e { left: 30.4px; top: 32.24px; height: 20.8px; }
+---
+<div className="page"><input type="checkbox" defaultChecked={true} /><input type="checkbox" className="b" /><input type="radio" className="c" defaultChecked={true} /><input type="radio" className="d" /><input type="checkbox" className="e" defaultChecked={true} /></div>
+
+=== fields-with-faces-for-letters paint=1
+@font-face { font-family: Wide; src: url("./Ahem.ttf"); } @font-face { font-family: Wide; src: url("./Ahem.ttf"); unicode-range: U+41-5A; size-adjust: 150%; } .page { padding: 5px; } input, textarea { display: block; font: 10px/20px Wide; border: 0; padding: 0; margin: 0 0 6px; width: 160px; height: 20px; color: #369; background: #fff; resize: none; } ::placeholder { color: #c63; }
+---
+<div className="page"><input defaultValue="xXx xXX xx" /><input placeholder="xXx xXX xx" /><textarea defaultValue="xXx xXX xx" /></div>

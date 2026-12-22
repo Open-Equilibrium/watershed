@@ -217,3 +217,28 @@
 @keyframes grow { from { width: 50px; } to { width: 150px; } }
 ---
 <div className="page"><div className="a" /></div>
+
+=== moving-boxes-keep-their-words at=0,250,500 paint=10
+.page { padding: 5px; font: 20px Ahem; } p { margin: 0 0 6px; background: orange; padding: 6px; color: #226; } .a { animation: pulse 1s linear infinite; } .b { animation: tint 1s linear infinite; } .c { animation: grow 1s linear infinite; } @keyframes pulse { 50% { opacity: 0.5; } } @keyframes tint { 50% { color: #a22; padding-left: 26px; } } @keyframes grow { 50% { font-size: 30px; } }
+---
+<div className="page"><p className="a">Xp</p><p className="b">X <b>p</b></p><p className="c">Xp</p></div>
+
+=== inset-steps at=0,250,500,600 paint=1
+.c { animation: call 1s steps(2, start) infinite; background: red; width: 60px; height: 30px; } @keyframes call { 50% { box-shadow: 0 0 0 4px #fff inset; } }
+---
+<div className="page"><div className="c" /></div>
+
+=== inset-smooth at=0,250,500,600 paint=1
+.c { animation: call 1s linear infinite; background: red; width: 60px; height: 30px; } @keyframes call { 50% { box-shadow: 0 0 0 4px #fff inset; } }
+---
+<div className="page"><div className="c" /></div>
+
+=== words-shadow at=250,500,600 paint=1
+.c { font: 20px Ahem; animation: call 1s linear infinite; } @keyframes call { 0% { text-shadow: 2px 2px 0 red; } 50% { text-shadow: 4px 4px 0 blue, 9px 3px 0 #0a0; } }
+---
+<div className="page"><div className="c">Xp</div></div>
+
+=== mixed-shadow at=100,200,300 paint=1
+.c { width: 40px; height: 20px; margin: 10px; animation: call 1s linear infinite; } @keyframes call { 0% { box-shadow: 0 0 0 2px red; } 50% { box-shadow: 4px 4px 0 blue, inset 9px 3px 0 #0a0; } 100% { box-shadow: inset 4px 4px 0 blue, inset 9px 3px 0 #0a0; } }
+---
+<div className="page"><div className="c" /></div>

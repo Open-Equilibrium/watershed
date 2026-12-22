@@ -75,12 +75,27 @@ bool glides(String name, Object? a, Object? b) =>
 
 Object? lerpNamed(String name, Object? a, Object? b, double t) {
   if (name == 'd' && a is String && b is String) return _bent(a, b, t);
+  if (name.endsWith('-shadow') && a is List && b is List) {
+    return _lerpShadows(a, b, t);
+  }
   if (name != 'visibility' || a == b) return lerpValue(a, b, t);
   return t <= 0
       ? a
       : t >= 1
       ? b
       : 'visible';
+}
+
+List<Object?> _lerpShadows(List<Object?> a, List<Object?> b, double t) {
+  Object? at(List<Object?> list, List<Object?> other, int i) => i < list.length
+      ? list[i]
+      : [0, 0, 0, 0, '#00000000', (other[i]! as List).last];
+  final pairs = [
+    for (var i = 0; i < math.max(a.length, b.length); i++)
+      (at(a, b, i)! as List, at(b, a, i)! as List),
+  ];
+  if (pairs.any((pair) => pair.$1.last != pair.$2.last)) return t < 0.5 ? a : b;
+  return [for (final (from, to) in pairs) lerpValue(from, to, t)! as List];
 }
 
 Object? lerpValue(Object? a, Object? b, double t) {

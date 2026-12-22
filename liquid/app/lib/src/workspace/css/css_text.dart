@@ -52,9 +52,10 @@ final class TextInk {
           if (!host.style.visible) continue;
           final rules = [..._rules(host, text), ...base];
           _along(canvas, at, text, part, (at) {
-            _ruled(canvas, at, text, part, rules, open, through: false);
-            _words(canvas, at + _level(text, part), part, pieces, host.style);
-            _ruled(canvas, at, text, part, rules, open, through: true);
+            final even = at + _level(text, part);
+            _ruled(canvas, even, text, part, rules, open, through: false);
+            _words(canvas, even, part, pieces, host.style);
+            _ruled(canvas, even, text, part, rules, open, through: true);
           });
         case AtomicPart() || SpotPart():
           break;
@@ -90,7 +91,7 @@ final class TextInk {
   }
 
   Rect _snapped(Offset at, Box text, Rect rect) =>
-      ink.snap(rect.shift(at), seatOf(text) - at);
+      snapped(rect.shift(at), seatOf(text) - at);
 
   Map<Box, List<BoxPart>> _fragments(Box text) {
     final made = Map<Box, List<BoxPart>>.identity();
@@ -245,7 +246,7 @@ final class TextInk {
           ..colorFilter = ColorFilter.mode(shade, BlendMode.srcIn);
         for (final glyph in _glyphs(part, pieces, style, thrown)) {
           final place = glyph.shift(at);
-          space.layer(canvas, paint, bounds: place, () {
+          space.even(canvas, paint, place, () {
             canvas.clipRect(place);
             draw(solid);
             draw(solid);
@@ -369,7 +370,7 @@ final class TextInk {
       for (final line in lines) {
         final y = switch (line) {
           'underline' when !through => baseline + font.under(size) + gap,
-          'overline' when !through => top - thick,
+          'overline' when !through => top - thick.floorToDouble(),
           'line-through' when through =>
             top + 2 * font.letterAscent / 3 - thick / 2,
           _ => null,
@@ -398,6 +399,8 @@ final class TextInk {
     final colour = colourOf(style.map['text-decoration-color']) ?? style.colour;
     final kind = style.str('text-decoration-style', 'solid');
     final thick = rect.height;
+    final ground = at.dy + part.baseline;
+    double whole(double y) => ground + (y - ground + 0.5).floorToDouble();
     final step = kind == 'double' || kind == 'wavy' ? thick + 1 : 0.0;
     final band = kind == 'wavy'
         ? Rect.fromLTRB(
@@ -417,10 +420,10 @@ final class TextInk {
                   .inflate(thick * 2)
                   .intersect(Rect.fromLTRB(rect.left, -1e5, rect.right, 1e5)),
             );
-          _wave(canvas, rect, thick, colour);
+          _wave(canvas, rect, whole(rect.top), thick, colour);
           canvas.restore();
         case 'dotted' || 'dashed':
-          final y = rect.top.roundToDouble() + thick / 2;
+          final y = whole(rect.top) + thick / 2;
           strokeLine(
             canvas,
             ink,
@@ -435,7 +438,7 @@ final class TextInk {
             canvas.drawRect(
               Rect.fromLTWH(
                 rect.left,
-                y.roundToDouble(),
+                whole(y),
                 rect.width,
                 thick.floorToDouble(),
               ),
@@ -478,11 +481,10 @@ final class TextInk {
     r'[^\sa-fh-ik-or-xzA-IK-PR-Z0-9.:!?*+\-=<>#%&~]',
   );
 
-  void _wave(Canvas canvas, Rect rect, double thick, Color colour) {
+  void _wave(Canvas canvas, Rect rect, double top, double thick, Color colour) {
     final length = 1 + 2 * (2 * thick + 0.5).roundToDouble();
     final swing = 0.5 + (3 * thick + 0.5).roundToDouble();
-    final path = Path()
-      ..moveTo(rect.left, rect.top.roundToDouble() + thick + 1.5);
+    final path = Path()..moveTo(rect.left, top + thick + 1.5);
     for (var x = 0.0; x < rect.width && x < 1e4; x += length) {
       path.relativeCubicTo(length / 2, swing, length / 2, -swing, length, 0);
     }

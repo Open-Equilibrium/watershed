@@ -35,7 +35,7 @@ final class ContentPainter {
       : paintOutline(canvas, ink, _snapped(at, box, box.rect), box);
 
   Rect _snapped(Offset at, Box box, Rect rect) =>
-      ink.snap(rect.shift(at), seatOf(box) - at);
+      snapped(rect.shift(at), seatOf(box) - at);
 
   RRect _filled(Offset at, Box box) => insetShape(
     box.style.shape(_snapped(at, box, box.rect)),
@@ -50,6 +50,9 @@ final class ContentPainter {
         ..save()
         ..clipRect(area);
       paintBackground(canvas, whole, part.style.shape(whole), part, ink);
+      if (part.tabled?['row'] == true) {
+        drawInsetShadows(canvas, part, part.style.shape(whole));
+      }
       canvas.restore();
     });
   }
@@ -79,7 +82,14 @@ final class ContentPainter {
       paintDecor(canvas, ink, rect, box, gap: words);
     } else if (paintsOf(box.style) > 0) {
       final collapsed = (box.grid ?? box.cell?.grid)?.collapsed ?? false;
+      final apart = collapsed && box.cell != null && box.layered;
+      if (apart) {
+        canvas
+          ..save()
+          ..clipRect(box.border.deflateRect(rect));
+      }
       paintDecor(canvas, ink, rect, box, bordered: !collapsed);
+      if (apart) canvas.restore();
     }
     if (box.picked) {
       canvas.drawRect(rect, Paint()..color = const Color(0x803297fd));
@@ -96,7 +106,7 @@ final class ContentPainter {
       case 'svg':
         final whole = _snapped(at, box, box.rect);
         final by = whole.topLeft - box.rect.topLeft - at;
-        SvgPainter(box, measure.shaper).paint(
+        SvgPainter(box, measure.shaper, away: seatOf(box) - at).paint(
           canvas,
           space.shift(by),
           clipped: box.clips,
@@ -189,7 +199,11 @@ final class ContentPainter {
         ..clipRRect(_filled(at, box));
       final size = concrete(measure.natural(drawing)!, space.size);
       final placed = fitted(space, size, fit, box);
-      SvgPainter(drawing, measure.shaper).paint(canvas, placed);
+      SvgPainter(
+        drawing,
+        measure.shaper,
+        away: seatOf(box) - at,
+      ).paint(canvas, placed);
       canvas.restore();
     } else if (ink.images('${box.props['src']}') case final image?) {
       _picture(canvas, space, at, box, image);

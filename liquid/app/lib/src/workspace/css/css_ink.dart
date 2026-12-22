@@ -29,6 +29,16 @@ void cutBy(ui.Canvas canvas, void Function() shape, void Function() source) {
 
 double level(double place) => place.roundToDouble() - place;
 
+Rect snapped(Rect rect, Offset away) {
+  final place = rect.shift(away);
+  return Rect.fromLTRB(
+    place.left.roundToDouble(),
+    place.top.roundToDouble(),
+    place.right.roundToDouble(),
+    place.bottom.roundToDouble(),
+  ).shift(-away);
+}
+
 final class AppInk {
   AppInk({required this.fonts, required this.images, this.settled = _always});
 
@@ -77,16 +87,6 @@ final class AppInk {
     final space = _space;
     under = _space = null;
     return space;
-  }
-
-  Rect snap(Rect rect, Offset away) {
-    final place = rect.shift(away);
-    return Rect.fromLTRB(
-      place.left.roundToDouble(),
-      place.top.roundToDouble(),
-      place.right.roundToDouble(),
-      place.bottom.roundToDouble(),
-    ).shift(-away);
   }
 
   bool spendGlows(int glyphs) => (_glows -= glyphs) >= 0;

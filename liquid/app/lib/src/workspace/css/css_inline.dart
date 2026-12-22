@@ -246,6 +246,7 @@ double _split(
   for (var at = first; at < last; at++) {
     final char = chars[at].$3;
     if (levels != null && at > start && level(at) != level(at - 1)) end(at);
+    if (piece.joints.contains(offset(at))) end(at);
     if (hyphens != 'none' && char == 0xad && at + 1 < last) {
       end(at + 1, ends: true, dash: dashAt(at + 1));
       continue;
@@ -586,7 +587,10 @@ final class LineBreaker {
     var (x, from, own) = (before, before, 0.0);
     int? piece;
     for (final unit in units) {
-      if (unit.piece != piece) (piece, from, own) = (unit.piece, x, 0);
+      if (unit.piece != piece ||
+          pieces[unit.piece].joints.contains(unit.from)) {
+        (piece, from, own) = (unit.piece, x, 0);
+      }
       own += wide(unit, x) + (unit.hangs ? 0 : unit.space);
       final worded = pieces[unit.piece].kind == PieceKind.text;
       x = from + (worded ? shaper.raised(own, pieces[unit.piece].style) : own);

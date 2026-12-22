@@ -23,7 +23,9 @@ Matrix4 matrixOf(List<Object?> functions, Size size) {
         matrix.scaleByDouble(at(1), at(2), at(3), 1);
       case 'rotate':
         final axis = Vector3(at(1), at(2), at(3));
-        if (axis.length2 > 0) matrix.rotate(axis.normalized(), turn(4));
+        if (axis.length2 > 0) {
+          matrix.multiply(_spun(axis.normalized(), turn(4)));
+        }
       case 'skew':
         matrix.multiply(
           Matrix4.identity()
@@ -37,6 +39,16 @@ Matrix4 matrixOf(List<Object?> functions, Size size) {
     }
   }
   return matrix;
+}
+
+Matrix4 _spun(Vector3 axis, double turn) {
+  final spun = Matrix4.identity()..rotate(axis, turn);
+  final values = spun.storage;
+  for (var index = 0; index < values.length; index++) {
+    final whole = values[index].roundToDouble();
+    if ((values[index] - whole).abs() < 1e-12) values[index] = whole;
+  }
+  return spun;
 }
 
 Matrix4 attributeMatrix(String text) {
@@ -53,7 +65,7 @@ Matrix4 attributeMatrix(String text) {
       case 'rotate':
         matrix
           ..translateByDouble(at(1), at(2), 0, 1)
-          ..rotateZ(at(0) * math.pi / 180)
+          ..multiply(_spun(Vector3(0, 0, 1), at(0) * math.pi / 180))
           ..translateByDouble(-at(1), -at(2), 0, 1);
       case 'skewX':
         matrix.multiply(
