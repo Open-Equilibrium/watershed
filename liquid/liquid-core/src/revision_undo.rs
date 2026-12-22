@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, Change, ChangeHash};
 
-use crate::inverse::{Copies, Inverse, Since};
+use crate::inverse::{Copies, Inverse, unbroken};
 use crate::revision::{Part, Parts, batch_after, revertable, together};
 use crate::store::Store;
 use crate::workspace::Workspace;
@@ -173,22 +173,12 @@ impl<S: Store> Workspace<S> {
         written
     }
 
-    fn since(
+    fn copies_since(
         &mut self,
         document: &Document,
+        later: &[Action],
         recent: &[Action],
-        actions: &[Action],
-    ) -> Result<Since, Error> {
-        let newest = recent
-            .iter()
-            .position(|action| actions.iter().any(|taken| taken.id == action.id));
-        let later = &recent[..newest.unwrap_or_default()];
-        if left_standing(later.iter().rev(), Some(document)).is_empty() {
-            return Ok(Since {
-                all_taken_back: true,
-                copies: Vec::new(),
-            });
-        }
+    ) -> Result<Vec<Copies>, Error> {
         let mut copies = Vec::new();
         for action in later.iter().rev() {
             let made = oldest_first(std::iter::once(action), document);
@@ -212,10 +202,7 @@ impl<S: Store> Workspace<S> {
                 _ => None,
             });
         }
-        Ok(Since {
-            all_taken_back: false,
-            copies,
-        })
+        Ok(copies)
     }
 
     fn take_back(
@@ -226,13 +213,30 @@ impl<S: Store> Workspace<S> {
         parts: &Parts,
     ) -> Result<Vec<Document>, Error> {
         let tables: Vec<BlockId> = self.tables()?.into_iter().map(|table| table.id).collect();
+        let newest = recent
+            .iter()
+            .position(|action| actions.iter().any(|taken| taken.id == action.id));
+        let later = &recent[..newest.unwrap_or_default()];
         let mut touched = documents.to_vec();
         let mut sections: Vec<(PageId, BlockId)> = Vec::new();
         for document in documents {
-            let since = self.since(document, recent, actions)?;
             let doc = self.doc(document)?;
             let changes = loaded_changes(doc, &oldest_first(actions.iter(), document))?;
-            Inverse::of(doc, &changes, &since)?.write(doc)?;
+            let nothing_stands = left_standing(later.iter().rev(), Some(document)).is_empty();
+            let as_it_was = if nothing_stands {
+                Inverse::of(doc, &changes, None)
+            } else {
+                Err(Error::Conflict)
+            };
+            let inverse = match as_it_was {
+                Err(Error::Conflict) => {
+                    let copies = self.copies_since(document, later, recent)?;
+                    Inverse::of(self.doc(document)?, &changes, Some(&copies))?
+                }
+                as_it_was => as_it_was?,
+            };
+            let doc = self.doc(document)?;
+            inverse.write(doc)?;
             if let Document::Page(page) = document {
                 let migrated = match parts.get(document) {
                     Some(Part::Texts(blocks)) => section::migrate_texts(doc, blocks)?,
@@ -395,7 +399,24 @@ impl<S: Store> Workspace<S> {
             }
             Visit::Next
         })?;
+        while group.len() > 1 && !self.in_a_row(&group)? {
+            group.pop();
+        }
         Ok(group)
+    }
+
+    fn in_a_row(&mut self, group: &[Action]) -> Result<bool, Error> {
+        let documents: HashSet<&Document> = group
+            .iter()
+            .flat_map(|action| action.changes.iter().map(|(document, _)| document))
+            .collect();
+        for document in documents {
+            let doc = self.doc(document)?;
+            if !unbroken(&loaded_changes(doc, &oldest_first(group.iter(), document))?) {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 
     pub fn redo(&mut self, actor: &Actor) -> Result<Option<Applied>, Error> {

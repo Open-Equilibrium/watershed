@@ -283,12 +283,6 @@ fn newest(
     }
 }
 
-#[derive(Default)]
-pub(crate) struct Since {
-    pub(crate) all_taken_back: bool,
-    pub(crate) copies: Vec<Copies>,
-}
-
 fn held(doc: &AutoCommit, map: &ObjId, key: &str, heads: Heads) -> Option<Held> {
     let found = match heads {
         Some(heads) => doc.get_at(map, key, heads),
@@ -329,7 +323,7 @@ impl Aligned {
         path: &[Step],
         sequence: &ObjId,
         (before, after): (&[ChangeHash], &[ChangeHash]),
-        since: &Since,
+        since: Option<&[Copies]>,
     ) -> Result<Self, Error> {
         let then = |heads: &[ChangeHash]| {
             if by_keys(doc, path, Some(heads)).as_ref() == Some(sequence) {
@@ -344,12 +338,9 @@ impl Aligned {
             Some(here) => Units::read(doc, here, None)?,
             None => Units::default(),
         };
-        let live = if since.all_taken_back && after.alike(&now) {
-            let ids = after.items.iter().map(|unit| unit.id.clone());
-            ids.enumerate().map(|(at, id)| (id, at)).collect()
-        } else {
+        let live = if let Some(since) = since {
             let mut copied = HashMap::new();
-            for copies in &since.copies {
+            for copies in since {
                 copies.follow(doc, path, &mut copied)?;
             }
             let shown = now.places();
@@ -359,6 +350,11 @@ impl Aligned {
                 .chain(&after.items)
                 .filter_map(|unit| Some((unit.id.clone(), newest(&unit.id, &copied, &shown)?)))
                 .collect()
+        } else if after.alike(&now) {
+            let ids = after.items.iter().map(|unit| unit.id.clone());
+            ids.enumerate().map(|(at, id)| (id, at)).collect()
+        } else {
+            return Err(Error::Conflict);
         };
         Ok(Self {
             here,
@@ -827,7 +823,7 @@ fn touched(doc: &AutoCommit, changes: &[Change]) -> BTreeMap<ObjId, Touched> {
     all
 }
 
-fn unbroken(changes: &[Change]) -> bool {
+pub(crate) fn unbroken(changes: &[Change]) -> bool {
     let Some(oldest) = changes.first() else {
         return false;
     };
@@ -845,7 +841,11 @@ pub(crate) struct Inverse {
 }
 
 impl Inverse {
-    pub(crate) fn of(doc: &AutoCommit, changes: &[Change], since: &Since) -> Result<Self, Error> {
+    pub(crate) fn of(
+        doc: &AutoCommit,
+        changes: &[Change],
+        since: Option<&[Copies]>,
+    ) -> Result<Self, Error> {
         if !unbroken(changes) {
             return Err(Error::Conflict);
         }

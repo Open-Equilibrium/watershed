@@ -428,18 +428,22 @@ fn walked_beside_an_agent(seed: u64, count: usize) {
     let mut agents = String::new();
     let start = written.text();
     let mut live = Vec::new();
+    let mut standing: usize = 0;
     for _ in 0..count {
         let mutation = written.step(false).unwrap();
         live.push(format!("{mutation:?}"));
-        let _ = apply(&mut written.workspace, mutation);
+        if apply(&mut written.workspace, mutation).is_ok() {
+            standing += 1;
+        }
         if written.steps.below(3) == 0
             && let Some(word) = written.typed_by_agent()
         {
             live.push(format!("agent {word}"));
             agents.push_str(&word);
         }
-        if written.steps.below(8) == 0 {
-            let _ = written.workspace.undo(&owner());
+        if written.steps.below(8) == 0 && standing > 0 {
+            written.workspace.undo(&owner()).unwrap().unwrap();
+            standing = standing.saturating_sub(written.reverted().len());
             live.push("undo".into());
         }
     }

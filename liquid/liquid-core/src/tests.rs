@@ -3602,3 +3602,121 @@ fn the_indexed_text_of_a_section_is_its_paragraphs_as_shown() {
     let doc = workspace.doc(&Document::Page(page)).unwrap();
     assert_eq!(crate::model::section_text(doc, block.as_str()), Some(shown));
 }
+
+fn section_text<S: Store>(workspace: &mut Workspace<S>, page: &PageId, block: &BlockId) -> String {
+    let section = workspace.section(page, block).unwrap().unwrap();
+    let lines: Vec<String> = section.iter().map(crate::Paragraph::text).collect();
+    lines.join("\n")
+}
+
+fn typed_on_two_devices(seed: u64) {
+    let owner = Actor::Person(PersonId::new("benni"));
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    let (block, _) = add_text(&mut workspace, &page, None, "one two\nthree four");
+    let document = Document::Page(page.clone());
+    let start = section_text(&mut workspace, &page, &block);
+    let mut dice = seed;
+    let mut below = |end: usize| {
+        dice ^= dice << 13;
+        dice ^= dice >> 7;
+        dice ^= dice << 17;
+        dice as usize % end
+    };
+    let mut away: Option<AutoCommit> = None;
+    let mut fresh = 0;
+    let mut steps = 0;
+    for _ in 0..30 {
+        let length = section_text(&mut workspace, &page, &block).chars().count();
+        let at = 1 + below(length + 1);
+        fresh += 1;
+        let own = char::from_u32(0x3400 + fresh).unwrap().to_string();
+        let edit = match below(5) {
+            0 => crate::SectionEdit::Split {
+                at,
+                style: crate::TextStyle::Bullet,
+            },
+            1 | 2 => crate::SectionEdit::Splice {
+                at,
+                delete: below(4).min(length + 1 - at),
+                insert: String::new(),
+            },
+            _ => crate::SectionEdit::Splice {
+                at,
+                delete: 0,
+                insert: own,
+            },
+        };
+        let edit = Mutation::EditSection {
+            page: page.clone(),
+            block: block.clone(),
+            edits: vec![edit],
+        };
+        steps += usize::from(apply(&mut workspace, edit).is_ok());
+        let loaded = workspace.docs.get_mut(&document).unwrap();
+        match away.take() {
+            None if below(3) == 0 => away = Some(loaded.doc.fork()),
+            Some(mut other) if below(3) == 0 => {
+                loaded.doc.merge(&mut other).unwrap();
+                loaded.order = None;
+            }
+            Some(mut other) => {
+                let text = crate::model::section_object(&other, block.as_str()).unwrap();
+                fresh += 1;
+                let typed = char::from_u32(0x4E00 + fresh).unwrap().to_string();
+                let edit = crate::SectionEdit::Splice {
+                    at: 1 + below(other.length(&text)),
+                    delete: 0,
+                    insert: typed,
+                };
+                crate::section::edit(&mut other, &text, &edit).unwrap();
+                other.commit();
+                away = Some(other);
+            }
+            None => {}
+        }
+    }
+    let theirs = |unit: &char| *unit as u32 >= 0x4E00;
+    let split = |text: String| -> (String, String) {
+        let own = text.chars().filter(|unit| !theirs(unit)).collect();
+        (own, text.chars().filter(theirs).collect())
+    };
+    let end = section_text(&mut workspace, &page, &block);
+    let (own, others) = split(end.clone());
+    for _ in 0..2 {
+        let mut undone = 0;
+        while split(section_text(&mut workspace, &page, &block)).0 != start && undone < steps {
+            workspace.undo(&owner).unwrap().unwrap();
+            undone += 1;
+        }
+        let (mine, kept) = split(section_text(&mut workspace, &page, &block));
+        assert_eq!(mine, start, "seed {seed}");
+        assert!(
+            others.chars().all(|unit| kept.contains(unit)),
+            "seed {seed}"
+        );
+        for _ in 0..undone {
+            workspace.redo(&owner).unwrap().unwrap();
+        }
+        let (again, kept) = split(section_text(&mut workspace, &page, &block));
+        assert_eq!(again, own, "seed {seed}");
+        assert!(
+            others.chars().all(|unit| kept.contains(unit)),
+            "seed {seed}"
+        );
+    }
+}
+
+#[test]
+fn undoing_beside_another_device_takes_back_only_the_steps_made_here() {
+    let seeds = match std::env::var("UNDO_SEEDS")
+        .ok()
+        .and_then(|n| n.parse::<u64>().ok())
+    {
+        Some(count) => 1_000..1_000 + count,
+        None => 1..13,
+    };
+    for seed in seeds {
+        typed_on_two_devices(seed);
+    }
+}
