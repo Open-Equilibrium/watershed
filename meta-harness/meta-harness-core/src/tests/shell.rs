@@ -145,7 +145,7 @@ async fn a_shell_that_ends_after_each_snapshot_is_asked_for_again_slowly_and_tol
     let client = fake.client().await;
     let told = Arc::new(AtomicU64::new(0));
     let (follower, count) = (client.clone(), told.clone());
-    tokio::spawn(async move {
+    let following = tokio::spawn(async move {
         let count = |_: &Value| {
             count.fetch_add(1, Ordering::SeqCst);
         };
@@ -155,6 +155,11 @@ async fn a_shell_that_ends_after_each_snapshot_is_asked_for_again_slowly_and_tol
     tokio::time::sleep(std::time::Duration::from_millis(500)).await;
     assert_eq!(fake.payloads(SHELL).len(), 2);
     assert_eq!(told.load(Ordering::SeqCst), 1);
+    client.close();
+    let ended = tokio::time::timeout(std::time::Duration::from_millis(500), following).await;
+    ended
+        .expect("a closed client ends the pause between two asks")
+        .unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -205,10 +210,11 @@ async fn a_watch_of_threads_ends_when_t3_is_gone_for_good() {
     let mut changes = thread_changes(&client).await.unwrap();
     within("the first news", changes.changed()).await;
     fake.close();
-    within("the end", async {
-        while changes.changed().await.is_some() {}
-    })
-    .await;
+    let ended = async { while changes.changed().await.is_some() {} };
+    let four_refusals = super::WAIT * 2;
+    tokio::time::timeout(four_refusals, ended)
+        .await
+        .expect("the watch ends");
 }
 
 #[tokio::test(flavor = "multi_thread")]
