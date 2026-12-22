@@ -165,6 +165,10 @@ impl Formula {
                 Op::Add | Op::Sub | Op::Mul | Op::Div | Op::Pow => FieldKind::Number,
             },
             Expr::Call(name, args) => match name.as_str() {
+                "IF" if args.len() == 2 => {
+                    let kind = self.kind_of(&args[1], field)?;
+                    (kind == FieldKind::Checkbox).then_some(kind)?
+                }
                 "IF" => self.one_kind(args.get(1..)?, field)?,
                 "IFERROR" => self.one_kind(args, field)?,
                 "AND" | "OR" | "NOT" | "ISBLANK" | "ISNUMBER" | "ISTEXT" | "ISERROR" => {

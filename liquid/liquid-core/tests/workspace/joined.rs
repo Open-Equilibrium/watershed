@@ -1109,3 +1109,26 @@ fn a_formula_that_hides_every_row_still_names_what_the_view_reads() {
         assert_eq!(read.uses.len(), 1);
     }
 }
+
+#[test]
+fn a_formula_joins_a_field_only_when_every_answer_of_it_is_of_that_kind() {
+    let mut desk = Desk::new();
+    let ideas = table_in_area(&mut desk.w, &desk.support.clone(), "Ideas");
+    let cost = field(&mut desk.w, &ideas, "Cost", FieldKind::Formula);
+    let both = [desk.tickets.id.clone(), ideas.clone()];
+    desk.choose(&both);
+    for (formula, joins) in [
+        ("IF(FALSE, 42, 7)", true),
+        ("IF(FALSE, 42)", false),
+        ("IF(FALSE, \"none\")", false),
+    ] {
+        let set = Mutation::SetFieldFormula {
+            block: ideas.clone(),
+            field: cost.clone(),
+            formula: formula.into(),
+        };
+        apply(&mut desk.w, set).unwrap();
+        let column = desk.column("Cost");
+        assert_eq!(column.members.len() == 2, joins, "{formula}");
+    }
+}
