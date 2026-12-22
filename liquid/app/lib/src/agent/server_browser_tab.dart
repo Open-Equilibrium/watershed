@@ -660,7 +660,7 @@ class _ServerPageViewState extends State<ServerPageView> {
                       for (final download in _view.downloads)
                         DownloadCard(
                           key: ValueKey(download.id),
-                          name: download.name,
+                          text: 'Downloaded ${download.name}',
                           saving: _view.saving(download),
                           onSave: () => unawaited(_save(download)),
                           onClose: () => _view.dropDownload(download),

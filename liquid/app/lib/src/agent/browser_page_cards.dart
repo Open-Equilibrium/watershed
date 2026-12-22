@@ -91,13 +91,13 @@ class FileChooserCard extends StatelessWidget {
 class DownloadCard extends StatelessWidget {
   const DownloadCard({
     super.key,
-    required this.name,
-    required this.saving,
+    required this.text,
+    this.saving = false,
     required this.onSave,
     required this.onClose,
   });
 
-  final String name;
+  final String text;
   final bool saving;
   final VoidCallback onSave;
   final VoidCallback onClose;
@@ -105,7 +105,7 @@ class DownloadCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => PageCard(
     label: 'Browser download',
-    text: 'Downloaded $name',
+    text: text,
     actions: [
       SecondaryButton(label: 'Dismiss', onPressed: onClose),
       PrimaryButton(

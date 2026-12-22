@@ -7,11 +7,16 @@ import 'browser_history.dart';
 const browserLivePages = 8;
 
 class BrowserPages extends ChangeNotifier {
-  BrowserPages(this._create, {BrowserHistories? histories, this._defaults})
-    : _histories = histories ?? BrowserHistories();
+  BrowserPages(
+    this._create, {
+    BrowserHistories? histories,
+    this._defaults,
+    this._onRequest,
+  }) : _histories = histories ?? BrowserHistories();
 
   final BrowserEngineFactory _create;
   final BrowserDefaults Function()? _defaults;
+  final void Function(String page, BrowserRequest request)? _onRequest;
   final _titles = <String, String>{};
   final _live = <String, BrowserPage>{};
   final _parked = <String, BrowserMemo>{};
@@ -65,6 +70,7 @@ class BrowserPages extends ChangeNotifier {
       viewport: defaults.viewport,
     );
     if (memo != null) page.restore(memo);
+    page.requests.listen((request) => _onRequest?.call(thread, request));
     page.addListener(() {
       final title = _titleOf(page.status.title, page.status.url);
       if (_titles[thread] == title) return;

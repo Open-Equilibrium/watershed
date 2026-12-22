@@ -75,6 +75,10 @@ class _ThreadPanel {
   }
 }
 
+const popupLimit = 5;
+const popupLimitText =
+    'Pages already opened $popupLimit tabs here. Close one to let them open more.';
+
 class RightPanels extends ChangeNotifier implements SideChats {
   RightPanels({
     required this.state,
@@ -82,11 +86,13 @@ class RightPanels extends ChangeNotifier implements SideChats {
     required this.chatSettings,
     required this.onShowThread,
     required this.showsThread,
-  }) : _browsers = BrowserPages(
-         engine,
-         histories: browserHistories,
-         defaults: () => chatSettings.value.browser,
-       ) {
+  }) {
+    _browsers = BrowserPages(
+      engine,
+      histories: browserHistories,
+      defaults: () => chatSettings.value.browser,
+      onRequest: _pageAsked,
+    );
     Links.inApp = _openLink;
     state.current.addListener(_threadChanged);
     _browsers.addListener(notifyListeners);
@@ -98,7 +104,8 @@ class RightPanels extends ChangeNotifier implements SideChats {
   final ChatSettingsController chatSettings;
   final VoidCallback onShowThread;
   final bool Function() showsThread;
-  final BrowserPages _browsers;
+  late final BrowserPages _browsers;
+  final _popups = <String>{};
   final _threads = <ThreadKey, _ThreadPanel>{};
   final _openers = <String, String>{};
   var _pagesMade = 0;
@@ -408,6 +415,37 @@ class RightPanels extends ChangeNotifier implements SideChats {
     return true;
   }
 
+  void _pageAsked(String from, BrowserRequest request) {
+    switch (request) {
+      case BrowserPopup(:final url):
+        _openPopup(from, url);
+      case BrowserSaved(:final path):
+        _inform('Saved to $path');
+      case BrowserSaveFailed(:final name, :final reason):
+        _fail('Could not save $name: $reason');
+      case BrowserOffer():
+    }
+  }
+
+  void _openPopup(String from, Uri url) {
+    final panel = _threads.values
+        .where((panel) => panel.tabs.of(BrowserPanelTab(from).id) != null)
+        .firstOrNull;
+    if (panel == null) return;
+    final open = panel.tabs.all.whereType<BrowserPanelTab>();
+    if (open.where((tab) => _popups.contains(tab.page)).length >= popupLimit) {
+      _inform(popupLimitText);
+      return;
+    }
+    final page = '${_pagesMade++}';
+    _popups.add(page);
+    _browsers.pageOf(page).openWhenShown(url);
+    final tab = BrowserPanelTab(page);
+    identical(panel, _threads[state.thread.key])
+        ? _open(tab)
+        : panel.tabs.open(tab);
+  }
+
   void _open(PanelTab tab) {
     onShowThread();
     tabs.open(tab);
@@ -486,6 +524,7 @@ class RightPanels extends ChangeNotifier implements SideChats {
       switch (tab) {
         case BrowserPanelTab(:final page):
           if (_floating.value?.page == page) _floating.value = null;
+          _popups.remove(page);
           _browsers.discard(page);
         case ServerPanelTab(:final tab):
           unawaited(serverTabs?.close(tab));

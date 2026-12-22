@@ -67,6 +67,19 @@ void main() {
     expect(find.byKey(const Key('browser view')), findsOneWidget);
   });
 
+  testWidgets('a floating page that cannot load says why and loads again', (
+    tester,
+  ) async {
+    await show(tester);
+    final url = Uri.parse('http://localhost:3000');
+    engine.failed(url, code: -1004);
+    await tester.pumpAndSettle();
+    expectOne(find.text('This site can’t be reached'));
+    await tester.ensureVisible(find.text('Reload'));
+    await tap(tester, find.text('Reload'));
+    expect(engine.loads, [url]);
+  });
+
   testWidgets('the floating preview moves by its handle and resizes no '
       'smaller than 240 by 150', (tester) async {
     await show(tester);

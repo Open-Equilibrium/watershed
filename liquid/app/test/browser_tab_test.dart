@@ -300,6 +300,74 @@ void main() {
     expectNone(find.text('This site can’t be reached'));
   });
 
+  testWidgets('a download no one asked for waits for Save, and at most three '
+      'wait', (tester) async {
+    await show(tester);
+    await typeAddress(tester, 'a.dev');
+    Uri file(int number) => Uri.parse('https://a.dev/$number.zip');
+    for (var number = 1; number <= 4; number++) {
+      engine.ask(BrowserOffer(file(number), '$number.zip'));
+    }
+    await tester.pumpAndSettle();
+    expectNone(find.text('The page wants to download 1.zip.'));
+    expect(find.text('Save'), findsNWidgets(3));
+    expect(engine.downloads, isEmpty);
+    await tap(tester, find.text('Dismiss').first);
+    await tap(tester, find.text('Save').first);
+    expect(engine.downloads, [file(3)]);
+    expect(find.text('Save'), findsOneWidget);
+  });
+
+  testWidgets('the keyboard goes to the page after an address, a find and '
+      'Escape', (tester) async {
+    await show(tester);
+    await typeAddress(tester, 'a.dev');
+    expect(engine.focuses, 1);
+    engine.navigated(BrowserStatus(url: Uri.parse('https://a.dev')));
+    await tester.pump();
+    engine.postFromPage('find');
+    await tester.pumpAndSettle();
+    await key(tester, LogicalKeyboardKey.escape);
+    expect(engine.focuses, 2);
+    engine.postFromPage('address');
+    await tester.pumpAndSettle();
+    await key(tester, LogicalKeyboardKey.escape);
+    expect(engine.focuses, 3);
+  });
+
+  testWidgets('a page that cannot be reached offers the agent host’s browser '
+      'where a thread has one', (tester) async {
+    var moves = 0;
+    final page = BrowserPage((report) => engine = FakeBrowserEngine(report));
+    addTearDown(page.dispose);
+    await pumpApp(
+      tester,
+      Scaffold(
+        body: BrowserTab(
+          page: page,
+          remote: false,
+          history: BrowserHistory(),
+          servers: ValueNotifier(const []),
+          onError: (_) {},
+          onInfo: (_) {},
+          onOpenInBrowser: (_) {},
+          onAnnotate: (_) {},
+          onMoveToServer: () => moves++,
+        ),
+      ),
+    );
+    engine.failed(Uri.parse('http://db.internal'), code: -1003);
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Details'));
+    expectOne(
+      find.text(
+        'Opening it in the agent host’s browser, which reaches its network',
+      ),
+    );
+    await tap(tester, find.text(openInServerBrowser));
+    expect(moves, 1);
+  });
+
   testWidgets('the empty Browser lists recently used pages and the thread\'s '
       'local servers, and opens or forgets one', (tester) async {
     await show(tester);

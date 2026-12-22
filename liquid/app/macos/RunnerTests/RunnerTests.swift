@@ -145,6 +145,85 @@ class RunnerTests: XCTestCase {
     XCTAssertNil(webView.superview)
   }
 
+  func testAPressOnThePageCountsOnceAndNotForLong() throws {
+    let press = PersonPress()
+    func event(_ type: NSEvent.EventType) throws -> NSEvent {
+      try XCTUnwrap(
+        NSEvent.mouseEvent(
+          with: type, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
+          context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+    }
+    XCTAssertFalse(press.take(now: 0))
+    press.note(try event(.leftMouseDown), now: 10)
+    XCTAssertTrue(press.take(now: 11))
+    XCTAssertFalse(press.take(now: 11))
+    press.note(try event(.leftMouseDown), now: 20)
+    XCTAssertFalse(press.take(now: 26))
+    let escape = try XCTUnwrap(
+      NSEvent.keyEvent(
+        with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
+        context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}",
+        isARepeat: false, keyCode: 53))
+    press.note(escape, now: 30)
+    XCTAssertFalse(press.take(now: 30))
+  }
+
+  func testAPageAsksOnlyForWebAddressesAndAttachments() throws {
+    var post = URLRequest(url: URL(string: "https://a.dev")!)
+    XCTAssertTrue(opensAsTab(post))
+    post.httpMethod = "POST"
+    XCTAssertFalse(opensAsTab(post))
+    XCTAssertFalse(opensAsTab(URLRequest(url: URL(string: "file:///etc/hosts")!)))
+    let response = { (disposition: String) in
+      HTTPURLResponse(
+        url: URL(string: "https://a.dev/a.pdf")!, statusCode: 200, httpVersion: nil,
+        headerFields: ["Content-Disposition": disposition])!
+    }
+    XCTAssertTrue(isAttachment(response(" Attachment; filename=a.pdf")))
+    XCTAssertFalse(isAttachment(response("inline")))
+  }
+
+  func testTheBrowserGuardStandsBeforeThePluginsDelegatesAndPassesTheRestOn() throws {
+    final class Plugin: NSObject, WKNavigationDelegate, WKUIDelegate {
+      func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {}
+    }
+    let plugin = Plugin()
+    let webView = WKWebView(frame: .zero)
+    webView.navigationDelegate = plugin
+    webView.uiDelegate = plugin
+    guardBrowser(webView) { _ in }
+    let made = try XCTUnwrap(browserGuard(of: webView))
+    XCTAssertTrue(webView.navigationDelegate === made)
+    XCTAssertTrue(webView.uiDelegate === made)
+    XCTAssertFalse(webView.configuration.preferences.javaScriptCanOpenWindowsAutomatically)
+    let finished = #selector(WKNavigationDelegate.webView(_:didFinish:))
+    XCTAssertTrue(made.responds(to: finished))
+    XCTAssertTrue(made.forwardingTarget(for: finished) as AnyObject === plugin)
+    for selector in [
+      "webView:runOpenPanelWithParameters:initiatedByFrame:completionHandler:",
+      "webView:createWebViewWithConfiguration:forNavigationAction:windowFeatures:",
+      "webView:decidePolicyForNavigationAction:decisionHandler:",
+      "webView:decidePolicyForNavigationResponse:decisionHandler:",
+      "webView:navigationResponse:didBecomeDownload:",
+    ] {
+      XCTAssertTrue(BrowserGuard.instancesRespond(to: Selector(selector)), selector)
+    }
+    XCTAssertFalse(made.responds(to: #selector(NSWindowDelegate.windowDidResize(_:))))
+  }
+
+  func testADownloadOverTheLimitIsRefusedBeforeItStarts() {
+    var heard: [BrowserRequest] = []
+    var ended = 0
+    let download = BrowserDownload(limit: 10, report: { heard.append($0) }) { _ in ended += 1 }
+    let large = URLResponse(
+      url: URL(string: "https://a.dev/a.zip")!, mimeType: nil, expectedContentLength: 11,
+      textEncodingName: nil)
+    XCTAssertNil(download.destination(for: large, name: "a.zip"))
+    XCTAssertEqual(ended, 1)
+    guard case .failed(let name, _) = heard.first else { return XCTFail("nothing was told") }
+    XCTAssertEqual(name, "a.zip")
+  }
+
   private func image(_ width: Int, _ height: Int, noise: Bool = false) throws -> CGImage {
     var generator = SystemRandomNumberGenerator()
     var pixels = [UInt8](repeating: 0, count: width * height * 4)

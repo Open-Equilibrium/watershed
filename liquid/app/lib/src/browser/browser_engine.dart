@@ -131,8 +131,46 @@ enum BrowserAppearance {
 
 typedef BrowserEngineFactory = BrowserEngine Function(BrowserReport report);
 
+const _offersShown = 3;
+
+sealed class BrowserRequest {
+  const BrowserRequest();
+}
+
+class BrowserPopup extends BrowserRequest {
+  const BrowserPopup(this.url);
+
+  final Uri url;
+}
+
+class BrowserOffer extends BrowserRequest {
+  const BrowserOffer(this.url, this.name);
+
+  final Uri url;
+  final String name;
+}
+
+class BrowserSaved extends BrowserRequest {
+  const BrowserSaved(this.path);
+
+  final String path;
+}
+
+class BrowserSaveFailed extends BrowserRequest {
+  const BrowserSaveFailed(this.name, this.reason);
+
+  final String name;
+  final String reason;
+}
+
 abstract interface class BrowserEngine {
   Widget get view;
+
+  Stream<BrowserRequest> get requests;
+
+  Future<void> download(Uri url);
+
+  Future<void> focus();
 
   Future<void> load(Uri url);
 
@@ -184,11 +222,15 @@ class BrowserPage extends ChangeNotifier {
     _engine = create(_report);
     _picks = _engine.pickMessages.listen(_pickMessage);
     _separateClosed = _engine.separateClosed.listen((_) => _leftWindow());
+    _asked = _engine.requests.listen(_request);
   }
 
   late final BrowserEngine _engine;
   late final StreamSubscription<String> _picks;
   late final StreamSubscription<void> _separateClosed;
+  late final StreamSubscription<BrowserRequest> _asked;
+  final _requests = StreamController<BrowserRequest>.broadcast(sync: true);
+  final _offers = <BrowserOffer>[];
   var _separate = false;
   final _annotations = StreamController<BrowserPickSubmitted>.broadcast();
   final _failures = StreamController<String>.broadcast();
@@ -223,6 +265,35 @@ class BrowserPage extends ChangeNotifier {
   Map<String, String> get pickStyle => _selection?.style ?? const {};
 
   BrowserPickTool get pickTool => _selection?.tool ?? BrowserPickTool.select;
+
+  Stream<BrowserRequest> get requests => _requests.stream;
+
+  List<BrowserOffer> get offers => List.unmodifiable(_offers);
+
+  void _request(BrowserRequest request) {
+    if (_disposed) return;
+    if (request is! BrowserOffer) {
+      _requests.add(request);
+      return;
+    }
+    _offers.add(request);
+    if (_offers.length > _offersShown) _offers.removeAt(0);
+    notifyListeners();
+  }
+
+  void drop(BrowserOffer offer) {
+    if (_offers.remove(offer)) notifyListeners();
+  }
+
+  Future<void> save(BrowserOffer offer) {
+    drop(offer);
+    return _call('download ${offer.name}', () => _engine.download(offer.url));
+  }
+
+  Future<void> focus() async {
+    if (_disposed || _separate || _status.url == null) return;
+    await _call('focus the page', _engine.focus);
+  }
 
   Stream<BrowserPickSubmitted> get annotations => _annotations.stream;
 
@@ -541,6 +612,8 @@ class BrowserPage extends ChangeNotifier {
       unawaited(_engine.separate(open: false).catchError((Object _) {}));
     }
     unawaited(_separateClosed.cancel());
+    unawaited(_asked.cancel());
+    unawaited(_requests.close());
     unawaited(_picks.cancel());
     unawaited(_annotations.close());
     unawaited(_failures.close());

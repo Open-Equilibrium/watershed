@@ -9,6 +9,7 @@ import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/agent/browser_tab.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/composer_attachments.dart';
+import 'package:liquid/src/agent/right_panels.dart' show popupLimitText;
 import 'package:liquid/src/agent/server_browser_tab.dart';
 import 'package:liquid/src/agent/tabs/sliding_tabs.dart';
 import 'package:liquid/src/browser/browser_defaults.dart';
@@ -339,6 +340,34 @@ void main() {
     expect(_serverTabInFront(tester), 't2');
     await listServerTabs(chat, [other, opener]);
     expect(_serverTabInFront(tester), 't1');
+  });
+
+  testWidgets('a page’s popup opens as a tab beside it, five at most, and '
+      'the person hears where a download went', (tester) async {
+    final chat = await showChat(tester);
+    await chat.openPanel('Browser');
+    await chat.browseTo('a.dev');
+    final opener = chat.engines.single;
+    List<String> open() => tester
+        .widget<SlidingTabs<String>>(find.byType(SlidingTabs<String>))
+        .all
+        .toList();
+    opener.ask(BrowserPopup(Uri.parse('https://a.dev/1')));
+    await tester.pumpAndSettle();
+    expect(open(), hasLength(2));
+    expect(chat.engines.last.loads, [Uri.parse('https://a.dev/1')]);
+    for (var number = 2; number <= 6; number++) {
+      opener.ask(BrowserPopup(Uri.parse('https://a.dev/$number')));
+    }
+    await tester.pumpAndSettle();
+    expect(open(), hasLength(6));
+    expect(chat.state.notices.value.last.text, popupLimitText);
+    opener.ask(const BrowserSaved('/Users/ana/Downloads/a.zip'));
+    await tester.pumpAndSettle();
+    expect(
+      chat.state.notices.value.last.text,
+      'Saved to /Users/ana/Downloads/a.zip',
+    );
   });
 
   testWidgets('closing the panel floats the page in front as T3’s does, '

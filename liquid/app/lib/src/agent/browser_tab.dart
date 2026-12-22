@@ -27,6 +27,7 @@ import 'browser_device_frame.dart';
 import 'browser_device_handles.dart';
 import 'browser_device_toolbar.dart';
 import 'browser_empty.dart';
+import 'browser_page_cards.dart';
 import 'browser_unreachable.dart';
 import 'browser_toolbar.dart';
 import 'browser_zoom.dart';
@@ -36,6 +37,9 @@ const _noSession =
 
 void _closeOn(SessionBackend relay) =>
     unawaited(relay.previewClose().catchError((Object _) {}));
+
+const _moveHint =
+    'Opening it in the agent host’s browser, which reaches its network';
 
 const browserInspectHint =
     "Inspect this page from Safari's Develop menu. Turn the menu on in "
@@ -368,6 +372,7 @@ class _BrowserTabState extends State<BrowserTab> {
   void _closeFind() {
     setState(() => _finding = false);
     unawaited(widget.page.closeFind());
+    unawaited(widget.page.focus());
   }
 
   void _search(String query) => unawaited(widget.page.search(query));
@@ -390,6 +395,7 @@ class _BrowserTabState extends State<BrowserTab> {
     }
     _showPageAddress();
     _focus.unfocus();
+    unawaited(widget.page.focus());
     return KeyEventResult.handled;
   }
 
@@ -450,7 +456,10 @@ class _BrowserTabState extends State<BrowserTab> {
                   focus: _focus,
                   onKeyEvent: _key,
                   onError: widget.onError,
-                  navigate: _open,
+                  navigate: (url) {
+                    _open(url);
+                    unawaited(widget.page.focus());
+                  },
                   search: widget.defaults.searchTemplate,
                   listenable: widget.page,
                   actions: [
@@ -589,6 +598,14 @@ class _BrowserTabState extends State<BrowserTab> {
                         url: url,
                         failure: failure,
                         onReload: _refresh,
+                        move: switch (widget.onMoveToServer) {
+                          final move? => (
+                            label: openInServerBrowser,
+                            hint: _moveHint,
+                            run: move,
+                          ),
+                          null => null,
+                        },
                       ),
                     ),
                   Positioned(
@@ -632,6 +649,13 @@ class _BrowserTabState extends State<BrowserTab> {
                         ),
                         onCancel: () => unawaited(widget.page.cancelPick()),
                       ),
+                    ),
+                  if (widget.page.offers.isNotEmpty)
+                    Positioned(
+                      left: WsMetrics.space2,
+                      right: WsMetrics.space2,
+                      top: WsMetrics.space2,
+                      child: BrowserOffers(page: widget.page),
                     ),
                   if (_captured case final path?)
                     Positioned(
@@ -704,6 +728,27 @@ class _LoadingLine extends StatelessWidget {
 const openInServerBrowser = "Open in the agent host's browser";
 
 const browserSeparateNote = 'This page is open in a separate preview window.';
+
+class BrowserOffers extends StatelessWidget {
+  const BrowserOffers({super.key, required this.page});
+
+  final BrowserPage page;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: WsMetrics.space2,
+    children: [
+      for (final offer in page.offers)
+        DownloadCard(
+          key: ObjectKey(offer),
+          text: 'The page wants to download ${offer.name}.',
+          onSave: () => unawaited(page.save(offer)),
+          onClose: () => page.drop(offer),
+        ),
+    ],
+  );
+}
 
 class BrowserPageView extends StatelessWidget {
   const BrowserPageView({super.key, required this.page});
