@@ -119,6 +119,38 @@ void main() {
     expectOne(find.text('Nightly build'));
   });
 
+  testWidgets('removing the last other agent host brings back the threads of '
+      'a hidden This Mac', (tester) async {
+    final bench = await showProjects(tester);
+    final sidebar = bench.state.sidebar;
+    for (final address in ['build-box', 'old-box']) {
+      await bench.state.addHost(
+        address,
+        FakeAgentHost()..environment = 'env-$address',
+      );
+    }
+    await sidebar.hideHosts([null, 'old-box']);
+    await bench.state.removeHost('old-box');
+    await tester.pumpAndSettle();
+    expect(sidebar.value.hiddenHosts, [null]);
+    expectThreads([]);
+    await bench.state.removeHost('build-box');
+    await tester.pumpAndSettle();
+    expect(sidebar.value.hiddenHosts, isEmpty);
+    expectThreads(['Fix login', 'Build the page']);
+  });
+
+  testWidgets('a lone agent host that is hidden can be shown again', (
+    tester,
+  ) async {
+    final bench = await showProjects(tester);
+    await bench.state.sidebar.hideHosts([null]);
+    await tester.pumpAndSettle();
+    expectThreads([]);
+    await scope(tester, 'All agent hosts');
+    expectThreads(['Fix login', 'Build the page']);
+  });
+
   test('the scope is kept in the sidebar settings', () {
     const settings = SidebarSettings(
       projects: [

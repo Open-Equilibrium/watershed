@@ -366,6 +366,40 @@ void main() {
     ]);
   });
 
+  testWidgets('a failed run alerts once, whatever its thread shows between', (
+    tester,
+  ) async {
+    BridgeThreadSummary failed(String run, BridgeThreadState? state) =>
+        threadOf(
+          'one',
+          title: 'Fix login',
+          state: state,
+          signals: signalsOf(run: run, failedRun: true),
+        );
+    final bench = await show(
+      tester,
+      alerts,
+      threads: [failed('run-0', BridgeThreadState.waiting)],
+    );
+    away(tester);
+    await change(tester, bench, [failed('run-0', null)]);
+    expect(system.log, isEmpty);
+
+    for (final (run, between, asks) in [
+      ('run-1', BridgeThreadState.waiting, false),
+      ('run-2', BridgeThreadState.pendingApproval, true),
+    ]) {
+      system.log.clear();
+      for (final state in [BridgeThreadState.failed, between, null]) {
+        await change(tester, bench, [failed(run, state)]);
+      }
+      expect(system.log.where((line) => line.startsWith('show')), [
+        'show one: Thread failed / Fix login',
+        if (asks) 'show one: Approval needed / Fix login',
+      ]);
+    }
+  });
+
   testWidgets('an agent host at two addresses tells once', (tester) async {
     final bench = await show(tester, alerts);
     final again = FakeAgentHost()

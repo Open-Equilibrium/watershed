@@ -121,12 +121,17 @@ class ThreadNotifications {
       BridgeThreadState.limited || BridgeThreadState.failed => true,
       _ => false,
     };
+    final failure = 'failed:${signals.run}';
     return ThreadObservation(
-      attention: need == null
-          ? null
-          : '${failed ? 'failed' : need.name}:'
-                '${signals.request ?? signals.run}',
+      attention: switch (need) {
+        null => null,
+        _ when failed => failure,
+        _ => '${need.name}:${signals.request ?? signals.run}',
+      },
       request: need == null ? null : signals.request,
+      failure: signals.run != null && (failed || signals.failedRun)
+          ? failure
+          : null,
       finishedMs: need == null ? signals.finishedMs : null,
       backgroundWake: signals.backgroundWake,
     );

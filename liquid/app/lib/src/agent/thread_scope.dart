@@ -190,7 +190,7 @@ class _ThreadScopeButtonState extends State<ThreadScopeButton> {
               ? unawaited(sidebar.toggleProject(place))
               : choose(() => unawaited(sidebar.showProjects([place]))),
         ),
-      if (hosts.length > 1) ...[
+      if (hosts.length > 1 || hiddenHosts.isNotEmpty) ...[
         const MenuDivider(),
         const MenuHeading('Agent hosts'),
         MenuRow(

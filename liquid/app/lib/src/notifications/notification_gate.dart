@@ -6,12 +6,14 @@ class ThreadObservation {
   const ThreadObservation({
     this.attention,
     this.request,
+    this.failure,
     this.finishedMs,
     this.backgroundWake = false,
   });
 
   final String? attention;
   final String? request;
+  final String? failure;
   final int? finishedMs;
   final bool backgroundWake;
 }
@@ -25,6 +27,7 @@ class NotificationGate {
 
   final _last = <String, ThreadObservation>{};
   final _handled = <String, int>{};
+  final _failed = <String, String>{};
   final _waiting = <String, ({int at, Timer? timer})>{};
   final _attended = <String, Set<String>>{};
 
@@ -44,6 +47,9 @@ class NotificationGate {
     }
     _cancel(thread);
     if (prior == null || quiet) _skip(thread, next.finishedMs);
+    if (next.failure case final failure? when prior == null) {
+      _failed[thread] = failure;
+    }
     final fresh = _attend(thread, prior, next);
     if (prior == null || archived) return;
     if (fresh) return _notify(thread, NotificationKind.input);
@@ -63,6 +69,11 @@ class NotificationGate {
     if (attention == null) {
       _attended.remove(thread);
       return false;
+    }
+    if (attention == next.failure) {
+      final told = _failed[thread] == attention;
+      _failed[thread] = attention;
+      return !told;
     }
     if (next.request == null) return attention != prior?.attention;
     return (_attended[thread] ??= {}).add(attention);
@@ -96,6 +107,7 @@ class NotificationGate {
       _cancel(gone);
       _last.remove(gone);
       _handled.remove(gone);
+      _failed.remove(gone);
       _attended.remove(gone);
     }
   }

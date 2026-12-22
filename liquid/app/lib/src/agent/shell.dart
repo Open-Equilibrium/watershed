@@ -827,6 +827,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
     final state? => ThreadUndoKeys(
       undo: state.threadUndo,
       paged: () => widget.workspace?.open.value != null,
+      edits: widget.workspace?.edits,
       child: child,
     ),
     null => child,

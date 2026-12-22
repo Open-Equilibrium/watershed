@@ -407,6 +407,7 @@ extension SessionHosts on SessionState {
     _agents.close(address);
     _threadLists.remove(address);
     _setProblem(address, null);
+    unawaited(sidebar.forgetHost(address, hostAddresses));
     _gitProjects.remove(address);
     unawaited(otherGitHosts.mark(address, false));
     for (final state in together) {

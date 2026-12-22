@@ -14,6 +14,7 @@ import 'package:liquid/src/agent/tabs/tab_strip.dart';
 import 'package:liquid/src/diff/diff_view.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/agents.dart';
+import 'package:liquid/src/rust/api/conversation.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/session.dart';
@@ -325,6 +326,44 @@ void main() {
     expectNone(found);
     await press(tester, LogicalKeyboardKey.keyF);
     expect(tester.widget<TextField>(found).controller?.text, isEmpty);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets('⌘Z takes back the newer of a thread action and a Page edit', (
+    tester,
+  ) async {
+    await show(tester, ['Plan']);
+    await tap(tester, find.bySemanticsLabel('Messages'));
+    Future<void> settle() async {
+      await tap(tester, row('Fix login'), buttons: kSecondaryButton);
+      await tap(tester, find.text('Settle thread'));
+    }
+
+    Future<void> edit(BridgeMutationKind kind) async {
+      await kit.workspace.apply(
+        mutation(kind, page: 'page-Plan', block: 'chat', text: 'Map'),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    kit.fake.conversations['chat'] = const BridgeConversation(
+      thread: BridgeConversationThread(
+        environment: 'env-mac',
+        thread: 'thread-2',
+        title: 'Add tests',
+      ),
+    );
+    await settle();
+    await edit(BridgeMutationKind.followConversationTitle);
+    await press(tester, LogicalKeyboardKey.keyZ);
+    expect(host.calls, contains('undo settle thread-1'));
+    expect(kit.fake.undos, 0);
+
+    host.calls.clear();
+    await settle();
+    await edit(BridgeMutationKind.renamePage);
+    await press(tester, LogicalKeyboardKey.keyZ);
+    expect(host.calls, isNot(contains('undo settle thread-1')));
+    expect(kit.fake.undos, 1);
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
   testWidgets('one list holds Pages and threads, and selecting a tab brings '

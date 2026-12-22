@@ -14,11 +14,13 @@ class ThreadUndoKeys extends StatefulWidget {
     super.key,
     required this.undo,
     required this.paged,
+    required this.edits,
     required this.child,
   });
 
   final ThreadUndo undo;
   final bool Function() paged;
+  final Listenable? edits;
   final Widget child;
 
   @override
@@ -36,6 +38,7 @@ class _ThreadUndoKeysState extends State<ThreadUndoKeys> with Listening {
   void initState() {
     super.initState();
     listen(widget.undo, _offered);
+    listen(widget.edits, () => widget.undo.ownsKey = false);
     HardwareKeyboard.instance.addHandler(_pressed);
   }
 

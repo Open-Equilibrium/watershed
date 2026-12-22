@@ -91,6 +91,15 @@ class SidebarSettingsController extends SavedSettings<SidebarSettings> {
   Future<void> toggleHost(String? address) =>
       hideHosts(_toggled(value.hiddenHosts, address));
 
+  Future<void> forgetHost(String? address, List<String?> remaining) async {
+    final gone = [address, if (remaining.length == 1) remaining.single];
+    final hidden = [
+      for (final other in value.hiddenHosts)
+        if (!gone.contains(other)) other,
+    ];
+    if (hidden.length < value.hiddenHosts.length) await hideHosts(hidden);
+  }
+
   static List<T> _toggled<T>(List<T> all, T one) => all.contains(one)
       ? [
           for (final other in all)
