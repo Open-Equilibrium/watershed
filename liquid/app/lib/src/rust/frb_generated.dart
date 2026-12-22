@@ -1427,7 +1427,7 @@ abstract class RustLibApi extends BaseApi {
     required LiquidWorkspace that,
     required List<BridgeBlock> held,
     BridgeSent? sent,
-    required List<BridgeBlock> sending,
+    required List<BridgeSentBlock> sending,
   });
 
   Future<List<BridgeSetLeft>> crateApiReplicaLiquidWorkspaceCapabilitiesImport({
@@ -11644,7 +11644,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required LiquidWorkspace that,
     required List<BridgeBlock> held,
     BridgeSent? sent,
-    required List<BridgeBlock> sending,
+    required List<BridgeSentBlock> sending,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -11656,7 +11656,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
           sse_encode_list_bridge_block(held, serializer);
           sse_encode_opt_box_autoadd_bridge_sent(sent, serializer);
-          sse_encode_list_bridge_block(sending, serializer);
+          sse_encode_list_bridge_sent_block(sending, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -44837,7 +44837,7 @@ class LiquidWorkspaceImpl extends RustOpaque implements LiquidWorkspace {
   Future<BridgeForHost> capabilitiesForHost({
     required List<BridgeBlock> held,
     BridgeSent? sent,
-    required List<BridgeBlock> sending,
+    required List<BridgeSentBlock> sending,
   }) => RustLib.instance.api.crateApiReplicaLiquidWorkspaceCapabilitiesForHost(
     that: this,
     held: held,

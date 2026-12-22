@@ -23,6 +23,7 @@ pub struct CapabilityExport {
     pub mcp_servers: BTreeMap<String, String>,
     pub sets: Vec<ExportedSet>,
     pub default_set: Option<String>,
+    pub instruction_ids: BTreeMap<String, String>,
     pub skill_ids: BTreeMap<String, String>,
     pub server_ids: BTreeMap<String, String>,
 }
@@ -99,6 +100,8 @@ impl<S: Store> Workspace<S> {
         for held in content.of_kind(Kind::Instruction) {
             let text = room.take(self.exported(&held.id)?)?;
             export.instructions.insert(held.name.clone(), text);
+            let id = held.id.as_str().to_owned();
+            export.instruction_ids.insert(held.name.clone(), id);
         }
         for held in content.of_kind(Kind::Skill) {
             let body = self.exported(&held.id)?;

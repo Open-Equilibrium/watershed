@@ -36,7 +36,7 @@ abstract interface class CapabilitiesModel {
   Future<ForHost> forHost({
     required Set<CapabilityBlock> held,
     required BridgeSent? sent,
-    required Set<CapabilityBlock> sending,
+    required Map<CapabilityBlock, String?> sending,
   });
 
   Future<Set<String>> unknownSets(Set<String> ids);
@@ -107,12 +107,18 @@ class LiquidCapabilities implements CapabilitiesModel {
   Future<ForHost> forHost({
     required Set<CapabilityBlock> held,
     required BridgeSent? sent,
-    required Set<CapabilityBlock> sending,
+    required Map<CapabilityBlock, String?> sending,
   }) async {
     final plan = await workspace.capabilitiesForHost(
       held: _blocks(held),
       sent: sent,
-      sending: _blocks(sending),
+      sending: [
+        for (final MapEntry(key: block, value: id) in sending.entries)
+          BridgeSentBlock(
+            block: BridgeBlock(kind: block.kind, name: block.name),
+            id: id,
+          ),
+      ],
     );
     return (
       leave: {
@@ -192,6 +198,7 @@ class CapabilitiesSync extends ChangeNotifier {
 
   AreaItems? _items;
   Map<CapabilityBlock, Object> _desired = const {};
+  Map<CapabilityBlock, String?> _ids = const {};
   BridgeHostSets? _sets;
   final _hosts = <String?, _Host>{};
   Map<String?, _Host> _compared = const {};
@@ -332,6 +339,10 @@ class CapabilitiesSync extends ChangeNotifier {
     }
     _items = items;
     _desired = desired;
+    _ids = {
+      for (final entry in export.sent?.blocks ?? const <BridgeSentBlock>[])
+        (kind: entry.block.kind, name: entry.block.name): entry.id,
+    };
     _sets = export.sets;
     _unkept = unkept;
     for (final host in _hosts.values) {
@@ -526,6 +537,7 @@ class CapabilitiesSync extends ChangeNotifier {
 
   Future<void> _send(String? address, _Host host, BridgeFollows follows) async {
     final desired = _desired;
+    final ids = _ids;
     final sets = _sets;
     final held = _heldBlocks();
     final overwrite = {
@@ -571,7 +583,7 @@ class CapabilitiesSync extends ChangeNotifier {
       final plan = await model.forHost(
         held: {...now.keys},
         sent: current.sent,
-        sending: wanted,
+        sending: {for (final block in wanted) block: ids[block]},
       );
       send.removeWhere(
         (block, _) => held.contains(block) && plan.leave.contains(block),
@@ -962,7 +974,7 @@ class CapabilitiesSync extends ChangeNotifier {
         final plan = await model.forHost(
           held: {...now.keys},
           sent: current.sent,
-          sending: {..._desired.keys},
+          sending: {for (final block in _desired.keys) block: _ids[block]},
         );
         held[address] = {
           ...configOf(report, items),

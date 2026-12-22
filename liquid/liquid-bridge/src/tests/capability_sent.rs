@@ -5,6 +5,7 @@ use super::space::{Space, every_entry};
 use super::t3::{Home, start, stop};
 use crate::api::capabilities::{
     BridgeBlock, BridgeBlockReport, BridgeBlockState, BridgeCapabilities, BridgeFollows,
+    BridgeSentBlock,
 };
 use crate::api::handoff::BridgeConfigKind;
 use crate::api::replica::LiquidWorkspace;
@@ -34,6 +35,10 @@ fn blocks(held: &BridgeCapabilities) -> Vec<BridgeBlock> {
     let servers = held.mcp_servers.iter();
     let servers = servers.map(|held| block(BridgeConfigKind::McpServer, &held.name));
     instructions.chain(skills).chain(servers).collect()
+}
+
+fn reads(desired: &BridgeCapabilities) -> Vec<BridgeSentBlock> {
+    desired.sent.clone().unwrap().blocks
 }
 
 fn list<const N: usize>(names: [&str; N]) -> BTreeSet<String> {
@@ -93,11 +98,18 @@ impl Host {
     }
 
     fn sync(&self, space: &LiquidWorkspace) -> BTreeSet<String> {
-        let mut desired = space.capabilities_export().unwrap();
+        self.sync_read(space, space.capabilities_export().unwrap())
+    }
+
+    fn sync_read(
+        &self,
+        space: &LiquidWorkspace,
+        mut desired: BridgeCapabilities,
+    ) -> BTreeSet<String> {
         let current = self.host.capabilities_current().unwrap();
         let wanted = names(&desired);
         let plan = space
-            .capabilities_for_host(blocks(&current), current.sent, blocks(&desired))
+            .capabilities_for_host(blocks(&current), current.sent, reads(&desired))
             .unwrap();
         let kept = plan.leave.iter().map(|block| block.name.clone()).collect();
         desired.sent = Some(plan.sent);
@@ -317,7 +329,7 @@ fn undoing_a_deletion_and_then_the_take_over_leaves_the_item_on_its_host() {
     assert!(!space.revert(last.collect()).unwrap().conflict);
     let current = laptop.host.capabilities_current().unwrap();
     let plan = space
-        .capabilities_for_host(blocks(&current), current.sent.clone(), blocks(&read_before))
+        .capabilities_for_host(blocks(&current), current.sent.clone(), reads(&read_before))
         .unwrap();
     assert_eq!(Some(plan.sent), current.sent);
     laptop.sync(&space);
@@ -368,4 +380,30 @@ fn the_tools_a_set_gives_survive_a_take_over_a_sync_and_the_undo_of_both() {
     host.sync(&space);
     assert_eq!(given(), (vec![only("gh", &on)], Some(vec![id])));
     stop(host.service);
+}
+
+#[test]
+fn what_changes_while_it_is_sent_leaves_the_host_or_stays_as_if_it_had_been_sent_before() {
+    let space = Space::new("sent-meanwhile");
+    let laptop = Host::holding("sent-meanwhile", add, "github");
+    let read = |change: &dyn Fn()| {
+        let read = space.capabilities_export().unwrap();
+        change();
+        laptop.sync_read(&space, read);
+        laptop.sync(&space)
+    };
+    laptop.take_over(&space);
+    assert_eq!(read(&|| assert!(space.undo().unwrap())), list(["github"]));
+    let page = write(&space, "Rev");
+    let kept = read(&|| {
+        let renamed = space.capabilities_rename(page.clone(), "Review".into());
+        renamed.unwrap();
+    });
+    assert_eq!(kept, list(["github"]));
+    assert_eq!(laptop.held(), list(["github", "Review"]));
+    let notes = add(&space, "notes");
+    let kept = read(&|| space.capabilities_delete(notes.clone()).unwrap());
+    assert_eq!(kept, list(["github"]));
+    assert_eq!(laptop.held(), list(["github", "Review"]));
+    stop(laptop.service);
 }
