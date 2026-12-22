@@ -131,8 +131,12 @@ class ComposerDrafts extends ChangeNotifier {
 
   void replace(String text) => _write(textAtEnd(text));
 
-  TakenDraft takeSent() {
-    final taken = (key: _key, text: _composer.text, reply: reply);
+  TakenDraft takeSent({bool withReply = true}) {
+    final taken = (
+      key: _key,
+      text: _composer.text,
+      reply: withReply ? reply : null,
+    );
     if (taken.reply != null) replyTo(null);
     _write(TextEditingValue.empty);
     return taken;

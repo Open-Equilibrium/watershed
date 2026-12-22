@@ -261,15 +261,14 @@ class _ComposerState extends State<Composer> with Listening {
         !_attachmentsCanSend()) {
       return;
     }
-    final text = drafts.withReply(
-      typed.isEmpty && !issued ? attachmentOnlyPrompt : typed,
-    );
-    final from = _attachments;
-    final taken = drafts.takeSent();
     final target = _editing;
     final editing = _thread.queued.value
         .where((turn) => turn.number == target?.number)
         .firstOrNull;
+    final prompt = typed.isEmpty && !issued ? attachmentOnlyPrompt : typed;
+    final text = editing == null ? drafts.withReply(prompt) : prompt;
+    final from = _attachments;
+    final taken = drafts.takeSent(withReply: editing == null);
     if (target != null) setState(() => _editing = null);
     if (editing != null) {
       unawaited(_thread.editQueued(editing, text));

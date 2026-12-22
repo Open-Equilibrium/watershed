@@ -330,6 +330,21 @@ void main() {
     );
     expect((sent.body, sent.citations.single.messageId), ('Why?', 'msg-42'));
   });
+
+  testWidgets('a reply waits for the next message while a queued one is '
+      'edited', (tester) async {
+    final chat = await showChat(
+      tester,
+      transcript: [_ask],
+      turns: [runningTurn(1), queuedTurn(2, 'Later')],
+    );
+    chat.state.composerDrafts.replyTo(_quote);
+    await tap(tester, find.byTooltip('Edit in the composer'));
+    await chat.enter('Sooner');
+    expect(chat.actions.last, contains('Sooner'));
+    expect(chat.actions.last, isNot(contains('t3-citation')));
+    expectOne(find.text('Replying to'));
+  });
 }
 
 final _pencil = find.byIcon(LucideIcons.pencil);
