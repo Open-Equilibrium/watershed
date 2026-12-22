@@ -16,6 +16,7 @@ import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../workspace/chat_code.dart';
 import '../workspace/chooser.dart';
 import '../workspace/conversation_reference.dart';
 import '../workspace/media_block.dart';
@@ -256,31 +257,44 @@ class _ConversationBlockState extends State<ConversationBlock>
           builder: (thread) => ThreadDrop(
             state: session,
             thread: thread,
-            child: ChatView(
-              state: session,
-              input: KeyedSubtree(
-                key: _input,
-                child: ListenableBuilder(
-                  listenable: session.composerDrafts,
-                  builder: (context, _) => ActionArea(
-                    state: session,
-                    composer: session.composerDrafts.composer,
-                    composerFocus: _composer,
-                    chatSettings: conversations.chatSettings,
-                    shown: () => _tile.hasFocus,
+            child: ListenableBuilder(
+              listenable: conversations.diffSettings,
+              builder: (context, chat) => ChatCodeScope(
+                wrap: conversations.diffSettings.value.wordWrap,
+                onRun: (command) => unawaited(_run(command)),
+                child: chat!,
+              ),
+              child: ChatView(
+                state: session,
+                input: KeyedSubtree(
+                  key: _input,
+                  child: ListenableBuilder(
+                    listenable: session.composerDrafts,
+                    builder: (context, _) => ActionArea(
+                      state: session,
+                      composer: session.composerDrafts.composer,
+                      composerFocus: _composer,
+                      chatSettings: conversations.chatSettings,
+                      shown: () => _tile.hasFocus,
+                    ),
                   ),
                 ),
+                cards: conversations.cards,
+                finding: _finding,
+                chatSettings: conversations.chatSettings,
+                openCode: conversations.openCode,
+                onOpenDiff: (turn) => unawaited(_openDiff(turn)),
               ),
-              cards: conversations.cards,
-              finding: _finding,
-              chatSettings: conversations.chatSettings,
-              openCode: conversations.openCode,
-              onOpenDiff: (turn) => unawaited(_openDiff(turn)),
             ),
           ),
         ),
       ),
     );
+  }
+
+  Future<void> _run(String command) async {
+    final onRun = widget.conversations.onRun;
+    if (await _held.openInMain()) onRun(command);
   }
 
   Future<void> _openDiff(int turn) async {

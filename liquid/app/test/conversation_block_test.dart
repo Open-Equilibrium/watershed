@@ -16,6 +16,7 @@ import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/agent/host_picture.dart';
 import 'package:liquid/src/workspace/document_find.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
+import 'package:liquid/src/diff/diff_settings.dart';
 import 'package:liquid/src/rust/api/files.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/rust/api/timeline.dart';
@@ -728,6 +729,28 @@ void main() {
     expect(find.text('Line 0 of thread-1'), findsOneWidget);
   });
 
+  testWidgets(
+    'a command in a conversation runs in the terminal of its thread',
+    (tester) async {
+      final kit = _Kit(tester);
+      kit.on('thread-2', title: 'Add tests');
+      final login = kit.on('thread-1', title: 'Fix login');
+      login.current = snapshotOf(
+        transcript: [
+          chatItem(
+            item(10, BridgeItemKind.assistantMessage, ended: true),
+            1,
+            '```sh\nnpm test\n```',
+          ),
+        ],
+      );
+      await kit.show([conversationAt('thread-1', 'Fix login')]);
+      await tap(tester, find.byTooltip('Run in terminal'));
+      expect(kit.session.thread.key.thread, 'thread-1');
+      expect(login.calls, contains(startsWith('terminal open term-1')));
+    },
+  );
+
   testWidgets('a conversation opened in Messages leaves the Page in its tab', (
     tester,
   ) async {
@@ -789,6 +812,8 @@ void main() {
                 main: kit.session,
                 onDiff: (_) {},
                 onHosts: () {},
+                onRun: (_) {},
+                diffSettings: DiffSettingsController(),
               ),
             ),
           ),

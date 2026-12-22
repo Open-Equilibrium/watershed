@@ -159,6 +159,7 @@ class ItemTile extends StatelessWidget {
       text: text,
       chat: true,
       onCite: onCite,
+      runnable: item.outcome.value != null,
       picture: _picture,
       embed: workspace == null
           ? null

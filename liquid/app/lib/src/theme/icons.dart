@@ -100,6 +100,7 @@ abstract final class LucideIcons {
   static const radioTower = IconData(0xe404, fontFamily: _family);
   static const square = IconData(0xe167, fontFamily: _family);
   static const calendarClock = IconData(0xe304, fontFamily: _family);
+  static const textWrap = IconData(0xe248, fontFamily: _family);
   static const play = IconData(0xe13c, fontFamily: _family);
   static const cornerLeftUp = IconData(0xe0a4, fontFamily: _family);
   static const bot = IconData(0xe1bb, fontFamily: _family);

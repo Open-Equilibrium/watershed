@@ -26,7 +26,7 @@ class MainFlutterWindow: NSWindow {
     ).setMethodCallHandler(liquidKey)
     FlutterMethodChannel(
       name: "liquid/clipboard", binaryMessenger: flutterViewController.engine.binaryMessenger
-    ).setMethodCallHandler(readClipboard)
+    ).setMethodCallHandler(clipboardCall)
     pdfChannel = FlutterMethodChannel(
       name: "liquid/pdf", binaryMessenger: flutterViewController.engine.binaryMessenger)
     pdfChannel?.setMethodCallHandler(pdfPages)
@@ -163,8 +163,33 @@ private func logKeysIfAsked() {
   }
 }
 
-private func readClipboard(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
-  guard call.method == "read" else { return result(FlutterMethodNotImplemented) }
+private func clipboardCall(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+  switch call.method {
+  case "read": result(readClipboard())
+  case "write":
+    guard writeClipboard(call.arguments as? [String: Any] ?? [:]) else {
+      return result(
+        FlutterError(
+          code: "unwritten", message: "The clipboard did not take the copy.", details: nil))
+    }
+    result(nil)
+  default: result(FlutterMethodNotImplemented)
+  }
+}
+
+private func writeClipboard(_ flavors: [String: Any]) -> Bool {
+  let item = NSPasteboardItem()
+  if let text = flavors["text"] as? String { item.setString(text, forType: .string) }
+  if let html = flavors["html"] as? String { item.setString(html, forType: .html) }
+  if let image = flavors["image"] as? FlutterStandardTypedData {
+    item.setData(image.data, forType: .png)
+  }
+  let board = NSPasteboard.general
+  board.clearContents()
+  return board.writeObjects([item])
+}
+
+private func readClipboard() -> [String: Any] {
   let board = NSPasteboard.general
   var read: [String: Any] = [:]
   for _ in 0..<3 {
@@ -175,7 +200,7 @@ private func readClipboard(_ call: FlutterMethodCall, result: @escaping FlutterR
       break
     }
   }
-  result(read)
+  return read
 }
 
 private func clipboardFlavors(_ board: NSPasteboard) -> [String: Any] {

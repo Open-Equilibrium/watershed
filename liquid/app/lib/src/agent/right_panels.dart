@@ -219,13 +219,16 @@ class RightPanels {
     tab.value = RightTab.files;
   }
 
-  void runScript(BridgeProjectScript script) {
+  void runScript(BridgeProjectScript script) =>
+      runCommand(' ${script.command}');
+
+  void runCommand(String command) {
     final open = terminals;
     if (open == null) return;
     onShowThread();
     tab.value = RightTab.terminal;
     if (!open.full) unawaited(open.add());
-    open.active?.type(' ${script.command}\r');
+    open.active?.type('$command\r');
   }
 
   void dispose() {

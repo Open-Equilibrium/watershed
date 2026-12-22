@@ -48,6 +48,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/automations.dart';
+import '../workspace/chat_code.dart';
 import '../workspace/command_center.dart';
 import '../workspace/history_dialog.dart';
 import '../workspace/missing_workspace.dart';
@@ -227,6 +228,8 @@ class _AgentShellState extends State<AgentShell> with Listening {
       openCode: widget.capabilities == null ? null : _openCapability,
       onDiff: (turn) => _openDiff(OneTurn(turn)),
       onHosts: () => _settings.value = SettingsSection.agentHosts,
+      onRun: (command) => _panels?.runCommand(command),
+      diffSettings: _diffSettings,
     ),
     null => null,
   };
@@ -1625,22 +1628,30 @@ class _AgentShellState extends State<AgentShell> with Listening {
                       child: _dropping(
                         state,
                         thread,
-                        ChatView(
-                          state: state,
-                          input: ActionArea(
-                            state: state,
-                            composer: state.composerDrafts.composer,
-                            composerFocus: _composerFocus,
-                            chatSettings: _chatSettings,
-                            shown: _threadShows,
+                        ListenableBuilder(
+                          listenable: _diffSettings,
+                          builder: (context, chat) => ChatCodeScope(
+                            wrap: _diffSettings.value.wordWrap,
+                            onRun: panels.runCommand,
+                            child: chat!,
                           ),
-                          cards: _cards,
-                          finding: _finding,
-                          onOpenDiff: (turn) => _openDiff(OneTurn(turn)),
-                          chatSettings: _chatSettings,
-                          openCode: widget.capabilities == null
-                              ? null
-                              : _openCapability,
+                          child: ChatView(
+                            state: state,
+                            input: ActionArea(
+                              state: state,
+                              composer: state.composerDrafts.composer,
+                              composerFocus: _composerFocus,
+                              chatSettings: _chatSettings,
+                              shown: _threadShows,
+                            ),
+                            cards: _cards,
+                            finding: _finding,
+                            onOpenDiff: (turn) => _openDiff(OneTurn(turn)),
+                            chatSettings: _chatSettings,
+                            openCode: widget.capabilities == null
+                                ? null
+                                : _openCapability,
+                          ),
                         ),
                       ),
                     );
