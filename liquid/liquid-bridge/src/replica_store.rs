@@ -57,8 +57,12 @@ impl Store for Replica {
         each!(self, store => store.action(id))
     }
 
-    fn reviews(&mut self) -> Result<Vec<Action>, Error> {
-        each!(self, store => store.reviews())
+    fn actions(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error> {
+        each!(self, store => store.actions(ids))
+    }
+
+    fn review_ids(&mut self) -> Result<Vec<ActionId>, Error> {
+        each!(self, store => store.review_ids())
     }
 
     fn history_of(

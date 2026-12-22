@@ -181,12 +181,7 @@ impl<S: Store> Workspace<S> {
             }
             None => (None, None),
         };
-        let pending: HashSet<ActionId> = self
-            .store
-            .reviews()?
-            .into_iter()
-            .map(|action| action.id)
-            .collect();
+        let pending: HashSet<ActionId> = self.store.review_ids()?.into_iter().collect();
         let mut listed: Vec<Action> = Vec::new();
         let mut before = query.before.clone();
         let mut starts = 0;

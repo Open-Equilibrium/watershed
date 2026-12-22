@@ -40,7 +40,8 @@ pub trait Store {
     fn migrate(&mut self, writes: &[Write]) -> Result<(), Error>;
     fn history(&mut self, before: Option<&ActionId>, limit: usize) -> Result<Vec<Action>, Error>;
     fn action(&mut self, id: &ActionId) -> Result<Option<Action>, Error>;
-    fn reviews(&mut self) -> Result<Vec<Action>, Error>;
+    fn actions(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error>;
+    fn review_ids(&mut self) -> Result<Vec<ActionId>, Error>;
     fn history_of(
         &mut self,
         documents: &[Document],
@@ -237,14 +238,18 @@ impl Store for MemoryStore {
         self.write_chunks(writes)
     }
 
-    fn reviews(&mut self) -> Result<Vec<Action>, Error> {
+    fn review_ids(&mut self) -> Result<Vec<ActionId>, Error> {
         Ok(self
-            .actions
+            .reviews
             .iter()
             .rev()
-            .filter(|action| self.reviews.contains(&(action.id.clone(), false)))
-            .cloned()
+            .filter(|(_, hidden)| !hidden)
+            .map(|(id, _)| id.clone())
             .collect())
+    }
+
+    fn actions(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error> {
+        self.older(None, usize::MAX, |action| ids.contains(&action.id))
     }
 
     fn action(&mut self, id: &ActionId) -> Result<Option<Action>, Error> {

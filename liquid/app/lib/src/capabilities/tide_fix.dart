@@ -29,16 +29,15 @@ class UnkeptCode extends ValueNotifier<List<BridgeCodeReview>> {
   }
 
   final WorkspaceState state;
-  int _reads = 0;
+  late final _read = Reread(_readUnkept);
   bool _disposed = false;
 
   void _changed() => unawaited(_read());
 
-  Future<void> _read() async {
-    final read = ++_reads;
+  Future<void> _readUnkept() async {
     try {
       final found = await state.workspace.capabilitiesCodeReviews();
-      if (!_disposed && read == _reads) value = found;
+      if (!_disposed) value = found;
     } on Object catch (error) {
       if (!_disposed) state.readFailed(error);
     }

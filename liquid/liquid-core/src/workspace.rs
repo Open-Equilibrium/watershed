@@ -9,6 +9,7 @@ use crate::id::{random_bytes, taken};
 use crate::link_index;
 use crate::model::{self, AREAS, NAME, OWNER, PAGES, TABLES};
 use crate::order::Order;
+use crate::review::Reviewed;
 use crate::store::{Store, Write};
 use crate::{
     Action, ActionId, Actor, AreaId, BlockId, Changed, Created, Document, Error, INDEX_VERSION,
@@ -46,6 +47,7 @@ pub struct Workspace<S: Store> {
     pub(crate) page_bytes: usize,
     pub(crate) row_pages: HashMap<PageId, (BlockId, RowId)>,
     pub(crate) pending: Vec<Write>,
+    pub(crate) reviewed: Reviewed,
     resting_bytes: usize,
     uses: u64,
 }
@@ -212,6 +214,7 @@ impl<S: Store> Workspace<S> {
             page_bytes: crate::MAX_PAGE_BYTES,
             row_pages: HashMap::new(),
             pending: Vec::new(),
+            reviewed: Reviewed::default(),
             resting_bytes: RESTING_BYTES,
             uses: 0,
         })
@@ -258,6 +261,7 @@ impl<S: Store> Workspace<S> {
 
     pub fn replace_store(&mut self, store: S) -> S {
         self.docs.clear();
+        self.reviewed = Reviewed::default();
         std::mem::replace(&mut self.store, store)
     }
 

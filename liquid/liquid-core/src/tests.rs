@@ -75,8 +75,10 @@ fn text_of<S: Store>(
 }
 
 mod commands;
-mod table_index;
+mod review_marks;
 mod start;
+mod table_index;
+mod wander;
 
 #[derive(Default)]
 struct Flaky {
@@ -147,8 +149,14 @@ impl Store for Flaky {
         self.inner.action(id)
     }
 
-    fn reviews(&mut self) -> Result<Vec<Action>, Error> {
-        self.inner.reviews()
+    fn actions(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error> {
+        let read = self.inner.actions(ids)?;
+        self.actions_read += read.len();
+        Ok(read)
+    }
+
+    fn review_ids(&mut self) -> Result<Vec<ActionId>, Error> {
+        self.inner.review_ids()
     }
 
     fn history_of(

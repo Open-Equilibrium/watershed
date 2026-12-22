@@ -282,6 +282,10 @@ fn action_of(db: &Connection, id: &ActionId) -> Result<Option<Action>, Error> {
     Ok(record.and_then(|record| serde_json::from_str(&record).ok()))
 }
 
+fn listed<T: Into<serde_json::Value>>(values: impl Iterator<Item = T>) -> String {
+    serde_json::Value::from_iter(values).to_string()
+}
+
 fn actions(
     db: &Connection,
     sql: &str,
@@ -341,8 +345,7 @@ fn history_page(
             return Err(failed("an unindexed action is unreadable"));
         }
     }
-    let keys: Vec<String> = documents.iter().map(Document::key).collect();
-    let keys = serde_json::to_string(&keys).map_err(failed)?;
+    let keys = listed(documents.iter().map(Document::key));
     let sql = "SELECT record FROM actions WHERE seq IN (SELECT seq FROM action_documents
                         WHERE seq < ?1 AND document IN (SELECT value FROM json_each(?2)))
                         ORDER BY seq DESC";
@@ -432,15 +435,17 @@ impl Store for Sqlite {
         action_of(&self.connection, id)
     }
 
-    fn reviews(&mut self) -> Result<Vec<Action>, Error> {
-        actions(
-            &self.connection,
-            "SELECT actions.record FROM reviews JOIN actions ON actions.seq = reviews.seq
-             WHERE reviews.hidden = 0 ORDER BY reviews.seq DESC",
-            [],
-            usize::MAX,
-            false,
-        )
+    fn actions(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error> {
+        let sql = "SELECT record FROM actions WHERE id IN (SELECT value FROM json_each(?1))
+                   ORDER BY seq DESC";
+        let ids = listed(ids.iter().map(ActionId::as_str));
+        actions(&self.connection, sql, [ids], usize::MAX, false)
+    }
+
+    fn review_ids(&mut self) -> Result<Vec<ActionId>, Error> {
+        let sql = "SELECT action FROM reviews WHERE hidden = 0 ORDER BY seq DESC";
+        let ids: Vec<String> = collect(&self.connection, sql, [], |row| row.get(0))?;
+        Ok(ids.iter().filter_map(|id| ActionId::parse(id)).collect())
     }
 
     fn history_strict(

@@ -1,6 +1,7 @@
 use automerge::transaction::Transactable;
 use automerge::{ActorId, AutoCommit, ObjId, ObjType, ReadDoc};
 
+use super::wander::Dice;
 use super::*;
 use crate::database::{Index, MAX_LINKS, ROWS_SOUGHT};
 use crate::{Cell, RowId};
@@ -8,18 +9,6 @@ use crate::{Cell, RowId};
 const KINDS: [&str; 9] = [
     "text", "number", "date", "checkbox", "select", "agent", "link", "file", "formula",
 ];
-
-struct Dice(u64);
-
-impl Dice {
-    fn below(&mut self, sides: usize) -> usize {
-        self.0 = self
-            .0
-            .wrapping_mul(6_364_136_223_846_793_005)
-            .wrapping_add(1_442_695_040_888_963_407);
-        (self.0 >> 33) as usize % sides
-    }
-}
 
 fn table() -> AutoCommit {
     let mut doc = crate::model::load(&[], &ActorId::random()).unwrap();

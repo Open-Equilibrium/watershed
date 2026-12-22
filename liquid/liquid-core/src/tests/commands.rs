@@ -8,7 +8,7 @@ fn read_again(workspace: &mut Workspace<Flaky>, read: impl Fn(&mut Workspace<Fla
     workspace.store.chunk_reads
 }
 
-fn agent(workspace: &mut Workspace<Flaky>, role: RoleId) -> Actor {
+pub(super) fn agent(workspace: &mut Workspace<Flaky>, role: RoleId) -> Actor {
     let profile = AgentProfileId::new("scribe");
     let allow = Mutation::AllowAgentGrant {
         host: "desk".into(),
@@ -43,7 +43,7 @@ fn role(workspace: &mut Workspace<Flaky>, targets: Vec<Target>) -> RoleId {
     role
 }
 
-fn page_in(workspace: &mut Workspace<Flaky>, area: &AreaId, title: &str) -> PageId {
+pub(super) fn page_in(workspace: &mut Workspace<Flaky>, area: &AreaId, title: &str) -> PageId {
     let create = Mutation::CreatePage {
         id: None,
         area: area.clone(),
@@ -56,7 +56,7 @@ fn page_in(workspace: &mut Workspace<Flaky>, area: &AreaId, title: &str) -> Page
     page
 }
 
-fn table_on(workspace: &mut Workspace<Flaky>, page: &PageId, name: &str) -> BlockId {
+pub(super) fn table_on(workspace: &mut Workspace<Flaky>, page: &PageId, name: &str) -> BlockId {
     let add = Mutation::AddDatabaseBlock {
         id: None,
         page: page.clone(),

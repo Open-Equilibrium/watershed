@@ -578,9 +578,16 @@ class FakeWorkspace implements LiquidWorkspace {
   @override
   Future<List<BridgePending>> toReview() async => List.of(pending);
 
+  Completer<void>? holdReviewMarks;
+  int reviewMarksRead = 0;
+
   @override
-  Future<BridgeReviewMarks> reviewMarks({required String page}) async =>
-      reviewMarksOf[page] ?? const BridgeReviewMarks(created: null, marks: []);
+  Future<BridgeReviewMarks> reviewMarks({required String page}) async {
+    reviewMarksRead++;
+    await holdReviewMarks?.future;
+    return reviewMarksOf[page] ??
+        const BridgeReviewMarks(created: null, marks: []);
+  }
 
   @override
   Future<void> keep({required List<String> actions}) async {

@@ -375,8 +375,8 @@ abstract final class SourcePlatform {
   };
 }
 
-class _Reread {
-  _Reread(this._read);
+class Reread {
+  Reread(this._read);
 
   final Future<void> Function() _read;
   Future<void>? _reading;
@@ -747,7 +747,7 @@ class WorkspaceState {
   final problem = ValueNotifier<String?>(null);
 
   final _trees = <String, ValueNotifier<List<BridgePage>>>{};
-  final _treeReads = <String, _Reread>{};
+  final _treeReads = <String, Reread>{};
   final _treeStale = <String>{};
   var _stamp = 0;
   final _touched = <String, int>{};
@@ -1211,34 +1211,34 @@ class WorkspaceState {
     await _loadRecent();
     await keptTabs.load();
     await agentWork.start();
-    final areas = _Reread(_readAreas);
+    final areas = Reread(_readAreas);
     _listen(const BridgeResource(kind: BridgeResourceKind.areas), areas);
-    final tables = _Reread(_readTables);
+    final tables = Reread(_readTables);
     _listen(const BridgeResource(kind: BridgeResourceKind.tables), tables);
     _listen(
       const BridgeResource(kind: BridgeResourceKind.apps),
-      _Reread(readApps),
+      Reread(readApps),
     );
-    final automations = _Reread(_readAutomations);
+    final automations = Reread(_readAutomations);
     _listen(
       const BridgeResource(kind: BridgeResourceKind.automations),
       automations,
     );
     _listen(
       const BridgeResource(kind: BridgeResourceKind.starts),
-      _Reread(_readStarts),
+      Reread(_readStarts),
     );
     _listen(
       const BridgeResource(kind: BridgeResourceKind.roles),
-      _Reread(_readRoles),
+      Reread(_readRoles),
     );
     _listen(
       const BridgeResource(kind: BridgeResourceKind.workspace),
-      _Reread(_readNamed),
+      Reread(_readNamed),
     );
     _listen(
       const BridgeResource(kind: BridgeResourceKind.reviews),
-      _Reread(_readReviews),
+      Reread(_readReviews),
     );
     final first = await workspace.query(query: query(BridgeQueryKind.areas));
     if (first.count == 0) {
@@ -1535,7 +1535,7 @@ class WorkspaceState {
     _listenPages(area);
   }
 
-  void _listen(BridgeResource resource, _Reread reread) {
+  void _listen(BridgeResource resource, Reread reread) {
     _followed.add(
       follow(
         workspace,
@@ -1544,7 +1544,7 @@ class WorkspaceState {
     );
   }
 
-  Future<void> _guarded(_Reread reread) async {
+  Future<void> _guarded(Reread reread) async {
     try {
       await reread();
     } on Object catch (error) {
@@ -1573,7 +1573,7 @@ class WorkspaceState {
   }
 
   void _listenPages(String area) {
-    final reread = _treeReads[area] = _Reread(() => _readPages(area));
+    final reread = _treeReads[area] = Reread(() => _readPages(area));
     _followed.add(
       follow(
         workspace,

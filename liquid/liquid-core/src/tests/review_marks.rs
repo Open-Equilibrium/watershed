@@ -1,0 +1,161 @@
+use std::collections::HashSet;
+
+use super::wander::Wander;
+use super::*;
+use crate::database::{CELLS, ROWS};
+use crate::model::{BLOCKS, DELETED, PAGES};
+use crate::review::CHANGES_COMPARED;
+use crate::revision_changes::{object, paths};
+use crate::{FieldId, ReviewMarks, RowId};
+
+fn reviews(w: &mut Workspace<Flaky>) -> Result<Vec<Action>, Error> {
+    let ids = w.store.review_ids()?;
+    w.store.inner.actions(&ids)
+}
+
+fn computed(w: &mut Workspace<Flaky>, page: &PageId) -> Result<ReviewMarks, Error> {
+    let mut documents = w.page_documents(page)?;
+    documents.push(Document::Area(w.area_of(page)?));
+    let own = w
+        .row_of(page)?
+        .map(|(table, row)| (Document::Table(table), row))
+        .filter(|(table, _)| !documents.contains(table));
+    documents.extend(own.iter().map(|(table, _)| table.clone()));
+    let mut marks = ReviewMarks::default();
+    let mut seen: HashSet<(&str, String, String, String)> = HashSet::new();
+    for action in reviews(w)? {
+        for (document, hash) in &action.changes {
+            if !documents.contains(document) {
+                continue;
+            }
+            let doc = w.doc(document)?;
+            let (_, paths) = paths(doc, hash);
+            let id = &action.id;
+            let added: HashSet<(&str, &str)> = paths
+                .iter()
+                .filter_map(|path| match path.as_slice() {
+                    [blocks, table, rows, row] if blocks == BLOCKS && rows == ROWS => {
+                        Some((table.as_str(), row.as_str()))
+                    }
+                    _ => None,
+                })
+                .collect();
+            for path in &paths {
+                let path: Vec<&str> = path.iter().map(String::as_str).collect();
+                match (document, path.as_slice()) {
+                    (Document::Area(_), [PAGES, created])
+                        if *created == page.as_str() && marks.created.is_none() =>
+                    {
+                        marks.created = Some(id.clone());
+                    }
+                    (Document::Page(_), [BLOCKS, block, ..])
+                        if seen.insert((
+                            "block",
+                            block.to_string(),
+                            String::new(),
+                            String::new(),
+                        )) =>
+                    {
+                        marks.blocks.push((BlockId::stored(block), id.clone()));
+                    }
+                    (Document::Table(_), [BLOCKS, _, ROWS, row, ..])
+                        if own.as_ref().is_some_and(|(table, own)| {
+                            table == document && own.as_str() != *row
+                        }) => {}
+                    (Document::Table(_), [BLOCKS, table, ROWS, row, rest @ ..]) => {
+                        let live = object(doc, &[BLOCKS, table, ROWS, row]).is_some();
+                        let key = |kind, field: &str| {
+                            (kind, table.to_string(), row.to_string(), field.to_string())
+                        };
+                        match rest {
+                            [] | [DELETED] if !live => {
+                                if seen.insert(key("removed", "")) {
+                                    marks.removed.push((BlockId::stored(table), id.clone()));
+                                }
+                            }
+                            [] => {
+                                if seen.insert(key("row", "")) {
+                                    marks.rows.push((
+                                        BlockId::stored(table),
+                                        RowId::stored(row),
+                                        id.clone(),
+                                    ));
+                                }
+                            }
+                            [CELLS, field, ..]
+                                if !added.contains(&(*table, *row))
+                                    && seen.insert(key("cell", field)) =>
+                            {
+                                marks.cells.push((
+                                    BlockId::stored(table),
+                                    RowId::stored(row),
+                                    FieldId::stored(field),
+                                    id.clone(),
+                                ));
+                            }
+                            _ => {}
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    Ok(marks)
+}
+
+#[test]
+fn review_marks_stay_what_computing_them_from_all_changes_gives() {
+    let mut wandered = 0;
+    let mut marked = 0;
+    for seed in 0..12 {
+        let mut wander = Wander::new(seed);
+        for _ in 0..150 {
+            wander.step();
+            for page in wander.known.pages.clone() {
+                let marks = wander.here.review_marks(&page);
+                marked += usize::from(marks.as_ref().is_ok_and(|marks| !marks.rows.is_empty()));
+                assert_eq!(marks, computed(&mut wander.here, &page), "seed {seed}");
+            }
+            let pending = wander.here.to_review();
+            wander.here.reviewed = crate::review::Reviewed::default();
+            assert_eq!(pending, wander.here.to_review(), "seed {seed}");
+        }
+        wandered += usize::from(wander.went_everywhere());
+    }
+    assert!(wandered > 6 && marked > 100, "{wandered} {marked}");
+}
+
+#[test]
+fn a_page_with_many_changes_to_review_compares_only_the_new_ones() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    let table = commands::table_on(&mut workspace, &page, "Costs");
+    let scribe = commands::agent(&mut workspace, Template::CanEdit.id());
+    let add = |workspace: &mut Workspace<Flaky>| {
+        let request = Request {
+            actor: scribe.clone(),
+            origin: Origin::Cli,
+            mutation: Mutation::AddRow {
+                block: table.clone(),
+                place: Place::Last,
+                cells: Vec::new(),
+            },
+        };
+        workspace.apply(request).unwrap();
+    };
+    let read = |workspace: &mut Workspace<Flaky>| {
+        workspace.store.actions_read = 0;
+        CHANGES_COMPARED.set(0);
+        let rows = workspace.review_marks(&page).unwrap().rows.len();
+        workspace.to_review().unwrap();
+        (rows, workspace.store.actions_read, CHANGES_COMPARED.get())
+    };
+    for _ in 0..30 {
+        add(&mut workspace);
+    }
+    assert_eq!(read(&mut workspace), (30, 30, 30));
+    add(&mut workspace);
+    assert_eq!(read(&mut workspace), (31, 1, 1));
+    assert_eq!(read(&mut workspace), (31, 0, 0));
+}
