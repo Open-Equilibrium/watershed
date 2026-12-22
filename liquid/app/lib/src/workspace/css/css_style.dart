@@ -430,7 +430,7 @@ final class CssStyle {
     bool emoji = false,
     bool strange = false,
     bool small = false,
-    double drift = 0,
+    (double, double) drift = (0, 0),
   }) {
     final (:families, :face, :wish, :scale) = fonts.pick(
       faces,
@@ -456,7 +456,8 @@ final class CssStyle {
         : null;
     final track = switch (tracks) {
       null => 0.0,
-      '' => fonts.track(families.first, size) + drift,
+      '' => fonts.track(families.first, size) + drift.$1,
+      indian => fonts.track(indian, size) + drift.$2,
       _ => fonts.track(tracks, size),
     };
     return TextStyle(
@@ -527,7 +528,7 @@ final class CssStyle {
     double spread = 0,
     bool stroked = false,
     Paint? brush,
-    double drift = 0,
+    (double, double) drift = (0, 0),
     Set<int> strangers = const {},
   }) sync* {
     final cursive = strangers.any(isCursive);

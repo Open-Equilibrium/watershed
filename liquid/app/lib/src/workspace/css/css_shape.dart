@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:flutter/painting.dart';
+import 'package:flutter/widgets.dart';
 
 import 'css_fonts.dart';
 import 'css_ink.dart';
@@ -160,7 +160,7 @@ final class TextShaper {
 
   final _metrics =
       <(String?, ui.FontWeight?, ui.FontStyle?, String), Metrics>{};
-  final _drifts = <(double, double, ui.FontStyle?, int), double>{};
+  final _drifts = <(double, double, ui.FontStyle?, String), double>{};
 
   void clear() {
     _shapes.clear();
@@ -276,32 +276,54 @@ final class TextShaper {
     return found;
   }
 
-  double _drift(String text, CssStyle style, Set<int> strangers) {
-    if (text.isEmpty || !ink.fonts.isSystem(style.faces)) return 0;
+  (double, double) _drift(String text, CssStyle style, Set<int> strangers) {
+    if (text.isEmpty || !ink.fonts.isSystem(style.faces)) return (0, 0);
     if (_drifts.length > maxShapes) _drifts.clear();
+    bool odd(int code) => strangers.contains(code);
+    final own = [
+      for (final code in text.runes)
+        if (!odd(code)) String.fromCharCode(code),
+    ];
+    final others = [
+      for (final letter
+          in strangers.isEmpty ? const <String>[] : text.characters)
+        if (odd(letter.runes.first) && tracksOf(letter.runes.first) == indian)
+          letter,
+    ];
+    double mean(List<String> letters, double units, {bool strange = false}) {
+      final drifts = [
+        for (final letter in letters)
+          if (letter.codeUnitAt(0) > 0x20 && letter.codeUnitAt(0) <= 0x2100)
+            _rounding(letter, style, units, strange: strange),
+      ];
+      return drifts.isEmpty
+          ? 0
+          : drifts.reduce((sum, one) => sum + one) / letters.length;
+    }
+
+    return (
+      mean(own, CssFonts.systemUnits),
+      mean(others, CssFonts.indianUnits, strange: true),
+    );
+  }
+
+  double _rounding(
+    String letter,
+    CssStyle style,
+    double units, {
+    required bool strange,
+  }) {
     final weight = style.n('font-weight', 400);
     final size = CssFonts.opticalSize(style.fontSize / style.zoom);
-    TextStyle? font;
-    var (all, count) = (0.0, 0);
-    for (final code in text.runes) {
-      if (strangers.contains(code)) continue;
-      count++;
-      if (code <= 0x20 || code > 0x2100) continue;
-      all += _drifts[(weight, size, style.slant, code)] ??= () {
-        font ??= style
-            .text(ink.fonts)
-            .copyWith(
-              fontSize: CssFonts.systemUnits,
-              letterSpacing: 0,
-              wordSpacing: 0,
-            );
-        final units = _set([(String.fromCharCode(code), font!)])
-            .getBoxesForRange(0, 1)
-            .fold(0.0, (sum, box) => sum + box.right - box.left);
-        return (units.roundToDouble() - units) / CssFonts.systemUnits;
-      }();
-    }
-    return count == 0 ? 0 : all / count;
+    return _drifts[(weight, size, style.slant, letter)] ??= () {
+      final font = style
+          .text(ink.fonts, code: letter.runes.first, strange: strange)
+          .copyWith(fontSize: units, letterSpacing: 0, wordSpacing: 0);
+      final wide = _set([(letter, font)])
+          .getBoxesForRange(0, letter.length)
+          .fold(0.0, (sum, box) => sum + box.right - box.left);
+      return (wide.roundToDouble() - wide) / units;
+    }();
   }
 
   Shaped shape(

@@ -603,10 +603,10 @@ final class LineBreaker {
     if (kind != PieceKind.text || unit.from == 0 || unit.from >= unit.to) {
       return 0;
     }
-    if (!opensWide(text.codeUnitAt(unit.from))) return 0;
-    final sign = text[unit.from];
-    return shaper.shape(sign, style).width -
-        shaper.shape(text, style).between(unit.from, unit.from + 1);
+    final own = text.substring(unit.from, unit.to);
+    final first = own.characters.first.length;
+    return shaper.shape(own, style).between(0, first) -
+        shaper.shape(text, style).between(unit.from, unit.from + first);
   }
 
   double _pinched(Unit unit) {

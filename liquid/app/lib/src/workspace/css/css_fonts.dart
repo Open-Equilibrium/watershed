@@ -65,6 +65,7 @@ final class CssFonts {
 
   static const system = '.AppleSystemUIFont';
   static const systemUnits = 2048.0;
+  static const indianUnits = 1000.0;
 
   static double opticalSize(double size) => size.clamp(17, 96);
 
