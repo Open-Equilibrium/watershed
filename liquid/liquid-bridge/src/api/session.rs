@@ -1282,6 +1282,11 @@ impl AgentSession {
         run(self.thread.retry_setup(u64::try_from(turn).unwrap_or(0)))
     }
 
+    pub fn move_queued(&self, turn: i64, before: Option<i64>) -> Result<(), String> {
+        let number = |turn: i64| u64::try_from(turn).unwrap_or(0);
+        run(self.thread.move_queued(number(turn), before.map(number)))
+    }
+
     pub fn stop(&self) -> Result<(), String> {
         run(self.thread.stop())
     }
