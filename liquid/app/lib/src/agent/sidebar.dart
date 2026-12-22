@@ -12,6 +12,7 @@ import '../workspace/explorer.dart';
 import '../workspace/workspace_state.dart';
 import 'agents_section.dart';
 import 'folder_drop.dart';
+import 'host_pressure.dart';
 import 'provider_update_pill.dart';
 import 'rail.dart';
 import 'side_pages.dart';
@@ -247,6 +248,7 @@ class Sidebar extends StatelessWidget {
         ),
         page(LucideIcons.barChart3, 'Usage', AgentPage.usage),
         page(LucideIcons.gitBranch, 'Workflows', AgentPage.workflows),
+        HostPressureRow(state: state, onShow: onShowSession),
         ProviderUpdatePill(state: state, onProviders: onProviders),
       ],
     );

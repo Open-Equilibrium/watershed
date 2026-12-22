@@ -4,11 +4,19 @@ import '../settings_file.dart';
 
 typedef ProjectPlace = ({String? address, String root});
 
+typedef PressureHide = ({
+  String environment,
+  String kind,
+  int? since,
+  int? until,
+});
+
 @immutable
 class SidebarSettings {
   const SidebarSettings({
     this.projects = const [],
     this.hiddenHosts = const [],
+    this.hiddenPressure = const [],
   });
 
   factory SidebarSettings.fromJson(Map<String, Object?> json) =>
@@ -29,10 +37,25 @@ class SidebarSettings {
           for (final address in _texts(json['hiddenHosts']))
             address.isEmpty ? null : address,
         ],
+        hiddenPressure: [
+          if (json['hiddenPressure'] case final List<Object?> hidden)
+            for (final hide in hidden)
+              if (hide case {
+                'environment': final String environment,
+                'kind': final String kind,
+              })
+                (
+                  environment: environment,
+                  kind: kind,
+                  since: _time(hide['since']),
+                  until: _time(hide['until']),
+                ),
+        ],
       );
 
   final List<ProjectPlace> projects;
   final List<String?> hiddenHosts;
+  final List<PressureHide> hiddenPressure;
 
   bool shows(ProjectPlace place) =>
       !hiddenHosts.contains(place.address) &&
@@ -44,16 +67,29 @@ class SidebarSettings {
         {'address': ?address, 'root': root},
     ],
     'hiddenHosts': [for (final address in hiddenHosts) address ?? ''],
+    'hiddenPressure': [
+      for (final (:environment, :kind, :since, :until) in hiddenPressure)
+        {
+          'environment': environment,
+          'kind': kind,
+          'since': ?since,
+          'until': ?until,
+        },
+    ],
   };
 
   SidebarSettings copyWith({
     List<ProjectPlace>? projects,
     List<String?>? hiddenHosts,
+    List<PressureHide>? hiddenPressure,
   }) => SidebarSettings(
     projects: projects ?? this.projects,
     hiddenHosts: hiddenHosts ?? this.hiddenHosts,
+    hiddenPressure: hiddenPressure ?? this.hiddenPressure,
   );
 }
+
+int? _time(Object? json) => json is int ? json : null;
 
 List<String> _texts(Object? json) => [
   if (json is List)
@@ -87,6 +123,9 @@ class SidebarSettingsController extends SavedSettings<SidebarSettings> {
 
   Future<void> hideHosts(List<String?> addresses) =>
       change(value.copyWith(hiddenHosts: addresses));
+
+  Future<void> hidePressure(List<PressureHide> hidden) =>
+      change(value.copyWith(hiddenPressure: hidden));
 
   Future<void> toggleHost(String? address) =>
       hideHosts(_toggled(value.hiddenHosts, address));
