@@ -16,6 +16,7 @@ import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
+import 'package:liquid/src/session/private_text.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/shortcuts/keymap.dart';
 import 'package:liquid/src/shortcuts/shortcut_store.dart';
@@ -90,6 +91,7 @@ Future<ChatBench> showChat(
   String? open = 'thread-1',
   void Function(FakeAgentHost host)? prepare,
   DateTime Function()? clock,
+  PrivateText? privateText,
 }) async {
   await tester.pumpWidget(const SizedBox());
   runIdleTasksAtOnce(tester);
@@ -112,8 +114,11 @@ Future<ChatBench> showChat(
     ..sessionTitle = 'Login work'
     ..isBuiltIn = builtIn;
   prepare?.call(host);
-  final bench = ChatBench(tester, host, SessionState(host, chatSettings: chat))
-    ..shortcuts = shortcuts;
+  final bench = ChatBench(
+    tester,
+    host,
+    SessionState(host, chatSettings: chat, privateText: privateText),
+  )..shortcuts = shortcuts;
   if (clock != null) bench.state.clock = clock;
   await tester.pump();
   bench.state.chooseStartRoot(root);

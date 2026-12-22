@@ -1,9 +1,15 @@
+import 'dart:convert';
+import 'dart:typed_data' show BytesBuilder;
+
 import 'package:flutter/foundation.dart';
+
+import '../random_hex.dart';
+import '../rust/api/private_text.dart';
 
 typedef StashedFile = ({String name, bool image, Uint8List bytes});
 
 class StashedPrompt {
-  const StashedPrompt({
+  StashedPrompt({
     required this.stashedMs,
     required this.prompt,
     this.files = const [],
@@ -12,19 +18,120 @@ class StashedPrompt {
   final int stashedMs;
   final String prompt;
   final List<StashedFile> files;
+
+  late final int bytes = files.fold(
+    utf8.encode(prompt).length,
+    (sum, file) => sum + file.bytes.length,
+  );
+
+  Uint8List encode() {
+    final head = utf8.encode(
+      jsonEncode({
+        'stashedMs': stashedMs,
+        'prompt': prompt,
+        'files': [
+          for (final file in files)
+            {'name': file.name, 'image': file.image, 'size': file.bytes.length},
+        ],
+      }),
+    );
+    final text = BytesBuilder(copy: false)
+      ..add(Uint8List(4)..buffer.asByteData().setUint32(0, head.length))
+      ..add(head);
+    for (final file in files) {
+      text.add(file.bytes);
+    }
+    return text.takeBytes();
+  }
+
+  static StashedPrompt? decode(Uint8List text) {
+    try {
+      var at = 4 + ByteData.sublistView(text).getUint32(0);
+      final head = jsonDecode(utf8.decode(Uint8List.sublistView(text, 4, at)));
+      if (head case {
+        'stashedMs': final int stashedMs,
+        'prompt': final String prompt,
+        'files': final List<Object?> saved,
+      }) {
+        final files = <StashedFile>[];
+        for (final file in saved) {
+          if (file case {
+            'name': final String name,
+            'image': final bool image,
+            'size': final int size,
+          }) {
+            final bytes = Uint8List.sublistView(text, at, at += size);
+            files.add((name: name, image: image, bytes: bytes));
+          } else {
+            return null;
+          }
+        }
+        if (at != text.length) return null;
+        return StashedPrompt(
+          stashedMs: stashedMs,
+          prompt: prompt,
+          files: files,
+        );
+      }
+    } on FormatException catch (_) {
+    } on RangeError catch (_) {}
+    return null;
+  }
 }
 
 class PromptStash extends ValueNotifier<List<StashedPrompt>> {
-  PromptStash() : super(const []);
+  PromptStash([this._store]) : super(const []);
 
+  static const prefix = 'stash-';
   static const most = 100;
+  static const mostBytes = 100 * 1024 * 1024;
+  static const mostTotalBytes = 200 * 1024 * 1024;
 
-  bool get full => value.length >= most;
+  final Future<LiquidPrivateText> Function()? _store;
+  final _names = <StashedPrompt, String>{};
 
-  void add(StashedPrompt entry) => value = [entry, ...value];
+  Future<void> ready() async => _store?.call();
 
-  void remove(StashedPrompt entry) => value = [
-    for (final kept in value)
-      if (!identical(kept, entry)) kept,
-  ];
+  String? refusal(int bytes) {
+    String limit(int bytes) => '${bytes ~/ (1024 * 1024)} MB';
+    if (value.length >= most) {
+      return 'The stash holds $most prompts. Restore or delete one to make '
+          'room; the composer was left as-is.';
+    }
+    if (bytes > mostBytes) {
+      return 'The stash takes up to ${limit(mostBytes)} per prompt with its '
+          'files; the composer was left as-is.';
+    }
+    if (value.fold(bytes, (sum, entry) => sum + entry.bytes) > mostTotalBytes) {
+      return 'The stash holds up to ${limit(mostTotalBytes)}. Restore or '
+          'delete a prompt to make room; the composer was left as-is.';
+    }
+    return null;
+  }
+
+  Future<void> add(StashedPrompt entry) async {
+    final store = await _store?.call();
+    if (store != null) {
+      final name = '$prefix${randomHex(16)}';
+      await store.write(name: name, text: entry.encode());
+      _names[entry] = name;
+    }
+    value = [entry, ...value];
+  }
+
+  Future<void> remove(StashedPrompt entry) async {
+    value = [
+      for (final kept in value)
+        if (!identical(kept, entry)) kept,
+    ];
+    if (_names.remove(entry) case final name?) {
+      await (await _store!()).remove(name: name);
+    }
+  }
+
+  void restore(Map<StashedPrompt, String> saved) {
+    _names.addAll(saved);
+    value = [...value, ...saved.keys]
+      ..sort((a, b) => b.stashedMs.compareTo(a.stashedMs));
+  }
 }

@@ -90,7 +90,6 @@ class SavedSettings<T> extends ValueNotifier<T> {
   void Function(String problem)? _report;
   final _unreported = <String>[];
 
-  @protected
   void problem(String problem) {
     final report = _report;
     if (report == null) {

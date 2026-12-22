@@ -22,8 +22,10 @@ class ReviewDrafts
         if (key != place) key: value,
       if (drafts.isNotEmpty) place: drafts,
     };
-    saveTo?.call(toJson());
+    save();
   }
+
+  void save() => saveTo?.call(toJson());
 
   Map<String, Object?> toJson() {
     final saved = [
@@ -44,7 +46,7 @@ class ReviewDrafts
   void restore(Map<String, Object?>? json) {
     final saved = json?['pullRequests'];
     if (saved is! List) return;
-    value = {
+    final restored = {
       for (final entry in saved.whereType<Map<String, Object?>>())
         if (entry case {
           'environment': final String environment,
@@ -55,6 +57,15 @@ class ReviewDrafts
             for (final comment in comments.whereType<Map<String, Object?>>())
               ?_pending(comment),
           ],
+    };
+    value = {
+      ...restored,
+      for (final MapEntry(:key, :value) in value.entries)
+        key: [
+          ...?restored[key],
+          for (final comment in value)
+            if (!(restored[key]?.contains(comment) ?? false)) comment,
+        ],
     };
   }
 }
@@ -145,5 +156,3 @@ PendingLineComment? _pending(Map<String, Object?> json) {
   }
   return null;
 }
-
-final pullRequestDrafts = ReviewDrafts();

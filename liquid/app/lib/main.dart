@@ -24,9 +24,10 @@ import 'src/launch.dart';
 import 'src/notifications/notification_settings.dart';
 import 'src/notifications/system_notifications.dart';
 import 'src/session/other_git_hosts.dart';
+import 'src/session/private_text.dart';
 import 'src/session/projects.dart';
-import 'src/session/review_drafts.dart';
 import 'src/session/sidebar_settings.dart';
+import 'src/rust/api/private_text.dart';
 import 'src/rust/frb_generated.dart';
 import 'src/settings_file.dart';
 import 'src/shortcuts/key_log.dart';
@@ -68,6 +69,10 @@ Future<void> main() async {
     SettingsFile(File('$settings/notifications.json')),
     ChannelNotifications(),
   );
+  final privateText = PrivateText(
+    () => LiquidPrivateText.open(dir: '$settings/private-text'),
+    plainComments: File('$settings/pull_request_drafts.json'),
+  );
   final launch = launchFromEnvironment(
     Platform.environment,
     startAddress: agentHosts.activeAddress,
@@ -75,6 +80,7 @@ Future<void> main() async {
     chatSettings: chatSettings,
     otherGitHosts: otherGitHosts,
     sidebar: sidebar,
+    privateText: privateText,
   );
   if (launch.problem case final problem?) stderr.writeln('Liquid: $problem');
   final links = RustAgentHostLinks(launch.state, Platform.environment);
@@ -133,15 +139,7 @@ Future<void> main() async {
   browserHistories
     ..restore(browserSaved.value)
     ..saveTo = browserSaved.change;
-  final draftsFile = SettingsFile(File('$settings/pull_request_drafts.json'));
-  final draftsSaved = SavedSettings<Map<String, Object?>>(
-    await draftsFile.load() ?? const {},
-    draftsFile.save,
-    'the pending line comments',
-  );
-  pullRequestDrafts
-    ..restore(draftsSaved.value)
-    ..saveTo = draftsSaved.change;
+  unawaited(privateText.load());
   browserArtifactsDir = '$settings/browser-artifacts';
   final surface = ValueNotifier(launch);
   late final AgentHostsController hosts;
@@ -181,7 +179,7 @@ Future<void> main() async {
         issueViewsSaved,
         usageSaved,
         browserSaved,
-        draftsSaved,
+        ...privateText.settings,
         movedRowsSaved,
         otherGitHosts,
         sidebar,
