@@ -121,8 +121,8 @@ pub use conversation::{
     MIN_CONVERSATION_HEIGHT,
 };
 pub use database::{
-    Database, Field, MAX_FIELDS, MAX_FILES, MAX_OPTIONS, NumberFormat, NumberStyle, Row,
-    SelectOption,
+    Conversion, Database, Field, MAX_FIELDS, MAX_FILES, MAX_OPTIONS, NumberFormat, NumberStyle,
+    Row, SelectOption,
 };
 pub use database_query::{Filter, Group, GroupUnit, MAX_FILTER_TEXT, Match, RowQuery, Rows, Sort};
 pub use drawing::{

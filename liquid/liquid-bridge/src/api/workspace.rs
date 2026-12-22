@@ -11,7 +11,7 @@ use super::database::{
 };
 use super::drawing::{BridgeDrawing, BridgeDrawingEdit, BridgeDrawingStyle};
 use super::history::BridgeActor;
-use super::joined::BridgeJoinedTables;
+use super::joined::{BridgeConversion, BridgeJoinedTables};
 use super::media::BridgeMedia;
 use super::role::{
     BridgeAgentRole, BridgeRole, BridgeRoleAllows, BridgeRoleSetup, BridgeSensitive,
@@ -252,6 +252,7 @@ pub enum BridgeQueryKind {
     Conversation,
     Database,
     JoinedTables,
+    Conversion,
     Rows,
     Groups,
     Search,
@@ -306,6 +307,7 @@ pub struct BridgeQuery {
     pub view: Option<String>,
     #[frb(default = "const []")]
     pub tables: Vec<String>,
+    pub field_kind: Option<BridgeFieldKind>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -538,6 +540,7 @@ pub struct BridgeAnswer {
     pub drawing: Option<BridgeDrawing>,
     pub database: Option<BridgeDatabase>,
     pub joined: Option<BridgeJoinedTables>,
+    pub conversion: Option<BridgeConversion>,
     pub incomplete: bool,
     pub rows: Vec<BridgeRow>,
     pub row_page: Option<BridgeRowPage>,

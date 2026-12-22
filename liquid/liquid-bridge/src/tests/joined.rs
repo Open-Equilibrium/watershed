@@ -94,6 +94,16 @@ fn a_view_over_two_tables_reads_moves_and_adds_rows_of_both() {
         .unwrap();
     assert_eq!(backlog.value, status.field.options[0].id);
 
+    let conversion = query!(
+        Conversion,
+        block = &tickets.table,
+        field = &tickets.title,
+        field_kind = BridgeFieldKind::Number
+    );
+    let told = space.find(conversion).conversion.unwrap();
+    assert_eq!((told.values, told.fitting), (1, 0));
+    assert_eq!(told.kept, ["Login fails"]);
+
     let rows = || space.find(query!(Rows, page = page, view = &view)).rows;
     let both = [
         (&*tickets.table, "Login fails"),
@@ -101,7 +111,7 @@ fn a_view_over_two_tables_reads_moves_and_adds_rows_of_both() {
     ];
     assert_eq!(named(&rows()), both);
     let groups = query!(Groups, page = page, view = &view, field = &status.field.id);
-    assert_eq!(named(&space.find(groups).groups[1].rows), both);
+    assert_eq!(named(&space.find(groups).groups[0].rows), both);
 
     space.make(mutation!(
         MoveViewRow,
@@ -147,12 +157,13 @@ fn a_view_over_two_tables_reads_moves_and_adds_rows_of_both() {
             block: Some(requests.table.clone()),
         },
     );
+    let before = heard.lock().unwrap().len();
     space.fill(
         &requests.table,
         &requests.row,
         &requests.title,
         written(BridgeCellKind::Text, "Refund now"),
     );
-    assert_eq!(heard.lock().unwrap().len(), 1);
+    assert_eq!(heard.lock().unwrap().len(), before + 1);
     assert_eq!(named(&rows())[0].1, "Refund now");
 }

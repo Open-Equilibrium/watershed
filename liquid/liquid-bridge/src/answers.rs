@@ -233,6 +233,12 @@ impl<'a> Asked<'a> {
                     incomplete: shown.incomplete,
                 });
             }
+            Kind::Conversion => {
+                let field: FieldId = given(&self.query.field, "field")?;
+                let kind = self.query.field_kind.ok_or("the field kind is missing")?;
+                let told = workspace.conversion(&self.block()?, &field, kind.mirror())?;
+                answer.conversion = Some(told.mirror());
+            }
             Kind::Rows if self.query.view.is_some() => {
                 let (page, view) = (self.page()?, self.view()?.ok_or("view is missing")?);
                 let query = self.asked_rows()?;
@@ -400,6 +406,7 @@ fn nothing() -> BridgeAnswer {
         drawing: None,
         database: None,
         joined: None,
+        conversion: None,
         incomplete: false,
         rows: Vec::new(),
         row_page: None,

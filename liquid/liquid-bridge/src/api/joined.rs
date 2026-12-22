@@ -31,6 +31,13 @@ pub struct BridgeJoinedColumn {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeConversion {
+    pub values: i64,
+    pub fitting: i64,
+    pub kept: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeJoinedTables {
     pub tables: Vec<BridgeJoinedTable>,
     pub columns: Vec<BridgeJoinedColumn>,

@@ -437,6 +437,8 @@ pub(crate) fn set_format(
     )?)
 }
 
+const SHOWN_KEPT: usize = 3;
+
 fn convertible(kind: FieldKind) -> bool {
     matches!(
         kind,
@@ -503,6 +505,41 @@ pub(crate) fn set_kind(
         row.set(field_id, converted);
     }
     Ok(())
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Conversion {
+    pub values: usize,
+    pub fitting: usize,
+    pub kept: Vec<String>,
+}
+
+pub(crate) fn conversion(field: &Field, rows: &[Row], to: FieldKind) -> Result<Conversion, Error> {
+    if !convertible(field.kind) || !convertible(to) {
+        return Err(Error::WrongKind);
+    }
+    let names = field
+        .options
+        .iter()
+        .map(|option| (option.id.as_str().to_owned(), option.name.clone()))
+        .collect();
+    let mut told = Conversion::default();
+    for cell in rows.iter().filter_map(|row| row.cell(&field.id)) {
+        let text = display(cell, &names);
+        if text.trim().is_empty() {
+            continue;
+        }
+        told.values += 1;
+        let changes = !matches!(to, FieldKind::Text | FieldKind::Select);
+        if changes && matches!(converted(cell, &text, to, &HashMap::new()), Cell::Text(_)) {
+            if told.kept.len() < SHOWN_KEPT && !told.kept.contains(&text) {
+                told.kept.push(text);
+            }
+        } else {
+            told.fitting += 1;
+        }
+    }
+    Ok(told)
 }
 
 fn display(cell: &Cell, names: &HashMap<String, String>) -> String {

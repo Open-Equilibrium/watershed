@@ -98,6 +98,23 @@ fn conversions_keep_unparsed_text_sort_it_after_numbers_and_group_it_as_blank() 
 }
 
 #[test]
+fn a_conversion_tells_which_values_do_not_fit_before_it_is_made() {
+    let (mut w, t) = sheet();
+    let f = field(&mut w, &t, "Points", Kind::Text);
+    let points = ["1,200", "big", "3", "", "big", "2-3", "?", "many"].map(String::from);
+    texts(&mut w, &t, &f, points);
+    let told = w.conversion(&t, &f, Kind::Number).unwrap();
+    assert_eq!((told.values, told.fitting), (7, 2));
+    assert_eq!(told.kept, ["big", "2-3", "?"]);
+    let told = w.conversion(&t, &f, Kind::Select).unwrap();
+    assert_eq!((told.values, told.fitting, told.kept.len()), (7, 7, 0));
+    assert_eq!(
+        w.conversion(&t, &f, Kind::Link).unwrap_err(),
+        Error::WrongKind
+    );
+}
+
+#[test]
 fn select_options_preserve_identity_across_rename_and_convert_back_by_name() {
     let (mut w, t) = sheet();
     let label = field(&mut w, &t, "Label", Kind::Text);

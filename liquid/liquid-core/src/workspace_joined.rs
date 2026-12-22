@@ -334,6 +334,17 @@ impl<S: Store> Workspace<S> {
         ))
     }
 
+    pub fn conversion(
+        &mut self,
+        table: &BlockId,
+        field: &FieldId,
+        kind: crate::FieldKind,
+    ) -> Result<database::Conversion, Error> {
+        let known = self.database(table)?.ok_or(Error::NotFound)?;
+        let (rows, _) = self.valued_rows(table)?;
+        database::conversion(known.field(field)?, &rows, kind)
+    }
+
     fn valued_rows(&mut self, table: &BlockId) -> Result<(Vec<Row>, Vec<Used>), Error> {
         let plain = RowQuery {
             sorts: Vec::new(),
