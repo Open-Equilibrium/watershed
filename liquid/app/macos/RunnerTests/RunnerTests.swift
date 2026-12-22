@@ -24,6 +24,24 @@ class RunnerTests: XCTestCase {
       threadNotificationIdentifier(thread), threadNotificationIdentifier(elsewhere))
   }
 
+  func testALinkWaitsUntilLiquidListensAndLaterOnesArriveAtOnce() throws {
+    let links = IncomingLinks()
+    let link = try XCTUnwrap(URL(string: "liquid://thread/env-1/one"))
+    links.receive([link, try XCTUnwrap(URL(string: "https://example.com"))])
+    var opened: [String] = []
+    XCTAssertEqual(links.listen { opened.append($0) }, link.absoluteString)
+    XCTAssertNil(links.waiting)
+    links.receive([link])
+    let long = "liquid://thread/env-1/" + String(repeating: "a", count: IncomingLinks.limit)
+    links.receive([try XCTUnwrap(URL(string: long))])
+    XCTAssertEqual(opened, [link.absoluteString, ""])
+  }
+
+  func testLiquidOpensItsOwnLinks() throws {
+    let types = Bundle.main.object(forInfoDictionaryKey: "CFBundleURLTypes") as? [[String: Any]]
+    XCTAssertEqual(types?.first?["CFBundleURLSchemes"] as? [String], ["liquid"])
+  }
+
   func testRefusedHelperShowsItsOwnMessage() {
     let refusal = helperRefusal(status: 1, said: Data("  Caps Lock is still held by Liquid\n".utf8))
     XCTAssertEqual(refusal.localizedDescription, "Caps Lock is still held by Liquid")

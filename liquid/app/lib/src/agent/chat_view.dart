@@ -128,6 +128,32 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
     _search(asked.text, asked.near);
   }
 
+  void _messageAsked() {
+    final ThreadSession(:key, :session, :readingChat, :items) =
+        widget.state.thread;
+    final asked = widget.state.messageAsked.value;
+    if (asked?.thread != key || session == null || readingChat.value) return;
+    widget.state.messageAsked.value = null;
+    final message = items.value
+        .where((item) => item.messageId == asked!.message)
+        .firstOrNull;
+    if (message == null) {
+      widget.state.notify(
+        NoticeLevel.warning,
+        'The message this link names is not in this thread.',
+      );
+      return;
+    }
+    _opened = true;
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (!mounted) return;
+        setState(() => _unfolded.add(message.turn));
+        unawaited(_showAtTop(message));
+      })
+      ..scheduleFrame();
+  }
+
   void _step(int by) {
     setState(() => _find.step(by));
     _reveal();
@@ -205,9 +231,12 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
     listen(widget.state.thread.items, _itemsChanged);
     listen(widget.state.thread.items, _findAsked);
     listen(widget.state.findAsked, _findAsked);
+    listen(widget.state.thread.items, _messageAsked);
+    listen(widget.state.messageAsked, _messageAsked);
     listen(widget.state.thread.secretRequest, _secretAsked);
     _secretAsked();
     _findAsked();
+    _messageAsked();
     _scroll.addListener(_scrolled);
   }
 

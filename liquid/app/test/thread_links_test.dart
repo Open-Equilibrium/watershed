@@ -1,0 +1,207 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/shell.dart';
+import 'package:liquid/src/agent/tabs/tab_strip.dart';
+import 'package:liquid/src/diff/diff_model.dart';
+import 'package:liquid/src/links/incoming_links.dart';
+import 'package:liquid/src/links/thread_link.dart';
+import 'package:liquid/src/rust/api/events.dart';
+import 'package:liquid/src/rust/api/thread.dart';
+import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/workspace/markdown_view.dart';
+import 'package:liquid/src/workspace/section/section_links.dart';
+
+import 'chat_kit.dart';
+import 'fake_backend.dart';
+import 'focus_kit.dart';
+import 'page_kit.dart';
+
+String linkTo(String environment, String thread, [String? message]) =>
+    threadLinkOf((environment: environment, thread: thread, message: message))!;
+
+BridgeTranscriptItem prompt(int turn, String text) => chatItem(
+  item(
+    turn * 10 + 1,
+    BridgeItemKind.userMessage,
+    ended: true,
+    messageId: 'prompt-$turn',
+  ),
+  turn,
+  text,
+);
+
+void main() {
+  setUp(() => ChatMarkdown.read = fakeMarkdown);
+  tearDown(() => askedLink.value = null);
+
+  test('a thread link carries ids only and reads back', () {
+    for (final link in [
+      (environment: 'env-1', thread: 'one', message: null),
+      (environment: 'env-1', thread: 'mcp:launch:0a1b', message: 'run_1.2'),
+    ]) {
+      final text = threadLinkOf(link)!;
+      expect(text, startsWith('liquid://thread/env-1/'));
+      expect(parseThreadLink(text), link);
+    }
+    for (final id in ['', 'a b', 'a/b', '../a', 'ü', 'a' * 201, 'a%2Fb']) {
+      expect(
+        threadLinkOf((environment: 'env-1', thread: id, message: null)),
+        isNull,
+      );
+    }
+  });
+
+  test('anything but a plain thread link is refused', () {
+    for (final text in [
+      '',
+      'liquid://',
+      'liquid://thread/',
+      'liquid://thread/env-1',
+      'liquid://thread/env-1/',
+      'liquid://thread/env-1/one/',
+      'liquid://thread/env-1/one/two/three',
+      'liquid://thread/env-1/one?send=hello',
+      'liquid://thread/env-1/one#approve',
+      'liquid://thread/env-1/one%2Ftwo',
+      'liquid://thread/env-1/one%00',
+      'liquid://thread/env-1/one two',
+      'liquid://thread/env-1/one\n',
+      'liquid://user@thread/env-1/one',
+      'liquid://thread:80/env-1/one',
+      'liquid://host/https://example.com',
+      'liquid://page/abc',
+      'https://example.com/thread/env-1/one',
+      'liquid://thread/env-1/${'a' * 201}',
+      'liquid://thread/env-1/one/${'a' * 2000}',
+    ]) {
+      expect(parseThreadLink(text), isNull, reason: text);
+    }
+  });
+
+  Future<ChatBench> show(
+    WidgetTester tester, {
+    List<BridgeTranscriptItem> transcript = const [],
+    void Function(FakeAgentHost host)? prepare,
+  }) => showChat(
+    tester,
+    open: 'one',
+    prepare: prepare,
+    transcript: transcript,
+    threads: [
+      threadOf('one', title: 'Fix login'),
+      threadOf('two', title: 'Write docs'),
+    ],
+  );
+
+  Future<void> ask(WidgetTester tester, String link) async {
+    askedLink.value = link;
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('a link opens its thread in a tab of its own and does nothing '
+      'else', (tester) async {
+    final sessions = {
+      'one': FakeSession()..sessionTitle = 'Fix login',
+      'two': FakeSession()..sessionTitle = 'Write docs',
+    };
+    final bench = await show(
+      tester,
+      prepare: (host) => host.sessions.addAll(sessions),
+    );
+    final before = bench.host.calls.toList();
+    await ask(tester, linkTo(bench.host.environment, 'two'));
+    expect(bench.state.thread.key.thread, 'two');
+    expect(inside(find.byType(TabStrip), find.text('Fix login')), findsOne);
+    expect(inside(find.byType(TabStrip), find.text('Write docs')), findsOne);
+    expect(ChatBench.actionsOf(sessions['two']!), isEmpty);
+    expect(bench.host.calls.skip(before.length), ['open two']);
+    expect(askedLink.value, isNull);
+
+    await ask(tester, linkTo(bench.host.environment, 'one'));
+    expect(bench.state.thread.key.thread, 'one');
+    expect(inside(find.byType(TabStrip), find.text('Fix login')), findsOne);
+  });
+
+  testWidgets('a link that started Liquid opens once its host answers', (
+    tester,
+  ) async {
+    final state = SessionState(null);
+    addTearDown(state.dispose);
+    askedLink.value = linkTo('env-late', 'late');
+    await pumpApp(
+      tester,
+      AgentShell(state: state, parseDiff: parsePatch),
+      size: const Size(1200, 900),
+    );
+    expect(state.notice.value, isNull);
+    await state.addHost(
+      null,
+      FakeAgentHost()
+        ..environment = 'env-late'
+        ..threadList = [threadOf('late', title: 'Nightly')],
+    );
+    await tester.pumpAndSettle();
+    expect(state.thread.key, (environment: 'env-late', thread: 'late'));
+  });
+
+  testWidgets('a link to a message shows that message', (tester) async {
+    final bench = await show(
+      tester,
+      transcript: [
+        for (var turn = 1; turn <= 30; turn++) ...[
+          prompt(turn, 'Question $turn'),
+          reply(turn, 'Answer $turn\n\n' * 6),
+        ],
+      ],
+    );
+    expectNone(find.text('Question 3').hitTestable());
+    await ask(tester, linkTo(bench.host.environment, 'one', 'prompt-3'));
+    expectOne(find.text('Question 3').hitTestable());
+
+    await ask(tester, linkTo(bench.host.environment, 'one', 'gone'));
+    expect(bench.state.notice.value!.text, contains('message'));
+  });
+
+  testWidgets('a link that names nothing here only says so', (tester) async {
+    final bench = await show(tester);
+    for (final (link, said) in [
+      ('liquid://thread/env-1/one?send=hello', 'cannot open this link'),
+      (linkTo('env-elsewhere', 'one'), 'not connected'),
+      (linkTo(bench.host.environment, 'gone'), 'not on its agent host'),
+    ]) {
+      bench.state.dismissNotice();
+      await ask(tester, link);
+      expect(bench.state.notice.value!.text, contains(said));
+      expect(bench.state.thread.key.thread, 'one');
+    }
+  });
+
+  testWidgets('the system hands over a link that came before and those after', (
+    tester,
+  ) async {
+    const channel = MethodChannel('liquid/links');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async => 'before');
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await followIncomingLinks();
+    expect(askedLink.value, 'before');
+    await messenger.handlePlatformMessage(
+      channel.name,
+      channel.codec.encodeMethodCall(const MethodCall('open', 'after')),
+      (_) {},
+    );
+    expect(askedLink.value, 'after');
+  });
+
+  test('a click on a thread link stays in Liquid', () async {
+    final browse = Links.browse;
+    addTearDown(() => Links.browse = browse);
+    final browsed = <String>[];
+    Links.browse = (url) async => browsed.add(url);
+    await Links.open(linkTo('env-1', 'one'));
+    expect(askedLink.value, linkTo('env-1', 'one'));
+    expect(browsed, isEmpty);
+    expect(pastedAddress(linkTo('env-1', 'one')), isNotNull);
+    expect(pastedAddress('liquid://thread/env-1/one?send=x'), isNull);
+  });
+}

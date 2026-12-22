@@ -97,6 +97,7 @@ import 'start_page.dart';
 import 'statistics_panel.dart';
 import 'status_bar.dart';
 import 'thread_list.dart';
+import 'thread_link_opener.dart';
 import 'thread_notifications.dart';
 import 'tabs/kept_scroll.dart';
 import 'tabs/new_tab_page.dart';
@@ -272,6 +273,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
   ];
 
   ThreadNotifications? _notifications;
+  ThreadLinkOpener? _links;
 
   final _saveFailure = ValueNotifier<SaveFailure?>(null);
 
@@ -346,6 +348,15 @@ class _AgentShellState extends State<AgentShell> with Listening {
           onOpen: (listed) => _tabs.aside(() => _openThread(listed)),
         );
       }
+      _links = ThreadLinkOpener(
+        state,
+        expected: () => {
+          null,
+          ...state.hostAddresses,
+          ...?widget.agentHosts?.value.hosts.map((host) => host.address),
+        },
+        onOpen: (listed) => _tabs.aside(() => _openThread(listed)),
+      );
       listen(state.current, _bindThread);
       listen(state.current, _closeOtherFind);
       _bindThread();
@@ -495,6 +506,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
     }
     _cards?.dispose();
     _notifications?.dispose();
+    _links?.dispose();
     widget.workspaces?.shellUnmounted();
     HardwareKeyboard.instance.removeHandler(_liquidTap);
     HardwareKeyboard.instance.removeHandler(_keyDown);
