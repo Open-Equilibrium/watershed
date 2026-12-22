@@ -25,6 +25,7 @@ import 'image_viewer.dart';
 import 'html_render.dart';
 import 'html_render_webkit.dart';
 import 'agent_chat.dart';
+import 'mcp_sign_in.dart';
 import 'message_actions.dart';
 import 'plan_card.dart';
 import 'sent_files.dart';
@@ -356,10 +357,15 @@ class ItemTile extends StatelessWidget {
             ),
           },
           BridgeItemKind.reasoning => ReasoningRow(item: item),
-          BridgeItemKind.systemNotice => WarningNotice(
-            text,
-            info: !item.warning,
-          ),
+          BridgeItemKind.systemNotice => switch (item.mcpSignIn) {
+            final asked? => McpSignInNotice(
+              state: state,
+              asked: asked,
+              text: text,
+              warning: item.warning,
+            ),
+            null => WarningNotice(text, info: !item.warning),
+          },
           BridgeItemKind.error => _ErrorRow(text: text),
           BridgeItemKind.taskList => TaskListRow(item: item),
           BridgeItemKind.proposedPlan => PlanCard(text: text, state: state),

@@ -29,6 +29,7 @@ class ItemView {
 
   final String? routine;
   String? requestId;
+  BridgeMcpSignIn? mcpSignIn;
   final String? messageId;
   final bool warning;
   final BridgeOpening opening;
@@ -53,6 +54,7 @@ class ItemView {
     render.value = item.render;
     sent.value = item.sent;
     requestId = item.requestId;
+    mcpSignIn = item.mcpSignIn;
     facts.value = (
       tool: item.tool,
       target: item.target,

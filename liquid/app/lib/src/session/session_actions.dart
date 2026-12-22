@@ -888,6 +888,26 @@ extension ThreadActions on ThreadSession {
   Future<bool> declineSecret(BridgeRequest request) =>
       _quietly(() => _asking(request).declineSecret(request.id));
 
+  bool mcpSignedIn(BridgeMcpSignIn asked) {
+    final signedIn = _state.mcpSignedIn.value[(key, asked.server)];
+    return signedIn != null && signedIn >= (asked.atMs ?? 0);
+  }
+
+  Future<String?> startMcpSignIn(BridgeMcpSignIn asked) async {
+    final page = await _open.startMcpSignIn(asked.server);
+    if (page.url == null) _signedInTo(asked, page.signedInMs ?? 0);
+    return page.url;
+  }
+
+  Future<void> finishMcpSignIn(BridgeMcpSignIn asked, String address) async =>
+      _signedInTo(asked, await _open.finishMcpSignIn(asked.server, address));
+
+  void _signedInTo(BridgeMcpSignIn asked, int atMs) =>
+      _state.mcpSignedIn.value = {
+        ..._state.mcpSignedIn.value,
+        (key, asked.server): max(atMs, asked.atMs ?? 0),
+      };
+
   Future<bool> _quietly(Future<void> Function() action) async {
     try {
       await action();

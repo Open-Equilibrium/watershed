@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
@@ -431,6 +432,9 @@ class SessionState {
   void tellUsageAccess(UsageAccessChange change) => _usageAccess.add(change);
   late final ValueNotifier<List<BridgeSnoozePreset>?> snoozePresets =
       main?.snoozePresets ?? ValueNotifier(null);
+
+  late final ValueNotifier<Map<(ThreadKey, String), int>> mcpSignedIn =
+      main?.mcpSignedIn ?? ValueNotifier(const {});
 
   int _listings = 0;
   int _threadReads = 0;
