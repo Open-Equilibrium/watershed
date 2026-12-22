@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../diff/diff_panel.dart';
 import '../diff/diff_settings.dart';
 import '../session/turn_scope.dart';
 import '../session/session_state.dart';
@@ -10,6 +9,7 @@ import '../shortcuts/keymap.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/workspace_state.dart';
 import 'instruction_list.dart';
+import 'right_panel.dart';
 import 'session_card.dart';
 import 'session_card_layout.dart';
 import 'session_card_settings.dart';
@@ -88,7 +88,8 @@ class SessionCardArea extends StatelessWidget {
     required this.child,
     this.workspace,
     this.sourceOpener,
-    this.diff,
+    this.panel,
+    this.maximized = false,
   });
 
   final SessionState state;
@@ -111,7 +112,9 @@ class SessionCardArea extends StatelessWidget {
 
   final Widget child;
 
-  final Widget? diff;
+  final Widget? panel;
+
+  final bool maximized;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -120,15 +123,23 @@ class SessionCardArea extends StatelessWidget {
       key: const Key('chat-column'),
       delegate: _CardArea(
         shown: visibility.shown,
-        hasDiff: diff != null,
-        diffWidth: diffSettings.value.width,
+        hasPanel: panel != null,
+        maximized: maximized,
+        panelWidth: diffSettings.value.width,
         viewportWidth: viewportWidth,
         visibility: visibility,
       ),
       children: [
-        LayoutId(id: _Area.chat, child: child),
-        if (visibility.shown) LayoutId(id: _Area.card, child: _card()),
-        if (diff case final diff?) LayoutId(id: _Area.diff, child: diff),
+        LayoutId(
+          id: _Area.chat,
+          child: ExcludeFocus(
+            excluding: maximized,
+            child: ExcludeSemantics(excluding: maximized, child: child),
+          ),
+        ),
+        if (visibility.shown && !maximized)
+          LayoutId(id: _Area.card, child: _card()),
+        if (panel case final panel?) LayoutId(id: _Area.panel, child: panel),
       ],
     ),
   );
@@ -157,41 +168,45 @@ class SessionCardArea extends StatelessWidget {
   );
 }
 
-enum _Area { chat, card, diff }
+enum _Area { chat, card, panel }
 
 class _CardArea extends MultiChildLayoutDelegate {
   _CardArea({
     required this.shown,
-    required this.hasDiff,
-    required this.diffWidth,
+    required this.hasPanel,
+    required this.maximized,
+    required this.panelWidth,
     required this.viewportWidth,
     required this.visibility,
   });
 
   final bool shown;
-  final bool hasDiff;
-  final double? diffWidth;
+  final bool hasPanel;
+  final bool maximized;
+  final double? panelWidth;
   final double viewportWidth;
   final CardVisibility visibility;
 
   @override
   void performLayout(Size size) {
     var areaWidth = size.width;
-    if (hasChild(_Area.diff)) {
-      final max = DiffPanel.maxWidthOf(viewportWidth, size.width);
-      final width = (diffWidth ?? DiffPanel.defaultWidth).clamp(
-        DiffPanel.minWidth,
-        max,
-      );
+    if (hasChild(_Area.panel)) {
+      final max = RightPanel.maxWidthOf(viewportWidth, size.width);
+      final width = maximized
+          ? size.width
+          : (panelWidth ?? RightPanel.defaultWidth).clamp(
+              RightPanel.minWidth,
+              max,
+            );
       layoutChild(
-        _Area.diff,
+        _Area.panel,
         BoxConstraints.tightFor(width: width, height: size.height),
       );
-      areaWidth = size.width - width;
-      positionChild(_Area.diff, Offset(areaWidth, 0));
+      positionChild(_Area.panel, Offset(size.width - width, 0));
+      if (!maximized) areaWidth = size.width - width;
     }
     final area = Size(areaWidth, size.height);
-    visibility.place(!hasChild(_Area.diff) && cardFitsBeside(area));
+    visibility.place(!hasChild(_Area.panel) && cardFitsBeside(area));
     final beside = visibility.beside;
     final lane = chatLane(area.width, beside: beside);
     layoutChild(
@@ -218,7 +233,8 @@ class _CardArea extends MultiChildLayoutDelegate {
   @override
   bool shouldRelayout(_CardArea oldDelegate) =>
       oldDelegate.shown != shown ||
-      oldDelegate.hasDiff != hasDiff ||
-      oldDelegate.diffWidth != diffWidth ||
+      oldDelegate.hasPanel != hasPanel ||
+      oldDelegate.maximized != maximized ||
+      oldDelegate.panelWidth != panelWidth ||
       oldDelegate.viewportWidth != viewportWidth;
 }

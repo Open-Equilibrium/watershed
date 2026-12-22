@@ -187,7 +187,7 @@ class _KeysActivator extends ShortcutActivator {
   String debugDescribeKeys() => keys.label;
 }
 
-enum Area { app, input, question, diff, page, table, browser }
+enum Area { app, input, question, diff, page, table, browser, terminal, files }
 
 enum Fixed {
   newLine('New line', Area.input, '⇧⏎', [
@@ -250,6 +250,12 @@ enum Fixed {
   ], repeats: false),
   browserReload('Refresh', Area.browser, '⌘R', [
     Keys(LogicalKeyboardKey.keyR, meta: true),
+  ], repeats: false),
+  findInFile('Find in file', Area.files, '⌘F', [
+    Keys(LogicalKeyboardKey.keyF, meta: true),
+  ], repeats: false),
+  findInTerminal('Find in terminal', Area.terminal, '⌘F', [
+    Keys(LogicalKeyboardKey.keyF, meta: true),
   ], repeats: false),
   nextOrPreviousTab('Next or previous tab', Area.app, '⌃⇥ ⌃⇧⇥', [
     Keys(LogicalKeyboardKey.tab, control: true),
@@ -353,6 +359,28 @@ enum Command {
     Area.app,
     Keys(LogicalKeyboardKey.bracketRight, meta: true, shift: true),
   ),
+  goBack('Go back', Area.app, Keys(LogicalKeyboardKey.bracketLeft, meta: true)),
+  goForward(
+    'Go forward',
+    Area.app,
+    Keys(LogicalKeyboardKey.bracketRight, meta: true),
+  ),
+  nextRecentThread.unbound('Next recent thread', Area.app),
+  previousRecentThread.unbound('Previous recent thread', Area.app),
+  previousTurn.unbound('Previous turn', Area.app),
+  nextTurn.unbound('Next turn', Area.app),
+  toggleRead.unbound('Mark the thread read or unread', Area.app),
+  nextArea('Focus the next area', Area.app, Keys(LogicalKeyboardKey.f6)),
+  previousArea(
+    'Focus the previous area',
+    Area.app,
+    Keys(LogicalKeyboardKey.f6, shift: true),
+  ),
+  openInEditor(
+    'Open in your editor',
+    Area.app,
+    Keys(LogicalKeyboardKey.keyO, meta: true),
+  ),
   settings('Settings…', Area.app, Keys(LogicalKeyboardKey.comma, meta: true)),
   commandCenter(
     'Command Center',
@@ -409,6 +437,27 @@ enum Command {
     Area.app,
     Keys(LogicalKeyboardKey.keyB, meta: true, alt: true),
     liquid: true,
+  ),
+  splitTerminal(
+    'Split terminal horizontally',
+    Area.terminal,
+    Keys(LogicalKeyboardKey.keyD, meta: true),
+  ),
+  splitTerminalVertically(
+    'Split terminal vertically',
+    Area.terminal,
+    Keys(LogicalKeyboardKey.keyD, meta: true, shift: true),
+  ),
+  newTerminal(
+    'New terminal',
+    Area.terminal,
+    Keys(LogicalKeyboardKey.keyN, meta: true),
+  ),
+  addPanelSurface.unbound('Add panel surface', Area.app),
+  maximizePanel(
+    'Maximize or restore the right panel',
+    Area.app,
+    Keys(LogicalKeyboardKey.keyE, meta: true, alt: true),
   ),
   focusInput(
     'Focus input',
@@ -537,10 +586,12 @@ enum Command {
 
   const Command(this.label, this.area, this.keys, {this.liquid = false});
 
+  const Command.unbound(this.label, this.area) : keys = null, liquid = false;
+
   final String label;
   final Area area;
 
-  final Keys keys;
+  final Keys? keys;
 
   final bool liquid;
 }
@@ -669,15 +720,17 @@ class ShortcutSettings {
 
   static List<Keys> _defaultKeys(Command command, {required bool liquidKey}) =>
       [
-        if (command.liquid && liquidKey)
-          Keys(
-            command.keys.key,
-            liquid: true,
-            alt: command.keys.alt,
-            shift: command.keys.shift,
-            control: command.keys.control,
-          ),
-        command.keys,
+        if (command.keys case final keys?) ...[
+          if (command.liquid && liquidKey)
+            Keys(
+              keys.key,
+              liquid: true,
+              alt: keys.alt,
+              shift: keys.shift,
+              control: keys.control,
+            ),
+          keys,
+        ],
       ];
 
   List<Keys> bindings(Command command) => [
@@ -699,7 +752,8 @@ class ShortcutSettings {
 
   bool changed(Command command) => changes.containsKey(command);
 
-  String defaultLabel(Command command) => _defaults(command).first.label;
+  String defaultLabel(Command command) =>
+      _defaults(command).firstOrNull?.label ?? '';
 
   static bool _runsSame(
     Command command,
@@ -709,6 +763,8 @@ class ShortcutSettings {
   ) =>
       (command.area == other.area && bound == keys) ||
       ((command.area == Area.app || other.area == Area.app) &&
+          command.area != Area.terminal &&
+          other.area != Area.terminal &&
           bound.meta &&
           bound.withoutLiquid == keys.withoutLiquid);
 

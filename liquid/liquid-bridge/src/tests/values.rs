@@ -6,9 +6,9 @@ use meta_harness_core::{
     LimitsAccount, Lineage, LineageRow, LinkedIssue, ModelAlias, ModelChoice, ModelPrice, Pace,
     Permissions, Placement, PreviewAnnotation, ProjectScript, ProviderLimits, PullRequestState,
     Refs, Relation, RemoteBranches, Repository, ServerBrowserTab, ServerBrowserTabState, Signals,
-    ThreadChange, ThreadPullRequest, ThreadState, ThreadSummary, TokenSplit, TurnId, Undoable,
-    UsageBucket, UsageLimits, UsagePriceChange, UsageSource, UsageSummary, UsageWindow,
-    WorkflowStepEntry,
+    SubagentAsk, SubagentRow, SubagentState, ThreadChange, ThreadPullRequest, ThreadState,
+    ThreadSummary, TokenSplit, TurnId, Undoable, UsageBucket, UsageLimits, UsagePriceChange,
+    UsageSource, UsageSummary, UsageWindow, WorkflowStepEntry,
 };
 
 use crate::api::agents::{BridgeAgent, BridgeAgentChange};
@@ -208,13 +208,45 @@ fn a_lineage_keeps_each_relation_group_and_count() {
         merge_target_title: Some("Main".into()),
         merge_ready: false,
         can_merge: true,
+        subagents: [
+            SubagentState::Queued,
+            SubagentState::Running,
+            SubagentState::Waiting,
+            SubagentState::Done,
+            SubagentState::Failed,
+            SubagentState::Stopped,
+            SubagentState::Idle,
+        ]
+        .map(|state| SubagentRow {
+            key: "thread:t".into(),
+            depth: 1,
+            thread: Some("t".into()),
+            title: "Scout".into(),
+            state,
+            ask: Some(SubagentAsk::Input),
+            children: 2,
+            workflow: true,
+            phase: Some("Find".into()),
+            cached: true,
+            place: Some("studio".into()),
+            model: Some("claude-opus-5-5".into()),
+            branch: Some("scout".into()),
+            detail: Some("Reading".into()),
+            started_ms: Some(5),
+            ended_ms: Some(6),
+            updated_ms: Some(7),
+            stop: Some("sub-1".into()),
+        })
+        .into(),
     };
     let shown = convert::lineage(lineage.clone());
     assert_eq!(shown.rows[0].thread_id, "t");
     let shown = format!("{shown:?}").replace("thread_id", "thread");
     let kept = format!("{lineage:?}");
     assert_eq!(
-        shown.replace("BridgeLineageRow", "LineageRow"),
+        shown
+            .replace("BridgeLineageRow", "LineageRow")
+            .replace("BridgeSubagent", "SubagentRow"),
         kept.replace("Lineage {", "BridgeLineage {")
     );
 }

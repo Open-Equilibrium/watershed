@@ -8,6 +8,7 @@ import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/chat_view.dart';
 import 'package:liquid/src/agent/shell.dart';
+import 'package:liquid/src/agent/tabs/sliding_tabs.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/notifications/notification_settings.dart';
 import 'package:liquid/src/rust/api/events.dart';
@@ -16,6 +17,8 @@ import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/shortcuts/keymap.dart';
+import 'package:liquid/src/shortcuts/shortcut_store.dart';
 
 import 'fake_backend.dart';
 import 'fake_browser.dart';
@@ -62,6 +65,15 @@ void readPlainMarkdown() {
   ChatMarkdown.read = (text) => plainMarkdown(text, true);
 }
 
+void runIdleTasksAtOnce(WidgetTester tester) {
+  final strategy = tester.binding.schedulingStrategy;
+  addTearDown(() => tester.binding.schedulingStrategy = strategy);
+  tester.binding.schedulingStrategy = ({
+    required priority,
+    required scheduler,
+  }) => true;
+}
+
 Future<ChatBench> showChat(
   WidgetTester tester, {
   List<BridgeTranscriptItem> transcript = const [],
@@ -71,6 +83,7 @@ Future<ChatBench> showChat(
   bool builtIn = false,
   List<BridgeThreadSummary> threads = const [],
   ChatSettingsController? chat,
+  ShortcutSettings? shortcuts,
   NotificationSettingsController? notifications,
   String root = acmeRoot,
   List<BridgeHostProject> gitProjects = const [acmeGitProject],
@@ -79,6 +92,7 @@ Future<ChatBench> showChat(
   DateTime Function()? clock,
 }) async {
   await tester.pumpWidget(const SizedBox());
+  runIdleTasksAtOnce(tester);
   await tester.binding.setSurfaceSize(size);
   final host = FakeAgentHost()
     ..threadList = threads
@@ -94,7 +108,8 @@ Future<ChatBench> showChat(
     ..sessionTitle = 'Login work'
     ..isBuiltIn = builtIn;
   prepare?.call(host);
-  final bench = ChatBench(tester, host, SessionState(host, chatSettings: chat));
+  final bench = ChatBench(tester, host, SessionState(host, chatSettings: chat))
+    ..shortcuts = shortcuts;
   if (clock != null) bench.state.clock = clock;
   await tester.pump();
   bench.state.chooseStartRoot(root);
@@ -123,6 +138,7 @@ class ChatBench {
   final FakeAgentHost host;
   final SessionState state;
   final engines = <FakeBrowserEngine>[];
+  ShortcutSettings? shortcuts;
   var _sequence = 0;
 
   FakeSession get session => host.session;
@@ -145,6 +161,10 @@ class ChatBench {
       state: state,
       parseDiff: parsePatch,
       chatSettings: chat,
+      shortcuts: switch (shortcuts) {
+        final shortcuts? => ShortcutController.memory(shortcuts),
+        null => null,
+      },
       notifications: notifications,
       browserEngine: (report) {
         engines.add(FakeBrowserEngine(report));
@@ -292,12 +312,23 @@ class ChatBench {
   Finder inHeader(String text) =>
       find.descendant(of: header, matching: find.text(text));
 
-  Finder tab(String label) => find.byKey(Key('right panel tab $label'));
+  Finder tab(String label) => find.descendant(
+    of: find.descendant(
+      of: find.byKey(const Key('right panel')),
+      matching: find.byType(SlidingTabs<String>),
+    ),
+    matching: find.text(label),
+  );
+
+  Future<void> togglePanel() => press(LogicalKeyboardKey.keyB, option: true);
 
   Future<void> openPanel(String label) async {
-    await press(LogicalKeyboardKey.keyB, option: true);
-    await tester.ensureVisible(tab(label));
-    await tap(tester, tab(label));
+    final add = find.byKey(const Key('add panel surface'));
+    if (add.evaluate().isEmpty) await togglePanel();
+    final launcher = find.byKey(Key('open $label'));
+    if (launcher.evaluate().isNotEmpty) return tap(tester, launcher);
+    await tap(tester, add);
+    await tap(tester, find.byKey(Key('add $label')));
   }
 
   static final address = find.byKey(const Key('browser address'));

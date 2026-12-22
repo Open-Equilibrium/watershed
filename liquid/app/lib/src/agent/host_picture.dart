@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -73,6 +72,7 @@ class PictureView extends StatelessWidget {
     super.key,
     required this.picture,
     required this.name,
+    required this.onOpen,
     this.width,
     this.height,
     this.bound,
@@ -82,6 +82,7 @@ class PictureView extends StatelessWidget {
 
   final HostPicture? picture;
   final String name;
+  final VoidCallback onOpen;
   final double? width;
   final double? height;
   final double? bound;
@@ -109,20 +110,18 @@ class PictureView extends StatelessWidget {
         ((bound ?? math.max(width ?? 0, height ?? 0) * 2) *
                 MediaQuery.devicePixelRatioOf(context))
             .round();
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(WsMetrics.radius),
+    );
     return Semantics(
-      button: true,
       image: true,
-      label: name.isEmpty ? 'Preview image' : 'Preview $name',
-      excludeSemantics: true,
-      child: MouseRegion(
+      child: ChromeButton(
+        label: name.isEmpty ? 'Preview image' : 'Preview $name',
         cursor: SystemMouseCursors.zoomIn,
-        child: GestureDetector(
-          onTap: () => unawaited(
-            showDialog<void>(
-              context: context,
-              builder: (context) => _Enlarged(picture: picture, name: name),
-            ),
-          ),
+        onPressed: onOpen,
+        builder: (context, _, focused) => FocusRing(
+          shown: focused,
+          shape: shape,
           child: ClipRRect(
             borderRadius: BorderRadius.circular(WsMetrics.radius),
             child: ConstrainedBox(
@@ -184,25 +183,6 @@ class PictureUnavailable extends StatelessWidget {
           ),
         ),
       ],
-    ),
-  );
-}
-
-class _Enlarged extends StatelessWidget {
-  const _Enlarged({required this.picture, required this.name});
-
-  final HostPicture picture;
-  final String name;
-
-  @override
-  Widget build(BuildContext context) => PreviewDialog(
-    name: name,
-    child: InteractiveViewer(
-      maxScale: 8,
-      child: Image(
-        image: picture,
-        errorBuilder: (_, _, _) => PictureUnavailable(name),
-      ),
     ),
   );
 }

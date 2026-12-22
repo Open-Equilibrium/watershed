@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import '../diff/review_comments.dart';
 import '../highlight.dart';
 import '../rust/api/git.dart';
 import '../rust/api/session.dart';
@@ -45,7 +46,7 @@ BridgeReviewComment pullRequestContext(
   final number = detail.number;
   final singular = terms.singular;
   return BridgeReviewComment(
-    sectionId: 'pull-request:$number',
+    sectionId: pullRequestSection(number).id,
     sectionTitle: 'PR #$number',
     filePath: 'PR #$number',
     startIndex: 0,
@@ -75,7 +76,7 @@ BridgeReviewComment threadFinding(
   final index = max(0, (line ?? 1) - 1);
   final text = threadText(comments);
   return BridgeReviewComment(
-    sectionId: 'pull-request:$number',
+    sectionId: pullRequestSection(number).id,
     sectionTitle: 'PR #$number review',
     filePath: thread.path,
     startIndex: index,

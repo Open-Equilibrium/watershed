@@ -74,7 +74,11 @@ void main() {
 
   Future<void> recordDiff(WidgetTester tester) async {
     await openSettings(tester);
-    await record(tester, '⌘D', LogicalKeyboardKey.keyE);
+    final diff = find.text('⌘D').first;
+    await tester.ensureVisible(diff);
+    await tester.tap(diff);
+    await tester.pumpAndSettle();
+    await pressMeta(tester, LogicalKeyboardKey.keyE);
   }
 
   testWidgets('keys another action in the area ask first', (tester) async {

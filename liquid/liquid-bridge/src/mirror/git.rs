@@ -1,27 +1,28 @@
 use std::path::PathBuf;
 
 use meta_harness_core::{
-    FileEntry, FileViewed, GitAction, GitHubRepository, GitHubRepositoryLookup, GitHubStatus,
-    GitProgress, IssueCandidates, IssueComment, IssueDetail, IssueEdit, IssueEvent,
-    IssueLinkedPullRequest, IssueListing, IssueQuery, IssueReaction, IssueRef, IssueScope,
-    IssueSummary, IssueThread, IssueTracker, LineComment, PullRequestDiff, PullRequestFile,
-    PullRequestListing, PullRequestQuery, PullRequestSummary, ReadProblem, Ref, Refs, RemoteBranch,
-    RemoteBranches, ResolvedPullRequest, ReviewPosition, ReviewVerdict, ThreadComment,
+    BranchCommit, BranchCommits, FileEntry, FileViewed, GitAction, GitHubRepository,
+    GitHubRepositoryLookup, GitHubStatus, GitProgress, IssueCandidates, IssueComment, IssueDetail,
+    IssueEdit, IssueEvent, IssueLinkedPullRequest, IssueListing, IssueQuery, IssueReaction,
+    IssueRef, IssueScope, IssueSummary, IssueThread, IssueTracker, LineComment, PullRequestDiff,
+    PullRequestFile, PullRequestListing, PullRequestQuery, PullRequestSummary, ReadProblem, Ref,
+    Refs, RemoteBranch, RemoteBranches, ResolvedPullRequest, ReviewPosition, ReviewVerdict,
+    ThreadComment,
 };
 
 use super::visible::Visible;
 use super::{Mirror, fitting, mirrors, same_fields, same_kinds};
 use crate::api::git::{
-    BridgeCheckedOut, BridgeFileViewed, BridgeGitAction, BridgeGitProgress, BridgeGitProgressKind,
-    BridgeIssueCandidates, BridgeIssueChoice, BridgeIssueComment, BridgeIssueCommentPage,
-    BridgeIssueCursor, BridgeIssueDetail, BridgeIssueEdit, BridgeIssueEvent,
-    BridgeIssueLinkedPullRequest, BridgeIssueListing, BridgeIssueProject, BridgeIssueQuery,
-    BridgeIssueReaction, BridgeIssueRef, BridgeIssueScope, BridgeIssueSummary, BridgeIssueThread,
-    BridgeIssueTracker, BridgeLineComment, BridgeLineSide, BridgeListCursor, BridgePathEntry,
-    BridgePullRequestDiff, BridgePullRequestFile, BridgePullRequestFilter,
-    BridgePullRequestListing, BridgePullRequestSummary, BridgeReadProblem, BridgeRef, BridgeRefs,
-    BridgeRemoteBranch, BridgeRemoteBranches, BridgeResolvedPullRequest, BridgeReviewPosition,
-    BridgeReviewVerdict, BridgeThreadComment, BridgeThreadPage,
+    BridgeBranchCommit, BridgeBranchCommits, BridgeCheckedOut, BridgeFileViewed, BridgeGitAction,
+    BridgeGitProgress, BridgeGitProgressKind, BridgeIssueCandidates, BridgeIssueChoice,
+    BridgeIssueComment, BridgeIssueCommentPage, BridgeIssueCursor, BridgeIssueDetail,
+    BridgeIssueEdit, BridgeIssueEvent, BridgeIssueLinkedPullRequest, BridgeIssueListing,
+    BridgeIssueProject, BridgeIssueQuery, BridgeIssueReaction, BridgeIssueRef, BridgeIssueScope,
+    BridgeIssueSummary, BridgeIssueThread, BridgeIssueTracker, BridgeLineComment, BridgeLineSide,
+    BridgeListCursor, BridgePathEntry, BridgePullRequestDiff, BridgePullRequestFile,
+    BridgePullRequestFilter, BridgePullRequestListing, BridgePullRequestSummary, BridgeReadProblem,
+    BridgeRef, BridgeRefs, BridgeRemoteBranch, BridgeRemoteBranches, BridgeResolvedPullRequest,
+    BridgeReviewPosition, BridgeReviewVerdict, BridgeThreadComment, BridgeThreadPage,
 };
 use crate::api::github::{
     BridgeGitHubRepository, BridgeGitHubRepositoryLookup, BridgeGitHubState, BridgeGitHubStatus,
@@ -56,6 +57,10 @@ mirrors! {
     (found: Ref) -> BridgeRef {
         shown: found.name.clone().name(), name, remote, current, default, worktree,
     }
+    (commit: BranchCommit) -> BridgeBranchCommit {
+        sha, subject: commit.subject.name(), committed_ms,
+    }
+    (listed: BranchCommits) -> BridgeBranchCommits { commits, truncated }
     (page: Refs) -> BridgeRefs { refs, next: fitting(page.next), total }
     (branch: RemoteBranch) -> BridgeRemoteBranch {
         shown: branch.name.clone().name(), name, remote, default, pull_request,

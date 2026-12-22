@@ -592,6 +592,11 @@ impl Session {
         Ok(match checkout {
             Checkout::Project(root) => self.host().git(root),
             Checkout::Thread { root, id } => self.thread(root, id).await?.git(),
+            Checkout::Repository {
+                root,
+                id,
+                repository,
+            } => self.thread(root, id).await?.repository_git(repository)?,
         })
     }
 

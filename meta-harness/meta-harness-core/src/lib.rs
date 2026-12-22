@@ -53,9 +53,9 @@ pub use event::{
     ToolUse, TurnId, Usage,
 };
 pub use git::{
-    BranchChanges, BranchPullRequest, BranchPullRequests, ChangedFile, FileEntry, Git, GitAction,
-    GitActionRequest, GitProgress, GitStatus, LineCount, Ref, Refs, RemoteBranch, RemoteBranches,
-    ResolvedPullRequest,
+    BranchChanges, BranchCommit, BranchCommits, BranchPullRequest, BranchPullRequests, ChangedFile,
+    FileEntry, Git, GitAction, GitActionRequest, GitProgress, GitStatus, LineCount, Ref, Refs,
+    RemoteBranch, RemoteBranches, ResolvedPullRequest,
 };
 pub use git::{
     ChecksState, FileViewed, IssueAbilities, IssueCandidates, IssueComment, IssueDetail, IssueEdit,
@@ -113,8 +113,9 @@ pub use thread::{
     Automation, BackgroundKind, BackgroundTask, BrowserAdjust, BrowserViewItem, BrowserViewport,
     ChatItem, FileShell, Group, HostResources, LimitPause, Lineage, LineageRow, LocalServer, Pace,
     ProjectScript, Relation, RemoteOpenTarget, Repository, RunPhase, RunStatus, Schedule,
-    ScheduleKind, ServerBrowserTab, ServerBrowserTabState, Snapshot, TerminalEvent, ThreadActivity,
-    ThreadEvent, Turn, TurnFile, TurnStatus, UsageLimits, UsageWindow,
+    ScheduleKind, ServerBrowserTab, ServerBrowserTabState, Snapshot, SubagentAsk, SubagentRow,
+    SubagentState, TerminalEvent, ThreadActivity, ThreadEvent, Turn, TurnFile, TurnStatus,
+    UsageLimits, UsageWindow,
 };
 pub use thread_placement::Placement;
 pub use thread_sets::{CarriedTools, ThreadSet, ThreadTools};

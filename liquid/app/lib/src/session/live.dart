@@ -15,3 +15,30 @@ class Live<T extends Object> {
     return handle;
   }
 }
+
+mixin HeldOpen {
+  int _holds = 0;
+  bool closing = false;
+
+  void end();
+
+  void close() {
+    closing = true;
+    _endWhenFree();
+  }
+
+  void Function() hold() {
+    _holds++;
+    var held = true;
+    return () {
+      if (!held) return;
+      held = false;
+      _holds--;
+      _endWhenFree();
+    };
+  }
+
+  void _endWhenFree() {
+    if (closing && _holds == 0) end();
+  }
+}

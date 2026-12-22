@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -32,6 +34,31 @@ Future<Color> _pixel(Uint8List png, int x, int y) async {
     bytes.getUint8(at + 1),
     bytes.getUint8(at + 2),
   );
+}
+
+class _Frames extends ImageProvider<_Frames> {
+  final _stream = _FrameStream();
+
+  Future<void> show(WidgetTester tester, Color color) async {
+    final recorder = ui.PictureRecorder();
+    Canvas(recorder).drawColor(color, BlendMode.src);
+    final picture = recorder.endRecording();
+    final image = (await tester.runAsync(() => picture.toImage(_size, _size)))!;
+    _stream.add(ImageInfo(image: image));
+    await tester.pumpAndSettle();
+  }
+
+  @override
+  Future<_Frames> obtainKey(ImageConfiguration configuration) =>
+      SynchronousFuture(this);
+
+  @override
+  ImageStreamCompleter loadImage(_Frames key, ImageDecoderCallback decode) =>
+      _stream;
+}
+
+class _FrameStream extends ImageStreamCompleter {
+  void add(ImageInfo frame) => setImage(frame);
 }
 
 void main() {
@@ -103,10 +130,61 @@ void main() {
     expectOne(find.text('one.png (1/2)'));
     await key(tester, LogicalKeyboardKey.arrowRight);
     expectOne(find.text('two.png (2/2)'));
+    await until(
+      tester,
+      () => button(tester, 'Draw on image').onPressed != null,
+    );
     await key(tester, LogicalKeyboardKey.arrowRight);
     expectOne(find.text('one.png (1/2)'));
     await key(tester, LogicalKeyboardKey.escape);
     expectNone(viewer);
+  });
+
+  testWidgets('a moving image keeps its zoom, stands still while it is drawn '
+      'on and moves again after', (tester) async {
+    final frames = _Frames();
+    await pumpApp(
+      tester,
+      ImageViewer(
+        index: 0,
+        images: () => [
+          (
+            name: 'spin.gif',
+            picture: frames,
+            onDraw: (_, _) async {},
+            onDownload: null,
+          ),
+        ],
+      ),
+    );
+    final shown = find.descendant(of: viewer, matching: find.byType(RawImage));
+    ui.Image? frame() => tester.widget<RawImage>(shown).image;
+    await frames.show(tester, const Color(0xffff0000));
+    final (first, size) = (frame(), tester.getRect(shown));
+    await tester.sendEventToBinding(
+      PointerScrollEvent(
+        position: tester.getCenter(shown),
+        scrollDelta: const Offset(0, -200),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final zoomed = tester.getRect(shown);
+    expect(zoomed.width, greaterThan(size.width));
+    await frames.show(tester, const Color(0xff00ff00));
+    expect(tester.getRect(shown), zoomed);
+    final second = frame();
+    expect(second, isNot(same(first)));
+
+    await drawStroke(tester);
+    await frames.show(tester, const Color(0xff0000ff));
+    expect(button(tester, 'Undo').onPressed, isNotNull);
+    expect(frame(), same(second));
+
+    await key(tester, LogicalKeyboardKey.escape);
+    expectNone(surface);
+    await frames.show(tester, const Color(0xffff0000));
+    expect(frame(), isNot(same(second)));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('a drawing replaces the attached image and is what is sent', (

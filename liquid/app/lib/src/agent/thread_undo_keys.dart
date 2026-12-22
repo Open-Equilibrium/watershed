@@ -5,7 +5,7 @@ import 'package:flutter/widgets.dart';
 
 import '../listening.dart';
 import '../session/thread_undo.dart';
-import '../terminal/terminal_panel.dart';
+import 'terminal_panel.dart';
 
 const _undoTime = Duration(seconds: 5);
 

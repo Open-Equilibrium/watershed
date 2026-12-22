@@ -282,6 +282,8 @@ extension SessionLifecycle on SessionState {
         key.environment == listed.environment;
   }
 
+  ThreadKey keyOf(HostThread listed) => _keyOn(listed.host, listed.thread.id);
+
   void findInThread(HostThread listed, String text, FoundNear? near) =>
       findAsked.value = (
         thread: (environment: listed.environment, thread: listed.thread.id),
