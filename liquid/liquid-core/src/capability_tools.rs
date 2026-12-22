@@ -1,14 +1,15 @@
 use std::collections::BTreeMap;
 
 use automerge::transaction::Transactable;
-use automerge::{AutoCommit, ObjId, ObjType, ReadDoc, ScalarValue, Value};
+use automerge::{AutoCommit, ObjId, ReadDoc, ScalarValueRef, ValueRef};
 use serde::{Deserialize, Serialize};
 
 use crate::Error;
 use crate::capability_rules::{check_line, refused};
+use crate::capability_set::SERVERS;
 use crate::model;
 
-pub(crate) const TOOLS: &str = "tools";
+const WITHIN: char = '/';
 const READ_ONLY: &str = "read-only";
 const SELECTED: &str = "selected";
 const MAX_TOOL_NAME: usize = 128;
@@ -37,26 +38,41 @@ fn check(choice: &ToolChoice) -> Result<(), Error> {
     tools.keys().try_for_each(named)
 }
 
-fn switches(doc: &AutoCommit, tools: &ObjId, server: &str) -> BTreeMap<String, bool> {
-    let start = format!("{server}/");
-    let mut found = BTreeMap::new();
-    for key in doc.keys(tools).filter(|key| key.starts_with(&start)) {
-        if let Ok(Some((Value::Scalar(on), _))) = doc.get(tools, &key) {
-            let on = matches!(on.as_ref(), ScalarValue::Boolean(true));
-            found.insert(key[start.len()..].to_owned(), on);
+fn held(doc: &AutoCommit, set: &ObjId, server: &str) -> (Option<String>, BTreeMap<String, bool>) {
+    let (mut mode, mut switches) = (None, BTreeMap::new());
+    let Some(servers) = model::child(doc, set, SERVERS) else {
+        return (mode, switches);
+    };
+    let start = format!("{server}{WITHIN}");
+    let within = start.clone()..=format!("{start}{}", char::MAX);
+    for entry in doc.map_range(&servers, within) {
+        match (&entry.key[start.len()..], entry.value) {
+            ("", ValueRef::Scalar(ScalarValueRef::Str(chosen))) => mode = Some(chosen.into_owned()),
+            (tool, ValueRef::Scalar(ScalarValueRef::Boolean(on))) => {
+                switches.insert(tool.to_owned(), on);
+            }
+            _ => {}
         }
     }
-    found
+    (mode, switches)
 }
 
 pub(crate) fn choice(doc: &AutoCommit, set: &ObjId, server: &str) -> ToolChoice {
-    let Some(tools) = model::child(doc, set, TOOLS) else {
-        return ToolChoice::All;
-    };
-    match model::string(doc, &tools, server).as_deref() {
+    let (mode, mut switches) = held(doc, set, server);
+    match mode.as_deref() {
         None => ToolChoice::All,
         Some(READ_ONLY) => ToolChoice::ReadOnly,
-        Some(_) => ToolChoice::Selected(switches(doc, &tools, server)),
+        Some(_) => {
+            let mut room = MAX_TOOLS;
+            for first in [true, false] {
+                switches.retain(|_, on| {
+                    let kept = *on != first || room > 0;
+                    room -= usize::from(kept && *on == first);
+                    kept
+                });
+            }
+            ToolChoice::Selected(switches)
+        }
     }
 }
 
@@ -70,29 +86,28 @@ pub(crate) fn choose(
     if choice(doc, set, server) == *wanted {
         return Ok(());
     }
-    let tools = match model::child(doc, set, TOOLS) {
-        Some(tools) => tools,
-        None => doc.put_object(set, TOOLS, ObjType::Map)?,
-    };
+    let servers = model::child(doc, set, SERVERS).ok_or(Error::NotFound)?;
+    let (chosen, switches) = held(doc, set, server);
     let nothing = BTreeMap::new();
     let (mode, on) = match wanted {
         ToolChoice::All => (None, &nothing),
         ToolChoice::ReadOnly => (Some(READ_ONLY), &nothing),
         ToolChoice::Selected(on) => (Some(SELECTED), on),
     };
+    let key = |tool: &str| format!("{server}{WITHIN}{tool}");
     match mode {
-        Some(mode) if model::string(doc, &tools, server).as_deref() != Some(mode) => {
-            doc.put(&tools, server, mode)?;
-        }
-        None => doc.delete(&tools, server)?,
+        Some(mode) if chosen.as_deref() != Some(mode) => doc.put(&servers, key(""), mode)?,
+        None => doc.delete(&servers, key(""))?,
         Some(_) => {}
     }
-    let held = switches(doc, &tools, server);
-    for tool in held.keys().filter(|tool| !on.contains_key(*tool)) {
-        doc.delete(&tools, format!("{server}/{tool}"))?;
+    for tool in switches.keys().filter(|tool| !on.contains_key(*tool)) {
+        doc.delete(&servers, key(tool))?;
     }
-    for (tool, on) in on.iter().filter(|(tool, on)| held.get(*tool) != Some(*on)) {
-        doc.put(&tools, format!("{server}/{tool}"), *on)?;
+    for (tool, on) in on
+        .iter()
+        .filter(|(tool, on)| switches.get(*tool) != Some(*on))
+    {
+        doc.put(&servers, key(tool), *on)?;
     }
     Ok(())
 }

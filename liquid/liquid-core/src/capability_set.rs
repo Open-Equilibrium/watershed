@@ -5,7 +5,7 @@ use automerge::{AutoCommit, ObjId, ObjType, ROOT, ReadDoc};
 
 use crate::capability::{CapabilityEdit, CapabilityRef, Content, Kind};
 use crate::capability_named::Named;
-use crate::capability_tools::{TOOLS, choice, choose};
+use crate::capability_tools::{choice, choose};
 use crate::model::{self, NAME};
 use crate::store::{Store, Write};
 use crate::workspace::{Workspace, Written};
@@ -13,7 +13,7 @@ use crate::{BlockId, Changed, Created, Document, Error, PageId, SetId, ToolChoic
 
 pub(crate) const DEFAULT_SET: &str = "default-set";
 const SKILLS: &str = "skills";
-const SERVERS: &str = "servers";
+pub(crate) const SERVERS: &str = "servers";
 const EVERYDAY: &str = "Everyday";
 
 pub(crate) const SETS: Named = Named {
@@ -77,7 +77,7 @@ pub(crate) fn switch(
 
 pub(crate) fn add_set(doc: &mut AutoCommit, id: &SetId, name: &str) -> Result<ObjId, Error> {
     let set = SETS.add(doc, id.as_str(), name, &[])?;
-    for key in [SKILLS, SERVERS, TOOLS] {
+    for key in [SKILLS, SERVERS] {
         doc.put_object(&set, key, ObjType::Map)?;
     }
     Ok(set)

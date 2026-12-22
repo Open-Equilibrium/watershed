@@ -5,7 +5,7 @@ mod common;
 use std::collections::{BTreeMap, BTreeSet};
 
 use automerge::transaction::Transactable;
-use automerge::{AutoCommit, ROOT};
+use automerge::{AutoCommit, ROOT, ReadDoc};
 use common::*;
 use liquid_core::{
     BlockId, CapabilityRef, CapabilitySet, CapabilityTree, CliId, Created, Document, Error,
@@ -338,6 +338,71 @@ fn two_people_who_choose_different_tools_at_once_both_keep_their_choice() {
     let mut both = merged(one.into_store(), other.into_store(), &area);
     let kept = selected(&[("read", true), ("write", true)]);
     assert_eq!(only_set(&mut both).tools, [(github, kept)].into());
+}
+
+#[test]
+fn two_people_who_first_limit_two_servers_of_an_older_set_at_once_both_keep_their_limit() {
+    let mut w = capabilities();
+    let hiring = set(&mut w, "Hiring");
+    let [github, mail] = ["github", "mail"].map(|name| server(&mut w, name));
+    for server in [&github, &mail] {
+        done(&mut w, switch(&hiring, server, true));
+    }
+    let area = area_document(&mut w);
+    let mut store = w.into_store();
+    let mut doc = area_bytes(&mut store, &area);
+    let (_, sets) = doc.get(ROOT, "sets").unwrap().unwrap();
+    let (_, older) = doc.get(&sets, hiring.as_str()).unwrap().unwrap();
+    if doc.get(&older, "tools").unwrap().is_some() {
+        doc.delete(&older, "tools").unwrap();
+    }
+    let base = with_area(store, &area, &mut doc);
+    let mut one = Workspace::open(base.clone()).unwrap();
+    let mut other = Workspace::open(base).unwrap();
+    let chosen = selected(&[("read", true), ("write", false)]);
+    done(&mut one, limit(&hiring, &github, ToolChoice::ReadOnly));
+    done(&mut other, limit(&hiring, &mail, chosen.clone()));
+    let mut both = merged(one.into_store(), other.into_store(), &area);
+    let kept = [(github, ToolChoice::ReadOnly), (mail, chosen)];
+    assert_eq!(only_set(&mut both).tools, kept.into());
+}
+
+#[test]
+fn a_choice_merged_beyond_the_limit_keeps_the_same_first_tools_everywhere() {
+    let mut w = capabilities();
+    let hiring = set(&mut w, "Hiring");
+    let github = server(&mut w, "github");
+    done(&mut w, switch(&hiring, &github, true));
+    let area = area_document(&mut w);
+    let base = w.into_store();
+    let many = |start: &str, on: bool| -> BTreeMap<String, bool> {
+        (0..300).map(|at| (format!("{start}{at:03}"), on)).collect()
+    };
+    let [one, other] = [("a", false), ("b", true)].map(|(start, on)| {
+        let mut w = Workspace::open(base.clone()).unwrap();
+        let tools = ToolChoice::Selected(many(start, on));
+        done(&mut w, limit(&hiring, &github, tools));
+        w.into_store()
+    });
+    let mut both = merged(one, other, &area);
+    let mut kept = many("b", true);
+    kept.extend(many("a", false).into_iter().take(212));
+    let kept = ToolChoice::Selected(kept);
+    assert_eq!(only_set(&mut both).tools, [(github, kept.clone())].into());
+
+    let exported = both.export_capabilities().unwrap().sets.remove(0);
+    let mut fresh = capabilities();
+    let sets = vec![TakenSet {
+        tools: exported.tools,
+        ..taken(&hiring, "Hiring", &[], &["github"])
+    }];
+    let sets = TakenSets {
+        sets,
+        ..TakenSets::default()
+    };
+    done(&mut fresh, take_over_with("github", sets));
+    let tools = only_set(&mut fresh).tools;
+    assert_eq!(tools.into_values().collect::<Vec<_>>(), [kept]);
 }
 
 #[test]
