@@ -19,7 +19,7 @@ Follow ADR-0350 for Liquid's agent surface.
 - **Sidebar.** Supply provider badges plus model and handoff hover details through Meta-Harness. Add linked issues and PRs in the right panel, and Copy link once the maintainer decides what the link opens.
 - **Composer.** Queued messages need their images, source and order from Meta-Harness, and stashing one while it is edited needs to know its attachments. The stash leaves a pending reply, review comments and Browser annotations in the composer.
 - **Prompt stash.** Keep stashed prompts and their files over a restart, once the maintainer decides how to store them.
-- **Chat.** Previous and next in an enlarged picture, sound and video. Provider setup banners need installation, authentication and setup fields through service and bridge. HTML renders need links, images and `htmlPreviewWidth`. Defer Markdown Mermaid while HTML renders suffice and merman requires unmaintained fonts.
+- **Chat.** Previous and next in an enlarged picture, sound and video. Provider setup banners need installation, authentication and setup fields through service and bridge. Command output needs T3's live stream (`orchestration.subscribeCommandOutput`) and terminal colors, a failed worktree setup its retry, and a fallback model its notice once Liquid has T3's fallback-model setting. HTML renders need links, images and `htmlPreviewWidth`. Defer Markdown Mermaid while HTML renders suffice and merman requires unmaintained fonts.
 
 ## Review follow-ups
 
