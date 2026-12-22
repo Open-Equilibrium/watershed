@@ -8,6 +8,8 @@ import 'package:flutter/services.dart';
 import '../controls.dart';
 import '../format.dart';
 import '../menu.dart';
+import '../rust/api/attachments.dart';
+import '../rust/api/thread.dart';
 import '../session/assistant_citation.dart';
 import '../session/prompt_stash.dart';
 import '../session/session_state.dart';
@@ -30,8 +32,11 @@ String stashSnippet(StashedPrompt entry) {
         ? text
         : '${letters.take(_snippetLength).string.trimRight()}…';
   }
-  final images = entry.files.where((file) => file.image).length;
-  final files = entry.files.length - images;
+  if (entry.threads.isNotEmpty) {
+    return entry.threads.map((thread) => thread.title).join(', ');
+  }
+  final images = entry.images;
+  final files = entry.files.where((file) => !file.image).length;
   if (images + files == 0) return '(empty)';
   final noun = files == 0
       ? 'image'
@@ -120,6 +125,82 @@ class ComposerStash extends ChangeNotifier {
 
   void _refuse(String text) => _state.notify(NoticeLevel.error, text);
 
+  Future<bool> _opened() async {
+    try {
+      await _stash.ready();
+      return true;
+    } on Object catch (error) {
+      _refuse('Could not open the stash; the composer was left as-is: $error');
+      return false;
+    }
+  }
+
+  Future<bool> stashQueued(BridgeTurn turn) async {
+    final queued = turn.queued;
+    if (_working || queued == null || queued.hasContext) return false;
+    final thread = _state.thread;
+    final session = thread.session;
+    if (session == null) return false;
+    final composer = _state.composerDrafts.composer;
+    final prompt = composer.text.trimRight();
+    bool same() =>
+        identical(_state.thread, thread) &&
+        identical(_state.composerDrafts.composer, composer) &&
+        composer.text.trimRight() == prompt;
+    if (prompt.isEmpty && queued.files.isEmpty) return false;
+    _working = true;
+    try {
+      if (!await _opened() || !same()) return false;
+      final bytes = queued.files.fold(
+        utf8.encode(prompt).length,
+        (sum, file) => sum + file.sizeBytes,
+      );
+      if (_stash.refusal(bytes) case final refusal?) {
+        _refuse(refusal);
+        return false;
+      }
+      final entry = StashedPrompt(
+        stashedMs: _state.clock().millisecondsSinceEpoch,
+        prompt: prompt,
+        files: [
+          for (final file in queued.files)
+            (
+              name: file.name,
+              image: file.kind == BridgeAttachmentKind.image,
+              bytes: (await session.attachmentMedia(file)).bytes,
+            ),
+        ],
+      );
+      if (!same()) return false;
+      await _stash.add(entry);
+      try {
+        await session.cancelQueued(turn.number);
+      } on Object catch (error) {
+        if (!session.outcomeUnknown(error)) {
+          _drop(entry);
+          _refuse(
+            'Could not move the queued message to the stash. '
+            'The message is still queued.',
+          );
+          return false;
+        }
+        _state.notify(
+          NoticeLevel.warning,
+          'The connection broke before the host answered. '
+          'This prompt is in the stash and may also still be queued.',
+        );
+      }
+      close();
+      if (same()) write(TextEditingValue.empty);
+      return true;
+    } on Object catch (error) {
+      _refuse('Could not stash this prompt: $error');
+      return false;
+    } finally {
+      _working = false;
+    }
+  }
+
   Future<void> stash() async {
     if (_working) return;
     final drafts = _state.composerDrafts;
@@ -127,22 +208,29 @@ class ComposerStash extends ChangeNotifier {
     final attachments = drafts.attachments;
     final prompt = drafts.composer.text.trimRight();
     final items = attachments.unsent;
+    final thread = _state.thread;
+    final reply = drafts.reply;
+    final comments = thread.diff.comments;
+    final reviews = comments.value;
+    final threads = thread.intent.threads.value;
+    final annotations = [
+      for (final annotation in _state.annotations.value)
+        (annotation: annotation, screenshot: _state.screenshotOf(annotation)),
+    ];
+    final shots = annotations.map((entry) => entry.screenshot).nonNulls;
     bool same() =>
         drafts.key == key &&
         drafts.composer.text.trimRight() == prompt &&
         listEquals(attachments.unsent, items);
     _working = true;
-    try {
-      await _stash.ready();
-    } on Object catch (error) {
-      return _refuse(
-        'Could not open the stash; the composer was left as-is: $error',
-      );
-    } finally {
-      _working = false;
-    }
-    if (!same()) return;
-    if (prompt.isEmpty && items.isEmpty && attachments.canSend) {
+    final opened = await _opened();
+    _working = false;
+    if (!opened || !same()) return;
+    if (prompt.isEmpty &&
+        items.isEmpty &&
+        shots.isEmpty &&
+        threads.isEmpty &&
+        attachments.canSend) {
       if (entries.length == 1) return restore(entries.single);
       return toggle();
     }
@@ -154,10 +242,10 @@ class ComposerStash extends ChangeNotifier {
     if (!attachments.canSend) {
       return _refuse('Wait for file uploads before stashing this prompt');
     }
-    final bytes = items.fold(
-      utf8.encode(prompt).length,
-      (sum, item) => sum + item.size,
-    );
+    final bytes = [
+      for (final item in items) item.size,
+      for (final shot in shots) shot.length,
+    ].fold(utf8.encode(prompt).length, (sum, size) => sum + size);
     if (_stash.refusal(bytes) case final refusal?) return _refuse(refusal);
     _working = true;
     try {
@@ -174,6 +262,10 @@ class ComposerStash extends ChangeNotifier {
         stashedMs: _state.clock().millisecondsSinceEpoch,
         prompt: prompt,
         files: files,
+        reply: reply,
+        reviews: reviews,
+        annotations: annotations,
+        threads: threads,
       );
       await _stash.add(entry);
       if (!same()) return _drop(entry);
@@ -182,6 +274,19 @@ class ComposerStash extends ChangeNotifier {
       for (final item in items) {
         unawaited(attachments.remove(item.key));
       }
+      if (identical(drafts.reply, reply)) drafts.replyTo(null);
+      comments.value = [
+        for (final comment in comments.value)
+          if (!reviews.any((taken) => identical(taken, comment))) comment,
+      ];
+      final references = thread.intent.threads;
+      references.value = [
+        for (final reference in references.value)
+          if (!threads.contains(reference)) reference,
+      ];
+      thread.takeAnnotations([
+        for (final entry in annotations) entry.annotation,
+      ]);
       drafts.setAside();
     } on Object catch (error) {
       _refuse('Could not stash this prompt: $error');
@@ -197,13 +302,54 @@ class ComposerStash extends ChangeNotifier {
       for (final file in entry.files) (name: file.name, bytes: file.bytes),
     ], _state.composerEnvironment);
     if (refused.isNotEmpty) return refused.forEach(_refuse);
-    _drop(entry);
+    if (_misplaced(entry.reply) case final why?) {
+      _state.notify(
+        NoticeLevel.warning,
+        '$why, so the prompt also stays in the stash.',
+      );
+    } else {
+      _drop(entry);
+    }
     close();
+    _restoreContext(entry);
     if (entry.prompt.isEmpty) return;
     final typed = drafts.composer.text.trimRight();
     write(
       textAtEnd(typed.isEmpty ? entry.prompt : '$typed\n\n${entry.prompt}'),
     );
+  }
+
+  String? _misplaced(AssistantCitation? reply) {
+    if (reply == null) return null;
+    final key = _state.thread.key;
+    if (reply.threadId != key.thread ||
+        reply.environmentId != key.environment) {
+      return 'The reply in this prompt belongs to another thread';
+    }
+    return _state.composerDrafts.reply == null
+        ? null
+        : 'Another reply is pending here';
+  }
+
+  void _restoreContext(StashedPrompt entry) {
+    final thread = _state.thread;
+    final reply = entry.reply;
+    if (reply != null && _misplaced(reply) == null) {
+      _state.composerDrafts.replyTo(reply);
+    }
+    if (entry.reviews.isNotEmpty) {
+      final comments = thread.diff.comments;
+      comments.value = [...comments.value, ...entry.reviews];
+    }
+    final references = thread.intent.threads;
+    references.value = [
+      ...references.value,
+      for (final reference in entry.threads)
+        if (!references.value.contains(reference)) reference,
+    ];
+    for (final (:annotation, :screenshot) in entry.annotations) {
+      thread.annotate(annotation, send: false, screenshot: screenshot);
+    }
   }
 
   void delete(StashedPrompt entry) {
@@ -246,8 +392,8 @@ class StashMenu extends StatelessWidget {
       (index, take) {
         final entry = stash.entries[index];
         final snippet = stashSnippet(entry);
-        final images = entry.files.where((file) => file.image).length;
-        final files = entry.files.length - images;
+        final images = entry.images;
+        final files = entry.files.where((file) => !file.image).length;
         return MenuRow.custom(
           key: ObjectKey(entry),
           onTap: take,

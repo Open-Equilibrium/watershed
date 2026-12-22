@@ -9,17 +9,18 @@ use super::{Host, Stream};
 use crate::api::{self, Call, Checkout, GitCall, ProjectCall, ThreadCall};
 use crate::{
     ArtifactPage, Automation, BranchCommits, BranchPullRequests, BrowserAdjust, BrowserFile,
-    BrowserViewItem, BrowserViewport, ContentQuery, ContentSearch, Context, FileAsset,
-    FileContents, FileEntry, FileShell, FileViewed, GitActionRequest, GitProgress, GitStatus,
-    Handoff, HandoffOption, HostResources, IssueCandidates, IssueComment, IssueDetail, IssueEdit,
-    IssueListing, IssueQuery, IssueRef, IssueScope, IssueThread, LabelCandidate, LineComment,
-    LineCount, Lineage, LineageChanges, Listing, LocalServer, Media, ModelChoice, Outgoing,
-    Permissions, ProjectScript, PullRequestAction, PullRequestActivity, PullRequestArtifacts,
-    PullRequestAt, PullRequestDetail, PullRequestDiff, PullRequestEdit, PullRequestListing,
-    PullRequestQuery, PullRequestStack, Refs, RemoteBranches, Repository, RequestId,
-    ResolvedPullRequest, ReviewGuideState, ReviewThread, ReviewVerdict, ReviewerCandidate,
-    ServerBrowserTab, SetChoice, Snapshot, StartThread, Statistics, TerminalEvent, ThreadChange,
-    ThreadComment, ThreadEvent, ThreadSummary, ToolChanges, Turn, UsageLimits, Watch,
+    BrowserViewItem, BrowserViewport, CommandOutputFrame, ContentQuery, ContentSearch, Context,
+    FileAsset, FileContents, FileEntry, FileShell, FileViewed, GitActionRequest, GitProgress,
+    GitStatus, Handoff, HandoffOption, HostResources, IssueCandidates, IssueComment, IssueDetail,
+    IssueEdit, IssueListing, IssueQuery, IssueRef, IssueScope, IssueThread, ItemId, LabelCandidate,
+    LineComment, LineCount, Lineage, LineageChanges, Listing, LocalServer, Media, ModelChoice,
+    Outgoing, Permissions, ProjectScript, PullRequestAction, PullRequestActivity,
+    PullRequestArtifacts, PullRequestAt, PullRequestDetail, PullRequestDiff, PullRequestEdit,
+    PullRequestListing, PullRequestQuery, PullRequestStack, Refs, RemoteBranches, Repository,
+    RequestId, ResolvedPullRequest, ReviewGuideState, ReviewThread, ReviewVerdict,
+    ReviewerCandidate, ServerBrowserTab, SetChoice, Snapshot, StartThread, Statistics,
+    TerminalEvent, ThreadChange, ThreadComment, ThreadEvent, ThreadSummary, ToolChanges, Turn,
+    TurnDiff, UsageLimits, Watch,
 };
 
 fn text_path(path: &Path) -> Result<String, String> {
@@ -177,6 +178,7 @@ impl Thread {
             items BrowserView { connection: connection.to_owned(), tab: tab.to_owned(), width, height };
         terminal_events(terminal: &str, cols: u16, rows: u16) -> Stream<TerminalEvent> =>
             items Terminal { terminal: terminal.to_owned(), cols, rows };
+        command_output(item: ItemId) -> Stream<CommandOutputFrame> => items CommandOutput { item };
     }
 
     pub async fn fork(&self, turn: u64, thread: Option<String>) -> Result<String, String> {
@@ -231,9 +233,11 @@ impl Thread {
         link_decline(request: &str) -> () => ThreadCall::LinkDecline(request.to_owned());
         handoff_adopt() -> () => ThreadCall::HandoffAdopt;
         cancel_setup() -> bool => ThreadCall::CancelSetup;
+        retry_setup(turn: u64) -> () => ThreadCall::RetrySetup(turn);
+        move_queued(turn: u64, before: Option<u64>) -> () => ThreadCall::MoveQueued { turn, before };
         send_with(text: &str, steer: bool, outgoing: Outgoing) -> () =>
             ThreadCall::Send { text: text.to_owned(), steer, outgoing };
-        diff(from: u64, to: u64, ignore_whitespace: bool) -> String =>
+        diff(from: u64, to: u64, ignore_whitespace: bool) -> TurnDiff =>
             ThreadCall::Diff { from, to, ignore_whitespace };
         revert(turn: u64, restore_files: bool) -> String =>
             ThreadCall::Revert { turn, restore_files };
@@ -263,6 +267,7 @@ impl Thread {
             ThreadCall::BrowserUpload { tab: tab.to_owned(), chooser: chooser.to_owned(), files };
         browser_input(connection: &str, message: Value) -> () =>
             ThreadCall::BrowserInput { connection: connection.to_owned(), message };
+        terminals() -> Vec<String> => ThreadCall::Terminals;
         terminal_open(terminal: &str, cols: u16, rows: u16) -> () =>
             ThreadCall::TerminalOpen { terminal: terminal.to_owned(), cols, rows };
         terminal_write(terminal: &str, data: &str) -> () =>

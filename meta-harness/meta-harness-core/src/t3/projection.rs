@@ -79,11 +79,12 @@ impl Projection {
             }
             "message.updated" => {
                 let update = upsert(&mut self.messages, payload);
-                return Change::Message(
-                    update
-                        .before
-                        .is_none_or(|m| m["text"] != self.messages[update.index]["text"]),
-                );
+                let now = &self.messages[update.index];
+                return Change::Message(update.before.is_none_or(|before| {
+                    ["text", "attachments", "context"]
+                        .iter()
+                        .any(|part| before[*part] != now[*part])
+                }));
             }
             "provider-turn.updated" => {
                 let update = upsert(&mut self.provider_turns, payload);

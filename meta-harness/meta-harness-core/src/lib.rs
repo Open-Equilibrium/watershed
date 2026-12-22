@@ -81,7 +81,8 @@ pub use host::github_accounts::{
 };
 pub use host::model_fallback::ModelFallback;
 pub use host::notices::{
-    HostNotices, HostPressure, MacMemory, PressureAgent, PressureKind, PressureWarning,
+    ForceStop, ForceStopEnd, HostNotices, HostPressure, MacMemory, PressureAgent, PressureKind,
+    PressureWarning,
 };
 pub use host::project_settings::{
     ProjectFile, ProjectFileStatus, ProjectScriptConfig, ProjectSettings, ProjectSettingsPatch,
@@ -90,7 +91,11 @@ pub use host::projects::HostProject;
 pub use host::provider_labels::{ModelLabel, ProviderLabel};
 pub use host::provider_status::{ProviderProblem, ProviderStatus, ProviderStatusKey};
 pub use host::provider_update::{ProviderUpdate, UpdateState};
-pub use host::scheduled_tasks::{ScheduledTask, TaskChange, TaskEdit};
+pub use host::scheduled_tasks::{
+    FilterTest, NewTask, ScheduledTask, SignatureEdit, TaskChange, TaskDestination, TaskEdit,
+    TaskProject, TaskSetup, TaskWorkspace, WebhookDelivery, WebhookFilter, WebhookRequest,
+    WebhookSettings, WebhookSignature,
+};
 pub use host::tool_approvals::ToolApproval;
 pub use host::usage::{
     CategoryCost, ExternalUsage, LimitsAccount, ModelAlias, ModelPrice, ProviderLimits,
@@ -127,13 +132,14 @@ pub use thread::files::{
 };
 pub use thread::{
     Automation, BackgroundKind, BackgroundTask, BrowserAdjust, BrowserDownload, BrowserFile,
-    BrowserViewItem, BrowserViewport, ChatItem, CompactFirst, Delivery, FileShell, Group,
-    HostResources, LimitPause, Lineage, LineageRow, LocalServer, MAX_BROWSER_FILE_BYTES,
-    MAX_BROWSER_FILES, Pace, ProjectScript, PromptSuggestion, Relation, RemoteOpenTarget,
-    Repository, RunPhase, RunStatus, Schedule, ScheduleKind, ServerBrowserTab,
-    ServerBrowserTabState, SetupPhase, SetupScript, SetupStage, SetupStageKind, SetupStatus,
-    Snapshot, SubagentAsk, SubagentRow, SubagentState, TerminalEvent, ThreadActivity, ThreadEvent,
-    ThreadFailure, Turn, TurnFile, TurnStatus, UsageLimits, UsageWindow, WorktreeSetup,
+    BrowserViewItem, BrowserViewport, ChatItem, CommandOutputFrame, CommandOutputKind,
+    CompactFirst, Delivery, FileShell, Group, HostResources, LimitPause, Lineage, LineageRow,
+    LocalServer, MAX_BROWSER_FILE_BYTES, MAX_BROWSER_FILES, Pace, ProjectScript, PromptSuggestion,
+    QueuedMessage, QueuedSource, Relation, RemoteOpenTarget, Repository, RepositoryDiff, RunPhase,
+    RunStatus, Schedule, ScheduleKind, ServerBrowserTab, ServerBrowserTabState, SetupPhase,
+    SetupScript, SetupStage, SetupStageKind, SetupStatus, Snapshot, SubagentAsk, SubagentRow,
+    SubagentState, TerminalEvent, ThreadActivity, ThreadEvent, ThreadFailure, Turn, TurnDiff,
+    TurnFile, TurnStatus, UsageLimits, UsageWindow, WorktreeSetup,
 };
 pub use thread_placement::Placement;
 pub use thread_reference::ThreadReference;
@@ -141,7 +147,7 @@ pub use thread_sets::{CarriedTools, ThreadSet, ThreadTools};
 pub use thread_signals::Signals;
 pub use thread_state::ThreadState;
 pub use util::rfc3339_millis;
-pub use visible::{from_visible, visible, visible_lines, visible_name};
+pub use visible::{from_visible, hides, visible, visible_lines, visible_name};
 
 #[cfg(test)]
 mod tests;

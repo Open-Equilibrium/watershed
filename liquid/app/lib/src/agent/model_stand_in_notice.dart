@@ -4,10 +4,10 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../format.dart';
+import '../session/model_names.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/tokens.g.dart';
-import 'model_picker.dart' show modelOf;
 import 'notice_box.dart';
 
 class ModelStandInNotice extends StatelessWidget {
@@ -41,12 +41,11 @@ class ModelStandInNotice extends StatelessWidget {
           padding: const EdgeInsets.only(bottom: WsMetrics.space2),
           child: NoticeBox(
             icon: LucideIcons.clock,
-            title: 'Using ${modelOf(providers, using)?.name ?? using.model}',
+            title: 'Using ${modelNameOf(providers, using)}',
             description: '${standIn.provider} is out of usage$resets',
             actions: [
               GhostButton(
-                label:
-                    'Use ${modelOf(providers, wanted)?.name ?? wanted.model}',
+                label: 'Use ${modelNameOf(providers, wanted)}',
                 onPressed: () => unawaited(thread.setModel(wanted)),
               ),
               LiquidIconButton(

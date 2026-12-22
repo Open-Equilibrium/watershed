@@ -54,10 +54,45 @@ pub struct HostNotices {
     pub providers: Vec<ProviderLabel>,
 }
 
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ForceStopEnd {
+    Stopped,
+    ShuttingDown,
+    Shared,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ForceStop {
+    pub end: ForceStopEnd,
+    pub shared_with: u32,
+}
+
 impl Host {
+    pub async fn force_stop(&self, thread: &str) -> Result<ForceStop, String> {
+        let result = self
+            .client
+            .call("orchestration.forceStopThread", json!({"threadId": thread}))
+            .await?;
+        force_stop_of(&result)
+    }
+
     pub async fn notices(&self) -> Result<Watch<HostNotices>, String> {
         notices(&self.client).await
     }
+}
+
+pub(crate) fn force_stop_of(result: &Value) -> Result<ForceStop, String> {
+    let end = match result["outcome"].as_str() {
+        Some("killed" | "released") => ForceStopEnd::Stopped,
+        Some("releasing") => ForceStopEnd::ShuttingDown,
+        Some("shared") => ForceStopEnd::Shared,
+        _ => return Err("T3 did not say whether the agent stopped.".to_owned()),
+    };
+    Ok(ForceStop {
+        end,
+        shared_with: each(&result["sharedWithThreadIds"]).count() as u32,
+    })
 }
 
 pub(crate) async fn notices(client: &Client) -> Result<Watch<HostNotices>, String> {

@@ -95,6 +95,37 @@ class ScheduledTasks extends ChangeNotifier {
     return BridgeAddedRoutine(id: id, webhook: webhook);
   }, 'update the scheduled task');
 
+  Future<BridgeAddedRoutine?> add(
+    HostTasks on,
+    String id,
+    BridgeTaskEdit task,
+  ) => _state.attempt(
+    () => on.host.addScheduledTask(
+      BridgeNewTask(
+        id: id,
+        title: task.title!,
+        prompt: task.prompt!,
+        schedule: task.schedule!,
+        delivery: task.delivery ?? BridgeDelivery.queue,
+        filters: task.filters ?? const [],
+        signature: task.signature,
+        setup: BridgeTaskSetup(
+          project: task.project!,
+          destination: task.destination!,
+          workspace: task.workspace!,
+          model: task.model!,
+          permissions: task.permissions!,
+        ),
+      ),
+    ),
+    'create the scheduled task',
+  );
+
+  Future<String?> renewWebhook(HostTasks on, String id) => _state.attempt(
+    () => on.host.renewTaskWebhook(id),
+    'rotate the webhook URL',
+  );
+
   Future<void> delete(HostTasks on, String id) =>
       _change(() => on.host.deleteScheduledTask(id));
 

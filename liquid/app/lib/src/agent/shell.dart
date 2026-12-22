@@ -362,6 +362,11 @@ class _AgentShellState extends State<AgentShell> with Listening {
       state
         ..showThread = _showAside
         ..revealThread = _reveal;
+      listen(state.taskAsked, () {
+        if (state.taskAsked.value != null) {
+          _settings.value = SettingsSection.scheduledTasks;
+        }
+      });
       listen(state.findAsked, () {
         if (state.findAsked.value != null) _finding.value = true;
       });
@@ -1032,7 +1037,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
   late final Map<Command, VoidCallback> _actions = {
     if (widget.state case final state?) ...{
       Command.diff: () {
-        if (state.thread.git.value.gitThread) _toggleSurface(PanelKind.diff);
+        if (state.thread.diffAvailable) _toggleSurface(PanelKind.diff);
       },
       Command.browser: () => _toggleSurface(PanelKind.browser),
       Command.terminal: () => _toggleSurface(PanelKind.terminal),
@@ -1864,7 +1869,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
                 child: ListenableBuilder(
                   listenable: Listenable.merge([panels, thread.readingChat]),
                   builder: (context, _) {
-                    panels.serverTabs;
+                    panels.meetSession();
                     return SessionCardArea(
                       state: state,
                       workspace: widget.workspace,

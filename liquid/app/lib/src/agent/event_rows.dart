@@ -6,8 +6,10 @@ import '../rust/api/timeline.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
+import 'chat_settings.dart';
 import 'handoff_request_card.dart';
 import 'link_request_card.dart';
+import 'side_thread_trigger.dart';
 import 'ticking.dart';
 import 'work_rows.dart';
 
@@ -151,11 +153,13 @@ class EventRow extends StatefulWidget {
     required this.state,
     required this.item,
     required this.onOpenThread,
+    this.onRetry,
   });
 
   final SessionState state;
   final ItemView item;
-  final ValueChanged<String> onOpenThread;
+  final void Function(String thread, [SideThreadIntent? intent]) onOpenThread;
+  final VoidCallback? onRetry;
 
   @override
   State<EventRow> createState() => _EventRowState();
@@ -224,13 +228,24 @@ class _EventRowState extends State<EventRow> {
         ],
         if (!eventRests(event) && event.kind == BridgeChatEventKind.compaction)
           Icon(LucideIcons.loader, size: 14, color: ws.textFaint),
+        if (widget.onRetry case final retry?)
+          GhostButton(
+            icon: LucideIcons.rotateCcw,
+            label: 'Retry',
+            onPressed: retry,
+          ),
         if (action != null)
           Semantics(
             label: action.spoken,
             excludeSemantics: action.spoken != action.shown,
-            child: GhostButton(
-              label: action.shown,
-              onPressed: () => widget.onOpenThread(event.thread!),
+            child: SideThreadTrigger(
+              onOpen: event.kind == BridgeChatEventKind.subagent
+                  ? (intent) => widget.onOpenThread(event.thread!, intent)
+                  : null,
+              builder: (context, open) => GhostButton(
+                label: action.shown,
+                onPressed: open ?? () => widget.onOpenThread(event.thread!),
+              ),
             ),
           ),
       ],

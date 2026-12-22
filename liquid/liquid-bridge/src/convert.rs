@@ -3,11 +3,11 @@ use meta_harness_core::{
     GuideRun, GuideStop, HostResources, ItemDetail, ItemKind, ItemStatus, Lineage, LineageRow,
     LocalServer, ModelChoice, OptionValue, Pace, PendingRequest, Placement, ProjectScript,
     Provider, PullRequestCheck, PullRequestDetail, PullRequestFile, PullRequestState,
-    PullRequestSummary, Question, Relation, Repository, Request, ReviewGuideState, ReviewThread,
-    RunStatus, ScheduleKind, Signals, Snapshot, Statistics, StepStatus, SubagentAsk, SubagentRow,
-    SubagentState, ThreadChange, ThreadComment, ThreadEvent, ThreadPullRequest, ThreadState,
-    ThreadSummary, TimelineEvent, Turn, TurnStatus, Undoable, Usage, UsageLimits, visible,
-    visible_lines, visible_name,
+    PullRequestSummary, Question, QueuedMessage, QueuedSource, Relation, Repository, Request,
+    ReviewGuideState, ReviewThread, RunStatus, ScheduleKind, Signals, Snapshot, Statistics,
+    StepStatus, SubagentAsk, SubagentRow, SubagentState, ThreadChange, ThreadComment, ThreadEvent,
+    ThreadPullRequest, ThreadState, ThreadSummary, TimelineEvent, Turn, TurnDiff, TurnStatus,
+    Undoable, Usage, UsageLimits, visible, visible_lines, visible_name,
 };
 
 use crate::api::details::{
@@ -17,10 +17,10 @@ use crate::api::details::{
     BridgeSubagentAsk, BridgeSubagentState, BridgeUsageLimits, BridgeUsageWindow,
 };
 use crate::api::events::{
-    BridgeApproval, BridgeApprovalOption, BridgeChangeStatus, BridgeEvent, BridgeEventKind,
-    BridgeFileChange, BridgeHtmlRender, BridgeItem, BridgeItemKind, BridgeOpening, BridgeQuestion,
-    BridgeRenderHeight, BridgeRequest, BridgeSecretField, BridgeSecretRequest, BridgeSteer,
-    BridgeStepStatus, BridgeTaskStep, BridgeUsage,
+    BridgeApproval, BridgeApprovalOption, BridgeChangeStatus, BridgeDiffSection, BridgeEvent,
+    BridgeEventKind, BridgeFileChange, BridgeHtmlRender, BridgeItem, BridgeItemKind, BridgeOpening,
+    BridgeQuestion, BridgeRenderHeight, BridgeRequest, BridgeSecretField, BridgeSecretRequest,
+    BridgeSteer, BridgeStepStatus, BridgeTaskStep, BridgeUsage,
 };
 use crate::api::files::BridgeFileAsset;
 use crate::api::git::{
@@ -35,8 +35,9 @@ use crate::api::session::{
     BridgeThreadSignals, BridgeThreadState, BridgeThreadSummary, BridgeThreadUndo,
 };
 use crate::api::thread::{
-    BridgeContext, BridgeModelUsage, BridgeSnapshot, BridgeStatistics, BridgeToolCalls,
-    BridgeTranscriptItem, BridgeTurn, BridgeTurnStatistics, BridgeTurnStatus,
+    BridgeContext, BridgeModelUsage, BridgeQueuedMessage, BridgeQueuedSource, BridgeSnapshot,
+    BridgeStatistics, BridgeToolCalls, BridgeTranscriptItem, BridgeTurn, BridgeTurnStatistics,
+    BridgeTurnStatus,
 };
 use crate::mirror::Mirror;
 
@@ -447,7 +448,42 @@ pub(crate) fn turn(turn: Turn) -> BridgeTurn {
         added: int(turn.added),
         removed: int(turn.removed),
         checkpoint: turn.checkpoint,
+        repositories_changed: turn.repositories_changed,
+        retryable: turn.retryable,
+        queued: turn.queued.map(queued),
     }
+}
+
+fn queued(message: QueuedMessage) -> BridgeQueuedMessage {
+    let mut shown = BridgeQueuedMessage {
+        source: BridgeQueuedSource::User,
+        routine: None,
+        thread: None,
+        environment: None,
+        title: None,
+        files: message.files.mirror(),
+        has_context: message.has_context,
+    };
+    shown.source = match message.source {
+        QueuedSource::User => BridgeQueuedSource::User,
+        QueuedSource::Routine { task } => {
+            shown.routine = Some(task);
+            BridgeQueuedSource::Routine
+        }
+        QueuedSource::Agent {
+            thread,
+            environment,
+            title,
+        } => {
+            shown.thread = thread;
+            shown.environment = environment;
+            shown.title = title.as_deref().map(visible_name);
+            BridgeQueuedSource::Agent
+        }
+        QueuedSource::Host => BridgeQueuedSource::Host,
+        QueuedSource::Completion => BridgeQueuedSource::Completion,
+    };
+    shown
 }
 
 pub(crate) fn statistics(statistics: Statistics) -> BridgeStatistics {
@@ -627,6 +663,7 @@ fn thread_signals(signals: Signals) -> BridgeThreadSignals {
     BridgeThreadSignals {
         child: signals.child,
         side_chat_of: signals.side_chat_of,
+        provider_subagent: signals.provider_subagent,
         subagents: signals.subagents,
         terminals: signals.terminals,
         request: signals.request,
@@ -1064,6 +1101,44 @@ pub(crate) fn diff_files(diff: &str) -> Vec<(BridgeFileChange, String)> {
         .collect()
 }
 
+pub(crate) fn diff_sections(diff: TurnDiff) -> Vec<(BridgeDiffSection, Vec<String>)> {
+    let own = BridgeDiffSection {
+        repository_path: None,
+        name: String::new(),
+        folder: String::new(),
+        files: Vec::new(),
+    };
+    let others = diff.repositories.into_iter().map(|repository| {
+        let folder = match repository.relative_path.as_str() {
+            "." => String::new(),
+            folder => folder.to_owned(),
+        };
+        let section = BridgeDiffSection {
+            repository_path: Some(repository.repository_path),
+            name: visible_name(&repository.name),
+            folder,
+            files: Vec::new(),
+        };
+        (section, repository.diff)
+    });
+    std::iter::once((own, diff.diff))
+        .chain(others)
+        .filter_map(|(mut section, diff)| {
+            let mut patches = Vec::new();
+            for (mut file, patch) in diff_files(&diff) {
+                if !section.folder.is_empty() {
+                    file.path = format!("{}/{}", section.folder, file.path);
+                    file.shown = visible_name(&file.path);
+                }
+                section.files.push(file);
+                patches.push(patch);
+            }
+            section.folder = visible_name(&section.folder);
+            (!section.files.is_empty()).then_some((section, patches))
+        })
+        .collect()
+}
+
 pub(crate) fn local_servers(servers: Vec<LocalServer>) -> Vec<BridgeLocalServer> {
     servers
         .into_iter()
@@ -1178,6 +1253,8 @@ fn subagent(row: SubagentRow) -> BridgeSubagent {
         phase: row.phase.map(|phase| visible_name(&phase)),
         cached: row.cached,
         place: row.place.map(|place| visible_name(&place)),
+        place_environment: row.place_environment,
+        place_thread: row.place_thread,
         model: row.model.map(|model| visible_name(&model)),
         branch: row.branch.map(|branch| visible_name(&branch)),
         detail: row.detail.map(|detail| visible_name(&detail)),

@@ -1,7 +1,7 @@
 use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use meta_harness_core::remote::connection_lost;
+use meta_harness_core::remote::{connection_lost, may_pass};
 use meta_harness_core::{ThreadEvent, Watch};
 use tokio::sync::{Notify, mpsc, watch};
 
@@ -230,6 +230,47 @@ pub(crate) async fn reconnect<S, T, Fut: Future<Output = Result<T, String>>>(
             answer => return Some(answer),
         }
         until_ended(ended, tokio::time::sleep(pause)).await?;
+        pause = (pause * 2).min(RETRY_MAX);
+    }
+}
+
+pub(crate) trait Items<T> {
+    fn next(&mut self) -> impl Future<Output = Result<Option<T>, String>> + Send;
+}
+
+pub(crate) async fn follow_items<S, T, I: Items<T>, Fut: Future<Output = Result<I, String>>>(
+    ended: &mut watch::Receiver<S>,
+    mut open: impl FnMut() -> Fut,
+    mut deliver: impl FnMut(Result<T, String>) -> bool,
+) {
+    let mut pause = RETRY_FIRST;
+    loop {
+        let error = match until_ended(ended, open()).await {
+            None => return,
+            Some(Err(error)) => error,
+            Some(Ok(mut items)) => loop {
+                match next_item(ended, items.next()).await {
+                    None => return,
+                    Some(Err(error)) => break error,
+                    Some(item) => {
+                        pause = RETRY_FIRST;
+                        if !deliver(item) {
+                            return;
+                        }
+                    }
+                }
+            },
+        };
+        let passes = may_pass(&error);
+        if !deliver(Err(error)) || !passes {
+            return;
+        }
+        if until_ended(ended, tokio::time::sleep(pause))
+            .await
+            .is_none()
+        {
+            return;
+        }
         pause = (pause * 2).min(RETRY_MAX);
     }
 }

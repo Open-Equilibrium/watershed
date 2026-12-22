@@ -60,6 +60,7 @@ class ReviewCommentBox extends StatefulWidget {
     required this.rangeLabel,
     required this.onCancel,
     required this.onComment,
+    this.onQuote,
     this.submitLabel = 'Comment',
     this.text,
   });
@@ -69,6 +70,7 @@ class ReviewCommentBox extends StatefulWidget {
   final String rangeLabel;
   final String submitLabel;
   final VoidCallback onCancel;
+  final VoidCallback? onQuote;
   final ValueChanged<String> onComment;
 
   @override
@@ -90,6 +92,8 @@ class _ReviewCommentBoxState extends State<ReviewCommentBox> {
     final text = _text.text.trim();
     if (text.isNotEmpty) widget.onComment(text);
   }
+
+  void _quote() => _text.text.trim().isEmpty ? widget.onQuote!() : _send();
 
   @override
   Widget build(BuildContext context) {
@@ -136,6 +140,12 @@ class _ReviewCommentBoxState extends State<ReviewCommentBox> {
                   style: smallStyle(ws.textFaint),
                 ),
                 GhostButton(label: 'Cancel', onPressed: widget.onCancel),
+                if (widget.onQuote != null)
+                  GhostButton(
+                    label: 'Quote',
+                    icon: LucideIcons.quote,
+                    onPressed: _quote,
+                  ),
                 PrimaryButton(label: widget.submitLabel, onPressed: _send),
               ],
             ),

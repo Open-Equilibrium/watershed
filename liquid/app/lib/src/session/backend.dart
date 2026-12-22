@@ -7,6 +7,7 @@ import '../rust/api/host_settings.dart';
 import '../rust/api/attachments.dart';
 import '../rust/api/browser.dart';
 import '../rust/api/capabilities.dart';
+import '../rust/api/command_output.dart';
 import '../rust/api/details.dart';
 import '../rust/api/events.dart';
 import '../rust/api/files.dart';
@@ -226,12 +227,14 @@ class HostBackend {
       _host.agentApply(name: name, change: change);
   Future<BridgeAddedRoutine> agentRoutineAdd(
     String name,
+    String id,
     String title,
     String prompt,
     BridgeSchedule schedule,
     BridgeDelivery delivery,
   ) => _host.agentRoutineAdd(
     name: name,
+    id: id,
     title: title,
     prompt: prompt,
     schedule: schedule,
@@ -272,8 +275,28 @@ class HostBackend {
   Future<void> deleteScheduledTask(String id) =>
       _host.deleteScheduledTask(id: id);
 
+  Future<BridgeAddedRoutine> addScheduledTask(BridgeNewTask task) =>
+      _host.addScheduledTask(task: task);
+
+  Future<List<BridgeTaskProject>> taskProjects() =>
+      _host.scheduledTaskProjects();
+
+  Future<String> taskWebhook(String id) => _host.scheduledTaskWebhook(id: id);
+
+  Future<String> renewTaskWebhook(String id) =>
+      _host.renewScheduledTaskWebhook(id: id);
+
+  Future<List<BridgeWebhookDelivery>> taskDeliveries(String id) =>
+      _host.scheduledTaskDeliveries(id: id);
+
+  Future<BridgeWebhookRequest> taskRequest(String id, String delivery) =>
+      _host.scheduledTaskRequest(id: id, delivery: delivery);
+
   Future<void> updateProvider(String instance) =>
       _host.updateProvider(instance: instance);
+
+  Future<BridgeForceStop> forceStop(String thread) =>
+      _host.forceStop(thread: thread);
 
   Future<List<BridgeToolApproval>> toolApprovals() => _host.toolApprovals();
 
@@ -282,6 +305,9 @@ class HostBackend {
 
   Future<List<BridgeGitHubAccountHost>> githubAccounts() =>
       _host.githubAccounts();
+
+  Future<void> setGithubHost(String host, {required bool enabled}) =>
+      _host.setGithubHost(host: host, enabled: enabled);
 
   Future<void> setGithubDefaultAccount(String host, String? account) =>
       _host.setGithubDefaultAccount(host: host, account: account);
@@ -315,6 +341,7 @@ class HostBackend {
     List<BridgeAttachment> attachments = const [],
     List<BridgeReviewComment> reviewComments = const [],
     List<BridgePreviewAnnotation> previewAnnotations = const [],
+    List<BridgeThreadReference> threads = const [],
     BridgeSetChoice choice = defaultSet,
     BridgeToolChanges changes = noToolChanges,
   }) async => SessionBackend._of(
@@ -332,6 +359,7 @@ class HostBackend {
               attachments: attachments,
               reviewComments: reviewComments,
               previewAnnotations: previewAnnotations,
+              threads: threads,
             )
           : project.start(
               thread: thread,
@@ -345,6 +373,7 @@ class HostBackend {
               attachments: attachments,
               reviewComments: reviewComments,
               previewAnnotations: previewAnnotations,
+              threads: threads,
               choice: choice,
               changes: changes,
             ),
@@ -622,9 +651,10 @@ class SessionBackend with HeldOpen {
     compact: compact,
   );
   Future<bool> cancelSetup() => _session.cancelSetup();
+  Future<void> retrySetup(int turn) => _session.retrySetup(turn: turn);
   Future<void> stop() => _session.stop();
   Future<List<BridgeTurn>> turns() => _session.turns();
-  Future<List<BridgeFileChange>> turnChanges(
+  Future<List<BridgeDiffSection>> turnChanges(
     int from,
     int to, {
     required bool hideWhitespace,
@@ -669,6 +699,9 @@ class SessionBackend with HeldOpen {
   Future<void> editQueued(int turn, String text) =>
       _session.editQueued(turn: turn, text: text);
   Future<void> cancelQueued(int turn) => _session.cancelQueued(turn: turn);
+  bool outcomeUnknown(Object error) => callUnanswered(error: '$error');
+  Future<void> moveQueued(int turn, int? before) =>
+      _session.moveQueued(turn: turn, before: before);
   Future<String> title() => _session.title();
   Future<bool> builtIn() => _session.builtIn();
   Future<String?> worktree() => _session.worktree();
@@ -771,6 +804,18 @@ class SessionBackend with HeldOpen {
   Future<void> openInEditor(String editor) =>
       _session.openInEditor(editor: editor);
   Future<BridgeHostResources> hostResources() => _session.hostResources();
+
+  Future<List<String>> terminals() => _session.terminals();
+
+  static var _outputViews = 0;
+
+  Stream<BridgeCommandOutput> commandOutput(int item) {
+    final view = _outputViews++;
+    return _sessionStream(
+      (session) => session.commandOutput(view: view, item: item),
+      (session) => session.commandOutputStop(view: view),
+    );
+  }
 
   Future<void> terminalOpen(
     String terminal, {

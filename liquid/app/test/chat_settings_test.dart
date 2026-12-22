@@ -33,6 +33,7 @@ void main() {
       'chat.json round trip and start as T3 Code has them', () {
     const defaults = ChatSettings();
     expect(defaults.openAtLastMessage, isFalse);
+    expect(defaults.sideThreads, SideThreadPlace.panel);
     expect(defaults.resizeImages, isTrue);
     expect(defaults.confirmArchive, isFalse);
     expect(defaults.confirmDelete, isTrue);
@@ -41,6 +42,7 @@ void main() {
       defaults
           .copyWith(
             openAtLastMessage: true,
+            sideThreads: SideThreadPlace.main,
             resizeImages: false,
             confirmArchive: true,
             confirmDelete: false,
@@ -49,6 +51,7 @@ void main() {
           .toJson(),
     );
     expect(changed.openAtLastMessage, isTrue);
+    expect(changed.sideThreads, SideThreadPlace.main);
     expect(changed.resizeImages, isFalse);
     expect(changed.confirmArchive, isTrue);
     expect(changed.confirmDelete, isFalse);

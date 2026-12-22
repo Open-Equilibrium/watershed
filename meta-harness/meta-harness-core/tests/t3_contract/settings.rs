@@ -1,8 +1,8 @@
 use super::*;
 use meta_harness_core::{
-    AccountRule, AccountRuleKind, BlockState, HostSettingsPatch, ModelAlias, ModelChoice,
-    ModelPrice, ProjectScriptConfig, ProjectSettingsPatch, UsageAnswer, UsagePriceChange,
-    UsageRead, current_period, default_snooze_presets,
+    AccountRule, AccountRuleKind, BlockState, ForceStopEnd, HostSettingsPatch, ModelAlias,
+    ModelChoice, ModelPrice, ProjectScriptConfig, ProjectSettingsPatch, UsageAnswer,
+    UsagePriceChange, UsageRead, current_period, default_snooze_presets,
 };
 
 pub(super) async fn round_trip(host: &remote::Host, home: &Path) {
@@ -132,6 +132,13 @@ async fn github_accounts(host: &remote::Host) {
     let github = hosts.iter().find(|known| known.host == "github.com");
     let saved = &github.unwrap().overrides[0];
     assert_eq!((&*saved.name, &*saved.account), ("acme", "work"));
+    for on in [false, true] {
+        host.set_github_host("github.com", on).await.unwrap();
+        let hosts = host.github_accounts().await.unwrap();
+        let github = hosts.iter().find(|known| known.host == "github.com");
+        assert_eq!(github.unwrap().off, !on);
+        assert_eq!(github.unwrap().overrides.len(), 1);
+    }
     host.set_github_account(&rule(None)).await.unwrap();
     let hosts = host.github_accounts().await.unwrap();
     assert!(hosts.iter().all(|known| known.overrides.is_empty()));
@@ -144,6 +151,11 @@ async fn notices(host: &remote::Host) {
         "{notices:?}"
     );
     assert!(host.update_provider("no-such-provider").await.is_err());
+    assert!(host.force_stop("no-such-thread").await.is_err());
+    let resting = host.threads().await.unwrap();
+    let resting = resting.iter().find(|listed| !listed.thread.running);
+    let stopped = host.force_stop(&resting.unwrap().thread.id).await.unwrap();
+    assert_eq!(stopped.end, ForceStopEnd::Stopped);
 }
 
 async fn workflows(host: &remote::Host) {

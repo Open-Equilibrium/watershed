@@ -450,7 +450,7 @@ class _Sides implements SideChats {
   final opened = <(String?, String)>[];
 
   @override
-  void openSideChat(ThreadKey of, String thread) =>
+  void openSideChat(ThreadKey of, String thread, {bool subagent = false}) =>
       opened.add((of.thread, thread));
 
   @override
