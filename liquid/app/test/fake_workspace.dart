@@ -98,6 +98,7 @@ class FakeWorkspace implements LiquidWorkspace {
   final views = <String, List<BridgeView>>{};
   final texts = <String, String>{};
   final paraStyles = <String, List<BridgeTextStyle>>{};
+  final paraIndents = <String, List<int>>{};
   final textMarks = <String, List<(int, int, BridgeMark)>>{};
   final inserted = <(String, String?, String)>[];
   final languages = <String, String>{};
@@ -432,10 +433,12 @@ class FakeWorkspace implements LiquidWorkspace {
 
   int undos = 0;
   int redos = 0;
+  void Function()? takeBack;
 
   @override
   Future<bool> undo() async {
     undos++;
+    takeBack?.call();
     return true;
   }
 

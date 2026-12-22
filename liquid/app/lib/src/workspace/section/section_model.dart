@@ -154,7 +154,11 @@ class SectionModel extends ChangeNotifier {
     for (var i = 0; i < paras.length; i++) {
       final other = _para(paragraphs[i]);
       final mine = paras[i];
-      if (other.text != mine.text || other.style != mine.style) return false;
+      if (other.text != mine.text ||
+          other.style != mine.style ||
+          other.indent != mine.indent) {
+        return false;
+      }
       final edges = {
         for (final span in [...other.marks, ...mine.marks]) ...[
           span.start,

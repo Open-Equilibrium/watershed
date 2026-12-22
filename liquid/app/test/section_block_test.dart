@@ -78,6 +78,46 @@ void main() {
     expect(reads() - before, inInclusiveRange(1, 2));
   });
 
+  void elsewhere(void Function(String block) change) {
+    final block = kit.blockAt(0);
+    change(block);
+    kit.fake.announce(
+      BridgeResource(
+        kind: BridgeResourceKind.block,
+        page: kit.page,
+        block: block,
+      ),
+    );
+  }
+
+  List<int> indents(WidgetTester tester) => [
+    for (final para in editorOf(tester, 0).model.paras) para.indent,
+  ];
+
+  testWidgets('a paragraph takes the indent it was given elsewhere', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TextPart('Plan\nIdeas')]);
+    elsewhere((block) => kit.fake.paraIndents[block] = [0, 2]);
+    await tester.pumpAndSettle();
+    expect(indents(tester), [0, 2]);
+  });
+
+  testWidgets('Undo after ⇥ gives a paragraph its indent back', (tester) async {
+    await kit.show(tester, const [
+      TextPart('Plan\nIdeas', BridgeTextStyle.bullet),
+    ]);
+    await place(tester, 0, (para: 1, offset: 0));
+    await key(tester, LogicalKeyboardKey.tab);
+    expect(indents(tester), [0, 1]);
+    expect(kit.fake.paraIndents[kit.blockAt(0)], [0, 1]);
+    kit.fake.takeBack = () =>
+        elsewhere((block) => kit.fake.paraIndents[block] = [0, 0]);
+    await kit.workspace.undo();
+    await tester.pumpAndSettle();
+    expect(indents(tester), [0, 0]);
+  });
+
   testWidgets('a Page keeps the heights of its Blocks as one value and reads '
       'them back at once', (tester) async {
     await kit.show(tester, [
