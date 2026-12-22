@@ -58,11 +58,6 @@ fn remove_project_in_t3(home: &Path, repo: &Path) {
     assert!(removed.status.success(), "{removed:?}");
 }
 
-async fn t3_tasks(home: &Path) -> Vec<serde_json::Value> {
-    let list = t3_call(home, "scheduledTasks.subscribe", json!({})).await;
-    list["tasks"].as_array().unwrap().clone()
-}
-
 async fn states(host: &remote::Host) -> Vec<(String, bool)> {
     let routines = host.agent_routines("news-bot").await.unwrap();
     let mut states: Vec<_> = routines

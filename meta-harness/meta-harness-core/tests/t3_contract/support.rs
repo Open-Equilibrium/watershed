@@ -375,3 +375,8 @@ pub(crate) async fn t3_call(
         }
     }
 }
+
+pub(crate) async fn t3_tasks(home: &Path) -> Vec<serde_json::Value> {
+    let list = t3_call(home, "scheduledTasks.subscribe", json!({})).await;
+    list["tasks"].as_array().unwrap().clone()
+}

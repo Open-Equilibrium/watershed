@@ -853,11 +853,116 @@ pub(super) async fn refused_then_stopped(dir: &Path) -> (Service, remote::Host) 
             .ok()
     })
     .await;
+    let later = every_hour("Later", "Check the feeds.");
+    link.a.1.agent_routine_add("news-bot", later).await.unwrap();
     let Hosts {
         a: (stopped, _), b, ..
     } = link;
     stopped.stop().await;
     b
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_routine_added_after_a_refused_move_leaves_with_the_retry() {
+    let dir = tempdir::Dir::new();
+    let b = refused_then_stopped(dir.path()).await;
+    store(dir.path(), "b")
+        .execute_batch("DROP TRIGGER refuse_agent")
+        .unwrap();
+    let (_a, a) = start_service(&dir.path().join("a")).await;
+    left(&a).await;
+    assert_eq!(titles(&b.1).await, ["Later"]);
+    assert!(t3_tasks(&dir.path().join("a")).await.is_empty());
+}
+
+async fn left(source: &remote::Host) {
+    settle("the agent leaves the source", async || {
+        source.agents().await.ok().filter(Vec::is_empty)
+    })
+    .await;
+}
+
+async fn titles(host: &remote::Host) -> Vec<String> {
+    let routines = host.agent_routines("news-bot").await.unwrap();
+    routines.into_iter().map(|routine| routine.title).collect()
+}
+
+async fn answer_lost(listener: tokio::net::TcpListener, address: String, b: &remote::Host) {
+    use tokio::io::AsyncWriteExt;
+    let (here, _) = listener.accept().await.unwrap();
+    let there = tokio::net::TcpStream::connect(address.trim_start_matches("ws://"))
+        .await
+        .unwrap();
+    let ((mut from_a, mut to_a), (mut from_b, mut to_b)) = (here.into_split(), there.into_split());
+    let back = tokio::spawn(async move { tokio::io::copy(&mut from_b, &mut to_a).await });
+    let forth = async {
+        let (mut buffer, mut sent) = (vec![0; 64 * 1024], 0);
+        loop {
+            let read = from_a.read(&mut buffer).await.unwrap();
+            sent += read;
+            if sent > LARGE / 2 {
+                back.abort();
+            }
+            to_b.write_all(&buffer[..read]).await.unwrap();
+        }
+    };
+    let adopted = settle("the destination adopts the agent", async || {
+        (!b.agents().await.unwrap().is_empty()).then_some(())
+    });
+    tokio::select! {
+        () = forth => {}
+        () = adopted => {}
+    }
+}
+
+const LARGE: usize = 512 * 1024;
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_routine_added_after_a_lost_answer_and_a_failed_try_stays_on_the_source() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempdir::Dir::new();
+    let (link, thread) = departing_bot(dir.path()).await;
+    let (a, home) = (&link.a.1, dir.path().join("a"));
+    let sent = every_hour("Sent", "Check the feeds.");
+    a.agent_routine_add("news-bot", sent).await.unwrap();
+    let notes = a.agents().await.unwrap()[0].memory.join("notes.md");
+    std::fs::write(&notes, "x".repeat(LARGE)).unwrap();
+    let mode = |mode| std::fs::set_permissions(&notes, std::fs::Permissions::from_mode(mode));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let links = store(dir.path(), "a");
+    let point_at = |address: &str| {
+        links
+            .execute("UPDATE host_link SET address = ?1", [address])
+            .unwrap();
+    };
+    let address: String = links
+        .query_row("SELECT address FROM host_link", [], |row| row.get(0))
+        .unwrap();
+    point_at(&format!("ws://{}", listener.local_addr().unwrap()));
+    let lost = async {
+        answer_lost(listener, address.clone(), &link.b.1).await;
+        mode(0o000).unwrap();
+    };
+    tokio::join!(lost, depart(&link, &thread));
+    settle("the next try fails for good", async || {
+        move_failed(dir.path(), "news-bot").map(|_| ())
+    })
+    .await;
+    let added = every_hour("Added", "Check the feeds.");
+    a.agent_routine_add("news-bot", added).await.unwrap();
+
+    let Hosts {
+        a: (stopped, _), b, ..
+    } = link;
+    stopped.stop().await;
+    mode(0o600).unwrap();
+    point_at(&address);
+    let (_a, a) = start_service(&home).await;
+    left(&a).await;
+    assert_eq!(titles(&b.1).await, ["Sent"]);
+    let kept = t3_tasks(&home).await;
+    let kept: Vec<_> = kept.iter().map(|task| &task["title"]).collect();
+    assert_eq!(kept, ["Added"]);
 }
 
 async fn destination_at(dir: &Path, answer: bool) -> tokio::sync::mpsc::UnboundedReceiver<()> {

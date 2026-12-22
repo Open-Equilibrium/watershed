@@ -332,14 +332,29 @@ async fn deliver(
     let handoff = handoff.handoff_id().to_owned();
     let delivered = match (agent, tools) {
         (Some((id, agent)), set) => {
-            crate::agents::note_sent(&shared.store.db(), &id, &handoff, &agent.routines)
-                .map_err(Failure::Lasting)?;
+            let earlier = {
+                let db = shared.store.db();
+                let earlier = crate::agents::mark_of(&db, &id, Mark::Sent);
+                let noted = crate::agents::note_sent(&db, &id, &handoff, &agent.routines);
+                noted.and(earlier).map_err(Failure::Lasting)?
+            };
             let agent = AgentCarry {
                 handoff,
                 set,
                 ..agent
             };
-            other.adopt_agent(departed_as, agent).await
+            let adopted = other.adopt_agent(departed_as, agent).await;
+            return adopted.map_err(|error| match answered(error) {
+                Failure::Lasting(refused) => {
+                    let db = shared.store.db();
+                    let kept = crate::agents::set_mark(&db, &id, Mark::Sent, earlier.as_deref());
+                    Failure::Lasting(match kept {
+                        Ok(()) => refused,
+                        Err(kept) => format!("{refused}; {kept}"),
+                    })
+                }
+                passing => passing,
+            });
         }
         (None, Some(tools)) => other.carry_tools(departed_as, tools).await,
         (None, None) => Ok(()),
@@ -382,11 +397,7 @@ async fn mark_failed(
     let agent = crate::agents::of_thread(&shared.store.db(), &shared.home, thread.id())?;
     match agent {
         Some(agent) => {
-            let db = shared.store.db();
-            if handoff.is_some() {
-                crate::agents::set_mark(&db, &agent.id, Mark::Sent, None)?;
-            }
-            crate::agents::set_mark(&db, &agent.id, Mark::MoveFailed, handoff)
+            crate::agents::set_mark(&shared.store.db(), &agent.id, Mark::MoveFailed, handoff)
         }
         None => Ok(()),
     }
