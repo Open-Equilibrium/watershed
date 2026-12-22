@@ -59,6 +59,7 @@ String _readable(BridgeTurn turn) {
 }
 
 const _thumbnail = 32.0;
+const _narrow = 400.0;
 const _visibleTurns = 3;
 const _maxHeight = 168.0;
 
@@ -113,11 +114,13 @@ class _ComposerQueueState extends State<ComposerQueue> {
         ConstrainedBox(
           constraints: const BoxConstraints(maxHeight: _maxHeight),
           child: SingleChildScrollView(
-            child: Column(
-              children: [
-                for (final (index, turn) in _shown.indexed)
-                  _row(context, index, turn),
-              ],
+            child: LayoutBuilder(
+              builder: (context, room) => Column(
+                children: [
+                  for (final (index, turn) in _shown.indexed)
+                    _row(context, index, turn, narrow: room.maxWidth < _narrow),
+                ],
+              ),
             ),
           ),
         ),
@@ -174,7 +177,9 @@ class _ComposerQueueState extends State<ComposerQueue> {
     };
     if (icon == null) return null;
     final ws = context.ws;
-    return Row(
+    final opens = queued.source == BridgeQueuedSource.agent && sender != null;
+    final line = Row(
+      mainAxisSize: MainAxisSize.min,
       spacing: WsMetrics.space1,
       children: [
         Icon(icon, size: 12, color: ws.textFaint),
@@ -186,16 +191,19 @@ class _ComposerQueueState extends State<ComposerQueue> {
             style: smallStyle(ws.textMuted),
           ),
         ),
-        if (queued.source == BridgeQueuedSource.agent && sender != null)
-          GhostButton(
-            label: 'Open thread',
-            onPressed: () => unawaited(
-              environment == null
-                  ? thread.openRelated(sender)
-                  : state.openSource(sender, environment: environment),
-            ),
-          ),
       ],
+    );
+    if (!opens) return line;
+    return Tooltip(
+      message: 'Open thread',
+      child: InkWell(
+        onTap: () => unawaited(
+          environment == null
+              ? thread.openRelated(sender)
+              : state.openSource(sender, environment: environment),
+        ),
+        child: line,
+      ),
     );
   }
 
@@ -243,7 +251,12 @@ class _ComposerQueueState extends State<ComposerQueue> {
     );
   }
 
-  Widget _row(BuildContext context, int index, BridgeTurn turn) {
+  Widget _row(
+    BuildContext context,
+    int index,
+    BridgeTurn turn, {
+    required bool narrow,
+  }) {
     final ws = context.ws;
     final small = smallStyle(ws.textFaint);
     final thread = widget.state.thread;
@@ -290,11 +303,18 @@ class _ComposerQueueState extends State<ComposerQueue> {
                   : () => unawaited(_move(index, 1)),
             ),
           ],
-          GhostButton(
-            label: 'Send now',
-            icon: LucideIcons.arrowUp,
-            onPressed: () => unawaited(thread.sendQueuedNow(turn)),
-          ),
+          if (narrow)
+            _QueueIcon(
+              icon: LucideIcons.arrowUp,
+              message: 'Send now',
+              onTap: () => unawaited(thread.sendQueuedNow(turn)),
+            )
+          else
+            GhostButton(
+              label: 'Send now',
+              icon: LucideIcons.arrowUp,
+              onPressed: () => unawaited(thread.sendQueuedNow(turn)),
+            ),
           _QueueIcon(
             icon: LucideIcons.pencil,
             message: 'Edit in the composer',

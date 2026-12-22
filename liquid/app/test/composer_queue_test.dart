@@ -116,7 +116,7 @@ void main() {
       expectOne(find.text('Queued message 1 of 2, not sent'));
       expectOne(find.text('Routine'));
       expectOne(find.text('Sent by T3 Code'));
-      expectNone(find.text('Open thread'));
+      expectNone(find.byTooltip('Open thread'));
 
       await chat.setTurns([
         runningTurn(1),
@@ -138,7 +138,7 @@ void main() {
       ]);
       expectOne(find.text('Far away'));
       expectOne(find.text('Agent'));
-      await tap(tester, find.text('Open thread').first);
+      await tap(tester, find.byTooltip('Open thread').first);
       expect(chat.state.thread.key.thread, 'thread-2');
     },
   );
