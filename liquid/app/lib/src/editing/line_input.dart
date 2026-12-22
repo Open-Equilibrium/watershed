@@ -10,7 +10,6 @@ typedef _Edit = ({int start, int end, String inserted});
 
 class LineInput with TextInputClient, DeltaTextInputClient {
   static const _remembered = 8;
-  static final _unsendable = RegExp('[\x00\uFEFF]');
 
   LineInput({required this.read, required this.write, required this.closed});
 
@@ -201,9 +200,8 @@ class LineInput with TextInputClient, DeltaTextInputClient {
   static CharacterRange _around(String text, int at) =>
       CharacterRange.at(text, at.clamp(0, text.length));
 
-  static String _sendable(String text) => text.contains(_unsendable)
-      ? text.replaceAll(_unsendable, '\uFFFD')
-      : text;
+  static String _sendable(String text) =>
+      text.replaceAll('\x00', '\uFFFD').replaceAll('\uFEFF', '\uFFFD');
 
   @override
   void updateEditingValueWithDeltas(List<TextEditingDelta> deltas) {
@@ -237,7 +235,8 @@ class LineInput with TextInputClient, DeltaTextInputClient {
     final _Edit? edit;
     if (value.text == text) {
       edit = null;
-    } else if (over >= selection.start &&
+    } else if (over >= 0 &&
+        over >= selection.start &&
         value.text.startsWith(selection.textBefore(text)) &&
         value.text.endsWith(selection.textAfter(text))) {
       edit = (
