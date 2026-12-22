@@ -165,7 +165,7 @@ class SectionBlockState extends State<SectionBlock>
 
   Future<void> _read() async {
     final block = _block;
-    if (block == null) return;
+    if (block == null || _writing != null) return;
     final read = ++_reads;
     final sent = widget.views.sent(block);
     final BridgeAnswer answer;

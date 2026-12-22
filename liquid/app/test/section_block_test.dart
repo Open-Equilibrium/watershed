@@ -56,6 +56,28 @@ void main() {
     ]);
   });
 
+  testWidgets('typing reads the Section back once it is written, not while', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TextPart('Plan')]);
+    await place(tester, 0, (para: 0, offset: 4));
+    int reads() => kit.fake.asked
+        .where((query) => query.kind == BridgeQueryKind.section)
+        .length;
+    final gate = kit.fake.gate = Completer<void>();
+    kit.fake.gatedKinds = {BridgeMutationKind.editSection};
+    final before = reads();
+    await typeIn(tester, 's');
+    await typeIn(tester, '!');
+    expect(reads(), before);
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(sections(), [
+      ['Plans!'],
+    ]);
+    expect(reads() - before, inInclusiveRange(1, 2));
+  });
+
   testWidgets('a Page keeps the heights of its Blocks as one value and reads '
       'them back at once', (tester) async {
     await kit.show(tester, [

@@ -155,7 +155,13 @@ class SectionModel extends ChangeNotifier {
       final other = _para(paragraphs[i]);
       final mine = paras[i];
       if (other.text != mine.text || other.style != mine.style) return false;
-      for (var o = 0; o < mine.text.length; o++) {
+      final edges = {
+        for (final span in [...other.marks, ...mine.marks]) ...[
+          span.start,
+          span.end,
+        ],
+      };
+      for (final o in edges) {
         if (!mapEquals(other.marksAt(o), mine.marksAt(o))) return false;
       }
     }
