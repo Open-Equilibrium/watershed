@@ -26,6 +26,7 @@ use crate::api::files::{
 use crate::api::git::GitCheckout;
 use crate::api::host_notices::BridgeProviderUpdate;
 use crate::api::host_settings::{BridgeHostSettings, BridgeHostSettingsPatch};
+use crate::api::provider_setup::BridgeSetupOffer;
 use crate::api::record::{README, THREAD_FILE, download_dir, record_name, write_folder};
 use crate::api::terminal::{BridgeTerminalEvent, grid};
 use crate::api::thread::{BridgeContext, BridgeSnapshot, BridgeStatistics, BridgeTurn};
@@ -194,6 +195,7 @@ pub enum BridgeProviderStatusKey {
     Error,
 }
 
+#[flutter_rust_bridge::frb]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeProviderStatus {
     pub instance: String,
@@ -207,6 +209,10 @@ pub struct BridgeProviderStatus {
     pub usage_access: Option<bool>,
     pub update: Option<BridgeProviderUpdate>,
     pub problem: Option<BridgeProviderProblem>,
+    pub setup: Option<BridgeSetupOffer>,
+    pub custom_models: Option<Vec<String>>,
+    #[frb(default = false)]
+    pub removable: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -469,6 +475,7 @@ pub struct AgentHost {
     thread_changes: stream::Generation,
     pub(crate) notices: stream::Generation,
     pub(crate) scheduled_tasks: stream::Generation,
+    pub(crate) provider_setups: Mutex<HashMap<String, Arc<stream::Generation>>>,
 }
 
 impl AgentHost {
@@ -486,6 +493,7 @@ impl AgentHost {
             thread_changes: stream::Generation::default(),
             notices: stream::Generation::default(),
             scheduled_tasks: stream::Generation::default(),
+            provider_setups: Mutex::default(),
         })
     }
 
@@ -505,6 +513,7 @@ impl AgentHost {
             thread_changes: stream::Generation::default(),
             notices: stream::Generation::default(),
             scheduled_tasks: stream::Generation::default(),
+            provider_setups: Mutex::default(),
         })
     }
 
@@ -627,6 +636,11 @@ impl AgentHost {
                     message: visible_lines(&problem.message),
                     warning: problem.warning,
                 }),
+                setup: status.setup.mirror(),
+                custom_models: status
+                    .custom_models
+                    .map(|models| models.iter().map(|model| visible_name(model)).collect()),
+                removable: status.removable,
             })
             .collect())
     }

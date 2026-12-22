@@ -12,6 +12,7 @@ use crate::api::events::{BridgeChangeStatus, BridgeEvent, BridgeEventKind, Bridg
 use crate::api::git::{BridgeGitAction, BridgeGitProgressKind, BridgeReviewVerdict};
 use crate::api::host_settings::BridgeHostSettingsPatch;
 use crate::api::project_settings::{BridgeProjectAction, BridgeProjectSettingsPatch};
+use crate::api::provider_setup::BridgeSignInPhase;
 use crate::api::session::{
     AgentHost, AgentProject, AgentSession, BridgeModelFavorite, BridgePermissions,
     BridgePreviewAnnotation, BridgeReviewComment, BridgeThreadChange, BridgeThreadReference,
@@ -1235,6 +1236,21 @@ fn a_host_keeps_its_settings_favorites_and_models_through_the_bridge() {
             .expect("provider statuses")
             .is_empty()
     );
+    let follow = |instance: &str| {
+        let (sender, setups) = std::sync::mpsc::channel();
+        host.provider_setup_with(instance.to_owned(), move |setup| sender.send(setup).is_ok())
+            .expect("the setup is followed");
+        setups
+            .recv_timeout(STREAM_DEADLINE)
+            .expect("the setup in time")
+    };
+    let sign_in = follow("scripted").expect("a setup").sign_in;
+    let sign_in = sign_in.expect("a way to sign in");
+    assert!(sign_in.phase == BridgeSignInPhase::Idle && sign_in.step.is_none());
+    host.provider_setup_stop("scripted".to_owned());
+    const GONE: &str = "This provider instance is no longer available.";
+    assert_eq!(follow("gone").err().as_deref(), Some(GONE));
+    assert!(host.install_provider("gone".to_owned()).is_err());
     host.catalog(
         fixture.repo().to_string_lossy().into_owned(),
         "scripted".to_owned(),
