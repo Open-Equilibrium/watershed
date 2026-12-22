@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
@@ -62,75 +61,34 @@ void main() {
     expectOne(find.byTooltip('Copy code'));
   });
 
-  testWidgets('a finished one-line shell command runs in the thread’s terminal '
-      'once it is clicked', (tester) async {
+  testWidgets('each finished one-line shell command runs, once clicked, in a '
+      'terminal opened for it', (tester) async {
     final chat = await show(tester, 'Try:\n```sh\nnpm test\n```');
+    Iterable<String> terminals(String did) => chat.session.calls
+        .where((call) => call.startsWith('terminal $did'))
+        .map((call) => call.split(' ')[2]);
     expect(chat.actions.where((call) => call.contains('terminal')), isEmpty);
-    await tap(tester, _run);
-    chat.session.emitTerminal(
-      'term-1',
-      const BridgeTerminalEvent(
-        kind: BridgeTerminalKind.output,
-        text: r'$ ',
-        status: '',
-        hasRunningSubprocess: false,
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(
-      chat.actions,
-      containsAllInOrder([
-        startsWith('terminal open term-1'),
-        r'terminal write term-1 "npm test\r"',
-      ]),
-    );
-  });
-
-  testWidgets('a command never goes into a terminal the host already holds, '
-      'and runs nowhere when that is unknown', (tester) async {
-    Iterable<String> touched(FakeSession session) => session.calls.where(
-      (call) => RegExp('^terminal (open|write)').hasMatch(call),
-    );
-    void prompts(FakeSession session, String terminal) => session.emitTerminal(
-      terminal,
-      const BridgeTerminalEvent(
-        kind: BridgeTerminalKind.snapshot,
-        text: r'prod$ ',
-        status: '',
-        hasRunningSubprocess: false,
-      ),
-    );
-    final chat = await showTwoThreads(
-      tester,
-      transcript: [userMessage(1, 'Go'), reply(1, '```sh\nnpm test\n```')],
-    );
-    final session = chat.session..hostTerminals = ['term-1', 'setup-1'];
-    for (final terminal in ['term-2', 'term-3']) {
+    for (var number = 1; number <= 5; number++) {
       await tap(tester, _run);
-      prompts(session, 'term-1');
-      prompts(session, terminal);
+      expectOne(find.text('Terminal $number'));
+      final opened = terminals('open').last;
+      expect(opened, matches('^term-$number-[0-9a-f]{8}(-[0-9a-f]{4}){3}-'));
+      expect(terminals('write'), isNot(contains(opened)));
+      for (final terminal in ['term-1', opened]) {
+        chat.session.emitTerminal(
+          terminal,
+          const BridgeTerminalEvent(
+            kind: BridgeTerminalKind.snapshot,
+            text: r'$ ',
+            status: '',
+            hasRunningSubprocess: false,
+          ),
+        );
+      }
       await tester.pumpAndSettle();
+      expect(chat.actions.last, 'terminal write $opened "npm test\\r"');
     }
-    expect(session.calls, isNot(contains(startsWith('terminal open term-1'))));
-    expect(session.calls.where((call) => call.startsWith('terminal write')), [
-      r'terminal write term-2 "npm test\r"',
-      r'terminal write term-3 "npm test\r"',
-    ]);
-
-    session.calls.clear();
-    session.terminalsError = 'offline';
-    await tap(tester, _run);
-    expectOne(find.text('The command did not run: offline'));
-    session.terminalsError = null;
-    final listed = session.gates['terminals'] = Completer<void>();
-    await tap(tester, _run);
-    final other = FakeSession(id: 'thread-2');
-    await chat.pick('Add tests', other);
-    listed.complete();
-    await tester.pumpAndSettle();
-    expectOne(find.text('The command did not run: its thread was closed.'));
-    expect(touched(session), isEmpty);
-    expect(touched(other), isEmpty);
+    expect(terminals('write').toSet(), hasLength(5));
   });
 
   testWidgets('only a whole, visible, single shell command can run', (

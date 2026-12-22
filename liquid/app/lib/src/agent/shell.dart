@@ -251,7 +251,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
       openCode: widget.capabilities == null ? null : _openCapability,
       onDiff: (turn) => _openDiff(OneTurn(turn)),
       onHosts: () => _settings.value = SettingsSection.agentHosts,
-      onRun: (command) => unawaited(_panels?.runCommand(command)),
+      onRun: (command) => _panels?.runCommand(command),
       onTerminal: (id) => _panels?.openTerminal(id),
       diffSettings: _diffSettings,
     ),
@@ -1808,7 +1808,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
                       viewportWidth: MediaQuery.sizeOf(context).width,
                       onChanges: _openDiff,
                       onRunScript: (script) =>
-                          unawaited(panels.runCommand(' ${script.command}')),
+                          panels.runCommand(' ${script.command}'),
                       onPullRequest: _openPullRequest,
                       onDismiss: _closeCardPopover,
                       maximized: panels.tabs.maximized,
@@ -1830,8 +1830,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
                           listenable: _diffSettings,
                           builder: (context, chat) => ChatCodeScope(
                             wrap: _diffSettings.value.wordWrap,
-                            onRun: (command) =>
-                                unawaited(panels.runCommand(command)),
+                            onRun: panels.runCommand,
                             onError: (text) =>
                                 state.notify(NoticeLevel.error, text),
                             child: chat!,
