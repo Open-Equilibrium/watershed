@@ -7,9 +7,8 @@ use meta_harness_core::{
     Permissions, Placement, PreviewAnnotation, ProjectScript, ProviderLimits, PullRequestState,
     Refs, Relation, RemoteBranches, Repository, ServerBrowserTab, ServerBrowserTabState, Signals,
     SubagentAsk, SubagentRow, SubagentState, ThreadChange, ThreadPullRequest, ThreadState,
-    ThreadSummary, TokenSplit, TurnId, Undoable, UsageBucket, UsageLimits, UsageModel, UsagePoint,
-    UsagePriceChange, UsageProvider, UsageReport, UsageSource, UsageSummary, UsageWindow,
-    WorkflowStepEntry,
+    ThreadSummary, TokenSplit, TurnId, Undoable, UsageBucket, UsageLimits, UsagePriceChange,
+    UsageSource, UsageSummary, UsageWindow, WorkflowStepEntry,
 };
 
 use crate::api::agents::{BridgeAgent, BridgeAgentChange};
