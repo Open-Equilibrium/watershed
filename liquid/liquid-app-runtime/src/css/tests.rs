@@ -731,14 +731,14 @@ fn a_field_part_is_styled_through_its_field_and_counts_as_no_child() {
         (&Value::Null, &json!(3))
     );
     for (css, hint) in [
-        ("input::-webkit-slider-thumb { color: red }", "accent-color"),
+        ("input::-webkit-slider-tick { color: red }", "slider-thumb"),
         ("div::-webkit-scrollbar { width: 1px }", "scrollbar-width"),
         (
             "input::-webkit-color-swatch p { color: red }",
             "nothing can follow",
         ),
         (
-            "input::-webkit-color-swatch:hover { color: red }",
+            "input::-webkit-color-swatch:checked { color: red }",
             "nothing can follow",
         ),
         ("input::-liquid-row { color: red }", "belong to Liquid"),
@@ -792,13 +792,6 @@ fn layers_markers_and_closed_details_reach_flutter_with_their_style() {
         (Some("fixed"), Some("absolute"))
     );
     assert_eq!(shown["bd"], Value::Null);
-    for (css, hint) in [
-        (
-            "summary::-webkit-details-marker { display: none }",
-            "list-style: none",
-        ),
-        ("details::details-content { height: 0 }", "<div>"),
-    ] {
-        assert!(refused(css).contains(hint), "{css}: {}", refused(css));
-    }
+    let content = refused("details::details-content { height: 0 }");
+    assert!(content.contains("<div>"), "{content}");
 }

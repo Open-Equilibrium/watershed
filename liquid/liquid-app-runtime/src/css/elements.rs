@@ -26,6 +26,7 @@ pub struct Elements<'t> {
     around: &'t Surroundings,
     within: BTreeSet<usize>,
     pub searches: Cell<usize>,
+    pub native: Cell<Option<usize>>,
 }
 
 #[derive(Clone, Copy)]
@@ -79,6 +80,9 @@ impl Element for At<'_, '_> {
     }
 
     fn flag(self, name: &str) -> bool {
+        if name == "-liquid-native" {
+            return self.0.native.get() == Some(self.1);
+        }
         if matches!(name, "link" | "any-link" | "visited") {
             let links = matches!(self.node().tag, "a" | "area") && self.attribute("href").is_some();
             return links && name != "visited";
@@ -181,6 +185,7 @@ impl<'t> Elements<'t> {
             around,
             within: BTreeSet::new(),
             searches: Cell::new(MAX_CSS_SEARCHES),
+            native: Cell::new(None),
         };
         let mut waiting = Vec::new();
         elements.add(root, None, None, 0, &mut waiting);

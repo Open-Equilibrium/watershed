@@ -230,7 +230,7 @@ final class _Recorder {
   }
 }
 
-const _painted = {'svg', 'img', 'canvas', 'progress', 'meter', markerTag};
+const _painted = {'svg', 'img', 'canvas', markerTag};
 
 bool _separate(Box box) =>
     box.isWidget ||

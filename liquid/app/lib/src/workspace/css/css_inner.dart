@@ -17,6 +17,7 @@ double innerWidth(Box size, TextShaper shaper) {
     }
     return sum.ceilToDouble();
   }
+  if (size.host.slides) return 129 * style.zoom;
   return lettersWide(
     style,
     shaper,

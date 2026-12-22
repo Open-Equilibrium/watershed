@@ -176,6 +176,11 @@ impl Pass<'_, '_> {
             .chain(now.into_iter().flatten().filter(|(name, _)| *name != "is"))
             .map(|(name, value)| (name.clone(), value.clone()))
             .collect();
+        if node.tag == "meter" {
+            let look = computed.values.get("appearance").and_then(Json::as_str);
+            let native = matches!(look, Some("auto" | "dark"));
+            self.elements.native.set(native.then_some(index));
+        }
         let held = self.containers.len();
         let letter = self.heads(index, &computed);
         self.contain(index, &computed);
@@ -239,10 +244,10 @@ impl Pass<'_, '_> {
         if contains.is_some_and(|kinds| kinds.iter().any(|kind| kind != "normal")) {
             made["ct"] = json!(true);
         }
-        if is_part(node.tag) {
+        let states = self.styles.sensitive(At(self.elements, index));
+        if is_part(node.tag) && states == 0 {
             made["id"] = Json::Null;
         }
-        let states = self.styles.sensitive(At(self.elements, index));
         if states != 0 {
             made["d"] = json!(states);
         }

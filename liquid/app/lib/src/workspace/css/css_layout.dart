@@ -144,6 +144,7 @@ final class BoxLayout {
     }
     for (final box in boxes) {
       box.grid?.place();
+      if (box.slides) slide(box);
     }
   }
 }

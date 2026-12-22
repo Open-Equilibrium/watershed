@@ -1,5 +1,6 @@
 import 'css_box.dart';
 import 'css_columns.dart';
+import 'css_control.dart';
 import 'css_kinds.dart';
 import 'css_layers.dart';
 import 'css_marker.dart';
@@ -75,7 +76,11 @@ final class _Builder implements BoxMaker {
       if (tag == 'select') box.kit = node;
       return box;
     }
-    if (tag == 'meter' || tag == 'progress') return box;
+    if (controlOf(box) == Control.bar) {
+      final drawn = tag == 'progress' && isNative(box.base);
+      if (!drawn) fill(box, children.take(1).toList());
+      return box;
+    }
     if (isTable(box.base)) {
       _tables.make(box, children);
     } else if (_columned(box)) {
@@ -83,7 +88,26 @@ final class _Builder implements BoxMaker {
     } else {
       fill(box, children);
     }
+    if (box.slides) _thumb(box);
     return box;
+  }
+
+  void _thumb(Box range) {
+    final thumb = range.inside(thumbTag);
+    if (thumb == null) return;
+    final look = [
+      range.base,
+      thumb.base,
+    ].where(isNative).firstOrNull?.str('appearance');
+    if (look == null) return;
+    final side = 16 * range.base.zoom;
+    thumb.style = thumb.base = CssStyle({
+      ...thumb.base.map,
+      'appearance': look,
+      'width': side,
+      'height': side,
+      'box-sizing': 'border-box',
+    });
   }
 
   bool _columned(Box box) =>

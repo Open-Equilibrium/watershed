@@ -1,4 +1,5 @@
 use super::live::{control, css, find, run, shown};
+use super::{BARE, exchange_values, load};
 use serde_json::{Value, json};
 
 fn heard(node: &Value, id: &str, on: &str) -> Option<Vec<Value>> {
@@ -391,4 +392,41 @@ fn drawings_take_patterns_and_filters_and_name_what_is_missing() {
         let problem = drawing(inside);
         assert!(problem.contains(hint), "{problem}");
     }
+}
+
+#[test]
+fn what_the_pointer_is_over_survives_a_new_field_before_it() {
+    let source = r#"
+import { useState } from "liquid:app";
+import "./look.css";
+export default function View() {
+  const [more, setMore] = useState(false);
+  return <main><input type="date" />{more && <p>new</p>}<b>b</b><button onClick={() => setMore(true)}>go</button><input type="range" /></main>;
+}
+"#;
+    let look = "button:hover { color: blue } b { color: red } ::-webkit-slider-thumb:hover { opacity: 0.5 }";
+    let render = |handler: u64, value: Value| json!({"op": "render", "view": 1, "method": "dispatch", "args": [handler, value]});
+    let seen = exchange_values(&[
+        load(
+            "app.ts",
+            &[("app.ts", BARE), ("ui.tsx", source), ("look.css", look)],
+        ),
+        json!({"op": "open_view", "view": 1}),
+        render(
+            0,
+            json!({"op": "style", "turn": 1, "version": 1, "around": {"hover": [0, 1, 4]}}),
+        ),
+        render(1, Value::Null),
+    ]);
+    for (answer, at) in [(&seen[2], 2), (&seen[3], 3)] {
+        let value = &answer["value"];
+        let button = &value["children"][0]["children"][at];
+        assert_eq!(button["type"], "button", "{seen:?}");
+        let style = &value["css"]["styles"][button["s"].as_u64().unwrap() as usize];
+        assert_eq!(style["color"], "#0000ffff", "{at}");
+    }
+    let range = &seen[2]["value"]["children"][0]["children"][3];
+    let thumb = &range["children"][1]["children"][0]["children"][0];
+    assert_eq!(thumb["type"], "::-webkit-slider-thumb");
+    assert!(thumb["id"].is_u64() && thumb["d"].is_u64(), "{thumb}");
 }

@@ -107,7 +107,7 @@ function hosted(child, node, key) {
   sweep(node);
   if (type === "details" && !children.some((inner) => inner.type === "summary")) throw new Error("<details> needs a <summary>; it is what the reader sees and opens");
   node.inner = children;
-  return node.out = { type, props, children };
+  return node.out = { type, props, children: [...barsOf(node), ...children] };
 }
 
 function encode(children, parent, out) {

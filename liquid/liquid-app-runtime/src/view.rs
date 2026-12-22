@@ -1,6 +1,6 @@
 use crate::{
     AppError, AppErrorKind, MAX_VIEW_ASKS, MAX_VIEW_NODES, canvas::Canvas, css::Surroundings,
-    engine::Engine, error::run, look::Look, tree,
+    css::parts::is_part, engine::Engine, error::run, look::Look, tree,
 };
 use serde_json::{Value, json};
 use std::{collections::VecDeque, rc::Rc};
@@ -59,7 +59,11 @@ fn places(node: &Value, drawn: bool, next: &mut u32, made: &mut Vec<Option<u32>>
     *next += u32::from(!drawn);
     let drawn = drawn || node["type"] == "img";
     let children = node["children"].as_array().into_iter().flatten();
-    for child in children.filter(|child| child.is_object()) {
+    let elements = children.filter(|child| {
+        let tag = child["type"].as_str();
+        tag.is_some_and(|tag| !is_part(tag))
+    });
+    for child in elements {
         places(child, drawn, next, made);
     }
 }
@@ -271,6 +275,10 @@ impl View {
         let now = |id: &u32| {
             if *id == 0 {
                 return Some(0);
+            }
+            let known = from.map_or(0, |from| from.places.len());
+            if *id as usize >= known {
+                return (known == to.places.len()).then_some(*id);
             }
             let at = held.iter().position(|held| held == id)?;
             let place = Some(u32::try_from(found[at].as_u64()?).ok()?);

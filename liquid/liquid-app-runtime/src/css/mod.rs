@@ -14,7 +14,7 @@ mod installed;
 mod layers;
 mod letter;
 mod media;
-mod parts;
+pub mod parts;
 mod property;
 mod registered;
 mod selector;

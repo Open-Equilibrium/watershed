@@ -75,7 +75,6 @@ final class ContentPainter {
       final collapsed = (box.grid ?? box.cell?.grid)?.collapsed ?? false;
       paintDecor(canvas, ink, rect, box, bordered: !collapsed);
     }
-    if (control == Control.range) NativePainter(canvas, box, rect).thumb();
     if (box.picked) {
       canvas.drawRect(rect, Paint()..color = const Color(0x803297fd));
     }
@@ -108,8 +107,6 @@ final class ContentPainter {
         if (box.bitmap?.image case final image?) {
           _picture(canvas, _snapped(at, box, box.contentRect), at, box, image);
         }
-      case 'progress' || 'meter' when !isNative(box.style):
-        paintPlainBar(canvas, box, space);
       case 'select':
         _choice(canvas, space, box);
         if (hasLook(box.style)) paintArrow(canvas, box, box.inner.shift(at));

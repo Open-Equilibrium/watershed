@@ -1,6 +1,6 @@
 use super::tokens::Token;
 
-const NAMES: [&str; 18] = [
+const NAMES: [&str; 32] = [
     "-webkit-datetime-edit",
     "-webkit-datetime-edit-fields-wrapper",
     "-webkit-datetime-edit-text",
@@ -19,6 +19,20 @@ const NAMES: [&str; 18] = [
     "-webkit-search-cancel-button",
     "-webkit-color-swatch-wrapper",
     "-webkit-color-swatch",
+    "-webkit-slider-container",
+    "-webkit-slider-runnable-track",
+    "-webkit-slider-thumb",
+    "-webkit-progress-inner-element",
+    "-webkit-progress-bar",
+    "-webkit-progress-value",
+    "-webkit-meter-inner-element",
+    "-webkit-meter-bar",
+    "-webkit-meter-optimum-value",
+    "-webkit-meter-suboptimum-value",
+    "-webkit-meter-even-less-good-value",
+    "-webkit-details-marker",
+    "-webkit-file-upload-button",
+    "-webkit-search-decoration",
 ];
 
 pub fn is_part(tag: &str) -> bool {
@@ -38,14 +52,14 @@ pub fn named(token: &Token) -> Result<String, String> {
 fn instead(name: &str) -> &'static str {
     match name {
         _ if name.contains("slider") || name.contains("range") => {
-            "a range keeps its own look; colour it with accent-color"
+            "use ::-webkit-slider-runnable-track or ::-webkit-slider-thumb"
         }
-        _ if name.contains("progress") || name.contains("meter") => {
-            "colour a progress with accent-color, or draw the bar with a div"
+        _ if name.contains("progress") => "use ::-webkit-progress-bar or ::-webkit-progress-value",
+        _ if name.contains("meter") => {
+            "use ::-webkit-meter-bar, ::-webkit-meter-optimum-value, ::-webkit-meter-suboptimum-value or ::-webkit-meter-even-less-good-value"
         }
         _ if name.contains("scrollbar") => "use scrollbar-width",
         "selection" => "selected text keeps the colour of the system",
-        "-webkit-details-marker" => "use summary { list-style: none } or summary::marker",
         "details-content" => "put the content in a <div> and style that",
         "file-selector-button" => "an App opens no files",
         _ => {

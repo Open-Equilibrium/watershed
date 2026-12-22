@@ -56,6 +56,40 @@ function momentParts(node, text) {
   ];
 }
 
+const GRADES = ["optimum-value", "suboptimum-value", "even-less-good-value"];
+const barParts = (name, value, share) => [
+  part(`-webkit-${name}-inner-element`, [part(`-webkit-${name}-bar`, [part(`-webkit-${name}-${value}`, [], { style: { width: `${(share ?? 0) * 100}%` } })])]),
+];
+
+function bounded(props) {
+  const given = (name, usual) => props[name] !== undefined && Number.isFinite(Number(props[name])) ? Number(props[name]) : usual;
+  const least = given("min", 0);
+  const most = Math.max(least, given("max", 1));
+  const held = (name, usual, low) => Math.min(most, Math.max(low, given(name, usual)));
+  return { least, most, held };
+}
+
+function shareOf(props) {
+  const { least, most, held } = bounded(props);
+  return most > least ? (held("value", least, least) - least) / (most - least) : 0;
+}
+
+function gradeOf(props) {
+  const { least, most, held } = bounded(props);
+  const low = held("low", least, least);
+  const high = held("high", most, low);
+  const best = held("optimum", (least + most) / 2, least);
+  const value = held("value", least, least);
+  if (best < low) return value <= low ? 0 : value <= high ? 1 : 2;
+  if (best > high) return value >= high ? 0 : value >= low ? 1 : 2;
+  return value >= low && value <= high ? 0 : 1;
+}
+
+function barsOf({ type, props }) {
+  if (type === "progress") return barParts(type, "value", shareOf(props));
+  return type === "meter" ? barParts(type, GRADES[gradeOf(props)], shareOf(props)) : [];
+}
+
 function partsOf(node, now) {
   const kind = kindOf(node);
   if (node.type === "optgroup") return [part("-liquid-label", [`${node.props.label ?? ""}`]), ...node.inner];
@@ -69,6 +103,7 @@ function partsOf(node, now) {
     }
     case "color": return [part("-webkit-color-swatch-wrapper", [part("-webkit-color-swatch", [], { style: { "background-color": now.value } })])];
     case "number": return lined(part("-webkit-inner-spin-button"));
+    case "range": return [part("-liquid-size"), part("-webkit-slider-container", [part("-webkit-slider-runnable-track", [part("-webkit-slider-thumb")])])];
     case "search": return lined(part("-webkit-search-cancel-button", [], now.value ? {} : { style: { visibility: "hidden" } }));
     default: return [];
   }

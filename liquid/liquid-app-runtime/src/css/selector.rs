@@ -77,7 +77,7 @@ pub trait Element: Copy {
 }
 
 const STATES: &str = ":hover, :active, :focus, :focus-visible, :focus-within, :first-child, :last-child, :only-child, :nth-child(), :nth-last-child(), :nth-of-type(), :first-of-type, :last-of-type, :not(), :is(), :where(), :has(), :lang(), :dir(), :root, :empty, :disabled, :enabled, :checked, :indeterminate, :required, :optional, :valid, :invalid, :user-valid, :user-invalid, :in-range, :out-of-range, :placeholder-shown, :read-only, :read-write, :default, :open, :modal, :link, :any-link, :visited";
-const FLAGS: [&str; 22] = [
+const FLAGS: [&str; 23] = [
     "link",
     "any-link",
     "visited",
@@ -100,6 +100,7 @@ const FLAGS: [&str; 22] = [
     "modal",
     "default",
     "-liquid-list",
+    "-liquid-native",
 ];
 
 impl Selector {
@@ -161,6 +162,19 @@ impl Selector {
                 continue;
             }
             if ended {
+                if let Some(Token::Ident(name)) = tokens.get(index)
+                    && *token == Token::Colon
+                    && matches!(name.as_str(), "hover" | "active")
+                    && selector.generated.is_none()
+                {
+                    let test = pseudo_class(&tokens[index], within)?;
+                    index += 1;
+                    selector.specificity += test.1;
+                    if let Some((_, tests)) = selector.parts.last_mut() {
+                        tests.push(test.0);
+                    }
+                    continue;
+                }
                 return Err(format!("nothing can follow a ::part, not {token}"));
             }
             if let Some(combinator) = pending.take() {
