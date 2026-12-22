@@ -172,6 +172,7 @@ impl AgentHost {
     pub fn agent_routine_add(
         &self,
         name: String,
+        id: String,
         title: String,
         prompt: String,
         schedule: BridgeSchedule,
@@ -180,6 +181,7 @@ impl AgentHost {
         run(self.host.agent_routine_add(
             &name,
             NewRoutine {
+                id: Some(id),
                 title,
                 prompt,
                 schedule: schedule.to_core()?,

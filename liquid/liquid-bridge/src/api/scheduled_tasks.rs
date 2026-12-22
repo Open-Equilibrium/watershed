@@ -160,6 +160,31 @@ impl std::fmt::Debug for BridgeWebhookRequest {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeNewTask {
+    pub id: String,
+    pub title: String,
+    pub prompt: String,
+    pub schedule: BridgeSchedule,
+    pub delivery: BridgeDelivery,
+    pub filters: Vec<BridgeWebhookFilter>,
+    pub setup: BridgeTaskSetup,
+}
+
+impl BridgeNewTask {
+    fn into_core(self) -> Result<NewTask, String> {
+        Ok(NewTask {
+            id: Some(self.id),
+            title: self.title,
+            prompt: self.prompt,
+            schedule: self.schedule.to_core()?,
+            delivery: self.delivery.mirror(),
+            filters: filters(&self.filters),
+            setup: self.setup.into_core()?,
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeTaskEdit {
     pub title: Option<String>,
     pub prompt: Option<String>,
@@ -272,24 +297,8 @@ impl AgentHost {
         .map(Mirror::mirror)
     }
 
-    pub fn add_scheduled_task(
-        &self,
-        title: String,
-        prompt: String,
-        schedule: BridgeSchedule,
-        delivery: BridgeDelivery,
-        filters: Vec<BridgeWebhookFilter>,
-        setup: BridgeTaskSetup,
-    ) -> Result<BridgeAddedRoutine, String> {
-        run(self.host.add_task(NewTask {
-            title,
-            prompt,
-            schedule: schedule.to_core()?,
-            delivery: delivery.mirror(),
-            filters: self::filters(&filters),
-            setup: setup.into_core()?,
-        }))
-        .map(Mirror::mirror)
+    pub fn add_scheduled_task(&self, task: BridgeNewTask) -> Result<BridgeAddedRoutine, String> {
+        run(self.host.add_task(task.into_core()?)).map(Mirror::mirror)
     }
 
     pub fn scheduled_task_projects(&self) -> Result<Vec<BridgeTaskProject>, String> {
