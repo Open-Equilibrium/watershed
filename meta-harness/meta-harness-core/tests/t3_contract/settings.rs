@@ -1,7 +1,8 @@
 use super::*;
 use meta_harness_core::{
-    BlockState, HostSettingsPatch, ModelAlias, ModelPrice, ProjectScriptConfig,
-    ProjectSettingsPatch, UsagePriceChange, UsageRead, current_period, default_snooze_presets,
+    AccountRule, AccountRuleKind, BlockState, HostSettingsPatch, ModelAlias, ModelPrice,
+    ProjectScriptConfig, ProjectSettingsPatch, UsagePriceChange, UsageRead, current_period,
+    default_snooze_presets,
 };
 
 pub(super) async fn round_trip(host: &remote::Host, home: &Path) {
@@ -9,6 +10,7 @@ pub(super) async fn round_trip(host: &remote::Host, home: &Path) {
     settings(host, home).await;
     project_settings(host, home, &repo).await;
     workflows(host).await;
+    github_accounts(host).await;
 }
 
 pub(super) async fn empty_usage(host: &remote::Host) {
@@ -75,6 +77,22 @@ async fn tool_approvals(host: &remote::Host, home: &Path) {
     assert_eq!(host.tool_approvals().await.unwrap(), saved[1..]);
     host.revoke_tool_approvals(&saved).await.unwrap();
     assert!(host.tool_approvals().await.unwrap().is_empty());
+}
+
+async fn github_accounts(host: &remote::Host) {
+    let rule = |account: Option<&str>| AccountRule {
+        host: "github.com".into(),
+        scope: Some((AccountRuleKind::Owner, "Acme".into())),
+        account: account.map(str::to_owned),
+    };
+    host.set_github_account(&rule(Some("work"))).await.unwrap();
+    let hosts = host.github_accounts().await.unwrap();
+    let github = hosts.iter().find(|known| known.host == "github.com");
+    let saved = &github.unwrap().overrides[0];
+    assert_eq!((&*saved.name, &*saved.account), ("acme", "work"));
+    host.set_github_account(&rule(None)).await.unwrap();
+    let hosts = host.github_accounts().await.unwrap();
+    assert!(hosts.iter().all(|known| known.overrides.is_empty()));
 }
 
 async fn workflows(host: &remote::Host) {

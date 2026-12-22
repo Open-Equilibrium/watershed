@@ -11,11 +11,12 @@ use crate::hosts::{Access, ClientKind, HostList};
 use base64::Engine as _;
 
 use crate::{
-    Attachment, AttachmentKind, GitHubRepositoryLookup, GitHubStatus, HostProject, HostSettings,
-    HostSettingsPatch, HostThread, ModelChoice, ModelFavorite, ProjectSettings,
-    ProjectSettingsPatch, Provider, ProviderLimits, ProviderStatus, ResetCreditUse, ThreadMatch,
-    ToolApproval, ToolChanges, UsagePeriod, UsagePriceChange, UsagePrices, UsageRead, UsageSummary,
-    WorkflowDefinitions, WorkflowInbox, WorkflowRunDetail, WorkflowWrite,
+    AccountRule, Attachment, AttachmentKind, GitHubAccountHost, GitHubRepositoryLookup,
+    GitHubStatus, HostProject, HostSettings, HostSettingsPatch, HostThread, ModelChoice,
+    ModelFavorite, ProjectSettings, ProjectSettingsPatch, Provider, ProviderLimits, ProviderStatus,
+    ResetCreditUse, ThreadMatch, ToolApproval, ToolChanges, UsagePeriod, UsagePriceChange,
+    UsagePrices, UsageRead, UsageSummary, WorkflowDefinitions, WorkflowInbox, WorkflowRunDetail,
+    WorkflowWrite,
 };
 
 use super::Host;
@@ -47,6 +48,9 @@ impl Host {
         projects() -> Vec<HostProject> => Call::Host(HostCall::Projects);
         git_projects() -> Vec<HostProject> => Call::Host(HostCall::GitProjects);
         github_status() -> GitHubStatus => Call::Host(HostCall::GitHubStatus);
+        github_accounts() -> Vec<GitHubAccountHost> => Call::Host(HostCall::GitHubAccounts);
+        set_github_account(rule: &AccountRule) -> () =>
+            Call::Host(HostCall::SetGitHubAccount(rule.clone()));
         lookup_repository(repository: &str) -> GitHubRepositoryLookup =>
             Call::Host(HostCall::LookupRepository { repository: repository.to_owned() });
         add_project(root: &str) -> HostProject =>

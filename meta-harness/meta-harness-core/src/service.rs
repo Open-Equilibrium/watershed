@@ -743,6 +743,8 @@ impl Session {
             HostCall::Projects => to(host.projects().await?),
             HostCall::GitProjects => to(host.git_projects().await?),
             HostCall::GitHubStatus => to(host.github_status().await?),
+            HostCall::GitHubAccounts => to(host.github_accounts().await?),
+            HostCall::SetGitHubAccount(rule) => to(host.set_github_account(&rule).await?),
             HostCall::LookupRepository { repository } => {
                 to(host.lookup_repository(&repository).await?)
             }

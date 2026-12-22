@@ -13,6 +13,7 @@ mod config;
 mod details;
 mod fake_t3;
 mod git;
+mod github_accounts;
 mod handoff;
 mod homes;
 mod host;

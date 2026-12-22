@@ -71,6 +71,10 @@ pub use git::{
     ReviewGuideState,
 };
 pub use handoff::{Handoff, HandoffOption, ProjectChoice};
+pub use host::github_accounts::{
+    AccountCandidate, AccountOverride, AccountRule, AccountRuleKind, BrokenAccount,
+    GitHubAccountHost,
+};
 pub use host::project_settings::{
     ProjectFile, ProjectFileStatus, ProjectScriptConfig, ProjectSettings, ProjectSettingsPatch,
 };

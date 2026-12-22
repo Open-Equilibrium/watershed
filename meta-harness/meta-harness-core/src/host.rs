@@ -6,6 +6,7 @@ use futures_util::FutureExt;
 use serde_json::{Value, json};
 
 mod attachments;
+pub(crate) mod github_accounts;
 pub(crate) mod project_settings;
 pub(crate) mod projects;
 pub(crate) mod provider_status;
