@@ -618,6 +618,41 @@ async fn find_thread(client: &Client, id: &str) -> Result<Option<HostThread>, St
         .find(|listed| listed.thread.id == id))
 }
 
+pub(crate) async fn thread_exists(client: &Client, id: &str) -> Result<bool, String> {
+    Ok(existing_threads(client, &[id]).await?.contains(id))
+}
+
+pub(crate) async fn existing_threads(
+    client: &Client,
+    ids: &[&str],
+) -> Result<HashSet<String>, String> {
+    if ids.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let input = json!({"threadIds": ids});
+    let found = client
+        .call("orchestration.getThreadLinkMetadata", input)
+        .await?;
+    let found = ids.iter().filter_map(|id| Some((*id, found.get(*id)?)));
+    let found: Vec<_> = found.collect();
+    if found.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let snapshot = shell_snapshot(client).await?;
+    let projects: HashSet<&str> = each(&snapshot["snapshot"]["projects"])
+        .filter(|p| p["deletedAt"].is_null())
+        .filter_map(|p| p["id"].as_str())
+        .collect();
+    Ok(found
+        .into_iter()
+        .filter(|(_, thread)| {
+            let project = &thread["projectId"];
+            project.is_null() || project.as_str().is_some_and(|id| projects.contains(id))
+        })
+        .map(|(id, _)| id.to_owned())
+        .collect())
+}
+
 async fn listed_threads(client: &Client) -> Result<Vec<HostThread>, String> {
     Ok(threads_of(&shell_snapshot(client).await?))
 }
