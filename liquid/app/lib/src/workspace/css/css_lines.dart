@@ -65,9 +65,10 @@ final class AtomicPart extends Part {
 }
 
 final class SpotPart extends Part {
-  SpotPart(super.piece, {required this.fresh});
+  SpotPart(super.piece, {required this.fresh, required this.back});
 
   final bool fresh;
+  final bool back;
 }
 
 final class TextPart extends Part {
@@ -107,8 +108,8 @@ final class InlineLines {
 
   final List<Part> parts;
   final double height;
-  final double first;
-  final double last;
+  final double? first;
+  final double? last;
   final double width;
   final List<Row> rows;
   final List<Floated> floats;
@@ -195,11 +196,21 @@ final class LinePlacer {
       } else if (more || cut && right > room + 0.01) {
         line.back ? _cutBack(start) : _cut(start, right);
       }
-      if (first < 0) first = baseline;
-      ending = baseline;
+      if (_filled) {
+        if (first < 0) first = baseline;
+        ending = baseline;
+        _lined = true;
+      }
       wide = math.max(wide, right);
     }
-    return InlineLines(_parts, _y, math.max(0, first), ending, wide, _rows);
+    return InlineLines(
+      _parts,
+      _y,
+      _lined ? math.max(0, first) : null,
+      _lined ? ending : null,
+      wide,
+      _rows,
+    );
   }
 
   double get bottom => _y;
@@ -223,6 +234,7 @@ final class LinePlacer {
     if (cut && right > line.left + line.room! + 0.01) {
       line.back ? _cutBack(start, line.left) : _cut(start, right);
     }
+    _lined = _lined || _filled;
     return (baseline, right);
   }
 
@@ -230,8 +242,8 @@ final class LinePlacer {
       InlineLines(
         [..._parts, ...placed],
         _y,
-        math.max(0, edges.first),
-        edges.last,
+        _lined ? math.max(0, edges.first) : null,
+        _lined ? edges.last : null,
         edges.wide,
         _rows,
         floats,
@@ -244,6 +256,8 @@ final class LinePlacer {
     final above = strut.ascent + half;
     return (above, tall - above);
   }
+
+  var _lined = false;
 
   bool _fills(Line line) => line.units.any((unit) {
     final piece = pieces[unit.piece];
@@ -293,6 +307,7 @@ final class LinePlacer {
         (line.turned ? _turned(line, spread, indent) : _run(line, spread)) -
         line.hung;
     final baseline = _settle(filled);
+    _filled = filled;
     for (final spot in _spots) {
       _parts.add(
         spot..rect = Rect.fromLTRB(spot.rect.left, top, spot.rect.left, _y),
@@ -325,7 +340,7 @@ final class LinePlacer {
     final left = _x;
     for (final act in turned.acts) {
       if (act.unit case final unit?) {
-        _unit(unit, spread);
+        _unit(unit, spread, back: act.back);
       } else if (act.enters) {
         _enter(act.piece, first: act.edge);
       } else {
@@ -450,7 +465,7 @@ final class LinePlacer {
     _open.remove(state);
   }
 
-  void _unit(Unit unit, double spread) {
+  void _unit(Unit unit, double spread, {bool back = false}) {
     final piece = pieces[unit.piece];
     _filled = _filled || piece.fills;
     switch (piece.kind) {
@@ -476,7 +491,7 @@ final class LinePlacer {
         break;
       case PieceKind.spot:
         _spots.add(
-          SpotPart(unit.piece, fresh: !_filled)
+          SpotPart(unit.piece, fresh: !_filled, back: back)
             ..rect = Rect.fromLTWH(_x, 0, 0, 0),
         );
     }

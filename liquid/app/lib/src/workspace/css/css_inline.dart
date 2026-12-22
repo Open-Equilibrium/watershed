@@ -142,10 +142,11 @@ List<Unit> unitsOf(List<Piece> pieces, TextShaper shaper, CssStyle base) {
   final text = _Text(pieces, chars);
   final units = <Unit>[];
   var next = 0;
+  final back = base.rtl && base.str('unicode-bidi') != 'plaintext';
   var lead = 0.0;
   for (final (index, piece) in pieces.indexed) {
     if (!piece.fills) {
-      units.add(Unit(index));
+      units.add(Unit(index, back: piece.kind == PieceKind.spot && back));
       continue;
     }
     final first = next;

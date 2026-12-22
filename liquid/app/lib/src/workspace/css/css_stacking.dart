@@ -40,7 +40,14 @@ void arrange(Box top) {
         heavy = visit(piece.host, box.owner, inner) || heavy;
       }
     }
+    void reach(Box? up) {
+      if (up == null || !up.flat || seen.contains(up)) return;
+      reach(up.parent);
+      heavy = visit(up, box.owner, inner) || heavy;
+    }
+
     for (final child in box.children) {
+      reach(child.parent);
       if (!seen.contains(child)) {
         heavy = visit(child, box.owner, inner) || heavy;
       }

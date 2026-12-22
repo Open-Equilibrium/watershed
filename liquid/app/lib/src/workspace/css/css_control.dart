@@ -222,7 +222,7 @@ double? controlBaseline(Box box, Control control, TextShaper shaper) {
       if (swatch == null) return null;
       return (swatch.global - box.global).dy + swatch.size.height;
     case Control.push:
-      return box.children.isEmpty ? box.contentRect.bottom : null;
+      return box.contentRect.bottom;
     case _:
       return null;
   }

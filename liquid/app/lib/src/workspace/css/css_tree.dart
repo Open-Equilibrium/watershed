@@ -485,7 +485,7 @@ final class _Run {
     inlines = [];
     spaced = true;
     last = null;
-    if (!list.any((piece) => piece.fills || piece.edge)) return;
+    if (!list.any((piece) => piece.fills || piece.edge || piece.leans)) return;
     final made = Box('#text', const {}, box.base, pieces: list)
       ..inlines = held
       ..children = [

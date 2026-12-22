@@ -231,3 +231,23 @@
 .tall { height: 900px; }
 ---
 <div className="page"><div className="tall" /><div className="pin"><div className="fill" /><div className="foot" /></div></div>
+
+=== hidden-words-in-buttons
+.page { width: 200px; }
+li { display: grid; list-style: none; }
+button { font: 20px Ahem; width: 100%; aspect-ratio: 1.3; border: 1px solid; padding: 0; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; }
+.r { text-align: right; }
+.m { text-align: center; }
+---
+<div className="page">
+  <li><button><span className="sr">xx xx</span></button></li>
+  <button><span className="sr">xx xx</span>xx</button>
+  <button>xx<span className="sr">xx xx</span></button>
+  <button><div className="sr">xx xx</div></button>
+  <button></button><button><b></b></button><button><div></div></button>
+  <button className="r"><span className="sr">xx xx</span></button>
+  <div className="m"><span className="sr">xx xx</span></div>
+  <div className="r"><span className="sr">xx xx</span></div>
+  <div className="r"><b><span className="sr">xx xx</span></b></div>
+</div>

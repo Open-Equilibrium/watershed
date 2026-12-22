@@ -103,7 +103,7 @@ final class BoxMeasure implements LayoutHost {
     return (
       width: made,
       height: knownHeight >= 0 ? knownHeight : lines.height,
-      baseline: lines.first,
+      baseline: lines.first ?? -1,
       reach: lines.reach(made, back: box.parent!.style.rtl),
       floats: lines.floats,
     );
