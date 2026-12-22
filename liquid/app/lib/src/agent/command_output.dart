@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../height_handle.dart';
 import '../rust/api/command_output.dart';
 import '../terminal/terminal_theme.dart';
@@ -48,15 +49,25 @@ class _LiveCommandOutputState extends State<LiveCommandOutput> {
     if (!Visibility.of(context)) {
       _stop();
     } else if (_frames == null && (_output?.running ?? true)) {
-      _problem = null;
-      _frames = widget.open().listen(
-        (output) => setState(() {
-          _output = output;
-          _problem = null;
-        }),
-        onError: (Object error) => setState(() => _problem = error),
-      );
+      _open();
     }
+  }
+
+  void _open() {
+    _problem = null;
+    _frames = widget.open().listen(
+      (output) => setState(() {
+        _output = output;
+        _problem = null;
+      }),
+      onError: (Object error) => setState(() => _problem = error),
+      onDone: () => _frames = null,
+    );
+  }
+
+  void _retry() {
+    _stop();
+    setState(_open);
   }
 
   @override
@@ -73,13 +84,30 @@ class _LiveCommandOutputState extends State<LiveCommandOutput> {
   @override
   Widget build(BuildContext context) {
     final output = _output;
-    if (output != null && output.text.isNotEmpty) return CommandOutput(output);
+    final shown = output != null && output.text.isNotEmpty
+        ? CommandOutput(output)
+        : null;
     if (_problem case final problem?) {
-      return Text(
-        "Couldn't load output: $problem",
-        style: smallStyle(context.ws.danger),
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ?shown,
+          Row(
+            spacing: WsMetrics.space2,
+            children: [
+              Flexible(
+                child: Text(
+                  "Couldn't load output: $problem",
+                  style: smallStyle(context.ws.danger),
+                ),
+              ),
+              GhostButton(label: 'Retry', onPressed: _retry),
+            ],
+          ),
+        ],
       );
     }
+    if (shown != null) return shown;
     if (output == null) return const OutputNote('Loading output…');
     return output.running
         ? const SizedBox.shrink()

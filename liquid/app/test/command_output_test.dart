@@ -239,4 +239,29 @@ void main() {
     await tester.pumpAndSettle();
     expectOne(find.text("Couldn't load output: gone"));
   });
+
+  testWidgets('output that stops coming says so beside what came, and Retry '
+      'or the next frame goes on', (tester) async {
+    final bench = await openLive(tester);
+    await tap(tester, find.textContaining('npm test').last);
+    await emit(bench, 'line 1');
+    final problem = find.text("Couldn't load output: T3 is reconnecting");
+    bench.session.commandOutputs[2]!.addError('T3 is reconnecting');
+    await tester.pumpAndSettle();
+    expectOne(find.text('line 1'));
+    expectOne(problem);
+    await emit(bench, 'line 1\nline 2');
+    expectNone(problem);
+
+    final ended = bench.session.commandOutputs.remove(2)!
+      ..addError('T3 is reconnecting');
+    await ended.close();
+    await tester.pumpAndSettle();
+    expectOne(problem);
+    await tap(tester, find.text('Retry'));
+    expect(counted(bench, 'output 2'), 2);
+    await emit(bench, 'line 1\nline 2\nline 3');
+    expectNone(problem);
+    expectOne(find.textContaining('line 3'));
+  });
 }
