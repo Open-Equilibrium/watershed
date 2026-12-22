@@ -3253,7 +3253,9 @@ BridgeGitHubAccountHost accountHostOf({
       account: 'home',
     ),
   ],
+  List<BridgeAccountProject> projects = const [],
 }) => BridgeGitHubAccountHost(
+  projects: projects,
   host: host,
   active: active,
   defaultAccount: defaultAccount,
