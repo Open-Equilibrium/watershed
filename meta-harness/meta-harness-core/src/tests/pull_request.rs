@@ -330,7 +330,7 @@ async fn more_projects_than_one_query_takes_are_listed_once_across_batches_by_re
         .enumerate()
         .map(|(n, root)| json!({"id": n.to_string(), "workspaceRoot": root}))
         .collect();
-    let shell = json!({"snapshot": {"projects": projects}});
+    let shell = json!({"snapshot": {"projects": projects, "threads": []}});
     let known = shell.clone();
     let fake = Fake::start(move |tag, payload, id| {
         if tag == SHELL {

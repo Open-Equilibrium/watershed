@@ -171,6 +171,22 @@ async fn news_that_make_no_sense_change_nothing_and_later_ones_still_arrive() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn only_a_whole_snapshot_becomes_the_first_one() {
+    let odd = json!({"title": "without an id"});
+    let known = json!({"id": "p", "workspaceRoot": "/repo"});
+    let fake = Fake::start(move |_, _, id| {
+        let identity = json!({"kind": "snapshot", "resolvedRepositoryIdentityRoots": ["/repo"],
+            "snapshot": {"projects": [known]}});
+        let projects = json!({"kind": "snapshot", "snapshot": {"projects": [known]}});
+        let news = vec![snapshot(std::slice::from_ref(&odd)), identity, projects];
+        let whole = vec![snapshot(&[thread("a", "a")])];
+        vec![chunk(id, news), chunk(id, whole)]
+    })
+    .await;
+    assert_eq!(titles(&fake.client().await).await, ["a"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_shell_that_ends_after_each_snapshot_is_asked_for_again_slowly_and_told_once() {
     let asks: Arc<Mutex<Vec<Instant>>> = Arc::default();
     let log = asks.clone();

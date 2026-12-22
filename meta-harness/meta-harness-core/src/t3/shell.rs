@@ -19,10 +19,15 @@ pub(super) struct Shell {
     told: watch::Sender<News>,
 }
 
-#[derive(Clone, Copy, Default, PartialEq)]
+#[derive(Default)]
 struct News {
     version: u64,
-    ends: u64,
+    ended: u64,
+}
+
+struct Seen {
+    version: u64,
+    number: u64,
 }
 
 fn tell(told: &watch::Sender<News>) {
@@ -31,6 +36,7 @@ fn tell(told: &watch::Sender<News>) {
 
 struct Kept {
     stream: String,
+    number: u64,
     writes: u64,
     latest: Arc<Mutex<Arc<Value>>>,
     task: AbortHandle,
@@ -73,15 +79,15 @@ impl Client {
         Ok(self.shell_as_told().await?.1)
     }
 
-    async fn shell_as_told(&self) -> Result<(News, Arc<Value>), String> {
+    async fn shell_as_told(&self) -> Result<(Seen, Arc<Value>), String> {
         let mut kept = self.shell.kept.lock().await;
-        let ends = self.shell.told.borrow().ends;
         let writes = self.shell.writes.load(Ordering::SeqCst);
         let current = kept
             .as_ref()
             .filter(|kept| kept.writes == writes && self.streams(&kept.stream));
         if current.is_none() {
-            let opened = self.keep_shell(writes).await?;
+            let number = kept.as_ref().map_or(1, |old| old.number + 1);
+            let opened = self.keep_shell(number, writes).await?;
             let same = |old: &Kept| *lock(&old.latest) == *lock(&opened.latest);
             if kept.as_ref().is_some_and(|old| !same(old)) {
                 tell(&self.shell.told);
@@ -89,9 +95,21 @@ impl Client {
             *kept = Some(opened);
         }
         let kept = kept.as_ref().ok_or("T3 sent no threads")?;
-        let version = self.shell.told.borrow().version;
-        let news = News { version, ends };
-        Ok((news, lock(&kept.latest).clone()))
+        let seen = Seen {
+            version: self.shell.told.borrow().version,
+            number: kept.number,
+        };
+        Ok((seen, lock(&kept.latest).clone()))
+    }
+
+    async fn ended(&self, seen: &Seen) -> bool {
+        if self.shell.told.borrow().ended < seen.number {
+            return false;
+        }
+        let kept = self.shell.kept.lock().await;
+        !kept
+            .as_ref()
+            .is_some_and(|kept| kept.number != seen.number && self.streams(&kept.stream))
     }
 
     pub(crate) async fn follow_shell(&self, mut changed: impl FnMut(&Value)) {
@@ -100,12 +118,12 @@ impl Client {
         let mut since = Instant::now();
         loop {
             let known = match self.shell_as_told().await {
-                Ok((news, shell)) => {
-                    if shown != Some(news.version) {
-                        shown = Some(news.version);
+                Ok((seen, shell)) => {
+                    if shown != Some(seen.version) {
+                        shown = Some(seen.version);
                         changed(&shell);
                     }
-                    news
+                    seen
                 }
                 Err(_) if self.closed() => return,
                 Err(_) => {
@@ -113,10 +131,11 @@ impl Client {
                     continue;
                 }
             };
-            let Ok(now) = told.wait_for(|now| *now != known).await.map(|now| *now) else {
+            let news = |now: &News| now.version != known.version || now.ended >= known.number;
+            if told.wait_for(news).await.is_err() {
                 return;
-            };
-            if now.ends != known.ends {
+            }
+            if self.ended(&known).await {
                 if since.elapsed() > PAUSE_MOST {
                     pause = Pause::default();
                 }
@@ -126,7 +145,7 @@ impl Client {
         }
     }
 
-    async fn keep_shell(&self, writes: u64) -> Result<Kept, String> {
+    async fn keep_shell(&self, number: u64, writes: u64) -> Result<Kept, String> {
         let mut stream = self.once(SHELL, json!({}))?;
         let first = tokio::time::timeout(FIRST_WAIT, whole(&mut stream)).await;
         let first = first.ok().flatten().ok_or("T3 sent no threads")?;
@@ -138,10 +157,11 @@ impl Client {
                 take_in(&mut lock(&shown), item);
                 tell(&told);
             }
-            told.send_modify(|news| news.ends += 1);
+            told.send_modify(|news| news.ended = news.ended.max(number));
         });
         Ok(Kept {
             stream: id,
+            number,
             writes,
             latest,
             task: task.abort_handle(),
@@ -159,20 +179,22 @@ async fn whole(stream: &mut Subscription) -> Option<Value> {
 }
 
 fn is_whole(item: &Value) -> bool {
-    let lists = ["threads", "projects"].map(|list| &item["snapshot"][list]);
+    let [threads, projects] = ["threads", "projects"].map(|list| &item["snapshot"][list]);
     let records = |list: &Value| {
         let list = list.as_array();
         list.is_some_and(|list| list.iter().all(|record| record["id"].is_string()))
     };
-    lists.iter().any(|list| !list.is_null())
-        && lists.iter().all(|list| list.is_null() || records(list))
+    item["resolvedRepositoryIdentityRoots"].is_null()
+        && records(threads)
+        && (projects.is_null() || records(projects))
 }
 
 fn take_in(kept: &mut Arc<Value>, mut item: Value) {
+    if is_whole(&item) {
+        *kept = Arc::new(item);
+        return;
+    }
     if item["snapshot"].is_object() && item["resolvedRepositoryIdentityRoots"].is_null() {
-        if is_whole(&item) {
-            *kept = Arc::new(item);
-        }
         return;
     }
     let shell = &mut Arc::make_mut(kept)["snapshot"];
@@ -268,7 +290,7 @@ mod tests {
         });
         let mut told = client.shell.told.subscribe();
         within("the end of the second stream", async {
-            told.wait_for(|news| news.ends == 1).await.map(drop)
+            told.wait_for(|news| news.ended == 2).await.map(drop)
         })
         .await
         .unwrap();
@@ -277,6 +299,37 @@ mod tests {
         fake.received(SHELL, 3).await;
         client.close();
         within("the end of the follower", ended).await.unwrap();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn only_the_end_of_the_newest_stream_asks_for_a_pause() {
+        let asked = AtomicU64::new(0);
+        let fake = Fake::start(move |_, _, id| {
+            let first = asked.fetch_add(1, Ordering::SeqCst) == 0;
+            first.then(|| news(id)).into_iter().collect()
+        })
+        .await;
+        let client = fake.client().await;
+        let ended = async |stream| {
+            let mut told = client.shell.told.subscribe();
+            let end = told.wait_for(|news| news.ended == stream);
+            within("the end of a stream", end).await.map(drop).unwrap();
+        };
+        let (old, _) = client.shell_as_told().await.unwrap();
+        let first = fake.request_id(SHELL);
+        client.shell.write().done();
+        let replacing = async {
+            fake.received(SHELL, 2).await;
+            fake.answer(ok(&first, json!({})));
+            ended(1).await;
+            fake.answer(news(&fake.request_id(SHELL)));
+        };
+        let (new, ()) = tokio::join!(client.shell_as_told(), replacing);
+        let (new, _) = new.unwrap();
+        assert!(!client.ended(&old).await && !client.ended(&new).await);
+        fake.answer(ok(&fake.request_id(SHELL), json!({})));
+        ended(2).await;
+        assert!(client.ended(&new).await);
     }
 
     #[tokio::test]
