@@ -368,3 +368,12 @@
   <div className="row v2"><div className="a" /><div className="b" /><div className="c" /></div>
   <div className="row v3"><div className="a" /><div className="b" /><div className="c" /></div>
 </div>
+
+=== squares-in-shares
+.page { width: 397px; }
+.grid { display: grid; grid-template-columns: repeat(27, minmax(0, 1fr)); gap: 3px; }
+.grid i { display: block; aspect-ratio: 1; }
+.row { display: flex; gap: 3px; }
+.row i { display: block; flex: 1; aspect-ratio: 3 / 2; }
+---
+<div className="page"><div className="grid"><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /></div><div className="row"><i /><i /><i /><i /><i /><i /><i /></div><p>after</p></div>
