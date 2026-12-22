@@ -55,9 +55,10 @@ class CreditUses extends ChangeNotifier {
     return null;
   }
 
-  String? status(LimitAccount account, String window) {
+  String? status(LimitAccount account, [String? window]) {
     for (final use in _spent) {
-      if (use.window == window && use.account.sharesSubscription(account)) {
+      if ((window == null || use.window == window) &&
+          use.account.sharesSubscription(account)) {
         return use.outcome ?? 'Using reset credit…';
       }
     }

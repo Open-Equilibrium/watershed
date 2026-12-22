@@ -206,6 +206,12 @@ double _used(BridgeUsageWindow window) =>
 
 int remainingOf(BridgeUsageWindow window) => (100 - _used(window)).round();
 
+UsagePace? paceOfWindow(BridgeUsageWindow window, int now) =>
+    switch (_elapsed(window, now)) {
+      final elapsed? => _pace(_used(window), elapsed),
+      null => null,
+    };
+
 class PoolMember {
   PoolMember(this.account, this.window, this.refill);
 
@@ -249,6 +255,47 @@ class LimitPool {
 }
 
 const _kinds = {'session': 0, 'weekly': 1, 'monthly': 2, 'other': 3};
+
+typedef LimitsReport = ({
+  List<LimitAccount> accounts,
+  List<BridgeProviderLimits> unread,
+});
+
+bool reportsDriver(BridgeProviderLimits entry, String driver) =>
+    (entry.account?.driver ?? entry.provider) == driver;
+
+LimitsReport limitsReport(HostLimits host, String driver) {
+  final entries = [
+    for (final entry in host.limits)
+      if (reportsDriver(entry, driver)) entry,
+  ];
+  final accounts = collectLimitAccounts([
+    (
+      host: host.host,
+      environment: host.environment,
+      label: host.label,
+      limits: entries,
+    ),
+  ]);
+  bool shown(BridgeProviderLimits entry) {
+    final account = entry.account;
+    if (account == null) return false;
+    final identity = _identity(account);
+    return accounts.any(
+      (known) =>
+          known.redeem.instance == account.instance ||
+          identity.isNotEmpty && known.identity == identity,
+    );
+  }
+
+  return (
+    accounts: accounts,
+    unread: [
+      for (final entry in entries)
+        if (entry.limits.notice != null && !shown(entry)) entry,
+    ],
+  );
+}
 
 int _kindRank(String kind) => _kinds[kind] ?? 3;
 

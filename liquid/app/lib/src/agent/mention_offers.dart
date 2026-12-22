@@ -10,15 +10,23 @@ import 'citation_text.dart';
 import 'composer_commands.dart';
 import 'composer_trigger.dart';
 import 'mention_menu.dart';
+import 'usage_limits_panel.dart';
 
 const _model = 'model';
 const _fork = 'fork';
 
 class MentionOffers extends ChangeNotifier {
-  MentionOffers(this.state, {required this.onModel});
+  MentionOffers(
+    this.state, {
+    required this.onModel,
+    required this.usage,
+    required this.plainDraft,
+  });
 
   final SessionState state;
   final VoidCallback onModel;
+  final UsageLimitsPanel usage;
+  final ValueGetter<bool> plainDraft;
   final menu = OverlayPortalController();
   var choices = const <MentionChoice>[];
   var chosen = 0;
@@ -85,6 +93,9 @@ class MentionOffers extends ChangeNotifier {
       _found = const [];
       if (trigger != null) unawaited(_find(trigger.sign, trigger.query));
     }
+    if (trigger?.sign == '/' && atPromptStart(value.text, trigger!)) {
+      usage.prefetch();
+    }
     final choices = trigger == null
         ? const <MentionChoice>[]
         : _choices(trigger, first: atPromptStart(value.text, trigger));
@@ -99,7 +110,20 @@ class MentionOffers extends ChangeNotifier {
     final wanted = trigger.query.toLowerCase();
     return switch (trigger.sign) {
       '@' => [if (first) ..._agents(wanted), ..._found],
-      '/' => [..._builtIn(wanted, first: first), if (first) ..._found],
+      '/' => [
+        ..._builtIn(wanted, first: first),
+        if (first)
+          for (final found in _found)
+            if (!usage.offered || found.name != usageLimitsCommand) found,
+        if (first && usage.offered && usageLimitsCommand.contains(wanted))
+          (
+            name: usageLimitsCommand,
+            detail: 'Show this provider’s usage limits',
+            label: null,
+            kind: MentionKind.builtIn,
+            icon: '',
+          ),
+      ],
       _ => _found,
     };
   }
@@ -202,6 +226,13 @@ class MentionOffers extends ChangeNotifier {
       put('${choice.kind.sign}${choice.name} ');
     } else if (choice.name == _fork) {
       forkLatest(state, clear: () => put(''));
+    } else if (choice.name == usageLimitsCommand) {
+      if (plainDraft()) {
+        put('');
+        unawaited(usage.open());
+      } else {
+        put('/$usageLimitsCommand ');
+      }
     } else {
       put('');
       onModel();
