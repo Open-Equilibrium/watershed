@@ -13,6 +13,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'archive_preview.dart';
+import 'bounded_picture.dart';
 import 'database_preview.dart';
 import 'delimited_text.dart';
 import 'document_preview.dart';
@@ -750,12 +751,11 @@ class _FilesPanelState extends State<FilesPanel> {
           }
           return SingleChildScrollView(
             padding: const EdgeInsets.all(WsMetrics.space3),
-            child: Image.memory(
-              file.bytes,
+            child: Image(
+              image: BoundedPicture(file.bytes),
               key: const Key('file image'),
               fit: BoxFit.contain,
-              errorBuilder: (context, error, stack) =>
-                  unavailableFilePreview(context),
+              errorBuilder: unshownPicture,
             ),
           );
         },

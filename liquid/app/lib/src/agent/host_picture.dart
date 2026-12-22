@@ -10,6 +10,7 @@ import '../session/backend.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'bounded_picture.dart';
 
 final _scheme = RegExp('^([a-zA-Z][a-zA-Z0-9+.-]+):');
 final _fileUrl = RegExp(r'^file:(?://(?:localhost)?)?(/.*)$');
@@ -54,7 +55,7 @@ class HostPicture extends ImageProvider<HostPicture> {
 
   Future<ui.Codec> _load(ImageDecoderCallback decode) async {
     final asset = await read(session);
-    return decode(await ui.ImmutableBuffer.fromUint8List(asset.bytes));
+    return decodeBounded(asset.bytes, decode);
   }
 
   @override

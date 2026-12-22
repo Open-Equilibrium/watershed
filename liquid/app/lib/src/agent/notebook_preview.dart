@@ -8,6 +8,7 @@ import '../highlight.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/markdown_view.dart';
+import 'bounded_picture.dart';
 import 'file_preview.dart';
 import 'html_render.dart';
 import 'notebook_html.dart';
@@ -333,14 +334,15 @@ class _Cell extends StatelessWidget {
                     ),
                     'Cell $number HTML output',
                   ),
-                (image: final Uint8List bytes, text: _, html: _) =>
-                  Image.memory(
-                    bytes,
-                    fit: BoxFit.contain,
-                    alignment: Alignment.centerLeft,
-                    errorBuilder: (context, error, stack) =>
-                        const SizedBox.shrink(),
-                  ),
+                (image: final Uint8List bytes, text: _, html: _) => Image(
+                  image: BoundedPicture(bytes),
+                  fit: BoxFit.contain,
+                  alignment: Alignment.centerLeft,
+                  errorBuilder: (context, error, stack) =>
+                      error is PictureTooLarge
+                      ? unshownPicture(context, error, stack)
+                      : const SizedBox.shrink(),
+                ),
                 (text: final String text, image: _, html: _) => SelectableText(
                   text,
                   style: mono,
