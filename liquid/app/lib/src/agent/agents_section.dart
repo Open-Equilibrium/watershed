@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../format.dart';
 import '../owned_subtree.dart';
 import '../rust/api/session.dart';
 import '../session/agents_state.dart';
@@ -303,9 +304,7 @@ class AgentIcon extends StatelessWidget {
 
 String nextRun(int at, DateTime now) {
   final time = DateTime.fromMillisecondsSinceEpoch(at);
-  final clock =
-      '${time.hour.toString().padLeft(2, '0')}:'
-      '${time.minute.toString().padLeft(2, '0')}';
+  final clock = formatClock(time);
   final today = DateTime(now.year, now.month, now.day);
   final day = DateTime(time.year, time.month, time.day);
   final days = day.difference(today).inDays;

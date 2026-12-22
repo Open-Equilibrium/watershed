@@ -1,7 +1,12 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
+    show Int64List;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/agents_section.dart';
+import 'package:liquid/src/agent/card_automations.dart';
+import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/agent/session_card_settings.dart';
 import 'package:liquid/src/app.dart';
@@ -94,6 +99,36 @@ void main() {
     expect(
       (kept.timeFormat, kept.showUsageConsumed),
       (TimeFormat.hour12, true),
+    );
+  });
+
+  test('automations and agents say their times in the chosen time format', () {
+    addTearDown(() => clockIs24Hour = true);
+    final at = DateTime(2026, 12, 8, 14, 5);
+    String once() => scheduleLabel(
+      BridgeSchedule(
+        kind: BridgeScheduleKind.once,
+        runAt: at.toIso8601String(),
+        weekdays: Int64List(0),
+      ),
+    );
+    String daily() => scheduleLabel(
+      BridgeSchedule(
+        kind: BridgeScheduleKind.fixedTime,
+        timeOfDay: '07:30',
+        weekdays: Int64List(0),
+      ),
+    );
+    String next() =>
+        nextRun(at.millisecondsSinceEpoch, DateTime(2026, 12, 8, 9));
+    expect(
+      (next(), once(), daily()),
+      ('14:05', 'Once, Dec 8, 2026, 14:05', 'Daily at 07:30'),
+    );
+    clockIs24Hour = false;
+    expect(
+      (next(), once(), daily()),
+      ('2:05 PM', 'Once, Dec 8, 2026, 2:05 PM', 'Daily at 7:30 AM'),
     );
   });
 
