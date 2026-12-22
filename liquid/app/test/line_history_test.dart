@@ -106,6 +106,35 @@ void main() {
       expect(history.redo(now.text)!.text, 'cd');
     });
 
+    testWidgets('keeps apart what is a step of its own', (tester) async {
+      start('a', byKind: true);
+      edit(1, 1, 'b');
+      history.single(() {
+        edit(2, 2, 'c');
+        edit(0, 1, 'x');
+      });
+      edit(3, 3, 'd');
+      now = history.undo(now.text)!;
+      expect(now.text, 'xbc');
+      now = history.undo(now.text)!;
+      expect(now.text, 'ab');
+    });
+
+    testWidgets('starts anew at a seal, and with a text it does not know', (
+      tester,
+    ) async {
+      start('a');
+      edit(1, 1, 'b');
+      history.seal();
+      edit(2, 2, 'c');
+      history.open(now.text);
+      now = history.undo(now.text)!;
+      expect(now.text, 'ab');
+      history.open('other');
+      expect(history.canUndo, isFalse);
+      expect(history.canRedo, isFalse);
+    });
+
     testWidgets('can keep typing, deleting and replacing apart', (
       tester,
     ) async {
