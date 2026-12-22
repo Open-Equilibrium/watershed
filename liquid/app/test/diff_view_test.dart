@@ -251,6 +251,104 @@ void main() {
     expect(session.repositoryGits['/p/api']!.calls.length, greaterThan(read));
   });
 
+  group('a turn that changed several repositories', () {
+    const patch = '@@ -1 +1,2 @@\n a\n+from the server\n';
+    const api = BridgeRepository(
+      name: 'api',
+      repositoryPath: '/p/api',
+      cwd: '/p/api',
+      branch: 'api-work',
+      isRepository: true,
+      changedFiles: 1,
+      insertions: 1,
+      deletions: 0,
+    );
+    final sections = find.byKey(const Key('diff sections'));
+
+    FakeSession changing() => FakeSession()
+      ..repositoryList = [api]
+      ..repositoryChanges = [
+        BridgeDiffSection(
+          repositoryPath: '/p/api',
+          name: 'api',
+          folder: 'services/api',
+          files: [fileOf('services/api/server.txt')],
+        ),
+      ];
+
+    Future<void> pick(WidgetTester tester, Finder picker, String name) async {
+      await tap(tester, picker);
+      await tap(
+        tester,
+        find.descendant(of: find.byType(Menu), matching: find.text(name)),
+      );
+    }
+
+    testWidgets('shows them all, and one of them when it is chosen', (
+      tester,
+    ) async {
+      await show(
+        tester,
+        turns: twoTurns,
+        changes: [fileOf('README.md')],
+        patches: {'services/api/server.txt': patch},
+        session: changing(),
+      );
+      expectOne(find.byTooltip('Repository: All repositories'));
+      expect(find.text('README.md'), findsWidgets);
+      expect(find.text('services/api/server.txt'), findsWidgets);
+      expect(containing('from the server'), findsWidgets);
+
+      await tap(tester, sections);
+      expectOne(find.text('services/api'));
+      await tap(
+        tester,
+        find.descendant(of: find.byType(Menu), matching: find.text('api')),
+      );
+      expectOne(find.byTooltip('Repository: api'));
+      expectNone(find.text('README.md'));
+      expect(find.text('services/api/server.txt'), findsWidgets);
+
+      await chooseScope(tester, 'Latest turn', 'Turn 1');
+      expectOne(find.byTooltip('Repository: All repositories'));
+      expect(find.text('README.md'), findsWidgets);
+
+      await pick(tester, sections, 'acme-api');
+      expect(find.text('README.md'), findsWidgets);
+      expectNone(find.text('services/api/server.txt'));
+    });
+
+    testWidgets('has a Diff in a folder that is no repository itself', (
+      tester,
+    ) async {
+      final session = changing()
+        ..gitBackend = FakeGit(status: gitStatusOf(repository: false));
+      session.repositoryGits['/p/api'] = FakeGit()
+        ..branchFiles = [fileOf('branch.txt')];
+      await show(
+        tester,
+        turns: [turnOf(1, checkpoint: false, repositoriesChanged: true)],
+        session: session,
+      );
+      expect(find.text('services/api/server.txt'), findsWidgets);
+      expectNone(find.textContaining('Revert files'));
+
+      await chooseScope(tester, 'Latest turn', 'Changes');
+      expect(find.text('branch.txt'), findsWidgets);
+      await tap(tester, find.byTooltip('Repository: api'));
+      expectNone(
+        find.descendant(of: find.byType(Menu), matching: find.text('acme-api')),
+      );
+    });
+
+    testWidgets('names no repository when only the folder changed', (
+      tester,
+    ) async {
+      await show(tester, turns: twoTurns, changes: [fileOf('README.md')]);
+      expectNone(sections);
+    });
+  });
+
   testWidgets('a comment is drawn only in the changes and the repository it '
       'was written in', (tester) async {
     const patch = '@@ -1 +1,3 @@\n a\n+b\n+c\n';

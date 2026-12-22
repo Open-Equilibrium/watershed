@@ -1,11 +1,12 @@
 use meta_harness_core::{
-    BrowserViewItem, BrowserViewport, ServerBrowserTab, ServerBrowserTabState, TerminalEvent,
+    BrowserDownload, BrowserViewItem, BrowserViewport, ServerBrowserTab, ServerBrowserTabState,
+    TerminalEvent, visible_name,
 };
 
 use super::{Mirror, from_mirror, mirrors};
 use crate::api::browser::{
-    BridgeBrowserViewItem, BridgeBrowserViewKind, BridgeBrowserViewport, BridgeBrowserViewportKind,
-    BridgeServerBrowserTab, BridgeServerBrowserTabState,
+    BridgeBrowserDownload, BridgeBrowserViewItem, BridgeBrowserViewKind, BridgeBrowserViewport,
+    BridgeBrowserViewportKind, BridgeServerBrowserTab, BridgeServerBrowserTabState,
 };
 use crate::api::terminal::{BridgeTerminalEvent, BridgeTerminalKind};
 
@@ -20,6 +21,7 @@ mirrors! {
         tab, url, title,
         failure_code: failure(&tab.state).map(|failure| failure.0),
         failure: failure(&tab.state).map(|failure| failure.1),
+        download: download(&tab.state), opener,
         state, can_go_back, can_go_forward, agent, reveal, reveal_force, hidden, viewport,
         color_scheme, zoom_factor,
     }
@@ -27,7 +29,22 @@ mirrors! {
 
 fn failure(state: &ServerBrowserTabState) -> Option<Failure> {
     match state {
-        ServerBrowserTabState::Failed { code, description } => Some((*code, description.clone())),
+        ServerBrowserTabState::Failed {
+            code, description, ..
+        } => Some((*code, description.clone())),
+        _ => None,
+    }
+}
+
+fn download(state: &ServerBrowserTabState) -> Option<BridgeBrowserDownload> {
+    match state {
+        ServerBrowserTabState::Failed {
+            download: Some(BrowserDownload { id, name }),
+            ..
+        } => Some(BridgeBrowserDownload {
+            id: id.clone(),
+            name: visible_name(name),
+        }),
         _ => None,
     }
 }
@@ -105,10 +122,15 @@ pub(crate) fn view_item(item: BrowserViewItem) -> Result<BridgeBrowserViewItem, 
             frame: BrowserViewItem::frame_bytes(&data)?,
             ..empty(BridgeBrowserViewKind::Frame)
         },
-        BrowserViewItem::Message(message) => BridgeBrowserViewItem {
-            message: message.to_string(),
-            ..empty(BridgeBrowserViewKind::Message)
-        },
+        BrowserViewItem::Message(mut message) => {
+            if let Some(serde_json::Value::String(name)) = message.get_mut("fileName") {
+                *name = visible_name(name);
+            }
+            BridgeBrowserViewItem {
+                message: message.to_string(),
+                ..empty(BridgeBrowserViewKind::Message)
+            }
+        }
         BrowserViewItem::Closed { code, reason } => BridgeBrowserViewItem {
             message: reason,
             code: i64::from(code),

@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import '../browser/browser_address.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../owned_subtree.dart';
@@ -291,6 +292,14 @@ Future<void> openInBrowser(SessionState state, String url) async {
     return;
   }
   await _openWithSystem(state, url);
+}
+
+VoidCallback? openerOf(SessionState state, Uri url) {
+  final address = '$url';
+  final elsewhere = state.thread.address != null && browserIsLoopback(url);
+  return elsewhere || !canOpenInBrowser(address)
+      ? null
+      : () => unawaited(openInBrowser(state, address));
 }
 
 Future<void> openLink(SessionState state, String url) async {

@@ -1,6 +1,7 @@
 part of 'session_state.dart';
 
 const newSideChat = 'Side chat';
+const newSubagent = 'Subagent';
 
 typedef SideMessage = ({
   String text,
@@ -11,7 +12,7 @@ typedef SideMessage = ({
 });
 
 abstract interface class SideChats {
-  void openSideChat(ThreadKey of, String thread);
+  void openSideChat(ThreadKey of, String thread, {bool subagent = false});
   void dropSideChat(ThreadKey of, String thread);
   bool holdsSideChat(ThreadKey of, String thread);
 }
@@ -66,6 +67,31 @@ extension SideChatState on SessionState {
 }
 
 extension SideChatActions on ThreadSession {
+  ThreadKey? get _panelThread {
+    final main = _state.main;
+    if (main == null) return key;
+    final shown = main.open.value;
+    return main.sideChats?.holdsSideChat(shown, key.thread) ?? false
+        ? shown
+        : null;
+  }
+
+  bool _isParent(String id) =>
+      lineage.value?.rows.any(
+        (row) =>
+            row.threadId == id &&
+            (row.relation == BridgeLineageRelation.parentAgent ||
+                row.relation == BridgeLineageRelation.parentThread),
+      ) ??
+      false;
+
+  SideThreadPlace _placeOf(String id, SideThreadIntent? intent) {
+    final child = _state.listedThread(id, host)?.thread.signals.child ?? false;
+    if (_isParent(id) || intent == null && !child) return SideThreadPlace.main;
+    final settings = _state.chatSettings?.value ?? const ChatSettings();
+    return settings.sideThreadPlace(intent ?? SideThreadIntent.primary);
+  }
+
   String? get sideChatRefusal {
     if (draft) return 'Side chats start after the first message.';
     if (_session == null) return 'This thread is not connected.';

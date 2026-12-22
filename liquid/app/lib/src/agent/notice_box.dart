@@ -21,6 +21,9 @@ class NoticeBox extends StatelessWidget {
   final String? description;
   final List<Widget> actions;
 
+  static Widget detail(BuildContext context, String text) =>
+      Text(text, style: smallStyle(context.ws.textMuted));
+
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -34,12 +37,12 @@ class NoticeBox extends StatelessWidget {
           const SizedBox(width: WsMetrics.space3),
           Expanded(
             child: Column(
+              mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (title case final title?)
                   Text(title, style: compactStyle(ws.text, FontWeight.w600)),
-                if (description case final text?)
-                  Text(text, style: smallStyle(ws.textMuted)),
+                if (description case final text?) detail(context, text),
                 ?below,
               ],
             ),

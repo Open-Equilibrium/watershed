@@ -4,6 +4,7 @@ import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
 
+import '../media_type.dart';
 import '../rust/api/drawing.dart';
 import '../rust/api/media.dart';
 import '../rust/api/workspace.dart';

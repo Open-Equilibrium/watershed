@@ -73,10 +73,28 @@ pub struct BridgeProviderUpdate {
     pub message: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeProviderLabel {
+    pub instance: String,
+    pub driver: String,
+    pub name: String,
+    pub told_apart: bool,
+    pub models: Vec<BridgeModelLabel>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeModelLabel {
+    pub id: String,
+    pub name: String,
+}
+
+#[flutter_rust_bridge::frb]
 #[derive(Debug, Clone, PartialEq)]
 pub struct BridgeHostNotices {
     pub pressure: Option<BridgeHostPressure>,
     pub updates: Vec<BridgeProviderUpdate>,
+    #[frb(default = "const []")]
+    pub providers: Vec<BridgeProviderLabel>,
 }
 
 impl AgentHost {

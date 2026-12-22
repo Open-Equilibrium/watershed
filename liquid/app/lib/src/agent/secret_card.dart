@@ -9,6 +9,7 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'secret_box.dart';
 import 'session_menus.dart';
 
 final _variableName = RegExp(r'^[A-Z][A-Z0-9_]*$');
@@ -72,7 +73,7 @@ class _SecretCardState extends State<SecretCard> with Listening<SecretCard> {
 
   void _forget() {
     for (final input in _inputs) {
-      input.controller.clear();
+      input.forget();
     }
   }
 
@@ -150,9 +151,7 @@ class _SecretCardState extends State<SecretCard> with Listening<SecretCard> {
                     Row(
                       spacing: WsMetrics.space2,
                       children: [
-                        Expanded(
-                          child: _box(context, _inputs.single, prefixed: true),
-                        ),
+                        Expanded(child: _box(_inputs.single, prefixed: true)),
                         ..._buttons(),
                       ],
                     )
@@ -166,7 +165,7 @@ class _SecretCardState extends State<SecretCard> with Listening<SecretCard> {
                             input.label,
                             style: smallStyle(ws.textMuted, WsMetrics.fwMedium),
                           ),
-                          _box(context, input),
+                          _box(input),
                         ],
                       ),
                     Row(
@@ -256,73 +255,31 @@ class _SecretCardState extends State<SecretCard> with Listening<SecretCard> {
     ),
   );
 
-  Widget _box(BuildContext context, _Input input, {bool prefixed = false}) {
-    final ws = context.ws;
+  Widget _box(_Input input, {bool prefixed = false}) {
     final field = input.field;
-    final prefix = prefixed && _variableName.hasMatch(field.label)
-        ? field.label
-        : null;
-    final obscured = field.secret && !input.shown;
-    return Container(
-      height: WsMetrics.sizeButton,
-      decoration: roundedBox(ws.card, border: ws.borderStrong),
-      child: Row(
-        children: [
-          if (prefix != null)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-              decoration: BoxDecoration(
-                border: Border(right: BorderSide(color: ws.border)),
-              ),
-              child: Text(
-                prefix,
-                style: monoStyle(context, color: ws.textMuted),
-              ),
-            ),
-          Expanded(
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: prefix == null
-                    ? WsMetrics.space3
-                    : WsMetrics.space2,
-              ),
-              child: Semantics(
-                label: input.label,
-                child: TextField(
-                  controller: input.controller,
-                  focusNode: input.focus,
-                  obscureText: obscured,
-                  enableSuggestions: !field.secret,
-                  autocorrect: false,
-                  textInputAction: TextInputAction.done,
-                  style: uiStyle(ws.text),
-                  decoration: InputDecoration(
-                    isCollapsed: true,
-                    border: InputBorder.none,
-                    hintText:
-                        field.placeholder ??
-                        (field.secret ? 'Paste the secret' : null),
-                    hintStyle: uiStyle(ws.textPlaceholder),
-                  ),
-                  onChanged: (_) => setState(() {}),
-                  onSubmitted: (_) {
-                    if (_ready) unawaited(_answer());
-                  },
-                ),
-              ),
-            ),
-          ),
-          if (field.secret)
-            Semantics(
+    return SecretBox(
+      input,
+      label: input.label,
+      hint: field.placeholder ?? (field.secret ? 'Paste the secret' : null),
+      prefix: prefixed && _variableName.hasMatch(field.label)
+          ? field.label
+          : null,
+      secret: field.secret,
+      shown: input.shown,
+      onChanged: (_) => setState(() {}),
+      onSubmitted: (_) {
+        if (_ready) unawaited(_answer());
+      },
+      trailing: field.secret
+          ? Semantics(
               toggled: input.shown,
               child: LiquidIconButton(
                 icon: input.shown ? LucideIcons.eyeOff : LucideIcons.eye,
                 tooltip: 'Show ${field.label}',
                 onPressed: () => setState(() => input.shown = !input.shown),
               ),
-            ),
-        ],
-      ),
+            )
+          : null,
     );
   }
 
@@ -369,25 +326,14 @@ class _SecretCardState extends State<SecretCard> with Listening<SecretCard> {
   }
 }
 
-class _Input {
+class _Input extends SecretInput {
   _Input(this.field);
 
   final BridgeSecretField field;
-  final controller = TextEditingController();
-  final focus = FocusNode();
   bool shown = false;
-
-  bool get empty => controller.text.trim().isEmpty;
 
   String get label =>
       field.optional ? '${field.label} (optional)' : field.label;
-
-  void dispose() {
-    controller
-      ..clear()
-      ..dispose();
-    focus.dispose();
-  }
 }
 
 class _Link extends StatelessWidget {

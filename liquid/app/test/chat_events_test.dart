@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/side_chat.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/rust/api/timeline.dart';
@@ -73,9 +74,8 @@ void main() {
     }
   });
 
-  testWidgets('a fork, a created thread and a subagent open their thread', (
-    tester,
-  ) async {
+  testWidgets('a fork and a created thread open in the Chat, a subagent beside '
+      'it', (tester) async {
     for (final (kind, label, button) in [
       (BridgeChatEventKind.fork, 'Conversation fork', 'Open fork'),
       (
@@ -99,7 +99,9 @@ void main() {
       );
       expectOne(find.text(label, findRichText: true));
       await tap(tester, find.text(button));
-      expect(chat.state.open.value.thread, 'thread-9');
+      final beside = kind == BridgeChatEventKind.subagent;
+      expect(chat.state.open.value.thread, beside ? 'thread-1' : 'thread-9');
+      expect(find.byType(SideChatPane), beside ? findsOneWidget : findsNothing);
     }
   });
 
