@@ -35,6 +35,11 @@ TextSpan markedText(
   Color color,
 ) {
   var at = 0;
+  InlineSpan placed(InlineSpan span) {
+    at += span.toPlainText().length;
+    return span;
+  }
+
   TextSpan marked(TextSpan span) {
     final text = span.text ?? '';
     final from = at;
@@ -67,7 +72,7 @@ TextSpan markedText(
     at += text.length;
     final children = [
       for (final child in span.children ?? const <InlineSpan>[])
-        child is TextSpan ? marked(child) : child,
+        if (child is TextSpan) marked(child) else placed(child),
     ];
     return TextSpan(
       text: cuts.isEmpty ? span.text : null,

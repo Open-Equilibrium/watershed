@@ -661,6 +661,11 @@ final _reserved = <(Area?, Keys, String)>[
   ),
   (null, const Keys(LogicalKeyboardKey.keyC, meta: true), 'Copy'),
   (null, const Keys(LogicalKeyboardKey.keyV, meta: true), 'Paste'),
+  (
+    null,
+    const Keys(LogicalKeyboardKey.keyV, meta: true, shift: true),
+    'Paste as Plain Text',
+  ),
   (null, const Keys(LogicalKeyboardKey.keyX, meta: true), 'Cut'),
   (null, const Keys(LogicalKeyboardKey.keyA, meta: true), 'Select All'),
   (null, const Keys(LogicalKeyboardKey.keyZ, meta: true), 'Undo'),

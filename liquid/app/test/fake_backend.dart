@@ -125,6 +125,9 @@ BridgeHostSettings fakeHostSettings({
   keepAwake: true,
 );
 
+String keyFile(int stored) =>
+    '/home/me/.t3/userdata/secrets/files/${'$stored'.padLeft(32, '0')}';
+
 class FakeAgentHost with CallHooks implements HostBackend {
   FakeAgentHost({FakeSession? session, FakeGit? git})
     : session = session ?? FakeSession(),
@@ -246,6 +249,16 @@ class FakeAgentHost with CallHooks implements HostBackend {
 
   @override
   Future<void> discardAttachment(String id) async => discarded.add(id);
+
+  final keysStored = <({String thread, String value})>[];
+  var storesKeys = true;
+
+  @override
+  Future<String?> storePastedKey(String thread, String value) async {
+    keysStored.add((thread: thread, value: value));
+    await hook('store key');
+    return storesKeys ? keyFile(keysStored.length) : null;
+  }
 
   @override
   Future<SessionBackend> open(String root, String id) async {

@@ -7,11 +7,14 @@ import '../controls.dart';
 import '../text.dart';
 import '../rust/api/events.dart';
 import '../rust/api/session.dart';
+import '../session/pasted_keys.dart';
 import '../session/session_state.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'citation_text.dart';
+import 'pasted_key_chips.dart';
 import 'read_delay.dart';
 
 const _advanceDelay = Duration(milliseconds: 200);
@@ -33,6 +36,8 @@ class _QuestionCardState extends State<QuestionCard> with ReadDelay {
 
   final _typed = <String, String>{};
   final _texts = <String, TextEditingController>{};
+  final _keys = <String, PastedKeys>{};
+  final _field = FocusNode(debugLabel: 'answer');
   final _card = FocusNode(debugLabel: 'question');
   Timer? _advance;
 
@@ -48,8 +53,45 @@ class _QuestionCardState extends State<QuestionCard> with ReadDelay {
   bool _isTyped(BridgeQuestion question) =>
       (_typed[question.id] ?? '').trim().isNotEmpty;
 
-  bool get _answered => _values(_question).isNotEmpty;
-  bool get _complete => _questions.every((q) => _values(q).isNotEmpty);
+  bool get _answered => _answers(_question);
+  bool get _complete => _questions.every(_answers);
+
+  bool _answers(BridgeQuestion question) =>
+      _values(question).isNotEmpty && _keysOf(question).isEmpty;
+
+  PastedKeys _keysOf(BridgeQuestion question) =>
+      _keys.putIfAbsent(question.id, () => PastedKeys()..addListener(_changed));
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  late final _pastedKeys = PastedKeyFormatter(
+    onKeys: (keys) => _keysOf(_question).add(keys),
+    fillSecret: widget.thread.fillSecret,
+  );
+
+  void _write(BridgeQuestion question, String text) => setState(() {
+    _typed[question.id] = text;
+    replaceDraft(_textOf(question), textAtEnd(text));
+  });
+
+  Future<void> _secure(BridgeQuestion question) {
+    final keys = _keysOf(question);
+    _field.requestFocus();
+    return widget.thread.secureKeys(
+      keys,
+      into: (files) {
+        if (!mounted) return false;
+        final typed = _typed[question.id] ?? '';
+        final references = keys.secure(files, typed);
+        if (references.isNotEmpty) {
+          _write(question, withAppended(typed, references));
+        }
+        return true;
+      },
+    );
+  }
 
   @override
   void initState() {
@@ -60,16 +102,24 @@ class _QuestionCardState extends State<QuestionCard> with ReadDelay {
   @override
   void dispose() {
     _advance?.cancel();
+    final left = [for (final keys in _keys.values) ...keys.items];
+    if (left.isNotEmpty) {
+      final thread = widget.thread;
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => thread.takeKeys(left),
+      );
+    }
     for (final text in _texts.values) {
       text.dispose();
     }
+    _field.dispose();
     _card.dispose();
     super.dispose();
   }
 
   TextEditingController _textOf(BridgeQuestion question) => _texts.putIfAbsent(
     question.id,
-    () => TextEditingController(text: _typed[question.id]),
+    () => CitationText(text: _typed[question.id], onOpen: (_) {}),
   );
 
   void _go(int index) => setState(() {
@@ -129,6 +179,8 @@ class _QuestionCardState extends State<QuestionCard> with ReadDelay {
     final question = _question;
     final count = _questions.length;
     final ready = _last ? _complete : _answered;
+    final pasted = _keysOf(question);
+    final typed = _typed[question.id] ?? '';
     final label = !_last
         ? 'Next question'
         : count > 1
@@ -196,18 +248,38 @@ class _QuestionCardState extends State<QuestionCard> with ReadDelay {
                       if (question.custom)
                         composingField(
                           _textOf(question),
-                          TextField(
-                            key: const Key('answer'),
-                            controller: _textOf(question),
-                            onEditingComplete: () {},
-                            onChanged: (value) =>
-                                setState(() => _typed[question.id] = value),
-                            decoration: InputDecoration.collapsed(
-                              hintText: question.options.isEmpty
-                                  ? 'Type your answer'
-                                  : 'Type your own answer, or leave this blank to use the selected option',
-                              hintStyle: TextStyle(color: ws.textFaint),
+                          Focus(
+                            canRequestFocus: false,
+                            skipTraversal: true,
+                            onKeyEvent: (_, event) =>
+                                _pastedKeys.pastesPlain(event, _field)
+                                ? KeyEventResult.handled
+                                : KeyEventResult.ignored,
+                            child: TextField(
+                              key: const Key('answer'),
+                              controller: _textOf(question),
+                              focusNode: _field,
+                              inputFormatters: [_pastedKeys],
+                              onEditingComplete: () {},
+                              onChanged: (value) =>
+                                  setState(() => _typed[question.id] = value),
+                              decoration: InputDecoration.collapsed(
+                                hintText: question.options.isEmpty
+                                    ? 'Type your answer'
+                                    : 'Type your own answer, or leave this blank to use the selected option',
+                                hintStyle: TextStyle(color: ws.textFaint),
+                              ),
                             ),
+                          ),
+                        ),
+                      if (pasted.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: WsMetrics.space2),
+                          child: PastedKeyChips(
+                            keys: pasted,
+                            draft: typed,
+                            onDraft: (text) => _write(question, text),
+                            field: _field,
                           ),
                         ),
                     ],
@@ -216,18 +288,27 @@ class _QuestionCardState extends State<QuestionCard> with ReadDelay {
               ),
               const SizedBox(height: WsMetrics.space2),
               Row(
+                spacing: WsMetrics.space2,
                 children: [
                   if (_index > 0)
                     SecondaryButton(
                       label: 'Previous',
                       onPressed: () => decided(() => _go(_index - 1)),
                     ),
+                  if (pasted.isNotEmpty)
+                    SecureKeysButton(
+                      keys: pasted,
+                      draft: typed,
+                      onSecure: () => unawaited(_secure(question)),
+                    ),
                   const Spacer(),
                   PrimaryButton(
                     label: label,
                     shortcut: keys.label(Command.answer),
                     onPressed: ready ? () => decided(_primary) : null,
-                    disabledReason: _last
+                    disabledReason: pasted.isNotEmpty
+                        ? pasted.sendRefusal(typed)!
+                        : _last
                         ? 'Answer every question first'
                         : 'Answer this question first',
                   ),

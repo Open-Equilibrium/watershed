@@ -52,11 +52,15 @@ Future<Pasted> Function() readClipboard = () async {
   return Pasted(text: (await Clipboard.getData(Clipboard.kTextPlain))?.text);
 };
 
-bool isPaste(KeyEvent event) {
+bool isPaste(KeyEvent event) => _pastes(event, shift: false);
+
+bool isPlainPaste(KeyEvent event) => _pastes(event, shift: true);
+
+bool _pastes(KeyEvent event, {required bool shift}) {
   final keys = HardwareKeyboard.instance;
   return event.logicalKey == LogicalKeyboardKey.keyV &&
       keys.isMetaPressed &&
-      !keys.isShiftPressed &&
+      keys.isShiftPressed == shift &&
       !keys.isControlPressed &&
       !keys.isAltPressed;
 }

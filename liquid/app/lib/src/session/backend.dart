@@ -330,6 +330,8 @@ class HostBackend {
   );
 
   Future<void> discardAttachment(String id) => _host.discardAttachment(id: id);
+  Future<String?> storePastedKey(String thread, String value) =>
+      _host.storePastedKey(thread: thread, value: value);
   Future<SessionBackend> open(String root, String id) async =>
       SessionBackend._of(
         _live,

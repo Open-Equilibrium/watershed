@@ -2,15 +2,18 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../found_text.dart';
+import '../session/pasted_keys.dart';
 import '../theme/theme.dart';
+import '../theme/tokens.g.dart';
 import '../workspace/section/section_links.dart';
+import 'secured_key.dart';
 
 final _links = RegExp(
   r'\[([^\]\n]+)\]\((liquid://(?:page|code|source)/[^\s)]+)\)',
 );
 
 String sentPlainText(String text) =>
-    text.replaceAllMapped(_links, (match) => match[1]!);
+    withSecuredKeyNames(text).replaceAllMapped(_links, (match) => match[1]!);
 
 class SentText extends StatefulWidget {
   const SentText(
@@ -54,13 +57,42 @@ class _SentTextState extends State<SentText> {
     final openPage = widget.openPage;
     final openCode = widget.openCode;
     final openSource = widget.openSource;
-    if (openPage == null && openCode == null && openSource == null) {
+    final keys = securedKeysIn(widget.text);
+    if (openPage == null &&
+        openCode == null &&
+        openSource == null &&
+        keys.isEmpty) {
       return FoundMarks(context)
           .text(TextSpan(text: widget.text), style: widget.style);
     }
     final text = widget.text;
     final spans = <InlineSpan>[];
     var at = 0;
+    void before(int end) {
+      for (final key in keys) {
+        if (key.start < at || key.end > end) continue;
+        spans
+          ..add(TextSpan(text: text.substring(at, key.start)))
+          ..add(
+            const WidgetSpan(
+              alignment: PlaceholderAlignment.middle,
+              child: Padding(
+                padding: EdgeInsets.only(right: WsMetrics.space1),
+                child: SecuredKeyIcon(),
+              ),
+            ),
+          )
+          ..add(
+            TextSpan(
+              text: key.name,
+              style: const TextStyle(fontWeight: WsMetrics.fwMedium),
+            ),
+          );
+        at = key.end;
+      }
+      spans.add(TextSpan(text: text.substring(at, end)));
+    }
+
     for (final match in _links.allMatches(text)) {
       final url = match[2]!;
       final VoidCallback? open = switch ((
@@ -76,7 +108,7 @@ class _SentTextState extends State<SentText> {
         _ => null,
       };
       if (open == null) continue;
-      spans.add(TextSpan(text: text.substring(at, match.start)));
+      before(match.start);
       final tap = TapGestureRecognizer()..onTap = open;
       _taps.add(tap);
       spans.add(
@@ -88,7 +120,7 @@ class _SentTextState extends State<SentText> {
       );
       at = match.end;
     }
-    spans.add(TextSpan(text: text.substring(at)));
+    before(text.length);
     return FoundMarks(context)
         .text(TextSpan(children: spans), style: widget.style);
   }

@@ -11,6 +11,7 @@ import '../menu.dart';
 import '../rust/api/attachments.dart';
 import '../rust/api/thread.dart';
 import '../session/assistant_citation.dart';
+import '../session/pasted_keys.dart';
 import '../session/prompt_stash.dart';
 import '../session/session_state.dart';
 import '../text.dart';
@@ -25,7 +26,7 @@ String stashSnippet(StashedPrompt entry) {
   for (final cite in assistantCitationsIn(text).reversed) {
     text = text.replaceRange(cite.start, cite.end, cite.citation.text);
   }
-  text = text.trim().replaceAll(RegExp(r'\s+'), ' ');
+  text = withSecuredKeyNames(text).trim().replaceAll(RegExp(r'\s+'), ' ');
   if (text.isNotEmpty) {
     final letters = text.characters;
     return letters.length <= _snippetLength
@@ -135,9 +136,17 @@ class ComposerStash extends ChangeNotifier {
     }
   }
 
+  bool _keysWait() {
+    final waits = _state.composerDrafts.keys.isNotEmpty;
+    if (waits) _refuse('Secure or remove pending keys before stashing.');
+    return waits;
+  }
+
   Future<bool> stashQueued(BridgeTurn turn) async {
     final queued = turn.queued;
-    if (_working || queued == null || queued.hasContext) return false;
+    if (_working || queued == null || queued.hasContext || _keysWait()) {
+      return false;
+    }
     final thread = _state.thread;
     final session = thread.session;
     if (session == null) return false;
@@ -162,6 +171,7 @@ class ComposerStash extends ChangeNotifier {
       final entry = StashedPrompt(
         stashedMs: _state.clock().millisecondsSinceEpoch,
         prompt: prompt,
+        environment: _state.composerEnvironment,
         files: [
           for (final file in queued.files)
             (
@@ -202,7 +212,7 @@ class ComposerStash extends ChangeNotifier {
   }
 
   Future<void> stash() async {
-    if (_working) return;
+    if (_working || _keysWait()) return;
     final drafts = _state.composerDrafts;
     final key = drafts.key;
     final attachments = drafts.attachments;
@@ -261,6 +271,7 @@ class ComposerStash extends ChangeNotifier {
       final entry = StashedPrompt(
         stashedMs: _state.clock().millisecondsSinceEpoch,
         prompt: prompt,
+        environment: _state.composerEnvironment,
         files: files,
         reply: reply,
         reviews: reviews,
@@ -298,6 +309,15 @@ class ComposerStash extends ChangeNotifier {
   void restore(StashedPrompt entry) {
     if (_working) return;
     final drafts = _state.composerDrafts;
+    if (entry.environment case final home?) {
+      if (home != _state.composerEnvironment) {
+        return _refuse(
+          'The keys in this prompt are saved on another agent host. '
+          'Restore it in a thread there.',
+        );
+      }
+      drafts.keepsKeys(entry.prompt, home);
+    }
     final refused = drafts.attachments.addAllOrNone([
       for (final file in entry.files) (name: file.name, bytes: file.bytes),
     ], _state.composerEnvironment);

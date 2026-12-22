@@ -8,6 +8,7 @@ import '../rust/api/private_text.dart';
 import '../rust/api/session.dart';
 import 'assistant_citation.dart';
 import 'draft_context.dart';
+import 'pasted_keys.dart';
 
 typedef StashedFile = ({String name, bool image, Uint8List bytes});
 
@@ -15,15 +16,17 @@ class StashedPrompt {
   StashedPrompt({
     required this.stashedMs,
     required this.prompt,
+    String? environment,
     this.files = const [],
     this.reply,
     this.reviews = const [],
     this.annotations = const [],
     this.threads = const [],
-  });
+  }) : environment = securedKeysIn(prompt).isEmpty ? null : environment;
 
   final int stashedMs;
   final String prompt;
+  final String? environment;
   final List<StashedFile> files;
   final AssistantCitation? reply;
   final List<BridgeReviewComment> reviews;
@@ -49,6 +52,7 @@ class StashedPrompt {
       jsonEncode({
         'stashedMs': stashedMs,
         'prompt': prompt,
+        'environment': ?environment,
         'files': [
           for (final file in files)
             {'name': file.name, 'image': file.image, 'size': file.bytes.length},
@@ -110,6 +114,10 @@ class StashedPrompt {
         return StashedPrompt(
           stashedMs: stashedMs,
           prompt: prompt,
+          environment: switch (head['environment']) {
+            final String environment => environment,
+            _ => null,
+          },
           files: files,
           reply: switch (head['reply']) {
             final String link => assistantCitationsIn(

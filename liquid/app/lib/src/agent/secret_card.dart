@@ -9,13 +9,12 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'secured_key.dart';
 import 'session_menus.dart';
 
 final _variableName = RegExp(r'^[A-Z][A-Z0-9_]*$');
 
 const _storedNote = 'Stored securely, never shown to the agent';
-const _fileNote =
-    'Kept out of chat, in private files this agent’s commands can read for 24 hours';
 const _failure = 'Could not answer the request. Try again.';
 
 enum _Settled { saved, declined, ended }
@@ -54,10 +53,12 @@ class _SecretCardState extends State<SecretCard> with Listening<SecretCard> {
   void initState() {
     super.initState();
     listen(_thread.secretRequest, _changed);
+    _thread.secretFields.add(_fill);
   }
 
   @override
   void dispose() {
+    _thread.secretFields.remove(_fill);
     for (final input in _inputs) {
       input.dispose();
     }
@@ -74,6 +75,17 @@ class _SecretCardState extends State<SecretCard> with Listening<SecretCard> {
     for (final input in _inputs) {
       input.controller.clear();
     }
+  }
+
+  bool _fill(String value) {
+    if (_saving || !_pending) return false;
+    final empty = _inputs
+        .where((input) => input.field.secret && input.empty)
+        .firstOrNull;
+    if (empty == null) return false;
+    setState(() => empty.controller.text = value);
+    empty.focus.requestFocus();
+    return true;
   }
 
   void _focusEmpty() {
@@ -224,7 +236,7 @@ class _SecretCardState extends State<SecretCard> with Listening<SecretCard> {
               ),
               Flexible(
                 child: Text(
-                  _secret.file ? _fileNote : _storedNote,
+                  _secret.file ? secretFileNote(many: true) : _storedNote,
                   textAlign: TextAlign.end,
                   style: smallStyle(ws.textMuted),
                 ),

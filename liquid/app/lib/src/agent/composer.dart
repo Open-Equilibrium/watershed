@@ -16,6 +16,7 @@ import '../rust/api/thread.dart';
 import '../rust/api/timeline.dart';
 import '../session/assistant_citation.dart';
 import '../session/composer_drafts.dart';
+import '../session/pasted_keys.dart';
 import '../session/session_state.dart';
 import '../shortcuts/keymap.dart';
 import '../text.dart';
@@ -38,6 +39,7 @@ import 'mention_menu.dart';
 import 'mention_offers.dart';
 import 'next_send.dart';
 import 'next_thread.dart';
+import 'pasted_key_chips.dart';
 import 'primary_action.dart';
 import 'prompt_history.dart';
 import 'start_page.dart';
@@ -110,9 +112,14 @@ class _ComposerState extends State<Composer> with Listening {
     insert: _insert,
   );
   final _history = PromptHistory();
+  late final _pastedKeys = PastedKeyFormatter(
+    onKeys: (keys) => _keys.add(keys),
+    fillSecret: _thread.fillSecret,
+  );
   late DraftKey _draftKey;
   ComposerAttachments get _attachments =>
       widget.state.composerDrafts.attachments;
+  PastedKeys get _keys => widget.state.composerDrafts.keys;
 
   List<BridgeRequest> get _waitingApprovals => [
     for (final request in _thread.requests.value)
@@ -130,6 +137,7 @@ class _ComposerState extends State<Composer> with Listening {
 
   bool get _nothingAttached =>
       _attachments.idle &&
+      _keys.isEmpty &&
       _thread.diff.comments.value.isEmpty &&
       widget.state.annotations.value.isEmpty &&
       _thread.intent.threads.value.isEmpty &&
@@ -183,6 +191,18 @@ class _ComposerState extends State<Composer> with Listening {
       selection: TextSelection.collapsed(offset: at.start + token.length),
     );
     widget.focusNode?.requestFocus();
+  }
+
+  bool _keysCanSend() {
+    final text = widget.controller.text;
+    final state = widget.state;
+    final refusal =
+        _keys.sendRefusal(text) ??
+        (state.composerDrafts.keysElsewhere(text, state.composerEnvironment)
+            ? 'These keys are saved on another agent host. Remove them to send.'
+            : null);
+    if (refusal != null) state.notify(NoticeLevel.error, refusal);
+    return refusal == null;
   }
 
   bool _attachmentsCanSend() {
@@ -291,6 +311,7 @@ class _ComposerState extends State<Composer> with Listening {
         keyboard.isMetaPressed ||
         keyboard.isControlPressed ||
         !_attachments.idle ||
+        _keys.isNotEmpty ||
         _editing != null ||
         _thread.diff.comments.value.isNotEmpty ||
         widget.state.annotations.value.isNotEmpty ||
@@ -394,6 +415,7 @@ class _ComposerState extends State<Composer> with Listening {
         identical(widget.controller, drafts.composer) &&
         drafts.composer.text.trim().isEmpty &&
         _attachments.idle &&
+        _keys.isEmpty &&
         _thread.diff.comments.value.isEmpty &&
         widget.state.annotations.value.isEmpty &&
         _thread.intent.threads.value.isEmpty) {
@@ -405,7 +427,9 @@ class _ComposerState extends State<Composer> with Listening {
 
   Future<bool> _send({required bool steer, VoidCallback? openFailed}) async {
     final drafts = widget.state.composerDrafts;
-    if (!identical(widget.controller, drafts.composer)) return false;
+    if (!identical(widget.controller, drafts.composer) || !_keysCanSend()) {
+      return false;
+    }
     final typed = drafts.composer.text.trim();
     if (_plainDraft && isUsageLimitsCommand(typed)) {
       final opened = await _usage.open();
@@ -599,6 +623,15 @@ class _ComposerState extends State<Composer> with Listening {
     widget.focusNode?.requestFocus();
   }
 
+  Widget _secureButton() => SecureKeysButton(
+    keys: _keys,
+    draft: widget.controller.text,
+    onSecure: () {
+      widget.focusNode?.requestFocus();
+      unawaited(_thread.secureKeys(_keys));
+    },
+  );
+
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -639,6 +672,7 @@ class _ComposerState extends State<Composer> with Listening {
             state.startRoot,
             controller,
             _attachments,
+            _keys,
             _next,
           ]),
           builder: (context, _) {
@@ -675,9 +709,12 @@ class _ComposerState extends State<Composer> with Listening {
                               _thread.issue.value != null
                         : _holdsFiles(editing))) &&
                 _attachments.canSend &&
+                _keys.isEmpty &&
                 !attaching;
             final submitting = !sendable && _submitting > 0;
-            final blocked = _attachments.uploading
+            final blocked = _keys.isNotEmpty
+                ? _keys.sendRefusal(controller.text)!
+                : _attachments.uploading
                 ? 'Wait for the uploads to finish'
                 : _attachments.failed
                 ? 'Retry or remove the failed uploads to send'
@@ -793,7 +830,12 @@ class _ComposerState extends State<Composer> with Listening {
                             canRequestFocus: false,
                             skipTraversal: true,
                             onKeyEvent: (node, event) =>
-                                _stash.key(event) == KeyEventResult.handled ||
+                                _pastedKeys.pastesPlain(
+                                      event,
+                                      widget.focusNode,
+                                    ) ||
+                                    _stash.key(event) ==
+                                        KeyEventResult.handled ||
                                     _mentions.key(event) ==
                                         KeyEventResult.handled ||
                                     _suggested(event) ||
@@ -840,6 +882,7 @@ class _ComposerState extends State<Composer> with Listening {
                                           key: const Key('composer'),
                                           controller: controller,
                                           focusNode: widget.focusNode,
+                                          inputFormatters: [_pastedKeys],
                                           minLines: 2,
                                           maxLines: null,
                                           style: TextStyle(
@@ -881,9 +924,31 @@ class _ComposerState extends State<Composer> with Listening {
                     ],
                   ),
                 ),
+                if (_keys.isNotEmpty)
+                  Container(
+                    constraints: const BoxConstraints(
+                      maxHeight: actionAreaHeight / 2,
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: WsMetrics.space2,
+                    ),
+                    child: SingleChildScrollView(
+                      child: PastedKeyChips(
+                        keys: _keys,
+                        draft: controller.text,
+                        onDraft: (text) => _mentions.write(textAtEnd(text)),
+                        field: widget.focusNode,
+                        last: narrow ? _secureButton() : null,
+                      ),
+                    ),
+                  ),
                 Row(
                   children: [
                     AttachButton(intake: _intake),
+                    if (_keys.isNotEmpty && !narrow) ...[
+                      const SizedBox(width: WsMetrics.space2),
+                      _secureButton(),
+                    ],
                     const SizedBox(width: WsMetrics.space2),
                     Expanded(
                       child: ComposerChips(state: state, menus: _menus),

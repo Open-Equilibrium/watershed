@@ -5,12 +5,14 @@ import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../session/assistant_citation.dart';
+import '../session/pasted_keys.dart';
 import '../text.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/inline_math.dart' show hiddenSize;
 import 'citation_comment.dart';
+import 'secured_key.dart';
 
 class CitationText extends TextEditingController {
   CitationText({super.text, required this.onOpen});
@@ -31,8 +33,8 @@ class CitationText extends TextEditingController {
     TextStyle? style,
     required bool withComposing,
   }) {
-    final cites = assistantCitationsIn(text);
-    if (cites.isEmpty) {
+    final tokens = _tokensIn(text);
+    if (tokens.isEmpty) {
       return super.buildTextSpan(
         context: context,
         style: style,
@@ -54,31 +56,30 @@ class CitationText extends TextEditingController {
     );
     final children = <InlineSpan>[];
     var at = 0;
-    for (final cite in cites) {
-      _plainSpans(children, at, cite.start, composing, underlined);
+    for (final (:start, :end, :citation, :secured) in tokens) {
+      _plainSpans(children, at, start, composing, underlined);
       children
         ..add(
           WidgetSpan(
             alignment: PlaceholderAlignment.middle,
-            child: CitationChip(
-              cite.citation,
-              onOpen: () => onOpen(cite.citation),
-              onEdit: (context) => _editComment(context, cite.citation),
-              onBack: (context) => _placeCaret(
-                this,
-                context.findAncestorStateOfType<EditableTextState>(),
-                cite.end,
-              ),
-            ),
+            child: citation == null
+                ? SecuredKeyChip(secured!)
+                : CitationChip(
+                    citation,
+                    onOpen: () => onOpen(citation),
+                    onEdit: (context) => _editComment(context, citation),
+                    onBack: (context) => _placeCaret(
+                      this,
+                      context.findAncestorStateOfType<EditableTextState>(),
+                      end,
+                    ),
+                  ),
           ),
         )
         ..add(
-          TextSpan(
-            text: ''.padRight(cite.end - cite.start - 1, '\u00a0'),
-            style: hidden,
-          ),
+          TextSpan(text: ''.padRight(end - start - 1, '\u00a0'), style: hidden),
         );
-      at = cite.end;
+      at = end;
     }
     _plainSpans(children, at, text.length, composing, underlined);
     return TextSpan(style: style, children: children);
@@ -111,6 +112,14 @@ class CitationText extends TextEditingController {
     }
   }
 }
+
+List<({int start, int end, AssistantCitation? citation, String? secured})>
+_tokensIn(String text) => [
+  for (final cite in assistantCitationsIn(text))
+    (start: cite.start, end: cite.end, citation: cite.citation, secured: null),
+  for (final key in securedKeysIn(text))
+    (start: key.start, end: key.end, citation: null, secured: key.name),
+]..sort((a, b) => a.start.compareTo(b.start));
 
 class CitationChip extends StatelessWidget {
   const CitationChip(
@@ -272,10 +281,10 @@ TextEditingValue _guarded(TextEditingValue before, TextEditingValue next) {
   final edit = _editedAt(before, next) ?? _diffed(old, text);
   var start = edit.from;
   var end = edit.oldEnd;
-  for (final cite in assistantCitationsIn(old)) {
-    if (start < cite.end && end > cite.start) {
-      start = math.min(start, cite.start);
-      end = math.max(end, cite.end);
+  for (final token in _tokensIn(old)) {
+    if (start < token.end && end > token.start) {
+      start = math.min(start, token.start);
+      end = math.max(end, token.end);
     }
   }
   if (start == edit.from && end == edit.oldEnd) {
@@ -289,6 +298,12 @@ TextEditingValue _guarded(TextEditingValue before, TextEditingValue next) {
     text: old.substring(0, start) + inserted + old.substring(end),
     selection: TextSelection.collapsed(offset: start + inserted.length),
   );
+}
+
+String insertedText(TextEditingValue before, TextEditingValue next) {
+  final edit = _editedAt(before, next) ?? _diffed(before.text, next.text);
+  final end = next.text.length - (before.text.length - edit.oldEnd);
+  return end <= edit.from ? '' : next.text.substring(edit.from, end);
 }
 
 ({int from, int oldEnd})? _editedAt(
@@ -335,11 +350,11 @@ TextEditingValue _guarded(TextEditingValue before, TextEditingValue next) {
 TextEditingValue _settled(TextEditingValue next, TextSelection before) {
   final selection = next.selection;
   if (!selection.isValid) return next;
-  final cites = assistantCitationsIn(next.text);
+  final tokens = _tokensIn(next.text);
   int settle(int offset) {
-    for (final cite in cites) {
-      if (offset > cite.start && offset < cite.end) {
-        return offset > before.extentOffset ? cite.end : cite.start;
+    for (final token in tokens) {
+      if (offset > token.start && offset < token.end) {
+        return offset > before.extentOffset ? token.end : token.start;
       }
     }
     return offset;

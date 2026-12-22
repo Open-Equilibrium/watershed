@@ -41,6 +41,7 @@ import 'fake_backend.dart';
 import 'fake_workspace.dart';
 import 'focus_kit.dart';
 import 'page_kit.dart' show section, typeIn;
+import 'pasted_keys_kit.dart';
 import 'usage_kit.dart';
 
 BridgeConversationThread conversationAt(
@@ -403,6 +404,7 @@ void main() {
     kit.on('thread-2', title: 'Add tests', messages: 1);
     await kit.show([null]);
     await tester.enterText(composerIn(tiles), 'Look here first');
+    await tester.enterText(composerIn(tiles), 'Look here first\n${fakeKey()}');
     await tap(tester, find.byKey(const Key('choose thread')));
     expect(find.byKey(const ValueKey('conversation thread-3')), findsNothing);
     await tap(tester, find.byKey(const ValueKey('conversation thread-2')));
@@ -413,6 +415,7 @@ void main() {
     expect(kit.kinds, [BridgeMutationKind.setConversation]);
     expect(find.text('Line 0 of thread-2'), findsOneWidget);
     expect(find.text('Look here first'), findsOneWidget);
+    expect(keyChip('GITHUB_TOKEN'), findsOneWidget);
   });
 
   testWidgets('choosing the thread already shown changes nothing', (
