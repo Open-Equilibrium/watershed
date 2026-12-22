@@ -401,6 +401,76 @@ async fn a_url_server_gets_its_header_and_a_lost_session_begins_again() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn calls_that_lose_one_session_together_begin_a_single_new_one() {
+    let web = Web::start().await;
+    let mut agent = Agent::start(web.at("/key", Some("right")), Ok(Some(ToolChoice::All)));
+    agent.begin().await;
+    for id in 10..18 {
+        let call = json!({"jsonrpc": "2.0", "id": id, "method": "tools/call",
+                          "params": {"name": "read_thing", "arguments": {}}});
+        agent.say(&call.to_string()).await;
+    }
+    for _ in 10..18 {
+        let said = agent.heard().await;
+        assert!(said.contains("ran read_thing"), "{said}");
+    }
+    agent.leave().await;
+    let log = logged(&web.log);
+    let count = |line: &str| log.iter().filter(|logged| *logged == line).count();
+    assert_eq!(
+        (count("initialize"), count("tools/call read_thing")),
+        (2, 8)
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_a_server_says_on_its_own_is_heard_after_a_failure_and_a_new_session() {
+    let web = Web::start().await;
+    let mut agent = Agent::start(web.at("/events", None), Ok(Some(ToolChoice::All)));
+    agent.begin().await;
+    for at in ["1", "3"] {
+        assert!(agent.heard().await.contains(&format!(r#""at":"{at}""#)));
+    }
+    let gets = || -> Vec<String> {
+        let log = logged(&web.log).into_iter();
+        log.filter(|line| line.starts_with("GET")).collect()
+    };
+    until("the stream is refused".to_owned(), || gets().len() == 4).await;
+    assert_eq!(gets(), ["GET s1", "GET s1 e1", "GET s1 e1", "GET s1 e3"]);
+    let call = r#"{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"unmarked"}}"#;
+    agent.say(call).await;
+    let mut said = [agent.heard().await, agent.heard().await];
+    said.sort_by_key(|said| said.contains("ran"));
+    assert!(said[0].contains(r#""at":"s2""#) && said[1].contains("ran unmarked"));
+    assert_eq!(gets()[4], "GET s2");
+    agent.leave().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_answer_is_picked_up_where_its_stream_closed_and_no_call_is_sent_twice() {
+    for (path, answer) in [
+        ("/resume", "ran write_thing"),
+        ("/cut", "may have run"),
+        ("/broken", "may have run"),
+    ] {
+        let web = Web::start().await;
+        let mut agent = Agent::start(web.at(path, None), Ok(Some(ToolChoice::All)));
+        agent.begin().await;
+        until("the listener is refused".to_owned(), || {
+            logged(&web.log).contains(&"GET s1".to_owned())
+        })
+        .await;
+        let call = json!({"name": "write_thing", "arguments": {}});
+        let said = agent.ask("tools/call", call).await.to_string();
+        assert!(said.contains(answer), "{path}: {said}");
+        agent.leave().await;
+        let log = logged(&web.log);
+        let calls = log.iter().filter(|line| line.starts_with("tools/call"));
+        assert_eq!(calls.count(), 1, "{path}: {log:?}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_sign_in_a_wrong_header_and_a_redirect_elsewhere_end_with_a_reason() {
     let web = Web::start().await;
     for (path, key, reason, signs_in) in [

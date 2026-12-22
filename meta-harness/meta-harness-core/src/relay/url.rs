@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -6,18 +7,22 @@ use reqwest::redirect::Policy;
 use reqwest::{Client, Response, StatusCode, Url};
 use serde_json::value::RawValue;
 use serde_json::{Value, json};
-use tokio::sync::mpsc;
-use tokio::task::JoinSet;
+use tokio::sync::{Notify, mpsc};
+use tokio::task::{AbortHandle, JoinSet};
 
 use super::{Ending, Link, Said, TOO_LARGE};
 use crate::util::{TIMEOUT, lock};
 
 const SESSION: HeaderName = HeaderName::from_static("mcp-session-id");
 const VERSION: HeaderName = HeaderName::from_static("mcp-protocol-version");
+const LAST_EVENT: HeaderName = HeaderName::from_static("last-event-id");
 const ACCEPTED: HeaderValue = HeaderValue::from_static("application/json, text/event-stream");
 const EVENTS: HeaderValue = HeaderValue::from_static("text/event-stream");
 const JSON: HeaderValue = HeaderValue::from_static("application/json");
 const AGAIN: Duration = Duration::from_secs(3);
+const SOONEST: Duration = Duration::from_millis(100);
+const LATEST: Duration = Duration::from_secs(60);
+const RESUMES: u32 = 5;
 const GOODBYE: Duration = Duration::from_secs(2);
 const REDIRECTS: usize = 5;
 
@@ -28,17 +33,29 @@ struct State {
     version: Option<HeaderValue>,
 }
 
+impl State {
+    fn names(&self) -> HeaderMap {
+        let session = self.session.clone().map(|session| (SESSION, session));
+        let version = self.version.clone().map(|version| (VERSION, version));
+        session.into_iter().chain(version).collect()
+    }
+}
+
 struct Remote {
     client: Client,
     named: bool,
     url: Url,
     state: Mutex<State>,
+    beginning: tokio::sync::Mutex<()>,
+    begun: Notify,
     heard: mpsc::Sender<Said>,
 }
 
 enum Failure {
     SignIn,
-    Gone,
+    Gone(HeaderValue),
+    Refused(StatusCode),
+    Unreachable(String),
     Other(String),
 }
 
@@ -79,6 +96,8 @@ pub(super) fn start(url: &str, headers: Vec<(String, String)>) -> Result<Link, S
         named,
         url,
         state: Mutex::default(),
+        beginning: tokio::sync::Mutex::default(),
+        begun: Notify::new(),
         heard,
     });
     let work = tokio::spawn(deliver(remote.clone(), messages));
@@ -88,24 +107,38 @@ pub(super) fn start(url: &str, headers: Vec<(String, String)>) -> Result<Link, S
 
 async fn deliver(remote: Arc<Remote>, mut messages: mpsc::UnboundedReceiver<Value>) {
     let mut tasks = JoinSet::new();
+    let mut asked: HashMap<String, AbortHandle> = HashMap::new();
+    let mut listening: Option<AbortHandle> = None;
     while let Some(message) = messages.recv().await {
         while tasks.try_join_next().is_some() {}
+        asked.retain(|_, task| !task.is_finished());
         if message["method"] == "initialize" {
             *lock(&remote.state) = State {
                 begin: Some(message.clone()),
                 ..State::default()
             };
         }
-        let begun = message["method"] == "notifications/initialized";
-        if message.get("id").is_some() && message.get("method").is_some() {
-            let remote = remote.clone();
-            tasks.spawn(async move { remote.exchange(message).await });
+        let method = message["method"].as_str().unwrap_or_default().to_owned();
+        if let Some(id) = message.get("id").filter(|_| !method.is_empty()) {
+            let (id, remote) = (id.to_string(), remote.clone());
+            asked.insert(
+                id,
+                tasks.spawn(async move { remote.exchange(message).await }),
+            );
             continue;
         }
+        let ended = (method == "notifications/cancelled")
+            .then(|| asked.remove(&message["params"]["requestId"].to_string()));
         let _ = tokio::time::timeout(TIMEOUT, remote.exchange(message)).await;
-        if begun {
+        if let Some(task) = ended.flatten() {
+            task.abort();
+        }
+        if method == "notifications/initialized" {
             let remote = remote.clone();
-            tasks.spawn(async move { remote.listen().await });
+            let next = tasks.spawn(async move { remote.listen().await });
+            if let Some(before) = listening.replace(next) {
+                before.abort();
+            }
         }
     }
     std::future::pending().await
@@ -114,8 +147,8 @@ async fn deliver(remote: Arc<Remote>, mut messages: mpsc::UnboundedReceiver<Valu
 impl Remote {
     async fn exchange(&self, message: Value) {
         let mut sent = self.post(&message).await;
-        if matches!(sent, Err(Failure::Gone)) {
-            sent = match self.begin_again().await {
+        if let Err(Failure::Gone(session)) = &sent {
+            sent = match self.begin_again(session).await {
                 Ok(()) => self.post(&message).await,
                 Err(failure) => Err(failure),
             };
@@ -129,7 +162,8 @@ impl Remote {
             Err(failure) => {
                 let Some(id) = id else { return };
                 let reason = match failure {
-                    Failure::Other(reason) => reason,
+                    Failure::Refused(status) => format!("The MCP server answered {status}."),
+                    Failure::Unreachable(reason) | Failure::Other(reason) => reason,
                     _ => "The MCP server ended the session.".to_owned(),
                 };
                 let error = json!({"code": -32000, "message": reason});
@@ -139,59 +173,73 @@ impl Remote {
         let _ = self.heard.send(said).await;
     }
 
-    async fn begin_again(&self) -> Result<(), Failure> {
+    async fn begin_again(&self, lost: &HeaderValue) -> Result<(), Failure> {
+        let _alone = self.beginning.lock().await;
         let begin = {
-            let mut state = lock(&self.state);
-            (state.session, state.version) = (None, None);
-            state.begin.clone().ok_or(Failure::Gone)?
+            let state = lock(&self.state);
+            if state.session.as_ref() != Some(lost) {
+                return Ok(());
+            }
+            let begin = state.begin.clone();
+            begin.ok_or_else(|| Failure::Gone(lost.clone()))?
         };
-        let response = self.send(&begin).await?;
-        self.keep_session(&response);
+        let response = self.send(&begin, HeaderMap::new()).await?;
+        let session = session_of(&response);
         self.read(response, &begin, false).await?;
+        let names = State {
+            begin: None,
+            session: session.clone(),
+            version: lock(&self.state).version.clone(),
+        };
         let begun = json!({"jsonrpc": "2.0", "method": "notifications/initialized"});
-        self.send(&begun).await.map(drop)
+        self.send(&begun, names.names()).await?;
+        lock(&self.state).session = session;
+        self.begun.notify_one();
+        Ok(())
     }
 
     async fn post(&self, message: &Value) -> Result<(), Failure> {
-        let response = self.send(message).await?;
+        let response = self.send(message, self.names()).await?;
         if message["method"] == "initialize" {
-            self.keep_session(&response);
+            lock(&self.state).session = session_of(&response);
         }
         self.read(response, message, true).await
     }
 
-    fn keep_session(&self, response: &Response) {
-        lock(&self.state).session = response.headers().get(SESSION).cloned();
-    }
-
     fn names(&self) -> HeaderMap {
-        let state = lock(&self.state);
-        let session = state.session.clone().map(|session| (SESSION, session));
-        let version = state.version.clone().map(|version| (VERSION, version));
-        session.into_iter().chain(version).collect()
+        lock(&self.state).names()
     }
 
-    async fn send(&self, message: &Value) -> Result<Response, Failure> {
-        let names = self.names();
-        let has_session = names.contains_key(SESSION);
-        let response = self
+    async fn send(&self, message: &Value, names: HeaderMap) -> Result<Response, Failure> {
+        let session = names.get(SESSION).cloned();
+        let request = self
             .client
             .post(self.url.clone())
             .headers(names)
             .header(ACCEPT, ACCEPTED)
             .header(CONTENT_TYPE, JSON)
-            .body(message.to_string())
-            .send()
-            .await
-            .map_err(unreachable)?;
-        match response.status() {
-            status if status.is_success() => Ok(response),
-            StatusCode::UNAUTHORIZED if self.named => Err(Failure::Other(
+            .body(message.to_string());
+        let sent = request.send().await;
+        if message["method"] == "tools/call" && sent.as_ref().is_err_and(|e| !e.is_connect()) {
+            return Err(Failure::Other(ended_early(message)));
+        }
+        self.taken(sent, session)
+    }
+
+    fn taken(
+        &self,
+        sent: reqwest::Result<Response>,
+        session: Option<HeaderValue>,
+    ) -> Result<Response, Failure> {
+        let response = sent.map_err(unreachable)?;
+        match (response.status(), session) {
+            (status, _) if status.is_success() => Ok(response),
+            (StatusCode::UNAUTHORIZED, _) if self.named => Err(Failure::Other(
                 "The MCP server refused the value of its header.".to_owned(),
             )),
-            StatusCode::UNAUTHORIZED => Err(Failure::SignIn),
-            StatusCode::NOT_FOUND if has_session => Err(Failure::Gone),
-            status => Err(Failure::Other(format!("The MCP server answered {status}."))),
+            (StatusCode::UNAUTHORIZED, _) => Err(Failure::SignIn),
+            (StatusCode::NOT_FOUND, Some(session)) => Err(Failure::Gone(session)),
+            (status, _) => Err(Failure::Refused(status)),
         }
     }
 
@@ -199,21 +247,44 @@ impl Remote {
         let mut events = Events::of(&response);
         let id = asked.get("id").filter(|_| asked.get("method").is_some());
         let mut answered = id.is_none();
-        while let Some(chunk) = response.chunk().await.map_err(unreachable)? {
-            for text in events.take(&chunk)? {
+        loop {
+            while let Ok(Some(chunk)) = response.chunk().await {
+                for text in events.take(&chunk)? {
+                    answered |= self.hear(text, id, asked, pass).await;
+                }
+            }
+            if let Some(text) = events.rest() {
                 answered |= self.hear(text, id, asked, pass).await;
             }
+            if answered {
+                return Ok(());
+            }
+            let resumed = self.resume(&mut events).await;
+            response = resumed.ok_or_else(|| Failure::Other(ended_early(asked)))?;
         }
-        if let Some(text) = events.rest() {
-            answered |= self.hear(text, id, asked, pass).await;
+    }
+
+    async fn resume(&self, events: &mut Events) -> Option<Response> {
+        events.last.as_ref()?;
+        for _ in 0..RESUMES {
+            tokio::time::sleep(events.again).await;
+            match self.open(events).await {
+                Ok(response) if events.follow(&response) => return Some(response),
+                Err(failure) if failure.passes() => {}
+                _ => return None,
+            }
         }
-        if answered {
-            Ok(())
-        } else {
-            Err(Failure::Other(
-                "The MCP server ended without an answer.".to_owned(),
-            ))
+        None
+    }
+
+    async fn open(&self, events: &Events) -> Result<Response, Failure> {
+        let names = self.names();
+        let session = names.get(SESSION).cloned();
+        let mut request = self.client.get(self.url.clone()).headers(names);
+        if let Some(last) = &events.last {
+            request = request.header(LAST_EVENT, last);
         }
+        self.taken(request.header(ACCEPT, EVENTS).send().await, session)
     }
 
     async fn hear(&self, text: String, id: Option<&Value>, asked: &Value, pass: bool) -> bool {
@@ -235,31 +306,72 @@ impl Remote {
     }
 
     async fn listen(&self) {
+        let mut events = Events::default();
+        let mut wait = events.again;
         loop {
-            let request = self.client.get(self.url.clone()).headers(self.names());
-            let Ok(mut response) = request.header(ACCEPT, EVENTS).send().await else {
-                return;
-            };
-            let mut events = Events::of(&response);
-            if response.status() != StatusCode::OK || !events.streamed {
-                return;
-            }
-            while let Ok(Some(chunk)) = response.chunk().await {
-                let Ok(texts) = events.take(&chunk) else {
-                    return;
-                };
-                for text in texts {
-                    self.hear(text, None, &Value::Null, true).await;
+            match self.open(&events).await {
+                Ok(mut response) if events.follow(&response) => {
+                    let renewed = tokio::select! {
+                        () = self.pass_on(&mut response, &mut events) => false,
+                        () = self.begun.notified() => true,
+                    };
+                    wait = events.again;
+                    if renewed {
+                        events = Events::default();
+                        continue;
+                    }
+                }
+                Err(failure) if failure.passes() => wait = (wait * 2).min(LATEST),
+                _ => {
+                    self.begun.notified().await;
+                    events = Events::default();
+                    continue;
                 }
             }
-            tokio::time::sleep(AGAIN).await;
+            tokio::time::sleep(wait).await;
+        }
+    }
+
+    async fn pass_on(&self, response: &mut Response, events: &mut Events) {
+        while let Ok(Some(chunk)) = response.chunk().await {
+            let Ok(texts) = events.take(&chunk) else {
+                return;
+            };
+            for text in texts {
+                self.hear(text, None, &Value::Null, true).await;
+            }
         }
     }
 }
 
+impl Failure {
+    fn passes(&self) -> bool {
+        match self {
+            Self::Unreachable(_) => true,
+            Self::Refused(status) => {
+                status.is_server_error() || *status == StatusCode::TOO_MANY_REQUESTS
+            }
+            _ => false,
+        }
+    }
+}
+
+fn ended_early(asked: &Value) -> String {
+    let ran = if asked["method"] == "tools/call" {
+        "; the call may have run"
+    } else {
+        ""
+    };
+    format!("The MCP server ended without an answer{ran}.")
+}
+
+fn session_of(response: &Response) -> Option<HeaderValue> {
+    response.headers().get(SESSION).cloned()
+}
+
 fn unreachable(error: reqwest::Error) -> Failure {
     let error = error.without_url();
-    Failure::Other(format!("Could not reach the MCP server: {error}"))
+    Failure::Unreachable(format!("Could not reach the MCP server: {error}"))
 }
 
 pub(super) fn each_message(text: &str) -> Vec<String> {
@@ -277,17 +389,41 @@ struct Events {
     streamed: bool,
     bytes: Vec<u8>,
     data: String,
+    id: Option<HeaderValue>,
+    last: Option<HeaderValue>,
+    again: Duration,
+}
+
+impl Default for Events {
+    fn default() -> Self {
+        Self {
+            streamed: false,
+            bytes: Vec::new(),
+            data: String::new(),
+            id: None,
+            last: None,
+            again: AGAIN,
+        }
+    }
 }
 
 impl Events {
     fn of(response: &Response) -> Self {
+        let mut events = Self::default();
+        events.follow(response);
+        events
+    }
+
+    fn follow(&mut self, response: &Response) -> bool {
         let kind = response.headers().get(CONTENT_TYPE);
         let kind = kind.and_then(|kind| kind.to_str().ok()).unwrap_or_default();
-        Self {
+        *self = Self {
             streamed: kind.to_ascii_lowercase().starts_with("text/event-stream"),
-            bytes: Vec::new(),
-            data: String::new(),
-        }
+            last: self.last.take(),
+            again: self.again,
+            ..Self::default()
+        };
+        self.streamed
     }
 
     fn take(&mut self, chunk: &[u8]) -> Result<Vec<String>, Failure> {
@@ -312,21 +448,29 @@ impl Events {
                     self.data.push('\n');
                 }
                 self.data.push_str(data.strip_prefix(' ').unwrap_or(data));
+            } else if let Some(id) = line.strip_prefix("id:") {
+                self.id = HeaderValue::from_str(id.trim()).ok();
+            } else if let Some(Ok(wait)) = line.strip_prefix("retry:").map(|ms| ms.trim().parse()) {
+                self.again = Duration::from_millis(wait).clamp(SOONEST, LATEST);
             }
         }
         Ok(texts)
     }
 
     fn event(&mut self) -> Option<String> {
+        if let Some(id) = self.id.take() {
+            self.last = (!id.is_empty()).then_some(id);
+        }
         let data = std::mem::take(&mut self.data);
         (!data.trim().is_empty()).then_some(data)
     }
 
-    fn rest(mut self) -> Option<String> {
+    fn rest(&mut self) -> Option<String> {
         if self.streamed {
-            return self.event();
+            let data = std::mem::take(&mut self.data);
+            return serde_json::from_str::<Value>(&data).is_ok().then_some(data);
         }
-        let text = String::from_utf8_lossy(&self.bytes).into_owned();
+        let text = String::from_utf8_lossy(&std::mem::take(&mut self.bytes)).into_owned();
         (!text.trim().is_empty()).then_some(text)
     }
 }
