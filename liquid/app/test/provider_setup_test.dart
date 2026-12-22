@@ -721,6 +721,30 @@ void main() {
       expect(host.calls, contains('remove provider codex_work'));
     });
 
+    testWidgets('that leave files behind say so once they are gone', (
+      tester,
+    ) async {
+      final work = _status(
+        null,
+        instance: 'codex_work',
+        name: 'Work',
+        removable: true,
+      );
+      const left = 'The provider codex_work is removed, but /h still holds a.';
+      await show(tester, [_status(null), work]);
+      host.failures['removeProvider'] = 'busy';
+      await tap(tester, find.byTooltip('Delete instance codex_work'));
+      await tap(tester, find.text('Delete instance'));
+      expectOne(find.text('Could not save Work: busy'));
+
+      host.failures['removeProvider'] = left;
+      host.providerStatusList = [_status(null)];
+      await tap(tester, find.byTooltip('Delete instance codex_work'));
+      await tap(tester, find.text('Delete instance'));
+      expectNone(find.byTooltip('Delete instance codex_work'));
+      expectOne(find.text(left));
+    });
+
     testWidgets('that are switched off or removed name the settings that are '
         'reset, and the text generation model is read again', (tester) async {
       BridgeModelChoice of(String instance) => BridgeModelChoice(

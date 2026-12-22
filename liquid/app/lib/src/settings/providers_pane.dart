@@ -138,7 +138,7 @@ class _ProvidersPaneState extends HostPaneState<ProvidersPane> {
     });
   }
 
-  Future<void> _change(
+  Future<Object?> _change(
     BridgeProviderStatus status,
     Future<void> Function(HostBackend host) write, {
     bool probe = false,
@@ -156,9 +156,10 @@ class _ProvidersPaneState extends HostPaneState<ProvidersPane> {
               'Could not save ${status.name}: $error',
         );
       }
-      return;
+      return error;
     }
     if (mounted) await (probe ? _probe(status.instance) : _changed());
+    return null;
   }
 
   Future<List<String>> _usedNow(String instance) async {
@@ -197,7 +198,16 @@ class _ProvidersPaneState extends HostPaneState<ProvidersPane> {
       ),
     );
     if (confirmed != true || !mounted) return;
-    await _change(status, (host) => host.removeProvider(status.instance));
+    final error = await _change(
+      status,
+      (host) => host.removeProvider(status.instance),
+    );
+    if (error == null || !mounted) return;
+    await _changed();
+    final statuses = _statuses ?? const <BridgeProviderStatus>[];
+    if (!mounted || statuses.any((s) => s.instance == status.instance)) return;
+    _refused.remove(status.instance);
+    setState(() => _problem = '$error');
   }
 
   void _add(List<BridgeProviderStatus> statuses) => unawaited(
