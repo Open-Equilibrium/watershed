@@ -33,6 +33,7 @@ class Sidebar extends StatelessWidget {
     required this.onNewBuiltInThread,
     required this.onShowSession,
     this.onMove,
+    this.onProjectSettings,
   });
 
   final RailItem section;
@@ -55,6 +56,8 @@ class Sidebar extends StatelessWidget {
   final VoidCallback onShowSession;
 
   final void Function(HostThread listed)? onMove;
+
+  final void Function(ProjectPlace project)? onProjectSettings;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -211,6 +214,7 @@ class Sidebar extends StatelessWidget {
                   workspace: workspace,
                   onShow: onShowSession,
                   onMove: onMove,
+                  onProjectSettings: onProjectSettings,
                   newThread: _NewThreadButton(
                     onNew: onNewSession,
                     onBuiltIn: onNewBuiltInThread,

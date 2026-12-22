@@ -490,9 +490,15 @@ class _AgentShellState extends State<AgentShell> with Listening {
   );
 
   void _jumpToThread(SessionState state, int index) {
+    final drafts = state.unsentDrafts;
+    if (index < drafts.length) {
+      state.openDraft(drafts[index].draft);
+      return _showSession();
+    }
     final threads = sidebarThreads(state);
-    if (index >= threads.length) return;
-    final listed = threads[index];
+    final at = index - drafts.length;
+    if (at >= threads.length) return;
+    final listed = threads[at];
     _showSession();
     if (!state.isOpenThread(listed) || state.thread.openFailed.value) {
       unawaited(state.openListed(listed));
@@ -907,6 +913,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
     onNewSession: _newSession,
     onNewBuiltInThread: _newBuiltInThread,
     onShowSession: _showSession,
+    onProjectSettings: _showProjectSettings,
     onMove: widget.state == null
         ? null
         : (listed) => unawaited(
@@ -1014,16 +1021,27 @@ class _AgentShellState extends State<AgentShell> with Listening {
 
   (SettingsSection?, String?, String, HostBackend)? _hosted;
 
+  ProjectPlace? _settingsAt;
+
+  void _showProjectSettings(ProjectPlace project) {
+    _settingsAt = project;
+    _settings.value = SettingsSection.projects;
+  }
+
   void _followHost() {
     final state = widget.state;
     final section = _settings.value;
-    final address = state?.startHostAddress;
+    if (section == null) _settingsAt = null;
+    final address = switch (_settingsAt) {
+      final place? => place.address,
+      null => state?.startHostAddress,
+    };
     final environment = state?.environmentOf(address);
     if (_hosted case (final shown?, final at, final known, _)
         when shown == section && at == address && known != environment) {
       return;
     }
-    final host = state?.startHost;
+    final host = state?.hostOf(address);
     _hosted = host == null ? null : (section, address, environment!, host);
   }
 

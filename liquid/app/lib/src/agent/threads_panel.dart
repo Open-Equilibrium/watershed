@@ -12,6 +12,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/explorer.dart';
 import '../workspace/workspace_state.dart';
+import 'draft_rows.dart';
 import 'side_row.dart';
 import 'thread_card.dart';
 import 'thread_list.dart';
@@ -26,6 +27,7 @@ class ThreadsPanel extends StatefulWidget {
     required this.onShow,
     required this.newThread,
     this.onMove,
+    this.onProjectSettings,
   });
 
   final SessionState state;
@@ -33,6 +35,7 @@ class ThreadsPanel extends StatefulWidget {
   final VoidCallback onShow;
   final Widget newThread;
   final void Function(HostThread listed)? onMove;
+  final void Function(ProjectPlace project)? onProjectSettings;
 
   @override
   State<ThreadsPanel> createState() => _ThreadsPanelState();
@@ -198,7 +201,13 @@ class _ThreadsPanelState extends State<ThreadsPanel> with Listening {
             _focus.requestFocus();
           },
         )
-      else
+      else ...[
+        DraftRows(
+          state: _state,
+          shown: widget.workspace?.open.value == null,
+          onShow: widget.onShow,
+          onProjectSettings: widget.onProjectSettings,
+        ),
         Expanded(
           child: ThreadsSection(
             state: _state,
@@ -207,6 +216,7 @@ class _ThreadsPanelState extends State<ThreadsPanel> with Listening {
             onMove: widget.onMove,
           ),
         ),
+      ],
     ],
   );
 

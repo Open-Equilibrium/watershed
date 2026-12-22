@@ -24,6 +24,42 @@ extension SessionLifecycle on SessionState {
     return next;
   }
 
+  List<UnsentDraft> get unsentDrafts => [
+    for (final draft in _drafts.reversed)
+      if (!draft.newAgent && !draft.starting.value)
+        if (composerDrafts.previewOf(draftOfThread(draft.key))
+            case final preview?)
+          if (_scoped(draft)) (draft: draft, preview: preview),
+  ];
+
+  bool _scoped(ThreadSession draft) {
+    final root = draft.startRoot.value;
+    return root == null
+        ? sidebar.value.projects.isEmpty
+        : sidebar.value.shows((address: draft.startAddress, root: root));
+  }
+
+  void openDraft(ThreadSession draft) {
+    agents.composing.value = false;
+    _adopt(draft);
+    _showStartCheckout();
+    unawaited(loadStart());
+  }
+
+  void discardDraft(ThreadSession draft) {
+    final content = composerDrafts.take(draftOfThread(draft.key));
+    threadUndo.offer(
+      Undoable.discard,
+      draft,
+      () async =>
+          _drafts.contains(draft) &&
+              composerDrafts.restore(draftOfThread(draft.key), content)
+          ? null
+          : 'The draft has new content.',
+      kept: content.files.clear,
+    );
+  }
+
   void markStarted(ThreadSession started) {
     started.draft = false;
     _drafts.remove(started);

@@ -40,6 +40,7 @@ import 'sidebar_settings.dart';
 
 export 'chat_items.dart';
 export 'git_state.dart';
+export 'sidebar_settings.dart' show ProjectPlace;
 
 part 'session_actions.dart';
 part 'session_events.dart';
@@ -55,6 +56,8 @@ enum RunStatus { idle, running, waitingForYou }
 enum NoticeLevel { info, warning, error }
 
 typedef ThreadKey = ({String? environment, String thread});
+
+typedef UnsentDraft = ({ThreadSession draft, DraftPreview preview});
 
 typedef ThreadMove = ({ThreadKey from, ThreadKey? to});
 
