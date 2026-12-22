@@ -610,15 +610,18 @@ impl AgentHost {
     pub fn threads(&self) -> Result<Vec<BridgeHostThread>, String> {
         let at = threads::now_ms();
         let listed = run(self.host.threads())?;
-        if self.local {
-            threads::observe(
+        if self.local
+            && let Some(host) = threads::host()
+        {
+            threads::observe(threads::Listing {
                 at,
-                listed
+                host,
+                live: listed
                     .iter()
                     .filter(|listed| !listed.thread.archived)
                     .map(|listed| listed.thread.id.clone())
                     .collect(),
-            );
+            });
         }
         Ok(listed
             .into_iter()

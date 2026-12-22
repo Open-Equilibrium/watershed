@@ -11,7 +11,8 @@ use crate::agents::{self, Agent, AgentChangeKind, Snapshot};
 use crate::api::AgentsCall;
 use crate::thread::TurnStatus;
 use crate::{
-    AgentEvent, Permissions, SetChoice, StartThread, Thread, Workspace, handoff, thread_sets,
+    AgentEvent, Permissions, SetChoice, StartThread, Thread, Workspace, arrival, handoff,
+    thread_sets,
 };
 
 pub(super) const RETRY: Duration = Duration::from_secs(10);
@@ -91,15 +92,20 @@ pub(super) async fn call(shared: &Arc<Shared>, call: AgentsCall) -> Result<Value
         AgentsCall::Create(new) => {
             configured(shared, &new.model).await?;
             let project = shared.host.project(Path::new(&new.root)).await?;
-            let (thread, _) = project.place(new.thread.as_deref()).await?;
+            let (thread, left) = project.place(new.thread.as_deref()).await?;
+            let earlier = sets::earlier(shared, &thread, left.as_ref()).await?;
             let mut agent = agents::create(&shared.store.db(), &shared.home, &new, &thread)?;
+            let mut tried = None;
             let opened = match assign(shared, &agent, &new.set) {
-                Ok(()) => current(shared, &agent).await.map(|_| ()),
+                Ok(binding) => {
+                    tried = binding;
+                    open_agent(shared, &project, &agent, left).await.map(|_| ())
+                }
                 Err(error) => Err(error),
             };
             if let Err(error) = opened {
                 let _ = agents::remove(&shared.store.db(), &agent.id);
-                let _ = sets::forget_unlisted(shared, &project, &agent.thread).await;
+                sets::unlaunched(shared, &project, &agent.thread, tried.as_ref(), earlier).await;
                 if let Some(folder) = agent.memory.parent() {
                     let _ = std::fs::remove_dir_all(folder);
                 }
@@ -263,20 +269,24 @@ async fn update_agent(
     to(named(shared, &agent.id)?)
 }
 
-fn assign(shared: &Shared, agent: &Agent, choice: &SetChoice) -> Result<(), String> {
+fn assign(
+    shared: &Shared,
+    agent: &Agent,
+    choice: &SetChoice,
+) -> Result<Option<thread_sets::Binding>, String> {
     let binding = sets::offered(shared)?.chosen(choice, Default::default());
     let set = binding.as_ref().and_then(|bound| bound.set.as_deref());
     agents::set_tools(&shared.store.db(), &agent.id, set)?;
     thread_sets::set(&shared.store.db(), &agent.thread, binding.as_ref())?;
     shared.thread_sets.wake();
-    Ok(())
+    Ok(binding)
 }
 
 async fn reassign(shared: &Shared, agent: &Agent, choice: &SetChoice) -> Result<(), String> {
     if let Some(thread) = existing(shared, &agent.root, &agent.thread).await? {
         sets::switch(shared, &thread, choice, Default::default()).await?;
     }
-    assign(shared, agent, choice)
+    assign(shared, agent, choice).map(|_| ())
 }
 
 pub(crate) async fn retune(
@@ -606,7 +616,9 @@ async fn current(shared: &Shared, agent: &Agent) -> Result<Thread, String> {
     let project = shared.host.project(Path::new(&agent.root)).await?;
     let thread = match existing(shared, &agent.root, &agent.thread).await? {
         Some(thread) if !thread.unused() => thread,
-        left => open_agent(shared, &project, agent, left).await?,
+        left => open_agent(shared, &project, agent, left)
+            .await?
+            .ok_or_else(|| format!("{}'s thread started and is followed later.", agent.title))?,
     };
     if let Some(previous) = &agent.previous {
         if project.is_listed(previous).await? {
@@ -618,7 +630,21 @@ async fn current(shared: &Shared, agent: &Agent) -> Result<Thread, String> {
         }
         agents::settle(&shared.store.db(), &agent.id)?;
     }
+    if arrival::open(&shared.store.db(), &agent.id)? {
+        introduce(shared, agent, &thread).await?;
+    }
     Ok(thread)
+}
+
+async fn introduce(shared: &Shared, agent: &Agent, thread: &Thread) -> Result<(), String> {
+    let held = thread.permissions();
+    if held.is_none_or(|held| held > agent.permissions) {
+        thread.set_permissions(agent.permissions).await?;
+    }
+    let message = agents::message_id(&agent.id, agent.generation);
+    let opening = agents::opening(agent, &agents::instructions(agent)?, None);
+    thread.send_once(&message, &opening, false).await?;
+    arrival::end(&shared.store.db(), &agent.id)
 }
 
 async fn open_agent(
@@ -626,7 +652,7 @@ async fn open_agent(
     project: &crate::Project,
     agent: &Agent,
     left: Option<Thread>,
-) -> Result<Thread, String> {
+) -> Result<Option<Thread>, String> {
     let handoff = match &agent.previous {
         Some(previous) if project.is_listed(previous).await? => {
             let old = project.open(previous).await?;
@@ -647,11 +673,17 @@ async fn open_agent(
         outgoing: Default::default(),
     };
     let tools = sets::tools(shared, &agent.thread)?;
-    let thread = project
-        .launch_as(agent.thread.clone(), left, start, &tools)
-        .await?;
-    sets::begun(shared, &thread, thread.id()).await?;
-    Ok(thread)
+    project.launch(&agent.thread, left, start, &tools).await?;
+    match project.open_started(&agent.thread).await {
+        Ok(thread) => {
+            sets::note_begun(shared, &thread, &agent.thread).await;
+            Ok(Some(thread))
+        }
+        Err(error) => {
+            eprintln!("meta: {error}");
+            Ok(None)
+        }
+    }
 }
 
 async fn notice(

@@ -21,6 +21,7 @@ import 'source.dart';
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `hash`, `hash`
 
 class BridgeAgentGrant {
+  final String host;
   final String thread;
   final String profile;
   final String? role;
@@ -29,6 +30,7 @@ class BridgeAgentGrant {
   final BridgeGrantState state;
 
   const BridgeAgentGrant({
+    required this.host,
     required this.thread,
     required this.profile,
     this.role,
@@ -39,6 +41,7 @@ class BridgeAgentGrant {
 
   @override
   int get hashCode =>
+      host.hashCode ^
       thread.hashCode ^
       profile.hashCode ^
       role.hashCode ^
@@ -51,6 +54,7 @@ class BridgeAgentGrant {
       identical(this, other) ||
       other is BridgeAgentGrant &&
           runtimeType == other.runtimeType &&
+          host == other.host &&
           thread == other.thread &&
           profile == other.profile &&
           role == other.role &&
@@ -295,6 +299,7 @@ class BridgeAppDraft {
   final List<BridgeAppFile> files;
   final String? check;
   final BridgeActor? author;
+  final String? host;
   final String? thread;
   final List<BridgeAppChange> changes;
   final List<BridgeDraftConnection> connections;
@@ -303,6 +308,7 @@ class BridgeAppDraft {
     required this.files,
     this.check,
     this.author,
+    this.host,
     this.thread,
     required this.changes,
     required this.connections,
@@ -313,6 +319,7 @@ class BridgeAppDraft {
       files.hashCode ^
       check.hashCode ^
       author.hashCode ^
+      host.hashCode ^
       thread.hashCode ^
       changes.hashCode ^
       connections.hashCode;
@@ -325,6 +332,7 @@ class BridgeAppDraft {
           files == other.files &&
           check == other.check &&
           author == other.author &&
+          host == other.host &&
           thread == other.thread &&
           changes == other.changes &&
           connections == other.connections;
@@ -914,6 +922,7 @@ enum BridgeMutationKind {
   removeRow,
   moveRow,
   setCell,
+  linkRow,
   setFirstCell,
   createAutomation,
   setAutomation,
@@ -992,6 +1001,7 @@ class BridgePage {
 class BridgeProposal {
   final String id;
   final BridgeActor actor;
+  final String? host;
   final String? thread;
   final BridgeSensitive? sensitive;
   final PlatformInt64 at;
@@ -1000,6 +1010,7 @@ class BridgeProposal {
   const BridgeProposal({
     required this.id,
     required this.actor,
+    this.host,
     this.thread,
     this.sensitive,
     required this.at,
@@ -1010,6 +1021,7 @@ class BridgeProposal {
   int get hashCode =>
       id.hashCode ^
       actor.hashCode ^
+      host.hashCode ^
       thread.hashCode ^
       sensitive.hashCode ^
       at.hashCode ^
@@ -1022,6 +1034,7 @@ class BridgeProposal {
           runtimeType == other.runtimeType &&
           id == other.id &&
           actor == other.actor &&
+          host == other.host &&
           thread == other.thread &&
           sensitive == other.sensitive &&
           at == other.at &&

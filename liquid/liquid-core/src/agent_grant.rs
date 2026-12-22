@@ -4,7 +4,7 @@ use automerge::ReadDoc;
 use automerge::transaction::Transactable;
 
 use crate::model::{self, Entry};
-use crate::store::Store;
+use crate::store::{Store, Write};
 use crate::workspace::Written;
 use crate::{
     Actor, AgentProfileId, AreaId, Changed, Document, Error, Mutation, Origin, Request, RoleId,
@@ -12,6 +12,8 @@ use crate::{
 };
 
 const GRANTS: &str = "agent_grants";
+const HOST: &str = "host";
+const THREAD: &str = "thread";
 const PROFILE: &str = "profile";
 const ROLE: &str = "role";
 const AREA: &str = "area";
@@ -52,6 +54,7 @@ impl GrantState {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AgentGrant {
+    pub host: String,
     pub thread: String,
     pub profile: AgentProfileId,
     pub role: Option<RoleId>,
@@ -61,10 +64,15 @@ pub struct AgentGrant {
     pub state: GrantState,
 }
 
+pub(crate) fn key(host: &str, thread: &str) -> String {
+    serde_json::json!([host, thread]).to_string()
+}
+
 fn read(entry: &Entry) -> Option<AgentGrant> {
     let text = |key| entry.get(key).filter(|text| !text.is_empty());
     Some(AgentGrant {
-        thread: entry.id.clone(),
+        host: text(HOST).unwrap_or_default().to_owned(),
+        thread: text(THREAD)?.to_owned(),
         profile: AgentProfileId::new(entry.get(PROFILE)?),
         role: text(ROLE).map(RoleId::stored),
         area: text(AREA).map(AreaId::stored),
@@ -95,9 +103,29 @@ impl<S: Store> Workspace<S> {
         Ok(model::sorted(doc, GRANTS).iter().filter_map(read).collect())
     }
 
+    pub(crate) fn drop_hostless_agent_grants(&mut self) -> Result<(), Error> {
+        let document = Document::Workspace;
+        let doc = self.doc(&document)?;
+        let hostless: Vec<_> = model::sorted(doc, GRANTS)
+            .into_iter()
+            .filter(|entry| entry.get(HOST).is_none_or(str::is_empty))
+            .filter_map(|entry| model::live(doc, GRANTS, &entry.id))
+            .collect();
+        if hostless.is_empty() {
+            return Ok(());
+        }
+        for entry in &hostless {
+            model::mark_deleted(doc, entry)?;
+        }
+        let snapshot = doc.save();
+        self.docs.remove(&document);
+        self.store.migrate(&[Write::Replace { document, snapshot }])
+    }
+
     pub fn end_ended_agent_grants(
         &mut self,
         listed_at: i64,
+        host: &str,
         live: &[String],
     ) -> Result<Vec<String>, Error> {
         let ended: Vec<String> = self
@@ -105,6 +133,7 @@ impl<S: Store> Workspace<S> {
             .into_iter()
             .filter(|grant| {
                 grant.state == GrantState::Allowed
+                    && grant.host == host
                     && grant.expires.is_none()
                     && grant.allowed.is_some_and(|at| at < listed_at)
                     && !live.contains(&grant.thread)
@@ -117,6 +146,7 @@ impl<S: Store> Workspace<S> {
                 actor: Actor::Person(owner.clone()),
                 origin: Origin::Ui,
                 mutation: Mutation::RevokeAgentGrant {
+                    host: host.to_owned(),
                     thread: thread.clone(),
                 },
             })?;
@@ -124,15 +154,18 @@ impl<S: Store> Workspace<S> {
         Ok(ended)
     }
 
-    pub(crate) fn agent_grant(&mut self, thread: &str) -> Result<Option<AgentGrant>, Error> {
+    pub(crate) fn agent_grant(&mut self, key: &str) -> Result<Option<AgentGrant>, Error> {
         let doc = self.doc(&Document::Workspace)?;
-        Ok(model::entry(doc, GRANTS, thread).and_then(|entry| read(&entry)))
+        Ok(model::entry(doc, GRANTS, key)
+            .and_then(|entry| read(&entry))
+            .filter(|grant| self::key(&grant.host, &grant.thread) == key))
     }
 
-    pub(crate) fn live_agent_grant(&mut self, thread: &str) -> Result<Option<AgentGrant>, Error> {
+    pub(crate) fn live_agent_grant(&mut self, key: &str) -> Result<Option<AgentGrant>, Error> {
         let now = now_ms();
-        Ok(self.agent_grant(thread)?.filter(|grant| {
+        Ok(self.agent_grant(key)?.filter(|grant| {
             grant.state == GrantState::Allowed
+                && !grant.host.is_empty()
                 && grant.role.is_some()
                 && grant.expires.is_none_or(|at| at > now)
         }))
@@ -140,13 +173,15 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn write_agent_grant(
         &mut self,
+        host: &str,
         thread: &str,
         create: bool,
         fields: &[(&str, &str)],
     ) -> Result<Written, Error> {
         let doc = self.doc(&Document::Workspace)?;
         let map = model::ensure_map(doc, GRANTS)?;
-        match model::live_in(doc, &map, thread) {
+        let key = key(host, thread);
+        match model::live_in(doc, &map, &key) {
             Some(entry) => {
                 for (key, value) in fields {
                     doc.put(&entry, *key, *value)?;
@@ -167,7 +202,9 @@ impl<S: Store> Workspace<S> {
                         }
                     }
                 }
-                model::insert_in(doc, &map, thread, fields)?;
+                let entry = model::insert_in(doc, &map, &key, fields)?;
+                doc.put(&entry, HOST, host)?;
+                doc.put(&entry, THREAD, thread)?;
             }
         }
         Ok(Written::new(Document::Workspace, Changed::Workspace))
@@ -175,10 +212,12 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn write_request_agent_grant(
         &mut self,
+        host: &str,
         thread: &str,
         profile: &AgentProfileId,
     ) -> Result<Written, Error> {
         self.write_agent_grant(
+            host,
             thread,
             true,
             &[
@@ -193,6 +232,7 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn write_allow_agent_grant(
         &mut self,
+        host: &str,
         thread: &str,
         profile: &AgentProfileId,
         role: &RoleId,
@@ -208,6 +248,7 @@ impl<S: Store> Workspace<S> {
         let expires = expires.map(|at| at.to_string()).unwrap_or_default();
         let allowed = now_ms().to_string();
         self.write_agent_grant(
+            host,
             thread,
             true,
             &[
@@ -223,9 +264,10 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn write_agent_grant_state(
         &mut self,
+        host: &str,
         thread: &str,
         state: GrantState,
     ) -> Result<Written, Error> {
-        self.write_agent_grant(thread, false, &[(STATE, state.name())])
+        self.write_agent_grant(host, thread, false, &[(STATE, state.name())])
     }
 }

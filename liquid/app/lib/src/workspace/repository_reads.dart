@@ -1,3 +1,4 @@
+import '../agent/checkout_pull_request.dart' show StartPlace;
 import '../rust/api/git.dart';
 import '../rust/api/github.dart';
 import '../rust/api/session.dart';
@@ -5,14 +6,18 @@ import '../rust/api/source.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
 
+StartPlace placeOf(RepositoryCheckout checkout) => (
+  address: checkout.address,
+  environment: checkout.environment,
+  root: checkout.root,
+);
+
 abstract interface class RepositoryReads {
   String? get threadsEnvironment;
 
   bool connected(String? environment);
 
   String hostName(String? environment);
-
-  String? addressOf(String? environment);
 
   Future<RepositoryCheckout?> checkout(
     BridgeSourceRepository repository,
@@ -60,9 +65,6 @@ class SessionRepositoryReads implements RepositoryReads {
     final host? => _session.hostNameOf(host.address),
     null => 'the agent host',
   };
-
-  @override
-  String? addressOf(String? environment) => _host(environment)?.address;
 
   @override
   Future<RepositoryCheckout?> checkout(

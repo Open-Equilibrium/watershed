@@ -168,7 +168,7 @@ impl Thread {
             .ok_or("This secret request no longer exists.")?;
         let values: Vec<(&str, &str)> = values
             .iter()
-            .map(|(name, value)| (name.as_str(), value.trimmed()))
+            .map(|(name, value)| (name.as_str(), value.trim()))
             .filter(|(_, value)| !value.is_empty())
             .collect();
         let missing = fields

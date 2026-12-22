@@ -501,25 +501,27 @@ class _LinkMenuState extends State<LinkMenu> {
   void _toggle(String id) {
     final (data, links) = (widget.data, _links);
     final others = links.where((link) => link.id != id).toList();
+    final on = others.length == links.length;
     final change = data.change(
-      BridgeMutationKind.setCell,
+      BridgeMutationKind.linkRow,
       row: widget.row.id,
       field: widget.field.id,
-      cell: BridgeCell(
-        kind: BridgeCellKind.links,
-        number: 0,
-        checked: false,
-        files: const [],
-        links: [
-          ...others,
-          if (others.length == links.length)
-            BridgeLinkedRow(id: id, name: _names[id] ?? ''),
-        ],
-      ),
+      link: id,
+      on: on,
+    );
+    final shown = BridgeCell(
+      kind: BridgeCellKind.links,
+      number: 0,
+      checked: false,
+      files: const [],
+      links: [
+        ...others,
+        if (on) BridgeLinkedRow(id: id, name: _names[id] ?? ''),
+      ],
     );
     _cell
         .edit(
-          (_) => change.cell,
+          (_) => shown,
           (_) => data.views.write(change, const [], shouldReport: unreported),
         )
         .onError((Object _, _) {})

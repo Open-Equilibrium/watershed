@@ -314,6 +314,17 @@ void main() {
     await askToPurge(tester, find.byKey(const Key('table actions')));
     await tap(tester, find.text('Delete earlier versions'));
     expect(kit.fake.purged.last, (null, table, null));
+
+    final notices = <String>[];
+    kit.workspace.notify = (level, text, {undo, open}) => notices.add(text);
+    kit.fake.heldByLog = 'disk full';
+    await askToPurge(tester, find.byKey(const Key('table actions')));
+    await tap(tester, find.text('Delete earlier versions'));
+    expect(notices, [
+      'Liquid deleted the earlier versions, but the database log on this '
+          'device still holds the content. Quit and reopen Liquid to clear '
+          'the log: disk full',
+    ]);
   });
 
   testWidgets('a Page\'s history deletes its earlier versions after asking', (
