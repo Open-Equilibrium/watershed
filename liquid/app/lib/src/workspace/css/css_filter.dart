@@ -98,7 +98,23 @@ ui.ImageFilter blurred(num radius, Upright space, [num? down]) {
 }
 
 final _marked = _short
-    ? const [1.02, 1.07, 1.13, 1.04, 0.91, 0.92, 0.94, 0.95, 0.95, 0.98]
+    ? const [
+        1.02,
+        1.07,
+        1.13,
+        1.04,
+        0.91,
+        0.92,
+        0.94,
+        0.93,
+        0.95,
+        0.96,
+        0.97,
+        0.97,
+        0.97,
+        0.96,
+        0.96,
+      ]
     : const [1.08, 1.16, 1.12, 1.1, 0.95, 0.96, 0.98, 0.98, 0.99, 0.99];
 
 ui.ImageFilter shaded(num blur, Upright space) {

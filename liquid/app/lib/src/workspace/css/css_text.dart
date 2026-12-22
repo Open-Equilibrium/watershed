@@ -245,7 +245,7 @@ final class TextInk {
           ..colorFilter = ColorFilter.mode(shade, BlendMode.srcIn);
         for (final glyph in _glyphs(part, pieces, style, thrown)) {
           final place = glyph.shift(at);
-          space.layer(canvas, paint, bounds: place, () {
+          space.even(canvas, paint, place, () {
             canvas.clipRect(place);
             draw(solid);
             draw(solid);
