@@ -68,6 +68,10 @@ pub(crate) fn table_changed(table: &BlockId, created: Option<Created>) -> Writte
 
 impl<S: Store> Workspace<S> {
     pub fn table_dependents(&mut self, table: &BlockId) -> Result<Vec<Dependent>, Error> {
+        self.scanning(|w| w.dependents_of(table))
+    }
+
+    fn dependents_of(&mut self, table: &BlockId) -> Result<Vec<Dependent>, Error> {
         if self.table_name(table)?.is_none() {
             return Err(Error::NotFound);
         }
@@ -78,35 +82,13 @@ impl<S: Store> Workspace<S> {
         }
         for shown in self.tables()? {
             if shown.id != *table {
-                pages.extend(self.written_row_pages(&shown.id)?);
+                let document = Document::Table(shown.id.clone());
+                pages.extend(self.visiting(document, |w| w.written_row_pages(&shown.id))?);
             }
         }
         for page in pages {
-            let loaded = self.is_loaded(&page);
-            for view in self.views(&page, 0, usize::MAX)? {
-                let doc = self.page_doc(&page)?;
-                match view.kind {
-                    BlockKind::Chart
-                        if matches!(
-                            chart::stored(doc, &view.block).and_then(|setup| setup.source),
-                            Some(ChartSource::Table(ref source)) if source == table
-                        ) =>
-                    {
-                        found.push(Dependent::Chart(view.title));
-                    }
-                    BlockKind::Calculation
-                        if calculation::formulas(doc, &view.block)
-                            .iter()
-                            .any(|formula| reads(formula, table)) =>
-                    {
-                        found.push(Dependent::Calculation(view.title));
-                    }
-                    _ => {}
-                }
-            }
-            if !loaded {
-                self.close_page(&page);
-            }
+            let document = Document::Page(page.clone());
+            found.extend(self.visiting(document, |w| w.dependents_on(&page, table))?);
         }
         for automation in self.automations()? {
             if !automation.setup.tables().any(|used| used == table) {
@@ -118,6 +100,32 @@ impl<S: Store> Workspace<S> {
             } else {
                 Dependent::WorkspaceAutomation(name)
             });
+        }
+        Ok(found)
+    }
+
+    fn dependents_on(&mut self, page: &PageId, table: &BlockId) -> Result<Vec<Dependent>, Error> {
+        let mut found = Vec::new();
+        for view in self.views(page, 0, usize::MAX)? {
+            let doc = self.page_doc(page)?;
+            match view.kind {
+                BlockKind::Chart
+                    if matches!(
+                        chart::stored(doc, &view.block).and_then(|setup| setup.source),
+                        Some(ChartSource::Table(ref source)) if source == table
+                    ) =>
+                {
+                    found.push(Dependent::Chart(view.title));
+                }
+                BlockKind::Calculation
+                    if calculation::formulas(doc, &view.block)
+                        .iter()
+                        .any(|formula| reads(formula, table)) =>
+                {
+                    found.push(Dependent::Calculation(view.title));
+                }
+                _ => {}
+            }
         }
         Ok(found)
     }

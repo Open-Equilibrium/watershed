@@ -122,7 +122,14 @@ impl<S: Store> Workspace<S> {
                 Ok(rows) => tables.extend(rows),
                 Err(_) => complete = false,
             }
-            for page in self.written_row_pages(&table.id).unwrap_or_default() {
+            let pages = match self.written_row_pages(&table.id) {
+                Ok(pages) => pages,
+                Err(_) => {
+                    complete = false;
+                    continue;
+                }
+            };
+            for page in pages {
                 match self.page_text(&page) {
                     Ok(text) => self.store.index(&text, None)?,
                     Err(_) => complete = false,
@@ -253,9 +260,10 @@ impl<S: Store> Workspace<S> {
             })
             .collect();
         if let Some(only) = only {
+            let shown: HashSet<&RowId> = rows.iter().map(|row| &row.id).collect();
             writes.extend(
                 only.iter()
-                    .filter(|row| !rows.iter().any(|shown| shown.id == **row))
+                    .filter(|row| !shown.contains(row))
                     .map(|row| removed(Found::Row, &row_key(table, row))),
             );
         }

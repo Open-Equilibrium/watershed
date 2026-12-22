@@ -294,15 +294,23 @@ impl<S: Store> Workspace<S> {
         })
     }
 
-    pub(crate) fn touches_row(&mut self, action: &Action, table: &BlockId, row: &RowId) -> bool {
-        action.changes.iter().any(|(document, hash)| {
-            matches!(document, Document::Table(changed) if changed == table)
-                && self.targets(document, hash).is_ok_and(|found| {
-                    found.iter().any(
-                        |(target, _)| matches!(target, Target::Row(_, id) if id == row.as_str()),
-                    )
-                })
-        })
+    pub(crate) fn touches_row(
+        &mut self,
+        action: &Action,
+        table: &BlockId,
+        row: &RowId,
+    ) -> Result<bool, Error> {
+        for (document, hash) in &action.changes {
+            if matches!(document, Document::Table(changed) if changed == table)
+                && self
+                    .targets(document, hash)?
+                    .iter()
+                    .any(|(target, _)| matches!(target, Target::Row(_, id) if id == row.as_str()))
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     pub fn version_marks(&mut self, page: &PageId, to: &ActionId) -> Result<VersionMarks, Error> {

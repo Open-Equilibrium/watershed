@@ -3123,3 +3123,68 @@ fn an_export_stops_reading_at_the_first_text_past_its_limit() {
     assert_eq!(export(1_000), Error::Storage("unreadable".into()));
     assert_eq!(export(50), Error::TooLarge);
 }
+
+#[test]
+fn a_table_that_cannot_be_read_is_never_taken_for_a_page_or_row_that_is_gone() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let (area, board) = new_page(&mut workspace);
+    let mut tables = ["Tickets", "Tasks"].map(|name| {
+        let table = Mutation::CreateTable {
+            id: None,
+            area: area.clone(),
+            name: name.into(),
+        };
+        let Created::Table(table) = created(&mut workspace, table) else {
+            panic!("a Table")
+        };
+        table
+    });
+    tables.sort();
+    let pages = tables.clone().map(|table| {
+        let add = Mutation::AddRow {
+            block: table.clone(),
+            place: Place::Last,
+            cells: Vec::new(),
+        };
+        let Created::Row(row) = created(&mut workspace, add) else {
+            panic!("a row")
+        };
+        workspace.row_page(&table, &row).unwrap()
+    });
+    for (page, table) in [(&board, &tables[0]), (&pages[0], &tables[1])] {
+        let view = Mutation::AddTableView {
+            page: page.clone(),
+            after: None,
+            table: table.clone(),
+            title: String::new(),
+            tabs: Vec::new(),
+        };
+        apply(&mut workspace, view).unwrap();
+    }
+    let mut store = workspace.into_store();
+    for (page, table, other) in [
+        (&pages[0], &tables[0], &tables[1]),
+        (&pages[1], &tables[1], &tables[0]),
+    ] {
+        store.unreadable = Some(Document::Table(table.clone()));
+        let mut workspace = Workspace::open(store).unwrap();
+        let unreadable = Err(Error::Storage("unreadable".into()));
+        assert_eq!(workspace.row_place(page), unreadable);
+        let read = serde_json::json!({"page": page.to_string()});
+        let owner = Actor::Person(PersonId::new("benni"));
+        let failed = workspace.cli(owner, "page read", read).unwrap_err();
+        assert_eq!(failed.code, "failed");
+        store = workspace.into_store();
+        store.unreadable = Some(Document::Table(other.clone()));
+        let mut workspace = Workspace::open(store).unwrap();
+        assert!(workspace.row_place(page).unwrap().is_some());
+        store = workspace.into_store();
+    }
+    store.unreadable = Some(Document::Table(tables[0].clone()));
+    let mut workspace = Workspace::open(store).unwrap();
+    let owner = Actor::Person(PersonId::new("benni"));
+    let read = serde_json::json!({"table": tables[1].to_string()});
+    let failed = workspace.cli(owner, "table read", read).unwrap_err();
+    assert_eq!(failed.code, "failed");
+    assert!(!workspace.is_table_loaded(&tables[1]));
+}

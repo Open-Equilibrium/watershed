@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use liquid_channel::{Failure, ROWS_DEFAULT, ROWS_MAX};
 use serde_json::{Value, json};
 
@@ -10,8 +12,8 @@ use crate::row_json::row_fields;
 use crate::row_page::id_of;
 use crate::store::Store;
 use crate::{
-    BlockId, Cell, Created, FieldId, FieldKind, Mutation, PageId, Place, Row, RowId, TableEntry,
-    Workspace,
+    BlockId, Cell, Created, Document, FieldId, FieldKind, Mutation, PageId, Place, Row, RowId,
+    TableEntry, Workspace,
 };
 
 fn cell_of(field: &Field, text: &str) -> Result<Cell, Failure> {
@@ -149,6 +151,10 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn table_read(&mut self, call: &Call) -> Answer {
+        self.scanning(|w| w.table_described(call))
+    }
+
+    fn table_described(&mut self, call: &Call) -> Answer {
         let (table, database) = self.table_named(call)?;
         let fields: Vec<Value> = database
             .fields
@@ -180,17 +186,18 @@ impl<S: Store> Workspace<S> {
             .into_iter()
             .map(|(_, page)| page.id)
             .collect();
+        let mut known: HashSet<PageId> = pages.iter().cloned().collect();
         for (page, _) in self.table_views(&table)? {
-            if !pages.contains(&page)
-                && self.table_of_row_page(&page).ok().flatten().is_some()
+            if known.insert(page.clone())
+                && self.live_row_page(&page)?.is_some()
                 && self.may_read(call, &Scope::Page(page.clone()))?
             {
                 pages.push(page);
             }
         }
         for page in pages {
-            let count = self.view_count(&page)?;
-            for view in self.views(&page, 0, count)? {
+            let shown = Document::Page(page.clone());
+            for view in self.visiting(shown, |w| w.views(&page, 0, usize::MAX))? {
                 if view.block != table {
                     continue;
                 }

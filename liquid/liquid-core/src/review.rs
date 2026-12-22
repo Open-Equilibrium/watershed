@@ -118,10 +118,11 @@ impl<S: Store> Workspace<S> {
             for (document, _) in &action.changes {
                 let shown = match document {
                     Document::Page(page) => vec![page.clone()],
-                    Document::Table(table) => self
-                        .table_views(table)
-                        .map(|views| views.into_iter().map(|(page, _)| page).collect())
-                        .unwrap_or_default(),
+                    Document::Table(table) => match self.table_views(table) {
+                        Ok(views) => views.into_iter().map(|(page, _)| page).collect(),
+                        Err(Error::NotFound) => Vec::new(),
+                        Err(error) => return Err(error),
+                    },
                     _ => Vec::new(),
                 };
                 for page in shown {
@@ -130,7 +131,7 @@ impl<S: Store> Workspace<S> {
                     }
                     if titles.contains_key(&page) {
                         pages.push(page);
-                    } else if let Ok(Some(table)) = self.table_of_row_page(&page) {
+                    } else if let Some(table) = self.live_row_page(&page)? {
                         pages.push(page);
                         if !tables.contains(&table) {
                             tables.push(table);

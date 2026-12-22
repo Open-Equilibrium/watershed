@@ -193,9 +193,10 @@ impl<S: Store> Workspace<S> {
                         .block
                         .as_ref()
                         .is_none_or(|block| self.touches_block(&action, block))
-                    && own
-                        .as_ref()
-                        .is_none_or(|own| self.concerns_row_page(&action, own));
+                    && match &own {
+                        Some(own) => self.concerns_row_page(&action, own)?,
+                        None => true,
+                    };
                 if !shown {
                     continue;
                 }
@@ -792,40 +793,43 @@ impl<S: Store> Workspace<S> {
         Ok((documents, own))
     }
 
-    pub(crate) fn concerns_row_page(&mut self, action: &Action, own: &RowPage) -> bool {
+    pub(crate) fn concerns_row_page(
+        &mut self,
+        action: &Action,
+        own: &RowPage,
+    ) -> Result<bool, Error> {
         if action
             .changes
             .iter()
             .any(|(document, _)| own.text.contains(document))
         {
-            return true;
+            return Ok(true);
         }
         match &action.operation {
             Operation::Mutation(mutation) => {
                 if let Some((table, row)) = mutation.row() {
-                    return *table == own.table && *row == own.row;
+                    return Ok(*table == own.table && *row == own.row);
                 }
                 if matches!(mutation, Mutation::AddRow { .. }) {
                     return self.adds_row(action, &own.table, &own.row);
                 }
-                matches!(
+                let every_row = matches!(
                     mutation,
                     Mutation::SetFieldKind { .. } | Mutation::RemoveOption { .. }
-                ) && self.touches_row(action, &own.table, &own.row)
+                );
+                Ok(every_row && self.touches_row(action, &own.table, &own.row)?)
             }
             Operation::Run { .. }
             | Operation::App { .. }
             | Operation::Revert { .. }
             | Operation::Restore { .. } => self.touches_row(action, &own.table, &own.row),
-            _ => false,
+            _ => Ok(false),
         }
     }
 
-    fn adds_row(&mut self, action: &Action, table: &BlockId, row: &RowId) -> bool {
-        let Ok(doc) = self.doc(&Document::Table(table.clone())) else {
-            return false;
-        };
-        action.changes.iter().any(|(document, hash)| {
+    fn adds_row(&mut self, action: &Action, table: &BlockId, row: &RowId) -> Result<bool, Error> {
+        let doc = self.doc(&Document::Table(table.clone()))?;
+        Ok(action.changes.iter().any(|(document, hash)| {
             matches!(document, Document::Table(changed) if changed == table)
                 && doc.get_change_by_hash(hash).is_some_and(|change| {
                     change
@@ -834,7 +838,7 @@ impl<S: Store> Workspace<S> {
                         .iter()
                         .any(|op| matches!(&op.key, Key::Map(key) if key == row.as_str()))
                 })
-        })
+        }))
     }
 
     pub(crate) fn readable_after(&mut self, actions: &[ActionId]) -> Result<(), Error> {

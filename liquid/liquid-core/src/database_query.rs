@@ -474,12 +474,14 @@ pub(crate) fn check_filter(
 }
 
 pub(crate) fn search_rows(index: &Index, live: &[&FieldId], only: Option<&[RowId]>) -> Vec<Row> {
-    index
-        .rows
-        .iter()
-        .filter(|row| only.is_none_or(|only| only.contains(&row.id)))
-        .map(|row| shown(live, row))
-        .collect()
+    match only {
+        Some(only) => index
+            .named(only)
+            .into_iter()
+            .map(|row| shown(live, row))
+            .collect(),
+        None => index.rows.iter().map(|row| shown(live, row)).collect(),
+    }
 }
 
 fn shown(live: &[&FieldId], row: &Indexed) -> Row {

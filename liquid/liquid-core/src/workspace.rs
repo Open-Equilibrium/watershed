@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use automerge::transaction::Transactable;
 use automerge::{ActorId, AutoCommit, ROOT};
@@ -186,9 +186,12 @@ impl<S: Store> Workspace<S> {
         let owner = model::string(this.doc(&Document::Workspace)?, &ROOT, OWNER)
             .ok_or_else(|| Error::Document("the Workspace document names no owner".into()))?;
         this.owner = PersonId::new(owner);
-        this.migrate_links().ok();
-        this.migrate_sets().ok();
-        this.ensure_index().ok();
+        this.scanning(|w| {
+            w.migrate_links().ok();
+            w.migrate_sets().ok();
+            w.ensure_index()
+        })
+        .ok();
         this.drop_hostless_agent_grants().ok();
         this.deny_hostless_proposals().ok();
         Ok(this)
@@ -264,6 +267,29 @@ impl<S: Store> Workspace<S> {
         });
     }
 
+    pub(crate) fn visiting<T, E>(
+        &mut self,
+        document: Document,
+        read: impl FnOnce(&mut Self) -> Result<T, E>,
+    ) -> Result<T, E> {
+        let loaded = self.docs.contains_key(&document);
+        let found = read(self);
+        if !loaded {
+            self.docs.remove(&document);
+        }
+        found
+    }
+
+    pub(crate) fn scanning<T, E>(
+        &mut self,
+        read: impl FnOnce(&mut Self) -> Result<T, E>,
+    ) -> Result<T, E> {
+        let loaded: HashSet<Document> = self.docs.keys().cloned().collect();
+        let found = read(self);
+        self.retain_loaded(|document| loaded.contains(document));
+        found
+    }
+
     pub(crate) fn page(&mut self, page: &PageId) -> Result<(&mut AutoCommit, &mut Order), Error> {
         let document = Document::Page(page.clone());
         self.doc(&document)?;
@@ -332,15 +358,18 @@ impl<S: Store> Workspace<S> {
         if self.row_pages.contains_key(page) {
             return self.area_of_row_page(page);
         }
+        let mut unread = None;
         for area in model::areas(self.doc(&Document::Workspace)?) {
-            let Ok(area_doc) = self.doc(&Document::Area(area.id.clone())) else {
-                continue;
-            };
-            if model::live(area_doc, PAGES, page.as_str()).is_some() {
-                return Ok(area.id);
+            match self.doc(&Document::Area(area.id.clone())) {
+                Ok(doc) if model::live(doc, PAGES, page.as_str()).is_some() => return Ok(area.id),
+                Ok(_) | Err(Error::NotFound) => {}
+                Err(error) => unread = Some(error),
             }
         }
-        self.area_of_row_page(page)
+        match (self.area_of_row_page(page), unread) {
+            (Err(Error::NotFound), Some(error)) => Err(error),
+            (found, _) => found,
+        }
     }
 
     fn area_of_row_page(&mut self, page: &PageId) -> Result<AreaId, Error> {

@@ -107,9 +107,8 @@ impl<S: Store> Workspace<S> {
                 if !self.present(&action, std::slice::from_ref(&shown)) {
                     break 'pages;
                 }
-                if own
-                    .as_ref()
-                    .is_some_and(|own| !self.concerns_row_page(&action, own))
+                if let Some(own) = &own
+                    && !self.concerns_row_page(&action, own)?
                 {
                     continue;
                 }
