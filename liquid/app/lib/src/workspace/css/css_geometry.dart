@@ -39,6 +39,21 @@ Rect? _windowed(Box box) {
   };
 }
 
+const _grouping = {
+  'table-row',
+  'table-row-group',
+  'table-header-group',
+  'table-footer-group',
+};
+
+Box? _around(Box box) {
+  var up = box.parent;
+  while (up != null && _grouping.contains(up.style.display)) {
+    up = up.parent;
+  }
+  return up;
+}
+
 Offset stuck(Box box) {
   if (box.style.position != 'sticky') return _following(box);
   var up = box.anchor;
@@ -46,7 +61,7 @@ Offset stuck(Box box) {
     up = up.anchor;
   }
   final frame = up;
-  final parent = box.parent;
+  final parent = _around(box);
   final view = frame?.contentRect.shift(frame.global) ?? _windowed(box);
   if (view == null || parent == null) return Offset.zero;
   final own = box.global & box.size;
