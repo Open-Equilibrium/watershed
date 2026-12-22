@@ -423,7 +423,12 @@ impl<S: Store> Workspace<S> {
                 )
             }
             Operation::Revert { reverted, kind } => {
-                let mut first = reverted.first().and_then(|id| known.get(id)).cloned();
+                let mut find = |ids: &[ActionId]| {
+                    let id = ids.first()?;
+                    let found = known.get(id).cloned();
+                    found.or_else(|| self.store.action(id).ok().flatten())
+                };
+                let mut first = find(reverted);
                 if let (
                     RevertKind::Redo,
                     Some(Action {
@@ -436,7 +441,7 @@ impl<S: Store> Workspace<S> {
                     }),
                 ) = (kind, &first)
                 {
-                    first = undone.first().and_then(|id| known.get(id)).cloned();
+                    first = find(undone);
                 }
                 let what = first.map_or_else(
                     || "a change".into(),

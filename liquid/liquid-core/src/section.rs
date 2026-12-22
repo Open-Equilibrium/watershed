@@ -647,6 +647,8 @@ pub(crate) fn plain(doc: &AutoCommit, text: &ObjId) -> Result<String, Error> {
             plain.push(unit);
         } else if let Some(value) = values.peek().filter(|value| value.start <= at) {
             plain.push_str(&value.stored);
+        } else if marker(doc, text, at).is_none() {
+            plain.push(unit);
         } else if at > 0 {
             plain.push('\n');
         }

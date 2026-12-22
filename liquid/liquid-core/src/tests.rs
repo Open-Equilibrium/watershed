@@ -121,6 +121,10 @@ impl Store for Flaky {
         Ok(read)
     }
 
+    fn action(&mut self, id: &ActionId) -> Result<Option<Action>, Error> {
+        self.inner.action(id)
+    }
+
     fn reviews(&mut self) -> Result<Vec<Action>, Error> {
         self.inner.reviews()
     }
@@ -146,7 +150,7 @@ impl Store for Flaky {
         limit: usize,
     ) -> Result<Vec<Action>, Error> {
         match documents {
-            None => self.inner.history(before, limit),
+            None => self.history(before, limit),
             Some(documents) => self.history_of(documents, before, limit),
         }
     }
@@ -3462,6 +3466,50 @@ fn the_newest_entries_are_read_without_the_whole_history() {
 }
 
 #[test]
+fn a_revert_is_named_after_the_change_it_reverted_however_old() {
+    let owner = Actor::Person(PersonId::new("benni"));
+    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    let (_, other) = new_page(&mut workspace);
+    let rename = |page: &PageId, title: String| Mutation::RenamePage {
+        page: page.clone(),
+        title,
+    };
+    let first = apply(&mut workspace, rename(&page, "Porto".into())).unwrap();
+    for number in 0..300 {
+        apply(&mut workspace, rename(&other, format!("Trip {number}"))).unwrap();
+    }
+    workspace
+        .revert(&owner, std::slice::from_ref(&first.action))
+        .unwrap();
+    workspace.undo(&owner).unwrap().unwrap();
+    workspace.redo(&owner).unwrap().unwrap();
+    let query = crate::EntryQuery {
+        page: None,
+        actor: None,
+        origin: None,
+        before: None,
+        block: None,
+        agents: false,
+        to_review: false,
+        limit: 3,
+    };
+    workspace.store.actions_read = 0;
+    let entries = workspace.entries(&query).unwrap().entries;
+    let titles: Vec<&str> = entries.iter().map(|entry| entry.title.as_str()).collect();
+    let reverted = "Reverted: Renamed a Page to “Porto”";
+    assert_eq!(
+        titles,
+        [
+            format!("Redo: {reverted}"),
+            format!("Undo: {reverted}"),
+            reverted.into()
+        ]
+    );
+    assert_eq!(workspace.store.actions_read, 128);
+}
+
+#[test]
 fn a_table_linked_with_a_followed_one_stays_loaded_and_another_does_not() {
     let Varied { mut workspace, .. } = varied();
     let (_, page) = new_page(&mut workspace);
@@ -3600,12 +3648,18 @@ fn the_indexed_text_of_a_section_is_its_paragraphs_as_shown() {
                 mark: crate::TextMark::Bold,
             },
             value(1, "UPPER(\"a\")"),
+            crate::SectionEdit::Splice {
+                at: 5,
+                delete: 0,
+                insert: "\u{fffc}".into(),
+            },
         ],
     };
     apply(&mut workspace, edit).unwrap();
     let shown = text_of(&mut workspace, &page, &block).unwrap();
     assert_eq!(shown.matches("42").count(), 2);
     assert_eq!(shown.split('\n').count(), 4);
+    assert_eq!(shown.matches('\u{fffc}').count(), 1);
     let doc = workspace.doc(&Document::Page(page)).unwrap();
     assert_eq!(crate::model::section_text(doc, block.as_str()), Some(shown));
 }
