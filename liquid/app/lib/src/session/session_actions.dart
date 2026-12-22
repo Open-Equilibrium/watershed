@@ -79,6 +79,11 @@ extension SessionActions on SessionState {
   Future<void> addProject(String root) =>
       act(() => projects.add(root), 'remember the project');
 
+  Future<void> addFolder(String root) async {
+    final project = await _connected(null).addProject(root);
+    await projects.add(project.root);
+  }
+
   Future<void> removeProject(String root) async {
     if (startRoot.value == root) chooseStartRoot(null);
     await act(() => projects.remove(root), 'remove the project');

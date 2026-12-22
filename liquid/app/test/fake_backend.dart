@@ -369,6 +369,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
     String id, {
     required int untilMs,
   }) async {
+    await hook('snoozeThread');
     calls.add('snooze $id $untilMs');
     _rebuild(id, snoozedUntilMs: untilMs);
   }

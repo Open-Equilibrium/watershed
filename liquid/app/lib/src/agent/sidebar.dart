@@ -11,6 +11,7 @@ import '../workspace/workspaces.dart';
 import '../workspace/explorer.dart';
 import '../workspace/workspace_state.dart';
 import 'agents_section.dart';
+import 'folder_drop.dart';
 import 'rail.dart';
 import 'side_pages.dart';
 import 'threads_panel.dart';
@@ -180,7 +181,7 @@ class Sidebar extends StatelessWidget {
     if (state == null) return const SizedBox.shrink();
     Widget page(IconData icon, String label, AgentPage page) =>
         _FootRow(icon, label, onTap: () => onPage(page));
-    return _list(
+    final list = _list(
       [
         SliverFillRemaining(
           hasScrollBody: false,
@@ -241,6 +242,7 @@ class Sidebar extends StatelessWidget {
         page(LucideIcons.gitBranch, 'Workflows', AgentPage.workflows),
       ],
     );
+    return FolderDrop(state: state, onShow: onShowSession, child: list);
   }
 }
 
