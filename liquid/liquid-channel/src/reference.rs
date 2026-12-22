@@ -147,7 +147,7 @@ pub fn usage_line() -> String {
 
 fn topic_of(name: &str) -> &'static str {
     match name.split(' ').next() {
-        Some("table" | "tables" | "row") => "tables",
+        Some("table" | "tables" | "row" | "view") => "tables",
         Some("app" | "apps") => "apps",
         _ => "workspace",
     }

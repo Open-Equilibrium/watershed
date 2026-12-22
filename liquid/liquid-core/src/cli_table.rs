@@ -4,7 +4,7 @@ use liquid_channel::{Failure, ROWS_DEFAULT, ROWS_MAX};
 use serde_json::{Value, json};
 
 use crate::agent::Gate;
-use crate::cli::{Answer, Call, answer, missing, pick, usage};
+use crate::cli::{Answer, Call, answer, missing, pick, sorting, usage};
 use crate::database::{self, Database, Field};
 use crate::database_query::{Filter, GroupUnit, Match, RowQuery, Sort};
 use crate::role::Scope;
@@ -253,10 +253,10 @@ impl<S: Store> Workspace<S> {
         }
         let mut sorts = Vec::new();
         for spec in call.strings("sort")? {
-            let (name, order) = spec.split_once(':').unwrap_or((spec, ""));
+            let (name, descending) = sorting(spec)?;
             sorts.push(Sort {
                 field: readable_field(&database, &hidden, name)?.id.clone(),
-                descending: order == "desc",
+                descending,
             });
         }
         let query = RowQuery {

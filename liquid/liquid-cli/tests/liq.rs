@@ -87,6 +87,9 @@ fn refusals_and_limits() -> std::io::Result<()> {
     for cmd in COMMANDS {
         assert!(help.contains(cmd.usage) && topics.contains(cmd.usage));
     }
+    let usage = COMMANDS.iter().find(|cmd| cmd.name == "view rows").unwrap();
+    let topic = |name| topic_reference(name).unwrap().contains(usage.usage);
+    assert!(topic("tables") && !topic("workspace"));
     assert!(help.contains(&liquid_channel::app_limits_table()));
     let failure: Value = serde_json::from_slice(&home.liq("status").output()?.stdout)?;
     assert_eq!(failure["error"]["code"], "no_thread");

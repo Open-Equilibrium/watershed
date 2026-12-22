@@ -120,6 +120,17 @@ impl<'a> Call<'a> {
     }
 }
 
+pub(crate) fn sorting(spec: &str) -> Result<(&str, bool), Failure> {
+    match spec.rsplit_once(':') {
+        None => Ok((spec, false)),
+        Some((name, "asc" | "")) => Ok((name, false)),
+        Some((name, "desc")) => Ok((name, true)),
+        Some((_, order)) => Err(usage(format!(
+            "{order} is no sort direction. Use asc or desc."
+        ))),
+    }
+}
+
 pub(crate) fn usage(message: impl Into<String>) -> Failure {
     Failure::new("usage", message)
 }

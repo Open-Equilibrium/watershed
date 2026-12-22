@@ -1111,6 +1111,34 @@ fn a_formula_that_hides_every_row_still_names_what_the_view_reads() {
 }
 
 #[test]
+fn an_unknown_sort_direction_is_refused() {
+    let mut desk = Desk::new();
+    let (product, support) = (desk.product.clone(), desk.support.clone());
+    let (actor, _) = desk.scribe(&[&product, &support]);
+    let view = desk.view.to_string();
+    for (command, named) in [
+        ("view rows", json!({"view": view})),
+        ("table rows", json!({"table": "Tickets"})),
+    ] {
+        let first = |desk: &mut Desk, sort: &str| {
+            let mut args = named.clone();
+            args["sort"] = json!([sort]);
+            args["limit"] = json!(1);
+            let read = desk.liq(&actor, command, args)?;
+            Ok::<_, String>(read["rows"][0]["cells"]["Cost"].clone())
+        };
+        let refused = first(&mut desk, "Cost:dsec").unwrap_err();
+        assert!(
+            refused.contains("usage") && refused.contains("dsec"),
+            "{refused}"
+        );
+        let lowest = first(&mut desk, "Cost").unwrap();
+        assert_eq!(first(&mut desk, "Cost:asc").unwrap(), lowest);
+        assert_ne!(first(&mut desk, "Cost:desc").unwrap(), lowest);
+    }
+}
+
+#[test]
 fn a_formula_joins_a_field_only_when_every_answer_of_it_is_of_that_kind() {
     let mut desk = Desk::new();
     let ideas = table_in_area(&mut desk.w, &desk.support.clone(), "Ideas");

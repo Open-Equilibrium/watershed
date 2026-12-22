@@ -1,7 +1,7 @@
 use liquid_channel::{Failure, ROWS_DEFAULT, ROWS_MAX};
 use serde_json::{Map, Value, json};
 
-use crate::cli::{Answer, Call, missing, pick, usage};
+use crate::cli::{Answer, Call, missing, pick, sorting, usage};
 use crate::cli_table::cell_of;
 use crate::database_query::{Filter, Match, RowQuery, Sort};
 use crate::joined::table_column;
@@ -192,10 +192,10 @@ impl<S: Store> Workspace<S> {
             sorts.clear();
         }
         for spec in given {
-            let (name, order) = spec.split_once(':').unwrap_or((spec, ""));
+            let (name, descending) = sorting(spec)?;
             sorts.push(Sort {
                 field: column_named(&plan, name)?.field.id.clone(),
-                descending: order == "desc",
+                descending,
             });
         }
         let query = RowQuery {
