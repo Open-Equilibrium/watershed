@@ -12,7 +12,7 @@ import 'css_weight.dart';
 
 const _probe = 1000.0;
 
-typedef Glyph = ({double left, double right, bool upright});
+typedef Glyph = ({double left, double right, bool upright, String sign});
 typedef Metrics = ({double ascent, double descent, double gap, bool raised});
 
 (double, double) _reach(Metrics font, double size) {
@@ -122,9 +122,12 @@ class Shaped {
       if (glyph == null) break;
       final range = glyph.graphemeClusterCodeUnitRange;
       at = math.max(at + 1, range.end);
-      if (range.textInside(words).trim().isEmpty) continue;
+      final sign = range.textInside(words);
+      if (sign.trim().isEmpty) continue;
       final ui.Rect(:left, :right) = glyph.graphemeClusterLayoutBounds;
-      if (right > left) yield (left: left, right: right, upright: false);
+      if (right > left) {
+        yield (left: left, right: right, upright: false, sign: sign);
+      }
     }
   }
 

@@ -189,13 +189,23 @@ final class Standing implements Shaped {
   @override
   Iterable<Glyph> glyphs(String words) sync* {
     for (final run in runs) {
+      final own = words.substring(run.from, run.to);
       if (run.upright) {
-        yield (left: run.at, right: run.at + run.wide, upright: true);
+        yield (
+          left: run.at,
+          right: run.at + run.wide,
+          upright: true,
+          sign: own,
+        );
         continue;
       }
-      final own = words.substring(run.from, run.to);
-      for (final (:left, :right, upright: _) in run.shaped.glyphs(own)) {
-        yield (left: run.at + left, right: run.at + right, upright: false);
+      for (final (:left, :right, upright: _, :sign) in run.shaped.glyphs(own)) {
+        yield (
+          left: run.at + left,
+          right: run.at + right,
+          upright: false,
+          sign: sign,
+        );
       }
     }
   }
