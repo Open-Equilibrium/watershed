@@ -264,6 +264,61 @@ fn undoing_a_take_over_and_its_rename_keeps_the_item_only_where_it_was() {
     stop(mac.service);
 }
 
+fn take_mail(space: &LiquidWorkspace, laptop: &Host) {
+    let mail = BridgeBlockReport {
+        kind: BridgeConfigKind::McpServer,
+        name: "mail".into(),
+        state: BridgeBlockState::Differs,
+        error: None,
+        host_text: Some(laptop.text("mail")),
+        host_files: None,
+    };
+    space.capabilities_take_over("Laptop".into(), mail).unwrap();
+    laptop.sync(space);
+}
+
+#[test]
+fn an_undone_take_over_keeps_no_other_item_that_got_its_name() {
+    let space = Space::new("sent-reused");
+    let laptop = Host::holding("sent-reused", add, "mail");
+    let notes = add(&space, "notes");
+    let mail = add_other(&space, "mail");
+    laptop.sync(&space);
+    take_mail(&space, &laptop);
+    space.capabilities_delete(mail).unwrap();
+    space.capabilities_rename(notes, "mail".into()).unwrap();
+    laptop.sync(&space);
+    assert_eq!(laptop.held(), list(["mail"]));
+    let renamed = laptop.text("mail");
+    let entries = space.entries(every_entry());
+    let all = entries.into_iter().take(3).flat_map(|entry| entry.actions);
+    assert!(!space.revert(all.collect()).unwrap().conflict);
+    assert_eq!(laptop.sync(&space), list([]));
+    assert_eq!(laptop.held(), list(["mail", "notes"]));
+    assert_ne!(laptop.text("mail"), renamed);
+    stop(laptop.service);
+}
+
+#[test]
+fn an_item_like_one_a_host_has_again_by_itself_leaves_it_there_when_undone() {
+    let space = Space::new("sent-alike");
+    let laptop = Host::holding("sent-alike", add, "mail");
+    add(&space, "notes");
+    let mail = add_other(&space, "mail");
+    laptop.sync(&space);
+    take_mail(&space, &laptop);
+    space.undo().unwrap();
+    space.capabilities_delete(mail).unwrap();
+    add(&space, "mail");
+    laptop.sync(&space);
+    while names(&space.capabilities_export().unwrap()).contains("mail") {
+        assert!(space.undo().unwrap());
+    }
+    laptop.sync(&space);
+    assert_eq!(laptop.held(), list(["mail", "notes"]));
+    stop(laptop.service);
+}
+
 #[test]
 fn a_host_without_a_record_loses_nothing_that_is_no_longer_wanted() {
     let space = Space::new("sent-unknown");

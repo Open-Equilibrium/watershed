@@ -150,8 +150,14 @@ impl<S: Store> Workspace<S> {
             let stamp = format!("{TAKE_OVER}{take_over}");
             if sending.taken.contains_key(take_over) || doc.get(ROOT, stamp)?.is_some() {
                 plan.sent.taken.insert(take_over.clone(), name.clone());
-            } else {
+                continue;
+            }
+            let there = sent.items.get(name).and_then(Option::as_deref);
+            let item = take_over.split_once(WITHIN).map(|(_, item)| item);
+            if there.is_none() || there == item {
                 plan.leave.insert(name.clone());
+                let id = sending.items.get(name);
+                plan.sent.own.extend(id.cloned().flatten());
             }
         }
         plan.sent.taken.extend(sending.taken.clone());
