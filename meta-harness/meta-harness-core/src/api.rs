@@ -17,7 +17,7 @@ pub const API_HEADER: &str = "meta-harness-api";
 
 pub const PAIRING_HEADER: &str = "meta-harness-pairing";
 
-pub const API_VERSION: u32 = 29;
+pub const API_VERSION: u32 = 30;
 
 pub const UNKNOWN_REQUEST: &str = "Meta-Harness does not understand this request";
 
@@ -570,8 +570,9 @@ pub(crate) enum ConfigCall {
     Apply {
         workspace: Follows,
         blocks: Blocks,
-        sets: Option<Sets>,
+        sets: Option<Box<Sets>>,
         overwrite: Vec<Block>,
+        leave: Vec<Block>,
     },
     Compare {
         workspace: String,

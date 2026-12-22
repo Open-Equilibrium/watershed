@@ -686,6 +686,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
     BridgeFollows follows,
     BridgeCapabilities desired,
     List<BridgeBlock> overwrite,
+    List<BridgeBlock> leave,
   ) async => const BridgeApplyReport(blocks: [], values: []);
 
   @override

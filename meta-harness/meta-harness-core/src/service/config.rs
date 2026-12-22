@@ -192,8 +192,15 @@ pub(super) async fn call(shared: &Shared, client: &str, call: ConfigCall) -> Res
             blocks,
             sets,
             overwrite,
+            leave,
         } => {
-            let report = store.apply(&workspace, &blocks, sets.as_ref(), &overwrite, write)?;
+            let report = store.apply(
+                &workspace,
+                &blocks,
+                sets.as_deref(),
+                [&overwrite, &leave],
+                write,
+            )?;
             let outcome = shared.push_tools().await;
             if sets.is_some()
                 && let Err(error) = shared.thread_sets.settle(&shared.host.client, store).await

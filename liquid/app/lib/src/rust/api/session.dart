@@ -112,6 +112,7 @@ abstract class AgentHost implements RustOpaqueInterface {
     required BridgeFollows follows,
     required BridgeCapabilities desired,
     required List<BridgeBlock> overwrite,
+    required List<BridgeBlock> leave,
   });
 
   Future<BridgeCheck> capabilitiesCheck({
