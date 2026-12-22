@@ -36,7 +36,7 @@ void main() {
     preventAppNap();
     tester.testTextInput.register();
     final prompt = [for (var at = 0; at < 200; at++) ..._part].join('\n');
-    final keys = PastedKeyFormatter(onKeys: (_) {}, fillSecret: (_) => false);
+    final keys = PromptFormatter(onKeys: (_) {}, fillSecret: (_) => false);
     final report = <String, Object>{'lines': 2000, 'keystrokes': _keystrokes};
     for (final rich in [true, false]) {
       var caret = prompt.indexOf('Some', prompt.length ~/ 2) + 4;
@@ -63,7 +63,7 @@ void main() {
                         focusNode: focus,
                         keys: keys,
                         history: LineHistory(),
-                        chip: (chip, _) => Text(chip.value),
+                        chip: (chip, _, {required leads}) => Text(chip.value),
                         isSkill: (name) => name == 'review',
                         style: style,
                       )
