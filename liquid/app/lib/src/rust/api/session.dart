@@ -9,6 +9,7 @@ import 'attachments.dart';
 import 'browser.dart';
 import 'capabilities.dart';
 import 'capability_sets.dart';
+import 'command_output.dart';
 import 'details.dart';
 import 'events.dart';
 import 'files.dart';
@@ -469,6 +470,13 @@ abstract class AgentSession implements RustOpaqueInterface {
   Future<void> cancelQueued({required PlatformInt64 turn});
 
   Future<bool> cancelSetup();
+
+  Stream<BridgeCommandOutput> commandOutput({
+    required PlatformInt64 view,
+    required PlatformInt64 item,
+  });
+
+  Future<void> commandOutputStop({required PlatformInt64 view});
 
   Future<void> confirmApplied({required PlatformInt64 applied});
 
