@@ -39,7 +39,7 @@ class PrivateText {
   );
   late final _savedPanels = SavedSettings<_Json>(
     const {},
-    (json) => _keep(_panels, json),
+    _keepPanels,
     'the open panel tabs',
   );
 
@@ -49,7 +49,7 @@ class PrivateText {
     _savedPanels,
   ];
 
-  static const mostCommentBytes = 4 * 1024 * 1024;
+  static const mostBytes = 4 * 1024 * 1024;
   static const _comments = 'pull-request-comments';
   static const _searches = 'recent-searches';
   static const _panels = 'panel-tabs';
@@ -251,9 +251,20 @@ class PrivateText {
     }
   }
 
+  Future<void> _keepPanels(_Json json) {
+    final kept = <Object?>[];
+    var left = mostBytes - utf8.encode(jsonEncode({'panels': kept})).length;
+    for (final panel in (json['panels']! as List<Object?>).reversed) {
+      left -= utf8.encode(jsonEncode(panel)).length + 1;
+      if (left < 0) break;
+      kept.add(panel);
+    }
+    return _keep(_panels, {'panels': kept.reversed.toList()});
+  }
+
   Future<void> _keepComments(_Json json) async {
     try {
-      await _keep(_comments, json, most: mostCommentBytes);
+      await _keep(_comments, json, most: mostBytes);
       _keptComments = json;
     } on _TooLarge {
       final left = ReviewDrafts()
@@ -280,7 +291,7 @@ class _TooLarge implements Exception {
 
   @override
   String toString() =>
-      'they are larger than ${PrivateText.mostCommentBytes ~/ (1024 * 1024)} '
+      'they are larger than ${PrivateText.mostBytes ~/ (1024 * 1024)} '
       'MB together, so the newest last only until Liquid quits';
 }
 

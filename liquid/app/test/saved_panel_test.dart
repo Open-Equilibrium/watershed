@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/files_panel.dart';
 import 'package:liquid/src/agent/tabs/sliding_tabs.dart';
+import 'package:liquid/src/browser/browser_engine.dart';
 import 'package:liquid/src/rust/api/private_text.dart';
 import 'package:liquid/src/session/private_text.dart';
 import 'package:liquid/src/session/session_state.dart';
@@ -69,6 +70,18 @@ void main() {
     final before = await start(tester);
     await before.openPanel('Browser');
     await before.browseTo('example.com/a');
+    before.engines.single.finished(
+      BrowserStatus(
+        url: Uri.parse('https://example.com/a'),
+        title: 'Private inbox',
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tabs(tester), ['[Private inbox]']);
+    expect(
+      written(),
+      allOf(contains('example.com/a'), isNot(contains('Private inbox'))),
+    );
     await before.openPanel('Diff');
     await before.openPanel('Files');
     await tap(tester, find.byTooltip('Maximize panel'));
@@ -151,6 +164,58 @@ void main() {
     expect(written(), contains('thread-2'));
     await start(tester, threads: ['thread-1']);
     expect(store.files, isEmpty);
+  });
+
+  testWidgets('removing an agent host takes the entries of its threads with '
+      'it, opened or not, and nothing brings them back', (tester) async {
+    Future<void> join(ChatBench chat) async {
+      await chat.state.addHost(
+        'build-box',
+        FakeAgentHost()
+          ..environment = 'env-box'
+          ..threadList = [
+            for (final id in ['far', 'unopened']) threadOf(id, title: id),
+          ],
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> open(ChatBench chat, String thread) async {
+      await chat.state.openThread(thread, address: 'build-box', root: acmeRoot);
+      await tester.pumpAndSettle();
+    }
+
+    final before = await start(tester);
+    await join(before);
+    await before.openPanel('Diff');
+    for (final id in ['far', 'unopened']) {
+      await open(before, id);
+      await before.openPanel('Files');
+    }
+    expect(written(), allOf(contains('"far"'), contains('"unopened"')));
+
+    final chat = await start(tester);
+    await join(chat);
+    await open(chat, 'far');
+    expect(tabs(tester), ['[Files]']);
+    await chat.state.removeHost('build-box');
+    await tester.pumpAndSettle();
+    await chat.open('thread-1');
+    await chat.openPanel('Files');
+    expect(written(), allOf(contains('thread-1'), isNot(contains('env-box'))));
+
+    await join(chat);
+    await open(chat, 'far');
+    expectNone(_panel);
+    await chat.openPanel('Diff');
+    expect(tabs(tester), ['[Diff]']);
+    expect(written(), contains('env-box'));
+
+    final offline = await start(tester);
+    expect(written(), contains('env-box'));
+    await offline.state.removeHost('build-box');
+    await tester.pumpAndSettle();
+    expect(written(), allOf(contains('thread-1'), isNot(contains('env-box'))));
   });
 
   testWidgets('without the keychain the tabs last until Liquid quits and '

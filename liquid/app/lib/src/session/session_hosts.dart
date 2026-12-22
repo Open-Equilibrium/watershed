@@ -280,7 +280,7 @@ extension SessionHosts on SessionState {
     );
     panelMemory.retain(environment, {
       for (final listed in threads) listed.thread.id,
-    });
+    }, address: address);
   }
 
   Future<List<HostThread>> _listSessions(
@@ -445,6 +445,14 @@ extension SessionHosts on SessionState {
   Future<void> removeHost(String? address) async {
     if (!thread.draft && thread.address == address) newSession();
     _agents.close(address);
+    for (final environment in {
+      ?_agents.lastEnvironmentOf(address),
+      ...panelMemory.environmentsAt(address),
+    }) {
+      if (_agents.inEnvironment(environment) == null) {
+        panelMemory.forget(environment);
+      }
+    }
     _threadLists.remove(address);
     _setProblem(address, null);
     unawaited(sidebar.forgetHost(address, hostAddresses));

@@ -65,7 +65,6 @@ void restorePanel(
 Map<String, Object?> _savedPage(BrowserPages pages, String page) {
   final memo = pages.memoOf(page);
   return {
-    'title': pages.titleOf(page),
     'url': ?memo?.url?.toString(),
     'zoom': ?memo?.zoom,
     if (memo?.viewport case final size?) 'viewport': viewportToJson(size),
@@ -95,7 +94,7 @@ PanelTab? _tabOf(
           appearance:
               BrowserAppearance.values.asNameMap()[json['appearance']] ??
               BrowserAppearance.system,
-        ), title: '${json['title'] ?? 'Browser'}');
+        ));
       }
       return BrowserPanelTab(page);
     case {'kind': 'files', 'path': final String path}:

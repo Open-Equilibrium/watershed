@@ -33,9 +33,9 @@ class BrowserPages extends ChangeNotifier {
 
   BrowserMemo? memoOf(String page) => _memos[page];
 
-  void park(String page, BrowserMemo memo, {required String title}) {
+  void park(String page, BrowserMemo memo) {
     _memos[page] = memo;
-    _titles[page] = title;
+    _titles[page] = _titleOf(null, memo.url);
   }
 
   String titleOf(String page) => _titles[page] ?? 'Browser';

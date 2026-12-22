@@ -174,6 +174,12 @@ class RightPanels extends ChangeNotifier implements SideChats {
   }
 
   void _restorePanels() {
+    for (final key in [..._threads.keys]) {
+      if (key != state.thread.key &&
+          state.panelMemory.forgot(key.environment)) {
+        _drop(_threads.remove(key)!);
+      }
+    }
     for (final MapEntry(:key, :value) in _threads.entries) {
       _restore(key, value);
     }
@@ -347,6 +353,13 @@ class RightPanels extends ChangeNotifier implements SideChats {
     unawaited(state.closeSideChat(key));
   }
 
+  void _drop(_ThreadPanel panel) {
+    for (final tab in panel.tabs.all.whereType<BrowserPanelTab>()) {
+      _browsers.discard(tab.page);
+    }
+    panel.dispose();
+  }
+
   void _threadMoved(ThreadMove move) {
     final (:from, :to) = move;
     if (to == null) {
@@ -361,10 +374,7 @@ class RightPanels extends ChangeNotifier implements SideChats {
     final panel = _threads.remove(from);
     if (panel == null) return;
     if (to == null) {
-      for (final tab in panel.tabs.all.whereType<BrowserPanelTab>()) {
-        _browsers.discard(tab.page);
-      }
-      panel.dispose();
+      _drop(panel);
     } else {
       _threads.remove(to)?.dispose();
       _threads[to] = panel;
