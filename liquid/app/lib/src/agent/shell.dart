@@ -70,6 +70,7 @@ import 'chat_view.dart';
 import 'citation_text.dart';
 import 'command_center_entry.dart';
 import 'command_entries.dart';
+import 'copy_reference.dart';
 import 'conversation_blocks.dart';
 import 'editor_links.dart';
 import 'file_picker.dart';
@@ -803,6 +804,12 @@ class _AgentShellState extends State<AgentShell> with Listening {
     _panels!.show(PanelKind.diff);
   }
 
+  CopyReference? get _copies => switch (widget.state) {
+    final state? when _tabs.showsThread => copyReference(state, _panels),
+    final state? => threadReference(state),
+    null => null,
+  };
+
   void _openPullRequest() => _panels!.show(PanelKind.pullRequest);
 
   final _filePicker = ValueNotifier(false);
@@ -1004,6 +1011,12 @@ class _AgentShellState extends State<AgentShell> with Listening {
       Command.sessionDetails: _toggleCard,
       Command.pinThread: () => unawaited(state.thread.toggleOpenPin()),
       Command.settleThread: () => unawaited(state.thread.toggleOpenSettle()),
+      Command.copyReference: () {
+        if (!_tabs.showsThread) return;
+        if (copyReference(state, _panels) case final reference?) {
+          unawaited(copyAndTell(state, reference));
+        }
+      },
       Command.toggleRead: () {
         if (_tabs.showsThread) unawaited(state.thread.toggleOpenRead());
       },
@@ -1701,6 +1714,8 @@ class _AgentShellState extends State<AgentShell> with Listening {
                   ...threadActions(
                     this.context,
                     widget.state,
+                    copies: _copies,
+                    copyKeys: _shortcuts.value.label(Command.copyReference),
                     onPage: _showPage,
                     onPullRequest: _openPullRequest,
                     onSubagents: () => _panels!.show(PanelKind.subagents),

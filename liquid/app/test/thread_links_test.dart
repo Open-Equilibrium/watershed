@@ -1,7 +1,10 @@
+import 'dart:ui';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/agent/tabs/tab_strip.dart';
+import 'package:liquid/src/browser/browser_engine.dart';
 import 'package:liquid/src/diff/diff_model.dart';
 import 'package:liquid/src/links/incoming_links.dart';
 import 'package:liquid/src/links/thread_link.dart';
@@ -191,6 +194,63 @@ void main() {
       (_) {},
     );
     expect(askedLink.value, 'after');
+  });
+
+  testWidgets('Copy link, Copy prompt link and ⌘⇧C copy links that open the '
+      'thread, or the message in it', (tester) async {
+    final bench = await show(tester, transcript: [prompt(1, 'Fix it')]);
+    final environment = bench.host.environment;
+    expect(
+      await copied(tester, () async {
+        await tap(tester, find.byTooltip('Thread menu'));
+        await tap(tester, find.text('Copy link'));
+      }),
+      linkTo(environment, 'one'),
+    );
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(tester.getCenter(find.text('Fix it')));
+    await tester.pumpAndSettle();
+    expect(
+      await copied(
+        tester,
+        () => tap(tester, find.byTooltip('Copy prompt link')),
+      ),
+      linkTo(environment, 'one', 'prompt-1'),
+    );
+    expect(
+      await copied(
+        tester,
+        () => bench.press(LogicalKeyboardKey.keyC, shift: true),
+      ),
+      linkTo(environment, 'one'),
+    );
+    expect(bench.state.notice.value!.text, 'Thread copied');
+  });
+
+  testWidgets('⌘⇧C copies what the right panel shows first', (tester) async {
+    final bench = await show(
+      tester,
+      prepare: (host) => host.session.gitBackend = FakeGit(
+        status: gitStatusOf(
+          branch: 'feature',
+          defaultBranch: false,
+          pullRequest: pullRequestOf(),
+        ),
+      ),
+    );
+    Future<String?> press() =>
+        copied(tester, () => bench.press(LogicalKeyboardKey.keyC, shift: true));
+    expect(await press(), pullRequestOf().url);
+    expect(bench.state.notice.value!.text, 'PR link copied');
+    await bench.press(LogicalKeyboardKey.keyJ, shift: true);
+    bench.engines.last.report(
+      BrowserStatus(url: Uri.parse('https://example.com/docs')),
+    );
+    await tester.pumpAndSettle();
+    expect(await press(), 'https://example.com/docs');
+    expect(bench.state.notice.value!.text, 'Browser URL copied');
   });
 
   test('a click on a thread link stays in Liquid', () async {
