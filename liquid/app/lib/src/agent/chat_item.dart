@@ -5,8 +5,9 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../diff/revert_dialog.dart';
-import '../rust/api/timeline.dart';
+import '../links/thread_link.dart';
 import '../rust/api/events.dart';
+import '../rust/api/timeline.dart';
 import '../session/assistant_citation.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
@@ -66,6 +67,18 @@ class ItemTile extends StatelessWidget {
       source: source,
       selected: selected,
     );
+  }
+
+  String? get _promptLink {
+    final environment = state.thread.key.environment;
+    final message = item.messageId;
+    return environment == null || message == null
+        ? null
+        : threadLinkOf((
+            environment: environment,
+            thread: state.thread.key.thread,
+            message: message,
+          ));
   }
 
   void _cited(String selected, ValueChanged<AssistantCitation> use) {
@@ -343,6 +356,7 @@ class ItemTile extends StatelessWidget {
                     unawaited(confirmRevert(context, thread, item.turn)),
               ),
               CopyMessage(text),
+              if (_promptLink case final link?) CopyPromptLink(link),
             ],
           ),
           BridgeItemKind.assistantMessage => switch (replyPlace) {
@@ -381,6 +395,7 @@ class ItemTile extends StatelessWidget {
           BridgeItemKind.taskList => TaskListRow(item: item),
           BridgeItemKind.proposedPlan => PlanCard(text: text, state: state),
           BridgeItemKind.event => EventRow(
+            state: state,
             item: item,
             onOpenThread: (id) => unawaited(thread.openRelated(id)),
             onRetry:

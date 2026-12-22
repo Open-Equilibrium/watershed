@@ -395,6 +395,13 @@ class RightPanels extends ChangeNotifier implements SideChats {
     open == null ? add(kind) : _open(open);
   }
 
+  String? addressOf(PanelTab tab) => switch (tab) {
+    BrowserPanelTab(:final page) =>
+      '${_browsers.pageOf(page).status.url ?? ''}',
+    ServerPanelTab(:final tab) => _servers.value?.tab(tab)?.url,
+    _ => null,
+  };
+
   bool shows(PanelKind kind) => tabs.shown && active?.kind == kind;
 
   void add(PanelKind kind) => _open(switch (kind) {

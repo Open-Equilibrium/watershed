@@ -4,12 +4,12 @@
 use base64::Engine as _;
 use meta_harness_core::{
     Access, Agent, AgentCarry, AgentChange, AgentChangeKind, Blocks, CONNECTION_FILE,
-    CapabilitySet, CarriedFile, Change, ClientKind, Delivery, Follows, GitAction, GitActionRequest,
-    GitProgress, Host, HostConfig, InstructionOrigin, InstructionSource, ItemDetail, McpServer,
-    NewAgent, NewRoutine, Permissions, PullRequestQuery, ReviewVerdict, Schedule, ScheduleKind,
-    Secret, Service, ServiceConfig, SetChoice, Sets, Snapshot, StartThread, ThreadChange,
-    ThreadSet, ThreadSummary, ThreadTools, ToolChanges, TurnStatus, ValueKind, Workspace, remote,
-    t3_version,
+    CapabilitySet, CarriedFile, Change, ChatEventKind, ClientKind, Delivery, Follows, GitAction,
+    GitActionRequest, GitProgress, Host, HostConfig, InstructionOrigin, InstructionSource,
+    ItemDetail, McpServer, NewAgent, NewRoutine, Permissions, PullRequestQuery, ReviewVerdict,
+    Schedule, ScheduleKind, ScheduledTask, Secret, Service, ServiceConfig, SetChoice, Sets,
+    Snapshot, StartThread, TaskChange, TaskEdit, ThreadChange, ThreadSet, ThreadSummary,
+    ThreadTools, ToolChanges, TurnStatus, ValueKind, Workspace, remote, t3_version,
 };
 use serde_json::json;
 use std::path::{Path, PathBuf};

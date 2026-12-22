@@ -23,6 +23,7 @@ import 'host_settings.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'project_settings.dart';
+import 'scheduled_tasks.dart';
 import 'terminal.dart';
 import 'thread.dart';
 import 'thread_tools.dart';
@@ -103,6 +104,11 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<List<BridgeAgent>> agents();
 
+  Future<bool> answerUsageAccess({
+    required String instance,
+    required bool allowed,
+  });
+
   Future<void> answerWorkflow({
     required String runId,
     required String name,
@@ -162,6 +168,11 @@ abstract class AgentHost implements RustOpaqueInterface {
     required BridgeToolChanges changes,
   });
 
+  Future<void> changeUsageAccess({
+    required String instance,
+    required bool allowed,
+  });
+
   Future<BridgeHostProject> cloneHostProject({
     required String remoteUrl,
     required String path,
@@ -177,9 +188,16 @@ abstract class AgentHost implements RustOpaqueInterface {
       .api
       .crateApiSessionAgentHostConnectRemote(address: address);
 
+  Future<void> deleteScheduledTask({required String id});
+
   Future<BridgeWorkflowWrite> deleteWorkflowDefinition({required String name});
 
   Future<void> discardAttachment({required String id});
+
+  Future<String?> editScheduledTask({
+    required String id,
+    required BridgeTaskEdit edit,
+  });
 
   Future<List<String>> editors();
 
@@ -192,6 +210,8 @@ abstract class AgentHost implements RustOpaqueInterface {
   Future<BridgeModelChoice?> fallbackModel();
 
   Future<List<BridgeModelFavorite>> favorites();
+
+  Future<BridgeForceStop> forceStop({required String thread});
 
   Future<GitCheckout> git({required String root});
 
@@ -211,6 +231,7 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<BridgeModelFallback?> modelFallback({
     required BridgeModelChoice wanted,
+    String? root,
   });
 
   Stream<BridgeHostNotices> notices();
@@ -233,10 +254,16 @@ abstract class AgentHost implements RustOpaqueInterface {
     required List<BridgeToolApproval> approvals,
   });
 
+  Future<void> runScheduledTask({required String id});
+
   Future<BridgeWorkflowWrite> saveWorkflowDefinition({
     required String name,
     required String source,
   });
+
+  Stream<List<BridgeScheduledTask>> scheduledTasks();
+
+  Future<void> scheduledTasksStop();
 
   Future<List<BridgeThreadMatch>> searchThreads({required String query});
 
@@ -252,6 +279,18 @@ abstract class AgentHost implements RustOpaqueInterface {
   });
 
   Future<void> setGithubDefaultAccount({required String host, String? account});
+
+  Future<void> setGithubHost({required String host, required bool enabled});
+
+  Future<void> setScheduledTaskDelivery({
+    required String id,
+    required BridgeDelivery delivery,
+  });
+
+  Future<void> setScheduledTaskEnabled({
+    required String id,
+    required bool enabled,
+  });
 
   Future<void> setSourceControlWriterModel({BridgeModelChoice? choice});
 
@@ -535,11 +574,14 @@ abstract class AgentSession implements RustOpaqueInterface {
 
   Future<void> handoffCancel();
 
+  Future<void> handoffDecline({required String request});
+
   Future<List<BridgeHandoffOption>> handoffOptions();
 
   Future<BridgeHandoff> handoffStart({
     required String environmentId,
     String? projectId,
+    String? request,
   });
 
   Future<BridgeHostResources> hostResources();
@@ -556,6 +598,8 @@ abstract class AgentSession implements RustOpaqueInterface {
   Future<void> lineageStop();
 
   Future<BridgeLineage> lineageSubscribe();
+
+  Future<void> linkDecline({required String request});
 
   Future<void> mergeBack();
 
@@ -1115,6 +1159,8 @@ class BridgeProviderStatus {
   final String headline;
   final String? detail;
   final String? version;
+  final String driver;
+  final bool? usageAccess;
   final BridgeProviderUpdate? update;
   final BridgeProviderProblem? problem;
 
@@ -1126,6 +1172,8 @@ class BridgeProviderStatus {
     required this.headline,
     this.detail,
     this.version,
+    required this.driver,
+    this.usageAccess,
     this.update,
     this.problem,
   });
@@ -1139,6 +1187,8 @@ class BridgeProviderStatus {
       headline.hashCode ^
       detail.hashCode ^
       version.hashCode ^
+      driver.hashCode ^
+      usageAccess.hashCode ^
       update.hashCode ^
       problem.hashCode;
 
@@ -1154,6 +1204,8 @@ class BridgeProviderStatus {
           headline == other.headline &&
           detail == other.detail &&
           version == other.version &&
+          driver == other.driver &&
+          usageAccess == other.usageAccess &&
           update == other.update &&
           problem == other.problem;
 }

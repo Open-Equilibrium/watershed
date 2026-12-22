@@ -24,8 +24,8 @@ use crate::api::events::{
 };
 use crate::api::files::BridgeFileAsset;
 use crate::api::git::{
-    BridgeBranchPullRequest, BridgeGitStatus, BridgeGuide, BridgeGuideExcerpt, BridgeGuideFile,
-    BridgeGuideNote, BridgeGuideRun, BridgeGuideStop, BridgePullRequestCheck,
+    BridgeArtifactHtml, BridgeBranchPullRequest, BridgeGitStatus, BridgeGuide, BridgeGuideExcerpt,
+    BridgeGuideFile, BridgeGuideNote, BridgeGuideRun, BridgeGuideStop, BridgePullRequestCheck,
     BridgePullRequestDetail, BridgePullRequestFile, BridgePullRequestSummary, BridgeReviewGuide,
     BridgeReviewThread, BridgeThreadComment, BridgeTimelineEvent,
 };
@@ -520,6 +520,13 @@ pub(crate) fn statistics(statistics: Statistics) -> BridgeStatistics {
             .collect(),
         started_ms: statistics.started_ms.map(int),
         ended_ms: statistics.ended_ms.map(int),
+    }
+}
+
+pub(crate) fn artifact_html(html: String) -> BridgeArtifactHtml {
+    BridgeArtifactHtml {
+        source: visible_lines(&html),
+        page: html,
     }
 }
 
@@ -1129,36 +1136,37 @@ pub(crate) fn project_scripts(scripts: Vec<ProjectScript>) -> Vec<BridgeProjectS
 }
 
 pub(crate) fn automations(tasks: Vec<Automation>) -> Vec<BridgeAutomation> {
-    tasks
-        .into_iter()
-        .map(|task| BridgeAutomation {
-            id: task.id,
-            title: visible_name(&task.title),
-            schedule: BridgeSchedule {
-                kind: match task.schedule.kind {
-                    ScheduleKind::Interval => BridgeScheduleKind::Interval,
-                    ScheduleKind::FixedTime => BridgeScheduleKind::FixedTime,
-                    ScheduleKind::Once => BridgeScheduleKind::Once,
-                    ScheduleKind::Webhook => BridgeScheduleKind::Webhook,
-                },
-                every_ms: task.schedule.every_ms.map(int),
-                time_of_day: task.schedule.time_of_day.map(|time| visible_name(&time)),
-                weekdays: task.schedule.weekdays.into_iter().map(int).collect(),
-                run_at: task.schedule.run_at,
+    tasks.into_iter().map(automation).collect()
+}
+
+pub(crate) fn automation(task: Automation) -> BridgeAutomation {
+    BridgeAutomation {
+        id: task.id,
+        title: visible_name(&task.title),
+        schedule: BridgeSchedule {
+            kind: match task.schedule.kind {
+                ScheduleKind::Interval => BridgeScheduleKind::Interval,
+                ScheduleKind::FixedTime => BridgeScheduleKind::FixedTime,
+                ScheduleKind::Once => BridgeScheduleKind::Once,
+                ScheduleKind::Webhook => BridgeScheduleKind::Webhook,
             },
-            enabled: task.enabled,
-            next_run_ms: task.next_run_ms.map(int),
-            last_run: match task.last_run {
-                RunStatus::Never => BridgeRunStatus::Never,
-                RunStatus::Queued => BridgeRunStatus::Queued,
-                RunStatus::Running => BridgeRunStatus::Running,
-                RunStatus::Succeeded => BridgeRunStatus::Succeeded,
-                RunStatus::Failed => BridgeRunStatus::Failed,
-            },
-            blocked_by_policy: task.blocked_by_policy.map(|reason| visible(&reason)),
-            delivery: task.delivery.mirror(),
-        })
-        .collect()
+            every_ms: task.schedule.every_ms.map(int),
+            time_of_day: task.schedule.time_of_day.map(|time| visible_name(&time)),
+            weekdays: task.schedule.weekdays.into_iter().map(int).collect(),
+            run_at: task.schedule.run_at,
+        },
+        enabled: task.enabled,
+        next_run_ms: task.next_run_ms.map(int),
+        last_run: match task.last_run {
+            RunStatus::Never => BridgeRunStatus::Never,
+            RunStatus::Queued => BridgeRunStatus::Queued,
+            RunStatus::Running => BridgeRunStatus::Running,
+            RunStatus::Succeeded => BridgeRunStatus::Succeeded,
+            RunStatus::Failed => BridgeRunStatus::Failed,
+        },
+        blocked_by_policy: task.blocked_by_policy.map(|reason| visible(&reason)),
+        delivery: task.delivery.mirror(),
+    }
 }
 
 pub(crate) fn lineage(lineage: Lineage) -> BridgeLineage {
@@ -1239,6 +1247,7 @@ fn lineage_row(row: LineageRow) -> BridgeLineageRow {
 pub(crate) fn usage_limits(limits: UsageLimits) -> BridgeUsageLimits {
     BridgeUsageLimits {
         notice: limits.notice.map(|notice| visible(&notice)),
+        needs_access: limits.needs_access,
         windows: limits
             .windows
             .into_iter()

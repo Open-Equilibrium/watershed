@@ -35,6 +35,7 @@ mod relay;
 mod remote;
 mod repositories;
 mod repository;
+mod scheduled_tasks;
 mod secrets;
 mod setup_retry;
 mod statistics;

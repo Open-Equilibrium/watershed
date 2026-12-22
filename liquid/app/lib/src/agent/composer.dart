@@ -346,6 +346,10 @@ class _ComposerState extends State<Composer> with Listening {
     }
     if (sent.draft) {
       if (sent.starting.value) return;
+      if (sent.models.value != null) {
+        await _send(steer: false);
+        return;
+      }
       final delivered = _send(
         steer: false,
         openFailed: () {

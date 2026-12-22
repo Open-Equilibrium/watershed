@@ -29,6 +29,7 @@ pub mod project_settings;
 pub(crate) mod record;
 pub mod replica;
 pub mod role;
+pub mod scheduled_tasks;
 pub mod section;
 pub mod session;
 pub mod skills;

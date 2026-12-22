@@ -1,6 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/host_pressure_text.dart';
+import 'package:liquid/src/controls.dart' show DangerDialog;
 import 'package:liquid/src/rust/api/host_notices.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/session/sidebar_settings.dart';
@@ -90,6 +94,114 @@ void main() {
 
     await tell(tester, bench.host, _relieved);
     expectNone(_row);
+  });
+
+  group('an agent of a strained host', () {
+    const agents = [
+      BridgePressureAgent(
+        threadId: 'one',
+        agent: 'Codex',
+        memoryBytes: 300 * _mb,
+      ),
+      BridgePressureAgent(
+        threadId: 'gone',
+        agent: 'Cursor',
+        memoryBytes: 250 * _mb,
+      ),
+      BridgePressureAgent(agent: 'Claude', memoryBytes: 200 * _mb),
+    ];
+    final strained = _strained([
+      _warning(BridgePressureKind.memory, 1),
+    ], agents: agents);
+
+    Future<ChatBench> open(WidgetTester tester, {bool running = false}) async {
+      final bench = await showChat(
+        tester,
+        open: null,
+        size: const Size(1200, 800),
+        threads: [threadOf('one', title: 'Fix login', running: running)],
+        clock: () => now,
+      );
+      await tell(tester, bench.host, strained);
+      await tap(tester, _row);
+      return bench;
+    }
+
+    testWidgets('moves its thread to another agent host, unless it runs or '
+        'is not listed', (tester) async {
+      await open(tester);
+      expectOne(find.text('Move'));
+      await tap(tester, find.text('Move'));
+      expectNone(find.text('Dismiss notice'));
+      expectOne(find.text('Continue on another agent host'));
+
+      await open(tester, running: true);
+      expectNone(find.text('Move'));
+      expect(find.text('Force stop'), findsNWidgets(2));
+    });
+
+    testWidgets('is force stopped only after a question that names its '
+        'thread', (tester) async {
+      final bench = await open(tester, running: true);
+      await tap(tester, find.text('Force stop').first);
+      expectOne(find.text('Force stop “Fix login”?'));
+      await key(tester, LogicalKeyboardKey.escape);
+      expect(bench.host.calls, isNot(contains('force stop one')));
+
+      await tap(tester, _row);
+      await tap(tester, find.text('Force stop').first);
+      final stopping = bench.host.gates['forceStop'] = Completer<void>();
+      await tap(
+        tester,
+        inside(find.byType(DangerDialog), find.text('Force stop')),
+      );
+      expect(bench.host.calls, contains('force stop one'));
+      await tap(tester, _row);
+      expectOne(find.text('Force stopping...'));
+      await tap(tester, find.text('Force stopping...'));
+      expectNone(find.byType(DangerDialog));
+      stopping.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Force stop'), findsNWidgets(2));
+      expect(bench.host.calls.where((call) => call == 'force stop one'), [
+        'force stop one',
+      ]);
+    });
+
+    testWidgets('says when its process goes on, and why it could not be '
+        'stopped', (tester) async {
+      final bench = await open(tester);
+      Future<void> stop() async {
+        await tap(tester, find.text('Force stop').first);
+        await tap(
+          tester,
+          inside(find.byType(DangerDialog), find.text('Force stop')),
+        );
+      }
+
+      bench.host.forceStopped = const BridgeForceStop(
+        end: BridgeForceStopEnd.shared,
+        sharedWith: 1,
+      );
+      await stop();
+      expectOne(
+        find.text(
+          'Turn stopped; the agent process kept running. It is shared with 1 '
+          'working thread. Stop that thread to free it.',
+        ),
+      );
+      bench.host.forceStopped = const BridgeForceStop(
+        end: BridgeForceStopEnd.shuttingDown,
+        sharedWith: 0,
+      );
+      await tap(tester, _row);
+      await stop();
+      expectOne(find.text('Turn stopped; the agent is still shutting down'));
+      bench.host.failures['forceStop'] = 'offline';
+      await tap(tester, _row);
+      await stop();
+      expectOne(find.text('Could not force stop the agent: offline'));
+    });
   });
 
   testWidgets('a thread among the heaviest on a strained host is marked on '

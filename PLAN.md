@@ -16,9 +16,9 @@ Follow ADR-0350 for Liquid's agent surface.
 - **Right panel.** The Devices tab. Keep panel tabs over a restart, drag several at once, open a subagent beside the Chat and one on another agent host, show file comments between the lines and a Diff over all repositories.
 - **Voice and files.** Add T3's microphone and speech models to composer and annotation editor. Resolve [Office previews](docs/decisions/open-decisions.html#d-123). EPUB, archive and SQLite previews are potential features, not scheduled: each needs a dependency the maintainer approves.
 - **Workflows.** Live updates, a feed with references and linked threads, Needs you shortcuts, external edit warning and remaining Labs settings.
-- **Sidebar.** Supply provider badges plus model and handoff hover details through Meta-Harness. Add Copy link once the maintainer decides what the link opens.
-- **Host pressure.** Move and Force stop for an agent in the notice.
-- **GitHub accounts.** Turning a GitHub host off and hiding login names.
+- **Sidebar.** Supply provider badges plus model and handoff hover details through Meta-Harness.
+- **Scheduled tasks.** Add a task without a persistent agent, choosing its project, model, permissions and worktree; a webhook's recent deliveries, filters and signature, and a new address for it.
+- **Link requests.** Answer an agent's request once the host it named is linked, instead of the person telling the agent.
 - **Chat.** Provider setup banners need installation, authentication and setup fields through service and bridge. Tools other than commands need their output through `orchestration.getTurnItem`, which T3 omits from the thread stream. HTML renders need links, images and `htmlPreviewWidth`. Defer Markdown Mermaid while HTML renders suffice and merman requires unmaintained fonts.
 
 ## Review follow-ups
@@ -61,7 +61,7 @@ Repeat the Section typing spike on a real Mac, including previously passing case
 
 #### After M3a
 
-- Bring Linux, Windows and Android clients with native keystores, Windows and Android Automerge CI, desktop folder selection, link clipboard readers and native PDF rendering (Windows.Data.Pdf, Android PdfRenderer, Linux choice pending).
+- Bring Linux, Windows and Android clients with native keystores, Windows and Android Automerge CI, desktop folder selection, link clipboard readers, the `liquid` link scheme and native PDF rendering (Windows.Data.Pdf, Android PdfRenderer, Linux choice pending).
 - **Left from tabs (ADR-0368).** Mock up and sequence side-by-side splits, Tide's tab and the Inbox rail entry. Until Inbox, offscreen agent questions show Waiting. Decide wall time versus zoned instant for tasks. Calls and meetings follow core functionality.
 - Localize Liquid text. Remove pre-release Block/database migration and its tests before release.
 - Add Automation notifications using Source column formulas. Decide cross-Page storage for synchronized Chart and Calculation Views and [row Pages](docs/decisions/open-decisions.html#d-115) across Views.

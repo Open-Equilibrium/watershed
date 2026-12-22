@@ -150,6 +150,8 @@ pub struct UsageWindow {
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq)]
 pub struct UsageLimits {
     pub notice: Option<String>,
+    #[serde(default)]
+    pub needs_access: bool,
     pub windows: Vec<UsageWindow>,
 }
 
@@ -247,6 +249,7 @@ pub(crate) fn usage_limits(config: &Value, instance: &str, now_ms: u64) -> Optio
         .collect();
     Some(UsageLimits {
         notice: notice(limits),
+        needs_access: limits["needsUsageAccess"] == true,
         windows,
     })
 }
@@ -305,7 +308,13 @@ fn pace(gap: f64) -> Pace {
     }
 }
 
-fn schedule_json(schedule: &Schedule) -> Value {
+pub(crate) fn webhook(task: &Value) -> Option<String> {
+    let endpoint = &task["webhook"];
+    let address = endpoint["url"].as_str().or(endpoint["path"].as_str());
+    address.map(str::to_owned)
+}
+
+pub(crate) fn schedule_json(schedule: &Schedule) -> Value {
     match schedule.kind {
         ScheduleKind::Interval => json!({"type": "interval", "everyMs": schedule.every_ms}),
         ScheduleKind::FixedTime if schedule.weekdays.is_empty() => {
@@ -372,10 +381,7 @@ impl Thread {
                 .as_str()
                 .ok_or("T3 saved the routine without an id")?
                 .to_owned(),
-            webhook: task["webhook"]["url"]
-                .as_str()
-                .or_else(|| task["webhook"]["path"].as_str())
-                .map(str::to_owned),
+            webhook: webhook(task),
         })
     }
 

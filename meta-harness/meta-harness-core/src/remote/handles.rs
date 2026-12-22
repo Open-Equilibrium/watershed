@@ -8,15 +8,16 @@ use serde_json::Value;
 use super::{Host, Stream};
 use crate::api::{self, Call, Checkout, GitCall, ProjectCall, ThreadCall};
 use crate::{
-    Automation, BranchCommits, BranchPullRequests, BrowserAdjust, BrowserViewItem, BrowserViewport,
-    CommandOutputFrame, ContentQuery, ContentSearch, Context, FileAsset, FileContents, FileEntry,
-    FileShell, FileViewed, GitActionRequest, GitProgress, GitStatus, Handoff, HandoffOption,
-    HostResources, IssueCandidates, IssueComment, IssueDetail, IssueEdit, IssueListing, IssueQuery,
-    IssueRef, IssueScope, IssueThread, ItemId, LabelCandidate, LineComment, LineCount, Lineage,
-    LineageChanges, Listing, LocalServer, Media, ModelChoice, Outgoing, Permissions, ProjectScript,
-    PullRequestAction, PullRequestActivity, PullRequestAt, PullRequestDetail, PullRequestDiff,
-    PullRequestEdit, PullRequestListing, PullRequestQuery, PullRequestStack, Refs, RemoteBranches,
-    Repository, RequestId, ResolvedPullRequest, ReviewGuideState, ReviewThread, ReviewVerdict,
+    ArtifactPage, Automation, BranchCommits, BranchPullRequests, BrowserAdjust, BrowserViewItem,
+    BrowserViewport, CommandOutputFrame, ContentQuery, ContentSearch, Context, FileAsset,
+    FileContents, FileEntry, FileShell, FileViewed, GitActionRequest, GitProgress, GitStatus,
+    Handoff, HandoffOption, HostResources, IssueCandidates, IssueComment, IssueDetail, IssueEdit,
+    IssueListing, IssueQuery, IssueRef, IssueScope, IssueThread, ItemId, LabelCandidate,
+    LineComment, LineCount, Lineage, LineageChanges, Listing, LocalServer, Media, ModelChoice,
+    Outgoing, Permissions, ProjectScript, PullRequestAction, PullRequestActivity,
+    PullRequestArtifacts, PullRequestAt, PullRequestDetail, PullRequestDiff, PullRequestEdit,
+    PullRequestListing, PullRequestQuery, PullRequestStack, Refs, RemoteBranches, Repository,
+    RequestId, ResolvedPullRequest, ReviewGuideState, ReviewThread, ReviewVerdict,
     ReviewerCandidate, ServerBrowserTab, SetChoice, Snapshot, StartThread, Statistics,
     TerminalEvent, ThreadChange, ThreadComment, ThreadEvent, ThreadSummary, ToolChanges, Turn,
     UsageLimits, Watch,
@@ -221,12 +222,15 @@ impl Thread {
         merge_back() -> () => ThreadCall::MergeBack;
         disconnect() -> () => ThreadCall::Disconnect;
         handoff_options() -> Vec<HandoffOption> => ThreadCall::HandoffOptions;
-        handoff_start(environment_id: &str, project_id: Option<&str>) -> Handoff =>
+        handoff_start(environment_id: &str, project_id: Option<&str>, request: Option<&str>) -> Handoff =>
             ThreadCall::HandoffStart {
                 environment_id: environment_id.to_owned(),
                 project_id: project_id.map(str::to_owned),
+                request: request.map(str::to_owned),
             };
         handoff_cancel() -> () => ThreadCall::HandoffCancel;
+        handoff_decline(request: &str) -> () => ThreadCall::HandoffDecline(request.to_owned());
+        link_decline(request: &str) -> () => ThreadCall::LinkDecline(request.to_owned());
         handoff_adopt() -> () => ThreadCall::HandoffAdopt;
         cancel_setup() -> bool => ThreadCall::CancelSetup;
         retry_setup(turn: u64) -> () => ThreadCall::RetrySetup(turn);
@@ -459,6 +463,13 @@ impl Git {
             GitCall::PullRequestFiles { number, commit: commit.map(str::to_owned) };
         pull_request_activity(number: u64) -> PullRequestActivity =>
             GitCall::PullRequestActivity(number);
+        pull_request_artifacts(at: &ArtifactPage) -> PullRequestArtifacts =>
+            GitCall::PullRequestArtifacts(at.clone());
+        pull_request_artifact_html(at: &ArtifactPage, artifact: u64, updated: &str)
+            -> Option<String> =>
+            GitCall::PullRequestArtifactHtml {
+                at: at.clone(), artifact, updated: updated.to_owned(),
+            };
         submit_review(
             number: u64,
             verdict: ReviewVerdict,

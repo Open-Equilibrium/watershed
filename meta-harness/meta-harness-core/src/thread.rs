@@ -314,10 +314,14 @@ impl Thread {
         &self,
         environment_id: &str,
         project_id: Option<&str>,
+        request: Option<&str>,
     ) -> Result<Handoff, String> {
         let mut payload = json!({"threadId": self.id, "environmentId": environment_id});
         if let Some(project) = project_id {
             payload["projectId"] = json!(project);
+        }
+        if let Some(request) = request {
+            payload["turnItemId"] = json!(request);
         }
         decode(self.client.call("threadHandoff.start", payload).await?)
     }

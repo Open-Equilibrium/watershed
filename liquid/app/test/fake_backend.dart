@@ -21,6 +21,7 @@ import 'package:liquid/src/rust/api/host_notices.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/rust/api/project_settings.dart';
 import 'package:liquid/src/rust/api/section.dart';
+import 'package:liquid/src/rust/api/scheduled_tasks.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/terminal.dart';
 import 'package:liquid/src/rust/api/thread.dart';
@@ -141,7 +142,8 @@ class FakeAgentHost with CallHooks implements HostBackend {
   BridgeModelChoice? textGeneration;
   BridgeModelChoice? sourceControlWriter;
   BridgeModelChoice? fallback;
-  BridgeModelFallback? Function(BridgeModelChoice wanted)? fallbackFor;
+  BridgeModelFallback? Function(BridgeModelChoice wanted, String? root)?
+  fallbackFor;
   BridgeHostSettings hostSettingsValue = fakeHostSettings();
   Object? hostSettingsError;
   List<BridgeModelFavorite> favoriteList = [];
@@ -563,6 +565,45 @@ class FakeAgentHost with CallHooks implements HostBackend {
     priceChanges.add(changes);
   }
 
+  final usageAnsweredElsewhere = <String>{};
+
+  @override
+  Future<bool> answerUsageAccess(
+    String instance, {
+    required bool allowed,
+  }) async {
+    calls.add('access $instance $allowed');
+    await hook('answerUsageAccess');
+    return !usageAnsweredElsewhere.contains(instance);
+  }
+
+  @override
+  Future<void> changeUsageAccess(
+    String instance, {
+    required bool allowed,
+  }) async {
+    calls.add('change access $instance $allowed');
+    await hook('changeUsageAccess');
+    providerStatusList = [
+      for (final status in providerStatusList)
+        status.instance != instance
+            ? status
+            : BridgeProviderStatus(
+                instance: status.instance,
+                name: status.name,
+                enabled: status.enabled,
+                status: status.status,
+                headline: status.headline,
+                detail: status.detail,
+                version: status.version,
+                driver: status.driver,
+                usageAccess: allowed,
+                update: status.update,
+                problem: status.problem,
+              ),
+    ];
+  }
+
   @override
   Future<BridgeResetCreditUse> useResetCredit(
     String instance,
@@ -753,9 +794,12 @@ class FakeAgentHost with CallHooks implements HostBackend {
   }
 
   @override
-  Future<BridgeModelFallback?> modelFallback(BridgeModelChoice wanted) async {
+  Future<BridgeModelFallback?> modelFallback(
+    BridgeModelChoice wanted,
+    String? root,
+  ) async {
     await hook('modelFallback');
-    return fallbackFor?.call(wanted);
+    return fallbackFor?.call(wanted, root);
   }
 
   @override
@@ -792,10 +836,67 @@ class FakeAgentHost with CallHooks implements HostBackend {
   @override
   Stream<BridgeHostNotices> notices() => noticeNews.stream;
 
+  List<BridgeScheduledTask> scheduledTaskList = [];
+  final taskNews = StreamController<List<BridgeScheduledTask>>.broadcast(
+    sync: true,
+  );
+
+  @override
+  Stream<List<BridgeScheduledTask>> scheduledTasks() async* {
+    await hook('scheduledTasks');
+    yield scheduledTaskList;
+    yield* taskNews.stream;
+  }
+
+  @override
+  Future<void> runScheduledTask(String id) async {
+    calls.add('run $id');
+    await hook('runScheduledTask');
+  }
+
+  @override
+  Future<void> setScheduledTaskEnabled(
+    String id, {
+    required bool enabled,
+  }) async => calls.add('${enabled ? 'resume' : 'pause'} $id');
+
+  @override
+  Future<void> setScheduledTaskDelivery(
+    String id,
+    BridgeDelivery delivery,
+  ) async => calls.add('deliver $id ${delivery.name}');
+
+  @override
+  Future<String?> editScheduledTask(String id, BridgeTaskEdit edit) async {
+    calls.add('edit $id');
+    taskEdits.add(edit);
+    await hook('editScheduledTask');
+    return edit.schedule?.kind == BridgeScheduleKind.webhook
+        ? 'http://127.0.0.1:3773/api/hooks/$id/secret'
+        : null;
+  }
+
+  final taskEdits = <BridgeTaskEdit>[];
+
+  @override
+  Future<void> deleteScheduledTask(String id) async => calls.add('delete $id');
+
   @override
   Future<void> updateProvider(String instance) async {
     calls.add('update provider $instance');
     await hook('updateProvider');
+  }
+
+  BridgeForceStop forceStopped = const BridgeForceStop(
+    end: BridgeForceStopEnd.stopped,
+    sharedWith: 0,
+  );
+
+  @override
+  Future<BridgeForceStop> forceStop(String thread) async {
+    calls.add('force stop $thread');
+    await hook('forceStop');
+    return forceStopped;
   }
 
   List<BridgeToolApproval> toolApprovalList = [];
@@ -822,6 +923,12 @@ class FakeAgentHost with CallHooks implements HostBackend {
   Future<List<BridgeGitHubAccountHost>> githubAccounts() async {
     await hook('githubAccounts');
     return accountHosts;
+  }
+
+  @override
+  Future<void> setGithubHost(String host, {required bool enabled}) async {
+    calls.add('github account $host ${enabled ? 'on' : 'off'}');
+    await hook('setGithubAccount');
   }
 
   @override
@@ -967,9 +1074,15 @@ class FakeAgentHost with CallHooks implements HostBackend {
     String id, {
     required String environment,
     String? project,
+    String? request,
   }) async {
     await hook('handoffStart');
-    calls.add('handoff start $id $environment ${project ?? 'null'}');
+    calls.add(
+      [
+        'handoff start $id $environment ${project ?? 'null'}',
+        ?request,
+      ].join(' '),
+    );
     final option = handoffOptionList.firstWhere(
       (option) => option.environmentId == environment,
     );
@@ -985,6 +1098,18 @@ class FakeAgentHost with CallHooks implements HostBackend {
     );
     session.handoff = answer;
     return answer;
+  }
+
+  @override
+  Future<void> handoffDecline(String root, String id, String request) async {
+    await hook('handoffDecline');
+    calls.add('handoff decline $id $request');
+  }
+
+  @override
+  Future<void> linkDecline(String root, String id, String request) async {
+    calls.add('link decline $id $request');
+    await hook('linkDecline');
   }
 
   @override
@@ -2385,6 +2510,30 @@ class FakeGit with CallHooks implements GitBackend {
         truncated: activityTruncated,
       );
 
+  @override
+  Future<BridgePullRequestArtifacts> pullRequestArtifacts(
+    BridgeArtifactPage at,
+  ) async {
+    calls.add('artifacts ${at.page} of ${at.head}');
+    await hook('pullRequestArtifacts');
+    return artifacts[at.page - 1];
+  }
+
+  @override
+  Future<BridgeArtifactHtml?> pullRequestArtifactHtml(
+    BridgeArtifactPage at,
+    int artifact,
+    String updated,
+  ) async {
+    calls.add('artifact $artifact of page ${at.page} from $updated');
+    await hook('pullRequestArtifactHtml');
+    return artifactHtml;
+  }
+
+  List<BridgePullRequestArtifacts> artifacts = const [
+    BridgePullRequestArtifacts(items: [], more: false),
+  ];
+  BridgeArtifactHtml? artifactHtml;
   List<BridgeReaction> bodyReactions = [];
   bool activityTruncated = false;
   final sizes = <int, BridgeLineCount>{};
@@ -3039,6 +3188,7 @@ BridgePullRequestAbilities abilitiesOf({
   bool stacks = false,
   bool stackAutoMerge = false,
   bool stackRebase = false,
+  bool artifacts = false,
 }) => BridgePullRequestAbilities(
   edit: edit,
   maintainerEdits: maintainerEdits,
@@ -3054,6 +3204,7 @@ BridgePullRequestAbilities abilitiesOf({
   stackActions: stacks,
   stackAutoMerge: stackAutoMerge,
   stackRebase: stackRebase,
+  artifacts: artifacts,
 );
 
 BridgePullRequestFile pullFileOf(String path) => BridgePullRequestFile(
@@ -3354,7 +3505,9 @@ BridgeGitHubAccountHost accountHostOf({
     ),
   ],
   List<BridgeAccountProject> projects = const [],
+  bool off = false,
 }) => BridgeGitHubAccountHost(
+  off: off,
   projects: projects,
   host: host,
   active: active,

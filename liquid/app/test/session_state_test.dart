@@ -678,7 +678,7 @@ void main() {
             ],
           ),
         ]
-        ..fallbackFor = (wanted) => wanted.model == 'claude-opus-5-5'
+        ..fallbackFor = (wanted, _) => wanted.model == 'claude-opus-5-5'
             ? BridgeModelFallback(choice: spare, provider: 'Claude')
             : null;
       final (composer, _) = await composerWith(const ChatSettings());
@@ -712,6 +712,41 @@ void main() {
       await composer.thread.setModel(_opus);
       await composer.loadStart();
       expect(composer.thread.model.value, _opus);
+      expect(composer.thread.fallback.value, isNull);
+    });
+
+    test('keep the wanted model in a project that switched the fallback off, '
+        'also when the answer for the project before comes late', () async {
+      final late = Completer<void>();
+      project
+        ..providerList = [
+          providerOf(
+            models: [
+              modelOf('claude-opus-5-5', 'Claude Opus 5.5'),
+              modelOf('claude-sonnet', 'Claude Sonnet'),
+            ],
+          ),
+        ]
+        ..fallbackFor = (_, root) => root == acmeRoot
+            ? null
+            : BridgeModelFallback(
+                choice: choiceOf('claude-sonnet'),
+                provider: 'Claude',
+              );
+      final (composer, _) = await composerWith(const ChatSettings());
+      composer.chooseStartRoot(null);
+      await pumpEventQueue();
+      expect(composer.thread.fallback.value, isNotNull);
+
+      project.gates['modelFallback'] = late;
+      unawaited(composer.loadStart());
+      await pumpEventQueue();
+      project.gates.remove('modelFallback');
+      composer.chooseStartRoot(acmeRoot);
+      await pumpEventQueue();
+      late.complete();
+      await pumpEventQueue();
+      expect(composer.thread.model.value?.model, 'claude-opus-5-5');
       expect(composer.thread.fallback.value, isNull);
     });
 

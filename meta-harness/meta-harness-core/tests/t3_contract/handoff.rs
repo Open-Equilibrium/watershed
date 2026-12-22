@@ -95,7 +95,10 @@ async fn moved_from_a(link: &Hosts, repo_a: &Path, repo_b: &Path) -> String {
 
 pub(super) async fn depart(link: &Hosts, thread: &remote::Thread) -> String {
     let environment = link.b.1.environment_id().await.unwrap();
-    thread.handoff_start(&environment, None).await.unwrap();
+    thread
+        .handoff_start(&environment, None, None)
+        .await
+        .unwrap();
     departed(&wait(thread, |s| departed(s).is_some()).await).unwrap()
 }
 

@@ -8,14 +8,21 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../workspace/confirm_danger.dart';
 import 'host_pressure_text.dart';
 import 'side_row.dart';
 
 class HostPressureRow extends StatefulWidget {
-  const HostPressureRow({super.key, required this.state, required this.onShow});
+  const HostPressureRow({
+    super.key,
+    required this.state,
+    required this.onShow,
+    this.onMove,
+  });
 
   final SessionState state;
   final VoidCallback onShow;
+  final ValueChanged<HostThread>? onMove;
 
   @override
   State<HostPressureRow> createState() => _HostPressureRowState();
@@ -23,11 +30,13 @@ class HostPressureRow extends StatefulWidget {
 
 class _HostPressureRowState extends State<HostPressureRow> {
   final _menu = OverlayPortalController();
+  final _stopping = ValueNotifier<Set<String>>(const {});
   Timer? _due;
 
   @override
   void dispose() {
     _due?.cancel();
+    _stopping.dispose();
     super.dispose();
   }
 
@@ -91,6 +100,22 @@ class _HostPressureRowState extends State<HostPressureRow> {
     if (await widget.state.openListed(listed)) widget.onShow();
   }
 
+  Future<void> _forceStop(StrainedHost host, String thread, String name) async {
+    _menu.hide();
+    final sure = await confirmDanger(
+      context,
+      title: 'Force stop “$name”?',
+      action: 'Force stop',
+      text:
+          'Force stop kills the processes of its agent and ends the turn '
+          'that runs. The thread stays.',
+    );
+    if (!sure || !mounted || _stopping.value.contains(thread)) return;
+    _stopping.value = {..._stopping.value, thread};
+    await widget.state.forceStop(host.address, host.environment, thread);
+    if (mounted) _stopping.value = {..._stopping.value}..remove(thread);
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([
@@ -106,10 +131,11 @@ class _HostPressureRowState extends State<HostPressureRow> {
       return MenuButton<PressureHideFor>(
         above: true,
         controller: _menu,
-        width: 280,
+        width: 340,
         listenable: Listenable.merge([
           widget.state.hostNotices.pressures,
           widget.state.recent,
+          _stopping,
         ]),
         trigger: (open) => Tooltip(
           message: title,
@@ -244,39 +270,59 @@ class _HostPressureRowState extends State<HostPressureRow> {
   );
 
   List<Widget> _agents(WsPalette ws, StrainedHost host) => [
-    for (final agent in host.pressure.agents)
-      Row(
-        spacing: WsMetrics.space2,
-        children: [
-          Expanded(child: _agentName(ws, host, agent)),
-          Text(
-            pressureUsage(agent, byCpu: host.pressure.byCpu),
-            style: smallStyle(ws.textMuted),
-          ),
-        ],
-      ),
+    for (final agent in host.pressure.agents) _agent(ws, host, agent),
   ];
 
-  Widget _agentName(
-    WsPalette ws,
-    StrainedHost host,
-    BridgePressureAgent agent,
-  ) {
-    Text named(String name, Color color) => Text(
-      name,
+  Widget _agent(WsPalette ws, StrainedHost host, BridgePressureAgent agent) {
+    final BridgePressureAgent(threadId: thread, agent: kind) = agent;
+    final state = widget.state;
+    final listed = thread == null
+        ? null
+        : state.listedThread(
+            thread,
+            state.hostOf(host.address, host.environment),
+          );
+    final name =
+        listed?.thread.title ?? (thread == null ? '$kind (shared)' : kind);
+    final stopping = _stopping.value.contains(thread);
+    return Row(
+      spacing: WsMetrics.space2,
+      children: [
+        Expanded(
+          child: _link(
+            name,
+            listed == null ? ws.text : ws.accent,
+            listed == null ? null : () => unawaited(_open(listed)),
+          ),
+        ),
+        Text(
+          pressureUsage(agent, byCpu: host.pressure.byCpu),
+          style: smallStyle(ws.textMuted),
+        ),
+        if (listed != null && !listed.thread.running && !listed.thread.archived)
+          if (widget.onMove case final onMove?)
+            _link('Move', ws.accent, () {
+              _menu.hide();
+              onMove(listed);
+            }),
+        if (thread != null)
+          _link(
+            stopping ? 'Force stopping...' : 'Force stop',
+            stopping ? ws.textMuted : ws.danger,
+            stopping ? null : () => unawaited(_forceStop(host, thread, name)),
+          ),
+      ],
+    );
+  }
+
+  Widget _link(String label, Color color, VoidCallback? onTap) {
+    final text = Text(
+      label,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: smallStyle(color),
     );
-    final thread = agent.threadId;
-    if (thread == null) return named('${agent.agent} (shared)', ws.text);
-    final state = widget.state;
-    final listed = state.listedThread(thread, state.hostOf(host.address));
-    if (listed == null) return named(agent.agent, ws.text);
-    return InkWell(
-      onTap: () => unawaited(_open(listed)),
-      child: named(listed.thread.title, ws.accent),
-    );
+    return onTap == null ? text : InkWell(onTap: onTap, child: text);
   }
 }
 

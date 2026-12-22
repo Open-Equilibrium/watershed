@@ -1,7 +1,7 @@
 use meta_harness_core::{
-    AccountCandidate, AccountOverride, AccountProject, AccountRuleKind, BrokenAccount,
-    GitHubAccountHost, HostNotices, HostPressure, PressureAgent, PressureKind, PressureWarning,
-    ProviderUpdate, ToolApproval, UpdateState,
+    AccountCandidate, AccountOverride, AccountProject, AccountRuleKind, BrokenAccount, ForceStop,
+    ForceStopEnd, GitHubAccountHost, HostNotices, HostPressure, PressureAgent, PressureKind,
+    PressureWarning, ProviderUpdate, ToolApproval, UpdateState,
 };
 
 use super::visible::Visible;
@@ -11,13 +11,15 @@ use crate::api::github_accounts::{
     BridgeBrokenAccount, BridgeGitHubAccountHost,
 };
 use crate::api::host_notices::{
-    BridgeHostNotices, BridgeHostPressure, BridgePressureAgent, BridgePressureKind,
-    BridgePressureWarning, BridgeProviderUpdate, BridgeUpdateState,
+    BridgeForceStop, BridgeForceStopEnd, BridgeHostNotices, BridgeHostPressure,
+    BridgePressureAgent, BridgePressureKind, BridgePressureWarning, BridgeProviderUpdate,
+    BridgeUpdateState,
 };
 use crate::api::tool_approvals::BridgeToolApproval;
 
 same_kinds! {
     BridgeAccountRuleKind = AccountRuleKind { Owner, Repository }
+    BridgeForceStopEnd = ForceStopEnd { Stopped, ShuttingDown, Shared }
     BridgePressureKind = PressureKind { Memory, Disk, Cpu, Io }
     BridgeUpdateState = UpdateState { Idle, Queued, Running, Succeeded, Failed, Unchanged }
 }
@@ -37,8 +39,9 @@ mirrors! {
     (broken: BrokenAccount) -> BridgeBrokenAccount { account, error: broken.error.text() }
     (host: GitHubAccountHost) -> BridgeGitHubAccountHost {
         host, active, default_account, logins, broken, environment_variable, overrides, candidates,
-        projects,
+        projects, off,
     }
+    (stop: ForceStop) -> BridgeForceStop { end, shared_with }
     (warning: PressureWarning) -> BridgePressureWarning {
         kind, since_ms: fitting(warning.since_ms),
     }

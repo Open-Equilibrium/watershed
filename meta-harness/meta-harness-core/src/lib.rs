@@ -49,25 +49,25 @@ pub use config::{
 pub use context::Context;
 pub use event::{
     AgentEvent, ApprovalOption, Attached, ChatEvent, ChatEventKind, ChatEventState, FileOperation,
-    HtmlRender, ItemDetail, ItemId, ItemKind, ItemStatus, MediaSize, PendingRequest, Question,
-    Request, RequestId, Secret, SecretField, SecretRequest, StepStatus, TaskStep, ToolAction,
-    ToolUse, TurnId, Usage,
+    HandoffRequest, HtmlRender, ItemDetail, ItemId, ItemKind, ItemStatus, MediaSize,
+    PendingRequest, Question, Request, RequestId, Secret, SecretField, SecretRequest, StepStatus,
+    TaskStep, ToolAction, ToolUse, TurnId, Usage,
+};
+pub use git::{
+    ArtifactPage, ChecksState, FileViewed, IssueAbilities, IssueCandidates, IssueComment,
+    IssueDetail, IssueEdit, IssueEvent, IssueLinkedPullRequest, IssueListing, IssueQuery, IssueRef,
+    IssueScope, IssueSummary, IssueThread, IssueTracker, LabelCandidate, LineComment, LinkedIssue,
+    LinkedPullRequest, PullRequestAbilities, PullRequestAction, PullRequestActivity,
+    PullRequestArtifact, PullRequestArtifacts, PullRequestAt, PullRequestCheck, PullRequestDetail,
+    PullRequestDiff, PullRequestEdit, PullRequestFile, PullRequestKey, PullRequestLabel,
+    PullRequestListing, PullRequestQuery, PullRequestStack, PullRequestState, PullRequestSummary,
+    Reaction, ReadProblem, ReviewPosition, ReviewThread, ReviewVerdict, ReviewerCandidate,
+    StackHeads, StackLayer, ThreadComment, ThreadPullRequest, TimelineEvent,
 };
 pub use git::{
     BranchChanges, BranchCommit, BranchCommits, BranchPullRequest, BranchPullRequests, ChangedFile,
     FileEntry, Git, GitAction, GitActionRequest, GitProgress, GitStatus, LineCount, Ref, Refs,
     RemoteBranch, RemoteBranches, ResolvedPullRequest,
-};
-pub use git::{
-    ChecksState, FileViewed, IssueAbilities, IssueCandidates, IssueComment, IssueDetail, IssueEdit,
-    IssueEvent, IssueLinkedPullRequest, IssueListing, IssueQuery, IssueRef, IssueScope,
-    IssueSummary, IssueThread, IssueTracker, LabelCandidate, LineComment, LinkedIssue,
-    LinkedPullRequest, PullRequestAbilities, PullRequestAction, PullRequestActivity, PullRequestAt,
-    PullRequestCheck, PullRequestDetail, PullRequestDiff, PullRequestEdit, PullRequestFile,
-    PullRequestKey, PullRequestLabel, PullRequestListing, PullRequestQuery, PullRequestStack,
-    PullRequestState, PullRequestSummary, Reaction, ReadProblem, ReviewPosition, ReviewThread,
-    ReviewVerdict, ReviewerCandidate, StackHeads, StackLayer, ThreadComment, ThreadPullRequest,
-    TimelineEvent,
 };
 pub use git::{GitHubRepository, GitHubRepositoryLookup, GitHubStatus};
 pub use git::{
@@ -81,7 +81,8 @@ pub use host::github_accounts::{
 };
 pub use host::model_fallback::ModelFallback;
 pub use host::notices::{
-    HostNotices, HostPressure, MacMemory, PressureAgent, PressureKind, PressureWarning,
+    ForceStop, ForceStopEnd, HostNotices, HostPressure, MacMemory, PressureAgent, PressureKind,
+    PressureWarning,
 };
 pub use host::project_settings::{
     ProjectFile, ProjectFileStatus, ProjectScriptConfig, ProjectSettings, ProjectSettingsPatch,
@@ -89,12 +90,13 @@ pub use host::project_settings::{
 pub use host::projects::HostProject;
 pub use host::provider_status::{ProviderProblem, ProviderStatus, ProviderStatusKey};
 pub use host::provider_update::{ProviderUpdate, UpdateState};
+pub use host::scheduled_tasks::{ScheduledTask, TaskChange, TaskEdit};
 pub use host::tool_approvals::ToolApproval;
 pub use host::usage::{
     CategoryCost, ExternalUsage, LimitsAccount, ModelAlias, ModelPrice, ProviderLimits,
-    ResetCreditOption, ResetCreditUse, ResetCredits, TokenSplit, UsageBucket, UsagePeriod,
-    UsagePriceChange, UsagePrices, UsageRead, UsageSource, UsageSummary, current_period,
-    local_time_zone,
+    ResetCreditOption, ResetCreditUse, ResetCredits, TokenSplit, UsageAccessRequest, UsageAnswer,
+    UsageBucket, UsagePeriod, UsagePriceChange, UsagePrices, UsageRead, UsageSource, UsageSummary,
+    current_period, local_time_zone,
 };
 pub use host::workflows::{
     WorkflowChoice, WorkflowDefinitions, WorkflowFile, WorkflowInbox, WorkflowProblem,

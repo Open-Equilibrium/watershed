@@ -18,6 +18,7 @@ import '../rust/api/github.dart';
 import '../rust/api/handoff.dart';
 import 'host_link.dart';
 import 'host_notices.dart';
+import '../rust/api/host_notices.dart';
 import '../rust/api/session.dart';
 import '../rust/api/source.dart';
 import '../rust/api/thread.dart';
@@ -27,6 +28,7 @@ import 'assistant_citation.dart';
 import 'composer_drafts.dart';
 import 'composer_menu.dart';
 import 'model_favorites.dart';
+import 'model_names.dart';
 import 'agents_state.dart';
 import 'projects.dart';
 import 'private_text.dart';
@@ -48,6 +50,7 @@ export 'chat_items.dart';
 export 'git_state.dart';
 export 'sidebar_settings.dart' show ProjectPlace;
 
+part 'multi_model.dart';
 part 'session_actions.dart';
 part 'session_events.dart';
 part 'session_handoff.dart';
@@ -65,6 +68,8 @@ enum NoticeLevel { info, warning, error }
 typedef ThreadKey = ({String? environment, String thread});
 
 typedef FoundNear = ({String before, String after, bool fromPerson});
+
+typedef MessageAsked = ({ThreadKey thread, String message});
 
 typedef FindAsked = ({ThreadKey thread, String text, FoundNear? near});
 
@@ -97,6 +102,12 @@ class Notice {
   final VoidCallback? open;
   final String? openLabel;
 }
+
+typedef UsageAccessChange = ({
+  String? host,
+  String? environment,
+  String instance,
+});
 
 @immutable
 class ModelStandIn {
@@ -373,6 +384,9 @@ class SessionState {
 
   final lastCitation = ValueNotifier<AssistantCitation?>(null);
   final ReviewDrafts reviewDrafts;
+  late final ValueNotifier<Set<String>> dismissedLinks =
+      main?.dismissedLinks ?? ValueNotifier(const {});
+
   final PromptStash stash;
 
   final replyDrafts = <(PullRequestPlace, String), String>{};
@@ -387,11 +401,13 @@ class SessionState {
   final _pending = <ThreadKey, List<BridgePreviewAnnotation>>{};
   final _sending = <ThreadKey, Object>{};
   final _shots = Expando<Uint8List>();
+  final _startedWith = <String>{};
   Uint8List? screenshotOf(BridgePreviewAnnotation annotation) =>
       _shots[annotation];
 
   final scrollChatTo = ValueNotifier<int?>(null);
   final findAsked = ValueNotifier<FindAsked?>(null);
+  final messageAsked = ValueNotifier<MessageAsked?>(null);
   final scrollChatToEnd = ValueNotifier<int>(0);
   final stepChat = ValueNotifier<int?>(null);
 
@@ -401,6 +417,10 @@ class SessionState {
   late final StreamController<ThreadMove> _moves =
       main?._moves ?? StreamController.broadcast(sync: true);
   Stream<ThreadMove> get threadMoves => _moves.stream;
+  late final StreamController<UsageAccessChange> _usageAccess =
+      main?._usageAccess ?? StreamController.broadcast(sync: true);
+  Stream<UsageAccessChange> get usageAccessChanges => _usageAccess.stream;
+  void tellUsageAccess(UsageAccessChange change) => _usageAccess.add(change);
   late final ValueNotifier<List<BridgeSnoozePreset>?> snoozePresets =
       main?.snoozePresets ?? ValueNotifier(null);
 
@@ -478,6 +498,7 @@ class SessionState {
       await beside.dispose();
     }
     unawaited(_moves.close());
+    unawaited(_usageAccess.close());
     _agents.closeAll();
   }
 }

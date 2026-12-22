@@ -1,18 +1,19 @@
 use meta_harness_core::{
     BackgroundKind, BackgroundTask, ChatEvent, ChatEventKind, ChatEventState, CompactFirst,
-    FileOperation, LimitPause, MediaSize, PromptSuggestion, RunPhase, SetupPhase, SetupScript,
-    SetupStage, SetupStageKind, SetupStatus, ThreadActivity, ThreadFailure, ToolAction, ToolUse,
-    WorktreeSetup,
+    FileOperation, HandoffRequest, LimitPause, MediaSize, PromptSuggestion, RunPhase, SetupPhase,
+    SetupScript, SetupStage, SetupStageKind, SetupStatus, ThreadActivity, ThreadFailure,
+    ToolAction, ToolUse, WorktreeSetup,
 };
 
 use super::visible::Visible;
 use super::{mirrors, same_kinds};
 use crate::api::timeline::{
     BridgeBackgroundKind, BridgeBackgroundTask, BridgeChatEvent, BridgeChatEventKind,
-    BridgeChatEventState, BridgeCompactFirst, BridgeFileOperation, BridgeLimitPause,
-    BridgeMediaSize, BridgePromptSuggestion, BridgeRunPhase, BridgeSetupPhase, BridgeSetupScript,
-    BridgeSetupStage, BridgeSetupStageKind, BridgeSetupStatus, BridgeThreadActivity,
-    BridgeThreadFailure, BridgeToolAction, BridgeToolUse, BridgeWorktreeSetup,
+    BridgeChatEventState, BridgeCompactFirst, BridgeFileOperation, BridgeHandoffRequest,
+    BridgeLimitPause, BridgeMediaSize, BridgePromptSuggestion, BridgeRunPhase, BridgeSetupPhase,
+    BridgeSetupScript, BridgeSetupStage, BridgeSetupStageKind, BridgeSetupStatus,
+    BridgeThreadActivity, BridgeThreadFailure, BridgeToolAction, BridgeToolUse,
+    BridgeWorktreeSetup,
 };
 
 same_kinds! {
@@ -22,7 +23,7 @@ same_kinds! {
     BridgeFileOperation = FileOperation { Create, Edit }
     BridgeChatEventKind = ChatEventKind {
         Other, Compaction, Interrupted, Handoff, Fork, ForkedFrom, ThreadCreated, Subagent,
-        Notification, Questions,
+        Notification, Questions, HandoffRequest, LinkRequest,
     }
     BridgeChatEventState = ChatEventState {
         Queued, Running, Waiting, Idle, Completed, Failed, Stopped,
@@ -46,8 +47,9 @@ mirrors! {
         kind, state, title: event.title.name(), note: event.note.text(), thread,
         tokens_before: event.tokens.and_then(|(before, _)| i64::try_from(before).ok()),
         tokens_after: event.tokens.and_then(|(_, after)| i64::try_from(after).ok()),
-        from: event.from.name(), to: event.to.name(), source,
+        from: event.from.name(), to: event.to.name(), source, request, link,
     }
+    (request: HandoffRequest) -> BridgeHandoffRequest { id, environment, project }
     (size: MediaSize) -> BridgeMediaSize { source, width, height }
     (task: BackgroundTask) -> BridgeBackgroundTask {
         id, kind, label: task.label.name(), progress: task.progress.name(), thread, awaited,

@@ -3,7 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../agent/model_picker.dart';
+import '../agent/usage_access.dart';
+import '../agent/usage_providers.dart';
 import '../controls.dart';
+import '../entry_switch.dart';
 import '../rust/api/session.dart';
 import '../session/backend.dart';
 import '../theme/theme.dart';
@@ -14,9 +17,15 @@ import 'provider_updates.dart';
 import 'tool_approvals_section.dart';
 
 class ProvidersPane extends HostPane {
-  const ProvidersPane({super.key, required super.host, this.updates});
+  const ProvidersPane({
+    super.key,
+    required super.host,
+    this.updates,
+    this.onAccess,
+  });
 
   final Listenable? updates;
+  final ValueChanged<String>? onAccess;
 
   @override
   State<ProvidersPane> createState() => _ProvidersPaneState();
@@ -24,6 +33,7 @@ class ProvidersPane extends HostPane {
 
 class _ProvidersPaneState extends HostPaneState<ProvidersPane> {
   List<BridgeProviderStatus>? _statuses;
+  final _access = <String, bool>{};
   String? _problem;
   int _reads = 0;
 
@@ -66,6 +76,28 @@ class _ProvidersPaneState extends HostPaneState<ProvidersPane> {
     }
   }
 
+  Future<void> _setAccess(String instance, bool allowed) async {
+    setState(() {
+      _access[instance] = allowed;
+      _problem = null;
+    });
+    final tell = widget.onAccess;
+    String? problem;
+    try {
+      await queue((host) => host.changeUsageAccess(instance, allowed: allowed));
+      tell?.call(instance);
+    } on Object catch (error) {
+      problem = 'Could not save usage access: $error';
+    }
+    if (!mounted) return;
+    await read();
+    if (!mounted) return;
+    setState(() {
+      _problem = problem ?? _problem;
+      if (_access[instance] == allowed) _access.remove(instance);
+    });
+  }
+
   @override
   Widget build(BuildContext context) => SettingsPane(
     title: 'Providers',
@@ -76,6 +108,9 @@ class _ProvidersPaneState extends HostPaneState<ProvidersPane> {
           key: ValueKey(status.instance),
           host: widget.host,
           status: status,
+          access: _access[status.instance] ?? status.usageAccess ?? false,
+          onAccess: (allowed) =>
+              unawaited(_setAccess(status.instance, allowed)),
           onUpdated: read,
         ),
       if (_problem case final problem?) WarningNotice(problem, danger: true),
@@ -150,12 +185,16 @@ class _ProviderStatusRow extends StatelessWidget {
     super.key,
     required this.host,
     required this.status,
+    required this.access,
+    required this.onAccess,
     required this.onUpdated,
   });
 
   final HostBackend host;
   final Future<void> Function() onUpdated;
   final BridgeProviderStatus status;
+  final bool access;
+  final ValueChanged<bool> onAccess;
 
   @override
   Widget build(BuildContext context) {
@@ -196,6 +235,34 @@ class _ProviderStatusRow extends StatelessWidget {
         ),
         if (status.update case final update?)
           ProviderUpdateLine(host: host, update: update, onDone: onUpdated),
+        if (providerOfDriver(status.driver) != null)
+          Row(
+            spacing: WsMetrics.space3,
+            children: [
+              Expanded(
+                child: ExcludeSemantics(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Usage access'),
+                      Text(
+                        usageAccessDetail(status.driver),
+                        style: smallStyle(ws.textMuted),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              EntrySwitch(
+                name: 'Usage access',
+                label: 'Usage access for ${status.name}',
+                note: usageAccessDetail(status.driver),
+                on: access,
+                markOnly: true,
+                onChanged: onAccess,
+              ),
+            ],
+          ),
       ],
     );
   }

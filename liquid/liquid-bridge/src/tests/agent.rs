@@ -1172,7 +1172,7 @@ fn a_thread_has_no_machine_to_move_to_until_one_is_linked() {
     assert!(thread.snapshot().expect("the snapshot").handoff.is_none());
     assert!(
         thread
-            .handoff_start("no-such-machine".to_owned(), None)
+            .handoff_start("no-such-machine".to_owned(), None, None)
             .is_err(),
         "a move to a machine that is not linked is refused"
     );
@@ -1278,7 +1278,7 @@ fn a_host_keeps_its_settings_favorites_and_models_through_the_bridge() {
         host.fallback_model().expect("fallback model"),
         Some(choice.clone())
     );
-    assert_eq!(host.model_fallback(choice).expect("no limit"), None);
+    assert_eq!(host.model_fallback(choice, None).expect("no limit"), None);
     host.set_source_control_writer_model(None)
         .expect("writer model cleared");
     assert_eq!(

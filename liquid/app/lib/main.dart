@@ -21,6 +21,7 @@ import 'src/diff/diff_settings.dart';
 import 'src/agent/chat_settings.dart';
 import 'src/agent/session_card_settings.dart';
 import 'src/launch.dart';
+import 'src/links/incoming_links.dart';
 import 'src/notifications/notification_settings.dart';
 import 'src/notifications/system_notifications.dart';
 import 'src/session/other_git_hosts.dart';
@@ -89,6 +90,7 @@ Future<void> main() async {
     unawaited(links.connect(host.address));
   }
   AppLifecycleListener(onResume: links.retryAll);
+  followIncomingLinks().ignore();
   final workspaces = await Workspaces.load(
     settings,
     (dir) => openWorkspace(dir, show: false),

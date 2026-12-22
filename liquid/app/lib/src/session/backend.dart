@@ -17,6 +17,7 @@ import '../rust/api/github_accounts.dart';
 import '../rust/api/handoff.dart' as handoff;
 import '../rust/api/host_notices.dart';
 import '../rust/api/project_settings.dart';
+import '../rust/api/scheduled_tasks.dart';
 import '../rust/api/session.dart';
 import '../rust/api/terminal.dart';
 import '../rust/api/thread.dart';
@@ -73,12 +74,29 @@ class HostBackend {
     String id, {
     required String environment,
     String? project,
+    String? request,
   }) => _projects.use(
     root,
-    (host) async =>
-        (await host.open(id: id))
-            .handoffStart(environmentId: environment, projectId: project),
+    (host) async => (await host.open(id: id)).handoffStart(
+      environmentId: environment,
+      projectId: project,
+      request: request,
+    ),
   );
+
+  Future<void> handoffDecline(String root, String id, String request) =>
+      _projects.use(
+        root,
+        (project) async =>
+            (await project.open(id: id)).handoffDecline(request: request),
+      );
+
+  Future<void> linkDecline(String root, String id, String request) =>
+      _projects.use(
+        root,
+        (project) async =>
+            (await project.open(id: id)).linkDecline(request: request),
+      );
 
   Future<void> handoffCancel(String root, String id) => _projects.use(
     root,
@@ -238,8 +256,28 @@ class HostBackend {
   Stream<BridgeHostNotices> notices() =>
       stopOnCancel(_host.notices(), _host.noticesStop);
 
+  Stream<List<BridgeScheduledTask>> scheduledTasks() =>
+      stopOnCancel(_host.scheduledTasks(), _host.scheduledTasksStop);
+
+  Future<void> runScheduledTask(String id) => _host.runScheduledTask(id: id);
+
+  Future<void> setScheduledTaskEnabled(String id, {required bool enabled}) =>
+      _host.setScheduledTaskEnabled(id: id, enabled: enabled);
+
+  Future<void> setScheduledTaskDelivery(String id, BridgeDelivery delivery) =>
+      _host.setScheduledTaskDelivery(id: id, delivery: delivery);
+
+  Future<String?> editScheduledTask(String id, BridgeTaskEdit edit) =>
+      _host.editScheduledTask(id: id, edit: edit);
+
+  Future<void> deleteScheduledTask(String id) =>
+      _host.deleteScheduledTask(id: id);
+
   Future<void> updateProvider(String instance) =>
       _host.updateProvider(instance: instance);
+
+  Future<BridgeForceStop> forceStop(String thread) =>
+      _host.forceStop(thread: thread);
 
   Future<List<BridgeToolApproval>> toolApprovals() => _host.toolApprovals();
 
@@ -248,6 +286,9 @@ class HostBackend {
 
   Future<List<BridgeGitHubAccountHost>> githubAccounts() =>
       _host.githubAccounts();
+
+  Future<void> setGithubHost(String host, {required bool enabled}) =>
+      _host.setGithubHost(host: host, enabled: enabled);
 
   Future<void> setGithubDefaultAccount(String host, String? account) =>
       _host.setGithubDefaultAccount(host: host, account: account);
@@ -444,6 +485,10 @@ class HostBackend {
   Future<BridgeUsagePrices> usagePrices() => _host.usagePrices();
   Future<void> setUsagePrices(BridgeUsagePriceChanges changes) =>
       _host.setUsagePrices(changes: changes);
+  Future<bool> answerUsageAccess(String instance, {required bool allowed}) =>
+      _host.answerUsageAccess(instance: instance, allowed: allowed);
+  Future<void> changeUsageAccess(String instance, {required bool allowed}) =>
+      _host.changeUsageAccess(instance: instance, allowed: allowed);
   Future<BridgeResetCreditUse> useResetCredit(
     String instance,
     String? creditId,
@@ -481,8 +526,10 @@ class HostBackend {
   Future<BridgeModelChoice?> fallbackModel() => _host.fallbackModel();
   Future<void> setFallbackModel(BridgeModelChoice? model) =>
       _host.setFallbackModel(choice: model);
-  Future<BridgeModelFallback?> modelFallback(BridgeModelChoice wanted) =>
-      _host.modelFallback(wanted: wanted);
+  Future<BridgeModelFallback?> modelFallback(
+    BridgeModelChoice wanted,
+    String? root,
+  ) => _host.modelFallback(wanted: wanted, root: root);
   Future<BridgeModelChoice?> sourceControlWriterModel() =>
       _host.sourceControlWriterModel();
   Future<void> setSourceControlWriterModel(BridgeModelChoice? model) =>
@@ -1004,6 +1051,18 @@ class GitBackend {
       (await _git).generateReviewGuide(number: number);
   Future<BridgePullRequestActivity> pullRequestActivity(int number) async =>
       (await _git).pullRequestActivity(number: number);
+  Future<BridgePullRequestArtifacts> pullRequestArtifacts(
+    BridgeArtifactPage at,
+  ) async => (await _git).pullRequestArtifacts(at: at);
+  Future<BridgeArtifactHtml?> pullRequestArtifactHtml(
+    BridgeArtifactPage at,
+    int artifact,
+    String updated,
+  ) async => (await _git).pullRequestArtifactHtml(
+    at: at,
+    artifact: artifact,
+    updated: updated,
+  );
   Future<List<BridgeLineCount?>> pullRequestSizes(
     List<BridgePullRequestAt> pulls,
   ) async => (await _git).pullRequestSizes(pulls: pulls);

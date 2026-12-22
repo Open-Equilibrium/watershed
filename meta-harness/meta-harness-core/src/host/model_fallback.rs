@@ -120,6 +120,10 @@ pub(crate) fn fallback_for(
     })
 }
 
+pub(crate) fn switched_off_in(settings: &Value, project: &str, instance: &str) -> bool {
+    settings["projectSettingsOverrides"][project]["providerInstances"][instance]["enabled"] == false
+}
+
 impl Host {
     pub async fn fallback_model(&self) -> Result<Option<ModelChoice>, String> {
         let config = self.config().await?;
@@ -138,12 +142,20 @@ impl Host {
     pub async fn model_fallback(
         &self,
         wanted: &ModelChoice,
+        root: Option<&str>,
     ) -> Result<Option<ModelFallback>, String> {
         let config = self.config().await?;
-        Ok(fallback_for(
-            &config,
-            wanted,
-            i64::try_from(crate::store::now_ms()).unwrap_or(i64::MAX),
-        ))
+        let now_ms = i64::try_from(crate::store::now_ms()).unwrap_or(i64::MAX);
+        let found = fallback_for(&config, wanted, now_ms);
+        let (Some(fallback), Some(root)) = (&found, root) else {
+            return Ok(found);
+        };
+        let off = match self.project_found(root).await? {
+            Some((project, ..)) => {
+                switched_off_in(&config["settings"], &project, &fallback.choice.instance)
+            }
+            None => false,
+        };
+        Ok(found.filter(|_| !off))
     }
 }

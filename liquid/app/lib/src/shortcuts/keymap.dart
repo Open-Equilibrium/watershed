@@ -426,6 +426,11 @@ enum Command {
     Area.app,
     Keys(LogicalKeyboardKey.keyS, meta: true, shift: true),
   ),
+  copyReference(
+    'Copy thread reference',
+    Area.app,
+    Keys(LogicalKeyboardKey.keyC, meta: true, shift: true),
+  ),
   toggleSidebar(
     'Show or hide the sidebar',
     Area.app,

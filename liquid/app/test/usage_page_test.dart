@@ -4,9 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
+import 'package:liquid/src/agent/usage_access.dart';
 import 'package:liquid/src/agent/usage_page.dart';
 import 'package:liquid/src/agent/usage_preferences.dart';
 import 'package:liquid/src/controls.dart';
+import 'package:liquid/src/entry_switch.dart';
 import 'package:liquid/src/format.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/details.dart';
@@ -22,7 +24,11 @@ String _day(int ago) => DateFormat(
   'en_US',
 ).format(DateTime.now().subtract(Duration(days: ago)));
 
-BridgeUsageSummary _twoProviders({bool refreshing = false}) => summaryOf(
+BridgeUsageSummary _twoProviders({
+  bool refreshing = false,
+  String? accessProblem,
+}) => summaryOf(
+  accessProblem: accessProblem,
   sources: [
     sourceOf(sessions: 4, refreshing: refreshing),
     sourceOf(provider: 'codex', path: '/home/.codex'),
@@ -50,6 +56,16 @@ BridgeUsageWindow _window({int resetsIn = 90 * 60000}) => BridgeUsageWindow(
   durationMins: 300,
   windowEndMs: DateTime.now().millisecondsSinceEpoch + resetsIn + 30000,
 );
+
+List<String> limitCalls(FakeAgentHost host) => [
+  for (final call in host.calls)
+    if (!call.startsWith('usage ')) call,
+];
+
+List<String> answers(FakeAgentHost host) => [
+  for (final call in host.calls)
+    if (call.startsWith('access ')) call,
+];
 
 void main() {
   setUp(() => usagePreferences.restore(null));
@@ -94,7 +110,7 @@ void main() {
         ),
       ],
     );
-    expect(host.calls, ['limits false']);
+    expect(limitCalls(host), ['limits false']);
     expectOne(find.text('Claude Code'));
     expectOne(find.text('5-hour'));
     expectOne(find.text('60%'));
@@ -104,6 +120,176 @@ void main() {
     expectNone(find.text('30 days'));
     await tap(tester, find.byTooltip('Refresh limits'));
     expect(host.calls.last, 'limits true');
+  });
+
+  Finder inPage(Finder inner) =>
+      inside(find.byType(UsageAccessQuestion), inner);
+
+  Finder question() => find.text('Show agent usage?');
+
+  Finder agent(String name) => find.byWidgetPredicate(
+    (widget) => widget is EntrySwitch && widget.name == name,
+  );
+
+  testWidgets('agents nobody has answered for are asked about in place of '
+      'either page, all switched on, and only the buttons answer', (
+    tester,
+  ) async {
+    final host = await pumpPage(
+      tester,
+      summary: summaryOf(
+        access: [
+          accessOf('claudeAgent'),
+          accessOf('codex', instance: 'codex_work', name: 'Codex Work'),
+        ],
+      ),
+      limits: [
+        limitsOf(windows: [_window()]),
+      ],
+    );
+    expectOne(question());
+    expectNone(find.text('5-hour'));
+    expectOne(find.text('Claude Code'));
+    expectOne(find.text('Session history and sign-in'));
+    expectOne(find.text('Codex Work'));
+    expectOne(find.text('Session history'));
+    await tap(tester, find.text('Cost'));
+    expectOne(question());
+    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, LogicalKeyboardKey.escape);
+    expectOne(question());
+    expect(answers(host), isEmpty);
+
+    await tap(tester, agent('Codex Work'));
+    host.usageSummary = _twoProviders();
+    await tap(tester, find.text('Allow'));
+    expect(answers(host), [
+      'access claudeAgent true',
+      'access codex_work false',
+    ]);
+    expectNone(question());
+    await tap(tester, find.text('Limits'));
+    expectOne(find.text('5-hour'));
+  });
+
+  testWidgets("Allow needs an agent switched on, and Don't allow denies them "
+      'all', (tester) async {
+    final host = await pumpPage(
+      tester,
+      summary: summaryOf(access: [accessOf('claudeAgent'), accessOf('codex')]),
+    );
+    await tap(tester, agent('Claude Code'));
+    await tap(tester, agent('Codex'));
+    await tap(tester, find.text('Allow'));
+    expect(answers(host), isEmpty);
+    await tap(tester, agent('Codex'));
+    host.usageSummary = summaryOf();
+    await tap(tester, find.text("Don't allow"));
+    expect(answers(host), ['access claudeAgent false', 'access codex false']);
+    expectNone(question());
+  });
+
+  testWidgets('each agent host is asked about on its own; one that fails is '
+      'asked again and one that left is not', (tester) async {
+    final host = await pumpPage(
+      tester,
+      summary: summaryOf(access: [accessOf('codex')]),
+    );
+    final studio = FakeAgentHost()
+      ..environment = 'env-studio'
+      ..usageSummary = summaryOf(access: [accessOf('codex')]);
+    await state.addHost('studio', studio);
+    await tester.pumpAndSettle();
+    expect(agent('Codex'), findsNWidgets(2));
+    expectOne(inPage(find.text(state.hostNameOf('studio'))));
+    studio.failures['answerUsageAccess'] = StateError('the connection closed');
+    host.usageSummary = summaryOf();
+    await tap(tester, find.text('Allow'));
+    expect(answers(host), ['access codex true']);
+    expect(answers(studio), ['access codex true']);
+    expect(state.notices.value.last.text, contains('the connection closed'));
+    expectOne(agent('Codex'));
+
+    state.failHost('studio', 'offline');
+    await tester.pumpAndSettle();
+    expectNone(question());
+  });
+
+  testWidgets('an answer changed in Settings leaves the open question and '
+      'reads usage again', (tester) async {
+    final host = await pumpPage(
+      tester,
+      summary: summaryOf(access: [accessOf('claudeAgent'), accessOf('codex')]),
+    );
+    host.usageSummary = summaryOf(access: [accessOf('codex')]);
+    final before = host.calls.length;
+    state.tellUsageAccess((
+      host: null,
+      environment: state.environmentOf(null),
+      instance: 'claudeAgent',
+    ));
+    await tester.pump(Duration.zero);
+    expectNone(agent('Claude Code'));
+    expectOne(agent('Codex'));
+    await tester.pumpAndSettle();
+    expect(host.calls.skip(before), contains(startsWith('usage')));
+    await tap(tester, find.text('Allow'));
+    expect(answers(host), ['access codex true']);
+  });
+
+  testWidgets('an answer stored elsewhere meanwhile stays, and the question '
+      'says so', (tester) async {
+    final host = await pumpPage(
+      tester,
+      summary: summaryOf(access: [accessOf('claudeAgent'), accessOf('codex')]),
+    );
+    host
+      ..usageAnsweredElsewhere.add('claudeAgent')
+      ..usageSummary = summaryOf();
+    await tap(tester, find.text('Allow'));
+    expectNone(question());
+    final said = state.notices.value.single.text;
+    expect(said, contains('already answered for Claude Code and stays'));
+  });
+
+  testWidgets('a failed check of who answered keeps the usage and the open '
+      'question, and says why', (tester) async {
+    final asking = summaryOf(access: [accessOf('codex')]);
+    final host = await pumpPage(
+      tester,
+      summary: _twoProviders(accessProblem: 'settings are busy'),
+    );
+    expectOne(find.textContaining('settings are busy'));
+    await tap(tester, find.text('Cost'));
+    expectNone(question());
+    expectOne(find.textContaining('settings are busy'));
+    expectNone(find.textContaining('Could not read usage'));
+    host.usageSummary = asking;
+    await tap(tester, find.byTooltip('Refresh usage'));
+    expectOne(question());
+    host.usageSummary = _twoProviders(accessProblem: 'settings are busy');
+    await tap(tester, find.byTooltip('Refresh usage'));
+    expectOne(question());
+  });
+
+  testWidgets('a usage read that began before the answer cannot ask again', (
+    tester,
+  ) async {
+    final host = await pumpPage(
+      tester,
+      summary: summaryOf(access: [accessOf('codex')]),
+    );
+    await tap(tester, find.text('Cost'));
+    final old = host.gates['usage'] = Completer<void>();
+    await tap(tester, find.byTooltip('Refresh usage'));
+    final before = host.usageSummary;
+    host.usageSummary = summaryOf();
+    await tap(tester, find.text('Allow'));
+    expectNone(question());
+    host.usageSummary = before;
+    old.complete();
+    await tester.pumpAndSettle();
+    expectNone(question());
   });
 
   testWidgets('a window whose reset has passed says so, and Show usage '
@@ -155,11 +341,11 @@ void main() {
     expectOne(find.text('Use a reset credit?'));
     await key(tester, LogicalKeyboardKey.enter);
     await tap(tester, find.text('Cancel'));
-    expect(host.calls, ['limits false']);
+    expect(limitCalls(host), ['limits false']);
     await tap(tester, segment);
     await tap(tester, find.text('Use reset'));
     await tap(tester, find.text('Use credit'));
-    expect(host.calls.skip(1), ['use reset claude null', 'limits true']);
+    expect(limitCalls(host).skip(1), ['use reset claude null', 'limits true']);
     expectOne(find.textContaining('Reset applied.'));
   });
 
@@ -250,7 +436,7 @@ void main() {
     final host = await pumpPage(tester, limits: credited());
     host.failures['useResetCredit'] = StateError('the connection closed');
     await spend(tester);
-    expect(host.calls.skip(1), ['use reset claude null', 'limits true']);
+    expect(limitCalls(host).skip(1), ['use reset claude null', 'limits true']);
     expectOne(find.textContaining('the connection closed'));
   });
 
@@ -365,10 +551,10 @@ void main() {
     await key(tester, enter);
     expectOne(find.text('Use a reset credit?'));
     await key(tester, enter);
-    expect(host.calls, ['limits false']);
+    expect(limitCalls(host), ['limits false']);
     await tabTo(tester, find.widgetWithText(PrimaryButton, 'Use credit'));
     await key(tester, enter);
-    expect(host.calls.skip(1), ['use reset claude null', 'limits true']);
+    expect(limitCalls(host).skip(1), ['use reset claude null', 'limits true']);
   });
 
   testWidgets('the filters, a model price and saving it are reached with the '

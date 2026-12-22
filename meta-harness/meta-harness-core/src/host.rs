@@ -13,6 +13,7 @@ pub(crate) mod project_settings;
 pub(crate) mod projects;
 pub(crate) mod provider_status;
 pub(crate) mod provider_update;
+pub(crate) mod scheduled_tasks;
 pub(crate) mod tool_approvals;
 pub(crate) mod usage;
 pub(crate) mod workflows;

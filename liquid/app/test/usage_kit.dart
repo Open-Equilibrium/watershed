@@ -78,6 +78,8 @@ BridgeUsageSummary summaryOf({
   String? pricing,
   int? pricedAt,
   bool sharing = false,
+  List<BridgeUsageAccessRequest> access = const [],
+  String? accessProblem,
 }) => BridgeUsageSummary(
   readAtMs: readAt,
   buckets: buckets,
@@ -90,6 +92,18 @@ BridgeUsageSummary summaryOf({
   pricingSource: pricing,
   pricedAtMs: pricedAt,
   chatgptSharing: sharing,
+  accessRequests: access,
+  accessProblem: accessProblem,
+);
+
+BridgeUsageAccessRequest accessOf(
+  String driver, {
+  String? instance,
+  String? name,
+}) => BridgeUsageAccessRequest(
+  instance: instance ?? driver,
+  driver: driver,
+  name: name,
 );
 
 BridgeResetCredits creditsOf({
@@ -116,7 +130,11 @@ BridgeProviderLimits limitsOf({
   BridgeResetCredits? credits,
 }) => BridgeProviderLimits(
   provider: name ?? instance,
-  limits: BridgeUsageLimits(notice: notice, windows: windows),
+  limits: BridgeUsageLimits(
+    notice: notice,
+    needsAccess: false,
+    windows: windows,
+  ),
   account: BridgeLimitsAccount(
     instance: instance,
     driver: driver,
