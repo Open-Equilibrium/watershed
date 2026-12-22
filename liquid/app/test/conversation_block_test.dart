@@ -966,4 +966,47 @@ void main() {
     await tester.pumpAndSettle();
     expect(login.calls, contains('send And then?'));
   });
+
+  testWidgets(
+    'a table that grows wide in a short conversation leaves the wheel to the '
+    'Page',
+    (tester) async {
+      final kit = _Kit(tester);
+      final login = kit.on('thread-1', title: 'Fix login')
+        ..current = snapshotOf(
+          turns: [turnOf(1)],
+          transcript: [
+            chatItem(item(12, BridgeItemKind.assistantMessage), 1, 'narrow'),
+          ],
+        );
+      kit.on('thread-2', title: 'Add tests');
+      await kit.show(
+        [
+          conversationAt('thread-1', 'Fix login'),
+          conversationAt('thread-2', 'Add tests'),
+          conversationAt('thread-2', 'Add tests'),
+        ],
+        read: (text) => text.startsWith('narrow')
+            ? [_pasted(BridgePastedKind.table, '$text | b\n1 | 2')]
+            : plainMarkdown(text, true),
+      );
+      expectOne(find.byType(Table));
+      login.emit(
+        event(
+          BridgeEventKind.contentDelta,
+          2,
+          turn: 1,
+          item: item(12, BridgeItemKind.assistantMessage),
+          text: ' wide' * 60,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(chatScroll(tester).maxScrollExtent, 0);
+      final pointer = TestPointer(1, PointerDeviceKind.mouse)
+        ..hover(tester.getCenter(find.byType(HeldList)));
+      await tester.sendEventToBinding(pointer.scroll(const Offset(0, 60)));
+      await tester.pump();
+      expect(pageScroll(tester).pixels, 60);
+    },
+  );
 }

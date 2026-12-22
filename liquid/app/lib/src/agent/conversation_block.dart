@@ -234,7 +234,10 @@ class _ConversationBlockState extends State<ConversationBlock>
   }
 
   bool _measured(ScrollMetricsNotification changed) {
-    if (changed.context.findAncestorWidgetOfExactType<HeldList>() != null) {
+    final context = changed.context;
+    final list = context.findAncestorWidgetOfExactType<HeldList>();
+    final scrolled = context.findAncestorWidgetOfExactType<Scrollable>();
+    if (list != null && scrolled?.controller == list.controller) {
       _scrolls = changed.metrics.maxScrollExtent > 0;
     }
     return false;
