@@ -605,14 +605,12 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn new_app_document(
         &self,
-        area: &AreaId,
         entry: &str,
         files: &BTreeMap<String, String>,
     ) -> Result<AutoCommit, Error> {
         let mut doc = model::document(&self.device);
         model::create_maps(&mut doc, &[VIEWS])?;
         doc.put(ROOT, ENTRY, entry)?;
-        doc.put(ROOT, AREA, area.as_str())?;
         put_files(&mut doc, &ROOT, files)?;
         Ok(doc)
     }
@@ -645,11 +643,13 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Written, Error> {
         check_files(entry, files)?;
         let area = self.area_of(page)?;
+        let template = self.template_of(page)?;
         let declaration = self.open_app(entry, files.clone())?;
         let app = BlockId::new()?;
-        let doc = self.new_app_document(&area, entry, files)?;
+        let mut doc = self.new_app_document(entry, files)?;
+        doc.put(ROOT, AREA, area.as_str())?;
         let mut written = self.place_new_app(page, after, &app, name, doc, Written::default())?;
-        written.absorb(self.reconcile_app(&app, &area, &declaration, false)?);
+        written.absorb(self.reconcile_app(&app, &area, &declaration, false, template.as_ref())?);
         written.absorb(self.register_app(&app, page, name)?);
         Ok(written)
     }
@@ -679,6 +679,7 @@ impl<S: Store> Workspace<S> {
         table: &BlockId,
     ) -> Result<Written, Error> {
         self.table_doc(table)?;
+        self.stays_in_template(table, page)?;
         let app = self.app(page, block)?;
         self.hosting(block, &app, |_, hosted| {
             hosted.declaration.require_connection(alias)

@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::Capability::{Apply, Read};
 use crate::database_query;
+use crate::liquid_template::Shipped;
 use crate::model;
 use crate::role::Scope;
 use crate::store::Store;
@@ -17,12 +18,13 @@ use crate::{
     Place, RowId, Value, Workspace, database,
 };
 
-const AUTOMATIONS: &str = "automations";
-const SETUP: &str = "setup";
-const ON: &str = "on";
+pub(crate) const AUTOMATIONS: &str = "automations";
+pub(crate) const SETUP: &str = "setup";
+pub(crate) const ON: &str = "on";
 const ATTENTION: &str = "attention";
 const LAST: &str = "last";
-const ROLE: &str = "role";
+pub(crate) const ROLE: &str = "role";
+pub(crate) const CAME_WITH: &str = "came_with";
 const SWITCHED: &str = "switched";
 
 pub const MAX_AUTOMATIONS: usize = 500;
@@ -126,6 +128,8 @@ pub struct Automation {
     pub last: Option<LastRun>,
     pub owner: Option<BlockId>,
     pub role: crate::RoleId,
+    pub template: Option<PageId>,
+    pub came_with: Option<PageId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -280,16 +284,20 @@ fn written() -> Written {
 pub(crate) fn read(doc: &AutoCommit) -> Vec<Automation> {
     model::sorted(doc, AUTOMATIONS)
         .into_iter()
-        .filter_map(from_entry)
+        .filter_map(|listed| from_entry(doc, listed))
         .collect()
 }
 
-fn from_entry(listed: model::Entry) -> Option<Automation> {
+fn from_entry(doc: &AutoCommit, listed: model::Entry) -> Option<Automation> {
     let setup: AutomationSetup = serde_json::from_str(listed.get(SETUP)?).ok()?;
+    let template = setup.tables().find_map(|table| {
+        let entry = model::entry(doc, model::TABLES, table.as_str())?;
+        entry.get(model::TEMPLATE).map(PageId::stored)
+    });
     Some(Automation {
         id: AutomationId::stored(&listed.id),
         owner: setup.owner(),
-        on: listed.get(ON) == Some("true"),
+        on: listed.get(ON) == Some("true") && template.is_none(),
         attention: listed
             .get(ATTENTION)
             .and_then(|value| serde_json::from_str(value).ok()),
@@ -299,6 +307,8 @@ fn from_entry(listed: model::Entry) -> Option<Automation> {
         role: listed
             .get(ROLE)
             .map_or_else(|| crate::Template::CanEdit.id(), crate::RoleId::stored),
+        came_with: listed.get(CAME_WITH).map(PageId::stored),
+        template,
         setup,
     })
 }
@@ -313,13 +323,10 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn automation(&mut self, automation: &AutomationId) -> Result<Automation, Error> {
-        let mut found = model::entry(
-            self.doc(&Document::Workspace)?,
-            AUTOMATIONS,
-            automation.as_str(),
-        )
-        .and_then(from_entry)
-        .ok_or(Error::NotFound)?;
+        let doc = self.doc(&Document::Workspace)?;
+        let mut found = model::entry(doc, AUTOMATIONS, automation.as_str())
+            .and_then(|listed| from_entry(doc, listed))
+            .ok_or(Error::NotFound)?;
         found.on = found.on && self.armed(&found)?;
         Ok(found)
     }
@@ -339,6 +346,14 @@ impl<S: Store> Workspace<S> {
             };
         };
         let table = trigger.table();
+        let template = self.table_template(table)?;
+        for used in setup.tables() {
+            if self.table_template(used)? != template {
+                return Err(Error::Refused(
+                    "an Automation uses either the Tables of one template or none of them".into(),
+                ));
+            }
+        }
         let kind = |workspace: &mut Self, table: &BlockId, field: &FieldId| {
             database::field_kind(workspace.table_doc(table)?, table, field)
         };
@@ -410,7 +425,7 @@ impl<S: Store> Workspace<S> {
                     parent,
                     title,
                 } => {
-                    self.area_of(template)?;
+                    self.template_origin(template)?;
                     if !self.areas()?.iter().any(|known| known.id == *area) {
                         return Err(Error::NotFound);
                     }
@@ -511,17 +526,9 @@ impl<S: Store> Workspace<S> {
         self.check(setup)?;
         let mut written = written();
         let on = setup.assigns().is_none();
-        let setup = encode(&self.with_agent_field(setup, &mut written)?)?;
+        let setup = self.with_agent_field(setup, &mut written)?;
         let doc = self.doc(&Document::Workspace)?;
-        let map = model::ensure_map(doc, AUTOMATIONS)?;
-        let held = model::sorted_in(doc, &map);
-        if held.len() >= MAX_AUTOMATIONS {
-            return Err(Error::TooMany);
-        }
-        let id = AutomationId::new()?;
-        let fields = [(SETUP, setup.as_str())];
-        let entry = model::insert_at(doc, &map, &held, Place::Last, id.as_str(), &fields)?;
-        doc.put(&entry, ON, on)?;
+        let id = crate::template_automation::insert(doc, &setup, &[], on)?;
         written.created = Some(crate::Created::Automation(id));
         Ok(written)
     }
@@ -550,6 +557,14 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Written, Error> {
         let stored = self.automation(automation)?;
         let mut written = written();
+        if on && stored.template.is_some() {
+            return Err(Error::Refused(
+                "an Automation in a template runs only in the Pages made from it".into(),
+            ));
+        }
+        if on {
+            stored.setup.check_complete()?;
+        }
         if on && stored.attention.is_some() {
             self.check(&stored.setup).map_err(|_| Error::NotAllowed)?;
         }
@@ -564,6 +579,9 @@ impl<S: Store> Workspace<S> {
         }
         if on && stored.attention.is_some() {
             doc.delete(&entry, ATTENTION)?;
+        }
+        if on && stored.came_with.is_some() {
+            doc.delete(&entry, CAME_WITH)?;
         }
         doc.put(&entry, ON, on)?;
         if on && !stored.on && stored.setup.assigns().is_some() {
@@ -610,10 +628,15 @@ impl<S: Store> Workspace<S> {
                 }
                 Step::CreatePage { template, area, .. } => {
                     self.require_area(automation, area, Apply)?;
-                    let from = self.area_of(template)?;
+                    let Shipped::Page(template) = self.template_origin(template)? else {
+                        continue;
+                    };
+                    let from = self.area_of(&template)?;
                     self.require_area(automation, &from, Read)?;
-                    for shown in self.views(template, 0, usize::MAX)? {
-                        if shown.kind == crate::BlockKind::Database {
+                    for shown in self.views(&template, 0, usize::MAX)? {
+                        if shown.kind == crate::BlockKind::Database
+                            && self.table_template(&shown.block)?.is_none()
+                        {
                             needs.push((Apply, shown.block));
                         }
                     }
@@ -875,6 +898,7 @@ impl<S: Store> Workspace<S> {
     pub fn test(&mut self, actor: &Actor, automation: &AutomationId) -> Result<Ran, Error> {
         self.permit(actor)?;
         let automation = self.automation(automation)?;
+        automation.setup.check_complete()?;
         let (_, row) = self.test_row(&automation)?;
         if automation.setup.assigns().is_some() {
             return Ok(self.run_start(&automation, &row, None, true));
@@ -1096,6 +1120,7 @@ impl<S: Store> Workspace<S> {
         touched.sort_by_key(Document::key);
         touched.dedup();
         let id = ActionId::new()?;
+        self.stamp_new_apps(&id)?;
         let action = Action {
             id: id.clone(),
             actor: Actor::Automation(automation.clone()),

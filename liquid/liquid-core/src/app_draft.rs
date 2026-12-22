@@ -355,6 +355,7 @@ impl<S: Store> Workspace<S> {
         self.end_checks(block);
         self.app_on(page, block)?;
         self.table_doc(table)?;
+        self.stays_in_template(table, page)?;
         let (entry, files) = {
             let doc = self.app_doc(block)?;
             let draft = draft_of(doc, &ROOT)?;
@@ -482,7 +483,9 @@ impl<S: Store> Workspace<S> {
         }
         let declaration = self.open_app(&entry, files)?;
         let mut written = Written::app(block);
-        written.absorb(self.reconcile_app(block, &area, &declaration, confirm)?);
+        let template = self.app_template(block)?;
+        let tables = self.reconcile_app(block, &area, &declaration, confirm, template.as_ref())?;
+        written.absorb(tables);
         Ok(written)
     }
 
@@ -514,7 +517,9 @@ impl<S: Store> Workspace<S> {
         put_connections(doc, &ROOT, &connections)?;
         doc.put(ROOT, IN_USE, action.to_string())?;
         let mut written = Written::app(block);
-        written.absorb(self.reconcile_app(block, &area, &declaration, confirm)?);
+        let template = self.app_template(block)?;
+        let tables = self.reconcile_app(block, &area, &declaration, confirm, template.as_ref())?;
+        written.absorb(tables);
         Ok(written)
     }
 
@@ -551,6 +556,20 @@ impl<S: Store> Workspace<S> {
         ))
     }
 
+    pub(crate) fn stamp_new_apps(&mut self, action: &ActionId) -> Result<(), Error> {
+        let made = self
+            .docs
+            .iter()
+            .filter_map(|(document, loaded)| match document {
+                Document::App(app) if loaded.chunks == 0 => Some(app.clone()),
+                _ => None,
+            });
+        for app in made.collect::<Vec<_>>() {
+            self.record_version(&app, action, FIRST)?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn stamp_app(
         &mut self,
         mutation: &Mutation,
@@ -565,14 +584,11 @@ impl<S: Store> Workspace<S> {
                 };
                 self.record_version(block, action, FIRST)
             }
-            Mutation::CopyBlock { .. } => match created {
-                Some(Created::Block { block, .. })
-                    if self.docs.contains_key(&Document::App(block.clone())) =>
-                {
-                    self.record_version(block, action, FIRST)
-                }
-                _ => Ok(()),
-            },
+            Mutation::CopyBlock { .. }
+            | Mutation::DuplicatePage { .. }
+            | Mutation::CreatePageFrom { .. }
+            | Mutation::SetTemplateTables { .. }
+            | Mutation::InsertTemplate { .. } => self.stamp_new_apps(action),
             Mutation::ApplyAppDraft { page, block, .. } => {
                 self.app_on(page, block)?;
                 let doc = self.app_doc(block)?;

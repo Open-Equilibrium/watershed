@@ -75,6 +75,7 @@ fn text_of<S: Store>(
 }
 
 mod start;
+mod template;
 
 #[derive(Default)]
 struct Flaky {
@@ -1318,7 +1319,10 @@ fn a_database_block_from_before_tables_opens_as_a_table_view_with_its_rows() {
     )
     .unwrap();
     let old = BlockId::stored("old-trips");
-    crate::database::copy(&table_doc, &table, &mut doc, &old).unwrap();
+    let mut names = crate::template::Names::default();
+    names.set(table.as_str(), old.as_str());
+    let kept = crate::database::Rows::Without(&[]);
+    crate::database::copy(&table_doc, &table, &mut doc, &old, kept, &names).unwrap();
     let entry = model::live(&doc, BLOCKS, old.as_str()).unwrap();
     doc.put(&entry, NAME, "Trips").unwrap();
     model::insert(
@@ -1405,7 +1409,9 @@ fn copy_database(
         &automerge::ActorId::random(),
     )
     .unwrap();
-    crate::database::copy(&table_doc, table, page, table).unwrap();
+    let kept = crate::database::Rows::Without(&[]);
+    let same = crate::template::Names::default();
+    crate::database::copy(&table_doc, table, page, table, kept, &same).unwrap();
     let entry = model::live(page, BLOCKS, table.as_str()).unwrap();
     page.put(&entry, NAME, name).unwrap();
     model::insert(page, VIEWS, view, &[(BLOCK, table.as_str()), (SORT, sort)]).unwrap();
@@ -2546,6 +2552,7 @@ fn an_unknown_block_keeps_its_kind_name_through_copies_templates_duplication_res
             id: None,
             page: page.clone(),
             template: false,
+            with: Default::default(),
         },
     );
     let Created::Page(copied_page) = duplicate else {
@@ -2805,6 +2812,7 @@ fn a_duplicate_or_import_that_fails_leaves_no_page_behind() {
     let duplicate = Mutation::DuplicatePage {
         page,
         template: false,
+        with: Default::default(),
         id: None,
     };
     let import = Mutation::ImportMarkdown {

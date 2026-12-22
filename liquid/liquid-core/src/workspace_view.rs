@@ -32,6 +32,7 @@ impl<S: Store> Workspace<S> {
         title: &str,
         tabs: &[TabSetup],
     ) -> Result<Written, Error> {
+        self.stays_in_template(table, page)?;
         let first = [TabSetup::of(Layout::Table)];
         let tabs = if tabs.is_empty() { &first[..] } else { tabs };
         let view = ViewId::new()?;
@@ -112,6 +113,7 @@ impl<S: Store> Workspace<S> {
         if &from == table {
             return Err(Error::NoChange);
         }
+        self.stays_in_template(table, page)?;
         let setups: Vec<TabSetup> = {
             let doc = self.table_doc(table)?;
             let setups: Vec<TabSetup> = before

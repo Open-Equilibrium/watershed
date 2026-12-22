@@ -1,21 +1,13 @@
 use std::collections::BTreeMap;
 
 use automerge::AutoCommit;
-use automerge::transaction::Transactable;
 
-use automerge::{ObjType, ROOT};
-
-use crate::app::{
-    CONNECTIONS, Declaration, DeclaredTable, ENTRY, OWNING_APP, kind_of, read_connections,
-    read_files,
-};
-use crate::model::{self, TABLES};
+use crate::app::{Declaration, DeclaredTable, kind_of};
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
-use crate::workspace_template::remap;
 use crate::{
     AreaId, BlockId, Cell, Changed, Document, Error, FieldId, FieldKind, PageId, Place,
-    SelectOption, ViewId, database, link_index,
+    SelectOption, database, link_index,
 };
 
 impl<S: Store> Workspace<S> {
@@ -45,6 +37,7 @@ impl<S: Store> Workspace<S> {
         area: &AreaId,
         declared: &Declaration,
         confirm: bool,
+        template: Option<&PageId>,
     ) -> Result<Written, Error> {
         let owned = self.owned_tables(app)?;
         let drops = self.drops_of(app, declared)?;
@@ -69,10 +62,11 @@ impl<S: Store> Workspace<S> {
                 ids.insert(known.name.clone(), table.clone());
                 continue;
             }
-            let (table, mut created) = self.write_create_table(area, &known.name, None, None)?;
+            let mut part = self.empty_table(&known.name, None)?;
+            part.app = Some(app.clone());
+            let (table, mut created) = self.write_new_table(area, part, template)?;
             let (_, doc) = created.new.pop().ok_or(Error::NotFound)?;
             written.absorb(created);
-            self.mark_owned(&table, app)?;
             ids.insert(known.name.clone(), table.clone());
             fresh.push((table, doc));
         }
@@ -108,70 +102,6 @@ impl<S: Store> Workspace<S> {
         }
         written.absorb(self.unregister_app(app)?);
         Ok(written)
-    }
-
-    pub(crate) fn write_duplicate_app(
-        &mut self,
-        page: &PageId,
-        after: Option<&ViewId>,
-        source: &BlockId,
-        title: &str,
-    ) -> Result<Written, Error> {
-        let area = self.area_of(page)?;
-        let (entry, files, connections) = {
-            let doc = self.app_doc(source)?;
-            (
-                model::string(doc, &ROOT, ENTRY).unwrap_or_default(),
-                read_files(doc, &ROOT)?,
-                read_connections(doc, &ROOT),
-            )
-        };
-        let owned = self.owned_tables(source)?;
-        let app = BlockId::new()?;
-        let mut written = Written::default();
-        let mut ids: Vec<(String, String)> = Vec::new();
-        let mut copies = Vec::new();
-        for (table, name) in &owned {
-            let (copy, mut made) = self.write_create_table(&area, name, Some(table), None)?;
-            let (_, doc) = made.new.pop().ok_or(Error::NotFound)?;
-            written.absorb(made);
-            self.mark_owned(&copy, &app)?;
-            ids.push((table.to_string(), copy.to_string()));
-            copies.push((copy, doc));
-        }
-        for (copy, mut doc) in copies {
-            remap(&mut doc, &ROOT, &ids)?;
-            let targets: Vec<BlockId> =
-                database::read(&doc, &copy)?.map_or_else(Vec::new, |read| {
-                    read.fields
-                        .iter()
-                        .filter_map(|field| field.link.clone())
-                        .collect()
-                });
-            link_index::relink(self.doc(&Document::Workspace)?, &copy, &targets)?;
-            written.touched.push(Document::Table(copy.clone()));
-            written.changed.push(Changed::Table(copy.clone()));
-            written.new.push((Document::Table(copy), doc));
-        }
-        let mut doc = self.new_app_document(&area, &entry, &files)?;
-        let map = doc.put_object(ROOT, CONNECTIONS, ObjType::Map)?;
-        for (alias, table) in &connections {
-            let target = ids
-                .iter()
-                .find(|(old, _)| old == table.as_str())
-                .map_or_else(|| table.to_string(), |(_, new)| new.clone());
-            doc.put(&map, alias.as_str(), target)?;
-        }
-        let mut placed = self.place_new_app(page, after, &app, title, doc, written)?;
-        placed.absorb(self.register_app(&app, page, title)?);
-        Ok(placed)
-    }
-
-    fn mark_owned(&mut self, table: &BlockId, app: &BlockId) -> Result<(), Error> {
-        let workspace = self.doc(&Document::Workspace)?;
-        let entry = model::live(workspace, TABLES, table.as_str()).ok_or(Error::NotFound)?;
-        workspace.put(&entry, OWNING_APP, app.as_str())?;
-        Ok(())
     }
 
     fn has_rows(&mut self, table: &BlockId) -> Result<bool, Error> {

@@ -12,8 +12,9 @@ use crate::store::Store;
 use crate::workspace::Written;
 use crate::workspace_commit::Turn;
 use crate::{
-    Action, ActionId, Actor, Applied, BlockId, Capability, Changed, Created, Document, Error,
-    Mutation, Operation, Origin, Permission, Place, ProposalId, RowId, Sensitive, Workspace,
+    Action, ActionId, Actor, Applied, AreaId, BlockId, Capability, Changed, Created, Document,
+    Error, Mutation, Operation, Origin, PageId, Permission, Place, ProposalId, RowId, Sensitive,
+    Workspace,
 };
 
 const PROPOSALS: &str = "proposals";
@@ -49,6 +50,20 @@ pub struct Proposal {
     pub description: String,
     pub steps: Vec<Staged>,
     pub run: Option<(BlockId, String)>,
+}
+
+impl Proposal {
+    pub fn template(&self) -> Option<(&PageId, &AreaId)> {
+        match self.steps.as_slice() {
+            [
+                Staged {
+                    mutation: Mutation::CreatePageFrom { template, area, .. },
+                    ..
+                },
+            ] => Some((template, area)),
+            _ => None,
+        }
+    }
 }
 
 fn read(doc: &AutoCommit) -> Vec<Proposal> {
@@ -242,6 +257,11 @@ impl<S: Store> Workspace<S> {
                 && let Some(assign) = setup.assigns()
             {
                 summary = format!("{summary}; it {}", self.assign_summary(assign)?);
+            }
+            if let Mutation::CreatePageFrom { template, .. }
+            | Mutation::InsertTemplate { template, .. } = &step.mutation
+            {
+                summary = format!("{summary}{}", self.template_summary(template)?);
             }
         }
         let description = match &run {

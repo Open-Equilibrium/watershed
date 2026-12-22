@@ -182,7 +182,11 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Recorded, Error> {
         let mut recorded = Recorded::default();
         let mut sections: Vec<(PageId, BlockId)> = Vec::new();
-        let tables: Vec<BlockId> = self.tables()?.into_iter().map(|table| table.id).collect();
+        let tables: Vec<BlockId> = self
+            .every_table()?
+            .into_iter()
+            .map(|table| table.id)
+            .collect();
         for (document, hashes) in steps {
             let doc = self.doc(&document)?;
             let (Some(&newest), Some(&oldest)) = (hashes.first(), hashes.last()) else {

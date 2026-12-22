@@ -1,0 +1,210 @@
+use automerge::transaction::Transactable;
+use automerge::{AutoCommit, ROOT};
+use sha2::{Digest, Sha256};
+
+use crate::model::{self, PAGES};
+use crate::store::Store;
+use crate::template::{Copied, Definition};
+use crate::template_file::TemplateFile;
+use crate::template_read::Threads;
+use crate::template_write::Spot;
+use crate::workspace::{Workspace, Written};
+use crate::{AreaId, Changed, Document, Error, PageId};
+
+pub(crate) const FILES: [(&str, &str); 1] = [(
+    "ticket-board",
+    include_str!("../templates/ticket-board.json"),
+)];
+
+const REMOVED: &str = "removed-templates";
+pub(crate) const FROM_LIQUID: &str = "from-liquid";
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TemplateEntry {
+    pub id: PageId,
+    pub title: String,
+    pub icon: String,
+    pub area: Option<AreaId>,
+    pub removed: bool,
+}
+
+pub(crate) enum Shipped {
+    Page(PageId),
+    File(TemplateFile),
+}
+
+fn id_of(key: &str) -> PageId {
+    let mut hasher = Sha256::new();
+    hasher.update(format!("liquid-template/{key}"));
+    let hex: String = hasher.finalize()[..16]
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    PageId::stored(&hex)
+}
+
+fn file_of(template: &PageId) -> Option<(&'static str, &'static str)> {
+    FILES.into_iter().find(|(key, _)| id_of(key) == *template)
+}
+
+pub(crate) fn title_of(template: &PageId) -> Option<String> {
+    let (_, text) = file_of(template)?;
+    Some(TemplateFile::parse(text).ok()?.title)
+}
+
+fn is_removed(doc: &AutoCommit, key: &str) -> bool {
+    model::child(doc, &ROOT, REMOVED).is_some_and(|removed| model::flag(doc, &removed, key))
+}
+
+impl<S: Store> Workspace<S> {
+    pub fn templates(&mut self) -> Result<Vec<TemplateEntry>, Error> {
+        let mut listed = Vec::new();
+        let mut changed = Vec::new();
+        for area in self.areas()? {
+            let doc = self.doc(&Document::Area(area.id.clone()))?;
+            changed.extend(
+                model::sorted(doc, PAGES)
+                    .iter()
+                    .filter_map(|entry| entry.get(FROM_LIQUID).map(str::to_owned)),
+            );
+            let pages = model::pages(doc).into_iter().filter(|page| page.template);
+            listed.extend(pages.map(|page| TemplateEntry {
+                id: page.id,
+                title: page.title,
+                icon: page.icon,
+                area: Some(area.id.clone()),
+                removed: false,
+            }));
+        }
+        for (key, text) in FILES {
+            if changed.iter().any(|known| known == key) {
+                continue;
+            }
+            let file = TemplateFile::parse(text)?;
+            listed.push(TemplateEntry {
+                id: id_of(key),
+                title: file.title,
+                icon: file.icon,
+                area: None,
+                removed: is_removed(self.doc(&Document::Workspace)?, key),
+            });
+        }
+        Ok(listed)
+    }
+
+    pub(crate) fn changed_template(&mut self, key: &str) -> Result<Option<PageId>, Error> {
+        for area in self.areas()? {
+            let doc = self.doc(&Document::Area(area.id))?;
+            let page = model::sorted(doc, PAGES)
+                .into_iter()
+                .find(|entry| entry.get(FROM_LIQUID) == Some(key));
+            if let Some(page) = page {
+                return Ok(Some(PageId::stored(&page.id)));
+            }
+        }
+        Ok(None)
+    }
+
+    pub(crate) fn template_origin(&mut self, template: &PageId) -> Result<Shipped, Error> {
+        let Some((key, text)) = file_of(template) else {
+            return Ok(Shipped::Page(template.clone()));
+        };
+        if let Some(page) = self.changed_template(key)? {
+            return Ok(Shipped::Page(page));
+        }
+        if is_removed(self.doc(&Document::Workspace)?, key) {
+            return Err(Error::NotFound);
+        }
+        TemplateFile::parse(text).map(Shipped::File)
+    }
+
+    pub(crate) fn template_about(&mut self, template: &PageId) -> Result<String, Error> {
+        Ok(match self.template_origin(template)? {
+            Shipped::File(file) => file.about,
+            Shipped::Page(_) => String::new(),
+        })
+    }
+
+    pub(crate) fn template_definition(
+        &mut self,
+        template: &PageId,
+        id: PageId,
+    ) -> Result<Definition, Error> {
+        match self.template_origin(template)? {
+            Shipped::File(file) => file.definition(&self.device, id),
+            Shipped::Page(page) => {
+                let with: Copied = self.brought(&page)?;
+                self.read_definition(&page, &with, Threads::LeftOut, id)
+            }
+        }
+    }
+
+    pub(crate) fn write_edit_template(
+        &mut self,
+        template: &PageId,
+        area: &AreaId,
+        id: Option<&PageId>,
+    ) -> Result<Written, Error> {
+        let (key, _) = file_of(template).ok_or(Error::NotFound)?;
+        let Shipped::File(file) = self.template_origin(template)? else {
+            return Err(Error::NoChange);
+        };
+        let id = id.map_or_else(PageId::new, |id| Ok(id.clone()))?;
+        let parts = file.definition(&self.device, id.clone())?;
+        let spot = Spot::Page {
+            area,
+            parent: None,
+            after: None,
+            template: true,
+        };
+        let mut written = self.write_definition(parts, spot)?;
+        written.changed.push(Changed::Templates);
+        let doc = self.doc(&Document::Area(area.clone()))?;
+        let entry = model::live(doc, PAGES, id.as_str()).ok_or(Error::NotFound)?;
+        doc.put(&entry, FROM_LIQUID, key)?;
+        Ok(written)
+    }
+
+    pub(crate) fn write_template_removed(
+        &mut self,
+        template: &PageId,
+        removed: bool,
+    ) -> Result<Written, Error> {
+        let (key, _) = file_of(template).ok_or(Error::NotFound)?;
+        if self.changed_template(key)?.is_some() {
+            return Err(Error::NotAllowed);
+        }
+        if is_removed(self.doc(&Document::Workspace)?, key) == removed {
+            return Err(Error::NoChange);
+        }
+        let mut written = self.keep_removed(key, removed)?;
+        if removed {
+            let title = title_of(template).unwrap_or_default();
+            self.template_deleted(&[(template.clone(), title)], &mut written)?;
+        }
+        Ok(written)
+    }
+
+    pub(crate) fn keep_removed(&mut self, key: &str, removed: bool) -> Result<Written, Error> {
+        let doc = self.doc(&Document::Workspace)?;
+        let map = model::ensure_map(doc, REMOVED)?;
+        doc.put(&map, key, removed)?;
+        Ok(Written::new(Document::Workspace, Changed::Templates))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::id::random_bytes;
+
+    #[test]
+    fn every_template_of_liquid_is_whole() {
+        for (key, text) in FILES {
+            let device = automerge::ActorId::from(&random_bytes().unwrap()[..]);
+            let made = TemplateFile::parse(text)
+                .and_then(|file| file.definition(&device, PageId::new().unwrap()));
+            assert!(made.is_ok(), "{key}: {:?}", made.err());
+        }
+    }
+}

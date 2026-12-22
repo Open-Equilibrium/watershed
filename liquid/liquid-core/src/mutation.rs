@@ -412,6 +412,8 @@ pub enum Mutation {
     DuplicatePage {
         page: PageId,
         template: bool,
+        #[serde(default)]
+        with: crate::Copied,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         id: Option<PageId>,
     },
@@ -771,6 +773,23 @@ pub enum Mutation {
     RemoveAutomation {
         automation: AutomationId,
     },
+    EditTemplate {
+        template: PageId,
+        area: AreaId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<PageId>,
+    },
+    SetTemplateTables {
+        page: PageId,
+        with: crate::Copied,
+    },
+    SetTemplateRemoved {
+        template: PageId,
+        removed: bool,
+    },
+    LeaveAutomationsOff {
+        page: PageId,
+    },
     SetAutomationRole {
         automation: AutomationId,
         role: crate::RoleId,
@@ -999,6 +1018,8 @@ impl Mutation {
             | Self::TurnIntoMath { page, .. }
             | Self::DuplicatePage { page, .. }
             | Self::DeletePage { page, .. }
+            | Self::LeaveAutomationsOff { page }
+            | Self::SetTemplateTables { page, .. }
             | Self::MovePage { page, .. }
             | Self::InsertTemplate { page, .. }
             | Self::CopyBlock { page, .. }
@@ -1143,6 +1164,7 @@ pub enum Changed {
     Table(BlockId),
     App(BlockId),
     Automations,
+    Templates,
     Starts,
     Roles,
     Proposals,

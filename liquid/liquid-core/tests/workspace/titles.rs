@@ -229,6 +229,7 @@ fn each_change_is_recorded_under_a_title_naming_what_it_changed() {
         Mutation::DuplicatePage {
             page: page.clone(),
             template: false,
+            with: Default::default(),
             id: None,
         },
         "Duplicated “Budget”",
@@ -240,6 +241,7 @@ fn each_change_is_recorded_under_a_title_naming_what_it_changed() {
         Mutation::DuplicatePage {
             page: page.clone(),
             template: true,
+            with: Default::default(),
             id: None,
         },
         "Saved as template “Budget”",

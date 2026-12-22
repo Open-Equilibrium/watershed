@@ -1,45 +1,130 @@
-use std::collections::HashMap;
-
 use automerge::transaction::Transactable;
-use automerge::{AutoCommit, ObjId, ObjType, ReadDoc, Value};
 
-use crate::model::{
-    self, APP, BLOCK, BLOCKS, ICON, PAGE, PAGES, PARENT, SORT, TEMPLATE, TITLE, VIEWS,
-};
+use crate::model::{self, TABLES, TEMPLATE, TITLE, VIEWS};
 use crate::order::Order;
 use crate::store::Store;
+use crate::template::{Copied, CopiedPart};
+use crate::template_read::Threads;
+use crate::template_write::Spot;
 use crate::workspace::{Workspace, Written};
-use crate::workspace_page::add_view;
-use crate::{
-    AreaId, BlockId, BlockKind, Changed, Created, Document, Error, PageId, View, ViewId, connection,
-};
+use crate::{AreaId, BlockId, BlockKind, Document, Error, PageId, ViewId};
 
 impl<S: Store> Workspace<S> {
+    pub(crate) fn template_of(&mut self, page: &PageId) -> Result<Option<PageId>, Error> {
+        let area = self.area_of(page)?;
+        let doc = self.doc(&Document::Area(area))?;
+        let mut at = Some(page.clone());
+        let mut seen = Vec::new();
+        while let Some(page) = at.filter(|page| !seen.contains(page)) {
+            let Some(entry) = model::page(doc, page.as_str()) else {
+                break;
+            };
+            if entry.template {
+                return Ok(Some(page));
+            }
+            seen.push(page);
+            at = entry.parent;
+        }
+        Ok(None)
+    }
+
+    pub(crate) fn app_template(&mut self, app: &BlockId) -> Result<Option<PageId>, Error> {
+        match self.app_views(app)?.first() {
+            Some((_, page)) => self.template_of(page),
+            None => Ok(None),
+        }
+    }
+
+    pub(crate) fn table_template(&mut self, table: &BlockId) -> Result<Option<PageId>, Error> {
+        let entry = model::entry(self.doc(&Document::Workspace)?, TABLES, table.as_str());
+        Ok(entry.and_then(|entry| entry.get(TEMPLATE).map(PageId::stored)))
+    }
+
+    pub(crate) fn stays_in_template(
+        &mut self,
+        table: &BlockId,
+        page: &PageId,
+    ) -> Result<(), Error> {
+        match self.table_template(table)? {
+            Some(template) if self.template_of(page)?.as_ref() != Some(&template) => {
+                Err(Error::NotAllowed)
+            }
+            _ => Ok(()),
+        }
+    }
+
+    pub(crate) fn brought(&mut self, template: &PageId) -> Result<Copied, Error> {
+        if self.template_of(template)?.as_ref() != Some(template) {
+            return Ok(Copied::default());
+        }
+        let all = |parts: Vec<BlockId>| {
+            let part = |part| CopiedPart { part, rows: true };
+            parts.into_iter().map(part).collect()
+        };
+        let tables = model::sorted(self.doc(&Document::Workspace)?, TABLES)
+            .into_iter()
+            .filter(|entry| {
+                entry.get(TEMPLATE) == Some(template.as_str())
+                    && entry.get(crate::app::OWNING_APP).is_none()
+            })
+            .map(|entry| BlockId::stored(&entry.id))
+            .collect();
+        let area = self.area_of(template)?;
+        let pages = self.branch(&area, template)?;
+        let mut apps = Vec::new();
+        for page in &pages {
+            for view in self.views(page, 0, usize::MAX)? {
+                if view.kind == BlockKind::App
+                    && !apps.contains(&view.block)
+                    && self
+                        .app_views(&view.block)?
+                        .iter()
+                        .all(|(_, page)| pages.contains(page))
+                {
+                    apps.push(view.block);
+                }
+            }
+        }
+        Ok(Copied {
+            pages: true,
+            tables: all(tables),
+            apps: all(apps),
+        })
+    }
+
     pub(crate) fn write_duplicate_page(
         &mut self,
         page: &PageId,
         template: bool,
+        with: &Copied,
         id: Option<&PageId>,
     ) -> Result<Written, Error> {
         let area = self.area_of(page)?;
-        let area_doc = self.doc(&Document::Area(area.clone()))?;
-        let entry = model::live(area_doc, PAGES, page.as_str()).ok_or(Error::NotFound)?;
-        let field = |key| model::string(area_doc, &entry, key).unwrap_or_default();
-        let (title, icon) = (field(TITLE), field(ICON));
-        let parent = model::string(area_doc, &entry, PARENT).map(|parent| PageId::stored(&parent));
-        if template {
-            return self.copy_page(&area, None, None, page, (&title, &icon), true, id);
+        let id = id.map_or_else(PageId::new, |id| Ok(id.clone()))?;
+        let doubled = self.template_of(page)?.as_ref() == Some(page);
+        let own = match doubled {
+            true => self.brought(page)?,
+            false => with.clone(),
+        };
+        let template = template || doubled;
+        let threads = match template {
+            true => Threads::LeftOut,
+            false => Threads::Kept,
+        };
+        let mut parts = self.read_definition(page, &own, threads, id)?;
+        let doc = self.doc(&Document::Area(area.clone()))?;
+        let entry = model::page(doc, page.as_str()).ok_or(Error::NotFound)?;
+        if doubled || !template {
+            parts.pages[0].title = format!("{} copy", entry.title);
         }
-        let title = format!("{title} copy");
-        self.copy_page(
-            &area,
-            parent.as_ref(),
-            Some(page),
-            page,
-            (&title, &icon),
-            false,
-            id,
-        )
+        let beside = (doubled || !template).then_some(page);
+        let spot = Spot::Page {
+            area: &area,
+            parent: beside.and(entry.parent.as_ref()),
+            after: beside,
+            template,
+        };
+        self.write_definition(parts, spot)
     }
 
     pub(crate) fn create_page_from(
@@ -50,13 +135,40 @@ impl<S: Store> Workspace<S> {
         title: Option<&str>,
         id: Option<&PageId>,
     ) -> Result<Written, Error> {
-        let from = self.area_of(template)?;
-        let area_doc = self.doc(&Document::Area(from))?;
-        let entry = model::live(area_doc, PAGES, template.as_str()).ok_or(Error::NotFound)?;
-        let base = model::string(area_doc, &entry, TITLE).unwrap_or_default();
-        let icon = model::string(area_doc, &entry, ICON).unwrap_or_default();
-        let title = title.unwrap_or(base.as_str());
-        self.copy_page(area, parent, None, template, (title, &icon), false, id)
+        let id = id.map_or_else(PageId::new, |id| Ok(id.clone()))?;
+        let mut parts = self.template_definition(template, id)?;
+        if let Some(title) = title {
+            parts.pages[0].title = title.to_owned();
+        }
+        let spot = Spot::Page {
+            area,
+            parent,
+            after: None,
+            template: false,
+        };
+        self.write_definition(parts, spot)
+    }
+
+    pub(crate) fn write_template_tables(
+        &mut self,
+        template: &PageId,
+        with: &Copied,
+    ) -> Result<Written, Error> {
+        if self.template_of(template)?.as_ref() != Some(template) {
+            return Err(Error::NotAllowed);
+        }
+        if with.tables.is_empty() && with.apps.is_empty() {
+            return Err(Error::NoChange);
+        }
+        for table in &with.tables {
+            if self.table_template(&table.part)?.is_some() {
+                return Err(Error::NotAllowed);
+            }
+        }
+        let area = self.area_of(template)?;
+        let pages = self.branch(&area, template)?;
+        let parts = self.read_pages(&area, &pages, with, Threads::LeftOut, &pages)?;
+        self.write_definition(parts, Spot::InPlace { template })
     }
 
     pub(crate) fn write_insert_template(
@@ -65,50 +177,12 @@ impl<S: Store> Workspace<S> {
         after: Option<&ViewId>,
         template: &PageId,
     ) -> Result<Written, Error> {
-        self.area_of(template)?;
-        let mut written = Written::views(page);
-        self.copy_views(template, page, after.cloned(), &mut written)?;
-        Ok(written)
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn copy_page(
-        &mut self,
-        area: &AreaId,
-        parent: Option<&PageId>,
-        after: Option<&PageId>,
-        from: &PageId,
-        (title, icon): (&str, &str),
-        template: bool,
-        id: Option<&PageId>,
-    ) -> Result<Written, Error> {
-        let mut fields = vec![(TITLE, title)];
-        if !icon.is_empty() {
-            fields.push((ICON, icon));
-        }
-        if template {
-            fields.push((TEMPLATE, "true"));
-        }
-        let (id, doc, mut written) = self.new_page(area, parent, after, &fields, id)?;
-        self.docs.insert(
-            Document::Page(id.clone()),
-            crate::workspace::Loaded::new(doc, 0),
-        );
-        self.copy_views(from, &id, None, &mut written)?;
-        Ok(written)
-    }
-
-    fn copy_views(
-        &mut self,
-        from: &PageId,
-        to: &PageId,
-        after: Option<ViewId>,
-        written: &mut Written,
-    ) -> Result<(), Error> {
-        let source = self.page_doc(from)?.clone();
-        let views = Order::read(&source).window(0, usize::MAX);
-        self.copy_listed(&source, from, to, views, after, written)?;
-        Ok(())
+        let parts = self.template_definition(template, page.clone())?;
+        let written = self.write_definition(parts, Spot::Within { page, after })?;
+        Ok(Written {
+            created: None,
+            ..written
+        })
     }
 
     pub(crate) fn write_copy_block(
@@ -118,204 +192,18 @@ impl<S: Store> Workspace<S> {
         source: &PageId,
         view: &ViewId,
     ) -> Result<Written, Error> {
-        let from = self.page_doc(source)?.clone();
-        let shown = Order::read(&from)
-            .window(0, usize::MAX)
-            .into_iter()
-            .find(|candidate| candidate.id == *view)
-            .ok_or(Error::NotFound)?;
+        let shown = self.view(source, view)?.ok_or(Error::NotFound)?;
         if shown.kind == BlockKind::Database {
             return Err(Error::WrongKind);
         }
-        if shown.kind == BlockKind::App {
-            let title = if shown.title.is_empty() {
-                String::new()
-            } else {
-                format!("{} copy", shown.title)
-            };
-            return self.write_duplicate_app(page, after, &shown.block, &title);
-        }
-        let mut written = Written::views(page);
-        let made = self.copy_listed(
-            &from,
-            source,
-            page,
-            vec![shown],
-            after.cloned(),
-            &mut written,
-        )?;
-        let (doc, order) = self.page(page)?;
-        for (_, view) in &made {
-            let entry = model::live(doc, VIEWS, view.as_str()).ok_or(Error::NotFound)?;
-            if let Some(title) = model::string(doc, &entry, TITLE).filter(|title| !title.is_empty())
-            {
-                let copied = format!("{title} copy");
-                doc.put(&entry, TITLE, copied.as_str())?;
-                order.set_title(view, &copied);
+        let mut parts = self.read_view(source, shown, page.clone())?;
+        let doc = &mut parts.pages[0].doc;
+        for view in Order::read(doc).window(0, usize::MAX) {
+            if !view.title.is_empty() {
+                let entry = model::live(doc, VIEWS, view.id.as_str()).ok_or(Error::NotFound)?;
+                doc.put(&entry, TITLE, format!("{} copy", view.title))?;
             }
         }
-        written.absorb(self.register_page_apps(page)?);
-        written.created = made.first().map(|(block, view)| Created::Block {
-            block: block.clone(),
-            view: view.clone(),
-        });
-        Ok(written)
+        self.write_definition(parts, Spot::Within { page, after })
     }
-
-    fn copy_listed(
-        &mut self,
-        source: &AutoCommit,
-        from: &PageId,
-        to: &PageId,
-        views: Vec<View>,
-        mut after: Option<ViewId>,
-        written: &mut Written,
-    ) -> Result<Vec<(BlockId, ViewId)>, Error> {
-        let mut ids: Vec<(String, String)> = vec![(from.to_string(), to.to_string())];
-        let mut blocks: HashMap<BlockId, BlockId> = HashMap::new();
-        let mut tables = Vec::new();
-        let mut apps = Vec::new();
-        let mut copied = Vec::new();
-        let mut made_views = Vec::new();
-        let mut connections = Vec::new();
-        {
-            let (doc, order) = self.page(to)?;
-            for view in &views {
-                let block = if matches!(view.kind, BlockKind::Database | BlockKind::App) {
-                    view.block.clone()
-                } else if let Some(made) = blocks.get(&view.block) {
-                    made.clone()
-                } else {
-                    let made = BlockId::new()?;
-                    let entry =
-                        model::live(source, BLOCKS, view.block.as_str()).ok_or(Error::NotFound)?;
-                    let target = model::insert(doc, BLOCKS, made.as_str(), &[])?;
-                    crate::patch::copy(source, &entry, doc, &target)?;
-                    ids.push((view.block.to_string(), made.to_string()));
-                    blocks.insert(view.block.clone(), made.clone());
-                    copied.push((made.clone(), target));
-                    made
-                };
-                let sort = order.key_after(after.as_ref())?;
-                let made = add_view(doc, order, sort, &block, view.kind.clone(), None)?;
-                let entry = model::live(source, VIEWS, view.id.as_str()).ok_or(Error::NotFound)?;
-                let target = model::live(doc, VIEWS, made.as_str()).ok_or(Error::NotFound)?;
-                copy_fields(source, &entry, doc, &target, &[BLOCK, APP, SORT])?;
-                if view.kind == BlockKind::Database {
-                    tables.push((block.clone(), made.clone()));
-                } else if view.kind == BlockKind::App {
-                    apps.push((block.clone(), made.clone()));
-                }
-                made_views.push((block, made.clone()));
-                after = Some(made);
-            }
-            for (block, target) in &copied {
-                remap(doc, target, &ids)?;
-                written
-                    .changed
-                    .push(Changed::Block(to.clone(), block.clone()));
-            }
-            for (block, _) in &copied {
-                connections.extend(connection::of_block(doc, to, block));
-            }
-        }
-        let (touched, changed) = connection::connect(self, connections)?;
-        written.touched.extend(touched);
-        written.changed.extend(changed);
-        if let Some(loaded) = self.docs.get_mut(&Document::Page(to.clone())) {
-            loaded.order = None;
-        }
-        for (table, view) in tables {
-            let doc = self.table_doc(&table)?;
-            model::insert(doc, VIEWS, view.as_str(), &[(PAGE, to.as_str())])?;
-            written.touched.push(Document::Table(table.clone()));
-            written.changed.push(Changed::Table(table));
-        }
-        for (app, view) in apps {
-            let doc = self.app_doc(&app)?;
-            model::insert(doc, VIEWS, view.as_str(), &[(PAGE, to.as_str())])?;
-            written.touched.push(Document::App(app.clone()));
-            written.changed.push(Changed::App(app));
-        }
-        written.touched.push(Document::Page(to.clone()));
-        written.changed.push(Changed::Views(to.clone()));
-        written.absorb(self.register_page_apps(to)?);
-        Ok(made_views)
-    }
-}
-
-fn copy_fields(
-    source: &AutoCommit,
-    from: &ObjId,
-    target: &mut AutoCommit,
-    to: &ObjId,
-    skip: &[&str],
-) -> Result<(), Error> {
-    for item in source.map_range(from, ..) {
-        let key = item.key.to_string();
-        if skip.contains(&key.as_str()) {
-            continue;
-        }
-        let child = item.id();
-        match item.value.into_value() {
-            Value::Object(kind) => {
-                let made = target.put_object(to, key.as_str(), kind)?;
-                crate::patch::copy(source, &child, target, &made)?;
-            }
-            Value::Scalar(scalar) => target.put(to, key.as_str(), scalar.into_owned())?,
-        }
-    }
-    Ok(())
-}
-
-pub(crate) fn remap(
-    doc: &mut AutoCommit,
-    obj: &ObjId,
-    ids: &[(String, String)],
-) -> Result<(), Error> {
-    let swap = |text: &str| {
-        ids.iter().fold(text.to_string(), |text, (old, new)| {
-            text.replace(old.as_str(), new)
-        })
-    };
-    match doc.object_type(obj)? {
-        ObjType::Map | ObjType::Table => {
-            let items: Vec<_> = doc
-                .map_range(obj, ..)
-                .map(|item| (item.key.to_string(), item.id(), item.value.into_value()))
-                .collect();
-            for (key, child, value) in items {
-                match value {
-                    Value::Object(_) => remap(doc, &child, ids)?,
-                    Value::Scalar(scalar) => {
-                        if let Some(text) = scalar.as_str()
-                            && swap(text) != text
-                        {
-                            doc.put(obj, key.as_str(), swap(text))?;
-                        }
-                    }
-                }
-            }
-        }
-        ObjType::List => {
-            let items: Vec<_> = doc
-                .list_range(obj, ..)
-                .map(|item| (item.id(), item.value.into_value()))
-                .collect();
-            for (at, (child, value)) in items.into_iter().enumerate() {
-                match value {
-                    Value::Object(_) => remap(doc, &child, ids)?,
-                    Value::Scalar(scalar) => {
-                        if let Some(text) = scalar.as_str()
-                            && swap(text) != text
-                        {
-                            doc.put(obj, at, swap(text))?;
-                        }
-                    }
-                }
-            }
-        }
-        ObjType::Text => {}
-    }
-    Ok(())
 }

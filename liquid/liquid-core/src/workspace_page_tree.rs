@@ -1,6 +1,7 @@
 use automerge::ROOT;
 
 use crate::connection;
+use crate::liquid_template::FROM_LIQUID;
 use crate::model::{self, PAGES, TITLE, VIEWS};
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
@@ -15,6 +16,7 @@ impl<S: Store> Workspace<S> {
         let pages = self.branch(&area, page)?;
         let mut written = Written::new(Document::Area(area.clone()), Changed::Pages(area.clone()));
         let mut templates = Vec::new();
+        let mut from_liquid = Vec::new();
         let doc = self.doc(&Document::Area(area.clone()))?;
         for id in &pages {
             let entry = model::live(doc, PAGES, id.as_str()).ok_or(Error::NotFound)?;
@@ -22,6 +24,7 @@ impl<S: Store> Workspace<S> {
                 id.clone(),
                 model::string(doc, &entry, TITLE).unwrap_or_default(),
             ));
+            from_liquid.extend(model::string(doc, &entry, FROM_LIQUID));
             model::mark_deleted(doc, &entry)?;
         }
         let sources = crate::source::delete_under(doc, &pages)?;
@@ -69,7 +72,19 @@ impl<S: Store> Workspace<S> {
         for app in &apps {
             written.absorb(self.delete_app_tables(app)?);
         }
+        self.delete_template_automations(&pages, &mut written)?;
+        for table in self.every_table()? {
+            let own = table.template.is_some_and(|own| pages.contains(&own));
+            if own && self.table_name(&table.id)?.is_some() {
+                written.absorb(self.write_delete_table(&table.id)?);
+            }
+        }
         self.template_deleted(&templates, &mut written)?;
+        for key in from_liquid {
+            if self.changed_template(&key)?.is_none() {
+                written.absorb(self.keep_removed(&key, true)?);
+            }
+        }
         Ok(written)
     }
 
@@ -87,6 +102,19 @@ impl<S: Store> Workspace<S> {
             if self.branch(&area, page)?.contains(parent) {
                 return Err(Error::Nested);
             }
+        }
+        let from = self.template_of(page)?;
+        let to = match parent {
+            Some(parent) => self.template_of(parent)?,
+            None => None,
+        };
+        let stays = match &from {
+            Some(from) if from == page => parent.is_none(),
+            Some(from) => to.as_ref() == Some(from),
+            None => true,
+        };
+        if !stays {
+            return Err(Error::NotAllowed);
         }
         let doc = self.doc(&Document::Area(area.clone()))?;
         let map = model::top(doc, PAGES)?;
@@ -109,7 +137,7 @@ impl<S: Store> Workspace<S> {
         None
     }
 
-    fn branch(&mut self, area: &AreaId, root: &PageId) -> Result<Vec<PageId>, Error> {
+    pub(crate) fn branch(&mut self, area: &AreaId, root: &PageId) -> Result<Vec<PageId>, Error> {
         let doc = self.doc(&Document::Area(area.clone()))?;
         model::live(doc, PAGES, root.as_str()).ok_or(Error::NotFound)?;
         let entries = model::pages(doc);

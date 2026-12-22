@@ -9,8 +9,8 @@ use crate::workspace::{Workspace, Written};
 use crate::workspace_page::block_changed;
 use crate::workspace_table::table_changed;
 use crate::{
-    BlockKind, Changed, Content, Created, Document, Error, Mutation, Used, calculation, chart,
-    conversation, database, drawing, tab,
+    BlockKind, Changed, ChartSource, Content, Created, Document, Error, Mutation, Used,
+    calculation, chart, conversation, database, drawing, tab,
 };
 
 const MAX_ICON: usize = 64;
@@ -100,9 +100,12 @@ impl<S: Store> Workspace<S> {
                 id,
             } => self.write_create_page(area, parent.as_ref(), title, id.as_ref()),
             Mutation::RenamePage { page, title } => self.write_rename_page(page, title),
-            Mutation::DuplicatePage { page, template, id } => {
-                self.write_duplicate_page(page, *template, id.as_ref())
-            }
+            Mutation::DuplicatePage {
+                page,
+                template,
+                with,
+                id,
+            } => self.write_duplicate_page(page, *template, with, id.as_ref()),
             Mutation::DeletePage { page } => self.write_delete_page(page),
             Mutation::MovePage {
                 page,
@@ -258,6 +261,9 @@ impl<S: Store> Workspace<S> {
                 chart::create,
             ),
             Mutation::SetChart { page, block, setup } => {
+                if let Some(ChartSource::Table(table)) = &setup.source {
+                    self.stays_in_template(table, page)?;
+                }
                 let linked = chart::set(self, page, block, setup)?;
                 let mut written = block_changed(page, block, None);
                 for source in linked {
@@ -377,8 +383,7 @@ impl<S: Store> Workspace<S> {
                 id,
             } => self.write_duplicate_table(page, after.as_ref(), table, name, tabs, id.as_ref()),
             Mutation::CreateTable { area, name, id } => {
-                let (table, mut written) =
-                    self.write_create_table(area, name, None, id.as_ref())?;
+                let (table, mut written) = self.write_create_table(area, name, id.as_ref())?;
                 written.created = Some(Created::Table(table));
                 Ok(written)
             }
@@ -644,6 +649,14 @@ impl<S: Store> Workspace<S> {
             Mutation::SetAutomationOn { automation, on } => {
                 self.write_automation_on(automation, *on)
             }
+            Mutation::EditTemplate { template, area, id } => {
+                self.write_edit_template(template, area, id.as_ref())
+            }
+            Mutation::SetTemplateTables { page, with } => self.write_template_tables(page, with),
+            Mutation::SetTemplateRemoved { template, removed } => {
+                self.write_template_removed(template, *removed)
+            }
+            Mutation::LeaveAutomationsOff { page } => self.write_leave_automations_off(page),
             Mutation::RemoveAutomation { automation } => self.write_remove_automation(automation),
             Mutation::SetAutomationRole { automation, role } => {
                 self.write_automation_role(automation, role)

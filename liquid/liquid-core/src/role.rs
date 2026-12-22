@@ -158,6 +158,10 @@ impl Template {
         })
     }
 
+    pub(crate) fn kept(role: &RoleId) -> RoleId {
+        Self::of(role).unwrap_or(Self::CanEdit).id()
+    }
+
     fn of(role: &RoleId) -> Option<Self> {
         Self::ALL
             .into_iter()

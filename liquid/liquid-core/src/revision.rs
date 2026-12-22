@@ -357,7 +357,10 @@ impl<S: Store> Workspace<S> {
         titles: &HashMap<PageId, String>,
         known: &HashMap<ActionId, Action>,
     ) -> String {
-        let page = |page: &PageId| quoted(titles.get(page).map_or("", String::as_str));
+        let page = |page: &PageId| {
+            let shipped = || crate::liquid_template::title_of(page).unwrap_or_default();
+            quoted(&titles.get(page).cloned().unwrap_or_else(shipped))
+        };
         let table = |this: &mut Self, table: &BlockId| match this.any_table_name(table) {
             Some(name) => quoted(&name),
             None => "a deleted Table".into(),
@@ -647,6 +650,17 @@ impl<S: Store> Workspace<S> {
                     "Changed the Role an Automation runs as".into()
                 }
                 Mutation::RemoveAutomation { .. } => "Deleted an Automation".into(),
+                Mutation::EditTemplate { template, .. } => {
+                    format!("Made the template {} editable", page(template))
+                }
+                Mutation::SetTemplateTables { page: on, .. } => {
+                    format!("Gave {} its own Tables", page(on))
+                }
+                Mutation::SetTemplateRemoved { template, removed } => match removed {
+                    true => format!("Removed the template {}", page(template)),
+                    false => format!("Brought back the template {}", page(template)),
+                },
+                Mutation::LeaveAutomationsOff { .. } => "Left Automations off".into(),
                 Mutation::CreateRole { setup } => {
                     format!("Created the Role {}", quoted(&setup.name))
                 }
@@ -895,15 +909,18 @@ impl<S: Store> Workspace<S> {
                     Changed::Automations,
                     Changed::Roles,
                     Changed::Proposals,
+                    Changed::Templates,
                 ]);
-                for table in self.tables()? {
-                    index.push(table_entry(&table.id, Some(&table.name)));
-                    index.extend(self.row_writes(&table.id, None)?);
+                for table in self.every_table()? {
+                    if table.template.is_none() {
+                        index.push(table_entry(&table.id, Some(&table.name)));
+                        index.extend(self.row_writes(&table.id, None)?);
+                    }
                     changed.push(Changed::Table(table.id));
                 }
             }
             Document::Area(area) => {
-                changed.push(Changed::Pages(area.clone()));
+                changed.extend([Changed::Pages(area.clone()), Changed::Templates]);
                 for page in self.pages(area)? {
                     index.push(page_entry(&page.id, &page.title));
                 }

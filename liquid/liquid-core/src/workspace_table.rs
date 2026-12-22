@@ -1,8 +1,12 @@
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ROOT};
 
-use crate::model::{self, AREA, BLOCK, BLOCKS, KIND, NAME, PAGE, SORT, TABLE, TABLES, VIEWS};
+use crate::app::OWNING_APP;
+use crate::model::{
+    self, AREA, BLOCK, BLOCKS, ICON, KIND, NAME, PAGE, SORT, TABLE, TABLES, TEMPLATE, VIEWS,
+};
 use crate::store::Store;
+use crate::template::{Names, TablePart};
 use crate::workspace::{Workspace, Written};
 use crate::workspace_index::{removed, row_key};
 use crate::workspace_page::fresh_view;
@@ -120,7 +124,9 @@ impl<S: Store> Workspace<S> {
         id: Option<&ViewId>,
     ) -> Result<Written, Error> {
         let area = self.area_of(page)?;
-        let (table, mut written) = self.write_create_table(&area, name, None, None)?;
+        let template = self.template_of(page)?;
+        let part = self.empty_table(name, None)?;
+        let (table, mut written) = self.write_new_table(&area, part, template.as_ref())?;
         let (_, doc) = written.new.last_mut().expect("the new Table");
         let mut setup = TabSetup::of(layout);
         match layout {
@@ -150,6 +156,7 @@ impl<S: Store> Workspace<S> {
         tabs: &[TabSetup],
         id: Option<&ViewId>,
     ) -> Result<Written, Error> {
+        let part = self.read_table(source, name)?;
         let doc = self.table_doc(source)?;
         let tabs: Vec<TabSetup> = tabs
             .iter()
@@ -159,7 +166,8 @@ impl<S: Store> Workspace<S> {
             tab::check(doc, source, None, setup)?;
         }
         let area = self.area_of(page)?;
-        let (table, written) = self.write_create_table(&area, name, Some(source), None)?;
+        let template = self.template_of(page)?;
+        let (table, written) = self.write_new_table(&area, part, template.as_ref())?;
         self.show_new_table(written, page, after, &table, name, &tabs, id)
     }
 
@@ -197,7 +205,9 @@ impl<S: Store> Workspace<S> {
         for (table, name) in blocks {
             let mut doc = model::document(&self.device);
             model::create_maps(&mut doc, &[BLOCKS, VIEWS])?;
-            database::copy(self.page_doc(page)?, &table, &mut doc, &table)?;
+            let kept = database::Rows::Without(&[]);
+            let same = Names::default();
+            database::copy(self.page_doc(page)?, &table, &mut doc, &table, kept, &same)?;
             for (view, _, _) in legacy.iter().filter(|(_, block, _)| *block == table) {
                 model::insert(&mut doc, VIEWS, view, &[(PAGE, page.as_str())])?;
             }
@@ -223,37 +233,73 @@ impl<S: Store> Workspace<S> {
         Ok(written)
     }
 
+    pub(crate) fn empty_table(
+        &mut self,
+        name: &str,
+        id: Option<&BlockId>,
+    ) -> Result<TablePart, Error> {
+        let id = self.fresh_id(id, Document::Table, BlockId::new)?;
+        let mut doc = model::document(&self.device);
+        model::create_maps(&mut doc, &[BLOCKS, VIEWS])?;
+        database::create(&mut doc, &id)?;
+        Ok(TablePart {
+            id,
+            name: name.to_owned(),
+            icon: String::new(),
+            app: None,
+            doc,
+        })
+    }
+
     pub(crate) fn write_create_table(
         &mut self,
         area: &AreaId,
         name: &str,
-        source: Option<&BlockId>,
         id: Option<&BlockId>,
     ) -> Result<(BlockId, Written), Error> {
+        let part = self.empty_table(name, id)?;
+        self.write_new_table(area, part, None)
+    }
+
+    pub(crate) fn write_new_table(
+        &mut self,
+        area: &AreaId,
+        part: TablePart,
+        template: Option<&PageId>,
+    ) -> Result<(BlockId, Written), Error> {
         self.doc(&Document::Area(area.clone()))?;
-        let table = self.fresh_id(id, Document::Table, BlockId::new)?;
+        let TablePart {
+            id: table,
+            name,
+            icon,
+            app,
+            doc,
+        } = part;
         let workspace = self.doc(&Document::Workspace)?;
         if model::child(workspace, &ROOT, TABLES).is_none() {
             model::create_maps(workspace, &[TABLES])?;
         }
-        let siblings = model::sorted(workspace, TABLES);
-        let sort = model::sort_at(&siblings, Place::Last)?;
-        model::insert(
-            workspace,
-            TABLES,
-            table.as_str(),
-            &[(NAME, name), (AREA, area.as_str()), (SORT, &sort)],
-        )?;
-        let mut doc = model::document(&self.device);
-        model::create_maps(&mut doc, &[BLOCKS, VIEWS])?;
-        match source {
-            Some(source) => database::copy(self.table_doc(source)?, source, &mut doc, &table)?,
-            None => database::create(&mut doc, &table)?,
+        let sort = model::sort_at(&model::sorted(workspace, TABLES), Place::Last)?;
+        let mut fields = vec![
+            (NAME, name.as_str()),
+            (AREA, area.as_str()),
+            (SORT, sort.as_str()),
+        ];
+        if !icon.is_empty() {
+            fields.push((ICON, &icon));
         }
+        if let Some(app) = &app {
+            fields.push((OWNING_APP, app.as_str()));
+        }
+        if let Some(template) = template {
+            fields.push((TEMPLATE, template.as_str()));
+        }
+        model::insert(workspace, TABLES, table.as_str(), &fields)?;
         let (touched, changed) = self.link_table(&table, &doc)?;
         let mut written = Written::new(Document::Workspace, Changed::Tables);
         written.touched.push(Document::Table(table.clone()));
         written.touched.extend(touched);
+        written.changed.push(Changed::Table(table.clone()));
         written.changed.extend(changed);
         written.new.push((Document::Table(table.clone()), doc));
         Ok((table, written))
@@ -424,6 +470,10 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Written, Error> {
         if let Some(target) = table {
             self.table_doc(target)?;
+            let template = self.table_template(target)?;
+            if template.is_some() && template != self.table_template(block)? {
+                return Err(Error::NotAllowed);
+            }
         }
         database::set_link(self.table_doc(block)?, block, field, table)?;
         self.relink_table(block)?;

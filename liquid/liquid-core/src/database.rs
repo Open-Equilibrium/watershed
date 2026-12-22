@@ -5,6 +5,7 @@ use automerge::{AutoCommit, ObjId, ObjType, ReadDoc, ScalarValue, Value};
 use serde::{Deserialize, Serialize};
 
 use crate::model::{self, BLOCKS, KIND, NAME, SORT};
+use crate::template::Names;
 use crate::{BlockId, Cell, Error, FieldId, FieldKind, OptionId, Place, RowId};
 
 const DATABASE: &str = "database";
@@ -847,11 +848,19 @@ fn put_cell(doc: &mut AutoCommit, cells: &ObjId, field: &str, value: &Cell) -> R
     Ok(())
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum Rows<'a> {
+    None,
+    Without(&'a [BlockId]),
+}
+
 pub(crate) fn copy(
     from: &AutoCommit,
     from_block: &BlockId,
     to: &mut AutoCommit,
     to_block: &BlockId,
+    kept: Rows,
+    names: &Names,
 ) -> Result<(), Error> {
     let source = entry(from, from_block)?;
     let copied = model::insert(to, BLOCKS, to_block.as_str(), &[(KIND, DATABASE)])?;
@@ -863,10 +872,7 @@ pub(crate) fn copy(
             continue;
         };
         let text = |key| field.get(key).unwrap_or_default();
-        let formula = text(FORMULA).replace(
-            &format!("{{{}.", from_block.as_str()),
-            &format!("{{{}.", to_block.as_str()),
-        );
+        let formula = names.within(text(FORMULA));
         let entry = model::insert_in(
             to,
             &fields,
@@ -879,8 +885,9 @@ pub(crate) fn copy(
                 (FORMAT, text(FORMAT)),
             ],
         )?;
-        if let Some(link) = field.get(LINK) {
-            to.put(&entry, LINK, link)?;
+        let link = field.get(LINK);
+        if let Some(link) = link {
+            to.put(&entry, LINK, names.of(link))?;
         }
         let options = to.put_object(&entry, OPTIONS, ObjType::Map)?;
         let source_options = fields_entry(from, &source, &field.id)
@@ -894,7 +901,15 @@ pub(crate) fn copy(
                 &[(NAME, text(NAME)), (COLOR, text(COLOR)), (SORT, text(SORT))],
             )?;
         }
-        kinds.insert(field.id.clone(), kind);
+        let left_out = kind == FieldKind::Agent
+            || matches!(kept, Rows::Without(tables)
+                if tables.iter().any(|table| Some(table.as_str()) == link));
+        if !left_out {
+            kinds.insert(field.id.clone(), kind);
+        }
+    }
+    if matches!(kept, Rows::None) {
+        return Ok(());
     }
     let source_rows = map(from, &source, ROWS)?;
     for row in model::sorted_in(from, &source_rows) {
@@ -902,9 +917,6 @@ pub(crate) fn copy(
         let entry = model::insert_in(to, &rows, &row.id, &[(SORT, sort)])?;
         let cells_map = to.put_object(&entry, CELLS, ObjType::Map)?;
         for (field, cell) in cells(from, &source_rows, &row.id, &kinds) {
-            if matches!(cell, Cell::Agent(_)) {
-                continue;
-            }
             put_cell(to, &cells_map, &field, &cell)?;
         }
     }
