@@ -363,6 +363,32 @@ async fn text_deltas_say_the_same_as_the_whole_texts_they_stand_for() {
 }
 
 #[tokio::test]
+async fn deltas_go_on_from_the_text_that_replaced_the_one_they_grew() {
+    let start = projection(json!({
+        "runs": [run("r", 1, "running", "m")],
+        "turnItems": [written("a1", "assistant_message", "Gr")],
+    }));
+    let (fake, thread) = follow(start, 0).await;
+    let (_, mut events) = thread.subscribe();
+    let sent = vec![
+        delta(1, "turn-item", "a1", 2, "üß 👋"),
+        delta(2, "turn-item", "a1", 7, "!"),
+        event(
+            3,
+            "turn-item.updated",
+            written("a1", "assistant_message", "Hi there friend"),
+        ),
+        delta(4, "turn-item", "a1", 8, ", you"),
+        delta(5, "turn-item", "a1", 9, "all"),
+        delta(6, "turn-item", "a1", 12, "!"),
+    ];
+    fake.push(SUBSCRIBE, sent);
+    until_sequence(&fake, &mut events, 7).await;
+    assert_eq!(thread.snapshot().transcript[0].text, "Hi there,all!");
+    assert_eq!(fake.payloads(SUBSCRIBE).len(), 1);
+}
+
+#[tokio::test]
 async fn a_delta_that_does_not_fit_the_text_reads_the_thread_again_without_deltas() {
     let texts = std::sync::atomic::AtomicUsize::new(0);
     let fake = Fake::start(move |tag, _, id| match tag {

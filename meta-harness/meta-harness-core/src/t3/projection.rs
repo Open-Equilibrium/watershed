@@ -24,6 +24,14 @@ pub(crate) struct Projection {
     pub context_transfers: Vec<Value>,
     #[serde(skip_serializing, rename = "visibleTurnItems")]
     pub inherited: Vec<Value>,
+    #[serde(skip)]
+    lengths: HashMap<Place, usize>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum Place {
+    Message(usize),
+    TurnItem(usize),
 }
 
 #[derive(Debug)]
@@ -41,6 +49,7 @@ pub(crate) enum Change {
     RuntimeRequest(Update),
     Checkpoint,
     Message(bool),
+    Grown { item: Option<usize>, text: String },
     Other,
 }
 
@@ -73,12 +82,17 @@ impl Projection {
         let kind = event["type"].as_str().unwrap_or_default();
         let list = match kind {
             "run.created" | "run.updated" => return Change::Run(upsert(&mut self.runs, payload)),
-            "turn-item.updated" => return Change::TurnItem(upsert(&mut self.turn_items, payload)),
+            "turn-item.updated" => {
+                let update = upsert(&mut self.turn_items, payload);
+                self.lengths.remove(&Place::TurnItem(update.index));
+                return Change::TurnItem(update);
+            }
             "runtime-request.updated" => {
                 return Change::RuntimeRequest(upsert(&mut self.runtime_requests, payload));
             }
             "message.updated" => {
                 let update = upsert(&mut self.messages, payload);
+                self.lengths.remove(&Place::Message(update.index));
                 let now = &self.messages[update.index];
                 let changes_a_prompt = now["role"] != "assistant"
                     && update.before.is_none_or(|before| {
@@ -141,6 +155,67 @@ impl Projection {
         };
         upsert(list, payload);
         Change::Other
+    }
+
+    pub fn append(&mut self, delta: &Value) -> Option<Change> {
+        let at = present(&delta["updatedAt"], &delta["occurredAt"]);
+        let mirror = &delta["mirrorItemId"];
+        let mirror_at = present(&delta["mirrorUpdatedAt"], at);
+        let (message, item, item_at) = match delta["target"].as_str()? {
+            "message" => (
+                Some(position(&self.messages, &delta["id"])?),
+                mirror,
+                mirror_at,
+            ),
+            "plan" => (None, mirror, mirror_at),
+            "turn-item" if mirror.is_null() => (None, &delta["id"], at),
+            _ => return None,
+        };
+        let item = match item {
+            Value::Null => None,
+            id => Some(position(&self.turn_items, id)?),
+        };
+        let places = [
+            message.map(|index| (Place::Message(index), at)),
+            item.map(|index| (Place::TurnItem(index), item_at)),
+        ];
+        let places: Vec<(Place, &Value)> = places.into_iter().flatten().collect();
+        let (offset, text) = (delta["offset"].as_u64()?, delta["chunk"].as_str()?);
+        let ends = places
+            .iter()
+            .all(|(place, _)| self.length(*place).is_some_and(|length| length == offset));
+        if places.is_empty() || delta["done"] == true || !ends {
+            return None;
+        }
+        for (place, at) in places {
+            let record = self.record(place);
+            if let Some(Value::String(written)) = streamed(record).map(|key| &mut record[key]) {
+                written.push_str(text);
+            }
+            record["updatedAt"] = at.clone();
+            *self.lengths.entry(place).or_default() += crate::util::units(text);
+        }
+        let text = text.to_owned();
+        Some(Change::Grown { item, text })
+    }
+
+    fn record(&mut self, place: Place) -> &mut Value {
+        match place {
+            Place::Message(index) => &mut self.messages[index],
+            Place::TurnItem(index) => &mut self.turn_items[index],
+        }
+    }
+
+    fn length(&mut self, place: Place) -> Option<u64> {
+        let record = self.record(place);
+        let key = streamed(record)?;
+        let known = self.lengths.get(&place).copied();
+        let length = known.or_else(|| {
+            let text = self.record(place)[key].as_str()?;
+            Some(crate::util::units(text))
+        })?;
+        self.lengths.insert(place, length);
+        u64::try_from(length).ok()
     }
 
     pub fn written_out(&self, delta: &Value) -> Option<Vec<Value>> {
@@ -214,8 +289,22 @@ impl Projection {
     }
 }
 
+fn position(list: &[Value], id: &Value) -> Option<usize> {
+    list.iter().rposition(|record| &record["id"] == id)
+}
+
 fn find<'a>(list: &'a [Value], id: &Value) -> Option<&'a Value> {
-    list.iter().rev().find(|record| &record["id"] == id)
+    position(list, id).map(|index| &list[index])
+}
+
+fn streamed(record: &Value) -> Option<&'static str> {
+    let key = match record["type"].as_str() {
+        None if record["role"] == "assistant" => "text",
+        Some("assistant_message" | "reasoning") if record["mcpSignIn"].is_null() => "text",
+        Some("proposed_plan") if record["text"].is_null() => "markdown",
+        _ => return None,
+    };
+    record[key].is_string().then_some(key)
 }
 
 fn present<'a>(value: &'a Value, otherwise: &'a Value) -> &'a Value {
@@ -256,7 +345,7 @@ fn utf16_end(text: &str, units: u64) -> Option<usize> {
 }
 
 fn upsert(list: &mut Vec<Value>, value: Value) -> Update {
-    if let Some(index) = list.iter().rposition(|record| record["id"] == value["id"]) {
+    if let Some(index) = position(list, &value["id"]) {
         Update {
             index,
             before: Some(std::mem::replace(&mut list[index], value)),
