@@ -81,14 +81,28 @@ void _drawFrame(
               other,
       ];
       done.addAll(group);
-      bool covered(int corner) => edges.indexed.any(
-        (edge) =>
-            (edge.$2.$1 == corner || edge.$2.$2 == corner) &&
-            !done.contains(edge.$1) &&
-            lines[edge.$1] == 'solid' &&
-            widths[edge.$1] > 0 &&
-            colours[edge.$1].a == 1,
-      );
+      final radii = [
+        inner.tlRadius,
+        inner.trRadius,
+        inner.brRadius,
+        inner.blRadius,
+      ];
+      final arced =
+          rounded &&
+          (whole != null ||
+              line == 'double' ||
+              radii[edges[side].$1] != Radius.zero ||
+              radii[edges[side].$2] != Radius.zero);
+      bool covered(int corner) =>
+          !arced &&
+          edges.indexed.any(
+            (edge) =>
+                (edge.$2.$1 == corner || edge.$2.$2 == corner) &&
+                !done.contains(edge.$1) &&
+                lines[edge.$1] == 'solid' &&
+                widths[edge.$1] > 0 &&
+                colours[edge.$1].a == 1,
+          );
       for (final other in group) {
         final (from, to) = edges[other];
         part.addPolygon(
@@ -237,16 +251,32 @@ void _stroked(
   List<String> lines,
   int side,
 ) {
-  final middle = _outline(insetShape(shape, insets / 2));
+  final widths = [insets.left, insets.top, insets.right, insets.bottom];
+  final even = widths.toSet().length == 1;
+  if (!even) {
+    canvas
+      ..save()
+      ..clipPath(
+        Path()
+          ..fillType = PathFillType.evenOdd
+          ..addRRect(shape)
+          ..addRRect(insetShape(shape, insets)),
+      );
+  }
   strokePath(
     canvas,
     ink,
-    middle,
+    _outline(insetShape(shape, insets / 2)),
     colours[side],
     width,
     lines[side],
     closed: true,
+    drawn: math.max(
+      width,
+      math.max(widths[(side + 1) % 4], widths[(side + 3) % 4]),
+    ),
   );
+  if (!even) canvas.restore();
 }
 
 void _double(Canvas canvas, RRect shape, EdgeInsets insets, Color colour) {

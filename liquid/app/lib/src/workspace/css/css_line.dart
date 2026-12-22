@@ -50,18 +50,24 @@ void strokePath(
   double width,
   String line, {
   bool closed = false,
+  double? drawn,
 }) {
   final paint = Paint()
     ..color = colour
     ..style = PaintingStyle.stroke
-    ..strokeWidth = width;
+    ..strokeWidth = drawn ?? width;
   if (line != 'dotted' && line != 'dashed') {
     canvas.drawPath(path, paint);
     return;
   }
   if (line == 'dotted' && width > 3) paint.strokeCap = StrokeCap.round;
   for (final metric in path.computeMetrics()) {
-    final pattern = _pattern(metric.length, width, line, closed: closed);
+    final pattern = _pattern(
+      metric.length.truncateToDouble(),
+      width,
+      line,
+      closed: closed,
+    );
     final whole = metric.extractPath(0, metric.length);
     canvas.drawPath(
       pattern == null ? whole : ink.dashed(whole, pattern),
