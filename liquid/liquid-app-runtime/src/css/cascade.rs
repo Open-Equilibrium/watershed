@@ -370,7 +370,7 @@ impl Pass<'_, '_> {
             )
         } else if computed.word("display").contains("table") {
             "vertical-rl does not work on a table; use display: grid".to_owned()
-        } else if columned.iter().any(|name| numbered(name)) {
+        } else if columned.iter().any(numbered) {
             "vertical-rl does not work with columns; use display: grid".to_owned()
         } else if computed.word("display") == "list-item"
             && computed.word("list-style-type") != "none"
