@@ -244,3 +244,135 @@ fn listing_pages_asks_for_each_right_as_reading_one_page_does() {
         }
     }
 }
+
+#[test]
+fn a_command_finds_the_table_of_the_command_before_it_still_loaded() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    let table = table_on(&mut workspace, &page, "Costs");
+    let scribe = agent(&mut workspace, Template::CanEdit.id());
+    let add = |workspace: &mut Workspace<Flaky>| {
+        workspace.rest_unkept(|_| false);
+        read_again(workspace, |workspace| {
+            let named = json!({"table": table.to_string()});
+            workspace.cli(scribe.clone(), "row add", named).unwrap();
+        })
+    };
+    assert_eq!(add(&mut workspace), 0);
+    assert_eq!(add(&mut workspace), 0);
+    workspace.set_resting_bytes(0);
+    assert_eq!(add(&mut workspace), 1);
+}
+
+#[test]
+fn documents_rest_within_a_limit_that_counts_the_open_ones() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let (area, open) = new_page(&mut workspace);
+    let [first, second, third] = ["1", "2", "3"].map(|title| page_in(&mut workspace, &area, title));
+    for page in [&open, &first, &second, &third] {
+        add_text(&mut workspace, page, None, "Five days");
+    }
+    let read = |workspace: &mut Workspace<Flaky>, page: &PageId| {
+        read_again(workspace, |workspace| {
+            workspace.views(page, 0, 1).unwrap();
+        })
+    };
+    let rest = |workspace: &mut Workspace<Flaky>| {
+        workspace.rest_unkept(|document| *document == Document::Page(open.clone()));
+    };
+    workspace.retain_loaded(|document| *document == Document::Page(open.clone()));
+    let open_only = workspace.loaded_bytes();
+    read(&mut workspace, &first);
+    let one = workspace.loaded_bytes() - open_only;
+    assert!(one > 0);
+    workspace.set_resting_bytes(open_only + 2 * one);
+    for page in [&second, &first, &third] {
+        read(&mut workspace, page);
+        rest(&mut workspace);
+        assert!(workspace.loaded_bytes() <= open_only + 2 * one);
+    }
+    assert!(!workspace.is_loaded(&second));
+    assert_eq!(read(&mut workspace, &first), 0);
+    assert_eq!(read(&mut workspace, &third), 0);
+    workspace.set_resting_bytes(open_only);
+    rest(&mut workspace);
+    assert!(workspace.is_loaded(&open));
+    assert!(!workspace.is_loaded(&first) && !workspace.is_loaded(&third));
+}
+
+#[test]
+fn a_resting_document_answers_with_the_rights_and_the_content_of_now() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let (area, page) = new_page(&mut workspace);
+    add_text(&mut workspace, &page, None, "Five days");
+    let table = table_on(&mut workspace, &page, "Costs");
+    let scribe = agent(&mut workspace, Template::CanEdit.id());
+    let ask = |workspace: &mut Workspace<Flaky>, command: &str, args: Value| {
+        let answer = workspace.cli(scribe.clone(), command, args);
+        workspace.rest_unkept(|_| false);
+        answer
+            .map(|(answer, _)| answer)
+            .map_err(|failure| failure.code)
+    };
+    let of_page = json!({"page": page.to_string()});
+    let of_table = json!({"table": table.to_string()});
+    let text = ask(&mut workspace, "page read", of_page.clone()).unwrap()["markdown"].clone();
+    assert!(text.as_str().unwrap().contains("Five days"));
+    ask(&mut workspace, "row add", of_table.clone()).unwrap();
+    assert!(workspace.is_loaded(&page) && workspace.is_table_loaded(&table));
+
+    let protect = Mutation::ProtectTable {
+        table: table.clone(),
+        roles: Vec::new(),
+    };
+    apply(&mut workspace, protect).unwrap();
+    let added = ask(&mut workspace, "row add", of_table.clone());
+    assert_eq!(added.unwrap_err(), "denied");
+    ask(&mut workspace, "table rows", of_table.clone()).unwrap();
+
+    let nothing = role(&mut workspace, Vec::new());
+    let withdraw = Mutation::SetAgentRole {
+        agent: AgentProfileId::new("scribe"),
+        role: nothing,
+    };
+    apply(&mut workspace, withdraw).unwrap();
+    for (command, args) in [
+        ("page read", &of_page),
+        ("table rows", &of_table),
+        ("table read", &of_table),
+    ] {
+        let refused = ask(&mut workspace, command, args.clone());
+        assert_eq!(refused.unwrap_err(), "not_found", "{command}");
+    }
+
+    let owner = Actor::Person(PersonId::new("benni"));
+    apply(&mut workspace, Mutation::DeletePage { page: page.clone() }).unwrap();
+    workspace.rest_unkept(|_| false);
+    workspace.purge(&owner, &Purge::Page(page.clone())).unwrap();
+    workspace.rest_unkept(|_| false);
+    let resting = workspace.views(&page, 0, 9);
+    workspace.docs.clear();
+    assert_eq!(resting, workspace.views(&page, 0, 9));
+    let deleted = Mutation::DeleteTable {
+        block: table.clone(),
+    };
+    apply(&mut workspace, deleted).unwrap();
+    workspace.rest_unkept(|_| false);
+    workspace
+        .purge(&owner, &Purge::Table(table.clone()))
+        .unwrap();
+    assert_eq!(
+        workspace.rows(&table, &row_query()).unwrap_err(),
+        Error::NotFound
+    );
+
+    let kept = page_in(&mut workspace, &area, "Porto");
+    workspace.views(&kept, 0, 1).unwrap();
+    workspace.rest_unkept(|_| false);
+    let closed = Flaky {
+        unreadable: Some(Document::Page(kept.clone())),
+        ..Flaky::default()
+    };
+    workspace.replace_store(closed);
+    assert!(workspace.views(&kept, 0, 1).is_err());
+}

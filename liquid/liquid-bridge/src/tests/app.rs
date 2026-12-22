@@ -343,6 +343,7 @@ fn a_change_that_drops_rows_is_applied_and_restored_only_once_confirmed() {
 fn a_live_app_query_reruns_for_its_read_set_and_releases_everything_when_closed() {
     let live = Live::new("app-live-query");
     let space = &live.space;
+    space.rest_nothing();
     let other = space.table("Other");
     let (names, rows) = (live.watch(1, "names"), live.watch(2, "rows"));
     let latest = || {

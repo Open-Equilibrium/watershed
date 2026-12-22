@@ -219,7 +219,7 @@ impl Inner {
     pub(crate) fn release_unfollowed(&mut self) {
         let subscriptions = &self.subscriptions;
         let views = &self.views;
-        self.workspace.retain_loaded(|document| match document {
+        self.workspace.rest_unkept(|document| match document {
             Document::Page(page) => subscriptions.follows(page),
             Document::Table(table) => subscriptions.follows_table(table),
             Document::App(block) => subscriptions.follows_app(block) || views.contains_key(block),

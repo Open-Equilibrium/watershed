@@ -61,7 +61,7 @@ flowchart TD
 ### Resources
 
 13. Table Views read their rows in bounded windows as they scroll into view. Sorting, filtering, grouping and aggregation run in Rust against indexes; Charts and Formulas receive computed results, not source rows.
-14. Every stream subscription, native handle and Dart listener has exactly one owner, normally the View widget, and is released when that owner is disposed or its Page closes. Cancelling a Dart stream drops the corresponding Rust producer; for the Workspace calls, `follow` in the app closes the subscription. A Page that no subscription follows leaves memory after each call, so the app follows the Pages it shows and edits.
+14. Every stream subscription, native handle and Dart listener has exactly one owner, normally the View widget, and is released when that owner is disposed or its Page closes. Cancelling a Dart stream drops the corresponding Rust producer; for the Workspace calls, `follow` in the app closes the subscription. A Page or Table that no subscription follows may stay in memory after a call while all loaded documents take at most `RESTING_BYTES`; the longest unused leaves first. It takes every later write like a followed one, and rights are read at each call, so it never answers with older content or rights. An App that nothing follows leaves no process.
 
 ### Storage
 
