@@ -75,11 +75,15 @@ pub use host::github_accounts::{
     AccountCandidate, AccountOverride, AccountRule, AccountRuleKind, BrokenAccount,
     GitHubAccountHost,
 };
+pub use host::notices::{
+    HostNotices, HostPressure, MacMemory, PressureAgent, PressureKind, PressureWarning,
+};
 pub use host::project_settings::{
     ProjectFile, ProjectFileStatus, ProjectScriptConfig, ProjectSettings, ProjectSettingsPatch,
 };
 pub use host::projects::HostProject;
 pub use host::provider_status::{ProviderStatus, ProviderStatusKey};
+pub use host::provider_update::{ProviderUpdate, UpdateState};
 pub use host::tool_approvals::ToolApproval;
 pub use host::usage::{
     CategoryCost, ExternalUsage, LimitsAccount, ModelAlias, ModelPrice, ProviderLimits,

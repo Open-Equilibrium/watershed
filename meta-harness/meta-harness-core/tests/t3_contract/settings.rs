@@ -11,6 +11,7 @@ pub(super) async fn round_trip(host: &remote::Host, home: &Path) {
     project_settings(host, home, &repo).await;
     workflows(host).await;
     github_accounts(host).await;
+    notices(host).await;
 }
 
 pub(super) async fn empty_usage(host: &remote::Host) {
@@ -95,6 +96,15 @@ async fn github_accounts(host: &remote::Host) {
     assert!(hosts.iter().all(|known| known.overrides.is_empty()));
 }
 
+async fn notices(host: &remote::Host) {
+    let notices = host.notices().await.unwrap().current();
+    assert!(
+        notices.updates.iter().all(|update| !update.name.is_empty()),
+        "{notices:?}"
+    );
+    assert!(host.update_provider("no-such-provider").await.is_err());
+}
+
 async fn workflows(host: &remote::Host) {
     let inbox = host.workflow_runs().await.unwrap();
     assert!(inbox.runs.is_empty());
@@ -176,7 +186,7 @@ async fn settings(host: &remote::Host, home: &Path) {
         "branch_naming_mode":"static","branch_name_prefix":"t3","branch_name_instructions":"",
         "worktree_keep_when":"uncommitted-changes","worktree_after":"off","worktree_settled_after":"off",
         "worktree_on_delete":false,"worktree_on_merge":false,"worktree_unchanged":false,
-        "worktree_policy_overrides":false,"workflows":false
+        "worktree_policy_overrides":false,"workflows":false,"auto_update_providers":false
     });
     assert_eq!(json!(host.host_settings().await.unwrap()), expected);
     let patch = json!({
@@ -189,7 +199,8 @@ async fn settings(host: &remote::Host, home: &Path) {
         "worktree_submodules":"top_level","branch_naming_mode":"custom",
         "branch_name_instructions":"Use julius/ and the issue ID.","worktree_keep_when":"tracked-changes",
         "worktree_after":{"days":30},"worktree_settled_after":{"days":0},
-        "worktree_on_delete":true,"worktree_on_merge":true,"worktree_unchanged":true
+        "worktree_on_delete":true,"worktree_on_merge":true,"worktree_unchanged":true,
+        "auto_update_providers":true
     });
     host.update_host_settings(&serde_json::from_value(patch.clone()).unwrap())
         .await

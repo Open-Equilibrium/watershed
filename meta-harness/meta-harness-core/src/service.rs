@@ -785,6 +785,7 @@ impl Session {
                 to(host.update_project_settings(&root, &patch).await?)
             }
             HostCall::ProviderStatuses => to(host.provider_statuses().await?),
+            HostCall::UpdateProvider(instance) => to(host.update_provider(&instance).await?),
             HostCall::ToolApprovals => to(host.tool_approvals().await?),
             HostCall::RevokeToolApprovals(approvals) => {
                 to(host.revoke_tool_approvals(&approvals).await?)
@@ -960,6 +961,10 @@ impl Session {
             Stream::ThreadChanges => {
                 let changes = self.host().thread_changes().await?;
                 answer(out, id, Value::Null, watch_items(changes)).await;
+            }
+            Stream::HostNotices => {
+                let watch = self.host().notices().await?;
+                answer(out, id, to(watch.current())?, watch_items(watch)).await;
             }
             Stream::Servers { root, id: thread } => {
                 let watch = self.thread(&root, &thread).await?.servers().await?;

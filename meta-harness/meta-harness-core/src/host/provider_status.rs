@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::Host;
+use super::provider_update::{ProviderUpdate, update_of};
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -23,6 +24,8 @@ pub struct ProviderStatus {
     pub headline: String,
     pub detail: Option<String>,
     pub version: Option<String>,
+    #[serde(default)]
+    pub update: Option<ProviderUpdate>,
 }
 
 impl Host {
@@ -148,6 +151,7 @@ fn status_of(provider: &Value) -> ProviderStatus {
         headline,
         detail,
         version: version_label(&provider["version"]),
+        update: update_of(provider),
     }
 }
 

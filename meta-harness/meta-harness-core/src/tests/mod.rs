@@ -17,6 +17,7 @@ mod github_accounts;
 mod handoff;
 mod homes;
 mod host;
+mod host_notices;
 mod host_settings;
 mod hosts;
 mod html_render;

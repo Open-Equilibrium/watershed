@@ -30,6 +30,10 @@ impl Host {
         self.items(api::Stream::ThreadChanges).await
     }
 
+    pub async fn notices(&self) -> Result<crate::Watch<crate::HostNotices>, String> {
+        self.watch(api::Stream::HostNotices).await
+    }
+
     calls! {
         upload_attachment(kind: AttachmentKind, name: &str, mime_type: &str, bytes: &[u8]) -> Attachment =>
             Call::Host(HostCall::UploadAttachment {
@@ -87,6 +91,8 @@ impl Host {
                 patch: patch.clone(),
             });
         provider_statuses() -> Vec<ProviderStatus> => Call::Host(HostCall::ProviderStatuses);
+        update_provider(instance: &str) -> () =>
+            Call::Host(HostCall::UpdateProvider(instance.to_owned()));
         tool_approvals() -> Vec<ToolApproval> => Call::Host(HostCall::ToolApprovals);
         revoke_tool_approvals(approvals: &[ToolApproval]) -> () =>
             Call::Host(HostCall::RevokeToolApprovals(approvals.to_vec()));

@@ -146,6 +146,7 @@ pub(crate) enum HostCall {
         patch: ProjectSettingsPatch,
     },
     ProviderStatuses,
+    UpdateProvider(String),
     ToolApprovals,
     RevokeToolApprovals(Vec<crate::ToolApproval>),
     Usage {
@@ -641,6 +642,7 @@ pub(crate) enum Stream {
     },
     AgentAnnouncements,
     ThreadChanges,
+    HostNotices,
     Servers {
         root: String,
         id: String,

@@ -7,9 +7,11 @@ use serde_json::{Value, json};
 
 mod attachments;
 pub(crate) mod github_accounts;
+pub(crate) mod notices;
 pub(crate) mod project_settings;
 pub(crate) mod projects;
 pub(crate) mod provider_status;
+pub(crate) mod provider_update;
 pub(crate) mod tool_approvals;
 pub(crate) mod usage;
 pub(crate) mod workflows;
