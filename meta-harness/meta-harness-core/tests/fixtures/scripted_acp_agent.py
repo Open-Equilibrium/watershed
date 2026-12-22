@@ -170,7 +170,7 @@ for raw in sys.stdin:
         replies[mid][0].set()
     elif method == "initialize":
         send({"jsonrpc": "2.0", "id": mid, "result": {
-            "protocolVersion": 1, "agentCapabilities": {"loadSession": False}, "authMethods": [],
+            "protocolVersion": 1, "agentCapabilities": {"loadSession": False, "mcpCapabilities": {"http": True}}, "authMethods": [],
             "agentInfo": {"name": "scripted", "version": "0.0.1"}}})
     elif method == "session/new":
         sid = f"s{os.getpid()}-{len(sessions) + 1}"

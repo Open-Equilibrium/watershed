@@ -273,6 +273,102 @@ fn a_host_keeps_the_tools_it_saw_as_plain_text_while_it_has_the_server() {
     assert_eq!(store.server_tools().unwrap(), BTreeMap::new());
 }
 
+#[test]
+fn saved_tools_belong_to_one_definition_and_repeat_no_stored_value() {
+    let fixture = Fixture::new();
+    let store = &fixture.store;
+    let docs = |command: &str| command_server("docs", command, &["TOKEN", "LEVEL"]);
+    approve(store, vec![docs("docs-mcp")]);
+    let set = |key: &str, value: &str| store.set_value("docs", ValueKind::Env, key, value).unwrap();
+    set("TOKEN", "Bearer tok-1234567890");
+    set("LEVEL", "info");
+    let long = format!("{} tok-1234567890", "w".repeat(190));
+    let said = [
+        "Uses tok-1234567890 to read",
+        "Uses Bearer tok-1234567890",
+        &long,
+        "Level: info",
+        "Returns information…",
+    ];
+    let tool = |description: &&str| ServerTool {
+        name: format!("t{}", description.len()),
+        description: (*description).to_owned(),
+        reads: true,
+    };
+    let seen = ServerTools {
+        tools: said.iter().map(tool).collect(),
+        ..Default::default()
+    };
+    let see = || store.saw_tools("docs", seen.clone()).unwrap();
+    let kept = see();
+    let hidden = kept.tools.iter().map(|tool| {
+        let text = &tool.description;
+        assert!(!text.contains("tok-") && !text.contains(": info"), "{text}");
+        text.starts_with("Not shown")
+    });
+    assert_eq!(hidden.collect::<Vec<_>>(), [true, true, true, true, false]);
+    assert_eq!(store.server_tools().unwrap()["docs"], kept);
+
+    set("LEVEL", "info");
+    assert_eq!(store.server_tools().unwrap().len(), 1);
+    set("LEVEL", "debug");
+    assert_eq!(store.server_tools().unwrap(), BTreeMap::new());
+    see();
+    approve(store, vec![docs("other-mcp")]);
+    assert_eq!(store.server_tools().unwrap(), BTreeMap::new());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_that_asks_to_sign_in_stays_direct_while_a_set_limits_it() {
+    let fixture = Fixture::new();
+    let store = &fixture.store;
+    let changes = vec![url_server("https://mcp.example.com/", &["X-Key"])];
+    approve(store, changes.clone());
+    let t3 = T3::empty().await;
+    let (client, homes, tools) = (t3.fake.client().await, homes(&fixture), Tools::default());
+    let set = |id: &str, choice: ToolChoice| CapabilitySet {
+        id: id.to_owned(),
+        name: id.to_owned(),
+        servers: keys(&["m"]),
+        tools: [("m".to_owned(), choice)].into(),
+        ..Default::default()
+    };
+    let sets = Sets {
+        sets: vec![
+            set("hiring", ToolChoice::ReadOnly),
+            set("everyday", ToolChoice::All),
+        ],
+        ..Sets::default()
+    };
+    take(&fixture, &blocks(changes), Some(&sets));
+    let kind = || t3.held()["mcpServers"]["m"]["transport"]["type"].clone();
+    tools.push(store, &homes, &client).await;
+    assert_eq!(kind(), "stdio");
+    let signs_in = ServerTools {
+        signs_in: true,
+        ..Default::default()
+    };
+    store.saw_tools("m", signs_in).unwrap();
+    tools.push(store, &homes, &client).await;
+    assert_eq!(kind(), "http");
+    let on = |set: &str| {
+        let bound = crate::thread_sets::Binding {
+            set: Some(set.to_owned()),
+            ..Default::default()
+        };
+        let servers = store.offered().unwrap().tools(&bound).servers;
+        servers.contains_key("m")
+    };
+    assert!(on("everyday") && !on("hiring"));
+
+    store
+        .set_value("m", ValueKind::Header, "X-Key", SECRET)
+        .unwrap();
+    tools.push(store, &homes, &client).await;
+    assert_eq!(kind(), "stdio");
+    assert!(on("everyday") && on("hiring"));
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn t3_keeps_a_stored_value_for_a_new_version_of_the_same_package_only() {
     let fixture = Fixture::new();

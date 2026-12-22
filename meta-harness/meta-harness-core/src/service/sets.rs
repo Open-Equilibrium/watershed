@@ -7,11 +7,11 @@ use serde_json::{Value, json};
 use tokio::sync::{Mutex, Notify};
 use tokio::time::Instant;
 
-use super::{Shared, agents, to};
+use super::{Shared, agents, to, tools};
 use crate::instruction_sources::{self, Found};
 use crate::store::Store;
 use crate::t3::Client;
-use crate::thread_sets::{self, Binding, Offered};
+use crate::thread_sets::{self, Binding, MARK, Offered};
 use crate::{
     CarriedTools, ChatItem, ItemDetail, ItemId, ItemKind, Project, SetChoice, Snapshot,
     StartThread, Thread, ToolChanges, TurnId,
@@ -111,10 +111,26 @@ impl ThreadSets {
             let mut next: Option<Instant> = None;
             let (offered, bound) = (&threads.offered, &threads.bound);
             for (thread, row) in threads.rows.iter_mut().filter(|(_, row)| row.idle) {
-                let Some(bound) = bound.get(thread) else {
-                    continue;
+                let wanted = match bound.get(thread) {
+                    Some(bound) => offered.tools(bound),
+                    None => {
+                        let wanted = offered.unknown(&row.tools);
+                        let limited = wanted.servers.keys().any(|name| name.contains(MARK));
+                        if limited && !std::mem::replace(&mut row.asked, true) {
+                            match tools::inherited(client, store, thread).await {
+                                Ok(Some(_)) => {
+                                    self.renewed.store(false, Ordering::SeqCst);
+                                    continue 'renewed;
+                                }
+                                Ok(None) => {}
+                                Err(error) => {
+                                    eprintln!("meta: who made thread {thread} is unknown: {error}");
+                                }
+                            }
+                        }
+                        wanted
+                    }
                 };
-                let wanted = offered.tools(bound);
                 if wanted == row.tools {
                     row.retry = None;
                     continue;
@@ -211,6 +227,7 @@ impl Threads {
 struct Row {
     tools: ToolChanges,
     idle: bool,
+    asked: bool,
     retry: Option<Instant>,
 }
 
@@ -234,6 +251,7 @@ fn row(thread: &Value, before: Option<Row>) -> Row {
             .is_none();
     let before = before.filter(|before| before.tools == tools && before.idle == idle);
     Row {
+        asked: before.as_ref().is_some_and(|before| before.asked),
         retry: before.and_then(|before| before.retry),
         tools,
         idle,

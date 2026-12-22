@@ -4,16 +4,20 @@ use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::{Blocks, json};
+use super::tools::filled;
+use super::{Blocks, HostValues, McpServer, ValueKind, json};
 use crate::store::failed;
 
 pub(crate) const SCHEMA: &str = "
-CREATE TABLE IF NOT EXISTS server_tools (server TEXT PRIMARY KEY, seen TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS server_tools (
+    server TEXT PRIMARY KEY, given TEXT NOT NULL, seen TEXT NOT NULL);
 ";
 
 pub(crate) const MAX_TOOLS: usize = 512;
 const MAX_TOOL_NAME: usize = 128;
 const MAX_DESCRIPTION: usize = 200;
+
+const REPEATS: &str = "Not shown: this description repeats a stored value.";
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -38,7 +42,6 @@ impl ToolChoice {
     }
 
     pub(crate) fn mark(&self) -> Option<String> {
-        use sha2::Digest as _;
         let given: BTreeSet<&String> = match self {
             Self::All => return None,
             Self::ReadOnly => return Some("read-only".to_owned()),
@@ -48,8 +51,7 @@ impl ToolChoice {
                 .map(|(t, _)| t)
                 .collect(),
         };
-        let digest = sha2::Sha256::digest(json(&given));
-        Some(crate::util::hex(&digest[..8]))
+        Some(digest(&json(&given)))
     }
 
     pub(super) fn check(&self) -> Result<(), String> {
@@ -121,11 +123,14 @@ impl ServerTools {
         }
     }
 
-    fn tidied(mut self) -> Self {
+    fn tidied(mut self, values: &HostValues) -> Self {
         self.tools.truncate(MAX_TOOLS);
         self.tools.retain(|tool| is_tool_name(&tool.name));
         for tool in &mut self.tools {
             tool.description = shown(&tool.description);
+            if values.repeated_in(&tool.description) {
+                tool.description = REPEATS.to_owned();
+            }
         }
         self
     }
@@ -141,23 +146,37 @@ fn shown(description: &str) -> String {
     crate::util::clamp(&plain, MAX_DESCRIPTION)
 }
 
+fn digest(text: &str) -> String {
+    use sha2::Digest as _;
+    crate::util::hex(&sha2::Sha256::digest(text)[..8])
+}
+
+fn given(name: &str, server: &McpServer, values: &HostValues) -> String {
+    let (kind, keys) = match server {
+        McpServer::Command { env, .. } => (ValueKind::Env, env),
+        McpServer::Url { headers, .. } => (ValueKind::Header, headers),
+    };
+    digest(&json(&(server, filled(name, kind, keys, values))))
+}
+
 pub(crate) fn save(
     db: &Connection,
     blocks: &Blocks,
+    values: &HostValues,
     server: &str,
     seen: ServerTools,
     now: u64,
 ) -> Result<ServerTools, String> {
-    if !blocks.mcp_servers.contains_key(server) {
-        return Err(format!("There is no MCP server {server} on this host."));
-    }
+    let definition = blocks.mcp_servers.get(server);
+    let definition =
+        definition.ok_or_else(|| format!("There is no MCP server {server} on this host."))?;
     let seen = ServerTools {
         seen_ms: now,
-        ..seen.tidied()
+        ..seen.tidied(values)
     };
     db.execute(
-        "INSERT OR REPLACE INTO server_tools (server, seen) VALUES (?1, ?2)",
-        params![server, json(&seen)],
+        "INSERT OR REPLACE INTO server_tools (server, given, seen) VALUES (?1, ?2, ?3)",
+        params![server, given(server, definition, values), json(&seen)],
     )
     .map_err(failed)?;
     Ok(seen)
@@ -166,17 +185,19 @@ pub(crate) fn save(
 pub(crate) fn all(
     db: &Connection,
     blocks: &Blocks,
+    values: &HostValues,
 ) -> Result<BTreeMap<String, ServerTools>, String> {
     let mut query = db
-        .prepare("SELECT server, seen FROM server_tools")
+        .prepare("SELECT server, given, seen FROM server_tools")
         .map_err(failed)?;
     let rows = query
-        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
         .map_err(failed)?;
     let mut servers = BTreeMap::new();
     for row in rows {
-        let (server, seen): (String, String) = row.map_err(failed)?;
-        if blocks.mcp_servers.contains_key(&server) {
+        let (server, saved, seen): (String, String, String) = row.map_err(failed)?;
+        let definition = blocks.mcp_servers.get(&server);
+        if definition.is_some_and(|definition| given(&server, definition, values) == saved) {
             servers.insert(
                 server,
                 serde_json::from_str(&seen).map_err(|e| e.to_string())?,

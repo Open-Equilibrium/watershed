@@ -3,11 +3,15 @@ use serde_json::{Value, json};
 use super::Shared;
 use crate::config::{HostValues, ServerTools, ToolChoice};
 use crate::relay::{Server, look};
+use crate::store::Store;
 use crate::t3::Client;
 use crate::thread_sets::{self, Binding};
+use crate::util::TIMEOUT;
 use crate::{McpServer, ValueKind};
 
 const PARENTS: usize = 16;
+
+const REPEATS: &str = "its reason repeats a stored value.";
 
 static LOOKING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
@@ -19,23 +23,31 @@ pub(super) async fn choice(
     let known = thread_sets::bound(&shared.store.db(), thread)?;
     let bound = match known {
         Some(bound) => Some(bound),
-        None => inherited(shared, thread).await?,
+        None => {
+            let made = inherited(&shared.host.client, &shared.store, thread).await?;
+            if made.is_some() {
+                shared.thread_sets.wake();
+            }
+            made
+        }
     };
     let offered = shared.store.offered()?;
     Ok(bound.and_then(|bound| offered.choice(&bound, server)))
 }
 
-async fn inherited(shared: &Shared, thread: &str) -> Result<Option<Binding>, String> {
+pub(super) async fn inherited(
+    client: &Client,
+    store: &Store,
+    thread: &str,
+) -> Result<Option<Binding>, String> {
     let mut from = thread.to_owned();
     for _ in 0..PARENTS {
-        let Some(parent) = made_by(&shared.host.client, &from).await? else {
+        let Some(parent) = made_by(client, &from).await? else {
             return Ok(None);
         };
-        let db = shared.store.db();
+        let db = store.db();
         if let Some(bound) = thread_sets::bound(&db, &parent)? {
             thread_sets::set(&db, thread, Some(&bound))?;
-            drop(db);
-            shared.thread_sets.wake();
             return Ok(Some(bound));
         }
         from = parent;
@@ -45,15 +57,20 @@ async fn inherited(shared: &Shared, thread: &str) -> Result<Option<Binding>, Str
 
 async fn made_by(client: &Client, thread: &str) -> Result<Option<String>, String> {
     let asked = json!({"threadId": thread, "requestCompletionMarker": true});
-    let mut stream = client
-        .stream("orchestration.subscribeThread", asked)
-        .await?;
-    while let Some(message) = stream.recv().await {
-        if message["kind"] == "snapshot" {
-            return Ok(maker(&message["projection"]));
+    let read = async {
+        let mut stream = client
+            .stream("orchestration.subscribeThread", asked)
+            .await?;
+        while let Some(message) = stream.recv().await {
+            if message["kind"] == "snapshot" {
+                return Ok(maker(&message["projection"]));
+            }
         }
-    }
-    Err("T3 ended the thread's stream".to_owned())
+        Err("T3 ended the thread's stream".to_owned())
+    };
+    tokio::time::timeout(TIMEOUT, read)
+        .await
+        .map_err(|_| "T3 did not answer in time.".to_owned())?
 }
 
 pub(crate) fn maker(projection: &Value) -> Option<String> {
@@ -74,10 +91,25 @@ pub(super) async fn look_up(shared: &Shared, name: &str) -> Result<ServerTools, 
     let server = server.ok_or_else(|| format!("There is no MCP server {name} on this host."))?;
     let server = filled(name, server, &catalog.values)?;
     let _alone = LOOKING.lock().await;
-    let seen = look::tools(server)
-        .await
-        .map_err(|reason| format!("Couldn't look up the tools of {name}: {reason}"))?;
-    shared.store.saw_tools(name, seen)
+    let seen = look::tools(server).await.map_err(|reason| {
+        let hidden = catalog.values.repeated_in(&reason);
+        let reason = if hidden { REPEATS } else { &reason };
+        format!("Couldn't look up the tools of {name}: {reason}")
+    })?;
+    saw(shared, name, seen).await
+}
+
+pub(super) async fn saw(
+    shared: &Shared,
+    name: &str,
+    seen: ServerTools,
+) -> Result<ServerTools, String> {
+    let seen = shared.store.saw_tools(name, seen)?;
+    let catalog = shared.store.catalog()?;
+    if seen.signs_in && catalog.managed.relayed.contains(name) {
+        shared.push_tools().await;
+    }
+    Ok(seen)
 }
 
 pub(crate) fn filled(

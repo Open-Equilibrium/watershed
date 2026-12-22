@@ -133,10 +133,14 @@ impl Store {
     pub fn catalog(&self) -> Result<Catalog, String> {
         let db = self.db();
         let Current { blocks, sets, .. } = current(&db)?;
+        let values = values::load(&db)?;
+        let seen = server_tools::all(&db, &blocks, &values)?;
+        let mut limited = sets.as_ref().map(Sets::limited_servers).unwrap_or_default();
+        limited.retain(|name| !seen.get(name).is_some_and(|seen| seen.signs_in));
         Ok(Catalog {
             blocks,
-            values: values::load(&db)?,
-            limited: sets.as_ref().map(Sets::limited_servers).unwrap_or_default(),
+            values,
+            limited,
             sets: sets.is_some(),
             managed: tools::load(&db)?,
         })
@@ -150,12 +154,13 @@ impl Store {
 
     pub fn server_tools(&self) -> Result<BTreeMap<String, ServerTools>, String> {
         let db = self.db();
-        server_tools::all(&db, &current(&db)?.blocks)
+        server_tools::all(&db, &current(&db)?.blocks, &values::load(&db)?)
     }
 
     pub fn saw_tools(&self, server: &str, seen: ServerTools) -> Result<ServerTools, String> {
         let db = self.db();
-        server_tools::save(&db, &current(&db)?.blocks, server, seen, now_ms())
+        let (blocks, values) = (current(&db)?.blocks, values::load(&db)?);
+        server_tools::save(&db, &blocks, &values, server, seen, now_ms())
     }
 
     pub fn hold(&self, managed: &Managed) -> Result<(), String> {

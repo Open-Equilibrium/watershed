@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
@@ -198,6 +199,8 @@ fn a_limited_server_is_on_only_behind_the_relay_and_its_mark_changes_with_the_ch
     let offers = Offered::of(Some(waiting), &Blocks::default(), unplaced);
     assert_eq!(offers.tools(&hiring), changes(&[], &[("wiki", true)]));
     assert_eq!(offers.choice(&hiring, "mail"), None);
+    let everyday = changes(&[], &[("mail", true), ("mail#direct", true)]);
+    assert_eq!(offers.tools(&to("everyday")), everyday);
     let mut own = hiring;
     own.changes = changes(&[], &[("mail", false)]);
     let offers = offered(Some(limited(ToolChoice::ReadOnly)));
@@ -320,6 +323,66 @@ async fn an_edited_set_reaches_an_idle_thread_now_and_a_busy_one_when_its_turn_e
     without.sort_by(|(one, _), (other, _)| one.cmp(other));
     let nothing = ["busy", "idle"].map(|thread| (thread.to_owned(), json!({})));
     assert_eq!(without, nothing);
+}
+
+fn made_by(thread: &Value) -> Value {
+    let parent = thread.as_str().and_then(|id| id.strip_prefix("copy-of-"));
+    json!({"kind": "snapshot", "projection": {
+        "thread": {"createdBy": "agent", "lineage": {"parentThreadId": parent}}, "messages": []}})
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_limit_reopens_idle_copies_and_unknown_threads_that_had_the_server_before() {
+    let threads = ["hiring", "copy-of-hiring", "copy-of-copy-of-hiring", "lone"];
+    let mail = json!({"mcpServers": {"mail": true}});
+    let mut rows: Vec<_> = threads
+        .map(|thread| row(thread, mail.clone(), Value::Null))
+        .into();
+    let wiki = json!({"mcpServers": {"wiki": true}});
+    rows.push(row("other", wiki, Value::Null));
+    let fake = Fake::start(move |tag, asked, id| match tag {
+        SHELL => vec![chunk(id, vec![listed(rows.clone())])],
+        "orchestration.subscribeThread" => vec![chunk(id, vec![made_by(&asked["threadId"])])],
+        _ => vec![ok(id, json!({}))],
+    })
+    .await;
+    let mut hiring = sets(None, &[("hiring", &[], &["mail"])]);
+    let following = Following::start(&fake, &[("hiring", "hiring")], Some(hiring.clone())).await;
+    fake.received(SHELL, 1).await;
+    hiring.sets[0].tools = [("mail".to_owned(), ToolChoice::ReadOnly)].into();
+    following.apply(hiring.clone());
+    fake.received(COMMAND, 4).await;
+    let latest = || -> BTreeMap<String, Value> { pushed(&fake).into_iter().collect() };
+    let limited = json!({"mail": true, "mail#read-only": true});
+    let unknown = json!({"mail": true, "mail#unknown": true});
+    let wanted = threads.map(|thread| {
+        let servers = if thread == "lone" { &unknown } else { &limited };
+        (thread.to_owned(), servers.clone())
+    });
+    assert_eq!(latest(), wanted.into());
+    let bound = thread_sets::all(&following.store.db()).unwrap();
+    assert_eq!(bound.len(), 3);
+    assert_eq!(bound["copy-of-copy-of-hiring"], to("hiring"));
+
+    let signs_in = Managed {
+        relayed: Default::default(),
+        ..managed(&hiring)
+    };
+    following.store.hold(&signs_in).unwrap();
+    following.tools.wake();
+    fake.received(COMMAND, 8).await;
+    assert_eq!(latest()["hiring"], json!({}));
+    assert_eq!(
+        latest()["lone"],
+        json!({"mail": false, "mail#unknown": true})
+    );
+
+    hiring.sets[0].tools.clear();
+    following.apply(hiring);
+    fake.received(COMMAND, 12).await;
+    for thread in threads {
+        assert_eq!(latest()[thread], json!({"mail": true}), "{thread}");
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -137,7 +137,7 @@ impl Outcome {
 }
 
 impl Shared {
-    async fn push_tools(&self) -> Outcome {
+    pub(super) async fn push_tools(&self) -> Outcome {
         let outcome = self
             .tools
             .push(&self.store, &self.homes, &self.host.client)
@@ -220,7 +220,9 @@ pub(super) async fn call(shared: &Shared, client: &str, call: ConfigCall) -> Res
         ConfigCall::ToolChoice { server, thread } => {
             to(tools::choice(shared, &server, &thread).await?)
         }
-        ConfigCall::SawTools { server, tools } => to(store.saw_tools(&server, tools).map(drop)?),
+        ConfigCall::SawTools { server, tools } => {
+            to(tools::saw(shared, &server, tools).await.map(drop)?)
+        }
         ConfigCall::LookUpTools(server) => to(tools::look_up(shared, &server).await?),
         ConfigCall::ServerTools => to(store.server_tools()?),
         ConfigCall::SetThreads => to(sets::counted(shared).await?),

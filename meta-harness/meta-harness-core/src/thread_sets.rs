@@ -74,7 +74,9 @@ pub(crate) fn from_t3(overrides: &Value) -> ToolChanges {
     }
 }
 
-const MARK: char = '#';
+pub(crate) const MARK: char = '#';
+const UNKNOWN: &str = "#unknown";
+const DIRECT: &str = "#direct";
 
 type Ids = BTreeMap<String, String>;
 
@@ -83,6 +85,7 @@ pub(crate) struct Offered {
     pub sets: Option<Sets>,
     named: BTreeMap<String, String>,
     managed: Managed,
+    limited: BTreeSet<String>,
 }
 
 impl Offered {
@@ -92,10 +95,13 @@ impl Offered {
             let name = skill_names(folder, files).find(|name| name != folder);
             named.extend(name.map(|name| (folder.clone(), name.to_owned())));
         }
+        let mut limited = sets.as_ref().map(Sets::limited_servers).unwrap_or_default();
+        limited.retain(|name| managed.servers.contains(name));
         Self {
             sets,
             named,
             managed,
+            limited,
         }
     }
 
@@ -138,12 +144,31 @@ impl Offered {
             enforced && self.managed.servers.contains(name)
         });
         let marks = servers.keys().filter_map(|name| {
-            let mark = limit(name)?.mark()?;
-            Some((format!("{name}{MARK}{mark}"), true))
+            let direct = self.limited.contains(name) && !self.managed.relayed.contains(name);
+            match limit(name).and_then(ToolChoice::mark) {
+                Some(mark) => Some((format!("{name}{MARK}{mark}"), true)),
+                None => direct.then(|| (format!("{name}{DIRECT}"), true)),
+            }
         });
         let marks: Vec<_> = marks.collect();
         servers.extend(marks);
         ToolChanges { skills, servers }
+    }
+
+    pub(crate) fn unknown(&self, actual: &ToolChanges) -> ToolChanges {
+        let mut tools = actual.clone();
+        tools.servers.retain(|name, _| !name.contains(MARK));
+        let held = actual.servers.keys();
+        for name in held.filter_map(|name| name.strip_suffix(UNKNOWN)) {
+            tools.servers.insert(name.to_owned(), true);
+        }
+        for name in &self.limited {
+            if let Some(on) = tools.servers.get_mut(name).filter(|on| **on) {
+                *on = self.managed.relayed.contains(name);
+                tools.servers.insert(format!("{name}{UNKNOWN}"), true);
+            }
+        }
+        tools
     }
 
     pub(crate) fn choice(&self, bound: &Binding, server: &str) -> Option<ToolChoice> {

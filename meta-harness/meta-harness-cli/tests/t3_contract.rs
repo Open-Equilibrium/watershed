@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use meta_harness_core::{
     Blocks, CapabilitySet, Follows, McpServer, Permissions, Service, ServiceConfig, SetChoice,
-    Sets, StartThread, ToolChoice, TurnStatus, Workspace, remote,
+    Sets, StartThread, ToolChoice, TurnStatus, ValueKind, Workspace, remote,
 };
 use serde_json::Value;
 
@@ -17,17 +17,38 @@ use common::*;
 
 const EVERY: [&str; 3] = ["read_thing", "write_thing", "unmarked"];
 
-fn docs(log: &Path) -> Blocks {
-    let script = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../meta-harness-core/tests/fixtures/mcp_server.py");
+fn script() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../meta-harness-core/tests/fixtures/mcp_server.py")
+}
+
+fn docs(log: &Path, sign_in: String) -> Blocks {
+    let script = script();
     let args = [script.as_path(), Path::new("lines"), log];
     let server = McpServer::Command {
         command: "/usr/bin/python3".to_owned(),
         args: args.map(|part| part.to_string_lossy().into_owned()).into(),
         env: Default::default(),
     };
+    let leaky = McpServer::Command {
+        command: "/usr/bin/python3".to_owned(),
+        args: vec![
+            script.to_string_lossy().into_owned(),
+            "leaky".to_owned(),
+            "/dev/null".to_owned(),
+        ],
+        env: ["TOKEN".to_owned()].into(),
+    };
+    let web = McpServer::Url {
+        url: sign_in,
+        headers: Default::default(),
+    };
     Blocks {
-        mcp_servers: [("docs".to_owned(), server)].into(),
+        mcp_servers: [
+            ("docs".to_owned(), server),
+            ("leaky".to_owned(), leaky),
+            ("web".to_owned(), web),
+        ]
+        .into(),
         ..Default::default()
     }
 }
@@ -45,8 +66,10 @@ impl Contract {
             id: id.to_owned(),
             name: id.to_owned(),
             skills: Default::default(),
-            servers: ["docs".to_owned()].into(),
-            tools: [("docs".to_owned(), choice)].into(),
+            servers: ["docs", "web"].map(str::to_owned).into(),
+            tools: ["docs", "web"]
+                .map(|server| (server.to_owned(), ToolChoice::clone(&choice)))
+                .into(),
         };
         let sets = Sets {
             sets: vec![set("hiring", choice), set("everyday", ToolChoice::All)],
@@ -119,12 +142,25 @@ async fn a_thread_and_its_copies_use_only_the_tools_their_set_gives() {
     };
     let service = Service::start(config).await.unwrap();
     let host = remote::Host::connect(&home, "contract").await.unwrap();
+    let web = dir.path().join("web");
+    let _web = tokio::process::Command::new("/usr/bin/python3")
+        .args([script().as_path(), Path::new("url"), &web])
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    let port = loop {
+        let started = std::fs::read_to_string(&web).unwrap_or_default();
+        if let Some(port) = started.trim_end().strip_prefix("port ") {
+            break port.to_owned();
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
     let repo = dir.path().join("repo");
     seed_repo(&repo);
     let project = host.project(&repo).await.unwrap();
     let mut contract = Contract {
         host,
-        blocks: docs(&log),
+        blocks: docs(&log, format!("http://127.0.0.1:{port}/sign-in")),
         used: repo.join("used.jsonl"),
         read: 0,
     };
@@ -142,7 +178,15 @@ async fn a_thread_and_its_copies_use_only_the_tools_their_set_gives() {
     let direct = contract.uses(false, &EVERY, "no limit").await;
     assert_eq!(direct, hiring.id());
 
+    tell(&hiring, "spawn").await;
+    let early = contract.uses(false, &EVERY, "a copy without a limit").await;
+
     contract.limit(ToolChoice::ReadOnly).await;
+    let early = project.open(&early).await.unwrap();
+    tell(&early, "tools").await;
+    contract
+        .uses(true, &["read_thing"], "a copy made before the limit")
+        .await;
     tell(&hiring, "tools").await;
     contract
         .uses(true, &["read_thing"], "a session open before the limit")
@@ -190,9 +234,29 @@ async fn a_thread_and_its_copies_use_only_the_tools_their_set_gives() {
     contract
         .uses(true, &["write_thing"], "a copy after its set changed")
         .await;
+    let web = contract.host.look_up_tools("web").await.unwrap();
+    assert!(web.signs_in);
+    for (thread, offered) in [(&everyday, "offered: docs web"), (&hiring, "offered: docs")] {
+        tell(thread, "offered").await;
+        let said = thread.snapshot().await.unwrap().transcript;
+        assert_eq!(said.last().unwrap().text, offered);
+    }
+
     contract.limit(ToolChoice::All).await;
     tell(&hiring, "tools").await;
     contract.uses(false, &EVERY, "the limit ended").await;
+
+    let host = &contract.host;
+    let stored = host.set_value(
+        "leaky",
+        ValueKind::Env,
+        "TOKEN",
+        "tok-1234567890".to_owned().into(),
+    );
+    stored.await.unwrap();
+    let error = host.look_up_tools("leaky").await.unwrap_err();
+    assert!(error.contains("repeats a stored value"), "{error}");
+    assert!(!error.contains("tok-"), "{error}");
     service.stop().await;
 }
 
