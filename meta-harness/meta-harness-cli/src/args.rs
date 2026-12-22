@@ -79,12 +79,22 @@ pub(crate) fn folder(text: &str) -> Result<String, String> {
     if !path.is_dir() {
         return Err(format!("The project {text} is not a folder."));
     }
-    path.into_os_string().into_string().map_err(|_| {
+    path.into_os_string().into_string().map(plain).map_err(|_| {
         format!(
             "The project {text} resolves to a path that is not valid UTF-8; use a folder whose \
              real path is UTF-8."
         )
     })
+}
+
+fn plain(path: String) -> String {
+    match path.strip_prefix(r"\\?\") {
+        Some(rest) => match rest.strip_prefix(r"UNC\") {
+            Some(share) => format!(r"\\{share}"),
+            None => rest.to_owned(),
+        },
+        None => path,
+    }
 }
 
 pub(crate) fn model(text: &str) -> Result<ModelChoice, String> {
@@ -110,6 +120,17 @@ pub(crate) fn permissions(text: &str) -> Result<Permissions, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_folder_is_named_as_the_service_knows_it() {
+        for (resolved, named) in [
+            (r"\\?\C:\code\app", r"C:\code\app"),
+            (r"\\?\UNC\files\code", r"\\files\code"),
+            ("/code/app", "/code/app"),
+        ] {
+            assert_eq!(plain(resolved.to_owned()), named);
+        }
+    }
 
     #[test]
     fn flags_may_stand_anywhere_and_text_after_two_dashes_is_never_a_flag() {

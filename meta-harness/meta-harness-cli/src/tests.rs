@@ -288,6 +288,25 @@ async fn a_script_starts_reads_answers_steers_and_stops_threads() {
     );
     assert_eq!(shown["permissions"], "approval-required");
 
+    let link = dir.join("link");
+    std::os::unix::fs::symlink(&repo, &link).unwrap();
+    let link = link.to_string_lossy();
+    let folder = dir.join("repo/inner");
+    std::fs::create_dir_all(&folder).unwrap();
+    let inner = format!("{link}/inner");
+    let linked = sessions(&host, &["list", "--project", &inner]).await;
+    assert!(linked.unwrap().starts_with(thread));
+    let other = dir.join("other");
+    std::fs::create_dir_all(&other).unwrap();
+    let named = dir.join("named");
+    std::os::unix::fs::symlink(&other, &named).unwrap();
+    let named = named.to_string_lossy();
+    host.add_project(&named).await.unwrap();
+    let (_, there) = started(&host, &other.to_string_lossy(), "Hi", &[]).await;
+    let there = there["thread"].as_str().unwrap();
+    let (there, _) = open(&host, there).await.unwrap();
+    assert_eq!(there.root, named);
+
     let (end, waits) = started(&host, &repo, "wait", &["--detach"]).await;
     assert_eq!(end, End::Completed);
     let waits = waits["thread"].as_str().unwrap();

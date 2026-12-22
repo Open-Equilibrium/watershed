@@ -115,12 +115,16 @@ pub(crate) async fn open(
 }
 
 pub(crate) async fn project(host: &remote::Host, given: &Given<'_>) -> Result<String, String> {
-    let folder = folder(given.one("--project")?.unwrap_or("."))?;
-    let holding = host.projects().await?.into_iter().map(|p| p.root);
+    let named = folder(given.one("--project")?.unwrap_or("."))?;
+    let projects = host.projects().await?.into_iter();
+    let holding = projects.filter_map(|project| {
+        let resolved = folder(&project.root).unwrap_or_else(|_| project.root.clone());
+        let holds = Path::new(&named).starts_with(&resolved);
+        holds.then_some((resolved.len(), project.root))
+    });
     Ok(holding
-        .filter(|root| Path::new(&folder).starts_with(root))
-        .max_by_key(String::len)
-        .unwrap_or(folder))
+        .max_by_key(|(length, _)| *length)
+        .map_or(named, |(_, root)| root))
 }
 
 async fn list(host: &remote::Host, args: &[&str]) -> Result<String, String> {
