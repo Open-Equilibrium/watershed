@@ -29,6 +29,8 @@ abstract interface class CapabilitiesModel {
 
   Future<void> takeOver(String host, BridgeBlockReport block);
 
+  Future<bool> untouched();
+
   Future<Set<String>> unknownSets(Set<String> ids);
 
   Future<List<BridgeSetLeft>> import(String host, BridgeCapabilities desired);
@@ -87,6 +89,9 @@ class LiquidCapabilities implements CapabilitiesModel {
       workspace.capabilitiesTakeOver(host: host, block: block);
 
   @override
+  Future<bool> untouched() => workspace.capabilitiesUntouched();
+
+  @override
   Future<Set<String>> unknownSets(Set<String> ids) async =>
       (await workspace.capabilitiesUnknownSets(setIds: [...ids])).toSet();
 
@@ -116,16 +121,16 @@ class _Host {
   List<BridgeValueKeys> values = const [];
   Set<String> lost = const {};
   Set<String> accepted = const {};
-  bool settled = false;
+  Set<String>? brought;
 
-  bool get asks => !settled && !accepted.containsAll(lost);
+  bool get asks => brought == null && !accepted.containsAll(lost);
 
   void leave() {
     known = null;
     reports.clear();
     lost = const {};
     accepted = const {};
-    settled = false;
+    brought = null;
   }
 
   Map<CapabilityBlock, Object>? get base => known ?? assumed;
@@ -157,8 +162,8 @@ class CapabilitiesSync extends ChangeNotifier {
   AreaItems? _items;
   Map<CapabilityBlock, Object> _desired = const {};
   BridgeHostSets? _sets;
-  final _hadSets = <String>{};
   final _hosts = <String?, _Host>{};
+  Map<String?, _Host> _compared = const {};
   Set<String>? _unkept;
   Timer? _edit;
   Future<void>? _reading;
@@ -220,6 +225,9 @@ class CapabilitiesSync extends ChangeNotifier {
 
   bool online(String? address) => hosts.links.online(address);
 
+  bool _stillHere(String? address, _Host host) =>
+      online(address) && following(address) && identical(_hosts[address], host);
+
   List<BridgeValueKeys>? valuesOn(String? address) => switch (_hosts[address]) {
     final host? when host.known != null => host.values,
     _ => null,
@@ -279,10 +287,17 @@ class CapabilitiesSync extends ChangeNotifier {
     }
     if (_disposed) return;
     final first = _items == null;
+    final undone =
+        !_idsOf(export.sets).containsAll(_idsOf(_sets)) ||
+        items.items.isEmpty && _items?.items.isNotEmpty == true;
+    if (undone) {
+      for (final host in _hosts.values) {
+        host.accepted = const {};
+      }
+    }
     _items = items;
     _desired = desired;
     _sets = export.sets;
-    _hadSets.addAll(_idsOf(_sets));
     _unkept = unkept;
     if (items.items.isNotEmpty) _setFirstOpen(null);
     checks?.checkAll(_codeFiles(items));
@@ -334,7 +349,13 @@ class CapabilitiesSync extends ChangeNotifier {
     if (_disposed || _items == null) return;
     checks?.checkAll(_codeFiles(_items!), retryUnchecked: true);
     var changed = false;
-    for (final address in hosts.addresses) {
+    final addresses = hosts.addresses;
+    _hosts.removeWhere((address, host) {
+      if (addresses.contains(address)) return false;
+      host.answer?.cancel();
+      return true;
+    });
+    for (final address in addresses) {
       final before = _hosts[address];
       final host = _hostAt(address);
       changed |= before != null && !identical(before, host);
@@ -343,7 +364,7 @@ class CapabilitiesSync extends ChangeNotifier {
       if (!up && host.offlineSince == null) {
         host
           ..offlineSince = _clock()
-          ..settled = false;
+          ..brought = null;
         changed = true;
       } else if (up && host.offlineSince != null) {
         host.offlineSince = null;
@@ -362,6 +383,11 @@ class CapabilitiesSync extends ChangeNotifier {
           unawaited(_checkFirstOpen().catchError(failed));
         }
       }
+    }
+    if ((_firstOpen != null || _checking) &&
+        _items!.items.isEmpty &&
+        _compared.entries.any((at) => !_stillHere(at.key, at.value))) {
+      unawaited(_checkFirstOpen().catchError(failed));
     }
     if (changed) {
       notifyListeners();
@@ -490,12 +516,16 @@ class CapabilitiesSync extends ChangeNotifier {
     try {
       final environment = host.environment;
       if (!await _onArea(address, environment, follows)) return;
-      if (!host.settled) {
-        host.lost = await _unknown(await _setsOn(address, environment));
+      var brought = host.brought;
+      if (brought == null || (await _unknown(brought)).isNotEmpty) {
+        host.brought = null;
+        final ids = _idsOf(await _setsOn(address, environment));
+        host.lost = await _unknown(ids);
         if (host.asks) {
           host.failure = null;
           return;
         }
+        brought = ids.difference(host.lost);
       }
       final send = await _forHost(address, host, held, desired);
       final report = await hosts.links.apply(
@@ -511,7 +541,9 @@ class CapabilitiesSync extends ChangeNotifier {
       _record(host, send, report);
       host
         ..held = (sets: sets)
-        ..settled = true
+        ..brought = brought
+        ..lost = const {}
+        ..accepted = const {}
         ..overwrite.removeAll(overwrite);
     } on Object catch (error) {
       if (online(address)) {
@@ -569,11 +601,12 @@ class CapabilitiesSync extends ChangeNotifier {
   }
 
   bool _asks(String? address) =>
-      online(address) && _hosts[address]?.asks == true;
+      _firstOpen == null && online(address) && _hosts[address]?.asks == true;
 
   void _accept(String? address, _Host host) {
+    if (!_asks(address)) return;
     host.accepted = host.lost;
-    unawaited(_apply(address));
+    unawaited(_apply(address, compared: host));
   }
 
   ItemOnHost? stateOf(String? address, CapabilityBlock block) {
@@ -748,9 +781,11 @@ class CapabilitiesSync extends ChangeNotifier {
         kind: FootKind.asks,
       );
     }
-    var failed = 0;
+    final host = _hosts[address];
+    final refused = online(address) && host?.failure != null;
+    var failed = refused ? setChanges(host?.held?.sets, _sets) : 0;
     var waiting = _waitingSets(address);
-    for (final block in {...blocks, ...?_hosts[address]?.reports.keys}) {
+    for (final block in {...blocks, ...?host?.reports.keys}) {
       switch (stateOf(address, block)) {
         case Failed():
           failed++;
@@ -759,11 +794,11 @@ class CapabilitiesSync extends ChangeNotifier {
         default:
       }
     }
-    if (failed > 0) {
+    if (refused || failed > 0) {
       return FootRow(
         address: address,
         name: nameOf(address),
-        text: 'Can’t write · $failed failed',
+        text: ['Can’t write', if (failed > 0) '$failed failed'].join(' · '),
         kind: FootKind.failed,
       );
     }
@@ -845,12 +880,13 @@ class CapabilitiesSync extends ChangeNotifier {
     final follows = _follows;
     if (items == null || follows == null || items.items.isNotEmpty) return;
     final held = <String?, Map<CapabilityBlock, Object>>{};
-    final compared = <String?, _Host>{};
+    final compared = _compared = {
+      for (final address in followers)
+        if (online(address)) address: _hostAt(address),
+    };
     final sets = <String?, BridgeHostSets?>{};
     final lost = <String?, Set<String>?>{};
-    for (final address in followers) {
-      if (!online(address)) continue;
-      final host = compared[address] = _hostAt(address);
+    for (final MapEntry(key: address, value: host) in compared.entries) {
       final environment = host.environment;
       try {
         if (!await _onArea(address, environment, follows)) continue;
@@ -862,7 +898,7 @@ class CapabilitiesSync extends ChangeNotifier {
         );
         try {
           sets[address] = await _setsOn(address, environment);
-          lost[address] = await _unknown(sets[address]);
+          lost[address] = await _unknown(_idsOf(sets[address]));
         } on Object {
           lost[address] = null;
         }
@@ -873,10 +909,12 @@ class CapabilitiesSync extends ChangeNotifier {
           ..failedAt = _clock();
       }
     }
-    if (_disposed || _items?.items.isNotEmpty == true) return;
+    if (_disposed || _recheck || _items?.items.isNotEmpty == true) return;
     final holding = {
       for (final MapEntry(:key, :value) in held.entries)
-        if (value.isNotEmpty) key: value,
+        if (value.isNotEmpty ||
+            !compared[key]!.accepted.containsAll(lost[key] ?? const {}))
+          key: value,
     };
     if (holding.isEmpty) {
       _setFirstOpen(null);
@@ -890,31 +928,44 @@ class CapabilitiesSync extends ChangeNotifier {
     final agree = versions.every(
       (version) => sameConfig(version, versions.first),
     );
-    final all = {
-      for (final address in holding.keys) address: compared[address]!,
+    Map<String?, _Host> all() => {
+      for (final address in holding.keys)
+        if (_stillHere(address, compared[address]!))
+          address: compared[address]!,
     };
-    if (agree) {
+    final untouched = agree && _firstOpen == null && await model.untouched();
+    if (_disposed || _recheck || _items?.items.isNotEmpty == true) return;
+    if (untouched) {
       for (final from in threadsFirst(holding.keys.toList())) {
         if (holding.keys.any((other) => _lostWith(lost, other, from) != 0)) {
           continue;
         }
-        await _import(from, holding[from]!, sets[from], all);
+        await _import(from, holding[from]!, sets[from], all(), () {
+          compared[from]!.accepted = lost[from]!;
+        });
         return;
       }
     }
     Future<void> takeOver(String? address) async {
-      final agreed = agree && all.containsKey(address)
-          ? all
+      if (!_stillHere(address, compared[address]!)) return;
+      final config = held[address]!;
+      final agreed = agree && config.isNotEmpty
+          ? all()
           : {address: compared[address]!};
-      await _import(address, held[address]!, sets[address], agreed, () {
+      await _import(address, config, sets[address], agreed, () {
         for (final MapEntry(:key, :value) in lost.entries) {
-          if (value != null) compared[key]!.accepted = value;
+          final host = compared[key]!;
+          if (value != null &&
+              _stillHere(key, host) &&
+              (config.isNotEmpty || key == address)) {
+            host.accepted = value;
+          }
         }
       });
     }
 
     _setFirstOpen(
-      _firstOpenOf(held, lost, threadsFirst(held.keys.toList()), takeOver),
+      _firstOpenOf(held, lost, threadsFirst(holding.keys.toList()), takeOver),
     );
   }
 
@@ -925,10 +976,8 @@ class CapabilitiesSync extends ChangeNotifier {
   Future<BridgeHostSets?> _setsOn(String? address, String? environment) async =>
       (await hosts.links.sets(address, environment: environment)).sets;
 
-  Future<Set<String>> _unknown(BridgeHostSets? sets) async {
-    final ids = _idsOf(sets).difference(_hadSets);
-    return ids.isEmpty ? ids : await model.unknownSets(ids);
-  }
+  Future<Set<String>> _unknown(Set<String> ids) async =>
+      ids.isEmpty ? ids : await model.unknownSets(ids);
 
   int? _lostWith(
     Map<String?, Set<String>?> lost,
@@ -948,10 +997,15 @@ class CapabilitiesSync extends ChangeNotifier {
   FirstOpen _firstOpenOf(
     Map<String?, Map<CapabilityBlock, Object>> held,
     Map<String?, Set<String>?> lost,
-    List<String?> order,
+    List<String?> choices,
     Future<void> Function(String? address) takeOver,
   ) {
-    final primary = order.first;
+    final primary = choices.first;
+    final order = [
+      ...choices,
+      for (final address in threadsFirst(held.keys.toList()))
+        if (!choices.contains(address)) address,
+    ];
     return FirstOpen(
       area: _follows?.name ?? '',
       followers: [for (final address in followers) nameOf(address)],
@@ -968,13 +1022,19 @@ class CapabilitiesSync extends ChangeNotifier {
                 : differenceCount(held[address]!, held[primary]!),
             differsFrom: nameOf(primary),
             setsWarning: switch ([
-              for (final other in order) _lostWith(lost, address, other) ?? -1,
+              if (!choices.contains(address) && lost[address] != null)
+                0
+              else
+                for (final other in choices)
+                  _lostWith(lost, address, other) ?? -1,
             ].reduce(max)) {
               0 => null,
               -1 => setsWarning(nameOf(address), null),
               final count => setsOnlyFrom(nameOf(address), count),
             },
-            takeOver: () => takeOver(address),
+            takeOver: choices.contains(address)
+                ? () => takeOver(address)
+                : null,
           ),
         for (final address in followers)
           if (!held.containsKey(address))
@@ -998,9 +1058,9 @@ class CapabilitiesSync extends ChangeNotifier {
   ]) async {
     final name = nameOf(address);
     final left = await model.import(name, capabilitiesOf(config, sets: sets));
-    taken?.call();
     _setFirstOpen(null);
     await _read(fresh: true);
+    taken?.call();
     for (final host in agreed.values) {
       host.overwrite.addAll(config.keys);
     }
@@ -1029,6 +1089,7 @@ class CapabilitiesSync extends ChangeNotifier {
     if (_disposed || (_firstOpen == null && next == null)) return;
     _firstOpen = next;
     notifyListeners();
+    _publish();
   }
 
   @override

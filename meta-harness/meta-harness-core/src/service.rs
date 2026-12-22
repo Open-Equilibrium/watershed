@@ -822,7 +822,7 @@ impl Session {
                     .await
                     .retain(|(known, _)| *known != thread.id);
                 project.delete(&thread, worktree).await?;
-                to(sets::forget(&self.shared, &thread.id)?)
+                to(sets::removed(&self.shared.store, &thread.id)?)
             }
             ProjectCall::Archive { thread, archived } => {
                 to(project.archive(&thread, archived).await?)

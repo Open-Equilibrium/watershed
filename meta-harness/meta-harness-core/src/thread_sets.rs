@@ -51,14 +51,16 @@ pub(crate) async fn push(
     client: &crate::t3::Client,
     thread: &str,
     tools: &ToolChanges,
-) -> Result<(), String> {
-    client
-        .dispatch(json!({
-            "type": "thread.tool-overrides.set",
-            "threadId": thread,
-            "toolOverrides": to_t3(tools),
-        }))
-        .await
+) -> Result<u64, String> {
+    let command = json!({
+        "type": "thread.tool-overrides.set",
+        "threadId": thread,
+        "toolOverrides": to_t3(tools),
+    });
+    let answer = client
+        .command("orchestration.dispatchCommand", command)
+        .await?;
+    Ok(answer["sequence"].as_u64().unwrap_or_default())
 }
 
 pub(crate) fn from_t3(overrides: &Value) -> ToolChanges {

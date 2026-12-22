@@ -201,6 +201,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<List<String>> capabilitiesUnknownSets({required List<String> setIds});
 
+  Future<bool> capabilitiesUntouched();
+
   Future<void> changeRepository({
     required String sourceId,
     required BridgeSourceRepository repositoryTo,

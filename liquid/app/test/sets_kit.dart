@@ -165,7 +165,11 @@ Finder row(String label) => find.byKey(Key('set $label'));
 Finder inRow(String label, Finder matching) =>
     find.descendant(of: row(label), matching: matching);
 
-Finder toolSwitch(String name) => find.byKey(Key('switch $name'));
+Finder toolSwitch(String name, {bool? server}) => find.byKey(
+  Key(
+    'switch ${server ?? !setSkills.contains(name) ? 'server' : 'skill'} $name',
+  ),
+);
 
 Future<void> typeInComposer(WidgetTester tester, String text) async {
   await tester.enterText(find.byKey(const Key('composer')), text);
