@@ -26,6 +26,7 @@ pub struct Pending {
     pub actor: Actor,
     pub title: String,
     pub pages: Vec<PageId>,
+    pub tables: Vec<BlockId>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -113,6 +114,7 @@ impl<S: Store> Workspace<S> {
         let mut pending = Vec::new();
         for action in self.store.reviews()? {
             let mut pages: Vec<PageId> = Vec::new();
+            let mut tables: Vec<BlockId> = Vec::new();
             for (document, _) in &action.changes {
                 let shown = match document {
                     Document::Page(page) => vec![page.clone()],
@@ -123,8 +125,16 @@ impl<S: Store> Workspace<S> {
                     _ => Vec::new(),
                 };
                 for page in shown {
-                    if titles.contains_key(&page) && !pages.contains(&page) {
+                    if pages.contains(&page) {
+                        continue;
+                    }
+                    if titles.contains_key(&page) {
                         pages.push(page);
+                    } else if let Ok(Some(table)) = self.table_of_row_page(&page) {
+                        pages.push(page);
+                        if !tables.contains(&table) {
+                            tables.push(table);
+                        }
                     }
                 }
             }
@@ -134,6 +144,7 @@ impl<S: Store> Workspace<S> {
                 at: action.at,
                 actor: action.actor,
                 pages,
+                tables,
             });
         }
         Ok(pending)
@@ -142,6 +153,9 @@ impl<S: Store> Workspace<S> {
     pub fn review_marks(&mut self, page: &PageId) -> Result<ReviewMarks, Error> {
         let mut documents = self.page_documents(page)?;
         documents.push(Document::Area(self.area_of(page)?));
+        if let Some((table, _)) = self.row_of(page)? {
+            documents.push(Document::Table(table));
+        }
         let mut marks = ReviewMarks::default();
         let mut seen: HashSet<(&str, String, String, String)> = HashSet::new();
         for action in self.store.reviews()? {

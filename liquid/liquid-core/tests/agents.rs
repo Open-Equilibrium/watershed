@@ -673,3 +673,100 @@ fn protection_keeps_only_selected_writers_and_roles_in_use_cannot_be_removed() {
     office.edit(remove()).unwrap();
     assert_eq!(office.w.allows(&role, &table), Err(Error::NotFound));
 }
+
+#[test]
+fn a_row_page_follows_the_access_to_its_table() {
+    let (mut w, area, page) = private_page("Ticket board");
+    let tickets = table(&mut w, &page, "Tickets").0;
+    let bug = row(&mut w, &tickets);
+    let own = w.row_page(&tickets, &bug).unwrap();
+    section(&mut w, &own, None, "Steps");
+    let on_table = |allows| Grant {
+        target: Target::Table(tickets.clone()),
+        allows,
+    };
+    let write = Mutation::AddSection {
+        id: None,
+        page: own.clone(),
+        after: None,
+        text: "From the agent".into(),
+    };
+    let role = role(&mut w, vec![on_table(READ)], Sensitive::ALL.into());
+    let refused = apply(
+        &mut w,
+        Mutation::CreateRole {
+            setup: RoleSetup {
+                name: "Row".into(),
+                grants: vec![Grant {
+                    target: Target::Page(own.clone()),
+                    allows: EDIT,
+                }],
+                sensitive: Vec::new(),
+            },
+        },
+    );
+    assert!(matches!(refused, Err(Error::Refused(_))), "{refused:?}");
+    allow_role(&mut w, role.clone());
+    let scribe = w
+        .agent_actor(
+            "desk",
+            "t",
+            Some(&AgentProfileId::new("scribe")),
+            &mut vec![],
+        )
+        .unwrap();
+    let read =
+        |w: &mut Workspace, page: &str| w.cli(scribe.clone(), "page read", json!({ "page": page }));
+    let rows = w
+        .cli(scribe.clone(), "table rows", json!({"table": "Tickets"}))
+        .unwrap()
+        .0;
+    assert_eq!(rows["rows"][0]["page"], own.to_string());
+    for name in [own.to_string(), bug.to_string()] {
+        let answer = read(&mut w, &name).unwrap().0;
+        assert_eq!(answer["page"], own.to_string());
+        assert!(answer["markdown"].as_str().unwrap().contains("Steps"));
+    }
+    let as_scribe = |w: &mut Workspace| {
+        w.apply(Request {
+            actor: scribe.clone(),
+            origin: Origin::Cli,
+            mutation: write.clone(),
+        })
+    };
+    assert!(matches!(
+        as_scribe(&mut w),
+        Err(Error::Denied { capability: Capability::Apply, table }) if table == "Tickets"
+    ));
+    let set = |w: &mut Workspace, grants| {
+        let setup = RoleSetup {
+            name: "Narrow".into(),
+            grants,
+            sensitive: Vec::new(),
+        };
+        let role = role.clone();
+        apply(w, Mutation::SetRole { role, setup }).unwrap();
+    };
+    set(&mut w, vec![on_table(EDIT)]);
+    as_scribe(&mut w).unwrap();
+    let pending = w.to_review().unwrap();
+    assert_eq!(pending[0].pages, [own.clone()]);
+    assert_eq!(pending[0].tables, [tickets.clone()]);
+    assert_eq!(w.review_marks(&own).unwrap().blocks.len(), 1);
+    let on_area = Grant {
+        target: Target::Area(area),
+        allows: EDIT,
+    };
+    set(&mut w, vec![on_area]);
+    as_scribe(&mut w).unwrap();
+    let protect = Mutation::ProtectTable {
+        table: tickets,
+        roles: Vec::new(),
+    };
+    apply(&mut w, protect).unwrap();
+    assert!(matches!(as_scribe(&mut w), Err(Error::Denied { .. })));
+    set(&mut w, Vec::new());
+    for name in [own.to_string(), bug.to_string()] {
+        assert_eq!(read(&mut w, &name).unwrap_err().code, "not_found");
+    }
+}

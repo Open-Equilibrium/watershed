@@ -10,7 +10,7 @@ use crate::workspace::{Loaded, Workspace, Written};
 use crate::{BlockId, BlockKind, Changed, Document, Error, Mutation, PageId, RowId, database};
 
 const ROW: &str = "row";
-const FIXED: &str = "This Page belongs to a row: it is named by the row's first field and moves, is protected and is deleted with it.";
+pub(crate) const FIXED: &str = "This Page belongs to a row: it is named by the row's first field and moves, is protected and is deleted with it.";
 
 fn digest(table: &BlockId, row: &RowId) -> [u8; 16] {
     let hash = Sha256::digest(format!("row-page/{table}/{row}"));
@@ -93,6 +93,34 @@ impl<S: Store> Workspace<S> {
             }
         }
         Ok(None)
+    }
+
+    pub(crate) fn row_title(&mut self, table: &BlockId, row: &RowId) -> Result<String, Error> {
+        let doc = self.doc(&Document::Table(table.clone()))?;
+        let first = database::read(doc, table)?.and_then(|read| read.fields.into_iter().next());
+        Ok(match first {
+            Some(first) => database::any_cell(doc, table, row, &first)
+                .map(|cell| cell.text(&first))
+                .unwrap_or_default(),
+            None => String::new(),
+        })
+    }
+
+    pub(crate) fn titled_row_pages(
+        &mut self,
+        table: &BlockId,
+    ) -> Result<Vec<(PageId, String)>, Error> {
+        let rows: Vec<RowId> = self.table_index(table)?.1.written_rows().cloned().collect();
+        rows.iter()
+            .map(|row| Ok((self.row_page(table, row)?, self.row_title(table, row)?)))
+            .collect()
+    }
+
+    pub fn row_page_title(&mut self, page: &PageId) -> Result<Option<String>, Error> {
+        match self.row_of(page)? {
+            Some((table, row)) => self.row_title(&table, &row).map(Some),
+            None => Ok(None),
+        }
     }
 
     pub(crate) fn unwritten_row_page(&self, page: &PageId) -> Result<Loaded, Error> {

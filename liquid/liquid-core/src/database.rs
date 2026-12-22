@@ -692,6 +692,18 @@ pub(crate) fn remove_row(
     Ok(())
 }
 
+pub(crate) fn any_cell(
+    doc: &AutoCommit,
+    block: &BlockId,
+    row: &RowId,
+    field: &Field,
+) -> Option<Cell> {
+    let blocks = model::child(doc, &automerge::ROOT, BLOCKS)?;
+    let rows = model::child(doc, &model::child(doc, &blocks, block.as_str())?, ROWS)?;
+    let kinds = HashMap::from([(field.id.to_string(), field.kind)]);
+    cells(doc, &rows, row.as_str(), &kinds).remove(field.id.as_str())
+}
+
 pub(crate) fn mark_row(
     doc: &mut AutoCommit,
     index: &mut Index,

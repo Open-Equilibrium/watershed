@@ -1023,6 +1023,17 @@ impl Mutation {
         }
     }
 
+    pub(crate) fn row(&self) -> Option<(&BlockId, &RowId)> {
+        match self {
+            Self::SetCell { block, row, .. }
+            | Self::SetCells { block, row, .. }
+            | Self::SetFirstCell { block, row, .. }
+            | Self::MoveRow { block, row, .. }
+            | Self::RemoveRow { block, row } => Some((block, row)),
+            _ => None,
+        }
+    }
+
     pub(crate) fn recorded(self) -> Self {
         match self {
             Self::ImportMarkdown {

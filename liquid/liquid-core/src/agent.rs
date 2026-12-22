@@ -653,9 +653,12 @@ impl<S: Store> Workspace<S> {
                 .into_iter()
                 .find(|known| known.id == *area)
                 .map_or_else(String::new, |known| known.name),
-            Scope::Page(page) => self
-                .any_page(page)
-                .map_or_else(String::new, |(_, title)| title),
+            Scope::Page(page) => match self.row_of(page)? {
+                Some((table, _)) => self.table_name(&table)?.unwrap_or_default(),
+                None => self
+                    .any_page(page)
+                    .map_or_else(String::new, |(_, title)| title),
+            },
             Scope::Table(table) => self.table_name(table)?.unwrap_or_default(),
             Scope::Source(source) => self.any_source_name(source).unwrap_or_default(),
         })

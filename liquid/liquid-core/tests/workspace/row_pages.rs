@@ -1,6 +1,6 @@
 use liquid_core::{
-    AreaId, BlockId, Cell, Document, Error, FieldId, FieldKind, Found, MemoryStore, Mutation,
-    PageId, RowId, Store, Write,
+    AreaId, BlockId, Cell, Document, EntryQuery, Error, FieldId, FieldKind, Found, MemoryStore,
+    Mutation, PageId, RowId, Store, Write,
 };
 
 use super::{entries, texts};
@@ -284,4 +284,105 @@ fn a_linked_row_says_that_it_has_a_page() {
     section(&mut t.w, &page, None, "Goal");
     assert_eq!(shown(&mut t.w), [epic]);
     let _ = &t.name;
+}
+
+fn titles(w: &mut Workspace, page: &PageId) -> Vec<String> {
+    let query = EntryQuery {
+        page: Some(page.clone()),
+        actor: None,
+        origin: None,
+        before: None,
+        block: None,
+        agents: false,
+        to_review: false,
+        limit: 50,
+    };
+    let entries = w.entries(&query).unwrap().entries;
+    entries.into_iter().map(|entry| entry.title).collect()
+}
+
+#[test]
+fn the_history_of_a_row_page_lists_the_row_and_its_text() {
+    let mut t = tickets();
+    let other = row(&mut t.w, &t.table);
+    set_cell(
+        &mut t.w,
+        &t.table,
+        &other,
+        &t.name,
+        Cell::Text("Other".into()),
+    );
+    let page = t.w.row_page(&t.table, &t.row).unwrap();
+    assert_eq!(
+        titles(&mut t.w, &page),
+        ["Changed a cell of “Tickets”", "Added a row to “Tickets”"]
+    );
+    let (text, _) = section(&mut t.w, &page, None, "Steps");
+    let then = entries(&mut t.w)[0].actions[0].clone();
+    assert_eq!(
+        titles(&mut t.w, &page)[0],
+        "Edited text on “CSV export breaks”"
+    );
+    apply(&mut t.w, splice(&page, &text, 5, 0, " to see it")).unwrap();
+    let words = Cell::Text("Commas break the export".into());
+    set_cell(&mut t.w, &t.table, &t.row, &t.name, words);
+    let both = t.w.row_version(&page, &then).unwrap();
+    assert!(both.text && both.fields);
+    assert!(!t.w.versions(&page).unwrap().is_empty());
+    let mut old = t.w.preview(&page, &then).unwrap();
+    assert_eq!(texts_of(&mut old, &page), ["Steps"]);
+    let cells = old.rows(&t.table, &all()).unwrap().rows[0].cells.clone();
+    assert_eq!(cells[0].1, Cell::Text("CSV export breaks".into()));
+
+    t.w.restore(&owner(), &page, &then).unwrap();
+    assert_eq!(texts(&mut t.w, &page), [["Steps"]]);
+    let left = t.w.row_version(&page, &then).unwrap();
+    assert!(!left.text && left.fields);
+    let name = |w: &mut Workspace| w.rows(&t.table, &all()).unwrap().rows[0].cells[0].1.clone();
+    assert_eq!(name(&mut t.w), Cell::Text("Commas break the export".into()));
+    t.w.restore_fields(&owner(), &page, &then).unwrap();
+    assert_eq!(name(&mut t.w), Cell::Text("CSV export breaks".into()));
+    assert_eq!(texts(&mut t.w, &page), [["Steps"]]);
+    assert_eq!(
+        t.w.restore_fields(&owner(), &page, &then),
+        Err(Error::NoChange)
+    );
+}
+
+fn texts_of(w: &mut Workspace, page: &PageId) -> Vec<String> {
+    texts(w, page).concat()
+}
+
+#[test]
+fn restoring_a_row_page_from_before_its_first_block_empties_it() {
+    let mut t = tickets();
+    let before = entries(&mut t.w)[0].actions[0].clone();
+    let page = t.w.row_page(&t.table, &t.row).unwrap();
+    section(&mut t.w, &page, None, "Steps");
+    let differs = t.w.row_version(&page, &before).unwrap();
+    assert!(differs.text && !differs.fields);
+    let mut old = t.w.preview(&page, &before).unwrap();
+    assert!(texts(&mut old, &page).is_empty());
+    t.w.restore(&owner(), &page, &before).unwrap();
+    assert!(texts(&mut t.w, &page).is_empty());
+    assert_eq!(marked(&mut t.w, &t.table), [false]);
+}
+
+#[test]
+fn a_restored_table_brings_its_rows_back_with_their_pages() {
+    let mut t = tickets();
+    let page = t.w.row_page(&t.table, &t.row).unwrap();
+    let added = entries(&mut t.w)
+        .into_iter()
+        .find(|entry| entry.title.starts_with("Added a row"))
+        .unwrap();
+    section(&mut t.w, &page, None, "Fields with commas break.");
+    let then = entries(&mut t.w)[0].actions[0].clone();
+    t.w.revert(&owner(), &added.actions).unwrap();
+    assert_eq!(found(&mut t.w, "commas"), 0);
+    assert_eq!(t.w.row_page(&t.table, &t.row), Err(Error::NotFound));
+    t.w.restore(&owner(), &t.board, &then).unwrap();
+    assert_eq!(marked(&mut t.w, &t.table), [true]);
+    assert_eq!(found(&mut t.w, "commas"), 1);
+    assert_eq!(texts(&mut t.w, &page), [["Fields with commas break."]]);
 }

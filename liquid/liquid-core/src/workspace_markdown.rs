@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -8,8 +8,8 @@ use crate::store::Store;
 use crate::workspace::{Loaded, Workspace, Written};
 use crate::{
     AreaId, BlockId, BlockKind, Cell, Changed, Created, Document, Error, FieldKind, Layout, Media,
-    Mutation, PageId, Permission, Place, SourceId, SourceList, SourceTabId, TextMark, View, ViewId,
-    conversation, section,
+    Mutation, PageId, Permission, Place, RowId, SourceId, SourceList, SourceTabId, TextMark, View,
+    ViewId, conversation, section,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -594,35 +594,41 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Export, Error> {
         let area = self.area_of(page)?;
         let all = self.pages(&area)?;
-        let root = all
-            .iter()
-            .find(|entry| &entry.id == page)
-            .ok_or(Error::NotFound)?;
+        let title = match all.iter().find(|entry| &entry.id == page) {
+            Some(root) => root.title.clone(),
+            None => self.row_page_title(page)?.ok_or(Error::NotFound)?,
+        };
         let mut paths: Vec<(PageId, String, String)> = Vec::new();
-        let name = file_name(&root.title);
-        paths.push((root.id.clone(), root.title.clone(), format!("{name}.md")));
+        let name = file_name(&title);
+        paths.push((page.clone(), title, format!("{name}.md")));
+        let mut used: HashSet<String> = HashSet::new();
         let mut at = 0;
         while subpages && at < paths.len() {
             let (parent, _, path) = paths[at].clone();
             let folder = path.strip_suffix(".md").unwrap_or(&path).to_string();
-            let mut used: Vec<String> = Vec::new();
-            for child in all
+            let mut children: Vec<(PageId, String, String)> = all
                 .iter()
                 .filter(|entry| entry.parent.as_ref() == Some(&parent))
-            {
-                let base = file_name(&child.title);
-                let mut name = base.clone();
-                let mut count = 1;
-                while used.contains(&name.to_lowercase()) {
-                    count += 1;
-                    name = format!("{base} {count}");
+                .map(|child| (child.id.clone(), child.title.clone(), folder.clone()))
+                .collect();
+            for (table, name) in self.shown_tables(&parent, by)? {
+                let folder = format!("{folder}/{}", file_name(&name));
+                for (row_page, title) in self.titled_row_pages(&table)? {
+                    if !paths.iter().any(|(known, _, _)| *known == row_page) {
+                        children.push((row_page, title, folder.clone()));
+                    }
                 }
-                used.push(name.to_lowercase());
-                paths.push((
-                    child.id.clone(),
-                    child.title.clone(),
-                    format!("{folder}/{name}.md"),
-                ));
+            }
+            for (id, title, folder) in children {
+                let base = format!("{folder}/{}", file_name(&title));
+                let mut path = base.clone();
+                let mut count = 1;
+                while used.contains(&path.to_lowercase()) {
+                    count += 1;
+                    path = format!("{base} {count}");
+                }
+                used.insert(path.to_lowercase());
+                paths.push((id, title, format!("{path}.md")));
             }
             at += 1;
         }
@@ -635,7 +641,8 @@ impl<S: Store> Workspace<S> {
             left_out: Vec::new(),
         };
         for (id, title, path) in &paths {
-            let items = self.page_items(id, by, &mut export.left_out)?;
+            let mut items = self.row_items(id, by)?;
+            items.extend(self.page_items(id, by, &mut export.left_out)?);
             let link = |url: &str| -> String {
                 let Some(target) = url.strip_prefix(PAGE_LINK) else {
                     return url.to_string();
@@ -655,6 +662,40 @@ impl<S: Store> Workspace<S> {
             });
         }
         Ok(export)
+    }
+
+    fn shown_tables(
+        &mut self,
+        page: &PageId,
+        by: &Permission,
+    ) -> Result<Vec<(BlockId, String)>, Error> {
+        let mut tables: Vec<(BlockId, String)> = Vec::new();
+        for view in self.views(page, 0, usize::MAX)? {
+            if view.kind == BlockKind::Database
+                && !tables.iter().any(|(known, _)| *known == view.block)
+                && let Some(name) = self.table_name(&view.block)?
+                && self
+                    .permission_allows(by, &Scope::Table(view.block.clone()))?
+                    .read
+            {
+                tables.push((view.block, name));
+            }
+        }
+        Ok(tables)
+    }
+
+    fn row_items(&mut self, page: &PageId, by: &Permission) -> Result<Vec<Item>, Error> {
+        let Some((table, row)) = self.row_of(page)? else {
+            return Ok(Vec::new());
+        };
+        let mut rows = self.table_rows(&table, by, Some(&row))?;
+        for cells in &mut rows {
+            cells.drain(..1.min(cells.len()));
+        }
+        Ok(match rows.first() {
+            Some(names) if !names.is_empty() => vec![Item::Table(rows)],
+            _ => Vec::new(),
+        })
     }
 
     pub fn markdown_of_views(
@@ -749,7 +790,7 @@ impl<S: Store> Workspace<S> {
                     .permission_allows(by, &Scope::Table(view.block.clone()))?
                     .read
                 {
-                    items.push(Item::Table(self.table_rows(&view.block, by)?));
+                    items.push(Item::Table(self.table_rows(&view.block, by, None)?));
                 } else {
                     left_out.push(LeftOut {
                         kind: BlockKind::Database,
@@ -792,7 +833,12 @@ impl<S: Store> Workspace<S> {
         Ok(markdown::write(None, &items, &|url: &str| url.to_string()))
     }
 
-    fn table_rows(&mut self, table: &BlockId, by: &Permission) -> Result<Vec<Vec<String>>, Error> {
+    fn table_rows(
+        &mut self,
+        table: &BlockId,
+        by: &Permission,
+        only: Option<&RowId>,
+    ) -> Result<Vec<Vec<String>>, Error> {
         let database = self.database(table)?;
         let hidden = match &database {
             Some(database) => self.hidden_fields(by, table, database, &[])?,
@@ -810,7 +856,15 @@ impl<S: Store> Workspace<S> {
             totals: Vec::new(),
         };
         let mut rows = vec![fields.iter().map(|field| field.name.clone()).collect()];
-        for row in self.rows(table, &query)?.rows {
+        let shown = match only {
+            Some(row) => {
+                let mut shown = vec![self.calculated_row(table, row)?];
+                self.link_names(table, &mut shown)?;
+                shown
+            }
+            None => self.rows(table, &query)?.rows,
+        };
+        for row in shown {
             rows.push(
                 fields
                     .iter()

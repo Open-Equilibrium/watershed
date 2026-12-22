@@ -7,6 +7,7 @@ use crate::database::{self, Database, Field};
 use crate::database_query::{Filter, GroupUnit, Match, RowQuery, Sort};
 use crate::role::Scope;
 use crate::row_json::row_fields;
+use crate::row_page::id_of;
 use crate::store::Store;
 use crate::{
     BlockId, Cell, Created, FieldId, FieldKind, Mutation, Place, Row, RowId, TableEntry, Workspace,
@@ -45,9 +46,12 @@ fn cell_of(field: &Field, text: &str) -> Result<Cell, Failure> {
     })
 }
 
-fn row_json(database: &Database, row: &Row, hidden: &[FieldId]) -> Value {
+fn row_json(table: &BlockId, database: &Database, row: &Row, hidden: &[FieldId]) -> Value {
     let (cells, withheld) = row_fields(database, row, hidden);
     let mut listed = json!({"id": row.id.to_string(), "cells": cells});
+    if row.page {
+        listed["page"] = json!(id_of(table, &row.id).to_string());
+    }
     if !withheld.is_empty() {
         listed["hidden"] = json!(withheld);
     }
@@ -108,7 +112,7 @@ fn row_id(call: &Call) -> Result<RowId, Failure> {
 }
 
 impl<S: Store> Workspace<S> {
-    fn readable_tables(&mut self, call: &Call) -> Result<Vec<TableEntry>, Failure> {
+    pub(crate) fn readable_tables(&mut self, call: &Call) -> Result<Vec<TableEntry>, Failure> {
         let mut found = Vec::new();
         for table in self.tables()? {
             if self.may_read(call, &Scope::Table(table.id.clone()))? {
@@ -242,7 +246,7 @@ impl<S: Store> Workspace<S> {
         let rows = page
             .rows
             .iter()
-            .map(|row| row_json(&database, row, &hidden));
+            .map(|row| row_json(&table, &database, row, &hidden));
         Ok(json!({
             "rows": rows.collect::<Vec<_>>(),
             "count": page.count,

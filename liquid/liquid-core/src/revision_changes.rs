@@ -5,7 +5,7 @@ use automerge::{AutoCommit, ChangeHash, ObjType, Prop, ROOT, ReadDoc, Value};
 use crate::model::{self, AREAS, BLOCKS, KIND, NAME, PAGES, TABLES, TITLE};
 use crate::store::Store;
 use crate::workspace::Workspace;
-use crate::{Action, ActionId, BlockId, Document, Error, PageId};
+use crate::{Action, ActionId, BlockId, Document, Error, PageId, RowId};
 
 const LIMIT: usize = 300;
 const SKIP: &[&str] = &[
@@ -291,6 +291,17 @@ impl<S: Store> Workspace<S> {
                     _ => false,
                 })
             })
+        })
+    }
+
+    pub(crate) fn touches_row(&mut self, action: &Action, table: &BlockId, row: &RowId) -> bool {
+        action.changes.iter().any(|(document, hash)| {
+            matches!(document, Document::Table(changed) if changed == table)
+                && self.targets(document, hash).is_ok_and(|found| {
+                    found.iter().any(
+                        |(target, _)| matches!(target, Target::Row(_, id) if id == row.as_str()),
+                    )
+                })
         })
     }
 
