@@ -39,16 +39,16 @@ liquid-channel = { path = "liquid/liquid-channel", version = "0.0.0" }
 liquid-core = { path = "liquid/liquid-core", version = "0.0.0" }
 liquid-storage = { path = "liquid/liquid-storage", version = "0.0.0" }
 meta-harness-core = { path = "meta-harness/meta-harness-core", version = "0.0.0" }
-oxc_allocator = "=0.162.0"
-oxc_ast = "=0.162.0"
-oxc_codegen = "=0.162.0"
-oxc_diagnostics = "=0.162.0"
-oxc_parser = "=0.162.0"
-oxc_semantic = "=0.162.0"
+oxc_allocator = "=0.163.0"
+oxc_ast = "=0.163.0"
+oxc_codegen = "=0.163.0"
+oxc_diagnostics = "=0.163.0"
+oxc_parser = "=0.163.0"
+oxc_semantic = "=0.163.0"
 oxc_sourcemap = "=11.0.0"
-oxc_span = "=0.162.0"
-oxc_syntax = "=0.162.0"
-oxc_transformer = "=0.162.0"
+oxc_span = "=0.163.0"
+oxc_syntax = "=0.163.0"
+oxc_transformer = "=0.163.0"
 read-fonts = { version = "=0.47.0", default-features = false, features = ["std"] }
 rquickjs = { version = "=0.15.0", default-features = false, features = ["loader", "std"] }
 # Markdown import and export (ADR-0328); wiki links stay off (RUSTSEC-2026-0414, RUSTSEC-2026-0433).
