@@ -269,7 +269,7 @@ void _stroked(
   strokePath(
     canvas,
     ink,
-    _outline(insetShape(shape, insets ~/ 2)),
+    roundPath(insetShape(shape, insets ~/ 2)),
     colours[side],
     width,
     lines[side],
@@ -308,7 +308,7 @@ bool _square(RRect shape) =>
     shape.brRadius == Radius.zero &&
     shape.blRadius == Radius.zero;
 
-Path _outline(RRect shape) => Path()
+Path roundPath(RRect shape) => Path()
   ..moveTo(shape.left + shape.tlRadiusX, shape.top)
   ..lineTo(shape.right - shape.trRadiusX, shape.top)
   ..arcToPoint(
