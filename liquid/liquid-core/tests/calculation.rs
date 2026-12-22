@@ -266,6 +266,25 @@ fn a_chain_through_charts_counts_toward_the_same_depth() {
     assert_eq!(shown(&mut w, deepest + 1), "#REF!");
     assert_eq!(shown(&mut w, MAX_DEPTH), "#REF!");
     assert_eq!(shown(&mut w, 0), "1");
+
+    let twice = Report::new(&mut w, &page);
+    let ids = twice.append(&mut w, [line("", "", Plain)]);
+    let cut = &chain[deepest + 1];
+    let fallback = format!("IFERROR({}, 7)", cut.reference(&cut.first));
+    twice.set(&mut w, &ids[1], line("", &fallback, Plain));
+    let read = twice.reference(&ids[1]);
+    twice.set(
+        &mut w,
+        &twice.first,
+        line("", &format!("{read} + {read}"), Plain),
+    );
+    let values: Vec<_> = twice
+        .read(&mut w)
+        .lines
+        .iter()
+        .map(|line| line.value.to_string())
+        .collect();
+    assert_eq!(values, ["14", "7"]);
 }
 
 #[test]

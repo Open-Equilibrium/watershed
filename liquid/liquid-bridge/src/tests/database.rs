@@ -227,6 +227,9 @@ fn a_cell_that_links_removed_or_foreign_rows_still_changes() {
         link(row, &lisbon, true);
         link(row, &porto, true);
     }
+    link(&changed, &lisbon, true);
+    assert_eq!(links(&changed), [&*lisbon, &*porto]);
+    assert!(space.undo().unwrap());
     space.make(mutation!(RemoveRow, block = &trips, row = &lisbon));
     link(&changed, &porto, false);
     assert!(links(&changed).is_empty());

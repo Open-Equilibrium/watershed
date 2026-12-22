@@ -2595,34 +2595,46 @@ fn apply_as(
 fn a_proposal_whose_agent_has_no_host_is_denied_on_open() {
     let owner = PersonId::new("benni");
     let mut workspace = Workspace::create(owner.clone(), MemoryStore::default()).unwrap();
-    let mut propose = |host: &str, name: &str| {
-        let actor = Actor::Agent {
+    let mut propose = |host: &str, name: &str, in_app: bool| {
+        let agent = Actor::Agent {
             profile: AgentProfileId::new("scribe"),
             for_person: owner.clone(),
             host: host.into(),
             thread: "t1".into(),
+        };
+        let actor = if in_app {
+            Actor::App {
+                app: BlockId::stored(&"b".repeat(32)),
+                caller: Box::new(agent),
+            }
+        } else {
+            agent
         };
         let mutation = Mutation::RenameWorkspace { name: name.into() };
         workspace
             .propose(actor, Origin::Cli, Permission::Owner, mutation)
             .unwrap();
     };
-    propose("", "Old");
-    propose("desk", "New");
+    propose("", "Old", false);
+    propose("", "Old through an App", true);
+    propose("desk", "New", false);
+    propose("desk", "New through an App", true);
     let mut store = workspace.into_store();
     for _ in 0..2 {
         let mut opened = Workspace::open(store).unwrap();
-        let kept = opened.proposals().unwrap();
-        assert_eq!(kept.len(), 1);
-        assert_eq!(
-            kept[0].steps[0].mutation,
-            Mutation::RenameWorkspace { name: "New".into() }
-        );
+        let kept: Vec<_> = opened
+            .proposals()
+            .unwrap()
+            .into_iter()
+            .map(|kept| kept.steps[0].mutation.clone())
+            .collect();
+        let named = |name: &str| Mutation::RenameWorkspace { name: name.into() };
+        assert_eq!(kept, [named("New"), named("New through an App")]);
         let denied = opened.history(None, 10).unwrap();
         let denied = denied
             .iter()
             .filter(|action| matches!(action.operation, crate::Operation::Denied { .. }));
-        assert_eq!(denied.count(), 1);
+        assert_eq!(denied.count(), 2);
         store = opened.into_store();
     }
 }

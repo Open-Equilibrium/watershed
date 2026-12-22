@@ -255,7 +255,7 @@ struct Cache {
     cut_series: HashMap<(PageId, BlockId), (usize, Operand)>,
     depth: usize,
     cuts: usize,
-    cut: HashMap<Key, usize>,
+    cut: HashMap<Key, (usize, Value)>,
     cyclic: HashSet<Key>,
     path: Vec<Key>,
 }
@@ -398,14 +398,11 @@ impl<'w, S: Store> Values<'w, S> {
         if let Some(value) = self.cache.memo.get(&key) {
             return value.clone();
         }
-        if self
-            .cache
-            .cut
-            .get(&key)
-            .is_some_and(|depth| self.cache.depth >= *depth)
+        if let Some((depth, value)) = self.cache.cut.get(&key)
+            && self.cache.depth >= *depth
         {
             self.cache.cuts += 1;
-            return MISSING;
+            return value.clone();
         }
         if !self.cache.visiting.insert(key.clone()) {
             self.cache.cuts += 1;
@@ -445,7 +442,8 @@ impl<'w, S: Store> Values<'w, S> {
         if self.cache.cuts == cuts {
             self.cache.memo.insert(key, value.clone());
         } else {
-            self.cache.cut.insert(key, self.cache.depth);
+            let cut = (self.cache.depth, value.clone());
+            self.cache.cut.insert(key, cut);
         }
         value
     }
