@@ -465,6 +465,46 @@ void main() {
     );
   });
 
+  testWidgets('a comment, annotation, thread or reply changed while ⌘S stashes '
+      'stays in the composer alone', (tester) async {
+    final store = FakePrivateText();
+    final chat = await showChat(
+      tester,
+      privateText: PrivateText(() async => store),
+    );
+    final thread = chat.state.thread;
+    final comments = thread.diff.comments;
+    const edited = BridgeReviewComment(
+      sectionId: 'turn:1',
+      sectionTitle: 'Turn 1',
+      filePath: 'src/app.rs',
+      startIndex: 2,
+      endIndex: 3,
+      rangeLabel: '+3 to +4',
+      text: 'Rename this to total.',
+      diff: '+let a = 1;',
+      fenceLanguage: 'diff',
+    );
+    addContext(chat);
+    await chat.type('Plan the release');
+    for (final (change, meanwhile) in [
+      ('comment', () => comments.value = [edited]),
+      ('reply', () => chat.state.composerDrafts.replyTo(null)),
+      ('thread', () => thread.intent.threads.value = []),
+      ('annotation', () => thread.removeAnnotation(annotation)),
+    ]) {
+      final writing = store.gates['write'] = Completer<void>();
+      await stash(chat);
+      meanwhile();
+      writing.complete();
+      await tester.pumpAndSettle();
+      expect(chat.draft.text, 'Plan the release', reason: change);
+      expect(comments.value, [edited], reason: change);
+      expect(chat.state.stash.value, isEmpty, reason: change);
+      expect(store.files, isEmpty, reason: change);
+    }
+  });
+
   testWidgets('a page picture or a thread alone can be stashed, comments alone '
       'cannot', (tester) async {
     final chat = await showChat(tester);

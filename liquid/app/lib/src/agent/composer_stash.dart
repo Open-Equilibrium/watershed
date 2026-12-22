@@ -235,15 +235,20 @@ class ComposerStash extends ChangeNotifier {
     final comments = thread.diff.comments;
     final reviews = comments.value;
     final threads = thread.intent.threads.value;
-    final annotations = [
+    annotated() => [
       for (final annotation in _state.annotations.value)
         (annotation: annotation, screenshot: _state.screenshotOf(annotation)),
     ];
+    final annotations = annotated();
     final shots = annotations.map((entry) => entry.screenshot).nonNulls;
     bool same() =>
         drafts.key == key &&
         drafts.composer.text.trimRight() == prompt &&
-        listEquals(attachments.unsent, items);
+        identical(drafts.reply, reply) &&
+        listEquals(attachments.unsent, items) &&
+        listEquals(comments.value, reviews) &&
+        listEquals(thread.intent.threads.value, threads) &&
+        listEquals(annotated(), annotations);
     _working = true;
     final opened = await _opened();
     _working = false;
@@ -299,16 +304,9 @@ class ComposerStash extends ChangeNotifier {
       for (final item in items) {
         unawaited(attachments.remove(item.key));
       }
-      if (identical(drafts.reply, reply)) drafts.replyTo(null);
-      comments.value = [
-        for (final comment in comments.value)
-          if (!reviews.any((taken) => identical(taken, comment))) comment,
-      ];
-      final references = thread.intent.threads;
-      references.value = [
-        for (final reference in references.value)
-          if (!threads.contains(reference)) reference,
-      ];
+      drafts.replyTo(null);
+      comments.value = const [];
+      thread.intent.threads.value = const [];
       thread.takeAnnotations([
         for (final entry in annotations) entry.annotation,
       ]);

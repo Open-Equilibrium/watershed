@@ -35,6 +35,7 @@ class FakePrivateText extends Fake implements LiquidPrivateText {
 
   @override
   Future<void> write({required String name, required List<int> text}) async {
+    await gates['write']?.future;
     _refuse('write');
     files[name] = text;
     _refuse('sync');
