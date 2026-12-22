@@ -52,9 +52,10 @@ final class TextInk {
           if (!host.style.visible) continue;
           final rules = [..._rules(host, text), ...base];
           _along(canvas, at, text, part, (at) {
-            _ruled(canvas, at, text, part, rules, open, through: false);
-            _words(canvas, at + _level(text, part), part, pieces, host.style);
-            _ruled(canvas, at, text, part, rules, open, through: true);
+            final even = at + _level(text, part);
+            _ruled(canvas, even, text, part, rules, open, through: false);
+            _words(canvas, even, part, pieces, host.style);
+            _ruled(canvas, even, text, part, rules, open, through: true);
           });
         case AtomicPart() || SpotPart():
           break;
@@ -369,7 +370,7 @@ final class TextInk {
       for (final line in lines) {
         final y = switch (line) {
           'underline' when !through => baseline + font.under(size) + gap,
-          'overline' when !through => top - thick,
+          'overline' when !through => top - thick.floorToDouble(),
           'line-through' when through =>
             top + 2 * font.letterAscent / 3 - thick / 2,
           _ => null,
