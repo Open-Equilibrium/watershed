@@ -67,7 +67,7 @@ class GitPages {
       projects: [root],
       own: null,
     ), root);
-    return (git: git, address: address, root: root);
+    return (git: git, address: address, environment: environment, root: root);
   }
 
   void close() {
@@ -124,6 +124,11 @@ extension SessionHosts on SessionState {
 
   String _unanswered(String? address) =>
       hostProblems.value[address] ?? _notConnected;
+
+  void _agentsAnnounced() {
+    unawaited(agents.agentChanged());
+    if (thread.draft) unawaited(thread.tools.read());
+  }
 
   Future<void> readSnoozePresets() async {
     final host = startHost;

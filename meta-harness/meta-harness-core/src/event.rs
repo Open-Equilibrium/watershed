@@ -230,16 +230,14 @@ pub struct SecretField {
     pub optional: bool,
 }
 
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, PartialEq, Eq)]
 #[serde(transparent)]
 pub struct Secret(String);
 
-impl Secret {
-    pub(crate) fn trimmed(&self) -> &str {
-        self.0.trim()
-    }
+impl std::ops::Deref for Secret {
+    type Target = str;
 
-    pub(crate) fn text(&self) -> &str {
+    fn deref(&self) -> &str {
         &self.0
     }
 }

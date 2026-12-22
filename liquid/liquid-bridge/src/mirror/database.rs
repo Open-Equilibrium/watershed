@@ -134,7 +134,16 @@ impl Mirror<BridgeCell> for Cell {
                 files: files.mirror(),
                 ..empty(BridgeCellKind::Files)
             },
-            Self::Links(_) => empty(BridgeCellKind::Links),
+            Self::Links(rows) => BridgeCell {
+                links: rows
+                    .into_iter()
+                    .map(|row| BridgeLinkedRow {
+                        id: row.to_string(),
+                        name: String::new(),
+                    })
+                    .collect(),
+                ..empty(BridgeCellKind::Links)
+            },
         }
     }
 }

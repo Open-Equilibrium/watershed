@@ -1325,6 +1325,7 @@ abstract class RustLibApi extends BaseApi {
 
   Future<String> crateApiReplicaLiquidWorkspaceAllowAgentGrant({
     required LiquidWorkspace that,
+    required String host,
     required String thread,
     required String profile,
     required String role,
@@ -1562,6 +1563,7 @@ abstract class RustLibApi extends BaseApi {
 
   Future<String> crateApiReplicaLiquidWorkspaceDenyAgentGrant({
     required LiquidWorkspace that,
+    required String host,
     required String thread,
   });
 
@@ -1659,7 +1661,7 @@ abstract class RustLibApi extends BaseApi {
     required String to,
   });
 
-  Future<void> crateApiReplicaLiquidWorkspacePurge({
+  Future<String?> crateApiReplicaLiquidWorkspacePurge({
     required LiquidWorkspace that,
     String? page,
     String? table,
@@ -1739,6 +1741,7 @@ abstract class RustLibApi extends BaseApi {
 
   Future<String> crateApiReplicaLiquidWorkspaceRevokeAgentGrant({
     required LiquidWorkspace that,
+    required String host,
     required String thread,
   });
 
@@ -10884,6 +10887,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @override
   Future<String> crateApiReplicaLiquidWorkspaceAllowAgentGrant({
     required LiquidWorkspace that,
+    required String host,
     required String thread,
     required String profile,
     required String role,
@@ -10898,6 +10902,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
+          sse_encode_String(host, serializer);
           sse_encode_String(thread, serializer);
           sse_encode_String(profile, serializer);
           sse_encode_String(role, serializer);
@@ -10915,7 +10920,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiReplicaLiquidWorkspaceAllowAgentGrantConstMeta,
-        argValues: [that, thread, profile, role, area, expires],
+        argValues: [that, host, thread, profile, role, area, expires],
         apiImpl: this,
       ),
     );
@@ -10924,7 +10929,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiReplicaLiquidWorkspaceAllowAgentGrantConstMeta =>
       const TaskConstMeta(
         debugName: "LiquidWorkspace_allow_agent_grant",
-        argNames: ["that", "thread", "profile", "role", "area", "expires"],
+        argNames: [
+          "that",
+          "host",
+          "thread",
+          "profile",
+          "role",
+          "area",
+          "expires",
+        ],
       );
 
   @override
@@ -12551,6 +12564,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @override
   Future<String> crateApiReplicaLiquidWorkspaceDenyAgentGrant({
     required LiquidWorkspace that,
+    required String host,
     required String thread,
   }) {
     return handler.executeNormal(
@@ -12561,6 +12575,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
+          sse_encode_String(host, serializer);
           sse_encode_String(thread, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
@@ -12574,7 +12589,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiReplicaLiquidWorkspaceDenyAgentGrantConstMeta,
-        argValues: [that, thread],
+        argValues: [that, host, thread],
         apiImpl: this,
       ),
     );
@@ -12583,7 +12598,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiReplicaLiquidWorkspaceDenyAgentGrantConstMeta =>
       const TaskConstMeta(
         debugName: "LiquidWorkspace_deny_agent_grant",
-        argNames: ["that", "thread"],
+        argNames: ["that", "host", "thread"],
       );
 
   @override
@@ -13226,7 +13241,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<void> crateApiReplicaLiquidWorkspacePurge({
+  Future<String?> crateApiReplicaLiquidWorkspacePurge({
     required LiquidWorkspace that,
     String? page,
     String? table,
@@ -13253,7 +13268,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
+          decodeSuccessData: sse_decode_opt_String,
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiReplicaLiquidWorkspacePurgeConstMeta,
@@ -13777,6 +13792,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @override
   Future<String> crateApiReplicaLiquidWorkspaceRevokeAgentGrant({
     required LiquidWorkspace that,
+    required String host,
     required String thread,
   }) {
     return handler.executeNormal(
@@ -13787,6 +13803,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
+          sse_encode_String(host, serializer);
           sse_encode_String(thread, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
@@ -13800,7 +13817,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiReplicaLiquidWorkspaceRevokeAgentGrantConstMeta,
-        argValues: [that, thread],
+        argValues: [that, host, thread],
         apiImpl: this,
       ),
     );
@@ -13809,7 +13826,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiReplicaLiquidWorkspaceRevokeAgentGrantConstMeta =>
       const TaskConstMeta(
         debugName: "LiquidWorkspace_revoke_agent_grant",
-        argNames: ["that", "thread"],
+        argNames: ["that", "host", "thread"],
       );
 
   @override
@@ -15981,15 +15998,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeAgentGrant dco_decode_bridge_agent_grant(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 6)
-      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
     return BridgeAgentGrant(
-      thread: dco_decode_String(arr[0]),
-      profile: dco_decode_String(arr[1]),
-      role: dco_decode_opt_String(arr[2]),
-      area: dco_decode_opt_String(arr[3]),
-      expires: dco_decode_opt_box_autoadd_i_64(arr[4]),
-      state: dco_decode_bridge_grant_state(arr[5]),
+      host: dco_decode_String(arr[0]),
+      thread: dco_decode_String(arr[1]),
+      profile: dco_decode_String(arr[2]),
+      role: dco_decode_opt_String(arr[3]),
+      area: dco_decode_opt_String(arr[4]),
+      expires: dco_decode_opt_box_autoadd_i_64(arr[5]),
+      state: dco_decode_bridge_grant_state(arr[6]),
     );
   }
 
@@ -16135,15 +16153,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeAppDraft dco_decode_bridge_app_draft(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 6)
-      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
     return BridgeAppDraft(
       files: dco_decode_list_bridge_app_file(arr[0]),
       check: dco_decode_opt_String(arr[1]),
       author: dco_decode_opt_box_autoadd_bridge_actor(arr[2]),
-      thread: dco_decode_opt_String(arr[3]),
-      changes: dco_decode_list_bridge_app_change(arr[4]),
-      connections: dco_decode_list_bridge_draft_connection(arr[5]),
+      host: dco_decode_opt_String(arr[3]),
+      thread: dco_decode_opt_String(arr[4]),
+      changes: dco_decode_list_bridge_app_change(arr[5]),
+      connections: dco_decode_list_bridge_draft_connection(arr[6]),
     );
   }
 
@@ -18884,15 +18903,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeProposal dco_decode_bridge_proposal(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 6)
-      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
     return BridgeProposal(
       id: dco_decode_String(arr[0]),
       actor: dco_decode_bridge_actor(arr[1]),
-      thread: dco_decode_opt_String(arr[2]),
-      sensitive: dco_decode_opt_box_autoadd_bridge_sensitive(arr[3]),
-      at: dco_decode_i_64(arr[4]),
-      description: dco_decode_String(arr[5]),
+      host: dco_decode_opt_String(arr[2]),
+      thread: dco_decode_opt_String(arr[3]),
+      sensitive: dco_decode_opt_box_autoadd_bridge_sensitive(arr[4]),
+      at: dco_decode_i_64(arr[5]),
+      description: dco_decode_String(arr[6]),
     );
   }
 
@@ -23853,6 +23873,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   BridgeAgentGrant sse_decode_bridge_agent_grant(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_host = sse_decode_String(deserializer);
     var var_thread = sse_decode_String(deserializer);
     var var_profile = sse_decode_String(deserializer);
     var var_role = sse_decode_opt_String(deserializer);
@@ -23860,6 +23881,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_expires = sse_decode_opt_box_autoadd_i_64(deserializer);
     var var_state = sse_decode_bridge_grant_state(deserializer);
     return BridgeAgentGrant(
+      host: var_host,
       thread: var_thread,
       profile: var_profile,
       role: var_role,
@@ -24031,6 +24053,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_files = sse_decode_list_bridge_app_file(deserializer);
     var var_check = sse_decode_opt_String(deserializer);
     var var_author = sse_decode_opt_box_autoadd_bridge_actor(deserializer);
+    var var_host = sse_decode_opt_String(deserializer);
     var var_thread = sse_decode_opt_String(deserializer);
     var var_changes = sse_decode_list_bridge_app_change(deserializer);
     var var_connections = sse_decode_list_bridge_draft_connection(deserializer);
@@ -24038,6 +24061,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       files: var_files,
       check: var_check,
       author: var_author,
+      host: var_host,
       thread: var_thread,
       changes: var_changes,
       connections: var_connections,
@@ -27313,6 +27337,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_id = sse_decode_String(deserializer);
     var var_actor = sse_decode_bridge_actor(deserializer);
+    var var_host = sse_decode_opt_String(deserializer);
     var var_thread = sse_decode_opt_String(deserializer);
     var var_sensitive = sse_decode_opt_box_autoadd_bridge_sensitive(
       deserializer,
@@ -27322,6 +27347,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return BridgeProposal(
       id: var_id,
       actor: var_actor,
+      host: var_host,
       thread: var_thread,
       sensitive: var_sensitive,
       at: var_at,
@@ -34485,6 +34511,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.host, serializer);
     sse_encode_String(self.thread, serializer);
     sse_encode_String(self.profile, serializer);
     sse_encode_opt_String(self.role, serializer);
@@ -34615,6 +34642,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_list_bridge_app_file(self.files, serializer);
     sse_encode_opt_String(self.check, serializer);
     sse_encode_opt_box_autoadd_bridge_actor(self.author, serializer);
+    sse_encode_opt_String(self.host, serializer);
     sse_encode_opt_String(self.thread, serializer);
     sse_encode_list_bridge_app_change(self.changes, serializer);
     sse_encode_list_bridge_draft_connection(self.connections, serializer);
@@ -37087,6 +37115,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.id, serializer);
     sse_encode_bridge_actor(self.actor, serializer);
+    sse_encode_opt_String(self.host, serializer);
     sse_encode_opt_String(self.thread, serializer);
     sse_encode_opt_box_autoadd_bridge_sensitive(self.sensitive, serializer);
     sse_encode_i_64(self.at, serializer);
@@ -43679,6 +43708,7 @@ class LiquidWorkspaceImpl extends RustOpaque implements LiquidWorkspace {
   );
 
   Future<String> allowAgentGrant({
+    required String host,
     required String thread,
     required String profile,
     required String role,
@@ -43686,6 +43716,7 @@ class LiquidWorkspaceImpl extends RustOpaque implements LiquidWorkspace {
     PlatformInt64? expires,
   }) => RustLib.instance.api.crateApiReplicaLiquidWorkspaceAllowAgentGrant(
     that: this,
+    host: host,
     thread: thread,
     profile: profile,
     role: role,
@@ -44011,10 +44042,14 @@ class LiquidWorkspaceImpl extends RustOpaque implements LiquidWorkspace {
   Future<String> deny({required String proposal}) => RustLib.instance.api
       .crateApiReplicaLiquidWorkspaceDeny(that: this, proposal: proposal);
 
-  Future<String> denyAgentGrant({required String thread}) => RustLib
-      .instance
-      .api
-      .crateApiReplicaLiquidWorkspaceDenyAgentGrant(that: this, thread: thread);
+  Future<String> denyAgentGrant({
+    required String host,
+    required String thread,
+  }) => RustLib.instance.api.crateApiReplicaLiquidWorkspaceDenyAgentGrant(
+    that: this,
+    host: host,
+    thread: thread,
+  );
 
   Future<List<BridgeObjectChange>> entryChanges({
     required List<String> actions,
@@ -44135,7 +44170,7 @@ class LiquidWorkspaceImpl extends RustOpaque implements LiquidWorkspace {
         to: to,
       );
 
-  Future<void> purge({
+  Future<String?> purge({
     String? page,
     String? table,
     String? source,
@@ -44226,11 +44261,14 @@ class LiquidWorkspaceImpl extends RustOpaque implements LiquidWorkspace {
       .api
       .crateApiReplicaLiquidWorkspaceReviewMarks(that: this, page: page);
 
-  Future<String> revokeAgentGrant({required String thread}) =>
-      RustLib.instance.api.crateApiReplicaLiquidWorkspaceRevokeAgentGrant(
-        that: this,
-        thread: thread,
-      );
+  Future<String> revokeAgentGrant({
+    required String host,
+    required String thread,
+  }) => RustLib.instance.api.crateApiReplicaLiquidWorkspaceRevokeAgentGrant(
+    that: this,
+    host: host,
+    thread: thread,
+  );
 
   Future<String> runAppAction({
     required String page,

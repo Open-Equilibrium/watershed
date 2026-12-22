@@ -68,6 +68,7 @@ impl Budget {
         apply(
             &mut self.workspace,
             Mutation::AllowAgentGrant {
+                host: "desk".into(),
                 thread: "t1".into(),
                 profile: AgentProfileId::new("scribe"),
                 role: Template::CanManage.id(),
@@ -79,6 +80,7 @@ impl Budget {
         Actor::Agent {
             profile: AgentProfileId::new("scribe"),
             for_person: PersonId::new("benni"),
+            host: "desk".into(),
             thread: "t1".into(),
         }
     }

@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used)]
 
-use liquid_bridge::harness::Host;
+use liquid_bridge::harness::{AGENT_HOST, Host};
 use liquid_channel::{
     COMMANDS, MAX_IMPORT_FILES, MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, TOPICS, off_path,
     socket_path_in, topic_reference,
@@ -288,6 +288,7 @@ fn granted_mutations_are_attributed_reviewable_and_revocable() {
     host.remember(&thread, "scribe");
     assert_eq!(err("row add T")["code"], "no_grant");
     host.apply(Mutation::AllowAgentGrant {
+        host: AGENT_HOST.into(),
         thread: thread.clone(),
         profile: AgentProfileId::new("scribe"),
         role: Template::CanEdit.id(),
@@ -336,7 +337,11 @@ fn granted_mutations_are_attributed_reviewable_and_revocable() {
     assert_eq!(ambiguous["code"], "ambiguous");
     assert!(ambiguous["error"].as_str().unwrap().contains(page));
 
-    host.apply(Mutation::RevokeAgentGrant { thread }).unwrap();
+    host.apply(Mutation::RevokeAgentGrant {
+        host: AGENT_HOST.into(),
+        thread,
+    })
+    .unwrap();
     assert_eq!(err("row add T")["code"], "no_grant");
     fs::write(home.0.join("trip.md"), "# Trip").unwrap();
     assert_eq!(err("page import trip.md")["code"], "no_grant");
@@ -373,6 +378,7 @@ fn sources_lists_repository_sources_and_their_view_tabs_and_never_rows() {
     .unwrap();
     host.remember("thread", "scribe");
     host.apply(Mutation::AllowAgentGrant {
+        host: AGENT_HOST.into(),
         thread: "thread".into(),
         profile: AgentProfileId::new("scribe"),
         role: Template::CanEdit.id(),

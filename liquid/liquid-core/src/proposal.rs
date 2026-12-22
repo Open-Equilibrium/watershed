@@ -168,9 +168,27 @@ fn now_ms() -> i64 {
         .as_millis() as i64
 }
 
+fn hostless(actor: &Actor) -> bool {
+    match actor {
+        Actor::Agent { host, .. } => host.is_empty(),
+        Actor::App { caller, .. } => hostless(caller),
+        Actor::Person(_) | Actor::Automation(_) => false,
+    }
+}
+
 impl<S: Store> Workspace<S> {
     pub fn proposals(&mut self) -> Result<Vec<Proposal>, Error> {
         Ok(read(self.doc(&Document::Workspace)?))
+    }
+
+    pub(crate) fn deny_hostless_proposals(&mut self) -> Result<(), Error> {
+        let owner = Actor::Person(self.owner().clone());
+        for proposal in self.proposals()? {
+            if hostless(&proposal.actor) {
+                self.deny_stored(&owner, &Permission::Owner, proposal)?;
+            }
+        }
+        Ok(())
     }
 
     fn stored_proposal(&mut self, id: &ProposalId) -> Result<Proposal, Error> {
@@ -358,11 +376,20 @@ impl<S: Store> Workspace<S> {
         proposal: &ProposalId,
     ) -> Result<Applied, Error> {
         let stored = self.stored_proposal(proposal)?;
+        self.deny_stored(approver, by, stored)
+    }
+
+    fn deny_stored(
+        &mut self,
+        approver: &Actor,
+        by: &Permission,
+        stored: Proposal,
+    ) -> Result<Applied, Error> {
         for step in &stored.steps {
             self.authorize(approver, by, &step.mutation)
                 .map_err(|error| gone(error, &missing(&stored.steps)))?;
         }
-        let written = self.unpropose(proposal)?;
+        let written = self.unpropose(&stored.id)?;
         let id = ActionId::new()?;
         let action = Action {
             id: id.clone(),
@@ -370,7 +397,7 @@ impl<S: Store> Workspace<S> {
             origin: Origin::Ui,
             permission: by.clone(),
             operation: Operation::Denied {
-                proposal: proposal.clone(),
+                proposal: stored.id,
                 description: stored.description,
                 targets: targets(&stored.steps),
             },

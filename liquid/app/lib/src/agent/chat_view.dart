@@ -420,7 +420,7 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
                   final count => 'Waiting on ${plural(count, 'subagent')}',
                 },
               ),
-            ...?widget.cards?.of(thread.session?.id),
+            ...?widget.cards?.of(thread.session == null ? null : thread.key),
           ];
           final offset = above.length;
           return LayoutBuilder(

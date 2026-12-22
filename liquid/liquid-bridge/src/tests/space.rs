@@ -126,6 +126,7 @@ impl Space {
     pub(super) fn as_scribe(&self, mutation: Mutation) -> liquid_core::Applied {
         let owner = self.with_core(|core| core.owner().clone()).unwrap();
         let allow = Mutation::AllowAgentGrant {
+            host: "desk".into(),
             thread: "thread-scribe".into(),
             profile: AgentProfileId::new("scribe"),
             role: Template::CanManage.id(),
@@ -154,6 +155,7 @@ fn scribe(owner: PersonId) -> Actor {
     Actor::Agent {
         profile: AgentProfileId::new("scribe"),
         for_person: owner,
+        host: "desk".into(),
         thread: "thread-scribe".into(),
     }
 }

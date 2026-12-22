@@ -185,19 +185,28 @@ fn call(stream: &UnixStream, state: &Weak<Mutex<Inner>>, folder: &Path) -> Resul
         .upgrade()
         .ok_or_else(|| Failure::new("closed", "The Workspace is closed."))?;
     let workspace = LiquidWorkspace::shared(shared);
+    let host = threads::host().ok_or_else(|| {
+        Failure::new(
+            "busy",
+            "Liquid is still connecting to this computer's agent host. Try again.",
+        )
+    })?;
     let profile = threads::profile_of(folder, &request.thread);
     let mut inner = state_of(&workspace.inner).map_err(|error| Failure::new("stopped", error))?;
-    if let Some((at, live)) = threads::listing() {
-        let ended = inner.workspace.end_ended_agent_grants(at, &live);
+    if let Some(listed) = threads::listing() {
+        let ended = inner
+            .workspace
+            .end_ended_agent_grants(listed.at, &listed.host, &listed.live);
         if !matches!(&ended, Ok(done) if done.is_empty()) {
             inner.notify(&[Changed::Workspace]);
         }
         ended?;
     }
     let mut announced = Vec::new();
-    let actor = inner
-        .workspace
-        .agent_actor(&request.thread, profile.as_ref(), &mut announced);
+    let actor =
+        inner
+            .workspace
+            .agent_actor(&host, &request.thread, profile.as_ref(), &mut announced);
     inner.notify(&announced);
     let actor: Actor = actor?;
     drop(inner);

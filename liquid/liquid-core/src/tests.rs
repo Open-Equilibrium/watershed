@@ -104,6 +104,10 @@ impl Store for Flaky {
         self.inner.commit(commit)
     }
 
+    fn clear_log(&mut self) -> Result<(), Error> {
+        self.inner.clear_log()
+    }
+
     fn migrate(&mut self, writes: &[crate::Write]) -> Result<(), Error> {
         self.inner.migrate(writes)
     }
@@ -190,7 +194,7 @@ impl Store for Flaky {
         self.inner.source_path(source)
     }
 
-    fn locate(&mut self, source: &crate::SourceId, path: Option<&str>) -> Result<(), Error> {
+    fn locate(&mut self, source: &crate::SourceId, path: &str) -> Result<(), Error> {
         self.inner.locate(source, path)
     }
 
@@ -446,6 +450,7 @@ fn denials_survive_capacity_pressure() {
     let mut w = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
     for i in 1..crate::MAX_AGENT_GRANTS {
         w.write_agent_grant(
+            "desk",
             &i.to_string(),
             true,
             &[("profile", "scribe"), ("state", "denied")],
@@ -453,6 +458,7 @@ fn denials_survive_capacity_pressure() {
         .unwrap();
     }
     let request = |thread: &str| Mutation::RequestAgentGrant {
+        host: "desk".into(),
         thread: thread.into(),
         profile: AgentProfileId::new("scribe"),
     };
@@ -460,6 +466,7 @@ fn denials_survive_capacity_pressure() {
     apply(
         &mut w,
         Mutation::DenyAgentGrant {
+            host: "desk".into(),
             thread: "last".into(),
         },
     )
@@ -1972,12 +1979,14 @@ fn a_legacy_database_on_a_protected_page_migrates_to_a_table_with_the_same_write
     let as_agent = |thread: &str| Actor::Agent {
         profile: scribe.clone(),
         for_person: PersonId::new("benni"),
+        host: "desk".into(),
         thread: thread.into(),
     };
     for (thread, role) in [("area", &area_writer), ("page", &page_writer)] {
         apply(
             &mut opened,
             Mutation::AllowAgentGrant {
+                host: "desk".into(),
                 thread: thread.into(),
                 profile: scribe.clone(),
                 role: role.clone(),
@@ -2583,11 +2592,60 @@ fn apply_as(
 }
 
 #[test]
+fn a_proposal_whose_agent_has_no_host_is_denied_on_open() {
+    let owner = PersonId::new("benni");
+    let mut workspace = Workspace::create(owner.clone(), MemoryStore::default()).unwrap();
+    let mut propose = |host: &str, name: &str, in_app: bool| {
+        let agent = Actor::Agent {
+            profile: AgentProfileId::new("scribe"),
+            for_person: owner.clone(),
+            host: host.into(),
+            thread: "t1".into(),
+        };
+        let actor = if in_app {
+            Actor::App {
+                app: BlockId::stored(&"b".repeat(32)),
+                caller: Box::new(agent),
+            }
+        } else {
+            agent
+        };
+        let mutation = Mutation::RenameWorkspace { name: name.into() };
+        workspace
+            .propose(actor, Origin::Cli, Permission::Owner, mutation)
+            .unwrap();
+    };
+    propose("", "Old", false);
+    propose("", "Old through an App", true);
+    propose("desk", "New", false);
+    propose("desk", "New through an App", true);
+    let mut store = workspace.into_store();
+    for _ in 0..2 {
+        let mut opened = Workspace::open(store).unwrap();
+        let kept: Vec<_> = opened
+            .proposals()
+            .unwrap()
+            .into_iter()
+            .map(|kept| kept.steps[0].mutation.clone())
+            .collect();
+        let named = |name: &str| Mutation::RenameWorkspace { name: name.into() };
+        assert_eq!(kept, [named("New"), named("New through an App")]);
+        let denied = opened.history(None, 10).unwrap();
+        let denied = denied
+            .iter()
+            .filter(|action| matches!(action.operation, crate::Operation::Denied { .. }));
+        assert_eq!(denied.count(), 2);
+        store = opened.into_store();
+    }
+}
+
+#[test]
 fn an_agent_never_changes_history_or_an_app_version_directly_or_through_a_proposal() {
     let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
     apply(
         &mut workspace,
         Mutation::AllowAgentGrant {
+            host: "desk".into(),
             thread: "t1".into(),
             profile: AgentProfileId::new("scribe"),
             role: Template::CanManage.id(),
@@ -2599,6 +2657,7 @@ fn an_agent_never_changes_history_or_an_app_version_directly_or_through_a_propos
     let agent = Actor::Agent {
         profile: AgentProfileId::new("scribe"),
         for_person: PersonId::new("benni"),
+        host: "desk".into(),
         thread: "t1".into(),
     };
     let page = PageId::stored(&"a".repeat(32));
@@ -3000,4 +3059,66 @@ fn a_source_that_cannot_be_read_is_not_renamed_as_if_it_were_no_repository() {
     let refused = apply(&mut workspace, rename);
     assert_eq!(refused, Err(Error::Storage("unreadable".into())));
     assert_eq!(workspace.sources(&area).unwrap()[0].name, "repo");
+}
+
+#[test]
+fn a_refused_purge_keeps_where_the_source_is_read_from_on_this_device() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let (area, _) = new_page(&mut workspace);
+    let add = Mutation::AddRepositories {
+        area,
+        parent: None,
+        repositories: vec![crate::Repository {
+            owner: "owner".into(),
+            name: "repo".into(),
+        }],
+    };
+    let Created::Sources(sources) = created(&mut workspace, add) else {
+        panic!("a Source")
+    };
+    let source = sources[0].clone();
+    let owner = Actor::Person(workspace.owner().clone());
+    workspace
+        .set_read_through(&owner, &source, Some("build-box"))
+        .unwrap();
+    workspace.store.locate(&source, "/home/benni/repo").unwrap();
+    let remove = Mutation::RemoveSource {
+        source: source.clone(),
+    };
+    apply(&mut workspace, remove).unwrap();
+    let kept = |workspace: &mut Workspace<Flaky>| {
+        let path = workspace.store.source_path(&source).unwrap();
+        (path, workspace.store.read_through(&source).unwrap())
+    };
+    let purge = crate::Purge::Source(source.clone());
+    workspace.store.failing = true;
+    assert!(workspace.purge(&owner, &purge).is_err());
+    let set = (Some("/home/benni/repo".into()), Some("build-box".into()));
+    assert_eq!(kept(&mut workspace), set);
+    workspace.store.failing = false;
+    workspace.purge(&owner, &purge).unwrap();
+    assert_eq!(kept(&mut workspace), (None, None));
+}
+
+#[test]
+fn an_export_stops_reading_at_the_first_text_past_its_limit() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let texts = ["First", "Second"].map(|name| (name.to_owned(), Some("x".repeat(100))));
+    let take_over = Mutation::TakeOver {
+        host: "This Mac".into(),
+        instructions: texts.into(),
+        skills: Default::default(),
+        mcp_servers: Default::default(),
+    };
+    created(&mut workspace, Mutation::CreateCapabilities { id: None });
+    apply(&mut workspace, take_over).unwrap();
+    let content = workspace.capability_content().unwrap().unwrap();
+    let held = content.of_kind(crate::capability::Kind::Instruction);
+    let last = held.last().unwrap().id.page().unwrap().clone();
+    let mut store = workspace.into_store();
+    store.unreadable = Some(Document::Page(last));
+    let mut workspace = Workspace::open(store).unwrap();
+    let mut export = |limit| workspace.export_within(limit).unwrap_err();
+    assert_eq!(export(1_000), Error::Storage("unreadable".into()));
+    assert_eq!(export(50), Error::TooLarge);
 }

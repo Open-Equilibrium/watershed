@@ -75,8 +75,9 @@ void main() {
     final fake = repositoryWorkspace(tabs: tabs, readThrough: readThrough);
     workspace = WorkspaceState(fake);
     addTearDown(workspace.dispose);
-    session = SessionState(FakeAgentHost(git: hostGit))
-      ..chooseStartRoot(threadRoot);
+    session = SessionState(
+      FakeAgentHost(git: hostGit)..environment = reads.threadsEnvironment!,
+    )..chooseStartRoot(threadRoot);
     addTearDown(session.dispose);
     await pumpApp(
       tester,
@@ -173,6 +174,47 @@ void main() {
       );
     });
   }
+
+  testWidgets('a prompt from a row menu goes to the thread it was asked in, '
+      'although another one was opened meanwhile', (tester) async {
+    await pump(tester);
+    await session.loadStart();
+    await session.openThread('thread-1', root: _root);
+    await tester.pumpAndSettle();
+    final gate = reads.checkoutGate = Completer<void>();
+    await _hover(tester, 'Fix login timeout');
+    await tap(tester, find.byKey(const Key('row menu 212')));
+    await tap(tester, find.text('Explain this PR'));
+
+    await session.openThread('thread-2', root: _root);
+    gate.complete();
+    await tester.pumpAndSettle();
+    final drafts = session.composerDrafts;
+    expect(drafts.composer.text, isEmpty);
+    expect(session.thread.diff.comments.value, isEmpty);
+    expect(
+      session.notices.value.last.text,
+      'Added to the composer of the thread you asked from',
+    );
+
+    await session.openThread('thread-1', root: _root);
+    await tester.pumpAndSettle();
+    expect(drafts.composer.text, 'Explain this pull request.');
+    expect(session.thread.diff.comments.value, hasLength(1));
+  });
+
+  testWidgets('the peek keeps its drafts under the agent host it was read '
+      'through', (tester) async {
+    await pump(tester, readThrough: 'env-build');
+    await tap(tester, find.text('Fix login timeout'));
+    final shown = tester.widget<PullRequestView>(find.byType(PullRequestView));
+    expect(shown.environment, 'env-build');
+    expect(shown.project, (
+      address: 'env-build',
+      environment: 'env-build',
+      root: _root,
+    ));
+  });
 
   testWidgets('Fix findings in a row menu waits for failing checks or '
       'requested changes', (tester) async {

@@ -12,7 +12,11 @@ import 'draft_card.dart';
 import 'grant_card.dart';
 import 'proposal_card.dart';
 
-typedef ProposalDecision = ({String thread, String description, bool allowed});
+typedef ProposalDecision = ({
+  ThreadKey thread,
+  String description,
+  bool allowed,
+});
 
 class AgentCards {
   AgentCards({required this.state, required this.workspace}) {
@@ -40,10 +44,16 @@ class AgentCards {
     decided.dispose();
   }
 
-  List<Widget> of(String? thread) => [
+  static ThreadKey? _keyOf(String? host, String? thread) =>
+      host == null || host.isEmpty || thread == null
+      ? null
+      : (environment: host, thread: thread);
+
+  List<Widget> of(ThreadKey? thread) => [
     if (thread != null) ...[
       for (final grant in workspace.agentWork.grants.value)
-        if (grant.thread == thread && grant.state != BridgeGrantState.revoked)
+        if (_keyOf(grant.host, grant.thread) == thread &&
+            grant.state != BridgeGrantState.revoked)
           GrantCard(
             key: ValueKey('grant ${grant.thread}'),
             cards: this,
@@ -51,7 +61,7 @@ class AgentCards {
             name: nameOf(thread),
           ),
       for (final proposal in workspace.agentWork.proposals.value)
-        if (proposal.thread == thread)
+        if (_keyOf(proposal.host, proposal.thread) == thread)
           ProposalCard(
             key: ValueKey('proposal ${proposal.id}'),
             cards: this,
@@ -69,11 +79,12 @@ class AgentCards {
     ],
   ];
 
-  Iterable<Widget> _drafts(String thread) sync* {
+  Iterable<Widget> _drafts(ThreadKey thread) sync* {
     for (final MapEntry(key: id, value: summary)
         in workspace.agentWork.drafts.value.entries) {
       if (summary.draft case final draft?
-          when draft.thread == thread && draft.check != null) {
+          when _keyOf(draft.host, draft.thread) == thread &&
+              draft.check != null) {
         if (_appNamed(id) case final app?) {
           yield DraftCard(
             key: ValueKey('draft $id'),
@@ -91,28 +102,34 @@ class AgentCards {
   BridgeAppEntry? _appNamed(String id) =>
       workspace.apps.value.where((app) => app.id == id).firstOrNull;
 
-  HostAgent? _hostedOf(String thread) => state.agents.list.value
-      .where((hosted) => hosted.agent.threads.contains(thread))
+  HostAgent? _hostedOf(ThreadKey key) => state.agents.list.value
+      .where(
+        (hosted) =>
+            state.environmentOf(hosted.address) == key.environment &&
+            hosted.agent.threads.contains(key.thread),
+      )
       .firstOrNull;
 
-  String nameOf(String thread) =>
+  String nameOf(ThreadKey thread) =>
       _hostedOf(thread)?.name ??
       (_builtInThread(thread) ? 'Tide' : 'The agent');
 
-  bool _builtInThread(String thread) => workspace.agentWork.grants.value.any(
+  bool _builtInThread(ThreadKey thread) => workspace.agentWork.grants.value.any(
     (grant) =>
-        grant.thread == thread && grant.profile == workspace.builtInAgent,
+        _keyOf(grant.host, grant.thread) == thread &&
+        grant.profile == workspace.builtInAgent,
   );
 
-  Map<String, (String, String)> _pending() => {
+  Map<String, (ThreadKey, String)> _pending() => {
     for (final grant in workspace.agentWork.grants.value)
       if (grant.state == BridgeGrantState.requested)
-        'grant ${grant.thread}': (
-          grant.thread,
-          '${nameOf(grant.thread)} wants to work in your Workspace',
-        ),
+        if (_keyOf(grant.host, grant.thread) case final thread?)
+          'grant ${grant.host} ${grant.thread}': (
+            thread,
+            '${nameOf(thread)} wants to work in your Workspace',
+          ),
     for (final proposal in workspace.agentWork.proposals.value)
-      if (proposal.thread case final thread?)
+      if (_keyOf(proposal.host, proposal.thread) case final thread?)
         'proposal ${proposal.id}': (
           thread,
           '${nameOf(thread)} proposes a change',
@@ -120,10 +137,14 @@ class AgentCards {
     for (final MapEntry(key: id, value: summary)
         in workspace.agentWork.drafts.value.entries)
       if (summary.draft case BridgeAppDraft(
-        thread: final thread?,
+        :final host,
+        :final thread,
         check: final _?,
       ))
-        if (_appNamed(id) case final app?)
+        if ((_keyOf(host, thread), _appNamed(id)) case (
+          final thread?,
+          final app?,
+        ))
           'draft $id': (
             thread,
             '${nameOf(thread)} has a checked draft of ${app.name}',
@@ -142,10 +163,12 @@ class AgentCards {
     }
   }
 
-  bool _visible(String thread) =>
-      state.thread.session?.id == thread && workspace.open.value == null;
+  bool _visible(ThreadKey thread) =>
+      state.thread.session != null &&
+      state.thread.key == thread &&
+      workspace.open.value == null;
 
-  void _notify(String thread, String text) {
+  void _notify(ThreadKey thread, String text) {
     final hosted = _hostedOf(thread);
     state.notify(
       NoticeLevel.info,
@@ -154,12 +177,18 @@ class AgentCards {
         workspace.open.value = null;
         unawaited(
           hosted == null
-              ? state.thread.openRelated(thread)
-              : state.agents.show(hosted, thread),
+              ? state.openSource(
+                  thread.thread,
+                  environment: thread.environment!,
+                )
+              : state.agents.show(hosted, thread.thread),
         );
       },
     );
   }
+
+  String _nameOfGrant(BridgeAgentGrant grant) =>
+      nameOf((environment: grant.host, thread: grant.thread));
 
   Future<void> allow(
     BridgeAgentGrant grant, {
@@ -167,8 +196,9 @@ class AgentCards {
     String? area,
     int? expires,
   }) => _decide(
-    'allow ${nameOf(grant.thread)}’s access',
+    'allow ${_nameOfGrant(grant)}’s access',
     () => workspace.workspace.allowAgentGrant(
+      host: grant.host,
       thread: grant.thread,
       profile: grant.profile,
       role: role,
@@ -178,16 +208,22 @@ class AgentCards {
   );
 
   Future<void> deny(BridgeAgentGrant grant) => _decide(
-    'deny ${nameOf(grant.thread)}’s access',
-    () => workspace.workspace.denyAgentGrant(thread: grant.thread),
+    'deny ${_nameOfGrant(grant)}’s access',
+    () => workspace.workspace.denyAgentGrant(
+      host: grant.host,
+      thread: grant.thread,
+    ),
   );
 
   Future<void> revoke(BridgeAgentGrant grant) => _decide(
-    'revoke ${nameOf(grant.thread)}’s access',
-    () => workspace.workspace.revokeAgentGrant(thread: grant.thread),
+    'revoke ${_nameOfGrant(grant)}’s access',
+    () => workspace.workspace.revokeAgentGrant(
+      host: grant.host,
+      thread: grant.thread,
+    ),
   );
 
-  Future<void> approve(String thread, BridgeProposal proposal) => _settle(
+  Future<void> approve(ThreadKey thread, BridgeProposal proposal) => _settle(
     'approve the change',
     thread,
     proposal,
@@ -195,17 +231,18 @@ class AgentCards {
     () => workspace.workspace.approve(proposal: proposal.id),
   );
 
-  Future<void> denyProposal(String thread, BridgeProposal proposal) => _settle(
-    'deny the change',
-    thread,
-    proposal,
-    false,
-    () => workspace.workspace.deny(proposal: proposal.id),
-  );
+  Future<void> denyProposal(ThreadKey thread, BridgeProposal proposal) =>
+      _settle(
+        'deny the change',
+        thread,
+        proposal,
+        false,
+        () => workspace.workspace.deny(proposal: proposal.id),
+      );
 
   Future<void> _settle(
     String what,
-    String thread,
+    ThreadKey thread,
     BridgeProposal proposal,
     bool allowed,
     Future<String> Function() change,

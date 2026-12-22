@@ -8,7 +8,9 @@ use liquid_core::{AppRuntime, Document, Error, MemoryStore, PersonId, Workspace}
 use liquid_storage::Sqlite;
 
 use crate::api::replica::LiquidWorkspace;
-use crate::keys::{DATABASE_FILE, Keys, held_key, random_hex, replica_key};
+use crate::keys::{
+    DATABASE_FILE, Keys, end_creation, held_key, is_creating, random_hex, replica_key,
+};
 use crate::message::message;
 use crate::replica_store::Replica;
 use crate::state::Inner;
@@ -141,7 +143,7 @@ fn stage(staging: &Path, file: &Path, key: &[u8; 32], path: &Path) -> Result<(),
 impl LiquidWorkspace {
     pub(crate) fn missing_with(dir: &Path, keys: &dyn Keys) -> Result<Option<String>, String> {
         let path = dir.join(DATABASE_FILE);
-        if has_data(&path) || held_key(dir, keys)?.is_none() {
+        if has_data(&path) || is_creating(dir)? || held_key(dir, keys)?.is_none() {
             return Ok(None);
         }
         Ok(Some(path.display().to_string()))
@@ -186,6 +188,7 @@ impl LiquidWorkspace {
             opened => opened,
         };
         let mut workspace = opened.map_err(message)?;
+        end_creation(dir)?;
         workspace.set_app_runtime_source(runtime);
         Ok(Self::around(Inner::new(workspace, Some(lock)), false))
     }

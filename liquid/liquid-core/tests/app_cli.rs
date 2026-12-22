@@ -73,7 +73,14 @@ fn failed_checks_cannot_be_recorded_or_resumed_after_revocation() {
     let read = s.run("app read", json!({})).unwrap();
     assert!(read["draft"]["check"].is_null());
     assert_eq!(read["ref"], format!("liquid://page/{}/{}", s.page, s.app));
-    apply(&mut s.w, Mutation::RevokeAgentGrant { thread: "t".into() }).unwrap();
+    apply(
+        &mut s.w,
+        Mutation::RevokeAgentGrant {
+            host: "desk".into(),
+            thread: "t".into(),
+        },
+    )
+    .unwrap();
     allow_grant(&mut s.w, "t", Template::CanManage, None, None);
     assert_eq!(s.run("app press", button).unwrap_err().code, "no_check");
 }

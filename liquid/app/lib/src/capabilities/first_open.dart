@@ -79,6 +79,8 @@ class FirstOpenScreen extends StatelessWidget {
                   ),
                 ),
                 Text.rich(status, style: small),
+                if (page.setsWarning(host) case final warning?)
+                  Text(warning, style: small.copyWith(color: ws.warning)),
               ],
             ),
           ),
@@ -143,11 +145,15 @@ class FirstOpenScreen extends StatelessWidget {
                       style: faint,
                     ),
                     Text(
-                      'Your agent hosts already have instructions, skills and '
-                      'MCP servers, and they differ. Take over one host’s '
-                      'configuration to edit it here. What another host has '
-                      'differently then shows as “Differs” on its item. Until '
-                      'you take one over, nothing on any host changes.',
+                      [
+                        'Your agent hosts already have instructions, skills '
+                            'and MCP servers${page.differ ? ', and they differ' : ''}.',
+                        'Take over one host’s configuration to edit it here.',
+                        if (page.differ)
+                          'What another host has differently then shows as '
+                              '“Differs” on its item.',
+                        'Until you take one over, nothing on any host changes.',
+                      ].join(' '),
                       style: TextStyle(color: ws.text),
                     ),
                     Container(

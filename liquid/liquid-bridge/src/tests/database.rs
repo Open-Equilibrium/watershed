@@ -152,6 +152,108 @@ fn every_kind_of_cell_comes_back_as_it_was_set() {
 }
 
 #[test]
+fn a_link_changes_only_itself_in_the_stored_cell() {
+    let space = Space::new("links");
+    let (table, trips) = (space.table("Expenses"), space.table("Trips"));
+    let trip = space.field(&table, "Trip", BridgeFieldKind::Link);
+    space.make(mutation!(
+        SetFieldLink,
+        block = &table,
+        field = &trip,
+        link = &trips
+    ));
+    let (row, lisbon, porto) = (space.row(&table), space.row(&trips), space.row(&trips));
+    let link = |to: &str, on| {
+        space.make(mutation!(
+            LinkRow,
+            block = &table,
+            row = &row,
+            field = &trip,
+            link = to,
+            on = on
+        ));
+        let rows = space.find(query!(Rows, block = &table)).rows;
+        let cell = rows[0].cells.iter().find(|cell| cell.field == trip);
+        cell.map_or_else(Vec::new, |cell| {
+            cell.value
+                .links
+                .iter()
+                .map(|link| link.id.clone())
+                .collect()
+        })
+    };
+    assert_eq!(link(&lisbon, true), [&*lisbon]);
+    assert_eq!(link(&porto, true), [&*lisbon, &*porto]);
+    assert_eq!(link(&lisbon, false), [&*porto]);
+    assert_eq!(link(&porto, false), Vec::<String>::new());
+}
+
+#[test]
+fn a_cell_that_links_removed_or_foreign_rows_still_changes() {
+    let space = Space::new("dead-links");
+    let (table, trips) = (space.table("Expenses"), space.table("Trips"));
+    let hotels = space.table("Hotels");
+    let trip = space.field(&table, "Trip", BridgeFieldKind::Link);
+    let point_at = |to: &str| {
+        space.make(mutation!(
+            SetFieldLink,
+            block = &table,
+            field = &trip,
+            link = to
+        ));
+    };
+    point_at(&trips);
+    let (changed, left) = (space.row(&table), space.row(&table));
+    let (lisbon, porto, ritz) = (space.row(&trips), space.row(&trips), space.row(&hotels));
+    let link = |row: &str, to: &str, on| {
+        space.make(mutation!(
+            LinkRow,
+            block = &table,
+            row = row,
+            field = &trip,
+            link = to,
+            on = on
+        ));
+    };
+    let links = |of: &str| -> Vec<String> {
+        let rows = space.find(query!(Rows, block = &table)).rows;
+        let row = rows.into_iter().find(|row| row.id == of).unwrap();
+        let cell = row.cells.into_iter().find(|cell| cell.field == trip);
+        cell.map_or_else(Vec::new, |cell| {
+            cell.value.links.into_iter().map(|link| link.id).collect()
+        })
+    };
+    for row in [&changed, &left] {
+        link(row, &lisbon, true);
+        link(row, &porto, true);
+    }
+    link(&changed, &lisbon, true);
+    assert_eq!(links(&changed), [&*lisbon, &*porto]);
+    assert!(space.undo().unwrap());
+    space.make(mutation!(RemoveRow, block = &trips, row = &lisbon));
+    link(&changed, &porto, false);
+    assert!(links(&changed).is_empty());
+    assert!(space.undo().unwrap() && space.undo().unwrap());
+    assert_eq!(links(&changed), [&*lisbon, &*porto]);
+
+    let removed = space.make(mutation!(RemoveRow, block = &trips, row = &lisbon));
+    link(&changed, &porto, false);
+    link(&changed, &porto, true);
+    assert_eq!(links(&changed), [&*porto]);
+    assert_eq!(links(&left), [&*porto]);
+    assert!(!space.revert(vec![removed.action]).unwrap().conflict);
+    assert_eq!(links(&changed), [&*porto]);
+    assert_eq!(links(&left), [&*lisbon, &*porto]);
+
+    point_at(&hotels);
+    link(&changed, &ritz, true);
+    assert_eq!(links(&changed), [&*ritz]);
+    assert!(links(&left).is_empty());
+    point_at(&trips);
+    assert_eq!(links(&left), [&*lisbon, &*porto]);
+}
+
+#[test]
 fn rows_read_in_sorted_filtered_grouped_windows_with_their_totals() {
     let space = Space::new("rows");
     let table = space.table("Expenses");

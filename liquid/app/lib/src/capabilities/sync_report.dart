@@ -114,6 +114,7 @@ class FirstOpenHost {
     this.differs,
     this.differsFrom,
     this.offlineSince,
+    this.lostSets = 0,
     this.takeOver,
   });
 
@@ -125,6 +126,7 @@ class FirstOpenHost {
   final int? differs;
   final String? differsFrom;
   final DateTime? offlineSince;
+  final int? lostSets;
   final Future<void> Function()? takeOver;
 
   String get summary {
@@ -151,6 +153,23 @@ class FirstOpen {
   final String area;
   final List<String> followers;
   final List<FirstOpenHost> hosts;
+
+  bool get differ => hosts.any((host) => (host.differs ?? 0) > 0);
+
+  String? setsWarning(FirstOpenHost host) {
+    final count = host.lostSets;
+    if (count == 0) return null;
+    final one = count == 1;
+    final choices = hosts.where((host) => host.takeOver != null).length;
+    final any = choices > 1 ? ', whichever host you choose' : '';
+    final lost = count == null
+        ? 'Liquid could not read whether ${host.name} has capability sets. '
+              'They are'
+        : '${plural(count, 'capability set')} of ${host.name} '
+              '${one ? 'is' : 'are'}';
+    return '$lost not taken over$any. Threads and agents that use '
+        '${one ? 'it' : 'one'} lose its tools until you give them a set again.';
+  }
 }
 
 Map<CapabilityBlock, Object> versionsOf(BridgeCapabilities capabilities) => {
