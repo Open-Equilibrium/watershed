@@ -38,7 +38,7 @@ pub(crate) struct Shown {
 #[derive(Clone)]
 struct Cell {
     glyph: char,
-    marks: Option<Box<String>>,
+    marks: Option<String>,
     pen: Pen,
 }
 
