@@ -26,7 +26,7 @@ macro_rules! calls {
 
 mod calls;
 mod handles;
-mod preview;
+pub(crate) mod preview;
 
 pub use handles::{Git, Project, Thread};
 pub use preview::Preview;

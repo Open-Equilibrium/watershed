@@ -10,6 +10,7 @@ use tokio_tungstenite::tungstenite::Message;
 
 use super::{Dir, put, within};
 use crate::api::{self, Reply};
+use crate::remote::preview::claim_free;
 use crate::remote::{Host, connection_lost};
 
 #[tokio::test(flavor = "multi_thread")]
@@ -218,6 +219,26 @@ async fn preview_service(listener: TcpListener, ended: mpsc::UnboundedSender<u64
         let text = serde_json::to_string(&reply).unwrap();
         socket.send(Message::Text(text.into())).await.unwrap();
     }
+}
+
+#[tokio::test]
+async fn a_free_preview_port_that_another_program_takes_first_is_replaced() {
+    let held = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let taken = held.local_addr().unwrap().port();
+    let refused = claim_free(async || Ok(taken)).await.unwrap_err();
+    assert!(refused.contains("not free"), "{refused}");
+
+    let offers = std::sync::atomic::AtomicUsize::new(0);
+    let (claimed, _) = claim_free(async || {
+        if offers.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
+            return Ok(taken);
+        }
+        let free = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        Ok(free.local_addr().unwrap().port())
+    })
+    .await
+    .unwrap();
+    assert_ne!(claimed.local_addr().unwrap().port(), taken);
 }
 
 #[tokio::test(flavor = "multi_thread")]
