@@ -56,6 +56,7 @@ impl Board {
         let guide = page_of(created(
             &mut w,
             CreatePage {
+                table: None,
                 id: None,
                 area: area.clone(),
                 parent: Some(page.clone()),

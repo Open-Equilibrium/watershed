@@ -52,7 +52,7 @@ impl BridgeMutation {
             SetWorkspaceIcon { icon = text }
             CreateArea { name = text, id }
             RenameArea { area, name = text }
-            CreatePage { area, parent, title = text, id }
+            CreatePage { area, parent, title = text, id, table = view }
             DuplicatePage { page, template: self.on, with: copied()?, id }
             DeletePage { page }
             EditTemplate { template, area, id }

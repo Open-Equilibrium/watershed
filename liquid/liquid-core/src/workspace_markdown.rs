@@ -250,6 +250,7 @@ impl<S: Store> Workspace<S> {
             };
             let Some(Created::Page(page)) = self.step(
                 &Mutation::CreatePage {
+                    table: None,
                     id: None,
                     area: area.clone(),
                     parent: above,

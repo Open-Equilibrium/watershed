@@ -98,7 +98,14 @@ impl<S: Store> Workspace<S> {
                 parent,
                 title,
                 id,
-            } => self.write_create_page(area, parent.as_ref(), title, id.as_ref()),
+                table,
+            } => {
+                let page = self.write_create_page(area, parent.as_ref(), title, id.as_ref())?;
+                match table {
+                    Some(view) => self.write_first_table(page, view),
+                    None => Ok(page),
+                }
+            }
             Mutation::RenamePage { page, title } => self.write_rename_page(page, title),
             Mutation::DuplicatePage {
                 page,

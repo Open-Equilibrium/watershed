@@ -33,6 +33,7 @@ fn new_page<S: Store>(workspace: &mut Workspace<S>) -> (AreaId, PageId) {
     let Created::Page(page) = created(
         workspace,
         Mutation::CreatePage {
+            table: None,
             id: None,
             area: area.clone(),
             parent: None,
@@ -311,6 +312,7 @@ fn an_unreadable_area_does_not_hide_a_page_in_another_area() {
     let Created::Page(page) = created(
         &mut workspace,
         Mutation::CreatePage {
+            table: None,
             id: None,
             area,
             parent: None,
@@ -1849,6 +1851,7 @@ fn a_migrated_section_follows_a_legacy_database_on_a_later_page() {
     let Created::Page(second) = created(
         &mut workspace,
         Mutation::CreatePage {
+            table: None,
             id: None,
             area,
             parent: None,
@@ -2507,6 +2510,7 @@ fn an_unknown_block_keeps_its_kind_name_through_copies_templates_duplication_res
     let Created::Page(target) = created(
         &mut workspace,
         Mutation::CreatePage {
+            table: None,
             id: None,
             area: area.clone(),
             parent: None,
@@ -2765,6 +2769,7 @@ fn a_create_under_a_given_id_makes_that_id_once_and_otherwise_changes_nothing() 
     let (area, page) = new_page(&mut workspace);
     let id = PageId::parse("0123456789abcdef0123456789abcdef").unwrap();
     let create = |title: &str| Mutation::CreatePage {
+        table: None,
         area: area.clone(),
         parent: None,
         title: title.into(),

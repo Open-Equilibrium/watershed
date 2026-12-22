@@ -65,6 +65,7 @@ pub fn page(workspace: &mut Workspace, area: &AreaId, title: &str) -> PageId {
     let Created::Page(page) = created(
         workspace,
         Mutation::CreatePage {
+            table: None,
             id: None,
             area: area.clone(),
             parent: None,

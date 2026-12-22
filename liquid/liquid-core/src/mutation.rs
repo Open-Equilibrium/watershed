@@ -183,6 +183,8 @@ pub enum Mutation {
         title: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         id: Option<PageId>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        table: Option<ViewId>,
     },
     RenamePage {
         page: PageId,

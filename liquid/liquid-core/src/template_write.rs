@@ -86,7 +86,7 @@ impl<S: Store> Workspace<S> {
             }
             let (table, made) = self.write_new_table(&area, part, owner.as_ref())?;
             written.absorb(made);
-            self.hold(&mut written);
+            self.hold_new(&mut written);
             tables.push(table);
         }
         for app in parts.apps {
@@ -131,7 +131,7 @@ impl<S: Store> Workspace<S> {
         }
     }
 
-    fn hold(&mut self, written: &mut Written) {
+    pub(crate) fn hold_new(&mut self, written: &mut Written) {
         for (document, doc) in written.new.drain(..) {
             self.docs.insert(document, Loaded::new(doc, 0));
         }

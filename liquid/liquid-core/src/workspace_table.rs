@@ -147,6 +147,25 @@ impl<S: Store> Workspace<S> {
         self.show_new_table(written, page, after, &table, name, &[setup], id)
     }
 
+    pub(crate) fn write_first_table(
+        &mut self,
+        mut written: Written,
+        view: &ViewId,
+    ) -> Result<Written, Error> {
+        let Some(Created::Page(page)) = written.created.clone() else {
+            return Err(Error::NotFound);
+        };
+        self.hold_new(&mut written);
+        written.absorb(self.write_add_database_block(
+            &page,
+            None,
+            "",
+            Layout::Table,
+            Some(view),
+        )?);
+        Ok(written)
+    }
+
     pub(crate) fn write_duplicate_table(
         &mut self,
         page: &PageId,

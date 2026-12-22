@@ -29,6 +29,7 @@ fn page(workspace: &mut Workspace<MemoryStore>) -> PageId {
         panic!("an area")
     };
     let create = Mutation::CreatePage {
+        table: None,
         id: None,
         area,
         parent: None,

@@ -62,6 +62,7 @@ impl<S: Store> Workspace<S> {
         let title = call.required("title")?.to_owned();
         let (area, parent) = self.placement(call)?;
         let create = Mutation::CreatePage {
+            table: None,
             id: None,
             area,
             parent,
