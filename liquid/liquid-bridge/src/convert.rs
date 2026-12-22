@@ -609,6 +609,7 @@ pub(crate) fn thread_summary(thread: ThreadSummary) -> BridgeThreadSummary {
 fn thread_signals(signals: Signals) -> BridgeThreadSignals {
     BridgeThreadSignals {
         child: signals.child,
+        side_chat_of: signals.side_chat_of,
         subagents: signals.subagents,
         terminals: signals.terminals,
         issues: signals
