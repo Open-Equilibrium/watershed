@@ -638,9 +638,10 @@ impl AgentHost {
     pub fn model_fallback(
         &self,
         wanted: BridgeModelChoice,
+        root: Option<String>,
     ) -> Result<Option<BridgeModelFallback>, String> {
         let wanted = convert::to_model_choice(wanted)?;
-        Ok(run(self.host.model_fallback(&wanted))?.map(Mirror::mirror))
+        Ok(run(self.host.model_fallback(&wanted, root.as_deref()))?.map(Mirror::mirror))
     }
 
     pub fn set_source_control_writer_model(

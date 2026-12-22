@@ -136,7 +136,12 @@ pub(crate) enum HostCall {
     SetSourceControlWriterModel(Option<ModelChoice>),
     FallbackModel,
     SetFallbackModel(Option<ModelChoice>),
-    ModelFallback(ModelChoice),
+    ModelFallback {
+        #[serde(flatten)]
+        wanted: ModelChoice,
+        #[serde(default)]
+        root: Option<String>,
+    },
     Favorites,
     SetFavorites(Vec<ModelFavorite>),
     HostSettings,

@@ -68,8 +68,11 @@ impl Host {
         fallback_model() -> Option<ModelChoice> => Call::Host(HostCall::FallbackModel);
         set_fallback_model(choice: Option<&ModelChoice>) -> () =>
             Call::Host(HostCall::SetFallbackModel(choice.cloned()));
-        model_fallback(wanted: &ModelChoice) -> Option<ModelFallback> =>
-            Call::Host(HostCall::ModelFallback(wanted.clone()));
+        model_fallback(wanted: &ModelChoice, root: Option<&str>) -> Option<ModelFallback> =>
+            Call::Host(HostCall::ModelFallback {
+                wanted: wanted.clone(),
+                root: root.map(str::to_owned),
+            });
         favorites() -> Vec<ModelFavorite> => Call::Host(HostCall::Favorites);
         catalog(cwd: &str, instance: &str, set: SetChoice, changes: ToolChanges) -> crate::Catalog =>
             Call::Host(HostCall::Catalog {

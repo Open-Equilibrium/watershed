@@ -1179,7 +1179,7 @@ fn a_host_keeps_its_settings_favorites_and_models_through_the_bridge() {
         host.fallback_model().expect("fallback model"),
         Some(choice.clone())
     );
-    assert_eq!(host.model_fallback(choice).expect("no limit"), None);
+    assert_eq!(host.model_fallback(choice, None).expect("no limit"), None);
     host.set_source_control_writer_model(None)
         .expect("writer model cleared");
     assert_eq!(

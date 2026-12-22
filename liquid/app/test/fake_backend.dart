@@ -137,7 +137,8 @@ class FakeAgentHost with CallHooks implements HostBackend {
   BridgeModelChoice? textGeneration;
   BridgeModelChoice? sourceControlWriter;
   BridgeModelChoice? fallback;
-  BridgeModelFallback? Function(BridgeModelChoice wanted)? fallbackFor;
+  BridgeModelFallback? Function(BridgeModelChoice wanted, String? root)?
+  fallbackFor;
   BridgeHostSettings hostSettingsValue = fakeHostSettings();
   Object? hostSettingsError;
   List<BridgeModelFavorite> favoriteList = [];
@@ -727,9 +728,12 @@ class FakeAgentHost with CallHooks implements HostBackend {
   }
 
   @override
-  Future<BridgeModelFallback?> modelFallback(BridgeModelChoice wanted) async {
+  Future<BridgeModelFallback?> modelFallback(
+    BridgeModelChoice wanted,
+    String? root,
+  ) async {
     await hook('modelFallback');
-    return fallbackFor?.call(wanted);
+    return fallbackFor?.call(wanted, root);
   }
 
   @override

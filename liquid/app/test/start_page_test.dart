@@ -530,7 +530,7 @@ void main() {
                 ],
               ),
             ]
-            ..fallbackFor = (wanted) => wanted.model == 'claude-opus-5-5'
+            ..fallbackFor = (wanted, _) => wanted.model == 'claude-opus-5-5'
                 ? BridgeModelFallback(
                     choice: choiceOf('claude-sonnet-5-5'),
                     provider: 'Claude',

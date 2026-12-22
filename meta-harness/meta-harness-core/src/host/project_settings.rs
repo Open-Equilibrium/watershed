@@ -203,6 +203,15 @@ fn next_script_id(name: &str, taken: &HashSet<String>) -> String {
 
 impl Host {
     async fn project_at(&self, root: &str) -> Result<(String, Value, Value), String> {
+        self.project_found(root)
+            .await?
+            .ok_or_else(|| format!("T3 has no project at {root}."))
+    }
+
+    pub(super) async fn project_found(
+        &self,
+        root: &str,
+    ) -> Result<Option<(String, Value, Value)>, String> {
         let mut shell = self
             .client
             .first("orchestration.subscribeShell")
@@ -212,14 +221,16 @@ impl Host {
             .pointer_mut("/snapshot/projects")
             .map(Value::take)
             .unwrap_or_default();
-        let project = each(&projects)
+        let Some(project) = each(&projects)
             .find(|p| p["workspaceRoot"].as_str() == Some(root) && p["deletedAt"].is_null())
-            .ok_or_else(|| format!("T3 has no project at {root}."))?;
+        else {
+            return Ok(None);
+        };
         let id = project["id"]
             .as_str()
             .ok_or("T3 names no id for the project")?
             .to_owned();
-        Ok((id, project["scripts"].clone(), projects))
+        Ok(Some((id, project["scripts"].clone(), projects)))
     }
 
     pub async fn project_settings(&self, root: &str) -> Result<ProjectSettings, String> {

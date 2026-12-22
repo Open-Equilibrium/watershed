@@ -775,7 +775,9 @@ impl Session {
             HostCall::SetFallbackModel(choice) => {
                 to(host.set_fallback_model(choice.as_ref()).await?)
             }
-            HostCall::ModelFallback(wanted) => to(host.model_fallback(&wanted).await?),
+            HostCall::ModelFallback { wanted, root } => {
+                to(host.model_fallback(&wanted, root.as_deref()).await?)
+            }
             HostCall::SetSourceControlWriterModel(choice) => to(host
                 .set_source_control_writer_model(choice.as_ref())
                 .await?),

@@ -442,8 +442,10 @@ class HostBackend {
   Future<BridgeModelChoice?> fallbackModel() => _host.fallbackModel();
   Future<void> setFallbackModel(BridgeModelChoice? model) =>
       _host.setFallbackModel(choice: model);
-  Future<BridgeModelFallback?> modelFallback(BridgeModelChoice wanted) =>
-      _host.modelFallback(wanted: wanted);
+  Future<BridgeModelFallback?> modelFallback(
+    BridgeModelChoice wanted,
+    String? root,
+  ) => _host.modelFallback(wanted: wanted, root: root);
   Future<BridgeModelChoice?> sourceControlWriterModel() =>
       _host.sourceControlWriterModel();
   Future<void> setSourceControlWriterModel(BridgeModelChoice? model) =>
