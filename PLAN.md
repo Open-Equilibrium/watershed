@@ -19,7 +19,7 @@ Follow ADR-0350 for Liquid's agent surface.
 - **Recent searches.** Keep them across starts only once the maintainer decides how private text is stored on disk.
 - **Sidebar.** Supply provider badges plus model and handoff hover details through Meta-Harness. Add Copy link once the maintainer decides what the link opens.
 - **Host pressure.** Move and Force stop for an agent in the notice, and its icon on the thread's card.
-- **Scheduled tasks.** Set up a webhook's signature once the maintainer decides how its secret is entered. Filters while adding a routine, an existing thread as destination, and T3's age limit, duplicate and coalescing keys, gate script and task templates.
+- **Scheduled tasks.** Filters and a signature while adding a routine, an existing thread as destination, and T3's age limit, duplicate and coalescing keys, gate script and task templates.
 - **Link requests.** Answer an agent's request once the host it named is linked, instead of the person telling the agent.
 - **GitHub accounts.** The rule on a project's own settings page, turning a GitHub host off and hiding login names.
 - **Composer.** Queued messages need their images, source and order from Meta-Harness, and stashing one while it is edited needs to know its attachments. The stash leaves a pending reply, review comments and Browser annotations in the composer.
