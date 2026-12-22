@@ -403,8 +403,8 @@ void main() {
     expect(kit.workspace.open.value?.page, 'page-Notes');
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
-  testWidgets('⌃Tab steps through the tabs, and in a thread through the '
-      'threads; ⌥⌘→ always steps through the tabs', (tester) async {
+  testWidgets('⌃Tab and ⌥⌘→ step through the tabs, also in a thread, and ⌘⇧] '
+      'steps through the threads', (tester) async {
     await show(tester, ['Plan', 'Notes']);
     await commandTap(tester, row('Notes'));
     const control = LogicalKeyboardKey.controlLeft;
@@ -420,9 +420,22 @@ void main() {
     await tap(tester, find.bySemanticsLabel('Messages'));
     await commandTap(tester, row('Fix login'));
     await press(tester, LogicalKeyboardKey.tab, held: [control]);
-    expect(bar(tester), ['Plan', 'Notes', '[Add tests]']);
-    await press(tester, LogicalKeyboardKey.tab, held: [control]);
+    expect(bar(tester), ['[Plan]', 'Notes', 'Fix login']);
+    await press(
+      tester,
+      LogicalKeyboardKey.tab,
+      held: [control, LogicalKeyboardKey.shiftLeft],
+    );
     expect(bar(tester), ['Plan', 'Notes', '[Fix login]']);
+
+    const thread = [LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.shiftLeft];
+    await press(tester, LogicalKeyboardKey.bracketRight, held: thread);
+    expect(bar(tester), ['Plan', 'Notes', '[Add tests]']);
+    await press(tester, LogicalKeyboardKey.bracketRight, held: thread);
+    expect(bar(tester), ['Plan', 'Notes', '[Fix login]']);
+    await press(tester, LogicalKeyboardKey.bracketLeft, held: thread);
+    expect(bar(tester), ['Plan', 'Notes', '[Add tests]']);
+    await press(tester, LogicalKeyboardKey.bracketLeft, held: thread);
 
     const step = [LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.altLeft];
     await press(tester, LogicalKeyboardKey.arrowRight, held: step);

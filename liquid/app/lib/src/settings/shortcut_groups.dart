@@ -56,6 +56,8 @@ const List<ShortcutGroup> leftGroups = [
       ShortcutEntry(Command.nextTab),
       ShortcutEntry(Command.previousTab),
       ShortcutEntry.fixed(Fixed.nextOrPreviousTab),
+      ShortcutEntry(Command.previousThread),
+      ShortcutEntry(Command.nextThread),
       ShortcutEntry(Command.settings),
       ShortcutEntry(Command.commandCenter),
       ShortcutEntry(Command.diff),

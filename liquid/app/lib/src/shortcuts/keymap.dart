@@ -251,15 +251,10 @@ enum Fixed {
   browserReload('Refresh', Area.browser, '⌘R', [
     Keys(LogicalKeyboardKey.keyR, meta: true),
   ], repeats: false),
-  nextOrPreviousTab(
-    'Next or previous tab; in a thread, thread',
-    Area.app,
-    '⌃⇥ ⌃⇧⇥',
-    [
-      Keys(LogicalKeyboardKey.tab, control: true),
-      Keys(LogicalKeyboardKey.tab, control: true, shift: true),
-    ],
-  ),
+  nextOrPreviousTab('Next or previous tab', Area.app, '⌃⇥ ⌃⇧⇥', [
+    Keys(LogicalKeyboardKey.tab, control: true),
+    Keys(LogicalKeyboardKey.tab, control: true, shift: true),
+  ]),
   switchWorkspace('Switch to a Workspace', Area.app, '⌥⌘1–⌥⌘9', [
     Keys(LogicalKeyboardKey.digit1, meta: true, alt: true),
     Keys(LogicalKeyboardKey.digit2, meta: true, alt: true),
@@ -347,6 +342,16 @@ enum Command {
     'Previous tab',
     Area.app,
     Keys(LogicalKeyboardKey.arrowLeft, meta: true, alt: true),
+  ),
+  previousThread(
+    'Previous thread',
+    Area.app,
+    Keys(LogicalKeyboardKey.bracketLeft, meta: true, shift: true),
+  ),
+  nextThread(
+    'Next thread',
+    Area.app,
+    Keys(LogicalKeyboardKey.bracketRight, meta: true, shift: true),
   ),
   settings('Settings…', Area.app, Keys(LogicalKeyboardKey.comma, meta: true)),
   commandCenter(

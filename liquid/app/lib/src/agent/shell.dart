@@ -594,11 +594,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
     ],
   ];
 
-  void _step(int by) {
-    final state = widget.state;
-    if (state == null || !_tabs.showsThread) {
-      return _onTabs(() => _tabs.step(by));
-    }
+  void _stepThread(SessionState state, int by) {
     final threads = sidebarThreads(state);
     if (threads.isEmpty) return;
     final at = threads.indexWhere(state.isOpenThread);
@@ -610,7 +606,10 @@ class _AgentShellState extends State<AgentShell> with Listening {
       return KeyEventResult.ignored;
     }
     for (final MapEntry(:key, :value) in {
-      ...Fixed.nextOrPreviousTab.bind([() => _step(1), () => _step(-1)]),
+      ...Fixed.nextOrPreviousTab.bind([
+        _actions[Command.nextTab]!,
+        _actions[Command.previousTab]!,
+      ]),
       ..._shortcuts.value.bind({
         Command.nextTab: _actions[Command.nextTab]!,
         Command.previousTab: _actions[Command.previousTab]!,
@@ -806,6 +805,8 @@ class _AgentShellState extends State<AgentShell> with Listening {
         _composerFocus.requestFocus();
       },
       Command.newSession: _newSession,
+      Command.previousThread: () => _stepThread(state, -1),
+      Command.nextThread: () => _stepThread(state, 1),
       Command.newBuiltInThread: _newBuiltInThread,
       Command.dismissNotice: () => _escape(state),
     },
