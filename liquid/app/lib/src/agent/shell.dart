@@ -87,6 +87,7 @@ import 'pull_request_actions.dart' show mergeMethodPicks;
 import 'rail.dart';
 import 'recent_threads.dart';
 import 'right_panels.dart';
+import 'scheduled_tasks_pane.dart';
 import 'session_card_area.dart';
 import 'session_card_settings.dart';
 import 'session_header.dart';
@@ -1621,6 +1622,13 @@ class _AgentShellState extends State<AgentShell> with Listening {
                   roles: _pane(
                     widget.workspace,
                     (workspace) => RolesPane(state: workspace),
+                  ),
+                  scheduledTasks: _pane(
+                    widget.state,
+                    (state) => ScheduledTasksPane(
+                      state: state,
+                      onLeave: _toggleSettings,
+                    ),
                   ),
                   archive: _pane(
                     widget.state,

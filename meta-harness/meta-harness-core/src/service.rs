@@ -793,6 +793,9 @@ impl Session {
             }
             HostCall::ProviderStatuses => to(host.provider_statuses().await?),
             HostCall::UpdateProvider(instance) => to(host.update_provider(&instance).await?),
+            HostCall::ChangeTask { id, change } => {
+                agents::change_task(&self.shared, &id, change).await
+            }
             HostCall::ToolApprovals => to(host.tool_approvals().await?),
             HostCall::RevokeToolApprovals(approvals) => {
                 to(host.revoke_tool_approvals(&approvals).await?)
@@ -972,6 +975,10 @@ impl Session {
             }
             Stream::HostNotices => {
                 let watch = self.host().notices().await?;
+                answer(out, id, to(watch.current())?, watch_items(watch)).await;
+            }
+            Stream::ScheduledTasks => {
+                let watch = self.host().watch_scheduled_tasks().await?;
                 answer(out, id, to(watch.current())?, watch_items(watch)).await;
             }
             Stream::Servers { root, id: thread } => {

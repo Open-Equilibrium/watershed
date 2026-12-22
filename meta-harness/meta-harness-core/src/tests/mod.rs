@@ -32,6 +32,7 @@ mod relay;
 mod remote;
 mod repositories;
 mod repository;
+mod scheduled_tasks;
 mod secrets;
 mod statistics;
 mod t3_server;

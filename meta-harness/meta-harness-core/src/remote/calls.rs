@@ -34,7 +34,15 @@ impl Host {
         self.watch(api::Stream::HostNotices).await
     }
 
+    pub async fn watch_scheduled_tasks(
+        &self,
+    ) -> Result<crate::Watch<Vec<crate::ScheduledTask>>, String> {
+        self.watch(api::Stream::ScheduledTasks).await
+    }
+
     calls! {
+        change_task(id: &str, change: crate::TaskChange) -> Option<String> =>
+            Call::Host(HostCall::ChangeTask { id: id.to_owned(), change });
         upload_attachment(kind: AttachmentKind, name: &str, mime_type: &str, bytes: &[u8]) -> Attachment =>
             Call::Host(HostCall::UploadAttachment {
                 kind, name: name.to_owned(), mime_type: mime_type.to_owned(),

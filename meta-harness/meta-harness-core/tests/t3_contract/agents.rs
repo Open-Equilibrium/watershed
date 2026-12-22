@@ -333,9 +333,68 @@ pub(super) async fn changes(host: &remote::Host) {
         "the update that changed nothing is not announced"
     );
     held_rename(host, &thread).await;
+    tasks(host, &thread).await;
     let mut removals = host.agent_announcements().await.unwrap();
     host.agent_remove("news-bot").await.unwrap();
     announced(&mut removals).await;
+}
+
+async fn tasks(host: &remote::Host, thread: &remote::Thread) {
+    let added = host
+        .agent_routine_add("news-bot", every_hour("Digest", "Sum up."))
+        .await
+        .unwrap();
+    let before = host.agent_changes("news-bot").await.unwrap().len();
+    let mut listed = host.watch_scheduled_tasks().await.unwrap();
+    let find = |tasks: Vec<ScheduledTask>| {
+        let mut tasks = tasks.into_iter();
+        tasks.find(|task| task.automation.id == added.id)
+    };
+    let task = find(listed.current()).expect("the routine is a scheduled task of the host");
+    assert_eq!(task.prompt, "Sum up.");
+    assert_eq!(task.thread.as_deref(), Some(thread.id()));
+
+    let edit = TaskEdit {
+        title: "Weekly digest".to_owned(),
+        prompt: "Sum up the week.".to_owned(),
+        schedule: task.automation.schedule.clone(),
+        delivery: Some(Delivery::SteerOrStart),
+    };
+    let webhook = host.change_task(&added.id, TaskChange::Edit(edit)).await;
+    assert_eq!(webhook.unwrap(), None);
+    host.change_task(&added.id, TaskChange::Enabled(false))
+        .await
+        .unwrap();
+    let edited = tokio::time::timeout(Duration::from_secs(60), async {
+        loop {
+            let task = find(listed.changed().await.expect("the list stays open")).unwrap();
+            if !task.automation.enabled {
+                return task;
+            }
+        }
+    })
+    .await
+    .expect("the open list hears the change");
+    assert_eq!(edited.automation.title, "Weekly digest");
+    assert_eq!(edited.prompt, "Sum up the week.");
+    assert_eq!(edited.automation.schedule, task.automation.schedule);
+    assert_eq!(edited.automation.delivery, Some(Delivery::SteerOrStart));
+    assert_eq!(edited.thread, task.thread);
+
+    host.change_task(&added.id, TaskChange::Delete)
+        .await
+        .unwrap();
+    let gone = host.change_task(&added.id, TaskChange::RunNow).await;
+    assert_eq!(gone.unwrap_err(), "This scheduled task no longer exists.");
+    tell(thread, "reinstruct").await;
+    change_at(host, "news-bot", before + 1).await;
+    let changes = host.agent_changes("news-bot").await.unwrap();
+    let kinds: Vec<_> = changes[before..].iter().map(|change| change.kind).collect();
+    assert_eq!(
+        kinds,
+        [AgentChangeKind::Name, AgentChangeKind::Instructions],
+        "what a person changes on the page is not the agent's change"
+    );
 }
 
 async fn said(thread: &remote::Thread, turns: usize) -> String {

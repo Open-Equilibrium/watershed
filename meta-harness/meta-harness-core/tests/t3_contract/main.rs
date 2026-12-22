@@ -7,9 +7,9 @@ use meta_harness_core::{
     CapabilitySet, CarriedFile, Change, ClientKind, Delivery, Follows, GitAction, GitActionRequest,
     GitProgress, Host, HostConfig, InstructionOrigin, InstructionSource, ItemDetail, McpServer,
     NewAgent, NewRoutine, Permissions, PullRequestQuery, ReviewVerdict, Schedule, ScheduleKind,
-    Secret, Service, ServiceConfig, SetChoice, Sets, Snapshot, StartThread, ThreadChange,
-    ThreadSet, ThreadSummary, ThreadTools, ToolChanges, TurnStatus, ValueKind, Workspace, remote,
-    t3_version,
+    ScheduledTask, Secret, Service, ServiceConfig, SetChoice, Sets, Snapshot, StartThread,
+    TaskChange, TaskEdit, ThreadChange, ThreadSet, ThreadSummary, ThreadTools, ToolChanges,
+    TurnStatus, ValueKind, Workspace, remote, t3_version,
 };
 use serde_json::json;
 use std::path::{Path, PathBuf};

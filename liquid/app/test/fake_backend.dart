@@ -20,6 +20,7 @@ import 'package:liquid/src/rust/api/host_notices.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/rust/api/project_settings.dart';
 import 'package:liquid/src/rust/api/section.dart';
+import 'package:liquid/src/rust/api/scheduled_tasks.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/terminal.dart';
 import 'package:liquid/src/rust/api/thread.dart';
@@ -772,6 +773,51 @@ class FakeAgentHost with CallHooks implements HostBackend {
 
   @override
   Stream<BridgeHostNotices> notices() => noticeNews.stream;
+
+  List<BridgeScheduledTask> scheduledTaskList = [];
+  final taskNews = StreamController<List<BridgeScheduledTask>>.broadcast(
+    sync: true,
+  );
+
+  @override
+  Stream<List<BridgeScheduledTask>> scheduledTasks() async* {
+    await hook('scheduledTasks');
+    yield scheduledTaskList;
+    yield* taskNews.stream;
+  }
+
+  @override
+  Future<void> runScheduledTask(String id) async {
+    calls.add('run $id');
+    await hook('runScheduledTask');
+  }
+
+  @override
+  Future<void> setScheduledTaskEnabled(
+    String id, {
+    required bool enabled,
+  }) async => calls.add('${enabled ? 'resume' : 'pause'} $id');
+
+  @override
+  Future<void> setScheduledTaskDelivery(
+    String id,
+    BridgeDelivery delivery,
+  ) async => calls.add('deliver $id ${delivery.name}');
+
+  @override
+  Future<String?> editScheduledTask(String id, BridgeTaskEdit edit) async {
+    calls.add('edit $id');
+    taskEdits.add(edit);
+    await hook('editScheduledTask');
+    return edit.schedule.kind == BridgeScheduleKind.webhook
+        ? 'http://127.0.0.1:3773/api/hooks/$id/secret'
+        : null;
+  }
+
+  final taskEdits = <BridgeTaskEdit>[];
+
+  @override
+  Future<void> deleteScheduledTask(String id) async => calls.add('delete $id');
 
   @override
   Future<void> updateProvider(String instance) async {

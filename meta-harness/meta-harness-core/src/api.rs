@@ -155,6 +155,10 @@ pub(crate) enum HostCall {
     },
     ProviderStatuses,
     UpdateProvider(String),
+    ChangeTask {
+        id: String,
+        change: crate::TaskChange,
+    },
     ToolApprovals,
     RevokeToolApprovals(Vec<crate::ToolApproval>),
     Usage {
@@ -688,6 +692,7 @@ pub(crate) enum Stream {
     AgentAnnouncements,
     ThreadChanges,
     HostNotices,
+    ScheduledTasks,
     Servers {
         root: String,
         id: String,

@@ -10,10 +10,11 @@ use super::{Shared, sets, to};
 use crate::agents::{self, Agent, AgentChangeKind, Sent, Snapshot};
 use crate::api::{AgentsCall, ThreadCall};
 use crate::handoff::Handoff;
+use crate::host::scheduled_tasks;
 use crate::thread::TurnStatus;
 use crate::{
-    AgentEvent, Permissions, SetChoice, StartThread, Thread, Workspace, arrival, handoff,
-    thread_sets,
+    AgentEvent, Permissions, SetChoice, StartThread, TaskChange, Thread, Workspace, arrival,
+    handoff, thread_sets,
 };
 
 pub(super) const RETRY: Duration = Duration::from_secs(10);
@@ -180,6 +181,36 @@ pub(super) async fn change_automation(
         })?;
     }
     Ok(answer)
+}
+
+pub(super) async fn change_task(
+    shared: &Shared,
+    id: &str,
+    change: TaskChange,
+) -> Result<Value, String> {
+    let _serial = shared.agents.serial.lock().await;
+    let task = scheduled_tasks::find(&shared.host.scheduled_tasks().await?, id)?;
+    let agent = match task["threadId"].as_str() {
+        Some(thread) => agents::of_thread(&shared.store.db(), &shared.home, thread)?,
+        None => None,
+    };
+    if let Some(agent) = &agent {
+        staying(shared, &agent.id).await?;
+    }
+    let runs = change == TaskChange::RunNow;
+    let changed = scheduled_tasks::change(&shared.host.client, &task, change).await?;
+    if let Some(agent) = agent.filter(|_| !runs) {
+        absorb_routines(shared, &agent, |routines| match &changed.copy {
+            Some(copy) => {
+                for routine in routines.iter_mut().filter(|routine| routine["id"] == id) {
+                    routine.clone_from(copy);
+                }
+            }
+            None => routines.retain(|routine| routine["id"] != id),
+        })?;
+        announce(shared);
+    }
+    to(changed.webhook)
 }
 
 pub(super) async fn call(shared: &Arc<Shared>, call: AgentsCall) -> Result<Value, String> {

@@ -450,6 +450,7 @@ pub struct AgentHost {
     announcements: stream::Generation,
     thread_changes: stream::Generation,
     pub(crate) notices: stream::Generation,
+    pub(crate) scheduled_tasks: stream::Generation,
 }
 
 impl AgentHost {
@@ -466,6 +467,7 @@ impl AgentHost {
             announcements: stream::Generation::default(),
             thread_changes: stream::Generation::default(),
             notices: stream::Generation::default(),
+            scheduled_tasks: stream::Generation::default(),
         })
     }
 
@@ -484,6 +486,7 @@ impl AgentHost {
             announcements: stream::Generation::default(),
             thread_changes: stream::Generation::default(),
             notices: stream::Generation::default(),
+            scheduled_tasks: stream::Generation::default(),
         })
     }
 

@@ -16,6 +16,7 @@ import '../rust/api/github_accounts.dart';
 import '../rust/api/handoff.dart' as handoff;
 import '../rust/api/host_notices.dart';
 import '../rust/api/project_settings.dart';
+import '../rust/api/scheduled_tasks.dart';
 import '../rust/api/session.dart';
 import '../rust/api/terminal.dart';
 import '../rust/api/thread.dart';
@@ -246,6 +247,23 @@ class HostBackend {
 
   Stream<BridgeHostNotices> notices() =>
       stopOnCancel(_host.notices(), _host.noticesStop);
+
+  Stream<List<BridgeScheduledTask>> scheduledTasks() =>
+      stopOnCancel(_host.scheduledTasks(), _host.scheduledTasksStop);
+
+  Future<void> runScheduledTask(String id) => _host.runScheduledTask(id: id);
+
+  Future<void> setScheduledTaskEnabled(String id, {required bool enabled}) =>
+      _host.setScheduledTaskEnabled(id: id, enabled: enabled);
+
+  Future<void> setScheduledTaskDelivery(String id, BridgeDelivery delivery) =>
+      _host.setScheduledTaskDelivery(id: id, delivery: delivery);
+
+  Future<String?> editScheduledTask(String id, BridgeTaskEdit edit) =>
+      _host.editScheduledTask(id: id, edit: edit);
+
+  Future<void> deleteScheduledTask(String id) =>
+      _host.deleteScheduledTask(id: id);
 
   Future<void> updateProvider(String instance) =>
       _host.updateProvider(instance: instance);
