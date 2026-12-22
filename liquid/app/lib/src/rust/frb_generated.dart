@@ -23638,8 +23638,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeSubagent dco_decode_bridge_subagent(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 18)
-      throw Exception('unexpected arr length: expect 18 but see ${arr.length}');
+    if (arr.length != 20)
+      throw Exception('unexpected arr length: expect 20 but see ${arr.length}');
     return BridgeSubagent(
       key: dco_decode_String(arr[0]),
       depth: dco_decode_i_64(arr[1]),
@@ -23652,13 +23652,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       phase: dco_decode_opt_String(arr[8]),
       cached: dco_decode_bool(arr[9]),
       place: dco_decode_opt_String(arr[10]),
-      model: dco_decode_opt_String(arr[11]),
-      branch: dco_decode_opt_String(arr[12]),
-      detail: dco_decode_opt_String(arr[13]),
-      startedMs: dco_decode_opt_box_autoadd_i_64(arr[14]),
-      endedMs: dco_decode_opt_box_autoadd_i_64(arr[15]),
-      updatedMs: dco_decode_opt_box_autoadd_i_64(arr[16]),
-      stop: dco_decode_opt_String(arr[17]),
+      placeEnvironment: dco_decode_opt_String(arr[11]),
+      placeThread: dco_decode_opt_String(arr[12]),
+      model: dco_decode_opt_String(arr[13]),
+      branch: dco_decode_opt_String(arr[14]),
+      detail: dco_decode_opt_String(arr[15]),
+      startedMs: dco_decode_opt_box_autoadd_i_64(arr[16]),
+      endedMs: dco_decode_opt_box_autoadd_i_64(arr[17]),
+      updatedMs: dco_decode_opt_box_autoadd_i_64(arr[18]),
+      stop: dco_decode_opt_String(arr[19]),
     );
   }
 
@@ -23930,20 +23932,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeThreadSignals dco_decode_bridge_thread_signals(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 11)
-      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
+    if (arr.length != 12)
+      throw Exception('unexpected arr length: expect 12 but see ${arr.length}');
     return BridgeThreadSignals(
       child: dco_decode_bool(arr[0]),
       sideChatOf: dco_decode_opt_String(arr[1]),
-      subagents: dco_decode_u_32(arr[2]),
-      terminals: dco_decode_u_32(arr[3]),
-      request: dco_decode_opt_String(arr[4]),
-      run: dco_decode_opt_String(arr[5]),
-      failedRun: dco_decode_bool(arr[6]),
-      finishedMs: dco_decode_opt_box_autoadd_i_64(arr[7]),
-      quiet: dco_decode_bool(arr[8]),
-      backgroundWake: dco_decode_bool(arr[9]),
-      autoSettleOff: dco_decode_bool(arr[10]),
+      providerSubagent: dco_decode_bool(arr[2]),
+      subagents: dco_decode_u_32(arr[3]),
+      terminals: dco_decode_u_32(arr[4]),
+      request: dco_decode_opt_String(arr[5]),
+      run: dco_decode_opt_String(arr[6]),
+      failedRun: dco_decode_bool(arr[7]),
+      finishedMs: dco_decode_opt_box_autoadd_i_64(arr[8]),
+      quiet: dco_decode_bool(arr[9]),
+      backgroundWake: dco_decode_bool(arr[10]),
+      autoSettleOff: dco_decode_bool(arr[11]),
     );
   }
 
@@ -34243,6 +34246,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_phase = sse_decode_opt_String(deserializer);
     var var_cached = sse_decode_bool(deserializer);
     var var_place = sse_decode_opt_String(deserializer);
+    var var_placeEnvironment = sse_decode_opt_String(deserializer);
+    var var_placeThread = sse_decode_opt_String(deserializer);
     var var_model = sse_decode_opt_String(deserializer);
     var var_branch = sse_decode_opt_String(deserializer);
     var var_detail = sse_decode_opt_String(deserializer);
@@ -34262,6 +34267,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       phase: var_phase,
       cached: var_cached,
       place: var_place,
+      placeEnvironment: var_placeEnvironment,
+      placeThread: var_placeThread,
       model: var_model,
       branch: var_branch,
       detail: var_detail,
@@ -34613,6 +34620,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_child = sse_decode_bool(deserializer);
     var var_sideChatOf = sse_decode_opt_String(deserializer);
+    var var_providerSubagent = sse_decode_bool(deserializer);
     var var_subagents = sse_decode_u_32(deserializer);
     var var_terminals = sse_decode_u_32(deserializer);
     var var_request = sse_decode_opt_String(deserializer);
@@ -34625,6 +34633,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return BridgeThreadSignals(
       child: var_child,
       sideChatOf: var_sideChatOf,
+      providerSubagent: var_providerSubagent,
       subagents: var_subagents,
       terminals: var_terminals,
       request: var_request,
@@ -45902,6 +45911,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_String(self.phase, serializer);
     sse_encode_bool(self.cached, serializer);
     sse_encode_opt_String(self.place, serializer);
+    sse_encode_opt_String(self.placeEnvironment, serializer);
+    sse_encode_opt_String(self.placeThread, serializer);
     sse_encode_opt_String(self.model, serializer);
     sse_encode_opt_String(self.branch, serializer);
     sse_encode_opt_String(self.detail, serializer);
@@ -46179,6 +46190,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_bool(self.child, serializer);
     sse_encode_opt_String(self.sideChatOf, serializer);
+    sse_encode_bool(self.providerSubagent, serializer);
     sse_encode_u_32(self.subagents, serializer);
     sse_encode_u_32(self.terminals, serializer);
     sse_encode_opt_String(self.request, serializer);

@@ -27903,6 +27903,8 @@ impl SseDecode for crate::api::details::BridgeSubagent {
         let mut var_phase = <Option<String>>::sse_decode(deserializer);
         let mut var_cached = <bool>::sse_decode(deserializer);
         let mut var_place = <Option<String>>::sse_decode(deserializer);
+        let mut var_placeEnvironment = <Option<String>>::sse_decode(deserializer);
+        let mut var_placeThread = <Option<String>>::sse_decode(deserializer);
         let mut var_model = <Option<String>>::sse_decode(deserializer);
         let mut var_branch = <Option<String>>::sse_decode(deserializer);
         let mut var_detail = <Option<String>>::sse_decode(deserializer);
@@ -27922,6 +27924,8 @@ impl SseDecode for crate::api::details::BridgeSubagent {
             phase: var_phase,
             cached: var_cached,
             place: var_place,
+            place_environment: var_placeEnvironment,
+            place_thread: var_placeThread,
             model: var_model,
             branch: var_branch,
             detail: var_detail,
@@ -28342,6 +28346,7 @@ impl SseDecode for crate::api::session::BridgeThreadSignals {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_child = <bool>::sse_decode(deserializer);
         let mut var_sideChatOf = <Option<String>>::sse_decode(deserializer);
+        let mut var_providerSubagent = <bool>::sse_decode(deserializer);
         let mut var_subagents = <u32>::sse_decode(deserializer);
         let mut var_terminals = <u32>::sse_decode(deserializer);
         let mut var_request = <Option<String>>::sse_decode(deserializer);
@@ -28354,6 +28359,7 @@ impl SseDecode for crate::api::session::BridgeThreadSignals {
         return crate::api::session::BridgeThreadSignals {
             child: var_child,
             side_chat_of: var_sideChatOf,
+            provider_subagent: var_providerSubagent,
             subagents: var_subagents,
             terminals: var_terminals,
             request: var_request,
@@ -44971,6 +44977,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::details::BridgeSubagent {
             self.phase.into_into_dart().into_dart(),
             self.cached.into_into_dart().into_dart(),
             self.place.into_into_dart().into_dart(),
+            self.place_environment.into_into_dart().into_dart(),
+            self.place_thread.into_into_dart().into_dart(),
             self.model.into_into_dart().into_dart(),
             self.branch.into_into_dart().into_dart(),
             self.detail.into_into_dart().into_dart(),
@@ -45542,6 +45550,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::session::BridgeThreadSignals 
         [
             self.child.into_into_dart().into_dart(),
             self.side_chat_of.into_into_dart().into_dart(),
+            self.provider_subagent.into_into_dart().into_dart(),
             self.subagents.into_into_dart().into_dart(),
             self.terminals.into_into_dart().into_dart(),
             self.request.into_into_dart().into_dart(),
@@ -52394,6 +52403,8 @@ impl SseEncode for crate::api::details::BridgeSubagent {
         <Option<String>>::sse_encode(self.phase, serializer);
         <bool>::sse_encode(self.cached, serializer);
         <Option<String>>::sse_encode(self.place, serializer);
+        <Option<String>>::sse_encode(self.place_environment, serializer);
+        <Option<String>>::sse_encode(self.place_thread, serializer);
         <Option<String>>::sse_encode(self.model, serializer);
         <Option<String>>::sse_encode(self.branch, serializer);
         <Option<String>>::sse_encode(self.detail, serializer);
@@ -52736,6 +52747,7 @@ impl SseEncode for crate::api::session::BridgeThreadSignals {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <bool>::sse_encode(self.child, serializer);
         <Option<String>>::sse_encode(self.side_chat_of, serializer);
+        <bool>::sse_encode(self.provider_subagent, serializer);
         <u32>::sse_encode(self.subagents, serializer);
         <u32>::sse_encode(self.terminals, serializer);
         <Option<String>>::sse_encode(self.request, serializer);

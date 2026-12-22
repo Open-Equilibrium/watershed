@@ -1506,6 +1506,7 @@ class BridgeThreadReference {
 class BridgeThreadSignals {
   final bool child;
   final String? sideChatOf;
+  final bool providerSubagent;
   final int subagents;
   final int terminals;
   final String? request;
@@ -1519,6 +1520,7 @@ class BridgeThreadSignals {
   const BridgeThreadSignals({
     required this.child,
     this.sideChatOf,
+    required this.providerSubagent,
     required this.subagents,
     required this.terminals,
     this.request,
@@ -1537,6 +1539,7 @@ class BridgeThreadSignals {
   int get hashCode =>
       child.hashCode ^
       sideChatOf.hashCode ^
+      providerSubagent.hashCode ^
       subagents.hashCode ^
       terminals.hashCode ^
       request.hashCode ^
@@ -1554,6 +1557,7 @@ class BridgeThreadSignals {
           runtimeType == other.runtimeType &&
           child == other.child &&
           sideChatOf == other.sideChatOf &&
+          providerSubagent == other.providerSubagent &&
           subagents == other.subagents &&
           terminals == other.terminals &&
           request == other.request &&
