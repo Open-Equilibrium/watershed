@@ -34,7 +34,7 @@ List<_Target> _targets(WorkspaceState state) {
           source.name,
           source.protected,
         ),
-    for (final table in state.tables.value)
+    for (final table in state.templates.offered(state.tables.value))
       target(BridgeTargetKind.table, table.id, table.name, table.protected),
     for (final app in state.apps.value)
       target(BridgeTargetKind.app, app.id, app.name),

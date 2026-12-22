@@ -10,6 +10,7 @@ import 'package:liquid/src/rust/api/calculation.dart' show BridgeValueKind;
 import 'package:liquid/src/workspace/automation_tokens.dart';
 import 'package:liquid/src/workspace/table_cells.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
+import 'package:liquid/src/workspace/workspace_templates.dart';
 
 import 'fake_workspace.dart';
 import 'page_kit.dart';
@@ -65,6 +66,7 @@ BridgeWorkspaceAutomation automationOf(
   on_: true,
   owner: table,
   role: canEdit,
+  missing: const [],
 );
 
 Future<String> showBudget(
@@ -288,7 +290,7 @@ void main() {
       'the title field', (tester) async {
     final kit = PageKit(statusBar: true);
     await showBudget(tester, kit);
-    await kit.workspace.duplicatePage(kit.page, template: true);
+    await kit.workspace.templates.save(kit.page, nothingCopied);
     await tester.pumpAndSettle();
     final area = kit.fake.areas.single.id;
     final template = kit.fake.pages[area]!
@@ -363,6 +365,7 @@ void main() {
         setup: flagLarge(table),
         on_: false,
         role: canEdit,
+        missing: const [],
         attention: const BridgeAttention(
           kind: BridgeAttentionKind.optionRemoved,
           table: 'Expenses',
@@ -387,7 +390,7 @@ void main() {
   Future<PageKit> showSentence(WidgetTester tester) async {
     final kit = PageKit(statusBar: true);
     final table = await showBudget(tester, kit);
-    await kit.workspace.duplicatePage(kit.page, template: true);
+    await kit.workspace.templates.save(kit.page, nothingCopied);
     await tester.pumpAndSettle();
     final area = kit.fake.areas.single.id;
     final template = kit.fake.pages[area]!

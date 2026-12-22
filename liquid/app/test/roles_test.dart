@@ -158,6 +158,7 @@ void main() {
         on_: true,
         owner: table,
         role: canEdit,
+        missing: const [],
       ),
     );
     kit.fake.allowances[table] = {canView: nothing, canEdit: everything};

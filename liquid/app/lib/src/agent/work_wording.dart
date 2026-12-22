@@ -231,13 +231,6 @@ _Clause _clause(List<ItemView> items) {
   return (priority: priority, count: count, label: label);
 }
 
-String _joined(List<String> parts) => switch (parts) {
-  [] => '',
-  [final only] => only,
-  [final first, final second] => '$first and $second',
-  _ => '${parts.sublist(0, parts.length - 1).join(', ')}, and ${parts.last}',
-};
-
 String summaryOf(List<ItemView> items) {
   final tools = _tools(items);
   if (tools.isEmpty) {
@@ -268,7 +261,7 @@ String summaryOf(List<ItemView> items) {
     for (final clause in clauses)
       if (chosen.contains(clause)) clause,
   ];
-  final names = _joined(sources.keys.toList());
+  final names = joinedWithAnd(sources.keys.toList());
   final rest =
       tools.length -
       sourced -
@@ -281,7 +274,7 @@ String summaryOf(List<ItemView> items) {
     for (final clause in shown) clause.label,
     if (rest > 0) 'Performed ${plural(rest, 'other action')}',
   ];
-  return _joined([
+  return joinedWithAnd([
     for (final (index, label) in labels.indexed)
       index == 0 ? label : _lower(label),
   ]);

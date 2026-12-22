@@ -148,5 +148,12 @@ String formatAgo(int ms, DateTime now) {
 String plural(int count, String noun, [String? nouns]) =>
     '$count ${count == 1 ? noun : nouns ?? '${noun}s'}';
 
+String joinedWithAnd(List<String> parts) => switch (parts) {
+  [] => '',
+  [final only] => only,
+  [final first, final second] => '$first and $second',
+  _ => '${parts.sublist(0, parts.length - 1).join(', ')}, and ${parts.last}',
+};
+
 String capitalized(String text) =>
     '${text[0].toUpperCase()}${text.substring(1)}';

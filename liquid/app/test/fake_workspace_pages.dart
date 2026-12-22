@@ -69,6 +69,42 @@ extension _FakePages on FakeWorkspace {
           );
         }
         return _done();
+      case BridgeMutationKind.createPageFrom || BridgeMutationKind.editTemplate
+          when shipped.any((entry) => entry.id == mutation.template):
+        final entry = shipped.singleWhere(
+          (entry) => entry.id == mutation.template,
+        );
+        final edited = mutation.kind == BridgeMutationKind.editTemplate;
+        if (edited) shipped.remove(entry);
+        return _made(mutation, entry.title, entry.icon, template: edited);
+      case BridgeMutationKind.setTemplateRemoved:
+        final at = shipped.indexWhere((entry) => entry.id == mutation.template);
+        shipped[at] = BridgeTemplateEntry(
+          id: shipped[at].id,
+          title: shipped[at].title,
+          icon: shipped[at].icon,
+          removed: mutation.on_,
+        );
+        _changed(const BridgeResource(kind: BridgeResourceKind.templates));
+        return _done();
+      case BridgeMutationKind.leaveAutomationsOff:
+        for (final came in [...automations]) {
+          if (came.cameWith != mutation.page) continue;
+          _replaceAutomation(
+            came.id,
+            (kept) => BridgeWorkspaceAutomation(
+              id: kept.id,
+              setup: kept.setup,
+              on_: kept.on_,
+              owner: kept.owner,
+              role: kept.role,
+              missing: kept.missing,
+            ),
+          );
+        }
+        return _done();
+      case BridgeMutationKind.setTemplateTables:
+        return _done();
       case BridgeMutationKind.duplicatePage ||
           BridgeMutationKind.createPageFrom:
         final from = mutation.kind == BridgeMutationKind.duplicatePage
@@ -81,21 +117,15 @@ extension _FakePages on FakeWorkspace {
         ].single;
         final template =
             mutation.kind == BridgeMutationKind.duplicatePage && mutation.on_;
-        final into = mutation.area ?? area;
-        final page = BridgePage(
-          id: _idOr(mutation.id),
-          parent: template ? null : mutation.parent,
-          title: mutation.kind == BridgeMutationKind.duplicatePage && !template
+        return _made(
+          mutation,
+          mutation.kind == BridgeMutationKind.duplicatePage && !template
               ? '${source.title} copy'
               : source.title,
-          icon: source.icon,
+          source.icon,
+          area: area,
           template: template,
-          protected: false,
         );
-        pages[into]!.add(page);
-        views[page.id] = [];
-        _changed(BridgeResource(kind: BridgeResourceKind.pages, area: into));
-        return _done(page: page.id);
       case BridgeMutationKind.deletePage:
         final area = _areaOf(mutation.page!);
         final tree = pages[area]!;
@@ -226,6 +256,31 @@ extension _FakePages on FakeWorkspace {
       default:
         return null;
     }
+  }
+
+  BridgeApplied _made(
+    BridgeMutation mutation,
+    String title,
+    String icon, {
+    required bool template,
+    String? area,
+  }) {
+    final into = mutation.area ?? area!;
+    final page = BridgePage(
+      id: _idOr(mutation.id),
+      parent: template ? null : mutation.parent,
+      title: title,
+      icon: icon,
+      template: template,
+      protected: false,
+    );
+    pages[into]!.add(page);
+    views[page.id] = [];
+    _changed(BridgeResource(kind: BridgeResourceKind.pages, area: into));
+    if (template) {
+      _changed(const BridgeResource(kind: BridgeResourceKind.templates));
+    }
+    return _done(page: page.id);
   }
 
   BridgeView _withView(

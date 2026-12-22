@@ -8,7 +8,6 @@ import 'package:intl/intl.dart';
 import '../after_build.dart';
 import '../controls.dart';
 import 'agent_cell.dart';
-import 'assign_notice.dart';
 import 'agent_review.dart';
 import '../menu.dart';
 import '../text.dart';
@@ -474,7 +473,6 @@ class _TableBlockState extends NamedBlockState<TableBlock> implements CellDrop {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                AssignNotice(state: _state, table: _block),
                 if (widget.fullPage)
                   Padding(
                     padding: const EdgeInsets.only(bottom: WsMetrics.space3),

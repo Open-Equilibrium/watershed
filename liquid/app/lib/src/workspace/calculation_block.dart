@@ -155,7 +155,11 @@ class _CalculationBlockState extends NamedBlockState<CalculationBlock> {
 
   Future<void> _loadReferences() async {
     try {
-      final loaded = await loadFormulaReferences(_state, except: _block);
+      final loaded = await loadFormulaReferences(
+        _state,
+        page: _page,
+        except: _block,
+      );
       if (mounted) {
         setState(() {
           _references = loaded.names;

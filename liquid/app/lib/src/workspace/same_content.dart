@@ -21,7 +21,7 @@ List<Object?>? _parts(Object? of) => switch (of) {
   ],
   BridgeAssign() => [(of.host, of.hostName, of.agent, of.task), of.thread],
   BridgeNewThread() => [
-    (of.root, of.project, of.permissions, of.role, of.area),
+    (of.root, of.project, of.permissions, of.role, of.area, of.askAccess),
     of.model,
   ],
   BridgeModelChoice() => [

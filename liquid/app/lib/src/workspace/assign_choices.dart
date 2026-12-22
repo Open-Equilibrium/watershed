@@ -41,10 +41,12 @@ BridgeAssign assignNewThread(
   AssignHost? host,
   HostChoices choices,
   String? area,
-  String task,
-) {
+  String task, {
+  bool askAccess = false,
+}) {
   final project = choices.projects.firstOrNull;
   final local = host?.local ?? true;
+  final access = local && !askAccess;
   return BridgeAssign(
     host: host?.environment ?? '',
     hostName: host?.name ?? '',
@@ -53,8 +55,9 @@ BridgeAssign assignNewThread(
       project: project?.name ?? '',
       model: choices.model ?? noModel,
       permissions: BridgePermissions.supervised,
-      role: local ? canEditRole : null,
-      area: local ? area : null,
+      role: access ? canEditRole : null,
+      area: access ? area : null,
+      askAccess: local && askAccess,
     ),
     task: task,
   );

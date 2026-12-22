@@ -22,6 +22,7 @@ extension _FakeTables on FakeWorkspace {
           name: tables[at].name,
           icon: tables[at].icon,
           protected: mutation.kind == BridgeMutationKind.protectTable,
+          template: tables[at].template,
         );
         _tablesChanged();
         return _done();
@@ -33,6 +34,7 @@ extension _FakeTables on FakeWorkspace {
           name: tables[at].name,
           icon: mutation.text!,
           protected: tables[at].protected,
+          template: tables[at].template,
         );
         _tablesChanged();
         return _done();
@@ -546,6 +548,7 @@ extension _FakeTables on FakeWorkspace {
       name: name,
       icon: tables[at].icon,
       protected: tables[at].protected,
+      template: tables[at].template,
     );
     final database = databases[id];
     if (database != null) {

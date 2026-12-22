@@ -40,6 +40,8 @@ import 'page_edited.dart';
 import 'page_icon.dart';
 import 'paste.dart' show writeClipboard;
 import 'section/section_links.dart' show pageLink;
+import 'template_dialog.dart';
+import 'template_lines.dart';
 import 'workspace_state.dart';
 
 class WorkspacePage extends StatefulWidget {
@@ -707,6 +709,8 @@ class _WorkspacePageState extends State<WorkspacePage> {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    if (!widget.version && widget.meta == null)
+                      PageLines(views: _views, area: widget.open.area),
                     _titled(
                       context,
                       TextField(
@@ -947,7 +951,12 @@ class _Breadcrumb extends StatelessWidget {
             final template = shown?.template ?? false;
             return Row(
               children: [
-                Text(area?.name ?? '', style: TextStyle(color: ws.textMuted)),
+                Text(
+                  state.templates.holding(open.area, open.page) == null
+                      ? area?.name ?? ''
+                      : 'Templates',
+                  style: TextStyle(color: ws.textMuted),
+                ),
                 Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: WsMetrics.space2,
@@ -967,33 +976,6 @@ class _Breadcrumb extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (template) ...[
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: WsMetrics.space2,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: ws.accentSubtle,
-                      borderRadius: BorderRadius.circular(WsMetrics.radius),
-                    ),
-                    child: Text(
-                      'Template',
-                      style: TextStyle(
-                        color: ws.accent,
-                        fontSize: WsMetrics.fsSmall,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: WsMetrics.space2),
-                  SecondaryButton(
-                    key: const Key('use template'),
-                    label: 'New Page from template',
-                    onPressed: () =>
-                        unawaited(state.newPageFrom(open.area, open.page)),
-                  ),
-                  const SizedBox(width: WsMetrics.space2),
-                ],
                 MenuButton<VoidCallback>(
                   key: const Key('page menu'),
                   tooltip: 'More',
@@ -1005,9 +987,7 @@ class _Breadcrumb extends StatelessWidget {
                       icon: LucideIcons.copy,
                       label: 'Duplicate',
                       onTap: () => choose(
-                        () => unawaited(
-                          state.duplicatePage(open.page, template: template),
-                        ),
+                        () => unawaited(state.duplicatePage(open.page)),
                       ),
                     ),
                     if (!template)
@@ -1017,7 +997,7 @@ class _Breadcrumb extends StatelessWidget {
                         label: 'Save as template',
                         onTap: () => choose(
                           () => unawaited(
-                            state.duplicatePage(open.page, template: true),
+                            saveAsTemplate(context, state, open.page),
                           ),
                         ),
                       ),

@@ -21,9 +21,15 @@ typedef _Offered = ({String title, String detail, List<BridgeTab> tabs});
 Future<TableChoice?> pickTable(
   BuildContext context,
   WorkspaceState state,
-  BridgeLayout layout,
-) async {
-  final choice = await pickTableChoice(context, state, newTable: true);
+  BridgeLayout layout, {
+  required String page,
+}) async {
+  final choice = await pickTableChoice(
+    context,
+    state,
+    newTable: true,
+    page: page,
+  );
   if (choice == null || !context.mounted) return null;
   final table = choice.item;
   if (table == null) {
@@ -66,10 +72,12 @@ Future<TableChoice?> pickTable(
 Future<BridgeTable?> pickSourceTable(
   BuildContext context,
   WorkspaceState state,
-  String current,
-) async => (await pickTableChoice(
+  String current, {
+  required String page,
+}) async => (await pickTableChoice(
   context,
   state,
+  page: page,
   newTable: false,
   current: current,
 ))?.item;
@@ -78,6 +86,7 @@ Future<Choice<BridgeTable>?> pickTableChoice(
   BuildContext context,
   WorkspaceState state, {
   required bool newTable,
+  required String page,
   String? current,
 }) => chooseOne<BridgeTable>(
   context,
@@ -85,7 +94,7 @@ Future<Choice<BridgeTable>?> pickTableChoice(
   searchKey: const Key('table search'),
   search: 'Search Tables',
   none: 'No Tables yet',
-  items: state.tables.value,
+  items: state.templates.offered(state.tables.value, page: page),
   withNew: newTable,
   label: (table) => table == null ? 'New Table' : titled(table.name),
   icon: (table) => table == null

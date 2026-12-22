@@ -5,6 +5,7 @@ import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/agents.dart';
 import 'package:liquid/src/rust/api/history.dart';
 import 'package:liquid/src/rust/api/role.dart';
+import 'package:liquid/src/rust/api/templates.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
@@ -56,7 +57,11 @@ BridgeProposal _proposal(
   String description, {
   BridgeSensitive? sensitive,
   String? host = _here,
+  String? template,
+  String? area,
 }) => BridgeProposal(
+  template: template,
+  area: area,
   host: host,
   id: id,
   actor: const BridgeActor(
@@ -105,6 +110,7 @@ Future<_Chat> _chat(
   Map<String, BridgeApp> drafts = const {},
   List<BridgeAgent> agents = const [],
   bool persistent = true,
+  Map<String, BridgeTemplatePreview> previews = const {},
 }) async {
   final host = FakeAgentHost(session: FakeSession(id: 'thread-scribe'))
     ..agentList = [
@@ -128,6 +134,7 @@ Future<_Chat> _chat(
         ..areas.add(_lisbon)
         ..agentGrants = grants
         ..proposals = proposals
+        ..previews.addAll(previews)
         ..apps.addAll(drafts.isEmpty ? const [] : const [_habits])
         ..appSummaries.addAll(drafts)
         ..appSources['app-habits'] = (
@@ -255,6 +262,51 @@ void main() {
       expectOne(find.text('Allowed · Delete the Page “Lisbon”'));
     },
   );
+
+  testWidgets('a proposed Page from a template says everything it brings and '
+      'that nothing of it is switched on', (tester) async {
+    final chat = await _chat(
+      tester,
+      previews: const {
+        'board': BridgeTemplatePreview(
+          title: 'Ticket board',
+          about: 'Tickets for a small team.',
+          pages: [],
+          tables: [
+            BridgePreviewTable(name: 'Tickets', fields: 6, links: ['Epics']),
+            BridgePreviewTable(name: 'Epics', fields: 2, links: []),
+          ],
+          shared: [],
+          views: [],
+          automations: [
+            BridgePreviewAutomation(
+              name: 'Assign a ticket',
+              missing: [BridgeMissing.project, BridgeMissing.access],
+            ),
+          ],
+          board: [],
+        ),
+      },
+      proposals: [
+        _proposal(
+          'proposal-1',
+          'thread-scribe',
+          'Make a Page from “Ticket board”',
+          template: 'board',
+          area: 'area-lisbon',
+        ),
+      ],
+    );
+
+    expectOne(find.text('Make “Ticket board” in Lisbon?'));
+    expectOne(find.text('Proposed by scribe'));
+    expectOne(find.textContaining('Tickets with 6 fields, Epics with 2.'));
+    expectOne(
+      find.textContaining('Assign a ticket. Only you can switch it on.'),
+    );
+    await tap(tester, find.text('Allow'));
+    expect(chat.kit.fake.approved, ['proposal-1']);
+  });
 
   testWidgets(
     'Discard asks in the shared dialog, and Apply as v2 applies the draft as the next version',

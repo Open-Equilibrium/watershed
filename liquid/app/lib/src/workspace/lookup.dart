@@ -1,5 +1,6 @@
 import '../rust/api/database.dart';
 import '../rust/api/source.dart';
+import '../rust/api/templates.dart';
 import '../rust/api/workspace.dart';
 import 'explorer.dart' show untitled;
 
@@ -19,6 +20,11 @@ extension TabById on Iterable<BridgeTab> {
 
 extension PageById on Iterable<BridgePage> {
   BridgePage? byId(String? id) => where((page) => page.id == id).firstOrNull;
+}
+
+extension TemplateById on Iterable<BridgeTemplateEntry> {
+  BridgeTemplateEntry? byId(String? id) =>
+      where((template) => template.id == id).firstOrNull;
 }
 
 extension AreaById on Iterable<BridgeArea> {

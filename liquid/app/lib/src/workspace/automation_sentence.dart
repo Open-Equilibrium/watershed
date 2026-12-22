@@ -149,7 +149,9 @@ extension _SentenceEditing on _AutomationEditorState {
     reference: reference,
     danger: table != null && _state.tables.value.byId(table) == null,
     choices: _choices(
-      _state.tables.value,
+      _state.tables.value.where(
+        (known) => known.template == _automation?.template,
+      ),
       (known) => (titled(known.name), known.id),
       table,
       (known) => pick(known.id),
@@ -449,9 +451,7 @@ extension _SentenceEditing on _AutomationEditorState {
           ],
         );
       case BridgeStepKind.createPage:
-        final chosen = _state.templates
-            .where((known) => known.$2.id == step.template)
-            .firstOrNull;
+        final chosen = _state.templates.listed.byId(step.template);
         final area = _state.areas.value.byId(step.area);
         final parent = _pagesIn(step.area).byId(step.parent);
         final title = _fieldOf(step.field);
@@ -474,15 +474,17 @@ extension _SentenceEditing on _AutomationEditorState {
           const Text('create a Page from'),
           Token(
             name: 'page template $index',
-            label: chosen?.$2.title ?? 'a template',
+            label: chosen?.title ?? 'a template',
             reference: true,
             danger: step.template != null && chosen == null,
             choices: _choices(
-              _state.templates,
-              (known) => (titled(known.$2.title), known.$2.id),
+              _state.templates.listed,
+              (known) => (titled(known.title), known.id),
               step.template,
-              (known) =>
-                  set(template: known.$2.id, area: step.area ?? known.$1),
+              (known) => set(
+                template: known.id,
+                area: step.area ?? known.area ?? _state.shownArea,
+              ),
             ),
           ),
           const Text('in'),

@@ -9,6 +9,7 @@ import '../controls.dart';
 import '../format.dart' show plural;
 import '../menu.dart';
 import '../rust/api/history.dart';
+import '../rust/api/templates.dart';
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -22,6 +23,8 @@ import 'page_icon.dart';
 import 'repository_add_dialog.dart';
 import 'repository_source_actions.dart';
 import 'source_kind.dart' show sourceIcon, sourceListIcon, sourceListName;
+import 'template_dialog.dart';
+import 'template_picker.dart';
 import 'workspace_general.dart';
 import 'workspace_state.dart';
 
@@ -164,8 +167,7 @@ class _TablesState extends State<_Tables> {
 
   void _newTable() {
     final state = widget.state;
-    final area =
-        state.open.value?.area.nonEmpty ?? state.areas.value.firstOrNull?.id;
+    final area = state.shownArea;
     if (area == null) return;
     unawaited(state.newTable(area).catchError((_) {}));
   }
@@ -178,7 +180,7 @@ class _TablesState extends State<_Tables> {
       builder: (context, _) {
         final folded = state.folded.value.contains(_section);
         final open = state.open.value?.table;
-        final tables = state.tables.value;
+        final tables = state.templates.offered(state.tables.value);
         return SliverMainAxisGroup(
           slivers: [
             SliverToBoxAdapter(
@@ -228,16 +230,27 @@ class _Templates extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([
-      state.templatesChanged,
+      state.templates.changed,
       state.folded,
       state.open,
     ]),
     builder: (context, _) {
-      final templates = state.templates;
+      final templates = state.templates.listed;
       if (templates.isEmpty) {
         return const SliverToBoxAdapter(child: SizedBox.shrink());
       }
       final folded = state.folded.value.contains(_section);
+      final opened = state.open.value;
+      final holding = opened == null || opened.area.isEmpty
+          ? null
+          : state.templates.holding(opened.area, opened.page);
+      final rows = [
+        for (final template in templates) ...[
+          _template(context, template, opened?.page),
+          if (template.id == holding)
+            ..._inside(template.area!, template.id, opened?.page),
+        ],
+      ];
       return SliverMainAxisGroup(
         slivers: [
           SliverToBoxAdapter(
@@ -249,66 +262,134 @@ class _Templates extends StatelessWidget {
           ),
           if (!folded)
             SliverList.builder(
-              itemCount: templates.length,
-              itemBuilder: (context, index) {
-                final (area, template) = templates[index];
-                void open() => state.open.value = OpenPage(area, template.id);
-                return RowMenu(
-                  key: ValueKey('template ${template.id}'),
-                  actions: [
-                    openInNewTab(context, open),
-                    null,
-                    RowAction(
-                      'New Page from template',
-                      () => unawaited(state.newPageFrom(area, template.id)),
-                    ),
-                    RowAction(
-                      'Duplicate',
-                      () => unawaited(
-                        state.duplicatePage(template.id, template: true),
-                      ),
-                    ),
-                  ],
-                  builder: (context, menu, _) => _RowShell(
-                    selected: state.open.value?.page == template.id,
-                    onOpen: open,
-                    children: [
-                      const SizedBox(width: 12 + WsMetrics.space2),
-                      SizedBox(
-                        width: 18,
-                        child: Center(
-                          child: PageIcon(
-                            template.icon,
-                            fallback: LucideIcons.filePlus,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: WsMetrics.space3),
-                      Expanded(
-                        child: Text(
-                          template.title.isEmpty ? untitled : template.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: _rowText(
-                            context,
-                            selected: state.open.value?.page == template.id,
-                          ),
-                        ),
-                      ),
-                      menu,
-                    ],
-                  ),
-                );
-              },
+              itemCount: rows.length,
+              itemBuilder: (context, index) => rows[index],
             ),
         ],
       );
     },
   );
+
+  void _pick(BuildContext context, BridgeTemplateEntry template) {
+    final area = state.shownArea;
+    if (area == null) return;
+    unawaited(
+      showTemplatePicker(context, state, area: area, template: template.id),
+    );
+  }
+
+  Widget _template(
+    BuildContext context,
+    BridgeTemplateEntry template,
+    String? opened,
+  ) {
+    final area = template.area;
+    void open() => area == null
+        ? _pick(context, template)
+        : state.open.value = OpenPage(area, template.id);
+    return RowMenu(
+      key: ValueKey('template ${template.id}'),
+      actions: [
+        if (area != null) ...[openInNewTab(context, open), null],
+        RowAction('New Page from template', () {
+          final into = area ?? state.shownArea;
+          if (into == null) return;
+          unawaited(state.templates.make(into, template));
+        }),
+        if (area == null)
+          RowAction('Edit template', () {
+            final into = state.shownArea;
+            if (into == null) return;
+            unawaited(state.templates.edit(template, into));
+          })
+        else
+          RowAction(
+            'Duplicate',
+            () => unawaited(state.duplicatePage(template.id)),
+          ),
+        null,
+        RowAction(
+          'Delete template',
+          () => unawaited(
+            area == null
+                ? state.templates.remove(template)
+                : deletePageAsked(context, state, area, template.id),
+          ),
+          danger: true,
+        ),
+      ],
+      builder: (context, menu, _) => _TemplateRow(
+        icon: template.icon,
+        title: template.title,
+        fallback: LucideIcons.filePlus,
+        selected: opened == template.id,
+        onOpen: open,
+        trailing: menu,
+      ),
+    );
+  }
+
+  List<Widget> _inside(String area, String template, String? opened) {
+    final branch = state.branchOf(area, template);
+    final depths = {template: 0};
+    return [
+      for (final page in state.pages(area).value)
+        if (page.id != template && branch.contains(page.id))
+          _TemplateRow(
+            key: ValueKey(page.id),
+            icon: page.icon,
+            title: page.title,
+            depth: depths[page.id] = (depths[page.parent] ?? 0) + 1,
+            selected: opened == page.id,
+            onOpen: () => state.open.value = OpenPage(area, page.id),
+          ),
+    ];
+  }
 }
 
-extension on String {
-  String? get nonEmpty => isEmpty ? null : this;
+class _TemplateRow extends StatelessWidget {
+  const _TemplateRow({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.selected,
+    required this.onOpen,
+    this.fallback = LucideIcons.file,
+    this.depth = 0,
+    this.trailing,
+  });
+
+  final String icon;
+  final String title;
+  final IconData fallback;
+  final bool selected;
+  final int depth;
+  final VoidCallback onOpen;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) => _RowShell(
+    selected: selected,
+    onOpen: onOpen,
+    depth: depth,
+    children: [
+      const SizedBox(width: 12 + WsMetrics.space2),
+      SizedBox(
+        width: 18,
+        child: Center(child: PageIcon(icon, fallback: fallback)),
+      ),
+      const SizedBox(width: WsMetrics.space3),
+      Expanded(
+        child: Text(
+          title.isEmpty ? untitled : title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: _rowText(context, selected: selected),
+        ),
+      ),
+      ?trailing,
+    ],
+  );
 }
 
 class _RowShell extends StatelessWidget {
@@ -656,7 +737,7 @@ class _AreaState extends State<_Area> {
                     label: 'New Page',
                     onTap: () => choose(_newPage),
                   ),
-                  for (final (_, template) in widget.state.templates)
+                  for (final template in widget.state.templates.own)
                     MenuRow(
                       key: ValueKey('new from ${template.id}'),
                       leading: PageIcon(template.icon),
@@ -664,7 +745,7 @@ class _AreaState extends State<_Area> {
                       detail: 'Template',
                       onTap: () => choose(
                         () => unawaited(
-                          widget.state.newPageFrom(widget.area.id, template.id),
+                          widget.state.templates.make(widget.area.id, template),
                         ),
                       ),
                     ),
@@ -735,10 +816,7 @@ class _AreaState extends State<_Area> {
               widget.state.repositoryLists.stuckSources,
             ]),
             builder: (context, _) {
-              final tree = [
-                for (final page in widget.state.pages(widget.area.id).value)
-                  if (!page.template) page,
-              ];
+              final tree = widget.state.visiblePages(widget.area.id);
               final opened = widget.state.open.value;
               final open = opened?.page;
               final parents = {for (final page in tree) page.id: page.parent};
@@ -797,8 +875,10 @@ class _AreaState extends State<_Area> {
                       if (!_expanded.remove(page.id)) _expanded.add(page.id);
                     }),
                     onAddInside: () => _newPage(parent: page.id),
-                    onDuplicate: ({bool template = false}) => unawaited(
-                      widget.state.duplicatePage(page.id, template: template),
+                    onDuplicate: () =>
+                        unawaited(widget.state.duplicatePage(page.id)),
+                    onSaveAsTemplate: () => unawaited(
+                      saveAsTemplate(context, widget.state, page.id),
                     ),
                     onAddSourceInside: () => _addSource(page.id),
                     onRename: () =>
@@ -848,6 +928,7 @@ class _PageRow extends StatelessWidget {
     required this.onToggle,
     required this.onAddInside,
     required this.onDuplicate,
+    required this.onSaveAsTemplate,
     required this.onAddSourceInside,
     required this.onRename,
     required this.onDelete,
@@ -865,7 +946,8 @@ class _PageRow extends StatelessWidget {
   final VoidCallback onOpen;
   final VoidCallback onToggle;
   final VoidCallback onAddInside;
-  final void Function({bool template}) onDuplicate;
+  final VoidCallback onDuplicate;
+  final VoidCallback onSaveAsTemplate;
   final VoidCallback onAddSourceInside;
   final VoidCallback onRename;
   final VoidCallback onDelete;
@@ -883,7 +965,7 @@ class _PageRow extends StatelessWidget {
         RowAction('Add a Source inside…', onAddSourceInside),
         RowAction('Rename…', onRename),
         RowAction('Duplicate', onDuplicate),
-        RowAction('Save as template', () => onDuplicate(template: true)),
+        RowAction('Save as template', onSaveAsTemplate),
         null,
         RowAction('Delete', onDelete, danger: true),
       ],

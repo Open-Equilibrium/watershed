@@ -14,9 +14,13 @@ typedef FormulaReferences = ({
 
 Future<FormulaReferences> loadFormulaReferences(
   WorkspaceState state, {
+  required String page,
   String? except,
 }) async {
-  final tables = (await state.read(query(BridgeQueryKind.tables))).tables;
+  final tables = state.templates.offered(
+    (await state.read(query(BridgeQueryKind.tables))).tables,
+    page: page,
+  );
   final found = <Suggestion>[];
   final linkTargets = <String, List<Suggestion>>{};
   for (final table in tables.take(50)) {

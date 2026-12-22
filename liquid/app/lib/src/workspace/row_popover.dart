@@ -461,9 +461,9 @@ class _LinkMenuState extends State<LinkMenu> {
     final table = _table;
     final choices = table == null
         ? [
-            for (final known in (await widget.data.read(
-              query(BridgeQueryKind.tables),
-            )).tables)
+            for (final known in _offered(
+              (await widget.data.read(query(BridgeQueryKind.tables))).tables,
+            ))
               (id: known.id, name: known.name),
           ]
         : await _rows(table);
@@ -471,6 +471,13 @@ class _LinkMenuState extends State<LinkMenu> {
       _names[choice.id] = choice.name;
     }
     if (mounted) setState(() => _choices = choices);
+  }
+
+  Iterable<BridgeTable> _offered(List<BridgeTable> tables) {
+    final own = tables.byId(widget.data.block)?.template;
+    return tables.where(
+      (known) => known.template == null || known.template == own,
+    );
   }
 
   Future<List<LinkChoice>> _rows(String table) async {

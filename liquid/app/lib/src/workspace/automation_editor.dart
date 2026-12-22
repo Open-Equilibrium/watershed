@@ -32,6 +32,7 @@ import 'roles.dart' show RunsAs;
 import 'assign_choices.dart';
 import 'row_agents.dart';
 import 'table_view_parts.dart' show MoreMenu;
+import 'template_parts.dart' show missingText;
 import 'task_field.dart';
 import 'workspace_state.dart';
 import '../format.dart';
@@ -252,7 +253,14 @@ class _AutomationEditorState extends State<AutomationEditor> {
     final automation = _automation;
     if (automation == null) return const SizedBox.shrink();
     final setup = _setup;
-    final attention = automation.attention;
+    final BridgeWorkspaceAutomation(:attention, :missing, :template) =
+        automation;
+    final stays = template != null
+        ? 'This Automation belongs to a template. Each Page made from it gets '
+              'its own, which you can switch on there.'
+        : missing.isEmpty
+        ? null
+        : 'Choose ${missingText(missing)} before you switch this on.';
     void addStep(BridgeStep step) => _editStep(setup.steps.length)((_) => step);
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -293,10 +301,12 @@ class _AutomationEditorState extends State<AutomationEditor> {
             SecondaryButton(
               label: 'Test',
               icon: LucideIcons.play,
-              onPressed: automation.setup.trigger == null
+              onPressed: automation.setup.trigger == null || missing.isNotEmpty
                   ? null
                   : () => unawaited(_test()),
-              disabledReason: 'Choose a trigger first',
+              disabledReason: missing.isEmpty
+                  ? 'Choose a trigger first'
+                  : 'Choose ${missingText(missing)} first',
             ),
             Text(
               automation.on_ ? 'On' : 'Off',
@@ -309,13 +319,15 @@ class _AutomationEditorState extends State<AutomationEditor> {
                 child: Switch(
                   key: const Key('automation on'),
                   value: automation.on_,
-                  onChanged: (on) => _mutate(
-                    mutation(
-                      BridgeMutationKind.setAutomationOn,
-                      automation: widget.automation,
-                      on: on,
-                    ),
-                  ),
+                  onChanged: automation.on_ || stays == null
+                      ? (on) => _mutate(
+                          mutation(
+                            BridgeMutationKind.setAutomationOn,
+                            automation: widget.automation,
+                            on: on,
+                          ),
+                        )
+                      : null,
                 ),
               ),
             ),
@@ -349,6 +361,12 @@ class _AutomationEditorState extends State<AutomationEditor> {
               spacing: WsMetrics.space4,
               children: [
                 if (attention != null) _Attention(attention: attention),
+                if (stays != null)
+                  WarningNotice(
+                    key: const Key('stays off'),
+                    stays,
+                    info: template != null,
+                  ),
                 _when(),
                 if (setup.trigger != null) ...[
                   for (final (index, condition) in setup.conditions.indexed)
@@ -416,8 +434,8 @@ class _AutomationEditorState extends State<AutomationEditor> {
                               false,
                               () => unawaited(_addAssign()),
                             ),
-                          if (_state.templates.firstOrNull
-                              case (final area, final template)?)
+                          if (_state.templates.listed.firstOrNull
+                              case final template?)
                             (
                               'create a Page',
                               false,
@@ -425,7 +443,7 @@ class _AutomationEditorState extends State<AutomationEditor> {
                                 BridgeStep(
                                   kind: BridgeStepKind.createPage,
                                   template: template.id,
-                                  area: area,
+                                  area: template.area ?? _state.shownArea,
                                   cells: const [],
                                 ),
                               ),

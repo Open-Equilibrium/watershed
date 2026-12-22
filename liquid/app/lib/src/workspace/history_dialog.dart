@@ -362,13 +362,14 @@ class _HistoryDialogState extends State<HistoryDialog> {
               },
             ),
             for (final automation in _state.automations.value)
-              (
-                Text(automation.setup.name),
-                () {
-                  _automation = automation.id;
-                  _agents = false;
-                },
-              ),
+              if (automation.template == null)
+                (
+                  Text(automation.setup.name),
+                  () {
+                    _automation = automation.id;
+                    _agents = false;
+                  },
+                ),
           ],
         ),
         GhostButton(

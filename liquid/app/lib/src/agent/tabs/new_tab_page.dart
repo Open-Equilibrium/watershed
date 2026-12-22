@@ -36,7 +36,7 @@ class NewTabPage extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([
       workspace?.recent,
-      workspace?.templatesChanged,
+      workspace?.templates.changed,
       session?.recent,
       session?.agents.list,
     ]),

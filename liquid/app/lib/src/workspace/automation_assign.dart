@@ -16,6 +16,7 @@ BridgeNewThread _threadWith(
   permissions: permissions ?? now.permissions,
   role: access == null ? now.role : access.$1,
   area: access == null ? now.area : access.$2,
+  askAccess: now.askAccess && access == null,
 );
 
 extension _AssignEditing on _AutomationEditorState {
@@ -31,10 +32,14 @@ extension _AssignEditing on _AutomationEditorState {
     _editStep(_setup.steps.length)((_) => _assignStep(assign));
   }
 
-  Future<BridgeAssign> _newThreadOn(AssignHost host, String task) async {
+  Future<BridgeAssign> _newThreadOn(
+    AssignHost host,
+    String task, {
+    bool askAccess = false,
+  }) async {
     final choices = await _choicesOn(host);
     final area = _state.tables.value.byId(_table)?.area;
-    return assignNewThread(host, choices, area, task);
+    return assignNewThread(host, choices, area, task, askAccess: askAccess);
   }
 
   Future<HostChoices> _choicesOn(AssignHost host) async {
@@ -43,12 +48,24 @@ extension _AssignEditing on _AutomationEditorState {
     return read;
   }
 
+  AssignHost? _hostFor(BridgeAssign assign) {
+    final hosts = _agents?.hosts ?? const <AssignHost>[];
+    return hosts.where((host) => host.environment == assign.host).firstOrNull ??
+        (assign.host.isEmpty
+            ? hosts.where((host) => host.local).firstOrNull ?? hosts.firstOrNull
+            : null);
+  }
+
+  HostChoices? _choicesFor(BridgeAssign assign) =>
+      _hostChoices[_hostFor(assign)?.environment ?? assign.host];
+
   void _needChoices(BridgeAssign assign) {
-    final known = _hostChoices.containsKey(assign.host);
-    final host = _agents?.hosts
-        .where((host) => host.environment == assign.host)
-        .firstOrNull;
-    if (known || host == null || !_choicesRead.add(assign.host)) return;
+    final host = _hostFor(assign);
+    if (host == null ||
+        _hostChoices.containsKey(host.environment) ||
+        !_choicesRead.add(host.environment)) {
+      return;
+    }
     afterBuild(() => unawaited(_choicesOn(host)));
   }
 
@@ -72,11 +89,16 @@ extension _AssignEditing on _AutomationEditorState {
           const Text('assign to'),
           Token(
             name: 'assign to $index',
-            label: assign.agent?.name ?? 'a new thread',
+            label: switch (assign.agent) {
+              BridgeNamedAgent(id: '') => 'Choose an agent',
+              final agent? => agent.name,
+              null => 'a new thread',
+            },
             icon: assign.agent == null
                 ? LucideIcons.messagesSquare
                 : LucideIcons.bot,
-            reference: true,
+            reference: assign.agent?.id != '',
+            add: assign.agent?.id == '',
             choices: [
               for (final (host, agent)
                   in agents?.persistent ?? const <(AssignHost, BridgeAgent)>[])
@@ -103,11 +125,11 @@ extension _AssignEditing on _AutomationEditorState {
           if (assign.thread case final thread?)
             ..._place(index, assign, thread, hosts, set),
         ]),
-        if (assign.agent case final agent?)
+        if (assign.agent case final agent? when agent.id.isNotEmpty)
           _Line(keyword: 'with', children: [_ownSettings(assign, agent.id)]),
         if (assign.thread case final thread?) ...[
           _settings(index, assign, thread, set),
-          _access(index, assign, thread, hosts, set),
+          _access(index, assign, thread, set),
         ],
         _Line(keyword: 'to do', children: [_task(index, assign, set)]),
         if (_warning(assign) case final warning?)
@@ -151,44 +173,68 @@ extension _AssignEditing on _AutomationEditorState {
     const Text('in'),
     Token(
       name: 'assign project $index',
-      label: thread.project.isEmpty ? 'a project' : thread.project,
-      reference: true,
-      danger: thread.root.isEmpty,
+      label: thread.root.isEmpty ? 'Choose a project' : thread.project,
+      reference: thread.root.isNotEmpty,
+      add: thread.root.isEmpty,
       choices: _choices(
-        _hostChoices[assign.host]?.projects ?? const <AssignProject>[],
+        _choicesFor(assign)?.projects ?? const <AssignProject>[],
         (project) => (project.name, project.root),
         thread.root,
-        (project) => _setThread(set, project: (project.root, project.name)),
+        (project) => _setProject(set, assign, project),
       ),
     ),
     const Text('on'),
     Token(
       name: 'assign host $index',
-      label: assign.host.isEmpty ? 'an agent host' : assign.hostName,
+      label: _hostFor(assign)?.name ?? _hostNamed(assign),
       reference: true,
-      danger: assign.host.isEmpty,
+      danger: assign.host.isEmpty && hosts.isEmpty,
       choices: _choices(
         hosts,
         (host) => (host.name, host.environment),
         assign.host,
         (host) => unawaited(() async {
-          final next = await _newThreadOn(host, assign.task);
+          final next = await _newThreadOn(
+            host,
+            assign.task,
+            askAccess: thread.askAccess,
+          );
           if (mounted) set((_) => next);
         }()),
       ),
     ),
   ];
 
+  String _hostNamed(BridgeAssign assign) =>
+      assign.host.isEmpty ? 'an agent host' : assign.hostName;
+
+  void _setProject(
+    void Function(BridgeAssign Function(BridgeAssign now)) set,
+    BridgeAssign assign,
+    AssignProject project,
+  ) {
+    final host = assign.host.isEmpty ? _hostFor(assign) : null;
+    final model = _choicesFor(assign)?.model;
+    _setThread(
+      set,
+      host: host,
+      project: (project.root, project.name),
+      model: assign.thread!.model.model.isEmpty ? model : null,
+      access: host != null && !host.local ? (null, null) : null,
+    );
+  }
+
   void _setThread(
     void Function(BridgeAssign Function(BridgeAssign now)) set, {
+    AssignHost? host,
     (String, String)? project,
     BridgeModelChoice? model,
     BridgePermissions? permissions,
     (String?, String?)? access,
   }) => set(
     (now) => BridgeAssign(
-      host: now.host,
-      hostName: now.hostName,
+      host: host?.environment ?? now.host,
+      hostName: host?.name ?? now.hostName,
       thread: _threadWith(
         now.thread!,
         project: project,
@@ -206,7 +252,7 @@ extension _AssignEditing on _AutomationEditorState {
     BridgeNewThread thread,
     void Function(BridgeAssign Function(BridgeAssign now)) set,
   ) {
-    final choices = _hostChoices[assign.host];
+    final choices = _choicesFor(assign);
     final (name, description) = permissionsText(thread.permissions);
     return _Line(
       keyword: 'with',
@@ -215,9 +261,11 @@ extension _AssignEditing on _AutomationEditorState {
           key: Key('assign model $index'),
           providers: choices?.providers ?? const [],
           favorites: choices?.favorites ?? const [],
-          choice: thread.model.model.isEmpty ? null : thread.model,
+          choice: thread.model.model.isEmpty ? choices?.model : thread.model,
           onChanged: (model) => _setThread(set, model: model),
-          onFavorite: (model) => unawaited(_star(assign.host, model)),
+          onFavorite: (model) => unawaited(
+            _star(_hostFor(assign)?.environment ?? assign.host, model),
+          ),
         ),
         const Text('and permissions'),
         Token(
@@ -255,13 +303,10 @@ extension _AssignEditing on _AutomationEditorState {
     int index,
     BridgeAssign assign,
     BridgeNewThread thread,
-    List<AssignHost> hosts,
     void Function(BridgeAssign Function(BridgeAssign now)) set,
   ) {
     final muted = compactStyle(context.ws.textMuted);
-    final host = hosts
-        .where((host) => host.environment == assign.host)
-        .firstOrNull;
+    final host = _hostFor(assign);
     if (host != null && !host.local && thread.role == null) {
       return _Line(
         keyword: 'and',
@@ -278,15 +323,20 @@ extension _AssignEditing on _AutomationEditorState {
     return _Line(
       keyword: 'and',
       children: [
-        const Text('Workspace access as'),
+        Text(thread.askAccess ? 'Workspace access' : 'Workspace access as'),
         Token(
           name: 'assign role $index',
-          label: thread.role == null ? 'nobody' : _state.roleName(thread.role!),
+          label: switch (thread) {
+            BridgeNewThread(askAccess: true) => 'Choose an access',
+            BridgeNewThread(role: final role?) => _state.roleName(role),
+            _ => 'nobody',
+          },
           reference: thread.role != null,
+          add: thread.askAccess,
           choices: [
             (
               'nobody',
-              thread.role == null,
+              thread.role == null && !thread.askAccess,
               () => _setThread(set, access: (null, null)),
             ),
             for (final role in _state.roles.value)

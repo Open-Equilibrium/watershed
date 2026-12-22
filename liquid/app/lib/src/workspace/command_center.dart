@@ -27,6 +27,8 @@ import 'repository_search.dart';
 import 'slash_commands.dart';
 import 'app_picker.dart';
 import 'table_pickers.dart';
+import 'template_dialog.dart';
+import 'template_picker.dart';
 import '../rust/api/source.dart';
 import 'page_icon.dart';
 import 'source_kind.dart' show sourceIcon;
@@ -332,17 +334,23 @@ class _CommandCenterState extends State<CommandCenter> {
           group: 'This Page',
           icon: LucideIcons.filePlus,
           label: 'Save as template',
-          run: () => _state.duplicatePage(views.page, template: true),
+          run: () =>
+              saveAsTemplate(Navigator.of(context).context, _state, views.page),
         ),
       ],
       if (_sourceArea case final area?)
-        for (final (_, template) in _state.templates)
+        for (final template in _state.templates.listed)
           _Item(
             group: 'Workspace',
-            icon: LucideIcons.filePlus,
-            label: 'New Page from ${titled(template.title)}',
-            detail: 'in ${_nameOf(area)}',
-            run: () => _state.newPageFrom(area, template.id),
+            icon: LucideIcons.layoutGrid,
+            label: 'New Page from “${titled(template.title)}”…',
+            detail: 'Template',
+            run: () => showTemplatePicker(
+              Navigator.of(context).context,
+              _state,
+              area: area,
+              template: template.id,
+            ),
           ),
       if (views != null)
         _Item(
@@ -461,7 +469,12 @@ class _CommandCenterState extends State<CommandCenter> {
     final state = _state;
     if (command.block == BridgeBlockKind.app) return _addApp(views, state);
     final picked = command.block == BridgeBlockKind.database
-        ? await pickTable(Navigator.of(context).context, state, command.layout)
+        ? await pickTable(
+            Navigator.of(context).context,
+            state,
+            command.layout,
+            page: views.page,
+          )
         : null;
     if (command.block == BridgeBlockKind.database && picked == null) return;
     final after = await _after(views);
@@ -600,7 +613,7 @@ class _CommandCenterState extends State<CommandCenter> {
           slashCommandsFor(
             typed.substring(1).trim(),
             templates: [
-              for (final (_, template) in _state.templates)
+              for (final template in _state.templates.listed)
                 if (template.id != views.page) template,
             ],
           ).where(
