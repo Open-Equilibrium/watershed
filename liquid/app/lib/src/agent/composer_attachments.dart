@@ -118,14 +118,13 @@ class ComposerAttachments extends ChangeNotifier {
   ];
 
   bool get uploading =>
+      _adding > 0 ||
       _items.any((item) => item.state == ComposerAttachmentState.uploading);
 
   bool get failed =>
       _items.any((item) => item.state == ComposerAttachmentState.failed);
 
   bool get canSend => !uploading && !failed;
-
-  bool get settled => canSend && _adding == 0;
 
   bool get idle => _items.isEmpty && _adding == 0;
 
@@ -136,8 +135,13 @@ class ComposerAttachments extends ChangeNotifier {
     Future<List<MediaSource>> sources,
     String? environment,
   ) {
-    _adding++;
-    return _add(sources, environment).whenComplete(() => _adding--);
+    _countAdding(1);
+    return _add(sources, environment).whenComplete(() => _countAdding(-1));
+  }
+
+  void _countAdding(int change) {
+    _adding += change;
+    if (!_closed) notifyListeners();
   }
 
   Future<List<String>> _add(

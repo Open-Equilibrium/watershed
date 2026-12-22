@@ -122,6 +122,28 @@ void main() {
       expect(uploads, isEmpty);
     });
 
+    test(
+      'nothing is sent while an image is still being made smaller',
+      () async {
+        final fitting = Completer<FittedImage?>();
+        final model = attachments(
+          fit: (_, {required resize, required maxBytes}) => fitting.future,
+        );
+        final seen = <bool>[];
+        model.addListener(() => seen.add(model.canSend));
+        final adding = model.add(Future.value([file('shot.png', 3)]), 'host-a');
+        expect(model.canSend, isFalse);
+        expect(model.uploading, isTrue);
+        expect(seen, [false]);
+        fitting.complete(null);
+        await adding;
+        await pumpEventQueue();
+        expect(model.ready, hasLength(1));
+        expect(model.canSend, isTrue);
+        expect(seen.last, isTrue);
+      },
+    );
+
     test('removing a ready file discards its upload', () async {
       final model = attachments();
       await model.add(Future.value([file('notes.txt', 3)]), 'host-a');
@@ -256,6 +278,29 @@ void main() {
       await chat.state.openThread(thread, root: acmeRoot);
       await chat.tester.pumpAndSettle();
     }
+
+    testWidgets('a message waits for the image that is being made smaller', (
+      tester,
+    ) async {
+      final chat = await showAttached(tester);
+      final reading = Completer<List<MediaSource>>();
+      unawaited(
+        chat.state.composerDrafts.attachments.add(reading.future, null),
+      );
+      await chat.enter('Look at this');
+      expect(
+        chat.session.calls.where((call) => call.startsWith('send')),
+        isEmpty,
+      );
+      expect(find.byTooltip('Wait for the uploads to finish'), findsOneWidget);
+      reading.complete([]);
+      await tester.pumpAndSettle();
+      await chat.submit();
+      expect(
+        chat.session.calls.where((call) => call.startsWith('send')),
+        hasLength(1),
+      );
+    });
 
     testWidgets('a message with only files sends T3’s prompt for files alone', (
       tester,
