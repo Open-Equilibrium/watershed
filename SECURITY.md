@@ -206,7 +206,7 @@ Meta-Harness reads agent `html_render` pages from T3's asset route as inline `te
 
 Dependency policy requires minimal dependencies, exact pins and committed lockfiles. CI runs `cargo audit` (RustSec), `cargo deny` ([licenses, bans, sources and advisories](deny.toml)) and `pnpm audit`. Build scripts and procedural macros execute during compilation. Isolation must limit damage regardless of language.
 
-TLS: rustls uses its aws-lc-rs provider, which compiles AWS-LC from the `aws-lc-sys` crate and offers hybrid X25519MLKEM768 post-quantum key exchange first by default. The `ring` provider is not used: rustls 0.23.48 deprecates it, and it has no post-quantum key exchange.
+TLS: rustls uses its aws-lc-rs provider, which compiles AWS-LC from the `aws-lc-sys` crate and offers hybrid X25519MLKEM768 post-quantum key exchange first by default. [The Cargo configuration](.cargo/config.toml) sets `AWS_LC_SYS_USE_SYSTEM=0`, so a build never links an AWS-LC it happens to find on the machine. The `ring` provider is not used: rustls 0.23.48 deprecates it, and it has no post-quantum key exchange.
 
 Liquid builds libghostty from source (`source: compile`), never prebuilt. Both libghostty and flterm are pre-1.0 with one maintainer each. CI verifies the Zig 0.16.0 archive SHA-256 and pinned Ghostty commit SHA. Local builds verify neither, using `zig` on PATH and source from `GHOSTTY_SRC`, a root `ghostty/` checkout or GitHub archive.
 
