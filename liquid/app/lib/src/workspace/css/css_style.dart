@@ -527,6 +527,53 @@ final class CssStyle {
     double drift = 0,
     Set<int> strangers = const {},
   }) sync* {
+    var first = true;
+    for (final (run, font) in _spans(
+      text,
+      fonts,
+      ink: ink,
+      spread: spread,
+      stroked: stroked,
+      brush: brush,
+      drift: drift,
+      strangers: strangers,
+    )) {
+      final more = font.wordSpacing ?? 0;
+      if (more == 0 || !run.contains(_blanks)) {
+        yield (run, font);
+        continue;
+      }
+      final wide = font.copyWith(
+        letterSpacing: font.letterSpacing! + more,
+        wordSpacing: 0,
+      );
+      var from = 0;
+      for (final blanks in _blanks.allMatches(run)) {
+        final lost = first && blanks.start == 0 || blanks.end == run.length;
+        if (!lost && blanks[0] == ' ') continue;
+        if (blanks.start > from) {
+          yield (run.substring(from, blanks.start), font);
+        }
+        yield (blanks[0]!, wide);
+        from = blanks.end;
+      }
+      if (from < run.length) yield (run.substring(from), font);
+      first = false;
+    }
+  }
+
+  static final _blanks = RegExp('[ \\u00a0]+');
+
+  Iterable<(String, TextStyle)> _spans(
+    String text,
+    CssFonts fonts, {
+    Color? ink,
+    double spread = 0,
+    bool stroked = false,
+    Paint? brush,
+    double drift = 0,
+    Set<int> strangers = const {},
+  }) sync* {
     final cursive = strangers.any(isCursive);
     TextStyle at(int code, bool emoji, {bool small = false}) => this.text(
       fonts,

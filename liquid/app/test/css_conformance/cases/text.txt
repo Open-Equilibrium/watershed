@@ -554,3 +554,23 @@ pre { margin: 0; font: 16px/1.4 Hand; } code { font: 13.5px/1.6 Ahem; white-spac
   <div><span><u>yy-</u>xx</span></div>
   <div><span>xx-<i></i></span></div>
 </div>
+
+=== word-spacing-after-an-inline-box widths=300 paint=1
+p { margin: 0; word-spacing: 10px; font: 16px/24px Ahem; } i { font-style: normal; }
+---
+<p>X<i>X</i> XX <i>XX</i> X</p>
+
+=== doubled-leading-spaces widths=300 paint=1
+p { margin: 0; white-space: pre; word-spacing: 10px; font: 16px/24px Ahem; } i { font-style: normal; }
+---
+<p>{"  X"}<i>X</i>{"  XX  X"}</p>
+
+=== spread-words-around-a-low-letter widths=300 paint=1
+p { margin: 0; text-align: justify; font: 16px/24px Ahem; } sub { font-size: .7em; line-height: 0; } i { font-style: normal; }
+---
+<p>XX XXX X XX <i>X</i><sub>XX</sub> XX XXX XX XX XXX XX <i>XX</i> X XXX XX X, XX</p>
+
+=== hard-spaces-share-in-spread-lines widths=300 paint=1
+p { margin: 0; text-align: justify; font: 16px/24px Ahem; } i { font-style: normal; } b { font-weight: 400; word-spacing: 6px; }
+---
+<p>{"XX XXX\u00a0X XX"} <i>{"X\u00a0X"}</i> XX XXX XX XX <b>{"XX\u00a0XX X"}</b> X XXX</p>

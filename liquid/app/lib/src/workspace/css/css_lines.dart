@@ -342,7 +342,7 @@ final class LinePlacer {
     final Piece(:kind, :text) = pieces[unit.piece];
     if (kind != PieceKind.text) return 0;
     final own = text.substring(unit.from, unit.to);
-    return (unit.hangs ? own.trimRight() : own).codeUnits.where(isBlank).length;
+    return (unit.hangs ? own.trimRight() : own).codeUnits.where(widens).length;
   }
 
   double _settle(bool filled) {
@@ -749,7 +749,7 @@ double _along(
   final piece = pieces[part.piece];
   final blanks = part.spread == 0
       ? 0
-      : piece.text.substring(part.from, offset).codeUnits.where(isBlank).length;
+      : piece.text.substring(part.from, offset).codeUnits.where(widens).length;
   return shaper.shape(piece.text, piece.style).between(part.from, offset) +
       blanks * part.spread;
 }
