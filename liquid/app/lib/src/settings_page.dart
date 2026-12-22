@@ -69,6 +69,7 @@ const _groups = [
 ];
 
 const _settingTexts = {
+  SettingsSection.general: notificationsTexts,
   SettingsSection.providers: providersTexts,
   SettingsSection.threads: threadsTexts,
   SettingsSection.sourceControl: sourceControlTexts,

@@ -6,6 +6,8 @@ import 'package:liquid/src/capabilities/foot.dart';
 import 'package:liquid/src/capabilities/host_part.dart';
 import 'package:liquid/src/capabilities/sync.dart';
 import 'package:liquid/src/controls.dart';
+import 'package:liquid/src/rust/api/thread_tools.dart';
+import 'package:liquid/src/theme/theme.dart';
 
 import 'capabilities_host_fake.dart';
 import 'focus_kit.dart';
@@ -91,6 +93,37 @@ void main() {
   }
 
   Finder button(String label) => find.widgetWithText(ChromeButton, label);
+
+  testWidgets('a host whose sets would be lost waits for the person, and the '
+      'foot leads to where it asks', (tester) async {
+    links.hosts[laptop]!.sets = const BridgeHostSets(
+      sets: [
+        BridgeHostSet(
+          id: 's1',
+          name: 'Hiring',
+          skills: [],
+          servers: [],
+          tools: [],
+        ),
+      ],
+      skills: [],
+      servers: [],
+      liquidSkills: [],
+    );
+    final s = await show(tester, saved: [saved('Laptop', laptop)]);
+
+    expectOne(find.text('Waiting for Laptop'));
+    expect(
+      waitingTip(s.resultOf(codeReview).waiting),
+      'Laptop has capability sets this Workspace does not have. It gets this '
+      'Workspace once you apply it in Settings › Agent hosts.',
+    );
+    final row = find.text('Not applied · would lose 1 set');
+    final color = tester.element(row).ws.warning;
+    expect(tester.widget<Text>(row).style!.color, color);
+    await tester.tap(row);
+    expect(opened, 1);
+  });
 
   testWidgets('every host has it: the host part is silent', (tester) async {
     await show(tester, saved: [saved('Laptop', laptop)]);

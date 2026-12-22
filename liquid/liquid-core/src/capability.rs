@@ -313,10 +313,21 @@ impl<S: Store> Workspace<S> {
             let Operation::Mutation(mutation) = &action.operation else {
                 continue;
             };
+            if let Mutation::TakeOver { sets, .. } = mutation {
+                let taken =
+                    |held: &&mut CapabilitySet| sets.sets.iter().any(|set| set.id == held.id);
+                for held in tree.sets.iter_mut().filter(taken) {
+                    held.edited.get_or_insert(CapabilityEdit {
+                        actor: action.actor.clone(),
+                        at: action.at,
+                    });
+                }
+            }
             let edited = match mutation {
                 Mutation::CreateSet { id: set, .. }
                 | Mutation::RenameSet { set, .. }
-                | Mutation::SwitchSetEntry { set, .. } => {
+                | Mutation::SwitchSetEntry { set, .. }
+                | Mutation::SetTools { set, .. } => {
                     let mut sets = tree.sets.iter_mut();
                     sets.find(|held| held.id == *set)
                         .map(|held| &mut held.edited)

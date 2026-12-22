@@ -79,7 +79,7 @@ class FirstOpenScreen extends StatelessWidget {
                   ),
                 ),
                 Text.rich(status, style: small),
-                if (page.setsWarning(host) case final warning?)
+                if (host.setsWarning case final warning?)
                   Text(warning, style: small.copyWith(color: ws.warning)),
               ],
             ),

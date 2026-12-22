@@ -52,7 +52,7 @@ pub(super) fn resume(shared: &Arc<Shared>) {
 }
 
 const FIRST_RETRY: Duration = Duration::from_secs(1);
-const LAST_RETRY: Duration = Duration::from_secs(300);
+pub(super) const LAST_RETRY: Duration = Duration::from_secs(300);
 
 async fn rearm(shared: Arc<Shared>) {
     let mut stopping = shared.stopping.clone();

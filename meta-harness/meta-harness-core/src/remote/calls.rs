@@ -5,7 +5,7 @@ use crate::api::{
 };
 use crate::config::{
     ApplyReport, Block, Blocks, Change, Current, Follows, HostSets, LogEntry, McpServer, Proposal,
-    SetChoice, Sets, SyntaxCheck, ValueKind, Versions,
+    ServerTools, SetChoice, Sets, SyntaxCheck, ToolChoice, ValueKind, Versions,
 };
 use crate::hosts::{Access, ClientKind, HostList};
 use base64::Engine as _;
@@ -13,8 +13,8 @@ use base64::Engine as _;
 use crate::{
     Attachment, AttachmentKind, GitHubRepositoryLookup, GitHubStatus, HostProject, HostSettings,
     HostSettingsPatch, HostThread, ModelChoice, ModelFavorite, ProjectSettings,
-    ProjectSettingsPatch, Provider, ProviderLimits, ProviderStatus, ToolChanges, UsageReport,
-    WorkflowDefinitions, WorkflowInbox, WorkflowRunDetail, WorkflowWrite,
+    ProjectSettingsPatch, Provider, ProviderLimits, ProviderStatus, ThreadMatch, ToolChanges,
+    UsageReport, WorkflowDefinitions, WorkflowInbox, WorkflowRunDetail, WorkflowWrite,
 };
 
 use super::Host;
@@ -22,6 +22,10 @@ use super::Host;
 impl Host {
     pub async fn agent_announcements(&self) -> Result<crate::remote::Stream<()>, String> {
         self.items(api::Stream::AgentAnnouncements).await
+    }
+
+    pub async fn thread_changes(&self) -> Result<crate::remote::Stream<()>, String> {
+        self.items(api::Stream::ThreadChanges).await
     }
 
     calls! {
@@ -32,6 +36,8 @@ impl Host {
             });
         status() -> api::Status => Call::Host(HostCall::Status);
         threads() -> Vec<HostThread> => Call::Host(HostCall::Threads);
+        search_threads(query: &str) -> Vec<ThreadMatch> =>
+            Call::Host(HostCall::SearchThreads { query: query.to_owned() });
         providers() -> Vec<Provider> => Call::Host(HostCall::Providers);
         environment_name() -> String => Call::Host(HostCall::EnvironmentName);
         environment_machine() -> String => Call::Host(HostCall::EnvironmentMachine);
@@ -123,14 +129,29 @@ impl Host {
             workspace: Follows,
             blocks: Blocks,
             sets: Option<Sets>,
-            overwrite: Vec<Block>
+            overwrite: Vec<Block>,
+            leave: Vec<Block>
         ) -> ApplyReport =>
-            Call::Config(ConfigCall::Apply { workspace, blocks, sets, overwrite });
+            Call::Config(ConfigCall::Apply { workspace, blocks, sets: sets.map(Box::new), overwrite, leave });
         sets() -> HostSets => Call::Config(ConfigCall::Sets);
         versions() -> Versions => Call::Config(ConfigCall::Versions);
         set_version_check(on: bool) -> () => Call::Config(ConfigCall::SetVersionCheck(on));
         fix_version(server: McpServer) -> McpServer => Call::Config(ConfigCall::FixVersion(server));
         set_threads() -> BTreeMap<String, u64> => Call::Config(ConfigCall::SetThreads);
+        tool_choice(server: &str, thread: &str) -> Option<ToolChoice> =>
+            Call::Config(ConfigCall::ToolChoice {
+                server: server.to_owned(),
+                thread: thread.to_owned(),
+            });
+        saw_tools(server: &str, given: &str, tools: ServerTools) -> () =>
+            Call::Config(ConfigCall::SawTools {
+                server: server.to_owned(),
+                given: given.to_owned(),
+                tools,
+            });
+        look_up_tools(server: &str) -> ServerTools =>
+            Call::Config(ConfigCall::LookUpTools(server.to_owned()));
+        server_tools() -> BTreeMap<String, ServerTools> => Call::Config(ConfigCall::ServerTools);
         check(file: &str, text: &str, mcp_server: bool) -> SyntaxCheck =>
             Call::Config(ConfigCall::Check {
                 file: file.to_owned(),

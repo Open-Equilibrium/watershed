@@ -9,7 +9,7 @@ use crate::capability_set::{ExportedSet, default_set, exported_sets};
 use crate::skill_file;
 use crate::store::Store;
 use crate::workspace::{Loaded, Workspace, Written};
-use crate::{Created, Document, Error, mcp_value};
+use crate::{BlockId, Created, Document, Error, PageId, TakenSets, mcp_value};
 
 const MAX_TOTAL: usize = 8 * 1024 * 1024;
 
@@ -23,6 +23,7 @@ pub struct CapabilityExport {
     pub mcp_servers: BTreeMap<String, String>,
     pub sets: Vec<ExportedSet>,
     pub default_set: Option<String>,
+    pub instruction_ids: BTreeMap<String, String>,
     pub skill_ids: BTreeMap<String, String>,
     pub server_ids: BTreeMap<String, String>,
 }
@@ -49,9 +50,6 @@ fn skill_files(files: &BTreeMap<String, String>) -> impl Iterator<Item = (&str, 
 }
 
 fn check_take_over(instructions: &Items, skills: &Skills, mcp: &Items) -> Result<(), Error> {
-    if instructions.is_empty() && skills.is_empty() && mcp.is_empty() {
-        return Err(Error::NoChange);
-    }
     for (name, text) in instructions {
         check_instruction(name)?;
         text.as_deref().map_or(Ok(()), check_text)?;
@@ -102,6 +100,8 @@ impl<S: Store> Workspace<S> {
         for held in content.of_kind(Kind::Instruction) {
             let text = room.take(self.exported(&held.id)?)?;
             export.instructions.insert(held.name.clone(), text);
+            let id = held.id.as_str().to_owned();
+            export.instruction_ids.insert(held.name.clone(), id);
         }
         for held in content.of_kind(Kind::Skill) {
             let body = self.exported(&held.id)?;
@@ -133,8 +133,14 @@ impl<S: Store> Workspace<S> {
         instructions: &Items,
         skills: &Skills,
         mcp: &Items,
+        sets: &TakenSets,
     ) -> Result<Written, Error> {
+        let entries = instructions.len() + skills.len() + mcp.len();
+        if entries + sets.sets.len() == 0 {
+            return Err(Error::NoChange);
+        }
         check_take_over(instructions, skills, mcp)?;
+        self.check_taken_sets(sets)?;
         let first = self.never_had_a_set()?;
         let (_, mut written) = self.catalog_doc()?;
         self.write_removed(Kind::Instruction, instructions, &mut written)?;
@@ -157,7 +163,9 @@ impl<S: Store> Workspace<S> {
                     item.clone()
                 }
                 None => {
-                    let made = self.add_skill(name, &md.description, None)?;
+                    let id: Option<PageId> =
+                        self.unused(sets.skill_ids.get(name), Document::Page)?;
+                    let made = self.add_skill(name, &md.description, id.as_ref())?;
                     self.keep_new(made, &mut written)?
                 }
             };
@@ -186,12 +194,14 @@ impl<S: Store> Workspace<S> {
             match self.content()?.named(Kind::McpServer, name) {
                 Some(item) => written.absorb(self.write_text(item, &text)?),
                 None => {
-                    let made = self.write_new_mcp_server(name, &text, None)?;
+                    let id: Option<BlockId> =
+                        self.unused(sets.server_ids.get(name), Document::Code)?;
+                    let made = self.write_new_mcp_server(name, &text, id.as_ref())?;
                     self.keep_new(made, &mut written)?;
                 }
             }
         }
-        if first {
+        if !self.write_taken_sets(sets)? && first {
             self.write_everyday()?;
         }
         written.touched.sort_by_key(Document::key);

@@ -4,9 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/agents.dart';
+import 'package:liquid/src/rust/api/events.dart';
+import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/workspace/document_find.dart';
 import 'package:liquid/src/workspace/explorer.dart' show untitled;
 
 import 'fake_backend.dart';
@@ -378,5 +381,44 @@ void main() {
       kit.applied(BridgeMutationKind.addAppView).single.block,
       'app-notes',
     );
+  });
+
+  testWidgets('words written in a thread find it under In messages and open it '
+      'at them', (tester) async {
+    final (kit, session, host) = await show(
+      tester,
+      transcript: [
+        chatItem(item(1, BridgeItemKind.userMessage), 1, 'the retry waits'),
+      ],
+    );
+    host
+      ..threadList = [
+        threadOf('thread-1', title: 'Plan'),
+        threadOf('thread-2', title: 'Retry later'),
+      ]
+      ..matches = {
+        'retry': const [
+          BridgeThreadMatch(
+            threadId: 'thread-1',
+            snippet: 'the retry waits',
+            fromPerson: true,
+          ),
+          BridgeThreadMatch(
+            threadId: 'thread-2',
+            snippet: 'retry',
+            fromPerson: false,
+          ),
+        ],
+      };
+    await session.loadStart();
+    await ask(tester, kit, 'retry');
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+
+    expectOne(inBar('In messages'));
+    expectOne(inBar('Retry later'));
+    await tap(tester, inBar('the retry waits'));
+    expect(session.thread.key.thread, 'thread-1');
+    expectOne(find.byType(DocumentFind));
   });
 }

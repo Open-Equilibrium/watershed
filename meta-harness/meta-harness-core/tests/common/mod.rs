@@ -55,7 +55,8 @@ pub(crate) fn fixture() -> (tempdir::Dir, PathBuf, PathBuf) {
 }
 
 pub(crate) fn agents(home: &Path) -> Vec<AcpAgent> {
-    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/scripted_acp_agent.py");
+    let script = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../meta-harness-core/tests/fixtures/scripted_acp_agent.py");
     vec![AcpAgent {
         id: AGENT.to_owned(),
         command: python(),
@@ -71,6 +72,7 @@ pub(crate) fn service_config(home: &Path) -> ServiceConfig {
     ServiceConfig {
         home: home.to_owned(),
         t3: t3(),
+        relay: PathBuf::from("meta"),
         acp_agents: agents(home),
     }
 }

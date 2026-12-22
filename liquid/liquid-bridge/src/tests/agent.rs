@@ -1219,7 +1219,19 @@ fn a_session_reads_searches_attaches_and_drives_a_terminal_through_the_bridge() 
     host.discard_attachment(attachment.id)
         .expect("the attachment is discarded");
 
-    let matches = project
+    let (sender, changed) = std::sync::mpsc::channel();
+    host.thread_changes_with(move |event| sender.send(event.kind).is_ok())
+        .expect("the thread changes open");
+    project
+        .change_thread(thread.id(), BridgeThreadChange::Pin)
+        .expect("the thread is pinned");
+    assert_eq!(
+        changed.recv_timeout(Duration::from_secs(20)),
+        Ok(BridgeEventKind::ThreadsChanged)
+    );
+    host.thread_changes_stop();
+
+    let matches = host
         .search_threads("append".to_owned())
         .expect("the search");
     assert!(matches.iter().any(|found| found.thread_id == thread.id()));

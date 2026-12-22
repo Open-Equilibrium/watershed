@@ -45,10 +45,14 @@ Future<void> _addProject(
   SessionState state,
   void Function(String? root) choose,
 ) async {
+  final root = await pickProjectFolder(state);
+  if (root != null) choose(root);
+}
+
+Future<String?> pickProjectFolder(SessionState state) async {
   final root = await SourcePlatform.pickFolder();
-  if (root == null) return;
-  await state.addProject(root);
-  choose(root);
+  if (root != null) await state.addProject(root);
+  return root;
 }
 
 class _ProjectPicker extends StatefulWidget {

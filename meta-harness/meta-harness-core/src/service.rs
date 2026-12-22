@@ -25,6 +25,7 @@ pub(crate) mod config;
 pub(crate) mod listener;
 mod preview;
 pub(crate) mod sets;
+pub(crate) mod tools;
 
 use crate::api::{
     self, Call, Checkout, HostCall, HostsCall, ProjectCall, Reply, Stream, ThreadCall,
@@ -68,6 +69,7 @@ pub fn default_home() -> Result<PathBuf, String> {
 pub struct ServiceConfig {
     pub home: PathBuf,
     pub t3: PathBuf,
+    pub relay: PathBuf,
     pub acp_agents: Vec<AcpAgent>,
 }
 
@@ -140,7 +142,10 @@ impl Service {
         );
         let name = host.environment_name().await?.to_lowercase();
         let links = Links::new(name.clone(), links_t3, links_home);
-        let tools = config::Tools::default();
+        let tools = config::Tools::new(crate::relay::Relay {
+            program: config.relay,
+            home: config.home.clone(),
+        });
         let pushed = tools.push(&store, &homes, &host.client).await;
         for error in pushed.failure.iter().chain(pushed.refused.values()) {
             eprintln!("meta: {error}");
@@ -737,6 +742,7 @@ impl Session {
                 to(host.lookup_repository(&repository).await?)
             }
             HostCall::Threads => to(host.threads().await?),
+            HostCall::SearchThreads { query } => to(host.search_threads(&query).await?),
             HostCall::CloneProject { remote_url, path } => {
                 to(host.clone_project(&remote_url, &path).await?)
             }
@@ -833,7 +839,6 @@ impl Session {
             }
             ProjectCall::Rename { thread, title } => to(project.rename(&thread, &title).await?),
             ProjectCall::Change { thread, change } => to(project.change(&thread, &change).await?),
-            ProjectCall::Search { query } => to(project.search(&query).await?),
             ProjectCall::MoveThread { thread, root } => {
                 to(project.move_thread(&thread, root.as_deref()).await?)
             }
@@ -927,6 +932,10 @@ impl Session {
             Stream::AgentAnnouncements => {
                 let items = agent_announcement_items(self.shared.announced.subscribe());
                 answer(out, id, Value::Null, items).await;
+            }
+            Stream::ThreadChanges => {
+                let changes = self.host().thread_changes().await?;
+                answer(out, id, Value::Null, watch_items(changes)).await;
             }
             Stream::Servers { root, id: thread } => {
                 let watch = self.thread(&root, &thread).await?.servers().await?;

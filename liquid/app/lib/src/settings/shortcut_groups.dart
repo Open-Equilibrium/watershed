@@ -70,6 +70,8 @@ const List<ShortcutGroup> leftGroups = [
       ShortcutEntry(Command.findInThread),
       ShortcutEntry.fixed(Fixed.switchWorkspace),
       ShortcutEntry.fixed(Fixed.jumpToThread),
+      ShortcutEntry.system('Select threads in the sidebar', '⇧-click'),
+      ShortcutEntry.system('Add or remove a selected thread', '⌘-click'),
     ],
   ),
   (

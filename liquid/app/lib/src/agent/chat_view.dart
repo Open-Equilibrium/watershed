@@ -77,6 +77,7 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
 
   final _unfolded = <int>{};
 
+  final _field = TextEditingController();
   final _agentsFolded = <int>{};
 
   final _find = ChatFind();
@@ -84,11 +85,16 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
   Timer? _refind;
   ItemView? _growing;
 
-  void _search(String query) {
+  void _search(String query, [FoundNear? near]) {
     final items = widget.state.thread.items.value;
     final top = _firstShown(items);
     setState(
-      () => _find.search(query, items, (item) => items.indexOf(item) < top),
+      () => _find.search(
+        query,
+        items,
+        (item) => items.indexOf(item) < top,
+        near: near,
+      ),
     );
     _watchGrowing();
     _reveal();
@@ -107,6 +113,15 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
       }
     }
     return 0;
+  }
+
+  void _findAsked() {
+    final thread = widget.state.thread;
+    final asked = widget.state.findAsked.value;
+    if (asked?.thread != thread.key || thread.items.value.isEmpty) return;
+    widget.state.findAsked.value = null;
+    _field.text = asked!.text;
+    _search(asked.text, asked.near);
   }
 
   void _step(int by) {
@@ -172,6 +187,7 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
   });
 
   void _closeFind() {
+    _field.clear();
     _search('');
     widget.finding!.value = false;
   }
@@ -182,13 +198,17 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
     listen(widget.state.scrollChatTo, _scrollRequested);
     listen(widget.state.scrollChatToEnd, _scrollToEnd);
     listen(widget.state.thread.items, _itemsChanged);
+    listen(widget.state.thread.items, _findAsked);
+    listen(widget.state.findAsked, _findAsked);
     listen(widget.state.thread.secretRequest, _secretAsked);
     _secretAsked();
+    _findAsked();
     _scroll.addListener(_scrolled);
   }
 
   @override
   void dispose() {
+    _field.dispose();
     _refind?.cancel();
     _growing?.text.removeListener(_findLater);
     _scroll.dispose();
@@ -596,6 +616,7 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
                     valueListenable: widget.finding ?? _never,
                     builder: (context, finding, _) => finding
                         ? DocumentFind(
+                            controller: _field,
                             autofocus: true,
                             hint: 'Find in thread',
                             closeTooltip: 'Close find',

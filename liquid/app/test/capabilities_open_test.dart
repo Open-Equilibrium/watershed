@@ -241,7 +241,7 @@ void main() {
                 threads: true,
                 primary: true,
                 counts: (instructions: 1, skills: 0, mcpServers: 0),
-                lostSets: 3,
+                setsWarning: setsOnlyFrom('This Mac', 3),
                 takeOver: () async => taken++,
               ),
             ],
@@ -250,8 +250,9 @@ void main() {
       ),
     );
     final warning = find.text(
-      '3 capability sets of This Mac are not taken over. Threads and agents '
-      'that use one lose its tools until you give them a set again.',
+      '3 capability sets of This Mac are taken over only from This Mac. '
+      'Otherwise threads and agents that use one lose its tools until you give '
+      'them a set again.',
     );
     final color = tester.element(warning).ws.warning;
     expect(tester.widget<Text>(warning).style!.color, color);

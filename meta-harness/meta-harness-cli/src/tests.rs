@@ -71,6 +71,7 @@ async fn the_host_and_agent_commands_reach_the_service_and_report_its_refusals()
     let config = ServiceConfig {
         home: home.clone(),
         t3,
+        relay: PathBuf::from("meta"),
         acp_agents: vec![scripted],
     };
     let local = Some(vec![std::net::Ipv4Addr::LOCALHOST.into()]);

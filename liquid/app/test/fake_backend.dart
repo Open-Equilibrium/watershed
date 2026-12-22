@@ -353,11 +353,27 @@ class FakeAgentHost with CallHooks implements HostBackend {
   }
 
   @override
+  Future<void> undoThread(
+    String root,
+    String id,
+    BridgeThreadUndo action,
+    BridgeThreadPlacement before,
+  ) async {
+    await hook('undoThread');
+    calls.add('undo ${action.name} $id');
+    threadList = [
+      for (final thread in threadList)
+        thread.id == id ? copyThread(thread, placement: before) : thread,
+    ];
+  }
+
+  @override
   Future<void> snoozeThread(
     String root,
     String id, {
     required int untilMs,
   }) async {
+    await hook('snoozeThread');
     calls.add('snooze $id $untilMs');
     _rebuild(id, snoozedUntilMs: untilMs);
   }
@@ -373,18 +389,10 @@ class FakeAgentHost with CallHooks implements HostBackend {
         if (thread.id != id)
           thread
         else
-          BridgeThreadSummary(
-            id: thread.id,
-            title: thread.title,
-            updatedMs: thread.updatedMs,
-            branch: thread.branch,
-            worktree: thread.worktree,
-            running: thread.running,
-            archived: archived ?? thread.archived,
-            visitedMs: thread.visitedMs,
-            state: thread.state,
+          copyThread(
+            thread,
+            archived: archived,
             placement: _placed(thread.placement, change, snoozedUntilMs),
-            regeneratingTitle: thread.regeneratingTitle,
           ),
     ];
   }
@@ -667,6 +675,25 @@ class FakeAgentHost with CallHooks implements HostBackend {
   void announceAgentChange() =>
       announcements.add(event(BridgeEventKind.agentChanged, 0));
 
+  final threadNews = StreamController<BridgeEvent>.broadcast(sync: true);
+
+  @override
+  Stream<BridgeEvent> threadChanges() => threadNews.stream;
+
+  void announceThreads(List<BridgeThreadSummary> threads) {
+    threadList = threads;
+    threadNews.add(event(BridgeEventKind.threadsChanged, 0));
+  }
+
+  Map<String, List<BridgeThreadMatch>> matches = {};
+
+  @override
+  Future<List<BridgeThreadMatch>> searchThreads(String query) async {
+    await hook('searchThreads');
+    calls.add('search $query');
+    return matches[query] ?? const [];
+  }
+
   @override
   Future<String> environmentMachine() async => 'server';
 
@@ -686,6 +713,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
     BridgeFollows follows,
     BridgeCapabilities desired,
     List<BridgeBlock> overwrite,
+    List<BridgeBlock> leave,
   ) async => const BridgeApplyReport(blocks: [], values: []);
 
   @override
@@ -704,6 +732,13 @@ class FakeAgentHost with CallHooks implements HostBackend {
   @override
   Future<BridgeFollowedSets> capabilitiesSets() async =>
       BridgeFollowedSets(workspace: follows?.workspace, sets: hostSets);
+
+  @override
+  Future<List<BridgeServerTools>> capabilitiesServerTools() async => const [];
+
+  @override
+  Future<BridgeServerTools> capabilitiesLookUpTools(String server) =>
+      throw UnimplementedError();
 
   @override
   Future<BridgeVersions> capabilitiesVersions() async => versions;
@@ -2196,6 +2231,7 @@ BridgeThreadSummary threadOf(
   bool regeneratingTitle = false,
   String? branch,
   BridgeThreadPullRequest? pullRequest,
+  BridgeThreadSignals? signals,
 }) => BridgeThreadSummary(
   id: id,
   pullRequest: pullRequest,
@@ -2209,6 +2245,53 @@ BridgeThreadSummary threadOf(
   visitedMs: visitedMs,
   state: state,
   placement: placement ?? placementOf(),
+  signals: signals ?? signalsOf(),
+);
+
+BridgeThreadSummary copyThread(
+  BridgeThreadSummary thread, {
+  bool? archived,
+  BridgeThreadPlacement? placement,
+}) => BridgeThreadSummary(
+  id: thread.id,
+  title: thread.title,
+  updatedMs: thread.updatedMs,
+  branch: thread.branch,
+  worktree: thread.worktree,
+  running: thread.running,
+  archived: archived ?? thread.archived,
+  visitedMs: thread.visitedMs,
+  state: thread.state,
+  placement: placement ?? thread.placement,
+  regeneratingTitle: thread.regeneratingTitle,
+  pullRequest: thread.pullRequest,
+  signals: thread.signals,
+);
+
+BridgeThreadSignals signalsOf({
+  bool child = false,
+  int subagents = 0,
+  int terminals = 0,
+  List<BridgeLinkedIssue> issues = const [],
+  String? request,
+  String? run,
+  bool failedRun = false,
+  int? finishedMs,
+  bool quiet = false,
+  bool backgroundWake = false,
+  bool autoSettleOff = false,
+}) => BridgeThreadSignals(
+  child: child,
+  subagents: subagents,
+  terminals: terminals,
+  issues: issues,
+  request: request,
+  run: run,
+  failedRun: failedRun,
+  finishedMs: finishedMs,
+  quiet: quiet,
+  backgroundWake: backgroundWake,
+  autoSettleOff: autoSettleOff,
 );
 
 BridgeThreadPlacement placementOf({
@@ -2225,7 +2308,12 @@ BridgeThreadPlacement placementOf({
   bool raisedHand = false,
   bool completedRun = false,
   String? activeOrderKey,
+  int? raisedMs,
+  int? snoozedMs,
 }) => BridgeThreadPlacement(
+  ordered: activeOrderKey != null,
+  raisedMs: raisedMs,
+  snoozedMs: snoozedMs,
   activeOrderKey: activeOrderKey ?? impliedActiveKey(inboxMs ?? createdMs ?? 0),
   pinned: pinned,
   pinOrderKey: pinOrderKey,

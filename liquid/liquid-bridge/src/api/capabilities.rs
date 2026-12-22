@@ -33,6 +33,20 @@ pub struct BridgeCapabilities {
     pub skills: Vec<BridgeSkill>,
     pub mcp_servers: Vec<BridgeCapabilityText>,
     pub sets: Option<BridgeHostSets>,
+    pub sent: Option<BridgeSent>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeSent {
+    pub workspace: String,
+    pub blocks: Vec<BridgeSentBlock>,
+    pub own: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeSentBlock {
+    pub block: BridgeBlock,
+    pub id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -100,8 +114,9 @@ impl AgentHost {
         follows: BridgeFollows,
         desired: BridgeCapabilities,
         overwrite: Vec<BridgeBlock>,
+        leave: Vec<BridgeBlock>,
     ) -> Result<BridgeApplyReport, String> {
-        self.capabilities_apply_in(&threads::folder()?, follows, desired, overwrite)
+        self.capabilities_apply_in(&threads::folder()?, follows, desired, [overwrite, leave])
     }
 
     pub(crate) fn capabilities_apply_in(
@@ -109,10 +124,12 @@ impl AgentHost {
         folder: &Path,
         follows: BridgeFollows,
         desired: BridgeCapabilities,
-        overwrite: Vec<BridgeBlock>,
+        [overwrite, leave]: [Vec<BridgeBlock>; 2],
     ) -> Result<BridgeApplyReport, String> {
-        let sets: Option<Sets> = desired.sets.clone().mirror();
-        if sets.is_some() {
+        let leave: Vec<Block> = leave.mirror();
+        let mut sets: Option<Sets> = desired.sets.clone().mirror();
+        if let Some(sets) = &mut sets {
+            sets.sent = desired.sent.clone().mirror();
             self.keep_built_in_threads_without_a_set(folder)?;
         }
         let (mut blocks, invalid) = desired.blocks();
@@ -127,13 +144,16 @@ impl AgentHost {
                 if entry.block.kind == BlockKind::McpServer
                     && invalid.contains_key(&entry.block.name)
                     && entry.state == BlockState::Pending
+                    && !leave.contains(&entry.block)
                     && let Some(server) = current.remove(&entry.block.name)
                 {
                     blocks.mcp_servers.insert(entry.block.name, server);
                 }
             }
         }
-        let report = run(self.host.apply(follows.mirror(), blocks, sets, overwrite))?;
+        let report = run(self
+            .host
+            .apply(follows.mirror(), blocks, sets, overwrite, leave))?;
         BridgeApplyReport::of(report, invalid)
     }
 
