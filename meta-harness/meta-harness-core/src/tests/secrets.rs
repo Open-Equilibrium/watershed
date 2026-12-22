@@ -176,4 +176,9 @@ async fn a_pasted_key_is_kept_by_t3_and_shows_in_no_error() {
     let refused = store("fake \"other\" key").await.unwrap_err();
     assert!(!refused.contains("other"), "{refused}");
     assert!(store("no-file").await.is_err());
+    assert_eq!(
+        fake.payloads(STORE),
+        [value, "fake \"other\" key", "no-file"]
+            .map(|value| json!({"threadId": "thread-1", "value": value}))
+    );
 }
