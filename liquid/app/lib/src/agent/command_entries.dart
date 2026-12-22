@@ -4,12 +4,15 @@ import 'package:flutter/material.dart';
 
 import '../capabilities/area_state.dart';
 import '../capabilities/sync_report.dart' show serverName;
+import '../session/projects.dart';
 import '../session/session_state.dart';
+import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/tumbled.dart';
 import '../workspace/command_center.dart';
 import 'checkout_pull_request.dart';
 import 'git_actions.dart';
+import 'project_picker.dart' show ProjectChoice;
 import 'side_pages.dart';
 
 List<CommandOpen> capabilityOpens(
@@ -47,11 +50,45 @@ List<CommandOpen> capabilityOpens(
   ];
 }
 
+List<CommandAction> shellActions(
+  ShortcutSettings keys,
+  Map<Command, VoidCallback> actions, {
+  required VoidCallback onTheme,
+}) {
+  CommandAction action(IconData icon, String label, Command command) => (
+    icon: icon,
+    label: label,
+    keys: keys.label(command),
+    disabled: null,
+    searched: command != Command.filePicker,
+    run: () async => actions[command]!(),
+  );
+  return [
+    if (actions.containsKey(Command.filePicker))
+      action(LucideIcons.file, 'Go to file', Command.filePicker),
+    action(LucideIcons.arrowLeft, 'Go back', Command.goBack),
+    action(LucideIcons.arrowRight, 'Go forward', Command.goForward),
+    action(LucideIcons.arrowRight, 'Focus next area', Command.nextArea),
+    action(LucideIcons.arrowLeft, 'Focus previous area', Command.previousArea),
+    (
+      icon: LucideIcons.palette,
+      label: 'Change theme',
+      keys: null,
+      disabled: null,
+      searched: false,
+      run: () async => onTheme(),
+    ),
+  ];
+}
+
 List<CommandAction> threadActions(
   BuildContext context,
   SessionState? state, {
   required ValueChanged<AgentPage> onPage,
   required VoidCallback onPullRequest,
+  required VoidCallback onSubagents,
+  required ValueChanged<ProjectChoice> onNewThread,
+  required VoidCallback onAddProject,
 }) {
   if (state == null) return const [];
   final thread = state.thread;
@@ -64,10 +101,46 @@ List<CommandAction> threadActions(
     String label,
     Future<void> Function() run, [
     String? disabled,
-  ]) => (icon: icon, label: label, disabled: disabled, run: run);
+  ]) => (
+    icon: icon,
+    label: label,
+    keys: null,
+    disabled: disabled,
+    searched: false,
+    run: run,
+  );
+  final address = state.startAddress;
+  final environment = state.environmentOf(address);
+  CommandAction start(String place, String? root) => (
+    icon: root == null ? LucideIcons.messageSquarePlus : LucideIcons.squarePen,
+    label: 'New thread $place',
+    keys: null,
+    disabled: null,
+    searched: true,
+    run: () async =>
+        onNewThread((address: address, environment: environment, root: root)),
+  );
   CommandAction page(IconData icon, String label, AgentPage page) =>
       action(icon, label, () async => onPage(page));
   return [
+    for (final root in state.projects.roots.value)
+      start('in ${projectName(root)}', root),
+    start('without a project', null),
+    action(LucideIcons.folderPlus, 'Add project', () async => onAddProject()),
+    action(
+      LucideIcons.bot,
+      'Show subagents',
+      () async => onSubagents(),
+      thread.lineage.value?.subagents.isNotEmpty ?? false
+          ? null
+          : 'This thread has no subagents yet.',
+    ),
+    if (thread.session != null)
+      action(
+        LucideIcons.rotateCcw,
+        'Restart agent session',
+        thread.restartSession,
+      ),
     if (state.otherGitHosts.any) ...[
       page(LucideIcons.gitPullRequest, 'Pull requests', AgentPage.pullRequests),
       page(LucideIcons.circleDot, 'Issues', AgentPage.issues),

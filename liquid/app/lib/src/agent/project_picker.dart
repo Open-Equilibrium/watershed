@@ -31,7 +31,7 @@ Future<void> pickProject(
       state: state,
       choose: (chosen) {
         if (chosen.add) {
-          unawaited(_addProject(state, chose));
+          unawaited(addProjectFolder(state, chose));
         } else {
           chose(chosen.root);
         }
@@ -41,7 +41,7 @@ Future<void> pickProject(
   );
 }
 
-Future<void> _addProject(
+Future<void> addProjectFolder(
   SessionState state,
   void Function(String? root) choose,
 ) async {
