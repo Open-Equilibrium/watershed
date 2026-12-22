@@ -796,6 +796,12 @@ impl Session {
             HostCall::ChangeTask { id, change } => {
                 agents::change_task(&self.shared, &id, change).await
             }
+            HostCall::AddTask(task) => to(host.add_task(&task).await?),
+            HostCall::TaskProjects => to(host.task_projects().await?),
+            HostCall::TaskWebhook(id) => to(host.task_webhook(&id).await?),
+            HostCall::RenewTaskWebhook(id) => to(host.renew_task_webhook(&id).await?),
+            HostCall::TaskDeliveries(id) => to(host.task_deliveries(&id).await?),
+            HostCall::TaskRequest { id, delivery } => to(host.task_request(&id, &delivery).await?),
             HostCall::ToolApprovals => to(host.tool_approvals().await?),
             HostCall::RevokeToolApprovals(approvals) => {
                 to(host.revoke_tool_approvals(&approvals).await?)

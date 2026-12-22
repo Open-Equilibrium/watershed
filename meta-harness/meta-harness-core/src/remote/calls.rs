@@ -41,8 +41,17 @@ impl Host {
     }
 
     calls! {
-        change_task(id: &str, change: crate::TaskChange) -> Option<String> =>
+        change_task(id: &str, change: crate::TaskChange) -> Option<crate::Secret> =>
             Call::Host(HostCall::ChangeTask { id: id.to_owned(), change });
+        add_task(task: crate::NewTask) -> crate::AddedRoutine => Call::Host(HostCall::AddTask(task));
+        task_projects() -> Vec<crate::TaskProject> => Call::Host(HostCall::TaskProjects);
+        task_webhook(id: &str) -> crate::Secret => Call::Host(HostCall::TaskWebhook(id.to_owned()));
+        renew_task_webhook(id: &str) -> crate::Secret =>
+            Call::Host(HostCall::RenewTaskWebhook(id.to_owned()));
+        task_deliveries(id: &str) -> Vec<crate::WebhookDelivery> =>
+            Call::Host(HostCall::TaskDeliveries(id.to_owned()));
+        task_request(id: &str, delivery: &str) -> crate::WebhookRequest =>
+            Call::Host(HostCall::TaskRequest { id: id.to_owned(), delivery: delivery.to_owned() });
         upload_attachment(kind: AttachmentKind, name: &str, mime_type: &str, bytes: &[u8]) -> Attachment =>
             Call::Host(HostCall::UploadAttachment {
                 kind, name: name.to_owned(), mime_type: mime_type.to_owned(),

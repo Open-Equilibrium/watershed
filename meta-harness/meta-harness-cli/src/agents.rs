@@ -33,7 +33,9 @@ pub async fn agent(host: &remote::Host, args: &[&str]) -> Result<(), String> {
         ["routine", "add", name, rest @ ..] => {
             let added = host.agent_routine_add(name, routine(rest)?).await?;
             match added.webhook {
-                Some(webhook) => println!("Added routine {}; its webhook is {webhook}.", added.id),
+                Some(webhook) => {
+                    println!("Added routine {}; its webhook is {}.", added.id, &*webhook)
+                }
                 None => println!("Added routine {}.", added.id),
             }
             Ok(())

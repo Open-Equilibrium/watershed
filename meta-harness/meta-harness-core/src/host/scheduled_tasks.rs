@@ -1,37 +1,76 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use super::Host;
-use crate::agents::routine_copy;
-use crate::t3::{Client, Watch};
-use crate::thread::details::{routine, schedule_json, webhook};
-use crate::{Automation, Delivery, Schedule};
+mod setup;
+mod webhook;
 
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[cfg(test)]
+pub(crate) use setup::projects;
+pub use setup::{NewTask, TaskDestination, TaskProject, TaskSetup, TaskWorkspace};
+pub use webhook::{
+    FilterTest, WebhookDelivery, WebhookFilter, WebhookRequest, WebhookSettings, WebhookSignature,
+};
+#[cfg(test)]
+pub(crate) use webhook::{address, request};
+
+use super::Host;
+use crate::agents::{AddedRoutine, routine_copy};
+use crate::event::Secret;
+use crate::t3::Watch;
+use crate::thread::details::routine;
+use crate::{Automation, Delivery, ModelChoice, Permissions, Schedule};
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct ScheduledTask {
     pub automation: Automation,
     pub prompt: String,
     pub thread: Option<String>,
     pub failure: Option<String>,
+    #[serde(default)]
+    pub setup: Option<TaskSetup>,
+    #[serde(default)]
+    pub webhook: Option<WebhookSettings>,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
 #[serde(default)]
 pub struct TaskEdit {
     pub title: Option<String>,
     pub prompt: Option<String>,
     pub schedule: Option<Schedule>,
     pub delivery: Option<Delivery>,
+    pub filters: Option<Vec<WebhookFilter>>,
+    pub project: Option<String>,
+    pub destination: Option<TaskDestination>,
+    pub workspace: Option<TaskWorkspace>,
+    pub model: Option<ModelChoice>,
+    pub permissions: Option<Permissions>,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+impl TaskEdit {
+    fn sets_up(&self) -> bool {
+        self.project.is_some()
+            || self.destination.is_some()
+            || self.workspace.is_some()
+            || self.model.is_some()
+            || self.permissions.is_some()
+    }
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub enum TaskChange {
     Enabled(bool),
     Delivery(Delivery),
-    Edit(TaskEdit),
+    Edit(Box<TaskEdit>),
     RunNow,
     Delete,
+}
+
+impl TaskChange {
+    pub(crate) fn sets_up(&self) -> bool {
+        matches!(self, Self::Edit(edit) if edit.sets_up())
+    }
 }
 
 impl Host {
@@ -47,6 +86,24 @@ impl Host {
         })
         .await
     }
+
+    pub async fn add_task(&self, task: &NewTask) -> Result<AddedRoutine, String> {
+        let saved = self
+            .client
+            .call("scheduledTasks.upsert", task.to_t3())
+            .await?;
+        self.added_task(&saved["task"]).await
+    }
+
+    pub(crate) async fn added_task(&self, task: &Value) -> Result<AddedRoutine, String> {
+        Ok(AddedRoutine {
+            id: task["id"]
+                .as_str()
+                .ok_or("T3 saved the scheduled task without an id")?
+                .to_owned(),
+            webhook: self.webhook_address(task).await,
+        })
+    }
 }
 
 pub(crate) fn scheduled_task(task: &Value) -> Option<ScheduledTask> {
@@ -56,6 +113,8 @@ pub(crate) fn scheduled_task(task: &Value) -> Option<ScheduledTask> {
         prompt: text("prompt").unwrap_or_default(),
         thread: text("threadId").filter(|_| task["threadMode"] != "new_thread"),
         failure: text("lastRunError"),
+        setup: setup::setup(task),
+        webhook: webhook::settings(task),
     })
 }
 
@@ -75,31 +134,24 @@ pub(crate) enum Changed {
 }
 
 pub(crate) async fn change(
-    client: &Client,
+    host: &Host,
     task: &Value,
     change: TaskChange,
-) -> Result<(Changed, Option<String>), String> {
+) -> Result<(Changed, Option<Secret>), String> {
     let id = &task["id"];
+    let call = |method: &'static str, payload| host.client.call(method, payload);
     let edit = match change {
         TaskChange::RunNow => {
-            client
-                .call("scheduledTasks.runNow", json!({"id": id}))
-                .await?;
+            call("scheduledTasks.runNow", json!({"id": id})).await?;
             return Ok((Changed::Fields(Map::new()), None));
         }
         TaskChange::Delete => {
-            client
-                .call("scheduledTasks.delete", json!({"id": id}))
-                .await?;
+            call("scheduledTasks.delete", json!({"id": id})).await?;
             return Ok((Changed::Removed, None));
         }
         TaskChange::Enabled(enabled) => {
-            client
-                .call(
-                    "scheduledTasks.setEnabled",
-                    json!({"id": id, "enabled": enabled}),
-                )
-                .await?;
+            let payload = json!({"id": id, "enabled": enabled});
+            call("scheduledTasks.setEnabled", payload).await?;
             let fields = Map::from_iter([("enabled".to_owned(), json!(enabled))]);
             return Ok((Changed::Fields(fields), None));
         }
@@ -107,44 +159,72 @@ pub(crate) async fn change(
             delivery: Some(delivery),
             ..TaskEdit::default()
         },
-        TaskChange::Edit(edit) => edit,
+        TaskChange::Edit(edit) => *edit,
     };
+    let touched = touched(task, edit)?;
+    if touched.is_empty() {
+        return Ok((Changed::Fields(Map::new()), None));
+    }
+    let saved = call("scheduledTasks.upsert", edited(task, &touched)).await?;
+    let saved = &saved["task"];
+    let address = if task["schedule"]["type"] == "webhook" {
+        None
+    } else {
+        host.webhook_address(saved).await
+    };
+    let fields = touched
+        .into_iter()
+        .map(|(key, _)| (key.clone(), saved[key].clone()))
+        .collect();
+    Ok((Changed::Fields(fields), address))
+}
+
+pub(crate) fn touched(task: &Value, edit: TaskEdit) -> Result<Map<String, Value>, String> {
     let kept = routine(task);
-    if edit.delivery.is_some() && kept.as_ref().is_none_or(|kept| kept.delivery.is_none()) {
+    let continues = match edit.destination {
+        Some(destination) => destination == TaskDestination::Continue,
+        None => kept.as_ref().is_some_and(|kept| kept.delivery.is_some()),
+    };
+    if edit.delivery.is_some() && !continues {
         return Err("Each run of this task starts anew, so it has no delivery.".to_owned());
     }
-    let schedule = edit.schedule.map(|schedule| match &kept {
+    let mut schedule = edit.schedule.map(|schedule| match &kept {
         Some(kept) if kept.schedule == schedule => task["schedule"].clone(),
-        _ => schedule_json(&schedule),
+        _ => webhook::schedule(&schedule, None),
     });
-    let touched: Vec<_> = [
+    if let Some(filters) = &edit.filters {
+        let schedule = schedule.get_or_insert_with(|| task["schedule"].clone());
+        if schedule["type"] != "webhook" {
+            return Err("Only a webhook task has filters.".to_owned());
+        }
+        webhook::set_filters(schedule, filters);
+    }
+    Ok([
         ("title", edit.title.map(Value::from)),
         ("prompt", edit.prompt.map(Value::from)),
         ("schedule", schedule),
         ("sendMode", edit.delivery.map(|to| to.mode().into())),
+        ("projectId", edit.project.map(Value::from)),
+        ("threadMode", edit.destination.map(|to| to.mode().into())),
+        ("workspaceStrategy", edit.workspace.map(|to| to.to_t3())),
+        ("modelSelection", edit.model.map(|to| to.to_t3())),
+        ("runtimeMode", edit.permissions.map(|to| to.mode().into())),
     ]
     .into_iter()
-    .filter_map(|(key, value)| Some((key, value?)))
-    .collect();
-    if touched.is_empty() {
-        return Ok((Changed::Fields(Map::new()), None));
-    }
+    .filter_map(|(key, value)| Some((key.to_owned(), value?)))
+    .collect())
+}
+
+pub(crate) fn edited(task: &Value, touched: &Map<String, Value>) -> Value {
     let mut copy = routine_copy(task);
     for key in ["threadId", "threadMode"] {
         if let Some(value) = task.get(key) {
             copy[key] = value.clone();
         }
     }
-    for (key, value) in &touched {
-        copy[*key] = value.clone();
+    for (key, value) in touched {
+        copy[key] = value.clone();
     }
     copy["requireExisting"] = json!(true);
-    let saved = client.call("scheduledTasks.upsert", copy).await?;
-    let saved = &saved["task"];
-    let opened = task["schedule"]["type"] != "webhook";
-    let fields = touched
-        .into_iter()
-        .map(|(key, _)| (key.to_owned(), saved[key].clone()))
-        .collect();
-    Ok((Changed::Fields(fields), webhook(saved).filter(|_| opened)))
+    copy
 }

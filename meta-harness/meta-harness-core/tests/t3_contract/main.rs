@@ -31,6 +31,7 @@ mod issues;
 mod links;
 mod preview;
 mod remote_access;
+mod scheduled_tasks;
 mod secrets;
 mod service;
 mod settings;
@@ -61,5 +62,6 @@ async fn a_host_serves_independent_projects_then_applies_shared_changes_and_rest
     agents::changes(&host).await;
     agents::chat(&host).await;
     settings::round_trip(&host, home).await;
+    scheduled_tasks::without_an_agent(&host, home).await;
     agents::rollover(service, &host, home).await;
 }

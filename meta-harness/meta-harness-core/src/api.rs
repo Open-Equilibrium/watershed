@@ -159,6 +159,15 @@ pub(crate) enum HostCall {
         id: String,
         change: crate::TaskChange,
     },
+    AddTask(crate::NewTask),
+    TaskProjects,
+    TaskWebhook(String),
+    RenewTaskWebhook(String),
+    TaskDeliveries(String),
+    TaskRequest {
+        id: String,
+        delivery: String,
+    },
     ToolApprovals,
     RevokeToolApprovals(Vec<crate::ToolApproval>),
     Usage {

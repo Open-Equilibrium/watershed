@@ -95,7 +95,7 @@ pub struct NewRoutine {
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct AddedRoutine {
     pub id: String,
-    pub webhook: Option<String>,
+    pub webhook: Option<crate::Secret>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]

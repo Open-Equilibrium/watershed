@@ -192,9 +192,16 @@ pub(super) async fn change_task(
         None => None,
     };
     if let Some(agent) = &agent {
+        if change.sets_up() {
+            return Err(format!(
+                "This task wakes the persistent agent {}, whose project, model, permissions and \
+                 workspace it uses. Change them on the agent.",
+                agent.name
+            ));
+        }
         staying(shared, &agent.id).await?;
     }
-    let (changed, webhook) = scheduled_tasks::change(&shared.host.client, &task, change).await?;
+    let (changed, webhook) = scheduled_tasks::change(&shared.host, &task, change).await?;
     if let Some(agent) = agent {
         absorb_task(shared, &agent, id, &changed)?;
         announce(shared);
@@ -272,7 +279,8 @@ pub(super) async fn call(shared: &Arc<Shared>, call: AgentsCall) -> Result<Value
         AgentsCall::AddRoutine { name, routine } => {
             let agent = staying(shared, &name).await?;
             let thread = current(shared, &agent).await?;
-            let added = thread.add_routine(&agent, &routine).await?;
+            let saved = thread.add_routine(&agent, &routine).await?;
+            let added = shared.host.added_task(&saved).await?;
             let task = thread
                 .routine_tasks()
                 .await?

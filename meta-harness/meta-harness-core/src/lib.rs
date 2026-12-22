@@ -88,7 +88,11 @@ pub use host::project_settings::{
 pub use host::projects::HostProject;
 pub use host::provider_status::{ProviderStatus, ProviderStatusKey};
 pub use host::provider_update::{ProviderUpdate, UpdateState};
-pub use host::scheduled_tasks::{ScheduledTask, TaskChange, TaskEdit};
+pub use host::scheduled_tasks::{
+    FilterTest, NewTask, ScheduledTask, TaskChange, TaskDestination, TaskEdit, TaskProject,
+    TaskSetup, TaskWorkspace, WebhookDelivery, WebhookFilter, WebhookRequest, WebhookSettings,
+    WebhookSignature,
+};
 pub use host::tool_approvals::ToolApproval;
 pub use host::usage::{
     CategoryCost, ExternalUsage, LimitsAccount, ModelAlias, ModelPrice, ProviderLimits,

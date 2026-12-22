@@ -369,7 +369,7 @@ async fn edited_during_a_routine_run(host: &remote::Host, thread: &remote::Threa
     for change in [
         TaskChange::Enabled(false),
         TaskChange::Delivery(Delivery::SteerOrStart),
-        TaskChange::Edit(renamed),
+        TaskChange::Edit(renamed.into()),
     ] {
         host.change_task(&feeds, change).await.unwrap();
     }
@@ -417,9 +417,20 @@ async fn tasks(host: &remote::Host, thread: &remote::Thread) {
         prompt: Some("Sum up the week.".to_owned()),
         schedule: Some(task.automation.schedule.clone()),
         delivery: Some(Delivery::SteerOrStart),
+        ..TaskEdit::default()
     };
-    let webhook = host.change_task(&added.id, TaskChange::Edit(edit)).await;
+    let webhook = host
+        .change_task(&added.id, TaskChange::Edit(edit.into()))
+        .await;
     assert_eq!(webhook.unwrap(), None);
+    let setup = TaskEdit {
+        permissions: Some(Permissions::Supervised),
+        ..TaskEdit::default()
+    };
+    let refused = host
+        .change_task(&added.id, TaskChange::Edit(setup.into()))
+        .await;
+    assert_refused(refused, "Change them on the agent.");
     host.change_task(&added.id, TaskChange::Enabled(false))
         .await
         .unwrap();
