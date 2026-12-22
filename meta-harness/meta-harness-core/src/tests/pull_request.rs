@@ -925,3 +925,36 @@ fn a_thread_lists_its_pull_requests_newest_first_without_the_dismissed_ones() {
     );
     assert_eq!(links[1].pull_request.number, 1);
 }
+
+#[test]
+fn a_thread_lists_its_linked_issues_newest_first() {
+    let link = |key: &str, source: &str, linked: &str| {
+        json!({"tracker": "github", "host": "github.com", "scope": "owner/repo", "key": key,
+            "projectId": "project-1", "url": URL, "source": source, "linkedAt": linked,
+            "displayKey": format!("#{key}"), "title": format!("Issue {key}")})
+    };
+    let thread = json!({"issues": [
+        link("1", "manual", "2026-12-01T00:00:00Z"),
+        link("2", "agent", "2026-12-02T00:00:00Z")]});
+    let listed = crate::host::thread_summary(&thread).issues;
+    let shown: Vec<_> = listed
+        .iter()
+        .map(|issue| {
+            (
+                issue.reference.key.as_str(),
+                issue.display_key.as_str(),
+                issue.title.as_str(),
+                issue.source.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            ("2", "#2", "Issue 2", "agent"),
+            ("1", "#1", "Issue 1", "manual")
+        ]
+    );
+    assert_eq!(listed[0].reference.project_id, "project-1");
+    assert_eq!(listed[0].url, URL);
+}

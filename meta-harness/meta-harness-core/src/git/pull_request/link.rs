@@ -49,11 +49,17 @@ impl PullRequestKey {
 }
 
 pub(crate) fn links_of(thread: &Value) -> Vec<LinkedPullRequest> {
-    let mut links: Vec<&Value> = each(&thread["pullRequests"])
+    newest_first(&thread["pullRequests"])
+        .into_iter()
         .filter(|link| link["source"] != "stack-dismissed")
-        .collect();
+        .map(LinkedPullRequest::of)
+        .collect()
+}
+
+pub(crate) fn newest_first(links: &Value) -> Vec<&Value> {
+    let mut links: Vec<&Value> = each(links).collect();
     links.sort_by_key(|link| std::cmp::Reverse(crate::t3::millis(&link["linkedAt"])));
-    links.into_iter().map(LinkedPullRequest::of).collect()
+    links
 }
 
 impl LinkedPullRequest {

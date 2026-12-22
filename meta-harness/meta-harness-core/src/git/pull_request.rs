@@ -20,8 +20,8 @@ pub use detail::{PullRequestAbilities, PullRequestCheck, PullRequestDetail, Pull
 pub(crate) use diff::read_diff;
 pub use diff::{PullRequestDiff, PullRequestFile};
 pub use edit::{LabelCandidate, PullRequestEdit, ReviewerCandidate};
-pub(crate) use link::links_of;
 pub use link::{LinkedPullRequest, PullRequestKey};
+pub(crate) use link::{links_of, newest_first};
 pub use listing::{PullRequestAt, PullRequestListing, PullRequestQuery, PullRequestSummary};
 pub use review::{
     FileViewed, LineComment, PullRequestActivity, ReviewPosition, ReviewThread, ReviewVerdict,

@@ -19,7 +19,7 @@ pub use branches::{BranchPullRequests, Ref, Refs, RemoteBranch, RemoteBranches};
 pub use issue::{
     IssueAbilities, IssueCandidates, IssueComment, IssueDetail, IssueEdit, IssueEvent,
     IssueLinkedPullRequest, IssueListing, IssueQuery, IssueRef, IssueScope, IssueSummary,
-    IssueThread, IssueTracker,
+    IssueThread, IssueTracker, LinkedIssue,
 };
 pub use pull_request::{
     ChecksState, FileViewed, LabelCandidate, LineComment, LinkedPullRequest, PullRequestAbilities,

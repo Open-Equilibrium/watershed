@@ -45,11 +45,39 @@ pub struct IssueRef {
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct LinkedIssue {
+    pub reference: IssueRef,
+    pub source: String,
+    pub url: String,
+    pub display_key: String,
+    pub title: String,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct IssueScope {
     pub project_id: String,
     pub tracker: String,
     pub host: String,
     pub scope: String,
+}
+
+pub(crate) fn linked_to(thread: &Value) -> Vec<LinkedIssue> {
+    super::pull_request::newest_first(&thread["issues"])
+        .into_iter()
+        .map(|link| LinkedIssue {
+            reference: IssueRef {
+                project_id: text(&link["projectId"]),
+                tracker: text(&link["tracker"]),
+                host: text(&link["host"]),
+                scope: text(&link["scope"]),
+                key: text(&link["key"]),
+            },
+            source: text(&link["source"]),
+            url: text(&link["url"]),
+            display_key: text(&link["displayKey"]),
+            title: text(&link["title"]),
+        })
+        .collect()
 }
 
 impl IssueRef {

@@ -57,12 +57,13 @@ pub use git::{
 pub use git::{
     ChecksState, FileViewed, IssueAbilities, IssueCandidates, IssueComment, IssueDetail, IssueEdit,
     IssueEvent, IssueLinkedPullRequest, IssueListing, IssueQuery, IssueRef, IssueScope,
-    IssueSummary, IssueThread, IssueTracker, LabelCandidate, LineComment, LinkedPullRequest,
-    PullRequestAbilities, PullRequestAction, PullRequestActivity, PullRequestAt, PullRequestCheck,
-    PullRequestDetail, PullRequestDiff, PullRequestEdit, PullRequestFile, PullRequestKey,
-    PullRequestLabel, PullRequestListing, PullRequestQuery, PullRequestStack, PullRequestState,
-    PullRequestSummary, Reaction, ReadProblem, ReviewPosition, ReviewThread, ReviewVerdict,
-    ReviewerCandidate, StackHeads, StackLayer, ThreadComment, ThreadPullRequest, TimelineEvent,
+    IssueSummary, IssueThread, IssueTracker, LabelCandidate, LineComment, LinkedIssue,
+    LinkedPullRequest, PullRequestAbilities, PullRequestAction, PullRequestActivity, PullRequestAt,
+    PullRequestCheck, PullRequestDetail, PullRequestDiff, PullRequestEdit, PullRequestFile,
+    PullRequestKey, PullRequestLabel, PullRequestListing, PullRequestQuery, PullRequestStack,
+    PullRequestState, PullRequestSummary, Reaction, ReadProblem, ReviewPosition, ReviewThread,
+    ReviewVerdict, ReviewerCandidate, StackHeads, StackLayer, ThreadComment, ThreadPullRequest,
+    TimelineEvent,
 };
 pub use git::{GitHubRepository, GitHubRepositoryLookup, GitHubStatus};
 pub use git::{

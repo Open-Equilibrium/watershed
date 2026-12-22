@@ -513,6 +513,7 @@ pub(crate) fn thread_summary(t: &Value) -> ThreadSummary {
         regenerating_title: !t["titleRegeneration"].is_null(),
         pull_request: crate::git::pull_request::of_thread(t),
         links: crate::git::pull_request::links_of(t),
+        issues: crate::git::issue::linked_to(t),
     }
 }
 
@@ -595,6 +596,8 @@ pub struct ThreadSummary {
     pub pull_request: Option<crate::ThreadPullRequest>,
     #[serde(default)]
     pub links: Vec<crate::LinkedPullRequest>,
+    #[serde(default)]
+    pub issues: Vec<crate::LinkedIssue>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]

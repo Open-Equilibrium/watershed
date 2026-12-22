@@ -194,6 +194,14 @@ pub(super) async fn placement(host: &remote::Host) {
         linking.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(),
         [id.as_str()]
     );
+    let issues = listed(&project, &id).await.issues;
+    assert_eq!(
+        issues
+            .iter()
+            .map(|linked| (&linked.reference, linked.title.as_str()))
+            .collect::<Vec<_>>(),
+        [(&issue, "Crash on start")]
+    );
     project
         .change(&id, &ThreadChange::UnlinkIssue(issue.clone()))
         .await
