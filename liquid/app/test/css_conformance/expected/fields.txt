@@ -4886,3 +4886,26 @@ div.page 0 0 400 88
 9x fff*4 - 369*34 - fff*9 - 369*39 -*2 fff*8 - 369*19 -
 1x fff*4 -*11 369*14 -*11 fff*9 -*11 369*29 -*2 fff*8 -*21
 1x fff*14 -*17 fff*28 -*32
+=== an-area-ending-in-a-line-break 9b33ba01
+# 300
+textarea 0 0 200 120
+:
+6x fff
+3x fff*3 -*30
+11x fff*3 -*2 000*26 -*2
+3x fff*3 -*30
+28x fff
+3x fff*3 -*44
+11x fff*3 -*2 000*40 -*2
+3x fff*3 -*44
+# 300 2x
+textarea 0 0 200 120
+:
+7x fff
+1x fff*3 -*30
+13x fff*3 - 000*27 -*2
+1x fff*3 -*30
+30x fff
+1x fff*3 -*44
+13x fff*3 - 000*41 -*2
+1x fff*3 -*44
