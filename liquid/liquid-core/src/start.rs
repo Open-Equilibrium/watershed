@@ -259,17 +259,19 @@ impl<S: Store> Workspace<S> {
         };
         let automation = known(self.automation(&kept.automation))?;
         let stale = match &automation {
-            None => Some("the Automation was deleted"),
+            None => Some("the Automation was deleted".to_owned()),
             Some(automation) if fingerprint(automation)? != kept.setup => {
-                Some("the Automation was changed")
+                Some("the Automation was changed".to_owned())
             }
             Some(automation) if !kept.test && !automation.on => {
-                Some("the Automation was turned off")
+                Some("the Automation was turned off".to_owned())
             }
             Some(automation) => match known(self.meets(&automation.setup, &kept.row))? {
-                Some(true) => None,
-                Some(false) if kept.test && self.row_cells(&kept)?.is_some() => None,
-                _ => Some("the row no longer meets the conditions"),
+                Some(true) => self.denial(automation, &kept)?,
+                Some(false) if kept.test && self.row_cells(&kept)?.is_some() => {
+                    self.denial(automation, &kept)?
+                }
+                _ => Some("the row no longer meets the conditions".to_owned()),
             },
         };
         match (automation, stale) {
@@ -277,9 +279,22 @@ impl<S: Store> Workspace<S> {
                 order.message =
                     self.assign_message(&automation, &kept.table, &kept.row, &kept.id)?;
             }
-            (_, reason) => order.stale = reason.map(str::to_owned),
+            (_, reason) => order.stale = reason,
         }
         Ok(Some(order))
+    }
+
+    fn denial(&mut self, automation: &Automation, kept: &Kept) -> Result<Option<String>, Error> {
+        match self.permitted(automation, &kept.table) {
+            Ok(()) => Ok(None),
+            Err(Error::Denied { capability, table }) => Ok(Some(format!(
+                "its Role no longer allows {capability} on “{table}”"
+            ))),
+            Err(Error::NotFound) => Ok(Some(
+                "its Role, or something it uses, was deleted".to_owned(),
+            )),
+            Err(error) => Err(error),
+        }
     }
 
     fn row_cells(&mut self, kept: &Kept) -> Result<Option<Vec<Cell>>, Error> {

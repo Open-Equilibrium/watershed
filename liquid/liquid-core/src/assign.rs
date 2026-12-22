@@ -3,6 +3,7 @@ use sha2::{Digest, Sha256};
 
 use visible_text::hides_in_name;
 
+use crate::Capability::Read;
 use crate::automation::{encode, field_text, tokens};
 use crate::database::Database;
 use crate::store::{Store, Write};
@@ -283,6 +284,9 @@ impl<S: Store> Workspace<S> {
         row: &RowId,
     ) -> Result<String, Error> {
         let database = self.database(table)?.ok_or(Error::NotFound)?;
+        if !self.allows(role, table)?.allows(Read) {
+            return Ok(String::new());
+        }
         let role = Permission::Role(role.clone());
         let hidden = self.hidden_fields(&role, table, &database, &[])?;
         match database.fields.first() {

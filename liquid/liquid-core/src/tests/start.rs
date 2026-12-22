@@ -2,7 +2,7 @@ use super::{Flaky, apply, created, new_page};
 use crate::{
     Allows, Assign, Assignee, AutomationId, AutomationSetup, BlockId, Created, Document, Error,
     FieldKind, Grant, ModelPick, Mutation, NewThread, PersonId, Place, RoleId, RoleSetup, RowId,
-    StartState, Step, Store, Target, ThreadPermissions, Trigger, Workspace,
+    StartState, Step, Store, Target, ThreadPermissions, Trigger, Workspace, model,
 };
 
 struct Shop {
@@ -253,4 +253,18 @@ fn an_unreadable_store_never_reads_as_a_deleted_or_changed_automation() {
         assert!(shop.waits());
         assert_eq!(shop.w.start_order(&start).unwrap().unwrap().stale, None);
     }
+}
+
+#[test]
+fn a_role_another_device_deleted_sends_nothing() {
+    let mut shop = Shop::sending();
+    let order = shop.w.start_order(&shop.start).unwrap().unwrap();
+    assert!(order.message.contains("Fix it."));
+    let doc = shop.w.doc(&Document::Workspace).unwrap();
+    let roles = model::ensure_map(doc, "roles").unwrap();
+    let role = model::live_in(doc, &roles, shop.role.as_str()).unwrap();
+    model::mark_deleted(doc, &role).unwrap();
+    let order = shop.w.start_order(&shop.start).unwrap().unwrap();
+    assert_eq!((order.title.as_str(), order.message.as_str()), ("", ""));
+    assert!(order.stale.unwrap().contains("deleted"));
 }

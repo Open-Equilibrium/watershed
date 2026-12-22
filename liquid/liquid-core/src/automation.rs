@@ -600,7 +600,11 @@ impl<S: Store> Workspace<S> {
         }
     }
 
-    fn permitted(&mut self, automation: &Automation, table: &BlockId) -> Result<(), Error> {
+    pub(crate) fn permitted(
+        &mut self,
+        automation: &Automation,
+        table: &BlockId,
+    ) -> Result<(), Error> {
         let mut needs = vec![(Read, table.clone())];
         for step in &automation.setup.steps {
             match step {

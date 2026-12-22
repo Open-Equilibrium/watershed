@@ -315,6 +315,46 @@ fn a_canceled_start_that_was_sent_before_is_looked_up_first() {
 }
 
 #[test]
+fn a_waiting_start_sends_nothing_once_its_role_may_no_longer_read() {
+    let mut t = Tickets::on();
+    let elsewhere = area(&mut t.w, "Elsewhere");
+    let allows = |area: &AreaId| {
+        vec![Grant {
+            target: Target::Area(area.clone()),
+            allows: EDIT,
+        }]
+    };
+    let narrow = role(&mut t.w, allows(&t.area), vec![]);
+    let automation = t.automation.clone();
+    apply(
+        &mut t.w,
+        SetAutomationRole {
+            automation,
+            role: narrow.clone(),
+        },
+    )
+    .unwrap();
+    let start = t.asked();
+    t.w.confirm_starts(std::slice::from_ref(&start), &[])
+        .unwrap();
+    let order = t.w.start_order(&start).unwrap().unwrap();
+    assert!(order.message.contains("CSV export breaks"));
+
+    let mut roles = t.w.roles().unwrap().into_iter();
+    let mut setup = roles.find(|role| role.id == narrow).unwrap().setup;
+    setup.grants = allows(&elsewhere);
+    let set = SetRole {
+        role: narrow,
+        setup,
+    };
+    apply(&mut t.w, set).unwrap();
+    let order = t.w.start_order(&start).unwrap().unwrap();
+    assert_eq!((order.title.as_str(), order.message.as_str()), ("", ""));
+    assert!(order.stale.unwrap().contains("Tickets"));
+    assert_eq!(t.w.starts().unwrap()[0].title, "");
+}
+
+#[test]
 fn an_answer_for_an_earlier_start_never_changes_the_one_that_replaced_it() {
     let mut t = Tickets::on();
     let first = t.started("t1");
