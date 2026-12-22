@@ -32,6 +32,7 @@ BridgeAttachment _file(
   kind: kind,
   id: id,
   name: name,
+  shown: name.replaceAll('\u202E', '<U+202E>'),
   mimeType: mimeType,
   sizeBytes: 2048,
 );
@@ -63,7 +64,7 @@ void main() {
       transcript: [
         _sent('', [
           _file('shot', 'Shot.png', kind: BridgeAttachmentKind.image),
-          _file('gone', 'Gone.png', kind: BridgeAttachmentKind.image),
+          _file('gone', 'Go\u202Ene.png', kind: BridgeAttachmentKind.image),
           for (final name in ['a.txt', 'b.txt', 'c.txt', 'd.txt', 'e.txt'])
             _file(name, name),
         ]),
@@ -77,7 +78,7 @@ void main() {
       },
     );
     await _loaded(tester);
-    expectOne(find.text('Image unavailable · Gone.png'));
+    expectOne(find.text('Image unavailable · Go<U+202E>ne.png'));
     await tap(tester, find.bySemanticsLabel('Preview Shot.png'));
     expectOne(find.byType(PreviewDialog));
     await tap(tester, find.byTooltip('Close preview'));

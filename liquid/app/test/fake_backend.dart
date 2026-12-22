@@ -222,6 +222,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
       kind: kind,
       id: 'att-${++_uploads}',
       name: name,
+      shown: name,
       mimeType: mimeType,
       sizeBytes: bytes.length,
     );

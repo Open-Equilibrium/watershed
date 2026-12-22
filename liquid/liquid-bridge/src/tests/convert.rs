@@ -892,7 +892,12 @@ fn a_step_an_event_and_a_declined_end_cross_with_what_they_did() {
     )
     .item
     .expect("the declined item");
-    assert_eq!(declined.files[0].name, "a<U+202E>.txt");
+    let file = declined.files[0].clone();
+    assert_eq!(
+        (&*file.name, &*file.shown),
+        ("a\u{202E}.txt", "a<U+202E>.txt")
+    );
+    assert_eq!(Attachment::from(file).name, "a\u{202E}.txt");
     assert!(declined.stopped && declined.declined && !declined.failed);
 }
 

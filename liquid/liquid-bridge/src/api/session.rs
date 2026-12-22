@@ -1619,7 +1619,7 @@ impl AgentSession {
         let file = self.attachment_media(id, name.clone(), mime_type)?;
         let downloads = download_dir().ok_or("No Downloads folder was found.")?;
         crate::api::files::save_in(&downloads, &name, &file.bytes)
-            .map(|saved| saved.to_string_lossy().into_owned())
+            .map(|saved| visible_name(&saved.to_string_lossy()))
     }
 
     pub fn file_media(&self, path: String) -> Result<BridgeFileAsset, String> {

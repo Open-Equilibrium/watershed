@@ -125,7 +125,7 @@ mirrors! {
     }
     (added: AddedRoutine) -> BridgeAddedRoutine { id, webhook }
     (attachment: Attachment) -> BridgeAttachment {
-        kind, id, name: attachment.name.name(), mime_type, size_bytes,
+        kind, id, shown: attachment.name.clone().name(), name, mime_type, size_bytes,
     }
     (attachment: BridgeAttachment) -> Attachment {
         kind, id, name, mime_type,

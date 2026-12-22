@@ -94,7 +94,7 @@ class _SentFilesState extends State<SentFiles> {
     double? height,
     BoxFit fit = BoxFit.contain,
   }) => PictureView(
-    name: file.name,
+    name: file.shown,
     width: width,
     height: height,
     fit: fit,
@@ -122,7 +122,7 @@ class _FileCard extends StatelessWidget {
       showDialog<void>(
         context: context,
         builder: (context) => PreviewDialog(
-          name: file.name,
+          name: file.shown,
           actions: [_download()],
           child: _FilePreview(asset: session.attachmentMedia(file)),
         ),
@@ -132,16 +132,16 @@ class _FileCard extends StatelessWidget {
 
   Widget _download() => LiquidIconButton(
     icon: LucideIcons.download,
-    tooltip: 'Download ${file.name}',
+    tooltip: 'Download ${file.shown}',
     onPressed: () => unawaited(state.thread.downloadSent(file)),
   );
 
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final dot = file.name.lastIndexOf('.');
+    final dot = file.shown.lastIndexOf('.');
     final extension = dot > 0
-        ? file.name.substring(dot + 1).toUpperCase()
+        ? file.shown.substring(dot + 1).toUpperCase()
         : 'File';
     return Container(
       width: _cardWidth,
@@ -152,7 +152,7 @@ class _FileCard extends StatelessWidget {
           Expanded(
             child: Semantics(
               button: true,
-              label: 'Preview ${file.name}',
+              label: 'Preview ${file.shown}',
               excludeSemantics: true,
               child: InkWell(
                 borderRadius: BorderRadius.circular(WsMetrics.radius),
@@ -166,7 +166,7 @@ class _FileCard extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            file.name,
+                            file.shown,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: compactStyle(ws.text, WsMetrics.fwMedium),
