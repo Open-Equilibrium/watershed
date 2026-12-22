@@ -46,7 +46,6 @@ mod tools;
 mod usage;
 #[cfg(unix)]
 mod versions;
-mod visible;
 mod workflows;
 
 use std::future::Future;

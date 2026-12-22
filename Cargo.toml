@@ -8,6 +8,7 @@ members = [
     "liquid/liquid-storage",
     "meta-harness/meta-harness-cli",
     "meta-harness/meta-harness-core",
+    "shared/visible-text",
 ]
 resolver = "3"
 
@@ -33,6 +34,7 @@ liquid-channel = { path = "liquid/liquid-channel", version = "0.0.0" }
 liquid-core = { path = "liquid/liquid-core", version = "0.0.0" }
 liquid-storage = { path = "liquid/liquid-storage", version = "0.0.0" }
 meta-harness-core = { path = "meta-harness/meta-harness-core", version = "0.0.0" }
+visible-text = { path = "shared/visible-text", version = "0.0.0" }
 oxc_allocator = "=0.162.0"
 oxc_codegen = "=0.162.0"
 oxc_diagnostics = "=0.162.0"
