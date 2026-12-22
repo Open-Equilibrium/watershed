@@ -766,15 +766,17 @@ async fn a_removed_instance_leaves_nothing_its_harness_wrote_beside_the_threads(
     let codex = [
         "history.jsonl",
         "log/codex-tui.log",
-        "cache/models/one.json",
+        "cache/codex_apps_tools/0a1b.json",
         "models_cache.json",
         "state_5.sqlite",
         "state_5.sqlite-wal",
         "logs_12.sqlite-shm",
-        "memories/raw_memories.md",
-        "shell_snapshots/one.sh",
+        "memories_v2_1.sqlite",
+        "shell_snapshots/019b4c1e-7a10-7cc3-9f3a-0c5a4b6d7e8f.17.sh",
         "skills/.system/one/SKILL.md",
         ".tmp/plugins/one.json",
+        ".tmp/plugins-clone-5XKzzR/.git/HEAD",
+        "tmp/arg0-macos/codex-arg0zAJajC/.lock",
     ];
     let claude = [
         "history.jsonl",
@@ -785,12 +787,15 @@ async fn a_removed_instance_leaves_nothing_its_harness_wrote_beside_the_threads(
         "plugins/store/cc-plugin-agents-md_builtin-b049b47b3618.json",
         "plugins/store/cc-plugin-agents-md_builtin-b049b47b3618.json.tmp.491256dd",
         "sessions/4711.json",
-        "shell-snapshots/one.sh",
-        "statsig/one",
-        "telemetry/one.json",
+        "sessions/4711.0a1b.key",
+        "shell-snapshots/snapshot-zsh-vqsznvoraujg.sh",
+        "shell-snapshots/snapshot-bash-1797961932290-a1b2c3.sh",
+        "session-env/019b4c1e-7a10-7cc3-9f3a-0c5a4b6d7e8f/sessionstart-hook-0.sh",
         "cache/changelog.md",
-        "paste-cache/one.txt",
-        "debug/one.txt",
+        "paste-cache/0a1b2c3d4e5f6a7b.txt",
+        "debug/019b4c1e-7a10-7cc3-9f3a-0c5a4b6d7e8f.txt",
+        "usage-data/report.html",
+        "usage-data/facets/019b4c1e-7a10-7cc3-9f3a-0c5a4b6d7e8f.json",
     ];
     let wrote = || {
         for name in codex {
@@ -818,8 +823,17 @@ async fn a_removed_instance_leaves_nothing_its_harness_wrote_beside_the_threads(
         work.join("state_of_work.sqlite"),
         work.join("state_5.sqlite.mine"),
         work.join("rules/default.rules"),
+        work.join("attachments/one/pasted.txt"),
+        work.join("memories/MEMORY.md"),
+        work.join("log/notes.txt"),
+        work.join("shell_snapshots/one.sh"),
         mine.join("history.md"),
         mine.join("agent-memory/reviewer/MEMORY.md"),
+        mine.join("cache/mine.json"),
+        mine.join("debug/one.txt"),
+        mine.join("session-env/one/sessionstart-hook-0.sh"),
+        mine.join("usage-data/notes.md"),
+        mine.join("usage-data/facets/notes.json"),
     ];
     for file in &unknown {
         put(file.clone(), "nobody knows");
@@ -827,11 +841,14 @@ async fn a_removed_instance_leaves_nothing_its_harness_wrote_beside_the_threads(
     assert_eq!(host.push().await, None);
     assert!(unknown.iter().all(|file| read(file) == "nobody knows"));
     let told = host.homes.left_by("work").unwrap();
-    let holds = "still holds rules, state_5.sqlite.mine, state_of_work.sqlite.";
+    let holds = "still holds attachments, log, memories, rules, shell_snapshots, \
+                 state_5.sqlite.mine, state_of_work.sqlite.";
     assert!(told.contains(holds), "{told}");
     let told = host.homes.left_by("mine").unwrap();
     assert!(
-        told.contains("still holds agent-memory, history.md."),
+        told.contains(
+            "still holds agent-memory, cache, debug, history.md, session-env, usage-data."
+        ),
         "{told}"
     );
 }
@@ -868,6 +885,7 @@ async fn a_sweep_follows_no_link_out_of_the_home_and_names_it() {
     lead(work.join(".tmp/plugins/deep"));
     assert!(work.join(".meta-harness-skills.json").is_file());
     assert_eq!(host.push().await, None);
+    assert!(!work.join(".tmp").exists());
     for file in files {
         assert_eq!(read(&person.join(file)), "{}", "{file}");
     }
@@ -882,12 +900,32 @@ async fn a_sweep_follows_no_link_out_of_the_home_and_names_it() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn an_id_used_with_both_harnesses_names_both_homes_it_left() {
+    let host = Host::new(accounts).await;
+    let (claude, codex) = (host.managed("claude-work"), host.managed("codex-work"));
+    put(claude.join(".credentials.json"), "signed in here");
+    host.drop_entry("work");
+    put(codex.join("sessions/one.jsonl"), "said here");
+    assert_eq!(host.push().await, None);
+    let told = host.homes.left_by("work").unwrap();
+    for (home, name) in [(claude, ".credentials.json"), (codex, "sessions")] {
+        let holds = format!("{} still holds {name}.", home.display());
+        assert!(told.contains(&holds), "{told}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn claude_state_with_a_sign_in_or_servers_stays_with_its_backups() {
     let host = Host::new(accounts).await;
     let mine = host.managed("claude-mine");
-    let account = json!({"oauthAccount": {"emailAddress": "a@b.c"}, "userID": "1",
+    let account = json!({"firstStartTime": "2026-12-22T10:00:00.000Z",
+        "firstStartVersion": "2.1.353", "machineID": "1", "seenNotifications": {},
+        "hasResetAutoModeOptInForDefaultOffer": true,
+        "migrationVersion": 1, "pluginUsage": {"one@builtin": {"usageCount": 1}},
+        "oauthAccount": {"emailAddress": "a@b.c"}, "userID": "1", "env": {},
         "customApiKeyResponses": {"approved": ["end"]}, "mcpServers": {},
-        "projects": {"/p": {"history": [{"display": "a prompt"}], "mcpServers": {}}}});
+        "projects": {"/p": {"history": [{"display": "a prompt"}], "mcpServers": {},
+            "allowedTools": [], "hasTrustDialogAccepted": true}}});
     let server = json!({"docs": {"command": "private-command"}});
     let state = mine.join(".claude.json");
     let backup = mine.join("backups/.claude.json.backup.7");
@@ -907,21 +945,6 @@ async fn claude_state_with_a_sign_in_or_servers_stays_with_its_backups() {
         (
             json!({"mcpServers": server}).to_string(),
             account.to_string(),
-#[tokio::test(flavor = "multi_thread")]
-async fn an_id_used_with_both_harnesses_names_both_homes_it_left() {
-    let host = Host::new(accounts).await;
-    let (claude, codex) = (host.managed("claude-work"), host.managed("codex-work"));
-    put(claude.join(".credentials.json"), "signed in here");
-    host.drop_entry("work");
-    put(codex.join("sessions/one.jsonl"), "said here");
-    assert_eq!(host.push().await, None);
-    let told = host.homes.left_by("work").unwrap();
-    for (home, name) in [(claude, ".credentials.json"), (codex, "sessions")] {
-        let holds = format!("{} still holds {name}.", home.display());
-        assert!(told.contains(&holds), "{told}");
-    }
-}
-
             true,
         ),
         (
@@ -931,6 +954,26 @@ async fn an_id_used_with_both_harnesses_names_both_homes_it_left() {
         ),
         (
             json!({"new": [{"refreshToken": "private-token"}]}).to_string(),
+            account.to_string(),
+            true,
+        ),
+        (
+            json!({"env": {"ANTHROPIC_API_KEY": "private-key"}}).to_string(),
+            account.to_string(),
+            true,
+        ),
+        (
+            account.to_string(),
+            json!({"notes": "private-word"}).to_string(),
+            true,
+        ),
+        (
+            json!({"projects": {"/p": {"notes": "private-word"}}}).to_string(),
+            account.to_string(),
+            true,
+        ),
+        (
+            json!({"userID": "1".repeat(5 * 1024 * 1024)}).to_string(),
             account.to_string(),
             true,
         ),
@@ -1008,17 +1051,17 @@ async fn a_home_another_provider_may_still_use_is_not_swept_and_says_why() {
         "{told}"
     );
 
-    #[cfg(unix)]
-    {
-        std::os::unix::fs::symlink(&work, host.own("mine")).unwrap();
-        host.set(
-            "other",
-            json!({"driver": "cursor", "config": {"homePath": "~/mine"}}),
-        );
-        assert_eq!(host.push().await, None);
-        assert!(untouched());
-        std::fs::remove_file(host.own("mine")).unwrap();
-    }
+    lead_to(&host.own("mine"), &work);
+    host.set(
+        "other",
+        json!({"driver": "cursor", "config": {"homePath": "~/mine"}}),
+    );
+    assert_eq!(host.push().await, None);
+    assert!(untouched());
+    let link = host.own("mine");
+    std::fs::remove_file(&link)
+        .or_else(|_| std::fs::remove_dir(&link))
+        .unwrap();
 
     let key = json!([{"name": "OPENAI_API_KEY", "value": "", "sensitive": true,
         "valueRedacted": true}]);

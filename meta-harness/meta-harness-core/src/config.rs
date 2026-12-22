@@ -13,6 +13,7 @@ macro_rules! for_kinds {
 mod by_name;
 mod by_products;
 mod check;
+mod claude_state;
 pub(crate) mod desired;
 mod homes;
 pub(crate) mod instance_homes;

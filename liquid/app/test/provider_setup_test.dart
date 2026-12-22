@@ -722,13 +722,14 @@ void main() {
       expectOne(find.text('Remove the Work provider instance?'));
       expectOne(
         find.textContaining(
-          'prompt history, memories, attachments, caches, logs and state. It '
+          'prompt history, caches, logs and state. It '
           'cannot be undone.',
         ),
       );
       expectOne(
         find.text(
-          'Its own folder, threads and sign-in stay, and any file Liquid does '
+          'Its own folder, threads, memories, attachments and sign-in stay, '
+          'and any file Liquid does '
           'not know.',
         ),
       );

@@ -533,17 +533,20 @@ const providersTexts = [
 
 List<String> _removal(String driver, String place) {
   const gone = 'Its threads can no longer continue on it.';
-  final kept = switch (driver) {
-    'claudeAgent' => 'prompt history, pasted text and images, usage reports',
-    'codex' => 'prompt history, memories, attachments',
-    _ => null,
+  final (deleted, kept) = switch (driver) {
+    'claudeAgent' => (
+      'prompt history, pasted text and images, usage reports',
+      'threads',
+    ),
+    'codex' => ('prompt history', 'threads, memories, attachments'),
+    _ => (null, null),
   };
-  if (kept == null) return ['$gone Its sign-in and files on $place stay.'];
+  if (deleted == null) return ['$gone Its sign-in and files on $place stay.'];
   return [
     gone,
-    'This deletes what it kept outside its own folder on $place: $kept, '
+    'This deletes what it kept outside its own folder on $place: $deleted, '
         'caches, logs and state. It cannot be undone.',
-    'Its own folder, threads and sign-in stay, and any file Liquid does not '
+    'Its own folder, $kept and sign-in stay, and any file Liquid does not '
         'know.',
   ];
 }

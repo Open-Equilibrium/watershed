@@ -1,200 +1,202 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use serde_json::Value;
-
+use super::claude_state::{holds_only_known_state, is_state_file};
 use super::instance_homes::Harness;
 
-const CLAUDE_FILES: [&str; 10] = [
+const WHOLE: &str = "**";
+
+const UUID_LENGTH: usize = 36;
+
+const CLAUDE: &[&str] = &[
     ".last-cleanup",
     ".last-update-result.json",
     ".update.lock",
+    "cache/changelog.md",
+    "cache/model-capabilities.json",
+    "cache/model-catalog/{uuid}-{hex}-cc.badges.json",
+    "cache/model-catalog/{uuid}-{hex}-cc.json",
+    "debug/{uuid}.txt",
     "history.jsonl",
+    "image-cache/{uuid}/{digits}.{letters}",
     "mcp-needs-auth-cache.json",
+    "paste-cache/{hex}.txt",
+    "plugins/store/cc-plugin-{name}_builtin-{hex}.json",
+    "plugins/store/cc-plugin-{name}_builtin-{hex}.json.tmp.{hex}",
     "policy-limits.json",
     "policy-limits.json.stamp.json",
     "remote-settings-consent.json",
     "remote-settings.json",
+    "session-env/{uuid}/{letters}-hook-{digits}.sh",
+    "sessions/{digits}.json",
+    "sessions/{digits}.{hex}.key",
+    "shell-snapshots/snapshot-{letters}-{digits}-{letters}.sh",
+    "shell-snapshots/snapshot-{letters}-{letters}.sh",
     "stats-cache.json",
+    "telemetry/1p_failed_events.{uuid}.{uuid}.json",
+    "usage-data/facets/{uuid}.json",
+    "usage-data/report.html",
+    "usage-data/session-meta/{uuid}.json",
 ];
 
-const CLAUDE_FOLDERS: [&str; 12] = [
-    "cache",
-    "child-logs",
-    "debug",
-    "image-cache",
-    "logs",
-    "paste-cache",
-    "session-env",
-    "sessions",
-    "shell-snapshots",
-    "statsig",
-    "telemetry",
-    "usage-data",
-];
-
-const CLAUDE_STORE: &str = "plugins/store";
-
-const CLAUDE_STATE: &str = ".claude.json";
-
-const CODEX_FILES: [&str; 12] = [
+const CODEX: &[&str] = &[
     ".codex-nfs-migration.lock",
+    ".sandbox-bin/**",
+    ".sandbox/**",
     ".sandbox_migration",
     ".sqlite-maintenance.lock",
+    ".tmp/plugins-backup-{letters}/**",
+    ".tmp/plugins-clone-{letters}/**",
+    ".tmp/plugins.sha",
+    ".tmp/plugins.sync.lock",
+    ".tmp/plugins/**",
+    ".tmp/rollout-compression.lock",
+    ".tmp/rollout-maintenance.lock",
+    "app-server-control/app-server-control.sock",
+    "app-server-control/app-server-startup.lock",
+    "app-server-daemon/app-server-updater.pid",
+    "app-server-daemon/app-server-updater.pid.lock",
+    "app-server-daemon/app-server-updater.stderr.log",
+    "app-server-daemon/app-server.pid",
+    "app-server-daemon/app-server.pid.lock",
+    "app-server-daemon/app-server.stderr.log",
+    "app-server-daemon/daemon-updater.pid",
+    "app-server-daemon/daemon-updater.pid.lock",
+    "app-server-daemon/daemon-updater.stderr.log",
+    "app-server-daemon/daemon-updater.stderr.log.previous",
+    "app-server-daemon/daemon.lock",
+    "app-server-daemon/daemon.pid",
+    "app-server-daemon/daemon.pid.lock",
+    "app-server-daemon/daemon.stderr.log",
+    "app-server-daemon/daemon.stderr.log.previous",
+    "app-server-daemon/loaded-threads.json",
+    "app-server-daemon/settings.json",
+    "cache/codex_app_directory/{hex}.json",
+    "cache/codex_apps_server_info/{hex}.json",
+    "cache/codex_apps_tools/{hex}.json",
+    "cache/remote_plugin_catalog/{hex}.json",
     "cloud-config-bundle-cache.json",
     "external_agent_session_imports.json",
+    "goals_{digits}.sqlite{side}",
     "history.jsonl",
     "installation_id",
+    "ipc/ipc.sock",
+    "log/codex-login.log",
+    "log/codex-tui.log",
+    "logs_{digits}.sqlite{side}",
+    "mcp-oauth-locks/file-store.lock",
+    "mcp-oauth-locks/secrets-store.lock",
+    "mcp-oauth-locks/{hex}.enterprise-credential-version",
+    "mcp-oauth-locks/{hex}.enterprise-generation",
+    "mcp-oauth-locks/{hex}.lock",
+    "memories_v2_{digits}.sqlite{side}",
+    "memories_{digits}.sqlite{side}",
     "mention_usage.json",
     "models_cache.json",
+    "queue_{digits}.sqlite{side}",
     "session_index.jsonl",
     "session_index.jsonl.lock",
+    "shell_snapshots/{uuid}.tmp-{digits}",
+    "shell_snapshots/{uuid}.{digits}.ps1",
+    "shell_snapshots/{uuid}.{digits}.sh",
+    "skills/.system/**",
+    "state_{digits}.sqlite{side}",
+    "thread_history_{digits}.sqlite{side}",
+    "tmp/arg0-{letters}/codex-arg0{letters}/**",
+    "tmp/arg0/codex-arg0{letters}/**",
+    "turn_metadata_{digits}.sqlite{side}",
     "version.json",
 ];
 
-const CODEX_FOLDERS: [&str; 18] = [
-    ".sandbox",
-    ".sandbox-bin",
-    ".tmp",
-    "app-server-control",
-    "app-server-daemon",
-    "attachments",
-    "cache",
-    "db-backups",
-    "ipc",
-    "log",
-    "mcp-oauth-locks",
-    "memories",
-    "memories_extensions",
-    "memories_v2",
-    "project-metadata-locks",
-    "shell_snapshots",
-    "skills/.system",
-    "tmp",
-];
-
-const CODEX_DATABASES: [&str; 9] = [
-    "agent_message_board",
-    "goals",
-    "logs",
-    "memories",
-    "message_board_evidence_records",
-    "queue",
-    "state",
-    "thread_history",
-    "turn_metadata",
-];
-
 pub(super) fn remove_by_products(harness: Harness, home: &Path) {
-    let (files, folders): (&[&str], &[&str]) = match harness {
-        Harness::Claude => (&CLAUDE_FILES, &CLAUDE_FOLDERS),
-        Harness::Codex => (&CODEX_FILES, &CODEX_FOLDERS),
-    };
-    for folder in folders.iter().filter_map(|name| folder_in(home, name)) {
-        let _ = std::fs::remove_dir_all(folder);
-    }
-    let mut found: Vec<PathBuf> = files.iter().map(|name| home.join(name)).collect();
-    match harness {
+    let known = match harness {
         Harness::Claude => {
-            found.extend(files_in(home, CLAUDE_STORE, claude_builtin));
-            let mut states = files_in(home, "", claude_state);
-            states.extend(files_in(home, "backups", claude_state));
-            if !states.iter().any(|state| holds_more_than_state(state)) {
-                found.extend(states);
+            remove_claude_state(home);
+            CLAUDE
+        }
+        Harness::Codex => CODEX,
+    };
+    remove_known(home, known);
+}
+
+fn remove_known(folder: &Path, known: &[&str]) {
+    for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+        let (name, path) = (entry.file_name(), entry.path());
+        let (Some(name), Ok(kind)) = (name.to_str(), entry.file_type()) else {
+            continue;
+        };
+        if kind.is_symlink() {
+            continue;
+        }
+        if !kind.is_dir() {
+            if known.iter().any(|known| is_named(name, known)) {
+                let _ = std::fs::remove_file(path);
             }
+            continue;
         }
-        Harness::Codex => found.extend(files_in(home, "", codex_database)),
-    }
-    for file in found.iter().filter(|file| is_file(file)) {
-        let _ = std::fs::remove_file(file);
-    }
-    if let Some(store) = folder_in(home, CLAUDE_STORE) {
-        let _ = std::fs::remove_dir(store);
-    }
-}
-
-fn folder_in(home: &Path, name: &str) -> Option<PathBuf> {
-    let mut path = home.to_path_buf();
-    for part in name.split('/').filter(|part| !part.is_empty()) {
-        path.push(part);
-        if !std::fs::symlink_metadata(&path).is_ok_and(|meta| meta.is_dir()) {
-            return None;
+        let inside: Vec<&str> = known
+            .iter()
+            .filter_map(|known| known.split_once('/'))
+            .filter(|(folder, _)| is_named(name, folder))
+            .map(|(_, inside)| inside)
+            .collect();
+        if inside.contains(&WHOLE) {
+            let _ = std::fs::remove_dir_all(path);
+        } else if !inside.is_empty() {
+            remove_known(&path, &inside);
+            let _ = std::fs::remove_dir(path);
         }
     }
-    Some(path)
 }
 
-fn is_file(path: &Path) -> bool {
-    std::fs::symlink_metadata(path).is_ok_and(|meta| meta.is_file())
-}
-
-fn files_in(home: &Path, folder: &str, known: fn(&str) -> bool) -> Vec<PathBuf> {
-    let folder = folder_in(home, folder).and_then(|folder| std::fs::read_dir(folder).ok());
-    folder
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter(|entry| known(&entry.file_name().to_string_lossy()))
-        .map(|entry| entry.path())
-        .filter(|path| is_file(path))
-        .collect()
-}
-
-fn claude_state(name: &str) -> bool {
-    let digits = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
-    match name.strip_prefix(CLAUDE_STATE) {
-        None => false,
-        Some("" | ".backup") => true,
-        Some(rest) => rest.strip_prefix(".backup.").is_some_and(digits),
-    }
-}
-
-fn holds_more_than_state(file: &Path) -> bool {
-    let read = std::fs::read(file).ok();
-    let state = read.and_then(|text| serde_json::from_slice::<Value>(&text).ok());
-    !state.is_some_and(|state| state.is_object() && !holds_a_login_or_server(&state))
-}
-
-fn holds_a_login_or_server(value: &Value) -> bool {
-    match value {
-        Value::Array(values) => values.iter().any(holds_a_login_or_server),
-        Value::Object(entries) => entries.iter().any(|(name, value)| match value {
-            Value::String(text) => !text.is_empty() && names_a_secret(name),
-            Value::Object(servers) if name == "mcpServers" => !servers.is_empty(),
-            value => holds_a_login_or_server(value),
-        }),
-        _ => false,
-    }
-}
-
-fn names_a_secret(name: &str) -> bool {
-    let name = name.to_ascii_lowercase();
-    ["apikey", "credential", "password", "secret", "token"]
-        .iter()
-        .any(|secret| name.contains(secret))
-}
-
-fn claude_builtin(name: &str) -> bool {
-    let hex = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_hexdigit());
-    let Some((_, rest)) = name
-        .strip_prefix("cc-plugin-")
-        .and_then(|name| name.rsplit_once("_builtin-"))
-    else {
+fn is_named(name: &str, known: &str) -> bool {
+    let Some((start, rest)) = known.split_once('{') else {
+        return name == known;
+    };
+    let (Some(name), Some((part, rest))) = (name.strip_prefix(start), rest.split_once('}')) else {
         return false;
     };
-    match rest.split_once(".json") {
-        Some((hash, "")) => hex(hash),
-        Some((hash, left)) => hex(hash) && left.strip_prefix(".tmp.").is_some_and(hex),
-        None => false,
-    }
+    let fits: fn(char) -> bool = match part {
+        "side" => return ["", "-wal", "-shm", "-journal"].contains(&name),
+        "digits" => |c| c.is_ascii_digit(),
+        "hex" => |c| c.is_ascii_hexdigit(),
+        "letters" => |c| c.is_ascii_alphanumeric(),
+        "name" => |c| c.is_ascii_alphanumeric() || c == '-',
+        _ => |c| c.is_ascii_hexdigit() || c == '-',
+    };
+    let end = match part {
+        "uuid" => UUID_LENGTH,
+        _ => name.find(|c| !fits(c)).unwrap_or(name.len()),
+    };
+    name.split_at_checked(end).is_some_and(|(held, left)| {
+        !held.is_empty() && held.chars().all(fits) && is_named(left, rest)
+    })
 }
 
-fn codex_database(name: &str) -> bool {
-    let Some((database, kind)) = name.split_once(".sqlite") else {
-        return false;
-    };
-    let version = database.rsplit_once('_');
-    ["", "-wal", "-shm", "-journal"].contains(&kind)
-        && version.is_some_and(|(name, version)| {
-            CODEX_DATABASES.contains(&name) && version.parse::<u32>().is_ok()
-        })
+fn remove_claude_state(home: &Path) {
+    let mut states = Vec::new();
+    for folder in [home.to_path_buf(), home.join("backups")] {
+        if !std::fs::symlink_metadata(&folder).is_ok_and(|meta| meta.is_dir()) {
+            continue;
+        }
+        let Ok(entries) =
+            std::fs::read_dir(folder).and_then(Iterator::collect::<Result<Vec<_>, _>>)
+        else {
+            return;
+        };
+        let state = |entry: &std::fs::DirEntry| {
+            is_state_file(&entry.file_name().to_string_lossy())
+                && entry.file_type().is_ok_and(|kind| kind.is_file())
+        };
+        states.extend(
+            entries
+                .iter()
+                .filter(|entry| state(entry))
+                .map(|entry| entry.path()),
+        );
+    }
+    if states.iter().all(|state| holds_only_known_state(state)) {
+        for state in states {
+            let _ = std::fs::remove_file(state);
+        }
+    }
 }
