@@ -93,7 +93,8 @@ fn an_automation_saved_as_read_keeps_its_linked_rows() {
             ..read()
         }
     ));
-    assert_eq!(read().steps, setup.steps);
+    let saved = read();
+    assert_eq!((saved.name.as_str(), saved.steps), ("Renamed", setup.steps));
 }
 
 #[test]

@@ -290,6 +290,10 @@ fn a_read_through_host_survives_a_reopen_until_it_is_cleared_or_its_source_is_re
     assert_eq!(store().read_through(&source).unwrap(), None);
     store().set_read_through(&source, Some("other")).unwrap();
     store().locate(&source, "/home/benni/repo").unwrap();
+    let kept = store().read_through(&source).unwrap();
+    assert_eq!(kept.as_deref(), Some("other"));
+    let path = store().source_path(&source).unwrap();
+    assert_eq!(path.as_deref(), Some("/home/benni/repo"));
     let document = Document::Source(source.clone());
     store().migrate(&[Write::Remove { document }]).unwrap();
     assert_eq!(store().read_through(&source).unwrap(), None);
