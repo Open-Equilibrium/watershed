@@ -700,6 +700,11 @@ pub(crate) enum Stream {
         cols: u16,
         rows: u16,
     },
+    CommandOutput {
+        root: String,
+        id: String,
+        item: crate::event::ItemId,
+    },
     Preview {
         root: String,
         id: String,

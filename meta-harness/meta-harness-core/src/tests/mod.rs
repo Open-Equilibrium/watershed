@@ -8,6 +8,7 @@ mod capabilities;
 mod carry;
 mod check;
 mod client;
+mod command_output;
 mod composer;
 mod config;
 mod details;

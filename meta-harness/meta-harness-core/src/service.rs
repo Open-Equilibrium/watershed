@@ -1057,6 +1057,25 @@ impl Session {
                 });
                 answer(out, id, Value::Null, items).await;
             }
+            Stream::CommandOutput {
+                root,
+                id: thread,
+                item,
+            } => {
+                let output = self
+                    .thread(&root, &thread)
+                    .await?
+                    .command_output(item)
+                    .await?;
+                let items = unfold(Some(output), |output| async move {
+                    let mut output = output?;
+                    match output.recv().await {
+                        Ok(frame) => Some((to(frame?), Some(output))),
+                        Err(error) => Some((Err(error), None)),
+                    }
+                });
+                answer(out, id, Value::Null, items).await;
+            }
         }
         Ok(())
     }

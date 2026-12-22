@@ -75,4 +75,5 @@ pub(super) async fn checkout_and_terminal(host: &remote::Host) {
         assert_eq!(thread.read_media(media).await.unwrap(), image);
     }
     super::terminal::check(&thread).await;
+    super::terminal::command_output(&thread).await;
 }

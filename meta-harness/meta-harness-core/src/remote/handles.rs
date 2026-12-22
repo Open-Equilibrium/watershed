@@ -9,11 +9,11 @@ use super::{Host, Stream};
 use crate::api::{self, Call, Checkout, GitCall, ProjectCall, ThreadCall};
 use crate::{
     Automation, BranchCommits, BranchPullRequests, BrowserAdjust, BrowserViewItem, BrowserViewport,
-    ContentQuery, ContentSearch, Context, FileAsset, FileContents, FileEntry, FileShell,
-    FileViewed, GitActionRequest, GitProgress, GitStatus, Handoff, HandoffOption, HostResources,
-    IssueCandidates, IssueComment, IssueDetail, IssueEdit, IssueListing, IssueQuery, IssueRef,
-    IssueScope, IssueThread, LabelCandidate, LineComment, LineCount, Lineage, LineageChanges,
-    Listing, LocalServer, Media, ModelChoice, Outgoing, Permissions, ProjectScript,
+    CommandOutputFrame, ContentQuery, ContentSearch, Context, FileAsset, FileContents, FileEntry,
+    FileShell, FileViewed, GitActionRequest, GitProgress, GitStatus, Handoff, HandoffOption,
+    HostResources, IssueCandidates, IssueComment, IssueDetail, IssueEdit, IssueListing, IssueQuery,
+    IssueRef, IssueScope, IssueThread, ItemId, LabelCandidate, LineComment, LineCount, Lineage,
+    LineageChanges, Listing, LocalServer, Media, ModelChoice, Outgoing, Permissions, ProjectScript,
     PullRequestAction, PullRequestActivity, PullRequestAt, PullRequestDetail, PullRequestDiff,
     PullRequestEdit, PullRequestListing, PullRequestQuery, PullRequestStack, Refs, RemoteBranches,
     Repository, RequestId, ResolvedPullRequest, ReviewGuideState, ReviewThread, ReviewVerdict,
@@ -176,6 +176,7 @@ impl Thread {
             items BrowserView { connection: connection.to_owned(), tab: tab.to_owned(), width, height };
         terminal_events(terminal: &str, cols: u16, rows: u16) -> Stream<TerminalEvent> =>
             items Terminal { terminal: terminal.to_owned(), cols, rows };
+        command_output(item: ItemId) -> Stream<CommandOutputFrame> => items CommandOutput { item };
     }
 
     pub async fn fork(&self, turn: u64, thread: Option<String>) -> Result<String, String> {
