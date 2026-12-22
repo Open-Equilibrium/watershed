@@ -4,7 +4,7 @@ use liquid_app_runtime::{AppError, AppErrorKind, Host, ViewRequest};
 use serde_json::{Value, json};
 
 use crate::app::Declaration;
-use crate::workspace::{Loaded, Workspace};
+use crate::workspace::Workspace;
 use crate::{AppBlock, AppCall, AppRuntime, BlockId, Error, MemoryStore, PageId};
 
 pub(crate) struct AppCopy {
@@ -52,10 +52,7 @@ impl AppCopy {
         let written = self
             .fork
             .reconcile_app(&self.block, &area, &declared, true)?;
-        for (document, doc) in written.new {
-            self.fork.docs.insert(document, Loaded::new(doc, 0));
-        }
-        Ok(())
+        self.fork.rehearse_tables(&self.block, &self.call, written)
     }
 
     pub(crate) fn query(&mut self, name: &str, args: Value) -> Result<Value, AppError> {
@@ -74,12 +71,12 @@ impl Host for AppCopy {
                 Ok(json!({"value": self.query(&name, args)?}))
             }
             ViewRequest::Action { name, args } => {
-                let run = self
+                let value = self
                     .fork
-                    .run_action(&self.page, &self.block, &self.call, &name, args)
+                    .rehearse_action(&self.page, &self.block, &self.call, &name, args)
                     .map_err(refusal)?;
                 self.actions += 1;
-                Ok(run.value)
+                Ok(value)
             }
         }
     }

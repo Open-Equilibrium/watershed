@@ -460,3 +460,52 @@ export default () => {
     let typed = session.run("app press", key).unwrap();
     assert!(typed["ui"].as_str().unwrap().contains("Enter"), "{typed}");
 }
+
+#[test]
+fn a_draft_keeps_its_new_tables_after_a_refused_action_and_a_deletion() {
+    let mut s = Session::new();
+    s.write(
+        "app.ts",
+        r#"import {action, app, query, table, text} from "liquid:app";
+        const notes = table("Notes", {name: text()});
+        export default app({
+          tables: {notes},
+          queries: {names: query((db) => db.table(notes).list().map((row) => row.fields.name))},
+          actions: {
+            add: action({description: "Add"}, (db) => { db.table(notes).insert({name: "milk"}); }),
+            refuse: action({description: "Refuse"}, () => { throw new Error("not now"); }),
+            clear: action({description: "Clear"}, (db) => {
+              for (const row of db.table(notes).list()) db.table(notes).remove(row.id);
+            }),
+          },
+        });"#,
+    )
+    .unwrap();
+    s.write(
+        "ui.tsx",
+        r#"import {useAction, useQuery} from "liquid:app";
+        export default function UI() {
+          const [add, refuse, clear] = [useAction("add"), useAction("refuse"), useAction("clear")];
+          const names = useQuery("names") ?? [];
+          return <main>
+            <p>{names.length} notes</p>
+            <button onClick={() => add()}>Add</button>
+            <button onClick={() => refuse().catch(() => {})}>Refuse</button>
+            <button onClick={() => clear()}>Clear</button>
+          </main>;
+        }"#,
+    )
+    .unwrap();
+    s.button();
+    let mut press = |element: &str| {
+        let pressed = s.run("app press", json!({"element": element})).unwrap();
+        (pressed["ui"].to_string(), pressed["errors"].to_string())
+    };
+    assert!(press("#1").0.contains("1 notes"));
+    press("#2");
+    let (ui, errors) = press("#1");
+    assert!(ui.contains("2 notes"), "{ui} {errors}");
+    let (ui, errors) = press("#3");
+    assert!(ui.contains("0 notes"), "{ui} {errors}");
+    assert!(!errors.contains("not connected"), "{errors}");
+}
