@@ -673,6 +673,14 @@ class SessionBackend {
   Future<String> saveFile(String path) => _session.filesSave(path: path);
   Future<String> htmlRenderPage(String attachment, String title) =>
       _session.htmlRenderPage(attachment: attachment, title: title);
+  Future<BridgeFileAsset> attachmentMedia(BridgeAttachment file) => _session
+      .attachmentMedia(id: file.id, name: file.name, mimeType: file.mimeType);
+  Future<String> saveAttachment(BridgeAttachment file) => _session
+      .attachmentSave(id: file.id, name: file.name, mimeType: file.mimeType);
+  Future<BridgeFileAsset> fileMedia(String path) =>
+      _session.fileMedia(path: path);
+  Future<void> recoverFromLimit({bool? resume, bool? snooze}) =>
+      _session.recoverFromLimit(resume: resume, snooze: snooze);
 
   void close() => _live.close()?.dispose();
 }

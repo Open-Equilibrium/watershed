@@ -251,6 +251,10 @@ enum Fixed {
   browserReload('Refresh', Area.browser, '⌘R', [
     Keys(LogicalKeyboardKey.keyR, meta: true),
   ], repeats: false),
+  nextOrPreviousTab('Next or previous tab', Area.app, '⌃⇥ ⌃⇧⇥', [
+    Keys(LogicalKeyboardKey.tab, control: true),
+    Keys(LogicalKeyboardKey.tab, control: true, shift: true),
+  ]),
   switchWorkspace('Switch to a Workspace', Area.app, '⌥⌘1–⌥⌘9', [
     Keys(LogicalKeyboardKey.digit1, meta: true, alt: true),
     Keys(LogicalKeyboardKey.digit2, meta: true, alt: true),
@@ -316,6 +320,38 @@ enum Command {
     'New Page',
     Area.app,
     Keys(LogicalKeyboardKey.keyN, meta: true, shift: true),
+  ),
+  newTab(
+    'New tab',
+    Area.app,
+    Keys(LogicalKeyboardKey.keyT, meta: true),
+    liquid: true,
+  ),
+  closeTab('Close tab', Area.app, Keys(LogicalKeyboardKey.keyW, meta: true)),
+  reopenTab(
+    'Reopen closed tab',
+    Area.app,
+    Keys(LogicalKeyboardKey.keyT, meta: true, shift: true),
+  ),
+  nextTab(
+    'Next tab',
+    Area.app,
+    Keys(LogicalKeyboardKey.arrowRight, meta: true, alt: true),
+  ),
+  previousTab(
+    'Previous tab',
+    Area.app,
+    Keys(LogicalKeyboardKey.arrowLeft, meta: true, alt: true),
+  ),
+  previousThread(
+    'Previous thread',
+    Area.app,
+    Keys(LogicalKeyboardKey.bracketLeft, meta: true, shift: true),
+  ),
+  nextThread(
+    'Next thread',
+    Area.app,
+    Keys(LogicalKeyboardKey.bracketRight, meta: true, shift: true),
   ),
   settings('Settings…', Area.app, Keys(LogicalKeyboardKey.comma, meta: true)),
   commandCenter(
@@ -397,6 +433,36 @@ enum Command {
     Area.app,
     Keys(LogicalKeyboardKey.keyF, meta: true, shift: true),
   ),
+  chooseModel(
+    'Choose the model',
+    Area.app,
+    Keys(LogicalKeyboardKey.keyM, meta: true, shift: true),
+  ),
+  chooseEffort(
+    'Choose the effort',
+    Area.app,
+    Keys(LogicalKeyboardKey.keyE, meta: true, shift: true),
+  ),
+  choosePermissions(
+    'Choose the permissions',
+    Area.app,
+    Keys(LogicalKeyboardKey.keyA, meta: true, shift: true),
+  ),
+  chooseWorkspace(
+    'Choose the checkout or a new worktree',
+    Area.app,
+    Keys(LogicalKeyboardKey.keyX, meta: true, shift: true),
+  ),
+  chooseBranch(
+    'Choose the branch',
+    Area.app,
+    Keys(LogicalKeyboardKey.keyG, meta: true, shift: true),
+  ),
+  chooseHost(
+    'Choose the agent host',
+    Area.app,
+    Keys(LogicalKeyboardKey.keyH, meta: true, shift: true),
+  ),
   dismissNotice(
     'Dismiss a notification',
     Area.app,
@@ -408,7 +474,7 @@ enum Command {
     Keys(LogicalKeyboardKey.enter),
   ),
   queue(
-    'Queue a follow-up',
+    'Queue, or send and move on',
     Area.input,
     Keys(LogicalKeyboardKey.enter, meta: true),
   ),
@@ -416,6 +482,11 @@ enum Command {
     'Send and start a new thread',
     Area.input,
     Keys(LogicalKeyboardKey.enter, meta: true, alt: true),
+  ),
+  stash(
+    'Stash the prompt, or open the stash',
+    Area.input,
+    Keys(LogicalKeyboardKey.keyS, meta: true),
   ),
   steerQueued(
     'Send the queued message now',
@@ -488,6 +559,11 @@ const _menuCommands = {
   Command.settings,
   Command.newSession,
   Command.newPage,
+  Command.newTab,
+  Command.closeTab,
+  Command.reopenTab,
+  Command.nextTab,
+  Command.previousTab,
   Command.diff,
   Command.terminal,
   Command.usage,
@@ -520,7 +596,6 @@ final _reserved = <(Area?, Keys, String)>[
   for (final keys in Fixed.switchWorkspace.keys)
     (null, keys, 'switching Workspaces'),
   (null, const Keys(LogicalKeyboardKey.keyQ, meta: true), 'Quit'),
-  (null, const Keys(LogicalKeyboardKey.keyW, meta: true), 'Close'),
   (null, const Keys(LogicalKeyboardKey.keyH, meta: true), 'Hide'),
   (
     null,

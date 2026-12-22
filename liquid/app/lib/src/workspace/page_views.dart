@@ -282,7 +282,7 @@ class PageViews extends ChangeNotifier {
 
   final fullBoard = ValueNotifier<BridgeView?>(null);
 
-  final focusBoard = ValueNotifier<String?>(null);
+  final focusBlock = ValueNotifier<String?>(null);
 
   final cellDrops = <String, CellDrop>{};
 
@@ -386,7 +386,7 @@ class PageViews extends ChangeNotifier {
     _after = null;
     _reveal = null;
     caret.value = null;
-    focusBoard.value = null;
+    focusBlock.value = null;
   }
 
   void _landSeek() {
@@ -744,7 +744,7 @@ class PageViews extends ChangeNotifier {
       board.dispose();
     }
     fullBoard.dispose();
-    focusBoard.dispose();
+    focusBlock.dispose();
     ready.dispose();
     unawaited(_settled.close());
     unawaited(_written.close());

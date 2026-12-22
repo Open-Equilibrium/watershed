@@ -44,6 +44,18 @@ class AppMenuBar extends StatelessWidget {
             provided(PlatformProvidedMenuItemType.quit),
           ],
         ),
+        PlatformMenu(
+          label: 'Tab',
+          menus: [
+            PlatformMenuItemGroup(
+              members: [item(Command.newTab), item(Command.reopenTab)],
+            ),
+            PlatformMenuItemGroup(
+              members: [item(Command.nextTab), item(Command.previousTab)],
+            ),
+            PlatformMenuItemGroup(members: [item(Command.closeTab)]),
+          ],
+        ),
         PlatformMenu(label: 'Page', menus: [item(Command.newPage)]),
         PlatformMenu(
           label: 'Thread',

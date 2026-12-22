@@ -157,8 +157,17 @@ abstract final class LucideIcons {
   static const link = IconData(0xe102, fontFamily: _family);
   static const link2 = IconData(0xe103, fontFamily: _family);
   static const unlink2 = IconData(0xe19d, fontFamily: _family);
+  static const bookmark = IconData(0xe060, fontFamily: _family);
   static const fileText = IconData(0xe0cc, fontFamily: _family);
   static const externalLink = IconData(0xe0b9, fontFamily: _family);
   static const fileSpreadsheet = IconData(0xe326, fontFamily: _family);
   static const folderOpen = IconData(0xe247, fontFamily: _family);
+  static const squarePen = IconData(0xe172, fontFamily: _family);
+  static const circleAlert = IconData(0xe077, fontFamily: _family);
+  static const hammer = IconData(0xe0ec, fontFamily: _family);
+  static const smartphone = IconData(0xe163, fontFamily: _family);
+  static const arrowRightLeft = IconData(0xe417, fontFamily: _family);
+  static const circleStop = IconData(0xe083, fontFamily: _family);
+  static const imageOff = IconData(0xe1c0, fontFamily: _family);
+  static const messageCircle = IconData(0xe116, fontFamily: _family);
 }

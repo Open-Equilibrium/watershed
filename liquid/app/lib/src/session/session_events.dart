@@ -7,6 +7,7 @@ extension ThreadEvents on ThreadSession {
     _held = null;
     _byId.clear();
     handoff.value = snapshot.handoff;
+    activity.value = snapshot.activity;
     tools.restore(snapshot);
     for (final BridgeTranscriptItem(:item, :turn, :text)
         in snapshot.transcript) {
@@ -25,8 +26,6 @@ extension ThreadEvents on ThreadSession {
     id: item.id,
     kind: item.kind,
     turn: turn,
-    tool: item.tool,
-    target: item.target,
     routine: item.routine,
     messageId: item.messageId,
     warning: item.warning,
@@ -177,6 +176,8 @@ extension ThreadEvents on ThreadSession {
       case BridgeEventKind.modelRequestCompleted:
         totals.value = totals.value.add(event.usage!);
         unawaited(readStatistics());
+      case BridgeEventKind.activityChanged:
+        activity.value = event.activity ?? idleActivity;
       case BridgeEventKind.threadChanged:
         unawaited(readHandoff());
         unawaited(_readTitle());

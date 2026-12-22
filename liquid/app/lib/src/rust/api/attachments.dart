@@ -13,6 +13,7 @@ class BridgeAttachment {
   final BridgeAttachmentKind kind;
   final String id;
   final String name;
+  final String shown;
   final String mimeType;
   final PlatformInt64 sizeBytes;
 
@@ -20,6 +21,7 @@ class BridgeAttachment {
     required this.kind,
     required this.id,
     required this.name,
+    required this.shown,
     required this.mimeType,
     required this.sizeBytes,
   });
@@ -29,6 +31,7 @@ class BridgeAttachment {
       kind.hashCode ^
       id.hashCode ^
       name.hashCode ^
+      shown.hashCode ^
       mimeType.hashCode ^
       sizeBytes.hashCode;
 
@@ -40,6 +43,7 @@ class BridgeAttachment {
           kind == other.kind &&
           id == other.id &&
           name == other.name &&
+          shown == other.shown &&
           mimeType == other.mimeType &&
           sizeBytes == other.sizeBytes;
 }

@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/whiteboard/board_controller.dart';
 import 'package:liquid/src/workspace/formula_field.dart';
+import 'package:liquid/src/workspace/slash_commands.dart';
 import 'package:liquid/src/workspace/table_block.dart';
 import 'package:liquid/src/workspace/whiteboard_block.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
@@ -14,6 +15,25 @@ import 'focus_kit.dart';
 import 'page_kit.dart';
 
 void main() {
+  test('a Conversation is found by what people call it, after the Blocks that '
+      'are named so', () {
+    List<String> labels(String query) => [
+      for (final command in slashCommandsFor(query)) command.label,
+    ];
+    for (final word in [
+      'chat',
+      'message',
+      'messages',
+      'mail',
+      'thread',
+      'conversation',
+    ]) {
+      expect(labels(word), ['Conversation'], reason: word);
+    }
+    expect(labels('ma'), ['Math', 'Conversation']);
+    expect(labels('').where((label) => label == 'Conversation'), hasLength(1));
+  });
+
   final kit = PageKit(statusBar: true);
 
   Future<void> show(WidgetTester tester, List<String> texts) =>

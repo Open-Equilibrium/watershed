@@ -692,6 +692,8 @@ class MenuButtonState<T> extends State<MenuButton<T>> {
     super.dispose();
   }
 
+  void toggle() => _menu.isShowing ? hide() : show();
+
   void show() {
     _returnTo = widget.icon == null
         ? FocusManager.instance.primaryFocus
@@ -714,9 +716,7 @@ class MenuButtonState<T> extends State<MenuButton<T>> {
 
   @override
   Widget build(BuildContext context) {
-    final onTap = widget.enabled
-        ? () => _menu.isShowing ? hide() : show()
-        : null;
+    final onTap = widget.enabled ? toggle : null;
     final Widget trigger;
     if (widget.trigger case final build?) {
       trigger = build(onTap);

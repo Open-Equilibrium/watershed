@@ -58,6 +58,8 @@
   --ws-row-menu: 32px;
   --ws-width-side: 240px;
   --ws-width-menu: 256px;
+  --ws-width-tab: 200px;
+  --ws-width-tab-min: 120px;
   --ws-width-reading: 708px;
   --ws-width-version: 80px;
   --ws-width-time: 140px;

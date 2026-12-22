@@ -29,10 +29,13 @@ StartPlace startOf(ThreadSession thread) => thread.draft
         root: thread.root,
       );
 
-void startSession(SessionState state, StartPlace start) => state.newSession(
-  start: (address: start.address, root: start.root),
-  environment: start.environment,
-);
+void startSession(SessionState state, StartPlace start) {
+  state.revealThread?.call();
+  state.newSession(
+    start: (address: start.address, root: start.root),
+    environment: start.environment,
+  );
+}
 
 bool refusedWhileRunning(SessionState state, ThreadSession thread) {
   if (thread.status.value == RunStatus.idle) return false;

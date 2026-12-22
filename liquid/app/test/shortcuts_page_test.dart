@@ -55,6 +55,7 @@ void main() {
       press(tester, key, holding: LogicalKeyboardKey.metaLeft);
 
   Future<void> tapText(WidgetTester tester, String text) async {
+    await tester.ensureVisible(find.text(text));
     await tester.tap(find.text(text));
     await tester.pumpAndSettle();
   }
@@ -88,7 +89,6 @@ void main() {
     expect(shortcuts.value.bindings(Command.focusInput), [metaN]);
     expect(shortcuts.value.bindings(Command.newSession), isEmpty);
 
-    await tester.ensureVisible(find.text('Reset all to defaults'));
     await tapText(tester, 'Reset all to defaults');
     expect(shortcuts.value, ShortcutSettings.standard());
   });

@@ -22,6 +22,7 @@ import 'project_settings.dart';
 import 'terminal.dart';
 import 'thread.dart';
 import 'thread_tools.dart';
+import 'timeline.dart';
 import 'usage.dart';
 import 'workflows.dart';
 
@@ -332,6 +333,18 @@ abstract class AgentSession implements RustOpaqueInterface {
     required List<BridgeSecretValue> values,
   });
 
+  Future<BridgeFileAsset> attachmentMedia({
+    required String id,
+    required String name,
+    required String mimeType,
+  });
+
+  Future<String> attachmentSave({
+    required String id,
+    required String name,
+    required String mimeType,
+  });
+
   Stream<List<BridgeAutomation>> automationsEvents();
 
   Future<void> automationsStop();
@@ -402,6 +415,8 @@ abstract class AgentSession implements RustOpaqueInterface {
 
   Future<String> exportRecord({required String host, required String day});
 
+  Future<BridgeFileAsset> fileMedia({required String path});
+
   Future<BridgeFileShell> fileShell();
 
   Future<BridgeFileAsset> filesAsset({required String path});
@@ -471,6 +486,8 @@ abstract class AgentSession implements RustOpaqueInterface {
   Future<void> previewOpen({required PlatformInt64 port});
 
   Future<List<BridgeProjectScript>> projectScripts();
+
+  Future<void> recoverFromLimit({bool? resume, bool? snooze});
 
   Future<List<BridgeRepository>> repositories();
 

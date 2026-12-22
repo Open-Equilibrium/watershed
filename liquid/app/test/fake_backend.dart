@@ -21,10 +21,12 @@ import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/terminal.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/rust/api/thread_tools.dart';
+import 'package:liquid/src/rust/api/timeline.dart';
 import 'package:liquid/src/rust/api/usage.dart';
 import 'package:liquid/src/rust/api/workflows.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/backend.dart';
+import 'package:liquid/src/session/chat_items.dart' show idleActivity;
 import 'package:liquid/src/settings/host_settings_pane.dart';
 import 'package:liquid/src/settings/snooze_options.dart';
 
@@ -128,6 +130,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
   BridgeHostSettings hostSettingsValue = fakeHostSettings();
   Object? hostSettingsError;
   List<BridgeModelFavorite> favoriteList = [];
+  BridgeCatalog catalogValue = const BridgeCatalog(commands: [], skills: []);
   final catalogTools = <(BridgeSetChoice, BridgeToolChanges)>[];
   final textGenerationGates = <String, Completer<void>>{};
   bool onlyInWorktree = false;
@@ -220,6 +223,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
       kind: kind,
       id: 'att-${++_uploads}',
       name: name,
+      shown: name,
       mimeType: mimeType,
       sizeBytes: bytes.length,
     );
@@ -623,7 +627,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
     BridgeToolChanges changes = noToolChanges,
   }) async {
     catalogTools.add((choice, changes));
-    return const BridgeCatalog(commands: [], skills: []);
+    return catalogValue;
   }
 
   @override
@@ -903,6 +907,7 @@ BridgeAgent agentOf(
   List<String>? threads,
   int? nextRunMs,
   String? set,
+  BridgePermissions permissions = BridgePermissions.supervised,
 }) => BridgeAgent(
   id: 'agent-$name',
   setId: set,
@@ -917,7 +922,7 @@ BridgeAgent agentOf(
     optionIds: [],
     values: [],
   ),
-  permissions: BridgePermissions.supervised,
+  permissions: permissions,
   memory: '/home/agents/agent-$name/memory',
   thread: thread ?? 'thread-$name',
   threads: threads ?? [thread ?? 'thread-$name'],
@@ -1017,6 +1022,7 @@ class FakeSession with CallHooks implements SessionBackend {
     transcript: current.transcript,
     requests: current.requests,
     handoff: handoff ?? current.handoff,
+    activity: current.activity,
     tools: tools,
     instructions: instructionSources,
   );
@@ -1133,7 +1139,10 @@ class FakeSession with CallHooks implements SessionBackend {
   BridgePermissions? mode;
 
   @override
-  Future<BridgePermissions?> permissions() async => mode;
+  Future<BridgePermissions?> permissions() async {
+    await hook('permissions');
+    return mode;
+  }
 
   @override
   Future<void> setModel(BridgeModelChoice model) async {
@@ -1547,6 +1556,34 @@ class FakeSession with CallHooks implements SessionBackend {
 
   Object? writeError;
   final renderPages = <String, String>{};
+
+  final media = <String, BridgeFileAsset>{};
+  Object? limitError;
+
+  BridgeFileAsset _media(String key) {
+    calls.add('media $key');
+    return media[key] ?? (throw Exception('$key is not stored'));
+  }
+
+  @override
+  Future<BridgeFileAsset> attachmentMedia(BridgeAttachment file) async =>
+      _media(file.id);
+
+  @override
+  Future<String> saveAttachment(BridgeAttachment file) async {
+    calls.add('save attachment ${file.id}');
+    return '/Downloads/${file.name}';
+  }
+
+  @override
+  Future<BridgeFileAsset> fileMedia(String path) async => _media(path);
+
+  @override
+  Future<void> recoverFromLimit({bool? resume, bool? snooze}) async {
+    calls.add('recover resume=$resume snooze=$snooze');
+    await hook('recover');
+    if (limitError case final error?) throw error;
+  }
 
   @override
   Future<String> htmlRenderPage(String attachment, String title) async {
@@ -2213,6 +2250,7 @@ BridgeSnapshot snapshotOf({
   BridgeHandoff? handoff,
   BridgeThreadTools? tools,
   List<BridgeInstructionSource> instructions = const [],
+  BridgeThreadActivity activity = idleActivity,
 }) => BridgeSnapshot(
   sequence: sequence,
   turns: turns,
@@ -2221,6 +2259,7 @@ BridgeSnapshot snapshotOf({
   handoff: handoff,
   tools: tools,
   instructions: instructions,
+  activity: activity,
 );
 
 BridgeEvent event(
@@ -2232,6 +2271,7 @@ BridgeEvent event(
   BridgeUsage? usage,
   BridgeRequest? request,
   String? requestId,
+  BridgeThreadActivity? activity,
 }) => BridgeEvent(
   kind: kind,
   sequence: sequence,
@@ -2241,6 +2281,7 @@ BridgeEvent event(
   usage: usage,
   request: request,
   requestId: requestId,
+  activity: activity,
 );
 
 BridgeItem item(
@@ -2261,6 +2302,12 @@ BridgeItem item(
   BridgeOpening opening = BridgeOpening.none,
   BridgeHtmlRender? render,
   String? sent,
+  bool declined = false,
+  BridgeToolUse? used,
+  BridgeChatEvent? event,
+  int? atMs,
+  List<BridgeAttachment> files = const [],
+  List<BridgeMediaSize> sizes = const [],
 }) => BridgeItem(
   id: id,
   kind: kind,
@@ -2279,6 +2326,12 @@ BridgeItem item(
   opening: opening,
   render: render,
   sent: sent,
+  declined: declined,
+  used: used,
+  event: event,
+  atMs: atMs,
+  files: files,
+  sizes: sizes,
 );
 
 BridgeTaskStep step(String text, BridgeStepStatus status) =>

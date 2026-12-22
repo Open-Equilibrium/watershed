@@ -396,6 +396,19 @@ void main() {
     }
   });
 
+  testWidgets('⌘A selects everything on the board, ⌘⇧A is the app’s', (
+    tester,
+  ) async {
+    await showFocused(tester);
+    await key(tester, LogicalKeyboardKey.keyP);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await chord(tester, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.keyA);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    expect(boardTools.tool, BoardTool.pen);
+    await chord(tester, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.keyA);
+    expect(boardTools.tool, BoardTool.lasso);
+  });
+
   testWidgets('a letter typed into a text box picks no tool', (tester) async {
     await showFocused(tester);
     await key(tester, LogicalKeyboardKey.keyT);

@@ -30,6 +30,7 @@ import 'repository_source_actions.dart';
 import 'repository_tabs.dart';
 import 'repository_toolbar.dart';
 import 'section/section_links.dart' show sourceLinkOf;
+import 'source_kind.dart' show sourceListName;
 import 'workspace_state.dart';
 
 class RepositoryListPage extends StatefulWidget {
@@ -430,11 +431,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     BridgeSourceList.branches => 'branches',
   };
 
-  String get _listTitle => switch (_kind) {
-    BridgeSourceList.pullRequests => 'Pull requests',
-    BridgeSourceList.issues => 'Issues',
-    BridgeSourceList.branches => 'Branches',
-  };
+  String get _listTitle => sourceListName(_kind);
 
   bool get _filtered =>
       _search.isNotEmpty || chipsOf(_filters, _values).isNotEmpty;

@@ -2,6 +2,7 @@ mod automation;
 pub(crate) mod browser;
 mod capability;
 mod chart;
+mod conversation;
 pub(crate) mod database;
 mod drawing;
 mod git;
@@ -14,6 +15,7 @@ mod role;
 mod section;
 pub(crate) mod source;
 mod thread_tools;
+mod timeline;
 mod visible;
 mod workspace;
 
