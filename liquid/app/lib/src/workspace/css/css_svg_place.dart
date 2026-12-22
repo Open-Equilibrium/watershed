@@ -61,7 +61,7 @@ Rect? boundsOf(Box box, Rect view, [WordBounds? worded]) {
       return whole;
     default:
       return outlinedShapes.contains(box.tag)
-          ? pathOf(box, view.size).getBounds()
+          ? shapeOf(box, view.size).bounds
           : null;
   }
 }

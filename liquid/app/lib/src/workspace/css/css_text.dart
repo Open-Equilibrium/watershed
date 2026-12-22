@@ -454,7 +454,7 @@ final class TextInk {
         !_reaches.hasMatch(words)) {
       return draw();
     }
-    final reach = math.min(thick, 13.0);
+    final reach = math.min(thick, 13.0).floorToDouble();
     final layer = band.inflate(thick * 2);
     canvas.saveLayer(layer, Paint());
     draw();
@@ -463,9 +463,14 @@ final class TextInk {
         layer,
         Paint()
           ..blendMode = BlendMode.dstOut
+          ..colorFilter = _hard,
+      )
+      ..saveLayer(
+        layer,
+        Paint()
           ..imageFilter = ui.ImageFilter.dilate(
             radiusX: reach,
-            radiusY: band.height,
+            radiusY: band.height.ceilToDouble(),
           ),
       )
       ..clipRect(band);
@@ -474,8 +479,16 @@ final class TextInk {
     _words(canvas, at, part, pieces, host.style, const Color(0xff000000));
     canvas
       ..restore()
+      ..restore()
       ..restore();
   }
+
+  static const _hard = ColorFilter.matrix([
+    ...[1, 0, 0, 0, 0],
+    ...[0, 1, 0, 0, 0],
+    ...[0, 0, 1, 0, 0],
+    ...[0, 0, 0, 255, -127],
+  ]);
 
   static final _reaches = RegExp(
     r'[^\sa-fh-ik-or-xzA-IK-PR-Z0-9.:!?*+\-=<>#%&~]',

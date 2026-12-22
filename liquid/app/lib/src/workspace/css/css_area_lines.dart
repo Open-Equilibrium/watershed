@@ -50,6 +50,7 @@ final class AreaLines extends CustomPainter {
     final (seat, here) = (seatOf(box).dy, box.childPlace.dy);
     var from = 0;
     for (final line in whole.computeLineMetrics()) {
+      if (from >= words.length) break;
       final range = whole.getLineBoundary(TextPosition(offset: from));
       final part = words.substring(range.start, range.end);
       from = range.end;

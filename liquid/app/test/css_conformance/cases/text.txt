@@ -617,3 +617,8 @@ p { margin: 0; text-align: justify; font: 16px/24px Ahem; } sub { font-size: .7e
 p { margin: 0; text-align: justify; font: 16px/24px Ahem; } i { font-style: normal; } b { font-weight: 400; word-spacing: 6px; }
 ---
 <p>{"XX XXX\u00a0X XX"} <i>{"X\u00a0X"}</i> XX XXX XX XX <b>{"XX\u00a0XX X"}</b> X XXX</p>
+
+=== underlines-leave-hard-gaps widths=300 paint=1
+p { margin: 0 0 6px; font: 32px/40px Ahem; color: rgb(0 0 0 / .3); text-decoration: underline #000; text-underline-offset: 2px; } .b { font-size: 25px; } .c { font-size: 21px; }
+---
+<main><p>XpX</p><p className="b">XpX</p><p className="c">XÉpX</p></main>

@@ -6,6 +6,7 @@ import 'package:vector_math/vector_math_64.dart' show Matrix4;
 import 'css_border.dart';
 import 'css_box.dart';
 import 'css_path.dart';
+import 'css_reach.dart';
 import 'css_style.dart';
 import 'css_value.dart';
 
@@ -144,18 +145,32 @@ bool sameOutline(Box a, Box b) => const [
   ...['d', 'x', 'y', 'cx', 'cy', 'r', 'rx', 'ry', 'width', 'height'],
 ].every((name) => same(a.base.map[name], b.base.map[name]));
 
-typedef ShapePath = ({Size view, CssStyle? moved, Path path});
+typedef ShapePath = ({Size view, CssStyle? moved, Path path, Rect bounds});
 
-Path pathOf(Box box, Size view) {
+Path pathOf(Box box, Size view) => shapeOf(box, view).path;
+
+ShapePath shapeOf(Box box, Size view) {
   final held = box.shapeCache;
-  final path = held is ShapePath && held.view == view && held.moved == box.moved
-      ? held.path
-      : _pathOf(box, view);
-  box.shapeCache = (view: view, moved: box.moved, path: path);
-  return path
-    ..fillType = box.style.str('fill-rule') == 'evenodd'
-        ? PathFillType.evenOdd
-        : PathFillType.nonZero;
+  final shape =
+      held is ShapePath && held.view == view && held.moved == box.moved
+      ? held
+      : _shapeOf(box, view);
+  shape.path.fillType = box.style.str('fill-rule') == 'evenodd'
+      ? PathFillType.evenOdd
+      : PathFillType.nonZero;
+  box.shapeCache = shape;
+  return shape;
+}
+
+ShapePath _shapeOf(Box box, Size view) {
+  final reach = box.tag == 'path' ? Reach() : null;
+  final path = _pathOf(box, view, reach);
+  return (
+    view: view,
+    moved: box.moved,
+    path: path,
+    bounds: reach?.box ?? path.getBounds(),
+  );
 }
 
 List<Offset> pointsOf(Box box) {
@@ -208,12 +223,15 @@ bool sharpBox(Box box) =>
     (givenLength(box, 'rx', Size.zero) ?? 0) <= 0 &&
     (givenLength(box, 'ry', Size.zero) ?? 0) <= 0;
 
-Path _pathOf(Box box, Size view) {
+Path _pathOf(Box box, Size view, Reach? reach) {
   double? given(String name) => givenLength(box, name, view);
   double at(String name) => given(name) ?? 0;
   switch (box.tag) {
     case 'path':
-      return svgPath('${box.style.map['d'] ?? box.props['d'] ?? ''}');
+      return svgPath(
+        '${box.style.map['d'] ?? box.props['d'] ?? ''}',
+        reach: reach,
+      );
     case 'rect':
       final (width, height) = (at('width'), at('height'));
       if (width <= 0 || height <= 0) return Path();

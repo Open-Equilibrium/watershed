@@ -42,7 +42,10 @@ List<Joint> _jointsOf(Box shape) {
   double at(String name) => number(shape.props[name]);
   switch (shape.tag) {
     case 'path':
-      svgPath('${shape.style.map['d'] ?? shape.props['d'] ?? ''}', made);
+      svgPath(
+        '${shape.style.map['d'] ?? shape.props['d'] ?? ''}',
+        joints: made,
+      );
     case 'line':
       made
         ..start(at('x1'), at('y1'))

@@ -3327,3 +3327,57 @@ p 0 0 300 72 | 0 4 300 16, 0 28 150.41 16, 0 52 80 16
 15x 000*15 -*2 fff*14 - 000*47 -*2
 1x -*17 fff*14 -*50
 1x -*16 fff*15 -*49
+=== underlines-leave-hard-gaps 7205b751
+# 300
+main 0 0 300 132
+ p 0 0 300 40 | 0 4 96 32
+ p.b 0 46 300 40 | 0 53 75 25
+ p.c 0 92 300 40 | 0 101 84 21
+:
+3x fff
+2x -*33 fff*30 -*34
+23x b2b2b2*31 -*2 fff*30 -*2 b2b2b2*30 -*2
+3x b2b2b2*31 -*34 b2b2b2*30 -*2
+4x b2b2b2*31 a9a9a9*2 b2b2b2*30 a9a9a9*2 b2b2b2*30 -*2
+3x -*97
+14x fff
+2x -*26 fff*23 -*27
+17x b2b2b2*24 -*2 fff*23 -*2 b2b2b2*23 -*2
+1x b2b2b2*24 -*3 fff*21 -*3 b2b2b2*23 -*2
+2x b2b2b2*24 -*27 b2b2b2*23 -*2
+3x b2b2b2*24 ababab*2 b2b2b2*23 ababab*2 b2b2b2*23 -*2
+2x -*76
+21x fff
+2x -*43 fff*19 -*23
+14x b2b2b2*20 acacac adadad b2b2b2*19 -*2 fff*19 -*2 b2b2b2*19 -*2
+1x b2b2b2*20 acacac adadad b2b2b2*19 -*3 fff*17 -*3 b2b2b2*19 -*2
+2x b2b2b2*20 -*44 b2b2b2*19 -*2
+2x b2b2b2*20 -*23 b2b2b2*19 acacac adadad b2b2b2*19 -*2
+2x -*85
+# 300 2x
+main 0 0 300 132
+ p 0 0 300 40 | 0 4 96 32
+ p.b 0 46 300 40 | 0 53.5 75 25
+ p.c 0 92 300 40 | 0 101.5 84 21
+:
+3x fff
+1x -*32 fff*31 -*33
+24x b2b2b2*31 - fff*31 - b2b2b2*31 -
+2x b2b2b2*31 -*33 b2b2b2*31 -
+5x b2b2b2*31 a4a4a4 b2b2b2*31 a4a4a4 b2b2b2*31 -
+1x -*96
+16x fff
+2x -*25 fff*24 -*26
+18x b2b2b2*24 - fff*24 - b2b2b2*24 -
+2x b2b2b2*24 -*26 b2b2b2*24 -
+4x b2b2b2*24 a4a4a4 b2b2b2*24 a4a4a4 b2b2b2*24 -
+1x -*75
+22x fff
+1x -*42 fff*20 -*22
+15x b2b2b2*20 a6a6a6 b2b2b2*20 - fff*20 - b2b2b2*20 -
+1x b2b2b2*20 a6a6a6 b2b2b2*20 -*22 b2b2b2*20 -
+1x b2b2b2*20 -*43 b2b2b2*20 -
+1x b2b2b2*20 - fff*20 - b2b2b2*20 a6a6a6 b2b2b2*20 -
+1x b2b2b2*20 - fff -*18 fff - b2b2b2*20 a6a6a6 b2b2b2*20 -
+1x b2b2b2*20 - fff - 000*16 - fff - b2b2b2*20 a6a6a6 b2b2b2*20 -
+1x -*21 fff -*18 fff -*43

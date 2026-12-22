@@ -113,7 +113,7 @@ final class SvgPainter {
         _nested(canvas, box);
       default:
         if (box.style.visible) {
-          _path(canvas, box, pathOf(box, view.size), alpha);
+          _path(canvas, box, shapeOf(box, view.size), alpha);
         }
     }
   }
@@ -142,7 +142,7 @@ final class SvgPainter {
     final outer = _context;
     _context = (
       shape: shape,
-      bounds: pathOf(shape, view.size).getBounds(),
+      bounds: shapeOf(shape, view.size).bounds,
       at: Matrix4.fromFloat64List(canvas.getTransform()),
     );
     for (final (id, joint, side) in markersOn(shape)) {
@@ -247,8 +247,9 @@ final class SvgPainter {
       };
   }
 
-  void _path(Canvas canvas, Box box, Path path, double alpha) {
-    final bounds = path.getBounds();
+  void _path(Canvas canvas, Box box, ShapePath shape, double alpha) {
+    final path = shape.path;
+    final bounds = shape.bounds;
     final crisp = _crisp.contains(box.style.str('shape-rendering'));
     for (final name in paintOrder(box.style)) {
       switch (name) {
