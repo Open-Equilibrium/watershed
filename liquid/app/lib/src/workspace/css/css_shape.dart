@@ -37,7 +37,7 @@ final class Shaped {
        exactDescent = font.descent * size,
        descent = (font.descent * size).roundToDouble(),
        gap = font.gap * size,
-       baseline = paragraph.alphabeticBaseline {
+       baseline = (paragraph.alphabeticBaseline + 0.5).floorToDouble() {
     ascent = exactAscent.roundToDouble();
     if (font.raised) ascent += (0.15 * (ascent + descent)).roundToDouble();
     var (most, least) = _reach(font, size);

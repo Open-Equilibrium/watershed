@@ -31,9 +31,12 @@ final class SvgText {
         : all.replaceAll(RegExp(r'\s+'), ' ').trim();
   }();
 
-  late final double _shift = () {
-    final font = shaper.strut(style);
-    final (up, down) = (font.exactAscent, font.exactDescent);
+  late final Shaped _font = shaper.strut(style);
+
+  double _shift(double scale) {
+    double whole(double length) => (length * scale).roundToDouble() / scale;
+    final up = whole(_font.exactAscent);
+    final down = whole(_font.exactDescent);
     return switch (style.str('dominant-baseline')) {
       'middle' => style.n('x-height') / 2,
       'central' => (up - down) / 2,
@@ -43,7 +46,7 @@ final class SvgText {
       'text-after-edge' || 'text-bottom' || 'ideographic' => -down,
       _ => 0.0,
     };
-  }();
+  }
 
   List<double> _places(String name, double basis) => [
     for (final part
@@ -100,11 +103,12 @@ final class SvgText {
   late final Rect bounds =
       _runs.fold<Rect?>(null, (all, run) {
         final (:shaped, :x, :y) = run;
+        final base = y + _shift(1);
         final rect = Rect.fromLTRB(
           x,
-          y + _shift - shaped.exactAscent,
+          base - shaped.exactAscent,
           x + shaped.width,
-          y + _shift + shaped.exactDescent,
+          base + shaped.exactDescent,
         );
         return all?.expandToInclude(rect) ?? rect;
       }) ??
@@ -115,11 +119,13 @@ final class SvgText {
     final matrix = canvas.getTransform();
     final (across, down, top) = (matrix[1], matrix[5], matrix[13]);
     final flat = across.abs() < 1e-6 && matrix[4].abs() < 1e-6 && down != 0;
+    final grown = math.sqrt((matrix[0] * down - across * matrix[4]).abs());
+    final shift = _shift(grown > 0 ? grown : 1);
     for (final name in paintOrder(style)) {
       final paint = brush(name, bounds);
       if (paint == null) continue;
       for (final (:shaped, :x, :y) in _runs) {
-        final base = y + _shift;
+        final base = y + shift;
         final level = flat
             ? ((top + down * base).roundToDouble() - top) / down
             : base;

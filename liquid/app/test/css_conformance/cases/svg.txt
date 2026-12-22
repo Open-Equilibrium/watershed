@@ -570,3 +570,29 @@ svg { width: 200px; height: 100px; display: block; }
     <text x="110" y="40" fontSize="30" fill="#ff0" stroke="#00f" strokeWidth="2">xx</text>
   </svg>
 </div>
+
+=== text-levels paint=5
+@font-face { font-family: "Hand Test"; src: url("./excalifont.ttf"); }
+svg { width: 330px; height: 190px; display: block; }
+text { font: 13px "Hand Test"; fill: #0f172a; }
+.small { font: 11px "Hand Test"; }
+.wide { font: 22px "Hand Test"; }
+.map { font: 11px "Hand Test"; paint-order: stroke; stroke: #ffffff; stroke-width: 3px; }
+---
+<div className="page">
+  <svg viewBox="0 0 390 224">
+    <g transform="translate(10 14)"><text x="60" y="22" textAnchor="middle" dominantBaseline="central">Gateway</text></g>
+    <text x="150" y="36" dominantBaseline="middle">Gateway</text>
+    <text x="250" y="36">Gateway</text>
+    <text className="small" x="10" y="70" dominantBaseline="central">Queue 12</text>
+    <text className="small" x="90" y="70" dominantBaseline="middle">Queue 12</text>
+    <text className="small" x="170" y="70" dominantBaseline="hanging">Queue 12</text>
+    <text className="small" x="250" y="70">Queue 12</text>
+    <text className="wide" x="10" y="110" dominantBaseline="central">Harbour</text>
+    <text className="wide" x="120" y="110" dominantBaseline="text-before-edge">Harbour</text>
+    <text className="wide" x="240" y="110" dominantBaseline="text-after-edge">Harbour</text>
+    <text className="map" x="20" y="180" transform="rotate(-20 20 180)">Old Town</text>
+    <text className="map" x="120" y="180" transform="rotate(-20 120 180)">Harbour</text>
+    <text className="map" x="220" y="180">Harbour</text>
+  </svg>
+</div>
