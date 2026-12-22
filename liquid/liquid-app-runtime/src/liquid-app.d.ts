@@ -165,7 +165,7 @@ declare global {
     observe(element: AppElement): void; unobserve(element: AppElement): void; disconnect(): void;
   }
   class IntersectionObserver {
-    constructor(run: (entries: { target: AppElement; isIntersecting: boolean; intersectionRatio: number; boundingClientRect: AppRect; intersectionRect: AppRect }[], observer: IntersectionObserver) => void, options?: { threshold?: number | number[] });
+    constructor(run: (entries: { target: AppElement; isIntersecting: boolean; intersectionRatio: number; boundingClientRect: AppRect; intersectionRect: AppRect }[], observer: IntersectionObserver) => void, options?: { root?: AppElement | null; rootMargin?: string; threshold?: number | number[] });
     observe(element: AppElement): void; unobserve(element: AppElement): void; disconnect(): void;
   }
   namespace JSX {

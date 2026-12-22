@@ -1,5 +1,6 @@
 const NONE = new Array(24).fill(0);
 const SIZES = ["offsetLeft", "offsetTop", "offsetWidth", "offsetHeight", "clientLeft", "clientTop", "clientWidth", "clientHeight"];
+const INNER = 8;
 const [SCROLL_X, SCROLL_Y, SCROLL_WIDTH, SCROLL_HEIGHT, CONTENT, SEEN] = [12, 13, 14, 15, 16, 20];
 const SMOOTH = { smooth: true, auto: null, instant: false };
 
@@ -163,17 +164,40 @@ globalThis.ResizeObserver = class ResizeObserver extends Observer {
   }
 };
 
+function margins(given) {
+  const sides = `${given}`.trim().split(/\s+/).map((side) => /^(-?[\d.]+)(px|%)$|^0$/.exec(side));
+  if (sides.length > 4 || sides.includes(null)) throw new Error(`rootMargin takes one to four sizes in px or %, not "${given}"`);
+  const [top, right = top, bottom = top, left = right] = sides.map(([, size = 0, unit]) => (whole) => size * (unit === "%" ? whole / 100 : 1));
+  return { top, right, bottom, left, none: sides.every(([, size = 0]) => Number(size) === 0) };
+}
+
+function shared([x, y, width, height], [left, top, wide, tall]) {
+  const [fromX, fromY] = [Math.max(x, left), Math.max(y, top)];
+  const size = [Math.min(x + width, left + wide) - fromX, Math.min(y + height, top + tall) - fromY];
+  return size.some((side) => side < 0) ? [0, 0, -1, -1] : [fromX, fromY, ...size];
+}
+
 globalThis.IntersectionObserver = class IntersectionObserver extends Observer {
-  #steps;
+  #steps; #root; #margin;
   constructor(run, { root = null, rootMargin = "0px", threshold = 0 } = {}) {
     super(run);
-    if (root !== null || !/^(0(px|%)?\s*)+$/.test(rootMargin)) {
-      throw new Error("IntersectionObserver takes only threshold; what counts is the part people can see, in scroll areas too");
-    }
+    this.#root = root === null ? null : track(nodeOf(root));
+    this.#margin = margins(rootMargin);
     this.#steps = [threshold].flat();
   }
+  #around() {
+    if (this.#root === null) return [page.x, page.y, measuredPage().width, page.height];
+    const box = boxOf(this.#root);
+    return [box[0] + box[INNER], box[1] + box[INNER + 1], box[INNER + 2], box[INNER + 3]];
+  }
+  #seen(box) {
+    if (this.#root === null && this.#margin.none) return box.slice(SEEN);
+    const [x, y, width, height] = this.#around();
+    const { top, right, bottom, left } = this.#margin;
+    return shared(box, [x - left(width), y - top(height), width + left(width) + right(width), height + top(height) + bottom(height)]);
+  }
   changed(box) {
-    const seen = box.slice(SEEN);
+    const seen = this.#seen(box);
     const isIntersecting = seen[2] >= 0;
     const area = box[2] * box[3];
     const ratio = !isIntersecting ? 0 : area > 0 ? Math.min(1, seen[2] * seen[3] / area) : 1;

@@ -28,6 +28,7 @@ class Drawing2D {
   createConicGradient() { throw new Error("createConicGradient is not supported; use createRadialGradient"); }
   measureText() { throw new Error("measureText is not supported; place text with textAlign and textBaseline"); }
   getImageData() { throw new Error("getImageData is not supported; Apps cannot read pixels"); }
+  createImageData() { throw new Error("createImageData is not supported; draw each pixel with fillRect or show an image file"); }
   putImageData() { throw new Error("putImageData is not supported; use fillRect"); }
 }
 const SETTERS = Object.keys(START);

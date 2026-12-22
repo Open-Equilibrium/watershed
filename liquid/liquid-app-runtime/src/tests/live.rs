@@ -296,6 +296,47 @@ fn observers_report_the_first_state_and_every_change() {
 }
 
 #[test]
+fn an_observer_looks_from_its_own_root_and_margin() {
+    let ui = r#"import { useEffect, useRef, useState } from "liquid:app";
+export default function View() {
+  const [box, inner] = [useRef(null), useRef(null)];
+  const [log, setLog] = useState("");
+  useEffect(() => {
+    const said = ([entry]) => setLog((all) => `${all}${entry.isIntersecting ? "in" : "out"} `);
+    const sight = new IntersectionObserver(said, OPTIONS);
+    sight.observe(inner.current);
+    return () => sight.disconnect();
+  }, []);
+  return <div ref={box}>{log}<b ref={inner} /></div>;
+}"#;
+    let place = |id: f64, x: f64, y: f64, side: f64| {
+        let mut numbers = vec![0.0; 25];
+        (numbers[0], numbers[1], numbers[2]) = (id, x, y);
+        (numbers[3], numbers[4]) = (side, side);
+        (numbers[11], numbers[12]) = (side, side);
+        (numbers[23], numbers[24]) = (-1.0, -1.0);
+        numbers
+    };
+    let at = |y: f64| {
+        let boxes = [place(1.0, 0.0, 0.0, 100.0), place(2.0, 0.0, y, 10.0)];
+        control(json!({"op": "measure", "render": 99, "boxes": boxes}))
+    };
+    let said = |options: &str, places: &[f64]| {
+        let ui = ui.replace("OPTIONS", options);
+        let steps: Vec<_> = places.iter().map(|y| at(*y)).collect();
+        shown(run(&ui, &steps).last().unwrap())
+    };
+    assert_eq!(said("{ rootMargin: \"0px\" }", &[50.0]), "out ");
+    assert_eq!(said("{ root: box.current }", &[50.0, 150.0]), "in out ");
+    let wide = "{ root: box.current, rootMargin: \"0px 0px 100% 0px\" }";
+    assert_eq!(said(wide, &[150.0, 211.0]), "in out ");
+    assert_eq!(
+        said("{ rootMargin: \"200px 0%\" }", &[790.0, 811.0]),
+        "in out "
+    );
+}
+
+#[test]
 fn a_failure_names_its_line_and_stays_the_one_that_is_shown() {
     let cases = [
         (
@@ -418,8 +459,8 @@ fn what_an_app_cannot_use_names_its_line_and_what_to_use_instead() {
         ("<p ref=\"mine\" />", "useRef(null)"),
         ("<p onScrollEnd={() => {}} />", "use onScroll"),
         (
-            "<p>{new IntersectionObserver(() => {}, { rootMargin: \"9px\" })}</p>",
-            "only threshold",
+            "<p>{new IntersectionObserver(() => {}, { rootMargin: \"9em\" })}</p>",
+            "sizes in px or %",
         ),
         ("<p>{setTimeout(\"x\", 1)}</p>", "takes a function"),
     ];

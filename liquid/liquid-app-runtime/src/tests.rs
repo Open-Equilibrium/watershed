@@ -450,6 +450,7 @@ fn a_view_with_drawings_and_a_canvas_stays_within_its_bounds() {
             true,
             "1000 lengths",
         ),
+        (canvas("c.createImageData(2, 2);"), true, "fillRect"),
         (canvas("c.setLineDash([\"x\"]);"), true, "finite number"),
         (canvas("c.font = {};"), true, "is text"),
         (canvas("c.moveTo(NaN, 1);"), true, "finite number"),
