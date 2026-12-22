@@ -117,11 +117,13 @@ class WorkspaceGeneralPane extends StatefulWidget {
     required this.state,
     this.dir = 'Workspace',
     this.notifications,
+    this.licenses,
   });
 
   final WorkspaceState state;
   final String dir;
   final Widget? notifications;
+  final Widget? licenses;
 
   @override
   State<WorkspaceGeneralPane> createState() => _WorkspaceGeneralPaneState();
@@ -253,6 +255,8 @@ class _WorkspaceGeneralPaneState extends State<WorkspaceGeneralPane>
           'deciding per area which devices receive it follows later.',
           style: label,
         ),
+        const SizedBox(height: WsMetrics.space6),
+        ?widget.licenses,
       ],
     );
   }

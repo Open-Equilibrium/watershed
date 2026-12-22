@@ -35,6 +35,7 @@ import '../settings/first_start.dart';
 import '../settings/host_pages.dart';
 import '../settings/host_settings_pane.dart' show LiveHost, SettingsPane;
 import '../settings/projects_pane.dart';
+import '../settings/licenses_section.dart';
 import '../settings/providers_pane.dart';
 import '../settings/source_control_pane.dart';
 import '../settings/worktrees_pane.dart';
@@ -1672,6 +1673,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
                       WorkspaceGeneralPane(
                         state: workspace,
                         notifications: notifications,
+                        licenses: const LicensesSection(),
                         dir: switch (widget.workspaces) {
                           final workspaces?
                               when workspaces.entries.isNotEmpty =>
@@ -1681,7 +1683,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
                       ),
                     (null, final notifications?) => SettingsPane(
                       title: 'General',
-                      children: [notifications],
+                      children: [notifications, const LicensesSection()],
                     ),
                     _ => null,
                   },
