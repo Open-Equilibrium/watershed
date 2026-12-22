@@ -65,7 +65,6 @@ mod source_tab;
 mod store;
 mod tab;
 mod text_diff;
-mod tickets;
 mod total;
 mod workspace;
 mod workspace_commit;

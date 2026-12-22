@@ -1169,34 +1169,6 @@ class WorkspaceState {
     }
   }
 
-  Future<void> newTickets(String area) async {
-    final id = newId();
-    final assign =
-        await rowAgents?.newThread(area) ??
-        assignNewThread(null, noChoices, area, '');
-    final made = _created(
-      id,
-      mutation(
-        BridgeMutationKind.createTickets,
-        area: area,
-        id: id,
-        automationSetup: BridgeAutomationSetup(
-          name: '',
-          conditions: const [],
-          steps: [
-            BridgeStep(
-              kind: BridgeStepKind.assign,
-              cells: const [],
-              assign: assign,
-            ),
-          ],
-        ),
-      ),
-    );
-    _openNew(() => open.value = OpenPage(area, id));
-    await made;
-  }
-
   Future<void> newTable(String area) async {
     final id = newId();
     final made = _created(

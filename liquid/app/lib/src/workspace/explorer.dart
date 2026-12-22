@@ -668,15 +668,6 @@ class _AreaState extends State<_Area> {
                         ),
                       ),
                     ),
-                  MenuRow(
-                    key: const Key('new tickets'),
-                    icon: LucideIcons.kanban,
-                    label: 'Tickets',
-                    detail: 'Template',
-                    onTap: () => choose(
-                      () => unawaited(widget.state.newTickets(widget.area.id)),
-                    ),
-                  ),
                   const MenuDivider(),
                   MenuRow.submenu(
                     key: const Key('add source'),

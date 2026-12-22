@@ -208,7 +208,6 @@ impl<S: Store> Workspace<S> {
                 Mutation::CreatePage { .. }
                     | Mutation::DuplicatePage { .. }
                     | Mutation::CreatePageFrom { .. }
-                    | Mutation::CreateTickets { .. }
             )
         ) {
             return Ok(false);

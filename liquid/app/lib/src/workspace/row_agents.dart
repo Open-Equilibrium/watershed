@@ -236,13 +236,6 @@ class RowAgents extends ChangeNotifier {
     );
   }
 
-  Future<BridgeAssign?> newThread(String area) async {
-    final host = hosts.where((host) => host.local).firstOrNull;
-    return host == null
-        ? null
-        : assignNewThread(host, await choicesOn(host), area, '');
-  }
-
   Future<List<BridgeModelFavorite>?> star(
     String environment,
     BridgeModelFavorite model,

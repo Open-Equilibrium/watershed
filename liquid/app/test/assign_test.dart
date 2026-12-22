@@ -371,17 +371,6 @@ void main() {
     expectOne(find.byKey(const Key('automation name')));
   });
 
-  testWidgets('New › Tickets makes the board with this computer’s first '
-      'project', (tester) async {
-    final desk = await _desk(tester);
-    await tap(tester, find.byTooltip('New Page or Source').first);
-    await tap(tester, find.byKey(const Key('new tickets')));
-    final made = desk.kit.applied(BridgeMutationKind.createTickets).single;
-    final assign = made.automationSetup!.steps.single.assign!;
-    expect((assign.host, assign.thread!.project), ('env-desk', 'acme-api'));
-    expect(desk.kit.workspace.open.value!.page, made.id);
-  });
-
   test('a message is a row’s only in the shape Liquid writes it', () {
     final order = rowOrderIn(_message)!;
     expect(

@@ -430,12 +430,6 @@ pub enum Mutation {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         id: Option<PageId>,
     },
-    CreateTickets {
-        area: AreaId,
-        assign: Box<crate::Assign>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        id: Option<PageId>,
-    },
     InsertTemplate {
         page: PageId,
         after: Option<ViewId>,

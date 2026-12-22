@@ -277,7 +277,6 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn starts_agents(&mut self, mutation: &Mutation) -> Result<bool, Error> {
         match mutation {
             Mutation::CreateAutomation { setup } => Ok(setup.assigns().is_some()),
-            Mutation::CreateTickets { .. } => Ok(true),
             Mutation::SetAutomation { automation, setup } => {
                 Ok(setup.assigns().is_some() || self.assigned_by(automation)?)
             }

@@ -111,7 +111,6 @@ pub enum BridgeMutationKind {
     PasteMarkdown,
     DuplicatePage,
     CreatePageFrom,
-    CreateTickets,
     InsertTemplate,
     DeletePage,
     MovePage,
