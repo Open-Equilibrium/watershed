@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart';
 
 import '../../theme/theme.dart';
 import '../app_view.dart';
+import '../css/css_box.dart';
 import '../css/css_view.dart';
 import '../css/css_words.dart';
 
@@ -110,7 +111,18 @@ Iterable<String> widerThanApp(CssViewState view) {
       if (!box.isText &&
           !box.shape &&
           box.style.position != 'absolute' &&
+          !_scrolledOrUnseen(box) &&
           box.global.dx + box.size.width > root.size.width + 1)
         '<${box.tag}> “${wordsOf(box)}”',
   ];
+}
+
+bool _scrolledOrUnseen(Box box) {
+  for (var at = box.parent; at != null; at = at.parent) {
+    final unseen = at.clips && at.size.shortestSide <= 1;
+    if (unseen || {'auto', 'scroll'}.contains(at.style.str('overflow-x', ''))) {
+      return true;
+    }
+  }
+  return false;
 }

@@ -2,7 +2,6 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
 import '../css/css_box.dart';
-import '../css/css_kinds.dart';
 import '../css/css_view.dart';
 import '../css/css_words.dart';
 import 'render_keys.dart';
@@ -143,14 +142,7 @@ Map<Box, String> _inlineWords(Iterable<Box> texts) {
 
 Offset Function() targetOf(CssViewState view, String wanted) {
   bool acts(Box box) =>
-      box.isField ||
-      box.tag == 'button' ||
-      box.props['href'] != null ||
-      [
-        'onClick',
-        'onPointerDown',
-        'onKeyDown',
-      ].any((name) => box.handler(name) != null);
+      view.input.focusable(box) || box.handler('onPointerDown') != null;
   final every = view.scene.root!.all.toList();
   final all = every.where((box) => !box.isText).toList();
   final inSentences = _inlineWords(every.where((box) => box.isText));

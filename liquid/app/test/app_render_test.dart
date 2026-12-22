@@ -46,7 +46,7 @@ final class _Rendered {
     }
   }
 
-  Future<void> show() async {
+  Future<void> show({String cut = 'auto'}) async {
     await tester.pumpWidget(stage);
     await tester.pump();
     final tree = el('html', 0, 0, [
@@ -71,6 +71,9 @@ final class _Rendered {
           el('b', 8, 3, ['site']),
         ], _on('onClick', 6)),
       ]),
+      el('div', 9, 4, [el('div', 10, 5, [])]),
+      el('div', 12, 6, [el('div', 13, 5, [])]),
+      el('input', 11, 1, [], {'type': 'file', 'aria-label': 'Statement'}),
     ]);
     Object? turn = 0;
     for (var i = 0; i < 2; i++) {
@@ -80,6 +83,15 @@ final class _Rendered {
           {..._block, 'height': 30},
           {..._block, 'height': 3000},
           {..._block, 'display': 'inline'},
+          {..._block, 'overflow-x': cut, 'overflow-y': cut},
+          {..._block, 'width': 900, 'height': 5},
+          {
+            ..._block,
+            'width': 1,
+            'height': 1,
+            'overflow-x': 'hidden',
+            'overflow-y': 'hidden',
+          },
         ],
         'fonts': <Object?>[],
         'version': 1,
@@ -146,7 +158,10 @@ void main() {
     final shown = _Rendered(tester);
     await shown.show();
     for (final (step, hint) in [
-      ('click:Go', '“Save”, “Board”, “Name”, “Far down”, “the site”'),
+      (
+        'click:Go',
+        '“Save”, “Board”, “Name”, “Far down”, “the site”, “Statement”',
+      ),
       ('key:ArrowLeft', 'Click an element first'),
       ('key:Hyper', 'Unknown key'),
       ('type:Save>x', 'No text field'),
@@ -178,5 +193,11 @@ void main() {
       expect(image.height, greaterThan(6000));
     });
     expect(widerThanApp(shown.acts.view), isEmpty);
+  });
+
+  testWidgets('what a clipping box cuts off is named', (tester) async {
+    final shown = _Rendered(tester);
+    await shown.show(cut: 'hidden');
+    expect(widerThanApp(shown.acts.view), hasLength(1));
   });
 }
