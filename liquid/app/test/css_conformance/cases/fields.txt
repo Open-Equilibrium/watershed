@@ -257,3 +257,26 @@ input { font-family: Ahem; }
 .a { appearance: none; background: #ffff00; }
 ---
 <div className="page"><meter value={0.5}>xx</meter><progress value={0.5}>xx</progress><meter className="a" value={0.5}>xx</meter></div>
+=== field-sizing-content
+input, textarea, select { field-sizing: content; font: 20px Ahem; }
+.narrow { width: 200px; }
+.line { display: flex; width: 200px; }
+.line textarea { flex: 1; }
+.most { max-height: 50px; }
+.least { min-width: 100px; }
+---
+<div className="page">
+  <div><input defaultValue="xxxxx" /></div>
+  <div><input /></div>
+  <div><input placeholder="xxx" /></div>
+  <div><input placeholder="xxx" defaultValue="x" size="8" /></div>
+  <div><input className="least" defaultValue="xx" /></div>
+  <div><textarea defaultValue="xxxx xx" /></div>
+  <div><textarea /></div>
+  <div><textarea placeholder="xx xx" rows="4" cols="10" /></div>
+  <div className="narrow"><textarea defaultValue="xxx xxxx xxxx xx" /></div>
+  <div className="line"><textarea defaultValue="xxx xxxx xxxx xx" rows="1" /></div>
+  <div className="line"><textarea className="most" defaultValue="xxx xxxx xxxx xx" /></div>
+  <div><select value="b"><option value="a">xxxxxxx</option><option value="b">xx</option></select></div>
+</div>
+

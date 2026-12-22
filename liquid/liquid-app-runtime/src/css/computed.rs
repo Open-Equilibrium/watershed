@@ -3,6 +3,7 @@ use super::colour::{self, Rgba};
 use super::controls::{is_decor, settle};
 use super::elements::At;
 use super::faces::{Face, Faces, Wish};
+use super::letter;
 use super::property::{
     INHERITED, Props, declare, is_inline_flow, is_shorthand, longhands, mirrored,
 };
@@ -51,6 +52,16 @@ const ATTRIBUTES: &[&str] = &[
     "flood-color",
     "flood-opacity",
     "filter",
+    "clip-path",
+    "mask",
+];
+const MOVING: &[(&str, &[&str])] = &[
+    ("rect", &["x", "y", "width", "height", "rx", "ry"]),
+    ("circle", &["cx", "cy", "r"]),
+    ("ellipse", &["cx", "cy", "rx", "ry"]),
+    ("path", &["d"]),
+    ("use", &["x", "y"]),
+    ("svg", &["x", "y"]),
 ];
 const ZOOMED: [&str; 12] = [
     "font-size",
@@ -131,6 +142,12 @@ impl Computed {
 
     pub fn masks(&self) -> bool {
         self.has_effect("mask-image")
+    }
+
+    pub fn refers(&self, name: &str) -> bool {
+        let value = self.values.get(name).and_then(Json::as_array);
+        let named = |part: &Json| part == "url" || part[0] == "url";
+        value.is_some_and(|parts| parts.iter().any(named))
     }
 
     pub fn has_effect(&self, name: &str) -> bool {
@@ -297,9 +314,16 @@ impl Pass<'_, '_> {
         parent: &Computed,
     ) -> Result<Rc<Computed>, AppError> {
         let mut matched = self.matched(index, generated);
+        if generated == Some(Generated::FirstLetter) {
+            matched.retain(|held| letter::takes(&held.declaration.name));
+        }
         let mut text = String::new();
         if generated.is_none() {
-            let (attributes, inline) = self.written(index);
+            let (mut attributes, inline) = self.written(index);
+            let moved = |held: &Match| held.declaration.name.starts_with("transition");
+            if inline.contains("transition") || matched.iter().any(moved) {
+                attributes += &self.placed(index);
+            }
             for (origin, written) in [(Origin::Attribute, attributes), (Origin::Inline, inline)] {
                 let declarations = self.inline(&written, index)?;
                 matched.extend(declarations.iter().map(|declaration| Match {
@@ -352,12 +376,43 @@ impl Pass<'_, '_> {
         Ok(computed)
     }
 
+    fn placed(&self, index: usize) -> String {
+        let node = &self.elements.nodes[index];
+        let names = MOVING.iter().find(|(tag, _)| *tag == node.tag);
+        let names = names.map_or(&[][..], |(_, names)| names);
+        let given = names.iter().filter_map(|name| {
+            let value = &node.json["props"][*name];
+            let length = match *name {
+                "d" => {
+                    let path = value
+                        .as_str()
+                        .filter(|path| !path.contains(['"', '\\', '\n']));
+                    path.map(|path| format!("path(\"{path}\")"))
+                }
+                "x" | "y" | "cx" | "cy" => {
+                    let back = value
+                        .as_str()
+                        .is_some_and(|text| text.trim().starts_with('-'));
+                    let back = back || value.as_f64().is_some_and(|number| number < 0.0);
+                    let length = match value {
+                        Json::String(text) => json!(text.trim().trim_start_matches('-')),
+                        value => json!(value.as_f64()?.abs()),
+                    };
+                    let sign = if back { "-" } else { "" };
+                    attribute_length(&length).map(|length| format!("{sign}{length}"))
+                }
+                _ => attribute_length(value),
+            };
+            length.map(|length| format!("{name}:{length};"))
+        });
+        given.collect()
+    }
+
     fn written(&self, index: usize) -> (String, String) {
         let props = &self.elements.nodes[index].json["props"];
         let mut attributes = String::new();
         for name in ATTRIBUTES {
             match &props[camel(name).as_str()] {
-                Json::String(value) if *name == "filter" && value.trim().starts_with("url(") => {}
                 Json::String(value) => attributes += &format!("{name}:{value};"),
                 Json::Number(value) => attributes += &format!("{name}:{value};"),
                 _ => {}
@@ -640,7 +695,9 @@ impl Pass<'_, '_> {
             .unwrap_or("");
         let offers = |scheme: &str| schemes.split(' ').any(|word| word == scheme);
         context.dark = offers("dark") && (self.screen.dark || !offers("light"));
-        let shape = matches!(self.elements.nodes[self.at].tag, tag if tag != "svg" && ELEMENTS.contains(&tag));
+        let tag = self.elements.nodes[self.at].tag;
+        let inner = !self.copying.is_empty() || self.elements.within_drawing(self.at);
+        let shape = ELEMENTS.contains(&tag) && (tag != "svg" || inner);
         let own = values.get("zoom").and_then(Json::as_f64).unwrap_or(1.0);
         context.zoom = match shape {
             true => 1.0,
@@ -721,6 +778,7 @@ impl Pass<'_, '_> {
             for (name, value) in props.filter(|(name, _)| stage.sets(name)) {
                 let value = match value.get("axis") {
                     Some(axis) => placed(values.get(name), axis, &value["all"]),
+                    None if matches!(name, "float" | "clear") => physical(value, base.parent),
                     None => value,
                 };
                 values.insert(name, value);
@@ -811,5 +869,17 @@ impl Pass<'_, '_> {
         }
         values.insert("animation-frames", json!(all));
         Ok(())
+    }
+}
+
+fn physical(side: Json, parent: &Computed) -> Json {
+    let back = parent
+        .values
+        .get("direction")
+        .is_some_and(|way| way == "rtl");
+    match (side.as_str(), back) {
+        (Some("inline-start"), false) | (Some("inline-end"), true) => json!("left"),
+        (Some("inline-start" | "inline-end"), _) => json!("right"),
+        _ => side,
     }
 }

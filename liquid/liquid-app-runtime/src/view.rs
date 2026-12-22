@@ -1,6 +1,6 @@
 use crate::{
     AppError, AppErrorKind, MAX_VIEW_ASKS, MAX_VIEW_NODES, canvas::Canvas, css::Surroundings,
-    engine::Engine, error::run, look::Look, tree,
+    css::parts::is_part, engine::Engine, error::run, look::Look, tree,
 };
 use serde_json::{Value, json};
 use std::{collections::VecDeque, rc::Rc};
@@ -33,6 +33,9 @@ pub struct View {
     asks: VecDeque<Value>,
     asked: u64,
     themes: Value,
+    animate: Value,
+    window: Value,
+    beat: Value,
     noted: Option<String>,
     broken: Option<AppError>,
     news: bool,
@@ -56,7 +59,11 @@ fn places(node: &Value, drawn: bool, next: &mut u32, made: &mut Vec<Option<u32>>
     *next += u32::from(!drawn);
     let drawn = drawn || node["type"] == "img";
     let children = node["children"].as_array().into_iter().flatten();
-    for child in children.filter(|child| child.is_object()) {
+    let elements = children.filter(|child| {
+        let tag = child["type"].as_str();
+        tag.is_some_and(|tag| !is_part(tag))
+    });
+    for child in elements {
         places(child, drawn, next, made);
     }
 }
@@ -80,6 +87,9 @@ impl View {
             asks: VecDeque::new(),
             asked: 0,
             themes: json!([]),
+            animate: json!(false),
+            window: json!([]),
+            beat: Value::Null,
             noted: None,
             broken: None,
             news: false,
@@ -158,7 +168,20 @@ impl View {
         self.moved |= news["moved"] == true;
         self.news |= news["timers"] != self.timers;
         self.timers = news["timers"].take();
+        for (held, name) in [(&mut self.animate, "animate"), (&mut self.window, "window")] {
+            self.news |= news[name] != *held;
+            *held = news[name].take();
+        }
         for ask in news["asks"].as_array_mut().into_iter().flatten() {
+            if ask[1] == "draw" {
+                self.canvas.theme(self.around.dark);
+                let look = &self.look;
+                let checked = self.canvas.check(&mut ask[4], look);
+                if let Err(error) = checked {
+                    self.survive(Err(error))?;
+                    continue;
+                }
+            }
             self.ask(ask.take());
             self.news = true;
         }
@@ -185,7 +208,7 @@ impl View {
     fn state(&self) -> Value {
         json!({
             "timers": self.timers, "asks": self.asks, "heard": self.heard, "held": self.held,
-            "render": self.rendered, "wait": self.wait,
+            "render": self.rendered, "wait": self.wait, "animate": self.animate, "window": self.window, "beat": self.beat,
         })
     }
 
@@ -253,6 +276,10 @@ impl View {
             if *id == 0 {
                 return Some(0);
             }
+            let known = from.map_or(0, |from| from.places.len());
+            if *id as usize >= known {
+                return (known == to.places.len()).then_some(*id);
+            }
             let at = held.iter().position(|held| held == id)?;
             let place = Some(u32::try_from(found[at].as_u64()?).ok()?);
             let at = to.places.iter().position(|held| *held == place)?;
@@ -296,6 +323,12 @@ impl View {
         match message["op"].as_str() {
             Some("style") => self.surround(message),
             Some("frame") => self.frame(message),
+            Some("animate") => {
+                self.beat = message["beat"].clone();
+                let ran = self.engine.act("animate", &json!([]));
+                self.survive(ran)?;
+                self.settled(true)
+            }
             Some("event") => self.event(&Value::Null, message),
             Some("measure") => {
                 let measured = json!([message["render"], message["boxes"]]);
@@ -317,6 +350,17 @@ impl View {
         }
         self.around = around;
         self.turn = message["turn"].clone();
+        let Surroundings {
+            width,
+            height,
+            ratio,
+            ..
+        } = self.around;
+        let seen = json!([{"width": width, "height": height, "ratio": ratio}]);
+        let seen = self.engine.act("seen", &seen);
+        if self.survive(seen)? == json!(true) {
+            self.engine.mount()?;
+        }
         match (self.settle()?, &self.broken) {
             (Some(tree), _) => self.accept(tree),
             (None, Some(error)) => Err(error.clone()),

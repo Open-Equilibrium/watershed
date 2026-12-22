@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/painting.dart';
 
@@ -28,13 +29,8 @@ final class ContentPainter {
 
   AppInk get ink => measure.ink;
 
-  void words(Canvas canvas, Box text, Box run) =>
-      _words.paint(canvas, -run.pos, text, run);
-
-  void outline(Canvas canvas, Offset at, Box box) => box.isText
-      ? _words.outlines(canvas, at, box)
-      : box.strip != null
-      ? _words.outlines(canvas, at - box.pos, box.strip!, box)
+  void outline(Canvas canvas, Offset at, Box box, Box owner) => box.isText
+      ? _words.outlines(canvas, at, box, owner)
       : paintOutline(canvas, ink, _snapped(at, box, box.rect), box);
 
   Rect _snapped(Offset at, Box box, Rect rect) =>
@@ -79,15 +75,16 @@ final class ContentPainter {
       final collapsed = (box.grid ?? box.cell?.grid)?.collapsed ?? false;
       paintDecor(canvas, ink, rect, box, bordered: !collapsed);
     }
-    if (control == Control.range) NativePainter(canvas, box, rect).thumb();
     if (box.picked) {
       canvas.drawRect(rect, Paint()..color = const Color(0x803297fd));
     }
     if (box.style.clipsText) _inkedBackground(canvas, at, box);
   }
 
+  void words(Canvas canvas, Offset at, Box box, Box owner) =>
+      _words.paint(canvas, at, box, owner);
+
   void content(Canvas canvas, Offset at, Box box) {
-    if (box.isText) return _words.paint(canvas, at, box);
     final space = box.contentRect.shift(at);
     switch (box.tag) {
       case 'svg':
@@ -109,8 +106,9 @@ final class ContentPainter {
           if (isolated) canvas.restore();
           canvas.restore();
         }
-      case 'progress' || 'meter' when !isNative(box.style):
-        paintPlainBar(canvas, box, space);
+        if (box.bitmap?.image case final image?) {
+          _picture(canvas, _snapped(at, box, box.contentRect), at, box, image);
+        }
       case 'select':
         _choice(canvas, space, box);
         if (hasLook(box.style)) paintArrow(canvas, box, box.inner.shift(at));
@@ -154,25 +152,38 @@ final class ContentPainter {
     canvas.restore();
   }
 
-  void _image(Canvas canvas, Rect space, Offset at, Box box) {
-    final fit = box.style.str('object-fit', 'fill');
+  void _picture(Canvas canvas, Rect space, Offset at, Box box, ui.Image image) {
+    final size = Size(image.width.toDouble(), image.height.toDouble());
     canvas
       ..save()
-      ..clipRRect(innerShape(box, at));
+      ..clipRRect(innerShape(box, at))
+      ..drawImageRect(
+        image,
+        Offset.zero & size,
+        fitted(
+          space,
+          size * box.style.zoom,
+          box.style.str('object-fit', 'fill'),
+          box,
+        ),
+        Paint()..filterQuality = FilterQuality.medium,
+      )
+      ..restore();
+  }
+
+  void _image(Canvas canvas, Rect space, Offset at, Box box) {
     if (box.children.firstOrNull case final drawing?) {
+      final fit = box.style.str('object-fit', 'fill');
+      canvas
+        ..save()
+        ..clipRRect(innerShape(box, at));
       final size = concrete(measure.natural(drawing)!, space.size);
       final placed = fitted(space, size, fit, box);
       SvgPainter(drawing, measure.shaper).paint(canvas, placed);
+      canvas.restore();
     } else if (ink.images('${box.props['src']}') case final image?) {
-      final size = Size(image.width.toDouble(), image.height.toDouble());
-      canvas.drawImageRect(
-        image,
-        Offset.zero & size,
-        fitted(space, size * box.style.zoom, fit, box),
-        Paint()..filterQuality = FilterQuality.medium,
-      );
+      _picture(canvas, space, at, box, image);
     }
-    canvas.restore();
   }
 
   void _inkedBackground(Canvas canvas, Offset at, Box box) {

@@ -13,6 +13,10 @@ export const SAMPLES = [
   'new Date(Date.UTC(2024, 1, 29, 13, 5, 9)).toLocaleTimeString("de", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" })',
   'new Intl.DateTimeFormat("pl", { dateStyle: "full", timeStyle: "short", timeZone: "UTC" }).format(0)',
   'new Date(NaN).toLocaleDateString()',
+  'new Intl.NumberFormat("ar-EG", { style: "currency", currency: "EGP" }).format(-1234567.5)',
+  'new Intl.NumberFormat("hi-IN", { notation: "compact" }).format(1234567)',
+  '(1234567.891).toLocaleString("bn-BD")',
+  ...["ja-JP", "ko-KR", "ru-RU", "th-TH", "tr-TR", "vi-VN", "zh-TW"].map(tag => `new Date(Date.UTC(2024, 1, 29, 21, 5, 9)).toLocaleString("${tag}", { dateStyle: "full", timeStyle: "short", timeZone: "UTC" })`),
 ];
 
 export function compare({ code, tags, samples }) {
@@ -39,13 +43,14 @@ export function compare({ code, tags, samples }) {
     { notation: "compact", minimumFractionDigits: 2 }, { notation: "compact", useGrouping: true },
   ];
   const currencies = native.supportedValuesOf("currency");
-  const dates = [0, 1, 11, 12, 13, 23].map((hour, index) => Date.UTC(2020 + index, index * 2 + 1, 27 - index * 5, hour, index * 11, 59 - index * 9)).concat(-6e13, Date.UTC(1999, 11, 31, 23, 59));
+  const moments = [0, 1, 11, 12, 13, 23].map((hour, index) => Date.UTC(2020 + index, index * 2 + 1, 27 - index * 5, hour, index * 11, 59 - index * 9)).concat(-6e13, Date.UTC(1999, 11, 31, 23, 59));
   const all = lists => lists.reduce((sets, [name, values]) => sets.flatMap(set => values.map(value => (value === undefined ? set : { ...set, [name]: value }))), [{}]);
   const FIGURES = [undefined, "numeric", "2-digit"], WORDS = [undefined, "short", "long", "narrow"], CYCLES = [{}, { hour12: true }, { hour12: false }, { hourCycle: "h12" }, { hourCycle: "h23" }];
   const DAYS = all([["weekday", WORDS], ["year", FIGURES], ["month", [...FIGURES, "short", "long", "narrow"]], ["day", FIGURES]]);
   const HOURS = all([["hour", FIGURES], ["minute", FIGURES], ["second", FIGURES]]);
   const STYLES = all([["dateStyle", ["full", "long", "medium", "short", undefined]], ["timeStyle", ["medium", "short", undefined]]]);
   for (const tag of tags) {
+    const dates = tag.startsWith("th") ? moments.filter(date => date > -12219292800000) : moments;
     for (const set of SETS) for (const style of [{}, { style: "percent" }, { style: "currency", currency: "EUR" }, { style: "currency", currency: "CHF" }, { style: "currency", currency: "JPY" }]) tally("NumberFormat", tag, { ...set, ...style }, NUMBERS);
     for (const currency of currencies) for (const currencyDisplay of ["symbol", "narrowSymbol", "code"]) tally("NumberFormat", tag, { style: "currency", currency, currencyDisplay }, [1234.5, -1]);
     for (const cycle of CYCLES) for (const set of [...DAYS, ...HOURS, ...STYLES]) tally("DateTimeFormat", tag, { ...set, ...cycle, timeZone: "UTC" }, dates);

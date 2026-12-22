@@ -1,0 +1,138 @@
+=== shapes paint=4
+canvas { display: block; background: #eee; }
+---
+<div className="page"><canvas width="240" height="160" /></div>
+---
+---
+const c = canvas.getContext("2d");
+c.fillRect(8, 8, 40, 24);
+c.fillStyle = "rgb(200 40 40)"; c.fillRect(56, 8, 40, 24); c.clearRect(66, 12, 20, 16);
+c.strokeStyle = "#0a6"; c.lineWidth = 8; c.strokeRect(112, 12, 32, 24);
+c.fillStyle = "#24c"; c.beginPath(); c.arc(180, 28, 20, 0, Math.PI * 2); c.fill();
+c.beginPath(); c.moveTo(12, 60); c.lineTo(60, 60); c.lineTo(36, 100); c.closePath(); c.fill();
+c.beginPath(); c.roundRect(76, 56, 48, 40, 12); c.fill();
+c.beginPath(); c.ellipse(170, 80, 32, 16, 0, 0, Math.PI); c.fill();
+c.beginPath(); c.rect(12, 112, 60, 40); c.rect(24, 120, 36, 24); c.fill("evenodd");
+c.beginPath(); c.moveTo(100, 150); c.quadraticCurveTo(130, 90, 160, 150); c.bezierCurveTo(180, 110, 210, 110, 230, 150); c.fill();
+
+=== states paint=4
+canvas { display: block; }
+---
+<div className="page"><canvas width="240" height="160" /></div>
+---
+---
+const c = canvas.getContext("2d");
+c.fillStyle = "#c22";
+c.save(); c.translate(40, 40); c.rotate(Math.PI / 4); c.fillStyle = "#22c"; c.fillRect(-16, -16, 32, 32); c.restore();
+c.fillRect(80, 24, 32, 32);
+c.save(); c.scale(2, 1); c.globalAlpha *= 0.5; c.fillRect(64, 24, 24, 32); c.restore();
+c.save(); c.beginPath(); c.arc(40, 110, 24, 0, Math.PI * 2); c.clip(); c.setTransform(1, 0, 0, 1, 0, 0); c.fillRect(8, 80, 32, 64); c.restore();
+c.save(); c.translate(80, 80); c.beginPath(); c.rect(0, 0, 40, 40); c.restore(); c.fillStyle = "#2a2"; c.fill();
+c.beginPath(); c.moveTo(140, 90); c.translate(20, 0); c.lineTo(140, 90); c.lineTo(140, 130); c.resetTransform(); c.fill();
+c.setTransform(1, 0, 0.5, 1, 160, 80); c.fillRect(0, 0, 30, 60);
+
+=== kept-between-draws paint=4
+canvas { display: block; }
+---
+<div className="page"><canvas width="200" height="100" /></div>
+---
+---
+const first = canvas.getContext("2d");
+first.fillStyle = "#c22"; first.fillRect(0, 0, 80, 100); first.translate(80, 0);
+const again = canvas.getContext("2d");
+again.fillRect(20, 20, 40, 40);
+again.fillStyle = `rgb(${first === again ? 0 : 255} 160 ${again.lineWidth * 80})`;
+again.fillRect(70, 20, 40, 40);
+
+=== compositing paint=4
+canvas { display: block; background: #ffd; }
+---
+<div className="page"><canvas width="240" height="100" /></div>
+---
+---
+const c = canvas.getContext("2d");
+["destination-over", "source-atop", "destination-out", "lighter", "multiply"].forEach((mode, at) => {
+  c.globalCompositeOperation = "source-over"; c.fillStyle = "#c40"; c.fillRect(4 + at * 48, 12, 28, 40);
+  c.globalCompositeOperation = mode; c.fillStyle = "#08a"; c.fillRect(16 + at * 48, 32, 28, 48);
+});
+
+=== gradients paint=4
+canvas { display: block; }
+---
+<div className="page"><canvas width="240" height="120" /></div>
+---
+---
+const c = canvas.getContext("2d");
+const line = c.createLinearGradient(0, 0, 120, 0); line.addColorStop(0, "#f00"); line.addColorStop(0.5, "#ff0"); line.addColorStop(1, "#00f");
+c.fillStyle = line; c.fillRect(0, 0, 120, 120);
+const round = c.createRadialGradient(180, 60, 0, 180, 60, 60); round.addColorStop(0, "#fff"); round.addColorStop(1, "#063");
+c.fillStyle = round; c.fillRect(120, 0, 120, 120);
+
+=== lines paint=4
+canvas { display: block; }
+---
+<div className="page"><canvas width="240" height="140" /></div>
+---
+---
+const c = canvas.getContext("2d");
+c.lineWidth = 16;
+["butt", "round", "square"].forEach((cap, at) => { c.lineCap = cap; c.beginPath(); c.moveTo(24, 20 + at * 28); c.lineTo(88, 20 + at * 28); c.stroke(); });
+c.lineCap = "butt"; c.lineWidth = 12;
+["miter", "round", "bevel"].forEach((join, at) => { c.lineJoin = join; c.beginPath(); c.moveTo(120, 40 + at * 44); c.lineTo(160, 12 + at * 44); c.lineTo(200, 40 + at * 44); c.stroke(); });
+c.setLineDash([16, 8]); c.beginPath(); c.moveTo(8, 120); c.lineTo(104, 120); c.stroke();
+
+=== words paint=4
+canvas { display: block; }
+---
+<div className="page"><canvas width="240" height="120" /></div>
+---
+---
+const c = canvas.getContext("2d");
+c.font = "20px Ahem";
+c.fillText("ab", 8, 40);
+c.textAlign = "center"; c.fillText("abc", 120, 40);
+c.textAlign = "right"; c.fillText("ab", 232, 40);
+c.textAlign = "left";
+["top", "middle", "bottom", "alphabetic"].forEach((line, at) => { c.textBaseline = line; c.fillText("a", 8 + at * 48, 88); });
+
+=== scaled paint=4
+canvas { display: block; }
+.wide { width: 240px; height: 80px; }
+.fit { width: 160px; height: 60px; object-fit: contain; background: #eee; }
+---
+<div className="page"><canvas className="wide" width="60" height="40" /></div>
+---
+---
+const c = canvas.getContext("2d");
+c.fillStyle = "#36c"; c.fillRect(0, 0, 30, 20); c.fillStyle = "#c63"; c.fillRect(30, 20, 30, 20);
+
+=== scaled-contain paint=4
+canvas { display: block; width: 200px; height: 60px; object-fit: contain; background: #eee; padding: 8px; }
+---
+<div className="page"><canvas width="60" height="40" /></div>
+---
+---
+const c = canvas.getContext("2d");
+c.fillStyle = "#36c"; c.fillRect(0, 0, 60, 40);
+
+=== custom-properties paint=4
+.page { --ink: #c06; }
+canvas { display: block; --paper: #def; }
+---
+<div className="page"><canvas width="120" height="80" /></div>
+---
+---
+const c = canvas.getContext("2d");
+const style = getComputedStyle(canvas);
+c.fillStyle = style.getPropertyValue("--paper").trim(); c.fillRect(0, 0, canvas.width, canvas.height);
+c.fillStyle = style.getPropertyValue("--ink").trim(); c.fillRect(20, 20, 80, 40);
+
+=== without-size paint=4
+canvas { display: block; background: #eee; }
+---
+<div className="page"><canvas /></div>
+---
+---
+const c = canvas.getContext("2d");
+c.fillRect(canvas.width - 40, canvas.height - 40, 40, 40);
+

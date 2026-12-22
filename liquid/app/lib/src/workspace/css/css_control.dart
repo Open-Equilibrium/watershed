@@ -19,6 +19,7 @@ enum Control {
   colour,
   tick,
   range,
+  thumb,
   bar,
   size,
   editor,
@@ -34,6 +35,7 @@ Control? controlOf(Box box) => switch (box.tag) {
   sizeTag => Control.size,
   editorTag => Control.editor,
   spinTag => Control.spin,
+  thumbTag => Control.thumb,
   cancelTag => Control.cancel,
   'input' when box.isMoment => Control.moment,
   'input' when box.kind == 'color' => Control.colour,
@@ -64,7 +66,7 @@ Json controlStyle(Box box, Control control) => {
     'squeezes': true,
   if (switch (control) {
     Control.push => !_aside.contains(box.style.display),
-    Control.text || Control.menu || Control.moment => true,
+    Control.text || Control.menu || Control.moment || Control.range => true,
     _ => false,
   })
     'centers': true,
@@ -143,8 +145,11 @@ double textHeight(CssStyle style, TextShaper shaper) =>
           ? const Offset(16, 2) * style.zoom
           : Offset.zero;
       var wide = 0.0;
-      for (final option in optionsOf(box).where((option) => !option.heading)) {
-        final text = '${option.inside ? '    ' : ''}${option.label}';
+      final fits = style.str('field-sizing') == 'content';
+      for (final option in optionsOf(
+        box,
+      ).where((option) => fits ? option.chosen : !option.heading)) {
+        final text = '${option.inside && !fits ? '    ' : ''}${option.label}';
         wide = math.max(wide, shaper.shape(text, style).width);
       }
       final tall = hasLook(style)
@@ -154,8 +159,6 @@ double textHeight(CssStyle style, TextShaper shaper) =>
       return (size, more.dy / 2 + textBaseline(tall, strut));
     case Control.tick:
       return (hasLook(style) ? Size.square(13 * style.zoom) : Size.zero, -1);
-    case Control.range:
-      return (const Size(129, 16) * style.zoom, -1);
     case Control.size:
       return (Size(innerWidth(box, shaper), 0), -1);
     case Control.editor:
@@ -166,6 +169,8 @@ double textHeight(CssStyle style, TextShaper shaper) =>
     case Control.cancel:
       return (Size.square(hasLook(style) ? cancelSide(box) : 0), -1);
     case Control.push ||
+        Control.range ||
+        Control.thumb ||
         Control.bar ||
         Control.moment ||
         Control.colour ||
@@ -238,32 +243,11 @@ Iterable<Choice> _choices(
 String labelOfChoice(Box box) =>
     optionsOf(box).where((option) => option.chosen).firstOrNull?.label ?? '';
 
-enum Mark { good, fair, poor }
-
-Mark markOf(Box box) {
-  final least = number(box.props['min']);
-  final most = math.max(least, number(box.props['max'], 1));
-  double held(String name, double usual, double low) =>
-      number(box.props[name], usual).clamp(low, most);
-  final low = held('low', least, least);
-  final high = held('high', most, low);
-  final best = held('optimum', (least + most) / 2, least);
-  final value = held('value', least, least);
-  if (best < low) {
-    return value <= low
-        ? Mark.good
-        : value <= high
-        ? Mark.fair
-        : Mark.poor;
-  }
-  if (best > high) {
-    return value >= high
-        ? Mark.good
-        : value >= low
-        ? Mark.fair
-        : Mark.poor;
-  }
-  return value >= low && value <= high ? Mark.good : Mark.fair;
+void slide(Box range) {
+  final thumb = range.inside(thumbTag);
+  if (thumb == null) return;
+  final room = thumb.parent!.contentRect.width - thumb.size.width;
+  thumb.pos += Offset(room * shareOf(range), 0);
 }
 
 double shareOf(Box box) {

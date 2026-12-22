@@ -1,0 +1,42 @@
+import 'package:flutter_test/flutter_test.dart';
+
+import 'css_conformance/live.dart';
+
+void main() {
+  final apps = LiveApps()..start();
+
+  testWidgets('a press reaches the words an inline layer shows there', (
+    tester,
+  ) async {
+    final app = await apps.open(
+      tester,
+      '''
+<p id="p" className="p">Words <a id="link" className="link">go on over the lines<i id="tip" className="tip"></i></a> and
+<b id="low" className="low">sunk<i id="box" className="box"></i></b></p>
+''',
+      css:
+          'p { width: 200px; height: 300px; margin: 0; position: relative; }'
+          ' .link { position: relative; opacity: .5; }'
+          ' .tip { position: absolute; left: 0; top: 40px; width: 20px; height: 200px; }'
+          ' .low { position: relative; top: 100px; }'
+          ' .box { display: inline-block; width: 10px; height: 10px; }',
+    );
+    final (link, low) = (app.box('link'), app.box('low'));
+    final (first, sunk) = (app.rect(link), app.rect(low));
+    String at(Offset at) {
+      final scene = app.page.input.scene;
+      final box = scene.hit(at * scene.scale)!;
+      return '${box.props['id']}';
+    }
+
+    expect(at(first.topRight + const Offset(-60, 15)), 'link');
+    expect(at(first.topLeft + const Offset(5, 5)), 'p');
+    expect(
+      at(app.rect(app.box('tip')).bottomLeft + const Offset(5, -5)),
+      'tip',
+    );
+    expect(at(sunk.topLeft + const Offset(5, 10)), 'low');
+    expect(at(sunk.topLeft + const Offset(5, -90)), isNot('low'));
+    expect(at(app.rect(app.box('box')).center), 'box');
+  });
+}

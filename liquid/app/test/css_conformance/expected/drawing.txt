@@ -1,0 +1,746 @@
+=== clip-shapes fe76228f
+# 400
+div.page 0 0 400 100
+ svg 0 0 200 100
+:
+4x fff
+1x fff*11 -*7 fff*11 -*9 fff*21 -*11 fff*4 -*21
+1x fff*9 -*12 fff*8 - 0a0*7 - fff*21 - f80*9 - fff*4 - 808*19 -
+1x fff*8 -*3 f00*8 -*3 fff*7 - 0a0*7 - fff*21 - f80*9 - fff*4 - 808*19 -
+1x fff*7 -*2 f00*11 -*3 fff*6 - 0a0*7 - fff*21 - f80*9 - fff*4 - 808*19 -
+1x fff*6 -*2 f00*13 -*3 fff*5 - 0a0*7 - fff*21 - f80*9 - fff*4 - 808*19 -
+1x fff*5 -*2 f00*15 -*2 fff*5 - 0a0*7 -*13 fff*9 - f80*9 - fff*4 - 808*4 -*11 808*4 -
+1x fff*5 -*2 f00*16 -*2 fff*4 - 0a0*7 -*5 0a0*7 - fff*9 - f80*9 - fff*4 - 808*4 - fff*9 - 808*4 -
+1x fff*4 -*2 f00*17 -*2 fff*4 - 0a0*6 -*8 0a0*5 - fff*9 - f80*9 - fff*4 - 808*4 - fff*9 - 808*4 -
+1x fff*4 -*2 f00*18 - fff*4 - 0a0*5 -*3 00f*4 -*2 0a0*5 - fff*9 - f80*9 - fff*4 - 808*4 - fff*9 - 808*4 -
+1x fff*4 -*2 f00*18 - fff*4 - 0a0*5 -*2 00f*6 - 0a0*5 - fff*9 - f80*9 - fff*4 - 808*4 - fff*9 - 808*4 -
+1x fff*4 -*2 f00*18 - fff*4 - 0a0*5 -*15 fff*9 - f80*9 - fff*4 - 808*4 - fff*9 - 808*4 -
+2x fff*4 -*2 f00*18 - fff*4 - 0a0*5 -*3 fff*21 - f80*9 - fff*4 - 808*4 - fff*9 - 808*4 -
+1x fff*4 -*2 f00*17 -*2 fff*4 - 0a0*6 -*2 fff*21 - f80*9 - fff*4 - 808*4 - fff*9 - 808*4 -
+1x fff*5 - f00*17 -*2 fff*4 - 0a0*7 - fff*21 - f80*9 - fff*4 - 808*4 - fff*9 - 808*4 -
+1x fff*5 -*2 f00*16 -*2 fff*4 - 0a0*7 - fff*21 -*11 fff*4 - 808*4 -*11 808*4 -
+1x fff*6 -*2 f00*14 -*2 fff*5 - 0a0*7 - fff*36 - 808*19 -
+1x fff*6 -*3 f00*12 -*2 fff*6 - 0a0*7 - fff*36 - 808*19 -
+1x fff*7 -*3 f00*10 -*2 fff*7 - 0a0*7 - fff*36 - 808*19 -
+1x fff*8 -*4 f00*5 -*4 fff*8 - 0a0*7 - fff*36 - 808*19 -
+1x fff*10 -*10 fff*9 -*9 fff*36 -*21
+4x fff
+1x fff*29 -*2 fff*33 -*16
+1x fff*28 -*4 fff*32 - 00f*14 -
+1x fff*27 -*2 444 -*3 fff*31 - 00f*14 -
+1x fff*26 -*2 444*3 -*3 fff*30 - 00f*14 -
+1x fff*25 -*2 444*5 -*3 fff*29 - 00f*14 -
+1x fff*4 -*22 444*7 -*3 fff*28 - 00f*14 -
+1x fff*4 -*2 088*17 -*2 444*9 -*3 fff*27 - 00f*14 -
+2x fff*4 -*2 088*16 -*2 444*11 -*2 fff*27 - 00f*14 -
+1x fff*5 - 088*17 -*3 444*8 -*2 fff*28 - 00f*14 -
+1x fff*5 -*2 088*16 -*4 444*6 -*2 fff*29 - 00f*14 -
+1x fff*6 -*2 088*14 -*2 fff -*3 444*4 -*2 fff*30 - 00f*14 -
+1x fff*6 -*3 088*12 -*2 fff*3 -*3 444*2 -*2 fff*31 - 00f*14 -
+1x fff*7 -*3 088*10 -*2 fff*5 -*5 fff*32 - 00f*14 -
+1x fff*8 -*4 088*5 -*4 fff*7 -*3 fff*33 - 00f*14 -
+1x fff*10 -*10 fff*44 -*16
+# 400 2x
+div.page 0 0 400 100
+ svg 0 0 200 100
+:
+5x fff
+1x fff*10 -*3 f00*4 -*2 fff*11 0a0*7 - fff*22 f80*10 fff*5 808*20
+1x fff*9 - f00*9 -*2 fff*9 0a0*7 - fff*22 f80*10 fff*5 808*20
+1x fff*7 -*2 f00*12 - fff*8 0a0*7 - fff*22 f80*10 fff*5 808*20
+1x fff*7 - f00*14 - fff*7 0a0*7 - fff*22 f80*10 fff*5 808*20
+1x fff*6 - f00*16 - fff*6 0a0*7 - fff*22 f80*10 fff*5 808*20
+1x fff*5 - f00*17 - fff*6 0a0*20 fff*10 f80*10 fff*5 808*5 fff*10 808*5
+1x fff*5 - f00*18 - fff*5 0a0*7 -*2 00f*2 -*2 0a0*7 fff*10 f80*10 fff*5 808*5 fff*10 808*5
+1x fff*5 - f00*18 - fff*5 0a0*6 - 00f*5 -*2 0a0*6 fff*10 f80*10 fff*5 808*5 fff*10 808*5
+1x fff*5 f00*19 - fff*5 0a0*6 - 00f*6 - 0a0*6 fff*10 f80*10 fff*5 808*5 fff*10 808*5
+1x fff*5 f00*19 - fff*5 0a0*6 00f*7 - 0a0*6 fff*10 f80*10 fff*5 808*5 fff*10 808*5
+1x fff*5 f00*19 - fff*5 0a0*6 00f - fff*22 f80*10 fff*5 808*5 fff*10 808*5
+1x fff*5 f00*19 - fff*5 0a0*6 -*2 fff*22 f80*10 fff*5 808*5 fff*10 808*5
+1x fff*5 - f00*18 - fff*5 0a0*6 -*2 fff*22 f80*10 fff*5 808*5 fff*10 808*5
+1x fff*5 - f00*18 - fff*5 0a0*7 - fff*22 f80*10 fff*5 808*5 fff*10 808*5
+1x fff*6 - f00*16 - fff*6 0a0*7 - fff*22 f80*10 fff*5 808*5 fff*10 808*5
+1x fff*6 - f00*16 - fff*6 0a0*7 - fff*37 808*20
+1x fff*7 - f00*14 - fff*7 0a0*7 - fff*37 808*20
+1x fff*8 - f00*12 - fff*8 0a0*7 - fff*37 808*20
+1x fff*9 -*2 f00*8 -*2 fff*9 0a0*7 - fff*37 808*20
+1x fff*11 -*8 fff*11 0a0*7 - fff*37 808*20
+5x fff
+1x fff*29 -*2 fff*34 00f*15
+1x fff*28 - 444*2 - fff*33 00f*15
+1x fff*27 - 444*4 - fff*32 00f*15
+1x fff*26 - 444*6 - fff*31 00f*15
+1x fff*25 - 444*8 - fff*30 00f*15
+1x fff*5 088*19 - 444*10 - fff*29 00f*15
+1x fff*5 088*18 - 444*12 - fff*28 00f*15
+1x fff*5 - 088*17 - 444*12 - fff*28 00f*15
+1x fff*5 - 088*18 - 444*10 - fff*29 00f*15
+1x fff*6 - 088*16 - fff - 444*8 - fff*30 00f*15
+1x fff*6 - 088*16 - fff*2 - 444*6 - fff*31 00f*15
+1x fff*7 - 088*14 - fff*4 - 444*4 - fff*32 00f*15
+1x fff*8 - 088*12 - fff*6 - 444*2 - fff*33 00f*15
+1x fff*9 -*2 088*8 -*2 fff*8 -*2 fff*34 00f*15
+1x fff*11 -*8 fff*46 00f*15
+=== clip-basic-shapes 3a296b4c
+# 400
+div.page 0 0 400 100
+ svg 0 0 200 100
+:
+4x fff
+1x fff*54 -*21
+1x fff*32 -*15 fff*7 -*2 00f*8 - f80*8 -*2
+1x fff*32 -*15 fff*8 -*2 00f*7 - f80*8 -*2
+1x fff*11 -*8 fff*13 -*2 0a0*12 - fff*8 -*2 00f*7 - f80*7 -*2
+1x fff*9 -*3 f00*5 -*3 fff*12 -*2 0a0*12 - fff*9 -*2 00f*6 - f80*7 -*2
+1x fff*8 -*3 f00*8 -*2 fff*11 -*2 0a0*12 - fff*9 -*2 00f*6 - f80*6 -*2
+1x fff*8 -*2 f00*10 -*2 fff*10 -*2 0a0*12 - fff*10 -*2 00f*5 - f80*6 -*2
+1x fff*7 -*2 f00*11 -*2 fff*10 -*2 0a0*12 - fff*10 -*2 00f*5 - f80*5 -*2
+1x fff*7 - f00*13 -*2 fff*9 -*2 0a0*12 - fff*11 -*2 00f*4 - f80*5 -*2
+1x fff*7 - f00*13 -*2 fff*9 -*2 0a0*12 - fff*11 -*2 00f*4 - f80*4 -*2
+1x fff*7 - f00*13 -*2 fff*9 -*2 0a0*12 - fff*12 -*2 00f*3 - f80*4 -*2
+1x fff*7 - f00*13 -*2 fff*9 -*2 0a0*12 - fff*12 -*2 00f*3 - f80*3 -*2
+1x fff*7 - f00*13 -*2 fff*9 -*2 0a0*12 - fff*13 -*2 00f*2 - f80*3 -*2
+1x fff*7 -*2 f00*12 -*2 fff*9 -*2 0a0*12 - fff*13 -*2 00f*2 - f80*2 -*2
+1x fff*7 -*2 f00*11 -*2 fff*10 -*2 0a0*12 - fff*14 -*2 00f - f80*2 -*2
+1x fff*8 -*2 f00*9 -*3 fff*10 -*2 0a0*12 - fff*14 -*2 00f -*4
+1x fff*9 -*3 f00*6 -*3 fff*11 -*2 0a0*12 - fff*15 -*3
+1x fff*10 -*10 fff*12 -*2 0a0*12 - fff*15 -*3
+1x fff*12 -*6 fff*14 -*2 0a0*12 - fff*16 -*2
+1x fff*32 -*15 fff*16 -*2
+1x fff*64 -
+4x fff
+1x fff*74 -*21
+2x fff*74 - 088*19 -
+1x fff*9 -*11 fff*54 - 088*19 -
+9x fff*9 - 808*9 - fff*54 - 088*19 -
+1x fff*9 -*11 fff*54 - 088*19 -
+1x fff*74 - 088*19 -
+1x fff*74 -*21
+# 400 2x
+div.page 0 0 400 100
+ svg 0 0 200 100
+:
+5x fff
+1x fff*55 - 00f*9 f80*9 -
+1x fff*33 - 0a0*12 - fff*8 - 00f*9 f80*9 -
+1x fff*12 -*6 fff*15 - 0a0*12 - fff*9 - 00f*8 f80*8 -
+1x fff*10 -*2 f00*6 -*2 fff*13 - 0a0*12 - fff*9 - 00f*8 f80*8 -
+1x fff*9 - f00*9 -*2 fff*12 - 0a0*12 - fff*10 - 00f*7 f80*7 -
+1x fff*8 - f00*11 -*2 fff*11 - 0a0*12 - fff*10 - 00f*7 f80*7 -
+1x fff*8 - f00*12 - fff*11 - 0a0*12 - fff*11 - 00f*6 f80*6 -
+1x fff*7 - f00*14 fff*11 - 0a0*12 - fff*11 - 00f*6 f80*6 -
+2x fff*7 - f00*14 - fff*10 - 0a0*12 - fff*12 - 00f*5 f80*5 -
+2x fff*7 - f00*14 - fff*10 - 0a0*12 - fff*13 - 00f*4 f80*4 -
+1x fff*7 - f00*13 - fff*11 - 0a0*12 - fff*14 - 00f*3 f80*3 -
+1x fff*8 - f00*12 - fff*11 - 0a0*12 - fff*14 - 00f*3 f80*3 -
+1x fff*8 -*2 f00*10 - fff*12 - 0a0*12 - fff*15 - 00f*2 f80*2 -
+1x fff*9 -*2 f00*8 -*2 fff*12 - 0a0*12 - fff*15 - 00f*2
+1x fff*10 -*2 f00*5 -*2 fff*14 - 0a0*12 - fff*16 - 00f
+1x fff*13 -*4 fff*16 - 0a0*12 - fff*16 - 00f
+1x fff*33 -*14 fff*17 -
+1x fff*64 -
+5x fff
+2x fff*75 088*20
+1x fff*10 -*10 fff*55 088*20
+9x fff*10 808*10 fff*55 088*20
+1x fff*10 -*10 fff*55 088*20
+2x fff*75 088*20
+=== clip-html e4044164
+# 400
+div.page 0 0 400 0
+ svg 0 0 0 0
+ div.a 5 5 60 60
+ div.b 75 5 60 60
+ div.c 145 5 60 60
+:
+2x fff
+1x fff*51 -*2 fff*19 -*31
+1x fff*51 -*3 fff*18 - f80*29 -
+1x fff*13 -*8 fff*29 -*4 fff*18 - f80 -*26 f80*2 -
+1x fff*11 -*13 fff*26 -*2 06c -*2 fff*17 - f80 - 06c*24 - f80*2 -
+1x fff*9 -*4 06c*9 -*3 fff*24 -*2 06c*2 -*2 fff*17 - f80 - 06c*24 - f80*2 -
+1x fff*8 -*3 06c*12 -*3 fff*23 -*2 06c*3 -*2 fff*16 - f80 - 06c*24 - f80*2 -
+1x fff*7 -*3 06c*15 -*2 fff*21 -*2 06c*4 -*2 fff*16 - f80 - 06c*24 - f80*2 -
+1x fff*6 -*3 06c*17 -*2 fff*20 -*2 06c*5 -*2 fff*15 - f80 - 06c*24 - f80*2 -
+1x fff*6 -*2 06c*19 -*2 fff*18 -*2 06c*6 -*2 fff*15 - f80 - 06c*24 - f80*2 -
+1x fff*5 -*2 06c*20 -*2 fff*18 -*2 06c*7 -*2 fff*14 - f80 - 06c*24 - f80*2 -
+1x fff*5 -*2 06c*21 -*2 fff*16 -*2 06c*8 -*2 fff*14 - f80 - 06c*24 - f80*2 -
+1x fff*4 -*2 06c*22 -*2 fff*16 -*2 06c*9 -*2 fff*13 - f80 - 06c*24 - f80*2 -
+1x fff*4 -*2 06c*23 - fff*15 -*2 06c*10 -*2 fff*13 - f80 - 06c*24 - f80*2 -
+1x fff*4 -*2 06c*23 - fff*15 -*2 06c*11 -*2 fff*12 - f80 - 06c*24 - f80*2 -
+1x fff*4 -*2 06c*23 - fff*14 -*2 06c*12 -*2 fff*12 - f80 - 06c*24 - f80*2 -
+1x fff*4 -*2 06c*23 - fff*14 -*2 06c*13 -*2 fff*11 - f80 - 06c*24 - f80*2 -
+1x fff*4 -*2 06c*23 - fff*13 -*2 06c*14 -*2 fff*11 - f80 - 06c*24 - f80*2 -
+1x fff*4 -*2 06c*23 - fff*13 -*2 06c*15 -*2 fff*10 - f80 - 06c*24 - f80*2 -
+1x fff*4 -*2 06c*22 -*2 fff*12 -*2 06c*16 -*2 fff*10 - f80 - 06c*24 - f80*2 -
+1x fff*5 - 06c*22 -*2 fff*12 -*2 06c*17 -*2 fff*9 - f80 - 06c*24 - f80*2 -
+1x fff*5 -*2 06c*21 -*2 fff*11 -*2 06c*18 -*2 fff*9 - f80 - 06c*24 - f80*2 -
+1x fff*5 -*2 06c*20 -*2 fff*12 -*2 06c*19 -*2 fff*8 - f80 - 06c*24 - f80*2 -
+1x fff*6 -*2 06c*18 -*2 fff*12 -*2 06c*20 -*2 fff*8 - f80 - 06c*24 - f80*2 -
+1x fff*7 -*2 06c*16 -*3 fff*12 -*2 06c*21 -*2 fff*7 - f80 - 06c*24 - f80*2 -
+1x fff*8 -*2 06c*14 -*3 fff*12 -*2 06c*22 -*2 fff*7 - f80 - 06c*24 - f80*2 -
+1x fff*9 -*3 06c*11 -*3 fff*13 -*2 06c*23 -*2 fff*6 - f80 - 06c*24 - f80*2 -
+1x fff*10 -*4 06c*6 -*5 fff*13 -*2 06c*24 -*2 fff*6 - f80 - 06c*24 - f80*2 -
+1x fff*12 -*11 fff*15 -*29 fff*5 - f80 -*26 f80*2 -
+1x fff*37 -*2 f80*26 -*2 fff*5 - f80*29 -
+1x fff*37 -*2 f80*27 -*2 fff*4 - f80*29 -
+1x fff*37 -*31 fff*4 -*31
+# 400 2x
+div.page 0 0 400 0
+ svg 0 0 0 0
+ div.a 5 5 60 60
+ div.b 75 5 60 60
+ div.c 145 5 60 60
+:
+2x fff
+1x fff*52 - fff*19 -*31
+1x fff*51 -*2 fff*19 - f80*29 -
+1x fff*51 - f80 - fff*18 - f80*29 -
+1x fff*12 -*3 06c*5 -*3 fff*27 - 06c*2 - fff*18 - f80*2 06c*25 f80*2 -
+1x fff*10 -*2 06c*11 - fff*26 - 06c*3 - fff*17 - f80*2 06c*25 f80*2 -
+1x fff*9 - 06c*14 -*2 fff*23 - 06c*4 - fff*17 - f80*2 06c*25 f80*2 -
+1x fff*8 - 06c*16 -*2 fff*22 - 06c*5 - fff*16 - f80*2 06c*25 f80*2 -
+1x fff*7 - 06c*18 -*2 fff*20 - 06c*6 - fff*16 - f80*2 06c*25 f80*2 -
+1x fff*6 -*2 06c*19 - fff*20 - 06c*7 - fff*15 - f80*2 06c*25 f80*2 -
+1x fff*6 - 06c*21 - fff*18 - 06c*8 - fff*15 - f80*2 06c*25 f80*2 -
+1x fff*5 - 06c*22 - fff*18 - 06c*9 - fff*14 - f80*2 06c*25 f80*2 -
+1x fff*5 - 06c*23 - fff*16 - 06c*10 - fff*14 - f80*2 06c*25 f80*2 -
+1x fff*5 - 06c*23 - fff*16 - 06c*11 - fff*13 - f80*2 06c*25 f80*2 -
+1x fff*5 06c*24 - fff*15 - 06c*12 - fff*13 - f80*2 06c*25 f80*2 -
+1x fff*5 06c*24 - fff*15 - 06c*13 - fff*12 - f80*2 06c*25 f80*2 -
+1x fff*5 06c*25 fff*14 - 06c*14 - fff*12 - f80*2 06c*25 f80*2 -
+1x fff*5 06c*24 - fff*14 - 06c*15 - fff*11 - f80*2 06c*25 f80*2 -
+1x fff*5 06c*24 - fff*13 - 06c*16 - fff*11 - f80*2 06c*25 f80*2 -
+1x fff*5 - 06c*23 - fff*13 - 06c*17 - fff*10 - f80*2 06c*25 f80*2 -
+1x fff*5 - 06c*23 - fff*12 - 06c*18 - fff*10 - f80*2 06c*25 f80*2 -
+1x fff*5 - 06c*22 - fff*13 - 06c*19 - fff*9 - f80*2 06c*25 f80*2 -
+1x fff*6 - 06c*21 - fff*12 - 06c*20 - fff*9 - f80*2 06c*25 f80*2 -
+1x fff*7 - 06c*19 - fff*13 - 06c*21 - fff*8 - f80*2 06c*25 f80*2 -
+1x fff*7 -*2 06c*17 - fff*13 - 06c*22 - fff*8 - f80*2 06c*25 f80*2 -
+1x fff*8 -*2 06c*15 -*2 fff*13 - 06c*23 - fff*7 - f80*2 06c*25 f80*2 -
+1x fff*9 -*2 06c*13 - fff*14 - 06c*24 - fff*7 - f80*2 06c*25 f80*2 -
+1x fff*11 -*2 06c*9 -*2 fff*15 - 06c*25 - fff*6 - f80*2 06c*25 f80*2 -
+1x fff*13 -*4 06c -*4 fff*16 - f80 06c*25 - fff*6 - f80*2 06c*25 f80*2 -
+1x fff*38 - f80*27 - fff*5 - f80*29 -
+1x fff*37 - f80*28 - fff*5 - f80*29 -
+1x fff*37 -*31 fff*4 -*31
+=== clip-text 136427f4
+# 400
+div.page 0 0 400 50
+ svg 0 0 200 50
+:
+2x fff
+3x fff*2 f00*6 fff*6 f00*6
+2x fff*2 00f*6 fff*6 00f*6
+1x fff*2 00f*18
+# 400 2x
+div.page 0 0 400 50
+ svg 0 0 200 50
+:
+2x fff
+3x fff*2 f00*6 fff*6 f00*6
+2x fff*2 00f*6 fff*6 00f*6
+1x fff*2 00f*18
+=== mask-shapes 25de1669
+# 400
+div.page 0 0 400 100
+ svg 0 0 200 100
+:
+1x fff
+1x fff*13 2020ff 3535ff 4a4aff 6060ff 7575ff 8a8aff 9f9fff b5b5ff cacaff dfdfff fff*2 7fd47f*10
+1x fff*2 f00*8 fff*3 1f1fff 3535ff 4a4aff 5f5fff 7474ff 8a8aff 9f9fff b4b4ff c9c9ff dfdfff fff*2 7fd47f*10
+1x fff*2 f00*3 -*2 f00*3 fff*3 2020ff 3636ff 4b4bff 6060ff 7575ff 8b8bff a0a0ff b5b5ff cacaff e0e0ff fff*2 7fd47f*10
+1x fff*2 f00*2 - fff*2 - f00*2 fff*3 2020ff 3535ff 4a4aff 6060ff 7575ff 8a8aff 9f9fff b5b5ff cacaff dfdfff fff*2 7fd47f*10
+1x fff*2 f00 - fff*4 - f00 fff*3 2020ff 3535ff 4a4aff 6060ff 7575ff 8a8aff 9f9fff b5b5ff cacaff dfdfff fff*2 7fd47f*10
+1x fff*2 f00 - fff*4 - f00 fff*3 1f1fff 3535ff 4a4aff 5f5fff 7474ff 8a8aff 9f9fff b4b4ff c9c9ff dfdfff fff*2 7fd47f*10
+1x fff*2 f00*2 - fff*2 - f00*2 fff*3 2020ff 3636ff 4b4bff 6060ff 7575ff 8b8bff a0a0ff b5b5ff cacaff e0e0ff fff*2 7fd47f*10
+1x fff*2 f00*3 -*2 f00*3 fff*3 2020ff 3535ff 4a4aff 6060ff 7575ff 8a8aff 9f9fff b5b5ff cacaff dfdfff fff*2 7fd47f*10
+1x fff*2 f00*8
+2x fff
+1x fff*2 ff7f7f*8 fff*23 f80*6
+1x fff*2 ff7f7f*8 fff*6 -*4 fff*6 088*4 fff*3 f80*6
+2x fff*2 ff7f7f*8 fff*6 808*4 fff*6 088*4 fff*3 f80*6
+1x fff*2 ff7f7f*8 fff*6 -*4 fff*6 088*4 fff*3 f80*6
+1x fff*2 ff7f7f*8 fff*23 f80*6
+# 400 2x
+div.page 0 0 400 100
+ svg 0 0 200 100
+:
+1x fff
+1x fff*13 2121ff 3636ff 4b4bff 6060ff 7676ff 8b8bff a0a0ff b5b5ff cbcbff e0e0ff fff*2 7fd47f*10
+1x fff*2 f00*8 fff*3 2020ff 3636ff 4b4bff 6060ff 7575ff 8b8bff a0a0ff b5b5ff cacaff e0e0ff fff*2 7fd47f*10
+1x fff*2 f00*3 -*2 f00*3 fff*3 2121ff 3636ff 4b4bff 6060ff 7676ff 8b8bff a0a0ff b5b5ff cbcbff e0e0ff fff*2 7fd47f*10
+1x fff*2 f00*2 fff*4 f00*2 fff*3 2020ff 3636ff 4b4bff 6060ff 7575ff 8b8bff a0a0ff b5b5ff cacaff e0e0ff fff*2 7fd47f*10
+1x fff*2 f00 - fff*4 f00*2 fff*3 2121ff 3636ff 4b4bff 6060ff 7676ff 8b8bff a0a0ff b5b5ff cbcbff e0e0ff fff*2 7fd47f*10
+1x fff*2 f00 - fff*4 f00*2 fff*3 2020ff 3636ff 4b4bff 6060ff 7575ff 8b8bff a0a0ff b5b5ff cacaff e0e0ff fff*2 7fd47f*10
+1x fff*2 f00*2 fff*4 f00*2 fff*3 2121ff 3636ff 4b4bff 6060ff 7676ff 8b8bff a0a0ff b5b5ff cbcbff e0e0ff fff*2 7fd47f*10
+1x fff*2 f00*8 fff*3 2020ff 3636ff 4b4bff 6060ff 7575ff 8b8bff a0a0ff b5b5ff cacaff e0e0ff fff*2 7fd47f*10
+1x fff*2 f00*8
+2x fff
+1x fff*2 ff7f7f*8 fff*23 f80*6
+1x fff*2 ff7f7f*8 fff*6 -*4 fff*6 088*4 fff*3 f80*6
+2x fff*2 ff7f7f*8 fff*6 808*4 fff*6 088*4 fff*3 f80*6
+1x fff*2 ff7f7f*8 fff*6 -*4 fff*6 088*4 fff*3 f80*6
+1x fff*2 ff7f7f*8 fff*23 f80*6
+=== mask-html fbda482a
+# 400
+div.page 0 0 400 0
+ svg 0 0 0 0
+ div.a 5 5 50 50
+ div.b 65 5 50 50
+:
+1x fff
+1x fff*17 -*2
+1x fff*3 -*2 06c*2 -*2 fff*8 -*2
+1x fff*2 - 06c*6 - fff*6 - 06c*2 -
+1x fff*2 - 06c - 88b8e7*2 - 06c - fff*6 - 06c*2 -
+2x fff*2 06c*2 88b8e7*4 06c*2 fff*5 - 06c*4 -
+1x fff*2 - 06c - 88b8e7*2 - 06c - fff*4 - 06c*6 -
+1x fff*2 - 06c*6 - fff*4 - 06c*6 -
+1x fff*3 -*2 06c*2 -*2 fff*4 - 06c*8 -
+1x fff*13 - 06c*8 -
+# 400 2x
+div.page 0 0 400 0
+ svg 0 0 0 0
+ div.a 5 5 50 50
+ div.b 65 5 50 50
+:
+1x fff
+1x fff*17 -
+1x fff*4 06c*4 fff*9 06c*2
+1x fff*3 06c*6 fff*7 - 06c*2
+1x fff*2 06c*2 - 88b8e7*2 - 06c - fff*6 06c*4
+1x fff*2 06c*2 88b8e7*4 06c*2 fff*5 - 06c*4
+1x fff*2 06c*2 88b8e7*4 06c*2 fff*5 06c*6
+1x fff*2 06c*2 - 88b8e7*2 06c*2 - fff*4 - 06c*6
+1x fff*3 06c*6 fff*5 06c*8
+1x fff*4 - 06c*2 - fff*5 - 06c*8
+1x fff*13 06c*10
+=== use-symbol 02f722a8
+# 400
+div.page 0 0 400 49
+ svg.hidden -
+ svg.icon 0 0 40 40
+ svg.icon.blue 40 0 40 40
+ svg.icon 80 0 40 40
+ svg.icon 120 0 40 40
+:
+1x f00*8
+1x f00*8 fff*9 00f*6
+1x f00*8 fff*2 00f*4 fff*3 00f*6
+1x f00*8 fff*2 00f*4
+1x fff*2 - 0a0*2 - fff*5 -*2
+1x fff*2 0a0*4 fff*5 -*2 fff*4 f0f*6
+1x fff*2 0a0*4 fff*11 f0f*6
+1x fff*2 - 0a0*2 -
+# 400 2x
+div.page 0 0 400 49
+ svg.hidden -
+ svg.icon 0 0 40 40
+ svg.icon.blue 40 0 40 40
+ svg.icon 80 0 40 40
+ svg.icon 120 0 40 40
+:
+1x f00*8
+1x f00*8 fff*9 00f*6
+1x f00*8 fff*2 00f*4 fff*3 00f*6
+1x f00*8 fff*2 00f*4
+1x fff*2 - 0a0*2 - fff*5 0a0*2
+1x fff*2 0a0*4 fff*5 0a0*2 fff*4 f0f*6
+1x fff*2 0a0*4 fff*11 f0f*6
+1x fff*2 - 0a0*2
+=== use-local 580f603f
+# 400
+div.page 0 0 400 100
+ svg 0 0 200 100
+:
+1x fff
+2x fff f00*4 fff*3 f80*4 fff*8 00f*4
+2x fff f00*4 fff*3 f80*4 fff ffc380*4 fff*3 00f*4 fff 8080ff*4
+2x fff*13 ffc380*4 fff*8 8080ff*4
+5x fff
+1x fff*2 -*4 fff*2 -*4
+2x fff*2 - 0a0*2 - fff*2 - 0a0*2 -
+1x fff*2 -*4 fff*2 -*4
+# 400 2x
+div.page 0 0 400 100
+ svg 0 0 200 100
+:
+1x fff
+2x fff f00*4 fff*3 f80*4 fff*8 00f*4
+2x fff f00*4 fff*3 f80*4 fff ffc380*4 fff*3 00f*4 fff 8080ff*4
+2x fff*13 ffc380*4 fff*8 8080ff*4
+5x fff
+1x fff*2 - 0a0*2 - fff*2 - 0a0*2 -
+2x fff*2 0a0*4 fff*2 0a0*4
+1x fff*2 - 0a0*2 - fff*2 - 0a0*2 -
+=== nested-svg 7a1e6e30
+# 400
+div.page 0 0 400 100
+ svg.outer 0 0 200 100
+:
+2x fff
+1x fff*2 f00*8 fff*4 0a0*4
+1x fff*2 f00*8 fff*4 0a0*4 fff - 808*2
+1x fff*2 f00*8 fff*9 808*3 fff*10 - f80*2 -
+1x fff*2 f00*4 -*4 fff*9 808*3 fff*10 f80*4
+1x fff*5 - 00f*4 fff*22 f80*4
+1x fff*5 - 00f*4 fff*22 - f80*2 -
+2x fff*5 - 00f*4
+2x fff
+4x fff*20 088*4
+# 400 2x
+div.page 0 0 400 100
+ svg.outer 0 0 200 100
+:
+2x fff
+1x fff*2 f00*8 fff*4 0a0*4
+1x fff*2 f00*8 fff*4 0a0*4 fff - 808*2
+1x fff*2 f00*8 fff*9 808*3 fff*10 - f80*2 -
+1x fff*2 f00*5 00f*2 - fff*9 808*3 fff*10 f80*4
+1x fff*6 00f*4 fff*22 f80*4
+1x fff*5 00f*5 fff*22 - f80*2
+1x fff*5 00f*5
+1x fff*5 - 00f*4
+2x fff
+4x fff*20 088*4
+=== text-spans 309f238e
+# 400
+div.page 0 0 400 120
+ svg 0 0 200 120
+:
+1x fff
+1x fff*2 -*7 fff*2 -*7 fff*3 -*7
+2x fff*2 000*6 - fff*2 - f00*6 fff*3 000*6 -
+1x fff*2 -*7 fff*2 -*7 fff*3 -*7
+1x fff*5 00f*5
+1x fff*2 -*3 00f*5 fff*10 -*4
+1x fff*2 000*3 00f*5 fff -*10 000*2 -
+1x fff*2 000*3 00f*5 fff 000*3 0a0*6 - 000*2 -
+1x fff*2 -*3 00f*5 fff 000*3 0a0*6 -*17
+1x fff*2 -*19 fff*2 - 000*12 -
+1x fff*2 000*9 - fff*11 - 000*12 -
+1x fff*2 000*9 - fff*11 -*14
+1x fff*2 -*2 000*6 -*2 fff*13 -*10
+2x fff*4 000*6 - fff*14 000*6 - f80*3
+1x fff*4 000*6 - fff*14 -*10
+3x fff*6 000*3 fff*3 000*3
+1x fff*28 -*10
+2x fff*28 - 000*6 808080*3
+1x fff*28 -*10
+# 400 2x
+div.page 0 0 400 120
+ svg 0 0 200 120
+:
+1x fff
+3x fff*2 000*6 - fff*2 - f00*6 fff*3 000*6 -
+1x fff*2 -*7 fff*2 -*7 fff*3 -*7
+1x fff*5 00f*5
+1x fff*2 000*3 00f*5 fff*10 000*3 -
+2x fff*2 000*3 00f*5 fff 000*3 0a0*6 000*3 -
+1x fff*2 -*3 00f*5 fff 000*3 0a0*6 -*4 000*12 -
+1x fff*2 000*9 -*10 fff*2 - 000*12 -
+1x fff*2 000*9 - fff*11 - 000*12 -
+1x fff*2 000*9 - fff*11 -*14
+1x fff*2 -*2 000*6 -*2 fff*13 000*6 - f80*3
+2x fff*4 000*6 - fff*14 000*6 - f80*3
+1x fff*4 000*6 - fff*14 -*10
+3x fff*6 000*3 fff*3 000*3
+3x fff*28 000*7 808080*3
+1x fff*28 -*10
+=== text-path 29166c97
+# 400
+div.page 0 0 400 200
+ svg 0 0 200 200
+:
+1x fff
+1x fff*12 -*4 fff*2 -*2
+1x fff*9 -*2 00f*3 f00*2 - fff 00f*3 -*2
+1x fff*8 - 00f - 00f*3 - f00 -*2 00f*3 - 00f -
+1x fff*6 -*2 00f*3 - 00f*2 -*4 00f*2 - 00f*3 -
+1x fff*6 -*2 00f*3 -*2 fff*6 -*2 00f*3 -
+1x fff*5 f00 - f00 -*2 fff*12 -*2
+1x fff*4 - f00*2 -*2
+1x fff*3 - f00*3 -
+1x fff*3 f00 -*3
+1x fff*2 - f00*3
+1x fff*2 f00*3 -
+1x fff -*3 f00 -
+1x fff - f00*3
+2x fff - f00*2 -
+2x fff
+1x fff*2 -*7
+1x fff*2 f80*3 808*3 - fff -*3 fff*5 -*3
+2x fff*2 f80*3 808*3 - fff 0a0*3 fff*5 000*3
+1x fff*6 -*3 fff -*3 fff*5 -*3
+1x fff
+3x fff*11 - 0a0*2 -
+1x fff
+3x fff*11 - 0a0*2 -
+# 400 2x
+div.page 0 0 400 200
+ svg 0 0 200 200
+:
+1x fff
+1x fff*13 -*2 f00 fff*2 -
+1x fff*10 - 00f*3 f00*2 fff*2 00f*3
+1x fff*8 - 00f - 00f*3 f00*2 fff - 00f*3 - 00f -
+1x fff*7 - 00f*6 -*4 00f*6 -
+1x fff*6 f00*2 00f*3 - fff*8 - 00f*3
+1x fff*5 f00 - f00 -*2 fff*12 -*2
+1x fff*4 f00*4 -
+1x fff*4 f00*3 -
+1x fff*3 f00 - f00 -
+1x fff*2 - f00*3
+1x fff*2 f00*3 -
+1x fff*2 -*2 f00
+2x fff - f00*3
+1x fff - f00*2 -
+2x fff
+1x fff*2 -*7
+3x fff*2 f80*3 808*3 - fff 0a0*3 fff*5 000*3
+1x fff*6 -*3 fff -*3 fff*5 -*3
+1x fff
+3x fff*11 0a0*3 -
+1x fff
+3x fff*11 0a0*3 -
+=== component-transfer cbcd39e5
+# 400
+div.page 0 0 400 100
+ svg 0 0 200 100
+:
+2x fff
+1x fff*4 -*91
+6x fff*4 - 3f00ff*9 - 48eeee*9 - 5328d7*9 - 62b9b9*9 - 71649b*9 - 7f7f7f*9 - 94aa55*9 - a82d2d*9 - bfff00*9 -
+1x fff*4 -*91
+2x fff
+1x fff*4 -*91
+6x fff*4 - 0ff*9 - 00d*9 - 00ffaf*9 - 000072*9 - 7fff37*9 - 7fff00*9 - ff0054*9 - ffffa4*9 - f0f*9 -
+1x fff*4 -*91
+2x fff
+1x fff*4 -*81 f2ffff*10
+6x fff*4 - 8c8080*9 - 8df788*9 - 8f9494*9 - 94dca3*9 - 9cb2b2*10 a6bfc0*10 bad5d5*9 - d196e9*9 - f2ffff*10
+1x fff*4 -*81 f2ffff*10
+2x fff
+1x fff*4 -*91
+6x fff*4 - 000*9 - 00e30d*9 - 161626*9 - 327947*9 - 473d63*9 - 5c5180*9 - 7c70aa*9 - 9a16d2*9 - bff*9 -
+1x fff*4 -*91
+2x fff
+1x fff*4 -*81
+7x fff*4 - 000*9 - 0dee0d*9 - 262626*9 - 47b947*9 - 636363*9 - 807f80*9 - aaa*9 - d22ed2*9 -
+# 400 2x
+div.page 0 0 400 100
+ svg 0 0 200 100
+:
+2x fff
+1x fff*5 -*90
+7x fff*5 3f00ff*10 48eeee*10 5328d7*10 62b9b9*10 71649b*10 7f7f7f*10 94aa55*10 a82d2d*10 bfff00*10
+2x fff
+1x fff*5 -*90
+7x fff*5 0ff*10 00d*10 00ffaf*10 000072*10 7fff37*10 7fff00*10 ff0054*10 ffffa4*10 f0f*10
+2x fff
+1x fff*5 -*80 f2ffff*10
+7x fff*5 8c8080*10 8df788*10 8f9494*10 94dca3*10 9cb2b2*10 a6bfc0*10 bad5d5*10 d196e9*10 f2ffff*10
+2x fff
+1x fff*5 -*90
+7x fff*5 000*10 00e30d*10 161626*10 327947*10 473d63*10 5c5180*10 7c70aa*10 9a16d2*10 bff*10
+2x fff
+1x fff*5 -*80
+7x fff*5 000*10 0dee0d*10 262626*10 47b947*10 636363*10 807f80*10 aaa*10 d22ed2*10
+=== filter-html 1b04e923
+# 400
+div.page 0 0 400 0
+ svg 0 0 0 0
+ div.a 10 10 50 50
+  i 10 10 20 20
+ div.b 80 10 50 50
+ div.c 150 10 50 50
+:
+2x fff
+1x fff*2 f6c*4 360*6 fff*4 e6b380*10 fff*4 c60*10
+3x fff*2 f6c*4 360*6 fff*4 e6b380*10 8080ff fff*3 c60*10
+6x fff*2 360*10 fff*4 e6b380*10 8080ff fff*3 c60*10
+1x fff*17 8080ff*10
+# 400 2x
+div.page 0 0 400 0
+ svg 0 0 0 0
+ div.a 10 10 50 50
+  i 10 10 20 20
+ div.b 80 10 50 50
+ div.c 150 10 50 50
+:
+2x fff
+1x fff*2 f6c*4 360*6 fff*4 e6b380*10 fff*4 c60*10
+3x fff*2 f6c*4 360*6 fff*4 e6b380*10 8080ff fff*3 c60*10
+6x fff*2 360*10 fff*4 e6b380*10 8080ff fff*3 c60*10
+1x fff*17 8080ff*10
+=== other-drawings ae466040
+# 400
+div.page 0 0 400 69
+ svg.away 0 0 0 0
+ svg.box 0 0 60 60
+:
+1x e80018 bd0042 93006d 680097 3e00c2 1300ec
+1x e80018 be0042 93006d 690097 3e00c2 1400ec
+1x e80018 bd0042 93006d 680097 3e00c2 1300ec
+1x e80018 be0042 93006d 690097 3e00c2 1400ec
+1x fff*3 0a0 -
+1x fff*3 -*2
+# 400 2x
+div.page 0 0 400 69
+ svg.away 0 0 0 0
+ svg.box 0 0 60 60
+:
+4x e80016 be0041 93006b 690096 3e00c0 1400eb
+2x fff*3 0a0*2
+=== effects-on-shapes 68d8eb9e
+# 400
+div.page 0 0 400 100
+ svg 0 0 200 100
+:
+2x fff
+1x fff*2 f00*4 fff - 0a0*2 - fff*3 8080bf*6 fff*2 8f108f 9e309e ad50ad bc70bc cb8fcb daafda e9cfe9 f8eff8
+1x fff*2 f00*4 00f 0a0*4 - fff*2 8080bf*6 fff*2 8f108f 9e309e ad50ad bc70bc cb8fcb daafda e9cfe9 f8eff8
+1x fff*2 f00*4 00f 0a0*4 - fff*2 8080bf*6 fff*2 8f108f 9e309e ad50ad bc70bc cb8fcb daafda e9cfe9 f8eff8 fff*3 088*4
+1x fff*2 f00*4 00f - 0a0*2 -*2 fff*2 8080bf*6 fff*2 8f108f 9e309e ad50ad bc70bc cb8fcb daafda e9cfe9 f8eff8 fff*3 088*4
+1x fff*3 00f*4 fff -*3 fff*3 8080bf*6 fff*2 8f108f 9e309e ad50ad bc70bc cb8fcb daafda e9cfe9 f8eff8 fff*3 088*4
+1x fff*14 8080bf*6 fff*2 8f108f 9e309e ad50ad bc70bc cb8fcb daafda e9cfe9 f8eff8 fff*3 088*4
+4x fff
+1x fff*8 f00*4 fff*4 ffc380*4
+3x fff*8 f00*4 fff*4 ffc380*4 8080ff
+1x fff*17 8080ff*4
+# 400 2x
+div.page 0 0 400 100
+ svg 0 0 200 100
+:
+2x fff
+1x fff*2 f00*4 fff - 0a0*2 - fff*3 8080bf*6 fff*2 901290 9f319f ae51ae bd71bd cc91cc dbb1db ead1ea f8f1f8
+1x fff*2 f00*4 00f 0a0*4 - fff*2 8080bf*6 fff*2 901290 9f319f ae51ae bd71bd cc91cc dbb1db ead1ea f8f1f8
+1x fff*2 f00*4 00f 0a0*4 00f fff*2 8080bf*6 fff*2 901290 9f319f ae51ae bd71bd cc91cc dbb1db ead1ea f8f1f8 fff*3 088*4
+1x fff*2 f00*4 00f - 0a0*2 00f - fff*2 8080bf*6 fff*2 901290 9f319f ae51ae bd71bd cc91cc dbb1db ead1ea f8f1f8 fff*3 088*4
+1x fff*3 00f*4 fff - 00f - fff*3 8080bf*6 fff*2 901290 9f319f ae51ae bd71bd cc91cc dbb1db ead1ea f8f1f8 fff*3 088*4
+1x fff*14 8080bf*6 fff*2 901290 9f319f ae51ae bd71bd cc91cc dbb1db ead1ea f8f1f8 fff*3 088*4
+4x fff
+1x fff*8 f00*4 fff*4 ffc380*4
+3x fff*8 f00*4 fff*4 ffc380*4 8080ff
+1x fff*17 8080ff*4
+=== lost-mask ed866fc5
+# 400
+div.page 0 0 400 0
+ div.a 5 5 50 50
+ div.b 65 5 50 50
+:
+1x fff
+10x fff*13 06c*5
+# 400 2x
+div.page 0 0 400 0
+ div.a 5 5 50 50
+ div.b 65 5 50 50
+:
+1x fff
+10x fff*13 06c*5
+=== moved-shapes 881d5bdd
+# 400 at=0
+div.page 0 0 400 100
+ svg 0 0 200 100
+:
+1x fff
+1x fff*17 -*2 0a0*2 -*2
+2x fff*2 f00*12 fff*2 - 0a0*6 -
+2x fff*16 0a0*8
+2x fff*16 - 0a0*6 -
+1x fff*17 -*2 0a0*2 -*2
+1x fff
+1x fff*2 - 088*6 -
+1x fff*2 088*8
+1x fff*2 088*8 fff*15 -
+1x fff*2 - 088*6 - fff*15 00f
+1x fff*24 - 00f
+1x fff*23 - 00f*2
+1x fff*23 00f*3
+1x fff*22 - 00f*3
+# 400 at=100
+div.page 0 0 400 100
+ svg 0 0 200 100
+:
+1x fff
+1x fff*22 -
+1x fff*4 - f00*9 - fff*5 - 0a0*3 -
+1x fff*4 - f00*9 - fff*4 - 0a0*5 -
+3x fff*19 - 0a0*5 -
+1x fff*20 - 0a0*3 -
+1x fff*22 -
+2x fff
+1x fff*3 -*6
+1x fff*2 - 088*6 -
+1x fff*2 088*8 fff*16 -
+1x fff*2 - 088*6 - fff*15 - 00f
+1x fff*3 -*6 fff*14 - 00f*3
+1x fff*22 -*5
+# 400 at=250
+div.page 0 0 400 100
+ svg 0 0 200 100
+:
+2x fff
+1x fff*8 - f00*6 -
+1x fff*8 - f00*6 - fff*8 - 0a0*2 -
+2x fff*24 - 0a0*3 -
+1x fff*24 - 0a0*2 -
+6x fff
+1x fff*3 -*6
+1x fff*2 - 088*6 - fff*12 -*7
+1x fff*2 088*8 fff*16 -*3
+1x fff*2 - 088*6 -
+1x fff*2 -*8
+# 400 2x at=0
+div.page 0 0 400 100
+ svg 0 0 200 100
+:
+1x fff
+1x fff*18 0a0*4
+1x fff*2 f00*12 fff*3 0a0*6
+1x fff*2 f00*12 fff*2 0a0*7 -
+2x fff*16 0a0*8
+1x fff*16 0a0*7 -
+1x fff*17 0a0*6
+1x fff*18 - 0a0*2 -
+1x fff
+1x fff*2 - 088*6 -
+1x fff*2 088*8
+1x fff*2 088*8 fff*15 -
+1x fff*2 - 088*6 fff*16 00f
+1x fff*24 00f*2
+1x fff*23 - 00f*2
+1x fff*23 00f*3
+1x fff*22 00f*4
+# 400 2x at=100
+div.page 0 0 400 100
+ svg 0 0 200 100
+:
+2x fff
+1x fff*4 - f00*9 - fff*5 - 0a0*3 -
+1x fff*4 - f00*9 - fff*4 - 0a0*5 -
+1x fff*19 0a0*7
+1x fff*19 0a0*6 -
+1x fff*19 - 0a0*5 -
+1x fff*20 - 0a0*3 -
+3x fff
+1x fff*3 -*6
+2x fff*2 088*8
+1x fff*2 088*7 - fff*15 - 00f
+1x fff*3 -*6 fff*14 - 00f*3
+1x fff*22 -*5
+# 400 2x at=250
+div.page 0 0 400 100
+ svg 0 0 200 100
+:
+2x fff
+1x fff*8 f00*7
+1x fff*8 f00*7 fff*9 - 0a0*2 -
+2x fff*24 0a0*4
+1x fff*24 - 0a0*2 -
+7x fff
+1x fff*2 - 088*6 - fff*13 - 00f*4 -
+1x fff*2 088*8 fff*17 -*2
+1x fff*2 088*8
+1x fff*3 - 088*4 -

@@ -1,8 +1,12 @@
 import 'css_box.dart';
+import 'css_columns.dart';
+import 'css_control.dart';
 import 'css_kinds.dart';
 import 'css_layers.dart';
 import 'css_marker.dart';
+import 'css_spots.dart';
 import 'css_style.dart';
+import 'css_svg_shape.dart';
 import 'css_table.dart';
 import 'css_value.dart';
 
@@ -74,15 +78,83 @@ final class _Builder implements BoxMaker {
       if (tag == 'select') box.kit = node;
       return box;
     }
-    if (tag == 'meter' || tag == 'progress') return box;
-    isTable(box.base) ? _tables.make(box, children) : fill(box, children);
+    if (controlOf(box) == Control.bar) {
+      final drawn = tag == 'progress' && isNative(box.base);
+      if (!drawn) fill(box, children.take(1).toList());
+      return box;
+    }
+    if (isTable(box.base)) {
+      _tables.make(box, children);
+    } else if (_columned(box)) {
+      _columns(box, children);
+    } else {
+      fill(box, children);
+    }
+    if (box.slides) _thumb(box);
     return box;
+  }
+
+  void _thumb(Box range) {
+    final thumb = range.inside(thumbTag);
+    if (thumb == null) return;
+    final look = [
+      range.base,
+      thumb.base,
+    ].where(isNative).firstOrNull?.str('appearance');
+    if (look == null) return;
+    final side = 16 * range.base.zoom;
+    thumb.style = thumb.base = CssStyle({
+      ...thumb.base.map,
+      'appearance': look,
+      'width': side,
+      'height': side,
+      'box-sizing': 'border-box',
+    });
+  }
+
+  bool _columned(Box box) =>
+      isColumned(box.base) &&
+      !box.base.display.endsWith('flex') &&
+      !box.base.display.endsWith('grid');
+
+  void _columns(Box box, List<Object?> children) {
+    var group = <Object?>[];
+    void close() {
+      if (group.any((child) => child is Json || '$child'.trim().isNotEmpty)) {
+        final look = box.base.inherited;
+        final outer = Box(
+          columnsTag,
+          const {},
+          CssStyle({...look, 'display': 'block'}),
+        );
+        final strip = Box(stripTag, {
+          for (final name in const ['start', 'reversed'])
+            name: ?box.props[name],
+        }, CssStyle({...look, 'display': 'block'}));
+        fill(strip, group);
+        _adopt(outer, strip);
+        _adopt(box, outer);
+      }
+      group = [];
+    }
+
+    for (final child in _flat(box, children)) {
+      if (child is Json && spansColumns(_style(child))) {
+        close();
+        _adopt(box, _element(child));
+      } else {
+        group.add(child);
+      }
+    }
+    close();
   }
 
   void _shapes(Box box, List<Object?> children) {
     for (final child in children) {
       if (child is! Json) {
-        if ('$child'.trim().isEmpty) continue;
+        if ('$child'.trim().isEmpty && !wordedShapes.contains(box.tag)) {
+          continue;
+        }
         _adopt(box, Box('#text', {'text': '$child'}, box.base)..shape = true);
         continue;
       }
@@ -178,7 +250,9 @@ final class _Builder implements BoxMaker {
     final run = _Run(this, box);
     if (marksInside(box)) run.marker();
     if (children.isEmpty && marksOutside(box)) run.blank();
-    final back = box.tag == 'ol' && box.props['reversed'] == true;
+    final back =
+        const {'ol', stripTag}.contains(box.tag) &&
+        box.props['reversed'] == true;
     var count = _counts(box, children, back: back);
     for (final child
         in items ? _flat(box, children) : _grouped(box, children)) {
@@ -192,14 +266,23 @@ final class _Builder implements BoxMaker {
         continue;
       }
       final style = _style(child);
-      if (!items && !style.loose && style.display.startsWith('inline')) {
+      if (!items && style.floats && run.float(child, box)) continue;
+      if (!items &&
+          !style.loose &&
+          !style.floats &&
+          style.display.startsWith('inline')) {
         run.element(child, style, box);
         continue;
       }
       if (!style.loose) run.end();
       final item = style.display == 'list-item';
       if (!item) {
-        _adopt(box, _element(child));
+        final made = _element(child);
+        if (style.loose && !items) {
+          run.loose(made, box);
+        } else {
+          _adopt(box, made);
+        }
         continue;
       }
       if (child['props'] case {'value': final Object value}) {
@@ -290,36 +373,6 @@ final class _Run {
     ),
   );
 
-  bool _runs(Json node, CssStyle style) {
-    if (style.position == 'sticky' ||
-        style.loose ||
-        style.masked ||
-        style.deepens ||
-        style.clip.isNotEmpty ||
-        style.backdrop.isNotEmpty) {
-      return false;
-    }
-    bool holds(Json node, bool Function(Json child, CssStyle style) fits) =>
-        ((node['children'] as List?) ?? const []).every(
-          (child) =>
-              child is! Json ||
-              child['s'] == null ||
-              fits(child, builder._style(child)),
-        );
-    bool settled(Json node, CssStyle style) =>
-        style.display == 'none' ||
-        !style.loose && (style.positioned || holds(node, settled));
-    bool flows(Json node, CssStyle style) =>
-        style.display == 'none' ||
-        !style.loose &&
-            switch (style.display) {
-              'inline' || 'contents' => holds(node, flows),
-              final display =>
-                display.startsWith('inline') && holds(node, settled),
-            };
-    return holds(node, flows);
-  }
-
   void element(Json node, CssStyle style, Box owner) {
     final tag = node['type']! as String;
     if (tag == 'br') {
@@ -328,10 +381,7 @@ final class _Run {
       return;
     }
     final whole =
-        style.display != 'inline' ||
-        _whole.contains(tag) ||
-        _isKit(tag) ||
-        (style.positioned || style.stacks) && !_runs(node, style);
+        style.display != 'inline' || _whole.contains(tag) || _isKit(tag);
     if (whole) {
       final made = builder._element(node)
         ..atomic = true
@@ -340,9 +390,11 @@ final class _Run {
       spaced = false;
       return;
     }
-    final made = Box(tag, node['props']! as Json, style, id: node['id'] as int?)
-      ..sensitive = (node['d'] as int?) ?? 0
-      ..parent = owner;
+    final made =
+        Box(tag, node['props']! as Json, style.flat, id: node['id'] as int?)
+          ..flat = true
+          ..sensitive = (node['d'] as int?) ?? 0
+          ..parent = owner;
     inlines.add(made);
     open.add(made);
     pieces.add(Piece(PieceKind.open, made));
@@ -353,6 +405,7 @@ final class _Run {
         continue;
       }
       final style = builder._style(child);
+      if (style.floats && float(child, made)) continue;
       if (style.loose || !style.display.startsWith('inline')) {
         block(builder._element(child), made);
       } else {
@@ -363,11 +416,17 @@ final class _Run {
     pieces.add(Piece(PieceKind.close, made));
   }
 
+  bool float(Json node, Box owner) {
+    if (pieces.every((piece) => piece.kind == PieceKind.spot)) return false;
+    final made = builder._element(node)
+      ..atomic = true
+      ..parent = owner;
+    pieces.add(Piece.float(made));
+    return true;
+  }
+
   void block(Box made, Box owner) {
-    if (made.base.loose) {
-      builder._adopt(box, made..parent = owner);
-      return;
-    }
+    if (made.base.loose) return loose(made, owner);
     for (final inline in open.reversed) {
       pieces.add(Piece(PieceKind.close, inline, edge: false));
     }
@@ -377,6 +436,20 @@ final class _Run {
     for (final inline in open) {
       pieces.add(Piece(PieceKind.open, inline, edge: false));
     }
+  }
+
+  void loose(Box made, Box owner) {
+    final around = open.reversed
+        .where((up) => up.base.houses(fixed: made.base.position == 'fixed'))
+        .firstOrNull;
+    if (around == null) {
+      builder._adopt(box, made);
+    } else {
+      if (around.held == null) pieces.add(Piece.spot(holdIn(around)));
+      around.held!.children.add(made);
+    }
+    made.parent = owner;
+    pieces.add(Piece.spot(made));
   }
 
   void end() {
@@ -389,7 +462,7 @@ final class _Run {
       ..inlines = held
       ..children = [
         for (final piece in list)
-          if (piece.atomic) piece.host,
+          if (piece.holds || piece.host.tag == heldTag) piece.host,
       ];
     builder._adopt(box, made);
   }

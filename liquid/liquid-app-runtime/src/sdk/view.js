@@ -9,7 +9,7 @@ class Node {
     Object.assign(this, {
       type, parent, props: null, kids: null, seen: 0, turn: 0, order: -1, cells: null, at: 0,
       ids: null, id: 0, key: "", ref: null, element: null, box: null, held: null, given: null,
-      host: null, form: null, pick: null, options: [], legend: null, out: null, inner: [], own: null, shown: "",
+      host: null, form: null, pick: null, options: [], legend: null, out: null, inner: [], own: null, pen: null, shown: "",
     });
   }
 }
@@ -88,14 +88,16 @@ function hosted(child, node, key) {
     const value = child.props[name];
     if (name === "ref") view.refs.push([node, value]);
     else if (typeof value !== "function") props[name] = value;
-    else if (name === "draw") props.draw = { canvas: view.canvases.push(node) - 1 };
+    else if (name === "draw") props.draw = { canvas: view.canvases.length };
     else props[name] = { handler: listen(node, name) };
   }
-  if (free && child.props.ref && node.id === 0) follow(node);
+  if (type === "canvas") view.canvases.push(node);
+  if (free && (child.props.ref || child.props.onScroll) && node.id === 0) follow(node);
   if (node.id !== 0) props.ref = node.id;
   if (key) props.key = key;
   if (props.autoFocus && node.props === null) view.first = node;
   node.props = child.props;
+  if (node.pen) resized(node);
   dwell(node, view.host);
   if (OWNED.has(type)) begin(node);
   const outer = view.host;
@@ -105,7 +107,7 @@ function hosted(child, node, key) {
   sweep(node);
   if (type === "details" && !children.some((inner) => inner.type === "summary")) throw new Error("<details> needs a <summary>; it is what the reader sees and opens");
   node.inner = children;
-  return node.out = { type, props, children };
+  return node.out = { type, props, children: [...barsOf(node), ...children] };
 }
 
 function encode(children, parent, out) {
@@ -232,11 +234,11 @@ globalThis.__liquid_view = {
   mount(component) {
     if (typeof component !== "function") throw new Error("ui.tsx exports its view as the default function");
     view = {
-      component, top: new Node(null, null), turn: 0, dirty: true, fault: null, moved: true, handlers: 0, tracked: 0, follows: 0,
+      component, top: new Node(null, null), turn: view?.turn ?? 0, dirty: true, fault: null, moved: true, handlers: view?.handlers ?? 0, tracked: 0, follows: 0,
       cells: 0, first: null, look: false, tree: null, themes: [], asks: [], gone: [], pending: [], orders: [], spare: [],
       host: null, last: null, stale: false, told: false, restore: new Set(), queue: [], layers: [],
       canvases: [], order: [], refs: [], effects: [], referred: new Set(), listeners: new Map(), slots: new Map(),
-      timers: new Map(), observers: new Set(),
+      timers: new Map(), frames: new Map(), window: new Map(), muted: false, pens: new Set(), observers: new Set(),
     };
   },
   notify() {
@@ -271,11 +273,14 @@ globalThis.__liquid_view = {
     return true;
   },
   broken: () => view.fault !== null,
+  animate,
+  seen,
   take() {
+    drawings();
     const { tree, moved, turn, pending, timers } = view;
     if (tree !== null) Object.assign(view, { tree: null, moved: false });
     return {
-      tree, moved: tree !== null && moved, turn, wait: pending.length > 0, asks: view.asks.splice(0),
+      tree, moved: tree !== null && moved, turn, wait: pending.length > 0, asks: view.asks.splice(0), animate: view.frames.size > 0, window: [...view.window].filter(([, held]) => held.length > 0).map(([on]) => on),
       timers: [...timers].map(([id, { ms, again }]) => again ? [id, ms] : [id, ms, 1]),
     };
   },

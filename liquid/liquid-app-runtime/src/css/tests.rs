@@ -106,9 +106,7 @@ fn media_queries_follow_the_apps_width_the_theme_and_reduced_motion() {
 #[test]
 fn anything_unsupported_names_its_line_the_value_and_an_alternative() {
     for case in [
-        "a.css:2:3|float|display: flex|.a {\n  float: left;\n}",
-        "a.css:1:6|columns|display: grid|.a { columns: 2; }",
-        "a.css:1:6|column-rule|border-left|.a { column-rule: 1px solid red; }",
+        "a.css:2:3|offset-path|@keyframes|.a {\n  offset-path: circle(9px);\n}",
         "a.css:1:6|colr|did you mean color|.a { colr: red; }",
         "a.css:1:6|ruby|inline-table|.a { display: ruby; }",
         "a.css:1:6|12 needs a unit|12px|.a { width: 12; }",
@@ -298,6 +296,7 @@ fn hostile_files_are_refused() {
             "<svg><filter id='a'><feComposite operator='arithmetic'/></filter></svg>",
             "arithmetic",
         ),
+        ("<svg><use xlink:href='b.svg#a'/></svg>", "same file"),
         (&"<svg>".repeat(40), "too large"),
         (
             &format!("<svg>{}</svg>", "<g/>".repeat(MAX_VIEW_NODES)),
@@ -733,14 +732,14 @@ fn a_field_part_is_styled_through_its_field_and_counts_as_no_child() {
         (&Value::Null, &json!(3))
     );
     for (css, hint) in [
-        ("input::-webkit-slider-thumb { color: red }", "accent-color"),
-        ("div::-webkit-scrollbar { width: 1px }", "scrollbar-width"),
+        ("input::-webkit-slider-tick { color: red }", "slider-thumb"),
+        ("div::-webkit-scrollbar { width: 6px }", "scrollbar-width"),
         (
             "input::-webkit-color-swatch p { color: red }",
             "nothing can follow",
         ),
         (
-            "input::-webkit-color-swatch:hover { color: red }",
+            "input::-webkit-color-swatch:checked { color: red }",
             "nothing can follow",
         ),
         ("input::-liquid-row { color: red }", "belong to Liquid"),
@@ -794,13 +793,6 @@ fn layers_markers_and_closed_details_reach_flutter_with_their_style() {
         (Some("fixed"), Some("absolute"))
     );
     assert_eq!(shown["bd"], Value::Null);
-    for (css, hint) in [
-        (
-            "summary::-webkit-details-marker { display: none }",
-            "list-style: none",
-        ),
-        ("details::details-content { height: 0 }", "<div>"),
-    ] {
-        assert!(refused(css).contains(hint), "{css}: {}", refused(css));
-    }
+    let content = refused("details::details-content { height: 0 }");
+    assert!(content.contains("<div>"), "{content}");
 }

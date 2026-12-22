@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui';
 
 import 'css_box.dart';
@@ -11,6 +12,7 @@ const sizeTag = '::-liquid-size';
 const spinTag = '::-webkit-inner-spin-button';
 const cancelTag = '::-webkit-search-cancel-button';
 const indicatorTag = '::-webkit-calendar-picker-indicator';
+const thumbTag = '::-webkit-slider-thumb';
 const swatchTag = '::-webkit-color-swatch';
 const _leaves = {editorTag, sizeTag, spinTag, cancelTag};
 const _caretGap = 1.0;
@@ -52,10 +54,14 @@ extension BoxKinds on Box {
             .where((child) => child.tag == 'legend' && !child.base.loose)
             .firstOrNull;
 
+  bool get slides => tag == 'input' && kind == 'range';
+
   bool get lined => kind == 'number' || kind == 'search';
 
   bool get replaced =>
-      isField && !lined || _pictured.contains(tag) || _leaves.contains(tag);
+      isField && !lined && !slides ||
+      _pictured.contains(tag) ||
+      _leaves.contains(tag);
 
   bool get isPart => tag.startsWith('::') && tag != markerTag;
 
@@ -63,6 +69,20 @@ extension BoxKinds on Box {
 
   Rect get fieldRect {
     final own = contentRect;
+    if (slides) {
+      final thumb = inside(thumbTag);
+      if (thumb == null) return own;
+      final at =
+          (thumb.parent!.global - global) + thumb.parent!.contentRect.topLeft;
+      final track = at & thumb.parent!.contentRect.size;
+      final tall = (thumb.global - global) & thumb.size;
+      return Rect.fromLTRB(
+        track.left,
+        math.min(own.top, tall.top),
+        track.right,
+        math.max(own.bottom, tall.bottom),
+      );
+    }
     if (!writes) return own;
     Rect wider(Offset at, Size size) =>
         at & Size(size.width + _caretGap + style.zoom, size.height);

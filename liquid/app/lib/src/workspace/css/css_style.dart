@@ -37,6 +37,11 @@ const _layoutNames = {
   'column-gap',
   'justify-content',
   'aspect-ratio',
+  'float',
+  'clear',
+  'appearance',
+  'field-sizing',
+  'scrollbar-width',
 };
 
 bool _forLetters(String name) =>
@@ -62,13 +67,20 @@ bool _forWords(String name) =>
       'letter-spacing',
       'word-spacing',
       'word-break',
+      'line-break',
       'white-space',
       'overflow-wrap',
       'text-align',
       'text-overflow',
       'line-clamp',
+      'text-indent',
+      'text-align-last',
+      'tab-size',
+      'hyphens',
+      'direction',
       'vertical-align',
     }.contains(name) ||
+    name.startsWith('text-wrap') ||
     name.startsWith('font-');
 
 const _inherited = [
@@ -219,6 +231,28 @@ final class CssStyle {
               ((frame as List)[1] as Json).keys.any(compositing.contains),
         ),
       );
+
+  bool houses({required bool fixed}) =>
+      !fixed && positioned || filters.isNotEmpty;
+
+  static const _unmoved = {
+    'transform',
+    'translate',
+    'rotate',
+    'scale',
+    'perspective',
+    'transform-style',
+    'backface-visibility',
+  };
+
+  late final CssStyle flat = map.keys.any(_unmoved.contains)
+      ? CssStyle({
+          for (final MapEntry(:key, :value) in map.entries)
+            if (!_unmoved.contains(key)) key: value,
+        })
+      : this;
+
+  bool get floats => !loose && str('float', 'none') != 'none';
 
   late final Json layout = () {
     final made = <String, Object?>{

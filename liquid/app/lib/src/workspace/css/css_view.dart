@@ -11,6 +11,7 @@ import '../app_address.dart';
 import '../app_view.dart';
 import 'css_asks.dart';
 import 'css_assets.dart';
+import 'css_box.dart';
 import 'css_canvas.dart';
 import 'css_elements.dart';
 import 'css_events.dart';
@@ -44,14 +45,21 @@ class CssView extends StatefulWidget {
 
 class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
   late final _assets = CssAssets(widget.app, _loaded);
-  late final scene = Scene(AppInk(fonts: CssFonts(), images: _assets.image));
+  late final scene = Scene(
+    AppInk(fonts: CssFonts(), images: _assets.image, settled: _assets.settled),
+  );
   late final elements = CssElements(scene);
   late final _events = CssEvents(
     scene: scene,
     app: widget.app,
     fresh: elements.fresh,
   );
-  late final _scrolls = CssScroll(scene, moved: _settle);
+  bool get loading => _assets.loading;
+  late final _scrolls = CssScroll(
+    scene,
+    moved: _settle,
+    scrolled: (box) => _events.later(box, 'onScroll'),
+  );
   late final input = CssInput(
     scene: scene,
     events: _events,
@@ -88,6 +96,8 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
   var _awaiting = false;
   var _restyleAgain = false;
   var _framing = false;
+  var _beating = false;
+  var _beat = 0;
   var _broken = false;
   var _turn = 0;
   int _asked = 0;
@@ -103,6 +113,13 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
     widget.app
       ..onFrame = ((frame) => _guarded(() => _framed(frame)))
       ..addListener(_listened);
+    scene.happened = (box, moment) {
+      final (:on, :name, :time) = moment;
+      final kind = on == 'onTransitionEnd' ? 'propertyName' : 'animationName';
+      _events.send([
+        CssStep(on, box, value: {kind: name, 'elapsedTime': tidy(time)}),
+      ]);
+    };
     HardwareKeyboard.instance.addHandler(input.pressedKey);
     if (!CssShaders.ready) CssShaders.load().then((_) => _inked());
   }
@@ -184,6 +201,9 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
 
   void _loaded(CssFonts fonts) {
     scene.ink.fonts = fonts;
+    for (final box in scene.root?.all ?? const <Box>[]) {
+      if (box.bitmap?.flush(scene.ink) ?? false) box.owner.record = null;
+    }
     scene.forget();
   }
 
@@ -247,6 +267,7 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
     _shown = false;
     _awaiting = false;
     _framing = false;
+    _beating = false;
     _measured = 0;
     _timers.clear();
     elements.reset();
@@ -258,12 +279,16 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
     _state = css;
     _timers.want((css['timers'] as List?) ?? const []);
     _events.heard(css);
+    _asks.draw((css['asks'] as List?) ?? const []);
+    if (css['beat'] == _beat) _beating = false;
+    _run();
     _settle();
   }
 
   void _settle() {
     final idle =
         !elements.watched &&
+        !_events.airs('scroll') &&
         scene.containers.isEmpty &&
         _state['wait'] != true &&
         ((_state['asks'] as List?) ?? const []).isEmpty;
@@ -280,11 +305,11 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
   void _settled() {
     if (scene.relayout) return _settle();
     _contain();
-    final ran = _asks.run((_state['asks'] as List?) ?? const []);
+    _asks.run((_state['asks'] as List?) ?? const []);
     final boxes = elements.fresh();
     final render = number(_state['render']).toInt();
     final due = _state['wait'] == true && render != _measured;
-    if (!ran && boxes.isEmpty && !due) return;
+    if (_asks.told && boxes.isEmpty && !due) return;
     _measured = render;
     _control({'op': 'measure', 'render': render, 'boxes': boxes});
   }
@@ -304,8 +329,10 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
     _restyle();
   }
 
-  void _control(Json message) =>
-      widget.app.send(0, {...message, 'ran': widget.app.ran});
+  void _control(Json message) {
+    _asks.tell();
+    widget.app.send(0, {...message, 'ran': widget.app.ran});
+  }
 
   void _restyle({bool fresh = false}) {
     if (_awaiting) {
@@ -323,6 +350,7 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
         ..._around,
         'containers': _containers,
         'width': _width,
+        'ratio': scene.ink.ratio,
         'height': scene.view = _height = _visibleHeight(),
         if (!fresh) ...input.states,
       },
@@ -362,8 +390,10 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
     _settle();
   }
 
+  bool get _looping => _state['animate'] == true;
+
   bool get _animated =>
-      scene.canvases.any((box) => box.props['animate'] == true);
+      _looping || scene.canvases.any((box) => box.props['animate'] == true);
 
   void _run() {
     final run = _visible && (scene.moving || _animated);
@@ -385,6 +415,10 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
     if (scene.moving && elapsed - _steadied > _measureEvery) {
       _steadied = elapsed;
       _settle();
+    }
+    if (_looping && !_beating) {
+      _beating = true;
+      _control({'op': 'animate', 'beat': ++_beat});
     }
     if (_animated) {
       for (final box in scene.canvases) {

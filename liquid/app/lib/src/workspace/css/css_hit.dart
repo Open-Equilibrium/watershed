@@ -42,16 +42,20 @@ Box? _owned(Box root, Box box, Offset at) {
         if (identical(up, box)) break;
       }
       if (!open) continue;
-      final place = layer.global - start + stuck(layer);
-      if (_owned(root, layer, local - place) case final found?) return found;
+      var inner = local - (layer.global - start + stuck(layer));
+      if (layer.columns case final columns?) {
+        if (!columns.holds(inner)) continue;
+        inner = columns.inside(inner);
+      }
+      if (_owned(root, layer, inner) case final found?) return found;
     }
     return null;
   }
 
   return through(layers.where((layer) => (layer.z ?? 0) >= 0)) ??
-      _flow(box, local) ??
+      _flow(box, local, box) ??
       through(layers.where((layer) => (layer.z ?? 0) < 0)) ??
-      (box.strip == null && _covers(box, local) ? box : null);
+      (_covers(box, local) ? box : null);
 }
 
 Box? _space(Box root, Box space, Offset at) {
@@ -65,51 +69,68 @@ Box? _space(Box root, Box space, Offset at) {
 }
 
 bool _covers(Box box, Offset at) =>
+    !box.flat &&
     box.style.touchable &&
     box.style.visible &&
     box.style.shape(box.rect).contains(at);
 
-Box? _flow(Box box, Offset at) {
-  if (box.strip case final text?) return _text(text, at + box.pos, box);
+Box? _flow(Box box, Offset at, Box owner) =>
+    _inline(box, at, owner) ?? _blocks(box, at, owner);
+
+Box? _inline(Box box, Offset at, Box owner) {
   if (box.tag == 'svg') {
     if (!box.rect.contains(at)) return null;
     return hitSvg(box, at, box.contentRect);
   }
+  return _inside(box, at, owner, (child, local) {
+    if (child.isText) return _text(child, local, owner);
+    if (!child.alone) return _inline(child, local, owner);
+    return _flow(child, local, owner) ?? _behind(child, local);
+  });
+}
+
+Box? _blocks(Box box, Offset at, Box owner) => _inside(
+  box,
+  at,
+  owner,
+  (child, local) => child.isText || child.alone
+      ? null
+      : _blocks(child, local, owner) ?? _behind(child, local),
+);
+
+Box? _inside(
+  Box box,
+  Offset at,
+  Box owner,
+  Box? Function(Box child, Offset at) visit,
+) {
+  if (box.tag == 'svg') return null;
   if (box.clips && !clipShape(box, Offset.zero).contains(at)) return null;
-  final inside = at + box.scroll;
-  final open = [
-    for (final child in box.children.reversed)
-      if (!child.layered && !child.shape) child,
-  ];
-  for (final child in open) {
-    final local = inside - child.pos;
-    if (child.isText) {
-      if (_text(child, local) case final found?) return found;
-      continue;
-    }
-    if (_flow(child, local) case final found?) return found;
-    if (child.alone && _covers(child, local)) return child;
-  }
-  for (final child in open) {
-    if (child.isText || child.alone) continue;
-    if (_behind(child, inside - child.pos) case final found?) return found;
+  final home = box.home;
+  final inside = box.flat
+      ? at + box.global - home.global + home.scroll
+      : at + box.scroll;
+  for (final child in home.children.reversed) {
+    if (child.layered || child.shape) continue;
+    if (!child.isText && !identical(child.owner, owner)) continue;
+    if (visit(child, inside - child.pos) case final found?) return found;
   }
   return null;
 }
 
 Box? _behind(Box box, Offset at) => _covers(box, at) ? box : null;
 
-Box? _text(Box box, Offset at, [Box? run]) {
+Box? _text(Box box, Offset at, Box owner) {
   final pieces = box.pieces!;
   for (final part in (box.lines?.parts ?? const <Part>[]).reversed) {
+    if (part is SpotPart) continue;
     final host = part is TextPart && part.ellipsis
         ? box.parent!
         : pieces[part.piece].host;
-    if (!identical(part is AtomicPart ? host.run : host.around, run)) continue;
+    if (!identical(host.owner, owner)) continue;
     if (part is AtomicPart) {
-      if (host.layered) continue;
       final local = at - host.pos;
-      if (_flow(host, local) case final found?) return found;
+      if (_flow(host, local, owner) case final found?) return found;
       if (_covers(host, local)) return host;
     } else if (part.rect.contains(at) &&
         host.style.touchable &&

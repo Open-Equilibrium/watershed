@@ -106,6 +106,7 @@ export interface AppElement {
   checkValidity(): boolean; reportValidity(): boolean; setCustomValidity(message: string): void;
   stepUp(count?: number): void; stepDown(count?: number): void; showPicker(): void; reset(): void; requestSubmit(button?: AppElement): void;
   open: boolean; returnValue: string; show(): void; showModal(): void; close(returnValue?: string): void;
+  width: number; height: number; getContext(kind: "2d"): CanvasRenderingContext2D;
   click(): void; focus(): void; blur(): void; setPointerCapture(pointerId?: number): void; releasePointerCapture(pointerId?: number): void;
 }
 export interface AppEvent {
@@ -113,10 +114,20 @@ export interface AppEvent {
   x: number; y: number; width: number; height: number; clientX: number; clientY: number;
   pointerId: number; pointerType: "mouse" | "touch" | "pen"; button: number; buttons: number; deltaX: number; deltaY: number;
   key: string; code: string; repeat: boolean; shiftKey: boolean; metaKey: boolean; ctrlKey: boolean; altKey: boolean;
+  readonly propertyName: string; readonly animationName: string; readonly elapsedTime: number;
   submitter: AppElement | null; oldState: "open" | "closed"; newState: "open" | "closed";
   preventDefault(): void; stopPropagation(): void;
 }
 type Listener = (event: AppEvent) => void | Promise<void>;
+
+type WindowListen = {
+  (type: "keydown" | "keyup", run: (event: AppEvent) => void, options?: boolean | { capture?: boolean; once?: boolean }): void;
+  (type: "resize" | "scroll", run: () => void, options?: boolean | { capture?: boolean; once?: boolean; passive?: boolean }): void;
+};
+export interface AppWindow {
+  addEventListener: WindowListen; removeEventListener: WindowListen;
+  readonly innerWidth: number; readonly innerHeight: number; readonly devicePixelRatio: number; readonly scrollX: number; readonly scrollY: number;
+}
 
 export interface Frame { time: number; dt: number; width: number; height: number; reduced: boolean; dark: boolean; style: { getPropertyValue(name: string): string } }
 
@@ -125,6 +136,8 @@ export interface Markup {
   ref?: Ref<AppElement>; autoFocus?: boolean; children?: Child;
   onClick?: Listener; onDoubleClick?: Listener; onPointerDown?: Listener; onPointerMove?: Listener; onPointerUp?: Listener; onPointerCancel?: Listener;
   onPointerEnter?: Listener; onPointerLeave?: Listener; onKeyDown?: Listener; onKeyUp?: Listener; onChange?: Listener; onInput?: Listener;
+  onMouseDown?: Listener; onMouseMove?: Listener; onMouseUp?: Listener; onMouseEnter?: Listener; onMouseLeave?: Listener; onScroll?: Listener;
+  onTransitionEnd?: Listener; onAnimationStart?: Listener; onAnimationIteration?: Listener; onAnimationEnd?: Listener;
   onFocus?: Listener; onBlur?: Listener; onWheel?: Listener; onSubmit?: Listener;
   onReset?: Listener; onInvalid?: Listener; onToggle?: Listener; onClose?: Listener; onCancel?: Listener;
   draw?: (context: CanvasRenderingContext2D, frame: Frame) => void; animate?: boolean;
@@ -135,6 +148,12 @@ declare global {
   function setInterval(run: (...args: any[]) => void, ms: number, ...args: unknown[]): number;
   function clearTimeout(id?: number | null): void;
   function clearInterval(id?: number | null): void;
+  function requestAnimationFrame(run: (time: number) => void): number;
+  function cancelAnimationFrame(id?: number | null): void;
+  function getComputedStyle(canvas: AppElement): { getPropertyValue(name: `--${string}`): string };
+  const performance: { now(): number };
+  const window: AppWindow;
+  const devicePixelRatio: number, innerWidth: number, innerHeight: number, scrollX: number, scrollY: number;
   class FormData {
     constructor(form?: AppElement, submitter?: AppElement | null);
     append(name: string, value: string): void; delete(name: string): void; get(name: string): string | null; getAll(name: string): string[];
@@ -146,7 +165,7 @@ declare global {
     observe(element: AppElement): void; unobserve(element: AppElement): void; disconnect(): void;
   }
   class IntersectionObserver {
-    constructor(run: (entries: { target: AppElement; isIntersecting: boolean; intersectionRatio: number; boundingClientRect: AppRect; intersectionRect: AppRect }[], observer: IntersectionObserver) => void, options?: { threshold?: number | number[] });
+    constructor(run: (entries: { target: AppElement; isIntersecting: boolean; intersectionRatio: number; boundingClientRect: AppRect; intersectionRect: AppRect }[], observer: IntersectionObserver) => void, options?: { root?: AppElement | null; rootMargin?: string; threshold?: number | number[] });
     observe(element: AppElement): void; unobserve(element: AppElement): void; disconnect(): void;
   }
   namespace JSX {

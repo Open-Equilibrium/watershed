@@ -151,10 +151,16 @@ void main() {
     ),
     'a drawing with too many filtered shapes': (
       el('svg', 0, 0, [
-        for (var id = 1; id <= maxEffects + 1; id++)
-          el('g', id, 0, const [], {'filter': 'url(#soft)'}),
+        for (var id = 1; id <= maxEffects + 1; id++) el('g', id, 1),
       ]),
-      [_block],
+      [
+        _block,
+        {
+          'filter': [
+            ['url', 'soft'],
+          ],
+        },
+      ],
       null,
     ),
     'a filter with too many steps': (
@@ -164,6 +170,21 @@ void main() {
         ]),
       ]),
       [_block],
+      null,
+    ),
+    'more columns than fit a drawing': (
+      el('div', 0, 1, [el('div', 1, 0, [])]),
+      [
+        {'display': 'block', 'height': maxColumns + 1},
+        {'display': 'block', 'height': 1, 'column-width': 10},
+      ],
+      null,
+    ),
+    'columns in columns in columns': (
+      _nested(maxColumnDepth + 2),
+      [
+        {..._block, 'column-count': 2},
+      ],
       null,
     ),
     'a style that is not in the table': (el('p', 0, 9), [_block], null),

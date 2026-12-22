@@ -8,10 +8,9 @@ import 'css_box.dart';
 import 'css_value.dart';
 
 Matrix4? _own(Box box) {
-  if (box.strip != null) return null;
   final parent = box.parent;
   final deep = parent?.style.perspective ?? 0;
-  if (!box.style.transformed && deep <= 0) return null;
+  if (box.flat || !box.style.transformed && deep <= 0) return null;
   final matrix = box.style.transform(box.size);
   if (deep > 0) {
     final origin = parent!.style.map['perspective-origin'] == null

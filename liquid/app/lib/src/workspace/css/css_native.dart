@@ -1,11 +1,10 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
-import 'package:flutter/painting.dart' show LinearGradient, Alignment;
-
 import 'css_box.dart';
 import 'css_control.dart';
 import 'css_inner.dart';
+import 'css_kinds.dart';
 import 'css_value.dart';
 
 final class _Palette {
@@ -21,8 +20,6 @@ final class _Palette {
     required this.tickOff,
     required this.mark,
     required this.markOff,
-    required this.marks,
-    required this.meterLine,
   });
 
   final List<Color> button;
@@ -36,8 +33,6 @@ final class _Palette {
   final Color tickOff;
   final Color mark;
   final Color markOff;
-  final List<Color> marks;
-  final Color meterLine;
 }
 
 const _light = _Palette(
@@ -92,8 +87,6 @@ const _light = _Palette(
   tickOff: Color(0xc6c4c4c4),
   mark: Color(0xffffffff),
   markOff: Color(0x9affffff),
-  marks: [Color(0xff107c10), Color(0xffffb900), Color(0xffd83b01)],
-  meterLine: Color(0xffcbcbcb),
 );
 
 const _dark = _Palette(
@@ -148,11 +141,8 @@ const _dark = _Palette(
   tickOff: Color(0xff757575),
   mark: Color(0xff3b3b3b),
   markOff: Color(0xff525252),
-  marks: [Color(0xff74b374), Color(0xfff2c812), Color(0xffe98f6d)],
-  meterLine: Color(0xff858585),
 );
 
-const _thumb = 16.0;
 const _leastContrast = 3.0;
 
 double _contrast(Color a, Color b) {
@@ -192,12 +182,7 @@ final class NativePainter {
   final Box box;
   late final Rect rect;
 
-  double _snapped(double value) {
-    final zoom = box.style.zoom;
-    return (value * zoom).roundToDouble() / zoom;
-  }
-
-  int get _state => box.disabled ? 3 : box.touch;
+  int get _state => box.host.disabled ? 3 : box.host.touch;
 
   void _fill(Color colour, void Function(Paint paint) draw) =>
       draw(Paint()..color = colour);
@@ -228,8 +213,10 @@ final class NativePainter {
         box.props['type'] == 'radio' ? _radio(own) : _check(own);
       case Control.range:
         _range();
+      case Control.thumb:
+        _thumbOn();
       case Control.bar:
-        box.tag == 'meter' ? _meter(own) : _progress();
+        if (box.tag == 'progress') _progress();
     }
     canvas.restore();
   }
@@ -318,25 +305,12 @@ final class NativePainter {
       ..drawRRect(shape.deflate(0.5), _pen(theme.trackLine[_state]));
   }
 
-  void thumb() {
-    _thumbOn();
-    canvas.restore();
-  }
-
   void _thumbOn() {
     final (theme, accent) = _themed(box);
-    final colour = box.disabled ? theme.accent[3] : accent;
+    final colour = box.host.disabled ? theme.accent[3] : accent;
     _fill(
       colour ?? theme.accent[_state],
-      (paint) => canvas.drawOval(
-        Rect.fromLTWH(
-          rect.left + shareOf(box) * (rect.width - _thumb),
-          _snapped(rect.center.dy - _thumb / 2),
-          _thumb,
-          _thumb,
-        ),
-        paint,
-      ),
+      (paint) => canvas.drawOval(rect, paint),
     );
   }
 
@@ -344,7 +318,11 @@ final class NativePainter {
     const thick = 8.0;
     final (theme, accent) = _themed(box);
     final colour = box.disabled ? theme.accent[3] : accent;
-    final from = rect.left + shareOf(box) * (rect.width - _thumb);
+    final thumb = box.inside(thumbTag);
+    final middle = thumb == null
+        ? 0.0
+        : ((thumb.global - box.global).dx + thumb.size.width / 2) /
+              box.style.zoom;
     final edge = 1 / box.style.zoom;
     final track = Rect.fromLTRB(
       rect.left + edge,
@@ -354,11 +332,10 @@ final class NativePainter {
     );
     _bar(
       track,
-      from + _thumb / 2 - track.left,
+      rect.left + middle - track.left,
       theme,
       colour ?? theme.accent[_state],
     );
-    _thumbOn();
   }
 
   void _progress() {
@@ -373,73 +350,6 @@ final class NativePainter {
       accent ?? theme.accent[_state],
     );
   }
-
-  void _meter(_Palette own) {
-    final tall = _snapped(rect.height / 2);
-    final top = _snapped(rect.top + (rect.height - rect.height / 2) / 2);
-    final shape = RRect.fromRectAndRadius(
-      Rect.fromLTWH(rect.left, top, rect.width, tall),
-      Radius.circular(tall / 2),
-    );
-    final inner = shape.deflate(1);
-    canvas
-      ..drawRRect(shape, Paint()..color = own.meterLine)
-      ..save()
-      ..clipRRect(inner)
-      ..drawRect(inner.outerRect, Paint()..color = own.track.first)
-      ..drawRect(
-        inner.outerRect.topLeft &
-            Size(inner.width * shareOf(box), inner.height),
-        Paint()..color = own.marks[markOf(box).index],
-      )
-      ..restore();
-  }
-}
-
-void paintPlainBar(Canvas canvas, Box box, Rect space) {
-  final filled = Size(space.width * shareOf(box), space.height);
-  if (box.tag == 'progress') {
-    canvas
-      ..drawRect(space, Paint()..color = const Color(0xff808080))
-      ..drawRect(
-        space.topLeft & filled,
-        Paint()..color = const Color(0xff008000),
-      );
-    return;
-  }
-  Paint shaded(List<Color> colours, Rect rect) =>
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          stops: const [0, 0.2, 0.45, 0.55, 1],
-          colors: colours,
-        ).createShader(rect);
-  const grey = [
-    Color(0xffdddddd),
-    Color(0xffeeeeee),
-    Color(0xffcccccc),
-    Color(0xffcccccc),
-    Color(0xffdddddd),
-  ];
-  final value = switch (markOf(box)) {
-    Mark.good => const [0xffaadd77, 0xffcceeaa, 0xff77aa33],
-    Mark.fair => const [0xffffee77, 0xffffffcc, 0xffddbb33],
-    Mark.poor => const [0xffff7777, 0xffffcccc, 0xffdd4444],
-  };
-  final [edge, shine, body] = [for (final colour in value) Color(colour)];
-  final bar = Rect.fromLTWH(
-    space.left,
-    space.top + space.height / 4,
-    space.width,
-    space.height / 2,
-  );
-  canvas
-    ..drawRect(bar, shaded(grey, bar))
-    ..drawRect(
-      Rect.fromLTWH(bar.left, bar.top, filled.width, bar.height),
-      shaded([edge, shine, body, body, edge], bar),
-    );
 }
 
 void paintArrow(Canvas canvas, Box box, Rect space) {

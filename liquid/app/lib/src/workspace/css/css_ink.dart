@@ -20,10 +20,12 @@ abstract interface class Drawing {
 double level(double place) => place.roundToDouble() - place;
 
 final class AppInk {
-  AppInk({required this.fonts, required this.images});
+  AppInk({required this.fonts, required this.images, this.settled = _always});
 
   CssFonts fonts;
   final ImageSource images;
+  final bool Function(String name) settled;
+  double ratio = 1;
   Map<String, Drawing> drawings = const {};
   double scale = 1;
   Matrix4? under;
@@ -33,6 +35,8 @@ final class AppInk {
   var _marks = maxMarks;
   var _glows = maxGlows;
   var _filterLayers = maxFilterLayers;
+
+  static bool _always(String name) => true;
 
   void renew() {
     _dashes = maxDashes;
@@ -48,6 +52,15 @@ final class AppInk {
     _space ??= Upright(under.storage, scale);
     final whole = under.multiplied(Matrix4.fromFloat64List(matrix));
     return Upright(whole.storage, scale);
+  }
+
+  void beneath(Matrix4? place, void Function() paint) {
+    final (outer, space) = (under, _space);
+    under = place;
+    _space = null;
+    paint();
+    under = outer;
+    _space = space;
   }
 
   Upright? leave() {

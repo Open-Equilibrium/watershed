@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/workspace/cell_pickers.dart';
+import 'package:liquid/src/workspace/css/css_box.dart' show Box;
 
 import 'css_conformance/live.dart';
 
@@ -51,6 +52,35 @@ void main() {
     } finally {
       debugDisableShadows = true;
     }
+  });
+  testWidgets('a styled thumb is held where it is drawn', variant: mac, (
+    tester,
+  ) async {
+    final app = await apps.open(
+      tester,
+      '<div><input className="a" type="range" defaultValue={50} /></div>',
+      css: 'div { padding: 40px; } input { display: block; appearance: none; margin: 0; width: 240px; height: 4px; padding: 0 20px; box-sizing: border-box; } input::-webkit-slider-thumb { appearance: none; width: 40px; height: 40px; } input::-webkit-slider-thumb:hover { opacity: 0.5; }',
+    );
+    Box thumb() => app.parts('a', '-webkit-slider-thumb').single;
+    expect(app.rect(thumb()), const Rect.fromLTWH(140, 22, 40, 40));
+    expect(thumb().style.opacity, 1);
+    final edge = app.rect(thumb()).topCenter + const Offset(0, 4);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: edge);
+    await mouse.moveTo(edge + const Offset(1, 0));
+    await app.rest();
+    expect(thumb().style.opacity, 0.5);
+    await mouse.down(edge);
+    await mouse.moveTo(edge + const Offset(40, 0));
+    await app.rest();
+    expect(app.value('a'), '75');
+    expect(app.rect(thumb()).left, 180);
+    await mouse.moveTo(edge + const Offset(400, 0));
+    await mouse.up();
+    await app.rest();
+    expect(app.value('a'), '100');
+    await app.tapAt(const Offset(80, 42));
+    expect(app.value('a'), '0');
   });
   testWidgets('times and weeks step round', variant: mac, (tester) async {
     final app = await apps.open(

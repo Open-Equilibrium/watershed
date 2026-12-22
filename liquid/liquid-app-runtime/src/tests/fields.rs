@@ -1,4 +1,5 @@
 use super::live::{control, css, find, run, shown};
+use super::{BARE, exchange_values, load};
 use serde_json::{Value, json};
 
 fn heard(node: &Value, id: &str, on: &str) -> Option<Vec<Value>> {
@@ -373,7 +374,7 @@ fn drawings_take_patterns_and_filters_and_name_what_is_missing() {
     for part in [
         "\"flood-color\":\"#ff0000",
         "\"flood-opacity\":0.5",
-        "\"filter\":\"url(#f)\"",
+        "[\"url\",\"f\"]",
         "[\"blur\",2.0]",
         "context-stroke",
     ] {
@@ -390,5 +391,116 @@ fn drawings_take_patterns_and_filters_and_name_what_is_missing() {
     ] {
         let problem = drawing(inside);
         assert!(problem.contains(hint), "{problem}");
+    }
+}
+
+#[test]
+fn what_the_pointer_is_over_survives_a_new_field_before_it() {
+    let source = r#"
+import { useState } from "liquid:app";
+import "./look.css";
+export default function View() {
+  const [more, setMore] = useState(false);
+  return <main><input type="date" />{more && <p>new</p>}<b>b</b><button onClick={() => setMore(true)}>go</button><input type="range" /></main>;
+}
+"#;
+    let look = "button:hover { color: blue } b { color: red } ::-webkit-slider-thumb:hover { opacity: 0.5 }";
+    let render = |handler: u64, value: Value| json!({"op": "render", "view": 1, "method": "dispatch", "args": [handler, value]});
+    let seen = exchange_values(&[
+        load(
+            "app.ts",
+            &[("app.ts", BARE), ("ui.tsx", source), ("look.css", look)],
+        ),
+        json!({"op": "open_view", "view": 1}),
+        render(
+            0,
+            json!({"op": "style", "turn": 1, "version": 1, "around": {"hover": [0, 1, 4]}}),
+        ),
+        render(1, Value::Null),
+    ]);
+    for (answer, at) in [(&seen[2], 2), (&seen[3], 3)] {
+        let value = &answer["value"];
+        let button = &value["children"][0]["children"][at];
+        assert_eq!(button["type"], "button", "{seen:?}");
+        let style = &value["css"]["styles"][button["s"].as_u64().unwrap() as usize];
+        assert_eq!(style["color"], "#0000ffff", "{at}");
+    }
+    let range = &seen[2]["value"]["children"][0]["children"][3];
+    let thumb = &range["children"][1]["children"][0]["children"][0];
+    assert_eq!(thumb["type"], "::-webkit-slider-thumb");
+    assert!(thumb["id"].is_u64() && thumb["d"].is_u64(), "{thumb}");
+}
+
+#[test]
+fn a_used_shape_takes_the_look_of_its_place_and_stays_within_the_view() {
+    let styled = |ui: &str, look: &str| {
+        let files = [("app.ts", BARE), ("ui.tsx", ui), ("look.css", look)];
+        let mut seen = exchange_values(&[
+            load("app.ts", &files),
+            json!({"op": "open_view", "view": 1}),
+        ]);
+        seen.pop().expect("an answer")
+    };
+    let drawn = |css: &str, inside: &str| {
+        let ui = format!(
+            "import \"./look.css\"; export default () => <svg viewBox=\"0 0 9 9\">{inside}</svg>;"
+        );
+        styled(&ui, css)
+    };
+    let seen = drawn(
+        ".warm { fill: red } symbol path { stroke: blue }",
+        r##"<symbol id="mark" viewBox="0 0 2 2"><path id="inner" d="M0 0" onClick={() => {}} /></symbol>
+<use href="#mark" className="warm" width="4" />"##,
+    );
+    let copy = &seen["value"]["children"][0]["children"][1]["children"][0];
+    let path = &copy["children"][0];
+    let look = &seen["value"]["css"]["styles"][path["s"].as_u64().expect("style") as usize];
+    assert_eq!(
+        (&copy["type"], &copy["props"]["width"]),
+        (&json!("svg"), &json!("4"))
+    );
+    assert_eq!(
+        (look["fill"].as_str(), look["stroke"].as_str()),
+        (Some("#ff0000ff"), Some("#0000ffff"))
+    );
+    assert_eq!(path["props"], json!({"d": "M0 0"}));
+    assert_eq!(path["id"], Value::Null);
+    for own in ["<use id=\"a\" href=\"#a\" />", "<use href=\"#lost\" />"] {
+        assert_eq!(
+            drawn("", own)["value"]["children"][0]["children"][0]["children"],
+            json!([])
+        );
+    }
+    let twice: String = (1..16)
+        .map(|at| {
+            let last = at - 1;
+            format!("<g id=\"n{at}\"><use href=\"#n{last}\" /><use href=\"#n{last}\" /></g>")
+        })
+        .collect();
+    for (inside, hint) in [
+        (
+            format!("<g id=\"n0\"><path /></g>{twice}"),
+            "<use> elements of the App view draw more",
+        ),
+        (
+            "<use href=\"icons.svg#a\" />".into(),
+            "name an element of this App",
+        ),
+        (
+            format!("<feFuncR tableValues=\"{}\" />", "1 ".repeat(33)),
+            "at most 32 numbers",
+        ),
+        ("<feFuncR type=\"matrix\" />".into(), "use identity, linear"),
+    ] {
+        let problem = drawn("", &inside).to_string();
+        assert!(problem.contains(hint), "{problem}");
+    }
+    for (css, place) in [
+        ("div { filter: url(#a) }", "filter: url()"),
+        ("div { clip-path: url(#a) }", "clip-path: url()"),
+    ] {
+        let ui = "import \"./look.css\"; export default () => <div><input /></div>;";
+        let problem = styled(ui, css).to_string();
+        assert!(problem.contains(place), "{problem}");
     }
 }

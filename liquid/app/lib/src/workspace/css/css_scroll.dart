@@ -8,18 +8,26 @@ import 'package:flutter/widgets.dart';
 import 'css_box.dart';
 import 'css_layers.dart';
 import 'css_scene.dart';
+import 'css_snap.dart';
 
 const _glide = Duration(milliseconds: 300);
 const _held = 0.6;
 const _fade = 0.25;
+const _pause = Duration(milliseconds: 100);
+const _landing = Duration(milliseconds: 500);
 
 final class CssScroll {
-  CssScroll(this.scene, {required this.moved});
+  CssScroll(this.scene, {required this.moved, required this.scrolled}) {
+    scene.drifting = drifts;
+  }
 
   final Scene scene;
   final void Function() moved;
+  final void Function(Box box) scrolled;
   final _gliding = <Object, Ticker>{};
   final _bars = <Object, Ticker>{};
+  final _settling = <Object, Timer>{};
+  final _loose = <Object>{};
   Map<Object, Box> boxes = const {};
   ScrollPosition? page;
 
@@ -40,7 +48,35 @@ final class CssScroll {
 
   void by(Box box, Offset by) {
     _gliding.remove(box.token)?.dispose();
+    _settling.remove(box.token)?.cancel();
+    if (box.style.snaps != null) _loose.add(box.token);
     _shift(box, by);
+  }
+
+  bool drifts(Box box) =>
+      _loose.contains(box.token) || _gliding.containsKey(box.token);
+
+  void rested(Box box) {
+    if (_loose.contains(box.token)) settle(box);
+  }
+
+  void settle(Box box) {
+    final token = box.token;
+    if (box.style.snaps == null) return;
+    _settling.remove(token)?.cancel();
+    _settling[token] = Timer(_pause, () {
+      _settling.remove(token);
+      if (boxes[token] case final now?) _land(now, now.scroll, thrown: false);
+    });
+  }
+
+  bool _land(Box box, Offset end, {required bool thrown}) {
+    _loose.remove(box.token);
+    final snap = snapOf(box, box.scroll, end, thrown: thrown);
+    if (snap == null) return false;
+    scene.snapped[box.token] = snap;
+    _glideTo(box, snap.at, thrown ? _landing : _glide, Curves.easeOutCubic);
+    return true;
   }
 
   void _shift(Box box, Offset by) {
@@ -74,40 +110,56 @@ final class CssScroll {
     unawaited(ticker.start());
   }
 
-  void to(Box box, double? left, double? top, {required bool smooth}) {
+  void to(Box box, double? left, double? top, {bool? smooth}) {
     final token = box.token;
     _gliding.remove(token)?.dispose();
     final from = box.scroll;
     final style = box.style;
-    final to = _within(
+    var to = _within(
       box,
       Offset(
         style.clipsX ? left ?? from.dx : from.dx,
         style.clipsY ? top ?? from.dy : from.dy,
       ),
     );
-    if (!smooth || scene.still || to == from) return _move(box, to);
+    _loose.remove(token);
+    if (snapOf(box, from, to) case final snap?) {
+      scene.snapped[token] = snap;
+      to = snap.at;
+    }
+    final glides = smooth ?? style.smooth;
+    if (!glides) return _move(box, to);
+    _glideTo(box, to, _glide, Curves.easeInOut);
+  }
+
+  void _glideTo(Box box, Offset to, Duration within, Curve curve) {
+    final (token, from) = (box.token, box.scroll);
+    _gliding.remove(token)?.dispose();
+    if (scene.still || to == from) return _move(box, to);
     final ticker = _gliding[token] = Ticker((elapsed) {
-      final share = (elapsed.inMicroseconds / _glide.inMicroseconds).clamp(
+      final share = (elapsed.inMicroseconds / within.inMicroseconds).clamp(
         0.0,
         1.0,
       );
       final now = boxes[token];
       if (now == null || share == 1) _gliding.remove(token)?.dispose();
       if (now == null) return;
-      _move(now, Offset.lerp(from, to, Curves.easeInOut.transform(share))!);
+      _move(now, Offset.lerp(from, to, curve.transform(share))!);
     });
     unawaited(ticker.start());
   }
 
   void fling(Box box, Offset speed) {
-    if (speed.distance < 50) return;
-    final token = box.token;
-    _gliding.remove(token)?.dispose();
     final (x, y) = (
       FrictionSimulation(0.135, 0, speed.dx),
       FrictionSimulation(0.135, 0, speed.dy),
     );
+    final thrown = speed.distance >= 50;
+    final end = thrown ? Offset(x.finalX, y.finalX) : Offset.zero;
+    if (_land(box, _within(box, box.scroll + end), thrown: thrown)) return;
+    if (!thrown) return;
+    final token = box.token;
+    _gliding.remove(token)?.dispose();
     var before = Offset.zero;
     final ticker = _gliding[token] = Ticker((elapsed) {
       final time = elapsed.inMicroseconds / 1e6;
@@ -144,13 +196,15 @@ final class CssScroll {
     }
     scene.painted();
     moved();
+    scrolled(box);
   }
 
-  void reveal(Box box, String block, String inline, {required bool smooth}) {
+  void reveal(Box box, String block, String inline, {bool? smooth}) {
     for (var up = box.anchor; up != null; up = up.anchor) {
       if (!up.clips) continue;
-      final at = (box.global - up.global - up.border.topLeft) & box.size;
-      final room = up.inner.size;
+      final port = portOf(up);
+      final at = areaOf(box, up).shift(-up.scroll - port.topLeft);
+      final room = port.size;
       to(
         up,
         up.scroll.dx + _far(inline, at.left, at.right, room.width),
@@ -160,7 +214,7 @@ final class CssScroll {
     }
   }
 
-  void revealPage(Rect place, String block, {required bool smooth}) {
+  void revealPage(Rect place, String block, {bool? smooth}) {
     final page = this.page;
     if (page == null || !page.hasPixels) return;
     final by = _far(
@@ -173,7 +227,8 @@ final class CssScroll {
       page.minScrollExtent,
       page.maxScrollExtent,
     );
-    if (!smooth || scene.still) return page.jumpTo(to);
+    final glides = smooth ?? scene.root?.style.smooth ?? false;
+    if (!glides || scene.still) return page.jumpTo(to);
     unawaited(page.animateTo(to, duration: _glide, curve: Curves.easeInOut));
   }
 
@@ -193,5 +248,9 @@ final class CssScroll {
       ticker.dispose();
     }
     _bars.clear();
+    for (final timer in _settling.values) {
+      timer.cancel();
+    }
+    _settling.clear();
   }
 }

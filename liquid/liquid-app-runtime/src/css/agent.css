@@ -28,10 +28,8 @@ hr { margin: 0.5em auto; border: 1px inset; color: #808080; overflow: hidden; }
 strong, b { font-weight: 700; }
 em, i, cite, var, dfn { font-style: italic; }
 abbr[title] { text-decoration: underline dotted; }
-q::before { content: "\201c"; }
-q::after { content: "\201d"; }
-q q::before { content: "\2018"; }
-q q::after { content: "\2019"; }
+q::before { content: open-quote; }
+q::after { content: close-quote; }
 wbr { display: contents; }
 wbr::before { content: "\200b"; }
 u, ins { text-decoration-line: underline; }
@@ -69,6 +67,28 @@ input:disabled::-webkit-calendar-picker-indicator { visibility: hidden; }
 input:enabled:hover::-webkit-inner-spin-button { opacity: 1; }
 ::-webkit-search-cancel-button { appearance: auto; margin: 0 3px 0 1px; opacity: 0; }
 input:enabled:hover::-webkit-search-cancel-button, input:enabled:focus::-webkit-search-cancel-button { opacity: 1; }
+::-webkit-slider-container { display: flex; align-items: center; box-sizing: border-box; min-width: 0; height: 100%; }
+::-webkit-slider-runnable-track { display: block; flex: 1; min-width: 0; box-sizing: border-box; }
+::-webkit-slider-thumb { display: block; appearance: auto; box-sizing: border-box; width: 16px; height: 16px; }
+::-webkit-progress-inner-element, ::-webkit-meter-inner-element { display: block; width: 100%; height: 100%; }
+::-webkit-progress-bar { display: block; width: 100%; height: 100%; box-sizing: border-box; background-color: #808080; }
+::-webkit-progress-value { display: block; width: 50%; height: 100%; box-sizing: border-box; background-color: #008000; }
+::-webkit-meter-inner-element { display: grid; grid-template-rows: 1fr 2fr 1fr; }
+::-webkit-meter-bar { display: block; grid-row: 2; box-sizing: border-box; background-image: linear-gradient(to bottom, #dddddd, #eeeeee 20%, #cccccc 45%, #cccccc 55%, #dddddd); }
+::-webkit-meter-optimum-value, ::-webkit-meter-suboptimum-value, ::-webkit-meter-even-less-good-value { display: block; height: 100%; box-sizing: border-box; }
+::-webkit-meter-optimum-value { background-image: linear-gradient(to bottom, #aadd77, #cceeaa 20%, #77aa33 45%, #77aa33 55%, #aadd77); }
+::-webkit-meter-suboptimum-value { background-image: linear-gradient(to bottom, #ffee77, #ffffcc 20%, #ddbb33 45%, #ddbb33 55%, #ffee77); }
+::-webkit-meter-even-less-good-value { background-image: linear-gradient(to bottom, #ff7777, #ffcccc 20%, #dd4444 45%, #dd4444 55%, #ff7777); }
+meter:-liquid-native::-webkit-meter-bar { background: #efefef; border: 1px solid #cbcbcb; border-radius: 1000px; overflow: hidden; }
+meter:-liquid-native::-webkit-meter-optimum-value { background: #107c10; }
+meter:-liquid-native::-webkit-meter-suboptimum-value { background: #ffb900; }
+meter:-liquid-native::-webkit-meter-even-less-good-value { background: #d83b01; }
+@media (prefers-color-scheme: dark) {
+  meter:-liquid-native::-webkit-meter-bar { background: #3b3b3b; border-color: #858585; }
+  meter:-liquid-native::-webkit-meter-optimum-value { background: #74b374; }
+  meter:-liquid-native::-webkit-meter-suboptimum-value { background: #f2c812; }
+  meter:-liquid-native::-webkit-meter-even-less-good-value { background: #e98f6d; }
+}
 ::-webkit-color-swatch-wrapper { display: flex; width: 100%; height: 100%; padding: 4px 2px; box-sizing: border-box; }
 ::-webkit-color-swatch { flex: 1; border: 1px solid #777777; }
 input[type="checkbox"], input[type="radio"], input[type="range"] { padding: 0; border: 0; background-color: transparent; cursor: default; }
@@ -129,7 +149,7 @@ dialog:modal { position: fixed; overflow: auto; top: 0; bottom: 0; max-width: ca
 ::backdrop { display: block; position: fixed; inset: 0; background-color: rgba(0, 0, 0, 0.1); }
 @media (prefers-color-scheme: dark) { dialog { background-color: #121212; color: #ffffff; } }
 svg, img, canvas { display: inline-block; }
-svg, marker, pattern { overflow: hidden; }
+svg, symbol, marker, pattern { overflow: hidden; }
 img > svg { width: 100%; height: 100%; }
 a:any-link:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, summary:focus-visible, dialog:focus-visible, [tabindex]:focus-visible { outline: 1px auto #005fcc; }
 input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible { outline-offset: 2px; }

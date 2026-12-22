@@ -11,6 +11,8 @@ const minTimerMs = 50;
 const maxTimerMs = 0x7fffffff;
 const maxAsks = 64;
 const maxTablePlaces = 100000;
+const maxColumns = 200;
+const maxColumnDepth = 4;
 const maxChoices = 500;
 const maxAskText = 8192;
 const maxWatched = 500;
@@ -22,8 +24,11 @@ const maxGlows = 400;
 const maxSvgPlaces = 1000;
 const maxFilterLayers = 512;
 const maxFilterSteps = 24;
+const maxClipParts = 256;
+const maxTransferLevels = 32;
 const maxTileSide = 4096;
 const maxTilePixels = 16777216.0;
+const maxCanvasSide = 16384;
 const maxImagePixels = 16777216;
 const maxImagesPixels = maxImagePixels * 4;
 const maxShapes = 4000;
@@ -92,7 +97,7 @@ int _parts(Json tree) {
       final int style => heavy[style],
       _ => false,
     };
-    if (heavily || (node['props'] as Json?)?['filter'] != null) {
+    if (heavily) {
       if (++effects > maxEffects) {
         throw const AppRefused('Too many of its elements use effects.');
       }
@@ -119,6 +124,10 @@ void _asks(List<Object?> asks) {
   if (asks.length > maxAsks) throw const AppRefused('It asks for too much.');
   for (final ask in asks) {
     final [turn, id, what, ...rest] = ask! as List;
+    if (what == 'draw' && turn is int && id is int) {
+      _bitmap(rest);
+      continue;
+    }
     final sound = rest.every(
       (part) =>
           part == null ||
@@ -130,6 +139,14 @@ void _asks(List<Object?> asks) {
       throw const AppRefused('It asks for something unknown.');
     }
   }
+}
+
+void _bitmap(List<Object?> asked) {
+  if (asked case [final int width, final int height, List<Object?>()]
+      when width >= 0 && height >= 0 && width * height <= maxImagePixels) {
+    if (width <= maxCanvasSide && height <= maxCanvasSide) return;
+  }
+  throw const AppRefused('A canvas has too many pixels.');
 }
 
 void _timers(List<Object?> timers) {

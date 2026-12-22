@@ -124,10 +124,39 @@ const SHORTHANDS: &[(&str, &str)] = &[
     ),
     ("padding-inline", "padding-left padding-right"),
     ("padding-block", "padding-top padding-bottom"),
+    (
+        "scroll-margin",
+        "scroll-margin-top scroll-margin-right scroll-margin-bottom scroll-margin-left",
+    ),
+    (
+        "scroll-margin-inline",
+        "scroll-margin-left scroll-margin-right",
+    ),
+    (
+        "scroll-margin-block",
+        "scroll-margin-top scroll-margin-bottom",
+    ),
+    (
+        "scroll-padding",
+        "scroll-padding-top scroll-padding-right scroll-padding-bottom scroll-padding-left",
+    ),
+    (
+        "scroll-padding-inline",
+        "scroll-padding-left scroll-padding-right",
+    ),
+    (
+        "scroll-padding-block",
+        "scroll-padding-top scroll-padding-bottom",
+    ),
     ("inset", "top right bottom left"),
     ("inset-inline", "left right"),
     ("inset-block", "top bottom"),
     ("gap", "row-gap column-gap"),
+    ("columns", "column-width column-count"),
+    (
+        "column-rule",
+        "column-rule-width column-rule-style column-rule-color",
+    ),
     ("overflow", "overflow-x overflow-y"),
     ("flex", "flex-grow flex-shrink flex-basis"),
     ("flex-flow", "flex-direction flex-wrap"),

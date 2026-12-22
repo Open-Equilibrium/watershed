@@ -1,5 +1,7 @@
 use super::position::centre;
-use super::{Outcome, Props, angle, border, bounded, expression, is, layers, lengths, px};
+use super::{
+    Outcome, Props, angle, border, bounded, expression, is, layers, lengths, px, reference,
+};
 use crate::css::colour::{self, hex};
 use crate::css::tokens::{Token, split, trimmed, words};
 use crate::css::value::{Context, Expr, Quantity, evaluate};
@@ -78,7 +80,15 @@ const FILTERS: &str = "blur(), brightness(), contrast(), saturate(), grayscale()
 
 fn filters(value: &[Token], context: &Context) -> Outcome<Vec<Json>> {
     let mut list = Vec::new();
-    for (name, args) in functions(value, FILTERS)? {
+    for word in words(value) {
+        if let Token::Url(url) = word {
+            list.push(named(url, "a <filter>, for example url(#soft)")?);
+            continue;
+        }
+        let found = functions(std::slice::from_ref(word), FILTERS)?;
+        let Some((name, args)) = found.first().copied() else {
+            continue;
+        };
         list.push(match name {
             "blur" => json!([
                 "blur",
@@ -109,7 +119,14 @@ fn filters(value: &[Token], context: &Context) -> Outcome<Vec<Json>> {
             other => return Err(format!("{other}() is not one of {FILTERS}")),
         });
     }
+    if list.len() > MAX_CSS_LAYERS {
+        return Err(format!("it has more than {MAX_CSS_LAYERS} functions"));
+    }
     Ok(list)
+}
+
+fn named(url: &str, what: &str) -> Outcome<Json> {
+    Ok(json!(["url", reference(url, what)?["id"]]))
 }
 
 const SHAPES: &str = "inset(), circle(), ellipse(), polygon(), path(), rect() or xywh()";
@@ -118,6 +135,9 @@ const BOXES: &str = "border-box padding-box content-box margin-box fill-box stro
 fn clip(value: &[Token], context: &Context) -> Outcome<Json> {
     if is(value, "none") {
         return Ok(Json::Null);
+    }
+    if let [Token::Url(url)] = value {
+        return named(url, "a <clipPath>, for example url(#shape)");
     }
     let mut parts: Vec<Token> = words(value).into_iter().cloned().collect();
     let place = parts.iter().position(

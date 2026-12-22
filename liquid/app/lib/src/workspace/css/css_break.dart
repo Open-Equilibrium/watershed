@@ -10,8 +10,12 @@ final _afterHyphen = r'!$),./:;?]}'.runes.toSet();
 final _brackets = '(<[{'.runes.toSet();
 final _beforeBracket = r'!"#%&)*+,.:;=>\]|}~'.runes.toSet();
 final _currency = r'$€£¥−+\№'.runes.toSet();
-final _percent = '%°‰¢'.runes.toSet();
+final _percent = '%°‰¢％￠'.runes.toSet();
 final _wideStops = '，、。．！？：；）］｝」』】〉》〕〗｠…‥\u2009\u200a\u2002\u2003'.runes
+    .toSet();
+
+final _nonstarters = 'ゝゞヽヾ々〻゛゜・･〜‼⁇⁈⁉ﾞﾟ'.runes.toSet();
+final _small = 'ぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮヵヶーㇰㇱㇲㇳㇴㇵㇶㇷㇸㇹㇺㇻㇼㇽㇾㇿｧｨｩｪｫｬｭｮｯｰ'.runes
     .toSet();
 
 bool isBlank(int char) => char == _space || char == 0x09;
@@ -36,7 +40,18 @@ bool _joins(int char) =>
 
 bool _tag(int char) => char >= 0x1f1e6 && char <= 0x1f1ff;
 
-bool breaksBetween(int before, int after, {int? earlier, bool all = false}) {
+final _spoken = RegExp(r'[\p{L}\p{N}\p{M}]', unicode: true);
+
+bool _letters(int char) => _spoken.hasMatch(String.fromCharCode(char));
+
+bool breaksBetween(
+  int before,
+  int after, {
+  int? earlier,
+  bool all = false,
+  bool keep = false,
+  bool strict = false,
+}) {
   if (before == 0x200b) return true;
   if (isBlank(before)) return !isBlank(after);
   if (isBlank(after) || after == 0x200b) return false;
@@ -47,6 +62,9 @@ bool breaksBetween(int before, int after, {int? earlier, bool all = false}) {
   }
   if (_glue.contains(before) || _glue.contains(after)) return false;
   if (_opening.contains(before) || _closing.contains(after)) return false;
+  if (!all && _nonstarters.contains(after)) return false;
+  if (strict && _small.contains(after)) return false;
+  if (keep && _letters(before) && _letters(after)) return false;
   if (before == 0x2014) return after != 0x2014;
   if (after == 0x2014) return true;
   if (_currency.contains(before)) return _opening.contains(after);

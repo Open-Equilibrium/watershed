@@ -16,6 +16,7 @@ import 'css_layout_native.dart';
 import 'css_measure.dart';
 import 'css_motion.dart';
 import 'css_painter.dart';
+import 'css_snap.dart';
 import 'css_stacking.dart';
 import 'css_style.dart';
 import 'css_svg.dart';
@@ -34,20 +35,26 @@ final class Scene extends ChangeNotifier {
   double scale = 1;
   double now = 0;
   bool still = false;
+  void Function(Box box, Milestone moment)? happened;
   List<Box> movers = [];
   List<Box> canvases = [];
   List<Box> widgetBoxes = [];
   List<Box> containers = [];
+  List<Box> drawings = [];
   bool relayout = true;
   double view = 0;
   double tall = 0;
   double _from = 0;
+  final snapped = <Object, Snap>{};
+  bool Function(Box box)? drifting;
   final _interned = <String, CssStyle>{};
   final _drawings = <String, Drawing>{};
 
   bool get heavy => root?.heavy ?? false;
 
-  bool get moving => movers.any((box) => box.motion!.running);
+  bool get moving => movers.any(
+    (box) => box.motion!.running || box.motion!.happened.isNotEmpty,
+  );
 
   void update(Json tree) {
     final css = tree['css']! as Json;
@@ -69,11 +76,13 @@ final class Scene extends ChangeNotifier {
     canvases = [];
     widgetBoxes = [];
     containers = [];
+    drawings = [];
     for (final box in next.all) {
       _move(box);
       if (box.canvas != null) canvases.add(box);
       if (box.isWidget) widgetBoxes.add(box);
       if (box.contains) containers.add(box);
+      if (box.tag == 'svg') drawings.add(box);
     }
     arrange(next);
     if (old == null || _layout == null || !keepLayout(old, next)) {
@@ -119,15 +128,41 @@ final class Scene extends ChangeNotifier {
           motion.touched.isEmpty ||
           motion.touched.any((name) => !compositing.contains(name));
       if (deep || box.shape) box.owner.record = null;
+      if (box.shape && _lent(box)) {
+        for (final held in root!.named.values) {
+          if (held.tag == 'clipPath') held.shapeCache = null;
+        }
+        for (final svg in drawings) {
+          svg.owner.record = null;
+        }
+      }
       if (deep && !box.shape && !same(before.layout, next.layout)) {
-        box.layout?.restyle(box);
-        _unsettle(box);
-        relayout = true;
+        if (box.flat) {
+          _unword(box.anchor!);
+        } else {
+          box.layout?.restyle(box);
+          _unsettle(box);
+          relayout = true;
+        }
       }
       if (deep && !box.shape && !same(before.words, next.words)) _reword(box);
     }
     if (arranged) arrange(root!);
+    for (final box in movers) {
+      final due = box.motion!.happened.toList();
+      box.motion!.happened.clear();
+      for (final moment in due) {
+        happened?.call(box, moment);
+      }
+    }
     notifyListeners();
+  }
+
+  bool _lent(Box shape) {
+    for (Box? up = shape; up != null && up.shape; up = up.parent) {
+      if (up.props['id'] != null) return true;
+    }
+    return false;
   }
 
   void resized(Box box) {
@@ -188,9 +223,25 @@ final class Scene extends ChangeNotifier {
     tall = layRooms(top, measure, size, view * scale, _from);
     relayout = false;
     for (final box in top.all) {
+      if (box.base.snaps != null) _snap(box);
       box.record = null;
     }
     return Size(width, tall);
+  }
+
+  void _snap(Box box) {
+    if (drifting?.call(box) ?? false) return;
+    final held = snapped.remove(box.token);
+    final (:at, across: _, down: _) = snapped[box.token] =
+        snapOf(
+          box,
+          box.scroll,
+          box.scroll,
+          across: held?.across,
+          down: held?.down,
+        ) ??
+        (at: box.scroll, across: null, down: null);
+    box.scroll = at;
   }
 
   void paint(PaintingContext context, Offset offset) =>

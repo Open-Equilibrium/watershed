@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart' show StringCharacters;
 
 import 'css_box.dart';
 import 'css_break.dart';
+import 'css_hyphens.dart';
 import 'css_shape.dart';
 import 'css_value.dart';
 
@@ -20,7 +21,48 @@ final class Unit {
     this.forced = false,
     this.tab = false,
     this.kern = 0,
+    this.dash = 0,
+    this.guessed = false,
+    this.closing = false,
+    this.dashed = false,
   });
+
+  Unit withDash() => Unit(
+    piece,
+    from: from,
+    to: to,
+    width: width + dash,
+    space: space,
+    ends: ends,
+    dashed: true,
+  );
+
+  Unit kerned(double kern) => Unit(
+    piece,
+    from: from,
+    to: to,
+    width: space > 0 ? width : width + kern,
+    space: space > 0 ? space + kern : 0,
+    ends: ends,
+    forced: forced,
+    tab: tab,
+    kern: space > 0 ? 0 : kern,
+    dash: dash,
+    guessed: guessed,
+  );
+
+  Unit asClosing() => Unit(
+    piece,
+    from: from,
+    to: to,
+    width: width,
+    space: space,
+    ends: ends,
+    kern: kern,
+    dash: dash,
+    guessed: guessed,
+    closing: true,
+  );
 
   final int piece;
   final int from;
@@ -31,16 +73,31 @@ final class Unit {
   final bool forced;
   final bool tab;
   final double kern;
+  final double dash;
+  final bool guessed;
+  final bool closing;
+  final bool dashed;
 }
 
 typedef Sizes = double Function(int piece);
+typedef Floating = double Function(
+  int piece,
+  int at,
+  double x, {
+  required bool filled,
+});
 
 final class Line {
-  Line(this.units, this.width, {this.forced = false});
+  Line(this.units, this.width, {this.forced = false, this.left = 0, this.room});
 
   final List<Unit> units;
   final double width;
   final bool forced;
+  final double left;
+  final double? room;
+
+  Line at(double left, double room) =>
+      Line(units, width, forced: forced, left: left, room: room);
 }
 
 List<Unit> unitsOf(List<Piece> pieces, TextShaper shaper) {
@@ -70,7 +127,22 @@ List<Unit> unitsOf(List<Piece> pieces, TextShaper shaper) {
     }
     _split(pieces, index, chars, first, next, shaper, units);
   }
+  _keepLastWord(units);
   return units;
+}
+
+void _keepLastWord(List<Unit> units) {
+  var first = units.length;
+  while (first > 0) {
+    final unit = units[first - 1];
+    if (unit.forced || unit.ends && !unit.guessed) break;
+    first--;
+  }
+  if (first == units.length || units[first].from == 0) return;
+  final piece = units[first].piece;
+  for (var at = first; at < units.length && units[at].piece == piece; at++) {
+    if (units[at].guessed) units[at] = units[at].asClosing();
+  }
 }
 
 void _split(
@@ -87,7 +159,7 @@ void _split(
   final shaped = shaper.shape(piece.text, piece.style);
   var start = first;
   int offset(int at) => at < last ? chars[at].$2 : piece.text.length;
-  void end(int at, {bool ends = false}) {
+  void end(int at, {bool ends = false, double dash = 0, bool guessed = false}) {
     if (at <= start) return;
     var solid = at;
     if (!kept || !piece.style.nowrap) {
@@ -103,13 +175,36 @@ void _split(
         width: shaped.between(offset(start), offset(solid)),
         space: shaped.between(offset(solid), offset(at)),
         ends: ends,
+        dash: dash,
+        guessed: guessed,
       ),
     );
     start = at;
   }
 
+  final hyphens = piece.style.nowrap
+      ? 'none'
+      : piece.style.str('hyphens', 'manual');
+  final dash = hyphens == 'none' || !_soft(piece.text, hyphens)
+      ? 0.0
+      : shaper.shape(hyphenSign, piece.style).width;
+  double dashAt(int at) {
+    final head = piece.text.substring(offset(start), offset(at));
+    return dash +
+        shaper.shape(head, piece.style).width -
+        shaped.between(offset(start), offset(at));
+  }
+
+  final parts = hyphens == 'auto' ? _syllables(piece) : const <int>{};
   for (var at = first; at < last; at++) {
     final char = chars[at].$3;
+    if (hyphens != 'none' && char == 0xad && at + 1 < last) {
+      end(at + 1, ends: true, dash: dashAt(at + 1));
+      continue;
+    }
+    if (parts.contains(offset(at))) {
+      end(at, ends: true, dash: dashAt(at), guessed: true);
+    }
     if (char == 0x0a || char == 0x09 && kept) {
       end(at);
       units.add(
@@ -129,22 +224,9 @@ void _split(
   }
   end(last);
   final kern = _kern(pieces, index, shaper);
-  if (kern == 0 || units.lastOrNull?.piece != index) return;
-  final unit = units.removeLast();
-  final blank = unit.space > 0;
-  units.add(
-    Unit(
-      index,
-      from: unit.from,
-      to: unit.to,
-      width: unit.width + (blank ? 0 : kern),
-      space: unit.space + (blank ? kern : 0),
-      ends: unit.ends,
-      forced: unit.forced,
-      tab: unit.tab,
-      kern: blank ? 0 : kern,
-    ),
-  );
+  if (kern != 0 && units.lastOrNull?.piece == index) {
+    units.add(units.removeLast().kerned(kern));
+  }
 }
 
 double _kern(List<Piece> pieces, int index, TextShaper shaper) {
@@ -178,6 +260,24 @@ Piece? _joined(List<Piece> pieces, int index) {
   return null;
 }
 
+bool _soft(String text, String hyphens) =>
+    hyphens == 'auto' || text.contains('\u00ad');
+
+final _words = RegExp(r"\p{L}+", unicode: true);
+
+Set<int> _syllables(Piece piece) {
+  Box? up = piece.host;
+  while (up != null && up.word('lang') == null) {
+    up = up.parent;
+  }
+  final language = up?.word('lang');
+  if (language == null) return const {};
+  return {
+    for (final word in _words.allMatches(piece.text))
+      for (final at in Hyphens.system.of(word[0]!, language)) word.start + at,
+  };
+}
+
 bool _opens(List<Piece> pieces, List<(int, int, int)> chars, int at) {
   if (at <= 0 || at >= chars.length) return false;
   final (piece, _, before) = chars[at - 1];
@@ -192,6 +292,8 @@ bool _opens(List<Piece> pieces, List<(int, int, int)> chars, int at) {
     after,
     earlier: at > 1 ? chars[at - 2].$3 : null,
     all: style.str('word-break') == 'break-all',
+    keep: style.str('word-break') == 'keep-all',
+    strict: style.str('line-break') == 'strict',
   );
 }
 
@@ -256,6 +358,9 @@ final class LineBreaker {
           width: unit.width - head,
           space: unit.space,
           ends: unit.ends,
+          dash: unit.dash,
+          guessed: unit.guessed,
+          closing: unit.closing,
         ),
       );
   }
@@ -272,28 +377,49 @@ final class LineBreaker {
     return made;
   }
 
+  bool ends(int at) => at >= _units.length;
+
+  (int, Line) next(int start, double room, double before, Floating floated) {
+    final end = _lineEnd(
+      start,
+      room,
+      least: false,
+      before: before,
+      floated: floated,
+    );
+    return (end, _line(start, end, before));
+  }
+
   int _lineEnd(
     int start,
     double room, {
     required bool least,
     required double before,
+    Floating? floated,
   }) {
+    var wide = room;
     var x = before;
     var filled = false;
     int? fit;
+    var whole = false;
     for (var at = start; at < _units.length; at++) {
       final unit = _units[at];
       final kind = pieces[unit.piece].kind;
+      if (kind == PieceKind.float) {
+        if (fit == at) fit = at + 1;
+        if (floated != null) wide = floated(unit.piece, at, x, filled: filled);
+        continue;
+      }
       if (kind == PieceKind.close && fit == at) {
         fit = at + 1;
         x += _wide(unit, x);
         continue;
       }
-      final wide = _wide(unit, x);
-      if (x + wide > room + _slack && !unit.forced) {
+      final long = _wide(unit, x);
+      if (x + long > wide + _slack && !unit.forced) {
         if (fit != null) return fit;
         if (_tears(unit, least: least)) {
-          final cut = _torn(unit, room - x, some: !filled);
+          final cut = _torn(unit, wide - x, some: !filled);
           if (cut <= unit.from) return at;
           if (cut < unit.to && unit.width > 0) {
             _tear(at, cut);
@@ -301,10 +427,14 @@ final class LineBreaker {
           }
         }
       }
-      x += wide + unit.space;
+      x += long + unit.space;
       filled = filled || pieces[unit.piece].fills;
       if (unit.forced) return _closed(at + 1);
-      if (unit.ends) fit = at + 1;
+      if (!unit.ends || unit.closing && whole) continue;
+      whole = whole || !unit.guessed;
+      if (unit.dash == 0 || fit == null || x + unit.dash <= wide + _slack) {
+        fit = at + 1;
+      }
     }
     return _units.length;
   }
@@ -336,6 +466,7 @@ final class LineBreaker {
       } else if (end < _units.length && !unit.tab) {
         units[at] = _closing(unit);
       }
+      if (unit.dash > 0 && end < _units.length) units[at] = unit.withDash();
       break;
     }
     var x = before;

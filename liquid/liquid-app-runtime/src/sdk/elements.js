@@ -1,7 +1,8 @@
 const NONE = new Array(24).fill(0);
 const SIZES = ["offsetLeft", "offsetTop", "offsetWidth", "offsetHeight", "clientLeft", "clientTop", "clientWidth", "clientHeight"];
+const INNER = 8;
 const [SCROLL_X, SCROLL_Y, SCROLL_WIDTH, SCROLL_HEIGHT, CONTENT, SEEN] = [12, 13, 14, 15, 16, 20];
-const SMOOTH = { smooth: true, auto: false, instant: false };
+const SMOOTH = { smooth: true, auto: null, instant: false };
 
 const handle = (node) => node.element ??= new AppElement(node);
 const nodeOf = (element) => {
@@ -11,6 +12,7 @@ const nodeOf = (element) => {
 };
 const boxOf = (node) => track(node).box ?? NONE;
 const rect = ([x, y, width, height]) => ({ x, y, width, height, left: x, top: y, right: x + width, bottom: y + height });
+const onPage = ([x, y, ...size]) => rect([x - page.x, y - page.y, ...size]);
 
 function ask(node, what, ...given) {
   if (node.order >= 0) view.asks.push([track(node).id, what, ...given]);
@@ -37,6 +39,8 @@ function laid(boxes) {
   if (known.size === 0) return;
   for (const node of view.order) if (known.has(node.id)) node.box = known.get(node.id);
   view.look = view.observers.size > 0;
+  const [x, y] = known.get(0) ?? [page.x, page.y];
+  seen({ x, y });
 }
 
 function notify() {
@@ -69,7 +73,7 @@ class AppElement {
   contains(other) {
     return other ? inside(nodeOf(other), this.#node) : false;
   }
-  getBoundingClientRect() { return rect(boxOf(this.#node)); }
+  getBoundingClientRect() { return onPage(boxOf(this.#node)); }
   get scrollLeft() { return boxOf(this.#node)[SCROLL_X]; }
   set scrollLeft(left) { scroll(this.#node, left, null, false); }
   get scrollTop() { return boxOf(this.#node)[SCROLL_Y]; }
@@ -91,6 +95,11 @@ class AppElement {
     }
     ask(this.#node, "reveal", block, inline, smoothly(behavior));
   }
+  get width() { return this.#node.type === "canvas" ? sizeOf(this.#node)[0] : this.offsetWidth; }
+  get height() { return this.#node.type === "canvas" ? sizeOf(this.#node)[1] : this.offsetHeight; }
+  set width(_) { throw new Error("write width and height on the element, for example <canvas width={size}>"); }
+  set height(_) { this.width = 0; }
+  getContext(kind) { return penOf(this.#node, kind); }
   click() { press(this.#node, {}); }
   focus() { ask(this.#node, "focus"); }
   blur() { ask(this.#node, "blur"); }
@@ -105,7 +114,8 @@ const ABSENT = {
   innerText: "keep the text in state", closest: "use event.currentTarget, or data- attributes", matches: "compare id, className or dataset",
   querySelector: "give the element its own ref", querySelectorAll: "give each element its own ref", children: "give each element its own ref",
   addEventListener: "use a prop such as onKeyDown", appendChild: "render the element", animate: "use @keyframes or transition",
-  getContext: "use <canvas draw>", files: "Apps read files only through Liquid; keep them in a file() field", submit: "use requestSubmit()",
+  files: "Apps read files only through Liquid; keep them in a file() field", submit: "use requestSubmit()",
+  toDataURL: "Apps cannot read pixels", toBlob: "Apps cannot read pixels",
 };
 for (const [name, hint] of Object.entries(ABSENT)) {
   const missing = () => { throw new Error(`an App element has no ${name}; ${hint}`); };
@@ -154,22 +164,45 @@ globalThis.ResizeObserver = class ResizeObserver extends Observer {
   }
 };
 
+function margins(given) {
+  const sides = `${given}`.trim().split(/\s+/).map((side) => /^(-?[\d.]+)(px|%)$|^0$/.exec(side));
+  if (sides.length > 4 || sides.includes(null)) throw new Error(`rootMargin takes one to four sizes in px or %, not "${given}"`);
+  const [top, right = top, bottom = top, left = right] = sides.map(([, size = 0, unit]) => (whole) => size * (unit === "%" ? whole / 100 : 1));
+  return { top, right, bottom, left, none: sides.every(([, size = 0]) => Number(size) === 0) };
+}
+
+function shared([x, y, width, height], [left, top, wide, tall]) {
+  const [fromX, fromY] = [Math.max(x, left), Math.max(y, top)];
+  const size = [Math.min(x + width, left + wide) - fromX, Math.min(y + height, top + tall) - fromY];
+  return size.some((side) => side < 0) ? [0, 0, -1, -1] : [fromX, fromY, ...size];
+}
+
 globalThis.IntersectionObserver = class IntersectionObserver extends Observer {
-  #steps;
+  #steps; #root; #margin;
   constructor(run, { root = null, rootMargin = "0px", threshold = 0 } = {}) {
     super(run);
-    if (root !== null || !/^(0(px|%)?\s*)+$/.test(rootMargin)) {
-      throw new Error("IntersectionObserver takes only threshold; what counts is the part people can see, in scroll areas too");
-    }
+    this.#root = root === null ? null : track(nodeOf(root));
+    this.#margin = margins(rootMargin);
     this.#steps = [threshold].flat();
   }
+  #around() {
+    if (this.#root === null) return [page.x, page.y, measuredPage().width, page.height];
+    const box = boxOf(this.#root);
+    return [box[0] + box[INNER], box[1] + box[INNER + 1], box[INNER + 2], box[INNER + 3]];
+  }
+  #seen(box) {
+    if (this.#root === null && this.#margin.none) return box.slice(SEEN);
+    const [x, y, width, height] = this.#around();
+    const { top, right, bottom, left } = this.#margin;
+    return shared(box, [x - left(width), y - top(height), width + left(width) + right(width), height + top(height) + bottom(height)]);
+  }
   changed(box) {
-    const seen = box.slice(SEEN);
+    const seen = this.#seen(box);
     const isIntersecting = seen[2] >= 0;
     const area = box[2] * box[3];
     const ratio = !isIntersecting ? 0 : area > 0 ? Math.min(1, seen[2] * seen[3] / area) : 1;
     const passed = this.#steps.filter((step) => ratio >= step).length;
-    const intersectionRect = rect(isIntersecting ? seen : NONE);
-    return { state: `${isIntersecting} ${isIntersecting ? passed : 0}`, entry: { isIntersecting, intersectionRatio: ratio, boundingClientRect: rect(box), intersectionRect } };
+    const intersectionRect = onPage(isIntersecting ? seen : NONE);
+    return { state: `${isIntersecting} ${isIntersecting ? passed : 0}`, entry: { isIntersecting, intersectionRatio: ratio, boundingClientRect: onPage(box), intersectionRect } };
   }
 };

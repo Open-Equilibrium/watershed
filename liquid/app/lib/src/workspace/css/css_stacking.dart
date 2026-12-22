@@ -2,50 +2,54 @@ import 'css_box.dart';
 import 'css_kinds.dart';
 
 void arrange(Box top) {
-  bool visit(Box box, Box owner, Box context, [Box? run]) {
-    final style = box.style;
+  final contexts = Map<Box, Box>.identity();
+  final seen = Set<Box>.identity();
+  (Box, Box) around(Box child, Box owner, Box context) =>
+      switch (child.parent) {
+        final up? when up.flat => (up.owner, contexts[up]!),
+        _ => (owner, context),
+      };
+  bool visit(Box box, Box above, Box beyond) {
+    seen.add(box);
+    final (owner, context) = around(box, above, beyond);
     final layered =
         identical(box, top) ||
-        !box.shape && !box.isText && (box.stacks || style.positioned);
+        !box.shape && !box.isText && (box.stacks || box.style.positioned);
     final stacks =
         identical(box, top) || !box.shape && !box.isText && box.stacks;
     box
       ..layered = layered
       ..owner = layered ? box : owner
       ..layers = []
-      ..record = null
-      ..run = run;
+      ..record = null;
+    final inner = stacks ? box : context;
     if (layered && !identical(box, top)) context.layers.add(box);
-    var heavy = box.isWidget || style.backdrop.isNotEmpty;
-    final around = stacks ? box : context;
-    final runs = <Box, (Box, Box, Box?)>{};
-    (Box, Box, Box?) under(Box inner) =>
-        runs[inner.parent] ?? (box.owner, around, null);
-    for (final inline in box.inlines) {
-      final (owner, context, run) = under(inline);
-      final own = box.isText && (inline.stacks || inline.style.positioned);
-      inline
-        ..layered = own
-        ..strip = own ? box : null
-        ..run = run
-        ..owner = own ? inline : owner
-        ..layers = []
-        ..record = null
-        ..heavy = false;
-      if (own) context.layers.add(inline);
-      runs[inline] = own
-          ? (inline, inline.stacks ? inline : context, inline)
-          : (owner, context, run);
+    var heavy = box.isWidget || box.style.backdrop.isNotEmpty;
+    if (box.flat) {
+      contexts[box] = inner;
+      return box.heavy = heavy;
     }
-    for (final child in box.children) {
-      final (owner, context, run) = under(child);
-      final deep = visit(child, owner, context, run);
-      heavy = deep || heavy;
-      for (var up = run; deep && up != null; up = up.run) {
-        up.heavy = true;
+    if (box.pieces == null) {
+      for (final inline in box.inlines) {
+        inline.owner = box.owner;
       }
     }
-    return box.heavy = heavy;
+    for (final piece in box.pieces ?? const <Piece>[]) {
+      if (piece.kind != PieceKind.close && !seen.contains(piece.host)) {
+        if (piece.kind == PieceKind.text) continue;
+        heavy = visit(piece.host, box.owner, inner) || heavy;
+      }
+    }
+    for (final child in box.children) {
+      if (!seen.contains(child)) {
+        heavy = visit(child, box.owner, inner) || heavy;
+      }
+    }
+    box.heavy = heavy;
+    for (var up = box.parent; heavy && up != null && up.flat; up = up.parent) {
+      up.heavy = true;
+    }
+    return heavy;
   }
 
   visit(top, top, top);
@@ -59,9 +63,8 @@ void arrange(Box top) {
         return by != 0 ? by : places[a]!.compareTo(places[b]!);
       });
     }
-    box
-      ..inlines.where((inline) => inline.layered).forEach(sort)
-      ..children.forEach(sort);
+    box.inlines.forEach(sort);
+    box.children.forEach(sort);
   }
 
   sort(top);

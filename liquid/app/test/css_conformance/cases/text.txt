@@ -394,6 +394,15 @@
   <div className="b">x</div>
 </div>
 
+=== text-break-cjk
+p { margin: 0 0 6px; width: 90px; font: 20px/24px "Hiragino Sans"; background: #eeeeee; }
+.keep { word-break: keep-all; }
+.strict { line-break: strict; }
+.normal { line-break: normal; }
+.thin { width: min-content; }
+---
+<div className="page"><p>日本語日本語日本語</p><p className="keep">日本語 日本日本日本 日本語日本</p><p className="strict">コンピュータャ日本ョ語ァ日</p><p className="normal">コンピュータャ日本ョ語ァ日</p><p className="keep thin">日本語 日本</p></div>
+
 === hyphen-ends
 .page { width: 170px; font: 20px L; }
 @font-face { font-family: L; src: url("./liquid-serif-bold.ttf"); }

@@ -216,7 +216,8 @@ class RenderScene extends RenderBox
 
   Box? _field(Offset at) {
     final hit = scene.hit(at);
-    return hit?.tag == editorTag ? hit!.host : hit;
+    if (hit == null) return null;
+    return hit.tag == editorTag || hit.host.slides ? hit.host : hit;
   }
 
   @override

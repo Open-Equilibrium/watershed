@@ -54,5 +54,45 @@
  [
   "new Date(NaN).toLocaleDateString()",
   "Invalid Date"
+ ],
+ [
+  "new Intl.NumberFormat(\"ar-EG\", { style: \"currency\", currency: \"EGP\" }).format(-1234567.5)",
+  "؜-‏١٬٢٣٤٬٥٦٧٫٥٠ ج.م.‏"
+ ],
+ [
+  "new Intl.NumberFormat(\"hi-IN\", { notation: \"compact\" }).format(1234567)",
+  "12 लाख"
+ ],
+ [
+  "(1234567.891).toLocaleString(\"bn-BD\")",
+  "১২,৩৪,৫৬৭.৮৯১"
+ ],
+ [
+  "new Date(Date.UTC(2024, 1, 29, 21, 5, 9)).toLocaleString(\"ja-JP\", { dateStyle: \"full\", timeStyle: \"short\", timeZone: \"UTC\" })",
+  "2024年2月29日木曜日 21:05"
+ ],
+ [
+  "new Date(Date.UTC(2024, 1, 29, 21, 5, 9)).toLocaleString(\"ko-KR\", { dateStyle: \"full\", timeStyle: \"short\", timeZone: \"UTC\" })",
+  "2024년 2월 29일 목요일 오후 9:05"
+ ],
+ [
+  "new Date(Date.UTC(2024, 1, 29, 21, 5, 9)).toLocaleString(\"ru-RU\", { dateStyle: \"full\", timeStyle: \"short\", timeZone: \"UTC\" })",
+  "четверг, 29 февраля 2024 г. в 21:05"
+ ],
+ [
+  "new Date(Date.UTC(2024, 1, 29, 21, 5, 9)).toLocaleString(\"th-TH\", { dateStyle: \"full\", timeStyle: \"short\", timeZone: \"UTC\" })",
+  "วันพฤหัสบดีที่ 29 กุมภาพันธ์ พ.ศ. 2567 เวลา 21:05"
+ ],
+ [
+  "new Date(Date.UTC(2024, 1, 29, 21, 5, 9)).toLocaleString(\"tr-TR\", { dateStyle: \"full\", timeStyle: \"short\", timeZone: \"UTC\" })",
+  "29 Şubat 2024 Perşembe 21:05"
+ ],
+ [
+  "new Date(Date.UTC(2024, 1, 29, 21, 5, 9)).toLocaleString(\"vi-VN\", { dateStyle: \"full\", timeStyle: \"short\", timeZone: \"UTC\" })",
+  "lúc 21:05 Thứ Năm, 29 tháng 2, 2024"
+ ],
+ [
+  "new Date(Date.UTC(2024, 1, 29, 21, 5, 9)).toLocaleString(\"zh-TW\", { dateStyle: \"full\", timeStyle: \"short\", timeZone: \"UTC\" })",
+  "2024年2月29日 星期四 晚上9:05"
  ]
 ]

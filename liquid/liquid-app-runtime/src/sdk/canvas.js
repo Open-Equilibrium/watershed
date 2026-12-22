@@ -9,22 +9,29 @@ class Gradient {
   addColorStop(at, colour) { this.stops.push([at, colour]); }
 }
 
+const START = {
+  fillStyle: "#000000", strokeStyle: "#000000", lineWidth: 1, globalAlpha: 1, font: "10px sans-serif", textAlign: "start", textBaseline: "alphabetic",
+  lineCap: "butt", lineJoin: "miter", shadowBlur: 0, shadowColor: "rgba(0, 0, 0, 0)", globalCompositeOperation: "source-over",
+};
+
 class Drawing2D {
-  constructor(width, height) {
-    this.width = width;
-    this.height = height;
-    this.out = [];
-    for (const setter of SETTERS) this["_" + setter] = undefined;
+  constructor(width, height, canvas = null) {
+    Object.assign(this, { width, height, canvas, out: [], held: { ...START }, saved: [] });
     Object.seal(this);
+  }
+  reset() {
+    this.out.push(50);
+    Object.assign(this, { held: { ...START }, saved: [] });
   }
   createLinearGradient(...line) { return new Gradient("linear", line); }
   createRadialGradient(...line) { return new Gradient("radial", line); }
   createConicGradient() { throw new Error("createConicGradient is not supported; use createRadialGradient"); }
   measureText() { throw new Error("measureText is not supported; place text with textAlign and textBaseline"); }
   getImageData() { throw new Error("getImageData is not supported; Apps cannot read pixels"); }
+  createImageData() { throw new Error("createImageData is not supported; draw each pixel with fillRect or show an image file"); }
   putImageData() { throw new Error("putImageData is not supported; use fillRect"); }
 }
-const SETTERS = ["fillStyle", "strokeStyle", "lineWidth", "globalAlpha", "font", "textAlign", "textBaseline", "lineCap", "lineJoin", "shadowBlur", "shadowColor", "globalCompositeOperation"];
+const SETTERS = Object.keys(START);
 const MISSING = {
   filter: "use the CSS property filter on the canvas", shadowOffsetX: "draw the shadow as its own shape",
   shadowOffsetY: "draw the shadow as its own shape", lineDashOffset: "start the line elsewhere",
@@ -38,10 +45,10 @@ for (const [name, hint] of Object.entries(MISSING)) {
 }
 SETTERS.forEach((name, at) => {
   Object.defineProperty(Drawing2D.prototype, name, {
-    get() { return this["_" + name]; },
+    get() { return this.held[name]; },
     set(value) {
-      if (this["_" + name] === value && !(value instanceof Gradient)) return;
-      this["_" + name] = value;
+      if (this.held[name] === value && !(value instanceof Gradient)) return;
+      this.held[name] = value;
       this.out.push(at + 1, value instanceof Gradient ? { kind: value.kind, line: value.line, stops: value.stops } : round(value));
     },
   });
@@ -55,7 +62,8 @@ Object.entries(CALLS).forEach(([name, count], at) => {
     if (args.length < count) throw new Error(`${name}() takes ${count} numbers`);
     this.out.push(at + 20);
     for (let index = 0; index < count; index++) this.out.push(name === "rotate" || name === "scale" ? exact(args[index]) : round(args[index]));
-    if (name === "restore" || name === "save") for (const setter of SETTERS) this["_" + setter] = undefined;
+    if (name === "save") this.saved.push({ ...this.held });
+    if (name === "restore") this.held = this.saved.pop() ?? this.held;
   };
 });
 Object.assign(Drawing2D.prototype, {
@@ -69,8 +77,10 @@ Object.assign(Drawing2D.prototype, {
     this.out.push(45, `${text}`, round(x), round(y));
   },
   strokeText(text, x, y) { this.out.push(46, `${text}`, round(x), round(y)); },
-  drawImage(image, x, y, w, h, ...rest) {
+  drawImage(given, x, y, w, h, ...rest) {
+    const image = given instanceof AppElement ? given.getAttribute("src") : given;
     if (rest.length > 0) throw new Error("drawImage takes image, x, y, width, height; put one picture in each file");
+    if (/\.svg$/i.test(image)) throw new Error("drawImage takes PNG, JPEG, GIF, WebP and BMP files, not SVG; draw the shapes, or show the file in <img>");
     this.out.push(47, image, round(x), round(y), round(w ?? 0), round(h ?? 0));
   },
   setLineDash(dashes) { this.out.push(48, dashes.map(round)); },
@@ -78,3 +88,50 @@ Object.assign(Drawing2D.prototype, {
   resetTransform() { this.out.push(49, 1, 0, 0, 1, 0, 0); },
 });
 
+const LARGEST = 16777216;
+
+function sizeOf(node) {
+  const [width, height] = [["width", 300], ["height", 150]].map(([name, usual]) => {
+    const given = Number.parseInt(node.props[name], 10);
+    return given >= 0 ? given : usual;
+  });
+  if (width * height > LARGEST) throw new Error(`a <canvas> has at most 16,777,216 pixels; make width and height smaller`);
+  return [width, height];
+}
+
+function penOf(node, kind) {
+  if (node.type !== "canvas") throw new Error(`a <${node.type}> has no getContext; only a <canvas> has`);
+  if (kind !== "2d") throw new Error(`a <canvas> has the context "2d", not ${JSON.stringify(kind)}`);
+  if (typeof node.props.draw === "function") throw new Error("a <canvas> takes either the prop draw or getContext");
+  if (!node.pen) {
+    node.pen = new Drawing2D(...sizeOf(node), handle(node));
+    node.pen.reset();
+  }
+  view.pens.add(track(node));
+  return node.pen;
+}
+
+function resized(node) {
+  const [width, height] = sizeOf(node);
+  if (node.pen.width === width && node.pen.height === height) return;
+  Object.assign(node.pen, { width, height });
+  node.pen.reset();
+}
+
+function drawings() {
+  for (const node of view.pens) {
+    if (node.order < 0) view.pens.delete(node);
+    else if (node.pen.out.length > 0) ask(node, "draw", node.pen.width, node.pen.height, node.pen.out.splice(0));
+  }
+}
+
+globalThis.getComputedStyle = (element) => {
+  const node = nodeOf(element);
+  if (node.type !== "canvas") throw new Error("getComputedStyle takes a <canvas>, to read custom properties for a drawing; write other styles in the stylesheet");
+  return {
+    getPropertyValue(name) {
+      if (!`${name}`.startsWith("--")) throw new Error(`getComputedStyle reads custom properties such as --ink, not ${name}`);
+      return view.themes[view.canvases.indexOf(node)]?.[name] ?? "";
+    },
+  };
+};

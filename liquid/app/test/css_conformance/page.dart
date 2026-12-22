@@ -47,6 +47,10 @@ Map<String, String> filesOf(Case item) {
         'export default function View() {\n'
         '  const modal = useRef(null);\n'
         '  useEffect(() => modal.current?.showModal(), []);\n'
+        '  const drawing = useRef(null);\n'
+        '  useEffect(() => {\n'
+        '    const canvas = drawing.current;\n${item.script}\n'
+        '  }, []);\n'
         '  return (${_view(item)});\n'
         '}',
     'styles.css':
@@ -56,9 +60,12 @@ Map<String, String> filesOf(Case item) {
 }
 
 String _view(Case item) {
+  final view = item.script.isEmpty
+      ? item.view
+      : item.view.replaceFirst('<canvas', '<canvas ref={drawing}');
   final name = item.options['modal']?.substring(1);
-  if (name == null) return item.view;
-  return item.view.replaceFirst(
+  if (name == null) return view;
+  return view.replaceFirst(
     '<dialog className="$name"',
     '<dialog ref={modal} className="$name"',
   );
@@ -180,7 +187,10 @@ final class CasePage {
       await tester.pump();
       refusal ??= _app.error;
       if (refusal != null) return;
-      final drawn = _state.scene.root != null && !_state.scene.relayout;
+      final drawn =
+          _state.scene.root != null &&
+          !_state.scene.relayout &&
+          !_state.loading;
       if (turn > 2 && worker.idle && drawn) return;
     }
     refusal = 'the App never came to rest';

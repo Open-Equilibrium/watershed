@@ -18,6 +18,7 @@ final class CssAssets {
 
   final _images = <String, ui.Image>{};
   final _asked = <String>{};
+  final _settled = <String>{};
   final _faces = <int, CssFace>{};
   late final _files = _app.files();
   final _later = <Timer>[];
@@ -33,15 +34,25 @@ final class CssAssets {
   ui.Image? image(String name) {
     if (name.endsWith('.svg')) return null;
     final held = _images[name];
-    if (held == null && _asked.add(name)) unawaited(_kept(_picture(name)));
+    if (held == null && _asked.add(name)) {
+      unawaited(_kept(_picture(name).whenComplete(() => _settled.add(name))));
+    }
     return held;
   }
 
+  bool settled(String name) => image(name) != null || _settled.contains(name);
+
+  bool get loading => _open > 0;
+  var _open = 0;
+
   Future<void> _kept(Future<void> loading) async {
+    _open++;
     try {
       await loading;
     } on Object {
-      return;
+      if (_settled.isEmpty) return;
+    } finally {
+      _open--;
     }
     if (!_disposed) _changed(CssFonts({..._faces}));
   }

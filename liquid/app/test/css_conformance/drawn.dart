@@ -1,4 +1,5 @@
-import 'package:flutter/rendering.dart';
+import 'dart:ui';
+
 import 'package:liquid/src/workspace/css/css_box.dart';
 import 'package:liquid/src/workspace/css/css_geometry.dart';
 import 'package:liquid/src/workspace/css/css_lines.dart';
@@ -8,8 +9,9 @@ import 'package:liquid/src/workspace/css/css_shape.dart';
 import 'cases.dart';
 
 Rect boundsOf(Scene scene, Box box, [Rect? inner]) {
-  final Rect(:left, :top, :right, :bottom) = MatrixUtils.transformRect(
-    placeOf(scene.root!, box),
+  final Rect(:left, :top, :right, :bottom) = placed(
+    scene.root!,
+    box,
     inner ?? Offset.zero & box.size,
   );
   final by = scene.scale;
@@ -78,15 +80,12 @@ final class _Words {
           at(word.end),
           part.rect.bottom,
         );
-        final near = pieces[part.piece].host;
-        var host = near;
-        while (host.tag.startsWith('#table') && host.parent != null) {
+        var host = pieces[part.piece].host;
+        while ((host.tag.startsWith('#') || host.tag == '::first-letter') &&
+            host.parent != null) {
           host = host.parent!;
         }
-        _add(
-          lines.putIfAbsent(host, () => []),
-          bounds(text, rect.shift(near.shift + near.drift)),
-        );
+        _add(lines.putIfAbsent(host, () => []), bounds(text, rect));
       }
     }
   }

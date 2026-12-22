@@ -8,7 +8,8 @@ pub fn is_decor(name: &str) -> bool {
 }
 
 fn is_native_only(tag: &str, kind: &str) -> bool {
-    tag == "input" && matches!(kind, "checkbox" | "radio" | "range")
+    tag == "::-webkit-slider-thumb"
+        || tag == "input" && matches!(kind, "checkbox" | "radio" | "range")
 }
 
 fn shadowed(tag: &str, values: &Values) -> bool {

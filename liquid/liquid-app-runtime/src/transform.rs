@@ -31,8 +31,13 @@ const SDK_SOURCE: &str = concat!(
     include_str!("sdk/elements.js"),
     include_str!("sdk/states.js"),
     include_str!("sdk/canvas.js"),
+    include_str!("sdk/window.js"),
 );
-const LOCALES: &str = concat!(include_str!("sdk/locales.js"), include_str!("sdk/intl.js"));
+const LOCALES: &str = concat!(
+    include_str!("sdk/locales.js"),
+    include_str!("sdk/patterns.js"),
+    include_str!("sdk/intl.js"),
+);
 
 pub type Modules = BTreeMap<String, Rc<Built>>;
 

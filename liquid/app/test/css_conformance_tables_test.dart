@@ -1,3 +1,13 @@
 import 'css_conformance/conform.dart';
 
-void main() => conform(const ['tables']);
+void main() => conform(const [
+  'tables',
+  'float',
+  'columns',
+  'letters',
+  'hyphens',
+  'parts',
+  'snap',
+  'inline',
+  'drawing',
+]);

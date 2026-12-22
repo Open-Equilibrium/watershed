@@ -94,7 +94,11 @@ impl Counting {
         }
     }
 
-    pub fn words(&mut self, values: &Values) -> Option<String> {
+    pub fn words(
+        &mut self,
+        values: &Values,
+        spoken: &impl Fn() -> Option<String>,
+    ) -> Option<String> {
         let parts = values.get("content").and_then(Json::as_array)?;
         let mut text = String::new();
         for part in parts {
@@ -116,18 +120,26 @@ impl Counting {
                     }
                 }
             } else if let Some(quote) = part["quote"].as_str() {
-                text += &self.quote(quote, values.get("quotes"));
+                text += &self.quote(quote, values.get("quotes"), spoken);
             }
         }
         Some(text)
     }
 
-    fn quote(&mut self, quote: &str, marks: Option<&Json>) -> String {
-        let marks = marks.and_then(Json::as_array).map(|marks| {
-            let marks = marks.iter().filter_map(Json::as_str);
-            marks.collect::<Vec<_>>()
-        });
-        let marks = marks.unwrap_or_else(|| vec!["“", "”", "‘", "’"]);
+    fn quote(
+        &mut self,
+        quote: &str,
+        marks: Option<&Json>,
+        spoken: &impl Fn() -> Option<String>,
+    ) -> String {
+        let usual;
+        let marks: Vec<&str> = match marks.and_then(Json::as_array) {
+            Some(marks) => marks.iter().filter_map(Json::as_str).collect(),
+            None => {
+                usual = quotes_in(&spoken().unwrap_or_default()).map(String::from);
+                usual.iter().map(String::as_str).collect()
+            }
+        };
         let opens = quote.ends_with("open-quote");
         if !opens {
             if self.quotes == 0 {
@@ -145,6 +157,35 @@ impl Counting {
             }
         }
     }
+}
+
+fn quotes_in(language: &str) -> [char; 4] {
+    let language = language.to_ascii_lowercase();
+    let marks = match language.as_str() {
+        "fr-ch" | "az-cyrl" => "«»‹›",
+        "fr-ca" => "«»”“",
+        "bs-cyrl" => "„“‚‘",
+        "zh-hant" => "「」『』",
+        _ => match language.split('-').next().unwrap_or_default() {
+            "am" | "fa" => "«»‹›",
+            "ar" | "ur" => "”“’‘",
+            "bg" | "lt" => "„“„“",
+            "ca" | "el" | "it" | "pt" if language != "pt" && language != "pt-br" => "«»“”",
+            "cs" | "de" | "et" | "hr" | "sk" | "sl" => "„“‚‘",
+            "fi" | "he" | "sv" => "””’’",
+            "fr" => "«»«»",
+            "hu" => "„”»«",
+            "ja" => "「」『』",
+            "nb" | "nn" | "no" => "«»‘’",
+            "nl" => "‘’‘’",
+            "pl" | "ro" => "„”«»",
+            "ru" | "uk" => "«»„“",
+            "sr" => "„”’’",
+            _ => "“”‘’",
+        },
+    };
+    let mut marks = marks.chars();
+    std::array::from_fn(|_| marks.next().unwrap_or_default())
 }
 
 fn lettered(number: i64, letters: &str) -> String {

@@ -221,6 +221,8 @@ ColorFilter? _colourFilter(String name, double amount) {
   return null;
 }
 
+bool namesFilter(Object? filter) => filter is List && filter.first == 'url';
+
 bool changes(List<Object?> filters) =>
     imageFilter(filters, const Upright.plain()) != null;
 

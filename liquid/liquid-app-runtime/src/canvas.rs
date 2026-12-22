@@ -136,7 +136,7 @@ fn arity(code: u64) -> Option<usize> {
         1..=12 => Some(1),
         20..=35 => Some(CALLS[code as usize - 20]),
         40 | 48 => Some(1),
-        41 => Some(0),
+        41 | 50 => Some(0),
         42 | 49 => Some(6),
         43 => Some(8),
         44 | 47 => Some(5),

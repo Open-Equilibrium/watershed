@@ -1,0 +1,99 @@
+=== slider-parts paint=2
+.page { width: 300px; height: 200px; }
+input { display: block; margin: 6px; }
+.own { appearance: none; width: 200px; height: 6px; background: #dddddd; border-radius: 3px; }
+.own::-webkit-slider-thumb { appearance: none; width: 20px; height: 20px; background: #ff0000; border: 2px solid #0000ff; border-radius: 4px; }
+.track { appearance: none; width: 180px; background: transparent; }
+.track::-webkit-slider-runnable-track { height: 8px; background: #00aa00; border: 1px solid #000000; }
+.track::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -5px; background: #ffaa00; }
+.free { appearance: none; width: 120px; }
+.free::-webkit-slider-thumb { appearance: none; width: 10px; height: 24px; background: #8800ff; }
+.none::-webkit-slider-thumb { appearance: none; }
+---
+<div className="page">
+  <input className="own" type="range" value={0} /><input className="own" type="range" value={25} /><input className="own" type="range" value={100} />
+  <input className="track" type="range" value={40} /><input className="free" type="range" value={70} /><input className="none" type="range" value={50} />
+</div>
+
+=== slider-native-mixed paint=2 dark
+.page { width: 300px; height: 200px; }
+input { display: block; margin: 6px; }
+.thumb::-webkit-slider-thumb { appearance: none; width: 24px; height: 24px; background: #ff0000; border-radius: 50%; }
+.big::-webkit-slider-thumb { width: 24px; height: 24px; }
+.track::-webkit-slider-runnable-track { height: 20px; background: #00aa00; }
+.bare { appearance: none; background: #ffff00; }
+---
+<div className="page">
+  <input className="thumb" type="range" value={0} /><input className="thumb" type="range" value={30} />
+  <input className="big" type="range" value={60} /><input className="track" type="range" value={60} /><input className="bare" type="range" value={60} />
+</div>
+
+=== slider-in-layout widths=400,240
+input { appearance: none; background: #dddddd; margin: 0; }
+input::-webkit-slider-thumb { appearance: none; width: 20px; height: 20px; background: #ff0000; }
+.row { display: flex; align-items: center; gap: 8px; }
+.row input { flex: 1; min-width: 0; }
+.wide { width: 100%; height: 4px; }
+.pad { padding: 5px 10px; border: 3px solid #0000ff; }
+---
+<div className="page"><p>a <input type="range" /> b</p><div className="row"><b>min</b><input type="range" value={10} /><b>max</b></div><input className="wide" type="range" value={90} /><input className="pad" type="range" value={100} /></div>
+
+=== slider-touched hover=.a paint=2
+.page { width: 300px; height: 80px; }
+input { appearance: none; width: 200px; height: 10px; background: #dddddd; }
+input::-webkit-slider-thumb { appearance: none; width: 20px; height: 20px; background: #ff0000; transition: none; }
+input:hover::-webkit-slider-thumb { background: #00aa00; }
+input::-webkit-slider-thumb:hover { width: 30px; }
+input:disabled::-webkit-slider-thumb { background: #888888; }
+---
+<div className="page"><input className="a" type="range" value={50} /><input type="range" value={50} disabled={true} /></div>
+
+=== progress-parts paint=1
+.page { width: 300px; height: 200px; }
+progress { display: block; margin: 6px; }
+.own { appearance: none; width: 200px; height: 12px; border: 0; }
+.own::-webkit-progress-bar { background: #dddddd; border-radius: 6px; }
+.own::-webkit-progress-value { background: linear-gradient(90deg, #ff0000, #0000ff); border-radius: 6px; }
+.round { appearance: none; width: 200px; height: 10px; border-radius: 5px; overflow: hidden; }
+.round::-webkit-progress-bar { background: #ffeeaa; padding: 2px; }
+.round::-webkit-progress-value { background: #00aa00; }
+.native::-webkit-progress-value { background: #ff0000; }
+.edged { border: 1px solid #000000; }
+.edged::-webkit-progress-value { background: #ff00ff; }
+---
+<div className="page">
+  <progress className="own" value={0.4} /><progress className="own" value={1} /><progress className="own" value={0} /><progress className="own" />
+  <progress className="round" value={30} max={60} /><progress className="native" value={0.5} /><progress className="edged" value={0.5} />
+</div>
+
+=== meter-parts paint=2
+.page { width: 300px; height: 200px; }
+meter { display: block; margin: 6px; appearance: none; width: 200px; height: 20px; }
+.own::-webkit-meter-bar { background: #dddddd; border: 1px solid #000000; border-radius: 4px; height: 10px; }
+.own::-webkit-meter-optimum-value { background: #00aa00; }
+.own::-webkit-meter-suboptimum-value { background: #ffaa00; }
+.own::-webkit-meter-even-less-good-value { background: #ff0000; }
+.native { appearance: auto; }
+.native::-webkit-meter-optimum-value { background: #ff00ff; }
+---
+<div className="page">
+  <meter className="own" value={0.6} /><meter className="own" value={0.6} low={0.3} high={0.5} optimum={0.1} /><meter className="own" value={0.2} low={0.3} high={0.5} optimum={0.9} />
+  <meter className="native" value={0.6} /><meter value={0.6} /><meter className="own" value={0} />
+</div>
+
+=== parts-without-effect
+summary::-webkit-details-marker { display: none; color: #ff0000; }
+.list { list-style: none; }
+.list::-webkit-details-marker { display: none; }
+input::-moz-range-thumb { background: #ff0000; }
+progress::-moz-progress-bar, b { color: #ff0000; }
+input::-ms-thumb { color: #ff0000; }
+---
+<div className="page"><details open={true}><summary>one</summary>text</details><details><summary className="list">two</summary>text</details><b>plain</b></div>
+
+=== scrollbar-hidden paint=2
+.box { overflow: auto; width: 100px; height: 60px; background: #eeeeee; margin-bottom: 6px; }
+.gone::-webkit-scrollbar { display: none; }
+.thin::-webkit-scrollbar { width: 0; height: 0; }
+---
+<div className="page"><div className="box gone">one two three four five</div><div className="box thin">one two three four five</div></div>

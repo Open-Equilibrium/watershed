@@ -192,9 +192,40 @@ impl Parser<'_> {
             Err(_) if inner.dead => Vec::new(),
             Err(message) => return failure(start, message),
         }));
-        let declarations = self.body(&inner)?;
+        let mut declarations = self.body(&inner)?;
         self.close(start)?;
+        self.scrollbar(&mut inner, &mut declarations, start)?;
         self.add(&inner, declarations, start)
+    }
+
+    fn scrollbar(
+        &mut self,
+        scope: &mut Scope,
+        declarations: &mut Vec<Rc<Declaration>>,
+        start: usize,
+    ) -> Result<(), Failure> {
+        let selectors = scope.parent.as_deref().map_or(&[][..], Vec::as_slice);
+        let hosts: Vec<Selector> = selectors.iter().filter_map(Selector::scroller).collect();
+        if hosts.is_empty() || declarations.is_empty() {
+            return Ok(());
+        }
+        let hides = |held: &Rc<Declaration>| match held.name.as_str() {
+            "display" => print(&held.value) == "none",
+            "width" | "height" => matches!(print(&held.value).as_str(), "0" | "0px"),
+            _ => false,
+        };
+        if hosts.len() < selectors.len() || !declarations.iter().any(hides) {
+            return failure(
+                start,
+                "::-webkit-scrollbar can only be hidden, with display: none; to colour or thin the scrollbar use scrollbar-color and scrollbar-width",
+            );
+        }
+        let important = declarations.iter().any(|held| held.important);
+        let none = vec![Token::Ident("none".into())];
+        let hidden = self.declaration("scrollbar-width".into(), none, important, start)?;
+        *declarations = vec![Rc::new(hidden)];
+        scope.parent = Some(Rc::new(hosts));
+        Ok(())
     }
 
     fn add(

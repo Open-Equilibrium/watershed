@@ -4,6 +4,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/painting.dart';
 import 'package:flutter/rendering.dart' show RenderBox;
 
+import 'css_bitmap.dart';
+import 'css_columns.dart';
 import 'css_flow.dart';
 import 'css_kinds.dart';
 import 'css_layers.dart';
@@ -15,7 +17,7 @@ import 'css_style.dart';
 import 'css_table.dart';
 import 'css_value.dart';
 
-enum PieceKind { text, atomic, open, close }
+enum PieceKind { text, atomic, float, open, close, spot }
 
 final class Piece {
   const Piece(this.kind, this.host, {this.text = '', this.edge = true});
@@ -25,12 +27,18 @@ final class Piece {
       text = '\ufffc',
       edge = true;
 
+  const Piece.float(this.host) : kind = PieceKind.float, text = '', edge = true;
+
+  const Piece.spot(this.host) : kind = PieceKind.spot, text = '', edge = false;
+
   final PieceKind kind;
   final Box host;
   final String text;
   final bool edge;
 
   bool get atomic => kind == PieceKind.atomic;
+
+  bool get holds => atomic || kind == PieceKind.float;
 
   bool get fills => atomic || kind == PieceKind.text;
 
@@ -53,6 +61,7 @@ final class Box {
   Size? pulled;
   TableGrid? grid;
   GridCell? cell;
+  ColumnStrip? columns;
   Json? tabled;
 
   Object token = Object();
@@ -79,10 +88,11 @@ final class Box {
   Motion? motion;
   RenderBox? child;
   (ui.Picture, bool)? drawing;
+  CanvasBitmap? bitmap;
   Object? shapeCache;
 
-  Box? strip;
-  Box? run;
+  CssStyle? get moved => identical(style, base) ? null : style;
+
   bool layered = false;
   bool heavy = false;
   late Box owner;
@@ -110,36 +120,14 @@ final class Box {
           math.max(0, content.height - (size.height - border.bottom)),
         );
 
-  bool get clips => strip == null && (style.clipsX || style.clipsY);
+  bool get clips => !flat && (style.clipsX || style.clipsY);
 
-  Offset get shift {
-    final around = strip?.parent?.contentRect;
-    if (around == null || style.position != 'relative') return Offset.zero;
-    double along(String near, String far, double basis) {
-      double? edge(String side) => switch (style.map[side]) {
-        null || 'auto' => null,
-        final value => resolve(value, basis),
-      };
-      return edge(near) ?? -(edge(far) ?? 0);
-    }
-
-    return Offset(
-      along('left', 'right', around.width),
-      along('top', 'bottom', around.height),
-    );
-  }
-
-  Box? get around => layered && strip != null ? this : run;
-
-  Offset get drift => switch (run) {
-    final run? => run.shift + run.drift,
-    null => Offset.zero,
-  };
+  Box get home => flat ? anchor!.anchor! : this;
 
   Offset get global {
-    var at = pos + shift + drift;
+    var at = pos;
     for (var up = anchor; up != null; up = up.anchor) {
-      at += up.pos + up.drift - up.scroll;
+      at += up.pos - up.scroll;
     }
     return at;
   }
@@ -165,6 +153,9 @@ final class Box {
 
   bool atomic = false;
 
+  bool flat = false;
+  Box? held;
+
   late final bool _item = const {
     'flex',
     'inline-flex',
@@ -172,7 +163,25 @@ final class Box {
     'inline-grid',
   }.contains(parent?.base.display);
 
-  late final bool alone = atomic || parent == null || _item;
+  Box get top {
+    var box = this;
+    while (box.parent != null && box.parent!.tag != 'img') {
+      box = box.parent!;
+    }
+    return box;
+  }
+
+  late final Map<String, Box> named = () {
+    final found = <String, Box>{};
+    for (final box in all) {
+      if (box.props['id'] case final Object id) {
+        found.putIfAbsent('$id', () => box);
+      }
+    }
+    return found;
+  }();
+
+  late final bool alone = atomic || parent == null || _item || base.floats;
 
   int? get z => isRoom
       ? _above
@@ -180,7 +189,7 @@ final class Box {
       ? style.z
       : null;
 
-  bool get stacks => style.stacks || z != null;
+  bool get stacks => style.stacks || z != null || tag == stripTag;
 
   bool get heading => _heading.hasMatch(tag);
 

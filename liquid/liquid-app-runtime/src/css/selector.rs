@@ -77,7 +77,7 @@ pub trait Element: Copy {
 }
 
 const STATES: &str = ":hover, :active, :focus, :focus-visible, :focus-within, :first-child, :last-child, :only-child, :nth-child(), :nth-last-child(), :nth-of-type(), :first-of-type, :last-of-type, :not(), :is(), :where(), :has(), :lang(), :dir(), :root, :empty, :disabled, :enabled, :checked, :indeterminate, :required, :optional, :valid, :invalid, :user-valid, :user-invalid, :in-range, :out-of-range, :placeholder-shown, :read-only, :read-write, :default, :open, :modal, :link, :any-link, :visited";
-const FLAGS: [&str; 22] = [
+const FLAGS: [&str; 23] = [
     "link",
     "any-link",
     "visited",
@@ -100,6 +100,7 @@ const FLAGS: [&str; 22] = [
     "modal",
     "default",
     "-liquid-list",
+    "-liquid-native",
 ];
 
 impl Selector {
@@ -161,6 +162,19 @@ impl Selector {
                 continue;
             }
             if ended {
+                if let Some(Token::Ident(name)) = tokens.get(index)
+                    && *token == Token::Colon
+                    && matches!(name.as_str(), "hover" | "active")
+                    && selector.generated.is_none()
+                {
+                    let test = pseudo_class(&tokens[index], within)?;
+                    index += 1;
+                    selector.specificity += test.1;
+                    if let Some((_, tests)) = selector.parts.last_mut() {
+                        tests.push(test.0);
+                    }
+                    continue;
+                }
                 return Err(format!("nothing can follow a ::part, not {token}"));
             }
             if let Some(combinator) = pending.take() {
@@ -218,6 +232,17 @@ impl Selector {
 
     fn last(&self) -> impl Iterator<Item = &Test> {
         self.parts.last().into_iter().flat_map(|(_, tests)| tests)
+    }
+
+    pub fn scroller(&self) -> Option<Self> {
+        let bar = matches!(self.parts.last()?, (Combinator::Host, tests)
+            if tests.iter().any(|test| matches!(test, Test::Part(tag) if parts::is_scrollbar(tag))));
+        bar.then(|| {
+            let mut host = self.clone();
+            host.parts.pop();
+            host.specificity -= 1;
+            host
+        })
     }
 
     pub fn class(&self) -> Option<&str> {
@@ -435,7 +460,7 @@ fn holds_parent(tokens: &[Token]) -> bool {
     })
 }
 
-fn closest<E: Element>(element: E, name: &str) -> Option<String> {
+pub fn closest<E: Element>(element: E, name: &str) -> Option<String> {
     let up = std::iter::successors(Some(element), |at| at.parent());
     up.into_iter().find_map(|at| at.attribute(name))
 }

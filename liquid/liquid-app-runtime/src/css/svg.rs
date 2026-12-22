@@ -4,6 +4,8 @@ use serde_json::{Map, Value as Json, json};
 pub const ELEMENTS: &[&str] = &[
     "svg",
     "g",
+    "symbol",
+    "use",
     "path",
     "rect",
     "circle",
@@ -12,7 +14,13 @@ pub const ELEMENTS: &[&str] = &[
     "polyline",
     "polygon",
     "text",
+    "tspan",
+    "textPath",
+    "title",
+    "desc",
     "defs",
+    "clipPath",
+    "mask",
     "linearGradient",
     "radialGradient",
     "stop",
@@ -29,7 +37,13 @@ pub const ELEMENTS: &[&str] = &[
     "feBlend",
     "feColorMatrix",
     "feMorphology",
+    "feComponentTransfer",
+    "feFuncR",
+    "feFuncG",
+    "feFuncB",
+    "feFuncA",
 ];
+pub const WORDED: &[&str] = &["text", "tspan", "textPath"];
 const SKIPPED: &[&str] = &["title", "desc", "metadata"];
 
 pub fn parse(source: &str) -> Result<Json, String> {
@@ -152,6 +166,8 @@ impl<'s> Reader<'s> {
                 props.insert(name.into(), Json::Object(style));
             } else if name == "class" {
                 props.insert("className".into(), json!(value));
+            } else if name == "xlink:href" {
+                props.insert("href".into(), json!(value));
             } else if !name.contains(':') && name != "xmlns" && name != "version" {
                 props.insert(camel(name), json!(value));
             }
@@ -164,8 +180,8 @@ impl<'s> Reader<'s> {
                 None => return self.fail(format!("<{kind}> is not closed")),
             };
             self.at += text.len();
-            if kind == "text" && !text.trim().is_empty() {
-                children.push(json!(entities(text.trim())));
+            if WORDED.contains(&kind) && !text.is_empty() {
+                children.push(json!(entities(text)));
             }
             if self.rest().starts_with("<!--") {
                 self.past("-->")?;
@@ -183,6 +199,10 @@ impl<'s> Reader<'s> {
 
 fn refused(kind: &str, props: &Map<String, Json>) -> Option<&'static str> {
     let arithmetic = props.get("operator").and_then(Json::as_str) == Some("arithmetic");
+    let outside = |link: &Json| !link.as_str().is_some_and(|link| link.starts_with('#'));
+    if props.get("href").is_some_and(outside) {
+        return Some("href names an element of the same file, for example #icon");
+    }
     (kind == "feComposite" && arithmetic)
         .then_some("operator=\"arithmetic\" is not supported; use operator=\"out\"")
 }

@@ -10,8 +10,35 @@ import 'css_limits.dart';
 import 'css_style.dart';
 import 'css_value.dart';
 
-(ui.Picture, bool) replay(List<Object?> commands, AppInk ink) =>
-    (_Replay(commands, ink).._run())._ended();
+(ui.Picture, bool) replay(List<Object?> commands, AppInk ink) {
+  final recorder = ui.PictureRecorder();
+  final isolated = Replay(ink).run(commands, Canvas(recorder), ink);
+  return (recorder.endRecording(), isolated);
+}
+
+const resetCommand = 50;
+const _counts = [0, 0, 0, 0, 0, 4, 4, 4, 4, 2, 2, 4, 6, 2, 1, 2];
+
+int after(List<Object?> commands, int at) =>
+    at +
+    1 +
+    switch (commands[at]) {
+      final int code when code >= 1 && code <= 12 => 1,
+      40 || 48 => 1,
+      final int code when code >= 20 && code <= 35 => _counts[code - 20],
+      41 || resetCommand => 0,
+      42 || 49 => 6,
+      43 => 8,
+      44 || 47 => 5,
+      45 || 46 => 3,
+      final code => throw StateError('an App canvas sent an unknown $code'),
+    };
+
+Iterable<String> picturesOf(List<Object?> commands) sync* {
+  for (var at = 0; at < commands.length; at = after(commands, at)) {
+    if (commands[at] == 47) yield '${commands[at + 1]}';
+  }
+}
 
 final _plain = CssStyle(const {
   'font-size': 10,
@@ -36,7 +63,12 @@ final class _State {
   String baseline = 'alphabetic';
   List<double> dashes = const [];
 
+  Matrix4 matrix = Matrix4.identity();
+  List<Path> clips = const [];
+
   _State copy() => _State(font)
+    ..matrix = matrix.clone()
+    ..clips = clips
     ..fill = Paint.from(fill)
     ..stroke = Paint.from(stroke)
     ..alpha = alpha
@@ -48,25 +80,60 @@ final class _State {
     ..dashes = dashes;
 }
 
-final class _Replay {
-  _Replay(this._list, this._ink) {
-    _canvas.save();
-  }
+final class Replay {
+  Replay(this._ink);
 
-  final List<Object?> _list;
-  final AppInk _ink;
-  final _recorder = ui.PictureRecorder();
-  late final _canvas = Canvas(_recorder);
+  AppInk _ink;
+  List<Object?> _list = const [];
+  late Canvas _canvas;
   final _stack = <_State>[];
   late var _state = _State(_plain);
   var _path = Path();
+  var _base = Matrix4.identity();
+  var _empty = true;
   var _at = 0;
   var _inked = false;
   var _isolated = false;
 
-  double _next() => number(_list[_at++]);
+  bool run(List<Object?> commands, Canvas canvas, AppInk ink) {
+    _list = commands;
+    _canvas = canvas;
+    _ink = ink;
+    _at = 0;
+    _canvas.save();
+    _placed();
+    _run();
+    _canvas.restoreToCount(1);
+    return _isolated;
+  }
 
-  (ui.Picture, bool) _ended() => (_recorder.endRecording(), _isolated);
+  void _placed() {
+    _canvas
+      ..restoreToCount(2)
+      ..save();
+    _state.clips.forEach(_canvas.clipPath);
+    _canvas.transform(_state.matrix.storage);
+  }
+
+  void _turned(Matrix4 by) {
+    _state.matrix.multiply(by);
+    _canvas.transform(by.storage);
+  }
+
+  Path _drawing() {
+    if (_empty || _base == _state.matrix) {
+      _base = _state.matrix.clone();
+      _empty = false;
+      return _path;
+    }
+    final back = _state.matrix.clone();
+    if (back.invert() == 0) return Path();
+    _path = _path.transform((back..multiply(_base)).storage);
+    _base = _state.matrix.clone();
+    return _path;
+  }
+
+  double _next() => number(_list[_at++]);
 
   Paint _ready(Paint source) {
     final paint = Paint.from(source)..blendMode = _state.blend;
@@ -212,13 +279,17 @@ final class _Replay {
     }
     final matrix = Matrix4.translationValues(x, y, 0)..rotateZ(turn);
     final placed = part.transform(matrix.storage);
-    if (_path.getBounds().isEmpty &&
-        !_path.computeMetrics().iterator.moveNext()) {
-      _path.addPath(placed, Offset.zero);
+    final path = _drawing();
+    if (path.getBounds().isEmpty &&
+        !path.computeMetrics().iterator.moveNext()) {
+      path.addPath(placed, Offset.zero);
     } else {
-      _path.extendWithPath(placed, Offset.zero);
+      path.extendWithPath(placed, Offset.zero);
     }
   }
+
+  static PathFillType _winding(double rule) =>
+      rule == 1 ? PathFillType.evenOdd : PathFillType.nonZero;
 
   void _run() {
     var drawn = 0;
@@ -268,18 +339,18 @@ final class _Replay {
           };
         case 20:
           _path = Path();
+          _empty = true;
         case 21:
-          _path.close();
+          _drawing().close();
         case 22:
-          _stroked(_path);
+          _stroked(_drawing());
         case 23:
           _stack.add(_state);
           _state = _state.copy();
-          _canvas.save();
         case 24:
           if (_stack.isNotEmpty) {
             _state = _stack.removeLast();
-            _canvas.restore();
+            _placed();
           }
         case 25:
           final rect = Rect.fromLTWH(_next(), _next(), _next(), _next());
@@ -295,28 +366,38 @@ final class _Replay {
             _canvas.drawRect(rect, Paint()..blendMode = BlendMode.clear);
           }
         case 28:
-          _path.addRect(Rect.fromLTWH(_next(), _next(), _next(), _next()));
+          _drawing().addRect(Rect.fromLTWH(_next(), _next(), _next(), _next()));
         case 29:
-          _path.moveTo(_next(), _next());
+          _drawing().moveTo(_next(), _next());
         case 30:
-          _path.lineTo(_next(), _next());
+          _drawing().lineTo(_next(), _next());
         case 31:
-          _path.quadraticBezierTo(_next(), _next(), _next(), _next());
+          _drawing().quadraticBezierTo(_next(), _next(), _next(), _next());
         case 32:
-          _path.cubicTo(_next(), _next(), _next(), _next(), _next(), _next());
+          _drawing().cubicTo(
+            _next(),
+            _next(),
+            _next(),
+            _next(),
+            _next(),
+            _next(),
+          );
         case 33:
-          _canvas.translate(_next(), _next());
+          _turned(Matrix4.translationValues(_next(), _next(), 0));
         case 34:
-          _canvas.rotate(_next());
+          _turned(Matrix4.rotationZ(_next()));
         case 35:
-          _canvas.scale(_next(), _next());
+          _turned(Matrix4.diagonal3Values(_next(), _next(), 1));
         case 40:
-          _path.fillType = _next() == 1
-              ? PathFillType.evenOdd
-              : PathFillType.nonZero;
-          _drawn(_state.fill, (paint) => _canvas.drawPath(_path, paint));
+          final path = _drawing()..fillType = _winding(_next());
+          _drawn(_state.fill, (paint) => _canvas.drawPath(path, paint));
         case 41:
-          _canvas.clipPath(_path);
+          final path = _drawing()..fillType = PathFillType.nonZero;
+          _canvas.clipPath(path);
+          _state.clips = [
+            ..._state.clips,
+            path.transform(_state.matrix.storage),
+          ];
         case 42:
           final (x, y, r) = (_next(), _next(), _next());
           _arc(x, y, r, r, 0);
@@ -331,7 +412,7 @@ final class _Replay {
           _arc(x, y, rx, ry, turn);
         case 44:
           final rect = Rect.fromLTWH(_next(), _next(), _next(), _next());
-          _path.addRRect(
+          _drawing().addRRect(
             RRect.fromRectAndRadius(rect, Radius.circular(_next())),
           );
         case 45:
@@ -371,13 +452,25 @@ final class _Replay {
             _next(),
             _next(),
           );
-          _canvas
-            ..restoreToCount(_stack.length + 1)
-            ..save()
-            ..transform(
-              Matrix4.fromList([a, b, 0, 0, c, d, 0, 0, 0, 0, 1, 0, e, f, 0, 1])
-                  .storage,
-            );
+          _state.matrix = Matrix4.fromList([
+            a,
+            b,
+            0,
+            0,
+            c,
+            d,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            e,
+            f,
+            0,
+            1,
+          ]);
+          _placed();
         default:
           throw StateError('an App canvas sent an unknown command $code');
       }

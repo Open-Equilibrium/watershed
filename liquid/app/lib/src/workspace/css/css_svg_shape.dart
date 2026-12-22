@@ -50,7 +50,36 @@ Matrix4 svgMatrix(Box svg, Rect rect) {
     ..translateByDouble(-view.left, -view.top, 0, 1);
 }
 
+Rect _portOf(Box box, Size view) {
+  double at(String name, double basis, double usual) =>
+      _given(box, name, view) ?? usual * basis;
+  return Rect.fromLTWH(
+    at('x', view.width, 0),
+    at('y', view.height, 0),
+    math.max(0, at('width', view.width, 1)),
+    math.max(0, at('height', view.height, 1)),
+  );
+}
+
+({Rect port, Matrix4 matrix, Rect view}) innerView(Box svg, Rect view) {
+  final port = _portOf(svg, view.size);
+  return (
+    port: port,
+    matrix: svgMatrix(svg, port),
+    view: viewBoxOf(svg) ?? Offset.zero & port.size,
+  );
+}
+
 Matrix4? shapeMatrix(Box box, Rect view) {
+  final matrix = _turned(box, view);
+  if (box.tag != 'use') return matrix;
+  final x = _given(box, 'x', view.size) ?? 0;
+  final y = _given(box, 'y', view.size) ?? 0;
+  if (x == 0 && y == 0) return matrix;
+  return (matrix ?? Matrix4.identity())..translateByDouble(x, y, 0, 1);
+}
+
+Matrix4? _turned(Box box, Rect view) {
   final attribute = box.props['transform'];
   if (attribute == null && !box.style.transformed) return null;
   final matrix = Matrix4.identity();
@@ -80,7 +109,35 @@ const undrawnShapes = {
   'marker',
   'pattern',
   'filter',
+  'title',
+  'desc',
+  'symbol',
+  'clipPath',
+  'mask',
 };
+
+const wordedShapes = {'text', 'tspan', 'textPath'};
+
+const outlinedShapes = {
+  'path',
+  'rect',
+  'circle',
+  'ellipse',
+  'line',
+  'polyline',
+  'polygon',
+};
+
+Box? shapeNamed(Box from, Object? id, String? tag) {
+  final found = from.top.named['$id'];
+  if (found == null || !found.shape || tag != null && found.tag != tag) {
+    return null;
+  }
+  for (Box? up = found; up != null; up = up.parent) {
+    if (up.style.display == 'none') return null;
+  }
+  return found;
+}
 
 Rect unitRect(Box box, String units, Rect bounds, Rect view, Rect fallback) {
   final user = box.props[units] == 'userSpaceOnUse';
@@ -118,12 +175,14 @@ bool sameOutline(Box a, Box b) => const [
   ...['d', 'x', 'y', 'cx', 'cy', 'r', 'rx', 'ry', 'width', 'height'],
 ].every((name) => same(a.base.map[name], b.base.map[name]));
 
+typedef ShapePath = ({Size view, CssStyle? moved, Path path});
+
 Path pathOf(Box box, Size view) {
   final held = box.shapeCache;
-  final path = held is (Size, Path) && held.$1 == view
-      ? held.$2
+  final path = held is ShapePath && held.view == view && held.moved == box.moved
+      ? held.path
       : _pathOf(box, view);
-  box.shapeCache = (view, path);
+  box.shapeCache = (view: view, moved: box.moved, path: path);
   return path
     ..fillType = box.style.str('fill-rule') == 'evenodd'
         ? PathFillType.evenOdd
@@ -161,21 +220,22 @@ List<String> paintOrder(CssStyle style) {
       : [for (final word in order) '$word'];
 }
 
-Path _pathOf(Box box, Size view) {
-  double? given(String name) {
-    final basis = switch (name) {
-      'x' || 'x1' || 'x2' || 'cx' || 'rx' || 'width' => view.width,
-      'y' || 'y1' || 'y2' || 'cy' || 'ry' || 'height' => view.height,
-      _ => diagonal(view),
-    };
-    final own = box.style.map[name];
-    if (own is num || own is List || own is Map) return resolve(own, basis);
-    final raw = box.props[name];
-    return raw == null || raw == 'auto'
-        ? null
-        : lengthOf(raw, basis, box.style.fontSize);
-  }
+double? _given(Box box, String name, Size view) {
+  final basis = switch (name) {
+    'x' || 'x1' || 'x2' || 'cx' || 'rx' || 'width' => view.width,
+    'y' || 'y1' || 'y2' || 'cy' || 'ry' || 'height' => view.height,
+    _ => diagonal(view),
+  };
+  final own = box.style.map[name];
+  if (own is num || own is List || own is Map) return resolve(own, basis);
+  final raw = box.props[name];
+  return raw == null || raw == 'auto'
+      ? null
+      : lengthOf(raw, basis, box.style.fontSize);
+}
 
+Path _pathOf(Box box, Size view) {
+  double? given(String name) => _given(box, name, view);
   double at(String name) => given(name) ?? 0;
   switch (box.tag) {
     case 'path':

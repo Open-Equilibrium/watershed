@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart' show PointerEvent;
 import 'package:vector_math/vector_math_64.dart' show Matrix4;
 
 import 'css_box.dart';
+import 'css_lines.dart';
 import 'css_space.dart';
 import 'css_value.dart';
 
@@ -86,17 +87,51 @@ Matrix4 placeOf(Box root, Box box) {
   }
   final matrix = Matrix4.identity();
   var from = root.global;
+  var within = root;
+  Offset column(Box box) {
+    final columns = identical(within, root) ? null : within.columns;
+    if (columns == null) return Offset.zero;
+    return columns.offset(columns.span(within, box).$1);
+  }
+
   for (final owner in chain.reversed) {
     final start = spaceOf(owner);
-    final by = start.global - from + stuck(start);
+    final by = start.global - from + stuck(start) + column(start);
     from = owner.global;
+    within = owner;
     matrix.translateByDouble(by.dx, by.dy, 0, 1);
     final own = inSpace(owner) ? spaceMatrix(owner) : boxMatrix(owner);
     if (own != null) matrix.multiply(own);
   }
-  final by = box.global - from;
+  final by = box.global - from + column(box);
   return matrix..translateByDouble(by.dx, by.dy, 0, 1);
 }
 
 Offset localTo(Box root, Box box, Offset at) =>
     unmapped(placeOf(root, box), at) ?? at;
+
+Rect placed(Box root, Box box, Rect rect) {
+  Box? strip = box.owner;
+  while (strip != null && !identical(strip, root) && strip.columns == null) {
+    strip = spaceOf(strip).anchor?.owner;
+  }
+  final columns = identical(strip, root) ? null : strip?.columns;
+  if (columns == null || identical(strip, box)) {
+    return MatrixUtils.transformRect(placeOf(root, box), rect);
+  }
+  if (box.flat && rect == box.rect) {
+    final (text, pieces) = (box.anchor!, box.anchor!.pieces!);
+    return [
+      for (final part in text.lines!.parts.whereType<BoxPart>())
+        if (identical(pieces[part.piece].host, box))
+          placed(root, text, part.rect),
+    ].reduce((a, b) => a.expandToInclude(b));
+  }
+  final inner = MatrixUtils.transformRect(placeOf(strip!, box), rect);
+  final (first, last) = columns.span(strip, box);
+  return placed(
+    root,
+    strip.parent!,
+    first == last ? inner.shift(columns.offset(first)) : columns.around(inner),
+  );
+}

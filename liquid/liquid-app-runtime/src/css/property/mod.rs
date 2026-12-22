@@ -10,6 +10,7 @@ mod idle;
 mod motion;
 mod names;
 mod position;
+mod scroll;
 mod shape;
 mod shorthand;
 mod stroke;
@@ -67,8 +68,13 @@ fn declare_known(name: &str, value: &[Token], context: &Context, out: &mut Props
         return Ok(());
     }
     if let Some((name, flags, allowed)) = names::LENGTHS.iter().find(|(known, ..)| *known == name) {
-        let mut json = length(value, *flags, allowed, context)?;
-        if (name.starts_with("border-") || name.starts_with("outline-w"))
+        let mut json = match *name == "column-gap" && is(value, "normal") {
+            true => json!("normal"),
+            false => length(value, *flags, allowed, context)?,
+        };
+        if (name.starts_with("border-")
+            || name.starts_with("outline-w")
+            || *name == "column-rule-width")
             && let Some(width) = json.as_f64().filter(|width| *width > 0.0)
         {
             json = json!(width.floor().max(1.0));
@@ -83,7 +89,12 @@ fn declare_known(name: &str, value: &[Token], context: &Context, out: &mut Props
     if let Some((name, low, high)) = names::NUMBERS.iter().find(|(known, ..)| *known == name) {
         let auto = matches!(value, [Token::Ident(word)] if word == "auto" || word == "none");
         let json = match evaluate(value, context) {
-            _ if auto && (*name == "z-index" || name.ends_with("line-clamp")) => json!("auto"),
+            _ if auto
+                && (matches!(*name, "z-index" | "column-count")
+                    || name.ends_with("line-clamp")) =>
+            {
+                json!("auto")
+            }
             Ok(Quantity::Number(number)) => json!(number.clamp(*low, *high)),
             Ok(Quantity::Percent(share)) => json!((share / 100.0).clamp(*low, *high)),
             Ok(_) => return Err("it takes a plain number".into()),
@@ -99,9 +110,11 @@ fn declare_known(name: &str, value: &[Token], context: &Context, out: &mut Props
     let declare = match family {
         "grid" => grid::declare,
         "border" | "outline" => border::declare,
+        "column" | "columns" => border::declare,
         "background" | "mask" => background::declare,
         "transition" | "animation" => motion::declare,
         "scrollbar" => scrollbar,
+        "scroll" => scroll::declare,
         "content" if *name != "content" => shape::declare,
         "content" | "counter" | "quotes" => counter::declare,
         "font" | "line" | "list" | "vertical" | "white" => text::declare,
@@ -113,8 +126,8 @@ fn declare_known(name: &str, value: &[Token], context: &Context, out: &mut Props
         "transform" | "perspective" | "object" | "translate" | "rotate" | "scale" => {
             transform::declare
         }
-        "container" | "will" | "contain" | "zoom" | "tab" | "rx" | "ry" | "r" | "cx" | "cy"
-        | "d" | "paint" => shape::declare,
+        "container" | "will" | "contain" | "zoom" | "tab" | "rx" | "ry" | "r" | "x" | "y"
+        | "cx" | "cy" | "d" | "paint" => shape::declare,
         _ => arrangement::declare,
     };
     declare(name, value, context, out)

@@ -106,8 +106,8 @@ pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut
             _ => json!([0, expression(value, false, context)?.of(0.0).max(0.0)]),
         },
         "clip" => clip(value, context)?,
-        "rx" | "ry" | "r" | "cx" | "cy" => {
-            let flags = if name.starts_with('c') {
+        "rx" | "ry" | "r" | "x" | "y" | "cx" | "cy" => {
+            let flags = if name.starts_with(['c', 'x', 'y']) {
                 PERCENT | NEGATIVE
             } else {
                 PERCENT
@@ -117,7 +117,11 @@ pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut
                 _ => length(
                     value,
                     flags,
-                    if name.len() == 2 { "auto" } else { "" },
+                    if name.starts_with('r') && name.len() == 2 {
+                        "auto"
+                    } else {
+                        ""
+                    },
                     context,
                 )?,
             }

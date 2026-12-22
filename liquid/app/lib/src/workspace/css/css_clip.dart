@@ -4,10 +4,14 @@ import 'package:flutter/painting.dart';
 import 'package:vector_math/vector_math_64.dart' show Matrix4;
 
 import 'css_box.dart';
+import 'css_svg_clip.dart';
+import 'css_svg_shape.dart';
 import 'css_value.dart';
 
 Path? clipPath(Box box, Rect whole) {
-  final shape = _shaped(box, whole);
+  final shape = clipNamed(box) == null
+      ? shapedClip(box, (name) => _areaOf(box, whole, name))
+      : namedClip(box, whole)?.path;
   if (!box.style.cut) return shape;
   final edges = box.style.list('clip');
   double edge(int index, double usual) =>
@@ -26,20 +30,42 @@ Path? clipPath(Box box, Rect whole) {
       : Path.combine(PathOperation.intersect, shape, cut);
 }
 
-Path? _shaped(Box box, Rect whole) {
+SvgOutline? namedClip(Box box, Rect whole) {
+  final zoom = box.style.zoom;
+  final area = Offset.zero & whole.size / zoom;
+  final found = clipOutline(box, area, area);
+  if (found == null) return null;
+  final place = Matrix4.translationValues(whole.left, whole.top, 0)
+    ..scaleByDouble(zoom, zoom, 1, 1);
+  return (path: found.path.transform(place.storage), worded: found.worded);
+}
+
+Rect _areaOf(Box box, Rect whole, Object? name) => switch (name) {
+  'padding-box' => box.border.deflateRect(whole),
+  'content-box' || 'fill-box' => (box.border + box.padding).deflateRect(whole),
+  'margin-box' => _margins(box).inflateRect(whole),
+  _ => whole,
+};
+
+SvgOutline? drawnClip(Box shape, Rect bounds, Rect view) {
+  if (clipNamed(shape) != null) return clipOutline(shape, bounds, view);
+  final wide = strokes(shape) ? strokeOf(shape, view.size) / 2 : 0.0;
+  final path = shapedClip(
+    shape,
+    (name) => switch (name) {
+      'fill-box' || 'content-box' || 'padding-box' => bounds,
+      'view-box' => view,
+      _ => bounds.inflate(wide),
+    },
+  );
+  return path == null ? null : (path: path, worded: false);
+}
+
+Path? shapedClip(Box box, Rect Function(Object? name) area) {
   final style = box.style;
   final (list, rect) = switch (style.clip) {
-    ['in', final name, final List<Object?> shape] => (
-      shape,
-      switch (name) {
-        'padding-box' => box.border.deflateRect(whole),
-        'content-box' ||
-        'fill-box' => (box.border + box.padding).deflateRect(whole),
-        'margin-box' => _margins(box).inflateRect(whole),
-        _ => whole,
-      },
-    ),
-    final list => (list, whole),
+    ['in', final name, final List<Object?> shape] => (shape, area(name)),
+    final list => (list, area('border-box')),
   };
   final size = rect.size;
   switch (list) {

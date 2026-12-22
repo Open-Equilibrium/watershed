@@ -23,10 +23,12 @@ final class TextInk {
 
   AppInk get ink => shaper.ink;
 
-  Box? _run;
+  bool _within(Box text, Part part, Box owner) => identical(
+    (part.piece < 0 ? text.parent! : text.pieces![part.piece].host).owner,
+    owner,
+  );
 
-  void paint(Canvas canvas, Offset at, Box text, [Box? run]) {
-    _run = run;
+  void paint(Canvas canvas, Offset at, Box text, Box owner) {
     final lines = text.lines;
     if (lines == null) return;
     final pieces = text.pieces!;
@@ -34,33 +36,33 @@ final class TextInk {
     final open = Map<Box, BoxPart>.identity();
     final fragments = _fragments(text);
     for (final part in lines.parts) {
+      if (part is BoxPart) open[pieces[part.piece].host] = part;
+      if (!_within(text, part, owner)) continue;
       switch (part) {
         case BoxPart():
           final box = pieces[part.piece].host;
-          open[box] = part;
-          if (!box.style.visible || !identical(box.around, run)) continue;
+          if (!box.style.visible) continue;
           if (box.style.clipsText) _inked(canvas, at, text, box, part);
           if (fragments[box] case final all?) {
             _decor(canvas, at, text, box, part, all);
           }
         case TextPart():
           final host = part.ellipsis ? text.parent! : pieces[part.piece].host;
-          if (!host.style.visible || !identical(host.around, run)) continue;
+          if (!host.style.visible) continue;
           final rules = [..._rules(host, text), ...base];
           _ruled(canvas, at, text, part, rules, open, through: false);
           _words(canvas, at + _level(text, part), part, pieces, host.style);
           _ruled(canvas, at, text, part, rules, open, through: true);
-        case AtomicPart():
+        case AtomicPart() || SpotPart():
           break;
       }
     }
   }
 
-  void outlines(Canvas canvas, Offset at, Box text, [Box? run]) {
-    _run = run;
+  void outlines(Canvas canvas, Offset at, Box text, Box owner) {
     final pieces = text.pieces!;
     for (final MapEntry(key: box, value: parts) in _fragments(text).entries) {
-      if (!identical(box.around, run)) continue;
+      if (!identical(box.owner, owner)) continue;
       for (final part in parts) {
         assert(identical(pieces[part.piece].host, box), 'a part of its box');
         paintOutline(canvas, ink, _snapped(at, text, part.rect), box);
@@ -69,7 +71,7 @@ final class TextInk {
   }
 
   Rect _snapped(Offset at, Box text, Rect rect) =>
-      ink.snap(rect.shift(at), _origin(text) - at);
+      ink.snap(rect.shift(at), text.global - at);
 
   Map<Box, List<BoxPart>> _fragments(Box text) {
     final made = Map<Box, List<BoxPart>>.identity();
@@ -161,13 +163,8 @@ final class TextInk {
     }
   }
 
-  Offset _origin(Box text) => switch (_run) {
-    final run? => run.global - run.pos,
-    null => text.global,
-  };
-
   Offset _level(Box text, TextPart part) =>
-      Offset(0, level(_origin(text).dy + part.baseline));
+      Offset(0, level(text.global.dy + part.baseline));
 
   void _words(
     Canvas canvas,
@@ -288,7 +285,10 @@ final class TextInk {
       final style = box.style;
       final font = shaper.strut(style);
       final baseline = inline
-          ? open[box]?.baseline ?? part.baseline
+          ? switch (open[box]) {
+              final start? => start.baseline - start.down + part.down,
+              null => part.baseline,
+            }
           : part.around;
       final given = style.map['text-decoration-thickness'];
       final size = style.fontSize;

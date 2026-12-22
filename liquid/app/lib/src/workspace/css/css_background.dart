@@ -68,7 +68,18 @@ const _luminance = ColorFilter.matrix([
   ...[0.2126, 0.7152, 0.0722, 0, 0],
 ]);
 
-void paintMask(Canvas canvas, Rect rect, Box box, AppInk ink) {
+typedef DrawMask = void Function(Canvas canvas, Object id, Object? mode);
+
+void brightened(Canvas canvas, VoidCallback draw, {required bool alpha}) {
+  if (alpha) return draw();
+  canvas
+    ..saveLayer(null, Paint()..colorFilter = _luminance)
+    ..drawColor(const Color(0xff000000), BlendMode.src);
+  draw();
+  canvas.restore();
+}
+
+void paintMask(Canvas canvas, Rect rect, Box box, AppInk ink, DrawMask named) {
   final style = box.style;
   final layers = style.list('mask-image');
   final shape = style.shape(rect);
@@ -89,25 +100,29 @@ void paintMask(Canvas canvas, Rect rect, Box box, AppInk ink) {
             : _composites[style.cycled('mask-composite', index)] ??
                   BlendMode.srcOver,
     );
-    final bright = style.cycled('mask-mode', index) == 'luminance';
-    if (bright) {
-      canvas
-        ..saveLayer(null, Paint()..colorFilter = _luminance)
-        ..drawColor(const Color(0xff000000), BlendMode.src);
-    }
-    if (layer is Json) {
-      _layer(
+    final mode = style.cycled('mask-mode', index);
+    if (layer case {'id': final Object id}) {
+      named(canvas, id, mode);
+    } else if (layer is Json) {
+      brightened(
         canvas,
-        _origin(box, rect, style.cycled('mask-origin', index) ?? 'border-box'),
-        area,
-        layer,
-        _placing(style, 'mask', index),
-        BlendMode.srcOver,
-        ink,
-        1,
+        alpha: mode != 'luminance',
+        () => _layer(
+          canvas,
+          _origin(
+            box,
+            rect,
+            style.cycled('mask-origin', index) ?? 'border-box',
+          ),
+          area,
+          layer,
+          _placing(style, 'mask', index),
+          BlendMode.srcOver,
+          ink,
+          1,
+        ),
       );
     }
-    if (bright) canvas.restore();
     canvas.restore();
   }
 }

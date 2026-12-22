@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/painting.dart';
 
 import 'css_box.dart';
@@ -14,6 +16,7 @@ final class CssElements {
   final _boxes = <int, Box>{};
   final _sent = <int, List<double>>{};
   Rect? window;
+  Offset _away = Offset.zero;
 
   bool get watched => _boxes.isNotEmpty;
 
@@ -28,13 +31,23 @@ final class CssElements {
       ]);
   }
 
-  void reset() => _sent.clear();
+  void reset() {
+    _sent.clear();
+    _away = Offset.zero;
+  }
 
   List<Object> fresh() {
-    if (scene.relayout || _boxes.isEmpty && _sent.isEmpty) return const [];
+    if (scene.relayout) return const [];
+    final away = Offset(
+      math.max(0, window?.left ?? 0),
+      math.max(0, window?.top ?? 0),
+    );
+    final moved = away != _away;
+    _away = away;
     final gone = _sent.keys.where((id) => !_boxes.containsKey(id)).toList()
       ..forEach(_sent.remove);
     final changed = <Object>[
+      if (moved) [0, tidy(away.dx), tidy(away.dy)],
       for (final id in gone) [id],
     ];
     for (final MapEntry(key: id, value: box) in _boxes.entries) {
@@ -81,11 +94,10 @@ final class CssElements {
     return (box, Rect.zero);
   }
 
-  Rect _global(Box box, Rect rect) =>
-      MatrixUtils.transformRect(placeOf(scene.root!, box), rect);
+  Rect _global(Box box, Rect rect) => placed(scene.root!, box, rect);
 
   Offset _offset(Box box) {
-    var at = box.pos + box.shift + box.drift;
+    var at = box.pos;
     for (var up = box.anchor; up != null; up = up.anchor) {
       if (up.style.positioned) return at - up.border.topLeft;
       at += up.pos;

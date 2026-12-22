@@ -1,3 +1,4 @@
+use crate::floats::{self, Band, Floated};
 use crate::length::Calcs;
 use crate::limits::{self, Limits};
 use crate::replaced::{Ask, Natural, shares};
@@ -46,18 +47,21 @@ impl From<Available> for AvailableSpace {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Measured {
     pub width: f32,
     pub height: f32,
     pub baseline: Option<f32>,
+    pub floats: Vec<Floated>,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct Asked {
     pub known: [Option<f32>; 2],
     pub room: [Available; 2],
     pub basis: Option<f32>,
+    pub around: Option<Vec<Band>>,
+    pub floats: usize,
 }
 
 type Measure<'m> = dyn FnMut(usize, Asked) -> Measured + 'm;
@@ -75,6 +79,7 @@ pub(crate) struct Node {
     room: Option<f32>,
     calcs: Calcs,
     measured: bool,
+    floats: usize,
     pub(crate) children: Vec<usize>,
     parent: Option<usize>,
     pub(crate) cache: Cache,
@@ -106,6 +111,7 @@ impl Node {
             style,
             calcs,
             measured: false,
+            floats: 0,
             children: Vec::new(),
             parent: None,
             cache: Cache::new(),
@@ -143,6 +149,7 @@ fn contained(given: &Map<String, Value>) -> Size<Option<f32>> {
 
 pub struct LayoutTree {
     pub(crate) nodes: Vec<Node>,
+    floating: bool,
 }
 
 impl LayoutTree {
@@ -155,6 +162,7 @@ impl LayoutTree {
             let children = given["c"].as_array()?.iter();
             Some(Node {
                 measured: given["m"] == true,
+                floats: (given["f"].as_u64().unwrap_or(0) as usize).min(MAX_BOXES),
                 children: children
                     .map(|child| usize::try_from(child.as_u64()?).ok())
                     .collect::<Option<_>>()?,
@@ -163,6 +171,7 @@ impl LayoutTree {
         });
         let mut tree = Self {
             nodes: nodes.collect::<Option<_>>()?,
+            floating: false,
         };
         tree.adopt()?;
         Some(tree)
@@ -229,6 +238,13 @@ impl LayoutTree {
     ) -> Option<()> {
         let [width, height] = room.map(AvailableSpace::from);
         let room = Size { width, height };
+        let floats = |node: &Node| node.floats > 0 || node.style.float.is_floated();
+        self.floating = self.nodes.iter().any(floats);
+        if self.floating {
+            for node in &mut self.nodes {
+                node.cache.clear();
+            }
+        }
         let mut pass = Pass {
             tree: self,
             measure,
@@ -510,7 +526,7 @@ impl Pass<'_, '_, '_> {
         &mut self,
         id: NodeId,
         inputs: LayoutInput,
-        mut block: Option<&mut BlockContext<'_>>,
+        block: Option<&mut BlockContext<'_>>,
         ratio: f32,
     ) -> LayoutOutput {
         let style = &self.node(id).style;
@@ -549,7 +565,7 @@ impl Pass<'_, '_, '_> {
             width: inputs.known_dimensions.width.or(size.width.map(across)),
             height: inputs.known_dimensions.height.or(size.height.map(down)),
         };
-        let mut ask = |pass: &mut Self, known, width, axis| {
+        let ask = |pass: &mut Self, known, width, axis| {
             let inputs = LayoutInput {
                 known_dimensions: known,
                 available_space: Size {
@@ -560,7 +576,7 @@ impl Pass<'_, '_, '_> {
                 axis,
                 ..inputs
             };
-            pass.inside(id, inputs, block.as_deref_mut()).size
+            pass.inside(id, inputs, None).size
         };
         if known.width.is_none() {
             let width = if let Some(height) = known.height {
@@ -604,28 +620,35 @@ impl Pass<'_, '_, '_> {
         if self.node(id).style.display == Display::Flex {
             self.node_mut(id).room = self.inner_room(id, inputs);
         }
+        if self.tree.floating && block.is_some() {
+            return self.fresh(id, inputs, block);
+        }
         compute_cached_layout(self, id, inputs, |pass, id, inputs| {
-            let node = pass.node(id);
-            pass.steps += 1 + node.children.len() + node.tracks;
-            if pass.steps > MAX_LAYOUT_STEPS {
-                return LayoutOutput::HIDDEN;
-            }
-            if let Some(Part::Table(grid)) = pass.node(id).part.clone() {
-                let mut output = pass.tabled(id, inputs, &grid);
-                if inputs.run_mode == RunMode::PerformLayout {
-                    compute_oof_layout(pass, id, &mut output);
-                }
-                return output;
-            }
-            let mut output = match pass.node(id).legend {
-                Some(at) if at < pass.node(id).children.len() => pass.framed(id, inputs, block, at),
-                _ => pass.boxed(id, inputs, block),
-            };
-            if inputs.run_mode == RunMode::PerformLayout {
-                compute_oof_layout(pass, id, &mut output);
-            }
-            output
+            pass.fresh(id, inputs, block)
         })
+    }
+
+    fn fresh(
+        &mut self,
+        id: NodeId,
+        inputs: LayoutInput,
+        block: Option<&mut BlockContext<'_>>,
+    ) -> LayoutOutput {
+        let node = self.node(id);
+        self.steps += 1 + node.children.len() + node.tracks;
+        if self.steps > MAX_LAYOUT_STEPS {
+            return LayoutOutput::HIDDEN;
+        }
+        let node = self.node(id);
+        let mut output = match (node.part.clone(), node.legend) {
+            (Some(Part::Table(grid)), _) => self.tabled(id, inputs, &grid),
+            (_, Some(at)) if at < node.children.len() => self.framed(id, inputs, block, at),
+            _ => self.boxed(id, inputs, block),
+        };
+        if inputs.run_mode == RunMode::PerformLayout {
+            compute_oof_layout(self, id, &mut output);
+        }
+        output
     }
 
     pub(crate) fn boxed(
@@ -641,14 +664,25 @@ impl Pass<'_, '_, '_> {
             (Display::Grid, false) => compute_grid_layout(self, id, inputs),
             (Display::Block, false) => compute_block_layout(self, id, inputs, block),
             (Display::FlowRoot, false) => compute_block_layout(self, id, inputs, None),
-            (_, true) => self.leaf(id, inputs),
+            (_, true) => self.leaf(id, inputs, block),
         }
     }
 
-    fn leaf(&mut self, id: NodeId, inputs: LayoutInput) -> LayoutOutput {
+    fn leaf(
+        &mut self,
+        id: NodeId,
+        inputs: LayoutInput,
+        block: Option<&mut BlockContext<'_>>,
+    ) -> LayoutOutput {
+        let around = block
+            .as_deref()
+            .map(|block| match block.has_active_floats(0.0) {
+                true => floats::bands(block),
+                false => Vec::new(),
+            });
         let node = &self.tree.nodes[usize::from(id)];
         let (measure, steps) = (&mut *self.measure, &mut self.steps);
-        let (mut baseline, mut tall) = (None, 0.0);
+        let (mut baseline, mut tall, mut placed) = (None, 0.0, Vec::new());
         let mut output = compute_leaf_layout(
             inputs,
             &node.style,
@@ -669,13 +703,20 @@ impl Pass<'_, '_, '_> {
                         known: [known.width.or(width), known.height],
                         room: [available.width.into(), available.height.into()],
                         basis: inputs.parent_size.height,
+                        around: around.clone(),
+                        floats: node.floats,
                     },
                 );
                 baseline = measured.baseline.map(extent);
                 tall = extent(measured.height);
+                let deep = match around {
+                    Some(_) => tall,
+                    None => tall.max(extent(floats::bottom(&measured.floats))),
+                };
+                placed = measured.floats;
                 Size {
                     width: known.width.unwrap_or(raised(extent(measured.width))),
-                    height: known.height.unwrap_or(extent(measured.height)),
+                    height: known.height.unwrap_or(deep),
                 }
             },
         );
@@ -692,6 +733,9 @@ impl Pass<'_, '_, '_> {
                 0.0
             };
             output.baselines = Baselines::from_first(Some(from + baseline));
+        }
+        if let Some(block) = block {
+            floats::place(block, &placed);
         }
         output
     }
