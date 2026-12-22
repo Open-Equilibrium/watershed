@@ -27,6 +27,8 @@ pub enum Operation {
     Revert {
         reverted: Vec<ActionId>,
         kind: RevertKind,
+        #[serde(default)]
+        purged: bool,
     },
     Restore {
         page: PageId,

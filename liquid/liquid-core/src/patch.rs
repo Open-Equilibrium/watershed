@@ -3,11 +3,12 @@ use std::collections::HashMap;
 use automerge::marks::Mark;
 use automerge::transaction::Transactable;
 use automerge::{
-    AutoCommit, ObjId, ObjType, Patch, PatchAction, Prop, ROOT, ReadDoc, ScalarValue, Value,
+    AutoCommit, ChangeHash, ObjId, ObjType, Patch, PatchAction, Prop, ROOT, ReadDoc, ScalarValue,
+    Value,
 };
 
 use crate::Error;
-use crate::model::WRITTEN;
+use crate::model::{self, DELETED, WRITTEN};
 
 #[derive(Default)]
 pub(crate) struct Ids(HashMap<ObjId, ObjId>);
@@ -16,6 +17,19 @@ impl Ids {
     fn of(&self, obj: &ObjId) -> ObjId {
         self.0.get(obj).cloned().unwrap_or_else(|| obj.clone())
     }
+
+    pub(crate) fn holds(&self, obj: &ObjId) -> bool {
+        self.0.contains_key(obj)
+    }
+
+    pub(crate) fn point(&mut self, obj: &ObjId, now: ObjId) {
+        self.0.insert(obj.clone(), now);
+    }
+}
+
+fn holds(doc: &AutoCommit, obj: &ObjId, key: &str, scalar: &ScalarValue) -> Result<bool, Error> {
+    let now = doc.get(obj, key)?;
+    Ok(matches!(now, Some((Value::Scalar(now), _)) if now.as_ref() == scalar))
 }
 
 fn put_value(
@@ -35,11 +49,25 @@ fn put_value(
             ids.0.insert(source.clone(), made);
         }
         Value::Scalar(scalar) => match prop {
+            Prop::Map(key) if holds(doc, obj, &key, scalar)? => {}
             Prop::Map(key) => doc.put(obj, key, scalar.as_ref().clone())?,
             Prop::Seq(index) => doc.put(obj, index, scalar.as_ref().clone())?,
         },
     }
     Ok(())
+}
+
+pub(crate) fn remove(doc: &mut AutoCommit, obj: &ObjId, key: &str) -> Result<(), Error> {
+    if let Some(entry) = model::child(doc, obj, key)
+        && doc.object_type(&entry)? == ObjType::Map
+        && doc.get(&entry, DELETED)?.is_some()
+    {
+        if holds(doc, &entry, DELETED, &ScalarValue::Boolean(true))? {
+            return Ok(());
+        }
+        return model::mark_undone(doc, &entry);
+    }
+    Ok(doc.delete(obj, key)?)
 }
 
 pub(crate) fn apply(doc: &mut AutoCommit, ids: &mut Ids, patches: Vec<Patch>) -> Result<(), Error> {
@@ -79,7 +107,7 @@ pub(crate) fn apply(doc: &mut AutoCommit, ids: &mut Ids, patches: Vec<Patch>) ->
                     crate::section::keep_legacy_values(doc, &obj, (index, end), marks.as_ref())?;
                 }
             }
-            PatchAction::DeleteMap { key } => doc.delete(&obj, key)?,
+            PatchAction::DeleteMap { key } => remove(doc, &obj, &key)?,
             PatchAction::DeleteSeq { index, length } => {
                 if doc.object_type(&obj)? == ObjType::Text {
                     doc.splice_text(&obj, index, length as isize, "")?;
@@ -111,6 +139,70 @@ pub(crate) fn apply(doc: &mut AutoCommit, ids: &mut Ids, patches: Vec<Patch>) ->
     Ok(())
 }
 
+fn missing_marks(
+    doc: &AutoCommit,
+    patches: &[Patch],
+    text: &ObjId,
+    to: &[ChangeHash],
+) -> Result<Vec<Mark>, Error> {
+    let known = doc.marks_at(text, to)?;
+    let mut missing = Vec::new();
+    for patch in patches.iter().filter(|patch| patch.obj == *text) {
+        let PatchAction::SpliceText {
+            index,
+            value,
+            marks,
+        } = &patch.action
+        else {
+            continue;
+        };
+        let end = index + value.make_string().encode_utf16().count();
+        let held = |mark: &Mark| {
+            let mut set = marks.iter().flat_map(|set| set.iter());
+            set.any(|(name, value)| name == mark.name() && value == mark.value())
+        };
+        for mark in &known {
+            let (start, end) = (mark.start.max(*index), mark.end.min(end));
+            if start < end && !held(mark) {
+                let name = mark.name().to_owned();
+                missing.push(Mark::new(name, mark.value().clone(), start, end));
+            }
+        }
+    }
+    Ok(missing)
+}
+
+pub(crate) fn between(
+    doc: &mut AutoCommit,
+    from: &[ChangeHash],
+    to: &[ChangeHash],
+) -> Result<Vec<Patch>, Error> {
+    let mut patches = doc.diff(from, to);
+    let mut texts: Vec<ObjId> = Vec::new();
+    for patch in &patches {
+        if matches!(patch.action, PatchAction::SpliceText { .. })
+            && !texts.contains(&patch.obj)
+            && doc.object_type(&patch.obj)? == ObjType::Text
+        {
+            texts.push(patch.obj.clone());
+        }
+    }
+    for text in texts {
+        let marks = missing_marks(doc, &patches, &text, to)?;
+        if let (false, Some(last)) = (
+            marks.is_empty(),
+            patches.iter().rfind(|patch| patch.obj == text),
+        ) {
+            let action = PatchAction::Mark { marks };
+            patches.push(Patch {
+                action,
+                ..last.clone()
+            });
+        }
+    }
+    Ok(patches)
+}
+
 pub(crate) fn is_mark(patch: &Patch) -> bool {
     matches!(
         &patch.action,
@@ -133,7 +225,7 @@ pub(crate) fn touched(patches: &[Patch]) -> Vec<(ObjId, String)> {
 
 fn tombstone(source: &AutoCommit, obj: &ObjId) -> bool {
     matches!(
-        source.get(obj, crate::model::DELETED),
+        source.get(obj, DELETED),
         Ok(Some((Value::Scalar(value), _))) if value.as_ref() == &ScalarValue::Boolean(true)
     )
 }

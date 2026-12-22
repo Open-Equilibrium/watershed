@@ -7,7 +7,7 @@ use crate::store::{Store, Write};
 use crate::workspace::Workspace;
 use crate::{BlockId, Document, Error};
 
-const LINKERS: &str = "linkers";
+pub(crate) const LINKERS: &str = "linkers";
 
 fn keys(doc: &AutoCommit, map: &ObjId) -> Vec<String> {
     doc.map_range(map, ..)

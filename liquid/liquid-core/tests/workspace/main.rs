@@ -10,6 +10,7 @@ mod purged_links;
 mod row_pages;
 mod tables;
 mod titles;
+mod undo_steps;
 
 use common::*;
 use liquid_core::{BlockKind, Entry, EntryQuery, PageId};

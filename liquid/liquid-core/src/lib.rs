@@ -49,6 +49,7 @@ mod review;
 mod revision;
 mod revision_changes;
 mod revision_restore;
+mod revision_step;
 mod revision_undo;
 mod role;
 mod row_json;

@@ -111,6 +111,13 @@ pub(crate) fn revertable(action: &Action) -> bool {
     )
 }
 
+pub(crate) fn content_purged(action: &Action) -> bool {
+    matches!(
+        action.operation,
+        Operation::Purged { .. } | Operation::Revert { purged: true, .. }
+    )
+}
+
 fn page_of(action: &Action) -> Option<PageId> {
     action
         .changes
@@ -326,12 +333,10 @@ impl<S: Store> Workspace<S> {
             .filter(|action| ids.contains(&action.id))
             .flat_map(|action| &action.changes)
         {
-            let doc = self.doc(document)?;
-            let Some(change) = doc.get_change_by_hash(hash) else {
+            let Some(patches) = self.patches_of(document, hash)? else {
                 continue;
             };
-            let deps = change.deps().to_vec();
-            let keys = crate::patch::touched(&doc.diff(&deps, [*hash]));
+            let keys = crate::patch::touched(&patches);
             undoes.entry(document.clone()).or_default().extend(keys);
         }
         for action in recent[..oldest].iter().rev() {
@@ -342,12 +347,10 @@ impl<S: Store> Workspace<S> {
                 let Some(keys) = undoes.get(document) else {
                     continue;
                 };
-                let doc = self.doc(document)?;
-                let Some(change) = doc.get_change_by_hash(hash) else {
+                let Some(patches) = self.patches_of(document, hash)? else {
                     continue;
                 };
-                let deps = change.deps().to_vec();
-                if crate::patch::touched(&doc.diff(&deps, [*hash]))
+                if crate::patch::touched(&patches)
                     .iter()
                     .any(|key| keys.contains(key))
                 {
@@ -429,7 +432,7 @@ impl<S: Store> Workspace<S> {
                     name.map_or("an Automation".into(), |name| quoted(&name))
                 )
             }
-            Operation::Revert { reverted, kind } => {
+            Operation::Revert { reverted, kind, .. } => {
                 let mut first = reverted.first().and_then(|id| known.get(id)).cloned();
                 if let (
                     RevertKind::Redo,
@@ -438,6 +441,7 @@ impl<S: Store> Workspace<S> {
                             Operation::Revert {
                                 kind: RevertKind::Undo,
                                 reverted: undone,
+                                ..
                             },
                         ..
                     }),
@@ -882,12 +886,13 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn kept(&mut self, action: &Action) -> bool {
-        action.changes.iter().all(|(document, hash)| {
-            self.doc(document)
-                .ok()
-                .and_then(|doc| doc.get_change_by_hash(hash))
-                .is_some()
-        })
+        !content_purged(action)
+            && action.changes.iter().all(|(document, hash)| {
+                self.doc(document)
+                    .ok()
+                    .and_then(|doc| doc.get_change_by_hash(hash))
+                    .is_some()
+            })
     }
 
     pub(crate) fn indexed(
@@ -936,6 +941,7 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn reindex(
         &mut self,
         documents: &[Document],
+        shown: &[Document],
         before: Vec<(crate::Found, String)>,
     ) -> Result<(Vec<Changed>, Vec<IndexWrite>), Error> {
         let mut changed = Vec::new();
@@ -950,7 +956,14 @@ impl<S: Store> Workspace<S> {
         if self.touches_capabilities(documents) {
             changed.push(Changed::Capabilities);
         }
-        let after = self.indexed(documents)?;
+        let mut held = shown.to_vec();
+        held.extend(
+            documents
+                .iter()
+                .filter(|written| !shown.contains(written))
+                .cloned(),
+        );
+        let after = self.indexed(&held)?;
         let shown: HashSet<&(crate::Found, String)> = after.iter().collect();
         let known: HashSet<&(crate::Found, String)> = before.iter().collect();
         for entry in &before {

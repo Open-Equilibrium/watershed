@@ -44,7 +44,7 @@ impl<S: Store> Workspace<S> {
                 && [PAGES, CODES].into_iter().all(|map| {
                     model::child(doc, &ROOT, map)
                         .and_then(|items| model::child(doc, &items, id))
-                        .is_none()
+                        .is_none_or(|item| model::is_undone(doc, &item))
                 })
         };
         let undone = |before: &Option<String>| {

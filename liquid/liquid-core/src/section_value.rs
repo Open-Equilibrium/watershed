@@ -12,7 +12,7 @@ use crate::workspace::{Workspace, Written};
 use crate::workspace_index::unindexed;
 use crate::{BlockId, BlockKind, Changed, Document, Error, Found, PageId};
 
-const REGISTRY: &str = "section-values";
+pub(crate) const REGISTRY: &str = "section-values";
 const EMPTY: &str = "–";
 const NO_READS: &str = "-";
 pub(crate) const MAX_VALUES: usize = 200;

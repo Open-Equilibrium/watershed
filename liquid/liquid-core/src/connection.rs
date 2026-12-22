@@ -1,4 +1,4 @@
-use automerge::{AutoCommit, Patch, PatchAction, Prop};
+use automerge::{AutoCommit, Patch, PatchAction, Prop, ROOT};
 
 use crate::chart::READERS;
 use crate::model::{self, BLOCKS, PAGE, VIEWS};
@@ -12,7 +12,7 @@ use crate::{
     Used, ViewId, calculation, chart, patch,
 };
 
-#[derive(PartialEq, Eq)]
+#[derive(PartialEq, Eq, Hash)]
 pub(crate) enum Connection {
     Source {
         source: SourceId,
@@ -31,7 +31,7 @@ pub(crate) enum Connection {
     },
 }
 
-fn is_connection(document: &Document, patch: &Patch) -> bool {
+pub(crate) fn is_connection(document: &Document, patch: &Patch) -> bool {
     let mut path = patch.path.iter().map(|(_, prop)| match prop {
         Prop::Map(key) => key.as_str(),
         Prop::Seq(_) => "",
@@ -51,6 +51,10 @@ fn is_connection(document: &Document, patch: &Patch) -> bool {
         },
         Document::Workspace | Document::Area(_) | Document::Code(_) => false,
     }
+}
+
+pub(crate) fn links(document: &Document, patch: &Patch) -> bool {
+    !matches!(patch.action, PatchAction::Mark { .. }) && is_connection(document, patch)
 }
 
 pub(crate) fn only_connects(document: &Document, patches: &[Patch]) -> bool {
@@ -139,7 +143,11 @@ fn link_view<S: Store>(
         Err(Error::NotFound) => return Ok(false),
         Err(error) => return Err(error),
     };
-    let views = model::top(doc, VIEWS)?;
+    let views = match model::child(doc, &ROOT, VIEWS) {
+        Some(views) => views,
+        None if !on => return Ok(false),
+        None => model::ensure_map(doc, VIEWS)?,
+    };
     let live = model::live_in(doc, &views, view.as_str());
     match (on, live, model::child(doc, &views, view.as_str())) {
         (false, Some(entry), _) => model::mark_deleted(doc, &entry)?,

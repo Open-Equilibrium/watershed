@@ -19,6 +19,7 @@ pub(crate) const TITLE: &str = "title";
 pub(crate) const PARENT: &str = "parent";
 pub(crate) const SORT: &str = "sort";
 pub(crate) const DELETED: &str = "deleted";
+pub(crate) const UNDONE: &str = "undone";
 pub(crate) const KIND: &str = "kind";
 pub(crate) const TEXT: &str = "text";
 pub(crate) const BLOCK: &str = "block";
@@ -358,7 +359,34 @@ pub(crate) fn purged(doc: &AutoCommit, map: &str) -> Vec<String> {
         .collect()
 }
 
+pub(crate) fn showing(doc: &AutoCommit, blocks: &HashSet<String>) -> Vec<String> {
+    let Some(views) = child(doc, &ROOT, VIEWS) else {
+        return Vec::new();
+    };
+    let shows = |view: &ObjId| {
+        [TABLE, APP]
+            .iter()
+            .any(|key| string(doc, view, key).is_some_and(|shown| blocks.contains(&shown)))
+    };
+    doc.map_range(&views, ..)
+        .filter(|item| shows(&item.id()))
+        .map(|item| item.key.to_string())
+        .collect()
+}
+
+pub(crate) fn mark_undone(doc: &mut AutoCommit, obj: &ObjId) -> Result<(), Error> {
+    doc.put(obj, UNDONE, true)?;
+    mark_deleted(doc, obj)
+}
+
+pub(crate) fn is_undone(doc: &AutoCommit, obj: &ObjId) -> bool {
+    deleted(doc, obj) && matches!(doc.get(obj, UNDONE), Ok(Some(_)))
+}
+
 pub(crate) fn revive(doc: &mut AutoCommit, obj: &ObjId) -> Result<(), Error> {
+    if is_undone(doc, obj) {
+        doc.delete(obj, UNDONE)?;
+    }
     Ok(doc.put(obj, DELETED, false)?)
 }
 
