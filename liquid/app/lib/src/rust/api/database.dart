@@ -362,17 +362,23 @@ class BridgeRow {
   final List<BridgeFieldCell> cells;
   final List<BridgeComputed> computed;
   final bool page;
+  final String? table;
 
   const BridgeRow({
     required this.id,
     required this.cells,
     required this.computed,
     this.page = false,
+    this.table,
   });
 
   @override
   int get hashCode =>
-      id.hashCode ^ cells.hashCode ^ computed.hashCode ^ page.hashCode;
+      id.hashCode ^
+      cells.hashCode ^
+      computed.hashCode ^
+      page.hashCode ^
+      table.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -382,7 +388,8 @@ class BridgeRow {
           id == other.id &&
           cells == other.cells &&
           computed == other.computed &&
-          page == other.page;
+          page == other.page &&
+          table == other.table;
 }
 
 class BridgeSort {

@@ -11,6 +11,7 @@ import 'conversation.dart';
 import 'database.dart';
 import 'drawing.dart';
 import 'history.dart';
+import 'joined.dart';
 import 'media.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
@@ -77,6 +78,9 @@ class BridgeAnswer {
   final BridgeMedia? media;
   final BridgeDrawing? drawing;
   final BridgeDatabase? database;
+  final BridgeJoinedTables? joined;
+  final BridgeConversion? conversion;
+  final bool incomplete;
   final List<BridgeRow> rows;
   final BridgeRowPage? rowPage;
   final List<BridgeGroup> groups;
@@ -112,6 +116,9 @@ class BridgeAnswer {
     this.media,
     this.drawing,
     this.database,
+    this.joined,
+    this.conversion,
+    required this.incomplete,
     required this.rows,
     this.rowPage,
     required this.groups,
@@ -149,6 +156,9 @@ class BridgeAnswer {
       media.hashCode ^
       drawing.hashCode ^
       database.hashCode ^
+      joined.hashCode ^
+      conversion.hashCode ^
+      incomplete.hashCode ^
       rows.hashCode ^
       rowPage.hashCode ^
       groups.hashCode ^
@@ -188,6 +198,9 @@ class BridgeAnswer {
           media == other.media &&
           drawing == other.drawing &&
           database == other.database &&
+          joined == other.joined &&
+          conversion == other.conversion &&
+          incomplete == other.incomplete &&
           rows == other.rows &&
           rowPage == other.rowPage &&
           groups == other.groups &&
@@ -590,6 +603,7 @@ class BridgeDependent {
 enum BridgeDependentKind {
   chart,
   calculation,
+  view,
   ownAutomation,
   workspaceAutomation,
 }
@@ -705,6 +719,12 @@ class BridgeMutation {
   final String? source;
   final String? table;
   final String? agent;
+  final List<String> tables;
+  final String? column;
+  final String? value;
+  final List<String> values;
+  final String? afterTable;
+  final List<BridgeFieldCell> cells;
 
   const BridgeMutation({
     required this.kind,
@@ -760,6 +780,12 @@ class BridgeMutation {
     this.source,
     this.table,
     this.agent,
+    required this.tables,
+    this.column,
+    this.value,
+    required this.values,
+    this.afterTable,
+    required this.cells,
   });
 
   @override
@@ -816,7 +842,13 @@ class BridgeMutation {
       template.hashCode ^
       source.hashCode ^
       table.hashCode ^
-      agent.hashCode;
+      agent.hashCode ^
+      tables.hashCode ^
+      column.hashCode ^
+      value.hashCode ^
+      values.hashCode ^
+      afterTable.hashCode ^
+      cells.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -875,7 +907,13 @@ class BridgeMutation {
           template == other.template &&
           source == other.source &&
           table == other.table &&
-          agent == other.agent;
+          agent == other.agent &&
+          tables == other.tables &&
+          column == other.column &&
+          value == other.value &&
+          values == other.values &&
+          afterTable == other.afterTable &&
+          cells == other.cells;
 }
 
 enum BridgeMutationKind {
@@ -934,6 +972,15 @@ enum BridgeMutationKind {
   duplicateTable,
   renameView,
   setViewTable,
+  setViewTables,
+  joinField,
+  joinValue,
+  nameColumn,
+  showColumn,
+  orderValues,
+  addColumn,
+  addViewRow,
+  moveViewRow,
   deleteTable,
   renameDatabase,
   setTableIcon,
@@ -1085,6 +1132,9 @@ class BridgeQuery {
   final String? row;
   final String? search;
   final List<BridgeFieldTotal> totals;
+  final String? view;
+  final List<String> tables;
+  final BridgeFieldKind? fieldKind;
 
   const BridgeQuery({
     required this.kind,
@@ -1101,6 +1151,9 @@ class BridgeQuery {
     this.row,
     this.search,
     required this.totals,
+    this.view,
+    this.tables = const [],
+    this.fieldKind,
   });
 
   @override
@@ -1118,7 +1171,10 @@ class BridgeQuery {
       groupUnit.hashCode ^
       row.hashCode ^
       search.hashCode ^
-      totals.hashCode;
+      totals.hashCode ^
+      view.hashCode ^
+      tables.hashCode ^
+      fieldKind.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1138,7 +1194,10 @@ class BridgeQuery {
           groupUnit == other.groupUnit &&
           row == other.row &&
           search == other.search &&
-          totals == other.totals;
+          totals == other.totals &&
+          view == other.view &&
+          tables == other.tables &&
+          fieldKind == other.fieldKind;
 }
 
 enum BridgeQueryKind {
@@ -1155,6 +1214,8 @@ enum BridgeQueryKind {
   chart,
   conversation,
   database,
+  joinedTables,
+  conversion,
   rows,
   groups,
   search,
@@ -1358,6 +1419,7 @@ class BridgeView {
   final String? kindName;
   final List<BridgeTab> tabs;
   final BridgeTile? tile;
+  final List<String> tables;
 
   const BridgeView({
     required this.id,
@@ -1367,6 +1429,7 @@ class BridgeView {
     this.kindName,
     required this.tabs,
     this.tile,
+    this.tables = const [],
   });
 
   @override
@@ -1377,7 +1440,8 @@ class BridgeView {
       kind.hashCode ^
       kindName.hashCode ^
       tabs.hashCode ^
-      tile.hashCode;
+      tile.hashCode ^
+      tables.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1390,5 +1454,6 @@ class BridgeView {
           kind == other.kind &&
           kindName == other.kindName &&
           tabs == other.tabs &&
-          tile == other.tile;
+          tile == other.tile &&
+          tables == other.tables;
 }
