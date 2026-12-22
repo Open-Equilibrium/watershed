@@ -74,6 +74,16 @@ pub(super) async fn checkout_and_terminal(host: &remote::Host, home: &Path) {
         let media = meta_harness_core::Media::File(path);
         assert_eq!(thread.read_media(media).await.unwrap(), image);
     }
+    let checkout = settle("in its worktree", async || thread.worktree().await.unwrap()).await;
+    for (name, mime) in [("clip.mp4", "video/mp4"), ("tone.wav", "audio/wav")] {
+        std::fs::write(checkout.join(name), name).unwrap();
+        let media = meta_harness_core::Media::File(name.to_owned());
+        let read = thread.read_media(media).await.unwrap();
+        assert_eq!(
+            (read.mime_type.as_str(), read.bytes),
+            (mime, name.as_bytes().to_vec())
+        );
+    }
     super::terminal::check(&thread).await;
     super::terminal::command_output(&thread).await;
     super::terminal::page(&thread, home).await;
