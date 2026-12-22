@@ -44,17 +44,12 @@ class BridgeScheduledTask {
 }
 
 class BridgeTaskEdit {
-  final String title;
-  final String prompt;
-  final BridgeSchedule schedule;
+  final String? title;
+  final String? prompt;
+  final BridgeSchedule? schedule;
   final BridgeDelivery? delivery;
 
-  const BridgeTaskEdit({
-    required this.title,
-    required this.prompt,
-    required this.schedule,
-    this.delivery,
-  });
+  const BridgeTaskEdit({this.title, this.prompt, this.schedule, this.delivery});
 
   @override
   int get hashCode =>

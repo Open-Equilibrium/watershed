@@ -568,6 +568,8 @@ abstract class AgentSession implements RustOpaqueInterface {
 
   Future<BridgeLineage> lineageSubscribe();
 
+  Future<void> linkDecline({required String request});
+
   Future<void> mergeBack();
 
   Future<BridgeModelChoice?> model();

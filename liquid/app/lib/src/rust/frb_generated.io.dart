@@ -2984,6 +2984,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeRunPhase? dco_decode_opt_box_autoadd_bridge_run_phase(dynamic raw);
 
   @protected
+  BridgeSchedule? dco_decode_opt_box_autoadd_bridge_schedule(dynamic raw);
+
+  @protected
   BridgeSecretRequest? dco_decode_opt_box_autoadd_bridge_secret_request(
     dynamic raw,
   );
@@ -6985,6 +6988,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeRunPhase? sse_decode_opt_box_autoadd_bridge_run_phase(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeSchedule? sse_decode_opt_box_autoadd_bridge_schedule(
     SseDeserializer deserializer,
   );
 
@@ -12153,6 +12161,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_bridge_run_phase(
     BridgeRunPhase? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_bridge_schedule(
+    BridgeSchedule? self,
     SseSerializer serializer,
   );
 

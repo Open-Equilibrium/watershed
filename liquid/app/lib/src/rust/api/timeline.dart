@@ -70,6 +70,7 @@ class BridgeChatEvent {
   final String? to;
   final String? source;
   final BridgeHandoffRequest? request;
+  final String? link;
 
   const BridgeChatEvent({
     required this.kind,
@@ -83,6 +84,7 @@ class BridgeChatEvent {
     this.to,
     this.source,
     this.request,
+    this.link,
   });
 
   @override
@@ -97,7 +99,8 @@ class BridgeChatEvent {
       from.hashCode ^
       to.hashCode ^
       source.hashCode ^
-      request.hashCode;
+      request.hashCode ^
+      link.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -114,7 +117,8 @@ class BridgeChatEvent {
           from == other.from &&
           to == other.to &&
           source == other.source &&
-          request == other.request;
+          request == other.request &&
+          link == other.link;
 }
 
 enum BridgeChatEventKind {
@@ -129,6 +133,7 @@ enum BridgeChatEventKind {
   notification,
   questions,
   handoffRequest,
+  linkRequest,
 }
 
 enum BridgeChatEventState {
