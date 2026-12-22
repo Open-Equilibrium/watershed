@@ -29,6 +29,7 @@ import 'follow.dart';
 import 'lookup.dart';
 import 'pending_setup.dart';
 import 'roles.dart' show RunsAs;
+import 'assign_choices.dart';
 import 'row_agents.dart';
 import 'table_view_parts.dart' show MoreMenu;
 import 'task_field.dart';
