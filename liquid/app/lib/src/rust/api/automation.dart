@@ -11,7 +11,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'session.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeAssign {
   final String host;
@@ -160,6 +160,7 @@ class BridgeLastRun {
   final PlatformInt64 pages;
   final PlatformInt64 notified;
   final PlatformInt64 assigned;
+  final PlatformInt64 skipped;
 
   const BridgeLastRun({
     required this.at,
@@ -168,6 +169,7 @@ class BridgeLastRun {
     required this.pages,
     required this.notified,
     this.assigned = 0,
+    this.skipped = 0,
   });
 
   @override
@@ -177,7 +179,8 @@ class BridgeLastRun {
       added.hashCode ^
       pages.hashCode ^
       notified.hashCode ^
-      assigned.hashCode;
+      assigned.hashCode ^
+      skipped.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -189,7 +192,8 @@ class BridgeLastRun {
           added == other.added &&
           pages == other.pages &&
           notified == other.notified &&
-          assigned == other.assigned;
+          assigned == other.assigned &&
+          skipped == other.skipped;
 }
 
 class BridgeNamedAgent {
@@ -275,6 +279,24 @@ class BridgeOrder {
           message == other.message &&
           previous == other.previous &&
           stale == other.stale;
+}
+
+class BridgePlannedStep {
+  final String what;
+  final String? skipped;
+
+  const BridgePlannedStep({required this.what, this.skipped});
+
+  @override
+  int get hashCode => what.hashCode ^ skipped.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgePlannedStep &&
+          runtimeType == other.runtimeType &&
+          what == other.what &&
+          skipped == other.skipped;
 }
 
 class BridgeRan {
@@ -380,6 +402,7 @@ class BridgeStep {
   final String? area;
   final String? parent;
   final BridgeAssign? assign;
+  final List<BridgeFilter> onlyIf;
 
   const BridgeStep({
     required this.kind,
@@ -392,6 +415,7 @@ class BridgeStep {
     this.area,
     this.parent,
     this.assign,
+    this.onlyIf = const [],
   });
 
   @override
@@ -405,7 +429,8 @@ class BridgeStep {
       template.hashCode ^
       area.hashCode ^
       parent.hashCode ^
-      assign.hashCode;
+      assign.hashCode ^
+      onlyIf.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -421,7 +446,8 @@ class BridgeStep {
           template == other.template &&
           area == other.area &&
           parent == other.parent &&
-          assign == other.assign;
+          assign == other.assign &&
+          onlyIf == other.onlyIf;
 }
 
 class BridgeStepCell {
@@ -462,6 +488,30 @@ class BridgeTestMessage {
           runtimeType == other.runtimeType &&
           title == other.title &&
           message == other.message;
+}
+
+class BridgeTestPlan {
+  final String title;
+  final List<BridgePlannedStep> steps;
+  final String? failure;
+
+  const BridgeTestPlan({
+    required this.title,
+    required this.steps,
+    this.failure,
+  });
+
+  @override
+  int get hashCode => title.hashCode ^ steps.hashCode ^ failure.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeTestPlan &&
+          runtimeType == other.runtimeType &&
+          title == other.title &&
+          steps == other.steps &&
+          failure == other.failure;
 }
 
 class BridgeTrigger {
