@@ -53,6 +53,7 @@ class LineField extends StatefulWidget {
     this.inputFormatters = const [],
     this.readOnly = false,
     this.wrap = true,
+    this.prose = false,
     this.height = LineHeight.fit,
     this.minLines = 1,
     this.inputWindow = 4000,
@@ -60,6 +61,11 @@ class LineField extends StatefulWidget {
     this.row,
     this.marks = const [],
     this.history,
+    this.onEdit,
+    this.onHover,
+    this.onTag,
+    this.onDrag,
+    this.onMenu,
     this.hint,
     this.label,
     this.semanticHint,
@@ -78,6 +84,7 @@ class LineField extends StatefulWidget {
   final List<TextInputFormatter> inputFormatters;
   final bool readOnly;
   final bool wrap;
+  final bool prose;
   final LineHeight height;
   final int minLines;
   final int? inputWindow;
@@ -85,6 +92,11 @@ class LineField extends StatefulWidget {
   final Widget? Function(BuildContext context, int line)? row;
   final List<LineMark> marks;
   final LineHistory? history;
+  final void Function(TextChange change, TextEditingValue before)? onEdit;
+  final void Function(Object tag, bool over)? onHover;
+  final ValueChanged<Object>? onTag;
+  final bool Function(Offset global)? onDrag;
+  final ValueChanged<Offset>? onMenu;
   final String? hint;
   final String? label;
   final String? semanticHint;
@@ -182,6 +194,9 @@ class LineFieldState extends State<LineField>
   ViewportOffset? get sideways => _sideways;
 
   @override
+  void hovered(Object tag, bool over) => widget.onHover?.call(tag, over);
+
+  @override
   void initState() {
     super.initState();
     _heights = LineHeights(0);
@@ -254,7 +269,7 @@ class LineFieldState extends State<LineField>
   void _begin() {
     _value = widget.controller.value;
     history.open(_value.text);
-    _lines = Lines(_value.text);
+    _lines = Lines(_value.text, prose: widget.prose);
     _ids = List.generate(_lines.count, (_) => _nextId++);
     _indexes.clear();
     _built.clear();
@@ -328,6 +343,7 @@ class LineFieldState extends State<LineField>
     setState(() {});
     _ink.tick();
     _place();
+    if (change != null) widget.onEdit?.call(change, before);
   }
 
   void _splice(LineSplice splice) {
@@ -537,6 +553,29 @@ class LineFieldState extends State<LineField>
     return MatrixUtils.transformRect(box.getTransformTo(null), rect);
   }
 
+  Rect? rectOf(TextRange range) {
+    final line = _lines.lineAt(range.start);
+    final text = _texts[_ids[line]];
+    if (text == null || !text.laid) return null;
+    final start = _lines.startOf(line);
+    final boxes = text.boxes(range.start - start, range.end - start);
+    if (boxes.isEmpty) return null;
+    return MatrixUtils.transformRect(
+      text.getTransformTo(null),
+      boxes.reduce((a, b) => a.expandToInclude(b)),
+    );
+  }
+
+  Object? _tagAt(Offset global) {
+    final box = _box;
+    if (box == null) return null;
+    final y = box.globalToLocal(global).dy - widget.padding.top + _pixels();
+    final text = _texts[_ids[_heights.at(max(0, y))]];
+    return text == null || !text.laid
+        ? null
+        : text.tagAt(text.globalToLocal(global));
+  }
+
   Rect rectOfLines(int first, int last) {
     final top = _corner(first).dy;
     return Rect.fromLTRB(
@@ -600,11 +639,12 @@ class LineFieldState extends State<LineField>
     return null;
   }
 
-  bool caretOnEdgeLine({required bool first}) {
-    final selection = _value.selection;
-    if (!selection.isValid || !selection.isCollapsed) return false;
-    return _vertical(selection.extent, !first) == null;
-  }
+  bool caretOnEdgeLine({required bool first}) =>
+      _value.selection.isCollapsed && extentOnEdgeLine(first: first);
+
+  bool extentOnEdgeLine({required bool first}) =>
+      _value.selection.isValid &&
+      _vertical(_value.selection.extent, !first) == null;
 
   _Goal _goalFrom(TextPosition from) {
     if (_goal case final goal? when goal.at.offset == from.offset) return goal;

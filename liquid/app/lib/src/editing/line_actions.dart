@@ -275,6 +275,7 @@ class _LineSurface extends StatelessWidget {
           onSecondaryTapDown: (details) =>
               field._secondaryTapDown(details.globalPosition),
           onSecondaryTap: field._showMenu,
+          onSingleTapUp: (details) => field._tapUp(details.globalPosition),
           onSingleLongTapStart: (details) {
             field._secondaryTapDown(details.globalPosition);
             field._showMenu();
@@ -356,6 +357,7 @@ extension LineFieldEditing on LineFieldState {
   }
 
   void _showMenu() {
+    if (widget.onMenu case final show?) return show(_menuAt);
     if (menuItems.isEmpty) return;
     _menu.show(
       context: context,
@@ -400,6 +402,12 @@ extension LineFieldEditing on LineFieldState {
           : TextSelection.fromPosition(at),
       SelectionChangedCause.tap,
     );
+  }
+
+  void _tapUp(Offset global) {
+    final tapped = widget.onTag;
+    if (tapped == null || !_value.selection.isCollapsed) return;
+    if (_tagAt(global) case final tag?) tapped(tag);
   }
 
   TextRange _unitAt(TextPosition at) {
@@ -465,7 +473,7 @@ extension LineFieldEditing on LineFieldState {
     final to = _dragged;
     final box = _box;
     if (to == null || box == null || !mounted) return;
-    _dragTo(to);
+    if (!(widget.onDrag?.call(to) ?? false)) _dragTo(to);
     final around = box.localToGlobal(Offset.zero) & box.size;
     final beside = around.left + _textLeft - to.dx;
     void scroll(EdgeDraggingAutoScroller? edge, double x, double y) =>

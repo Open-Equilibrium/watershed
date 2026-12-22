@@ -123,6 +123,7 @@ class _LineViewState extends State<_LineView>
         style: field._style.merge(look.style),
         direction: look.direction ?? Directionality.of(context),
         scaler: MediaQuery.textScalerOf(context),
+        prose: host.prose,
       ),
     );
     if (look.frame case final frame?) text = frame(text);

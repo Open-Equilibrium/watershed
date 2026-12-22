@@ -3,10 +3,13 @@ typedef TextChange = ({int start, String removed, String inserted});
 typedef LineSplice = ({int line, int removed, int added});
 
 class Lines {
-  Lines(String text) : _text = text, _starts = [0, ..._startsIn(text, 0)];
+  Lines(String text, {this.prose = false})
+    : _text = text,
+      _starts = [0, ..._startsIn(text, 0)];
 
   static final _breaks = RegExp('[\r\x0b\x0c\x85\u2028\u2029]');
 
+  final bool prose;
   String _text;
   final List<int> _starts;
   int? _longest;
@@ -46,7 +49,7 @@ class Lines {
   static String drawn(String text) =>
       text.contains(_breaks) ? text.replaceAll(_breaks, ' ') : text;
 
-  String shown(int line) => drawn(raw(line));
+  String shown(int line) => prose ? raw(line) : drawn(raw(line));
 
   String raw(int line) {
     final start = _starts[line];

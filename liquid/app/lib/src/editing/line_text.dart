@@ -33,6 +33,7 @@ abstract interface class LineOwner {
   Color get selectionColor;
   Color get caretColor;
   ViewportOffset? get sideways;
+  void hovered(Object tag, bool over);
   void added(RenderLineText text);
   void laidOut(RenderLineText text);
   void removed(RenderLineText text);
@@ -48,13 +49,17 @@ class LineText extends SingleChildRenderObjectWidget {
     required TextStyle style,
     required TextDirection direction,
     required TextScaler scaler,
-  }) : super(
+    bool prose = false,
+  }) : letters = prose ? scaler.scale(style.fontSize!) : null,
+       super(
          child: _Paragraph(
-           text: map.span(style),
+           text: map.span(style, owner.hovered),
            textDirection: direction,
            textScaler: scaler,
            softWrap: wrap,
-           strutStyle: StrutStyle.fromTextStyle(style, forceStrutHeight: true),
+           strutStyle: prose
+               ? null
+               : StrutStyle.fromTextStyle(style, forceStrutHeight: true),
          ),
        );
 
@@ -62,15 +67,17 @@ class LineText extends SingleChildRenderObjectWidget {
   final LineOwner owner;
   final LineMap map;
   final bool wrap;
+  final double? letters;
 
   @override
   RenderLineText createRenderObject(BuildContext context) =>
-      RenderLineText(id, owner, map, wrap);
+      RenderLineText(id, owner, map, wrap, letters);
 
   @override
   void updateRenderObject(BuildContext context, RenderLineText renderObject) =>
       renderObject
         ..map = map
+        ..letters = letters
         ..wrap = wrap;
 }
 
@@ -109,7 +116,7 @@ class _RenderParagraph extends RenderParagraph {
 }
 
 class RenderLineText extends RenderProxyBox {
-  RenderLineText(this.id, this.host, this._map, this._wrap);
+  RenderLineText(this.id, this.host, this._map, this._wrap, this._letters);
 
   static const caretWidth = 2.0;
   static const _caretGap = 1.0;
@@ -122,6 +129,13 @@ class RenderLineText extends RenderProxyBox {
   LineMap _map;
   set map(LineMap value) {
     _map = value;
+    markNeedsPaint();
+  }
+
+  double? _letters;
+  set letters(double? value) {
+    if (_letters == value) return;
+    _letters = value;
     markNeedsPaint();
   }
 
@@ -203,13 +217,14 @@ class RenderLineText extends RenderProxyBox {
     TextAffinity affinity = TextAffinity.downstream,
   ]) {
     final at = TextPosition(offset: map.toDrawn(column), affinity: affinity);
-    final height = paragraph.getFullHeightForCaret(at);
-    final size = Size(caretWidth, height);
+    final row = paragraph.getFullHeightForCaret(at);
+    final height = _letters ?? row;
     final Offset(:dx, :dy) = paragraph.getOffsetForCaret(
       at,
-      Offset.zero & size,
+      Offset.zero & Size(caretWidth, row),
     );
-    return (Offset(dx, dy) + shift) & size;
+    return (Offset(dx, dy + (row - height) / 2) + shift) &
+        Size(caretWidth, height);
   }
 
   TextPosition positionAt(Offset local) {
@@ -223,7 +238,19 @@ class RenderLineText extends RenderProxyBox {
     final at = paragraph.getPositionForOffset(
       Offset(local.dx, local.dy.clamp(0, size.height - 0.1)) - shift,
     );
-    return TextPosition(offset: map.toColumn(at.offset), affinity: at.affinity);
+    return TextPosition(
+      offset: map.toColumn(at.offset),
+      affinity: map.sideOf(at.offset) ?? at.affinity,
+    );
+  }
+
+  Object? tagAt(Offset local) {
+    for (final (tag, range) in map.tagged) {
+      if (boxes(range.start, range.end).any((box) => box.contains(local))) {
+        return tag;
+      }
+    }
+    return null;
   }
 
   TextRange wordAt(int column, TextAffinity affinity) {
@@ -243,7 +270,7 @@ class RenderLineText extends RenderProxyBox {
     );
   }
 
-  List<Rect> boxes(int from, int to) => from == to
+  Iterable<Rect> boxes(int from, int to) => from == to
       ? const []
       : [
           for (final box in paragraph.getBoxesForSelection(

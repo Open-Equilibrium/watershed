@@ -163,3 +163,12 @@ class LineHistory {
 
   void dispose() => seal();
 }
+
+class NoLineHistory extends LineHistory {
+  @override
+  void record(
+    TextChange change,
+    TextEditingValue before,
+    TextEditingValue now,
+  ) {}
+}
