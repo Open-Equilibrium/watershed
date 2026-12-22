@@ -183,6 +183,10 @@ async fn the_host_and_agent_commands_reach_the_service_and_report_its_refusals()
     );
     assert_eq!(days(&["--days", "tue"]).await, (json!("08:00"), json!([2])));
     schedule(&host, &["resume", id]).await.unwrap();
+    let listed = tasks().await;
+    assert_eq!(listed[0]["enabled"], true);
+    schedule(&host, &["run", id]).await.unwrap();
+    ran(&host, listed[0]["thread"].as_str().unwrap(), "Check.").await;
     schedule(&host, &["remove", id]).await.unwrap();
     assert_eq!(tasks().await, json!([]));
     assert!(schedule(&host, &["run", id]).await.is_err());
@@ -198,6 +202,22 @@ async fn the_host_and_agent_commands_reach_the_service_and_report_its_refusals()
     let nobody = ["add", "nobody", "--every", "1h", "--prompt", "Check."];
     assert!(schedule(&host, &nobody).await.is_err());
     service.stop().await;
+}
+
+#[cfg(unix)]
+async fn ran(host: &remote::Host, id: &str, prompt: &str) {
+    for _ in 0..200 {
+        let (_, thread) = open(host, id).await.unwrap();
+        let turns = thread.turns().await.unwrap();
+        if turns
+            .iter()
+            .any(|turn| turn.prompt.contains(prompt) && turn.status == TurnStatus::Completed)
+        {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    panic!("{id} never ran {prompt:?}");
 }
 
 #[cfg(unix)]
