@@ -14,7 +14,7 @@ use crate::{
     Workspace,
 };
 
-fn cell_of(field: &Field, text: &str) -> Result<Cell, Failure> {
+pub(crate) fn cell_of(field: &Field, text: &str) -> Result<Cell, Failure> {
     let wrong = || {
         Failure::new(
             "bad_value",
@@ -180,7 +180,8 @@ impl<S: Store> Workspace<S> {
             .into_iter()
             .map(|(_, page)| page.id)
             .collect();
-        for (page, _) in self.table_views(&table)? {
+        let joined = self.joined_views(&table)?;
+        for (page, _) in self.table_views(&table)?.into_iter().chain(joined) {
             if !pages.contains(&page)
                 && self.table_of_row_page(&page).ok().flatten().is_some()
                 && self.may_read(call, &Scope::Page(page.clone()))?
@@ -191,7 +192,7 @@ impl<S: Store> Workspace<S> {
         for page in pages {
             let count = self.view_count(&page)?;
             for view in self.views(&page, 0, count)? {
-                if view.block != table {
+                if !view.tables().contains(&table) {
                     continue;
                 }
                 let tabs: Vec<Value> = view
@@ -199,12 +200,19 @@ impl<S: Store> Workspace<S> {
                     .iter()
                     .map(|tab| json!({"name": tab.setup.name, "layout": tab.setup.layout.key()}))
                     .collect();
-                views.push(json!({
+                let mut listed = json!({
                     "id": view.id.to_string(),
                     "page": page.to_string(),
                     "title": view.title,
                     "tabs": tabs,
-                }));
+                });
+                if view.joined.is_some() {
+                    let plan = self.joined_plan(call.permission, &page, &view.id)?;
+                    let names = plan.shown.tables.iter().map(|table| table.name.as_str());
+                    listed["tables"] = names.collect();
+                    listed["incomplete"] = json!(plan.shown.incomplete);
+                }
+                views.push(listed);
             }
         }
         Ok(json!({

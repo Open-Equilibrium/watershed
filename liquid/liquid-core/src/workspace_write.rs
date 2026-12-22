@@ -393,6 +393,64 @@ impl<S: Store> Workspace<S> {
             Mutation::SetViewTable { page, view, table } => {
                 self.write_set_view_table(page, view, table)
             }
+            Mutation::SetViewTables { page, view, tables } => {
+                self.write_set_view_tables(page, view, tables)
+            }
+            Mutation::JoinField {
+                page,
+                view,
+                table,
+                field,
+                column,
+            } => self.write_join_field(page, view, table, field, column.as_ref()),
+            Mutation::JoinValue {
+                page,
+                view,
+                table,
+                option,
+                value,
+            } => self.write_join_value(page, view, table, option, value.as_ref()),
+            Mutation::NameColumn {
+                page,
+                view,
+                column,
+                name,
+            } => self.write_name_column(page, view, column, name),
+            Mutation::ShowColumn {
+                page,
+                view,
+                column,
+                shown,
+            } => self.write_show_column(page, view, column, *shown),
+            Mutation::OrderValues {
+                page,
+                view,
+                column,
+                values,
+            } => self.write_order_values(page, view, column, values),
+            Mutation::AddColumn {
+                page,
+                view,
+                tables,
+                name,
+                kind,
+                column,
+            } => self.write_add_column(page, view, tables, name, *kind, column.as_ref()),
+            Mutation::AddViewRow {
+                page,
+                view,
+                block,
+                place,
+                cells,
+            } => self.write_add_view_row(page, view, block, place, cells),
+            Mutation::MoveViewRow {
+                page,
+                view,
+                block,
+                row,
+                place,
+                group,
+            } => self.write_move_view_row(page, view, (block, row), place, group.as_ref()),
             Mutation::DeleteTable { block } => self.write_delete_table(block),
             Mutation::RenameDatabase { block, name } => self.write_table_field(block, NAME, name),
             Mutation::SetTableIcon { block, icon } => {

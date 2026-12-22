@@ -15,12 +15,30 @@ use crate::{
     patch, section,
 };
 
+fn all_gone(
+    doc: &AutoCommit,
+    view: &ObjId,
+    at: &[ChangeHash],
+    tables: &HashSet<String>,
+) -> Option<bool> {
+    let (Value::Object(_), joined) = doc.get_at(view, model::TABLES, at).ok()?? else {
+        return None;
+    };
+    Some(
+        doc.map_range_at(&joined, .., at)
+            .all(|item| tables.contains(item.key.as_ref() as &str)),
+    )
+}
+
 fn deleted_views(doc: &AutoCommit, at: &[ChangeHash], tables: &HashSet<String>) -> HashSet<ObjId> {
     let Ok(Some((Value::Object(_), views))) = doc.get_at(&ROOT, model::VIEWS, at) else {
         return HashSet::new();
     };
     doc.map_range_at(&views, .., at)
         .filter(|item| {
+            if let Some(gone) = all_gone(doc, &item.id(), at, tables) {
+                return gone;
+            }
             matches!(
                 doc.get_at(item.id(), model::TABLE, at),
                 Ok(Some((Value::Scalar(table), _))) if table.as_str().is_some_and(|table| tables.contains(table))
@@ -68,7 +86,7 @@ impl<S: Store> Workspace<S> {
         };
         let then = doc.fork_at(&heads)?;
         for view in Order::read(&then).window(0, usize::MAX) {
-            for table in self.view_tables(view.kind, &view.block)? {
+            for table in self.view_tables(&view)? {
                 let table = Document::Table(table);
                 if !documents.contains(&table) {
                     documents.push(table);
@@ -76,6 +94,23 @@ impl<S: Store> Workspace<S> {
             }
         }
         Ok(documents)
+    }
+
+    fn joined_tables_at(
+        &mut self,
+        page: &PageId,
+        heads: Option<&Vec<ChangeHash>>,
+    ) -> Result<Vec<BlockId>, Error> {
+        let doc = self.doc(&Document::Page(page.clone()))?;
+        let Some(heads) = heads.filter(|heads| model::has_all(doc, heads)) else {
+            return Ok(Vec::new());
+        };
+        let then = doc.fork_at(heads)?;
+        Ok(Order::read(&then)
+            .placed_views()
+            .filter(|view| view.joined.is_some())
+            .flat_map(|view| view.tables().to_vec())
+            .collect())
     }
 
     fn present(&mut self, action: &Action, documents: &[Document]) -> bool {
@@ -309,6 +344,7 @@ impl<S: Store> Workspace<S> {
             .collect();
         let before = self.indexed(&shown)?;
         let rows = self.rows_of(&shown)?;
+        let heads = self.joined_heads(page)?;
         let mut touched = Vec::new();
         for (document, target) in targets {
             let doc = self.doc(&document)?;
@@ -336,6 +372,7 @@ impl<S: Store> Workspace<S> {
         }
         let mut workspace_changed = false;
         let mut pages = Vec::new();
+        let mut registered = Vec::new();
         let tables: Vec<BlockId> = self.tables()?.into_iter().map(|table| table.id).collect();
         for document in &touched {
             match document {
@@ -354,7 +391,9 @@ impl<S: Store> Workspace<S> {
         }
         for page in &pages {
             workspace_changed |= !self.register_page_apps(page)?.touched.is_empty();
+            registered.extend(self.register_joined(page, &heads)?);
         }
+        touched.extend(registered);
         let revived = self.revive_app_tables(&pages)?;
         for table in &revived {
             self.relink_table(table)?;
@@ -478,6 +517,12 @@ impl<S: Store> Workspace<S> {
         documents.extend(own.filter(|own| !documents.contains(own)));
         let targets: HashMap<Document, Vec<ChangeHash>> =
             self.heads_at(&documents, to)?.into_iter().collect();
+        for table in self.joined_tables_at(page, targets.get(&Document::Page(page.clone())))? {
+            let table = Document::Table(table);
+            if !documents.contains(&table) {
+                documents.push(table);
+            }
+        }
         let deleted = self.deleted_tables()?;
         let mut saved = Vec::new();
         for document in documents {

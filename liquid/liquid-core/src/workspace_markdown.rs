@@ -671,14 +671,18 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Vec<(BlockId, String)>, Error> {
         let mut tables: Vec<(BlockId, String)> = Vec::new();
         for view in self.views(page, 0, usize::MAX)? {
-            if view.kind == BlockKind::Database
-                && !tables.iter().any(|(known, _)| *known == view.block)
-                && let Some(name) = self.table_name(&view.block)?
-                && self
-                    .permission_allows(by, &Scope::Table(view.block.clone()))?
-                    .read
-            {
-                tables.push((view.block, name));
+            if view.kind != BlockKind::Database {
+                continue;
+            }
+            for table in view.tables() {
+                if !tables.iter().any(|(known, _)| known == table)
+                    && let Some(name) = self.table_name(table)?
+                    && self
+                        .permission_allows(by, &Scope::Table(table.clone()))?
+                        .read
+                {
+                    tables.push((table.clone(), name));
+                }
             }
         }
         Ok(tables)
@@ -785,6 +789,18 @@ impl<S: Store> Workspace<S> {
                     items.push(Item::Math(text));
                 }
             }
+            BlockKind::Database if view.joined.is_some() => {
+                let (rows, incomplete) = self.joined_table_rows(page, view, by)?;
+                if !rows.is_empty() {
+                    items.push(Item::Table(rows));
+                }
+                if incomplete {
+                    left_out.push(LeftOut {
+                        kind: BlockKind::Database,
+                        name: view.title.clone(),
+                    });
+                }
+            }
             BlockKind::Database => {
                 if self
                     .permission_allows(by, &Scope::Table(view.block.clone()))?
@@ -833,6 +849,59 @@ impl<S: Store> Workspace<S> {
         Ok(markdown::write(None, &items, &|url: &str| url.to_string()))
     }
 
+    fn joined_table_rows(
+        &mut self,
+        page: &PageId,
+        view: &View,
+        by: &Permission,
+    ) -> Result<(Vec<Vec<String>>, bool), Error> {
+        let plan = self.joined_plan(by, page, &view.id)?;
+        if plan.members.is_empty() {
+            return Ok((Vec::new(), plan.shown.incomplete));
+        }
+        let columns: Vec<&crate::JoinedColumn> = plan
+            .shown
+            .columns
+            .iter()
+            .filter(|column| column.shown)
+            .collect();
+        let all = crate::RowQuery {
+            sorts: Vec::new(),
+            filters: Vec::new(),
+            unit: crate::GroupUnit::default(),
+            within: None,
+            start: 0,
+            limit: usize::MAX,
+            search: None,
+            totals: Vec::new(),
+        };
+        let read = self.planned_rows(&plan, page, &all)?;
+        let mut rows = vec![
+            columns
+                .iter()
+                .map(|column| column.field.name.clone())
+                .collect(),
+        ];
+        for shown in read.rows {
+            let Some(member) = plan.members.iter().find(|member| member.id == shown.table) else {
+                continue;
+            };
+            let text = |column: &&crate::JoinedColumn| {
+                if column.field.id == crate::joined::table_column() {
+                    let named = plan.shown.tables.iter().find(|table| table.id == member.id);
+                    return named.map(|table| table.name.clone()).unwrap_or_default();
+                }
+                member
+                    .native(&column.field.id)
+                    .and_then(|native| member.database.field(native).ok())
+                    .map(|field| shown_text(field, &shown.row, &shown.hidden))
+                    .unwrap_or_default()
+            };
+            rows.push(columns.iter().map(text).collect());
+        }
+        Ok((rows, plan.shown.incomplete))
+    }
+
     fn table_rows(
         &mut self,
         table: &BlockId,
@@ -868,36 +937,26 @@ impl<S: Store> Workspace<S> {
             rows.push(
                 fields
                     .iter()
-                    .map(|field| {
-                        if hidden.contains(&field.id) {
-                            return "hidden".to_owned();
-                        }
-                        row.computed
-                            .iter()
-                            .find(|(id, _)| id == &field.id)
-                            .map(|(_, value)| value_text(value))
-                            .or_else(|| {
-                                row.links.iter().find(|(id, _)| id == &field.id).map(
-                                    |(_, linked)| {
-                                        linked
-                                            .iter()
-                                            .map(|(_, name)| name.as_str())
-                                            .collect::<Vec<_>>()
-                                            .join(", ")
-                                    },
-                                )
-                            })
-                            .or_else(|| {
-                                row.cells
-                                    .iter()
-                                    .find(|(id, _)| id == &field.id)
-                                    .map(|(_, cell)| cell.text(field))
-                            })
-                            .unwrap_or_default()
-                    })
+                    .map(|field| shown_text(field, &row, &hidden))
                     .collect(),
             );
         }
         Ok(rows)
     }
+}
+
+fn shown_text(field: &crate::Field, row: &crate::Row, hidden: &[crate::FieldId]) -> String {
+    if hidden.contains(&field.id) {
+        return "hidden".to_owned();
+    }
+    if let Some(value) = row.computed(&field.id) {
+        return value_text(value);
+    }
+    if let Some((_, linked)) = row.links.iter().find(|(id, _)| *id == field.id) {
+        let names: Vec<&str> = linked.iter().map(|(_, name)| name.as_str()).collect();
+        return names.join(", ");
+    }
+    row.cell(&field.id)
+        .map(|cell| cell.text(field))
+        .unwrap_or_default()
 }

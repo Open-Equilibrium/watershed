@@ -1,6 +1,8 @@
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use automerge::ROOT;
+use automerge::transaction::Transactable;
 
 use crate::database::Database;
 use crate::database_query;
@@ -119,8 +121,37 @@ impl<S: Store> Workspace<S> {
         let Some(name) = self.table_name(table)? else {
             return Ok(None);
         };
-        let read = database::read(self.doc(&Document::Table(table.clone()))?, table)?;
-        Ok(read.map(|database| database::Database { name, ..database }))
+        Ok(self.table_setup(table)?.map(|read| database::Database {
+            name,
+            fields: read.fields.clone(),
+        }))
+    }
+
+    pub(crate) fn table_setup(
+        &mut self,
+        table: &BlockId,
+    ) -> Result<Option<Arc<database::Database>>, Error> {
+        let document = Document::Table(table.clone());
+        self.doc(&document)?;
+        let loaded = self.docs.get_mut(&document).expect("loaded above");
+        if loaded.doc.pending_ops() > 0 {
+            return Ok(database::read(&loaded.doc, table)?.map(Arc::new));
+        }
+        let heads = loaded.doc.get_heads();
+        if let Some((at, held)) = &loaded.fields
+            && *at == heads
+        {
+            return Ok(Some(held.clone()));
+        }
+        let Some(read) = database::read(&loaded.doc, table)? else {
+            return Ok(None);
+        };
+        let setup = match loaded.fields.take() {
+            Some((_, held)) if *held == read => held,
+            _ => Arc::new(read),
+        };
+        loaded.fields = Some((heads, setup.clone()));
+        Ok(Some(setup))
     }
 
     pub fn formula_last_values(
@@ -256,9 +287,8 @@ impl<S: Store> Workspace<S> {
             let all = self.all_rows(table, query, query.limit > 0)?;
             return database_query::groups(&database, query, field, all.rows);
         }
-        let (doc, index) = self.table_index(table)?;
-        let mut groups =
-            database_query::indexed_groups(doc, index, table, &database, query, field)?;
+        let (_, index) = self.table_index(table)?;
+        let mut groups = database_query::indexed_groups(index, &database, query, field)?;
         for group in &mut groups {
             self.fill_rows(table, &mut group.rows)?;
         }
@@ -271,7 +301,7 @@ impl<S: Store> Workspace<S> {
             .map_or_else(Vec::new, |database| database.fields))
     }
 
-    fn fill_rows(
+    pub(crate) fn fill_rows(
         &mut self,
         table: &BlockId,
         rows: &mut [database::Row],
@@ -391,7 +421,7 @@ impl<S: Store> Workspace<S> {
         })
     }
 
-    fn all_rows(
+    pub(crate) fn all_rows(
         &mut self,
         table: &BlockId,
         query: &database_query::RowQuery,

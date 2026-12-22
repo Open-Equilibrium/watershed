@@ -17,6 +17,7 @@ use crate::{
 pub enum Dependent {
     Chart(String),
     Calculation(String),
+    View(String),
     OwnAutomation(String),
     WorkspaceAutomation(String),
 }
@@ -67,11 +68,7 @@ pub(crate) fn table_changed(table: &BlockId, created: Option<Created>) -> Writte
 }
 
 impl<S: Store> Workspace<S> {
-    pub fn table_dependents(&mut self, table: &BlockId) -> Result<Vec<Dependent>, Error> {
-        if self.table_name(table)?.is_none() {
-            return Err(Error::NotFound);
-        }
-        let mut found = Vec::new();
+    fn pages_besides(&mut self, table: &BlockId) -> Result<Vec<PageId>, Error> {
         let mut pages = Vec::new();
         for area in self.all_areas()? {
             pages.extend(self.pages(&area.id)?.into_iter().map(|page| page.id));
@@ -81,7 +78,33 @@ impl<S: Store> Workspace<S> {
                 pages.extend(self.written_row_pages(&shown.id)?);
             }
         }
-        for page in pages {
+        Ok(pages)
+    }
+
+    pub(crate) fn joined_views(&mut self, table: &BlockId) -> Result<Vec<(PageId, ViewId)>, Error> {
+        let mut found = Vec::new();
+        for page in self.pages_besides(table)? {
+            let loaded = self.is_loaded(&page);
+            let views = self.views(&page, 0, usize::MAX)?;
+            if !loaded {
+                self.close_page(&page);
+            }
+            let over = views.into_iter().filter(|view| {
+                view.joined
+                    .as_ref()
+                    .is_some_and(|joined| joined.tables.contains(table))
+            });
+            found.extend(over.map(|view| (page.clone(), view.id)));
+        }
+        Ok(found)
+    }
+
+    pub fn table_dependents(&mut self, table: &BlockId) -> Result<Vec<Dependent>, Error> {
+        if self.table_name(table)?.is_none() {
+            return Err(Error::NotFound);
+        }
+        let mut found = Vec::new();
+        for page in self.pages_besides(table)? {
             let loaded = self.is_loaded(&page);
             for view in self.views(&page, 0, usize::MAX)? {
                 let doc = self.page_doc(&page)?;
@@ -100,6 +123,11 @@ impl<S: Store> Workspace<S> {
                             .any(|formula| reads(formula, table)) =>
                     {
                         found.push(Dependent::Calculation(view.title));
+                    }
+                    BlockKind::Database
+                        if view.joined.is_some() && view.tables().contains(table) =>
+                    {
+                        found.push(Dependent::View(view.title));
                     }
                     _ => {}
                 }
@@ -161,13 +189,13 @@ impl<S: Store> Workspace<S> {
         tabs: &[TabSetup],
         id: Option<&ViewId>,
     ) -> Result<Written, Error> {
-        let doc = self.table_doc(source)?;
+        let database = database::live(self.table_doc(source)?, source)?;
         let tabs: Vec<TabSetup> = tabs
             .iter()
-            .map(|setup| tab::live(doc, source, setup))
+            .map(|setup| tab::live(&database, setup))
             .collect();
         for setup in &tabs {
-            tab::check(doc, source, None, setup)?;
+            tab::check(&database, None, setup)?;
         }
         let area = self.area_of(page)?;
         let (table, written) = self.write_create_table(&area, name, Some(source), None)?;
@@ -303,6 +331,10 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn write_delete_table(&mut self, table: &BlockId) -> Result<Written, Error> {
         let shown = self.table_views(table)?;
+        let mut left = Written::default();
+        for (page, view) in self.joined_views(table)? {
+            left.absorb(self.write_leave_view(&page, &view, table)?);
+        }
         let database = self.database(table)?.ok_or(Error::NotFound)?;
         let index = self.table_index(table)?.1;
         let rows = index.row_ids();
@@ -313,6 +345,7 @@ impl<S: Store> Workspace<S> {
         link_index::relink(workspace, table, &[])?;
         let mut written = Written::new(Document::Workspace, Changed::Tables);
         written.changed.push(Changed::Table(table.clone()));
+        written.absorb(left);
         written.index.extend(
             rows.iter()
                 .map(|row| removed(Found::Row, &row_key(table, row))),
@@ -337,6 +370,9 @@ impl<S: Store> Workspace<S> {
                 Err(Error::NotFound) => continue,
                 Err(error) => return Err(error),
             };
+            if order.view(&view).is_some_and(|shown| shown.block != *table) {
+                continue;
+            }
             if let Some(entry) = model::live(doc, VIEWS, view.as_str()) {
                 let above = order.above(&view).map(|above| above.id.clone());
                 model::mark_deleted(doc, &entry)?;

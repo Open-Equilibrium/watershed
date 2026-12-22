@@ -48,6 +48,8 @@ commands! {
     "table read" => " <table>", ["table"], [], [];
     "table rows" => " <table> [--where field=value] [--sort field[:desc]] [--limit n] [--cursor c]",
         ["table"], ["where", "sort", "limit", "cursor"], [];
+    "view rows" => " <view> [--tab name] [--where column=value] [--sort column[:desc]] [--limit n] [--cursor c]",
+        ["view"], ["tab", "where", "sort", "limit", "cursor"], [];
     "row add" => " <table> [--set field=value]...", ["table"], ["set"], [];
     "row set" => " <table> <row> [--set field=value]...", ["table", "row"], ["set"], [];
     "row rm" => " <table> <row>", ["table", "row"], [], [];

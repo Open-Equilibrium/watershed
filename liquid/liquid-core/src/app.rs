@@ -592,6 +592,7 @@ impl<S: Store> Workspace<S> {
                 title: title.to_string(),
                 kind: BlockKind::App,
                 tabs: Vec::new(),
+                joined: None,
                 tile: None,
             },
         );

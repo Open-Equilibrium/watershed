@@ -7,7 +7,7 @@ use crate::workspace::Workspace;
 use crate::workspace_index::{page_entry, table_entry, unindexed};
 use crate::{
     Action, ActionId, Actor, BlockId, BlockKind, Changed, Document, Error, IndexWrite, Mutation,
-    Operation, Origin, PageId, Permission, Purge, RevertKind, RowId, SourceId,
+    Operation, Origin, PageId, Permission, Purge, RevertKind, RowId, SourceId, View,
 };
 
 pub const TYPING_PAUSE_MS: i64 = 3_000;
@@ -128,7 +128,8 @@ fn quoted(name: &str) -> String {
 fn purged_title(kind: &str) -> &'static str {
     match kind {
         "EditText" | "AddSection" | "EditSection" | "BreakSection" | "JoinSection" => "Edited text",
-        "SetCell" | "SetCells" | "AddRow" | "RemoveRow" | "MoveRow" => "Changed rows",
+        "SetCell" | "SetCells" | "AddRow" | "RemoveRow" | "MoveRow" | "AddViewRow"
+        | "MoveViewRow" => "Changed rows",
         "AddSource"
         | "RenameSource"
         | "RemoveSource"
@@ -597,7 +598,12 @@ impl<S: Store> Workspace<S> {
                 | Mutation::SetTabFolded { page: on, .. }
                 | Mutation::MoveTab { page: on, .. }
                 | Mutation::RemoveTab { page: on, .. }
-                | Mutation::RenameView { page: on, .. } => {
+                | Mutation::RenameView { page: on, .. }
+                | Mutation::JoinField { page: on, .. }
+                | Mutation::JoinValue { page: on, .. }
+                | Mutation::NameColumn { page: on, .. }
+                | Mutation::ShowColumn { page: on, .. }
+                | Mutation::OrderValues { page: on, .. } => {
                     format!("Changed a Block on {}", page(on))
                 }
                 Mutation::AddDatabaseBlock { name, .. } | Mutation::CreateTable { name, .. } => {
@@ -624,6 +630,9 @@ impl<S: Store> Workspace<S> {
                         table(self, to)
                     )
                 }
+                Mutation::SetViewTables { page: on, .. } => {
+                    format!("Changed the Tables of a View on {}", page(on))
+                }
                 Mutation::DeleteTable { block } => {
                     format!("Deleted the Table {}", table(self, block))
                 }
@@ -645,11 +654,18 @@ impl<S: Store> Workspace<S> {
                 | Mutation::SetFieldFormat { block, .. } => {
                     format!("Changed the fields of {}", table(self, block))
                 }
-                Mutation::AddRow { block, .. } => format!("Added a row to {}", table(self, block)),
+                Mutation::AddColumn { page: on, .. } => {
+                    format!("Added a field to a View on {}", page(on))
+                }
+                Mutation::AddRow { block, .. } | Mutation::AddViewRow { block, .. } => {
+                    format!("Added a row to {}", table(self, block))
+                }
                 Mutation::RemoveRow { block, .. } => {
                     format!("Deleted a row of {}", table(self, block))
                 }
-                Mutation::MoveRow { block, .. } => format!("Moved a row of {}", table(self, block)),
+                Mutation::MoveRow { block, .. } | Mutation::MoveViewRow { block, .. } => {
+                    format!("Moved a row of {}", table(self, block))
+                }
                 Mutation::SetCell { block, .. } | Mutation::SetFirstCell { block, .. } => {
                     format!("Changed a cell of {}", table(self, block))
                 }
@@ -748,14 +764,10 @@ impl<S: Store> Workspace<S> {
         crate::model::string(doc, &entry, crate::model::NAME)
     }
 
-    pub(crate) fn view_tables(
-        &mut self,
-        kind: BlockKind,
-        block: &BlockId,
-    ) -> Result<Vec<BlockId>, Error> {
-        match kind {
-            BlockKind::Database => Ok(vec![block.clone()]),
-            BlockKind::App => self.app_tables(block),
+    pub(crate) fn view_tables(&mut self, view: &View) -> Result<Vec<BlockId>, Error> {
+        match view.kind {
+            BlockKind::Database if view.joined.is_none() => Ok(vec![view.block.clone()]),
+            BlockKind::App => self.app_tables(&view.block),
             _ => Ok(Vec::new()),
         }
     }
@@ -766,7 +778,7 @@ impl<S: Store> Workspace<S> {
             if view.kind == BlockKind::App {
                 documents.push(Document::App(view.block.clone()));
             }
-            for table in self.view_tables(view.kind, &view.block)? {
+            for table in self.view_tables(&view)? {
                 let table = Document::Table(table);
                 if !documents.contains(&table) {
                     documents.push(table);
@@ -805,7 +817,10 @@ impl<S: Store> Workspace<S> {
                 if let Some((table, row)) = mutation.row() {
                     return *table == own.table && *row == own.row;
                 }
-                if matches!(mutation, Mutation::AddRow { .. }) {
+                if matches!(
+                    mutation,
+                    Mutation::AddRow { .. } | Mutation::AddViewRow { .. }
+                ) {
                     return self.adds_row(action, &own.table, &own.row);
                 }
                 matches!(

@@ -26,6 +26,7 @@ mod chart;
 mod cli;
 mod cli_page;
 mod cli_table;
+mod cli_view;
 mod connection;
 mod conversation;
 mod database;
@@ -34,6 +35,8 @@ mod drawing;
 mod formula;
 mod history;
 mod id;
+mod joined;
+mod joined_query;
 mod link_index;
 mod markdown;
 mod mcp_value;
@@ -72,6 +75,8 @@ pub use agent::{LIQUID_AI, OTHER_AGENTS, sensitive_kind};
 pub use agent_grant::{AgentGrant, GrantState, MAX_AGENT_GRANTS};
 pub use workspace_commit::MAX_PAGE_BYTES;
 mod workspace_index;
+mod workspace_joined;
+mod workspace_joining;
 mod workspace_markdown;
 mod workspace_page;
 mod workspace_page_tree;
@@ -135,6 +140,11 @@ pub use id::{
     LineId, OptionId, PageId, ParagraphId, PersonId, ProposalId, RoleId, RowId, SetId, SourceId,
     SourceTabId, TabId, ViewId,
 };
+pub use joined::{
+    ColumnMember, Joined, JoinedColumn, JoinedTable, JoinedTables, MAX_VIEW_TABLES, ValueMember,
+    ViewRow,
+};
+pub use joined_query::{JoinedGroup, JoinedRow, JoinedRows};
 pub use markdown::{
     Item as MarkdownItem, Line as MarkdownLine, chat_blocks, chat_task_markers,
     copy as markdown_of, images as markdown_images, parse as parse_markdown,

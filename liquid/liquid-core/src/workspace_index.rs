@@ -460,6 +460,9 @@ impl<S: Store> Workspace<S> {
             (
                 Mutation::AddRow {
                     block, cells: set, ..
+                }
+                | Mutation::AddViewRow {
+                    block, cells: set, ..
                 },
                 Some(Created::Row(row)),
             ) => {
@@ -494,10 +497,16 @@ impl<S: Store> Workspace<S> {
                     row,
                     group: Some((field, _)),
                     ..
+                }
+                | Mutation::MoveViewRow {
+                    block,
+                    row,
+                    group: Some((field, _)),
+                    ..
                 },
                 _,
             ) => cells.push((block.clone(), row.clone(), field.clone())),
-            (Mutation::MoveRow { .. }, _) => {}
+            (Mutation::MoveRow { .. } | Mutation::MoveViewRow { .. }, _) => {}
             (Mutation::RemoveRow { block, row }, _) => {
                 rows.push((block.clone(), row.clone()));
                 named.push((block.clone(), Some(row.clone())));

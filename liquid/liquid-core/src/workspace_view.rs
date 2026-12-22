@@ -10,7 +10,7 @@ use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::{
     BlockId, BlockKind, Changed, Created, Document, Error, Layout, PageId, Place, TabId, TabSetup,
-    Tile, View, ViewId, tab,
+    Tile, View, ViewId, database, tab,
 };
 
 type Removed = (Vec<Document>, Vec<Changed>, Option<BlockId>);
@@ -37,12 +37,13 @@ impl<S: Store> Workspace<S> {
         let view = ViewId::new()?;
         let tabs: Vec<TabSetup> = {
             let doc = self.table_doc(table)?;
+            let database = database::live(doc, table)?;
             let tabs: Vec<TabSetup> = tabs
                 .iter()
-                .map(|setup| tab::live(doc, table, setup))
+                .map(|setup| tab::live(&database, setup))
                 .collect();
             for setup in &tabs {
-                tab::check(doc, table, None, setup)?;
+                tab::check(&database, None, setup)?;
             }
             model::insert(doc, VIEWS, view.as_str(), &[(PAGE, page.as_str())])?;
             tabs
@@ -87,6 +88,7 @@ impl<S: Store> Workspace<S> {
                 title: title.to_string(),
                 kind: BlockKind::Database,
                 tabs: tab::read(doc, &entry, view.as_str()),
+                joined: None,
                 tile: None,
             },
         );
@@ -107,19 +109,22 @@ impl<S: Store> Workspace<S> {
         let (from, before) = {
             let order = self.page(page)?.1;
             let shown = order.view(view).ok_or(Error::NotFound)?;
+            if shown.joined.is_some() {
+                return Err(Error::WrongKind);
+            }
             (table_of(order, view)?, shown.tabs.clone())
         };
         if &from == table {
             return Err(Error::NoChange);
         }
         let setups: Vec<TabSetup> = {
-            let doc = self.table_doc(table)?;
+            let database = database::live(self.table_doc(table)?, table)?;
             let setups: Vec<TabSetup> = before
                 .iter()
-                .map(|tab| tab::live(doc, table, &tab.setup))
+                .map(|tab| tab::live(&database, &tab.setup))
                 .collect();
             for setup in &setups {
-                tab::check(doc, table, None, setup)?;
+                tab::check(&database, None, setup)?;
             }
             setups
         };
@@ -155,7 +160,9 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Written, Error> {
         let (doc, order) = self.page(page)?;
         let entry = model::live(doc, VIEWS, view.as_str()).ok_or(Error::NotFound)?;
-        let table = model::string(doc, &entry, TABLE).map(|table| BlockId::stored(&table));
+        let table = model::string(doc, &entry, TABLE)
+            .filter(|_| order.view(view).is_some_and(|shown| shown.joined.is_none()))
+            .map(|table| BlockId::stored(&table));
         let app = order
             .view(view)
             .filter(|shown| shown.kind == BlockKind::App)
@@ -358,9 +365,10 @@ impl<S: Store> Workspace<S> {
         setup: &TabSetup,
     ) -> Result<Written, Error> {
         let table = table_of(self.page(page)?.1, view)?;
-        let doc = self.table_doc(&table)?;
-        let setup = tab::live(doc, &table, setup);
-        tab::check(doc, &table, None, &setup)?;
+        let database = self.view_database(page, view, &table)?;
+        let setup = tab::live(&database, setup);
+        tab::check(&database, None, &setup)?;
+        self.settle_joined(page, view)?;
         self.write_tabs(page, view, |doc, entry| {
             let place = after.map_or(Place::First, Place::After);
             tab::add(doc, entry, place, &setup).map(Some)
@@ -384,7 +392,9 @@ impl<S: Store> Workspace<S> {
             .clone();
         let mut after = before.clone();
         change(&mut after);
-        tab::check(self.table_doc(&table)?, &table, Some(&before), &after)?;
+        let database = self.view_database(page, view, &table)?;
+        tab::check(&database, Some(&before), &after)?;
+        self.settle_joined(page, view)?;
         self.write_tabs(page, view, |doc, entry| {
             tab::set(doc, entry, tab, &before, &after).map(|()| None)
         })

@@ -337,6 +337,7 @@ impl<S: Store> Workspace<S> {
                 }
             }
         }
+        let database = database::live(self.table_doc(table)?, table)?;
         for condition in &setup.conditions {
             if matches!(condition.matches, Match::Between(..) | Match::ThisRow) {
                 return Err(Error::WrongKind);
@@ -353,7 +354,7 @@ impl<S: Store> Workspace<S> {
                     return Err(Error::WrongKind);
                 }
             } else {
-                database_query::check_filter(self.table_doc(table)?, table, condition)?;
+                database_query::check_filter(&database, condition)?;
             }
         }
         for step in &setup.steps {
