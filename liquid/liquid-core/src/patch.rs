@@ -129,9 +129,7 @@ fn same(obj: &ObjId, then: &AutoCommit, now: &AutoCommit) -> Result<bool, Error>
             .collect()
     };
     Ok(match then.object_type(obj) {
-        Ok(ObjType::Text) => {
-            then.text(obj)? == now.text(obj)? && then.marks(obj)? == now.marks(obj)?
-        }
+        Ok(ObjType::Text) => then.spans(obj)?.eq(now.spans(obj)?),
         Ok(ObjType::List) => items(then) == items(now),
         Ok(ObjType::Map | ObjType::Table) | Err(_) => true,
     })
