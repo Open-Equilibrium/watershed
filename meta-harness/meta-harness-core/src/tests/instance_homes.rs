@@ -899,6 +899,21 @@ async fn claude_state_with_a_sign_in_or_servers_stays_with_its_backups() {
         (
             json!({"mcpServers": server}).to_string(),
             account.to_string(),
+#[tokio::test(flavor = "multi_thread")]
+async fn an_id_used_with_both_harnesses_names_both_homes_it_left() {
+    let host = Host::new(accounts).await;
+    let (claude, codex) = (host.managed("claude-work"), host.managed("codex-work"));
+    put(claude.join(".credentials.json"), "signed in here");
+    host.drop_entry("work");
+    put(codex.join("sessions/one.jsonl"), "said here");
+    assert_eq!(host.push().await, None);
+    let told = host.homes.left_by("work").unwrap();
+    for (home, name) in [(claude, ".credentials.json"), (codex, "sessions")] {
+        let holds = format!("{} still holds {name}.", home.display());
+        assert!(told.contains(&holds), "{told}");
+    }
+}
+
             true,
         ),
         (

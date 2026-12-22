@@ -410,11 +410,13 @@ impl Homes {
     pub fn left_by(&self, instance: &str) -> Option<String> {
         let left = lock(&self.left);
         let homes = [Harness::Claude, Harness::Codex].map(|harness| self.folder(instance, harness));
-        homes.iter().find_map(|home| {
+        let told = homes.iter().filter_map(|home| {
             std::fs::symlink_metadata(home).ok()?;
             let why = left.get(home).map_or(UNCLEARED, String::as_str);
             Some(format!("{} {why}", home.display()))
-        })
+        });
+        let told: Vec<String> = told.collect();
+        (!told.is_empty()).then(|| told.join(" "))
     }
 
     fn clear(&self, home: &Path) -> Option<String> {
