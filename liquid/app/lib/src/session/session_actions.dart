@@ -138,21 +138,89 @@ extension SessionActions on SessionState {
 
   Future<bool> delete(HostThread listed, {required bool worktree}) =>
       act(() async {
-        final key = _keyOn(listed.host, listed.thread.id);
-        if (open.value == key) newSession();
-        await listed.host.delete(listed.root, key.thread, worktree: worktree);
-        threadUndo.outdate(key, Undoable.values.toSet());
-        _moveKept(key, null);
-        composerDrafts.drop(draftOfThread(key));
-        _pendingPermissions.remove(key);
+        await _delete(listed, worktree: worktree);
         await loadStart();
       }, 'delete the thread');
+
+  Future<void> _delete(HostThread listed, {required bool worktree}) async {
+    final key = _keyOn(listed.host, listed.thread.id);
+    if (open.value == key) newSession();
+    await listed.host.delete(listed.root, key.thread, worktree: worktree);
+    threadUndo.outdate(key, Undoable.values.toSet());
+    _moveKept(key, null);
+    composerDrafts.drop(draftOfThread(key));
+    _pendingPermissions.remove(key);
+  }
+
+  Future<List<HostThread>> changeThreads(
+    List<HostThread> threads,
+    BridgeThreadChange change,
+  ) => _onEach(threads, switch (change) {
+    BridgeThreadChange.settle => 'settle',
+    BridgeThreadChange.unpin => 'unpin',
+    BridgeThreadChange.markUnread => 'mark unread',
+    BridgeThreadChange.regenerateTitle => 'regenerate the titles of',
+    _ => 'change',
+  }, (listed) => _change(listed, change));
+
+  Future<List<HostThread>> snoozeThreads(
+    List<HostThread> threads,
+    DateTime until,
+  ) => _onEach(threads, 'snooze', (listed) => _snooze(listed, until));
+
+  Future<List<HostThread>> deleteThreads(List<HostThread> threads) =>
+      _onEach(threads, 'delete', (listed) => _delete(listed, worktree: false));
+
+  Future<List<HostThread>> _onEach(
+    List<HostThread> threads,
+    String what,
+    Future<void> Function(HostThread listed) run,
+  ) async {
+    final failures = <HostThread, Object>{};
+    Future<void> onHost(HostBackend host) async {
+      for (final listed in threads) {
+        if (!identical(listed.host, host)) continue;
+        try {
+          await run(listed);
+        } on Object catch (error) {
+          failures[listed] = error;
+        }
+      }
+    }
+
+    await Future.wait([
+      for (final host in {for (final listed in threads) listed.host})
+        onHost(host),
+    ]);
+    await loadStart();
+    if (failures.isNotEmpty) {
+      final named = [
+        for (final MapEntry(key: listed, value: error) in failures.entries)
+          '“${listed.thread.title}” on ${hostNameOf(listed.address)}: $error',
+      ];
+      notify(
+        NoticeLevel.error,
+        'Failed to $what ${plural(failures.length, 'thread')}. '
+        '${named.join('; ')}',
+      );
+    }
+    return failures.keys.toList();
+  }
 
   Future<bool> changeThread(
     HostThread listed,
     BridgeThreadChange change, {
     bool undoable = true,
   }) => act(() async {
+    await _change(listed, change, undoable: undoable);
+    await loadStart();
+  }, 'change the thread');
+
+  Future<void> _change(
+    HostThread listed,
+    BridgeThreadChange change, {
+    bool undoable = true,
+  }) async {
     await listed.host.changeThread(listed.root, listed.thread.id, change);
     threadUndo.outdate(_keyOn(listed.host, listed.thread.id), switch (change) {
       BridgeThreadChange.settle || BridgeThreadChange.pin => const {
@@ -174,8 +242,7 @@ extension SessionActions on SessionState {
         case _:
       }
     }
-    await loadStart();
-  }, 'change the thread');
+  }
 
   void _offerUndo(HostThread listed, Undoable action, BridgeThreadUndo undo) {
     final HostThread(:host, thread: BridgeThreadSummary(:id, :placement)) =
@@ -189,6 +256,11 @@ extension SessionActions on SessionState {
   }
 
   Future<void> snoozeThread(HostThread listed, DateTime until) => act(() async {
+    await _snooze(listed, until);
+    await loadStart();
+  }, 'snooze the thread');
+
+  Future<void> _snooze(HostThread listed, DateTime until) async {
     await listed.host.snoozeThread(
       listed.root,
       listed.thread.id,
@@ -198,8 +270,7 @@ extension SessionActions on SessionState {
       Undoable.snooze,
     });
     _offerUndo(listed, Undoable.snooze, BridgeThreadUndo.snooze);
-    await loadStart();
-  }, 'snooze the thread');
+  }
 
   Future<bool> reorderThread(
     HostThread listed, {

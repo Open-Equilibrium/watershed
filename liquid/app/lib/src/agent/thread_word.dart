@@ -29,6 +29,9 @@ bool waitsOnYou(BridgeThreadSummary thread) => switch (thread.state) {
   _ => false,
 };
 
+bool canMarkUnread(BridgeThreadSummary thread) =>
+    thread.placement.completedRun && !thread.running;
+
 ThreadWord threadWord(SessionState state, HostThread listed) {
   final open = state.isOpenThread(listed);
   if (open) {

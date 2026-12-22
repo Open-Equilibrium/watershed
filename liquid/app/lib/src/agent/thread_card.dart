@@ -1,12 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../rust/api/session.dart';
 import '../session/projects.dart';
 import '../session/session_state.dart';
 import '../session/thread_search.dart';
+import '../session/thread_selection.dart';
 import '../theme/icons.dart';
 import '../theme/machine_icon.dart';
 import '../theme/theme.dart';
@@ -15,6 +17,7 @@ import 'side_row.dart';
 import 'statistics_chart.dart';
 import 'session_menus.dart';
 import 'thread_menu.dart';
+import 'threads_menu.dart';
 import 'thread_word.dart';
 import 'ticking.dart';
 
@@ -29,6 +32,7 @@ class ThreadCard extends StatelessWidget {
     this.onMove,
     this.marked = false,
     this.excerpt,
+    this.selection,
   });
 
   final SessionState state;
@@ -39,15 +43,29 @@ class ThreadCard extends StatelessWidget {
   final void Function(HostThread listed)? onMove;
   final bool marked;
   final ({BridgeThreadMatch match, List<String> words})? excerpt;
+  final ThreadSelection? selection;
 
   BridgeThreadSummary get thread => listed.thread;
 
   static Widget _soft(bool tide, Widget child) =>
       tide ? SoftStart(child: child) : child;
 
+  void _tapped() {
+    final selection = this.selection;
+    if (selection != null) {
+      final keys = HardwareKeyboard.instance;
+      if (keys.isMetaPressed) return selection.toggle(listed);
+      if (keys.isShiftPressed) return selection.extendTo(listed);
+      selection.clear();
+    }
+    openCard(state, listed, onShow);
+  }
+
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
+    final chosen = selection?.holds(listed) ?? false;
+    final several = chosen && selection!.threads.length > 1;
     final tide = selected && state.thread.sessionBuiltIn.value;
     final project = state.isNoProject(listed)
         ? 'No project'
@@ -62,7 +80,14 @@ class ThreadCard extends StatelessWidget {
       onMove: onMove,
     );
     return RowMenu(
-      actions: threadMenu.actions,
+      actions: several
+          ? ThreadsMenu(
+              context: context,
+              state: state,
+              selection: selection!,
+              now: now,
+            ).actions
+          : threadMenu.actions,
       tools: threadMenu.tools,
       builder: (context, menu, shown) => Tooltip(
         waitDuration: const Duration(milliseconds: 600),
@@ -71,13 +96,17 @@ class ThreadCard extends StatelessWidget {
         padding: statisticsTipPadding,
         richMessage: _hoverCard(context, project),
         child: Semantics(
-          selected: selected,
+          selected: selected || chosen,
           child: SideTap(
             key: Key('session-${thread.id}'),
-            onTap: () => openCard(state, listed, onShow),
+            onTap: _tapped,
             child: Ink(
               decoration: ShapeDecoration(
-                color: marked || selected && !tide ? ws.hover : null,
+                color: chosen
+                    ? ws.selected
+                    : marked || selected && !tide
+                    ? ws.hover
+                    : null,
                 shape: sideRowShape,
               ),
               child: _soft(

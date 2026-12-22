@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../agent/chat_settings.dart';
+import '../format.dart';
 import '../random_hex.dart';
 import '../agent_hosts/agent_hosts.dart';
 import 'turn_scope.dart';

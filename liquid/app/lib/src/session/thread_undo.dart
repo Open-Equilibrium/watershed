@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../format.dart';
 import 'session_state.dart';
 
 enum Undoable {
@@ -14,11 +15,9 @@ enum Undoable {
   final String _done;
   final String _thing;
 
-  String _count(int count) => '$count $_thing${count == 1 ? '' : 's'}';
+  String done(int count) => '$_done ${plural(count, _thing)}';
 
-  String done(int count) => '$_done ${_count(count)}';
-
-  String undone(int count) => 'Undid $name of ${_count(count)}';
+  String undone(int count) => 'Undid $name of ${plural(count, _thing)}';
 }
 
 typedef _Offer = ({

@@ -15,6 +15,25 @@ import 'session_menus.dart';
 import 'thread_list.dart';
 import 'thread_word.dart';
 
+List<RowAction?> snoozeActions(
+  SessionState state,
+  DateTime now,
+  void Function(DateTime until) snooze,
+  VoidCallback custom,
+) => [
+  for (final preset in snoozeMenu(
+    state.snoozePresets.value ?? defaultSnoozePresets,
+    now,
+  ))
+    RowAction(
+      preset.label,
+      () => snooze(preset.wake),
+      detail: preset.when.isEmpty ? null : preset.when,
+    ),
+  null,
+  RowAction('Custom…', custom),
+];
+
 class ThreadMenu {
   const ThreadMenu({
     required this.context,
@@ -60,19 +79,12 @@ class ThreadMenu {
   void _copy(String text) =>
       unawaited(Clipboard.setData(ClipboardData(text: text)));
 
-  List<RowAction?> get _snoozes => [
-    for (final preset in snoozeMenu(
-      state.snoozePresets.value ?? defaultSnoozePresets,
-      now,
-    ))
-      RowAction(
-        preset.label,
-        () => unawaited(state.snoozeThread(listed, preset.wake)),
-        detail: preset.when.isEmpty ? null : preset.when,
-      ),
-    null,
-    RowAction('Custom…', () => unawaited(_customSnooze())),
-  ];
+  List<RowAction?> get _snoozes => snoozeActions(
+    state,
+    now,
+    (until) => unawaited(state.snoozeThread(listed, until)),
+    () => unawaited(_customSnooze()),
+  );
 
   List<Widget> get tools => [
     if (_snoozed)
@@ -135,7 +147,7 @@ class ThreadMenu {
         enabled: !thread.regeneratingTitle,
         disabledReason: 'T3 is writing a new title for this thread.',
       ),
-      if (placement.completedRun && !thread.running)
+      if (canMarkUnread(thread))
         RowAction('Mark unread', () => _change(BridgeThreadChange.markUnread)),
       RowAction(
         'Move to project…',

@@ -9,6 +9,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/workspace_state.dart';
+import '../session/thread_selection.dart';
 import 'side_row.dart';
 import 'thread_card.dart';
 import 'ticking.dart';
@@ -48,6 +49,21 @@ class _ThreadsSectionState extends State<ThreadsSection> {
     ThreadSection.settled,
   };
   var _settledShown = _settledInitialCount;
+  final _selection = ThreadSelection();
+
+  @override
+  void initState() {
+    super.initState();
+    widget.state.sidebar.addListener(_selection.clear);
+  }
+
+  @override
+  void dispose() {
+    widget.state.sidebar.removeListener(_selection.clear);
+    _selection.dispose();
+    super.dispose();
+  }
+
   void _toggle(ThreadSection section) => setState(() {
     if (!_collapsed.remove(section)) _collapsed.add(section);
   });
@@ -65,6 +81,7 @@ class _ThreadsSectionState extends State<ThreadsSection> {
         widget.state.agents.list,
         widget.state.sidebar,
         widget.state.snoozePresets,
+        _selection,
         widget.workspace?.open ?? _noPage,
       ]),
       builder: (context, _) {
@@ -102,14 +119,23 @@ class _ThreadsSectionState extends State<ThreadsSection> {
     final now = state.clock();
     final list = partitionThreads(visible, now);
     final open = widget.workspace?.open.value == null;
-    Widget card(HostThread listed) => ThreadCard(
-      state: state,
-      listed: listed,
-      now: now,
-      selected: open && state.isOpenThread(listed),
-      onShow: widget.onShow,
-      onMove: widget.onMove,
-    );
+    final shown = <HostThread>[];
+    _selection
+      ..order = shown
+      ..open = !open ? null : visible.where(state.isOpenThread).firstOrNull;
+    Widget card(HostThread listed) {
+      shown.add(listed);
+      return ThreadCard(
+        state: state,
+        selection: _selection,
+        listed: listed,
+        now: now,
+        selected: open && state.isOpenThread(listed),
+        onShow: widget.onShow,
+        onMove: widget.onMove,
+      );
+    }
+
     Widget header(ThreadSection section, String label, int count) =>
         _ShelfHeader(
           key: Key('shelf-${section.name}'),
