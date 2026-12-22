@@ -43,7 +43,7 @@ const mathShortcut = r'$$';
 
 typedef Selection = ({Pos base, Pos extent});
 typedef Composing = ({int para, int at, String text});
-typedef _Anchor = ({String from, int fromAt, String to, int toAt, String text});
+typedef _Anchor = ({Para from, int fromAt, Para to, int toAt, String text});
 
 abstract final class SectionMarkdown {
   static String Function(List<BridgeParagraph> paragraphs) write = (
@@ -566,9 +566,9 @@ class SectionEditorState extends State<SectionEditor>
   }
 
   _Anchor _anchor(Pos a, Pos b) => (
-    from: model.paras[a.para].id,
+    from: model.paras[a.para],
     fromAt: a.offset,
-    to: model.paras[b.para].id,
+    to: model.paras[b.para],
     toAt: b.offset,
     text: _between(a, b),
   );
@@ -581,9 +581,16 @@ class SectionEditorState extends State<SectionEditor>
           model.paras[b.para].text.substring(0, b.offset),
         ].join('\n');
 
+  int _placeOf(Para kept) {
+    final at = model.paras.indexOf(kept);
+    return at >= 0 || kept.id.isEmpty
+        ? at
+        : model.paras.indexWhere((para) => para.id == kept.id);
+  }
+
   (Pos, Pos)? _resolve(_Anchor anchor) {
-    final from = model.paras.indexWhere((para) => para.id == anchor.from);
-    final to = model.paras.indexWhere((para) => para.id == anchor.to);
+    final from = _placeOf(anchor.from);
+    final to = _placeOf(anchor.to);
     if (from < 0 || to < 0) return null;
     final a = (para: from, offset: anchor.fromAt);
     final b = (para: to, offset: anchor.toAt);

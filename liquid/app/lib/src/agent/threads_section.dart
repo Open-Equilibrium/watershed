@@ -86,14 +86,10 @@ class _ThreadsSectionState extends State<ThreadsSection> {
       ]),
       builder: (context, _) {
         final visible = visibleThreads(widget.state);
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (visible.isEmpty)
-              _noThreads(any: false)
-            else
-              ..._sections(visible),
-          ],
+        return SliverMainAxisGroup(
+          slivers: visible.isEmpty
+              ? [SliverToBoxAdapter(child: _noThreads(any: false))]
+              : _sections(visible),
         );
       },
     ),
@@ -119,22 +115,15 @@ class _ThreadsSectionState extends State<ThreadsSection> {
     final now = state.clock();
     final list = partitionThreads(visible, now);
     final open = widget.workspace?.open.value == null;
-    final shown = <HostThread>[];
-    _selection
-      ..order = shown
-      ..open = !open ? null : visible.where(state.isOpenThread).firstOrNull;
-    Widget card(HostThread listed) {
-      shown.add(listed);
-      return ThreadCard(
-        state: state,
-        selection: _selection,
-        listed: listed,
-        now: now,
-        selected: open && state.isOpenThread(listed),
-        onShow: widget.onShow,
-        onMove: widget.onMove,
-      );
-    }
+    Widget card(HostThread listed) => ThreadCard(
+      state: state,
+      selection: _selection,
+      listed: listed,
+      now: now,
+      selected: open && state.isOpenThread(listed),
+      onShow: widget.onShow,
+      onMove: widget.onMove,
+    );
 
     Widget header(ThreadSection section, String label, int count) =>
         _ShelfHeader(
@@ -144,7 +133,7 @@ class _ThreadsSectionState extends State<ThreadsSection> {
           expanded: !_collapsed.contains(section),
           onTap: () => _toggle(section),
         );
-    List<Widget> shelf(
+    List<HostThread> shelf(
       ThreadSection section,
       List<HostThread> rows, {
       int? limit,
@@ -152,62 +141,119 @@ class _ThreadsSectionState extends State<ThreadsSection> {
       final shown = _collapsed.contains(section) ? 0 : limit ?? rows.length;
       return [
         for (final (index, listed) in rows.indexed)
-          if (index < shown || state.isOpenThread(listed))
-            section == ThreadSection.working
-                ? card(listed)
-                : _dragSource(listed, card(listed)),
+          if (index < shown || state.isOpenThread(listed)) listed,
       ];
     }
 
+    final working = shelf(ThreadSection.working, list.working);
+    final snoozed = shelf(ThreadSection.snoozed, list.snoozed);
     final settled = shelf(
       ThreadSection.settled,
       list.settled,
       limit: _settledShown,
     );
+    _selection
+      ..order = [
+        ...list.pinned,
+        ...list.active,
+        ...working,
+        ...snoozed,
+        ...settled,
+      ]
+      ..open = !open ? null : visible.where(state.isOpenThread).firstOrNull;
     final hidden = list.settled.length - settled.length;
     return [
       if (scopedNames(state).isNotEmpty &&
           list.pinned.isEmpty &&
           list.active.isEmpty &&
           list.working.isEmpty)
-        _noThreads(any: true),
-      for (final (index, listed) in list.pinned.indexed)
-        _dragRow(listed, card(listed), list.pinned, index, pinned: true),
-      for (final (index, listed) in list.active.indexed)
-        _dragRow(listed, card(listed), list.active, index, pinned: false),
-      for (final (section, label, rows) in [
-        (ThreadSection.working, 'Working', list.working),
-        (ThreadSection.snoozed, 'Snoozed', list.snoozed),
+        SliverToBoxAdapter(child: _noThreads(any: true)),
+      for (final (section, rows) in [
+        (ThreadSection.pinned, list.pinned),
+        (ThreadSection.active, list.active),
       ])
-        if (rows.isNotEmpty) ...[
-          header(section, label, rows.length),
-          ...shelf(section, rows),
+        _rows(
+          section,
+          rows,
+          (index) => _dragRow(
+            rows[index],
+            card(rows[index]),
+            rows,
+            index,
+            pinned: section == ThreadSection.pinned,
+          ),
+        ),
+      for (final (section, label, count, rows) in [
+        (ThreadSection.working, 'Working', list.working.length, working),
+        (ThreadSection.snoozed, 'Snoozed', list.snoozed.length, snoozed),
+      ])
+        if (count > 0) ...[
+          SliverToBoxAdapter(child: header(section, label, count)),
+          _rows(
+            section,
+            rows,
+            (index) => section == ThreadSection.working
+                ? KeyedSubtree(
+                    key: _rowKey(rows[index]),
+                    child: card(rows[index]),
+                  )
+                : _dragSource(rows[index], card(rows[index])),
+          ),
         ],
-      const Spacer(),
-      DragTarget<HostThread>(
-        onWillAcceptWithDetails: (details) =>
-            !details.data.thread.placement.settled,
-        onAcceptWithDetails: (details) => unawaited(
-          state.changeThread(details.data, BridgeThreadChange.settle),
-        ),
-        builder: (context, candidates, _) => _DropLine(
-          shown: candidates.isNotEmpty,
-          child: header(ThreadSection.settled, 'Settled', list.settled.length),
-        ),
-      ),
-      ...settled,
-      if (hidden > 0 && !_collapsed.contains(ThreadSection.settled))
-        SideLine(
-          onTap: () => setState(() => _settledShown += _settledPageCount),
+      SliverFillRemaining(
+        hasScrollBody: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              'Show ${math.min(hidden, _settledPageCount)} more',
-              style: smallStyle(context.ws.textMuted),
+            const Spacer(),
+            DragTarget<HostThread>(
+              onWillAcceptWithDetails: (details) =>
+                  !details.data.thread.placement.settled,
+              onAcceptWithDetails: (details) => unawaited(
+                state.changeThread(details.data, BridgeThreadChange.settle),
+              ),
+              builder: (context, candidates, _) => _DropLine(
+                shown: candidates.isNotEmpty,
+                child: header(
+                  ThreadSection.settled,
+                  'Settled',
+                  list.settled.length,
+                ),
+              ),
             ),
+            for (final listed in settled) _dragSource(listed, card(listed)),
+            if (hidden > 0 && !_collapsed.contains(ThreadSection.settled))
+              SideLine(
+                onTap: () => setState(() => _settledShown += _settledPageCount),
+                children: [
+                  Text(
+                    'Show ${math.min(hidden, _settledPageCount)} more',
+                    style: smallStyle(context.ws.textMuted),
+                  ),
+                ],
+              ),
           ],
         ),
+      ),
     ];
   }
+
+  static Key _rowKey(HostThread listed) =>
+      ValueKey((listed.address, listed.thread.id));
+
+  Widget _rows(
+    ThreadSection section,
+    List<HostThread> rows,
+    Widget Function(int index) row,
+  ) => SliverList.builder(
+    key: ValueKey(section),
+    itemCount: rows.length,
+    findChildIndexCallback: (key) {
+      final at = rows.indexWhere((listed) => _rowKey(listed) == key);
+      return at < 0 ? null : at;
+    },
+    itemBuilder: (context, index) => row(index),
+  );
 
   String _keyOf(HostThread listed, {required bool pinned}) => pinned
       ? listed.thread.placement.pinOrderKey ?? ''
@@ -252,7 +298,7 @@ class _ThreadsSectionState extends State<ThreadsSection> {
 
   Widget _dragSource(HostThread listed, Widget card, {Widget? child}) =>
       Draggable<HostThread>(
-        key: ValueKey((listed.address, listed.thread.id)),
+        key: _rowKey(listed),
         data: listed,
         affinity: Axis.vertical,
         feedback: Material(

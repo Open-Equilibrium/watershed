@@ -190,8 +190,7 @@ class Sidebar extends StatelessWidget {
         _FootRow(icon, label, onTap: () => onPage(page));
     final list = _list(
       [
-        SliverFillRemaining(
-          hasScrollBody: false,
+        SliverToBoxAdapter(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -212,20 +211,18 @@ class Sidebar extends StatelessWidget {
                 onMove: onMove,
                 underRow: true,
               ),
-              Expanded(
-                child: ThreadsPanel(
-                  state: state,
-                  workspace: workspace,
-                  onShow: onShowSession,
-                  onMove: onMove,
-                  onProjectSettings: onProjectSettings,
-                  newThread: _NewThreadButton(
-                    onNew: onNewSession,
-                    onBuiltIn: onNewBuiltInThread,
-                  ),
-                ),
-              ),
             ],
+          ),
+        ),
+        ThreadsPanel(
+          state: state,
+          workspace: workspace,
+          onShow: onShowSession,
+          onMove: onMove,
+          onProjectSettings: onProjectSettings,
+          newThread: _NewThreadButton(
+            onNew: onNewSession,
+            onBuiltIn: onNewBuiltInThread,
           ),
         ),
       ],

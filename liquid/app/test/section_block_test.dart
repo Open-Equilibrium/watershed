@@ -13,6 +13,7 @@ import 'package:liquid/src/workspace/section/section_paragraph.dart';
 import 'package:liquid/src/workspace/section_block.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
+import 'fake_workspace.dart';
 import 'focus_kit.dart';
 import 'page_kit.dart';
 
@@ -54,6 +55,139 @@ void main() {
     expect(sections(), [
       ['Plan', 'New Ideas'],
     ]);
+  });
+
+  testWidgets('typing reads the Section back once it is written, not while', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TextPart('Plan')]);
+    await place(tester, 0, (para: 0, offset: 4));
+    int reads() => kit.fake.asked
+        .where((query) => query.kind == BridgeQueryKind.section)
+        .length;
+    final gate = kit.fake.gate = Completer<void>();
+    kit.fake.gatedKinds = {BridgeMutationKind.editSection};
+    final before = reads();
+    await typeIn(tester, 's');
+    await typeIn(tester, '!');
+    expect(reads(), before);
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(sections(), [
+      ['Plans!'],
+    ]);
+    expect(reads() - before, inInclusiveRange(1, 2));
+  });
+
+  void elsewhere(void Function(String block) change) {
+    final block = kit.blockAt(0);
+    change(block);
+    kit.fake.announce(
+      BridgeResource(
+        kind: BridgeResourceKind.block,
+        page: kit.page,
+        block: block,
+      ),
+    );
+  }
+
+  List<int> indents(WidgetTester tester) => [
+    for (final para in editorOf(tester, 0).model.paras) para.indent,
+  ];
+
+  testWidgets('a paragraph takes the indent it was given elsewhere', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TextPart('Plan\nIdeas')]);
+    elsewhere((block) => kit.fake.paraIndents[block] = [0, 2]);
+    await tester.pumpAndSettle();
+    expect(indents(tester), [0, 2]);
+  });
+
+  testWidgets('Undo after ⇥ gives a paragraph its indent back', (tester) async {
+    await kit.show(tester, const [
+      TextPart('Plan\nIdeas', BridgeTextStyle.bullet),
+    ]);
+    await place(tester, 0, (para: 1, offset: 0));
+    await key(tester, LogicalKeyboardKey.tab);
+    expect(indents(tester), [0, 1]);
+    expect(kit.fake.paraIndents[kit.blockAt(0)], [0, 1]);
+    kit.fake.takeBack = () =>
+        elsewhere((block) => kit.fake.paraIndents[block] = [0, 0]);
+    await kit.workspace.undo();
+    await tester.pumpAndSettle();
+    expect(indents(tester), [0, 0]);
+  });
+
+  testWidgets('a selection in one of several paragraphs added since the '
+      'Section was opened takes a link', (tester) async {
+    await kit.show(tester, const [TextPart('Plan')]);
+    await place(tester, 0, (para: 0, offset: 4));
+    for (final line in ['One', 'Two']) {
+      await key(tester, LogicalKeyboardKey.enter);
+      await typeIn(tester, line);
+    }
+    editorOf(tester, 0).select((para: 2, offset: 0), (para: 2, offset: 3));
+    await tester.pump();
+    await chord(tester, LogicalKeyboardKey.meta, LogicalKeyboardKey.keyK);
+    await tester.enterText(find.byKey(const Key('link address')), 'plan.dev');
+    await tap(tester, find.text('Add link').last);
+    final added = editorOf(tester, 0).model.paras[2];
+    expect(added.marksAt(0)[BridgeMarkKind.link]?.url, 'https://plan.dev');
+  });
+
+  testWidgets('a change from elsewhere that arrives while typed text is being '
+      'written shows once the write is done', (tester) async {
+    await kit.show(tester, const [TextPart('Plan')]);
+    await place(tester, 0, (para: 0, offset: 4));
+    String shown() => editorOf(tester, 0).model.paras.single.text;
+    final acknowledged = kit.fake.ackGate = Completer<void>();
+    await typeIn(tester, 's');
+    elsewhere((block) => kit.fake.texts[block] = '${marker}Our Plans');
+    await tester.pumpAndSettle();
+    expect(shown(), 'Plans');
+    acknowledged.complete();
+    await tester.pumpAndSettle();
+    expect(shown(), 'Our Plans');
+  });
+
+  testWidgets('a change from elsewhere that arrives while typed text is being '
+      'written shows even when that write fails', (tester) async {
+    await kit.show(tester, const [TextPart('Plan')]);
+    await place(tester, 0, (para: 0, offset: 4));
+    String shown() => editorOf(tester, 0).model.paras.single.text;
+    final gate = kit.fake.gate = Completer<void>();
+    kit.fake
+      ..gatedKinds = {BridgeMutationKind.editSection}
+      ..refuseNext = 1;
+    await typeIn(tester, 's');
+    elsewhere((block) => kit.fake.texts[block] = '${marker}Our Plan');
+    await tester.pumpAndSettle();
+    expect(shown(), 'Plans');
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(shown(), 'Our Plan');
+  });
+
+  testWidgets('a Page keeps the heights of its Blocks as one value and reads '
+      'them back at once', (tester) async {
+    await kit.show(tester, [
+      for (var index = 0; index < 6; index++) TextPart('Plan $index'),
+    ]);
+    await tester.pump(const Duration(seconds: 2));
+    bool heights(String key) => key.startsWith('flow height');
+    expect(kit.fake.device.keys.where(heights), hasLength(1));
+
+    final shown = kit.workspace.currentPage.value!;
+    final views = [for (var at = 0; at < 6; at++) shown.at(at)!.id];
+    kit.fake.recalled.clear();
+    final again = PageViews(kit.workspace, kit.page);
+    addTearDown(again.dispose);
+    await tester.runAsync(() => again.viewAt(0));
+    expect(kit.fake.recalled.where(heights), hasLength(1));
+    for (final view in views) {
+      expect(again.floorOf(view), shown.floorOf(view)!.roundToDouble());
+    }
   });
 
   testWidgets('⏎ in the title of a Page with only Tables starts a Section', (

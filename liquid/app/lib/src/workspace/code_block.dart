@@ -110,6 +110,8 @@ class CodeText extends TextEditingController {
 
   final String Function() language;
 
+  ({Object of, TextSpan span})? _shown;
+
   @override
   TextSpan buildTextSpan({
     required BuildContext context,
@@ -123,7 +125,11 @@ class CodeText extends TextEditingController {
         withComposing: withComposing,
       );
     }
-    return highlight(context, text, language: language());
+    final of = (text, language(), context.ws, monoStyle(context));
+    if (_shown case final shown? when shown.of == of) return shown.span;
+    final span = highlight(context, text, language: language());
+    _shown = (of: of, span: span);
+    return span;
   }
 }
 
