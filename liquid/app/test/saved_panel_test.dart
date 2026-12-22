@@ -124,6 +124,40 @@ void main() {
     expect(chat.engines.last.loads, [Uri.parse('https://c.dev/')]);
   });
 
+  testWidgets('a tab on an agent host’s port comes back with its address and '
+      'connects only on Open', (tester) async {
+    Future<ChatBench> far() async {
+      final chat = await start(tester);
+      await chat.state.addHost(
+        'build-box',
+        FakeAgentHost()
+          ..environment = 'env-box'
+          ..threadList = [threadOf('far', title: 'far')],
+      );
+      await chat.state.openThread('far', address: 'build-box', root: acmeRoot);
+      await tester.pumpAndSettle();
+      return chat;
+    }
+
+    List<String> relays(ChatBench chat) => [
+      for (final call in (chat.state.thread.session! as FakeSession).calls)
+        if (call.startsWith('preview open')) call,
+    ];
+
+    final before = await far();
+    await before.openPanel('Browser');
+    await before.browseTo('localhost:3000');
+    expect(relays(before), ['preview open 3000']);
+
+    final chat = await far();
+    expect(chat.addressText, contains('localhost:3000'));
+    expect(relays(chat), isEmpty);
+    expect(chat.engines.single.loads, isEmpty);
+    await tap(tester, find.text('Open'));
+    expect(relays(chat), ['preview open 3000']);
+    expect(chat.engines.single.loads, hasLength(1));
+  });
+
   testWidgets('each thread gets back its own tabs, and a hidden panel stays '
       'hidden', (tester) async {
     final before = await start(tester);
