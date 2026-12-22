@@ -27,6 +27,110 @@ String paceTip(UsagePace pace) => switch (pace) {
   UsagePace.under => 'Under pace: headroom left for the rest of the window',
 };
 
+IconData paceIcon(UsagePace pace) => switch (pace) {
+  UsagePace.ahead => LucideIcons.trendingUp,
+  UsagePace.on => LucideIcons.gauge,
+  UsagePace.under => LucideIcons.trendingDown,
+};
+
+Color? accountAccent(String? hex) {
+  final match = RegExp(r'^#([0-9a-fA-F]{6})$').firstMatch(hex?.trim() ?? '');
+  return match == null
+      ? null
+      : Color(0xFF000000 | int.parse(match.group(1)!, radix: 16));
+}
+
+String resetWindowKey(LimitAccount account, int now) {
+  final window = collectLimitPools([
+    account,
+  ], now).expand(displayWindows).firstOrNull;
+  return window == null ? '' : '${window.kind}:${window.id}';
+}
+
+Future<void> useResetCreditConfirmed(
+  BuildContext context,
+  CreditUses credits,
+  LimitAccount account,
+  String window,
+  ResetChoice choice,
+) async {
+  final confirmed = await showOwnedDialog<bool>(
+    context: context,
+    builder: (context) => ActionDialog(
+      title: 'Use a reset credit?',
+      actions: [
+        Builder(
+          builder: (context) => PrimaryButton(
+            label: 'Use credit',
+            focusable: true,
+            onPressed: () => Navigator.of(context).pop(true),
+          ),
+        ),
+      ],
+      children: [Text(choice.confirmation, style: DangerDialog.text(context))],
+    ),
+  );
+  if (confirmed != true || !context.mounted) return;
+  if (credits.hold(account) != null) return;
+  await credits.use(account, window, choice.creditId);
+}
+
+class ResetCreditButton extends StatelessWidget {
+  const ResetCreditButton({
+    super.key,
+    required this.choice,
+    required this.hold,
+    required this.onPressed,
+  });
+
+  final ResetChoice choice;
+  final CreditHold? hold;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => SecondaryButton(
+    focusable: true,
+    label: hold?.using ?? false ? 'Using…' : choice.action,
+    onPressed: hold != null ? null : onPressed,
+    disabledReason: hold?.reason,
+  );
+}
+
+class HiddenAddress extends StatefulWidget {
+  const HiddenAddress(
+    this.address, {
+    super.key,
+    required this.what,
+    required this.noun,
+    required this.style,
+  });
+
+  final String address;
+  final String what;
+  final String noun;
+  final TextStyle style;
+
+  @override
+  State<HiddenAddress> createState() => _HiddenAddressState();
+}
+
+class _HiddenAddressState extends State<HiddenAddress> {
+  var _revealed = false;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: 'Click to ${_revealed ? 'hide' : 'reveal'} ${widget.noun}',
+    child: InkWell(
+      onTap: () => setState(() => _revealed = !_revealed),
+      child: Semantics(
+        button: true,
+        label: 'Toggle account ${widget.what} visibility',
+        child: Text(_revealed ? widget.address : '•' * 12, style: widget.style),
+      ),
+    ),
+  );
+}
+
 String accountInitials(String email) {
   final [local, ...rest] = email.split('@');
   final initials = [
@@ -72,34 +176,6 @@ class UsageLimitsView extends StatefulWidget {
 }
 
 class _UsageLimitsViewState extends State<UsageLimitsView> {
-  Future<void> _confirm(
-    String window,
-    LimitAccount account,
-    ResetChoice choice,
-  ) async {
-    final confirmed = await showOwnedDialog<bool>(
-      context: context,
-      builder: (context) => ActionDialog(
-        title: 'Use a reset credit?',
-        actions: [
-          Builder(
-            builder: (context) => PrimaryButton(
-              label: 'Use credit',
-              focusable: true,
-              onPressed: () => Navigator.of(context).pop(true),
-            ),
-          ),
-        ],
-        children: [
-          Text(choice.confirmation, style: DangerDialog.text(context)),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-    if (widget.credits.hold(account) != null) return;
-    await widget.credits.use(account, window, choice.creditId);
-  }
-
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -226,11 +302,7 @@ class _UsageLimitsViewState extends State<UsageLimitsView> {
               Tooltip(
                 message: paceTip(pace),
                 child: Icon(
-                  switch (pace) {
-                    UsagePace.ahead => LucideIcons.trendingUp,
-                    UsagePace.on => LucideIcons.gauge,
-                    UsagePace.under => LucideIcons.trendingDown,
-                  },
+                  paceIcon(pace),
                   size: WsMetrics.iconSm,
                   color: ws.textMuted,
                 ),
@@ -343,7 +415,8 @@ class _UsageLimitsViewState extends State<UsageLimitsView> {
         ? math.min(100.0 - remaining, member.refill)
         : 0.0;
     final color =
-        _accent(account.accentColor) ?? driverColor(context, account.driver);
+        accountAccent(account.accentColor) ??
+        driverColor(context, account.driver);
     final label = [
       '$name: $shown% $shownUsageWord',
       ?_until(at, now, 'resets in'),
@@ -418,7 +491,15 @@ class _UsageLimitsViewState extends State<UsageLimitsView> {
         ],
         width: 300,
       );
-      if (choice != null && mounted) await _confirm(key, account, choice);
+      if (choice != null && mounted) {
+        await useResetCreditConfirmed(
+          this.context,
+          widget.credits,
+          account,
+          key,
+          choice,
+        );
+      }
     }
 
     return Builder(
@@ -479,13 +560,6 @@ class _UsageLimitsViewState extends State<UsageLimitsView> {
       ),
     );
   }
-}
-
-Color? _accent(String? hex) {
-  final match = RegExp(r'^#([0-9a-fA-F]{6})$').firstMatch(hex?.trim() ?? '');
-  return match == null
-      ? null
-      : Color(0xFF000000 | int.parse(match.group(1)!, radix: 16));
 }
 
 class _SegmentPainter extends CustomPainter {
@@ -555,7 +629,7 @@ class _SegmentPainter extends CustomPainter {
       old.mark != mark;
 }
 
-class _SegmentDetails extends StatefulWidget {
+class _SegmentDetails extends StatelessWidget {
   const _SegmentDetails({
     required this.account,
     required this.window,
@@ -573,19 +647,8 @@ class _SegmentDetails extends StatefulWidget {
   final ValueChanged<ResetChoice> choose;
 
   @override
-  State<_SegmentDetails> createState() => _SegmentDetailsState();
-}
-
-class _SegmentDetailsState extends State<_SegmentDetails> {
-  var _revealed = false;
-
-  @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final account = widget.account;
-    final hold = widget.hold;
-    final window = widget.window;
-    final now = widget.now;
     final muted = smallStyle(ws.textMuted);
     final text = smallStyle(ws.text);
     final at = resetOf(window);
@@ -611,19 +674,7 @@ class _SegmentDetailsState extends State<_SegmentDetails> {
         children: [
           Text(account.title, style: compactStyle(ws.text, WsMetrics.fwMedium)),
           if (account.email case final email?)
-            Tooltip(
-              message: _revealed
-                  ? 'Click to hide email'
-                  : 'Click to reveal email',
-              child: InkWell(
-                onTap: () => setState(() => _revealed = !_revealed),
-                child: Semantics(
-                  button: true,
-                  label: 'Toggle account email visibility',
-                  child: Text(_revealed ? email : '•' * 12, style: muted),
-                ),
-              ),
-            ),
+            HiddenAddress(email, what: 'email', noun: 'email', style: muted),
           const Divider(height: 1),
           if (account.plan case final plan?) row('Plan', plan),
           if (account.hosts.isNotEmpty)
@@ -636,8 +687,7 @@ class _SegmentDetailsState extends State<_SegmentDetails> {
             ),
           if (timeLeft != null)
             row('Even pace', '${shownUsage(timeLeft)}% $shownUsageWord by now'),
-          if (widget.restores > 0)
-            row('Restores', '+${widget.restores}% of pool'),
+          if (restores > 0) row('Restores', '+$restores% of pool'),
           if (choices.isNotEmpty) const Divider(height: 1),
           for (final choice in choices)
             Row(
@@ -645,13 +695,10 @@ class _SegmentDetailsState extends State<_SegmentDetails> {
               children: [
                 Expanded(child: Text(choice.summary, style: muted)),
                 if (choice.available > 0)
-                  SecondaryButton(
-                    focusable: true,
-                    label: hold?.using ?? false ? 'Using…' : choice.action,
-                    onPressed: hold != null
-                        ? null
-                        : () => widget.choose(choice),
-                    disabledReason: hold?.reason,
+                  ResetCreditButton(
+                    choice: choice,
+                    hold: hold,
+                    onPressed: () => choose(choice),
                   ),
               ],
             ),
