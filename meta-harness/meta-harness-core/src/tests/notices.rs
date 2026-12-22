@@ -123,6 +123,14 @@ async fn compact_and_send_compacts_the_history_once_and_queues_the_messages_behi
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_message_sent_while_a_turn_runs_compacts_nothing() {
+    let running = projection(json!({"runs": [run("r", 1, "running", "m")]}));
+    let (fake, thread) = follow(running, 0).await;
+    thread.send_with("Go on", false, compact()).await.unwrap();
+    assert_eq!(sent(&fake), [queued("Go on")]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_message_that_fails_after_its_compaction_is_sent_again_without_a_second_one() {
     for (refused, first) in [("/compact", 1), ("Go on", 2)] {
         let failed = AtomicBool::new(false);
