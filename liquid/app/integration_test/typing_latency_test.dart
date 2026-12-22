@@ -16,17 +16,17 @@ import 'package:liquid/src/workspace/page_view.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
+import 'measuring.dart';
+
 const blocks = 1000;
 const keystrokes = 300;
-
-double percentile(List<double> sorted, double share) =>
-    sorted[((sorted.length - 1) * share).round()];
 
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   binding.framePolicy = LiveTestWidgetsFlutterBindingFramePolicy.fullyLive;
 
   testWidgets('typing in a long Page', (tester) async {
+    preventAppNap();
     final stem = RustLib.kDefaultExternalLibraryLoaderConfig.stem;
     await RustLib.init(
       externalLibrary: ExternalLibrary.open(
@@ -103,6 +103,7 @@ void main() {
         'p99': percentile(toBuilt, 0.99),
         'max': toBuilt.last,
       },
+      'vsync_to_build_ms': frameStarts(timings),
       'raster_ms': {
         'p50': percentile(raster, 0.5),
         'p99': percentile(raster, 0.99),
