@@ -348,6 +348,7 @@ pub(crate) enum ThreadCall {
         pid: u32,
         port: u16,
     },
+    Terminals,
     TerminalOpen {
         terminal: String,
         cols: u16,

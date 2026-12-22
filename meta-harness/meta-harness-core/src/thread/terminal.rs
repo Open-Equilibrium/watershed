@@ -84,6 +84,19 @@ impl TerminalEvents {
 }
 
 impl Thread {
+    pub(crate) async fn terminals(&self) -> Result<Vec<String>, String> {
+        let told = self.client.first(crate::host::TERMINALS).await?;
+        let listed = told
+            .as_ref()
+            .and_then(|event| event["terminals"].as_array());
+        Ok(listed
+            .ok_or("T3 did not list the terminals.")?
+            .iter()
+            .filter(|terminal| terminal["threadId"] == *self.id)
+            .filter_map(|terminal| terminal["terminalId"].as_str().map(str::to_owned))
+            .collect())
+    }
+
     pub(super) fn terminal_launch(&self, terminal: &str, cols: u16, rows: u16) -> Value {
         let worktree = self
             .worktree()

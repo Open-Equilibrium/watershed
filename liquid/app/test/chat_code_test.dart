@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/events.dart';
@@ -82,6 +84,53 @@ void main() {
     );
   });
 
+  testWidgets('a command never goes into a terminal the host already holds, '
+      'and runs nowhere when that is unknown', (tester) async {
+    Iterable<String> touched(FakeSession session) => session.calls.where(
+      (call) => RegExp('^terminal (open|write)').hasMatch(call),
+    );
+    void prompts(FakeSession session, String terminal) => session.emitTerminal(
+      terminal,
+      const BridgeTerminalEvent(
+        kind: BridgeTerminalKind.snapshot,
+        text: r'prod$ ',
+        status: '',
+        hasRunningSubprocess: false,
+      ),
+    );
+    final chat = await showTwoThreads(
+      tester,
+      transcript: [userMessage(1, 'Go'), reply(1, '```sh\nnpm test\n```')],
+    );
+    final session = chat.session..hostTerminals = ['term-1', 'setup-1'];
+    for (final terminal in ['term-2', 'term-3']) {
+      await tap(tester, _run);
+      prompts(session, 'term-1');
+      prompts(session, terminal);
+      await tester.pumpAndSettle();
+    }
+    expect(session.calls, isNot(contains(startsWith('terminal open term-1'))));
+    expect(session.calls.where((call) => call.startsWith('terminal write')), [
+      r'terminal write term-2 "npm test\r"',
+      r'terminal write term-3 "npm test\r"',
+    ]);
+
+    session.calls.clear();
+    session.terminalsError = 'offline';
+    await tap(tester, _run);
+    expectOne(find.text('The command did not run: offline'));
+    session.terminalsError = null;
+    final listed = session.gates['terminals'] = Completer<void>();
+    await tap(tester, _run);
+    final other = FakeSession(id: 'thread-2');
+    await chat.pick('Add tests', other);
+    listed.complete();
+    await tester.pumpAndSettle();
+    expectOne(find.text('The command did not run: its thread was closed.'));
+    expect(touched(session), isEmpty);
+    expect(touched(other), isEmpty);
+  });
+
   testWidgets('only a whole, visible, single shell command can run', (
     tester,
   ) async {
@@ -136,12 +185,7 @@ void main() {
       await tap(tester, _table);
       await tester.tap(find.text(entry));
       await tester.pump();
-      while (written.isEmpty) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 5)),
-        );
-        await tester.pump();
-      }
+      await pumpUntil(tester, () => written.isNotEmpty);
       await tester.pump(const Duration(seconds: 2));
       return written.removeLast();
     }
