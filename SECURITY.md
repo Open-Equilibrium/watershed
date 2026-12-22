@@ -80,7 +80,9 @@ An agent may ask to move its thread to another host. Its card names the suggeste
 
 An agent may also ask to link another host. Its card only informs: it marks the agent's words as the agent's and shows two fixed commands. ADDRESS in `meta host add ADDRESS` stays a placeholder, since the pairing code goes to that address and an agent must not choose it. Liquid neither links a host nor takes a pairing code. Decline answers T3; Dismiss hides the card until Liquid restarts and leaves the request open.
 
-A person's change to a routine, on the Scheduled tasks page or the agent's card, counts as the person's only for the fields it touched. An edit writes only those, and what the agent changed in the same turn is still held or offered for undo.
+A person's change to a routine, on the Scheduled tasks page or the agent's card, counts as the person's only for the fields it touched. An edit writes only those, and what the agent changed in the same turn is still held or offered for undo. Project, destination, workspace, model and permissions of a routine come from its agent, and the service refuses to change them on the task.
+
+A scheduled task without a persistent agent runs unattended with the permissions its dialog shows before saving, which start at the default of a new thread. Anyone who has a webhook's address can start its run unless the task checks a signature, so the address is a secret: the service sends it only when a person creates the task, opens it or rotates the address, never with the list of tasks, and it stays out of debug output, as do the requests sent to it. After Rotate the old address answers 404. T3 marks what a request puts into the prompt as untrusted. The signing secret stays in T3: Liquid shows only which header is checked, and no edit removes the check.
 
 A persistent agent may edit its name and `instructions.md` in its owner-only memory folder and its thread-bound T3 routines. After a scheduled or webhook turn, Meta-Harness rolls these configuration changes back and holds them in Chat for approval or discard. Person-initiated turns, including mentions, show changes with Undo.
 
