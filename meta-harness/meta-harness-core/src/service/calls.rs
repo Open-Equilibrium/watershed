@@ -60,6 +60,7 @@ pub(super) async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Val
         ThreadCall::ListFiles(directory) => to(thread.list_files(directory.as_deref()).await?),
         ThreadCall::ReadFile(path) => to(thread.read_file(&path).await?),
         ThreadCall::WriteFile { path, contents } => to(thread.write_file(&path, &contents).await?),
+        ThreadCall::Terminals => to(thread.terminals().await?),
         ThreadCall::FileShell => to(thread.file_shell().await?),
         ThreadCall::HtmlRenderPage { attachment, title } => {
             to(thread.html_render_page(&attachment, &title).await?)

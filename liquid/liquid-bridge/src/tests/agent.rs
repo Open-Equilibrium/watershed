@@ -1355,6 +1355,7 @@ fn a_session_reads_searches_attaches_and_drives_a_terminal_through_the_bridge() 
     thread
         .terminal_open("main".to_owned(), 80, 24)
         .expect("the terminal opens");
+    assert_eq!(thread.terminals().expect("terminals"), ["main"]);
     thread
         .terminal_write("main".to_owned(), "true\n".to_owned())
         .expect("input is written");

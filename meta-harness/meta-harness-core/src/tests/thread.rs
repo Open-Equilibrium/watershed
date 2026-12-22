@@ -670,6 +670,39 @@ async fn terminal_commands_stay_in_the_worktree_and_only_close_discards_history(
     }
 }
 
+#[tokio::test]
+async fn a_thread_lists_its_running_terminals_and_attaching_starts_none() {
+    let (fake, thread) = follow_answering(projection(json!({})), 1, |tag, _, id| {
+        let terminal = |thread: &str, terminal: &str, status: &str| {
+            json!({"threadId": thread, "terminalId": terminal, "status": status})
+        };
+        vec![match tag {
+            "subscribeTerminalMetadata" => super::fake_t3::chunk(
+                id,
+                vec![json!({"type": "snapshot", "terminals": [
+                    terminal("thread-1", "term-1", "running"),
+                    terminal("thread-1", "term-2", "exited"),
+                    terminal("thread-2", "term-3", "running"),
+                    terminal("thread-1", "term-4", "starting"),
+                ]})],
+            ),
+            _ => ok(id, json!({})),
+        }]
+    })
+    .await;
+    assert_eq!(thread.terminals().await.unwrap(), ["term-1", "term-4"]);
+
+    let _events = thread.terminal_events("term-1", 100, 30).await.unwrap();
+    fake.received("terminal.attach", 1).await;
+    assert_eq!(
+        fake.payloads("terminal.attach"),
+        [
+            json!({"threadId": "thread-1", "terminalId": "term-1", "cols": 100, "rows": 30,
+            "maxHistoryBytes": 524_288, "supportsSnapshotSequenceState": true})
+        ]
+    );
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_late_answer_keeps_the_tools_someone_chose_in_t3_meanwhile() {
     let waiting = std::sync::Mutex::new(Vec::new());

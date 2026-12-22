@@ -29,6 +29,10 @@ pub(super) async fn check(thread: &remote::Thread) {
         .await
         .expect("the shell prints its prompt and command output");
     }
+    assert_eq!(thread.terminals().await.unwrap(), ["term-1"]);
+    let mut unknown = thread.terminal_events("term-9", 80, 24).await.unwrap();
+    assert!(unknown.recv().await.is_err());
+    assert_eq!(thread.terminals().await.unwrap(), ["term-1"]);
     thread.terminal_resize("term-1", 100, 30).await.unwrap();
     thread.terminal_clear("term-1").await.unwrap();
     thread.terminal_close("term-1").await.unwrap();
