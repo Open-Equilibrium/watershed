@@ -114,7 +114,11 @@ async fn queued_messages_come_in_the_order_they_will_run_and_can_be_moved() {
             "runId": "r2", "beforeRunId": "r3"})
     );
     thread.move_queued(3, None).await.unwrap();
-    assert_eq!(command(&fake)["beforeRunId"], Value::Null);
+    assert_eq!(
+        command(&fake),
+        json!({"type": "queued-run.reorder", "threadId": "thread-1",
+            "runId": "r3", "beforeRunId": null})
+    );
     let gone = thread.move_queued(4, Some(1)).await.unwrap_err();
     assert_eq!(gone, "Turn 1 is not queued.");
 

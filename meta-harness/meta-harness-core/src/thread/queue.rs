@@ -1,8 +1,10 @@
+use std::collections::HashMap;
+
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use super::Thread;
 use super::record::file;
-use super::{Thread, Turn};
 use crate::Attachment;
 use crate::t3::Projection;
 
@@ -30,14 +32,24 @@ pub struct QueuedMessage {
     pub has_context: bool,
 }
 
-pub(super) fn queued_message(projection: &Projection, run: &Value) -> Option<QueuedMessage> {
+pub(super) fn messages(projection: &Projection) -> HashMap<&str, &Value> {
+    projection
+        .messages
+        .iter()
+        .filter_map(|message| Some((message["id"].as_str()?, message)))
+        .collect()
+}
+
+pub(super) fn queued_message(
+    messages: &HashMap<&str, &Value>,
+    run: &Value,
+) -> Option<QueuedMessage> {
     if run["status"] != "queued" {
         return None;
     }
-    let message = projection
-        .messages
-        .iter()
-        .find(|message| message["id"] == run["userMessageId"])
+    let message = run["userMessageId"]
+        .as_str()
+        .and_then(|id| messages.get(id).copied())
         .unwrap_or(&Value::Null);
     let list = |value: &Value| value.as_array().cloned().unwrap_or_default();
     Some(QueuedMessage {
@@ -78,18 +90,6 @@ pub(super) fn position(run: &Value) -> Option<u64> {
     run["queuePosition"]
         .as_u64()
         .or_else(|| run["ordinal"].as_u64())
-}
-
-pub(super) fn in_order(projection: &Projection, turns: &mut [Turn]) {
-    let place = |turn: &Turn| {
-        turn.queued.as_ref()?;
-        let run = projection
-            .runs
-            .iter()
-            .find(|run| run["ordinal"].as_u64() == Some(turn.number))?;
-        Some((position(run), turn.number))
-    };
-    turns.sort_by_cached_key(place);
 }
 
 impl Thread {

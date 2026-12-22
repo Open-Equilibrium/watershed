@@ -77,7 +77,8 @@ pub(super) fn turn_status(run: &Value) -> TurnStatus {
 pub(super) fn turns(projection: &Projection) -> Vec<Turn> {
     let prompts = projection.prompts();
     let ready = checkpoints(projection);
-    let mut turns: Vec<Turn> = projection
+    let messages = super::queue::messages(projection);
+    let mut turns: Vec<_> = projection
         .runs
         .iter()
         .filter(|run| run["status"] != "rolled_back")
@@ -95,7 +96,11 @@ pub(super) fn turns(projection: &Projection) -> Vec<Turn> {
                     removed: count(&file["deletions"]),
                 })
                 .collect();
-            Turn {
+            let queued = super::queue::queued_message(&messages, run);
+            let place = queued
+                .is_some()
+                .then(|| (super::queue::position(run), number));
+            let turn = Turn {
                 number,
                 status: turn_status(run),
                 prompt: prompt_of(&prompts, run).to_owned(),
@@ -106,12 +111,13 @@ pub(super) fn turns(projection: &Projection) -> Vec<Turn> {
                 files,
                 checkpoint: checkpoint.is_some(),
                 retryable: super::setup::retryable(projection, run),
-                queued: super::queue::queued_message(projection, run),
-            }
+                queued,
+            };
+            (place, turn)
         })
         .collect();
-    super::queue::in_order(projection, &mut turns);
-    turns
+    turns.sort_by_key(|(place, _)| *place);
+    turns.into_iter().map(|(_, turn)| turn).collect()
 }
 
 pub(super) fn turn_of(projection: &Projection, record: &Value) -> TurnId {
