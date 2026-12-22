@@ -10,8 +10,15 @@ import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/composer_attachments.dart';
 import 'package:liquid/src/agent/server_browser_tab.dart';
 import 'package:liquid/src/agent/tabs/sliding_tabs.dart';
+import 'package:liquid/src/browser/browser_defaults.dart';
 import 'package:liquid/src/browser/browser_engine.dart';
 import 'package:liquid/src/rust/api/browser.dart';
+import 'package:liquid/src/rust/api/events.dart';
+import 'package:liquid/src/rust/api/markdown.dart';
+import 'package:liquid/src/rust/api/section.dart';
+import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/workspace/markdown_view.dart';
+import 'package:liquid/src/workspace/section/section_links.dart';
 
 import 'chat_kit.dart';
 import 'fake_backend.dart';
@@ -21,6 +28,23 @@ const _page = 'https://example.com';
 final _chip = find.text('Make this larger.');
 final _miniPlayer = find.byKey(const Key('browser mini player'));
 final _serverStatus = find.byKey(const Key('server browser status'));
+
+BridgePasted _linkTo(String url, String text) => BridgePasted(
+  kind: BridgePastedKind.paragraph,
+  paragraph: BridgeParagraph(
+    id: '',
+    style: BridgeTextStyle.paragraph,
+    indent: 0,
+    runs: [
+      BridgeRun(
+        text: text,
+        marks: [BridgeMark(kind: BridgeMarkKind.link, url: url)],
+      ),
+    ],
+  ),
+  language: '',
+  text: '',
+);
 
 void main() {
   setUp(readPlainMarkdown);
@@ -292,5 +316,76 @@ void main() {
     expect(chat.engines.last.loads, [here]);
     expect(chat.actions, contains('browser close t9'));
     expectOne(ChatBench.address);
+  });
+
+  testWidgets('a link of the chat opens where the setting says, and with ⌘ '
+      'always in the default browser', (tester) async {
+    final browsed = <String>[];
+    final browse = Links.browse;
+    Links.browse = (url) async => browsed.add(url);
+    addTearDown(() => Links.browse = browse);
+    ChatMarkdown.read = (text) => [_linkTo(_page, text)];
+    final settings = ChatSettingsController(const ChatSettings());
+    final chat = await showChat(
+      tester,
+      chat: settings,
+      transcript: [
+        userMessage(1, 'Go'),
+        chatItem(
+          item(2, BridgeItemKind.assistantMessage, ended: true),
+          1,
+          'Docs',
+        ),
+      ],
+    );
+    final link = find.textRange.ofSubstring('Docs');
+    await tester.tapOnText(link);
+    await tester.pumpAndSettle();
+    expect(browsed, [_page]);
+    expect(chat.engines, isEmpty);
+
+    settings.change(
+      settings.value.copyWith(
+        browser: const BrowserDefaults(openLinksInApp: true),
+      ),
+    );
+    await tester.tapOnText(link);
+    await tester.pumpAndSettle();
+    expect(browsed, hasLength(1));
+    expect(chat.addressText, _page);
+    expect(chat.engines.single.loads, [Uri.parse(_page)]);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await tester.tapOnText(link);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.pumpAndSettle();
+    expect(browsed, [_page, _page]);
+    expect(chat.engines.single.loads, hasLength(1));
+  });
+
+  testWidgets('the address bar searches with the chosen engine and the device '
+      'toolbar opens at the chosen size', (tester) async {
+    final chat = await showChat(
+      tester,
+      chat: ChatSettingsController(
+        const ChatSettings(
+          browser: BrowserDefaults(
+            search: SearchEngine.ecosia,
+            viewport: (
+              width: 640,
+              height: 480,
+              preset: null,
+              aspectRatio: null,
+            ),
+          ),
+        ),
+      ),
+    );
+    await chat.openPanel('Browser');
+    expectOne(find.byKey(const Key('browser device toolbar')));
+    await chat.browseTo('two words');
+    expect(chat.engines.single.loads, [
+      Uri.parse('https://www.ecosia.org/search?q=two%20words'),
+    ]);
   });
 }

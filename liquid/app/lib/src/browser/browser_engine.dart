@@ -11,7 +11,7 @@ import 'browser_failure.dart';
 import 'browser_pick.dart';
 import 'browser_viewport.dart';
 
-const _zoomLevels = <double>[
+const browserZoomLevels = <double>[
   0.25,
   0.33,
   0.5,
@@ -33,8 +33,13 @@ const _zoomLevels = <double>[
 
 double zoomStep(double zoom, int by) {
   if (by == 0) return 1.0;
-  final index = _zoomLevels.lastIndexWhere((level) => level <= zoom + 0.001);
-  return _zoomLevels[math.max(0, math.min(index + by, _zoomLevels.length - 1))];
+  final index = browserZoomLevels.lastIndexWhere(
+    (level) => level <= zoom + 0.001,
+  );
+  return browserZoomLevels[math.max(
+    0,
+    math.min(index + by, browserZoomLevels.length - 1),
+  )];
 }
 
 class BrowserStatus {
@@ -175,7 +180,7 @@ abstract interface class BrowserEngine {
 }
 
 class BrowserPage extends ChangeNotifier {
-  BrowserPage(BrowserEngineFactory create) {
+  BrowserPage(BrowserEngineFactory create, {this._zoom = 1, this._viewport}) {
     _engine = create(_report);
     _picks = _engine.pickMessages.listen(_pickMessage);
     _separateClosed = _engine.separateClosed.listen((_) => _leftWindow());
@@ -188,7 +193,7 @@ class BrowserPage extends ChangeNotifier {
   final _annotations = StreamController<BrowserPickSubmitted>.broadcast();
   final _failures = StreamController<String>.broadcast();
   BrowserStatus _status = const BrowserStatus();
-  var _zoom = 1.0;
+  double _zoom;
   var _query = '';
   BrowserFind? _found;
   DeviceViewport? _viewport;

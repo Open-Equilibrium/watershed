@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/semantics.dart';
 
+import '../agent/pull_request_order.dart';
 import '../agent/right_panel.dart';
 import '../agent/session_menus.dart';
 import '../agent/issue_views.dart';
@@ -62,6 +63,7 @@ class RepositoryListPage extends StatefulWidget {
 
 const _rowHeight = 34.0;
 const _menuWidth = 32.0;
+const _titleRoom = 240.0;
 const _narrowColumns = {'title', 'number'};
 
 BridgeSourceTabSetup _setup(
@@ -93,6 +95,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
   final _peekFocus = FocusNode(debugLabel: 'repository peek');
   final _menu = GlobalKey<MenuButtonState<VoidCallback>>();
   final _hover = ValueNotifier<String?>(null);
+  final _sizes = PullRequestSizes();
 
   BridgeSource? _source;
   String? _environment;
@@ -118,6 +121,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     super.initState();
     _reads = widget.reads ?? SessionRepositoryReads(widget.session);
     widget.state.sources(widget.open.area).addListener(_sourcesChanged);
+    _sizes.addListener(() => setState(() {}));
     _rereads = widget.state.rereads.listen((source) {
       if (source == widget.open.source) unawaited(_reread());
     });
@@ -139,6 +143,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     _grid.dispose();
     _peekFocus.dispose();
     _hover.dispose();
+    _sizes.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -255,6 +260,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     if (!keep || chosen.id != _tab?.id) return _select(chosen);
     final before = _query();
     setState(() => _tab = chosen);
+    _measure();
     if (_query() != before) _refresh();
   }
 
@@ -322,6 +328,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
   void _changed() {
     if (!mounted) return;
     setState(() {});
+    _measure();
     final problem = _list?.problem;
     final repository = _source?.repository;
     if (_checkoutHosts == null &&
@@ -442,19 +449,72 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
 
   List<RepositoryColumn> get _columns => columnsOf(_kind);
 
-  List<RepositoryColumn> _shownColumns({required bool narrow}) => [
-    for (final column in _columns)
-      if (!_hidden.contains(column.id) &&
-          (!narrow ||
-              _narrowColumns.contains(column.id) ||
-              column.id == (_sort ?? 'updated')))
-        column,
-  ];
+  List<RepositoryColumn> _shownColumns(double width) {
+    bool kept(RepositoryColumn column) =>
+        _narrowColumns.contains(column.id) || column.id == (_sort ?? 'updated');
+    final shown = [
+      for (final column in _columns)
+        if (!_hidden.contains(column.id) && (_peek == null || kept(column)))
+          column,
+    ];
+    var room = width - 2 * WsMetrics.space4 - _menuWidth - _titleRoom;
+    for (final column in shown) {
+      room -= column.width;
+    }
+    for (final column in shown.reversed.toList()) {
+      if (room >= 0) break;
+      if (_narrowColumns.contains(column.id)) continue;
+      shown.remove(column);
+      room += column.width;
+    }
+    return shown;
+  }
 
   List<RepositoryRow> _visible(RepositoryList list) {
     final sort = _sort;
     if (sort == null) return list.rows;
+    if (_pullRequestSort case final by?) return _ranked(list.rows, by);
     return [...list.rows]..sort((a, b) => compareRows(sort, a, b));
+  }
+
+  PullRequestSort? get _pullRequestSort =>
+      _kind == BridgeSourceList.pullRequests
+      ? PullRequestSort.named(_sort)
+      : null;
+
+  List<RepositoryRow> _ranked(List<RepositoryRow> rows, PullRequestSort by) {
+    final pulls = {
+      for (final row in rows)
+        if (row is PullRequestRow) row.summary: row,
+    };
+    final groups = by == PullRequestSort.blocked
+        ? groupPullRequests([...pulls.keys])
+        : {
+            PullRequestGroup.others: [...pulls.keys],
+          };
+    return [
+      for (final MapEntry(key: group, value: held) in groups.entries)
+        for (final pull in sortPullRequests(
+          held,
+          by,
+          size: _sizes.of,
+          group: group,
+        ))
+          pulls[pull]!,
+    ];
+  }
+
+  void _measure() {
+    final list = _list;
+    final checkout = list?.checkout;
+    if (list == null || checkout == null) return;
+    if (_pullRequestSort?.measures != true) return;
+    unawaited(
+      _sizes.read(checkout.git, [
+        for (final row in list.rows)
+          if (row is PullRequestRow) row.summary,
+      ], project: checkout.root),
+    );
   }
 
   RepositoryRow? _moveFocus(int by, RepositoryList list) {
@@ -916,9 +976,19 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     WsPalette ws,
     BridgeSourceRepository repository,
     RepositoryList list,
+  ) => LayoutBuilder(
+    builder: (context, box) =>
+        _table(context, ws, repository, list, _shownColumns(box.maxWidth)),
+  );
+
+  Widget _table(
+    BuildContext context,
+    WsPalette ws,
+    BridgeSourceRepository repository,
+    RepositoryList list,
+    List<RepositoryColumn> columns,
   ) {
     final rows = _visible(list);
-    final columns = _shownColumns(narrow: _peek != null);
     final now = DateTime.now();
     final header = Container(
       height: 30,

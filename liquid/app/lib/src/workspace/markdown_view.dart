@@ -206,7 +206,7 @@ class _MarkdownViewState extends State<MarkdownView> {
         if (source != null && openSource != null) {
           return openSource(source.source, source.list, source.tab);
         }
-        unawaited(Links.browse(url));
+        unawaited(Links.open(url));
       };
     _taps.add(tap);
     return tap;
@@ -423,9 +423,12 @@ class _MarkdownViewState extends State<MarkdownView> {
           for (final run in paragraph.runs)
             TextSpan(
               text: run.text,
-              style: markedStyle(base, {
-                for (final mark in run.marks) mark.kind: mark,
-              }, ws),
+              style: markedStyle(
+                base,
+                {for (final mark in run.marks) mark.kind: mark},
+                ws,
+                context.look,
+              ),
               recognizer: _open(_url(run)),
             ),
         ],

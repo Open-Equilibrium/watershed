@@ -201,10 +201,16 @@ class _FileEditorState extends State<FileEditor> {
   CodeLines get _shown {
     final width = _wrapAt;
     final style = monoStyle(context);
+    final scaler = MediaQuery.textScalerOf(context);
     final known = _lines;
-    return known != null && known.matches(_text.text, width)
+    return known != null && known.matches(_text.text, style, scaler, width)
         ? known
-        : _lines = CodeLines(_text.text, style: style, width: width);
+        : _lines = CodeLines(
+            _text.text,
+            style: style,
+            scaler: scaler,
+            width: width,
+          );
   }
 
   LineRange? get _selected {

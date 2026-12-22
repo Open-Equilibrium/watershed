@@ -11,6 +11,7 @@ enum PanelKind {
   files('Files', LucideIcons.files, 'F'),
   diff('Diff', LucideIcons.fileDiff, 'D'),
   pullRequest('Pull request', LucideIcons.gitPullRequest, 'P'),
+  linked('Linked items', LucideIcons.link, 'L'),
   subagents('Subagents', LucideIcons.bot, 'A');
 
   const PanelKind(this.label, this.icon, this.letter);

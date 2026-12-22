@@ -6,11 +6,14 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/markdown_view.dart';
 import 'git_list.dart';
+import 'reactions.dart';
 
 class PullRequestTimeline extends StatelessWidget {
-  const PullRequestTimeline({super.key, required this.events});
+  const PullRequestTimeline({super.key, required this.events, this.onReact});
 
   final List<BridgeTimelineEvent> events;
+  final Future<bool> Function(String subject, String content, bool reacted)?
+  onReact;
 
   @override
   Widget build(BuildContext context) {
@@ -24,15 +27,18 @@ class PullRequestTimeline extends StatelessWidget {
     }
     return ListView.builder(
       itemCount: events.length,
-      itemBuilder: (context, index) => _EventRow(event: events[index]),
+      itemBuilder: (context, index) =>
+          _EventRow(event: events[index], onReact: onReact),
     );
   }
 }
 
 class _EventRow extends StatelessWidget {
-  const _EventRow({required this.event});
+  const _EventRow({required this.event, required this.onReact});
 
   final BridgeTimelineEvent event;
+  final Future<bool> Function(String subject, String content, bool reacted)?
+  onReact;
 
   @override
   Widget build(BuildContext context) {
@@ -71,6 +77,14 @@ class _EventRow extends StatelessWidget {
                   Text(event.text, style: TextStyle(color: ws.text))
                 else if (event.text.trim().isNotEmpty)
                   MarkdownView(text: event.text, chat: true),
+                if (event.id case final id?)
+                  ReactionBar(
+                    key: ValueKey(id),
+                    reactions: event.reactions ?? const [],
+                    canReact: onReact != null,
+                    onReact: (content, reacted) async =>
+                        await onReact?.call(id, content, reacted) ?? false,
+                  ),
               ],
             ),
           ),

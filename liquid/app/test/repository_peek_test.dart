@@ -100,6 +100,24 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('columns that do not fit leave from the end, and the title stays '
+      'readable', (tester) async {
+    await pump(tester);
+    for (final (width, last, left) in [
+      (1700.0, 'Created', null),
+      (1100.0, 'Checks', 'Created'),
+      (420.0, '#', 'Status'),
+    ]) {
+      await tester.binding.setSurfaceSize(Size(width, 900));
+      await tester.pumpAndSettle();
+      expect(find.text(last), findsOne, reason: '$width');
+      if (left != null) expect(find.text(left), findsNothing, reason: '$width');
+      final title = tester.getTopLeft(find.text('Title')).dx;
+      final number = tester.getTopLeft(find.text('#')).dx;
+      expect(number - title, greaterThanOrEqualTo(240), reason: '$width');
+    }
+  });
+
   testWidgets('a click opens the pull request beside the list, which keeps '
       'Title, # and the sorted column', (tester) async {
     await pump(tester);

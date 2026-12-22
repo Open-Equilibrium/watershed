@@ -98,7 +98,30 @@ String linkHost(String url) {
   return uri.host.isEmpty ? url : uri.host;
 }
 
+bool get linkModifierHeld {
+  final keys = HardwareKeyboard.instance;
+  return keys.isMetaPressed ||
+      keys.isControlPressed ||
+      keys.isShiftPressed ||
+      keys.isAltPressed;
+}
+
 abstract final class Links {
+  static bool Function(Uri url)? inApp;
+
+  static bool openedInApp(String url) {
+    final uri = Uri.tryParse(url);
+    return uri != null &&
+        (uri.isScheme('http') || uri.isScheme('https')) &&
+        uri.host.isNotEmpty &&
+        !linkModifierHeld &&
+        (inApp?.call(uri) ?? false);
+  }
+
+  static Future<void> open(String url) async {
+    if (!openedInApp(url)) await browse(url);
+  }
+
   static Future<void> Function(String url) browse = (url) async {
     if (pastedAddress(url) == null ||
         url.startsWith(pageLink) ||

@@ -263,8 +263,8 @@ class ItemTile extends StatelessWidget {
                       bottom: text.trim().isEmpty ? 0 : WsMetrics.space1,
                     ),
                     child: ConstrainedBox(
-                      constraints: const BoxConstraints(
-                        maxWidth: readingWidth * 0.8,
+                      constraints: BoxConstraints(
+                        maxWidth: context.look.chatWidth.bubble,
                       ),
                       child: SentFiles(
                         state: state,
@@ -276,8 +276,8 @@ class ItemTile extends StatelessWidget {
                   Align(
                     alignment: Alignment.centerRight,
                     child: Container(
-                      constraints: const BoxConstraints(
-                        maxWidth: readingWidth * 0.8,
+                      constraints: BoxConstraints(
+                        maxWidth: context.look.chatWidth.bubble,
                       ),
                       padding: const EdgeInsets.symmetric(
                         horizontal: WsMetrics.space5,

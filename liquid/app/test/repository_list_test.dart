@@ -765,6 +765,31 @@ void main() {
     expect(h.fake.tabUpdates.single.$3.sort, 'title');
   });
 
+  listTest('a View tab sorts its pull requests by merge readiness and says '
+      'what blocks each', (h) async {
+    git
+      ..listed = [
+        prOf(1, 'Large', repository: 'o/r'),
+        prOf(2, 'Broken', checksState: 'failing', repository: 'o/r'),
+        prOf(3, 'Small', repository: 'o/r'),
+      ]
+      ..sizes[1] = const BridgeLineCount(added: 90, removed: 10)
+      ..sizes[3] = const BridgeLineCount(added: 1, removed: 0);
+    await h.mount();
+    expect(git.measured, isEmpty);
+    await h.tap(find.byKey(const Key('sort')));
+    await h.tap(find.text('Merge readiness'));
+    expect(h.fake.tabUpdates.single.$3.sort, 'ready');
+    expect(git.measured, [1, 2, 3]);
+    final tops = [
+      for (final number in [3, 1, 2])
+        h.tester.getTopLeft(find.byKey(Key('row $number'))).dy,
+    ];
+    expect(tops, [...tops]..sort());
+    expectOne(find.text('Checks failing'));
+    expect(find.text('Ready to merge'), findsNWidgets(2));
+  });
+
   test('issues sorted by number count up', () {
     final rows = [
       for (final number in [100, 9, 10]) IssueRow(_issue(number, 'Issue')),
@@ -1040,7 +1065,14 @@ void main() {
     git.listed = [prOf(230, 'Slow tests', checksState: 'pending')];
     await h.mount();
     final (icon, _) = rollupIcon('pending', WsPalette.light);
-    expectOne(inside(find.byKey(const Key('row 230')), find.byIcon(icon)));
+    final row = find.byKey(const Key('row 230'));
+    expect(
+      inside(row, find.byIcon(icon)),
+      findsNWidgets(2),
+      reason: 'the Status and the Checks cell',
+    );
+    expectOne(inside(row, find.text('Pending')));
+    expectOne(inside(row, find.text('Checks running')));
   });
 
   listTest('the list title is the page heading', (h) async {

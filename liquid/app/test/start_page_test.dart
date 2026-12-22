@@ -485,7 +485,106 @@ void main() {
     },
   );
 
+  testWidgets('the confirmation settings decide whether archiving and deleting '
+      'ask first', (tester) async {
+    final chat = await show(
+      tester,
+      chat: const ChatSettings(confirmArchive: true, confirmDelete: false),
+      threads: [
+        threadOf('thread-2', title: 'Fix login'),
+        threadOf('thread-3', title: 'Add tests', worktree: '/worktrees/add'),
+      ],
+    );
+    await chat.choose('Fix login', ['Archive thread']);
+    expectOne(find.text('Archive thread “Fix login”?'));
+    expect(project.calls, isNot(contains('archive thread-2 true')));
+    await tap(
+      tester,
+      find.descendant(
+        of: find.byType(Dialog),
+        matching: find.text('Archive thread'),
+      ),
+    );
+    expect(project.calls, contains('archive thread-2 true'));
+    await tap(tester, find.byKey(const Key('status undo')));
+    expect(project.calls, contains('archive thread-2 false'));
+    await chat.choose('Add tests', ['Delete']);
+    expect(project.calls.last, 'delete thread-3 worktree=false');
+  });
+
+  testWidgets(
+    'a new thread says that it uses the fallback model, and one click '
+    'goes back to the default',
+    (tester) async {
+      final chat = await showChat(
+        tester,
+        open: null,
+        clock: () => DateTime(2026, 12, 22, 9),
+        prepare: (host) {
+          project = host
+            ..providerList = [
+              providerOf(
+                models: [
+                  modelOf('claude-opus-5-5', 'Claude Opus 5.5'),
+                  modelOf('claude-sonnet-5-5', 'Claude Sonnet 5.5'),
+                ],
+              ),
+            ]
+            ..fallbackFor = (wanted) => wanted.model == 'claude-opus-5-5'
+                ? BridgeModelFallback(
+                    choice: choiceOf('claude-sonnet-5-5'),
+                    provider: 'Claude',
+                    resetsMs: DateTime(
+                      2026,
+                      12,
+                      22,
+                      14,
+                      30,
+                    ).millisecondsSinceEpoch,
+                  )
+                : null;
+        },
+      );
+      expectOne(find.text('Using Claude Sonnet 5.5'));
+      expectOne(find.textContaining('Claude is out of usage · resets '));
+      await tap(tester, find.text('Use Claude Opus 5.5'));
+      expectNone(find.text('Using Claude Sonnet 5.5'));
+      await chat.submit('Fix login');
+      expect(
+        project.calls.single,
+        startsWith('start Fix login claude-opus-5-5'),
+      );
+    },
+  );
+
   group('Settings', () {
+    testWidgets('Archive finds a thread by its words, and says when none '
+        'matches', (tester) async {
+      await show(
+        tester,
+        threads: [
+          threadOf('thread-2', title: 'Fix the login', archived: true),
+          threadOf('thread-3', title: 'Run tests', archived: true),
+        ],
+      );
+      await openSettings(tester, 'Archive');
+      final search = find.byKey(const Key('archive search'));
+      await tester.enterText(search, 'login FIX');
+      await tester.pumpAndSettle();
+      expectOne(inSettings(find.text('Fix the login')));
+      expectNone(inSettings(find.text('Run tests')));
+      await tester.enterText(search, 'billing');
+      await tester.pumpAndSettle();
+      expectOne(find.text('No matching archived threads'));
+      await tap(tester, find.byTooltip('Clear search'));
+      expectOne(inSettings(find.text('Run tests')));
+      await tester.enterText(search, 'billing');
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expectOne(inSettings(find.text('Fix the login')));
+    });
+
     testWidgets('Chat sets the permissions a new thread starts with', (
       tester,
     ) async {

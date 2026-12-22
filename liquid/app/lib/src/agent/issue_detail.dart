@@ -16,7 +16,7 @@ import '../theme/tokens.g.dart';
 import '../workspace/markdown_view.dart';
 import 'failures.dart';
 import 'git_list.dart';
-import 'issue_reactions.dart';
+import 'reactions.dart';
 
 final _drafts = <String, ({String body, String audience})>{};
 final _draftsChanged = ValueNotifier<int>(0);
@@ -420,7 +420,7 @@ class _IssueDetailViewState extends State<IssueDetailView> with Listening {
           else
             MarkdownView(text: _detail.body, chat: true),
           if (_detail.reactions case final reactions?)
-            IssueReactionBar(
+            ReactionBar(
               reactions: reactions,
               canReact: _detail.canReact,
               onReact: (content, reacted) => _react(null, content, reacted),
@@ -503,7 +503,7 @@ class _IssueDetailViewState extends State<IssueDetailView> with Listening {
                     ],
                   ),
                   MarkdownView(text: comment.body, chat: true),
-                  IssueReactionBar(
+                  ReactionBar(
                     key: ValueKey(comment.id),
                     reactions: comment.reactions,
                     canReact: _detail.canReact,
