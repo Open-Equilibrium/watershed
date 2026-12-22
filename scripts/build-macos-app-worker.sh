@@ -4,9 +4,8 @@ root="$PROJECT_DIR/../../.."
 target_dir="${CARGO_TARGET_DIR:-$root/target}"
 destination="$TARGET_BUILD_DIR/$EXECUTABLE_FOLDER_PATH"
 
-pinned=$(cat "$root/liquid/office.lock" "$root/scripts/install-office-viewer.mjs" | shasum -a 256 | cut -d " " -f 1)
-if [ "$(cat "$root/liquid/app/assets/office/engine/installed.txt" 2>/dev/null)" != "$pinned" ]; then
-    echo "error: the pinned Office viewer is missing: run node scripts/install-office-viewer.mjs" >&2
+if ! (cd "$root/liquid/app/assets/office" && shasum -a 256 -c --status engine/installed.txt); then
+    echo "error: the pinned Office viewer is missing or changed: run node scripts/install-office-viewer.mjs" >&2
     exit 1
 fi
 

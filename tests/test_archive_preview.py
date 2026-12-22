@@ -71,7 +71,7 @@ console.log(JSON.stringify(results));
 
 def preview(*files):
     cases = [{**case, "data": base64.b64encode(case["data"]).decode()} for case in files]
-    result = subprocess.run(["node", "--input-type=module", "-e", PROGRAM, *map(str, SCRIPTS)], check=True, text=True,
+    result = subprocess.run(["node", "--input-type=module", "-e", PROGRAM, *map(str, SCRIPTS)], check=True, encoding="utf-8",
                             capture_output=True, input=json.dumps(cases))
     return json.loads(result.stdout)
 
@@ -171,7 +171,7 @@ class ArchivePreview(unittest.TestCase):
 
     def test_the_names_of_a_listing_have_a_total_size(self):
         for listed, said in (((100_000, 80), "100000"), ((2_049, 4_096), "archive-names-too-long")):
-            done = subprocess.run(["node", "--input-type=module", "-e", PROGRAM, *map(str, SCRIPTS)], check=True, text=True,
+            done = subprocess.run(["node", "--input-type=module", "-e", PROGRAM, *map(str, SCRIPTS)], check=True, encoding="utf-8",
                                   capture_output=True, input="[]", env={**os.environ, "LISTED": json.dumps(listed)})
             self.assertEqual(done.stdout.strip(), said)
 

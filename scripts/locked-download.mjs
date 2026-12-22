@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { createWriteStream, readFileSync } from "node:fs";
+import { createWriteStream, readFileSync, renameSync, rmSync } from "node:fs";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
@@ -13,9 +13,18 @@ export async function downloadLocked({ name, url, file, algorithm, encoding, exp
   } catch (error) {
     throw new Error(`download ${url}: ${error.cause?.message ?? error.message}`);
   }
-  if (!response.ok) throw new Error(`download ${url}: ${response.status}`);
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new Error(`download ${url}: ${response.status}`);
+  }
+  const unverified = `${file}.unverified`;
   const hash = createHash(algorithm);
   const stream = Readable.fromWeb(response.body).on("data", chunk => hash.update(chunk));
-  await pipeline(stream, createWriteStream(file));
-  if (hash.digest(encoding) !== expected) throw new Error(`${name} failed ${algorithm.toUpperCase()} verification`);
+  try {
+    await pipeline(stream, createWriteStream(unverified));
+    if (hash.digest(encoding) !== expected) throw new Error(`${name} failed ${algorithm.toUpperCase()} verification`);
+    renameSync(unverified, file);
+  } finally {
+    rmSync(unverified, { force: true });
+  }
 }

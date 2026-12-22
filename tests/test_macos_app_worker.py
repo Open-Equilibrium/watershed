@@ -41,12 +41,19 @@ class AppWorker(unittest.TestCase):
         project = root / "repo/liquid/app"
         project.mkdir(parents=True)
         (root / "out").mkdir()
-        inputs = {"liquid/office.lock": "lock\n", "scripts/install-office-viewer.mjs": "install\n"}
-        for name, text in inputs.items():
+        files = {"../../../office.lock": "lock\n", "../../../../scripts/install-office-viewer.mjs": "install\n",
+                 "engine/docx.pack": "engine", "fonts/a.zst": "font"}
+        office = root / "liquid/app/assets/office"
+        office.mkdir(parents=True)
+        for path, text in files.items():
+            name = os.path.relpath(os.path.normpath(office / path), root)
             (root / name).parent.mkdir(parents=True, exist_ok=True)
             (root / name).write_text(text)
-        installed = root / "liquid/app/assets/office/engine/installed.txt"
-        installed.parent.mkdir(parents=True)
+        installed = office / "engine/installed.txt"
+
+        def inventory(older=None):
+            return "".join(f"{hashlib.sha256((text + 'older' * (path == older)).encode()).hexdigest()}  {path}\n"
+                           for path, text in files.items())
         cargo = root / "cargo"
         cargo.write_text("""#!/bin/sh
 set -eu
@@ -64,13 +71,19 @@ chmod +x "$out/$bin"
         env = dict(PATH=f"{root}:{os.environ['PATH']}", PROJECT_DIR=str(project), TARGET_BUILD_DIR=str(root),
                    EXECUTABLE_FOLDER_PATH="out", ARCHS="arm64", CODE_SIGNING_ALLOWED="NO")
         command = ["sh", "scripts/build-macos-app-worker.sh"]
-        for stale in (None, "older"):
-            if stale:
+        hashless = root / "hashless"
+        hashless.mkdir()
+        (hashless / "shasum").write_text("#!/bin/sh\nexit 127\n")
+        (hashless / "shasum").chmod(0o755)
+        refusals = [(None, env), ("", env), *((inventory(older), env) for older in files),
+                    (inventory(), env | {"PATH": f"{hashless}:{env['PATH']}"})]
+        for stale, using in refusals:
+            if stale is not None:
                 installed.write_text(stale)
-            refused = run(*command, env=env)
+            refused = run(*command, env=using)
             self.assertNotEqual(refused.returncode, 0)
             self.assertIn("run node scripts/install-office-viewer.mjs", refused.stderr)
-        installed.write_text(hashlib.sha256("".join(inputs.values()).encode()).hexdigest())
+        installed.write_text(inventory())
         for target in ({}, {"CARGO_TARGET_DIR": str(root / "custom")}):
             run(*command, env=env | target, check=True)
             for name in ("liquid-app-worker", "liq"):

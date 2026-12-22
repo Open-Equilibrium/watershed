@@ -1,9 +1,12 @@
+import base64
+import hashlib
 import io
 import json
 import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 import zipfile
@@ -44,7 +47,29 @@ VALUES = {
     "static_accessor_GLOBAL_THIS", "static_accessor_SELF", "static_accessor_WINDOW", "warn"}
 ANSWERS = {
     "globalThis.fetch = async () => new Response('forged')": "failed SHA-512 verification",
-    "globalThis.fetch = async () => { throw new TypeError('offline') }": "download https://registry.npmjs.org/"}
+    "globalThis.fetch = async () => new Response('gone', { status: 404 })": "404",
+    "globalThis.fetch = async () => { throw new TypeError('offline') }": "download https://packages.invalid/"}
+
+
+PACKAGES = ("docx", "xlsx", "pptx", "fonts", "fonts-latin", "fonts-cjk")
+PACKED = {
+    "docx": ("dist/generated/edit/docx_edit_bg.wasm",), "xlsx": ("dist/generated/xlsx_wasm_lean_bg.wasm",),
+    "pptx": ("dist/generated/pptx_wasm_lean_bg.wasm", "dist/generated/metafile_svg_wasm_bg.wasm"),
+    "fonts": ("dist/decoder/fontpack.wasm",)}
+
+
+def package(name):
+    places = (".", "./editor", "./layout", "./layout/render", "./yrs", "./headless")
+    manifest = json.dumps({"exports": {place: {"import": "./dist/index.js"} for place in places}})
+    files = {"package.json": manifest, "dist/index.js": "export const at = 1;", f"assets/{name}.zst": name,
+             **{path: path for path in PACKED.get(name, ())}}
+    held = io.BytesIO()
+    with tarfile.open(fileobj=held, mode="w:gz") as archive:
+        for path, text in files.items():
+            info = tarfile.TarInfo(f"package/{path}")
+            info.size = len(text)
+            archive.addfile(info, io.BytesIO(text.encode()))
+    return held.getvalue()
 
 
 def word(*paragraphs):
@@ -84,6 +109,7 @@ class OfficeViewer(unittest.TestCase):
         self.assertGreater(len(said["layout"]["pages"]), len(said["open"]["pages"]))
         self.assertEqual({key for page in said["layout"]["pages"] for key in page}, {"width", "height"})
         self.assertEqual(said["paint"], {"bitmap": "pixels", "vectors": []})
+        self.assertIn("Clause", "".join(span["text"] for span in said["text"]))
         self.assertLessEqual({key for span in said["text"] for key in span},
                              {"text", "left", "top", "size", "transform", "dir", "link", "title", "after"})
         self.assertEqual(said["bookmark"].keys(), {"index", "y"})
@@ -103,19 +129,69 @@ class OfficeViewer(unittest.TestCase):
         own = {name for name in names if "__wbindgen_" in name}
         self.assertLessEqual(names - own, CLOCK | CHANCE | VALUES)
 
-    def test_a_forged_or_missing_download_installs_nothing_and_says_why(self):
+    def installer(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        for name in ("scripts/install-office-viewer.mjs", "scripts/locked-download.mjs", "liquid/office.lock"):
+        for name in ("scripts/install-office-viewer.mjs", "scripts/locked-download.mjs"):
             (root / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(ROOT / name, root / name)
         office = root / "liquid/app/assets/office"
-        (office / "engine").mkdir(parents=True)
-        for answer, reason in ANSWERS.items():
-            done = subprocess.run(["node", "--import", f"data:text/javascript,{answer}",
-                                   root / "scripts/install-office-viewer.mjs"], text=True, capture_output=True, timeout=60)
-            self.assertNotEqual(done.returncode, 0)
-            self.assertIn(reason, done.stderr)
-            self.assertEqual([path for path in office.rglob("*") if path.is_file()], [])
+        for part in ("engine", "fonts"):
+            (office / part).mkdir(parents=True)
+            (office / part / "LICENSE").write_text(part)
+        archives = {f"/{name}.tgz": package(name) for name in PACKAGES}
+        (root / "liquid/office.lock").write_text("".join(
+            f"@betteroffice/{name} 1 https://packages.invalid/{name}.tgz "
+            f"{base64.b64encode(hashlib.sha512(archives[f'/{name}.tgz']).digest()).decode()}\n" for name in PACKAGES))
+
+        def install(answer=None):
+            served = {path: base64.b64encode(data).decode() for path, data in archives.items()}
+            answer = answer or f"const held = {json.dumps(served)}; globalThis.fetch = async (url) => " \
+                "new Response(Buffer.from(held[new URL(url).pathname], 'base64'))"
+            (root / "answer.mjs").write_text(answer)
+            command = ["node", "--import", (root / "answer.mjs").as_uri(), root / "scripts/install-office-viewer.mjs"]
+            return self.enterContext(subprocess.Popen(command, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE))
+
+        def files():
+            return {str(path.relative_to(office)): path.read_bytes() for path in office.rglob("*") if path.is_file()}
+        return office, install, files
+
+    def test_a_failed_download_keeps_what_was_installed_and_says_why(self):
+        office, install, files = self.installer()
+        before = files()
+        for installs in (False, True):
+            if installs:
+                self.assertEqual(install().wait(60), 0)
+                before = {**files(), "engine/docx.pack": b"changed"}
+                (office / "engine/docx.pack").write_bytes(b"changed")
+            for answer, reason in ANSWERS.items():
+                failed = install(answer)
+                self.assertIn(reason, failed.communicate(timeout=60)[1])
+                self.assertNotEqual(failed.returncode, 0)
+                self.assertEqual(files(), before)
+
+    def test_an_installation_is_whole_and_repaired_when_a_file_is_missing_or_changed(self):
+        office, install, files = self.installer()
+        self.assertEqual(install().wait(60), 0)
+        whole = files()
+        self.assertEqual(set(whole), {"engine/LICENSE", "engine/installed.txt", "engine/docx.pack", "engine/xlsx.pack", "engine/pptx.pack",
+                                      "fonts/LICENSE", "fonts/fonts.zst", "fonts/fonts-latin.zst", "fonts/fonts-cjk.zst"})
+        offline = next(answer for answer in ANSWERS if "offline" in answer)
+        self.assertEqual(install(offline).wait(60), 0)
+        (office / "fonts/fonts-cjk.zst").unlink()
+        self.assertNotEqual(install(offline).wait(60), 0)
+        self.assertEqual(install().wait(60), 0)
+        (office / "engine/xlsx.pack").write_bytes(b"changed")
+        self.assertEqual(install().wait(60), 0)
+        self.assertEqual(files(), whole)
+
+    def test_installers_that_run_at_once_leave_one_whole_installation(self):
+        office, install, files = self.installer()
+        (office / ".install-claim").write_text("99999999")
+        for _ in range(3):
+            running = [install() for _ in range(4)]
+            self.assertEqual([run.wait(60) for run in running], [0] * 4, [run.stderr.read() for run in running])
+            self.assertEqual(len(files()), 9)
+            (office / "fonts/fonts.zst").unlink()
 
     @unittest.skipUnless(sys.platform == "darwin" and APP.is_dir(), "needs the built macOS app")
     def test_the_app_ships_the_viewer_with_its_licenses(self):

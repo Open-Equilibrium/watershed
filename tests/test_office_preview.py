@@ -44,7 +44,7 @@ WORD = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 def opened(*files):
     paths = [str(PREVIEWS / f"{name}.js") for name in SCRIPTS.split()]
     cases = [{"password": None, **case, "data": base64.b64encode(case["data"]).decode()} for case in files]
-    result = subprocess.run(["node", "--input-type=module", "-e", PROGRAM, *paths], check=True, text=True,
+    result = subprocess.run(["node", "--input-type=module", "-e", PROGRAM, *paths], check=True, encoding="utf-8",
                             capture_output=True, input=json.dumps(cases))
     return json.loads(result.stdout)
 
@@ -183,15 +183,15 @@ class OfficePreviewTests(unittest.TestCase):
         row = '<row r="{0}"><c r="A{0}"><v>1</v></c></row>'
         good, far, many, odd, entity = opened(
             workbook(f"<sheetData>{row.format(1)}</sheetData>"),
-            workbook('<sheetData><row r="1"><c r="XFD1"><v>1</v></c></row></sheetData>'),
+            workbook('<sheetData><row r="1"><c r="A1"><v>7</v></c><c r="XFD1"><v>1</v></c></row></sheetData>'),
             workbook(f'<sheetData>{"".join(row.format(at) for at in range(1, 250100))}</sheetData>'),
             workbook('<sheetData><row r="1"><c r="nowhere"><v>1</v></c></row></sheetData>'),
             workbook("<sheetData/>", {"xl/styles.xml": '<!DOCTYPE a [<!ENTITY b "c">]><styleSheet/>'}))
         self.assertFalse(good["truncated"])
         self.assertEqual(good["view"]["digitWidth"], 7)
         self.assertTrue(far["truncated"])
-        self.assertNotIn("XFD1", far["parts"]["xl/worksheets/one.xml"])
-        self.assertTrue(many == "workbook-too-many-rows" or many["truncated"], str(many)[:200])
+        self.assertEqual(re.findall('<c r="([^"]+)"><v>([^<]*)', far["parts"]["xl/worksheets/one.xml"]), [("A1", "7")])
+        self.assertEqual(many, "workbook-too-many-rows")
         self.assertEqual(odd, "workbook-cell-coordinates")
         self.assertIn(entity, ("office-xml-declarations", "xml-invalid"))
 
@@ -203,7 +203,8 @@ class OfficePreviewTests(unittest.TestCase):
         self.assertFalse(good["truncated"])
         self.assertIn("<w:t>text</w:t>", good["parts"]["word/document.xml"])
         self.assertTrue(long["truncated"])
-        self.assertLess(len(long["parts"]["word/document.xml"]), 8 * 1024 * 1024)
+        self.assertEqual(long["parts"]["word/document.xml"].count(paragraph), 50_000)
+        self.assertTrue(long["parts"]["word/document.xml"].endswith(f"{paragraph}</w:body></w:document>"))
         self.assertEqual((climbing, none), ("word-limited-archive-paths", "office-not-open-xml"))
 
     def test_a_word_document_keeps_no_way_out_but_web_and_mail_links(self):

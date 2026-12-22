@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempDisposableSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { basename, join, posix } from "node:path";
+import { copyFileSync, existsSync, mkdirSync, mkdtempDisposableSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { join, posix } from "node:path";
+import { setTimeout } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import { downloadLocked, lockLines } from "./locked-download.mjs";
@@ -24,10 +25,45 @@ const KINDS = {
 };
 const IMPORT = /(?:(?:^|[;}\s])(?:import|export)\s*(?:[\w*{}\s,$]+?\s*from\s*)?|\bimport\(\s*)["']([^"'\n]+)["']/g;
 const office = fileURLToPath(new URL("../liquid/app/assets/office/", import.meta.url));
-const lock = new URL("../liquid/office.lock", import.meta.url);
-const pinned = createHash("sha256").update(readFileSync(lock)).update(readFileSync(fileURLToPath(import.meta.url))).digest("hex");
-const stamp = join(office, "engine", "installed.txt");
-if (existsSync(stamp) && readFileSync(stamp, "utf8") === pinned) process.exit(0);
+const lock = join(office, "../../../office.lock");
+const INPUTS = ["../../../office.lock", "../../../../scripts/install-office-viewer.mjs"];
+const INVENTORY = "installed.txt";
+const digest = path => createHash("sha256").update(readFileSync(path)).digest("hex");
+
+function installed() {
+  const stamp = join(office, "engine", INVENTORY);
+  if (!existsSync(stamp)) return false;
+  const held = readFileSync(stamp, "utf8").trimEnd().split("\n").map(line => line.split("  "));
+  return INPUTS.every((path, at) => held[at]?.[1] === path)
+    && held.every(([expected, path]) => existsSync(join(office, path)) && digest(join(office, path)) === expected);
+}
+if (installed()) process.exit(0);
+
+const claim = join(office, ".install-claim");
+const claimed = () => {
+  try {
+    const holder = Number(readFileSync(claim, "utf8"));
+    return holder === 0 || process.kill(holder, 0);
+  } catch (error) {
+    return error.code === "EPERM";
+  }
+};
+for (const until = Date.now() + 10 * 60_000; ;) {
+  try {
+    writeFileSync(claim, `${process.pid}`, { flag: "wx" });
+    break;
+  } catch (error) {
+    if (error.code !== "EEXIST") throw error;
+  }
+  if (!claimed()) rmSync(claim, { force: true });
+  else if (Date.now() > until) throw new Error(`another installation holds ${claim}`);
+  else await setTimeout(100);
+}
+process.on("exit", () => rmSync(claim, { force: true }));
+if (installed()) process.exit(0);
+for (const file of readdirSync(office)) {
+  if (file.startsWith(".install-") && !claim.endsWith(file)) rmSync(join(office, file), { recursive: true });
+}
 
 using temp = mkdtempDisposableSync(join(office, ".install-"));
 const folder = name => join(temp.path, name);
@@ -72,15 +108,35 @@ function pack({ roots, binaries }) {
   return gzipSync(Buffer.concat([Buffer.from(list + "\n"), ...files.values()]), { level: 9 });
 }
 
-for (const part of ["engine", "fonts"]) {
-  const target = join(office, part);
-  mkdirSync(target, { recursive: true });
-  for (const file of readdirSync(target)) if (!file.startsWith("LICENSE")) rmSync(join(target, file));
+const parts = ["fonts", "engine"];
+for (const part of parts) {
+  mkdirSync(folder(`new/${part}`), { recursive: true });
+  copyFileSync(join(office, part, "LICENSE"), folder(`new/${part}/LICENSE`));
 }
-for (const [kind, parts] of Object.entries(KINDS)) writeFileSync(join(office, "engine", `${kind}.pack`), pack(parts));
+for (const [kind, wanted] of Object.entries(KINDS)) writeFileSync(folder(`new/engine/${kind}.pack`), pack(wanted));
 for (const name of ["fonts", "fonts-latin", "fonts-cjk"]) {
   for (const file of readdirSync(join(folder(name), "assets"))) {
-    if (file.endsWith(".zst")) copyFileSync(join(folder(name), "assets", file), join(office, "fonts", basename(file)));
+    if (file.endsWith(".zst")) copyFileSync(join(folder(name), "assets", file), folder(`new/fonts/${file}`));
   }
 }
-writeFileSync(stamp, pinned);
+const inventory = [
+  ...INPUTS.map(path => [digest(join(office, path)), path]),
+  ...parts.flatMap(part => readdirSync(folder(`new/${part}`)).sort().map(file => [digest(folder(`new/${part}/${file}`)), `${part}/${file}`])),
+];
+writeFileSync(folder(`new/engine/${INVENTORY}`), inventory.map(line => line.join("  ") + "\n").join(""));
+
+mkdirSync(folder("old"));
+const moved = [];
+const move = (from, to) => {
+  renameSync(from, to);
+  moved.push([from, to]);
+};
+try {
+  for (const part of parts) {
+    move(join(office, part), folder(`old/${part}`));
+    move(folder(`new/${part}`), join(office, part));
+  }
+} catch (error) {
+  for (const [from, to] of moved.reverse()) renameSync(to, from);
+  throw error;
+}
