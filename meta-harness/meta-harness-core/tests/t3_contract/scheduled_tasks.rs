@@ -181,6 +181,36 @@ pub(crate) async fn without_an_agent(host: &remote::Host, home: &Path) {
         "an edit keeps the signature check: {refused:?}"
     );
 
+    let continued = TaskEdit {
+        destination: Some(TaskDestination::Continue),
+        ..TaskEdit::default()
+    };
+    host.change_task(id, TaskChange::Edit(continued.into()))
+        .await
+        .unwrap();
+    let still_checked = async |delivery: Delivery| {
+        let task = live().await;
+        assert_eq!(task.automation.delivery, Some(delivery));
+        assert_eq!(task.webhook, Some(checked.clone()));
+        assert!(post(&address, "closed").await >= 400);
+        assert!(post_signed(&address, "closed", Some(REPLACED)).await >= 400);
+        assert!(post_signed(&address, "closed", Some(SIGNING)).await < 300);
+    };
+    let steered = TaskChange::Delivery(Delivery::SteerOrStart);
+    host.change_task(id, steered).await.unwrap();
+    still_checked(Delivery::SteerOrStart).await;
+    assert!(post_signed(&address, "reopened", Some(SIGNING)).await < 300);
+    let bound = settle("the signed request binds a thread", async || {
+        live().await.thread
+    })
+    .await;
+    let bound = project.open(&bound).await.unwrap();
+    bound
+        .set_automation_delivery(id, Delivery::Queue)
+        .await
+        .unwrap();
+    still_checked(Delivery::Queue).await;
+
     let replaced = TaskChange::Edit(check(Some(REPLACED)).into());
     host.change_task(id, replaced).await.unwrap();
     assert!(post_signed(&address, "closed", Some(SIGNING)).await >= 400);
