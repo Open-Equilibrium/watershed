@@ -25,8 +25,15 @@ const _policy =
     'worker-src blob:; img-src blob: data:; font-src blob: data:; '
     "style-src 'unsafe-inline'; ";
 const _scripts = [
-  'unpack', 'crypt', 'xml', 'external_url', 'workbook', 'word_parts', //
-  'office_lock', 'office_archive', 'office',
+  'unpack',
+  'crypt',
+  'xml',
+  'external_url',
+  'workbook',
+  'word_parts',
+  'office_lock',
+  'office_archive',
+  'office',
 ];
 final _officeName = RegExp(r'\.(docx|xlsx|pptx)$', caseSensitive: false);
 final _enginePart = RegExp(

@@ -27,8 +27,11 @@ const _scripts = [
   'xml',
   'image_size',
   'document_xml',
-  'open_document_lock', //
-  'open_document', 'rich_text', 'office_archive', 'document_pages',
+  'open_document_lock',
+  'open_document',
+  'rich_text',
+  'office_archive',
+  'document_pages',
 ];
 final _documentName = RegExp(r'\.(odt|ods|odp|rtf)$', caseSensitive: false);
 

@@ -525,7 +525,14 @@ void main() {
   test('names sort by their numbers', () {
     final names = ['b', 'a10', 'a9', 'a09b', 'a1b10', 'a1b2', 'a', 'a1.txt'];
     expect(names..sort(compareNames), [
-      'a', 'a1.txt', 'a1b2', 'a1b10', 'a9', 'a09b', 'a10', 'b', //
+      'a',
+      'a1.txt',
+      'a1b2',
+      'a1b10',
+      'a9',
+      'a09b',
+      'a10',
+      'b',
     ]);
   });
 

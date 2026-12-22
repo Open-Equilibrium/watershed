@@ -242,7 +242,7 @@ function wordPartTypes() {
         return false;
       return (
         [...(roles.get(path) ?? [])].some((role) => WORD_BINARY_PARTS.has(role)) ||
-        /^(?:image|audio|video|font)\//i.test(type) ||
+        /^(?:image|audio|video|font)[/]/i.test(type) ||
         /^(?:png|jpe?g|gif|webp|bmp|tiff?|ico|bin|sigs|cer|ttf|otf|odttf|woff2?)$/.test(extension) ||
         type === 'application/octet-stream' ||
         type === 'application/vnd.openxmlformats-package.digital-signature-origin'
