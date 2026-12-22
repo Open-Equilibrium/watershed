@@ -1,6 +1,6 @@
 use crate::{
     Attachment, AttachmentKind, Outgoing, PreviewAnnotation, PreviewElement, ReviewComment,
-    composer,
+    ThreadReference, composer,
 };
 
 fn element(id: usize, html: &str) -> PreviewElement {
@@ -59,6 +59,33 @@ fn a_screenshot_binds_only_to_one_matching_image() {
             assert!(records[0].get("screenshotContextId").is_none());
         }
     }
+}
+
+#[test]
+fn a_thread_added_to_a_message_goes_along_as_a_record_the_agent_can_read() {
+    let side = ThreadReference {
+        environment: "env-1".into(),
+        thread: "thread-2".into(),
+        title: "Why [this]?\n".into(),
+    };
+    let (text, context) = composer::message(
+        "Use it.",
+        &Outgoing {
+            threads: vec![side],
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let record = &context.unwrap()["records"][0];
+    assert_eq!(record["kind"], "thread");
+    assert_eq!(record["environmentId"], "env-1");
+    assert_eq!(record["threadId"], "thread-2");
+    assert_eq!(record["title"], "Why this ?");
+    let id = record["contextId"].as_str().unwrap();
+    assert_eq!(
+        text,
+        format!("[Why this ?](t3-context://v1/thread/{id}) Use it.")
+    );
 }
 
 #[test]

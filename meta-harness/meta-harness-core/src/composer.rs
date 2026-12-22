@@ -1,7 +1,10 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::{Attachment, PreviewAnnotation, ReviewComment, annotation, review};
+use crate::{
+    Attachment, PreviewAnnotation, ReviewComment, ThreadReference, annotation, review,
+    thread_reference,
+};
 
 const RECORDS_MAX: usize = 200;
 const SERIALIZED_MAX: usize = 16_000_000;
@@ -12,6 +15,7 @@ pub struct Outgoing {
     pub attachments: Vec<Attachment>,
     pub review_comments: Vec<ReviewComment>,
     pub preview_annotations: Vec<PreviewAnnotation>,
+    pub threads: Vec<ThreadReference>,
 }
 
 pub(crate) fn message(text: &str, outgoing: &Outgoing) -> Result<(String, Option<Value>), String> {
@@ -19,16 +23,17 @@ pub(crate) fn message(text: &str, outgoing: &Outgoing) -> Result<(String, Option
         review_comments: comments,
         preview_annotations: annotations,
         attachments,
+        threads,
     } = outgoing;
     let too_many = || format!("A message carries at most {RECORDS_MAX} context records.");
-    if comments.len() + annotations.len() > RECORDS_MAX {
+    if comments.len() + annotations.len() + threads.len() > RECORDS_MAX {
         return Err(too_many());
     }
     let shots: Vec<Option<Value>> = annotations
         .iter()
         .map(|annotation| annotation::screenshot(annotation, attachments))
         .collect();
-    let count = comments.len() + annotations.len() + shots.iter().flatten().count();
+    let count = comments.len() + annotations.len() + threads.len() + shots.iter().flatten().count();
     if count > RECORDS_MAX {
         return Err(too_many());
     }
@@ -44,6 +49,11 @@ pub(crate) fn message(text: &str, outgoing: &Outgoing) -> Result<(String, Option
         references.push(reference);
         records.push(record);
         records.extend(shot);
+    }
+    for thread in threads {
+        let (reference, record) = thread_reference::entry(thread);
+        references.push(reference);
+        records.push(record);
     }
     if records.is_empty() {
         return Ok((text.to_owned(), None));

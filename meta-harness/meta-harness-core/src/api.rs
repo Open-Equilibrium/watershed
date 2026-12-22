@@ -258,6 +258,7 @@ pub(crate) enum ProjectCall {
         thread: ThreadSummary,
         worktree: bool,
     },
+    DeleteUnused(String),
     Archive {
         thread: String,
         archived: bool,
@@ -310,6 +311,7 @@ pub(crate) enum ThreadCall {
         #[serde(default)]
         thread: Option<String>,
     },
+    SideChat(Option<String>),
     SetPermissions(Permissions),
     SetModel(ModelChoice),
     SetTools {

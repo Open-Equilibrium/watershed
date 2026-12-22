@@ -12,12 +12,11 @@ use crate::api::{AgentsCall, ThreadCall};
 use crate::handoff::Handoff;
 use crate::thread::TurnStatus;
 use crate::{
-    AgentEvent, Permissions, SetChoice, StartThread, Thread, Workspace, arrival, handoff,
-    thread_sets,
+    AgentEvent, Permissions, SetChoice, StartThread, Thread, ThreadReference, Workspace, arrival,
+    handoff, thread_reference, thread_sets,
 };
 
 pub(super) const RETRY: Duration = Duration::from_secs(10);
-const MAX_LABEL_CHARS: usize = 200;
 
 type Found = (AgentChangeKind, Option<String>, Option<String>);
 
@@ -469,15 +468,14 @@ async fn send_mention(
         .await?
         .open(thread)
         .await?;
-    let label = label(&source.title());
-    let context_id = crate::t3::fresh_id("ctx");
     let message = crate::t3::fresh_id("msg");
-    let context = json!({"version": 1, "records": [{
-        "version": 1, "contextId": context_id, "label": label, "kind": "thread",
-        "environmentId": shared.host.environment_id().await?,
-        "threadId": thread, "title": label,
-    }]});
-    let sent = format!("Mentioned in [{label}](t3-context://v1/thread/{context_id}): {text}");
+    let (reference, record) = thread_reference::entry(&ThreadReference {
+        environment: shared.host.environment_id().await?,
+        thread: thread.to_owned(),
+        title: source.title(),
+    });
+    let context = json!({"version": 1, "records": [record]});
+    let sent = format!("Mentioned in {reference}: {text}");
     target.post_with_context(&message, &sent, context).await?;
     let agent = named(shared, &agent.id)?;
     agents::add_mention(&shared.store.db(), &agent, thread, &message, text)?;
@@ -503,20 +501,6 @@ async fn mentions(shared: &Shared, source: &str) -> Result<Value, String> {
         }
     }
     to(mentions)
-}
-
-fn label(title: &str) -> String {
-    let clean = title
-        .replace(['[', ']', '\\', '\r', '\n'], " ")
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ");
-    let clean: String = clean.chars().take(MAX_LABEL_CHARS).collect();
-    if clean.is_empty() {
-        "Chat".to_owned()
-    } else {
-        clean
-    }
 }
 
 fn named(shared: &Shared, name: &str) -> Result<Agent, String> {

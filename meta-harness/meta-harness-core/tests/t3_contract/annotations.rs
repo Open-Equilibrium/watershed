@@ -1,5 +1,5 @@
 use super::*;
-use meta_harness_core::{AttachmentKind, Outgoing, ReviewComment};
+use meta_harness_core::{AttachmentKind, Outgoing, ReviewComment, ThreadReference};
 use serde_json::Value;
 const PIXEL: &[u8] = b"\x89PNG\r\n\x1a\nattachment";
 
@@ -79,6 +79,11 @@ pub(super) async fn stored_records(host: &remote::Host, home: &Path) {
                 review_comments: vec![comment.clone()],
                 preview_annotations: vec![annotation, bare],
                 attachments: vec![shot.clone()],
+                threads: vec![ThreadReference {
+                    environment: host.environment_id().await.unwrap(),
+                    thread: thread.id().to_owned(),
+                    title: "Side chat".into(),
+                }],
             },
         )
         .await
@@ -88,8 +93,9 @@ pub(super) async fn stored_records(host: &remote::Host, home: &Path) {
     let record = thread.record().await.unwrap();
     let message = user_message(&record, "Please fix it");
     let records = message["context"]["records"].as_array().unwrap();
-    assert_eq!(records.len(), 4);
+    assert_eq!(records.len(), 5);
     let find = |kind: &str| records.iter().find(|r| r["kind"] == kind).unwrap();
+    assert_eq!(find("thread")["threadId"], thread.id());
     let image = find("image");
     let stored = find("preview-annotation");
     assert_eq!(

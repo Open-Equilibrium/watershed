@@ -228,6 +228,31 @@ async fn a_worktree_is_removed_only_if_no_other_thread_joined_it_while_its_threa
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_side_chat_closed_unused_is_deleted_and_one_with_a_message_stays() {
+    for kept in [false, true] {
+        let fake = Fake::start(move |tag, _, id| match tag {
+            "orchestration.getThreadLinkMetadata" if kept => {
+                vec![ok(id, json!({"thread-1": {"projectId": "p1"}}))]
+            }
+            "orchestration.subscribeShell" => vec![super::fake_t3::chunk(
+                id,
+                vec![json!({"snapshot": {"projects": [{"id": "p1"}], "threads": []}})],
+            )],
+            _ => vec![ok(id, json!({}))],
+        })
+        .await;
+        let gone = crate::host::delete_unused(&fake.client().await, "thread-1")
+            .await
+            .unwrap();
+        assert_eq!(gone, !kept);
+        let sent = &fake.payloads("orchestration.dispatchCommand")[0];
+        assert_eq!(sent["type"], "thread.delete");
+        assert_eq!(sent["threadId"], "thread-1");
+        assert_eq!(sent["onlyIfUnused"], true);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_start_with_tools_launches_into_the_empty_thread_an_interrupted_one_left() {
     use super::fake_t3::{chunk, fail};
     use super::thread::{SUBSCRIBE, projection, run};
