@@ -242,3 +242,112 @@
 .c { width: 40px; height: 20px; margin: 10px; animation: call 1s linear infinite; } @keyframes call { 0% { box-shadow: 0 0 0 2px red; } 50% { box-shadow: 4px 4px 0 blue, inset 9px 3px 0 #0a0; } 100% { box-shadow: inset 4px 4px 0 blue, inset 9px 3px 0 #0a0; } }
 ---
 <div className="page"><div className="c" /></div>
+
+=== half-way-between-other-looks at=0 paint=2 widths=300
+@keyframes big { from { width: 20px; } to { width: 90px; } } @keyframes turn { from { direction: ltr; } to { direction: rtl; } } @keyframes dark { from { writing-mode: vertical-rl; } to { writing-mode: vertical-rl; } } @keyframes picture { from { background-image: linear-gradient(#a00, #a00); } to { background-image: linear-gradient(#00a, #00a); } } @keyframes order { from { z-index: 1; } to { z-index: 5; } } @keyframes line { from { line-height: 10px; } to { line-height: 30px; } } @keyframes flow { from { flex-grow: 1; } to { flex-grow: 3; } } @keyframes grid { from { grid-template-columns: 20px 1fr; } to { grid-template-columns: 60px 1fr; } } @keyframes clip { from { clip-path: inset(0); } to { clip-path: inset(10px 20px); } } @keyframes gap { from { gap: 0; } to { gap: 20px; } } @keyframes ratio { from { aspect-ratio: 1; } to { aspect-ratio: 3; } }
+.page { font: 10px/1.6 Ahem; width: 300px; } .page > div { animation: 10s linear -6s paused both; margin-bottom: 4px; }
+.page > .big { animation-name: big; width: 20px; height: 10px; background: #0a0; } .page > .turn { animation-name: turn; background: #dde; } .page > .dark { animation-name: dark; background: Canvas; color: CanvasText; } .page > .picture { animation-name: picture; height: 10px; } .page > .line { animation-name: line; background: #fc9; } .row { display: flex; } .row > i { height: 10px; flex: 1 1 0; background: #a00; } .row > .flow { animation: flow 10s linear -6s paused both; background: #00a; } .page > .grid { animation-name: grid; display: grid; height: 10px; } .grid > i:first-child { background: #a00; } .grid > i:last-child { background: #0aa; } .page > .clip { animation-name: clip; height: 40px; background: #a0a; } .page > .gap { animation-name: gap; display: flex; } .gap > i { width: 30px; height: 10px; background: #333; } .page > .ratio { animation-name: ratio; width: 40px; background: #880; }
+---
+<div className="page"><div className="big" /><div className="turn">XX</div><div className="dark">XX</div><div className="picture" /><div className="line">XX</div><div className="row"><i className="flow" /><i /></div><div className="grid"><i /><i /></div><div className="clip" /><div className="gap"><i /><i /></div><div className="ratio" /></div>
+
+=== half-way-between-unlike-turns at=0 paint=2 widths=300
+.page { position: relative; height: 200px; } .page > div { position: absolute; width: 30px; height: 20px; left: 40px; background: linear-gradient(90deg, #a00 50%, #00a 50%); animation: 10s linear -4s paused both; }
+@keyframes one { from { transform: rotate(40deg) scale(1.5); } to { transform: translateX(80px) skewX(20deg); } } @keyframes two { from { transform: scale(2) rotate(10deg); } to { transform: rotate(200deg); } } @keyframes three { from { transform: translateX(20px) rotate(0deg); } to { transform: translateX(60px) scale(2, 0.5) rotate(90deg); } } @keyframes four { from { transform: none; } to { transform: matrix(0, 1, -1, 0, 100, 10); } } @keyframes five { from { transform: perspective(200px) rotateY(40deg); } to { transform: translateX(100px) rotateX(50deg); } }
+.page > .a { top: 10px; animation-name: one; } .page > .b { top: 50px; animation-name: two; } .page > .c { top: 90px; animation-name: three; } .page > .d { top: 130px; animation-name: four; } .page > .e { top: 170px; animation-name: five; }
+---
+<div className="page"><div className="a" /><div className="b" /><div className="c" /><div className="d" /><div className="e" /></div>
+
+=== sizes-half-way at=300,600 paint=2 widths=300
+.page { font: 10px/1.6 Ahem; width: 300px; } .page > div { background: #dde; margin-bottom: 2px; animation: 1s linear both; }
+@keyframes k0 { from { height: auto; } to { height: 40px; } } .page > .c0 {  animation-name: k0; }
+@keyframes k1 { from { width: 40px; } to { width: 50%; } } .page > .c1 {  animation-name: k1; }
+@keyframes k2 { from { width: auto; } to { width: 50px; } } .page > .c2 {  animation-name: k2; }
+@keyframes k3 { from { width: 10%; } to { width: calc(50% - 10px); } } .page > .c3 {  animation-name: k3; }
+@keyframes k4 { from { line-height: normal; } to { line-height: 40px; } } .page > .c4 {  animation-name: k4; }
+@keyframes k5 { from { line-height: 1; } to { line-height: 3; } } .page > .c5 {  animation-name: k5; }
+@keyframes k6 { from { font-size: 10px; } to { font-size: 30px; } } .page > .c6 {  animation-name: k6; }
+@keyframes k7 { from { letter-spacing: normal; } to { letter-spacing: 10px; } } .page > .c7 {  animation-name: k7; }
+@keyframes k8 { from { word-spacing: normal; } to { word-spacing: 20px; } } .page > .c8 {  animation-name: k8; }
+@keyframes k9 { from { text-indent: 0; } to { text-indent: 50%; } } .page > .c9 {  animation-name: k9; }
+@keyframes k10 { from { padding: 0; } to { padding: 5%; } } .page > .c10 {  animation-name: k10; }
+@keyframes k11 { from { margin-left: auto; } to { margin-left: 60px; } } .page > .c11 { width: 30px; animation-name: k11; }
+@keyframes k12 { from { display: block; } to { display: none; } } .page > .c12 {  animation-name: k12; }
+@keyframes k13 { from { border-width: 0; } to { border-width: 9px; } } .page > .c13 { border: 0 solid #a00; animation-name: k13; }
+@keyframes k14 { from { border: 1px solid #a00; } to { border: 9px dashed #00a; } } .page > .c14 {  animation-name: k14; }
+@keyframes k15 { from { column-count: 1; } to { column-count: 3; } } .page > .c15 {  animation-name: k15; }
+@keyframes k16 { from { min-height: 0; } to { min-height: 40px; } } .page > .c16 {  animation-name: k16; }
+@keyframes k17 { from { max-width: none; } to { max-width: 80px; } } .page > .c17 {  animation-name: k17; }
+@keyframes k18 { from { max-width: 100px; } to { max-width: 20px; } } .page > .c18 {  animation-name: k18; }
+@keyframes k19 { from { tab-size: 2; } to { tab-size: 8; } } .page > .c19 { white-space: pre; animation-name: k19; }
+@keyframes k20 { from { font-weight: 100; } to { font-weight: 900; } } .page > .c20 { font-family: Ahem; animation-name: k20; }
+@keyframes k21 { from { position: static; left: 0; } to { position: relative; left: 50px; } } .page > .c21 {  animation-name: k21; }
+---
+<div className="page"><div className="c0">X X&#9;X</div><div className="c1">X X&#9;X</div><div className="c2">X X&#9;X</div><div className="c3">X X&#9;X</div><div className="c4">X X&#9;X</div><div className="c5">X X&#9;X</div><div className="c6">X X&#9;X</div><div className="c7">X X&#9;X</div><div className="c8">X X&#9;X</div><div className="c9">X X&#9;X</div><div className="c10">X X&#9;X</div><div className="c11">X X&#9;X</div><div className="c12">X X&#9;X</div><div className="c13">X X&#9;X</div><div className="c14">X X&#9;X</div><div className="c15">X X&#9;X</div><div className="c16">X X&#9;X</div><div className="c17">X X&#9;X</div><div className="c18">X X&#9;X</div><div className="c19">X X&#9;X</div><div className="c20">X X&#9;X</div><div className="c21">X X&#9;X</div></div>
+
+=== looks-half-way at=300,600 paint=2 widths=300
+.page { font: 10px/1.6 Ahem; width: 300px; } .page > div { background: #9ac; height: 20px; width: 80px; float: left; margin: 0 10px 6px; animation: 1s linear both; }
+@keyframes k0 { from { background-size: auto; } to { background-size: 10px 10px; } } .page > .c0 { background-image: linear-gradient(#a00, #00a); animation-name: k0; }
+@keyframes k1 { from { background-size: 10px 10px; } to { background-size: 50% 100%; } } .page > .c1 { background-image: linear-gradient(#a00, #00a); animation-name: k1; }
+@keyframes k2 { from { background-size: cover; } to { background-size: 10px 10px; } } .page > .c2 { background-image: linear-gradient(#a00, #00a); animation-name: k2; }
+@keyframes k3 { from { clip-path: circle(5px); } to { clip-path: circle(50%); } } .page > .c3 {  animation-name: k3; }
+@keyframes k4 { from { clip-path: circle(5px); } to { clip-path: inset(3px); } } .page > .c4 {  animation-name: k4; }
+@keyframes k5 { from { clip-path: polygon(0 0, 100% 0, 50% 100%); } to { clip-path: polygon(0 100%, 100% 100%, 50% 0); } } .page > .c5 {  animation-name: k5; }
+@keyframes k6 { from { clip-path: none; } to { clip-path: inset(5px); } } .page > .c6 {  animation-name: k6; }
+@keyframes k7 { from { filter: none; } to { filter: invert(1); } } .page > .c7 {  animation-name: k7; }
+@keyframes k8 { from { filter: invert(1); } to { filter: grayscale(1); } } .page > .c8 {  animation-name: k8; }
+@keyframes k9 { from { filter: brightness(2); } to { filter: brightness(1) invert(1); } } .page > .c9 {  animation-name: k9; }
+@keyframes k10 { from { border-radius: 0; } to { border-radius: 50%; } } .page > .c10 {  animation-name: k10; }
+@keyframes k11 { from { border-radius: 2px; } to { border-radius: 20px / 5px; } } .page > .c11 {  animation-name: k11; }
+@keyframes k12 { from { box-shadow: inset 0 0 0 4px #a00; } to { box-shadow: 0 0 0 4px #00a; } } .page > .c12 {  animation-name: k12; }
+@keyframes k13 { from { box-shadow: none; } to { box-shadow: inset 0 0 0 4px #00a; } } .page > .c13 {  animation-name: k13; }
+@keyframes k14 { from { outline: 0 solid #a00; } to { outline: 4px solid #00a; } } .page > .c14 {  animation-name: k14; }
+@keyframes k15 { from { background-color: transparent; } to { background-color: #a00; } } .page > .c15 {  animation-name: k15; }
+@keyframes k16 { from { color: red; } to { color: currentcolor; } } .page > .c16 {  animation-name: k16; }
+@keyframes k17 { from { mix-blend-mode: normal; } to { mix-blend-mode: multiply; } } .page > .c17 {  animation-name: k17; }
+@keyframes k18 { from { mask-image: linear-gradient(#000, #0000); } to { mask-image: linear-gradient(#0000, #000); } } .page > .c18 {  animation-name: k18; }
+@keyframes k19 { from { transform-origin: 0 0; } to { transform-origin: 100% 100%; } } .page > .c19 { rotate: 30deg; animation-name: k19; }
+@keyframes k20 { from { rotate: 0deg; } to { rotate: x 180deg; } } .page > .c20 {  animation-name: k20; }
+@keyframes k21 { from { rotate: y 40deg; } to { rotate: x 60deg; } } .page > .c21 {  animation-name: k21; }
+@keyframes k22 { from { scale: none; } to { scale: 0.5; } } .page > .c22 {  animation-name: k22; }
+@keyframes k23 { from { translate: none; } to { translate: 50% 5px; } } .page > .c23 {  animation-name: k23; }
+@keyframes k24 { from { visibility: hidden; } to { visibility: visible; } } .page > .c24 {  animation-name: k24; }
+@keyframes k25 { from { opacity: 0; } to { opacity: 1; } } .page > .c25 {  animation-name: k25; }
+@keyframes k26 { from { background-image: url("./photo.png"); } to { background-image: url("./photo.png"); } } .page > .c26 {  animation-name: k26; }
+@keyframes k27 { from { background-image: none; } to { background-image: url("./photo.png"); } } .page > .c27 {  animation-name: k27; }
+@keyframes k28 { from { text-decoration: underline 1px #a00; } to { text-decoration: underline 5px #00a; } } .page > .c28 {  animation-name: k28; }
+---
+<div className="page"><div className="c0">X</div><div className="c1">X</div><div className="c2">X</div><div className="c3">X</div><div className="c4">X</div><div className="c5">X</div><div className="c6">X</div><div className="c7">X</div><div className="c8">X</div><div className="c9">X</div><div className="c10">X</div><div className="c11">X</div><div className="c12">X</div><div className="c13">X</div><div className="c14">X</div><div className="c15">X</div><div className="c16">X</div><div className="c17">X</div><div className="c18">X</div><div className="c19">X</div><div className="c20">X</div><div className="c21">X</div><div className="c22">X</div><div className="c23">X</div><div className="c24">X</div><div className="c25">X</div><div className="c26">X</div><div className="c27">X</div><div className="c28">X</div></div>
+
+=== looks-svg-half-way at=300,600 paint=2 widths=300
+.page { font: 10px/1.6 Ahem; width: 300px; } .page > div { background: #9ac; height: 20px; width: 80px; float: left; margin: 0 10px 6px; animation: 1s linear both; }
+@keyframes k0 { from { background-size: auto; } to { background-size: 10px 10px; } } .page > .c0 { background-image: linear-gradient(#a00, #00a); animation-name: k0; }
+@keyframes k1 { from { background-size: 10px 10px; } to { background-size: 50% 100%; } } .page > .c1 { background-image: linear-gradient(#a00, #00a); animation-name: k1; }
+@keyframes k2 { from { background-size: cover; } to { background-size: 10px 10px; } } .page > .c2 { background-image: linear-gradient(#a00, #00a); animation-name: k2; }
+@keyframes k3 { from { clip-path: circle(5px); } to { clip-path: circle(50%); } } .page > .c3 {  animation-name: k3; }
+@keyframes k4 { from { clip-path: circle(5px); } to { clip-path: inset(3px); } } .page > .c4 {  animation-name: k4; }
+@keyframes k5 { from { clip-path: polygon(0 0, 100% 0, 50% 100%); } to { clip-path: polygon(0 100%, 100% 100%, 50% 0); } } .page > .c5 {  animation-name: k5; }
+@keyframes k6 { from { clip-path: none; } to { clip-path: inset(5px); } } .page > .c6 {  animation-name: k6; }
+@keyframes k7 { from { filter: none; } to { filter: invert(1); } } .page > .c7 {  animation-name: k7; }
+@keyframes k8 { from { filter: invert(1); } to { filter: grayscale(1); } } .page > .c8 {  animation-name: k8; }
+@keyframes k9 { from { filter: brightness(2); } to { filter: brightness(1) invert(1); } } .page > .c9 {  animation-name: k9; }
+@keyframes k10 { from { border-radius: 0; } to { border-radius: 50%; } } .page > .c10 {  animation-name: k10; }
+@keyframes k11 { from { border-radius: 2px; } to { border-radius: 20px / 5px; } } .page > .c11 {  animation-name: k11; }
+@keyframes k12 { from { box-shadow: inset 0 0 0 4px #a00; } to { box-shadow: 0 0 0 4px #00a; } } .page > .c12 {  animation-name: k12; }
+@keyframes k13 { from { box-shadow: none; } to { box-shadow: inset 0 0 0 4px #00a; } } .page > .c13 {  animation-name: k13; }
+@keyframes k14 { from { outline: 0 solid #a00; } to { outline: 4px solid #00a; } } .page > .c14 {  animation-name: k14; }
+@keyframes k15 { from { background-color: transparent; } to { background-color: #a00; } } .page > .c15 {  animation-name: k15; }
+@keyframes k16 { from { color: red; } to { color: currentcolor; } } .page > .c16 {  animation-name: k16; }
+@keyframes k17 { from { mix-blend-mode: normal; } to { mix-blend-mode: multiply; } } .page > .c17 {  animation-name: k17; }
+@keyframes k18 { from { mask-image: linear-gradient(#000, #0000); } to { mask-image: linear-gradient(#0000, #000); } } .page > .c18 {  animation-name: k18; }
+@keyframes k19 { from { transform-origin: 0 0; } to { transform-origin: 100% 100%; } } .page > .c19 { rotate: 30deg; animation-name: k19; }
+@keyframes k20 { from { rotate: 0deg; } to { rotate: x 180deg; } } .page > .c20 {  animation-name: k20; }
+@keyframes k21 { from { rotate: y 40deg; } to { rotate: x 60deg; } } .page > .c21 {  animation-name: k21; }
+@keyframes k22 { from { scale: none; } to { scale: 0.5; } } .page > .c22 {  animation-name: k22; }
+@keyframes k23 { from { translate: none; } to { translate: 50% 5px; } } .page > .c23 {  animation-name: k23; }
+@keyframes k24 { from { visibility: hidden; } to { visibility: visible; } } .page > .c24 {  animation-name: k24; }
+@keyframes k25 { from { opacity: 0; } to { opacity: 1; } } .page > .c25 {  animation-name: k25; }
+@keyframes k26 { from { background-image: url("./icon.svg"); } to { background-image: url("./icon.svg"); } } .page > .c26 {  animation-name: k26; }
+@keyframes k27 { from { background-image: none; } to { background-image: url("./icon.svg"); } } .page > .c27 {  animation-name: k27; }
+@keyframes k28 { from { text-decoration: underline 1px #a00; } to { text-decoration: underline 5px #00a; } } .page > .c28 {  animation-name: k28; }
+---
+<div className="page"><div className="c0">X</div><div className="c1">X</div><div className="c2">X</div><div className="c3">X</div><div className="c4">X</div><div className="c5">X</div><div className="c6">X</div><div className="c7">X</div><div className="c8">X</div><div className="c9">X</div><div className="c10">X</div><div className="c11">X</div><div className="c12">X</div><div className="c13">X</div><div className="c14">X</div><div className="c15">X</div><div className="c16">X</div><div className="c17">X</div><div className="c18">X</div><div className="c19">X</div><div className="c20">X</div><div className="c21">X</div><div className="c22">X</div><div className="c23">X</div><div className="c24">X</div><div className="c25">X</div><div className="c26">X</div><div className="c27">X</div><div className="c28">X</div></div>

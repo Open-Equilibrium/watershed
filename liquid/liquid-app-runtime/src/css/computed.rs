@@ -96,6 +96,12 @@ pub struct Computed {
     pub id: usize,
 }
 
+const UNMOVED: [&str; 4] = [
+    "direction",
+    "writing-mode",
+    "text-orientation",
+    "will-change",
+];
 const EFFECTS: [&str; 4] = ["filter", "backdrop-filter", "mix-blend-mode", "mask-image"];
 
 fn is_effect(name: &str, value: &Json) -> bool {
@@ -900,7 +906,17 @@ impl Pass<'_, '_> {
                             "{place}: @keyframes cannot change {name}; change the property that uses it, for example rotate"
                         )));
                     }
-                    if name.starts_with("animation-") {
+                    let instead = match &**name {
+                        "zoom" => "scale",
+                        "color-scheme" => "color and background",
+                        _ => "",
+                    };
+                    if !instead.is_empty() {
+                        return Err(run(format!(
+                            "{place}: @keyframes cannot change {name}; change {instead}"
+                        )));
+                    }
+                    if name.starts_with("animation-") || UNMOVED.contains(&&**name) {
                         continue;
                     }
                     let inner = Context {

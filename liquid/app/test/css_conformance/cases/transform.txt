@@ -237,3 +237,8 @@
 .b { background: #cc0000; transform-origin: right bottom -30px; transform: rotateX(30deg); }
 ---
 <div className="page"><div className="a" /><div className="b" /></div>
+
+=== a-turned-face-cut paint=2 widths=300
+.page { position: relative; height: 150px; perspective: 300px; } .cube { position: absolute; left: 60px; top: 30px; width: 80px; height: 80px; transform-style: preserve-3d; transform: rotateX(-20deg) rotateY(35deg); } .cube > div { position: absolute; width: 80px; height: 80px; overflow: hidden; border-radius: 12px; } .cube i { position: absolute; left: 40px; top: 30px; width: 90px; height: 90px; background: #0a0; } .f { transform: translateZ(40px); background: #a00; } .s { transform: rotateY(90deg) translateZ(40px); background: #00a; clip-path: circle(30px); } .cube > .f + .s + .t { transform: rotateX(90deg) translateZ(40px); background: #fc0; clip: rect(10px, 70px, 60px, 5px); }
+---
+<div className="page"><div className="cube"><div className="f"><i /></div><div className="s"><i /></div><div className="t"><i /></div></div></div>

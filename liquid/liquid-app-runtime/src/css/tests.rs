@@ -116,6 +116,8 @@ fn anything_unsupported_names_its_line_the_value_and_an_alternative() {
         "a.css:1:14|internet|App's own files|@font-face { font-family: x; src: url(//example.com/x.ttf); }",
         "a.css:1:14|content|background-image|.a::before { content: url(./x.png); }",
         "a.css:1:6|@keyframes|named spin|.a { animation: spin 1s; }",
+        "a.css:1:16|cannot change zoom|scale|@keyframes x { to { zoom: 2 } } .a { animation: x 1s; }",
+        "a.css:1:16|cannot change color-scheme|background|@keyframes x { to { color-scheme: dark } } .a { animation: x 1s; }",
         "a.css:1:16|cannot change --turn|rotate|@keyframes x { to { --turn: 1deg } } .a { animation: x 1s; }",
         "a.css:1:6|blur|200|.a { filter: blur(5000px); }",
         "a.css:1:6|grid|500|.a { grid-template-columns: repeat(100000, 1fr); }",
