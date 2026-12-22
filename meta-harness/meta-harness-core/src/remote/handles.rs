@@ -18,8 +18,8 @@ use crate::{
     PullRequestEdit, PullRequestListing, PullRequestQuery, PullRequestStack, Refs, RemoteBranches,
     Repository, RequestId, ResolvedPullRequest, ReviewGuideState, ReviewThread, ReviewVerdict,
     ReviewerCandidate, ServerBrowserTab, SetChoice, Snapshot, StartThread, Statistics,
-    TerminalEvent, ThreadChange, ThreadComment, ThreadEvent, ThreadMatch, ThreadSummary,
-    ToolChanges, Turn, UsageLimits, Watch,
+    TerminalEvent, ThreadChange, ThreadComment, ThreadEvent, ThreadSummary, ToolChanges, Turn,
+    UsageLimits, Watch,
 };
 
 fn text_path(path: &Path) -> Result<String, String> {
@@ -108,7 +108,6 @@ impl Project {
             ProjectCall::Rename { thread: thread.to_owned(), title: title.to_owned() };
         change(thread: &str, change: &ThreadChange) -> () =>
             ProjectCall::Change { thread: thread.to_owned(), change: change.clone() };
-        search(query: &str) -> Vec<ThreadMatch> => ProjectCall::Search { query: query.to_owned() };
     }
 }
 

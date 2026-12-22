@@ -1102,10 +1102,21 @@ fn a_preview_opens_its_port_on_this_computer_and_refuses_a_busy_or_zero_one() {
         .preview_close()
         .expect("closing no preview is nothing");
 
-    drop(busy);
-    thread
-        .preview_open(port)
-        .expect("the port opens once it is free");
+    let mut freed = Some(busy);
+    let port = (0..10)
+        .find_map(|_| {
+            let held = freed
+                .take()
+                .unwrap_or_else(|| std::net::TcpListener::bind("127.0.0.1:0").expect("a port"));
+            let port = i64::from(held.local_addr().expect("its address").port());
+            drop(held);
+            match thread.preview_open(port) {
+                Ok(()) => Some(port),
+                Err(taken) if taken.contains("not free") => None,
+                Err(error) => panic!("the port opens once it is free: {error}"),
+            }
+        })
+        .expect("a port that another program did not take at once");
     thread
         .preview_open(port)
         .expect("the same port reopens in place");
@@ -1215,7 +1226,19 @@ fn a_session_reads_searches_attaches_and_drives_a_terminal_through_the_bridge() 
     host.discard_attachment(attachment.id)
         .expect("the attachment is discarded");
 
-    let matches = project
+    let (sender, changed) = std::sync::mpsc::channel();
+    host.thread_changes_with(move |event| sender.send(event.kind).is_ok())
+        .expect("the thread changes open");
+    project
+        .change_thread(thread.id(), BridgeThreadChange::Pin)
+        .expect("the thread is pinned");
+    assert_eq!(
+        changed.recv_timeout(Duration::from_secs(20)),
+        Ok(BridgeEventKind::ThreadsChanged)
+    );
+    host.thread_changes_stop();
+
+    let matches = host
         .search_threads("append".to_owned())
         .expect("the search");
     assert!(matches.iter().any(|found| found.thread_id == thread.id()));

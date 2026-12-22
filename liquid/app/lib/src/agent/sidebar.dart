@@ -11,9 +11,10 @@ import '../workspace/workspaces.dart';
 import '../workspace/explorer.dart';
 import '../workspace/workspace_state.dart';
 import 'agents_section.dart';
+import 'folder_drop.dart';
 import 'rail.dart';
 import 'side_pages.dart';
-import 'threads_section.dart';
+import 'threads_panel.dart';
 import 'side_row.dart';
 
 class Sidebar extends StatelessWidget {
@@ -32,6 +33,7 @@ class Sidebar extends StatelessWidget {
     required this.onNewBuiltInThread,
     required this.onShowSession,
     this.onMove,
+    this.onProjectSettings,
   });
 
   final RailItem section;
@@ -54,6 +56,8 @@ class Sidebar extends StatelessWidget {
   final VoidCallback onShowSession;
 
   final void Function(HostThread listed)? onMove;
+
+  final void Function(ProjectPlace project)? onProjectSettings;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -180,7 +184,7 @@ class Sidebar extends StatelessWidget {
     if (state == null) return const SizedBox.shrink();
     Widget page(IconData icon, String label, AgentPage page) =>
         _FootRow(icon, label, onTap: () => onPage(page));
-    return _list(
+    final list = _list(
       [
         SliverFillRemaining(
           hasScrollBody: false,
@@ -204,19 +208,17 @@ class Sidebar extends StatelessWidget {
                 onMove: onMove,
                 underRow: true,
               ),
-              SidebarHeading(
-                'Threads',
-                trailing: _NewThreadButton(
-                  onNew: onNewSession,
-                  onBuiltIn: onNewBuiltInThread,
-                ),
-              ),
               Expanded(
-                child: ThreadsSection(
+                child: ThreadsPanel(
                   state: state,
                   workspace: workspace,
                   onShow: onShowSession,
                   onMove: onMove,
+                  onProjectSettings: onProjectSettings,
+                  newThread: _NewThreadButton(
+                    onNew: onNewSession,
+                    onBuiltIn: onNewBuiltInThread,
+                  ),
                 ),
               ),
             ],
@@ -244,6 +246,7 @@ class Sidebar extends StatelessWidget {
         page(LucideIcons.gitBranch, 'Workflows', AgentPage.workflows),
       ],
     );
+    return FolderDrop(state: state, onShow: onShowSession, child: list);
   }
 }
 

@@ -1,18 +1,22 @@
 use std::collections::BTreeMap;
 
-use liquid_core::{Applied, CapabilityRef, Created, Error, McpConnects, Mutation, PageId};
+use liquid_core::{
+    Applied, CapabilityRef, Created, Error, McpConnects, Mutation, PageId, TakenSets,
+};
 use meta_harness_core::{McpServer, fixed_version};
 
 use super::capabilities::{
     BridgeBlockReport, BridgeBlockState, BridgeCapabilities, BridgeCapabilityText, BridgeSkill,
 };
-use super::capability_sets::{BridgeCapabilityFolder, BridgeCapabilitySet, BridgeCliEntry};
+use super::capability_sets::{
+    BridgeCapabilityFolder, BridgeCapabilitySet, BridgeCliEntry, BridgeSetLeft, exported,
+};
 use super::handoff::BridgeConfigKind;
 use super::history::BridgeActor;
 use super::replica::LiquidWorkspace;
 use super::skills::{is_ours, liq_path, skills};
 use crate::given::{given, known};
-use crate::host_sets::host_sets;
+use crate::host_sets::{host_sets, left_out, taken_sets};
 use crate::mirror::Mirror;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -111,8 +115,8 @@ fn new_page(id: Option<String>) -> Result<Option<PageId>, String> {
 }
 
 fn nothing(mutation: &Mutation) -> bool {
-    matches!(mutation, Mutation::TakeOver { instructions, skills, mcp_servers, .. }
-        if instructions.is_empty() && skills.is_empty() && mcp_servers.is_empty())
+    matches!(mutation, Mutation::TakeOver { instructions, skills, mcp_servers, sets, .. }
+        if instructions.is_empty() && skills.is_empty() && mcp_servers.is_empty() && sets.sets.is_empty())
 }
 
 impl LiquidWorkspace {
@@ -276,7 +280,13 @@ impl LiquidWorkspace {
     }
 
     pub fn capabilities_export(&self) -> Result<BridgeCapabilities, String> {
-        let export = self.ask(|workspace| workspace.export_capabilities())?;
+        let (area, export) = self.ask(|workspace| {
+            Ok((
+                workspace.capabilities_area()?,
+                workspace.export_capabilities()?,
+            ))
+        })?;
+        let sent = area.map(|area| exported(&export, area.to_string()));
         let sets = host_sets(&export);
         let mut skills: Vec<BridgeSkill> = export.skills.mirror();
         skills.extend(liquid_skills()?);
@@ -286,6 +296,7 @@ impl LiquidWorkspace {
             skills,
             mcp_servers: export.mcp_servers.mirror(),
             sets: Some(sets),
+            sent,
         })
     }
 
@@ -316,6 +327,7 @@ impl LiquidWorkspace {
             instructions,
             skills,
             mcp_servers,
+            sets: TakenSets::default(),
         };
         self.ensure(take)
     }
@@ -324,27 +336,35 @@ impl LiquidWorkspace {
         &self,
         host: String,
         desired: BridgeCapabilities,
-    ) -> Result<(), String> {
+    ) -> Result<Vec<BridgeSetLeft>, String> {
         let tree = self.capabilities()?;
         if !(tree.instructions.is_empty() && tree.skills.is_empty() && tree.mcp_servers.is_empty())
         {
             return Err("Capabilities already hold instructions, skills or MCP servers.".into());
         }
+        let skills = desired
+            .skills
+            .into_iter()
+            .filter(|skill| !is_ours(&skill.name))
+            .map(|skill| (skill.name, Some(skill.files.mirror())))
+            .collect();
+        let mcp_servers = texts(desired.mcp_servers);
+        let sets = desired.sets.as_ref().map(taken_sets).unwrap_or_default();
+        let left = desired
+            .sets
+            .map(|held| left_out(held, &sets, &skills, &mcp_servers))
+            .unwrap_or_default();
         let take = Mutation::TakeOver {
             host,
             instructions: texts(desired.instructions),
-            skills: desired
-                .skills
-                .into_iter()
-                .filter(|skill| !is_ours(&skill.name))
-                .map(|skill| (skill.name, Some(skill.files.mirror())))
-                .collect(),
-            mcp_servers: texts(desired.mcp_servers),
+            skills,
+            mcp_servers,
+            sets,
         };
-        if nothing(&take) {
-            return Ok(());
+        if !nothing(&take) {
+            self.ensure(take)?;
         }
-        self.done(take).map(drop)
+        Ok(left)
     }
 
     pub(super) fn item(&self, item: &str) -> Result<CapabilityRef, String> {

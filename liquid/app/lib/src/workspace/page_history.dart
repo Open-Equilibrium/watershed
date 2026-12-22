@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import '../after_build.dart';
 import '../controls.dart';
@@ -18,6 +17,7 @@ import 'lookup.dart';
 import 'page_view.dart';
 import 'table_view_parts.dart' show MoreMenu;
 import 'workspace_state.dart';
+import '../format.dart';
 
 class PageHistoryDialog extends StatefulWidget {
   const PageHistoryDialog({
@@ -144,7 +144,9 @@ class _PageHistoryDialogState extends State<PageHistoryDialog> {
 
   Future<void> _restore(BridgeVersion version) async {
     try {
-      await _state.workspace.restore(page: widget.page, to: version.after);
+      await _state.edited(
+        _state.workspace.restore(page: widget.page, to: version.after),
+      );
     } on Object catch (error) {
       _state.report('Liquid did not restore this version: $error');
       return;
@@ -300,7 +302,7 @@ class _PageHistoryDialogState extends State<PageHistoryDialog> {
 
   String _when(BridgeVersion version) {
     final at = DateTime.fromMillisecondsSinceEpoch(version.at.toInt());
-    return '${dayOf(at, DateTime.now())} ${DateFormat.Hm('en_US').format(at)}';
+    return '${dayOf(at, DateTime.now())} ${formatClock(at)}';
   }
 
   Widget _list(BuildContext context) {

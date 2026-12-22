@@ -1,14 +1,14 @@
 use serde::{Deserialize, Serialize};
 
 use crate::config::{
-    Block, Blocks, Change, Follows, McpServer, SetChoice, Sets, ToolChanges, ValueKind,
+    Block, Blocks, Change, Follows, McpServer, ServerTools, SetChoice, Sets, ToolChanges, ValueKind,
 };
 use crate::files::ContentQuery;
 use crate::hosts::{Access, ClientKind};
 use crate::{
     GitActionRequest, HostSettingsPatch, ModelChoice, ModelFavorite, Outgoing, Permissions,
     ProjectSettingsPatch, PullRequestQuery, ReviewVerdict, Secret, StartThread, ThreadChange,
-    ThreadSummary,
+    ThreadSummary, UsagePeriod, UsagePriceChange, UsageRead,
 };
 
 pub const CLIENT_HEADER: &str = "meta-harness-client";
@@ -17,7 +17,7 @@ pub const API_HEADER: &str = "meta-harness-api";
 
 pub const PAIRING_HEADER: &str = "meta-harness-pairing";
 
-pub const API_VERSION: u32 = 29;
+pub const API_VERSION: u32 = 36;
 
 pub const UNKNOWN_REQUEST: &str = "Meta-Harness does not understand this request";
 
@@ -150,11 +150,19 @@ pub(crate) enum HostCall {
     },
     ProviderStatuses,
     Usage {
-        days: u32,
-        time_zone: String,
+        period: UsagePeriod,
+        #[serde(default)]
+        how: UsageRead,
     },
     UsageLimits {
         fresh: bool,
+    },
+    UsagePrices,
+    SetUsagePrices(Vec<UsagePriceChange>),
+    UseResetCredit {
+        instance: String,
+        #[serde(default)]
+        credit_id: Option<String>,
     },
     Workflows,
     WorkflowRun(String),
@@ -187,6 +195,9 @@ pub(crate) enum HostCall {
         repository: String,
     },
     Threads,
+    SearchThreads {
+        query: String,
+    },
     CloneProject {
         remote_url: String,
         path: String,
@@ -225,6 +236,10 @@ pub(crate) enum HostsCall {
         thread: String,
         tools: crate::CarriedTools,
     },
+    Adopted {
+        thread: String,
+        handoff: String,
+    },
     Revoke(String),
     Add {
         address: String,
@@ -257,9 +272,6 @@ pub(crate) enum ProjectCall {
     Change {
         thread: String,
         change: ThreadChange,
-    },
-    Search {
-        query: String,
     },
     MoveThread {
         thread: String,
@@ -601,8 +613,9 @@ pub(crate) enum ConfigCall {
     Apply {
         workspace: Follows,
         blocks: Blocks,
-        sets: Option<Sets>,
+        sets: Option<Box<Sets>>,
         overwrite: Vec<Block>,
+        leave: Vec<Block>,
     },
     Compare {
         workspace: String,
@@ -618,6 +631,17 @@ pub(crate) enum ConfigCall {
     SetVersionCheck(bool),
     FixVersion(McpServer),
     SetThreads,
+    ToolChoice {
+        server: String,
+        thread: String,
+    },
+    SawTools {
+        server: String,
+        given: String,
+        tools: ServerTools,
+    },
+    LookUpTools(String),
+    ServerTools,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -628,6 +652,7 @@ pub(crate) enum Stream {
         id: String,
     },
     AgentAnnouncements,
+    ThreadChanges,
     Servers {
         root: String,
         id: String,

@@ -3,6 +3,7 @@ import 'dart:collection';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:intl/intl.dart';
 import 'package:liquid/src/rust/api/agents.dart';
 import 'package:liquid/src/rust/api/browser.dart';
 import 'package:liquid/src/rust/api/capabilities.dart';
@@ -29,6 +30,8 @@ import 'package:liquid/src/session/backend.dart';
 import 'package:liquid/src/session/chat_items.dart' show idleActivity;
 import 'package:liquid/src/settings/host_settings_pane.dart';
 import 'package:liquid/src/settings/snooze_options.dart';
+
+import 'usage_kit.dart';
 
 const fakeEnvironment = 'env-fake';
 const acmeRoot = '/work/acme-api';
@@ -360,11 +363,27 @@ class FakeAgentHost with CallHooks implements HostBackend {
   }
 
   @override
+  Future<void> undoThread(
+    String root,
+    String id,
+    BridgeThreadUndo action,
+    BridgeThreadPlacement before,
+  ) async {
+    await hook('undoThread');
+    calls.add('undo ${action.name} $id');
+    threadList = [
+      for (final thread in threadList)
+        thread.id == id ? copyThread(thread, placement: before) : thread,
+    ];
+  }
+
+  @override
   Future<void> snoozeThread(
     String root,
     String id, {
     required int untilMs,
   }) async {
+    await hook('snoozeThread');
     calls.add('snooze $id $untilMs');
     _rebuild(id, snoozedUntilMs: untilMs);
   }
@@ -380,18 +399,10 @@ class FakeAgentHost with CallHooks implements HostBackend {
         if (thread.id != id)
           thread
         else
-          BridgeThreadSummary(
-            id: thread.id,
-            title: thread.title,
-            updatedMs: thread.updatedMs,
-            branch: thread.branch,
-            worktree: thread.worktree,
-            running: thread.running,
-            archived: archived ?? thread.archived,
-            visitedMs: thread.visitedMs,
-            state: thread.state,
+          copyThread(
+            thread,
+            archived: archived,
             placement: _placed(thread.placement, change, snoozedUntilMs),
-            regeneratingTitle: thread.regeneratingTitle,
           ),
     ];
   }
@@ -500,7 +511,41 @@ class FakeAgentHost with CallHooks implements HostBackend {
   Future<List<BridgeProviderStatus>> providerStatuses() async =>
       providerStatusList;
 
-  BridgeUsageReport usageReport = usageReportOf();
+  BridgeUsageSummary usageSummary = summaryOf();
+  BridgeUsageSummary? usageFollowUp;
+  BridgeUsagePrices prices = const BridgeUsagePrices(models: [], aliases: []);
+  final priceChanges = <BridgeUsagePriceChanges>[];
+  BridgeResetCreditUse resetCreditUse = const BridgeResetCreditUse(
+    outcome: 'reset',
+  );
+
+  @override
+  BridgeUsagePeriod usagePeriod(int days) => usagePeriodOf(days);
+
+  @override
+  Future<BridgeUsagePrices> usagePrices() async {
+    calls.add('prices');
+    await hook('usagePrices');
+    return prices;
+  }
+
+  @override
+  Future<void> setUsagePrices(BridgeUsagePriceChanges changes) async {
+    calls.add('set prices');
+    await hook('setUsagePrices');
+    priceChanges.add(changes);
+  }
+
+  @override
+  Future<BridgeResetCreditUse> useResetCredit(
+    String instance,
+    String? creditId,
+  ) async {
+    calls.add('use reset $instance $creditId');
+    await hook('useResetCredit');
+    return resetCreditUse;
+  }
+
   List<BridgeProviderLimits> limitsList = [];
 
   @override
@@ -590,10 +635,15 @@ class FakeAgentHost with CallHooks implements HostBackend {
   }
 
   @override
-  Future<BridgeUsageReport> usage(int days) async {
-    calls.add('usage $days');
+  Future<BridgeUsageSummary> usage(
+    BridgeUsagePeriod period,
+    BridgeUsageRead how,
+  ) async {
+    calls.add('usage ${daysOf(period)} ${how.name}');
     await hook('usage');
-    return usageReport;
+    return how == BridgeUsageRead.provisional
+        ? usageSummary
+        : usageFollowUp ?? usageSummary;
   }
 
   @override
@@ -705,6 +755,25 @@ class FakeAgentHost with CallHooks implements HostBackend {
   void announceAgentChange() =>
       announcements.add(event(BridgeEventKind.agentChanged, 0));
 
+  final threadNews = StreamController<BridgeEvent>.broadcast(sync: true);
+
+  @override
+  Stream<BridgeEvent> threadChanges() => threadNews.stream;
+
+  void announceThreads(List<BridgeThreadSummary> threads) {
+    threadList = threads;
+    threadNews.add(event(BridgeEventKind.threadsChanged, 0));
+  }
+
+  Map<String, List<BridgeThreadMatch>> matches = {};
+
+  @override
+  Future<List<BridgeThreadMatch>> searchThreads(String query) async {
+    await hook('searchThreads');
+    calls.add('search $query');
+    return matches[query] ?? const [];
+  }
+
   @override
   Future<String> environmentMachine() async => 'server';
 
@@ -724,6 +793,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
     BridgeFollows follows,
     BridgeCapabilities desired,
     List<BridgeBlock> overwrite,
+    List<BridgeBlock> leave,
   ) async => const BridgeApplyReport(blocks: [], values: []);
 
   @override
@@ -742,6 +812,13 @@ class FakeAgentHost with CallHooks implements HostBackend {
   @override
   Future<BridgeFollowedSets> capabilitiesSets() async =>
       BridgeFollowedSets(workspace: follows?.workspace, sets: hostSets);
+
+  @override
+  Future<List<BridgeServerTools>> capabilitiesServerTools() async => const [];
+
+  @override
+  Future<BridgeServerTools> capabilitiesLookUpTools(String server) =>
+      throw UnimplementedError();
 
   @override
   Future<BridgeVersions> capabilitiesVersions() async => versions;
@@ -2346,6 +2423,7 @@ BridgeThreadSummary threadOf(
   BridgeThreadPullRequest? pullRequest,
   List<BridgeLinkedPullRequest>? links,
   List<BridgeLinkedIssue>? issues,
+  BridgeThreadSignals? signals,
 }) => BridgeThreadSummary(
   id: id,
   links: links,
@@ -2361,6 +2439,53 @@ BridgeThreadSummary threadOf(
   visitedMs: visitedMs,
   state: state,
   placement: placement ?? placementOf(),
+  signals: signals ?? signalsOf(),
+);
+
+BridgeThreadSummary copyThread(
+  BridgeThreadSummary thread, {
+  bool? archived,
+  BridgeThreadPlacement? placement,
+}) => BridgeThreadSummary(
+  id: thread.id,
+  title: thread.title,
+  updatedMs: thread.updatedMs,
+  branch: thread.branch,
+  worktree: thread.worktree,
+  running: thread.running,
+  archived: archived ?? thread.archived,
+  visitedMs: thread.visitedMs,
+  state: thread.state,
+  placement: placement ?? thread.placement,
+  regeneratingTitle: thread.regeneratingTitle,
+  pullRequest: thread.pullRequest,
+  links: thread.links,
+  issues: thread.issues,
+  signals: thread.signals,
+);
+
+BridgeThreadSignals signalsOf({
+  bool child = false,
+  int subagents = 0,
+  int terminals = 0,
+  String? request,
+  String? run,
+  bool failedRun = false,
+  int? finishedMs,
+  bool quiet = false,
+  bool backgroundWake = false,
+  bool autoSettleOff = false,
+}) => BridgeThreadSignals(
+  child: child,
+  subagents: subagents,
+  terminals: terminals,
+  request: request,
+  run: run,
+  failedRun: failedRun,
+  finishedMs: finishedMs,
+  quiet: quiet,
+  backgroundWake: backgroundWake,
+  autoSettleOff: autoSettleOff,
 );
 
 BridgeThreadPlacement placementOf({
@@ -2377,7 +2502,12 @@ BridgeThreadPlacement placementOf({
   bool raisedHand = false,
   bool completedRun = false,
   String? activeOrderKey,
+  int? raisedMs,
+  int? snoozedMs,
 }) => BridgeThreadPlacement(
+  ordered: activeOrderKey != null,
+  raisedMs: raisedMs,
+  snoozedMs: snoozedMs,
   activeOrderKey: activeOrderKey ?? impliedActiveKey(inboxMs ?? createdMs ?? 0),
   pinned: pinned,
   pinOrderKey: pinOrderKey,
@@ -2909,36 +3039,30 @@ String impliedActiveKey(int ms) {
   return '0${digits.join()}n';
 }
 
-const noSplit = BridgeTokenSplit(
-  uncached: 0,
-  cached: 0,
-  cacheCreation: 0,
-  output: 0,
-);
+BridgeUsagePeriod usagePeriodOf(int days) {
+  final now = DateTime.now();
+  String day(DateTime at) => DateFormat('yyyy-MM-dd', 'en_US').format(at);
+  final until = now.toUtc();
+  final since = until.subtract(const Duration(hours: 24));
+  return BridgeUsagePeriod(
+    sinceDay: day(
+      days <= 1
+          ? since.toLocal()
+          : DateTime(now.year, now.month, now.day - (days - 1)),
+    ),
+    untilDay: day(now),
+    timeZone: 'Europe/Vienna',
+    sinceTime: days <= 1 ? since.toIso8601String() : null,
+    untilTime: days <= 1 ? until.toIso8601String() : null,
+  );
+}
 
-BridgeUsageReport usageReportOf({
-  double cost = 0,
-  int tokens = 0,
-  List<BridgeUsageProvider> providers = const [],
-  List<String> problems = const [],
-  int sessions = 0,
-  int records = 0,
-  int unpricedRecords = 0,
-  BridgeTokenSplit split = noSplit,
-  double cacheSavings = 0,
-  List<BridgeUsagePoint> points = const [],
-}) => BridgeUsageReport(
-  costUsd: cost,
-  totalTokens: tokens,
-  providers: providers,
-  problems: problems,
-  sessions: sessions,
-  records: records,
-  unpricedRecords: unpricedRecords,
-  split: split,
-  cacheSavingsUsd: cacheSavings,
-  points: points,
-);
+int daysOf(BridgeUsagePeriod period) => period.sinceTime != null
+    ? 1
+    : DateTime.parse('${period.untilDay}T00:00:00Z')
+              .difference(DateTime.parse('${period.sinceDay}T00:00:00Z'))
+              .inDays +
+          1;
 
 BridgeServerBrowserTab browserTabOf(
   String tab, {

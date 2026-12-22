@@ -65,8 +65,27 @@ String formatPercent(double fraction) =>
 String formatShare(int part, int whole) =>
     whole == 0 ? '0%' : '${(part * 100 / whole).round()}%';
 
-String formatClock(DateTime at) =>
-    '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}';
+bool clockIs24Hour = true;
+
+bool usageShownAsUsed = false;
+
+int shownUsage(int remaining) => usageShownAsUsed ? 100 - remaining : remaining;
+
+String get shownUsageWord => usageShownAsUsed ? 'used' : 'left';
+
+String formatClock(DateTime at) {
+  final minute = at.minute.toString().padLeft(2, '0');
+  if (clockIs24Hour) return '${at.hour.toString().padLeft(2, '0')}:$minute';
+  return '${_hour12(at)}:$minute ${_period(at)}';
+}
+
+String formatHour(DateTime at) => clockIs24Hour
+    ? '${at.hour.toString().padLeft(2, '0')}:00'
+    : '${_hour12(at)} ${_period(at)}';
+
+int _hour12(DateTime at) => at.hour % 12 == 0 ? 12 : at.hour % 12;
+
+String _period(DateTime at) => at.hour < 12 ? 'AM' : 'PM';
 
 String formatClockMs(int ms) =>
     formatClock(DateTime.fromMillisecondsSinceEpoch(ms));

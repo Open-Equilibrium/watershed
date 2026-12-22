@@ -108,8 +108,18 @@ pub enum Pace {
     Under,
 }
 
-#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq)]
 pub struct UsageWindow {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub kind: String,
+    #[serde(default)]
+    pub used_percent: f64,
+    #[serde(default)]
+    pub duration_mins: Option<u64>,
+    #[serde(default)]
+    pub window_end_ms: Option<u64>,
     pub label: String,
     pub remaining_percent: i64,
     pub resets_at_ms: Option<u64>,
@@ -117,7 +127,7 @@ pub struct UsageWindow {
     pub window_left_percent: Option<i64>,
 }
 
-#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq)]
 pub struct UsageLimits {
     pub notice: Option<String>,
     pub windows: Vec<UsageWindow>,
@@ -146,7 +156,7 @@ pub(crate) fn automations(list: &Value, thread: &str) -> Vec<Automation> {
     bound(list, thread).filter_map(routine).collect()
 }
 
-fn bound<'a>(list: &'a Value, thread: &'a str) -> impl Iterator<Item = &'a Value> {
+pub(crate) fn bound<'a>(list: &'a Value, thread: &'a str) -> impl Iterator<Item = &'a Value> {
     list["tasks"]
         .as_array()
         .into_iter()
@@ -242,6 +252,11 @@ fn usage_window(window: &Value, now_ms: u64) -> Option<UsageWindow> {
             (at.saturating_sub(now_ms) as f64 / (minutes as f64 * 60_000.0)).min(1.0)
         });
     Some(UsageWindow {
+        id: window["id"].as_str().unwrap_or_default().to_owned(),
+        kind: window["kind"].as_str().unwrap_or_default().to_owned(),
+        used_percent: used,
+        duration_mins: window["windowDurationMins"].as_u64(),
+        window_end_ms: resets_at,
         label: window["label"].as_str()?.to_owned(),
         remaining_percent: (100.0 - used).round() as i64,
         resets_at_ms: resets_at.filter(|at| *at > now_ms),

@@ -31,7 +31,7 @@ impl Caller {
                         | Call::Thread { .. }
                         | Call::Git { .. }
                         | Call::Agents(_)
-                ) || matches!(call, Call::Config(call) if !matches!(call, ConfigCall::SetValue { .. }))
+                ) || matches!(call, Call::Config(call) if !matches!(call, ConfigCall::SetValue { .. } | ConfigCall::SawTools { .. }))
             }
             Self::Host(_) => matches!(
                 call,
@@ -39,6 +39,7 @@ impl Caller {
                     HostsCall::T3Pairing { .. }
                         | HostsCall::Carry { .. }
                         | HostsCall::CarryTools { .. }
+                        | HostsCall::Adopted { .. }
                 )
             ),
         }

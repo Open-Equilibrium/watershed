@@ -70,7 +70,12 @@ const _groups = [
 ];
 
 const _settingTexts = {
-  SettingsSection.appearance: lookTexts,
+  SettingsSection.general: notificationsTexts,
+  SettingsSection.appearance: [
+    ...lookTexts,
+    SettingText(timeFormatTitle, timeFormatNote),
+    SettingText(usageConsumedTitle, usageConsumedNote),
+  ],
   SettingsSection.providers: providersTexts,
   SettingsSection.threads: threadsTexts,
   SettingsSection.sourceControl: sourceControlTexts,

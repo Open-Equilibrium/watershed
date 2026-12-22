@@ -111,6 +111,9 @@ extension SessionHosts on SessionState {
 
   bool answers(String? address) => _agents.answers(address);
 
+  bool reconnects(String? address) =>
+      !answers(address) && _reconnecting.contains(address);
+
   String? get viewAddress =>
       thread.draft ? thread.startHostAddress : thread.address;
 
@@ -164,18 +167,11 @@ extension SessionHosts on SessionState {
         ).onError((_, _) => const []),
       );
     }
-    final lists = await Future.wait([
-      for (final address in _agents.connected) _listSessions(address),
+    await Future.wait([
+      for (final address in _agents.connected) _readThreads(address),
     ]);
     if (listing == _listings) {
-      final sorted = [for (final list in lists) ...list].indexed.toList()
-        ..sort((left, right) {
-          final newer = (right.$2.thread.updatedMs ?? 0).compareTo(
-            left.$2.thread.updatedMs ?? 0,
-          );
-          return newer != 0 ? newer : left.$1.compareTo(right.$1);
-        });
-      recent.value = [for (final (_, listed) in sorted) listed];
+      _showThreads();
       unawaited(agents.load());
     }
     return listing == _listings;
@@ -236,9 +232,47 @@ extension SessionHosts on SessionState {
           );
   }
 
-  Future<List<HostThread>> _listSessions(String? address) async {
+  void _showThreads() {
+    final sorted =
+        [
+          for (final address in _agents.addresses)
+            ...?_threadLists[address]?.threads,
+        ].indexed.toList()..sort((left, right) {
+          final newer = (right.$2.thread.updatedMs ?? 0).compareTo(
+            left.$2.thread.updatedMs ?? 0,
+          );
+          return newer != 0 ? newer : left.$1.compareTo(right.$1);
+        });
+    recent.value = [for (final (_, listed) in sorted) listed];
+  }
+
+  Future<void> _rereadThreads(String? address) async {
+    await _readThreads(address);
+    _showThreads();
+  }
+
+  Future<void> _readThreads(String? address) async {
     final host = _agents[address];
-    if (host == null) return const [];
+    if (host == null) return;
+    final read = ++_threadReads;
+    final environment = _agents.environmentOf(address)!;
+    final threads = await _listSessions(address, host, environment);
+    if (!identical(_agents[address], host) ||
+        read < (_threadLists[address]?.read ?? 0)) {
+      return;
+    }
+    _threadLists[address] = (
+      read: read,
+      environment: environment,
+      threads: threads,
+    );
+  }
+
+  Future<List<HostThread>> _listSessions(
+    String? address,
+    HostBackend host,
+    String environment,
+  ) async {
     if (!_agents.hasName(address)) {
       try {
         _agents.setName(address, await host.environmentName());
@@ -250,6 +284,7 @@ extension SessionHosts on SessionState {
           HostThread(
             host: host,
             address: address,
+            environment: environment,
             root: listed.root,
             thread: listed.thread,
             machine: _agents.machineOf(address),
@@ -274,6 +309,9 @@ extension SessionHosts on SessionState {
     } on Object {
       host.close();
       rethrow;
+    }
+    if (_threadLists[address]?.environment != environment) {
+      _threadLists.remove(address);
     }
     _agents.put(address, host, machine, environment);
     _setProblem(address, null);
@@ -377,21 +415,24 @@ extension SessionHosts on SessionState {
   void failHost(String? address, String problem) {
     if (main case final main?) return main.failHost(address, problem);
     _agents.close(address);
+    final reconnects = onHostLost?.call(address) ?? false;
+    _reconnecting = {
+      ..._reconnecting.where((one) => one != address),
+      if (reconnects) address,
+    };
     _setProblem(address, problem);
-    recent.value = [
-      for (final listed in recent.value)
-        if (listed.address != address) listed,
-    ];
+    recent.value = [...recent.value];
     for (final state in together) {
       state._checkoutIfIdle(address);
     }
-    onHostLost?.call(address);
   }
 
   Future<void> removeHost(String? address) async {
     if (!thread.draft && thread.address == address) newSession();
     _agents.close(address);
+    _threadLists.remove(address);
     _setProblem(address, null);
+    unawaited(sidebar.forgetHost(address, hostAddresses));
     _gitProjects.remove(address);
     unawaited(otherGitHosts.mark(address, false));
     for (final state in together) {

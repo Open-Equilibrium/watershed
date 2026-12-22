@@ -16,6 +16,14 @@ const DraftKey newAgentDraft = (
   newAgent: true,
 );
 
+typedef DraftPreview = ({String text, int attachments});
+
+typedef DraftContent = ({
+  TextEditingValue value,
+  ComposerAttachments files,
+  List<BridgeReviewComment> reviews,
+});
+
 class _KeptDrafts {
   final stored = <DraftKey, TextEditingValue>{};
   final files = <DraftKey, ComposerAttachments>{};
@@ -52,6 +60,7 @@ class ComposerDrafts extends ChangeNotifier {
   Map<DraftKey, AssistantCitation> get _replies => _kept.replies;
   Set<DraftKey> get _dropped => _kept.dropped;
   DraftKey _key;
+  DraftPreview? _arrived;
   late var _files = _newFiles();
 
   TextEditingController get composer => _composer;
@@ -124,10 +133,66 @@ class ComposerDrafts extends ChangeNotifier {
     notifyListeners();
   }
 
+  DraftPreview? previewOf(DraftKey key) =>
+      key == _key ? _arrived : _preview(key);
+
+  void setAside() {
+    _arrived = null;
+    notifyListeners();
+  }
+
+  DraftPreview? _preview(DraftKey key) {
+    final open = key == _key;
+    final text = (open ? _composer.value : _stored[key])?.text ?? '';
+    final files = open ? _files : _storedFiles[key];
+    final attachments =
+        (files?.items.length ?? 0) + (_reviews[key]?.value.length ?? 0);
+    return text.trim().isEmpty && attachments == 0
+        ? null
+        : (text: text, attachments: attachments);
+  }
+
+  DraftContent take(DraftKey key) {
+    final reviews = reviewsOf(key);
+    final DraftContent taken;
+    if (key == _key) {
+      taken = (value: _composer.value, files: _files, reviews: reviews.value);
+      _files = _newFiles();
+      _arrived = null;
+      replaceDraft(_composer, TextEditingValue.empty);
+    } else {
+      taken = (
+        value: _stored.remove(key) ?? TextEditingValue.empty,
+        files: _storedFiles.remove(key) ?? _newFiles(),
+        reviews: reviews.value,
+      );
+    }
+    reviews.value = const [];
+    notifyListeners();
+    return taken;
+  }
+
+  bool restore(DraftKey key, DraftContent content) {
+    if (_preview(key) != null) return false;
+    reviewsOf(key).value = content.reviews;
+    if (key == _key) {
+      _files = content.files;
+      replaceDraft(_composer, content.value);
+      _arrived = _preview(key);
+    } else {
+      _keep(key, content.value);
+      _keepFiles(key, content.files);
+    }
+    notifyListeners();
+    return true;
+  }
+
   void moveTo(DraftKey next) {
     if (next == _key) return;
+    final arrived = _preview(next);
     _leave();
     _key = next;
+    _arrived = arrived;
     final beside = _besideAt(next);
     _files = beside?._files ?? _storedFiles.remove(next) ?? _newFiles();
     _composer = adoptController(

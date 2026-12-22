@@ -79,6 +79,11 @@ extension SessionActions on SessionState {
   Future<void> addProject(String root) =>
       act(() => projects.add(root), 'remember the project');
 
+  Future<void> addFolder(String root) async {
+    final project = await _connected(null).addProject(root);
+    await projects.add(project.root);
+  }
+
   Future<void> removeProject(String root) async {
     for (final state in (main ?? this).together) {
       if (state.startRoot.value == root) state.chooseStartRoot(null);
@@ -136,30 +141,164 @@ extension SessionActions on SessionState {
   Future<bool> delete(HostThread listed, {required bool worktree}) =>
       main?.delete(listed, worktree: worktree) ??
       act(() async {
-        final key = _keyOn(listed.host, listed.thread.id);
-        leaving?.call(key);
-        if (open.value == key) newSession();
-        await listed.host.delete(listed.root, key.thread, worktree: worktree);
-        _moveKept(key, null);
-        composerDrafts.drop(draftOfThread(key));
-        _permissionPicks.remove(key);
+        await _delete(listed, worktree: worktree);
         await loadStart();
       }, 'delete the thread');
 
-  Future<bool> changeThread(HostThread listed, BridgeThreadChange change) =>
-      act(() async {
-        await listed.host.changeThread(listed.root, listed.thread.id, change);
-        await loadStart();
-      }, 'change the thread');
+  Future<void> _delete(HostThread listed, {required bool worktree}) async {
+    final key = _keyOn(listed.host, listed.thread.id);
+    leaving?.call(key);
+    if (open.value == key) newSession();
+    await listed.host.delete(listed.root, key.thread, worktree: worktree);
+    threadUndo.outdate(key, Undoable.values.toSet());
+    _moveKept(key, null);
+    composerDrafts.drop(draftOfThread(key));
+    _permissionPicks.remove(key);
+  }
+
+  Future<List<HostThread>> changeThreads(
+    List<HostThread> threads,
+    BridgeThreadChange change,
+  ) => _onEach(threads, switch (change) {
+    BridgeThreadChange.settle => 'settle',
+    BridgeThreadChange.unpin => 'unpin',
+    BridgeThreadChange.markUnread => 'mark unread',
+    BridgeThreadChange.regenerateTitle => 'regenerate the titles of',
+    _ => 'change',
+  }, (listed) => _change(listed, change));
+
+  Future<List<HostThread>> snoozeThreads(
+    List<HostThread> threads,
+    DateTime until,
+  ) => _onEach(threads, 'snooze', (listed) => _snooze(listed, until));
+
+  Future<List<HostThread>> deleteThreads(List<HostThread> threads) =>
+      _onEach(threads, 'delete', (listed) => _delete(listed, worktree: false));
+
+  Future<List<HostThread>> _onEach(
+    List<HostThread> threads,
+    String what,
+    Future<void> Function(HostThread listed) run,
+  ) async {
+    final failures = <HostThread, Object>{};
+    Future<void> onHost(HostBackend host) async {
+      for (final listed in threads) {
+        if (!identical(listed.host, host)) continue;
+        try {
+          await run(listed);
+        } on Object catch (error) {
+          failures[listed] = error;
+        }
+      }
+    }
+
+    await Future.wait([
+      for (final host in {for (final listed in threads) listed.host})
+        onHost(host),
+    ]);
+    await loadStart();
+    if (failures.isNotEmpty) {
+      final named = [
+        for (final MapEntry(key: listed, value: error) in failures.entries)
+          '“${listed.thread.title}” on ${hostNameOf(listed.address)}: $error',
+      ];
+      notify(
+        NoticeLevel.error,
+        'Failed to $what ${plural(failures.length, 'thread')}. '
+        '${named.join('; ')}',
+      );
+    }
+    return failures.keys.toList();
+  }
+
+  Future<bool> changeThread(
+    HostThread listed,
+    BridgeThreadChange change, {
+    bool undoable = true,
+  }) => act(
+    () async {
+      await _change(listed, change, undoable: undoable);
+      await loadStart();
+    },
+    switch (change) {
+      BridgeThreadChange.autoSettle ||
+      BridgeThreadChange.neverAutoSettle => 'update auto-settle',
+      BridgeThreadChange.turnIntoProject => 'turn the thread into a project',
+      _ => 'change the thread',
+    },
+  );
+
+  Future<void> turnIntoProject(HostThread listed) async {
+    if (!await changeThread(listed, BridgeThreadChange.turnIntoProject)) return;
+    notify(NoticeLevel.info, 'Project created: ${listed.thread.title}');
+    await _reopenMoved(listed);
+  }
+
+  Future<void> _reopenMoved(HostThread listed) async {
+    final moved = listedThread(listed.thread.id, listed.host);
+    if (moved == null) return;
+    for (final state in (main ?? this).together) {
+      if (state.isOpenThread(moved) && state.thread.root != moved.root) {
+        await state.place(moved);
+      }
+    }
+  }
+
+  Future<void> _change(
+    HostThread listed,
+    BridgeThreadChange change, {
+    bool undoable = true,
+  }) async {
+    await listed.host.changeThread(listed.root, listed.thread.id, change);
+    threadUndo.outdate(_keyOn(listed.host, listed.thread.id), switch (change) {
+      BridgeThreadChange.settle || BridgeThreadChange.pin => const {
+        Undoable.settle,
+        Undoable.snooze,
+        Undoable.unpin,
+      },
+      BridgeThreadChange.unpin => const {Undoable.unpin},
+      BridgeThreadChange.unsettle => const {Undoable.settle},
+      BridgeThreadChange.unsnooze => const {Undoable.snooze},
+      _ => const {},
+    });
+    if (undoable) {
+      switch (change) {
+        case BridgeThreadChange.settle:
+          _offerUndo(listed, Undoable.settle, BridgeThreadUndo.settle);
+        case BridgeThreadChange.unpin:
+          _offerUndo(listed, Undoable.unpin, BridgeThreadUndo.unpin);
+        case _:
+      }
+    }
+  }
+
+  void _offerUndo(HostThread listed, Undoable action, BridgeThreadUndo undo) {
+    final HostThread(:host, thread: BridgeThreadSummary(:id, :placement)) =
+        listed;
+    threadUndo.offer(action, _keyOn(host, id), () async {
+      final root = (listedThread(id, host) ?? listed).root;
+      await host.undoThread(root, id, undo, placement);
+      await loadStart();
+      return null;
+    });
+  }
 
   Future<void> snoozeThread(HostThread listed, DateTime until) => act(() async {
+    await _snooze(listed, until);
+    await loadStart();
+  }, 'snooze the thread');
+
+  Future<void> _snooze(HostThread listed, DateTime until) async {
     await listed.host.snoozeThread(
       listed.root,
       listed.thread.id,
       untilMs: until.millisecondsSinceEpoch,
     );
-    await loadStart();
-  }, 'snooze the thread');
+    threadUndo.outdate(_keyOn(listed.host, listed.thread.id), const {
+      Undoable.snooze,
+    });
+    _offerUndo(listed, Undoable.snooze, BridgeThreadUndo.snooze);
+  }
 
   Future<bool> reorderThread(
     HostThread listed, {
@@ -204,13 +343,7 @@ extension SessionActions on SessionState {
     }
     notify(NoticeLevel.info, 'Thread workspace updated');
     await loadStart();
-    final moved = listedThread(id, host);
-    if (moved == null) return true;
-    for (final state in (main ?? this).together) {
-      if (state.isOpenThread(moved) && state.thread.root != moved.root) {
-        await state.place(moved);
-      }
-    }
+    await _reopenMoved(listed);
     return true;
   }
 
@@ -221,7 +354,15 @@ extension SessionActions on SessionState {
             listed;
         final key = _keyOn(host, id);
         await host.archive(root, id, archived: archived);
-        if (archived) _moveKept(key, null);
+        threadUndo.outdate(key, const {Undoable.archive});
+        if (archived) {
+          _moveKept(key, null);
+          threadUndo.offer(Undoable.archive, key, () async {
+            await host.archive(root, id, archived: false);
+            await loadStart();
+            return null;
+          });
+        }
         await loadStart();
       }, archived ? 'archive the thread' : 'restore the thread');
 

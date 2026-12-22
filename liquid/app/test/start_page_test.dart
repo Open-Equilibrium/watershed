@@ -506,6 +506,8 @@ void main() {
       ),
     );
     expect(project.calls, contains('archive thread-2 true'));
+    await tap(tester, find.byKey(const Key('status undo')));
+    expect(project.calls, contains('archive thread-2 false'));
     await chat.choose('Add tests', ['Delete']);
     expect(project.calls.last, 'delete thread-3 worktree=false');
   });

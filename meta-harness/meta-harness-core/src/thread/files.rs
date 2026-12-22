@@ -142,7 +142,7 @@ impl Thread {
                     .ok()
                     .map(|rest| rest.to_string_lossy().into_owned());
                 match inside {
-                    None if std::path::Path::new(path).is_absolute() => {
+                    None if std::path::Path::new(path).has_root() => {
                         json!({"_tag": "media-file", "threadId": self.id, "path": path})
                     }
                     inside => json!({"_tag": "workspace-file", "threadId": self.id,

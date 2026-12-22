@@ -25,6 +25,7 @@ pub(crate) mod config;
 pub(crate) mod listener;
 mod preview;
 pub(crate) mod sets;
+pub(crate) mod tools;
 
 use crate::api::{
     self, Call, Checkout, HostCall, HostsCall, ProjectCall, Reply, Stream, ThreadCall,
@@ -68,6 +69,7 @@ pub fn default_home() -> Result<PathBuf, String> {
 pub struct ServiceConfig {
     pub home: PathBuf,
     pub t3: PathBuf,
+    pub relay: PathBuf,
     pub acp_agents: Vec<AcpAgent>,
 }
 
@@ -140,7 +142,10 @@ impl Service {
         );
         let name = host.environment_name().await?.to_lowercase();
         let links = Links::new(name.clone(), links_t3, links_home);
-        let tools = config::Tools::default();
+        let tools = config::Tools::new(crate::relay::Relay {
+            program: config.relay,
+            home: config.home.clone(),
+        });
         let pushed = tools.push(&store, &homes, &host.client).await;
         for error in pushed.failure.iter().chain(pushed.refused.values()) {
             eprintln!("meta: {error}");
@@ -203,6 +208,7 @@ impl Service {
         ));
         agents::start_all(&shared);
         carry::resume(&shared);
+        carry::detach(&shared, agents::keep_listed(shared.clone()));
         carry::detach(&shared, sets::keep(shared.clone()));
         let retrying = shared.clone();
         let retry = tokio::spawn(async move {
@@ -685,6 +691,10 @@ impl Session {
                     .await
                     .map(|_| ())?)
             }
+            HostsCall::Adopted { thread, handoff } => {
+                let (_, handle) = self.arrived(&thread).await?;
+                to(adoption::adopted(shared, &handle, &handoff).await?)
+            }
             HostsCall::Revoke(name) => {
                 let had_client = shared.links.revoke(&shared.store, &name).await?;
                 let _ = shared.revoked.send(name.clone());
@@ -732,6 +742,7 @@ impl Session {
                 to(host.lookup_repository(&repository).await?)
             }
             HostCall::Threads => to(host.threads().await?),
+            HostCall::SearchThreads { query } => to(host.search_threads(&query).await?),
             HostCall::CloneProject { remote_url, path } => {
                 to(host.clone_project(&remote_url, &path).await?)
             }
@@ -772,8 +783,16 @@ impl Session {
                 to(host.update_project_settings(&root, &patch).await?)
             }
             HostCall::ProviderStatuses => to(host.provider_statuses().await?),
-            HostCall::Usage { days, time_zone } => to(host.usage(days, &time_zone).await?),
+            HostCall::Usage { period, how } => to(host.usage(&period, how).await?),
             HostCall::UsageLimits { fresh } => to(host.usage_limits(fresh).await?),
+            HostCall::UsagePrices => to(host.usage_prices().await?),
+            HostCall::SetUsagePrices(changes) => to(host.set_usage_prices(&changes).await?),
+            HostCall::UseResetCredit {
+                instance,
+                credit_id,
+            } => to(host
+                .use_reset_credit(&instance, credit_id.as_deref())
+                .await?),
             HostCall::Workflows => to(host.workflow_runs().await?),
             HostCall::WorkflowRun(run_id) => to(host.workflow_run(&run_id).await?),
             HostCall::AnswerWorkflow {
@@ -833,7 +852,6 @@ impl Session {
             }
             ProjectCall::Rename { thread, title } => to(project.rename(&thread, &title).await?),
             ProjectCall::Change { thread, change } => to(project.change(&thread, &change).await?),
-            ProjectCall::Search { query } => to(project.search(&query).await?),
             ProjectCall::MoveThread { thread, root } => {
                 to(project.move_thread(&thread, root.as_deref()).await?)
             }
@@ -899,6 +917,9 @@ impl Session {
             ThreadCall::SetTools { set, changes } => {
                 to(sets::switch(&self.shared, &thread, &set, changes).await?)
             }
+            ThreadCall::SetAutomationEnabled { id, enabled } => {
+                agents::set_automation_enabled(&self.shared, &thread, id, enabled).await
+            }
             call => calls::thread_call(&thread, call).await,
         }
     }
@@ -924,6 +945,10 @@ impl Session {
             Stream::AgentAnnouncements => {
                 let items = agent_announcement_items(self.shared.announced.subscribe());
                 answer(out, id, Value::Null, items).await;
+            }
+            Stream::ThreadChanges => {
+                let changes = self.host().thread_changes().await?;
+                answer(out, id, Value::Null, watch_items(changes)).await;
             }
             Stream::Servers { root, id: thread } => {
                 let watch = self.thread(&root, &thread).await?.servers().await?;

@@ -91,7 +91,7 @@ mirrors! {
     (key: BridgePullRequestKey) -> PullRequestKey { host, repository, number: unsigned(key.number) }
     (link: LinkedIssue) -> BridgeLinkedIssue {
         reference, source, url: link.url.name(), display_key: link.display_key.name(),
-        title: link.title.text(),
+        title: link.title.name(),
     }
     (link: LinkedPullRequest) -> BridgeLinkedPullRequest { key, source, read, pull_request }
     (label: PullRequestLabel) -> BridgePullRequestLabel {

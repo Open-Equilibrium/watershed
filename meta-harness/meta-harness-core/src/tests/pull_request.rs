@@ -964,7 +964,7 @@ fn a_thread_lists_its_linked_issues_newest_first() {
     let thread = json!({"issues": [
         link("1", "manual", "2026-12-01T00:00:00Z"),
         link("2", "agent", "2026-12-02T00:00:00Z")]});
-    let listed = crate::host::thread_summary(&thread).issues;
+    let listed = crate::host::thread_summary(&thread, None).issues;
     let shown: Vec<_> = listed
         .iter()
         .map(|issue| {

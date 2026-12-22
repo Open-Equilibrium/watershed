@@ -5,6 +5,11 @@ import '../session/session_state.dart';
 
 bool isForkCommand(String typed) => typed.trim().toLowerCase() == '/fork';
 
+const usageLimitsCommand = 'usage-limits';
+
+bool isUsageLimitsCommand(String typed) =>
+    typed.trim().toLowerCase() == '/$usageLimitsCommand';
+
 int? latestReplyTurn(ThreadSession thread) => thread.items.value
     .where(
       (item) =>

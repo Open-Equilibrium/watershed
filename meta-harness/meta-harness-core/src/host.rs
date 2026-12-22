@@ -1,6 +1,8 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
+use futures_util::FutureExt;
 use serde_json::{Value, json};
 
 mod attachments;
@@ -17,7 +19,8 @@ use crate::host_settings::{HostSettings, HostSettingsPatch};
 use crate::t3::{Client, Server};
 use crate::thread::Thread;
 use crate::thread_placement::{self, Placement};
-use crate::thread_state::{self, ThreadState};
+use crate::thread_signals::{self, Signals};
+use crate::thread_state::{self, Asks, ThreadState};
 
 #[derive(Debug, Clone)]
 pub struct HostConfig {
@@ -113,7 +116,30 @@ impl Host {
     }
 
     pub async fn threads(&self) -> Result<Vec<HostThread>, String> {
-        listed_threads(&self.client).await
+        threads_with_terminals(&self.client).await
+    }
+
+    pub async fn thread_changes(&self) -> Result<crate::Watch<()>, String> {
+        thread_changes(&self.client).await
+    }
+
+    pub async fn search_threads(&self, query: &str) -> Result<Vec<ThreadMatch>, String> {
+        let found = self
+            .client
+            .call(
+                "orchestration.searchThreads",
+                json!({"query": query.trim(), "limit": 50}),
+            )
+            .await?;
+        Ok(each(&found["matches"])
+            .filter_map(|found| {
+                Some(ThreadMatch {
+                    thread_id: found["threadId"].as_str()?.to_owned(),
+                    snippet: found["snippet"].as_str().unwrap_or_default().to_owned(),
+                    from_person: found["source"] == "user",
+                })
+            })
+            .collect())
     }
 
     pub(crate) async fn leaving(&self) -> Result<HashMap<String, String>, String> {
@@ -497,9 +523,56 @@ pub struct HostThread {
     pub thread: ThreadSummary,
 }
 
+const TERMINALS: &str = "subscribeTerminalMetadata";
+const CHANGES_SETTLE: Duration = Duration::from_millis(500);
+const TERMINALS_RETRY: Duration = Duration::from_secs(1);
+const TERMINALS_RETRY_MOST: Duration = Duration::from_secs(60);
+
+fn undo_commands(thread: &str, action: Undoable, before: &Placement, now: u64) -> Vec<Value> {
+    let mut pin = json!({"type": "thread.pin", "threadId": thread});
+    if let Some(key) = &before.pin_order_key {
+        pin["orderKey"] = json!(key);
+    }
+    let snooze = before
+        .snoozed_until_ms
+        .filter(|until| *until > now && !before.raised_hand)
+        .map(|until| {
+            json!({
+                "type": "thread.snooze",
+                "threadId": thread,
+                "snoozedUntil": crate::t3::iso(until),
+            })
+        });
+    match action {
+        Undoable::Snooze => vec![snooze.unwrap_or_else(
+            || json!({"type": "thread.unsnooze", "threadId": thread, "reason": "user"}),
+        )],
+        Undoable::Unpin => std::iter::once(pin).chain(snooze).collect(),
+        Undoable::Settle => {
+            let active = before.ordered.then(|| {
+                json!({
+                    "type": "thread.active.reorder",
+                    "threadId": thread,
+                    "orderKey": before.active_order_key,
+                })
+            });
+            std::iter::once(json!({
+                "type": "thread.unsettle",
+                "threadId": thread,
+                "reason": "user",
+                "restoreUnsettledAt": before.unsettled_ms.map(crate::t3::iso),
+            }))
+            .chain(active)
+            .chain(before.pinned.then_some(pin))
+            .chain(snooze)
+            .collect()
+        }
+    }
+}
+
 const NO_ROOM: &str = "There is no room to place this thread there.";
 
-pub(crate) fn thread_summary(t: &Value) -> ThreadSummary {
+pub(crate) fn thread_summary(t: &Value, children: Option<Asks>) -> ThreadSummary {
     ThreadSummary {
         id: text(&t["id"]),
         title: text(&t["title"]),
@@ -509,12 +582,13 @@ pub(crate) fn thread_summary(t: &Value) -> ThreadSummary {
         running: !t["activeRunId"].is_null(),
         archived: !t["archivedAt"].is_null(),
         visited_ms: crate::t3::millis(&t["lastVisitedAt"]),
-        state: thread_state::of(t),
-        placement: thread_placement::of(t),
+        state: thread_state::of(t, children),
+        placement: thread_placement::of(t, children),
         regenerating_title: !t["titleRegeneration"].is_null(),
         pull_request: crate::git::pull_request::of_thread(t),
         links: crate::git::pull_request::links_of(t),
         issues: crate::git::issue::linked_to(t),
+        signals: thread_signals::of(t),
     }
 }
 
@@ -547,8 +621,98 @@ async fn find_thread(client: &Client, id: &str) -> Result<Option<HostThread>, St
         .find(|listed| listed.thread.id == id))
 }
 
+pub(crate) async fn thread_exists(client: &Client, id: &str) -> Result<bool, String> {
+    Ok(existing_threads(client, &[id]).await?.contains(id))
+}
+
+pub(crate) async fn existing_threads(
+    client: &Client,
+    ids: &[&str],
+) -> Result<HashSet<String>, String> {
+    if ids.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let input = json!({"threadIds": ids});
+    let found = client
+        .call("orchestration.getThreadLinkMetadata", input)
+        .await?;
+    let found = ids.iter().filter_map(|id| Some((*id, found.get(*id)?)));
+    let found: Vec<_> = found.collect();
+    if found.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let snapshot = shell_snapshot(client).await?;
+    let projects: HashSet<&str> = each(&snapshot["snapshot"]["projects"])
+        .filter(|p| p["deletedAt"].is_null())
+        .filter_map(|p| p["id"].as_str())
+        .collect();
+    Ok(found
+        .into_iter()
+        .filter(|(_, thread)| {
+            let project = &thread["projectId"];
+            project.is_null() || project.as_str().is_some_and(|id| projects.contains(id))
+        })
+        .map(|(id, _)| id.to_owned())
+        .collect())
+}
+
 async fn listed_threads(client: &Client) -> Result<Vec<HostThread>, String> {
     Ok(threads_of(&shell_snapshot(client).await?))
+}
+
+pub(crate) async fn threads_with_terminals(client: &Client) -> Result<Vec<HostThread>, String> {
+    let (threads, terminals) = tokio::join!(listed_threads(client), client.first(TERMINALS));
+    let running = thread_signals::running_terminals(terminals.ok().flatten().as_ref());
+    let mut threads = threads?;
+    for listed in &mut threads {
+        listed.thread.signals.terminals =
+            running.get(&listed.thread.id).copied().unwrap_or_default();
+    }
+    Ok(threads)
+}
+
+pub(crate) async fn thread_changes(client: &Client) -> Result<crate::Watch<()>, String> {
+    let mut shells = client
+        .stream("orchestration.subscribeShell", json!({}))
+        .await?;
+    let client = client.clone();
+    let (wake, latest) = tokio::sync::watch::channel(());
+    let task = tokio::spawn(async move {
+        let changed = tokio::sync::Notify::new();
+        let follow_shells = async {
+            while shells.recv().await.is_some() {
+                changed.notify_one();
+            }
+        };
+        let tell = async {
+            loop {
+                changed.notified().await;
+                tokio::time::sleep(CHANGES_SETTLE).await;
+                let _ = changed.notified().now_or_never();
+                wake.send_replace(());
+            }
+        };
+        tokio::select! {
+            () = follow_shells => {}
+            () = follow_terminals(&client, &changed) => {}
+            () = tell => {}
+        }
+    });
+    Ok(crate::Watch::of(latest, task))
+}
+
+async fn follow_terminals(client: &Client, changed: &tokio::sync::Notify) {
+    let mut pause = TERMINALS_RETRY;
+    loop {
+        if let Ok(mut terminals) = client.stream(TERMINALS, json!({})).await {
+            while terminals.recv().await.is_some() {
+                pause = TERMINALS_RETRY;
+                changed.notify_one();
+            }
+        }
+        tokio::time::sleep(pause).await;
+        pause = (pause * 2).min(TERMINALS_RETRY_MOST);
+    }
 }
 
 fn threads_of(snapshot: &Value) -> Vec<HostThread> {
@@ -556,13 +720,14 @@ fn threads_of(snapshot: &Value) -> Vec<HostThread> {
         .filter(|p| p["deletedAt"].is_null())
         .filter_map(|p| Some((p["id"].as_str()?, p["workspaceRoot"].as_str()?)))
         .collect();
+    let asked = thread_signals::asks_of_children(&snapshot["snapshot"]["threads"]);
     let mut threads: Vec<HostThread> = each(&snapshot["snapshot"]["threads"])
         .filter(|t| t["deletedAt"].is_null())
         .filter_map(|t| {
             let root = roots.get(t["projectId"].as_str()?)?;
             Some(HostThread {
                 root: (*root).to_owned(),
-                thread: thread_summary(t),
+                thread: thread_summary(t, t["id"].as_str().and_then(|id| asked.get(id).copied())),
             })
         })
         .collect();
@@ -599,6 +764,16 @@ pub struct ThreadSummary {
     pub links: Vec<crate::LinkedPullRequest>,
     #[serde(default)]
     pub issues: Vec<crate::LinkedIssue>,
+    #[serde(default)]
+    pub signals: Signals,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Undoable {
+    Settle,
+    Snooze,
+    Unpin,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -633,12 +808,20 @@ pub enum ThreadChange {
         url: String,
     },
     UnlinkPullRequest(crate::PullRequestKey),
+    Undo {
+        action: Undoable,
+        before: Placement,
+    },
+    AutoSettle(bool),
+    TurnIntoProject,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct ThreadMatch {
     pub thread_id: String,
     pub snippet: String,
+    #[serde(default)]
+    pub from_person: bool,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -1029,6 +1212,22 @@ impl Project {
                 command["source"] = json!("manual");
                 command
             }
+            ThreadChange::Undo { action, before } => {
+                for command in undo_commands(thread, *action, before, crate::store::now_ms()) {
+                    self.client.dispatch(command).await?;
+                }
+                return Ok(());
+            }
+            ThreadChange::AutoSettle(enabled) => {
+                json!({"type": "thread.auto-settle.set", "threadId": thread, "enabled": enabled})
+            }
+            ThreadChange::TurnIntoProject => {
+                return self
+                    .client
+                    .call("projects.createFromThread", json!({"threadId": thread}))
+                    .await
+                    .map(|_| ());
+            }
             ThreadChange::UnlinkIssue(reference) => {
                 let mut command = reference.link_fields();
                 command["type"] = json!("thread.issue.unlink");
@@ -1053,24 +1252,6 @@ impl Project {
             }
         };
         self.client.dispatch(command).await
-    }
-
-    pub async fn search(&self, query: &str) -> Result<Vec<ThreadMatch>, String> {
-        let found = self
-            .client
-            .call(
-                "orchestration.searchThreads",
-                json!({"query": query.trim(), "limit": 50}),
-            )
-            .await?;
-        Ok(each(&found["matches"])
-            .filter_map(|found| {
-                Some(ThreadMatch {
-                    thread_id: found["threadId"].as_str()?.to_owned(),
-                    snippet: found["snippet"].as_str().unwrap_or_default().to_owned(),
-                })
-            })
-            .collect())
     }
 
     pub async fn open(&self, id: &str) -> Result<Thread, String> {
@@ -1128,4 +1309,40 @@ fn initial_message(start: &StartThread, text: &str, context: Option<Value>) -> V
         message["context"] = context;
     }
     message
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn undo_puts_a_thread_back_where_it_was() {
+        const WAKE: u64 = 1_796_126_400_000;
+        let kinds = |action, before: &Placement| -> Vec<String> {
+            undo_commands("t", action, before, WAKE - 1)
+                .iter()
+                .map(|command| text(&command["type"]))
+                .collect()
+        };
+        let plain = Placement::default();
+        assert_eq!(kinds(Undoable::Settle, &plain), ["thread.unsettle"]);
+        assert_eq!(kinds(Undoable::Snooze, &plain), ["thread.unsnooze"]);
+        assert_eq!(kinds(Undoable::Unpin, &plain), ["thread.pin"]);
+        let placed = Placement {
+            pinned: true,
+            pin_order_key: Some("h".to_owned()),
+            ordered: true,
+            active_order_key: "k".to_owned(),
+            unsettled_ms: Some(WAKE),
+            snoozed_until_ms: Some(WAKE),
+            ..Placement::default()
+        };
+        let commands = undo_commands("t", Undoable::Settle, &placed, WAKE - 1);
+        assert_eq!(commands[0]["restoreUnsettledAt"], crate::t3::iso(WAKE));
+        assert_eq!(commands[1]["orderKey"], "k");
+        assert_eq!(commands[2]["orderKey"], "h");
+        assert_eq!(commands[3]["snoozedUntil"], crate::t3::iso(WAKE));
+        assert_eq!(kinds(Undoable::Snooze, &placed), ["thread.snooze"]);
+        assert_eq!(undo_commands("t", Undoable::Unpin, &placed, WAKE).len(), 1);
+    }
 }
