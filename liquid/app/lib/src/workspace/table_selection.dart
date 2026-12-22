@@ -33,6 +33,7 @@ class CellSelection extends ChangeNotifier {
     required this.pressed,
     required this.insertBelow,
     required this.removeRow,
+    required this.openAgent,
     required this.linkMenu,
   }) {
     editFocus.addListener(() {
@@ -72,6 +73,8 @@ class CellSelection extends ChangeNotifier {
   final void Function(String row) insertBelow;
 
   final void Function(String row) removeRow;
+
+  final void Function(BridgeRow row) openAgent;
 
   (int, int)? selected;
   var editing = false;
@@ -566,7 +569,9 @@ class CellSelection extends ChangeNotifier {
 
   void _write(BridgeRow row, BridgeField field, BridgeCell cell) {
     if (field.kind == BridgeFieldKind.formula ||
-        field.kind == BridgeFieldKind.button) {
+        field.kind == BridgeFieldKind.button ||
+        field.kind == BridgeFieldKind.agent &&
+            cell.kind != BridgeCellKind.empty) {
       return;
     }
     _written.remove((row.id, field.id));
@@ -665,6 +670,9 @@ class CellSelection extends ChangeNotifier {
       case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter
           when _picks(field.kind):
         _startPick('');
+      case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter
+          when field.kind == BridgeFieldKind.agent:
+        if (event is! KeyRepeatEvent) openAgent(row);
       case LogicalKeyboardKey.escape:
         clear();
         leave();

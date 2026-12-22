@@ -11,6 +11,7 @@ import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'agent_cell.dart';
 import 'cell_values.dart';
 import 'cell_pickers.dart';
 import 'field_panel.dart' show fieldKindIcon;
@@ -288,9 +289,19 @@ class _RowPopoverState extends State<RowPopover> {
           done: _closePick,
         ),
       ),
-      BridgeFieldKind.button => CellButton(
-        label: field.name,
-        onPressed: () => unawaited(_data.press(widget.row.id, field.id)),
+      BridgeFieldKind.button => RowButton(
+        state: _data.views.state,
+        table: _data.block,
+        row: widget.row,
+        field: field,
+      ),
+      BridgeFieldKind.agent => AgentCell(
+        state: _data.views.state,
+        table: _data.block,
+        row: widget.row.id,
+        worker: workerOn(widget.row),
+        onRemove: () => _write(field, emptyValue),
+        empty: Text('Not assigned', style: compactStyle(context.ws.textFaint)),
       ),
       BridgeFieldKind.formula || BridgeFieldKind.file => _shown(field, held),
     };

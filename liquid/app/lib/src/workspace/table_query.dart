@@ -220,7 +220,8 @@ class SortMenu extends StatelessWidget {
     final sortable = [
       for (final field in fields)
         if (field.kind != BridgeFieldKind.file &&
-            field.kind != BridgeFieldKind.button)
+            field.kind != BridgeFieldKind.button &&
+            field.kind != BridgeFieldKind.agent)
           field,
     ];
     final sorted = {for (final sort in sorts) sort.field};
