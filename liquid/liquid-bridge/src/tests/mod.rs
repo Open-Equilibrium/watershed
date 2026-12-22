@@ -18,6 +18,7 @@ mod host;
 mod hosts;
 mod markdown;
 mod opening;
+mod private_text;
 mod reach;
 mod record;
 mod service;
