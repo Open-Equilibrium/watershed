@@ -44,19 +44,6 @@ const aFile = BridgePullRequestFile(
       ' keep\n',
 );
 
-BridgePullRequestFile fileOf(String path) => BridgePullRequestFile(
-  key: path,
-  path: path,
-  added: 1,
-  removed: 0,
-  patch:
-      'diff --git a/$path b/$path\n'
-      '--- a/$path\n'
-      '+++ b/$path\n'
-      '@@ -0,0 +1 @@\n'
-      '+line of $path\n',
-);
-
 BridgeThreadComment commentOf(String id, String body, {bool canEdit = false}) =>
     BridgeThreadComment(
       id: id,
@@ -149,7 +136,7 @@ void main() {
 
   testWidgets('the Code tab shows every changed file with its lines, as '
       'T3\'s does, and Show file tree lists them by folder', (tester) async {
-    await pump(tester, files: [aFile, fileOf('README.md')]);
+    await pump(tester, files: [aFile, pullFileOf('README.md')]);
     expectOne(find.text('src/a.rs'));
     expectOne(find.text('README.md'));
     expectOne(find.text('+2 −1'));
@@ -182,7 +169,7 @@ void main() {
     );
     final git = await pump(
       tester,
-      files: [spaced, fileOf('test/b_test.rs')],
+      files: [spaced, pullFileOf('test/b_test.rs')],
       threads: [threadOf('t1', path: 'src/b.rs', line: 2)],
       diff: const DiffSettings(hideWhitespace: true),
       timeline: const [
@@ -254,7 +241,7 @@ void main() {
       'n / m viewed, and Shift-click ticks the files between', (tester) async {
     final git = await pump(
       tester,
-      files: [aFile, fileOf('src/b.rs'), fileOf('src/c.rs')],
+      files: [aFile, pullFileOf('src/b.rs'), pullFileOf('src/c.rs')],
       viewed: const [BridgeFileViewed(key: 'src/b.rs', state: 'dismissed')],
       detail: pullRequestDetailOf(viewedFiles: 'host'),
     );
@@ -477,9 +464,9 @@ void main() {
     await pump(
       tester,
       files: [
-        for (var n = 0; n < 12; n++) fileOf('docs/f$n.md'),
+        for (var n = 0; n < 12; n++) pullFileOf('docs/f$n.md'),
         aFile,
-        for (var n = 12; n < 30; n++) fileOf('docs/f$n.md'),
+        for (var n = 12; n < 30; n++) pullFileOf('docs/f$n.md'),
       ],
       git: FakeGit()
         ..guide = BridgeReviewGuide(
@@ -558,7 +545,7 @@ void main() {
       ],
     );
     git.commitFiles = {
-      'c1': [fileOf('src/only.rs')],
+      'c1': [pullFileOf('src/only.rs')],
     };
     await tap(tester, find.text('All commits'));
     await tap(tester, find.text('First step'));
@@ -924,7 +911,7 @@ void main() {
     );
     expectNone(find.text('old'));
     git
-      ..changedFiles = [fileOf('src/a.rs'), fileOf('src/b.rs')]
+      ..changedFiles = [pullFileOf('src/a.rs'), pullFileOf('src/b.rs')]
       ..viewed = const [BridgeFileViewed(key: 'src/b.rs', state: 'viewed')]
       ..threads = [threadOf('t1', path: 'src/a.rs', line: 1)];
     await chooseMore(tester, 'Refresh');
@@ -989,7 +976,7 @@ void main() {
     final (_, git) = await pumpTab(tester);
     expectOne(find.text('src/a.rs'));
     git
-      ..changedFiles = [fileOf('other.rs')]
+      ..changedFiles = [pullFileOf('other.rs')]
       ..change(
         gitStatusOf(
           pullRequest: const BridgeBranchPullRequest(

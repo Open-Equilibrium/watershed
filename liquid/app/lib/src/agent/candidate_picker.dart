@@ -68,6 +68,7 @@ class _CandidatePickerState extends State<CandidatePicker> {
   final _known = <String, Candidate>{};
   Timer? _typing;
   int _reads = 0;
+  int _searches = 0;
   CandidateRead? _loaded;
   CandidateRead? _found;
   bool _searching = false;
@@ -105,6 +106,7 @@ class _CandidatePickerState extends State<CandidatePicker> {
         _hold(loaded);
         _loaded = loaded;
       });
+      if (loaded.truncated) _typed(_query.text);
     } on Object catch (error) {
       if (mounted && read == _reads) setState(() => _error = error);
     }
@@ -114,6 +116,7 @@ class _CandidatePickerState extends State<CandidatePicker> {
     if (!mounted || !_menu.isShowing) return;
     _typing?.cancel();
     _reads++;
+    _searches++;
     final add = <Candidate>[];
     final remove = <Candidate>[];
     for (final MapEntry(:key, :value) in _picked.entries) {
@@ -132,7 +135,7 @@ class _CandidatePickerState extends State<CandidatePicker> {
     final search = widget.search;
     final asks =
         search != null && query.isNotEmpty && _loaded?.truncated == true;
-    final read = ++_reads;
+    final asked = ++_searches;
     setState(() {
       _searching = asks;
       _found = null;
@@ -142,14 +145,14 @@ class _CandidatePickerState extends State<CandidatePicker> {
     _typing = Timer(_searchWait, () async {
       try {
         final found = await search(query);
-        if (!mounted || read != _reads) return;
+        if (!mounted || asked != _searches) return;
         setState(() {
           _hold(found);
           _found = found;
           _searching = false;
         });
       } on Object catch (error) {
-        if (!mounted || read != _reads) return;
+        if (!mounted || asked != _searches) return;
         setState(() {
           _searchError = error;
           _searching = false;

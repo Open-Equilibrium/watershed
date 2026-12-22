@@ -11,10 +11,67 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'failures.dart';
 
-class PullRequestText extends StatefulWidget {
+class PullRequestEdit extends ChangeNotifier {
+  final text = TextEditingController();
+  ({String from, String to})? _saved;
+  bool _editing = false;
+  bool _saving = false;
+  bool _closed = false;
+
+  bool get editing => _editing;
+  bool get saving => _saving;
+
+  @override
+  void dispose() {
+    _closed = true;
+    text.dispose();
+    super.dispose();
+  }
+
+  String _latest(String shown) => switch (_saved) {
+    (:final from, :final to) when from == shown => to,
+    _ => shown,
+  };
+
+  void begin(String shown) {
+    text.text = _latest(shown);
+    _show(editing: true);
+  }
+
+  void cancel() => _show(editing: false);
+
+  void _show({required bool editing, bool saving = false}) {
+    _editing = editing;
+    _saving = saving;
+    if (!_closed) notifyListeners();
+  }
+
+  Future<void> save(PullRequestText shown) async {
+    if (_saving) return;
+    final typed = shown.multiline ? text.text : text.text.trim();
+    if ((!shown.multiline && typed.isEmpty) || typed == _latest(shown.text)) {
+      return cancel();
+    }
+    _show(editing: false, saving: true);
+    final saved = await shown.state.reported(
+      shown.failure,
+      () => shown.write(typed),
+    );
+    if (!saved) return _show(editing: true);
+    _saved = (from: shown.text, to: typed);
+    try {
+      await shown.onSaved();
+    } finally {
+      _show(editing: false);
+    }
+  }
+}
+
+class PullRequestText extends StatelessWidget {
   const PullRequestText({
     super.key,
     required this.state,
+    required this.edit,
     required this.text,
     required this.canEdit,
     required this.shown,
@@ -26,6 +83,7 @@ class PullRequestText extends StatefulWidget {
   });
 
   final SessionState state;
+  final PullRequestEdit edit;
   final String text;
   final bool canEdit;
   final Widget shown;
@@ -35,83 +93,39 @@ class PullRequestText extends StatefulWidget {
   final Future<void> Function(String text) write;
   final Future<void> Function() onSaved;
 
-  @override
-  State<PullRequestText> createState() => _PullRequestTextState();
-}
-
-class _PullRequestTextState extends State<PullRequestText> {
-  final _text = TextEditingController();
-  bool _editing = false;
-  bool _saving = false;
+  void _save() => unawaited(edit.save(this));
 
   @override
-  void dispose() {
-    _text.dispose();
-    super.dispose();
-  }
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: edit,
+    builder: (context, _) => edit.editing ? _field(context) : _reading(context),
+  );
 
-  void _edit() => setState(() {
-    _text.text = widget.text;
-    _editing = true;
-  });
-
-  void _cancel() => setState(() => _editing = false);
-
-  Future<void> _save() async {
-    if (_saving) return;
-    final text = widget.multiline ? _text.text : _text.text.trim();
-    final PullRequestText(:write, :onSaved) = widget;
-    if ((!widget.multiline && text.isEmpty) || text == widget.text) {
-      return _cancel();
-    }
-    setState(() {
-      _editing = false;
-      _saving = true;
-    });
-    final saved = await widget.state.reported(
-      widget.failure,
-      () => write(text),
-    );
-    if (mounted) {
-      setState(() {
-        _saving = false;
-        if (!saved && !_editing) {
-          _text.text = text;
-          _editing = true;
-        }
-      });
-    }
-    if (saved) await onSaved();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (!_editing) return _reading(context);
+  Widget _field(BuildContext context) {
     final field = CallbackShortcuts(
       bindings: {
-        const Keys(LogicalKeyboardKey.escape).activator: _cancel,
-        const SingleActivator(LogicalKeyboardKey.enter, meta: true): () =>
-            unawaited(_save()),
+        const Keys(LogicalKeyboardKey.escape).activator: edit.cancel,
+        const SingleActivator(LogicalKeyboardKey.enter, meta: true): _save,
       },
       child: Semantics(
-        label: widget.fieldLabel,
+        label: fieldLabel,
         child: TextField(
-          key: Key(widget.fieldLabel),
-          controller: _text,
+          key: Key(fieldLabel),
+          controller: edit.text,
           autofocus: true,
-          minLines: widget.multiline ? 3 : 1,
-          maxLines: widget.multiline ? 12 : 1,
+          minLines: multiline ? 3 : 1,
+          maxLines: multiline ? 12 : 1,
           style: compactStyle(context.ws.text),
-          onSubmitted: widget.multiline ? null : (_) => unawaited(_save()),
+          onSubmitted: multiline ? null : (_) => _save(),
           decoration: const InputDecoration(isDense: true),
         ),
       ),
     );
     final buttons = [
-      GhostButton(label: 'Cancel', onPressed: _cancel),
-      PrimaryButton(label: 'Save', onPressed: () => unawaited(_save())),
+      GhostButton(label: 'Cancel', onPressed: edit.cancel),
+      PrimaryButton(label: 'Save', onPressed: _save),
     ];
-    return widget.multiline
+    return multiline
         ? Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: WsMetrics.space2,
@@ -135,18 +149,21 @@ class _PullRequestTextState extends State<PullRequestText> {
 
   Widget _reading(BuildContext context) {
     final saving = Text('Saving...', style: smallStyle(context.ws.textMuted));
-    if (widget.multiline) {
+    if (multiline) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: WsMetrics.space2,
         children: [
-          widget.shown,
-          if (_saving)
+          shown,
+          if (edit.saving)
             saving
-          else if (widget.canEdit)
+          else if (canEdit)
             Align(
               alignment: Alignment.centerLeft,
-              child: GhostButton(label: 'Edit description', onPressed: _edit),
+              child: GhostButton(
+                label: 'Edit description',
+                onPressed: () => edit.begin(text),
+              ),
             ),
         ],
       );
@@ -155,14 +172,14 @@ class _PullRequestTextState extends State<PullRequestText> {
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: WsMetrics.space1,
       children: [
-        Flexible(child: widget.shown),
-        if (_saving)
+        Flexible(child: shown),
+        if (edit.saving)
           saving
-        else if (widget.canEdit)
+        else if (canEdit)
           LiquidIconButton(
             icon: LucideIcons.pencil,
             tooltip: 'Edit title',
-            onPressed: _edit,
+            onPressed: () => edit.begin(text),
           ),
       ],
     );

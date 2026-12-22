@@ -23,6 +23,7 @@ class PullRequestSummary extends StatelessWidget {
     required this.state,
     required this.git,
     required this.detail,
+    required this.edit,
     required this.activity,
     required this.onChanged,
     required this.onReacted,
@@ -31,6 +32,7 @@ class PullRequestSummary extends StatelessWidget {
   final SessionState state;
   final GitBackend git;
   final BridgePullRequestDetail detail;
+  final PullRequestEdit edit;
   final BridgePullRequestActivity? activity;
   final Future<void> Function() onChanged;
   final Future<void> Function() onReacted;
@@ -55,6 +57,7 @@ class PullRequestSummary extends StatelessWidget {
           ),
           PullRequestText(
             state: state,
+            edit: edit,
             text: detail.rawBody ?? detail.body,
             canEdit: may.edit,
             multiline: true,

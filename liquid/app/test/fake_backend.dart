@@ -2843,6 +2843,19 @@ BridgePullRequestAbilities abilitiesOf({
   stackRebase: stackRebase,
 );
 
+BridgePullRequestFile pullFileOf(String path) => BridgePullRequestFile(
+  key: path,
+  path: path,
+  added: 1,
+  removed: 0,
+  patch:
+      'diff --git a/$path b/$path\n'
+      '--- a/$path\n'
+      '+++ b/$path\n'
+      '@@ -0,0 +1 @@\n'
+      '+line of $path\n',
+);
+
 BridgePullRequestDetail pullRequestDetailOf({
   int number = 7,
   String title = 'Add a feature',

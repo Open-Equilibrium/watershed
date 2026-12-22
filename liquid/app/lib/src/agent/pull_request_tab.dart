@@ -107,13 +107,16 @@ class PullRequestView extends StatefulWidget {
 class _PullRequestViewState extends State<PullRequestView> {
   var _tab = _PullRequestTab.code;
   String? _reveal;
-  late Future<_ReadFiles> _files = _readFiles();
-  late Future<_ReadFiles?> _guideFiles = _wholeOf(_files);
+  late Future<_ReadFiles> _whole = _readFiles();
+  late Future<_ReadFiles> _files = _whole;
+  late Future<_ReadFiles?> _guideFiles = _orNull(_whole);
   var _threads = const <BridgeReviewThread>[];
   var _threadReads = 0;
   late Future<BridgePullRequestActivity> _reading;
   BridgePullRequestActivity? _activity;
   final _text = TextEditingController();
+  final _title = PullRequestEdit();
+  final _description = PullRequestEdit();
   final _composer = FocusNode(debugLabel: 'Pull request composer');
   Timer? _follow;
   BridgePullRequestDetail? _newer;
@@ -200,6 +203,8 @@ class _PullRequestViewState extends State<PullRequestView> {
     _guidePoll?.cancel();
     _follow?.cancel();
     _text.dispose();
+    _title.dispose();
+    _description.dispose();
     _composer.dispose();
     _ownSettings?.dispose();
     super.dispose();
@@ -302,8 +307,6 @@ class _PullRequestViewState extends State<PullRequestView> {
     unawaited(_readThreads());
     unawaited(_readGuide(watch: _guidePoll?.isActive != true));
     setState(() {
-      _files = _readFiles();
-      _guideFiles = _wholeOf(_files);
       _reading = _readActivity()..ignore();
     });
     if (_detail?.may.stacks ?? false) unawaited(_readStack());
@@ -323,13 +326,25 @@ class _PullRequestViewState extends State<PullRequestView> {
     );
     if (!mounted) return;
     if (newer != null) {
+      final files = await state.tryRead(
+        _readFiles(),
+        'Could not load the changed files',
+      );
+      if (!mounted) return;
       setState(() {
         _newer = newer;
+        if (files == null) return;
         _shownHead = newer.headSha;
+        _whole = Future.value(files);
+        _guideFiles = _orNull(_whole);
+        if (_commit == null) _files = _whole;
       });
     }
     await _refresh();
   }
+
+  static Future<_ReadFiles?> _orNull(Future<_ReadFiles> read) =>
+      read.then<_ReadFiles?>((files) => files, onError: (Object _) => null);
 
   Future<void> _resolveConflicts(BridgePullRequestDetail detail) =>
       fillOrCheckOut(
@@ -355,15 +370,7 @@ class _PullRequestViewState extends State<PullRequestView> {
         _reloadTimeline,
       );
 
-  _ReadFiles? _lastFiles;
-  _ReadFiles? _wholeFiles;
-  String? _lastCommit;
-
-  Future<_ReadFiles?> _wholeOf(Future<_ReadFiles> read) => _commit == null
-      ? read.then<_ReadFiles?>((files) => files, onError: (Object _) => null)
-      : Future.value(_wholeFiles);
-
-  Future<_ReadFiles> _readFiles() async {
+  Future<_ReadFiles> _readFiles([String? commit]) async {
     final state = widget.state;
     final at = DateTime.now();
     final viewed = widget.git
@@ -377,30 +384,11 @@ class _PullRequestViewState extends State<PullRequestView> {
             return null;
           },
         );
-    final commit = _commit;
-    final BridgePullRequestDiff diff;
-    try {
-      diff = await widget.git.pullRequestFiles(
-        widget.pr.number,
-        commit: commit,
-      );
-    } on Object catch (error) {
-      final last = _lastFiles;
-      if (last == null || _lastCommit != commit) rethrow;
-      if (mounted) {
-        state.failed('Could not load the changed files', error);
-      }
-      return last;
-    }
-    _lastCommit = commit;
-    final read = _lastFiles = (
-      files: diff.files,
-      more: diff.more,
-      viewed: await viewed,
-      at: at,
+    final diff = await widget.git.pullRequestFiles(
+      widget.pr.number,
+      commit: commit,
     );
-    if (commit == null) _wholeFiles = read;
-    return read;
+    return (files: diff.files, more: diff.more, viewed: await viewed, at: at);
   }
 
   Future<void> _reloadTimeline() async {
@@ -460,6 +448,7 @@ class _PullRequestViewState extends State<PullRequestView> {
                   Expanded(
                     child: PullRequestText(
                       state: widget.state,
+                      edit: _title,
                       text: detail?.rawTitle ?? detail?.title ?? pr.title,
                       canEdit: detail?.may.edit ?? false,
                       fieldLabel: 'Pull request title',
@@ -614,8 +603,7 @@ class _PullRequestViewState extends State<PullRequestView> {
                       reveal: _reveal,
                       onCommit: (commit) => setState(() {
                         _commit = commit;
-                        _files = _readFiles();
-                        _guideFiles = _wholeOf(_files);
+                        _files = commit == null ? _whole : _readFiles(commit);
                       }),
                     ),
                   ),
@@ -627,6 +615,7 @@ class _PullRequestViewState extends State<PullRequestView> {
                           state: widget.state,
                           git: widget.git,
                           detail: detail,
+                          edit: _description,
                           activity: _activity,
                           onChanged: widget.onRefresh,
                           onReacted: _reloadTimeline,

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -43,6 +45,8 @@ void main() {
   });
 
   late SessionState shown;
+  late void Function(BridgePullRequestDetail? detail) give;
+  Completer<void>? refreshing;
 
   Future<FakeGit> pump(
     WidgetTester tester,
@@ -61,22 +65,33 @@ void main() {
       ..chooseStartRoot(acmeRoot);
     addTearDown(state.dispose);
     shown = state;
-    var read = detail;
+    BridgePullRequestDetail? read = detail;
+    refreshing = null;
     await pumpApp(
       tester,
       Scaffold(
         body: StatefulBuilder(
-          builder: (context, set) => PullRequestView(
-            state: state,
-            git: git,
-            environment: fakeEnvironment,
-            project: onPage
-                ? (address: null, environment: fakeEnvironment, root: acmeRoot)
-                : null,
-            onRefresh: () async => set(() => read = git.detail!),
-            pr: _pr,
-            detail: read,
-          ),
+          builder: (context, set) {
+            give = (detail) => set(() => read = detail);
+            return PullRequestView(
+              state: state,
+              git: git,
+              environment: fakeEnvironment,
+              project: onPage
+                  ? (
+                      address: null,
+                      environment: fakeEnvironment,
+                      root: acmeRoot,
+                    )
+                  : null,
+              onRefresh: () async {
+                await refreshing?.future;
+                give(git.detail);
+              },
+              pr: _pr,
+              detail: read,
+            );
+          },
         ),
       ),
       size: const Size(900, 900),
@@ -142,6 +157,62 @@ void main() {
     await tap(tester, find.text('Summary'));
     expectNone(find.text('Edit description'));
     expectNone(find.byTooltip('Edit title'));
+  });
+
+  testWidgets('an unsaved description stays through another tab, a save that '
+      'fails there and a pull request that is read again', (tester) async {
+    final detail = pullRequestDetailOf(
+      body: 'Why',
+      can: abilitiesOf(edit: true),
+    );
+    final git = await pump(tester, detail);
+    final field = find.byKey(const Key('Pull request description'));
+    String typed() => tester.widget<TextField>(field).controller!.text;
+    await tap(tester, find.text('Summary'));
+    await tap(tester, find.text('Edit description'));
+    await tester.enterText(field, 'Because');
+    await tap(tester, find.text('Timeline'));
+    expectNone(field);
+    await tap(tester, find.text('Summary'));
+    expect(typed(), 'Because');
+
+    give(null);
+    await tester.pumpAndSettle();
+    expectNone(field);
+    give(detail);
+    await tester.pumpAndSettle();
+    expect(typed(), 'Because');
+
+    final sending = git.gates['updatePullRequest'] = Completer<void>();
+    git.failures['updatePullRequest'] = StateError('no');
+    await tap(tester, find.text('Save'));
+    await tap(tester, find.text('Timeline'));
+    sending.complete();
+    await tester.pumpAndSettle();
+    expect(shown.notice.value?.text, contains('Could not save the'));
+    await tap(tester, find.text('Summary'));
+    expect(typed(), 'Because');
+  });
+
+  testWidgets('a second edit waits until the first is read back, and starts '
+      'from it even when the old text is read again', (tester) async {
+    final git = await pump(
+      tester,
+      pullRequestDetailOf(body: 'Why', can: abilitiesOf(edit: true)),
+    );
+    final field = find.byKey(const Key('Pull request description'));
+    await tap(tester, find.text('Summary'));
+    await tap(tester, find.text('Edit description'));
+    await tester.enterText(field, 'Because');
+    final reading = refreshing = Completer<void>();
+    await tap(tester, find.text('Save'));
+    expect(git.calls, ['pr 7 edit body=Because']);
+    expectOne(find.text('Saving...'));
+    expectNone(find.text('Edit description'));
+    reading.complete();
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Edit description'));
+    expect(tester.widget<TextField>(field).controller!.text, 'Because');
   });
 
   testWidgets('reviewers and labels are picked together and sent once their '
@@ -219,6 +290,45 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
     expect(shown.notice.value?.text, startsWith('Could not put docs on'));
+  });
+
+  testWidgets('what is typed before the people are read is searched once '
+      'they are', (tester) async {
+    final reading = Completer<void>();
+    final git = await pump(
+      tester,
+      pullRequestDetailOf(
+        can: abilitiesOf(requestReviewers: true, searchReviewers: true),
+      ),
+      before: (git) => git
+        ..gates['reviewerCandidates'] = reading
+        ..reviewerChoices = const BridgeReviewerCandidates(
+          candidates: [],
+          truncated: true,
+        )
+        ..reviewerSearches['zo'] = const BridgeReviewerCandidates(
+          candidates: [
+            BridgeReviewerCandidate(
+              reviewer: BridgeReviewer(id: 'u9', kind: 'user'),
+              login: 'zoe',
+              requested: false,
+            ),
+          ],
+          truncated: false,
+        ),
+    );
+    await tap(tester, find.text('Summary'));
+    await tester.tap(find.byTooltip('Request a review'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.enterText(find.byKey(const Key('candidate search')), 'zo');
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(git.calls, isEmpty);
+    reading.complete();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    expect(git.calls, ['pr 7 reviewers zo']);
+    expectOne(find.textContaining('zoe'));
   });
 
   testWidgets('people past the first page are searched on the host, and a '
@@ -573,6 +683,65 @@ void main() {
     await tap(tester, find.text('Squash and merge'));
     await tap(tester, find.text('Confirm merge?'));
     expect(git.calls.last, 'pr 7 merge merge=squash head=def4567890');
+  });
+
+  testWidgets('Code stays at the head a review applies to until the new '
+      'commits are loaded, also after an action and another commit', (
+    tester,
+  ) async {
+    BridgePullRequestDetail at(String head) => pullRequestDetailOf(
+      actions: const ['merge'],
+      checksState: 'passing',
+      headSha: head,
+      can: abilitiesOf(),
+    );
+    final git = await pump(
+      tester,
+      at('abc1234567'),
+      onPage: true,
+      timeline: const [
+        BridgeTimelineEvent(
+          oid: 'c1',
+          at: '2026-11-30T08:00:00.000Z',
+          kind: 'commit',
+          author: 'bo',
+          text: 'First step',
+        ),
+      ],
+      before: (git) => git
+        ..changedFiles = [pullFileOf('src/read.rs')]
+        ..commitFiles = {
+          'c1': [pullFileOf('src/step.rs')],
+        },
+    );
+    final read = find.textContaining('read.rs');
+    final pushed = find.textContaining('pushed.rs');
+    expect(read, findsWidgets);
+    git
+      ..detail = at('def4567890')
+      ..changedFiles = [pullFileOf('src/pushed.rs')];
+    await tap(tester, find.text('Squash and merge'));
+    await tap(tester, find.text('Confirm merge?'));
+    expect(git.calls.last, 'pr 7 merge merge=squash head=abc1234567');
+    expect(read, findsWidgets);
+    expect(pushed, findsNothing);
+
+    await tap(tester, find.text('All commits'));
+    await tap(tester, find.text('First step'));
+    expect(find.textContaining('step.rs'), findsWidgets);
+    await tap(tester, find.text('First step'));
+    await tap(tester, find.text('All commits'));
+    expect(read, findsWidgets);
+    expect(pushed, findsNothing);
+
+    git.failures['pullRequestFiles'] = StateError('offline');
+    await tap(tester, find.text('Load new commits'));
+    expect(read, findsWidgets);
+    expect(find.textContaining('still applies to abc1234'), findsOneWidget);
+
+    await tap(tester, find.text('Load new commits'));
+    expect(pushed, findsWidgets);
+    expect(find.textContaining('still applies'), findsNothing);
   });
 
   testWidgets('Approve asks twice, then says You approved; without write '
