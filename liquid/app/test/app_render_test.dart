@@ -75,6 +75,28 @@ final class _Rendered {
       el('div', 9, 4, [el('div', 10, 5, [])]),
       el('div', 12, 6, [el('div', 13, 5, [])]),
       el('input', 11, 1, [], {'type': 'file', 'aria-label': 'Statement'}),
+      el('input', 14, 1, [], {
+        'type': 'date',
+        'aria-label': 'Day',
+        ..._on('onChange', 8),
+      }),
+      el('input', 15, 1, [], {
+        'type': 'range',
+        'aria-label': 'Size',
+        'value': '5',
+        'max': '10',
+        ..._on('onChange', 9),
+      }),
+      el(
+        'select',
+        16,
+        1,
+        [
+          el('option', 17, 1, ['October'], {'value': '10'}),
+          el('option', 18, 1, ['November'], {'value': '11'}),
+        ],
+        {'aria-label': 'Month', ..._on('onChange', 10)},
+      ),
     ]);
     Object? turn = 0;
     for (var i = 0; i < 2; i++) {
@@ -153,6 +175,34 @@ void main() {
     expect(shown.events('onClick').single['handler'], 6);
   });
 
+  testWidgets('a step fills in a date, a slider and a choice', (tester) async {
+    final shown = _Rendered(tester);
+    await shown.show();
+    for (final (step, sent) in [
+      ('type:Day>2027-01-03', '2027-01-03'),
+      ('type:Size>7', '7'),
+      ('type:Month>november', '11'),
+    ]) {
+      await shown.acts.act(step);
+      expect(shown.events('onInput').last['value'], sent, reason: step);
+    }
+  });
+
+  testWidgets('a step after a crash names what the App failed at', (
+    tester,
+  ) async {
+    final shown = _Rendered(tester);
+    await shown.show();
+    final acts = shown.acts;
+    shown.lines.add(jsonEncode({'kind': 'crashed', 'text': 'no Table'}));
+    await tester.pump();
+    await tester.pump();
+    await expectLater(
+      acts.act('click:Save'),
+      throwsA('The App failed: no Table'),
+    );
+  });
+
   testWidgets('steps press keys together and hold one down', (tester) async {
     final shown = _Rendered(tester);
     await shown.show();
@@ -180,12 +230,15 @@ void main() {
     for (final (step, hint) in [
       (
         'click:Go',
-        '“Save”, “Board”, “Name”, “Far down”, “the site”, “Statement”',
+        '“Save”, “Board”, “Name”, “Far down”, “the site”, “Statement”, “Day”, “Size”, “Month”',
       ),
       ('key:ArrowLeft', 'Click an element first'),
       ('key:Hyper', 'Unknown key'),
       ('key:Hyper+a', 'Unknown key'),
       ('hold:a', 'Label>value'),
+      ('type:Day>3 January', '2026-12-31'),
+      ('type:Size>big', 'no number'),
+      ('type:Month>May', '“October”, “November”'),
       ('type:Save>x', 'No text field'),
       ('jump:Save', 'click:Label'),
       ('click', 'click:Label'),

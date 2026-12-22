@@ -7,6 +7,11 @@ const _physical = {
   'Escape': PhysicalKeyboardKey.escape,
   'Tab': PhysicalKeyboardKey.tab,
   'Backspace': PhysicalKeyboardKey.backspace,
+  'Delete': PhysicalKeyboardKey.delete,
+  'Home': PhysicalKeyboardKey.home,
+  'End': PhysicalKeyboardKey.end,
+  'PageUp': PhysicalKeyboardKey.pageUp,
+  'PageDown': PhysicalKeyboardKey.pageDown,
   'ArrowLeft': PhysicalKeyboardKey.arrowLeft,
   'ArrowRight': PhysicalKeyboardKey.arrowRight,
   'ArrowUp': PhysicalKeyboardKey.arrowUp,
@@ -19,6 +24,11 @@ const _logical = {
   'Escape': LogicalKeyboardKey.escape,
   'Tab': LogicalKeyboardKey.tab,
   'Backspace': LogicalKeyboardKey.backspace,
+  'Delete': LogicalKeyboardKey.delete,
+  'Home': LogicalKeyboardKey.home,
+  'End': LogicalKeyboardKey.end,
+  'PageUp': LogicalKeyboardKey.pageUp,
+  'PageDown': LogicalKeyboardKey.pageDown,
   'ArrowLeft': LogicalKeyboardKey.arrowLeft,
   'ArrowRight': LogicalKeyboardKey.arrowRight,
   'ArrowUp': LogicalKeyboardKey.arrowUp,
@@ -139,10 +149,11 @@ void _edit(EditableTextState? field, String key, String? character) {
   final from = key == 'Backspace' && selection.isCollapsed && start > 0
       ? start - 1
       : start;
-  if (character == null && key != 'Backspace') return;
+  final ahead = key == 'Delete' && selection.isCollapsed && end < text.length;
+  if (character == null && key != 'Backspace' && key != 'Delete') return;
   _write(
     field,
-    text.replaceRange(from, end, character ?? ''),
+    text.replaceRange(from, ahead ? end + 1 : end, character ?? ''),
     from + (character ?? '').length,
   );
 }

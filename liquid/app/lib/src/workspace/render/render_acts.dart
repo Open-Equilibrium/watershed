@@ -1,9 +1,11 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
+import '../app_view.dart';
 import '../css/css_box.dart';
 import '../css/css_view.dart';
 import '../css/css_words.dart';
+import 'render_fill.dart';
 import 'render_keys.dart';
 
 const _mouse = PointerDeviceKind.mouse;
@@ -23,8 +25,10 @@ Future<void> pauseForReal(Duration time) async {
 }
 
 final class RenderActs {
-  RenderActs(this.view, this.page, {this.pause = pauseForReal});
+  RenderActs(this.view, this.page, {this.pause = pauseForReal})
+    : _app = view.widget.app;
 
+  final AppView _app;
   final CssViewState view;
   final ScrollController page;
   final Pause pause;
@@ -32,6 +36,15 @@ final class RenderActs {
   Future<void> _rest(int ms) => pause(Duration(milliseconds: ms));
 
   Future<void> act(String step) async {
+    try {
+      await _act(step);
+    } on Object {
+      if (_app.error case final error?) throw 'The App failed: $error';
+      rethrow;
+    }
+  }
+
+  Future<void> _act(String step) async {
     final at = step.indexOf(':');
     final arg = step.substring(at + 1);
     switch (at < 0 ? '' : step.substring(0, at)) {
@@ -85,9 +98,12 @@ final class RenderActs {
         await _rest(150);
       case 'type':
         final (label, text) = _given(arg);
-        _click(await _shownAt(label));
-        await _rest(100);
-        typeText(text);
+        final at = await _shownAt(label);
+        if (!fill(view.input, boxOf(view, label), text)) {
+          _click(at);
+          await _rest(100);
+          typeText(text);
+        }
         await _rest(150);
       default:
         throw 'Unknown step: $step. Write $_steps.';
@@ -109,7 +125,9 @@ final class RenderActs {
   }
 
   Future<Offset> _shownAt(String label) async {
-    final place = targetOf(view, label);
+    final box = boxOf(view, label);
+    Offset place() => (view.context.findRenderObject()! as RenderBox)
+        .localToGlobal(view.elements.place(view.input.now(box)).center);
     final wanted = page.offset + place().dy - _above;
     page.jumpTo(wanted.clamp(0, page.position.maxScrollExtent));
     await _rest(0);
@@ -155,7 +173,7 @@ Map<Box, String> _inlineWords(Iterable<Box> texts) {
   return words.map((box, said) => MapEntry(box, said.trim()));
 }
 
-Offset Function() targetOf(CssViewState view, String wanted) {
+Box boxOf(CssViewState view, String wanted) {
   bool acts(Box box) =>
       view.input.focusable(box) || box.handler('onPointerDown') != null;
   final every = view.scene.root!.all.toList();
@@ -183,9 +201,7 @@ Offset Function() targetOf(CssViewState view, String wanted) {
     };
     throw 'No element is called “$wanted”. These react: ${names.join(', ')}.';
   }
-  return () => (view.context.findRenderObject()! as RenderBox).localToGlobal(
-    view.elements.place(view.input.now(box)).center,
-  );
+  return box;
 }
 
 void _send(PointerEvent event) =>
