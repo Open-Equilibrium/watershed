@@ -1203,6 +1203,7 @@ fn lineage_row(row: LineageRow) -> BridgeLineageRow {
 pub(crate) fn usage_limits(limits: UsageLimits) -> BridgeUsageLimits {
     BridgeUsageLimits {
         notice: limits.notice.map(|notice| visible(&notice)),
+        needs_access: limits.needs_access,
         windows: limits
             .windows
             .into_iter()

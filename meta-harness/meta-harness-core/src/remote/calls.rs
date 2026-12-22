@@ -14,9 +14,9 @@ use crate::{
     AccountRule, Attachment, AttachmentKind, GitHubAccountHost, GitHubRepositoryLookup,
     GitHubStatus, HostProject, HostSettings, HostSettingsPatch, HostThread, ModelChoice,
     ModelFallback, ModelFavorite, ProjectSettings, ProjectSettingsPatch, Provider, ProviderLimits,
-    ProviderStatus, ResetCreditUse, ThreadMatch, ToolApproval, ToolChanges, UsagePeriod,
-    UsagePriceChange, UsagePrices, UsageRead, UsageSummary, WorkflowDefinitions, WorkflowInbox,
-    WorkflowRunDetail, WorkflowWrite,
+    ProviderStatus, ResetCreditUse, ThreadMatch, ToolApproval, ToolChanges, UsageAnswer,
+    UsagePeriod, UsagePriceChange, UsagePrices, UsageRead, UsageSummary, WorkflowDefinitions,
+    WorkflowInbox, WorkflowRunDetail, WorkflowWrite,
 };
 
 use super::Host;
@@ -110,6 +110,8 @@ impl Host {
         usage_prices() -> UsagePrices => Call::Host(HostCall::UsagePrices);
         set_usage_prices(changes: &[UsagePriceChange]) -> () =>
             Call::Host(HostCall::SetUsagePrices(changes.to_vec()));
+        set_usage_access(instance: &str, allowed: bool, how: UsageAnswer) -> bool =>
+            Call::Host(HostCall::SetUsageAccess { instance: instance.to_owned(), allowed, how });
         use_reset_credit(instance: &str, credit_id: Option<&str>) -> ResetCreditUse =>
             Call::Host(HostCall::UseResetCredit {
                 instance: instance.to_owned(),

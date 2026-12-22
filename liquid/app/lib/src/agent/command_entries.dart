@@ -11,6 +11,7 @@ import '../theme/icons.dart';
 import '../theme/tumbled.dart';
 import '../workspace/command_center.dart';
 import 'checkout_pull_request.dart';
+import 'copy_reference.dart';
 import 'git_actions.dart';
 import 'project_picker.dart' show ProjectChoice;
 import 'side_pages.dart';
@@ -84,6 +85,8 @@ List<CommandAction> shellActions(
 List<CommandAction> threadActions(
   BuildContext context,
   SessionState? state, {
+  required CopyReference? copies,
+  required String copyKeys,
   required ValueChanged<AgentPage> onPage,
   required VoidCallback onPullRequest,
   required VoidCallback onSubagents,
@@ -120,6 +123,14 @@ List<CommandAction> threadActions(
     run: () async =>
         onNewThread((address: address, environment: environment, root: root)),
   );
+  CommandAction copy(CopyReference reference, String? keys) => (
+    icon: LucideIcons.link,
+    label: 'Copy ${reference.name}',
+    keys: keys,
+    disabled: null,
+    searched: true,
+    run: () => copyAndTell(state, reference),
+  );
   CommandAction page(IconData icon, String label, AgentPage page) =>
       action(icon, label, () async => onPage(page));
   return [
@@ -135,6 +146,10 @@ List<CommandAction> threadActions(
           ? null
           : 'This thread has no subagents yet.',
     ),
+    if (copies != null) copy(copies, copyKeys),
+    if (threadReference(state) case final link?
+        when copies != null && copies.name != link.name)
+      copy(link, null),
     if (thread.session != null)
       action(
         LucideIcons.rotateCcw,

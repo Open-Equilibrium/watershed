@@ -18,11 +18,11 @@ use crate::state::Inner;
 const LOCK_PATIENCE: Duration = Duration::from_millis(500);
 const CHOSEN: &str = ".chosen-";
 
-pub(crate) struct ReplicaLock(File);
+pub(crate) struct SessionLock(File);
 
-impl ReplicaLock {
-    fn take(dir: &Path) -> Result<Self, String> {
-        let lock = open_lock(&dir.join("replica.lock"))?;
+impl SessionLock {
+    pub(crate) fn take(path: &Path, what: &str) -> Result<Self, String> {
+        let lock = open_lock(path)?;
         let since = Instant::now();
         loop {
             match lock.try_lock() {
@@ -31,7 +31,7 @@ impl ReplicaLock {
                     std::thread::sleep(Duration::from_millis(10));
                 }
                 Err(TryLockError::WouldBlock) => {
-                    return Err("another Liquid session holds this replica".into());
+                    return Err(format!("another Liquid session holds {what}"));
                 }
                 Err(TryLockError::Error(error)) => return Err(error.to_string()),
             }
@@ -39,7 +39,7 @@ impl ReplicaLock {
     }
 }
 
-impl Drop for ReplicaLock {
+impl Drop for SessionLock {
     fn drop(&mut self) {
         let _ = self.0.unlock();
     }
@@ -57,16 +57,13 @@ fn open_lock(path: &Path) -> Result<File, String> {
     std::os::windows::fs::OpenOptionsExt::custom_flags(&mut options, 0x0020_0000);
     let lock = options
         .open(path)
-        .map_err(|error| format!("the replica lock {}: {error}", path.display()))?;
+        .map_err(|error| format!("the lock {}: {error}", path.display()))?;
     let plain = lock
         .metadata()
         .map_err(|error| error.to_string())?
         .is_file();
     if !plain {
-        return Err(format!(
-            "the replica lock {} is no plain file",
-            path.display()
-        ));
+        return Err(format!("the lock {} is no plain file", path.display()));
     }
     Ok(lock)
 }
@@ -150,7 +147,7 @@ impl LiquidWorkspace {
     }
 
     pub(crate) fn adopt_with(dir: &Path, file: &Path, keys: &dyn Keys) -> Result<(), String> {
-        let _lock = ReplicaLock::take(dir)?;
+        let _lock = SessionLock::take(&dir.join("replica.lock"), "this replica")?;
         sweep_staging(dir, Some(file));
         let path = dir.join(DATABASE_FILE);
         if has_data(&path) {
@@ -175,7 +172,7 @@ impl LiquidWorkspace {
         runtime: impl Fn() -> Result<AppRuntime, Error> + Send + Sync + 'static,
     ) -> Result<LiquidWorkspace, String> {
         std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
-        let lock = ReplicaLock::take(dir)?;
+        let lock = SessionLock::take(&dir.join("replica.lock"), "this replica")?;
         sweep_staging(dir, None);
         let path = dir.join(DATABASE_FILE);
         let key = replica_key(dir, keys, has_data(&path))?;

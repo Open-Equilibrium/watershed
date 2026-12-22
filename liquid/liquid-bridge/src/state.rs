@@ -13,7 +13,7 @@ use crate::api::workspace::BridgeMutation;
 use crate::app_view::{ViewMsg, ViewThread};
 use crate::given::given;
 use crate::message::message;
-use crate::opening::ReplicaLock;
+use crate::opening::SessionLock;
 use crate::replica_store::Replica;
 use crate::subscriptions::Subscriptions;
 
@@ -29,11 +29,11 @@ pub(crate) struct Inner {
     pub(crate) views: HashMap<BlockId, ViewThread>,
     pub(crate) threads: Vec<JoinHandle<()>>,
     pub(crate) view_owner: HashMap<i64, BlockId>,
-    _lock: Option<ReplicaLock>,
+    _lock: Option<SessionLock>,
 }
 
 impl Inner {
-    pub(crate) fn new(workspace: Workspace<Replica>, lock: Option<ReplicaLock>) -> Self {
+    pub(crate) fn new(workspace: Workspace<Replica>, lock: Option<SessionLock>) -> Self {
         Self {
             workspace,
             subscriptions: Subscriptions::default(),

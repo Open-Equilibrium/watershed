@@ -71,6 +71,7 @@ import 'chat_view.dart';
 import 'citation_text.dart';
 import 'command_center_entry.dart';
 import 'command_entries.dart';
+import 'copy_reference.dart';
 import 'conversation_blocks.dart';
 import 'editor_links.dart';
 import 'file_picker.dart';
@@ -98,6 +99,7 @@ import 'start_page.dart';
 import 'statistics_panel.dart';
 import 'status_bar.dart';
 import 'thread_list.dart';
+import 'thread_link_opener.dart';
 import 'thread_notifications.dart';
 import 'tabs/kept_scroll.dart';
 import 'tabs/new_tab_page.dart';
@@ -276,6 +278,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
   ];
 
   ThreadNotifications? _notifications;
+  ThreadLinkOpener? _links;
 
   final _saveFailure = ValueNotifier<SaveFailure?>(null);
 
@@ -350,6 +353,19 @@ class _AgentShellState extends State<AgentShell> with Listening {
           onOpen: (listed) => _tabs.aside(() => _openThread(listed)),
         );
       }
+      _links = ThreadLinkOpener(
+        state,
+        expected: () => {
+          null,
+          ...state.hostAddresses,
+          ...?widget.agentHosts?.value.hosts.map((host) => host.address),
+        },
+        onOpen: (listed) {
+          final stays = state.isOpenThread(listed) && _threadShows();
+          _tabs.aside(() => _openThread(listed));
+          if (!stays) _focus.requestFocus();
+        },
+      );
       listen(state.current, _bindThread);
       listen(state.current, _closeOtherFind);
       _bindThread();
@@ -499,6 +515,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
     }
     _cards?.dispose();
     _notifications?.dispose();
+    _links?.dispose();
     widget.workspaces?.shellUnmounted();
     HardwareKeyboard.instance.removeHandler(_liquidTap);
     HardwareKeyboard.instance.removeHandler(_keyDown);
@@ -795,6 +812,12 @@ class _AgentShellState extends State<AgentShell> with Listening {
     _panels!.show(PanelKind.diff);
   }
 
+  CopyReference? get _copies => switch (widget.state) {
+    final state? when _tabs.showsThread => copyReference(state, _panels),
+    final state? => threadReference(state),
+    null => null,
+  };
+
   void _openPullRequest() => _panels!.show(PanelKind.pullRequest);
 
   final _filePicker = ValueNotifier(false);
@@ -996,6 +1019,12 @@ class _AgentShellState extends State<AgentShell> with Listening {
       Command.sessionDetails: _toggleCard,
       Command.pinThread: () => unawaited(state.thread.toggleOpenPin()),
       Command.settleThread: () => unawaited(state.thread.toggleOpenSettle()),
+      Command.copyReference: () {
+        if (!_tabs.showsThread) return;
+        if (copyReference(state, _panels) case final reference?) {
+          unawaited(copyAndTell(state, reference));
+        }
+      },
       Command.toggleRead: () {
         if (_tabs.showsThread) unawaited(state.thread.toggleOpenRead());
       },
@@ -1577,12 +1606,18 @@ class _AgentShellState extends State<AgentShell> with Listening {
                   onDismissSaveFailure: () => _saveFailure.value = null,
                   chat: ChatPane(settings: _chatSettings, state: widget.state),
                   diffs: DiffsPane(settings: _diffSettings),
-                  providers: _hostPane(
-                    (host) => ProvidersPane(
+                  providers: _hostPane((host) {
+                    final (_, address, environment, _) = _hosted!;
+                    return ProvidersPane(
                       host: host,
                       updates: widget.state?.hostNotices.updates,
-                    ),
-                  ),
+                      onAccess: (instance) => widget.state?.tellUsageAccess((
+                        host: address,
+                        environment: environment,
+                        instance: instance,
+                      )),
+                    );
+                  }),
                   threads: _hostPane(
                     (host) => ThreadsPane(
                       host: host,
@@ -1704,6 +1739,8 @@ class _AgentShellState extends State<AgentShell> with Listening {
                   ...threadActions(
                     this.context,
                     widget.state,
+                    copies: _copies,
+                    copyKeys: _shortcuts.value.label(Command.copyReference),
                     onPage: _showPage,
                     onPullRequest: _openPullRequest,
                     onSubagents: () => _panels!.show(PanelKind.subagents),

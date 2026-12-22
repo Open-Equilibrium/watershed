@@ -7,8 +7,8 @@ use meta_harness_core::{
     Placement, PreviewAnnotation, ProjectScript, ProviderLimits, PullRequestState, Refs, Relation,
     RemoteBranches, Repository, ServerBrowserTab, ServerBrowserTabState, Signals, SubagentAsk,
     SubagentRow, SubagentState, ThreadChange, ThreadPullRequest, ThreadState, ThreadSummary,
-    TokenSplit, TurnId, Undoable, UsageBucket, UsageLimits, UsagePriceChange, UsageSource,
-    UsageSummary, UsageWindow, WorkflowStepEntry,
+    TokenSplit, TurnId, Undoable, UsageAccessRequest, UsageBucket, UsageLimits, UsagePriceChange,
+    UsageSource, UsageSummary, UsageWindow, WorkflowStepEntry,
 };
 use serde_json::json;
 
@@ -356,6 +356,7 @@ fn a_host_keeps_its_repositories_scripts_load_and_usage_limits() {
     };
     let limits = UsageLimits {
         notice: None,
+        needs_access: true,
         windows: [Pace::Ahead, Pace::On, Pace::Under].map(window).to_vec(),
     };
     same(convert::usage_limits(limits.clone()), limits);
@@ -417,9 +418,22 @@ fn a_usage_summary_keeps_its_counts_and_writes_out_hidden_characters() {
         pricing_source: Some("LiteLLM".into()),
         priced_at_ms: Some(1_000),
         chatgpt_sharing: true,
+        access_requests: vec![UsageAccessRequest {
+            instance: "claude\u{200b}work".into(),
+            driver: provider.into(),
+            name: Some(model.into()),
+        }],
+        access_problem: Some(problem.into()),
     };
     let shown: BridgeUsageSummary =
         summary("cl\u{200b}i", "op\u{202e}us", "No\u{202e} file").mirror();
+    let asked = &shown.access_requests[0];
+    assert_eq!(
+        (asked.instance.as_str(), asked.name.as_deref()),
+        ("claude\u{200b}work", Some("op<U+202E>us")),
+        "the answer goes to the instance T3 named"
+    );
+    assert!(!format!("{asked:?}").contains("us"));
     let step = |name: &str| WorkflowStepEntry {
         name: name.into(),
         kind: "ask".into(),
