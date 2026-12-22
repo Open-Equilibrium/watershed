@@ -12,14 +12,17 @@ import '../shortcuts/keymap.dart' show Fixed;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'delimited_text.dart';
 import 'editor_links.dart';
 import 'file_breadcrumbs.dart';
 import 'file_editor.dart';
 import 'file_find.dart';
 import 'file_markdown.dart';
 import 'file_preview.dart';
+import 'file_table.dart';
 import 'file_text.dart';
 import 'file_tree.dart';
+import 'media_page.dart';
 import 'notebook_preview.dart';
 
 class FilesController extends ChangeNotifier {
@@ -295,7 +298,11 @@ class _FilesPanelState extends State<FilesPanel> {
       });
       return;
     }
-    final binary = _isImage(path) || _isPdf(path) || _isNotebook(path);
+    final binary =
+        _isImage(path) ||
+        _isPdf(path) ||
+        _isNotebook(path) ||
+        mediaPageType(path) != null;
     final from = widget.session;
     final reading = binary
         ? null
@@ -504,11 +511,17 @@ class _FilesPanelState extends State<FilesPanel> {
     );
   }
 
+  bool _showsTable(String path) =>
+      tableDelimiter(path) != null &&
+      renderTable.value &&
+      widget.files.line == null;
+
   bool get _wraps => _wrap ?? widget.wrap;
 
   Widget _under(Widget child, {BridgeFileContents? file, bool saves = true}) {
     final path = widget.files.path!;
     final markdown = _isMarkdown(path);
+    final table = _showsTable(path);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -570,7 +583,7 @@ class _FilesPanelState extends State<FilesPanel> {
                   );
                 },
               ),
-              if (file != null && !(markdown && renderMarkdown.value))
+              if (file != null && !table && !(markdown && renderMarkdown.value))
                 LiquidIconButton(
                   icon: LucideIcons.textWrap,
                   tooltip: _wraps ? 'Disable word wrap' : 'Enable word wrap',
@@ -587,6 +600,16 @@ class _FilesPanelState extends State<FilesPanel> {
                       : 'Show rendered markdown',
                   onPressed: () {
                     renderMarkdown.value = !renderMarkdown.value;
+                    _opened();
+                  },
+                ),
+              if (file != null && tableDelimiter(path) != null)
+                LiquidIconButton(
+                  icon: table ? LucideIcons.code : LucideIcons.table,
+                  tooltip: table ? 'Show source' : 'Show table',
+                  onPressed: () {
+                    renderTable.value = !table;
+                    widget.files.line = null;
                     _opened();
                   },
                 ),
@@ -635,6 +658,15 @@ class _FilesPanelState extends State<FilesPanel> {
             : (task, done) => unawaited(_tick(from, file, task, done)),
       );
     }
+    if (_showsTable(file.path)) {
+      return FileTable(
+        key: ValueKey(file),
+        name: file.path,
+        text: widget.files.edits[file.path]?.text ?? file.text,
+        delimiter: tableDelimiter(file.path)!,
+        find: _find,
+      );
+    }
     final line = file.path == widget.files.path ? widget.files.line : null;
     if (file.truncated) {
       return FileText(
@@ -671,15 +703,26 @@ class _FilesPanelState extends State<FilesPanel> {
       FutureBuilder<BridgeFileAsset>(
         future: asset,
         builder: (context, snapshot) {
-          if (snapshot.hasError) return unavailableFilePreview(context);
+          if (snapshot.connectionState != ConnectionState.done) {
+            return const Center(child: LoadingRow());
+          }
           final file = snapshot.data;
-          if (file == null) return const Center(child: LoadingRow());
+          if (file == null) return unavailableFilePreview(context);
           if (_pdf) return PdfPreview(bytes: file.bytes);
           if (_notebook) {
             return NotebookPreview(
               key: ValueKey(file),
               text: utf8.decode(file.bytes, allowMalformed: true),
               size: file.bytes.length,
+            );
+          }
+          final path = widget.files.path!;
+          if (mediaPageType(path) case final type?) {
+            return MediaPage(
+              key: ValueKey(file),
+              name: path,
+              type: type,
+              bytes: file.bytes,
             );
           }
           return SingleChildScrollView(

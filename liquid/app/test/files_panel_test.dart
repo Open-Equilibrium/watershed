@@ -9,8 +9,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/file_editor.dart';
 import 'package:liquid/src/agent/file_breadcrumbs.dart';
+import 'package:liquid/src/agent/file_table.dart';
 import 'package:liquid/src/agent/file_tree.dart';
 import 'package:liquid/src/agent/files_panel.dart';
+import 'package:liquid/src/agent/media_page.dart';
+import 'package:liquid/src/agent/sealed_page.dart';
 import 'package:liquid/src/agent/session_menus.dart' show runOpener;
 import 'package:liquid/src/format.dart';
 import 'package:liquid/src/menu.dart';
@@ -81,6 +84,7 @@ Future<void> rightClick(WidgetTester tester, Finder target) async {
 
 void main() {
   setUp(() {
+    renderTable.value = true;
     ChatMarkdown.read = (text) => plainMarkdown(text, true);
     ChatMarkdown.tasks = plainMarkdownTasks;
   });
@@ -783,6 +787,140 @@ void main() {
     await tester.enterText(field, 'absent');
     await tester.pumpAndSettle();
     expectOne(find.text('0/0'));
+  });
+
+  testWidgets('a CSV file shows as a table with its source one press away', (
+    tester,
+  ) async {
+    final session = FakeSession()
+      ..files['sales.csv'] = 'City,Sold\nLinz,1204\n"Graz, West",7\n';
+    final files = FilesController();
+    await _pump(tester, session, files);
+    files.open('sales.csv');
+    await tester.pumpAndSettle();
+    expectOne(find.text('2 rows · 2 columns'));
+    expectOne(find.text('City'));
+    expectOne(find.text('Graz, West'));
+    expectNone(find.byType(FileEditor));
+    expectNone(find.byTooltip('Enable word wrap'));
+
+    await tap(tester, find.byTooltip('Show source'));
+    await edit(tester, 'City,Sold\nWien,3\n');
+    expect(session.files['sales.csv'], 'City,Sold\nWien,3\n');
+    await tap(tester, find.byTooltip('Show table'));
+    expectOne(find.text('Wien'));
+    expectOne(find.text('1 row · 2 columns'));
+
+    files.open('sales.csv', line: 2);
+    await tester.pumpAndSettle();
+    expectOne(find.byType(FileEditor));
+    await tap(tester, find.byTooltip('Show table'));
+    expectOne(find.text('1 row · 2 columns'));
+  });
+
+  testWidgets('Find in file steps through the cells of a long table', (
+    tester,
+  ) async {
+    final session = FakeSession()
+      ..files['log.tsv'] = [
+        'Id\tEvent',
+        for (var row = 1; row <= 400; row++)
+          '$row\t${row % 200 == 0 ? 'needle' : 'hay'}',
+      ].join('\n');
+    final focus = FocusNode();
+    addTearDown(focus.dispose);
+    await _pump(
+      tester,
+      session,
+      FilesController()..open('log.tsv'),
+      contentFocus: focus,
+    );
+    expectOne(find.text('400 rows · 2 columns'));
+    expectNone(find.text('needle'));
+    focus.requestFocus();
+    await tester.pump();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('document find field')),
+      'needle',
+    );
+    await tester.pumpAndSettle();
+    expectOne(find.text('1/2'));
+    final cell = find.descendant(
+      of: find.byKey(const Key('table rows')),
+      matching: find.text('needle'),
+    );
+    expectOne(cell);
+    await tap(tester, find.byTooltip('Next match'));
+    expectOne(cell);
+    expectOne(find.text('Event'));
+  });
+
+  group('a media file', () {
+    late List<({String document, String label, VoidCallback fail})> pages;
+    setUp(() {
+      pages = [];
+      final view = SealedPage.view;
+      SealedPage.view = (document, label, onFailure) {
+        pages.add((document: document, label: label, fail: onFailure));
+        return const SizedBox.expand();
+      };
+      addTearDown(() => SealedPage.view = view);
+    });
+
+    Future<FakeSession> show(
+      WidgetTester tester,
+      String path, [
+      Uint8List? bytes,
+    ]) async {
+      final session = FakeSession()
+        ..assets[path] = BridgeFileAsset(
+          mimeType: 'application/octet-stream',
+          bytes: bytes ?? utf8.encode('tone'),
+        );
+      await _pump(tester, session, FilesController()..open(path));
+      expect(session.calls, contains('read asset $path'));
+      return session;
+    }
+
+    testWidgets('plays in a page that reaches nothing else', (tester) async {
+      for (final (path, player, type) in [
+        ('out/clip.MP4', '<video controls', 'video/mp4'),
+        ('out/tone.aiff', '<audio controls', 'audio/aiff'),
+      ]) {
+        await show(tester, path);
+        final page = pages.last;
+        expect(page.label, path);
+        expect(page.document, contains(player));
+        expect(
+          page.document,
+          contains('data:$type;base64,${base64Encode(utf8.encode('tone'))}'),
+        );
+        expect(page.document, contains("default-src 'none'; media-src data:;"));
+        expect(page.document, isNot(contains('://')));
+      }
+    });
+
+    testWidgets('that cannot be played says so', (tester) async {
+      await show(tester, 'tone.opus');
+      pages.last.fail();
+      await tester.pumpAndSettle();
+      expectOne(find.text('Unable to load audio.'));
+    });
+
+    testWidgets('that is a font shows its letters up to 10 MB', (tester) async {
+      await show(tester, 'Inter.woff2');
+      expect(pages.last.document, contains('Font preview'));
+      expect(pages.last.document, contains('data:font/woff2;base64,'));
+      expect(pages.last.document, isNot(contains('<script')));
+      pages.clear();
+      await show(tester, 'Huge.ttf', Uint8List(maxFontBytes + 1));
+      expect(pages, isEmpty);
+      expectOne(find.text('Font previews are limited to 10 MB.'));
+    });
   });
 
   testWidgets('selected lines are quoted or commented to the chat', (
