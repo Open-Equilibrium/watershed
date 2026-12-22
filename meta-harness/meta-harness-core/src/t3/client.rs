@@ -6,7 +6,7 @@ use std::time::Duration;
 use futures_util::future::BoxFuture;
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{Notify, mpsc, oneshot};
 use tokio::task::JoinHandle;
 use tokio_tungstenite::tungstenite::Message;
 
@@ -74,6 +74,7 @@ struct State {
     keeper: Option<tokio::task::AbortHandle>,
     waiters: HashMap<String, Waiter>,
     closed: bool,
+    gone: Arc<Notify>,
     stopping: bool,
 }
 
@@ -273,6 +274,20 @@ impl Client {
         lock(&self.link).closed
     }
 
+    pub(super) async fn rest(&self, pause: &mut Pause) {
+        let gone = {
+            let state = lock(&self.link);
+            if state.closed {
+                return;
+            }
+            state.gone.clone().notified_owned()
+        };
+        tokio::select! {
+            () = gone => {}
+            () = pause.wait() => {}
+        }
+    }
+
     pub fn open(&self) -> Result<(), String> {
         if self.closed() {
             return Err(CLOSED.to_owned());
@@ -372,7 +387,10 @@ fn install(link: &Link, socket: Socket) -> JoinHandle<()> {
 
 fn disconnect(state: &mut State, permanent: bool) {
     state.out = None;
-    state.closed |= permanent;
+    if permanent {
+        state.closed = true;
+        state.gone.notify_waiters();
+    }
     let ended = state.waiters.extract_if(|_, waiter| {
         permanent || !matches!(waiter, Waiter::Stream { frame: Some(_), .. })
     });

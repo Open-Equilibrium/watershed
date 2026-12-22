@@ -107,7 +107,7 @@ impl Client {
                 }
                 Err(_) if self.closed() => return,
                 Err(_) => {
-                    pause.wait().await;
+                    self.rest(&mut pause).await;
                     continue;
                 }
             };
@@ -118,7 +118,7 @@ impl Client {
                 if since.elapsed() > PAUSE_MOST {
                     pause = Pause::default();
                 }
-                pause.wait().await;
+                self.rest(&mut pause).await;
                 since = Instant::now();
             }
         }
