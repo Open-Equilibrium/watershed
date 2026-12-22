@@ -1,9 +1,9 @@
 use std::slice::from_ref;
 
 use liquid_core::{
-    ActionId, Actor, AgentProfileId, AreaId, BlockId, Cell, Changed, Created, EntryQuery, Error,
-    FieldId, FieldKind, Mutation, Operation, Origin, PageId, PersonId, Place, Purge, Request,
-    RevertKind, ReviewState, RowId, SourceId, SourceKind, Template,
+    ActionId, Actor, AgentProfileId, AreaId, BlockId, Cell, Changed, Created, Document, EntryQuery,
+    Error, FieldId, FieldKind, MemoryStore, Mutation, Operation, Origin, PageId, PersonId, Place,
+    Purge, Request, RevertKind, ReviewState, RowId, SourceId, SourceKind, Template,
 };
 
 use super::entries;
@@ -549,7 +549,7 @@ fn a_deleted_page_refuses_writes_until_undo() {
     assert_eq!(texts(&mut workspace, &trip), [["Our Plan"]]);
 }
 
-fn removed_source(workspace: &mut Workspace, area: &AreaId, parent: &PageId) -> SourceId {
+fn listed_source(workspace: &mut Workspace, area: &AreaId, parent: &PageId) -> SourceId {
     let add = Mutation::AddSource {
         area: area.clone(),
         parent: Some(parent.clone()),
@@ -559,11 +559,129 @@ fn removed_source(workspace: &mut Workspace, area: &AreaId, parent: &PageId) -> 
     let Created::Source(source) = created(workspace, add) else {
         panic!("a Source")
     };
+    source
+}
+
+fn removed_source(workspace: &mut Workspace, area: &AreaId, parent: &PageId) -> SourceId {
+    let source = listed_source(workspace, area, parent);
     let remove = Mutation::RemoveSource {
         source: source.clone(),
     };
     apply(workspace, remove).unwrap();
     source
+}
+
+struct Subpage {
+    workspace: Workspace,
+    area: AreaId,
+    parent: PageId,
+    page: PageId,
+    source: SourceId,
+}
+
+fn subpage_with_a_source() -> Subpage {
+    let (mut workspace, area, parent) = private_page("Trip");
+    let create = Mutation::CreatePage {
+        id: None,
+        area: area.clone(),
+        parent: Some(parent.clone()),
+        title: "Packing list".into(),
+    };
+    let Created::Page(page) = created(&mut workspace, create) else {
+        panic!("a Page")
+    };
+    section(&mut workspace, &page, None, "Pack shirts");
+    let source = listed_source(&mut workspace, &area, &page);
+    Subpage {
+        workspace,
+        area,
+        parent,
+        page,
+        source,
+    }
+}
+
+fn delete_page(workspace: &mut Workspace, page: &PageId) -> ActionId {
+    let delete = Mutation::DeletePage { page: page.clone() };
+    apply(workspace, delete).unwrap().action
+}
+
+fn placed(workspace: &mut Workspace, area: &AreaId) -> Vec<(SourceId, Option<PageId>, bool)> {
+    let sources = workspace.placed_sources(area).unwrap().into_iter();
+    sources
+        .map(|source| (source.id, source.parent, source.gone))
+        .collect()
+}
+
+#[test]
+fn a_subpage_comes_back_with_its_text_once_its_parent_was_deleted_for_good() {
+    let Subpage {
+        mut workspace,
+        area,
+        parent,
+        page,
+        source,
+    } = subpage_with_a_source();
+    let deleted = delete_page(&mut workspace, &page);
+    delete_page(&mut workspace, &parent);
+    workspace.purge(&owner(), &Purge::Page(parent)).unwrap();
+    workspace.revert(&owner(), &[deleted]).unwrap();
+    let gone = [(source.clone(), Some(page.clone()), true)];
+    for _ in 0..2 {
+        assert_eq!(texts(&mut workspace, &page), [["Pack shirts"]]);
+        assert_eq!(placed(&mut workspace, &area), gone);
+        assert!(workspace.sources(&area).unwrap().is_empty());
+        let rename = Mutation::RenameSource {
+            source: source.clone(),
+            name: "found.txt".into(),
+        };
+        assert_eq!(apply(&mut workspace, rename), Err(Error::NotFound));
+        workspace = Workspace::open(workspace.into_store()).unwrap();
+    }
+
+    let again = delete_page(&mut workspace, &page);
+    workspace.revert(&owner(), &[again]).unwrap();
+    assert_eq!(placed(&mut workspace, &area), gone);
+    let beside = listed_source(&mut workspace, &area, &page);
+    let remove = Mutation::RemoveSource { source };
+    apply(&mut workspace, remove).unwrap();
+    assert_eq!(
+        placed(&mut workspace, &area),
+        [(beside, Some(page.clone()), false)]
+    );
+    delete_page(&mut workspace, &page);
+    workspace.purge(&owner(), &Purge::Page(page)).unwrap();
+    assert_eq!(placed(&mut workspace, &area), []);
+}
+
+#[test]
+fn a_source_deleted_for_good_stays_gone_when_its_page_or_an_earlier_version_comes_back() {
+    let Subpage {
+        mut workspace,
+        area,
+        page,
+        source,
+        ..
+    } = subpage_with_a_source();
+    let then = workspace.history(None, 1).unwrap()[0].id.clone();
+    let deleted = delete_page(&mut workspace, &page);
+    let kept = workspace.version_documents(&page, &then).unwrap();
+    let mut old = Workspace::open(MemoryStore::holding(kept.clone())).unwrap();
+    assert_eq!(old.sources(&area).unwrap()[0].name, "list.txt");
+    let without = kept
+        .into_iter()
+        .filter(|(document, _)| !matches!(document, Document::Source(_)));
+    let mut broken = Workspace::open(MemoryStore::holding(without.collect())).unwrap();
+    assert_eq!(broken.placed_sources(&area), Err(Error::NotFound));
+
+    workspace
+        .purge(&owner(), &Purge::Source(source.clone()))
+        .unwrap();
+    let mut old = workspace.preview(&page, &then).unwrap();
+    let gone = [(source, Some(page), true)];
+    assert_eq!(placed(&mut old, &area), gone);
+    workspace.revert(&owner(), &[deleted]).unwrap();
+    assert_eq!(placed(&mut workspace, &area), gone);
 }
 
 #[test]

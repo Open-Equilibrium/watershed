@@ -6,7 +6,7 @@ use automerge::{AutoCommit, ROOT, ReadDoc, ScalarValue};
 
 use crate::model::{self, APPS, AREAS, NAME, PAGES, TABLES};
 use crate::revision_undo::commit_step;
-use crate::source::SOURCES;
+use crate::source::{self, SOURCES};
 use crate::store::{Store, Write};
 use crate::workspace::{Recorded, header};
 use crate::workspace_index::removed as removed_index;
@@ -431,6 +431,11 @@ impl<S: Store> Workspace<S> {
                 touched.push(Document::Workspace);
             }
             Purge::Source(_) => {}
+        }
+        for source in &sources {
+            let area = Document::Area(self.area_holding_source(source)?);
+            source::mark_purged(self.doc(&area)?, source)?;
+            touched.push(area);
         }
         if proposals {
             touched.push(Document::Workspace);

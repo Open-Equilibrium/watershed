@@ -20,6 +20,7 @@ const FILE: &str = "file";
 const FOLDER: &str = "folder";
 pub(crate) const REPOSITORY: &str = "repository";
 pub(crate) const REPO_OWNER: &str = "repository-owner";
+const PURGED: &str = "purged";
 const USED: &str = "used:";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -36,6 +37,7 @@ pub struct SourceEntry {
     pub name: String,
     pub kind: SourceKind,
     pub protected: bool,
+    pub gone: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -58,8 +60,31 @@ pub(crate) fn source_entry(source: &SourceId, name: Option<&str>) -> IndexWrite 
 pub(crate) fn live_ids(doc: &AutoCommit) -> Vec<String> {
     model::sorted(doc, SOURCES)
         .into_iter()
+        .filter(|entry| entry.get(PURGED).is_none())
         .map(|entry| entry.id)
         .collect()
+}
+
+pub(crate) fn split_purged(doc: &AutoCommit) -> (Vec<SourceId>, Vec<SourceId>) {
+    let ids = model::placements(doc, SOURCES).into_iter();
+    ids.map(|(id, _, _)| SourceId::stored(&id))
+        .partition(|id| is_purged(doc, id))
+}
+
+fn is_purged(doc: &AutoCommit, source: &SourceId) -> bool {
+    model::child(doc, &ROOT, SOURCES)
+        .and_then(|map| model::child(doc, &map, source.as_str()))
+        .is_some_and(|entry| model::string(doc, &entry, PURGED).is_some())
+}
+
+pub(crate) fn mark_purged(doc: &mut AutoCommit, source: &SourceId) -> Result<(), Error> {
+    if let Some(map) = model::child(doc, &ROOT, SOURCES)
+        && let Some(entry) = model::child(doc, &map, source.as_str())
+        && model::string(doc, &entry, PURGED).is_none()
+    {
+        doc.put(&entry, PURGED, "true")?;
+    }
+    Ok(())
 }
 
 pub(crate) fn delete_under(doc: &mut AutoCommit, pages: &[PageId]) -> Result<Vec<SourceId>, Error> {
@@ -78,18 +103,30 @@ pub(crate) fn delete_under(doc: &mut AutoCommit, pages: &[PageId]) -> Result<Vec
 
 impl<S: Store> Workspace<S> {
     pub fn sources(&mut self, area: &AreaId) -> Result<Vec<SourceEntry>, Error> {
+        let mut placed = self.placed_sources(area)?;
+        placed.retain(|source| !source.gone);
+        Ok(placed)
+    }
+
+    pub fn placed_sources(&mut self, area: &AreaId) -> Result<Vec<SourceEntry>, Error> {
         let placed = model::sorted(self.doc(&Document::Area(area.clone()))?, SOURCES);
         placed
             .into_iter()
             .map(|entry| {
                 let id = SourceId::stored(&entry.id);
-                let (name, kind) = self.source_content(&id)?;
+                let gone = entry.get(PURGED).is_some();
+                let (name, kind) = if gone {
+                    (String::new(), SourceKind::File)
+                } else {
+                    self.source_content(&id)?
+                };
                 Ok(SourceEntry {
                     id,
                     parent: entry.get(PARENT).map(PageId::stored),
                     name,
                     kind,
                     protected: entry.get(crate::role::PROTECTED) == Some("true"),
+                    gone,
                 })
             })
             .collect()
@@ -310,6 +347,9 @@ impl<S: Store> Workspace<S> {
         let area = self.area_holding_source(source)?;
         let doc = self.doc(&Document::Area(area.clone()))?;
         model::live(doc, SOURCES, source.as_str()).ok_or(Error::NotFound)?;
+        if is_purged(doc, source) {
+            return Err(Error::NotFound);
+        }
         Ok(area)
     }
 
@@ -375,7 +415,7 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn write_remove_source(&mut self, source: &SourceId) -> Result<Written, Error> {
-        let area = self.area_of_source(source)?;
+        let area = self.area_holding_source(source)?;
         let doc = self.doc(&Document::Area(area.clone()))?;
         let entry = model::live(doc, SOURCES, source.as_str()).ok_or(Error::NotFound)?;
         model::mark_deleted(doc, &entry)?;

@@ -12,7 +12,7 @@ use crate::workspace::Workspace;
 use crate::{
     Action, ActionId, Actor, Applied, BlockId, BlockKind, Cell, Document, Error, FieldId,
     MemoryStore, Mutation, Operation, Origin, PageId, Permission, Purge, Request, RowId, database,
-    patch, section,
+    patch, section, source,
 };
 
 fn deleted_views(doc: &AutoCommit, at: &[ChangeHash], tables: &HashSet<String>) -> HashSet<ObjId> {
@@ -499,11 +499,13 @@ impl<S: Store> Workspace<S> {
         to: &ActionId,
     ) -> Result<Vec<(Document, Vec<u8>)>, Error> {
         let mut documents = vec![Document::Workspace];
+        let mut purged = Vec::new();
         for area in self.all_areas()? {
-            for source in self.sources(&area.id)? {
-                documents.push(Document::Source(source.id));
-            }
-            documents.push(Document::Area(area.id));
+            let area = Document::Area(area.id);
+            let (gone, held) = source::split_purged(self.doc(&area)?);
+            purged.extend(gone);
+            documents.extend(held.into_iter().map(Document::Source));
+            documents.push(area);
         }
         let own = self.row_of(page)?.map(|(table, _)| Document::Table(table));
         documents.extend(self.page_documents_at(page, to)?);
@@ -523,6 +525,11 @@ impl<S: Store> Workspace<S> {
                         let at = then.get_heads();
                         for view in deleted_views(&then, &at, &deleted) {
                             model::mark_deleted(&mut then, &view)?;
+                        }
+                    }
+                    if let Document::Area(_) = document {
+                        for source in &purged {
+                            source::mark_purged(&mut then, source)?;
                         }
                     }
                     then.save()

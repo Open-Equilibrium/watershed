@@ -103,19 +103,6 @@
   <section id="m3">
     <h2>M3 - Liquid</h2>
     <div class="grid">
-      <details id="d-128" class="decision" style="grid-column:1/-1">
-        <summary><h3>D-128 - Bringing Back A Subpage After Its Parent Was Deleted For Good</h3></summary>
-        <p><strong>Status:</strong> Open. Existing behavior; nothing waits for this decision.</p>
-        <p><strong>Problem:</strong> A person deletes a subpage that holds a Source, then deletes its parent Page, and then deletes the parent <em>for good</em>. That last step also removes the subpage's Source permanently, but the subpage itself still stands in History. If the person reverts the deletion of the subpage, the subpage returns without its Source, and from then on the list of Sources fails for the whole Area.</p>
-        <p><strong>Question:</strong> What should happen to a subpage that was deleted separately before its parent is deleted for good?</p>
-        <ul>
-          <li><strong>A - Refuse to bring the subpage back.</strong> History says that part of it was deleted for good, as it does for other content deleted for good. Pro: smallest change, one consistent rule, the Area stays intact. Con: the subpage's own text can no longer be brought back, although it is still stored.</li>
-          <li><strong>B - Bring it back without its Source.</strong> The Source list skips Sources that no longer exist. Pro: the subpage's text is saved. Con: the subpage returns incomplete, and skipping missing Sources can hide a real defect.</li>
-          <li><strong>C - Keep the Source.</strong> Deleting a parent for good leaves the Sources of separately deleted subpages alone. Pro: nothing is lost that the person did not select. Con: "for good" removes less than today, so content a person believes gone stays on the device until the subpage is also deleted for good.</li>
-        </ul>
-        <p><strong>Recommendation:</strong> A.</p>
-        <p><strong>Acceptance criterion:</strong> a test performs these four steps with the chosen result, and the Area's Source list still opens afterwards, also after a restart.</p>
-      </details>
       <details id="d-110" class="decision wide">
         <summary><h3>D-110 - Checking Liquid's Test Workspace Against The Real Core</h3></summary>
         <p><strong>Status:</strong> Open.</p>
