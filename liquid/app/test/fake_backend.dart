@@ -822,6 +822,12 @@ class FakeAgentHost with CallHooks implements HostBackend {
   }
 
   @override
+  Future<void> setGithubHost(String host, {required bool enabled}) async {
+    calls.add('github account $host ${enabled ? 'on' : 'off'}');
+    await hook('setGithubAccount');
+  }
+
+  @override
   Future<void> setGithubDefaultAccount(String host, String? account) async {
     calls.add('github account $host $account');
     await hook('setGithubAccount');
@@ -3289,7 +3295,9 @@ BridgeGitHubAccountHost accountHostOf({
     ),
   ],
   List<BridgeAccountProject> projects = const [],
+  bool off = false,
 }) => BridgeGitHubAccountHost(
+  off: off,
   projects: projects,
   host: host,
   active: active,

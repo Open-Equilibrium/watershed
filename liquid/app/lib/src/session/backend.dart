@@ -251,6 +251,9 @@ class HostBackend {
   Future<List<BridgeGitHubAccountHost>> githubAccounts() =>
       _host.githubAccounts();
 
+  Future<void> setGithubHost(String host, {required bool enabled}) =>
+      _host.setGithubHost(host: host, enabled: enabled);
+
   Future<void> setGithubDefaultAccount(String host, String? account) =>
       _host.setGithubDefaultAccount(host: host, account: account);
 
