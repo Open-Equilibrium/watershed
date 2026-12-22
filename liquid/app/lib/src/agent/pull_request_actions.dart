@@ -12,12 +12,12 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'armed_action.dart';
 import 'checkout_pull_request.dart';
 import 'failures.dart';
 import 'pull_request_prompts.dart';
+import 'pull_request_review.dart';
 import 'session_menus.dart';
-
-const closeConfirmWindow = Duration(seconds: 3);
 
 const mergeMethodLabels = {
   'merge': 'Merge',
@@ -69,49 +69,6 @@ class MergeMethodPicks extends ValueNotifier<Map<String, String>> {
 
 final mergeMethodPicks = MergeMethodPicks();
 
-class ArmedAction extends ValueNotifier<String?> {
-  ArmedAction() : super(null);
-
-  Timer? _disarm;
-  AppLifecycleListener? _blur;
-  String? head;
-
-  bool armed(String action) => value == action;
-
-  void arm(String action, String? headSha) {
-    release();
-    value = action;
-    head = headSha;
-    _disarm = Timer(closeConfirmWindow, release);
-    _blur = AppLifecycleListener(onInactive: release);
-    HardwareKeyboard.instance.addHandler(_escape);
-  }
-
-  bool _escape(KeyEvent event) {
-    if (event is KeyDownEvent &&
-        event.logicalKey == LogicalKeyboardKey.escape) {
-      release();
-    }
-    return false;
-  }
-
-  void release() {
-    _disarm?.cancel();
-    _blur?.dispose();
-    _blur = null;
-    HardwareKeyboard.instance.removeHandler(_escape);
-    value = null;
-  }
-
-  @override
-  void dispose() {
-    _disarm?.cancel();
-    _blur?.dispose();
-    HardwareKeyboard.instance.removeHandler(_escape);
-    super.dispose();
-  }
-}
-
 String _capital(String text) =>
     text.isEmpty ? text : '${text[0].toUpperCase()}${text.substring(1)}';
 
@@ -127,6 +84,7 @@ String pullRequestActionDone(String action, String singular) =>
       'reopen' => '${_capital(singular)} reopened',
       'update-branch' => 'Branch updated with the base branch',
       'delete-branch' => 'Branch deleted',
+      'approve-workflows' => 'Workflows approved',
       _ => 'Done',
     };
 
@@ -142,8 +100,31 @@ String pullRequestActionFailed(String action, String singular) =>
       'reopen' => 'Could not reopen this $singular',
       'update-branch' => 'Could not update this branch',
       'delete-branch' => 'Could not delete this branch',
+      'approve-workflows' => 'Could not approve workflows',
       _ => 'Could not do this',
     };
+
+Future<bool> reactToPullRequest(
+  SessionState state,
+  GitBackend git,
+  int number,
+  String? subject,
+  String content,
+  bool reacted,
+  Future<void> Function() refresh,
+) async {
+  final saved = await state.reported(
+    'The reaction could not be saved',
+    () => git.reactToPullRequest(
+      number,
+      subject: subject,
+      content: content,
+      reacted: reacted,
+    ),
+  );
+  if (saved) await refresh();
+  return saved;
+}
 
 Terminology pullRequestTerms(SessionState state, String url) {
   final status = state.thread.git.value.status.value;
@@ -177,6 +158,12 @@ Future<void> runPullRequestActionFor(
   await refresh();
 }
 
+String hostName(String url) {
+  final host = Uri.tryParse(url)?.host ?? '';
+  if (host == 'github.com') return 'GitHub';
+  return host.contains('gitlab') ? 'GitLab' : host;
+}
+
 String _host(String url) {
   final host = Uri.tryParse(url)?.host ?? '';
   if (host == 'github.com') return 'Open on GitHub';
@@ -196,7 +183,10 @@ class PullRequestMoreMenu extends StatefulWidget {
     required this.git,
     this.project,
     required this.detail,
+    this.head,
+    this.stacked = false,
     required this.refresh,
+    this.onReload,
     this.threads = const [],
     this.timeline = const [],
     this.guide,
@@ -207,7 +197,10 @@ class PullRequestMoreMenu extends StatefulWidget {
   final GitBackend git;
   final StartPlace? project;
   final BridgePullRequestDetail detail;
+  final String? head;
+  final bool stacked;
   final Future<void> Function() refresh;
+  final Future<void> Function()? onReload;
   final List<BridgeReviewThread> threads;
   final List<BridgeTimelineEvent> timeline;
   final BridgeReviewGuide? guide;
@@ -219,11 +212,62 @@ class PullRequestMoreMenu extends StatefulWidget {
 
 class _PullRequestMoreMenuState extends State<PullRequestMoreMenu> {
   final _armed = ArmedAction();
+  final _maintainers = ValueNotifier<({bool allowed, bool saving})?>(null);
+
+  @override
+  void didUpdateWidget(PullRequestMoreMenu old) {
+    super.didUpdateWidget(old);
+    if (!identical(old.detail, widget.detail) &&
+        _maintainers.value?.saving == false) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _maintainers.value = null;
+      });
+    }
+  }
 
   @override
   void dispose() {
     _armed.dispose();
+    _maintainers.dispose();
     super.dispose();
+  }
+
+  Future<void> _allowMaintainers(bool allowed) async {
+    final PullRequestMoreMenu(:state, :git, :detail, :refresh) = widget;
+    _maintainers.value = (allowed: allowed, saving: true);
+    final saved = await state.reported(
+      'Could not save maintainer access',
+      () => git.updatePullRequest(
+        detail.number,
+        BridgePullRequestEdit(maintainerEdits: allowed),
+      ),
+    );
+    if (mounted) {
+      _maintainers.value = saved ? (allowed: allowed, saving: false) : null;
+    }
+    if (saved) await refresh();
+  }
+
+  List<MenuEntry> _maintainerAccess() {
+    final held = widget.detail.may.maintainerEdits;
+    if (held == null) return const [];
+    final pending = _maintainers.value;
+    final allowed = pending?.allowed ?? held;
+    final saving = pending?.saving ?? false;
+    return [
+      const MenuDivider(),
+      MenuRow(
+        label: 'Allow edits from maintainers',
+        description: saving
+            ? 'Saving…'
+            : 'Maintainers can push to this branch. If your fork has '
+                  'workflows, this can also give access to its secrets.',
+        icon: LucideIcons.users,
+        checked: allowed,
+        wrap: true,
+        onTap: saving ? null : () => unawaited(_allowMaintainers(!allowed)),
+      ),
+    ];
   }
 
   bool _can(String action) => widget.detail.actions.contains(action);
@@ -254,7 +298,9 @@ class _PullRequestMoreMenuState extends State<PullRequestMoreMenu> {
       icon: icon,
       danger: danger && armed,
       onTap: () {
-        if (!armed) return _armed.arm(action, widget.detail.headSha);
+        if (!armed) {
+          return _armed.arm(action, widget.head ?? widget.detail.headSha);
+        }
         choose(() => unawaited(_run(action, mergeMethod: mergeMethod)));
       },
     );
@@ -307,14 +353,17 @@ class _PullRequestMoreMenuState extends State<PullRequestMoreMenu> {
         !detail.draft &&
         !detail.conflicting &&
         detail.mergeMethods.isNotEmpty;
+    final alone = !widget.stacked;
     final method = mergeMethodPicks.of(detail);
     final mergeNow =
+        alone &&
         mergeable &&
         _can('merge') &&
         (primary == 'enable-auto-merge' || primary == 'auto-merge-armed');
     final autoMergeOn = open && detail.autoMerge == true;
-    final disableAutoMerge = autoMergeOn && _can('disable-auto-merge');
+    final disableAutoMerge = alone && autoMergeOn && _can('disable-auto-merge');
     final enableAutoMerge =
+        alone &&
         !autoMergeOn &&
         mergeable &&
         primary != 'enable-auto-merge' &&
@@ -336,14 +385,15 @@ class _PullRequestMoreMenuState extends State<PullRequestMoreMenu> {
       semanticsLabel: 'More ${terms.singular} actions',
       end: true,
       width: 240,
-      listenable: _armed,
+      listenable: Listenable.merge([_armed, _maintainers]),
       onClose: _armed.release,
       onSelected: (run) => run(),
       entries: (choose) => [
         MenuRow(
           label: 'Refresh',
           icon: LucideIcons.refreshCw,
-          onTap: () => choose(() => unawaited(widget.refresh())),
+          onTap: () =>
+              choose(() => unawaited((widget.onReload ?? widget.refresh)())),
         ),
         MenuRow(
           label: 'Ask a question',
@@ -462,6 +512,7 @@ class _PullRequestMoreMenuState extends State<PullRequestMoreMenu> {
                 unawaited(_copy('#${detail.number}', '${terms.short} number')),
           ),
         ),
+        ..._maintainerAccess(),
         if (open && _can('close')) ...[
           const MenuDivider(),
           _confirmed(
@@ -572,78 +623,58 @@ class PullRequestBehind extends StatelessWidget {
   }
 }
 
-class PullRequestPrimary extends StatefulWidget {
+class PullRequestPrimary extends StatelessWidget {
   const PullRequestPrimary({
     super.key,
     required this.state,
     required this.git,
     required this.detail,
+    this.head,
     required this.refresh,
+    this.onResolve,
+    this.stacked = false,
+    this.blocked,
   });
 
   final SessionState state;
   final GitBackend git;
   final BridgePullRequestDetail detail;
+  final String? head;
   final Future<void> Function() refresh;
+  final Future<void> Function()? onResolve;
+  final bool stacked;
+  final String? blocked;
 
-  @override
-  State<PullRequestPrimary> createState() => _PullRequestPrimaryState();
-}
-
-class _PullRequestPrimaryState extends State<PullRequestPrimary> {
-  final _armed = ArmedAction();
-  String? _busy;
-
-  @override
-  void dispose() {
-    _armed.dispose();
-    super.dispose();
-  }
-
-  Future<void> _run(String action, {String? mergeMethod}) async {
-    final head = _armed.head;
-    _armed.release();
-    setState(() => _busy = action);
-    await runPullRequestActionFor(
-      widget.state,
-      widget.git,
-      widget.detail,
-      action,
-      mergeMethod: mergeMethod,
-      shownHead: head,
-      refresh: widget.refresh,
-    );
-    if (mounted) setState(() => _busy = null);
-  }
-
-  Widget _confirmed(
+  ActionButton _action(
     String action, {
     required String label,
-    required String confirm,
+    String? confirm,
     required String busy,
-    required String method,
-  }) {
-    final armed = _armed.armed(action);
-    return TapRegion(
-      onTapOutside: (_) => _armed.release(),
-      child: SecondaryButton(
-        icon: LucideIcons.gitMerge,
-        label: _busy == action ? busy : (armed ? confirm : label),
-        onPressed: () {
-          if (_busy != null) return;
-          armed
-              ? unawaited(_run(action, mergeMethod: method))
-              : _armed.arm(action, widget.detail.headSha);
-        },
-      ),
-    );
-  }
+    IconData? icon,
+    String? method,
+  }) => ActionButton(
+    key: ValueKey(action),
+    icon: icon,
+    label: label,
+    confirm: confirm,
+    busy: busy,
+    disabledReason: confirm == null ? null : blocked,
+    head: head ?? detail.headSha,
+    run: (head) => runPullRequestActionFor(
+      state,
+      git,
+      detail,
+      action,
+      mergeMethod: method,
+      shownHead: head,
+      refresh: refresh,
+    ),
+  );
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([_armed, mergeMethodPicks]),
+    listenable: mergeMethodPicks,
     builder: (context, _) {
-      final detail = widget.detail;
       final primary = pullRequestPrimary(detail);
       final method = mergeMethodPicks.of(detail);
       return Row(
@@ -652,24 +683,30 @@ class _PullRequestPrimaryState extends State<PullRequestPrimary> {
         children: [
           if (detail.state == 'open' && detail.autoMerge == true)
             _AutoMergeBadge(autoMergeLabel(detail.autoMergeMethod)),
-          if (primary == 'ready')
-            SecondaryButton(
-              label: 'Ready for review',
-              onPressed: () {
-                if (_busy == null) unawaited(_run('ready'));
-              },
+          if (onResolve case final resolve? when primary == 'resolve')
+            ActionButton(
+              key: const ValueKey('resolve'),
+              icon: LucideIcons.triangleAlert,
+              color: context.ws.danger,
+              label: 'Resolve conflicts',
+              busy: 'Preparing...',
+              run: (_) => resolve(),
             ),
-          if (primary == 'merge')
-            _confirmed(
+          if (primary == 'ready')
+            _action('ready', label: 'Ready for review', busy: 'Marking...'),
+          if (primary == 'merge' && !stacked)
+            _action(
               'merge',
+              icon: LucideIcons.gitMerge,
               label: mergeMethodLabels[method] ?? method,
               confirm: 'Confirm merge?',
               busy: 'Merging...',
               method: method,
             ),
-          if (primary == 'enable-auto-merge')
-            _confirmed(
+          if (primary == 'enable-auto-merge' && !stacked)
+            _action(
               'enable-auto-merge',
+              icon: LucideIcons.gitMerge,
               label: autoMergeLabel(method),
               confirm: 'Confirm auto-merge?',
               busy: 'Enabling...',

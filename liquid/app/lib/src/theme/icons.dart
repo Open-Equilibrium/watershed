@@ -170,4 +170,7 @@ abstract final class LucideIcons {
   static const circleStop = IconData(0xe083, fontFamily: _family);
   static const imageOff = IconData(0xe1c0, fontFamily: _family);
   static const messageCircle = IconData(0xe116, fontFamily: _family);
+  static const tag = IconData(0xe17f, fontFamily: _family);
+  static const userPlus = IconData(0xe1a2, fontFamily: _family);
+  static const users = IconData(0xe1a4, fontFamily: _family);
 }

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/armed_action.dart';
 import 'package:liquid/src/agent/pull_request_actions.dart';
 import 'package:liquid/src/agent/pull_request_guide.dart';
 import 'package:liquid/src/agent/pull_request_tab.dart';
@@ -117,7 +118,8 @@ void main() {
       ..changedFiles = [...files]
       ..timeline = [...timeline]
       ..threads = [...threads]
-      ..viewed = [...viewed];
+      ..viewed = [...viewed]
+      ..detail ??= detail;
     final host = FakeAgentHost(git: git)..session.gitBackend = git;
     final state = SessionState(host)..chooseStartRoot(acmeRoot);
     addTearDown(state.dispose);

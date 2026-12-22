@@ -134,10 +134,7 @@ Map<PullRequestGroup, List<BridgePullRequestSummary>> groupPullRequests(
   for (final pull in pulls) {
     (groups[PullRequestGroup.of(pull)] ??= []).add(pull);
   }
-  return {
-    for (final group in PullRequestGroup.values)
-      group: ?groups[group],
-  };
+  return {for (final group in PullRequestGroup.values) group: ?groups[group]};
 }
 
 typedef _Measured = ({String updated, BridgeLineCount? lines});
