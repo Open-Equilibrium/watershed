@@ -96,7 +96,8 @@ class RunnerTests: XCTestCase {
     XCTAssertEqual(wide.width * wide.height, 480 * 320, accuracy: 2000)
     XCTAssertEqual(separateFittedSize(.zero, aspect: 2), NSSize(width: 320, height: 160))
     XCTAssertEqual(
-      separateFittedSize(NSSize(width: 100, height: 50), aspect: 2), NSSize(width: 320, height: 160))
+      separateFittedSize(NSSize(width: 100, height: 50), aspect: 2), NSSize(width: 320, height: 160)
+    )
   }
 
   func testClosingASeparatePreviewCancelsAnOpenStillWaitingForThePage() {
@@ -116,38 +117,56 @@ class RunnerTests: XCTestCase {
     XCTAssertNil(webView.superview)
   }
 
-  private func picture(_ width: Int, _ height: Int, as type: UTType, noise: Bool = false) -> Data {
+  private func image(_ width: Int, _ height: Int, noise: Bool = false) throws -> CGImage {
     var generator = SystemRandomNumberGenerator()
     var pixels = [UInt8](repeating: 0, count: width * height * 4)
     if noise {
       for index in pixels.indices { pixels[index] = UInt8.random(in: 0...255, using: &generator) }
     }
-    let context = CGContext(
-      data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
-      space: CGColorSpace(name: CGColorSpace.sRGB)!,
-      bitmapInfo: (noise ? CGImageAlphaInfo.noneSkipLast : .premultipliedLast).rawValue)!
-    let encoded = NSMutableData()
-    let destination = CGImageDestinationCreateWithData(
-      encoded, type.identifier as CFString, 1, nil)!
-    CGImageDestinationAddImage(destination, context.makeImage()!, nil)
-    CGImageDestinationFinalize(destination)
-    return encoded as Data
+    return try pixels.withUnsafeMutableBytes { bytes in
+      let context = CGContext(
+        data: bytes.baseAddress, width: width, height: height, bitsPerComponent: 8,
+        bytesPerRow: width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+        bitmapInfo: (noise ? CGImageAlphaInfo.noneSkipLast : .premultipliedLast).rawValue)
+      return try XCTUnwrap(context?.makeImage())
+    }
   }
 
-  private func size(of data: Data) -> [Int] {
-    let image = CGImageSourceCreateWithData(data as CFData, nil)
-      .flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }
-    return [image?.width ?? 0, image?.height ?? 0]
+  private func encoded(_ images: [CGImage], as type: UTType, orientation: Int = 1) throws
+    -> Data
+  {
+    let data = NSMutableData()
+    guard
+      let destination = CGImageDestinationCreateWithData(
+        data, type.identifier as CFString, images.count, nil)
+    else { throw XCTSkip("This Mac cannot write \(type.identifier)") }
+    let properties = [kCGImagePropertyOrientation: orientation] as CFDictionary
+    for image in images { CGImageDestinationAddImage(destination, image, properties) }
+    XCTAssertTrue(CGImageDestinationFinalize(destination))
+    return data as Data
+  }
+
+  private func picture(_ width: Int, _ height: Int, as type: UTType, noise: Bool = false) throws
+    -> Data
+  { try encoded([image(width, height, noise: noise)], as: type) }
+
+  private func check(
+    _ fitted: FittedImage, is type: UTType, _ size: [Int], line: UInt = #line
+  ) throws {
+    let source = try XCTUnwrap(CGImageSourceCreateWithData(fitted.data as CFData, nil), line: line)
+    let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil), line: line)
+    XCTAssertEqual(fitted.type, type, line: line)
+    XCTAssertEqual(CGImageSourceGetType(source) as String?, type.identifier, line: line)
+    XCTAssertEqual([image.width, image.height], size, line: line)
   }
 
   func testLargeImagesAreFittedAndSmallOnesKept() throws {
     let limit = 10 * 1024 * 1024
     for type in [UTType.png, .jpeg] {
-      let large = picture(3000, 1500, as: type)
+      let large = try picture(3000, 1500, as: type)
       let fitted = try XCTUnwrap(
         try fitImage(large, resize: true, maxEdge: 2000, maxBytes: limit))
-      XCTAssertEqual(fitted.type, type)
-      XCTAssertEqual(size(of: fitted.data), [2000, 1000])
+      try check(fitted, is: type, [2000, 1000])
       XCTAssertNil(try fitImage(large, resize: false, maxEdge: 2000, maxBytes: limit))
       XCTAssertNil(
         try fitImage(
@@ -156,10 +175,10 @@ class RunnerTests: XCTestCase {
   }
 
   func testAnImageOverTheByteLimitIsRecompressedOrRefused() throws {
-    let noisy = picture(1200, 1200, as: .png, noise: true)
+    let noisy = try picture(1200, 1200, as: .png, noise: true)
     let fitted = try XCTUnwrap(
       try fitImage(noisy, resize: false, maxEdge: 2000, maxBytes: 1_500_000))
-    XCTAssertEqual(fitted.type, .jpeg)
+    try check(fitted, is: .jpeg, [1200, 1200])
     XCTAssertLessThanOrEqual(fitted.data.count, 1_500_000)
     XCTAssertThrowsError(try fitImage(noisy, resize: true, maxEdge: 2000, maxBytes: 100)) {
       XCTAssertEqual($0 as? ImageFitFailure, .tooLarge)
@@ -170,11 +189,44 @@ class RunnerTests: XCTestCase {
   }
 
   func testHeicPhotosBecomeJpeg() throws {
-    let photo = picture(2400, 1200, as: .heic)
-    try XCTSkipIf(photo.isEmpty, "This Mac cannot write HEIC")
+    let photo = try picture(2400, 1200, as: .heic)
     let fitted = try XCTUnwrap(
       try fitImage(photo, resize: true, maxEdge: 2000, maxBytes: 10 * 1024 * 1024))
-    XCTAssertEqual(fitted.type, .jpeg)
-    XCTAssertEqual(size(of: fitted.data), [2000, 1000])
+    try check(fitted, is: .jpeg, [2000, 1000])
+  }
+
+  func testTheMainPictureOfAPhotoWithSeveralIsTheOneKept() throws {
+    for (orientation, size) in [(1, [600, 200]), (6, [200, 600])] {
+      var photo = try encoded(
+        [image(400, 300), image(600, 200)], as: .heic, orientation: orientation)
+      let item = try XCTUnwrap(photo.range(of: Data("pitm".utf8))).upperBound + 5
+      let marked = (1...UInt8.max).first { id in
+        photo[item] = id
+        let source = CGImageSourceCreateWithData(photo as CFData, nil)
+        return source.map(CGImageSourceGetPrimaryImageIndex) == 1
+      }
+      XCTAssertNotNil(marked)
+      let fitted = try XCTUnwrap(
+        try fitImage(photo, resize: false, maxEdge: 2000, maxBytes: 10 * 1024 * 1024))
+      try check(fitted, is: .jpeg, size)
+    }
+  }
+
+  func testAnImageWithTooManyPixelsIsNeverDecodedInFull() throws {
+    let photo = try XCTUnwrap(
+      try fitImage(
+        picture(9000, 8000, as: .jpeg), resize: false, maxEdge: 2000, maxBytes: 100_000))
+    let shown = try XCTUnwrap(
+      CGImageSourceCreateWithData(photo.data as CFData, nil)
+        .flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) })
+    XCTAssertLessThanOrEqual(shown.width * shown.height, 64_000_000)
+    let huge = try picture(8200, 8000, as: .png)
+    XCTAssertNil(try fitImage(huge, resize: false, maxEdge: 2000, maxBytes: 10 * 1024 * 1024))
+    XCTAssertThrowsError(try fitImage(huge, resize: false, maxEdge: 2000, maxBytes: 100)) {
+      XCTAssertEqual($0 as? ImageFitFailure, .tooLarge)
+    }
+    XCTAssertThrowsError(try fitImage(huge, resize: true, maxEdge: 2000, maxBytes: 100)) {
+      XCTAssertEqual($0 as? ImageFitFailure, .tooLarge)
+    }
   }
 }

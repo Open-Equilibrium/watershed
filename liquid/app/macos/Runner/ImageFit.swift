@@ -14,54 +14,91 @@ struct FittedImage {
   let type: UTType
 }
 
-private let maxHeicPixels = 64_000_000
+private let maxPixels = 64_000_000
+private let maxJpegPixels = 200_000_000
 private let qualitySteps = [0.92, 0.85, 0.78, 0.68]
 private let edgeSteps = [1, 0.75, 0.55]
 
 func fitImage(_ data: Data, resize: Bool, maxEdge: Int, maxBytes: Int) throws -> FittedImage? {
-  guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-    let type = CGImageSourceGetType(source).flatMap({ UTType($0 as String) }),
-    let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+  guard var source = CGImageSourceCreateWithData(data as CFData, nil),
+    let type = CGImageSourceGetType(source).flatMap({ UTType($0 as String) })
+  else { throw ImageFitFailure.unreadable }
+  var index = CGImageSourceGetPrimaryImageIndex(source)
+  guard
+    let properties = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any],
     let width = properties[kCGImagePropertyPixelWidth] as? Int,
     let height = properties[kCGImagePropertyPixelHeight] as? Int, width > 0, height > 0
   else { throw ImageFitFailure.unreadable }
   let longest = max(width, height)
   let heic = type.conforms(to: .heic) || type.conforms(to: .heif)
-  if heic, width > maxHeicPixels / height { throw ImageFitFailure.tooLarge }
-
   let shrinks = resize && longest > maxEdge && (heic || type == .png || type == .jpeg)
-  if heic || shrinks {
-    let kept: UTType = heic ? .jpeg : type
-    let image = try scaled(source, to: resize ? min(longest, maxEdge) : longest)
-    let encoded = try encode(image, as: kept, quality: qualitySteps[0])
-    if encoded.count <= maxBytes { return FittedImage(data: encoded, type: kept) }
-  } else if data.count <= maxBytes {
-    return nil
+  if !heic, !shrinks, data.count <= maxBytes { return nil }
+  if width > (type == .jpeg ? maxJpegPixels : maxPixels) / height { throw ImageFitFailure.tooLarge }
+  if heic, CGImageSourceGetCount(source) > 1 {
+    source = try alone(source, at: index, turned: properties[kCGImagePropertyOrientation])
+    index = 0
   }
 
-  var edges = edgeSteps.map { Double(resize ? min(longest, maxEdge) : longest) * $0 }
+  let decoded = min(1, (Double(maxPixels) / Double(width * height)).squareRoot())
+  let full = min(Int(Double(longest) * decoded), resize ? maxEdge : longest)
+  var first: CGImage?
+  if heic || shrinks {
+    let kept: UTType = heic ? .jpeg : type
+    let image = try scaled(source, at: index, to: full)
+    let encoded = try encode(image, as: kept, quality: qualitySteps[0])
+    if encoded.count <= maxBytes { return FittedImage(data: encoded, type: kept) }
+    if kept == .jpeg { first = image }
+  }
+
+  if let first, let fitted = try recompressed(first, qualitySteps.dropFirst(), maxBytes) {
+    return fitted
+  }
+  var edges = edgeSteps.dropFirst(first == nil ? 0 : 1).map { Double(full) * $0 }
   if !resize, longest > maxEdge {
     for edge in edgeSteps.map({ Double(maxEdge) * $0 }) where edge < edges.last! {
       edges.append(edge)
     }
   }
   for edge in edges {
-    let image = try scaled(source, to: max(1, Int(edge.rounded())))
-    for quality in qualitySteps {
-      let encoded = try encode(image, as: .jpeg, quality: quality)
-      if encoded.count <= maxBytes { return FittedImage(data: encoded, type: .jpeg) }
-    }
+    let image = try scaled(source, at: index, to: max(1, Int(edge.rounded())))
+    if let fitted = try recompressed(image, qualitySteps[...], maxBytes) { return fitted }
   }
   throw ImageFitFailure.tooLarge
 }
 
-private func scaled(_ source: CGImageSource, to edge: Int) throws -> CGImage {
+private func recompressed(
+  _ image: CGImage, _ qualities: ArraySlice<Double>, _ maxBytes: Int
+) throws -> FittedImage? {
+  for quality in qualities {
+    let encoded = try encode(image, as: .jpeg, quality: quality)
+    if encoded.count <= maxBytes { return FittedImage(data: encoded, type: .jpeg) }
+  }
+  return nil
+}
+
+private func alone(
+  _ source: CGImageSource, at index: Int, turned orientation: Any?
+) throws -> CGImageSource {
+  let single = NSMutableData()
+  guard let image = CGImageSourceCreateImageAtIndex(source, index, nil),
+    let destination = CGImageDestinationCreateWithData(
+      single, UTType.tiff.identifier as CFString, 1, nil)
+  else { throw ImageFitFailure.unreadable }
+  CGImageDestinationAddImage(
+    destination, image, [kCGImagePropertyOrientation: orientation ?? 1] as CFDictionary)
+  guard CGImageDestinationFinalize(destination),
+    let kept = CGImageSourceCreateWithData(single, nil)
+  else { throw ImageFitFailure.unreadable }
+  return kept
+}
+
+private func scaled(_ source: CGImageSource, at index: Int, to edge: Int) throws -> CGImage {
   let options: [CFString: Any] = [
     kCGImageSourceCreateThumbnailFromImageAlways: true,
     kCGImageSourceCreateThumbnailWithTransform: true,
     kCGImageSourceThumbnailMaxPixelSize: edge,
   ]
-  guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+  guard let image = CGImageSourceCreateThumbnailAtIndex(source, index, options as CFDictionary)
   else { throw ImageFitFailure.unreadable }
   return image
 }
