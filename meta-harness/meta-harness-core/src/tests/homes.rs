@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use serde_json::json;
 
 use super::{Dir, put, read};
-use crate::config::{Blocks, Homes, McpServer, provider_instances};
+use crate::config::{Blocks, Homes, McpServer, provider_instances, sign_out_codex};
 
 fn blocks() -> Blocks {
     Blocks {
@@ -345,14 +345,16 @@ async fn a_sign_out_of_codex_ends_the_login_it_shares_with_the_person() {
         }
     };
 
-    let failed = homes
-        .sign_out_codex(&person, codex_signs_out(Err("offline".to_owned())))
-        .await;
+    let failed = sign_out_codex(
+        &homes.codex,
+        &person,
+        codex_signs_out(Err("offline".to_owned())),
+    )
+    .await;
     assert_eq!(failed, Err("offline".to_owned()));
     assert_eq!(read(&linked), "login");
 
-    homes
-        .sign_out_codex(&person, codex_signs_out(Ok(())))
+    sign_out_codex(&homes.codex, &person, codex_signs_out(Ok(())))
         .await
         .unwrap();
     assert!(!own.exists());
@@ -361,8 +363,7 @@ async fn a_sign_out_of_codex_ends_the_login_it_shares_with_the_person() {
 
     std::fs::remove_file(&linked).unwrap();
     std::fs::write(&linked, "a login of its own").unwrap();
-    homes
-        .sign_out_codex(&person, codex_signs_out(Ok(())))
+    sign_out_codex(&homes.codex, &person, codex_signs_out(Ok(())))
         .await
         .unwrap();
     assert_eq!(read(&own), "next login");

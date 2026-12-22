@@ -21,6 +21,7 @@ mod host_notices;
 mod host_settings;
 mod hosts;
 mod html_render;
+mod instance_homes;
 mod instruction_sources;
 mod issue;
 mod lineage;

@@ -174,8 +174,8 @@ fn status_text(status: &api::Status) -> String {
     if !status.reconciled {
         text.push_str(&format!(
             "\nThe harness homes or T3's settings are not reconciled with revision {}: \
-             Meta-Harness tries T3 again by itself, and approving a change writes the homes again \
-             and is refused while that fails.",
+             Meta-Harness tries again by itself, and approving a change is refused while \
+             writing the homes fails.",
             status.revision
         ));
     }

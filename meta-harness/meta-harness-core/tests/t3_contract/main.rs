@@ -21,6 +21,7 @@ use tokio::io::AsyncReadExt;
 mod common;
 use common::*;
 
+mod accounts;
 mod agents;
 mod annotations;
 mod deleted;

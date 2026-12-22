@@ -50,7 +50,7 @@ async fn asked(
         vec![ok(id, answer)]
     })
     .await;
-    let done = change(&fake.client().await, instance, &wanted).await;
+    let done = change(&fake.client().await, instance, &wanted, |_| Ok(())).await;
     (done, fake.payloads("server.updateSettings"))
 }
 

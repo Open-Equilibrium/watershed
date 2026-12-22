@@ -30,7 +30,7 @@ pub(crate) mod tools;
 use crate::api::{
     self, Call, Checkout, HostCall, HostsCall, ProjectCall, Reply, Stream, ThreadCall,
 };
-use crate::config::{Homes, provider_instances};
+use crate::config::{Homes, Person, provider_instances, sign_out_codex};
 use crate::hosts::{self, Access, Links};
 use crate::store::{Store, now_ms};
 
@@ -92,7 +92,6 @@ struct Shared {
     store: Store,
     homes: Homes,
     tools: config::Tools,
-    person_codex: PathBuf,
     token: String,
     stopping: tokio::sync::watch::Receiver<bool>,
     _lock: std::fs::File,
@@ -121,11 +120,9 @@ impl Service {
         let lock = take_lock(&config.home)?;
         let store = Store::open(&config.home.join("meta-harness.sqlite"))?;
         let homes = Homes::under(&config.home);
-        let person_codex = std::env::var_os("CODEX_HOME")
-            .map(PathBuf::from)
-            .or_else(|| std::env::home_dir().map(|h| h.join(".codex")))
-            .ok_or("The home folder is unknown.")?;
-        let written = homes.write(&store.current()?.blocks, &person_codex);
+        let person = Arc::new(Person::of_this_process()?);
+        homes.load(&store)?;
+        let written = homes.write(&store.current()?.blocks, &person.codex);
         if let Err(error) = &written {
             eprintln!("meta: {error}");
         }
@@ -145,16 +142,17 @@ impl Service {
         let tools = config::Tools::new(crate::relay::Relay {
             program: config.relay,
             home: config.home.clone(),
-        });
+        })
+        .for_person(person.clone());
         let pushed = tools.push(&store, &homes, &host.client).await;
-        for error in pushed.failure.iter().chain(pushed.refused.values()) {
+        let failures = pushed.failure.iter().chain(&pushed.homes);
+        for error in failures.chain(pushed.refused.values()) {
             eprintln!("meta: {error}");
         }
-        let claude_dir = std::env::var("CLAUDE_CONFIG_DIR").ok();
         let instances = provider_instances(
             &host.provider_instances().await?,
             &homes,
-            claude_dir.as_deref(),
+            person.claude.as_deref(),
         )?;
         host.set_provider_instances(instances).await?;
 
@@ -179,7 +177,6 @@ impl Service {
             store,
             homes,
             tools,
-            person_codex,
             token: token.clone(),
             stopping: stopped,
             _lock: lock,
@@ -554,11 +551,54 @@ impl Session {
     async fn sign_out(&self, host: &Host, instance: &str) -> Result<(), String> {
         let client = self.setup_client();
         let signed_out = host.sign_out(instance, &client);
-        if instance != "codex" {
+        let person = &self.shared.tools.person().codex;
+        let Some((home, login)) = self.shared.homes.codex_login(instance, person) else {
+            return signed_out.await;
+        };
+        if host.provider_instances().await?[instance]["config"]["setupMode"] == "managed" {
             return signed_out.await;
         }
-        let (homes, person) = (&self.shared.homes, &self.shared.person_codex);
-        homes.sign_out_codex(person, signed_out).await
+        sign_out_codex(&home, &login, signed_out).await
+    }
+
+    async fn change_provider(
+        &self,
+        host: &Host,
+        instance: &str,
+        change: &crate::InstanceChange,
+    ) -> Result<(), String> {
+        let Shared {
+            store,
+            homes,
+            tools,
+            ..
+        } = &*self.shared;
+        let prepare = |entry: &mut Value| homes.prepare(store, tools.person(), instance, entry);
+        let changed = host.change_provider(instance, change, prepare).await;
+        if matches!(
+            change,
+            crate::InstanceChange::Add(_) | crate::InstanceChange::Remove
+        ) {
+            let pushed = self.shared.push_tools().await;
+            if let Some(error) = pushed.homes {
+                eprintln!("meta: {error}");
+            }
+        }
+        changed
+    }
+
+    async fn provider_statuses(&self, host: &Host) -> Result<Vec<crate::ProviderStatus>, String> {
+        let Shared { homes, tools, .. } = &*self.shared;
+        let own_login = |instance: &str| homes.own_login(instance, tools.person());
+        let statuses = host.provider_statuses(own_login).await?;
+        let mut listed = statuses
+            .iter()
+            .map(|s| (s.instance.as_str(), s.driver.as_str()));
+        if homes.misses(&mut listed) {
+            self.shared.push_tools().await;
+            return host.provider_statuses(own_login).await;
+        }
+        Ok(statuses)
     }
 
     fn setup_client(&self) -> crate::SetupClient {
@@ -750,7 +790,7 @@ impl Session {
                 pid: std::process::id(),
                 revision: self.shared.store.current()?.revision,
                 reconciled: self.shared.store.reconciled()
-                    && self.shared.tools.outcome().failure.is_none(),
+                    && self.shared.tools.outcome().landed_everywhere(),
             }),
             HostCall::Providers => to(host.providers().await?),
             HostCall::EnvironmentName => to(host.environment_name().await?),
@@ -811,10 +851,10 @@ impl Session {
             HostCall::UpdateProjectSettings { root, patch } => {
                 to(host.update_project_settings(&root, &patch).await?)
             }
-            HostCall::ProviderStatuses => to(host.provider_statuses().await?),
+            HostCall::ProviderStatuses => to(self.provider_statuses(host).await?),
             HostCall::UpdateProvider(instance) => to(host.update_provider(&instance).await?),
             HostCall::ChangeProvider { instance, change } => {
-                to(host.change_provider(&instance, &change).await?)
+                to(self.change_provider(host, &instance, &change).await?)
             }
             HostCall::InstallProvider(instance) => to(host.install_provider(&instance).await?),
             HostCall::CancelInstall {

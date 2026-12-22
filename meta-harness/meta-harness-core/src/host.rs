@@ -285,6 +285,10 @@ impl Host {
         self.update_settings(written).await
     }
 
+    pub(crate) async fn provider_edits(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        self.provider_edits.lock().await
+    }
+
     pub(crate) async fn provider_instances(&self) -> Result<Value, String> {
         let config = self.config().await?;
         Ok(config["settings"]["providerInstances"].clone())

@@ -71,15 +71,19 @@ pub struct ProviderProblem {
 }
 
 impl Host {
-    pub async fn provider_statuses(&self) -> Result<Vec<ProviderStatus>, String> {
+    pub async fn provider_statuses(
+        &self,
+        own_login: impl Fn(&str) -> Option<bool>,
+    ) -> Result<Vec<ProviderStatus>, String> {
         let config = self.config().await?;
         let instances = &config["settings"]["providerInstances"];
         let system = &config["environment"]["platform"]["os"];
         Ok(each(&config["providers"])
             .map(|provider| {
-                let stored = &instances[provider["instanceId"].as_str().unwrap_or_default()];
+                let instance = provider["instanceId"].as_str().unwrap_or_default();
+                let stored = &instances[instance];
                 ProviderStatus {
-                    setup: offer_of(provider, stored, system),
+                    setup: offer_of(provider, stored, system, own_login(instance)),
                     ..status_of(provider, instances)
                 }
             })
@@ -97,7 +101,12 @@ impl Host {
     }
 }
 
-fn offer_of(provider: &Value, stored: &Value, system: &Value) -> Option<SetupOffer> {
+fn offer_of(
+    provider: &Value,
+    stored: &Value,
+    system: &Value,
+    own_login: Option<bool>,
+) -> Option<SetupOffer> {
     let setup = provider.get("setup").filter(|setup| setup.is_object())?;
     let auth = &provider["auth"]["status"];
     let installed = provider["installed"] == true;
@@ -121,7 +130,7 @@ fn offer_of(provider: &Value, stored: &Value, system: &Value) -> Option<SetupOff
         install_command: install_command(provider, stored, *system == "windows")
             .filter(|_| can_install)
             .map(str::to_owned),
-        sign_in_command: sign_in_command(provider, stored).map(str::to_owned),
+        sign_in_command: sign_in_command(provider, stored, own_login).map(str::to_owned),
         docs: docs.and_then(safe_address),
         can_sign_out: provider["auth"]["canLogout"]
             .as_bool()
@@ -148,7 +157,11 @@ fn install_command(provider: &Value, stored: &Value, windows: bool) -> Option<&'
     Some(if windows { on_windows } else { posix })
 }
 
-fn sign_in_command(provider: &Value, stored: &Value) -> Option<&'static str> {
+fn sign_in_command(
+    provider: &Value,
+    stored: &Value,
+    own_login: Option<bool>,
+) -> Option<&'static str> {
     let own = |key: &str| {
         let value = stored["config"][key].as_str().unwrap_or_default().trim();
         (!value.is_empty()).then_some(value)
@@ -159,10 +172,10 @@ fn sign_in_command(provider: &Value, stored: &Value) -> Option<&'static str> {
         "codex" => ("codex", "codex login"),
         _ => return None,
     };
-    let elsewhere = own("homePath").or(own("shadowHomePath")).is_some();
-    let added = provider["instanceId"] != driver;
+    let named = own("homePath").or(own("shadowHomePath")).is_some();
+    let elsewhere = own_login.unwrap_or(named && provider["instanceId"] != driver);
     let custom = own("binaryPath").is_some_and(|path| path != binary);
-    (!custom && !(added && elsewhere)).then_some(command)
+    (!custom && !elsewhere).then_some(command)
 }
 
 fn sign_in_unchecked(provider: &Value) -> bool {
@@ -415,13 +428,13 @@ mod tests {
             ),
             (setup(true, "ready", "authenticated"), None),
         ] {
-            let offer = offer_of(&provider, &none, &mac).unwrap();
+            let offer = offer_of(&provider, &none, &mac, None).unwrap();
             assert_eq!(offer.missing, missing, "{provider}");
             assert_eq!(offer.docs, None);
         }
         let mut provider = setup(false, "error", "unknown");
         let commands = |provider: &serde_json::Value, stored, system: &str| {
-            let offer = offer_of(provider, &stored, &json!(system)).unwrap();
+            let offer = offer_of(provider, &stored, &json!(system), None).unwrap();
             (offer.install_command, offer.sign_in_command)
         };
         let (install, sign_in) =
@@ -439,10 +452,18 @@ mod tests {
         provider["instanceId"] = json!("codex_work");
         let (_, elsewhere) = commands(&provider, json!({"config": {"homePath": "/w"}}), "darwin");
         assert_eq!(elsewhere, None);
+        for (own_login, command) in [(true, None), (false, Some("codex login"))] {
+            let stored = json!({"config": {"homePath": "/managed"}});
+            let offer = offer_of(&provider, &stored, &mac, Some(own_login)).unwrap();
+            assert_eq!(offer.sign_in_command.as_deref(), command);
+        }
         provider["enabled"] = json!(false);
-        assert_eq!(offer_of(&provider, &none, &mac).unwrap().missing, None);
+        assert_eq!(
+            offer_of(&provider, &none, &mac, None).unwrap().missing,
+            None
+        );
         let mut off = setup(true, "disabled", "unauthenticated");
-        assert_eq!(offer_of(&off, &none, &mac).unwrap().missing, None);
+        assert_eq!(offer_of(&off, &none, &mac, None).unwrap().missing, None);
         off["status"] = json!("ready");
         off["auth"]["canLogout"] = json!(false);
         for (can_authenticate, can_logout, offered) in [
@@ -453,10 +474,10 @@ mod tests {
         ] {
             off["setup"]["canAuthenticate"] = json!(can_authenticate);
             off["auth"]["canLogout"] = can_logout;
-            let offer = offer_of(&off, &none, &mac).unwrap();
+            let offer = offer_of(&off, &none, &mac, None).unwrap();
             assert_eq!(offer.can_sign_out, offered, "{off}");
         }
-        assert_eq!(offer_of(&json!({"driver": "pi"}), &none, &mac), None);
+        assert_eq!(offer_of(&json!({"driver": "pi"}), &none, &mac, None), None);
     }
 
     #[test]

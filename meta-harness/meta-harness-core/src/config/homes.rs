@@ -1,21 +1,24 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use serde_json::{Value, json};
 
 use super::Blocks;
+use super::instance_homes::{Harness, InstanceHome, point_claude_login};
+use crate::util::lock;
 
 const MANAGED: &str = ".meta-harness-skills.json";
 
-const CLAUDE_LOGIN: &str = "CLAUDE_SECURESTORAGE_CONFIG_DIR";
-
 const OLD_CONFIG: &[u8] = b"# Written by Meta-Harness from its central configuration;";
 
-const CODEX_LOGIN: [&str; 2] = ["auth.json", "auth.lock"];
+pub(super) const CODEX_LOGIN: [&str; 2] = ["auth.json", "auth.lock"];
 
 pub(crate) struct Homes {
     pub claude: PathBuf,
     pub codex: PathBuf,
+    pub(super) instances: PathBuf,
+    pub(super) added: Mutex<Vec<InstanceHome>>,
 }
 
 impl Homes {
@@ -23,52 +26,53 @@ impl Homes {
         Self {
             claude: home.join("harness").join("claude"),
             codex: home.join("harness").join("codex"),
+            instances: home.join("harness").join("instances"),
+            added: Mutex::default(),
         }
     }
 
     pub fn write(&self, blocks: &Blocks, person_codex: &Path) -> Result<(), String> {
-        let instructions = (!blocks.instructions.is_empty()).then(|| {
-            let texts: Vec<&str> = blocks.instructions.values().map(|t| t.trim_end()).collect();
-            format!("{}\n", texts.join("\n\n"))
-        });
-        real_folder(self.claude.parent().expect("a home has a folder"))?;
-        for (home, file) in [(&self.claude, "CLAUDE.md"), (&self.codex, "AGENTS.md")] {
-            real_folder(home)?;
-            match &instructions {
-                Some(text) => write(&home.join(file), text)?,
-                None => remove(&home.join(file))?,
-            }
-            write_skills(home, &blocks.skills)?;
-        }
-        for (name, files) in &blocks.skills {
-            if let Some((path, text)) = super::by_name::codex_file(files) {
-                write(&self.codex.join("skills").join(name).join(path), &text)?;
-            }
-        }
+        self.write_own(blocks, person_codex)?;
+        let added = lock(&self.added);
+        added
+            .iter()
+            .try_for_each(|home| self.write_added(home, blocks))
+    }
+
+    pub(super) fn write_own(&self, blocks: &Blocks, person_codex: &Path) -> Result<(), String> {
+        self.write_blocks(Harness::Claude, &self.claude, blocks)?;
+        self.write_blocks(Harness::Codex, &self.codex, blocks)?;
         for name in CODEX_LOGIN {
             link(&self.codex.join(name), &person_codex.join(name))?;
         }
         Ok(())
     }
 
-    pub async fn sign_out_codex(
+    pub(super) fn write_blocks(
         &self,
-        person_codex: &Path,
-        signed_out: impl Future<Output = Result<(), String>>,
+        harness: Harness,
+        home: &Path,
+        blocks: &Blocks,
     ) -> Result<(), String> {
-        let (login, person) = (
-            self.codex.join(CODEX_LOGIN[0]),
-            person_codex.join(CODEX_LOGIN[0]),
-        );
-        let shared = std::fs::read_link(&login).is_ok_and(|target| target == person);
-        let done = signed_out.await;
-        if shared {
-            if done.is_ok() {
-                remove(&person)?;
-            }
-            link(&login, &person)?;
+        let texts: Vec<&str> = blocks.instructions.values().map(|t| t.trim_end()).collect();
+        let instructions = home.join(harness.instructions());
+        for folder in [self.claude.parent().expect("a home has a folder"), home] {
+            real_folder(folder)?;
         }
-        done
+        if texts.is_empty() {
+            remove(&instructions)?;
+        } else {
+            write(&instructions, &format!("{}\n", texts.join("\n\n")))?;
+        }
+        write_skills(home, &blocks.skills)?;
+        if harness == Harness::Codex {
+            for (name, files) in &blocks.skills {
+                if let Some((path, text)) = super::by_name::codex_file(files) {
+                    write(&home.join("skills").join(name).join(path), &text)?;
+                }
+            }
+        }
+        Ok(())
     }
 
     pub fn retire_servers(&self) -> Result<(), String> {
@@ -80,6 +84,23 @@ impl Homes {
             _ => Ok(()),
         }
     }
+}
+
+pub(crate) async fn sign_out_codex(
+    home: &Path,
+    login: &Path,
+    signed_out: impl Future<Output = Result<(), String>>,
+) -> Result<(), String> {
+    let (linked, own) = (home.join(CODEX_LOGIN[0]), login.join(CODEX_LOGIN[0]));
+    let shared = std::fs::read_link(&linked).is_ok_and(|target| target == own);
+    let done = signed_out.await;
+    if shared {
+        if done.is_ok() {
+            remove(&own)?;
+        }
+        link(&linked, &own)?;
+    }
+    done
 }
 
 pub(crate) fn provider_instances(
@@ -102,16 +123,7 @@ pub(crate) fn provider_instances(
     {
         config.remove("launchArgs");
     }
-    let mut environment: Vec<Value> = claude["environment"]
-        .as_array()
-        .cloned()
-        .unwrap_or_default();
-    environment.retain(|v| v["name"] != CLAUDE_LOGIN);
-    environment.push(
-        json!({"name": CLAUDE_LOGIN, "value": claude_dir.unwrap_or(""),
-                            "sensitive": false}),
-    );
-    claude["environment"] = Value::Array(environment);
+    point_claude_login(claude, claude_dir.unwrap_or_default());
     Ok(Value::Object(instances))
 }
 
@@ -173,16 +185,14 @@ fn write_skills(
     )
 }
 
-fn real_folder(path: &Path) -> Result<(), String> {
+pub(super) fn real_folder(path: &Path) -> Result<(), String> {
     if std::fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink()) {
-        std::fs::remove_file(path)
-            .or_else(|_| std::fs::remove_dir(path))
-            .map_err(|e| failed(path, &e))?;
+        remove_link(path)?;
     }
     std::fs::create_dir_all(path).map_err(|e| failed(path, &e))
 }
 
-fn write(path: &Path, text: &str) -> Result<(), String> {
+pub(super) fn write(path: &Path, text: &str) -> Result<(), String> {
     let parent = path.parent().expect("a home file has a folder");
     std::fs::create_dir_all(parent).map_err(|e| failed(parent, &e))?;
     crate::platform::write_atomic(path, text.as_bytes(), false).map_err(|e| failed(path, &e))
@@ -195,19 +205,46 @@ fn remove(path: &Path) -> Result<(), String> {
     }
 }
 
-fn link(path: &Path, target: &Path) -> Result<(), String> {
+pub(super) fn link(path: &Path, target: &Path) -> Result<(), String> {
+    #[cfg(unix)]
+    let make = || std::os::unix::fs::symlink(target, path);
+    #[cfg(windows)]
+    let make = || {
+        std::os::windows::fs::symlink_file(target, path)
+            .or_else(|error| hard_link_or_skip(path, target, error))
+    };
+    link_with(path, target, make)
+}
+
+pub(super) fn link_folder(path: &Path, target: &Path) -> Result<(), String> {
+    #[cfg(unix)]
+    let make = || std::os::unix::fs::symlink(target, path);
+    #[cfg(windows)]
+    let make = || {
+        std::os::windows::fs::symlink_dir(target, path)
+            .or_else(|_| crate::platform::junction(path, target))
+    };
+    link_with(path, target, make)
+}
+
+fn link_with(
+    path: &Path,
+    target: &Path,
+    make: impl FnOnce() -> std::io::Result<()>,
+) -> Result<(), String> {
     match std::fs::symlink_metadata(path) {
         Ok(meta) if !meta.file_type().is_symlink() => return Ok(()),
         Ok(_) if std::fs::read_link(path).is_ok_and(|t| t == target) => return Ok(()),
-        Ok(_) => remove(path)?,
+        Ok(_) => remove_link(path)?,
         Err(_) => {}
     }
-    #[cfg(unix)]
-    let linked = std::os::unix::fs::symlink(target, path);
-    #[cfg(windows)]
-    let linked = std::os::windows::fs::symlink_file(target, path)
-        .or_else(|error| hard_link_or_skip(path, target, error));
-    linked.map_err(|e| failed(path, &e))
+    make().map_err(|e| failed(path, &e))
+}
+
+fn remove_link(path: &Path) -> Result<(), String> {
+    std::fs::remove_file(path)
+        .or_else(|_| std::fs::remove_dir(path))
+        .map_err(|e| failed(path, &e))
 }
 
 #[cfg(any(windows, test))]
@@ -221,7 +258,7 @@ fn hard_link_or_skip(path: &Path, target: &Path, error: std::io::Error) -> std::
     }
 }
 
-fn failed(path: &Path, error: &std::io::Error) -> String {
+pub(super) fn failed(path: &Path, error: &std::io::Error) -> String {
     format!(
         "Could not write the harness home at {}: {error}",
         path.display()

@@ -36,9 +36,10 @@ impl Host {
         &self,
         instance: &str,
         wanted: &InstanceChange,
+        prepare: impl FnOnce(&mut Value) -> Result<(), String>,
     ) -> Result<(), String> {
         let _edit = self.provider_edits.lock().await;
-        change(&self.client, instance, wanted).await?;
+        change(&self.client, instance, wanted, prepare).await?;
         for _ in 0..LISTING_READS {
             match self.config().await {
                 Ok(config) if !listed(&config, instance, wanted) => {
@@ -77,7 +78,7 @@ pub(super) fn stored_instance(config: &Value, instance: &str) -> Result<Value, S
     Ok(json!({"driver": provider["driver"]}))
 }
 
-pub(super) async fn save_instance(
+pub(crate) async fn save_instance(
     client: &Client,
     patch: Value,
     operation: &str,
@@ -119,11 +120,16 @@ pub(crate) async fn change(
     client: &Client,
     instance: &str,
     wanted: &InstanceChange,
+    prepare: impl FnOnce(&mut Value) -> Result<(), String>,
 ) -> Result<(), String> {
     let config = client.call("server.getConfig", json!({})).await?;
     let settings = &config["settings"];
     let (operation, entry) = match wanted {
-        InstanceChange::Add(new) => ("create", Some(new_entry(&config, instance, new)?)),
+        InstanceChange::Add(new) => {
+            let mut entry = new_entry(&config, instance, new)?;
+            prepare(&mut entry)?;
+            ("create", Some(entry))
+        }
         InstanceChange::Remove => {
             if !removable(&settings["providerInstances"][instance], instance) {
                 return Err(format!("The provider {instance} cannot be removed here."));

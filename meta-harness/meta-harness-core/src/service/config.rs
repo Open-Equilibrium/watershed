@@ -1,5 +1,5 @@
 use std::collections::BTreeMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -7,7 +7,8 @@ use serde_json::{Value, json};
 use super::{Shared, sets, to, tools};
 use crate::api::ConfigCall;
 use crate::config::versions::Registry;
-use crate::config::{ApplyReport, BlockKind, BlockState, Blocks, Homes, Proposed};
+use crate::config::{ApplyReport, BlockKind, BlockState, Blocks, Homes, Person, Proposed};
+use crate::host::provider_instances::save_instance;
 use crate::relay::Relay;
 use crate::store::Store;
 use crate::t3::Client;
@@ -22,6 +23,7 @@ const WAITING: &str = "T3 has not taken the latest MCP servers and Skill switche
 #[derive(Default)]
 pub(crate) struct Tools {
     relay: Relay,
+    person: Arc<Person>,
     serial: tokio::sync::Mutex<()>,
     outcome: Mutex<Outcome>,
 }
@@ -30,6 +32,7 @@ pub(crate) struct Tools {
 pub(crate) struct Outcome {
     asked: u64,
     pub failure: Option<String>,
+    pub homes: Option<String>,
     pub refused: BTreeMap<String, String>,
 }
 
@@ -39,6 +42,14 @@ impl Tools {
             relay,
             ..Self::default()
         }
+    }
+
+    pub fn for_person(self, person: Arc<Person>) -> Self {
+        Self { person, ..self }
+    }
+
+    pub fn person(&self) -> &Person {
+        &self.person
     }
 
     pub fn outcome(&self) -> Outcome {
@@ -53,14 +64,23 @@ impl Tools {
         }
         let _serial = self.serial.lock().await;
         let mut pushed = self.outcome();
-        match place(store, homes, t3, &self.relay).await {
-            Ok(refused) => {
-                pushed.failure = None;
-                pushed.refused = refused;
+        match t3.call("server.getConfig", json!({})).await {
+            Ok(config) => {
+                let settings = &config["settings"];
+                let placed = self.place_homes(store, homes, t3, settings).await;
+                pushed.homes = placed.err();
+                match place(store, homes, t3, &self.relay, settings).await {
+                    Ok(refused) => {
+                        pushed.failure = None;
+                        pushed.refused = refused;
+                    }
+                    Err(error) => pushed.failure = Some(error),
+                }
             }
             Err(error) => pushed.failure = Some(error),
         }
         let mut outcome = lock(&self.outcome);
+        outcome.homes = pushed.homes.clone();
         outcome.refused = pushed.refused.clone();
         if pushed.failure.is_some() || outcome.asked == pushed.asked {
             outcome.failure = pushed.failure.clone();
@@ -71,10 +91,31 @@ impl Tools {
     pub async fn retry<Pushed: Future>(&self, every: Duration, push: impl Fn() -> Pushed) {
         loop {
             tokio::time::sleep(every).await;
-            if self.outcome().failure.is_some() {
+            if !self.outcome().landed_everywhere() {
                 push().await;
             }
         }
+    }
+
+    async fn place_homes(
+        &self,
+        store: &Store,
+        homes: &Homes,
+        t3: &Client,
+        settings: &Value,
+    ) -> Result<(), String> {
+        let instances = settings["providerInstances"].as_object();
+        let instances = &instances.cloned().unwrap_or_default();
+        let (moved, mut failures) = homes.settle(store, &self.person, instances);
+        for (instance, entry) in moved {
+            let saved = save_instance(t3, json!({}), "upsert", &instance, Some(entry)).await;
+            failures.extend(saved.err());
+        }
+        failures.extend(homes.sweep(instances).err());
+        if failures.is_empty() {
+            return Ok(());
+        }
+        Err(failures.join(" "))
     }
 }
 
@@ -83,10 +124,10 @@ async fn place(
     homes: &Homes,
     t3: &Client,
     relay: &Relay,
+    settings: &Value,
 ) -> Result<BTreeMap<String, String>, String> {
     let catalog = store.catalog()?;
-    let config = t3.call("server.getConfig", json!({})).await?;
-    let placement = catalog.placed_in(&config["settings"], relay);
+    let placement = catalog.placed_in(settings, relay);
     if !placement.patch.is_empty() {
         let mut either = catalog.managed;
         let placed = placement.managed.clone();
@@ -104,6 +145,10 @@ async fn place(
 }
 
 impl Outcome {
+    pub fn landed_everywhere(&self) -> bool {
+        self.failure.is_none() && self.homes.is_none()
+    }
+
     pub fn mark(&self, mut report: ApplyReport, sets: bool) -> ApplyReport {
         for entry in &mut report.blocks {
             let reason = match entry.block.kind {
@@ -111,8 +156,8 @@ impl Outcome {
                     .refused
                     .get(&entry.block.name)
                     .or(self.failure.as_ref()),
-                BlockKind::Skill if sets => self.failure.as_ref(),
-                _ => None,
+                BlockKind::Skill if sets => self.homes.as_ref().or(self.failure.as_ref()),
+                BlockKind::Skill | BlockKind::Instruction => self.homes.as_ref(),
             };
             if let Some(reason) = reason
                 && entry.state == BlockState::Applied
@@ -129,6 +174,12 @@ impl Outcome {
                 "{done}, but T3 has not taken it yet, so Meta-Harness tries again: {error}"
             ));
         }
+        if let Some(error) = &self.homes {
+            return Err(format!(
+                "{done}, but not every added provider has it yet, so Meta-Harness tries again: \
+                 {error}"
+            ));
+        }
         match self.refused.iter().find(|(name, _)| concerns(name)) {
             Some((_, reason)) => Err(format!("{done}, but one MCP server is off. {reason}")),
             None => Ok(()),
@@ -138,6 +189,7 @@ impl Outcome {
 
 impl Shared {
     pub(super) async fn push_tools(&self) -> Outcome {
+        let _edits = self.host.provider_edits().await;
         let outcome = self
             .tools
             .push(&self.store, &self.homes, &self.host.client)
@@ -166,7 +218,7 @@ impl Shared {
 
 pub(super) async fn call(shared: &Shared, client: &str, call: ConfigCall) -> Result<Value, String> {
     let store = &shared.store;
-    let write = |blocks: &Blocks| shared.homes.write(blocks, &shared.person_codex);
+    let write = |blocks: &Blocks| shared.homes.write(blocks, &shared.tools.person().codex);
     match call {
         ConfigCall::Current => to(store.current()?),
         ConfigCall::Propose { summary, changes } => {

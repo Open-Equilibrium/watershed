@@ -171,6 +171,24 @@ pub(crate) fn program(name: &str) -> std::path::PathBuf {
 }
 
 #[cfg(windows)]
+pub(crate) fn junction(path: &Path, target: &Path) -> std::io::Result<()> {
+    use std::os::windows::process::CommandExt;
+    let made = std::process::Command::new("cmd")
+        .raw_arg(format!(
+            "/D /C mklink /J \"{}\" \"{}\"",
+            path.display(),
+            target.display()
+        ))
+        .creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW)
+        .output()?;
+    if made.status.success() {
+        return Ok(());
+    }
+    let reason = String::from_utf8_lossy(&made.stderr).trim().to_owned();
+    Err(std::io::Error::other(reason))
+}
+
+#[cfg(windows)]
 mod windows {
     use std::os::windows::ffi::OsStrExt;
     use std::path::{Path, PathBuf};
