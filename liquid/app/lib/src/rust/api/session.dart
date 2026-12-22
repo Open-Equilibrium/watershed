@@ -95,6 +95,11 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<List<BridgeAgent>> agents();
 
+  Future<bool> answerUsageAccess({
+    required String instance,
+    required bool allowed,
+  });
+
   Future<void> answerWorkflow({
     required String runId,
     required String name,
@@ -152,6 +157,11 @@ abstract class AgentHost implements RustOpaqueInterface {
     required String instance,
     required BridgeSetChoice choice,
     required BridgeToolChanges changes,
+  });
+
+  Future<void> changeUsageAccess({
+    required String instance,
+    required bool allowed,
   });
 
   Future<BridgeHostProject> cloneHostProject({
@@ -227,11 +237,6 @@ abstract class AgentHost implements RustOpaqueInterface {
   Future<void> setSourceControlWriterModel({BridgeModelChoice? choice});
 
   Future<void> setTextGenerationModel({required BridgeModelChoice choice});
-
-  Future<void> setUsageAccess({
-    required String instance,
-    required bool allowed,
-  });
 
   Future<void> setUsagePrices({required BridgeUsagePriceChanges changes});
 

@@ -581,6 +581,7 @@ class BridgeUsageSummary {
   final PlatformInt64? pricedAtMs;
   final bool chatgptSharing;
   final List<BridgeUsageAccessRequest> accessRequests;
+  final String? accessProblem;
 
   const BridgeUsageSummary({
     required this.readAtMs,
@@ -590,6 +591,7 @@ class BridgeUsageSummary {
     this.pricedAtMs,
     required this.chatgptSharing,
     required this.accessRequests,
+    this.accessProblem,
   });
 
   @override
@@ -600,7 +602,8 @@ class BridgeUsageSummary {
       pricingSource.hashCode ^
       pricedAtMs.hashCode ^
       chatgptSharing.hashCode ^
-      accessRequests.hashCode;
+      accessRequests.hashCode ^
+      accessProblem.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -613,5 +616,6 @@ class BridgeUsageSummary {
           pricingSource == other.pricingSource &&
           pricedAtMs == other.pricedAtMs &&
           chatgptSharing == other.chatgptSharing &&
-          accessRequests == other.accessRequests;
+          accessRequests == other.accessRequests &&
+          accessProblem == other.accessProblem;
 }
