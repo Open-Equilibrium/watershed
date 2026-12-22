@@ -36,6 +36,8 @@ pub struct PullRequestDetail {
     pub action: Option<String>,
     pub merge_method: String,
     pub merge_methods: Vec<String>,
+    #[serde(default)]
+    pub default_merge_method: Option<String>,
     pub auto_merge: Option<bool>,
     pub auto_merge_method: Option<String>,
     pub head_sha: Option<String>,
@@ -141,6 +143,7 @@ impl PullRequestDetail {
             action: action.map(str::to_owned),
             merge_method: merge_method.map_or_else(|| "merge".to_owned(), Clone::clone),
             merge_methods,
+            default_merge_method: None,
             auto_merge: pull["autoMergeEnabled"].as_bool(),
             auto_merge_method: optional(&pull["autoMergeMethod"]),
             head_sha: optional(&pull["headSha"]),

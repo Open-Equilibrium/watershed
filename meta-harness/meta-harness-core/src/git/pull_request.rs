@@ -100,13 +100,29 @@ pub(crate) fn of_thread(thread: &Value) -> Option<ThreadPullRequest> {
     })
 }
 
+fn default_merge_method(settings: &Value, project: &str) -> Option<String> {
+    let own = &settings["projectSettingsOverrides"][project];
+    let set = own.get("pullRequestMergeMethod");
+    set.unwrap_or(&settings["pullRequestMergeMethod"])
+        .as_str()
+        .map(str::to_owned)
+}
+
 impl Git {
     pub async fn pull_request(&self, number: u64) -> Result<PullRequestDetail, String> {
         let reference = self.pull_request_reference(number).await?;
         let fresh = with(reference.clone(), json!({"allowStale": false}));
         let pull = self.client.call("pullRequests.detail", fresh).await?;
-        let checks = self.client.call("pullRequests.checks", reference).await?;
-        Ok(PullRequestDetail::of(&pull, &checks))
+        let checks = self
+            .client
+            .call("pullRequests.checks", reference.clone())
+            .await?;
+        let mut detail = PullRequestDetail::of(&pull, &checks);
+        let config = self.client.call("server.getConfig", json!({})).await;
+        detail.default_merge_method = config.ok().and_then(|config| {
+            default_merge_method(&config["settings"], reference["projectId"].as_str()?)
+        });
+        Ok(detail)
     }
 
     pub async fn pull_request_files(

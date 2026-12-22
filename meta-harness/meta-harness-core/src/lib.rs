@@ -89,9 +89,9 @@ pub use host::{
     SlashCommand, StartThread, ThreadChange, ThreadMatch, ThreadSummary, Workspace,
 };
 pub use host_settings::{
-    BranchNamingMode, HostSettings, HostSettingsPatch, KeepWhen, Retention, SettleAfter, SnoozeDay,
-    SnoozePreset, WorktreeSubmodules, WritingMode, WritingStyle, WritingStylePatch,
-    default_snooze_presets,
+    BranchNamingMode, DefaultMergeMethod, HostSettings, HostSettingsPatch, KeepWhen, Retention,
+    SettleAfter, SnoozeDay, SnoozePreset, WorktreeSubmodules, WritingMode, WritingStyle,
+    WritingStylePatch, default_snooze_presets,
 };
 pub use hosts::{Access, ClientInfo, ClientKind, DEFAULT_REMOTE_PORT, HostList, LinkedHostInfo};
 pub use instruction_sources::{InstructionOrigin, InstructionSource};

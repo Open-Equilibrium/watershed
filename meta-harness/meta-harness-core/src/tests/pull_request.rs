@@ -38,14 +38,42 @@ fn checks(checks: &[(&str, &str)]) -> Value {
 }
 
 async fn read(pull: Value, checks: Value) -> (Fake, PullRequestDetail) {
+    read_with(pull, checks, json!({})).await
+}
+
+async fn read_with(pull: Value, checks: Value, settings: Value) -> (Fake, PullRequestDetail) {
     let (fake, git) = checkout(vec![
         (SHELL, shell()),
+        (
+            "server.getConfig",
+            Reply::Value(json!({"settings": settings})),
+        ),
         ("pullRequests.detail", Reply::Value(pull)),
         ("pullRequests.checks", Reply::Value(checks)),
     ])
     .await;
     let read = git.pull_request(42).await.unwrap();
     (fake, read)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pull_request_names_the_merge_method_its_project_starts_with() {
+    let own = |method: Value| json!({"project-1": {"pullRequestMergeMethod": method}});
+    for (settings, method) in [
+        (json!({"pullRequestMergeMethod": null}), None),
+        (json!({"pullRequestMergeMethod": "squash"}), Some("squash")),
+        (
+            json!({"pullRequestMergeMethod": "squash", "projectSettingsOverrides": own(json!("rebase"))}),
+            Some("rebase"),
+        ),
+        (
+            json!({"pullRequestMergeMethod": "squash", "projectSettingsOverrides": own(Value::Null)}),
+            None,
+        ),
+    ] {
+        let (_fake, pull) = read_with(detail(json!({})), checks(&[]), settings).await;
+        assert_eq!(pull.default_merge_method.as_deref(), method);
+    }
 }
 
 fn named(fields: Value) -> Value {
@@ -74,7 +102,7 @@ async fn the_card_reads_the_pull_request_its_checks_and_what_the_viewer_may_do()
             {"name": "lint", "status": "success", "description": null, "url": null}],
         "checks_state": "failing", "checks_summary": "1 of 2 failing", "action": "fix",
         "merge_method": "merge", "merge_methods": ["merge", "squash"], "auto_merge": false,
-        "auto_merge_method": null, "head_sha": "abc1234",
+        "auto_merge_method": null, "default_merge_method": null, "head_sha": "abc1234",
         "abilities": can,
         "author": null, "viewer": null, "reviewers": [], "labels": [], "review_decision": null,
     });
