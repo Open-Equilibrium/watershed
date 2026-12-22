@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use automerge::transaction::Transactable;
@@ -466,29 +466,14 @@ pub(crate) fn set_kind(
     }
     let block_entry = entry(doc, block)?;
     let rows = map(doc, &block_entry, ROWS)?;
-    let mut names = HashMap::new();
-    let mut by_name = HashMap::new();
-    if let Some(options) = model::child(doc, &field_entry, OPTIONS) {
-        for option in model::sorted_in(doc, &options) {
-            let name = option.get(NAME).unwrap_or_default().to_owned();
-            by_name.insert(name.clone(), option.id.clone());
-            names.insert(option.id, name);
-        }
-    }
+    let (names, mut by_name) = option_names(doc, &field_entry);
     let key = field_id.as_str();
-    let mut fresh = Vec::new();
-    if to == FieldKind::Select {
-        let mut seen = std::collections::HashSet::new();
-        for cell in index.rows.iter().filter_map(|row| row.cells.get(key)) {
-            let name = display(cell, &names);
-            if !name.is_empty() && !by_name.contains_key(&name) && seen.insert(name.clone()) {
-                fresh.push(name);
-                if names.len() + fresh.len() > MAX_OPTIONS {
-                    return Err(Error::TooMany);
-                }
-            }
-        }
-    }
+    let fresh = if to == FieldKind::Select {
+        let cells = index.rows.iter().filter_map(|row| row.cells.get(key));
+        fresh_options(cells, &names, &by_name)?
+    } else {
+        Vec::new()
+    };
     doc.put(&field_entry, KIND, kind_name(to))?;
     for name in fresh {
         let option = add_option(doc, block, field_id, &name, (by_name.len() % 10) as u8)?;
@@ -507,6 +492,41 @@ pub(crate) fn set_kind(
     Ok(())
 }
 
+fn option_names(
+    doc: &AutoCommit,
+    field: &ObjId,
+) -> (HashMap<String, String>, HashMap<String, String>) {
+    let mut names = HashMap::new();
+    let mut by_name = HashMap::new();
+    if let Some(options) = model::child(doc, field, OPTIONS) {
+        for option in model::sorted_in(doc, &options) {
+            let name = option.get(NAME).unwrap_or_default().to_owned();
+            by_name.insert(name.clone(), option.id.clone());
+            names.insert(option.id, name);
+        }
+    }
+    (names, by_name)
+}
+
+fn fresh_options<'a>(
+    cells: impl Iterator<Item = &'a Cell>,
+    names: &HashMap<String, String>,
+    by_name: &HashMap<String, String>,
+) -> Result<Vec<String>, Error> {
+    let mut seen = HashSet::new();
+    let mut fresh = Vec::new();
+    for cell in cells {
+        let name = display(cell, names);
+        if !name.is_empty() && !by_name.contains_key(&name) && seen.insert(name.clone()) {
+            fresh.push(name);
+            if names.len() + fresh.len() > MAX_OPTIONS {
+                return Err(Error::TooMany);
+            }
+        }
+    }
+    Ok(fresh)
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Conversion {
     pub values: usize,
@@ -514,17 +534,23 @@ pub struct Conversion {
     pub kept: Vec<String>,
 }
 
-pub(crate) fn conversion(field: &Field, rows: &[Row], to: FieldKind) -> Result<Conversion, Error> {
-    if !convertible(field.kind) || !convertible(to) {
+pub(crate) fn conversion(
+    doc: &AutoCommit,
+    block: &BlockId,
+    known: &Field,
+    rows: &[Row],
+    to: FieldKind,
+) -> Result<Conversion, Error> {
+    if !convertible(known.kind) || !convertible(to) {
         return Err(Error::WrongKind);
     }
-    let names = field
-        .options
-        .iter()
-        .map(|option| (option.id.as_str().to_owned(), option.name.clone()))
-        .collect();
+    let (names, by_name) = option_names(doc, &field(doc, block, &known.id)?.0);
+    let cells = || rows.iter().filter_map(|row| row.cell(&known.id));
+    if to == FieldKind::Select {
+        fresh_options(cells(), &names, &by_name)?;
+    }
     let mut told = Conversion::default();
-    for cell in rows.iter().filter_map(|row| row.cell(&field.id)) {
+    for cell in cells() {
         let text = display(cell, &names);
         if text.trim().is_empty() {
             continue;
