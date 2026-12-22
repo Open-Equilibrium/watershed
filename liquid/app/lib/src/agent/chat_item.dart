@@ -348,6 +348,13 @@ class ItemTile extends StatelessWidget {
               ],
             ),
             actions: [
+              if (item.routine case final routine?)
+                OpenAutomation(
+                  onOpen: () => state.taskAsked.value = (
+                    address: thread.address,
+                    task: routine,
+                  ),
+                ),
               ?_time(item.facts.value.atMs),
               LiquidIconButton(
                 icon: LucideIcons.pencil,

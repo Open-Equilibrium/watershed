@@ -18,6 +18,7 @@ import 'package:liquid/src/rust/api/thread.dart';
 import 'chat_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'scheduled_tasks_kit.dart';
 
 BridgeAgentChange _change(
   int id,
@@ -186,6 +187,33 @@ void main() {
     final started = formatClock(DateTime.fromMillisecondsSinceEpoch(1000));
     expectOne(find.textContaining('Morning news · '));
     expectOne(find.textContaining(started));
+  });
+
+  testWidgets('a message a routine sent opens that routine in its settings', (
+    tester,
+  ) async {
+    final chat = await show(
+      tester,
+      transcript: [
+        userMessage(1, 'What is new?'),
+        chatItem(
+          item(12, BridgeItemKind.userMessage, ended: true, routine: 'task-1'),
+          1,
+          'Look for releases.',
+        ),
+      ],
+    );
+    chat.host.scheduledTaskList = [
+      scheduledTaskOf('other', 'Digest'),
+      scheduledTaskOf('task-1', 'Morning news'),
+    ];
+    expectOne(find.text('Open automation'));
+    await chat.hover(find.text('Look for releases.'));
+    await tap(tester, find.text('Open automation'));
+    expectOne(find.text('Edit task'));
+    expectOne(
+      find.widgetWithText(TextField, 'Read the feeds of Morning news.'),
+    );
   });
 
   testWidgets('a change to the open agent shows at once in the card and the '
