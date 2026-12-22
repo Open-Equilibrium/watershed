@@ -42,6 +42,7 @@ class OpenTabs extends ChangeNotifier {
     workspace?.closeOpen = _closeShown;
     _follow();
     _label();
+    _touch();
   }
 
   static const _reopenable = 20;
@@ -305,13 +306,12 @@ class OpenTabs extends ChangeNotifier {
       case PagePlace(:final open) when workspace != null:
         if (open.table case final table?) {
           if (workspace.pageWork(table) != null) return null;
-          final tables = workspace.tables.value;
-          if (tables.isEmpty) return null;
-          return tables.any((known) => known.id == table);
+          if (!workspace.tablesRead) return null;
+          return workspace.tables.value.any((known) => known.id == table);
         }
         if (open.app case final app?) {
-          final apps = workspace.apps.value;
-          return apps.isEmpty ? null : apps.any((known) => known.id == app);
+          if (!workspace.appsRead) return null;
+          return workspace.apps.value.any((known) => known.id == app);
         }
         if (open.source case final source?) {
           final sources = workspace.sources(open.area);

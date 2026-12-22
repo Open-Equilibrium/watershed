@@ -412,6 +412,7 @@ class WorkspaceState {
   ));
 
   final tables = ValueNotifier<List<BridgeTable>>(const []);
+  bool tablesRead = false;
 
   final automations = ValueNotifier<List<BridgeWorkspaceAutomation>>(const []);
 
@@ -420,6 +421,7 @@ class WorkspaceState {
   final agentRoles = ValueNotifier<List<BridgeAgentRole>>(const []);
 
   final apps = ValueNotifier<List<BridgeAppEntry>>(const []);
+  bool appsRead = false;
   late final agentWork = AgentWork(this);
   final _summaries = <String, Future<BridgeApp>>{};
 
@@ -1172,7 +1174,9 @@ class WorkspaceState {
       if (answer.tables.isEmpty) break;
       read.addAll(answer.tables);
     } while (read.length < count);
-    if (!_disposed) tables.value = read;
+    if (_disposed) return;
+    tablesRead = true;
+    tables.value = read;
   }
 
   Future<void> _readRoles() async {
@@ -1187,6 +1191,7 @@ class WorkspaceState {
   Future<void> readApps() async {
     final answer = await read(query(BridgeQueryKind.apps));
     if (_disposed) return;
+    appsRead = true;
     apps.value = answer.apps;
     await agentWork.watchApps(answer.apps);
   }

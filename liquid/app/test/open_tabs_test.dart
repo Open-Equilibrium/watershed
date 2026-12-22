@@ -326,6 +326,58 @@ void main() {
     expect(session.thread.key.thread, id);
   });
 
+  for (final (what, open, gone) in [
+    (
+      'Table',
+      const OpenPage.table('table-1'),
+      (FakeWorkspace fake) => fake.tables.clear(),
+    ),
+    (
+      'App',
+      const OpenPage.app('page-1', 'app-1', 'Habits'),
+      (FakeWorkspace fake) => fake.apps.clear(),
+    ),
+  ]) {
+    testWidgets('the tab of the last $what goes with it, also when it went '
+        'before a restart', (tester) async {
+      final again = FakeWorkspace()
+        ..tables.add(
+          const BridgeTable(
+            id: 'table-1',
+            area: 'area-1',
+            name: 'Costs',
+            icon: '',
+            protected: false,
+          ),
+        )
+        ..apps.add(
+          const BridgeAppEntry(id: 'app-1', page: 'page-1', name: 'Habits'),
+        );
+      await start(tester, again: again);
+      final plan = await page(tester, 'Plan');
+      workspace.open.value = OpenPage(area, plan);
+      await tester.pump();
+      tabs.aside(() => workspace.open.value = open);
+      await tester.pump();
+      tabs.select(tabs.all.first);
+      await tester.pump();
+      expect(tabs.all, hasLength(2));
+      final device = {...fake.device};
+
+      gone(fake);
+      fake
+        ..announce(const BridgeResource(kind: BridgeResourceKind.tables))
+        ..announce(const BridgeResource(kind: BridgeResourceKind.apps));
+      await tester.pump();
+      await tester.pump();
+      expect(bar(), '[Plan]');
+
+      await start(tester, again: fake, device: device);
+      await tester.pump();
+      expect(bar(), '[Plan]');
+    });
+  }
+
   testWidgets('deleting the shown Page or thread shows the tab beside it', (
     tester,
   ) async {
