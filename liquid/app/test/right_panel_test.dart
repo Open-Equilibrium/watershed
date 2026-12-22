@@ -216,7 +216,7 @@ void main() {
       await chat.openPanel('Files');
       await tap(tester, find.text('a.dart'));
       final editor = find.byKey(const Key('file editor'));
-      await tester.enterText(editor, 'mine\n');
+      await enterCode(tester, editor, 'mine\n');
       final writes = first.gates['write'] = Completer<void>();
       await chat.pick('Add tests', FakeSession(id: 'thread-2'));
       expect(first.calls, contains('write file a.dart'));
@@ -230,7 +230,7 @@ void main() {
 
       final again = FakeSession()..files.addAll(first.files);
       await chat.pick('Fix login', again);
-      expect(tester.widget<TextField>(editor).controller!.text, 'mine\n');
+      expect(codeIn(tester, editor).text, 'mine\n');
       await tester.pump(const Duration(milliseconds: 600));
       await tester.pumpAndSettle();
       expect(again.files['a.dart'], 'mine\n');
@@ -243,7 +243,7 @@ void main() {
     final session = chat.session..files['a.dart'] = 'a\n';
     await chat.openPanel('Files');
     await tap(tester, find.text('a.dart'));
-    await tester.enterText(find.byKey(const Key('file editor')), 'mine\n');
+    await enterCode(tester, find.byKey(const Key('file editor')), 'mine\n');
     final writes = session.gates['write'] = Completer<void>();
     AppExitResponse? answer;
     unawaited(
@@ -267,7 +267,7 @@ void main() {
       await chat.openPanel('Files');
       await tap(tester, find.text('a.dart'));
       final editor = find.byKey(const Key('file editor'));
-      await tester.enterText(editor, 'mine\n');
+      await enterCode(tester, editor, 'mine\n');
       if (hangs) {
         session.gates['write'] = Completer<void>();
       } else {
@@ -288,7 +288,7 @@ void main() {
       expectOne(
         find.textContaining('a.dart is not saved. Quit again to leave'),
       );
-      expect(tester.widget<TextField>(editor).controller!.text, 'mine\n');
+      expect(codeIn(tester, editor).text, 'mine\n');
       expect(session.closed, isFalse);
       expect(await quit(), AppExitResponse.exit);
     });
@@ -310,11 +310,11 @@ void main() {
     }
 
     for (final theirs in ['one\n', 'two\n']) {
-      await tester.enterText(editor, 'mine\n');
+      await enterCode(tester, editor, 'mine\n');
       session.files['a.dart'] = theirs;
       expect(await quit(), AppExitResponse.cancel);
       expectOne(find.textContaining('a.dart is not saved'));
-      expect(tester.widget<TextField>(editor).controller!.text, theirs);
+      expect(codeIn(tester, editor).text, theirs);
     }
     expect(await quit(), AppExitResponse.exit);
   });

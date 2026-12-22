@@ -20,7 +20,6 @@ import 'file_find.dart';
 import 'file_markdown.dart';
 import 'file_preview.dart';
 import 'file_table.dart';
-import 'file_text.dart';
 import 'file_tree.dart';
 import 'media_page.dart';
 import 'notebook_preview.dart';
@@ -668,22 +667,12 @@ class _FilesPanelState extends State<FilesPanel> {
       );
     }
     final line = file.path == widget.files.path ? widget.files.line : null;
-    if (file.truncated) {
-      return FileText(
-        key: ValueKey(file),
-        path: file.path,
-        text: file.text,
-        line: line,
-        opens: widget.files.opens,
-        wrap: _wraps,
-        find: _find,
-      );
-    }
     return FileEditor(
       key: ValueKey((file, _diskVersion)),
       path: file.path,
       text: file.text,
-      readOnly: file.readOnly,
+      readOnly: file.readOnly || file.truncated,
+      markLine: file.truncated,
       edit: widget.files.edits[file.path],
       line: line,
       opens: widget.files.opens,
@@ -695,7 +684,7 @@ class _FilesPanelState extends State<FilesPanel> {
       },
       find: _find,
       wrap: _wraps,
-      comments: widget.comments,
+      comments: file.truncated ? null : widget.comments,
     );
   }
 
