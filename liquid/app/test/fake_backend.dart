@@ -538,6 +538,28 @@ class FakeAgentHost with CallHooks implements HostBackend {
   }
 
   @override
+  Future<void> setUsageAccess(String instance, {required bool allowed}) async {
+    calls.add('access $instance $allowed');
+    await hook('setUsageAccess');
+    providerStatusList = [
+      for (final status in providerStatusList)
+        status.instance != instance
+            ? status
+            : BridgeProviderStatus(
+                instance: status.instance,
+                name: status.name,
+                enabled: status.enabled,
+                status: status.status,
+                headline: status.headline,
+                detail: status.detail,
+                version: status.version,
+                driver: status.driver,
+                usageAccess: allowed,
+              ),
+    ];
+  }
+
+  @override
   Future<BridgeResetCreditUse> useResetCredit(
     String instance,
     String? creditId,

@@ -3,7 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../agent/model_picker.dart';
+import '../agent/usage_access.dart';
+import '../agent/usage_providers.dart';
 import '../controls.dart';
+import '../entry_switch.dart';
 import '../rust/api/session.dart';
 import '../session/model_favorites.dart';
 import '../theme/theme.dart';
@@ -29,6 +32,7 @@ class _ProvidersPaneState extends HostPaneState<ProvidersPane> {
   List<BridgeProviderStatus>? _statuses;
   List<BridgeModelFavorite> _favorites = const [];
   BridgeModelChoice? _choice;
+  final _access = <String, bool>{};
   String? _problem;
   int _generation = 0;
 
@@ -88,6 +92,25 @@ class _ProvidersPaneState extends HostPaneState<ProvidersPane> {
     }
   }
 
+  Future<void> _setAccess(String instance, bool allowed) async {
+    setState(() {
+      _access[instance] = allowed;
+      _problem = null;
+    });
+    try {
+      await queue((host) => host.setUsageAccess(instance, allowed: allowed));
+    } on Object catch (error) {
+      if (mounted) {
+        setState(() => _problem = 'Could not save usage access: $error');
+      }
+    }
+    if (!mounted) return;
+    await read();
+    if (mounted && _access[instance] == allowed) {
+      setState(() => _access.remove(instance));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -96,7 +119,12 @@ class _ProvidersPaneState extends HostPaneState<ProvidersPane> {
       spacing: WsMetrics.space4,
       children: [
         for (final status in _statuses ?? const <BridgeProviderStatus>[])
-          _ProviderStatusRow(status: status),
+          _ProviderStatusRow(
+            status: status,
+            access: _access[status.instance] ?? status.usageAccess ?? false,
+            onAccess: (allowed) =>
+                unawaited(_setAccess(status.instance, allowed)),
+          ),
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -131,9 +159,15 @@ class _ProvidersPaneState extends HostPaneState<ProvidersPane> {
 }
 
 class _ProviderStatusRow extends StatelessWidget {
-  const _ProviderStatusRow({required this.status});
+  const _ProviderStatusRow({
+    required this.status,
+    required this.access,
+    required this.onAccess,
+  });
 
   final BridgeProviderStatus status;
+  final bool access;
+  final ValueChanged<bool> onAccess;
 
   @override
   Widget build(BuildContext context) {
@@ -172,6 +206,34 @@ class _ProviderStatusRow extends StatelessWidget {
               Flexible(child: Text(detail, style: smallStyle(ws.textMuted))),
           ],
         ),
+        if (providerOfDriver(status.driver) != null)
+          Row(
+            spacing: WsMetrics.space3,
+            children: [
+              Expanded(
+                child: ExcludeSemantics(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Usage access'),
+                      Text(
+                        usageAccessDetail(status.driver),
+                        style: smallStyle(ws.textMuted),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              EntrySwitch(
+                name: 'Usage access',
+                label: 'Usage access for ${status.name}',
+                note: usageAccessDetail(status.driver),
+                on: access,
+                markOnly: true,
+                onChanged: onAccess,
+              ),
+            ],
+          ),
       ],
     );
   }

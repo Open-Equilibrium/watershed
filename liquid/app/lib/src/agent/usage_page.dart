@@ -12,6 +12,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'page_notice.dart';
+import 'usage_access.dart';
 import 'usage_credits.dart';
 import 'usage_data.dart';
 import 'usage_format.dart';
@@ -111,12 +112,21 @@ class _UsagePageState extends State<UsagePage> with Listening {
     }
   }
 
-  void _load({bool refresh = false}) {
+  void _load({bool refresh = false, bool missing = false}) {
     if (_onLimits) {
       unawaited(_data.loadLimits(_hosts, fresh: refresh));
-    } else {
-      unawaited(_data.load(_preferences.days, refresh: refresh));
+      if (refresh) return;
     }
+    unawaited(
+      _data.load(_preferences.days, refresh: refresh, missing: missing),
+    );
+  }
+
+  void _accessAnswered(List<UsageAccessPrompt> saved) {
+    if (!mounted) return;
+    _data.accessAnswered(saved);
+    unawaited(_data.load(_preferences.days));
+    unawaited(_data.loadLimits(_hosts, fresh: true));
   }
 
   void _change({UsageMetric? metric, int? days, Set<String>? hidden}) {
@@ -126,12 +136,14 @@ class _UsagePageState extends State<UsagePage> with Listening {
         usagePreferences.change(metric: metric, days: days, hidden: hidden),
       );
     });
-    if (before != (_onLimits, _preferences.days)) _load();
+    if (before != (_onLimits, _preferences.days)) {
+      _load(missing: before.$2 == _preferences.days);
+    }
   }
 
   void _select(Set<String?>? hosts) {
     setState(() => _selected = hosts);
-    if (_onLimits) _load();
+    if (_onLimits) _load(missing: true);
   }
 
   KeyEventResult _key(FocusNode node, KeyEvent event) {
@@ -278,6 +290,14 @@ class _UsagePageState extends State<UsagePage> with Listening {
         _data.hosts.isEmpty
             ? 'Connect an agent host to see $kind.'
             : 'Select an agent host to see $kind.',
+      );
+    }
+    final prompts = _data.accessPrompts(hosts);
+    if (prompts.isNotEmpty) {
+      return UsageAccessQuestion(
+        state: widget.state,
+        prompts: prompts,
+        onSaved: _accessAnswered,
       );
     }
     String named(String? host, String error) =>

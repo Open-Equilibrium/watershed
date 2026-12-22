@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../rust/api/usage.dart';
 import '../session/session_state.dart';
+import 'usage_access.dart';
 import 'usage_credits.dart';
 import 'usage_limits.dart';
 import 'usage_merge.dart';
@@ -20,6 +21,8 @@ class UsageData extends ChangeNotifier {
   final _errors = <(String?, int), String>{};
   final _loading = <(String?, int)>{};
   final _asked = <(String?, int), int>{};
+  final _access =
+      <String?, (String? environment, List<BridgeUsageAccessRequest>)>{};
 
   final _limits =
       <String?, (String? environment, List<BridgeProviderLimits>)>{};
@@ -59,6 +62,35 @@ class UsageData extends ChangeNotifier {
             error(address, days) != null,
       );
 
+  List<UsageAccessPrompt> accessPrompts(Iterable<String?> selected) => [
+    for (final address in selected)
+      if (_access[address] case (final environment, final requests)
+          when state.hostOf(address) != null &&
+              state.environmentOf(address) == environment)
+        for (final request in requests)
+          usageAccessPrompt(state, address, request),
+  ];
+
+  void accessAnswered(List<UsageAccessPrompt> saved) {
+    for (final prompt in saved) {
+      if (_access[prompt.host] case (final environment, final requests)
+          when environment == prompt.environment) {
+        _access[prompt.host] = (
+          environment,
+          [
+            for (final request in requests)
+              if (request.instance != prompt.instance) request,
+          ],
+        );
+      }
+      for (final key in _asked.keys.where((key) => key.$1 == prompt.host)) {
+        _asked[key] = _asked[key]! + 1;
+        _loading.remove(key);
+      }
+    }
+    _changed();
+  }
+
   UsageScan scan(String? address, int days) {
     final summary = _summaries[(address, days)];
     final refreshing =
@@ -79,7 +111,11 @@ class UsageData extends ChangeNotifier {
     super.dispose();
   }
 
-  Future<void> load(int days, {bool refresh = false}) async {
+  Future<void> load(
+    int days, {
+    bool refresh = false,
+    bool missing = false,
+  }) async {
     final first = [for (final address in hosts) ?state.hostOf(address)]
         .firstOrNull;
     if (first == null) {
@@ -98,7 +134,10 @@ class UsageData extends ChangeNotifier {
       }
     }
     await Future.wait([
-      for (final address in hosts) _loadHost(address, days, refresh),
+      for (final address in hosts)
+        if (!missing ||
+            !_summaries.containsKey((address, days)) && !loading(address, days))
+          _loadHost(address, days, refresh),
     ]);
   }
 
@@ -106,6 +145,7 @@ class UsageData extends ChangeNotifier {
     final host = state.hostOf(address);
     final period = _periods[days];
     if (host == null || period == null) return;
+    final environment = state.environmentOf(address);
     final key = (address, days);
     final turn = (_asked[key] ?? 0) + 1;
     _asked[key] = turn;
@@ -113,6 +153,11 @@ class UsageData extends ChangeNotifier {
     _errors.remove(key);
     _changed();
     bool stale() => _disposed || _asked[key] != turn;
+    void keep(BridgeUsageSummary summary) {
+      _summaries[key] = summary;
+      _access[address] = (environment, summary.accessRequests);
+    }
+
     try {
       var how = refresh
           ? BridgeUsageRead.refresh
@@ -121,14 +166,14 @@ class UsageData extends ChangeNotifier {
           : BridgeUsageRead.provisional;
       var summary = await host.usage(period, how);
       if (stale()) return;
-      _summaries[key] = summary;
+      keep(summary);
       _changed();
       if (how == BridgeUsageRead.provisional &&
           summary.sources.any((source) => source.refreshing)) {
         how = BridgeUsageRead.complete;
         summary = await host.usage(period, how);
         if (stale()) return;
-        _summaries[key] = summary;
+        keep(summary);
       }
     } on Object catch (error) {
       if (stale()) return;
