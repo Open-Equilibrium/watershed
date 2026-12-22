@@ -16,6 +16,7 @@ import '../rust/api/git.dart';
 import '../rust/api/github.dart';
 import '../rust/api/handoff.dart';
 import 'host_link.dart';
+import 'host_notices.dart';
 import '../rust/api/session.dart';
 import '../rust/api/source.dart';
 import '../rust/api/thread.dart';
@@ -258,6 +259,8 @@ class SessionState {
   String Function(String? address)? hostLabel;
 
   ValueNotifier<Map<String?, String>> get hostProblems => _agents.problems;
+
+  HostNotices get hostNotices => _agents.notices;
 
   final sessionProblem = ValueNotifier<String?>(null);
 

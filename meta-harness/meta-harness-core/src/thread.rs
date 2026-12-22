@@ -29,8 +29,8 @@ mod tool_use;
 
 pub use activity::{BackgroundKind, BackgroundTask, LimitPause, RunPhase, ThreadActivity};
 pub use details::{
-    Automation, FileShell, HostResources, LocalServer, Pace, RemoteOpenTarget, RunStatus, Schedule,
-    ScheduleKind, UsageLimits, UsageWindow,
+    Automation, Delivery, FileShell, HostResources, LocalServer, Pace, RemoteOpenTarget, RunStatus,
+    Schedule, ScheduleKind, UsageLimits, UsageWindow,
 };
 pub(crate) use details::{editor_ids, routine};
 pub use lineage::{Group, Lineage, LineageRow, Relation};

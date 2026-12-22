@@ -1021,6 +1021,12 @@ extension ThreadActions on ThreadSession {
     'update automation',
   );
 
+  Future<void> setAutomationDelivery(String id, BridgeDelivery delivery) =>
+      _state.act(
+        () => _open.setAutomationDelivery(id, delivery),
+        'change the delivery',
+      );
+
   Future<void> runAutomation(String id) =>
       _state.act(() => _open.runAutomationNow(id), 'run automation');
 

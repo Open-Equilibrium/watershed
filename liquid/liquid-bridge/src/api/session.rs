@@ -16,14 +16,15 @@ use tokio::runtime::{Runtime, RuntimeFlavor};
 use crate::api::agents::{bridge_permissions, permissions_of};
 use crate::api::attachments::{BridgeAttachment, BridgeAttachmentKind};
 use crate::api::details::{
-    BridgeAutomation, BridgeHostResources, BridgeLineage, BridgeLocalServer, BridgeProjectScript,
-    BridgeRepository, BridgeUsageLimits,
+    BridgeAutomation, BridgeDelivery, BridgeHostResources, BridgeLineage, BridgeLocalServer,
+    BridgeProjectScript, BridgeRepository, BridgeUsageLimits,
 };
 use crate::api::events::{BridgeEvent, BridgeEventKind, BridgeFileChange};
 use crate::api::files::{
     BridgeContentSearch, BridgeFileAsset, BridgeFileContents, BridgeFileListing,
 };
 use crate::api::git::GitCheckout;
+use crate::api::host_notices::BridgeProviderUpdate;
 use crate::api::host_settings::{BridgeHostSettings, BridgeHostSettingsPatch};
 use crate::api::record::{README, THREAD_FILE, download_dir, record_name, write_folder};
 use crate::api::terminal::{BridgeTerminalEvent, grid};
@@ -195,6 +196,7 @@ pub struct BridgeProviderStatus {
     pub headline: String,
     pub detail: Option<String>,
     pub version: Option<String>,
+    pub update: Option<BridgeProviderUpdate>,
 }
 
 #[flutter_rust_bridge::frb]
@@ -447,6 +449,7 @@ pub struct AgentHost {
     pub(crate) local: bool,
     announcements: stream::Generation,
     thread_changes: stream::Generation,
+    pub(crate) notices: stream::Generation,
 }
 
 impl AgentHost {
@@ -462,6 +465,7 @@ impl AgentHost {
             local: true,
             announcements: stream::Generation::default(),
             thread_changes: stream::Generation::default(),
+            notices: stream::Generation::default(),
         })
     }
 
@@ -479,6 +483,7 @@ impl AgentHost {
             local: false,
             announcements: stream::Generation::default(),
             thread_changes: stream::Generation::default(),
+            notices: stream::Generation::default(),
         })
     }
 
@@ -593,6 +598,7 @@ impl AgentHost {
                 headline: status.headline,
                 detail: status.detail,
                 version: status.version,
+                update: status.update.mirror(),
             })
             .collect())
     }
@@ -1509,6 +1515,14 @@ impl AgentSession {
 
     pub fn set_automation_enabled(&self, id: String, enabled: bool) -> Result<(), String> {
         run(self.thread.set_automation_enabled(&id, enabled))
+    }
+
+    pub fn set_automation_delivery(
+        &self,
+        id: String,
+        delivery: BridgeDelivery,
+    ) -> Result<(), String> {
+        run(self.thread.set_automation_delivery(&id, delivery.mirror()))
     }
 
     pub fn run_automation_now(&self, id: String) -> Result<(), String> {

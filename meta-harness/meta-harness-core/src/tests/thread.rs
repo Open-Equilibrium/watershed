@@ -220,7 +220,8 @@ async fn approval_opens_once_regardless_of_which_id_arrives_last() {
             follow(projection(json!({"runs":[run("r",2,"running","m")]})), 0).await;
         let (_, mut events) = thread.subscribe();
         let mut item = json!({"id":"ap","runId":"r","type":"approval_request","requestKind":"command","prompt":"ls",
-            "options":[{"decision":"accept","label":"Approve"}]});
+            "options":[{"decision":"accept","label":"Approve"},
+                {"decision":"acceptAlways","label":"Always","scope":"project"}]});
         if !late_id {
             item["requestId"] = json!("q");
         }
@@ -254,7 +255,8 @@ async fn approval_opens_once_regardless_of_which_id_arrives_last() {
         expected.extend([
             json!({"RequestOpened":{"request":{"id":"q","turn":2,"request":{"Approval":{
                 "kind":"command","prompt":"ls","reason":null,
-                "options":[{"decision":"accept","label":"Approve","warning":null}]}}}}}),
+                "options":[{"decision":"accept","label":"Approve","warning":null},
+                    {"decision":"acceptAlways","label":"Always","warning":null,"scope":"project"}]}}}}}),
             json!({"RequestResolved":{"request":"q"}}),
         ]);
         assert_eq!(json!(seen), json!(expected));

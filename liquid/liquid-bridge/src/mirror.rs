@@ -8,6 +8,7 @@ mod drawing;
 mod git;
 mod history;
 mod host;
+mod host_notices;
 pub(crate) mod markdown;
 mod mutation;
 mod resource;

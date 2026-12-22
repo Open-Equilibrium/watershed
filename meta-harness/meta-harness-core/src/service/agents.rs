@@ -160,16 +160,12 @@ fn bound(list: &Value, thread: &str) -> Vec<Value> {
         .collect()
 }
 
-pub(super) async fn set_automation_enabled(
+pub(super) async fn change_automation(
     shared: &Shared,
     thread: &Thread,
-    id: String,
-    enabled: bool,
+    call: ThreadCall,
+    (id, key, value): (String, &str, Value),
 ) -> Result<Value, String> {
-    let call = ThreadCall::SetAutomationEnabled {
-        id: id.clone(),
-        enabled,
-    };
     let agent = || agents::of_thread(&shared.store.db(), &shared.home, thread.id());
     if agent()?.is_none() {
         return thread.forward(call).await;
@@ -179,7 +175,7 @@ pub(super) async fn set_automation_enabled(
     if let Some(agent) = agent()? {
         absorb_routines(shared, &agent, |routines| {
             for task in routines.iter_mut().filter(|task| task["id"] == id.as_str()) {
-                task["enabled"] = json!(enabled);
+                task[key] = value.clone();
             }
         })?;
     }

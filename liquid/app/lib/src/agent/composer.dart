@@ -587,6 +587,7 @@ class _ComposerState extends State<Composer> with Listening {
                     padding: const EdgeInsets.only(bottom: WsMetrics.space2),
                     child: ApprovalRow(
                       key: ValueKey(pending.id),
+                      state: widget.state,
                       thread: _thread,
                       request: pending,
                       approval: approval,

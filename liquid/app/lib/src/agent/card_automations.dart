@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../format.dart';
+import '../menu.dart';
 import '../rust/api/details.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
@@ -53,6 +54,20 @@ String automationLine(BridgeAutomation task, DateTime now) {
   final next = task.nextRunMs;
   return next == null ? schedule : '$schedule · next ${_nextRun(next, now)}';
 }
+
+const deliveryChoices = [
+  (
+    BridgeDelivery.queue,
+    'Queue',
+    'Waits for the current turn to finish, then starts a new turn.',
+  ),
+  (
+    BridgeDelivery.steerOrStart,
+    'Steer or start',
+    'Steers the current turn when it can take new input. Otherwise works like '
+        'Queue, which starts a new turn when the thread is idle.',
+  ),
+];
 
 String _nextRun(int ms, DateTime now) {
   final diff = ms - now.millisecondsSinceEpoch;
@@ -137,11 +152,21 @@ class _AutomationRow extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                task.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(height: 1.2),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: WsMetrics.space2,
+                children: [
+                  Flexible(
+                    child: Text(
+                      task.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(height: 1.2),
+                    ),
+                  ),
+                  if (task.lastRun == BridgeRunStatus.queued)
+                    Text('Queued', style: smallStyle(ws.accent)),
+                ],
               ),
               Text(
                 automationLine(task, DateTime.now()),
@@ -157,6 +182,31 @@ class _AutomationRow extends StatelessWidget {
             ],
           ),
         ),
+        if (task.delivery case final delivery?)
+          MenuButton<BridgeDelivery>(
+            icon: delivery == BridgeDelivery.queue
+                ? LucideIcons.listOrdered
+                : LucideIcons.cornerUpRight,
+            tooltip: 'Delivery',
+            semanticsLabel: 'Delivery of ${task.title}',
+            end: true,
+            onSelected: (next) {
+              if (next != delivery) {
+                unawaited(thread.setAutomationDelivery(task.id, next));
+              }
+            },
+            entries: (choose) => [
+              const MenuHeading('Delivery'),
+              for (final (choice, name, meaning) in deliveryChoices)
+                MenuRow(
+                  label: name,
+                  description: meaning,
+                  wrap: true,
+                  checked: choice == delivery,
+                  onTap: () => choose(choice),
+                ),
+            ],
+          ),
         if (task.schedule.kind != BridgeScheduleKind.webhook)
           LiquidIconButton(
             icon: LucideIcons.play,
@@ -190,7 +240,7 @@ class _AutomationRow extends StatelessWidget {
   static Color _statusColor(WsPalette ws, BridgeRunStatus status) =>
       switch (status) {
         BridgeRunStatus.never => ws.textFaint,
-        BridgeRunStatus.running => ws.accent,
+        BridgeRunStatus.queued || BridgeRunStatus.running => ws.accent,
         BridgeRunStatus.succeeded => ws.success,
         BridgeRunStatus.failed => ws.danger,
       };

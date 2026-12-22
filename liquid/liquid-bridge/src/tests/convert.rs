@@ -163,6 +163,7 @@ fn approvals_and_questions_write_out_the_hidden_characters_the_chat_shows() {
                 decision: "accept".to_owned(),
                 label: "Allow\u{200B}".to_owned(),
                 warning: Some("careful\u{202E}\nnow".to_owned()),
+                scope: Some("project".to_owned()),
             }],
         },
     });
@@ -172,6 +173,7 @@ fn approvals_and_questions_write_out_the_hidden_characters_the_chat_shows() {
         "a prompt keeps its line breaks"
     );
     assert_eq!(approval.reason.as_deref(), Some("why<U+2066>"));
+    assert!(approval.options[0].for_project);
     assert_eq!(approval.options[0].label, "Allow<U+200B>");
     assert_eq!(
         approval.options[0].warning.as_deref(),

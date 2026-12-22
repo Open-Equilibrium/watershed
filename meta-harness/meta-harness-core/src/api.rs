@@ -154,6 +154,9 @@ pub(crate) enum HostCall {
         patch: ProjectSettingsPatch,
     },
     ProviderStatuses,
+    UpdateProvider(String),
+    ToolApprovals,
+    RevokeToolApprovals(Vec<crate::ToolApproval>),
     Usage {
         period: UsagePeriod,
         #[serde(default)]
@@ -196,6 +199,8 @@ pub(crate) enum HostCall {
     Projects,
     GitProjects,
     GitHubStatus,
+    GitHubAccounts,
+    SetGitHubAccount(crate::AccountRule),
     LookupRepository {
         repository: String,
     },
@@ -417,6 +422,10 @@ pub(crate) enum ThreadCall {
     SetAutomationEnabled {
         id: String,
         enabled: bool,
+    },
+    SetAutomationDelivery {
+        id: String,
+        delivery: crate::Delivery,
     },
     RunAutomationNow(String),
     Visit,
@@ -678,6 +687,7 @@ pub(crate) enum Stream {
     },
     AgentAnnouncements,
     ThreadChanges,
+    HostNotices,
     Servers {
         root: String,
         id: String,

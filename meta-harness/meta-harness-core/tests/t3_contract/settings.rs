@@ -1,7 +1,8 @@
 use super::*;
 use meta_harness_core::{
-    BlockState, HostSettingsPatch, ModelAlias, ModelChoice, ModelPrice, ProjectScriptConfig,
-    ProjectSettingsPatch, UsagePriceChange, UsageRead, current_period, default_snooze_presets,
+    AccountRule, AccountRuleKind, BlockState, HostSettingsPatch, ModelAlias, ModelChoice,
+    ModelPrice, ProjectScriptConfig, ProjectSettingsPatch, UsagePriceChange, UsageRead,
+    current_period, default_snooze_presets,
 };
 
 pub(super) async fn round_trip(host: &remote::Host, home: &Path) {
@@ -9,6 +10,8 @@ pub(super) async fn round_trip(host: &remote::Host, home: &Path) {
     settings(host, home).await;
     project_settings(host, home, &repo).await;
     workflows(host).await;
+    github_accounts(host).await;
+    notices(host).await;
 }
 
 pub(super) async fn empty_usage(host: &remote::Host) {
@@ -59,6 +62,47 @@ async fn custom_prices(host: &remote::Host) {
     .unwrap();
     let prices = host.usage_prices().await.unwrap();
     assert!(prices.models.is_empty() && prices.aliases.is_empty());
+}
+
+fn remembered(tool: &str) -> serde_json::Value {
+    json!({"projectId": "gone", "instanceId": "codex", "server": "t3-code", "tool": tool})
+}
+
+async fn tool_approvals(host: &remote::Host, home: &Path) {
+    let patch = json!({"patch": {"rememberCodexMcpToolApproval": remembered("t3_terminal")}});
+    t3_call(home, "server.updateSettings", patch).await;
+    let saved = host.tool_approvals().await.unwrap();
+    assert_eq!((saved.len(), &*saved[0].tool), (2, "t3_thread_list"));
+    assert_eq!((&*saved[0].project, &*saved[0].provider), ("gone", "Codex"));
+    host.revoke_tool_approvals(&saved[..1]).await.unwrap();
+    assert_eq!(host.tool_approvals().await.unwrap(), saved[1..]);
+    host.revoke_tool_approvals(&saved).await.unwrap();
+    assert!(host.tool_approvals().await.unwrap().is_empty());
+}
+
+async fn github_accounts(host: &remote::Host) {
+    let rule = |account: Option<&str>| AccountRule {
+        host: "github.com".into(),
+        scope: Some((AccountRuleKind::Owner, "Acme".into())),
+        account: account.map(str::to_owned),
+    };
+    host.set_github_account(&rule(Some("work"))).await.unwrap();
+    let hosts = host.github_accounts().await.unwrap();
+    let github = hosts.iter().find(|known| known.host == "github.com");
+    let saved = &github.unwrap().overrides[0];
+    assert_eq!((&*saved.name, &*saved.account), ("acme", "work"));
+    host.set_github_account(&rule(None)).await.unwrap();
+    let hosts = host.github_accounts().await.unwrap();
+    assert!(hosts.iter().all(|known| known.overrides.is_empty()));
+}
+
+async fn notices(host: &remote::Host) {
+    let notices = host.notices().await.unwrap().current();
+    assert!(
+        notices.updates.iter().all(|update| !update.name.is_empty()),
+        "{notices:?}"
+    );
+    assert!(host.update_provider("no-such-provider").await.is_err());
 }
 
 async fn workflows(host: &remote::Host) {
@@ -142,7 +186,7 @@ async fn settings(host: &remote::Host, home: &Path) {
         "branch_naming_mode":"static","branch_name_prefix":"t3","branch_name_instructions":"",
         "worktree_keep_when":"uncommitted-changes","worktree_after":"off","worktree_settled_after":"off",
         "worktree_on_delete":false,"worktree_on_merge":false,"worktree_unchanged":false,
-        "worktree_policy_overrides":false,"workflows":false,"merge_method":"last_selected",
+        "worktree_policy_overrides":false,"workflows":false,"auto_update_providers":false,"merge_method":"last_selected",
         "remove_agent_credits":false,"git_fetch_seconds":30,"continue_after_restarts":true,
         "keep_awake":true
     });
@@ -158,6 +202,7 @@ async fn settings(host: &remote::Host, home: &Path) {
         "branch_name_instructions":"Use julius/ and the issue ID.","worktree_keep_when":"tracked-changes",
         "worktree_after":{"days":30},"worktree_settled_after":{"days":0},
         "worktree_on_delete":true,"worktree_on_merge":true,"worktree_unchanged":true,
+        "auto_update_providers":true,
         "merge_method":"squash","remove_agent_credits":true,"git_fetch_seconds":45,
         "continue_after_restarts":false,"keep_awake":false
     });
@@ -202,7 +247,7 @@ async fn settings(host: &remote::Host, home: &Path) {
     for chosen in [Some(&spare), None] {
         host.set_fallback_model(chosen).await.unwrap();
         assert_eq!(host.fallback_model().await.unwrap().as_ref(), chosen);
-        assert_eq!(host.model_fallback(&spare).await.unwrap(), None);
+        assert_eq!(host.model_fallback(&spare, None).await.unwrap(), None);
     }
 }
 
@@ -213,6 +258,7 @@ async fn a_worktree_cleanup_policy_refuses_cleanup_edits_and_still_takes_other_s
     std::fs::write(
         home.join("t3/userdata/settings.json"),
         json!({"providerInstances":{"claudeAgent":{"driver":"claudeAgent","enabled":false}},
+            "codexMcpToolApprovals": [remembered("t3_thread_list"), remembered("t3_thread_read")],
             "enablePreviewTunnel":false, "worktreeCleanup": {"mode": "custom", "rules": {
             "worktreeKeepWhen": "uncommitted-changes",
             "worktreeAfterDays": null,
@@ -274,6 +320,7 @@ async fn a_worktree_cleanup_policy_refuses_cleanup_edits_and_still_takes_other_s
         host.host_settings().await.unwrap().worktrees_directory,
         "~/worktrees"
     );
+    tool_approvals(&host, &home).await;
     service.stop().await;
 }
 

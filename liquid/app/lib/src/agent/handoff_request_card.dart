@@ -47,10 +47,7 @@ class _HandoffRequestCardState extends State<HandoffRequestCard> {
         if (note != null) 'After the move it continues with: $note',
       ].join('\n'),
       actions: [
-        GhostButton(
-          label: 'Not now',
-          onPressed: () => unawaited(_decline()),
-        ),
+        GhostButton(label: 'Not now', onPressed: () => unawaited(_decline())),
         PrimaryButton(
           label: 'Move…',
           onPressed: _declining

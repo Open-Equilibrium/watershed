@@ -74,12 +74,21 @@ pub use git::{
     ReviewGuideState,
 };
 pub use handoff::{Handoff, HandoffOption, ProjectChoice};
+pub use host::github_accounts::{
+    AccountCandidate, AccountOverride, AccountRule, AccountRuleKind, BrokenAccount,
+    GitHubAccountHost,
+};
 pub use host::model_fallback::ModelFallback;
+pub use host::notices::{
+    HostNotices, HostPressure, MacMemory, PressureAgent, PressureKind, PressureWarning,
+};
 pub use host::project_settings::{
     ProjectFile, ProjectFileStatus, ProjectScriptConfig, ProjectSettings, ProjectSettingsPatch,
 };
 pub use host::projects::HostProject;
 pub use host::provider_status::{ProviderStatus, ProviderStatusKey};
+pub use host::provider_update::{ProviderUpdate, UpdateState};
+pub use host::tool_approvals::ToolApproval;
 pub use host::usage::{
     CategoryCost, ExternalUsage, LimitsAccount, ModelAlias, ModelPrice, ProviderLimits,
     ResetCreditOption, ResetCreditUse, ResetCredits, TokenSplit, UsageBucket, UsagePeriod,
@@ -115,11 +124,11 @@ pub use thread::files::{
 };
 pub use thread::{
     Automation, BackgroundKind, BackgroundTask, BrowserAdjust, BrowserViewItem, BrowserViewport,
-    ChatItem, FileShell, Group, HostResources, LimitPause, Lineage, LineageRow, LocalServer, Pace,
-    ProjectScript, Relation, RemoteOpenTarget, Repository, RunPhase, RunStatus, Schedule,
-    ScheduleKind, ServerBrowserTab, ServerBrowserTabState, Snapshot, SubagentAsk, SubagentRow,
-    SubagentState, TerminalEvent, ThreadActivity, ThreadEvent, Turn, TurnFile, TurnStatus,
-    UsageLimits, UsageWindow,
+    ChatItem, Delivery, FileShell, Group, HostResources, LimitPause, Lineage, LineageRow,
+    LocalServer, Pace, ProjectScript, Relation, RemoteOpenTarget, Repository, RunPhase, RunStatus,
+    Schedule, ScheduleKind, ServerBrowserTab, ServerBrowserTabState, Snapshot, SubagentAsk,
+    SubagentRow, SubagentState, TerminalEvent, ThreadActivity, ThreadEvent, Turn, TurnFile,
+    TurnStatus, UsageLimits, UsageWindow,
 };
 pub use thread_placement::Placement;
 pub use thread_sets::{CarriedTools, ThreadSet, ThreadTools};

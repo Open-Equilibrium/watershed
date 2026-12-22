@@ -268,6 +268,14 @@ pub struct ApprovalOption {
     pub decision: String,
     pub label: String,
     pub warning: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope: Option<String>,
+}
+
+impl ApprovalOption {
+    pub fn for_project(&self) -> bool {
+        self.scope.as_deref() == Some("project")
+    }
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]

@@ -1238,6 +1238,14 @@ fn a_session_reads_searches_attaches_and_drives_a_terminal_through_the_bridge() 
     );
     host.thread_changes_stop();
 
+    let (sender, noticed) = std::sync::mpsc::channel();
+    host.notices_with(move |notices| sender.send(notices).is_ok())
+        .expect("the notices open");
+    noticed
+        .recv_timeout(Duration::from_secs(20))
+        .expect("the host tells its notices at once");
+    host.notices_stop();
+
     let matches = host
         .search_threads("append".to_owned())
         .expect("the search");

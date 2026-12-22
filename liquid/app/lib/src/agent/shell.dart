@@ -1370,6 +1370,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
     onNewSession: _newSession,
     onNewBuiltInThread: _newBuiltInThread,
     onShowSession: _showSession,
+    onProviders: _showProviders,
     onProjectSettings: _showProjectSettings,
     onMove: widget.state == null ? null : _continueElsewhere,
   );
@@ -1515,6 +1516,11 @@ class _AgentShellState extends State<AgentShell> with Listening {
     _settings.value = SettingsSection.projects;
   }
 
+  void _showProviders(String? address) {
+    _settingsAt = (address: address, root: '');
+    _settings.value = SettingsSection.providers;
+  }
+
   void _followHost() {
     final state = widget.state;
     final section = _settings.value;
@@ -1567,7 +1573,12 @@ class _AgentShellState extends State<AgentShell> with Listening {
                   onDismissSaveFailure: () => _saveFailure.value = null,
                   chat: ChatPane(settings: _chatSettings, state: widget.state),
                   diffs: DiffsPane(settings: _diffSettings),
-                  providers: _hostPane((host) => ProvidersPane(host: host)),
+                  providers: _hostPane(
+                    (host) => ProvidersPane(
+                      host: host,
+                      updates: widget.state?.hostNotices.updates,
+                    ),
+                  ),
                   threads: _hostPane(
                     (host) => ThreadsPane(
                       host: host,
