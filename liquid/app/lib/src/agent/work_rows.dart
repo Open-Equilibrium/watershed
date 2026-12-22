@@ -13,6 +13,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/markdown_view.dart';
 import '../workspace/section/section_paragraph.dart' show markedStyle;
+import 'command_output.dart';
 import 'work_wording.dart';
 
 const workRowHeight = 28.0;
@@ -463,9 +464,9 @@ class _ToolRowState extends State<ToolRow> {
           if (target.isNotEmpty || files.isNotEmpty)
             Text(about, style: monoStyle(context)),
           if (output.trim().isNotEmpty)
-            Text(
-              output.trimRight(),
-              style: monoStyle(context, color: context.ws.textMuted),
+            CommandOutput(
+              output,
+              resizable: item.kind == BridgeItemKind.commandExecution,
             )
           else if (item.outcome.value != null)
             Text(

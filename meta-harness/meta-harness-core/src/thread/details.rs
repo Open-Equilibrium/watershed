@@ -64,9 +64,27 @@ pub struct HostResources {
     pub disk_total_bytes: Option<u64>,
 }
 
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Delivery {
+    #[default]
+    Queue,
+    SteerOrStart,
+}
+
+impl Delivery {
+    pub(crate) fn mode(self) -> &'static str {
+        match self {
+            Self::Queue => "queue",
+            Self::SteerOrStart => "auto",
+        }
+    }
+}
+
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RunStatus {
     Never,
+    Queued,
     Running,
     Succeeded,
     Failed,
@@ -99,6 +117,8 @@ pub struct Automation {
     pub next_run_ms: Option<u64>,
     pub last_run: RunStatus,
     pub blocked_by_policy: Option<String>,
+    #[serde(default)]
+    pub delivery: Option<Delivery>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
@@ -164,6 +184,10 @@ pub(crate) fn bound<'a>(list: &'a Value, thread: &'a str) -> impl Iterator<Item 
         .filter(move |t| t["threadId"] == thread)
 }
 
+fn continues(task: &Value) -> bool {
+    matches!(task["threadMode"].as_str(), None | Some("continue"))
+}
+
 pub(crate) fn routine(t: &Value) -> Option<Automation> {
     let schedule = &t["schedule"];
     Some(Automation {
@@ -191,12 +215,18 @@ pub(crate) fn routine(t: &Value) -> Option<Automation> {
         enabled: t["enabled"].as_bool().unwrap_or_default(),
         next_run_ms: millis(&t["nextRunAt"]),
         last_run: match t["lastRunStatus"].as_str() {
+            Some("succeeded") if t["lastRunQueued"] == true => RunStatus::Queued,
+            Some("succeeded") if t["lastRunInProgress"] == true => RunStatus::Running,
             Some("running") => RunStatus::Running,
             Some("succeeded") => RunStatus::Succeeded,
             Some("failed") => RunStatus::Failed,
             _ => RunStatus::Never,
         },
         blocked_by_policy: t["blockedByPolicy"].as_str().map(str::to_owned),
+        delivery: continues(t).then(|| match t["sendMode"].as_str() {
+            Some("auto") => Delivery::SteerOrStart,
+            _ => Delivery::Queue,
+        }),
     })
 }
 
@@ -328,6 +358,7 @@ impl Thread {
                     "projectId": project,
                     "threadId": self.id,
                     "threadMode": "continue",
+                    "sendMode": routine.delivery.mode(),
                     "workspaceStrategy": {"type": "root"},
                     "modelSelection": agent.model.to_t3(),
                     "runtimeMode": agent.permissions.mode(),
@@ -348,6 +379,25 @@ impl Thread {
         })
     }
 
+    pub(crate) async fn set_delivery(&self, id: &str, delivery: Delivery) -> Result<(), String> {
+        let list = self.task_list().await?;
+        let task = bound(&list, &self.id)
+            .find(|task| task["id"] == id)
+            .ok_or("This thread no longer has that automation.")?;
+        if !continues(task) {
+            return Err("Only an automation that continues this thread has a delivery.".to_owned());
+        }
+        let mut saved = crate::agents::routine_copy(task);
+        for key in ["threadId", "projectId", "threadMode", "creationSource"] {
+            if let Some(value) = task.get(key) {
+                saved[key] = value.clone();
+            }
+        }
+        saved["sendMode"] = json!(delivery.mode());
+        saved["requireExisting"] = json!(true);
+        self.store_routine(&saved).await.map(|_| ())
+    }
+
     pub(crate) async fn remove_routine(&self, id: &str) -> Result<(), String> {
         self.client
             .call("scheduledTasks.delete", json!({"id": id}))
@@ -356,14 +406,16 @@ impl Thread {
     }
 
     pub(crate) async fn routine_tasks(&self) -> Result<Vec<Value>, String> {
-        let list = self
-            .client
-            .first("scheduledTasks.subscribe")
-            .await?
-            .ok_or("T3 sent no routines")?;
-        Ok(bound(&list, &self.id)
+        Ok(bound(&self.task_list().await?, &self.id)
             .map(crate::agents::routine_copy)
             .collect())
+    }
+
+    async fn task_list(&self) -> Result<Value, String> {
+        self.client
+            .first("scheduledTasks.subscribe")
+            .await?
+            .ok_or("T3 sent no routines".to_owned())
     }
 
     pub(crate) async fn remove_sent_routines(&self, sent: &[Value]) -> Result<(), String> {

@@ -63,11 +63,12 @@ pub enum ItemDetail {
 pub struct Attached {
     pub files: Vec<crate::Attachment>,
     pub sizes: Vec<MediaSize>,
+    pub fresh_session: bool,
 }
 
 impl Attached {
     pub(crate) fn is_empty(&self) -> bool {
-        self.files.is_empty() && self.sizes.is_empty()
+        self.files.is_empty() && self.sizes.is_empty() && !self.fresh_session
     }
 }
 
@@ -259,6 +260,14 @@ pub struct ApprovalOption {
     pub decision: String,
     pub label: String,
     pub warning: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope: Option<String>,
+}
+
+impl ApprovalOption {
+    pub fn for_project(&self) -> bool {
+        self.scope.as_deref() == Some("project")
+    }
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]

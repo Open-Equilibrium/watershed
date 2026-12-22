@@ -12,13 +12,15 @@ Validate orchestration with technical teams first, then adopt the [integrated wo
 
 Follow ADR-0350 for Liquid's agent surface.
 
-- **Browser.** For screen recording, choose between WebKit snapshots and ScreenCaptureKit with macOS Screen Recording permission. Server tabs need downloads, file choosers, popups, sign-in dialogs, load failure pages, keyboard selection, floating preview on panel close and moves between hosts. Browser profiles need a WebKit data store per profile, which `webview_flutter` does not offer.
+- **Browser.** For screen recording, choose between WebKit snapshots and ScreenCaptureKit with macOS Screen Recording permission. Server tabs need downloads, file choosers, popups, sign-in dialogs, load failure pages, keyboard selection, floating preview on panel close and moves between hosts. Browser profiles are a potential feature, not scheduled: they need a WebKit data store per profile, which `webview_flutter` does not offer, so an own or forked plugin.
 - **Right panel.** The side chat and the Devices tab. Keep panel tabs over a restart, drag several at once, open a subagent beside the Chat and one on another agent host, show file comments between the lines and a Diff over all repositories.
 - **Voice and files.** Add T3's microphone and speech models to composer and annotation editor. Resolve [Office previews](docs/decisions/open-decisions.html#d-123).
 - **Workflows.** Live updates, a feed with references and linked threads, Needs you shortcuts, external edit warning and remaining Labs settings.
 - **Sidebar.** Supply provider badges plus model and handoff hover details through Meta-Harness. Add Copy link once the maintainer decides what the link opens.
+- **Host pressure.** Move and Force stop for an agent in the notice.
+- **GitHub accounts.** Turning a GitHub host off and hiding login names.
 - **Composer.** Queued messages need their images, source and order from Meta-Harness, and stashing one while it is edited needs to know its attachments. The stash leaves a pending reply, review comments and Browser annotations in the composer.
-- **Chat.** Sound and video. Provider setup banners need installation, authentication and setup fields through service and bridge. HTML renders need links, images and `htmlPreviewWidth`. Defer Markdown Mermaid while HTML renders suffice and merman requires unmaintained fonts.
+- **Chat.** Sound and video. Provider setup banners need installation, authentication and setup fields through service and bridge. Command output needs T3's live stream (`orchestration.subscribeCommandOutput`) and terminal colors, and a failed worktree setup its retry. HTML renders need links, images and `htmlPreviewWidth`. Defer Markdown Mermaid while HTML renders suffice and merman requires unmaintained fonts.
 
 ## Review follow-ups
 

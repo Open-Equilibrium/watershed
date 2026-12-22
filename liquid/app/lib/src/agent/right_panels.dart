@@ -11,7 +11,6 @@ import '../browser/server_tabs.dart';
 import '../diff/diff_model.dart';
 import '../diff/diff_view.dart';
 import '../diff/diff_settings.dart';
-import '../rust/api/details.dart';
 import '../menu.dart';
 import '../session/backend.dart';
 import '../session/projects.dart';
@@ -383,12 +382,31 @@ class RightPanels extends ChangeNotifier {
     }
   }
 
-  void runScript(BridgeProjectScript script) {
-    final open = terminals;
-    if (open == null) return;
-    final id = tabs.freeTerminal();
+  Future<void> runCommand(String command) async {
+    final session = state.thread.session;
+    if (session == null) return;
+    final List<String> held;
+    try {
+      held = await session.terminals();
+    } on Object catch (error) {
+      return _fail('The command did not run: $error');
+    }
+    if (!identical(state.thread.session, session)) {
+      return _fail('The command did not run: its thread was closed.');
+    }
+    final id = tabs.freeTerminal(held);
     _open(TerminalPanelTab.of(id));
-    open.of(id).type(' ${script.command}\r');
+    terminals?.of(id).type('$command\r');
+  }
+
+  void openTerminal(String id) {
+    if (terminals == null) return;
+    final held = tabs.all
+        .whereType<TerminalPanelTab>()
+        .where((tab) => tab.terminals.contains(id))
+        .firstOrNull;
+    if (held != null) tabs.update(held.activate(id));
+    _open(held ?? TerminalPanelTab.of(id));
   }
 
   @override

@@ -190,6 +190,7 @@ class ItemTile extends StatelessWidget {
       text: text,
       chat: true,
       onCite: onCite,
+      runnable: item.outcome.value != null,
       picture: (pictures, index) => _picture(context, pictures, index),
       embed: workspace == null
           ? null
@@ -337,7 +338,7 @@ class ItemTile extends StatelessWidget {
           ),
           BridgeItemKind.error => _ErrorRow(text: text),
           BridgeItemKind.taskList => TaskListRow(item: item),
-          BridgeItemKind.proposedPlan => PlanCard(text: text),
+          BridgeItemKind.proposedPlan => PlanCard(text: text, state: state),
           BridgeItemKind.event => EventRow(
             item: item,
             onOpenThread: (id) => unawaited(thread.openRelated(id)),

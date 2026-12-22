@@ -220,6 +220,7 @@ impl Thread {
             };
         handoff_cancel() -> () => ThreadCall::HandoffCancel;
         handoff_adopt() -> () => ThreadCall::HandoffAdopt;
+        cancel_setup() -> bool => ThreadCall::CancelSetup;
         send_with(text: &str, steer: bool, outgoing: Outgoing) -> () =>
             ThreadCall::Send { text: text.to_owned(), steer, outgoing };
         diff(from: u64, to: u64, ignore_whitespace: bool) -> String =>
@@ -248,6 +249,7 @@ impl Thread {
         browser_close(tab: &str) -> () => ThreadCall::BrowserClose(tab.to_owned());
         browser_input(connection: &str, message: Value) -> () =>
             ThreadCall::BrowserInput { connection: connection.to_owned(), message };
+        terminals() -> Vec<String> => ThreadCall::Terminals;
         terminal_open(terminal: &str, cols: u16, rows: u16) -> () =>
             ThreadCall::TerminalOpen { terminal: terminal.to_owned(), cols, rows };
         terminal_write(terminal: &str, data: &str) -> () =>
@@ -277,6 +279,8 @@ impl Thread {
         stop_server(pid: u32, port: u16) -> () => ThreadCall::StopServer { pid, port };
         set_automation_enabled(id: &str, enabled: bool) -> () =>
             ThreadCall::SetAutomationEnabled { id: id.to_owned(), enabled };
+        set_automation_delivery(id: &str, delivery: crate::Delivery) -> () =>
+            ThreadCall::SetAutomationDelivery { id: id.to_owned(), delivery };
         run_automation_now(id: &str) -> () => ThreadCall::RunAutomationNow(id.to_owned());
         visit() -> () => ThreadCall::Visit;
         restart_session() -> () => ThreadCall::RestartSession;

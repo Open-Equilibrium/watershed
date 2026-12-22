@@ -3,6 +3,8 @@ use std::collections::HashSet;
 use serde_json::{Value, json};
 
 use super::Thread;
+use super::notices::{self, Around, CompactFirst, PromptSuggestion, ThreadFailure};
+use super::setup::WorktreeSetup;
 use super::tool_use::unwrapped;
 use crate::event::ItemId;
 use crate::t3::{Projection, millis};
@@ -13,6 +15,11 @@ pub struct ThreadActivity {
     pub phase: Option<RunPhase>,
     pub background: Vec<BackgroundTask>,
     pub limit: Option<LimitPause>,
+    pub suggestion: Option<PromptSuggestion>,
+    pub compact_first: Option<CompactFirst>,
+    pub setup: Option<WorktreeSetup>,
+    pub failure: Option<ThreadFailure>,
+    pub revision: u64,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
@@ -77,7 +84,7 @@ fn live(run: &Value) -> bool {
     )
 }
 
-const READ_FIELDS: [&str; 16] = [
+const READ_FIELDS: [&str; 19] = [
     "type",
     "status",
     "runId",
@@ -94,17 +101,25 @@ const READ_FIELDS: [&str; 16] = [
     "prompt",
     "toolName",
     "childThreadId",
+    "providerThreadId",
+    "completedAt",
+    "afterTokenCount",
 ];
+
+const PROMPT_FIELDS: [&str; 2] = ["text", "attachments"];
 
 pub(super) fn may_change(before: Option<&Value>, item: &Value) -> bool {
     before.is_none_or(|before| {
+        let differs = |field: &&str| before[*field] != item[*field];
         before["progress"] != item["progress"]
-            || READ_FIELDS.iter().any(|field| before[field] != item[field])
+            || READ_FIELDS.iter().any(differs)
+            || item["type"] == "user_message" && PROMPT_FIELDS.iter().any(differs)
     })
 }
 
 pub(super) fn activity(
     projection: &Projection,
+    around: &Around,
     id_of: impl FnMut(&Value) -> ItemId,
 ) -> ThreadActivity {
     let limited = limited_run(projection);
@@ -112,6 +127,14 @@ pub(super) fn activity(
         phase: phase(projection),
         background: background(projection, limited.map(|(run, _)| run)),
         limit: limited.map(|(run, failure)| pause(projection, run, failure, id_of)),
+        suggestion: around.suggestion(projection),
+        compact_first: around.compact_first(projection),
+        setup: around.setup(projection),
+        failure: match limited {
+            Some(_) => None,
+            None => notices::failure(projection),
+        },
+        revision: 0,
     }
 }
 
@@ -162,7 +185,14 @@ fn limited_run(projection: &Projection) -> Option<(&Value, &Value)> {
         .filter(|run| run["status"] != "cancelled" || !run["startedAt"].is_null())
         .max_by_key(|run| (ended(run), run["ordinal"].as_u64()))
         .filter(|run| run["status"] == "failed")?;
-    let failure = projection
+    let failure = &root_failure(projection, run)?["failure"];
+    let session = session_error(projection);
+    let current = session.is_null() || *session == failure["message"];
+    (current && failure["class"] == "usage_limit").then_some((run, failure))
+}
+
+pub(super) fn root_failure<'a>(projection: &'a Projection, run: &Value) -> Option<&'a Value> {
+    projection
         .turn_items
         .iter()
         .filter(|item| {
@@ -171,15 +201,15 @@ fn limited_run(projection: &Projection) -> Option<(&Value, &Value)> {
                 && item["runId"] == run["id"]
                 && item["nodeId"] == run["rootNodeId"]
         })
-        .max_by_key(|item| (millis(&item["updatedAt"]), item["ordinal"].as_u64()))?;
-    let failure = &failure["failure"];
-    let session = projection
+        .max_by_key(|item| (millis(&item["updatedAt"]), item["ordinal"].as_u64()))
+}
+
+pub(super) fn session_error(projection: &Projection) -> &Value {
+    projection
         .provider_sessions
         .iter()
         .rfind(|session| session["providerInstanceId"] == projection.thread["providerInstanceId"])
-        .map_or(&Value::Null, |session| &session["lastError"]);
-    let current = session.is_null() || *session == failure["message"];
-    (current && failure["class"] == "usage_limit").then_some((run, failure))
+        .map_or(&Value::Null, |session| &session["lastError"])
 }
 
 fn pause(

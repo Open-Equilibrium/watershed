@@ -30,6 +30,7 @@ extension ThreadEvents on ThreadSession {
     messageId: item.messageId,
     warning: item.warning,
     opening: item.opening,
+    freshSession: item.freshSession,
   )..update(item);
 
   void _setTurns(List<BridgeTurn> read) {
@@ -137,7 +138,7 @@ extension ThreadEvents on ThreadSession {
       unawaited(_reload());
       return;
     }
-    if (event.sequence <= _sequence) return;
+    if (event.sequence <= _sequence && !_newerActivity(event)) return;
     switch (event.kind) {
       case BridgeEventKind.turnStarted ||
           BridgeEventKind.turnsChanged ||
@@ -191,6 +192,10 @@ extension ThreadEvents on ThreadSession {
     _status();
   }
 
+  bool _newerActivity(BridgeEvent event) =>
+      event.kind == BridgeEventKind.activityChanged &&
+      (event.activity?.revision ?? 0) > activity.value.revision;
+
   Future<void> _readTurns({required bool ended}) async {
     final session = _session;
     if (session == null) return;
@@ -230,6 +235,7 @@ extension ThreadEvents on ThreadSession {
     _held = null;
     for (final event in held) {
       if (event.sequence > after ||
+          _newerActivity(event) ||
           event.kind == BridgeEventKind.agentChanged) {
         _receive(event);
       }

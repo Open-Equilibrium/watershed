@@ -40,11 +40,13 @@ class BridgeHostSettings {
   final bool worktreeUnchanged;
   final bool worktreePolicyOverrides;
   final bool workflows;
+  final bool autoUpdateProviders;
   final BridgeDefaultMergeMethod mergeMethod;
   final bool removeAgentCredits;
   final int gitFetchSeconds;
   final bool continueAfterRestarts;
   final bool keepAwake;
+  final bool suggestPrompts;
 
   const BridgeHostSettings({
     required this.settleOnMerge,
@@ -73,11 +75,13 @@ class BridgeHostSettings {
     required this.worktreeUnchanged,
     required this.worktreePolicyOverrides,
     required this.workflows,
+    this.autoUpdateProviders = false,
     required this.mergeMethod,
     required this.removeAgentCredits,
     required this.gitFetchSeconds,
     required this.continueAfterRestarts,
     required this.keepAwake,
+    this.suggestPrompts = false,
   });
 
   @override
@@ -108,11 +112,13 @@ class BridgeHostSettings {
       worktreeUnchanged.hashCode ^
       worktreePolicyOverrides.hashCode ^
       workflows.hashCode ^
+      autoUpdateProviders.hashCode ^
       mergeMethod.hashCode ^
       removeAgentCredits.hashCode ^
       gitFetchSeconds.hashCode ^
       continueAfterRestarts.hashCode ^
-      keepAwake.hashCode;
+      keepAwake.hashCode ^
+      suggestPrompts.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -145,11 +151,13 @@ class BridgeHostSettings {
           worktreeUnchanged == other.worktreeUnchanged &&
           worktreePolicyOverrides == other.worktreePolicyOverrides &&
           workflows == other.workflows &&
+          autoUpdateProviders == other.autoUpdateProviders &&
           mergeMethod == other.mergeMethod &&
           removeAgentCredits == other.removeAgentCredits &&
           gitFetchSeconds == other.gitFetchSeconds &&
           continueAfterRestarts == other.continueAfterRestarts &&
-          keepAwake == other.keepAwake;
+          keepAwake == other.keepAwake &&
+          suggestPrompts == other.suggestPrompts;
 }
 
 class BridgeHostSettingsPatch {
@@ -179,11 +187,13 @@ class BridgeHostSettingsPatch {
   final bool? worktreeOnMerge;
   final bool? worktreeUnchanged;
   final bool? workflows;
+  final bool? autoUpdateProviders;
   final BridgeDefaultMergeMethod? mergeMethod;
   final bool? removeAgentCredits;
   final int? gitFetchSeconds;
   final bool? continueAfterRestarts;
   final bool? keepAwake;
+  final bool? suggestPrompts;
 
   const BridgeHostSettingsPatch({
     this.settleOnMerge,
@@ -212,11 +222,13 @@ class BridgeHostSettingsPatch {
     this.worktreeOnMerge,
     this.worktreeUnchanged,
     this.workflows,
+    this.autoUpdateProviders,
     this.mergeMethod,
     this.removeAgentCredits,
     this.gitFetchSeconds,
     this.continueAfterRestarts,
     this.keepAwake,
+    this.suggestPrompts,
   });
 
   static Future<BridgeHostSettingsPatch> default_() =>
@@ -250,11 +262,13 @@ class BridgeHostSettingsPatch {
       worktreeOnMerge.hashCode ^
       worktreeUnchanged.hashCode ^
       workflows.hashCode ^
+      autoUpdateProviders.hashCode ^
       mergeMethod.hashCode ^
       removeAgentCredits.hashCode ^
       gitFetchSeconds.hashCode ^
       continueAfterRestarts.hashCode ^
-      keepAwake.hashCode;
+      keepAwake.hashCode ^
+      suggestPrompts.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -287,11 +301,13 @@ class BridgeHostSettingsPatch {
           worktreeOnMerge == other.worktreeOnMerge &&
           worktreeUnchanged == other.worktreeUnchanged &&
           workflows == other.workflows &&
+          autoUpdateProviders == other.autoUpdateProviders &&
           mergeMethod == other.mergeMethod &&
           removeAgentCredits == other.removeAgentCredits &&
           gitFetchSeconds == other.gitFetchSeconds &&
           continueAfterRestarts == other.continueAfterRestarts &&
-          keepAwake == other.keepAwake;
+          keepAwake == other.keepAwake &&
+          suggestPrompts == other.suggestPrompts;
 }
 
 enum BridgeKeepWhen { anyLocalFiles, uncommittedChanges, trackedChanges }

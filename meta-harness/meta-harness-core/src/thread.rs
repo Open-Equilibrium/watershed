@@ -18,9 +18,11 @@ pub(crate) mod details;
 pub(crate) mod files;
 mod forward;
 pub(crate) mod lineage;
+mod notices;
 pub(crate) mod record;
 pub(crate) mod repositories;
 mod requests;
+mod setup;
 mod stream;
 mod subagents;
 mod terminal;
@@ -29,17 +31,19 @@ mod tool_use;
 
 pub use activity::{BackgroundKind, BackgroundTask, LimitPause, RunPhase, ThreadActivity};
 pub use details::{
-    Automation, FileShell, HostResources, LocalServer, Pace, RemoteOpenTarget, RunStatus, Schedule,
-    ScheduleKind, UsageLimits, UsageWindow,
+    Automation, Delivery, FileShell, HostResources, LocalServer, Pace, RemoteOpenTarget, RunStatus,
+    Schedule, ScheduleKind, UsageLimits, UsageWindow,
 };
 pub(crate) use details::{editor_ids, routine};
 pub use lineage::{Group, Lineage, LineageRow, Relation};
+pub use notices::{CompactFirst, PromptSuggestion, ThreadFailure};
 pub use preview::{
     BrowserAdjust, BrowserViewItem, BrowserViewport, ServerBrowserTab, ServerBrowserTabState,
 };
 use record::{active, checkpoints, predecessor, run_id, turns};
 pub(crate) use record::{describe, duration, failed, usage_of};
 pub use repositories::{ProjectScript, Repository};
+pub use setup::{SetupPhase, SetupScript, SetupStage, SetupStageKind, SetupStatus, WorktreeSetup};
 use stream::{apply, restore, snapshot};
 pub use subagents::{SubagentAsk, SubagentRow, SubagentState};
 pub use terminal::TerminalEvent;
@@ -124,14 +128,29 @@ struct State {
     metadata: u64,
     lineage: watch::Sender<()>,
     activity: ThreadActivity,
+    around: notices::Around,
 }
 
-struct Follower(JoinHandle<()>);
+struct Follower([JoinHandle<()>; 2]);
 
 impl Drop for Follower {
     fn drop(&mut self) {
-        self.0.abort();
+        self.0.iter().for_each(JoinHandle::abort);
     }
+}
+
+#[derive(Clone, Copy)]
+enum Dispatch {
+    Auto { steer: bool },
+    Queued,
+    Fresh,
+    Compaction,
+}
+
+fn compacts(text: &str) -> bool {
+    text.split(char::is_whitespace)
+        .next()
+        .is_some_and(|command| command.eq_ignore_ascii_case("/compact"))
 }
 
 #[derive(Clone)]
@@ -166,7 +185,9 @@ impl Thread {
             metadata: 0,
             lineage: watch::Sender::new(()),
             activity: ThreadActivity::default(),
+            around: notices::Around::default(),
         }));
+        let around = notices::attend(client.clone(), id.clone(), state.clone());
         let applied = state.clone();
         let follower = tokio::spawn(async move {
             while let Some(mut message) = stream.recv().await {
@@ -187,7 +208,7 @@ impl Thread {
             id,
             root,
             state,
-            _follower: Arc::new(Follower(follower)),
+            _follower: Arc::new(Follower([follower, around])),
         })
     }
 
@@ -300,36 +321,83 @@ impl Thread {
         outgoing: Outgoing,
     ) -> Result<(), String> {
         let (text, context) = crate::composer::message(text, &outgoing)?;
+        let mut compacting = false;
+        let dispatch = if outgoing.fresh {
+            Dispatch::Fresh
+        } else if outgoing.compact && !compacts(&text) {
+            compacting = self.compact_once().await?;
+            Dispatch::Queued
+        } else {
+            Dispatch::Auto { steer }
+        };
         self.post(
             &fresh_id("msg"),
             &text,
-            steer,
+            dispatch,
             &outgoing.attachments,
             context,
         )
         .await
+        .map_err(|error| {
+            if compacting {
+                format!("The history is being compacted, but the message was not sent. {error}")
+            } else {
+                error
+            }
+        })
+    }
+
+    async fn compact_once(&self) -> Result<bool, String> {
+        {
+            let state = &mut *self.state();
+            if !state.around.take_compaction(&state.projection) {
+                return Ok(false);
+            }
+            stream::refresh(state);
+        }
+        let posted = self
+            .post(
+                &fresh_id("msg"),
+                "/compact",
+                Dispatch::Compaction,
+                &[],
+                None,
+            )
+            .await;
+        if posted.is_err() {
+            let mut state = self.state();
+            state.around.return_compaction();
+            stream::refresh(&mut state);
+        }
+        posted.map(|()| true)
     }
 
     pub(crate) async fn send_once(&self, id: &str, text: &str, steer: bool) -> Result<(), String> {
         if self.state().projection.prompts().contains_key(id) {
             return Ok(());
         }
-        self.post(id, text, steer, &[], None).await
+        self.post(id, text, Dispatch::Auto { steer }, &[], None)
+            .await
     }
 
     async fn post(
         &self,
         id: &str,
         text: &str,
-        steer: bool,
+        dispatch: Dispatch,
         attachments: &[Attachment],
         context: Option<Value>,
     ) -> Result<(), String> {
         let running = self.state().projection.runs.iter().any(active);
-        let (mode, intent) = match (running, steer) {
-            (true, false) => (json!({"type": "queue_after_active"}), None),
-            (true, true) => (json!({"type": "start_immediately"}), Some("steer")),
-            (false, _) => (json!({"type": "start_immediately"}), Some("auto")),
+        let queued = match dispatch {
+            Dispatch::Queued => true,
+            Dispatch::Auto { steer: true } | Dispatch::Compaction => false,
+            Dispatch::Auto { steer: false } | Dispatch::Fresh => running,
+        };
+        let (mode, intent) = match (queued, running) {
+            (true, _) => (json!({"type": "queue_after_active"}), None),
+            (false, true) => (json!({"type": "start_immediately"}), Some("steer")),
+            (false, false) => (json!({"type": "start_immediately"}), Some("auto")),
         };
         let mut command = json!({
             "type": "message.dispatch",
@@ -341,10 +409,15 @@ impl Thread {
             "dispatchMode": mode,
         });
         if let Some(intent) = intent {
-            command["deliveryIntent"] = json!(intent);
+            command["dispatchIntent"] = json!(intent);
         }
         if let Some(context) = context {
             command["context"] = context;
+        }
+        match dispatch {
+            Dispatch::Fresh => command["freshContext"] = json!(true),
+            Dispatch::Compaction => command["idleCompaction"] = json!("onReturn"),
+            Dispatch::Auto { .. } | Dispatch::Queued => {}
         }
         self.dispatch(command).await
     }
@@ -355,7 +428,14 @@ impl Thread {
         text: &str,
         context: Value,
     ) -> Result<(), String> {
-        self.post(id, text, false, &[], Some(context)).await
+        self.post(
+            id,
+            text,
+            Dispatch::Auto { steer: false },
+            &[],
+            Some(context),
+        )
+        .await
     }
 
     pub(crate) fn reply_to(&self, message: &str) -> Option<(bool, String)> {

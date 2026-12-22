@@ -17,7 +17,7 @@ pub const API_HEADER: &str = "meta-harness-api";
 
 pub const PAIRING_HEADER: &str = "meta-harness-pairing";
 
-pub const API_VERSION: u32 = 36;
+pub const API_VERSION: u32 = 38;
 
 pub const UNKNOWN_REQUEST: &str = "Meta-Harness does not understand this request";
 
@@ -149,6 +149,10 @@ pub(crate) enum HostCall {
         patch: ProjectSettingsPatch,
     },
     ProviderStatuses,
+    UpdateProvider(String),
+    ToolApprovals,
+    RevokeToolApprovals(Vec<crate::ToolApproval>),
+    RefreshProvider(String),
     Usage {
         period: UsagePeriod,
         #[serde(default)]
@@ -191,6 +195,8 @@ pub(crate) enum HostCall {
     Projects,
     GitProjects,
     GitHubStatus,
+    GitHubAccounts,
+    SetGitHubAccount(crate::AccountRule),
     LookupRepository {
         repository: String,
     },
@@ -347,6 +353,7 @@ pub(crate) enum ThreadCall {
         pid: u32,
         port: u16,
     },
+    Terminals,
     TerminalOpen {
         terminal: String,
         cols: u16,
@@ -413,6 +420,10 @@ pub(crate) enum ThreadCall {
         id: String,
         enabled: bool,
     },
+    SetAutomationDelivery {
+        id: String,
+        delivery: crate::Delivery,
+    },
     RunAutomationNow(String),
     Visit,
     RestartSession,
@@ -433,6 +444,7 @@ pub(crate) enum ThreadCall {
     },
     HandoffCancel,
     HandoffAdopt,
+    CancelSetup,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -664,6 +676,7 @@ pub(crate) enum Stream {
     },
     AgentAnnouncements,
     ThreadChanges,
+    HostNotices,
     Servers {
         root: String,
         id: String,

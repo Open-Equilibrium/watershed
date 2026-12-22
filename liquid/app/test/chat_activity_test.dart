@@ -41,16 +41,6 @@ BridgeBackgroundTask _task(
   needsYou: needsYou,
 );
 
-extension on ChatBench {
-  Future<void> setActivity(BridgeThreadActivity activity) async {
-    session.emit(
-      event(BridgeEventKind.activityChanged, 90, activity: activity),
-    );
-    await tester.pump();
-    await tester.pump();
-  }
-}
-
 void main() {
   setUp(readPlainMarkdown);
 
@@ -247,5 +237,33 @@ void main() {
       chat.state.notices.value.last.text,
       'Could not change auto-resume: offline',
     );
+  });
+
+  testWidgets('an activity of the same sequence counts when it is newer', (
+    tester,
+  ) async {
+    final chat = await showChat(tester, transcript: [userMessage(1, 'Go')]);
+    Future<void> compacting(int sequence, int revision) async {
+      chat.session.emit(
+        event(
+          BridgeEventKind.activityChanged,
+          sequence,
+          activity: BridgeThreadActivity(
+            phase: revision.isOdd ? BridgeRunPhase.compacting : null,
+            background: const [],
+            revision: revision,
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+    }
+
+    await compacting(0, 1);
+    expectOne(find.text('Compacting…'));
+    await compacting(0, 2);
+    expectNone(find.text('Compacting…'));
+    await compacting(0, 1);
+    expectNone(find.text('Compacting…'));
   });
 }

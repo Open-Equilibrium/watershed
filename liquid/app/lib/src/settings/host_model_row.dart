@@ -10,6 +10,7 @@ abstract class HostModelRowState<W extends HostPane> extends HostPaneState<W> {
   List<BridgeModelFavorite> favorites = const [];
   BridgeModelChoice? choice;
   String? problem;
+  int _chosen = 0;
 
   String get what;
 
@@ -40,6 +41,7 @@ abstract class HostModelRowState<W extends HostPane> extends HostPaneState<W> {
   }
 
   Future<void> choose(BridgeModelChoice? next) async {
+    final chosen = ++_chosen;
     setState(() {
       choice = next;
       problem = null;
@@ -47,7 +49,7 @@ abstract class HostModelRowState<W extends HostPane> extends HostPaneState<W> {
     try {
       await queue((host) => store(host, next));
     } on Object catch (error) {
-      if (mounted) {
+      if (mounted && chosen == _chosen) {
         setState(() => problem = 'Could not save the $what: $error');
       }
     }

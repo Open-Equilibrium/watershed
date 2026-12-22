@@ -45,6 +45,13 @@ impl Thread {
                 "scheduledTasks.setEnabled",
                 json!({"id":id,"enabled":enabled}),
             ),
+            SetAutomationDelivery {
+                id: routine,
+                delivery,
+            } => {
+                self.set_delivery(&routine, delivery).await?;
+                return Ok(Value::Null);
+            }
             RunAutomationNow(id) => ("scheduledTasks.runNow", json!({"id":id})),
             Editors => {
                 return Ok(json!(editor_ids(

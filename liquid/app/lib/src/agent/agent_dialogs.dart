@@ -12,6 +12,7 @@ import '../rust/api/details.dart';
 import '../session/agents_state.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'card_automations.dart';
 
 Future<void> showRenameAgent(
   BuildContext context,
@@ -198,6 +199,7 @@ class _AddRoutineDialogState extends State<AddRoutineDialog> {
   final _weekdays = <int>{1, 2, 3, 4, 5};
   String? _problem;
   String? _webhook;
+  var _delivery = BridgeDelivery.queue;
   var _saving = false;
 
   @override
@@ -274,6 +276,7 @@ class _AddRoutineDialogState extends State<AddRoutineDialog> {
       title.isEmpty ? prompt.split('\n').first : title,
       prompt,
       schedule,
+      _delivery,
     );
     if (!mounted) return;
     setState(() => _saving = false);
@@ -439,6 +442,26 @@ class _AddRoutineDialogState extends State<AddRoutineDialog> {
             minLines: 3,
             maxLines: 6,
             decoration: const InputDecoration(isDense: true),
+          ),
+        ),
+        field(
+          'Delivery',
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: WsMetrics.space2,
+            children: [
+              Segments<BridgeDelivery>(
+                options: [
+                  for (final (choice, name, _) in deliveryChoices)
+                    (choice, name),
+                ],
+                selected: _delivery,
+                dense: true,
+                onSelect: (choice) => setState(() => _delivery = choice),
+              ),
+              for (final (choice, _, meaning) in deliveryChoices)
+                if (choice == _delivery) Text(meaning, style: label),
+            ],
           ),
         ),
         if (_problem case final problem?)

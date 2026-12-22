@@ -3,6 +3,7 @@ import '../rust/api/events.dart';
 import '../session/assistant_citation.dart';
 import '../session/session_state.dart';
 import '../workspace/markdown_view.dart';
+import 'plan_text.dart';
 import 'sent_text.dart';
 
 typedef _Match = ({ItemView item, int nth});
@@ -118,6 +119,11 @@ class ChatFind {
     return matches;
   }
 
+  static List<String> _planTexts(PlanText plan) => [
+    plan.title,
+    ...chatMarkdownTexts(plan.body),
+  ];
+
   List<String> _blocks(ItemView item) {
     final text = item.sent.value ?? item.text.value;
     if (text.isEmpty || item.turnEnd != null || item.render.value != null) {
@@ -131,8 +137,8 @@ class ChatFind {
       BridgeItemKind.userMessage => [
         sentPlainText(splitAssistantCitations(text).body),
       ],
-      BridgeItemKind.assistantMessage ||
-      BridgeItemKind.proposedPlan => chatMarkdownTexts(text),
+      BridgeItemKind.assistantMessage => chatMarkdownTexts(text),
+      BridgeItemKind.proposedPlan => _planTexts(PlanText(text)),
       _ => const <String>[],
     };
     _read[item.id] = (text: text, blocks: blocks);
