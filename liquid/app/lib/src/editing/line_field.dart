@@ -132,14 +132,17 @@ class LineFieldState extends State<LineField>
   final _ownScroll = ScrollController();
   final _ownSideways = ScrollController();
   LineHistory? _ownHistory;
-  EdgeDraggingAutoScroller? _edgeScroller;
+  final _scrollableAcross = GlobalKey<ScrollableState>();
+  EdgeDraggingAutoScroller? _edgeDown;
+  EdgeDraggingAutoScroller? _edgeAcross;
+  EdgeDraggingAutoScroller? _edgeAround;
   ViewportOffset? _sideways;
   TextChange? _known;
   Timer? _blinking;
   var _lit = true;
   var _inHistory = false;
   _Goal? _goal;
-  var _widest = 0.0;
+  final _wide = <int, double>{};
   var _textWidth = 0.0;
   var _style = const TextStyle();
   var _lineHeight = 0.0;
@@ -223,9 +226,8 @@ class LineFieldState extends State<LineField>
       widget.focusNode.addListener(_focusChanged);
       _focusChanged();
     }
-    if (oldWidget.style != widget.style || oldWidget.wrap != widget.wrap) {
-      _measure();
-    }
+    if (oldWidget.wrap != widget.wrap) _resetHeights();
+    if (oldWidget.style != widget.style) _measure();
     if (oldWidget.readOnly != widget.readOnly) {
       _input.configure(_configuration);
     }
@@ -238,7 +240,7 @@ class LineFieldState extends State<LineField>
     widget.focusNode.removeListener(_focusChanged);
     _input.detach();
     _blinking?.cancel();
-    _edgeScroller?.stopAutoScroll();
+    _stopEdges();
     if (_menu.isShown) _menu.remove();
     _ownScroll.dispose();
     _ownSideways.dispose();
@@ -256,12 +258,18 @@ class LineFieldState extends State<LineField>
     _built.clear();
     _heights.reset(_lines.count, _guess);
     _goal = null;
-    _widest = 0;
+    _wide.clear();
     _input.window = widget.inputWindow;
     widget.onLines?.call(_lines, null);
   }
 
+  void _resetHeights() {
+    _wide.clear();
+    _heights.reset(_lines.count, _guess);
+  }
+
   void _measure() {
+    final before = (_style, _lineHeight, _charWidth);
     _style = Theme.of(context).textTheme.bodyLarge!.merge(widget.style);
     final painter = TextPainter(
       text: TextSpan(text: '0', style: _style),
@@ -273,8 +281,11 @@ class LineFieldState extends State<LineField>
     _charWidth = painter.width;
     painter.dispose();
     _built.clear();
-    _widest = 0;
-    _heights.reset(_lines.count, _guess);
+    if (_lineHeight != before.$2 ||
+        _charWidth != before.$3 ||
+        _style.compareTo(before.$1) == RenderComparison.layout) {
+      _resetHeights();
+    }
   }
 
   double _guess(int line) {
@@ -325,6 +336,7 @@ class LineFieldState extends State<LineField>
     _heights.splice(line, removed, added);
     _indexes.removeWhere((id, _) => gone.contains(id));
     _built.removeWhere((id, _) => gone.contains(id));
+    _wide.removeWhere((id, _) => gone.contains(id));
     if (added != removed) {
       _indexes.updateAll(
         (_, index) => index > line ? index + added - removed : index,
@@ -466,7 +478,7 @@ class LineFieldState extends State<LineField>
   Matrix4? _intoLine(int line) {
     final text = _texts[_ids[line]];
     final root = _states[_ids[line]]?.root;
-    if (text == null || !text.hasSize || root == null || !root.hasSize) {
+    if (text == null || !text.laid || root == null || !root.hasSize) {
       return null;
     }
     return text.getTransformTo(root);
@@ -661,7 +673,7 @@ class LineFieldState extends State<LineField>
     final start = _lines.startOf(line);
     final map = _mapOf(line);
     final text = _texts[_ids[line]];
-    if (text == null || !text.hasSize || !text.wrap) {
+    if (text == null || !text.laid || !text.wrap) {
       return TextPosition(
         offset:
             start + (forward ? map.text.length : map.snapped(0, forward: true)),
@@ -759,12 +771,12 @@ class LineFieldState extends State<LineField>
         (forward ? map.text.length : map.snapped(0, forward: true));
   }
 
-  TextRange wordAt(int offset) {
-    final line = _lines.lineAt(offset);
+  TextRange wordAt(TextPosition at) {
+    final line = _lines.lineAt(at.offset);
     final start = _lines.startOf(line);
     final text = _texts[_ids[line]];
-    if (text == null) return TextRange.collapsed(offset);
-    final word = text.wordAt(offset - start);
+    if (text == null || !text.laid) return TextRange.collapsed(at.offset);
+    final word = text.wordAt(at.offset - start, at.affinity);
     return TextRange(start: start + word.start, end: start + word.end);
   }
 
@@ -946,8 +958,9 @@ class LineFieldState extends State<LineField>
     linesLaidOut++;
     _textWidth = text.size.width;
     final width = text.paragraph.size.width;
-    if (!widget.wrap && width > _widest) {
-      _widest = width;
+    final wide = !text.wrap && width > _textWidth ? width : null;
+    if (wide != _wide[text.id]) {
+      wide == null ? _wide.remove(text.id) : _wide[text.id] = wide;
       SchedulerBinding.instance.addPostFrameCallback((_) => _sizeAcross());
     }
   }
@@ -962,7 +975,7 @@ class LineFieldState extends State<LineField>
     if (!mounted) return;
     final sideways = _sideways;
     if (sideways == null || _textWidth <= 0) return;
-    final widest = max(_widest, _lines.longest * _charWidth);
+    final widest = _wide.values.fold(_lines.longest * _charWidth, max);
     sideways
       ..applyViewportDimension(_textWidth)
       ..applyContentDimensions(

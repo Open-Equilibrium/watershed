@@ -11,8 +11,10 @@ class LineHeights {
   static double _none(int line) => 0;
 
   int get count => _count;
+  var resets = 0;
 
   void reset(int count, [double Function(int line)? guess]) {
+    resets++;
     _count = count;
     if (guess != null) _guess = guess;
     _known = List.filled(count, -1, growable: true);
