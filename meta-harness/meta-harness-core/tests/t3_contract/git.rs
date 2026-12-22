@@ -93,6 +93,20 @@ pub(super) async fn project_operations(host: &remote::Host) {
     assert!(diff.contains("+branch") && diff.contains("+more"), "{diff}");
     let tip = checkout.branch_diff(false, Some("compare")).await.unwrap();
     assert!(tip.contains("+more") && !tip.contains("+branch"), "{tip}");
+    let listed = checkout.branch_commits(None).await.unwrap();
+    assert!(!listed.truncated);
+    assert_eq!(listed.commits.len(), 1);
+    assert_eq!(listed.commits[0].subject, "Change the readme");
+    assert!(listed.commits[0].committed_ms.is_some());
+    let commit = checkout
+        .commit_diff(false, &listed.commits[0].sha)
+        .await
+        .unwrap();
+    assert!(
+        commit.contains("+branch") && !commit.contains("+more"),
+        "{commit}"
+    );
+    assert!(checkout.commit_diff(false, "--output=x").await.is_err());
 }
 
 pub(super) async fn initial_branches(host: &remote::Host) {

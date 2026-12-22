@@ -50,9 +50,9 @@ pub use event::{
     ToolUse, TurnId, Usage,
 };
 pub use git::{
-    BranchChanges, BranchPullRequest, BranchPullRequests, ChangedFile, FileEntry, Git, GitAction,
-    GitActionRequest, GitProgress, GitStatus, LineCount, Ref, Refs, RemoteBranch, RemoteBranches,
-    ResolvedPullRequest,
+    BranchChanges, BranchCommit, BranchCommits, BranchPullRequest, BranchPullRequests, ChangedFile,
+    FileEntry, Git, GitAction, GitActionRequest, GitProgress, GitStatus, LineCount, Ref, Refs,
+    RemoteBranch, RemoteBranches, ResolvedPullRequest,
 };
 pub use git::{
     ChecksState, FileViewed, IssueAbilities, IssueCandidates, IssueComment, IssueDetail, IssueEdit,

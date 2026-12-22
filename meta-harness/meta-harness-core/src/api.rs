@@ -424,7 +424,15 @@ pub(crate) enum ThreadCall {
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Checkout {
     Project(String),
-    Thread { root: String, id: String },
+    Thread {
+        root: String,
+        id: String,
+    },
+    Repository {
+        root: String,
+        id: String,
+        repository: String,
+    },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -452,6 +460,8 @@ pub(crate) enum GitCall {
     Pull,
     BranchDiff(bool, Option<String>),
     UncommittedDiff(bool),
+    BranchCommits(Option<String>),
+    CommitDiff(bool, String),
     ResolvePullRequest(String),
     CheckOutPullRequest {
         reference: String,
