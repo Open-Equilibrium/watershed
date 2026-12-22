@@ -6,7 +6,7 @@ final _closing = '!),./:;?]}|，、。．！？：；）］｝」』】〉》〕
     .runes
     .toSet();
 final _afterQuestion = '!"\'),./:;?]}'.runes.toSet();
-final _afterHyphen = r'!$),./0123456789:;?]}'.runes.toSet();
+final _afterHyphen = r'!$),./:;?]}'.runes.toSet();
 final _brackets = '(<[{'.runes.toSet();
 final _beforeBracket = r'!"#%&)*+,.:;=>\]|}~'.runes.toSet();
 final _currency = r'$€£¥−+\№'.runes.toSet();
@@ -42,7 +42,9 @@ bool breaksBetween(int before, int after, {int? earlier, bool all = false}) {
   if (isBlank(after) || after == 0x200b) return false;
   if (_joins(after) || before == 0x200d) return false;
   if (_tag(before) && _tag(after)) return false;
-  if (!all && before < 0x7f && after < 0x7f) return _ascii(before, after);
+  if (!all && before < 0x7f && after < 0x7f) {
+    return _ascii(before, after, earlier);
+  }
   if (_glue.contains(before) || _glue.contains(after)) return false;
   if (_opening.contains(before) || _closing.contains(after)) return false;
   if (before == 0x2014) return after != 0x2014;
@@ -59,8 +61,15 @@ bool breaksBetween(int before, int after, {int? earlier, bool all = false}) {
   return _wide(after) || _opening.contains(after);
 }
 
-bool _ascii(int before, int after) {
+bool _digit(int char) => char >= 0x30 && char <= 0x39;
+
+bool _letter(int char) => (char | 0x20) >= 0x61 && (char | 0x20) <= 0x7a;
+
+bool _ascii(int before, int after, int? earlier) {
   if (before == 0x3f) return !_afterQuestion.contains(after);
+  if (before == 0x2d && _digit(after)) {
+    return earlier != null && (_digit(earlier) || _letter(earlier));
+  }
   if (before == 0x2d) return !_afterHyphen.contains(after);
   return _brackets.contains(after) && _beforeBracket.contains(before);
 }

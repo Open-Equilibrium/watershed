@@ -393,3 +393,10 @@
   <div className="a">x</div>
   <div className="b">x</div>
 </div>
+
+=== hyphen-ends
+.page { width: 170px; font: 20px L; }
+@font-face { font-family: L; src: url("./liquid-serif-bold.ttf"); }
+p { margin: 0 0 4px; }
+---
+<div className="page"><p>answer ADR-0306 is A-1234 and 12-3456 but -12</p><p>one Diff-Tab two-Ten Avant-Vary</p><p>a1-2b3-4c5-6d7-8e9-0f1</p></div>

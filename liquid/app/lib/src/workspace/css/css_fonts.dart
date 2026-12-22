@@ -86,10 +86,6 @@ final class CssFonts {
       2048,
       [(5, 50), (6, 50), (12, 0), (18, -25), (36, -50), (73, -50)],
     ),
-    'Hoefler Text': (
-      2000,
-      [(2, 100), (10, 0), (12, -20), (24, -30), (196, -100)],
-    ),
     'Skia': (2048, [(9, 15), (10, 0), (12, -5), (18, -25), (19, -25)]),
   };
 
@@ -142,13 +138,22 @@ final class CssFonts {
 
   static final _present = <String, bool>{};
 
-  static double _wide(String family, String other) {
+  static final _shaped = <(String, String), bool>{};
+
+  bool shapes(String family, String feature) {
+    if (_shaped.length > maxShapes) _shaped.clear();
+    return _shaped[(family, feature)] ??=
+        _wide(family, last, feature) != _wide(family, last);
+  }
+
+  static double _wide(String family, String other, [String? feature]) {
     final builder = ui.ParagraphBuilder(ui.ParagraphStyle())
       ..pushStyle(
         ui.TextStyle(
           fontFamily: family,
           fontFamilyFallback: [other],
           fontSize: 100,
+          fontFeatures: [if (feature != null) ui.FontFeature(feature)],
         ),
       )
       ..addText('mmmmiiiiilW0');

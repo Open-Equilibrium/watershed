@@ -118,8 +118,9 @@ impl Computed {
         let colour = colour.and_then(|text| colour::from_hex(text.trim_start_matches('#')));
         self.size = number("font-size").unwrap_or(16.0 * context.zoom);
         self.colour = colour.unwrap_or(BLACK);
-        (self.face, self.own_faces) =
-            faces.find(values.get("font-family"), Wish::of(|name| values.get(name)));
+        let wish = Wish::of(|name| values.get(name));
+        (self.face, self.own_faces) = faces.find(values.get("font-family"), wish);
+        self.face = self.face.sized(wish, self.size / self.zoom);
         context.colour = self.colour;
         context.own = self.face.metrics(self.size, context.own.line);
     }

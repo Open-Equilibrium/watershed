@@ -1,9 +1,12 @@
-use super::faces::Face;
+use super::faces::{Face, Wish};
 
 const RAISE: f64 = 0.15;
 
 const FAMILIES: &[(&str, [f64; 7])] = &[
-    ("system-ui", [0.606, 0.508, 0.967, 0.211, 0.0, 0.058, 0.705]),
+    (
+        "system-ui",
+        [0.6299, 0.5264, 0.967, 0.211, 0.0, 0.058, 0.705],
+    ),
     ("sans-serif", [0.556, 0.523, 0.77, 0.23, 0.0, 0.049, 0.717]),
     ("serif", [0.5, 0.449, 0.75, 0.25, 0.0, 0.049, 0.662]),
     ("monospace", [0.6, 0.451, 0.754, 0.246, 0.0, 0.057, 0.587]),
@@ -110,6 +113,46 @@ const FAMILIES: &[(&str, [f64; 7])] = &[
     ("phosphate", [0.578, 0.667, 0.94, 0.26, 0.05, 0.049, 0.667]),
 ];
 
+const OPTICAL: [(f64, f64); 7] = [
+    (17.0, 0.0),
+    (18.0, 0.046),
+    (20.0, 0.238),
+    (22.0, 0.527),
+    (24.0, 0.817),
+    (26.0, 0.908),
+    (28.0, 1.0),
+];
+
+fn between(low: f64, high: f64, share: f64) -> f64 {
+    low + (high - low) * share.clamp(0.0, 1.0)
+}
+
+pub fn system(face: Face, Wish { weight, lean, .. }: Wish, size: f64) -> Face {
+    let mut large = 1.0;
+    for [(from, low), (to, high)] in OPTICAL.array_windows() {
+        if size < *to {
+            large = between(*low, *high, (size - from) / (to - from));
+            break;
+        }
+    }
+    let heavy = |[thin, plain, black]: [f64; 3]| match weight < 400.0 {
+        true => between(thin, plain, (weight - 1.0) / 399.0),
+        false => between(plain, black, (weight - 400.0) / 600.0),
+    };
+    let drawn = |small, big| between(heavy(small), heavy(big), large);
+    let (zero, ex) = match lean == 0.0 {
+        true => (
+            drawn([0.6172, 0.6299, 0.7393], [0.5742, 0.6064, 0.7051]),
+            drawn([0.5254, 0.5264, 0.5488], [0.5078, 0.5078, 0.5391]),
+        ),
+        false => (
+            drawn([0.6172, 0.6299, 0.7383], [0.5879, 0.6274, 0.709]),
+            drawn([0.5254, 0.5264, 0.5499], [0.5078, 0.5078, 0.5406]),
+        ),
+    };
+    Face { zero, ex, ..face }
+}
+
 const RAISED: [&str; 6] = [
     "sans-serif",
     "serif",
@@ -144,6 +187,7 @@ pub fn face(family: &str) -> Option<Face> {
         descent,
         gap,
         underline,
+        optical: name == "system-ui",
         raise: if RAISED.contains(&name.as_str()) {
             RAISE
         } else {

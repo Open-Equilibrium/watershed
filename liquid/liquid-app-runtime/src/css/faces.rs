@@ -23,6 +23,7 @@ pub struct Face {
     pub gap: f64,
     pub underline: f64,
     pub raise: f64,
+    pub optical: bool,
 }
 
 const UNKNOWN: Face = Face {
@@ -35,6 +36,7 @@ const UNKNOWN: Face = Face {
     gap: 0.0,
     underline: 0.049,
     raise: 0.15,
+    optical: false,
 };
 
 impl Default for Face {
@@ -47,6 +49,13 @@ impl Face {
     pub fn line(self, size: f64) -> f64 {
         let letters = (self.ascent * size).round() + (self.descent * size).round();
         letters + (self.raise * letters).round() + (self.gap * size).round()
+    }
+
+    pub fn sized(self, wish: Wish, size: f64) -> Self {
+        match self.optical {
+            true => installed::system(self, wish, size),
+            false => self,
+        }
     }
 
     pub fn metrics(self, em: f64, line: f64) -> Metrics {
@@ -72,6 +81,7 @@ impl Face {
             gap: scaled(self.gap, by.gap),
             underline: self.underline * by.adjust,
             raise: self.raise,
+            optical: self.optical,
         }
     }
 }
@@ -127,6 +137,7 @@ fn measured(bytes: &[u8]) -> Option<(Face, Axes)> {
         gap: share(gap),
         underline: line.map_or(UNKNOWN.underline, |high| share(high.to_i16().into())),
         raise: 0.0,
+        optical: false,
     };
     (units > 0.0).then(|| (face, axes(&font)))
 }

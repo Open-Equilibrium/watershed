@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:flutter/painting.dart' show TextLeadingDistribution, TextStyle;
 import 'package:vector_math/vector_math_64.dart' show Matrix4;
 
+import 'css_caps.dart';
 import 'css_fonts.dart';
 import 'css_path.dart';
 import 'css_symbols.dart';
@@ -323,6 +324,7 @@ final class CssStyle {
     int code = 0x20,
     bool emoji = false,
     bool strange = false,
+    bool small = false,
     double drift = 0,
   }) {
     final (:families, :face, :wish, :scale) = fonts.pick(
@@ -330,6 +332,9 @@ final class CssStyle {
       code,
       emoji: emoji,
     );
+    final fontSize = small
+        ? (this.fontSize * smallCap).roundToDouble()
+        : this.fontSize;
     final size = fontSize / zoom;
     final weight = wish?.weight ?? n('font-weight', 400);
     final (thick, leaning) = switch ((face, wish)) {
@@ -369,7 +374,7 @@ final class CssStyle {
       letterSpacing:
           tracking +
           (strange ? 0 : fonts.track(families.first, size) + drift) * fontSize,
-      wordSpacing: resolve(map['word-spacing'], fontSize) + spread,
+      wordSpacing: resolve(map['word-spacing'], this.fontSize) + spread,
       textBaseline: TextBaseline.alphabetic,
       fontFeatures: [
         for (final pair in list('font-features'))
@@ -406,7 +411,7 @@ final class CssStyle {
     double drift = 0,
     Set<int> strangers = const {},
   }) sync* {
-    TextStyle at(int code, {bool emoji = false}) => this.text(
+    TextStyle at(int code, bool emoji, {bool small = false}) => this.text(
       fonts,
       ink: ink,
       spread: spread,
@@ -415,10 +420,28 @@ final class CssStyle {
       code: code,
       emoji: emoji,
       strange: strangers.contains(code) && !tracked(code),
+      small: small,
       drift: drift,
     );
+    final caps = this.caps;
+    Iterable<(String, TextStyle)> cased(
+      String run,
+      int code, {
+      bool emoji = false,
+    }) sync* {
+      final style = at(code, emoji);
+      if (caps == null || fonts.shapes(style.fontFamily!, caps)) {
+        yield (run, style);
+        return;
+      }
+      for (final (index, (part, small)) in smallCaps(run, caps).indexed) {
+        final own = small ? at(code, emoji, small: true) : style;
+        yield (part, index.isEven ? own : _apart(own));
+      }
+    }
+
     if (strangers.isEmpty && !fonts.varies(faces, text)) {
-      yield (text, at(0x20));
+      yield* cased(text, 0x20);
       return;
     }
     final run = StringBuffer();
@@ -434,14 +457,24 @@ final class CssStyle {
               strangers.contains(first) == strangers.contains(code);
       final joined = index > 0 && codes[index - 1] == 0x200d;
       if (!joins && !joined && !attached(code)) {
-        yield ('$run', at(first, emoji: shown));
+        yield* cased('$run', first, emoji: shown);
         run.clear();
       }
       if (run.isEmpty) (first, held, shown) = (code, pick, emoji);
       run.writeCharCode(code);
     }
-    yield ('$run', at(first, emoji: shown));
+    yield* cased('$run', first, emoji: shown);
   }
+
+  static TextStyle _apart(TextStyle style) =>
+      style.copyWith(fontSize: style.fontSize! * (1 + 1e-6));
+
+  late final String? caps = str('font-synthesis-small-caps') == 'none'
+      ? null
+      : capsOf([
+          for (final pair in list('font-features'))
+            if (pair case [final String name, final num on] when on > 0) name,
+        ]);
 
   static bool attached(int code) =>
       code >= 0x300 && code < 0x370 ||
