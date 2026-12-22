@@ -48,8 +48,9 @@ Secret answers pass through Liquid and Meta-Harness to T3's secret store. Both i
 
 ### Files and exports
 
-- Image and PDF previews use T3's checkout asset route over the same loopback path and service socket. Liquid holds bytes only in memory. Save file writes an unencrypted copy under its original name in Downloads without prompting. Watershed never sends it elsewhere.
+- Image, PDF, audio, video and font previews use T3's checkout asset route over the same loopback path and service socket. Liquid holds bytes only in memory. Save file writes an unencrypted copy under its original name in Downloads without prompting. Watershed never sends it elsewhere.
 - Notebook HTML retains only T3-allowed tags and attributes. WebKit disables page scripts and navigation. Content policy permits only inline styles and PNG, JPEG, GIF or WebP data images.
+- Audio, video and font files, up to 50 MB, reach WebKit as data inside a page Liquid writes. Its content policy loads only that data and runs only Liquid's own script, which reports a file that does not play; navigation is refused. Closing the preview empties the page.
 - For remote threads, Open in editor and Files hand macOS a fixed VS Code family, Zed or JetBrains Gateway link using T3's SSH address. Meta-Harness allows only Tailscale or mDNS, with letters, digits, dots and dashes in host and user, plus underscores in user. Neither may start with a dash. The editor connects with the user's SSH keys.
 
 Export record writes prompts, tool output and per-turn changed paths and line counts to a new Downloads folder with user permissions. It copies no project file contents. Files remain unencrypted and local. The record may be incomplete.

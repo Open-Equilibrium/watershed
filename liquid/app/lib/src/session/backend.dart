@@ -342,6 +342,8 @@ class HostBackend {
         root,
         (project) => project.delete(id: id, worktree: worktree),
       );
+  Future<bool> deleteUnused(String root, String id) =>
+      _projects.use(root, (project) => project.deleteUnused(id: id));
   Future<void> archive(String root, String id, {required bool archived}) =>
       _projects.use(
         root,
@@ -566,6 +568,7 @@ class SessionBackend with HeldOpen {
     List<BridgeAttachment> attachments = const [],
     List<BridgeReviewComment> reviewComments = const [],
     List<BridgePreviewAnnotation> previewAnnotations = const [],
+    List<BridgeThreadReference> threads = const [],
     bool fresh = false,
     bool compact = false,
   }) => _session.send(
@@ -574,6 +577,7 @@ class SessionBackend with HeldOpen {
     attachments: attachments,
     reviewComments: reviewComments,
     previewAnnotations: previewAnnotations,
+    threads: threads,
     fresh: fresh,
     compact: compact,
   );
@@ -602,6 +606,7 @@ class SessionBackend with HeldOpen {
       _session.revert(turn: turn, restoreFiles: restoreFiles);
   Future<void> fork(int turn, String thread) =>
       _session.fork(turn: turn, thread: thread);
+  Future<void> sideChat(String thread) => _session.sideChat(thread: thread);
   Future<void> respond(String request, String decision) =>
       _session.respond(request: request, decision: decision);
   Future<void> answer(String request, List<BridgeQuestionAnswer> answers) =>

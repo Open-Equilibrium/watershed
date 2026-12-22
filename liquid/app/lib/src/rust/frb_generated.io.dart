@@ -1921,6 +1921,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeThreadPullRequest dco_decode_bridge_thread_pull_request(dynamic raw);
 
   @protected
+  BridgeThreadReference dco_decode_bridge_thread_reference(dynamic raw);
+
+  @protected
   BridgeThreadSetKind dco_decode_bridge_thread_set_kind(dynamic raw);
 
   @protected
@@ -2680,6 +2683,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeThreadMatch> dco_decode_list_bridge_thread_match(dynamic raw);
+
+  @protected
+  List<BridgeThreadReference> dco_decode_list_bridge_thread_reference(
+    dynamic raw,
+  );
 
   @protected
   List<BridgeTimelineEvent> dco_decode_list_bridge_timeline_event(dynamic raw);
@@ -5604,6 +5612,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeThreadReference sse_decode_bridge_thread_reference(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeThreadSetKind sse_decode_bridge_thread_set_kind(
     SseDeserializer deserializer,
   );
@@ -6671,6 +6684,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeThreadMatch> sse_decode_list_bridge_thread_match(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BridgeThreadReference> sse_decode_list_bridge_thread_reference(
     SseDeserializer deserializer,
   );
 
@@ -10498,6 +10516,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bridge_thread_reference(
+    BridgeThreadReference self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_thread_set_kind(
     BridgeThreadSetKind self,
     SseSerializer serializer,
@@ -11859,6 +11883,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_thread_match(
     List<BridgeThreadMatch> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_thread_reference(
+    List<BridgeThreadReference> self,
     SseSerializer serializer,
   );
 

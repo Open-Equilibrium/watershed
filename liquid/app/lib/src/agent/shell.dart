@@ -76,6 +76,7 @@ import 'editor_links.dart';
 import 'file_picker.dart';
 import 'file_tree.dart';
 import 'focus_areas.dart';
+import 'files_panel.dart' show UnsavedFile;
 import 'git_actions.dart';
 import 'handoff_dialog.dart';
 import 'layout_settings.dart';
@@ -170,6 +171,7 @@ class AgentShell extends StatefulWidget {
   State<AgentShell> createState() => _AgentShellState();
 }
 
+const _quitWait = Duration(seconds: 3);
 const _toggleStart =
     railWidth +
     WsMetrics.space3 +
@@ -295,12 +297,32 @@ class _AgentShellState extends State<AgentShell> with Listening {
     },
     onHide: _dropPendingPlacements,
     onExitRequested: () async {
+      if (await _editsUnsaved()) return AppExitResponse.cancel;
       await widget.state?.dispose();
       await widget.workspace?.drain();
       await widget.workspace?.dispose();
       return AppExitResponse.exit;
     },
   );
+
+  Set<UnsavedFile> _toldUnsaved = const {};
+
+  Future<bool> _editsUnsaved() async {
+    final unsaved = await _panels?.saveEdits(_quitWait) ?? const {};
+    if (unsaved.every(
+      (file) => file.text != null && _toldUnsaved.contains(file),
+    )) {
+      return false;
+    }
+    _toldUnsaved = unsaved;
+    final files = {for (final file in unsaved) file.path};
+    widget.state?.notify(
+      NoticeLevel.error,
+      '${files.join(', ')} ${files.length == 1 ? 'is' : 'are'} not saved. '
+      'Quit again to leave without the last edits.',
+    );
+    return true;
+  }
 
   @override
   void initState() {
@@ -1822,6 +1844,11 @@ class _AgentShellState extends State<AgentShell> with Listening {
                               onClose: _closePanelTabs,
                               onCloseTerminal: _closeTerminal,
                               onAddToChat: _addToChat,
+                              onOpenDiff: (turn) => _openDiff(OneTurn(turn)),
+                              cards: _cards,
+                              openCode: widget.capabilities == null
+                                  ? null
+                                  : _openCapability,
                             ),
                       child: _dropping(
                         state,

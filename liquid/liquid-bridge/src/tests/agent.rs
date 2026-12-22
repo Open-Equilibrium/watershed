@@ -14,7 +14,8 @@ use crate::api::host_settings::BridgeHostSettingsPatch;
 use crate::api::project_settings::{BridgeProjectAction, BridgeProjectSettingsPatch};
 use crate::api::session::{
     AgentHost, AgentProject, AgentSession, BridgeModelFavorite, BridgePermissions,
-    BridgePreviewAnnotation, BridgeReviewComment, BridgeThreadChange, BridgeThreadSummary,
+    BridgePreviewAnnotation, BridgeReviewComment, BridgeThreadChange, BridgeThreadReference,
+    BridgeThreadSummary,
 };
 use crate::api::thread::{BridgeSnapshot, BridgeTurnStatus};
 use crate::api::thread_tools::{BridgeSetChoice, BridgeToolChanges};
@@ -103,6 +104,7 @@ fn send(session: &AgentSession, prompt: &str) {
         .send(
             prompt.to_owned(),
             false,
+            Vec::new(),
             Vec::new(),
             Vec::new(),
             Vec::new(),
@@ -683,6 +685,7 @@ fn the_details_card_reads_and_acts_on_a_session_through_the_bridge() {
         Vec::new(),
         Vec::new(),
         Vec::new(),
+        Vec::new(),
         false,
         false,
     )
@@ -702,6 +705,75 @@ fn the_details_card_reads_and_acts_on_a_session_through_the_bridge() {
     let lineage = fork.lineage_subscribe().expect("the fork's lineage");
     assert!(lineage.can_merge && lineage.rows.iter().any(|row| row.merge_target));
     fork.merge_back().expect("merged back");
+    stop(service);
+}
+
+#[test]
+fn a_side_chat_hangs_on_its_thread_and_goes_only_while_nothing_was_asked_in_it() {
+    let fixture = Fixture::new();
+    let (service, host) = host(&fixture);
+    let project = project_at(&host, &fixture.repo());
+    let session = begin(&project, "append first");
+    follow_turns(&session, 1);
+    let parent = session.id();
+    let side_chat_of = |id: &str| {
+        listed_in(&host, &fixture.repo())
+            .into_iter()
+            .find(|thread| thread.id == id)
+            .map(|thread| thread.signals.side_chat_of)
+    };
+
+    let unused = fresh_thread();
+    session.side_chat(unused.clone()).expect("a side chat");
+    until(|| side_chat_of(&unused) == Some(Some(parent.clone())));
+    assert!(project.delete_unused(unused.clone()).expect("closed"));
+    until(|| side_chat_of(&unused).is_none());
+
+    let asked = fresh_thread();
+    session.side_chat(asked.clone()).expect("a side chat");
+    let side = project.open(asked.clone()).expect("opened");
+    side.send(
+        "append aside".to_owned(),
+        false,
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        false,
+        false,
+    )
+    .expect("sent");
+    assert!(!project.delete_unused(asked.clone()).expect("closed"));
+    assert!(side_chat_of(&asked).is_some());
+    until(|| {
+        side.turns()
+            .expect("the turns")
+            .iter()
+            .any(|t| t.prompt == "append aside" && t.status == BridgeTurnStatus::Completed)
+    });
+    session
+        .send(
+            "append after".to_owned(),
+            false,
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            vec![BridgeThreadReference {
+                environment: host.environment_id().expect("the environment"),
+                thread: asked,
+                title: "Side chat".to_owned(),
+            }],
+            false,
+            false,
+        )
+        .expect("a message with the side chat added");
+    until(|| {
+        session
+            .turns()
+            .expect("the turns")
+            .iter()
+            .any(|t| t.prompt.contains("append after") && t.status == BridgeTurnStatus::Completed)
+    });
     stop(service);
 }
 
@@ -810,6 +882,7 @@ fn queued_behind_a_running_turn(project: &AgentProject, prompt: &str) -> AgentSe
         .send(
             prompt.to_owned(),
             false,
+            Vec::new(),
             Vec::new(),
             Vec::new(),
             Vec::new(),

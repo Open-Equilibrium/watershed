@@ -100,6 +100,7 @@ impl Project {
             ProjectCall::OnlyThreadInWorktree(Box::new(thread.clone()));
         delete(thread: &ThreadSummary, worktree: bool) -> () =>
             ProjectCall::Delete { thread: Box::new(thread.clone()), worktree };
+        delete_unused(thread: &str) -> bool => ProjectCall::DeleteUnused(thread.to_owned());
         archive(thread: &str, archived: bool) -> () =>
             ProjectCall::Archive { thread: thread.to_owned(), archived };
         move_thread(thread: &str, root: Option<&str>) -> () =>
@@ -182,6 +183,12 @@ impl Thread {
     pub async fn fork(&self, turn: u64, thread: Option<String>) -> Result<String, String> {
         let requested = thread.clone();
         let id: String = self.call(ThreadCall::Fork { turn, thread }).await?;
+        started_as(requested.as_deref(), id)
+    }
+
+    pub async fn side_chat(&self, thread: Option<String>) -> Result<String, String> {
+        let requested = thread.clone();
+        let id: String = self.call(ThreadCall::SideChat(thread)).await?;
         started_as(requested.as_deref(), id)
     }
 

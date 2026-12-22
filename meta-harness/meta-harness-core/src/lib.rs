@@ -24,6 +24,7 @@ mod store;
 mod t3;
 mod thread;
 pub mod thread_placement;
+mod thread_reference;
 mod thread_sets;
 pub mod thread_signals;
 pub mod thread_state;
@@ -133,6 +134,7 @@ pub use thread::{
     TurnFile, TurnStatus, UsageLimits, UsageWindow, WorktreeSetup,
 };
 pub use thread_placement::Placement;
+pub use thread_reference::ThreadReference;
 pub use thread_sets::{CarriedTools, ThreadSet, ThreadTools};
 pub use thread_signals::Signals;
 pub use thread_state::ThreadState;

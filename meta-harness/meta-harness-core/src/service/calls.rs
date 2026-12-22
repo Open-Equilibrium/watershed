@@ -88,6 +88,7 @@ pub(super) async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Val
         ThreadCall::StopSubagent(id) => to(thread.stop_subagent(&id).await?),
         ThreadCall::Snapshot
         | ThreadCall::Fork { .. }
+        | ThreadCall::SideChat(_)
         | ThreadCall::SetTools { .. }
         | ThreadCall::HandoffStart { .. } => Err("The service answers this itself.".to_owned()),
         call => thread.forward(call).await,

@@ -860,6 +860,17 @@ impl Session {
                 project.delete(&thread, worktree).await?;
                 to(sets::removed(&self.shared.store, &thread.id)?)
             }
+            ProjectCall::DeleteUnused(thread) => {
+                let deleted = project.delete_unused(&thread).await?;
+                if deleted {
+                    self.threads
+                        .lock()
+                        .await
+                        .retain(|(known, _)| *known != thread);
+                    sets::removed(&self.shared.store, &thread)?;
+                }
+                to(deleted)
+            }
             ProjectCall::Archive { thread, archived } => {
                 to(project.archive(&thread, archived).await?)
             }
@@ -925,7 +936,12 @@ impl Session {
                 .await?),
             ThreadCall::Snapshot => sets::described(&self.shared, &thread, thread.snapshot()).await,
             ThreadCall::Fork { turn, thread: id } => {
-                sets::fork(&self.shared, &thread, turn, id).await
+                let id = thread.fork(turn, id).await?;
+                sets::branched(&self.shared, &thread, id).await
+            }
+            ThreadCall::SideChat(id) => {
+                let id = thread.side_chat(id).await?;
+                sets::branched(&self.shared, &thread, id).await
             }
             ThreadCall::SetTools { set, changes } => {
                 to(sets::switch(&self.shared, &thread, &set, changes).await?)

@@ -103,6 +103,7 @@ class MarkdownView extends StatefulWidget {
     this.openCode,
     this.openSource,
     this.onCite,
+    this.askAside,
     this.picture,
     this.runnable = false,
   });
@@ -110,6 +111,8 @@ class MarkdownView extends StatefulWidget {
   final String text;
 
   final ValueChanged<String>? onCite;
+
+  final ValueGetter<ValueChanged<String>?>? askAside;
 
   final Widget Function(String page, String block, Widget link)? embed;
 
@@ -173,20 +176,23 @@ class _MarkdownViewState extends State<MarkdownView> {
         anchor: _anchor,
         tooLong: _selected.length > assistantCitationMaxLength,
         focus: _citeFocus,
-        onCite: () => _cite(region),
+        onCite: () => _act(region, widget.onCite),
+        onAskAside: switch (widget.askAside?.call()) {
+          final ask? => () => _act(region, ask),
+          null => null,
+        },
         onDismiss: _dismissToolbar,
       ),
     );
     Overlay.of(context).insert(_toolbar!);
   }
 
-  void _cite(SelectableRegionState? region) {
-    final cite = widget.onCite;
+  void _act(SelectableRegionState? region, ValueChanged<String>? act) {
     final selected = _selected;
     _dismissToolbar();
     region?.clearSelection();
     region?.hideToolbar();
-    if (cite != null) cite(selected);
+    act?.call(selected);
   }
 
   void _drop() {
@@ -522,6 +528,7 @@ class _CiteToolbar extends StatelessWidget {
     required this.tooLong,
     required this.focus,
     required this.onCite,
+    required this.onAskAside,
     required this.onDismiss,
   });
 
@@ -529,6 +536,7 @@ class _CiteToolbar extends StatelessWidget {
   final bool tooLong;
   final FocusNode focus;
   final VoidCallback onCite;
+  final VoidCallback? onAskAside;
   final VoidCallback onDismiss;
 
   @override
@@ -547,11 +555,22 @@ class _CiteToolbar extends StatelessWidget {
       },
       child: FloatingPanel(
         padding: const EdgeInsets.all(WsMetrics.space1),
-        child: GhostButton(
-          label: tooLong ? 'Shorten selection' : 'Cite',
-          icon: LucideIcons.textQuote,
-          focusNode: focus,
-          onPressed: tooLong ? () {} : onCite,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            GhostButton(
+              label: tooLong ? 'Shorten selection' : 'Cite',
+              icon: LucideIcons.textQuote,
+              focusNode: focus,
+              onPressed: tooLong ? () {} : onCite,
+            ),
+            if (onAskAside case final ask? when !tooLong)
+              GhostButton(
+                label: 'Ask in side chat',
+                icon: LucideIcons.messagesSquare,
+                onPressed: ask,
+              ),
+          ],
         ),
       ),
     ),
