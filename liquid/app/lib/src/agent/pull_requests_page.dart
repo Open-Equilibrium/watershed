@@ -225,7 +225,11 @@ class _PullRequestsPageState extends GitListState<PullRequestsPage> {
             state: widget.state,
             git: _openGit,
             environment: _openScope?.environment,
-            project: (address: _openScope?.address, root: project),
+            project: (
+              address: _openScope?.address,
+              environment: _openScope?.environment,
+              root: project,
+            ),
             pr: pr,
             detail: snapshot.data,
             onRefresh: () => _refreshDetail(project, pr.number),

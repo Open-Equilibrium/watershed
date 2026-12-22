@@ -167,7 +167,7 @@ impl Host {
         host_add(address: &str, code: &str, access: Option<Access>) -> (String, Access) =>
             Call::Hosts(HostsCall::Add {
                 address: address.to_owned(),
-                code: code.to_owned(),
+                code: code.to_owned().into(),
                 access,
             });
         host_remove(name: &str) -> String => Call::Hosts(HostsCall::Remove(name.to_owned()));

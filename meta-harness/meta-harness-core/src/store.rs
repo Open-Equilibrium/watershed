@@ -51,6 +51,7 @@ impl Store {
             "{SCHEMA} {} {} {} {} {} {} {} {} {} {}",
             crate::hosts::SCHEMA,
             crate::agents::SCHEMA,
+            crate::arrival::SCHEMA,
             values::SCHEMA,
             desired::SCHEMA,
             sets::SCHEMA,
@@ -63,6 +64,7 @@ impl Store {
         .map_err(failed)?;
         crate::agents::migrate(&tx)?;
         crate::hosts::migrate(&tx)?;
+        crate::thread_sets::migrate(&tx)?;
         let version: i64 = tx
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .map_err(failed)?;

@@ -7,7 +7,7 @@ Use these names consistently. For behavior see the [topic index](README.md#topic
 - **Platform** — Watershed's two independent products. **Meta-Harness** (`meta`) is its **Control layer**, orchestrating CLI agents. **Liquid** (`liq`) is the local-first workspace and app builder. **Wedge** — first use case for adoption.
 - **Topic branch** — short-lived branch for one change to main. **Unpublished commit** — commit never pushed or shared.
 - **Agentic Engineer** — person responsible for configuring agents and their limits. **Meta-Agent** — agent operating Meta-Harness, built in or external (**BYOA**, Bring Your Own Agent).
-- **Agent host** — installation account where Meta-Harness runs agents, possibly on a linked machine, VM or container. No replica required. **Active agent host** — default host for project threads from Liquid's New thread picker.
+- **Agent host** — installation account where Meta-Harness runs agents, possibly on a linked machine, VM or container, identified by T3's environment ID. No replica required. **Active agent host** — default host for project threads from Liquid's New thread picker.
 - **Meta-Harness service** — `meta serve`, owner of a data folder, T3 server and client API. **Login service** — per-user launchd agent, systemd user unit or Windows logon task that runs it.
 - **Meta-Harness API version** — exact handshake version named in `meta-harness-api`. **Meta-Harness agent executor** — host-local launcher and supervisor of whole CLI processes.
 - **Configuration block** — named instruction, skill or MCP server. **Configuration proposal** — change awaiting approval. **Configuration revision** — state numbered from zero, incremented on approval.
@@ -38,7 +38,7 @@ Use these names consistently. For behavior see the [topic index](README.md#topic
 - **Repository Source** — Source naming one GitHub repository; its pull requests, issues and branches are its three **Source lists**, each with its own View tabs (saved filters, sort and columns, not a layout). **Read through** — device-local choice of the agent host that reads a Repository Source.
 - **Automation** — Workspace rule with trigger, conditions and steps under a Role. **Needs attention** — disabled until a broken Table or field reference is repaired.
 - **Role** — reusable allow-only permissions. Can view, Can edit and Can manage are Workspace templates. Shared profiles offer Can use and Can edit. **Protected** — requires object-specific change rights on a Table, Page or Source while retaining Area read access.
-- **Grant** — thread-specific authorization naming a profile, Role, optional Area and optional expiry, bounded by the profile and person granting it.
+- **Grant** — authorization for one thread on one agent host, naming a profile, Role, optional Area and optional expiry, bounded by the profile and person granting it.
 - **Sensitive change** — agent operation a Role holds for approval, by default deletion, permission, grant and Automation changes. **Proposal** — pending Workspace change awaiting approval or denial.
 - **Action** — recorded mutation with actor, origin, target, operation, change, permission result, review status, correlation and reversal data. **Mutation pipeline** — shared validation, authorization, atomic write, recording and event path.
 - **History** — attributed Workspace Actions supporting undo, revert and version restoration. **Delete for good** (purge) — [irreversible local removal](SECURITY.md#liquid-workspace-access--external-agent-edits) of earlier versions or deleted data.

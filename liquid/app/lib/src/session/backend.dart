@@ -29,7 +29,12 @@ const noToolChanges = BridgeToolChanges(skills: [], servers: []);
 
 typedef HostOpener = Future<HostBackend> Function(String? address);
 
-typedef RepositoryCheckout = ({GitBackend git, String? address, String root});
+typedef RepositoryCheckout = ({
+  GitBackend git,
+  String? address,
+  String? environment,
+  String root,
+});
 
 class HostBackend {
   HostBackend(AgentHost host)

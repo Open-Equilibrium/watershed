@@ -196,7 +196,7 @@ pub(super) async fn call(shared: &Shared, client: &str, call: ConfigCall) -> Res
             key,
             value,
         } => {
-            store.set_value(&server, kind, &key, value.text())?;
+            store.set_value(&server, kind, &key, &value)?;
             let done = format!("The value for {key} is stored");
             to(shared
                 .push_tools()

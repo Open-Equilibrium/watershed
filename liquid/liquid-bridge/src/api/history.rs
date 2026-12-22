@@ -1,4 +1,4 @@
-use liquid_core::{ActionId, Error, PageId, Purge};
+use liquid_core::{ActionId, Error, PageId, Purge, Workspace};
 
 use super::replica::LiquidWorkspace;
 use crate::given::{each_given, given};
@@ -223,7 +223,7 @@ impl LiquidWorkspace {
         table: Option<String>,
         source: Option<String>,
         app: Option<String>,
-    ) -> Result<(), String> {
+    ) -> Result<Option<String>, String> {
         let target = match (&page, &table, &source, &app) {
             (Some(page), None, None, None) => Purge::Page(given(page, "page")?),
             (None, Some(table), None, None) => Purge::Table(given(table, "table")?),
@@ -232,8 +232,8 @@ impl LiquidWorkspace {
             _ => return Err("purge one Page, Table, Source or App".into()),
         };
         self.change(|workspace, owner| workspace.purge(owner, &target))
-            .map(drop)
-            .map_err(message)
+            .map_err(message)?;
+        Ok(self.ask(Workspace::clear_log).err())
     }
 
     pub fn preview(&self, page: String, to: String) -> Result<LiquidWorkspace, String> {

@@ -27,6 +27,16 @@ pub struct CapabilityExport {
     pub server_ids: BTreeMap<String, String>,
 }
 
+struct Room(usize);
+
+impl Room {
+    fn take(&mut self, text: String) -> Result<String, Error> {
+        check_text(&text)?;
+        self.0 = self.0.checked_sub(text.len()).ok_or(Error::TooLarge)?;
+        Ok(text)
+    }
+}
+
 fn given<T>(items: &BTreeMap<String, Option<T>>) -> impl Iterator<Item = (&str, &T)> {
     items
         .iter()
@@ -77,21 +87,26 @@ impl<S: Store> Workspace<S> {
     }
 
     pub fn export_capabilities(&mut self) -> Result<CapabilityExport, Error> {
+        self.export_within(MAX_TOTAL)
+    }
+
+    pub(crate) fn export_within(&mut self, limit: usize) -> Result<CapabilityExport, Error> {
         let mut export = CapabilityExport::default();
+        let mut room = Room(limit);
         let Some(content) = self.capability_content()? else {
             return Ok(export);
         };
         for held in content.of_kind(Kind::Instruction) {
-            let text = self.exported(&held.id)?;
+            let text = room.take(self.exported(&held.id)?)?;
             export.instructions.insert(held.name.clone(), text);
         }
         for held in content.of_kind(Kind::Skill) {
             let body = self.exported(&held.id)?;
             let skill =
                 skill_file::render(&held.name, &held.description, &held.front_matter, &body);
-            let mut files = BTreeMap::from([(SKILL_FILE.to_string(), skill)]);
+            let mut files = BTreeMap::from([(SKILL_FILE.to_string(), room.take(skill)?)]);
             for file in content.files(held.id.page()?) {
-                files.insert(file.name.clone(), self.exported(&file.id)?);
+                files.insert(file.name.clone(), room.take(self.exported(&file.id)?)?);
             }
             export.skills.insert(held.name.clone(), files);
             let id = held.id.as_str().to_owned();
@@ -101,22 +116,12 @@ impl<S: Store> Workspace<S> {
             let name = held.kind.shown_name(&held.name).to_owned();
             let id = held.id.as_str().to_owned();
             export.server_ids.insert(name.clone(), id);
-            export.mcp_servers.insert(name, self.exported(&held.id)?);
+            let text = room.take(self.exported(&held.id)?)?;
+            export.mcp_servers.insert(name, text);
         }
         let doc = self.doc(&Document::Area(content.area.clone()))?;
         export.sets = exported_sets(doc, &content);
         export.default_set = default_set(doc).map(|set| set.to_string());
-        let texts = (export.instructions.values())
-            .chain(export.skills.values().flat_map(BTreeMap::values))
-            .chain(export.mcp_servers.values());
-        let mut total = 0;
-        for text in texts {
-            check_text(text)?;
-            total += text.len();
-        }
-        if total > MAX_TOTAL {
-            return Err(Error::TooLarge);
-        }
         Ok(export)
     }
 

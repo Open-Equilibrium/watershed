@@ -25,6 +25,13 @@ same_fields! {
     BridgeTile = Tile { column, span, rows }
 }
 
+fn agent_host(actor: &Actor) -> Option<String> {
+    match actor {
+        Actor::Agent { host, .. } if !host.is_empty() => Some(host.clone()),
+        _ => None,
+    }
+}
+
 mirrors! {
     (area: Area) -> BridgeArea { id, name }
     (page: PageEntry) -> BridgePage { id, parent, title, icon, template, protected }
@@ -36,12 +43,15 @@ mirrors! {
         },
         id, block, title, kind, tabs, tile,
     }
-    (grant: AgentGrant) -> BridgeAgentGrant { thread, profile, role, area, expires, state }
+    (grant: AgentGrant) -> BridgeAgentGrant {
+        host, thread, profile, role, area, expires, state,
+    }
     (role: (AgentProfileId, RoleId)) -> BridgeAgentRole {
         agent: role.0.to_string(),
         role: role.1.to_string(),
     }
     (proposal: Proposal) -> BridgeProposal {
+        host: agent_host(&proposal.actor),
         thread: match &proposal.actor {
             Actor::Agent { thread, .. } => Some(thread.clone()),
             _ => None,
@@ -61,6 +71,7 @@ mirrors! {
     (version: AppVersion) -> BridgeAppVersion { number, action, at, author, summary, in_use }
     (change: DraftChange) -> BridgeAppChange { path, kind, patch }
     (draft: AppDraft) -> BridgeAppDraft {
+        host: draft.author.as_ref().and_then(agent_host),
         files: draft
             .files
             .into_iter()
