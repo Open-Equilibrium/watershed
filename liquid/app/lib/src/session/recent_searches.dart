@@ -5,14 +5,16 @@ const _limit = 10;
 class RecentSearches extends ValueNotifier<List<String>> {
   RecentSearches() : super(const []);
 
-  void Function()? save;
+  VoidCallback? save;
+  VoidCallback? clear;
   var _forgotten = false;
 
   void remember(String typed) => _set([typed, ...value]);
 
   void forget() {
     _forgotten = true;
-    _set(const []);
+    value = const [];
+    clear?.call();
   }
 
   void restore(List<String> saved) =>

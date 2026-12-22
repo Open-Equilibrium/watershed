@@ -124,6 +124,13 @@ class ComposerStash extends ChangeNotifier {
     if (_working) return;
     final drafts = _state.composerDrafts;
     final key = drafts.key;
+    final attachments = drafts.attachments;
+    final prompt = drafts.composer.text.trimRight();
+    final items = attachments.unsent;
+    bool same() =>
+        drafts.key == key &&
+        drafts.composer.text.trimRight() == prompt &&
+        listEquals(attachments.unsent, items);
     _working = true;
     try {
       await _stash.ready();
@@ -134,10 +141,7 @@ class ComposerStash extends ChangeNotifier {
     } finally {
       _working = false;
     }
-    if (drafts.key != key) return;
-    final attachments = drafts.attachments;
-    final prompt = drafts.composer.text.trimRight();
-    final items = attachments.unsent;
+    if (!same()) return;
     if (prompt.isEmpty && items.isEmpty && attachments.canSend) {
       if (entries.length == 1) return restore(entries.single);
       return toggle();
@@ -165,10 +169,6 @@ class ComposerStash extends ChangeNotifier {
             bytes: await attachments.contentOf(item.key),
           ),
       ];
-      bool same() =>
-          drafts.key == key &&
-          drafts.composer.text.trimRight() == prompt &&
-          listEquals(attachments.unsent, items);
       if (!same()) return;
       final entry = StashedPrompt(
         stashedMs: _state.clock().millisecondsSinceEpoch,

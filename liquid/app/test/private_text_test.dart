@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -171,8 +172,8 @@ void main() {
     expect(texts.searches.value, isEmpty);
     expect(store.aside, hasLength(4));
     expect(notices, [
-      'Could not read 2 stashed prompts, the unsent line comments and the '
-          'recent searches: they were changed or belong to another key. Their '
+      'Could not read the unsent line comments, the recent searches and 2 '
+          'stashed prompts: they were changed or belong to another key. Their '
           'encrypted files are kept aside in /liquid/private-text.',
     ]);
   });
@@ -190,6 +191,112 @@ void main() {
     ]);
   });
 
+  test('clearing the searches without the store says that they may come back, '
+      'and removes them as soon as it opens', () async {
+    final store = FakePrivateText();
+    final (texts: before, notices: _) = await _open(store);
+    before.searches.remember('old');
+    await pumpEventQueue();
+
+    Object? reason = 'the keychain is locked';
+    final (:texts, :notices) = await _open(store, locked: () => reason);
+    notices.clear();
+    texts.searches
+      ..remember('new')
+      ..forget();
+    await pumpEventQueue();
+    expect(notices, [
+      'Could not save the recent searches: the cleared ones may come back '
+          'after a restart (the keychain is locked)',
+    ]);
+    expect(store.files.keys, [_searches]);
+
+    reason = null;
+    texts.searches.remember('new');
+    await texts.stash.ready();
+    await pumpEventQueue();
+    final (texts: again, notices: _) = await _open(store);
+    expect(again.searches.value, ['new']);
+
+    store.failures['read $_searches'] = 'the disk is away';
+    final (texts: unread, notices: _) = await _open(store);
+    unread.searches
+      ..remember('newer')
+      ..forget();
+    await pumpEventQueue();
+    expect(store.files, isEmpty);
+  });
+
+  test('a comment written before the keychain answers is told to be unsaved, '
+      'and is saved without waiting for the stash', () async {
+    final store = FakePrivateText({'stash-1': _prompt('First', 1).encode()});
+    final stash = store.gates['read stash-1'] = Completer();
+    final keychain = Completer<void>();
+    final notices = <String>[];
+    final texts = PrivateText(() async {
+      await keychain.future;
+      return store;
+    });
+    texts.settings.first.report = notices.add;
+    final loading = texts.load();
+    texts.comments.set(placeOf(7), [pendingOf('Rename it')]);
+    expect(notices, [
+      'Unsent line comments last only until Liquid quits: the keychain has '
+          'not answered yet',
+    ]);
+
+    keychain.complete();
+    await pumpEventQueue();
+    expect(store.files.keys, contains(_comments));
+    expect(texts.stash.value, isEmpty);
+    stash.complete();
+    await loading;
+    expect(texts.stash.value.single.prompt, 'First');
+    expect(notices, hasLength(1));
+  });
+
+  test(
+    'a prompt whose write is reported as failed leaves no copy behind',
+    () async {
+      final store = FakePrivateText()..failures['sync'] = 'the disk is away';
+      final (:texts, notices: _) = await _open(store);
+      await expectLater(
+        texts.stash.add(_prompt('First', 1)),
+        throwsA('the disk is away'),
+      );
+      expect(store.files, isEmpty);
+      expect(texts.stash.value, isEmpty);
+    },
+  );
+
+  test('comments over 4 MB leave the saved copy as it was, stay in the app and '
+      'are saved again once they fit', () async {
+    final store = FakePrivateText();
+    final (:texts, :notices) = await _open(store);
+    texts.comments.set(placeOf(7), [pendingOf('Rename it')]);
+    await pumpEventQueue();
+    final saved = store.files[_comments];
+
+    final large = pendingOf(
+      'Drop it',
+      diff: 'x' * PrivateText.mostCommentBytes,
+    );
+    texts.comments.set(placeOf(8), [large]);
+    await pumpEventQueue();
+    expect(store.files[_comments], same(saved));
+    expect(texts.comments.value.keys, [placeOf(7), placeOf(8)]);
+    expect(notices, [
+      'Could not save the unsent line comments: they are larger than 4 MB '
+          'together, so the newest last only until Liquid quits',
+    ]);
+
+    texts.comments.set(placeOf(8), [pendingOf('Drop it')]);
+    await pumpEventQueue();
+    final (texts: again, notices: _) = await _open(store);
+    expect(again.comments.value, texts.comments.value);
+    expect(notices, hasLength(1));
+  });
+
   group('the plain file of unsent comments', () {
     late Directory folder;
     late File plain;
@@ -202,6 +309,12 @@ void main() {
       plain.writeAsStringSync(jsonEncode(texts.comments.toJson()));
     });
     tearDown(() => folder.deleteSync(recursive: true));
+
+    Future<void> moved() async {
+      while (plain.existsSync()) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+    }
 
     test('moves over once and is deleted only after that', () async {
       final leftover = File('${plain.path}.41.0.pending')
@@ -216,11 +329,10 @@ void main() {
 
       store.failures.clear();
       final (:texts, notices: _) = await _open(store, plain: plain);
-      await pumpEventQueue();
+      await moved();
       expect(texts.comments.value, {
         placeOf(7): [pendingOf('Rename it')],
       });
-      expect(plain.existsSync(), isFalse);
       expect(leftover.existsSync(), isFalse);
       final (texts: again, notices: _) = await _open(store, plain: plain);
       expect(again.comments.value, texts.comments.value);
@@ -231,9 +343,8 @@ void main() {
       () async {
         final store = FakePrivateText({_comments: plain.readAsBytesSync()});
         final (:texts, notices: _) = await _open(store, plain: plain);
-        await pumpEventQueue();
+        await moved();
         expect(texts.comments.value[placeOf(7)], hasLength(1));
-        expect(plain.existsSync(), isFalse);
       },
     );
 

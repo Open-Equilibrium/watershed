@@ -14,7 +14,9 @@ import 'review_drafts.dart';
 typedef _Json = Map<String, Object?>;
 
 class PrivateText {
-  PrivateText(this._openStore, {this.plainComments});
+  PrivateText(this._openStore, {this.plainComments}) {
+    searches.clear = _saveSearches;
+  }
 
   final Future<LiquidPrivateText> Function() _openStore;
   final File? plainComments;
@@ -30,21 +32,24 @@ class PrivateText {
   );
   late final _savedSearches = SavedSettings<_Json>(
     const {},
-    (json) => _keep(_searches, json),
+    _keepSearches,
     'the recent searches',
   );
 
   List<SavedSettings<Object?>> get settings => [_savedComments, _savedSearches];
 
+  static const mostCommentBytes = 4 * 1024 * 1024;
   static const _comments = 'pull-request-comments';
   static const _searches = 'recent-searches';
 
   final _aside = <String, List<String>>{};
   Future<LiquidPrivateText>? _opening;
+  LiquidPrivateText? _store;
   Object? _unkept;
   var _movesPlain = false;
 
   Future<void> load() async {
+    _keepsNoComments('the keychain has not answered yet');
     try {
       await _opened();
     } on Object catch (error) {
@@ -75,20 +80,7 @@ class PrivateText {
       store.dispose();
       rethrow;
     }
-    final stashed = <StashedPrompt, String>{};
-    for (final name in names) {
-      if (!name.startsWith(PromptStash.prefix)) continue;
-      await _part('a stashed prompt', () async {
-        final prompt = await _read(
-          store,
-          name,
-          'stashed prompt',
-          StashedPrompt.decode,
-        );
-        if (prompt != null) stashed[prompt] = name;
-      });
-    }
-    stash.restore(stashed);
+    _store = store;
     final unread = await _part('the unsent line comments', () async {
       final saved = await _read(
         store,
@@ -108,6 +100,20 @@ class PrivateText {
       );
       _restoreSearches(saved);
     });
+    final stashed = <StashedPrompt, String>{};
+    for (final name in names) {
+      if (!name.startsWith(PromptStash.prefix)) continue;
+      await _part('a stashed prompt', () async {
+        final prompt = await _read(
+          store,
+          name,
+          'stashed prompt',
+          StashedPrompt.decode,
+        );
+        if (prompt != null) stashed[prompt] = name;
+      });
+    }
+    stash.restore(stashed);
     _tellAside();
     return store;
   }
@@ -125,13 +131,14 @@ class PrivateText {
 
   void _restoreSearches(_Json? saved) {
     final kept = [...?(saved?['searches'] as List<Object?>?)?.cast<String>()];
-    void save() =>
-        unawaited(_savedSearches.change({'searches': searches.value}));
     searches
       ..restore(kept)
-      ..save = save;
-    if (!listEquals(searches.value, kept)) save();
+      ..save = _saveSearches;
+    if (!listEquals(searches.value, kept)) _saveSearches();
   }
+
+  void _saveSearches() =>
+      unawaited(_savedSearches.change({'searches': searches.value}));
 
   Future<Object?> _part(String what, Future<void> Function() load) async {
     try {
@@ -188,7 +195,9 @@ class PrivateText {
 
   void _keepsNoComments(Object error) {
     _unkept = error;
-    comments.addListener(_warn);
+    comments
+      ..removeListener(_warn)
+      ..addListener(_warn);
     _warn();
   }
 
@@ -201,11 +210,25 @@ class PrivateText {
   }
 
   Future<void> _keep(String name, _Json json) async {
-    final store = await _opened();
+    final store = _store ?? await _opened();
     if (json.values.single case List(isEmpty: true)) {
       return store.remove(name: name);
     }
-    await store.write(name: name, text: utf8.encode(jsonEncode(json)));
+    final text = utf8.encode(jsonEncode(json));
+    if (name == _comments && text.length > mostCommentBytes) {
+      throw 'they are larger than ${mostCommentBytes ~/ (1024 * 1024)} MB '
+          'together, so the newest last only until Liquid quits';
+    }
+    await store.write(name: name, text: text);
+  }
+
+  Future<void> _keepSearches(_Json json) async {
+    try {
+      await _keep(_searches, json);
+    } on Object catch (error) {
+      if (searches.value.isNotEmpty) rethrow;
+      throw 'the cleared ones may come back after a restart ($error)';
+    }
   }
 
   Future<void> _keepComments(_Json json) async {

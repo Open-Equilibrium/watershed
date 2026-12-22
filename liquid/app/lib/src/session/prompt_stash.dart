@@ -113,7 +113,12 @@ class PromptStash extends ValueNotifier<List<StashedPrompt>> {
     final store = await _store?.call();
     if (store != null) {
       final name = '$prefix${randomHex(16)}';
-      await store.write(name: name, text: entry.encode());
+      try {
+        await store.write(name: name, text: entry.encode());
+      } on Object {
+        await store.remove(name: name).catchError((Object _) {});
+        rethrow;
+      }
       _names[entry] = name;
     }
     value = [entry, ...value];

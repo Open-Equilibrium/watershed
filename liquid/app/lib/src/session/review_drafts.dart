@@ -1,12 +1,8 @@
-import 'dart:convert';
-
 import 'package:flutter/foundation.dart';
 
 import '../rust/api/git.dart';
 import '../rust/api/session.dart';
 import 'git_state.dart';
-
-const _savedBytes = 60 * 1024;
 
 typedef PullRequestPlace = ({String? environment, String url});
 
@@ -27,21 +23,16 @@ class ReviewDrafts
 
   void save() => saveTo?.call(toJson());
 
-  Map<String, Object?> toJson() {
-    final saved = [
+  Map<String, Object?> toJson() => {
+    'pullRequests': [
       for (final MapEntry(:key, :value) in value.entries)
         {
           'environment': key.environment,
           'url': key.url,
           'comments': value.map(_comment).toList(),
         },
-    ];
-    while (saved.isNotEmpty &&
-        utf8.encode(jsonEncode(saved)).length > _savedBytes) {
-      saved.removeAt(0);
-    }
-    return {'pullRequests': saved};
-  }
+    ],
+  };
 
   void restore(Map<String, Object?>? json) {
     final saved = json?['pullRequests'];

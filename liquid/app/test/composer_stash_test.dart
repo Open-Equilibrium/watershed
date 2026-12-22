@@ -297,6 +297,27 @@ void main() {
     expectOne(find.textContaining('may come back in the stash'));
   });
 
+  testWidgets('⌘S that waited for the keychain does nothing to a composer that '
+      'changed meanwhile', (tester) async {
+    final keychain = Completer<void>();
+    final old = StashedPrompt(stashedMs: 0, prompt: 'Old');
+    final store = FakePrivateText({'stash-1': old.encode()});
+    final chat = await showChat(
+      tester,
+      privateText: PrivateText(() async {
+        await keychain.future;
+        return store;
+      }),
+    );
+    await stash(chat, 'Plan the release');
+    await chat.submit();
+    expect(chat.draft.text, isEmpty);
+    keychain.complete();
+    await tester.pumpAndSettle();
+    expect(chat.draft.text, isEmpty);
+    expect(store.files.keys, ['stash-1']);
+  });
+
   testWidgets('a prompt too large with its files, or one more than the stash '
       'has room for, stays in the composer', (tester) async {
     final chat = await showChat(tester);

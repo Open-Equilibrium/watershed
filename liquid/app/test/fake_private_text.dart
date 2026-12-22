@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/private_text.dart';
@@ -9,6 +11,7 @@ class FakePrivateText extends Fake implements LiquidPrivateText {
   final aside = <String>[];
   final changed = <String>{};
   final failures = <String, Object>{};
+  final gates = <String, Completer<void>>{};
 
   void _refuse(String call) {
     if (failures[call] case final failure?) throw failure;
@@ -19,6 +22,7 @@ class FakePrivateText extends Fake implements LiquidPrivateText {
 
   @override
   Future<BridgePrivateText> read({required String name}) async {
+    await gates['read $name']?.future;
     _refuse('read $name');
     if (changed.remove(name)) {
       return BridgePrivateText(setAside: await setAside(name: name));
@@ -33,6 +37,7 @@ class FakePrivateText extends Fake implements LiquidPrivateText {
   Future<void> write({required String name, required List<int> text}) async {
     _refuse('write');
     files[name] = text;
+    _refuse('sync');
   }
 
   @override
