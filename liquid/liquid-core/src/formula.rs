@@ -150,6 +150,7 @@ impl Formula {
         Eval {
             resolver: RefCell::new(resolver),
             references: &self.references,
+            read: RefCell::default(),
         }
         .value(&self.expr)
     }
@@ -477,6 +478,7 @@ impl Parser {
 struct Eval<'a> {
     resolver: RefCell<&'a mut dyn Resolve>,
     references: &'a [Reference],
+    read: RefCell<HashMap<usize, Operand>>,
 }
 
 type Outcome<T> = Result<T, Failure>;
@@ -484,7 +486,13 @@ type Outcome<T> = Result<T, Failure>;
 impl Eval<'_> {
     fn operand(&self, expr: &Expr) -> Operand {
         match expr {
-            Expr::Ref(index) => self.resolver.borrow_mut().resolve(&self.references[*index]),
+            Expr::Ref(index) => {
+                let read = self.read.borrow_mut().remove(index);
+                read.unwrap_or_else(|| {
+                    let reference = &self.references[*index];
+                    self.resolver.borrow_mut().resolve(reference)
+                })
+            }
             Expr::Linked { link, field } => self
                 .resolver
                 .borrow_mut()
@@ -631,30 +639,39 @@ impl Eval<'_> {
     }
 
     fn key(&self, name: &str, args: &[Expr]) -> Option<String> {
-        if !REDUCERS.contains(&name) {
+        let settled = |arg: &Expr| {
+            matches!(arg, Expr::Ref(index)
+                if <&[String; 2]>::try_from(self.references[*index].ids())
+                    .is_ok_and(|column| self.resolver.borrow().settled(column)))
+        };
+        let (min, max) = arity(name)?;
+        if !REDUCERS.contains(&name)
+            || !(min..=max).contains(&args.len())
+            || !args.iter().any(settled)
+            || self.resolver.borrow_mut().results().is_none()
+        {
             return None;
         }
         let mut key = name.to_string();
-        let mut reduces = false;
         for arg in args {
             let part = match arg {
                 Expr::Value(value) => format!(" ={value:?}"),
-                Expr::Ref(index) => match <&[String; 2]>::try_from(self.references[*index].ids()) {
-                    Ok(column) if self.resolver.borrow().settled(column) => {
-                        reduces = true;
-                        format!(" {column:?}")
-                    }
-                    Ok(_) => return None,
-                    Err(_) => match self.operand(arg) {
+                Expr::Ref(index) if settled(arg) => {
+                    format!(" {:?}", self.references[*index].ids())
+                }
+                Expr::Ref(index) if self.references[*index].ids().len() == 1 => {
+                    let operand = self.operand(arg);
+                    self.read.borrow_mut().insert(*index, operand.clone());
+                    match operand {
                         Operand::Value(value) => format!(" {value:?}"),
                         Operand::Range(_) => return None,
-                    },
-                },
+                    }
+                }
                 _ => return None,
             };
             key.push_str(&part);
         }
-        reduces.then_some(key)
+        Some(key)
     }
 
     fn call(&self, name: &str, args: &[Expr]) -> Outcome<Value> {

@@ -172,11 +172,14 @@ fn a_reduction_of_settled_columns_runs_once_for_the_same_values() {
     struct Settled {
         sheet: Sheet,
         reads: usize,
-        results: HashMap<String, Result<Value, Failure>>,
+        scalars: usize,
+        results: Option<HashMap<String, Result<Value, Failure>>>,
     }
     impl Resolve for Settled {
         fn resolve(&mut self, reference: &Reference) -> Operand {
-            self.reads += usize::from(reference.ids().len() == 2);
+            let column = reference.ids().len() == 2;
+            self.reads += usize::from(column);
+            self.scalars += usize::from(!column);
             self.sheet.resolve(reference)
         }
 
@@ -185,33 +188,49 @@ fn a_reduction_of_settled_columns_runs_once_for_the_same_values() {
         }
 
         fn results(&mut self) -> Option<&mut HashMap<String, Result<Value, Failure>>> {
-            Some(&mut self.results)
+            self.results.as_mut()
         }
     }
     let mut settled = Settled {
         sheet: Sheet::new(),
         reads: 0,
-        results: HashMap::new(),
+        scalars: 0,
+        results: Some(HashMap::new()),
     };
-    for (source, expected, reads) in [
-        ("SUM($A)", "1284.5", 1),
-        ("$L / SUM($A)", "0.557", 0),
-        ("AVERAGE($A)", "428.1", 1),
-        ("SUM($A, $N)", "1284.5", 1),
-        ("SUM($A, \"10\")", "1294.5", 1),
-        ("SUM($A, 10)", "1294.5", 1),
-        ("COUNTIF($C, \"Food\")", "2", 1),
-        ("COUNTIF($C, \"Fun\")", "1", 1),
-        ("SUMIF($C, \"Food\", $A)", "84.5", 2),
-        ("COUNTIF($C, \"Food\") + SUMIF($C, \"Food\", $A)", "86.5", 0),
-        ("MAX($A) - MIN($A)", "815.5", 2),
-    ] {
+    let sources = [
+        ("SUM($A)", 1, 0),
+        ("$L / SUM($A)", 0, 1),
+        ("AVERAGE($A)", 1, 0),
+        ("SUM($A, $N)", 1, 1),
+        ("SUM($A, \"10\")", 1, 0),
+        ("SUM($A, 10)", 1, 0),
+        ("COUNTIF($C, \"Food\")", 1, 0),
+        ("COUNTIF($C, \"Fun\")", 1, 0),
+        ("SUMIF($C, \"Food\", $A)", 2, 0),
+        ("COUNTIF($C, \"Food\") + SUMIF($C, \"Food\", $A)", 0, 0),
+        ("MAX($A) - MIN($A)", 2, 0),
+    ];
+    for (source, reads, scalars) in sources {
         let formula = Formula::parse(&expand(source)).unwrap();
         for reads in [reads, 0] {
-            settled.reads = 0;
-            let shown = formula.evaluate(&mut settled).to_string();
-            assert!(shown.starts_with(expected), "{source}: {shown}");
-            assert_eq!(settled.reads, reads, "{source}");
+            (settled.reads, settled.scalars) = (0, 0);
+            assert_eq!(formula.evaluate(&mut settled).to_string(), shown(source));
+            assert_eq!(
+                (settled.reads, settled.scalars),
+                (reads, scalars),
+                "{source}"
+            );
         }
+    }
+    settled.results = None;
+    for (source, scalars) in [
+        ("SUM($A, $N)", 1),
+        ("SUM($N, $L)", 2),
+        ("COUNTIF($C, $L, $N)", 0),
+    ] {
+        settled.scalars = 0;
+        let formula = Formula::parse(&expand(source)).unwrap();
+        assert_eq!(formula.evaluate(&mut settled).to_string(), shown(source));
+        assert_eq!(settled.scalars, scalars, "{source}");
     }
 }
