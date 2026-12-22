@@ -51,6 +51,7 @@ impl Trigger {
 pub enum CellInput {
     Value(Cell),
     Trigger(FieldId),
+    TriggerRow,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -454,6 +455,7 @@ impl<S: Store> Workspace<S> {
                                     return Err(Error::WrongKind);
                                 }
                             }
+                            CellInput::TriggerRow => self.check_links(to, field, table)?,
                         }
                     }
                 }
@@ -550,6 +552,13 @@ impl<S: Store> Workspace<S> {
             };
         }
         Ok(setup)
+    }
+
+    fn check_links(&mut self, from: &BlockId, field: &FieldId, to: &BlockId) -> Result<(), Error> {
+        match database::link_target(self.table_doc(from)?, from, field)? {
+            Some(target) if target == *to => Ok(()),
+            _ => Err(Error::WrongKind),
+        }
     }
 
     fn check_value(&mut self, table: &BlockId, field: &FieldId, value: &Cell) -> Result<(), Error> {
@@ -1090,10 +1099,16 @@ impl<S: Store> Workspace<S> {
                     let (doc, index) = self.database_index(to)?;
                     let added = database::add_row(doc, index, to, Place::Last)?;
                     for (field, input) in cells {
+                        let own;
                         let value = match input {
                             CellInput::Value(value) => value,
                             CellInput::Trigger(from) => {
                                 triggering.get(from.as_str()).unwrap_or(&Cell::Empty)
+                            }
+                            CellInput::TriggerRow => {
+                                self.check_links(to, field, &table)?;
+                                own = Cell::Links(vec![row.clone()]);
+                                &own
                             }
                         };
                         self.write_set_cell(to, &added, field, value)?;

@@ -32,11 +32,14 @@ pub enum BridgeStepKind {
     Assign,
 }
 
+#[frb]
 #[derive(Debug, Clone, PartialEq)]
 pub struct BridgeStepCell {
     pub field: String,
     pub value: Option<BridgeCell>,
     pub from: Option<String>,
+    #[frb(default = false)]
+    pub from_row: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

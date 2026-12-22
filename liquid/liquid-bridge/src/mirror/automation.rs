@@ -193,14 +193,17 @@ impl BridgeTrigger {
 
 impl Mirror<BridgeStepCell> for (FieldId, CellInput) {
     fn mirror(self) -> BridgeStepCell {
+        let from_row = self.1 == CellInput::TriggerRow;
         let (value, from) = match self.1 {
             CellInput::Value(value) => (Some(value.mirror()), None),
             CellInput::Trigger(from) => (None, Some(from.mirror())),
+            CellInput::TriggerRow => (None, None),
         };
         BridgeStepCell {
             field: self.0.mirror(),
             value,
             from,
+            from_row,
         }
     }
 }
@@ -209,6 +212,7 @@ impl BridgeStepCell {
     fn to_core(&self) -> Result<(FieldId, CellInput), String> {
         let input = match given(&self.from, "from")? {
             Some(from) => CellInput::Trigger(from),
+            None if self.from_row => CellInput::TriggerRow,
             None => CellInput::Value(needed(&self.value, "value")?.to_core()?),
         };
         Ok((given(&self.field, "field")?, input))
