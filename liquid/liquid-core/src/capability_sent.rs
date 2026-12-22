@@ -78,22 +78,27 @@ impl<S: Store> Workspace<S> {
             let live = content.items.iter().find(|held| held.id.as_str() == item);
             let name = match live {
                 Some(held) => name_of(held.kind, &held.name),
-                None => self.deleted_name(content, item),
+                None => self.deleted_name(content, item)?,
             };
             found.extend(name.map(|name| (take_over, name)));
         }
         Ok(found)
     }
 
-    fn deleted_name(&mut self, content: &Content, item: &str) -> Option<CapabilityName> {
+    fn deleted_name(
+        &mut self,
+        content: &Content,
+        item: &str,
+    ) -> Result<Option<CapabilityName>, Error> {
         let page = CapabilityRef::Page(PageId::stored(item));
-        let code = CapabilityRef::Code(BlockId::stored(item));
-        let (kind, stored) = [page, code]
-            .iter()
-            .find_map(|item| self.capability_label(item))?;
+        let label = match self.capability_label(&page)? {
+            Some(label) => Some(label),
+            None => self.capability_label(&CapabilityRef::Code(BlockId::stored(item)))?,
+        };
         let mut items = content.items.iter();
-        let reused = items.any(|held| held.kind == kind && held.name == stored);
-        name_of(kind, &stored).filter(|_| !reused)
+        let unused = label
+            .filter(|(kind, stored)| !items.any(|held| held.kind == *kind && held.name == *stored));
+        Ok(unused.and_then(|(kind, stored)| name_of(kind, &stored)))
     }
 
     pub fn capabilities_for_host(

@@ -118,7 +118,7 @@ fn item_of(mutation: &Mutation) -> Option<CapabilityRef> {
 impl<S: Store> Workspace<S> {
     pub(crate) fn capability_title(&mut self, mutation: &Mutation) -> String {
         self.catalog_title(mutation).unwrap_or_else(|| {
-            let label = item_of(mutation).and_then(|item| self.capability_label(&item));
+            let label = item_of(mutation).and_then(|item| self.shown_label(&item));
             title(label, mutation)
         })
     }
@@ -191,8 +191,12 @@ impl<S: Store> Workspace<S> {
     }
 
     fn item_name(&mut self, item: &CapabilityRef) -> String {
-        let label = self.capability_label(item);
+        let label = self.shown_label(item);
         quoted(&label.map(|(_, name)| name).unwrap_or_default())
+    }
+
+    fn shown_label(&mut self, item: &CapabilityRef) -> Option<(Kind, String)> {
+        self.capability_label(item).ok().flatten()
     }
 
     fn name_in(&mut self, named: &Named, id: &str) -> String {
