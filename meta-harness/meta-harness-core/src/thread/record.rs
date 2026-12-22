@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+use std::collections::{HashMap, HashSet};
 
 use serde_json::Value;
 
@@ -35,13 +36,14 @@ pub(super) fn run_at(projection: &Projection, turn: u64) -> Result<&Value, Strin
 pub(super) fn checkpoints<'a>(
     projection: &'a Projection,
     statuses: &[&str],
-) -> std::collections::HashMap<u64, &'a Value> {
+) -> HashMap<u64, &'a Value> {
+    let repositories = repository_scopes(projection);
     projection
         .checkpoints
         .iter()
         .rev()
         .filter(|c| statuses.iter().any(|status| c["status"] == *status))
-        .filter(|c| !of_repository(projection, c))
+        .filter(|c| !of_any(&repositories, &c["scopeId"]))
         .filter_map(|c| {
             let ordinal = match c["appRunOrdinal"].as_u64() {
                 Some(0) => return None,
@@ -54,18 +56,20 @@ pub(super) fn checkpoints<'a>(
         .collect()
 }
 
-fn of_repository(projection: &Projection, checkpoint: &Value) -> bool {
+fn repository_scopes(projection: &Projection) -> HashSet<&str> {
     projection
         .scopes
         .iter()
-        .any(|scope| scope["id"] == checkpoint["scopeId"] && scope["repositoryPath"].is_string())
+        .filter(|scope| scope["repositoryPath"].is_string())
+        .filter_map(|scope| scope["id"].as_str())
+        .collect()
 }
 
-pub(super) fn predecessor(
-    projection: &Projection,
-    ready: &std::collections::HashMap<u64, &Value>,
-    turn: u64,
-) -> u64 {
+fn of_any(ids: &HashSet<&str>, id: &Value) -> bool {
+    id.as_str().is_some_and(|id| ids.contains(id))
+}
+
+pub(super) fn predecessor(projection: &Projection, ready: &HashMap<u64, &Value>, turn: u64) -> u64 {
     projection
         .runs
         .iter()
@@ -88,6 +92,17 @@ pub(super) fn turn_status(run: &Value) -> TurnStatus {
 pub(super) fn turns(projection: &Projection) -> Vec<Turn> {
     let prompts = projection.prompts();
     let ready = checkpoints(projection, &["ready"]);
+    let repositories = repository_scopes(projection);
+    let changed: HashSet<&str> = projection
+        .checkpoints
+        .iter()
+        .filter(|c| {
+            c["status"] == "ready"
+                && c["files"].as_array().is_some_and(|files| !files.is_empty())
+                && of_any(&repositories, &c["scopeId"])
+        })
+        .filter_map(|c| c["runId"].as_str())
+        .collect();
     projection
         .runs
         .iter()
@@ -116,12 +131,7 @@ pub(super) fn turns(projection: &Projection) -> Vec<Turn> {
                 removed: files.iter().map(|f| f.removed).sum(),
                 files,
                 checkpoint: checkpoint.is_some(),
-                repositories_changed: projection.checkpoints.iter().any(|c| {
-                    c["runId"] == run["id"]
-                        && c["status"] == "ready"
-                        && c["files"].as_array().is_some_and(|files| !files.is_empty())
-                        && of_repository(projection, c)
-                }),
+                repositories_changed: of_any(&changed, &run["id"]),
             }
         })
         .collect()

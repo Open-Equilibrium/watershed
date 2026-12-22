@@ -68,13 +68,17 @@ async fn a_thread_reports_its_other_checkouts_in_last_change_order_and_its_own_s
 
 #[tokio::test]
 async fn a_turn_diff_of_a_plain_folder_reaches_the_repositories_the_turn_changed() {
-    let turn = |scope: &str, ordinal: u64, status: &str, files: serde_json::Value| {
-        json!({"id":format!("{scope}-{ordinal}"),"scopeId":scope,"runId":format!("r{ordinal}"),
-            "appRunOrdinal":if scope=="root" {json!(ordinal)} else {json!(null)},
+    let checkpoint = |scope: &str,
+                      run: &str,
+                      app: serde_json::Value,
+                      ordinal: u64,
+                      status: &str,
+                      files: serde_json::Value| {
+        json!({"id":format!("{scope}-{ordinal}"),"scopeId":scope,"runId":run,"appRunOrdinal":app,
             "ordinalWithinScope":ordinal,"status":status,"files":files})
     };
     let records = projection(json!({
-        "runs":[run("r1",1,"completed","m1"),run("r2",2,"completed","m2")],
+        "runs":[run("run-a",1,"completed","m1"),run("run-b",2,"completed","m2")],
         "checkpointScopes":[
             {"id":"root","cwd":"/p"},
             {"id":"api","cwd":"/p/api","repositoryPath":"/p/api","label":"api"}
@@ -82,9 +86,9 @@ async fn a_turn_diff_of_a_plain_folder_reaches_the_repositories_the_turn_changed
         "checkpoints":[
             {"id":"api-0","scopeId":"api","runId":null,"appRunOrdinal":null,
                 "ordinalWithinScope":0,"status":"ready","files":[]},
-            turn("root",1,"missing",json!([])),
-            turn("root",2,"missing",json!([])),
-            turn("api",2,"ready",json!([{"path":"a.rs","kind":"modified","additions":1,"deletions":0}])),
+            checkpoint("root","run-a",json!(1),4,"missing",json!([])),
+            checkpoint("root","run-b",json!(2),5,"missing",json!([])),
+            checkpoint("api","run-b",json!(null),1,"ready",json!([{"path":"a.rs","kind":"modified","additions":1,"deletions":0}])),
         ]
     }));
     let (fake, thread) = follow_answering(records, 1, |tag, _, id| match tag {
