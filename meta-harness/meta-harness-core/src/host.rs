@@ -48,7 +48,7 @@ pub struct Host {
     server: tokio::sync::Mutex<Server>,
     pub(crate) client: Client,
     origin: String,
-    account_edits: tokio::sync::Mutex<()>,
+    settings_edits: tokio::sync::Mutex<()>,
 }
 
 pub(crate) fn each(value: &Value) -> impl Iterator<Item = &Value> {
@@ -66,7 +66,7 @@ impl Host {
             origin: server.origin.clone(),
             server: tokio::sync::Mutex::new(server),
             client,
-            account_edits: tokio::sync::Mutex::default(),
+            settings_edits: tokio::sync::Mutex::default(),
         })
     }
 

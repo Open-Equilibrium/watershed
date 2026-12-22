@@ -278,7 +278,7 @@ pub(crate) async fn read_limits(
         .await?;
     let config = client.call("server.getConfig", json!({})).await?;
     let mut limits = host_limits(&config, now_ms);
-    limits.extend(limit_sources::limits(client, &config, now_ms).await?);
+    limits.extend(limit_sources::limits(client, &config, now_ms).await);
     Ok(limits)
 }
 

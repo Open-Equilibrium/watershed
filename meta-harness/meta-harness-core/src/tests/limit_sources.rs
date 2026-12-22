@@ -1,8 +1,10 @@
-use serde_json::json;
+use std::sync::Mutex;
+
+use serde_json::{Value, json};
 
 use super::fake_t3::{Fake, chunk, fail, ok};
 use crate::host::limit_sources::{LimitSourceKind, NewLimitSource, add, remove, saved};
-use crate::host::usage::{read_limits, use_reset_credit};
+use crate::host::usage::{ProviderLimits, read_limits, use_reset_credit};
 use crate::t3::iso;
 
 const NOW: u64 = 1_796_644_800_000;
@@ -21,12 +23,63 @@ fn windows(used: u32) -> serde_json::Value {
         "windowDurationMins": 300, "resetsAt": iso(NOW + 60_000)}])
 }
 
+fn own() -> Value {
+    json!({"instanceId": "codex", "driver": "codex", "displayName": "Codex", "enabled": true,
+        "installed": true, "usageLimits": {"checkedAt": iso(NOW), "windows": windows(10)}})
+}
+
+fn assert_own(entry: &ProviderLimits) {
+    assert_eq!(
+        (entry.provider.as_str(), entry.source.is_none()),
+        ("Codex", true)
+    );
+    assert_eq!(entry.limits.windows[0].remaining_percent, 90);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_hosts_own_limits_stay_when_its_usage_limit_sources_do_not_answer() {
+    let fake = Fake::start(|tag, _, id| match tag {
+        "server.getConfig" => vec![ok(
+            id,
+            json!({"providers": [own()], "settings": {"usageLimitSources": {
+                "hub": {"kind": "cliproxy", "url": "https://hub.example:1/v0", "enabled": true},
+                "off": {"kind": "cliproxy", "url": "https://off", "enabled": false},
+                "quota": {"kind": "http", "label": "Quota", "url": "https://q", "enabled": true}}}}),
+        )],
+        _ => vec![ok(id, json!({}))],
+    })
+    .await;
+    let mut limits = read_limits(&fake.client().await, true, NOW).await.unwrap();
+    assert_own(&limits.remove(0));
+    let shown: Vec<_> = limits
+        .iter()
+        .map(|entry| {
+            let source = entry.source.as_ref().unwrap();
+            assert!(source.failed && source.account.is_none());
+            (
+                source.id.as_str(),
+                source.kind,
+                entry.provider.as_str(),
+                entry.limits.notice.as_deref(),
+            )
+        })
+        .collect();
+    let notice = Some("T3 did not answer with its usage providers.");
+    assert_eq!(
+        shown,
+        [
+            ("hub", LimitSourceKind::CliProxy, "hub.example:1", notice),
+            ("quota", LimitSourceKind::Http, "Quota", notice),
+        ]
+    );
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn the_accounts_of_usage_limit_sources_follow_the_hosts_own_with_what_went_wrong() {
     let fake = Fake::start(|tag, _, id| match tag {
         "server.getConfig" => vec![ok(
             id,
-            json!({"providers": [], "settings": {"usageLimitSources": {
+            json!({"providers": [own()], "settings": {"usageLimitSources": {
                 "hub": {"kind": "cliproxy", "url": "https://hub", "enabled": true}}}}),
         )],
         "subscribeServerConfig" => vec![
@@ -60,7 +113,8 @@ async fn the_accounts_of_usage_limit_sources_follow_the_hosts_own_with_what_went
         _ => vec![ok(id, json!({}))],
     })
     .await;
-    let limits = read_limits(&fake.client().await, true, NOW).await.unwrap();
+    let mut limits = read_limits(&fake.client().await, true, NOW).await.unwrap();
+    assert_own(&limits.remove(0));
     let shown: Vec<_> = limits
         .iter()
         .map(|entry| {
@@ -160,6 +214,48 @@ async fn a_host_without_usage_limit_sources_opens_no_settings_stream_for_them() 
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn usage_limit_sources_added_at_once_or_again_keep_one_entry_each() {
+    let sources = Mutex::new(json!({}));
+    let fake = Fake::start(move |tag, payload, id| {
+        let mut sources = sources.lock().unwrap();
+        for (source, entry) in payload["patch"]["usageLimitSources"]
+            .as_object()
+            .into_iter()
+            .flatten()
+        {
+            sources[source] = entry.clone();
+        }
+        vec![ok(
+            id,
+            match tag {
+                "server.getConfig" => json!({"settings": {"usageLimitSources": *sources}}),
+                _ => json!({}),
+            },
+        )]
+    })
+    .await;
+    let (client, edits) = (fake.client().await, tokio::sync::Mutex::default());
+    let (one, two) = (hub("https://hub/one", "key"), hub("https://hub/two", "key"));
+    let (first, second) = tokio::join!(add(&client, &edits, &one), add(&client, &edits, &two));
+    first.and(second).unwrap();
+    for source in [&one, &two] {
+        add(&client, &edits, source).await.unwrap();
+    }
+    let known: Vec<_> = saved(&client).await.unwrap();
+    let known: Vec<_> = known
+        .iter()
+        .map(|source| (source.id.as_str(), source.url.as_str()))
+        .collect();
+    assert_eq!(
+        known,
+        [
+            ("cliproxy-hub", "https://hub/one"),
+            ("cliproxy-hub-2", "https://hub/two")
+        ]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_usage_limit_source_is_saved_once_per_address_and_its_key_is_never_shown() {
     let fake = Fake::start(|tag, payload, id| match tag {
         "server.getConfig" => vec![ok(
@@ -180,18 +276,28 @@ async fn a_usage_limit_source_is_saved_once_per_address_and_its_key_is_never_sho
     assert_eq!(known[0].label.as_deref(), Some("Old"));
     assert!(!known[0].enabled);
 
-    add(&client, &hub(" https://hub.example:8318 ", " key "))
-        .await
-        .unwrap();
-    add(&client, &hub("https://hub.example:8318/two", "key"))
-        .await
-        .unwrap();
+    add(
+        &client,
+        &tokio::sync::Mutex::default(),
+        &hub(" https://hub.example:8318 ", " key "),
+    )
+    .await
+    .unwrap();
+    add(
+        &client,
+        &tokio::sync::Mutex::default(),
+        &hub("https://hub.example:8318/two", "key"),
+    )
+    .await
+    .unwrap();
     let quota = NewLimitSource {
         kind: LimitSourceKind::Http,
         label: None,
         ..hub("http://localhost/quota?team=1", "")
     };
-    add(&client, &quota).await.unwrap();
+    add(&client, &tokio::sync::Mutex::default(), &quota)
+        .await
+        .unwrap();
     remove(&client, "cliproxy-hub.example-8318").await.unwrap();
     let entry =
         |id: &str, entry: serde_json::Value| json!({"patch": {"usageLimitSources": {id: entry}}});
@@ -219,7 +325,9 @@ async fn a_usage_limit_source_is_saved_once_per_address_and_its_key_is_never_sho
 
     let refused = hub("https://hub", "refused-key");
     assert_eq!(
-        add(&client, &refused).await.unwrap_err(),
+        add(&client, &tokio::sync::Mutex::default(), &refused)
+            .await
+            .unwrap_err(),
         "T3 refused the key."
     );
     assert!(!format!("{refused:?}").contains("refused-key"));
@@ -244,7 +352,12 @@ async fn a_usage_limit_source_needs_a_plain_web_address_and_a_hub_its_key() {
         ),
         (hub("https://hub", " "), "A hub needs its management key."),
     ] {
-        assert_eq!(add(&client, &source).await.unwrap_err(), problem);
+        assert_eq!(
+            add(&client, &tokio::sync::Mutex::default(), &source)
+                .await
+                .unwrap_err(),
+            problem
+        );
     }
     assert!(fake.payloads("server.updateSettings").is_empty());
 }

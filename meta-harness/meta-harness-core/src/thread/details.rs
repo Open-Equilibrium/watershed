@@ -556,7 +556,7 @@ impl Thread {
     pub async fn source_limits(&self) -> Result<Vec<ProviderLimits>, String> {
         let config = self.client.call("server.getConfig", json!({})).await?;
         let now = now_ms();
-        let sources = limit_sources::limits(&self.client, &config, now).await?;
+        let sources = limit_sources::limits(&self.client, &config, now).await;
         if sources.is_empty() {
             return Ok(sources);
         }

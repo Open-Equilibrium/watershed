@@ -1,6 +1,9 @@
+use std::time::Duration;
+
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
+use tokio::sync::Mutex;
 
 use super::usage::{LimitsAccount, ProviderLimits, owned, reset_credits};
 use super::{Host, each};
@@ -8,7 +11,6 @@ use crate::event::{Secret, echoes};
 use crate::git::text;
 use crate::t3::{Client, millis};
 use crate::thread::details::limits_of;
-use crate::util::TIMEOUT;
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum LimitSourceKind {
@@ -84,7 +86,7 @@ impl Host {
     }
 
     pub async fn add_limit_source(&self, source: &NewLimitSource) -> Result<(), String> {
-        add(&self.client, source).await
+        add(&self.client, &self.settings_edits, source).await
     }
 
     pub async fn remove_limit_source(&self, id: &str) -> Result<(), String> {
@@ -112,9 +114,14 @@ pub(crate) async fn saved(client: &Client) -> Result<Vec<SavedLimitSource>, Stri
         .collect())
 }
 
-pub(crate) async fn add(client: &Client, source: &NewLimitSource) -> Result<(), String> {
+pub(crate) async fn add(
+    client: &Client,
+    edits: &Mutex<()>,
+    source: &NewLimitSource,
+) -> Result<(), String> {
     let (url, key) = (source.url.trim(), source.key.trim());
     let host = checked(source.kind, url, key)?;
+    let _edit = edits.lock().await;
     let config = client.call("server.getConfig", json!({})).await?;
     let id = id_for(&config, source.kind, url, &host);
     let mut entry = json!({
@@ -160,8 +167,12 @@ fn checked(kind: LimitSourceKind, url: &str, key: &str) -> Result<String, String
     if kind == LimitSourceKind::CliProxy && key.is_empty() {
         return Err("A hub needs its management key.".to_owned());
     }
-    let host = parsed.host_str().unwrap_or_default();
-    Ok(match parsed.port() {
+    Ok(host_of(&parsed).unwrap_or_default())
+}
+
+fn host_of(url: &Url) -> Option<String> {
+    let host = url.host_str()?;
+    Some(match url.port() {
         Some(port) => format!("{host}:{port}"),
         None => host.to_owned(),
     })
@@ -185,33 +196,64 @@ fn id_for(config: &Value, kind: LimitSourceKind, url: &str, host: &str) -> Strin
         .unwrap_or(base)
 }
 
-pub(crate) async fn limits(
-    client: &Client,
-    config: &Value,
-    now_ms: u64,
-) -> Result<Vec<ProviderLimits>, String> {
-    if !entries(config).any(|(_, source)| source["enabled"] != false) {
-        return Ok(Vec::new());
+const ANSWER: Duration = Duration::from_secs(10);
+const UNANSWERED: &str = "T3 did not answer with its usage providers.";
+
+pub(crate) async fn limits(client: &Client, config: &Value, now_ms: u64) -> Vec<ProviderLimits> {
+    let enabled: Vec<_> = entries(config)
+        .filter(|(_, source)| source["enabled"] != false)
+        .collect();
+    if enabled.is_empty() {
+        return Vec::new();
     }
-    let mut stream = client
-        .stream(
-            "subscribeServerConfig",
-            json!({"omitKeybindings": true, "usageLimitSources": true}),
-        )
-        .await?;
     let sources = async {
+        let mut stream = client
+            .stream(
+                "subscribeServerConfig",
+                json!({"omitKeybindings": true, "usageLimitSources": true}),
+            )
+            .await?;
         while let Some(event) = stream.recv().await {
             if event["type"] == "usageLimitSourcesUpdated" {
-                return Some(source_limits(&event["payload"]["sources"], now_ms));
+                return Ok(source_limits(&event["payload"]["sources"], now_ms));
             }
         }
-        None
+        Err(UNANSWERED.to_owned())
     };
-    tokio::time::timeout(TIMEOUT, sources)
+    tokio::time::timeout(ANSWER, sources)
         .await
-        .ok()
-        .flatten()
-        .ok_or_else(|| "T3 did not answer with its usage providers.".to_owned())
+        .unwrap_or_else(|_| Err(UNANSWERED.to_owned()))
+        .unwrap_or_else(|error| {
+            enabled
+                .into_iter()
+                .map(|(id, source)| unread(id, source, &error))
+                .collect()
+        })
+}
+
+fn unread(id: &str, source: &Value, error: &str) -> ProviderLimits {
+    let label =
+        owned(&source["label"]).or_else(|| host_of(&Url::parse(source["url"].as_str()?).ok()?));
+    failure(
+        LimitSource {
+            id: id.to_owned(),
+            kind: LimitSourceKind::of(&source["kind"]),
+            label: label.unwrap_or_else(|| id.to_owned()),
+            failed: true,
+            ..LimitSource::default()
+        },
+        error.to_owned(),
+    )
+}
+
+fn failure(source: LimitSource, notice: String) -> ProviderLimits {
+    let mut entry = ProviderLimits {
+        provider: source.label.clone(),
+        source: Some(source),
+        ..ProviderLimits::default()
+    };
+    entry.limits.notice = Some(notice);
+    entry
 }
 
 pub(crate) fn source_limits(sources: &Value, now_ms: u64) -> Vec<ProviderLimits> {
@@ -228,15 +270,7 @@ pub(crate) fn source_limits(sources: &Value, now_ms: u64) -> Vec<ProviderLimits>
                 instance: None,
                 models: None,
             };
-            let problem = problem(source).map(|notice| {
-                let mut entry = ProviderLimits {
-                    provider: from.label.clone(),
-                    source: Some(from.clone()),
-                    ..ProviderLimits::default()
-                };
-                entry.limits.notice = Some(notice);
-                entry
-            });
+            let problem = problem(source).map(|notice| failure(from.clone(), notice));
             let accounts =
                 each(&source["accounts"]).map(|account| hub_account(&from, account, now_ms));
             let quotas =
