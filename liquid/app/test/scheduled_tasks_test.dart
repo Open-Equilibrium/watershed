@@ -5,6 +5,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
     show Int64List;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/permissions_menu.dart';
+import 'package:liquid/src/agent/routine_dialog.dart';
 import 'package:liquid/src/agent/scheduled_tasks_pane.dart';
 import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/scheduled_tasks.dart';
@@ -430,7 +431,7 @@ void main() {
     expectOne(find.text('On webhook · listening'));
     await choose(tester, 'Triage', 'Edit');
     expectOne(find.textContaining('/api/hooks/a/token-0'));
-    expectOne(find.textContaining('x-hub-signature-256, as hex after'));
+    expectOne(find.text('x-hub-signature-256'));
     expectOne(find.text('opened, edited'));
 
     await tap(tester, find.text('Rotate…'));
@@ -522,6 +523,126 @@ void main() {
     expect(mac.newTasks.single.filters.single.values, ['opened']);
     expectOne(find.textContaining('/api/hooks/task-8/token-0'));
     await tap(tester, find.text('Done'));
+  });
+
+  final signatureSwitch = find.byKey(const Key('signature-required'));
+  const secretKey = Key('signature-secret');
+
+  testWidgets('a new webhook task takes its signing secret once, keeps it out '
+      'of sight and drops it when saved', (tester) async {
+    await show(tester, const []);
+    await tap(tester, find.text('New task'));
+    await tap(tester, find.text('Webhook'));
+    await tester.ensureVisible(signatureSwitch);
+    await tap(tester, signatureSwitch);
+    expectOne(find.text('Shared secret'));
+    await tap(tester, find.text('Create task'));
+    expectOne(find.text('Enter the signature header and secret.'));
+    expect(mac.newTasks, isEmpty);
+
+    await tester.ensureVisible(find.byKey(secretKey));
+    await tester.enterText(find.byKey(secretKey), 'fake-signing-secret');
+    await tester.pump();
+    final typed = tester.widget<EditableText>(
+      find.descendant(
+        of: find.byKey(secretKey),
+        matching: find.byType(EditableText),
+      ),
+    );
+    expect(typed.obscureText, isTrue);
+    expect(find.byTooltip('Show Signing secret'), findsNothing);
+    expect(
+      semanticsText(tester.getSemantics(find.byType(RoutineDialog))),
+      isNot(contains('fake-signing-secret')),
+    );
+    mac.failures['addScheduledTask'] = 'The connection closed.';
+    await tap(tester, find.text('Create task'));
+    await tap(tester, find.text('Create task'));
+    for (final task in mac.newTasks) {
+      final BridgeSignatureEdit(:check, :secret) = task.signature!;
+      expect(
+        check,
+        const BridgeWebhookSignature(
+          header: 'x-hub-signature-256',
+          encoding: 'hex',
+          prefix: 'sha256=',
+        ),
+      );
+      expect(secret!.value, 'fake-signing-secret');
+    }
+    expect(mac.newTasks, hasLength(2));
+    expect(typed.controller.text, isEmpty);
+    expectOne(find.textContaining('/api/hooks/task-8/'));
+    expect(
+      '${mac.calls} ${[for (final said in state.notices.value) said.text]}',
+      isNot(contains('fake-signing-secret')),
+    );
+  });
+
+  testWidgets('a set signing secret is replaced only by a new one, and a save '
+      'that ends the check asks first', (tester) async {
+    const signature = BridgeWebhookSignature(
+      header: 'x-signature',
+      encoding: 'hex',
+      prefix: '',
+    );
+    await show(tester, [
+      _task(
+        'a',
+        'Triage',
+        schedule: _onWebhook,
+        delivery: null,
+        setup: _setup(),
+        webhook: const BridgeWebhookSettings(signature: signature, filters: []),
+      ),
+    ]);
+    Future<void> save(void Function() expected) async {
+      await tap(tester, find.text('Save'));
+      expected();
+    }
+
+    await choose(tester, 'Triage', 'Edit');
+    expectOne(find.text('Unchanged'));
+    expectOne(find.textContaining('A signing secret is set'));
+    await save(() => expect(mac.taskEdits.last.signature, isNull));
+
+    await choose(tester, 'Triage', 'Edit');
+    await tester.ensureVisible(find.text('base64'));
+    await tap(tester, find.text('base64'));
+    await save(() {
+      final sent = mac.taskEdits.last.signature!;
+      expect((sent.check!.encoding, sent.secret), ('base64', null));
+    });
+
+    await choose(tester, 'Triage', 'Edit');
+    await tester.enterText(find.byKey(secretKey), 'fake-new-secret');
+    await save(() {
+      final sent = mac.taskEdits.last.signature!;
+      expect((sent.check, sent.secret!.value), (signature, 'fake-new-secret'));
+    });
+
+    for (final end in [signatureSwitch, find.text('Every')]) {
+      final saved = mac.taskEdits.length;
+      await choose(tester, 'Triage', 'Edit');
+      await tester.ensureVisible(end);
+      await tap(tester, end);
+      await tap(tester, find.text('Save'));
+      expectOne(find.text('End the signature check?'));
+      await tap(tester, find.text('Cancel').last);
+      expect(mac.taskEdits, hasLength(saved));
+      await tap(tester, find.text('Save'));
+      await tap(tester, find.text('End signature check'));
+      expect(mac.taskEdits, hasLength(saved + 1));
+    }
+    final [bySwitch, byKind] = mac.taskEdits.sublist(3);
+    expect(
+      bySwitch.signature,
+      isA<BridgeSignatureEdit>().having((edit) => edit.check, 'check', isNull),
+    );
+    expect(
+      (byKind.schedule!.kind, byKind.signature),
+      (BridgeScheduleKind.interval, null),
+    );
   });
 
   testWidgets('the deliveries of a webhook task say what became of each '

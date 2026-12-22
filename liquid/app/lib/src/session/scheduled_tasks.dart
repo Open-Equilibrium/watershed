@@ -108,6 +108,7 @@ class ScheduledTasks extends ChangeNotifier {
         schedule: task.schedule!,
         delivery: task.delivery ?? BridgeDelivery.queue,
         filters: task.filters ?? const [],
+        signature: task.signature,
         setup: BridgeTaskSetup(
           project: task.project!,
           destination: task.destination!,

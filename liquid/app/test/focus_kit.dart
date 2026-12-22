@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/theme/theme.dart';
@@ -82,4 +83,17 @@ Future<void> pumpApp(
     ),
   );
   await tester.pumpAndSettle();
+}
+
+String semanticsText(SemanticsNode node) {
+  final text = StringBuffer()
+    ..write(node.label)
+    ..write(node.value)
+    ..write(node.hint)
+    ..write(node.tooltip);
+  node.visitChildren((child) {
+    text.write(semanticsText(child));
+    return true;
+  });
+  return text.toString();
 }

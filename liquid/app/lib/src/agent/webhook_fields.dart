@@ -291,19 +291,3 @@ class WebhookFilterFields extends StatelessWidget {
     );
   }
 }
-
-class WebhookSignatureField extends StatelessWidget {
-  const WebhookSignatureField(this.signature, {super.key});
-
-  final BridgeWebhookSignature signature;
-
-  @override
-  Widget build(BuildContext context) => DialogField(
-    'Signature',
-    notes: [
-      'Requests need an HMAC-SHA256 signature in the header '
-          '${signature.header}, as ${signature.encoding}'
-          '${signature.prefix.isEmpty ? '' : ' after “${signature.prefix}”'}.',
-    ],
-  );
-}

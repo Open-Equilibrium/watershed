@@ -15,10 +15,12 @@ import '../session/agents_state.dart';
 import '../session/task_setup.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../workspace/confirm_danger.dart';
 import 'card_automations.dart';
 import 'dialog_field.dart';
 import 'task_setup_fields.dart';
 import 'webhook_fields.dart';
+import 'webhook_signature.dart';
 
 enum Runs { every, atTime, once, webhook }
 
@@ -88,6 +90,10 @@ class _RoutineDialogState extends State<RoutineDialog> {
     widget.task?.webhook?.filters ?? const [],
   );
 
+  late final _signature = WebhookSignatureDraft(
+    widget.task?.webhook?.signature,
+  );
+
   bool get _wasWebhook =>
       widget.task?.automation.schedule.kind == BridgeScheduleKind.webhook;
 
@@ -150,6 +156,7 @@ class _RoutineDialogState extends State<RoutineDialog> {
     }
     _setup?.dispose();
     _filters.dispose();
+    _signature.dispose();
     super.dispose();
   }
 
@@ -215,6 +222,21 @@ class _RoutineDialogState extends State<RoutineDialog> {
     });
   }
 
+  bool get _endsCheck =>
+      widget.task?.webhook?.signature != null &&
+      (_runs != Runs.webhook || _signature.ends);
+
+  Future<bool> _confirmEnd() => confirmDanger(
+    context,
+    title: 'End the signature check?',
+    action: 'End signature check',
+    text: _runs == Runs.webhook
+        ? 'Then anyone who has the URL can start this task. T3 deletes the '
+              'signing secret.'
+        : 'T3 deletes the signing secret. A later webhook needs it entered '
+              'again.',
+  );
+
   Future<void> _save() async {
     final prompt = _prompt.text.trim();
     setState(() => _problem = null);
@@ -230,11 +252,16 @@ class _RoutineDialogState extends State<RoutineDialog> {
       return;
     }
     final filters = _filterable && _filters.changed;
-    final problem = _setup?.missing ?? (filters ? _filters.problem : null);
+    final signature = _filterable && _signature.changed;
+    final problem =
+        _setup?.missing ??
+        (filters ? _filters.problem : null) ??
+        (signature ? _signature.problem : null);
     if (problem != null) {
       _refuse(problem);
       return;
     }
+    if (_endsCheck && !await _confirmEnd() || !mounted) return;
     final setup = _setup?.changes;
     final title = _title.text.trim();
     setState(() => _saving = true);
@@ -250,6 +277,7 @@ class _RoutineDialogState extends State<RoutineDialog> {
         schedule: schedule,
         delivery: _delivers == task?.automation.delivery ? null : _delivers,
         filters: filters ? _filters.filters : null,
+        signature: signature ? _signature.edit : null,
         project: setup?.project,
         destination: setup?.destination,
         workspace: setup?.workspace,
@@ -260,6 +288,7 @@ class _RoutineDialogState extends State<RoutineDialog> {
     if (!mounted) return;
     setState(() => _saving = false);
     if (added == null) return;
+    _signature.forget();
     if (added.webhook case final webhook?) {
       setState(() => _webhook = webhook);
     } else {
@@ -272,10 +301,10 @@ class _RoutineDialogState extends State<RoutineDialog> {
     spacing: WsMetrics.space4,
     children: [
       if (_wasWebhook) ?widget.address,
-      if (_wasWebhook)
-        if (widget.task?.webhook?.signature case final signature?)
-          WebhookSignatureField(signature),
-      if (_filterable) WebhookFilterFields(_filters),
+      if (_filterable) ...[
+        WebhookFilterFields(_filters),
+        WebhookSignatureFields(_signature),
+      ],
       Text(
         'The prompt can use {{body.path}}, {{headers.name}}, {{query.name}}, '
         '{{body}} and {{request}}. Only what it names reaches the agent.',
