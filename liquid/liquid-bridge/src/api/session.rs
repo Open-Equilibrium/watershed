@@ -1076,6 +1076,11 @@ pub struct BridgeSubscription {
 
 const UNSTREAMED: usize = 4;
 
+#[flutter_rust_bridge::frb(sync)]
+pub fn call_unanswered(error: String) -> bool {
+    meta_harness_core::remote::may_pass(&error)
+}
+
 #[flutter_rust_bridge::frb(opaque)]
 pub struct AgentSession {
     pub(crate) thread: Thread,

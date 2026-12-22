@@ -1,10 +1,11 @@
+use meta_harness_core::remote::Stream;
 use meta_harness_core::{CommandOutputFrame, CommandOutputKind, ItemId};
 
 use crate::api::session::{AgentSession, RUNTIME};
 use crate::frb_generated::StreamSink;
 use crate::screen::{Color, Pen, Screen};
 use crate::state::locked;
-use crate::stream::{attach_results, next_item, reconnect};
+use crate::stream::{Items, attach_results, follow_items};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeOutputStyle {
@@ -84,6 +85,12 @@ fn color(color: Color) -> Option<i64> {
     }
 }
 
+impl Items<CommandOutputFrame> for Stream<CommandOutputFrame> {
+    async fn next(&mut self) -> Result<Option<CommandOutputFrame>, String> {
+        self.recv().await
+    }
+}
+
 impl AgentSession {
     pub fn command_output(
         &self,
@@ -99,32 +106,13 @@ impl AgentSession {
         let thread = self.thread.clone();
         attach_results(sink, move |mut deliver| {
             RUNTIME.spawn(async move {
-                while let Some(opened) = reconnect(&mut ended, || thread.command_output(item)).await
-                {
-                    let mut frames = match opened {
-                        Ok(frames) => frames,
-                        Err(error) => {
-                            deliver(Err(error));
-                            return;
-                        }
-                    };
-                    let mut output = Output::new();
-                    loop {
-                        match next_item(&mut ended, frames.recv()).await {
-                            Some(Err(error))
-                                if meta_harness_core::remote::connection_lost(&error) =>
-                            {
-                                break;
-                            }
-                            Some(frame) => {
-                                if !deliver(frame.map(|frame| output.take(&frame))) {
-                                    return;
-                                }
-                            }
-                            None => return,
-                        }
-                    }
-                }
+                let mut output = Output::new();
+                follow_items(
+                    &mut ended,
+                    || thread.command_output(item),
+                    |frame| deliver(frame.map(|frame| output.take(&frame))),
+                )
+                .await;
             });
             Ok(())
         })
