@@ -390,8 +390,9 @@ impl<S: Store> Workspace<S> {
                 }
             }
             (Mutation::ImportMarkdown { area, .. }, _) => {
+                let touched: HashSet<&Document> = written.touched.iter().collect();
                 for entry in self.pages(area)? {
-                    if written.touched.contains(&Document::Page(entry.id.clone())) {
+                    if touched.contains(&Document::Page(entry.id.clone())) {
                         writes.push(page_entry(&entry.id, &entry.title));
                     }
                 }

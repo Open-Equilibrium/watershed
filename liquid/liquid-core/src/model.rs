@@ -382,6 +382,35 @@ pub(crate) fn insert_under(
     Ok(entry)
 }
 
+pub(crate) type LastKeys = HashMap<Option<String>, Option<String>>;
+
+pub(crate) fn insert_last(
+    doc: &mut AutoCommit,
+    map: &ObjId,
+    id: &str,
+    parent: Option<&str>,
+    last: &mut LastKeys,
+    fields: &[(&str, &str)],
+) -> Result<(), Error> {
+    let above = parent.map(str::to_string);
+    let before = match last.get(&above) {
+        Some(key) => key.clone(),
+        None => siblings(doc, map, parent)
+            .last()
+            .and_then(Entry::sort)
+            .map(str::to_string),
+    };
+    let sort = crate::sort_key::between(before.as_deref(), None)?;
+    let entry = insert_in(doc, map, id, fields)?;
+    doc.put(&entry, SORT, sort.as_str())?;
+    if let Some(parent) = parent {
+        doc.put(&entry, PARENT, parent)?;
+    }
+    last.insert(above, Some(sort));
+    last.insert(Some(id.to_string()), None);
+    Ok(())
+}
+
 pub(crate) fn move_under(
     doc: &mut AutoCommit,
     map: &ObjId,
