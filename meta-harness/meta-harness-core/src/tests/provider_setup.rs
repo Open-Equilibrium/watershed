@@ -1,3 +1,6 @@
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
 use serde_json::{Value, json};
 
 use super::fake_t3::{Fake, chunk, fail, ok};
@@ -9,6 +12,7 @@ use crate::host::provider_setup::{
 
 const INSTALL: &str = "provider.install.subscribe";
 const AUTH: &str = "provider.auth.subscribe";
+const GONE: &str = "This provider instance is no longer available.";
 
 fn here(name: &str) -> SetupClient {
     SetupClient {
@@ -30,13 +34,17 @@ fn idle_install() -> Value {
         "message": null})
 }
 
-fn refusal(why: &str) -> Value {
-    json!([{"_tag": "Fail", "error": {"_tag": "ProviderSetupError", "instanceId": "codex",
+fn refusal(instance: &str, why: &str) -> Value {
+    json!([{"_tag": "Fail", "error": {"_tag": "ProviderSetupError", "instanceId": instance,
         "operation": "subscribe", "detail": why}}])
 }
 
 fn auth(phase: &str, interaction: Value) -> Value {
-    json!({"instanceId": "codex", "phase": phase, "flowId": "flow-1", "authorizationUrl": null,
+    auth_of("codex", phase, interaction)
+}
+
+fn auth_of(instance: &str, phase: &str, interaction: Value) -> Value {
+    json!({"instanceId": instance, "phase": phase, "flowId": "flow-1", "authorizationUrl": null,
     "expiresAt": null, "message": null, "interaction": interaction, "methods": [
         {"id": "chatgpt", "name": "ChatGPT", "description": "Use your plan.", "type": "agent"},
         {"id": "apiKey", "name": "API key", "description": null, "type": "credentials"},
@@ -58,6 +66,18 @@ async fn host_showing(state: Value) -> Fake {
         AUTH => vec![chunk(id, vec![state.clone()])],
         "provider.auth.start" => vec![ok(id, state.clone())],
         _ => vec![ok(id, json!({}))],
+    })
+    .await
+}
+
+async fn rebuilt_after(refusals: usize) -> Fake {
+    let asked = AtomicUsize::new(0);
+    Fake::start(move |tag, _, id| match tag {
+        AUTH if asked.fetch_add(1, Ordering::SeqCst) < refusals => {
+            vec![fail(id, refusal("codex", GONE))]
+        }
+        AUTH => vec![chunk(id, vec![auth("idle", Value::Null)])],
+        _ => vec![chunk(id, vec![idle_install()])],
     })
     .await
 }
@@ -178,10 +198,21 @@ async fn a_sign_in_page_opens_over_https_only() {
         "https://",
         "https://user:pass@auth.example/",
         "https://auth.example/a b",
+        "https://auth.example\\@evil.example/",
+        "https://auth.example/\u{202e}evil",
+        "https://auth.example/?next=\u{2066}evil",
+        "https://auth\u{200b}.example/",
+        "https://auth.example/\u{7}",
     ] {
         let shown = step(auth("waiting", browser(url, json!({}))), &here("liquid")).await;
-        assert_eq!(shown, Some(SignInStep::UnsafeLink), "{url}");
+        assert_eq!(shown, Some(SignInStep::UnsafeLink), "{url:?}");
     }
+    let written = browser("HTTPS://Auth.Exämple/päth", json!({}));
+    let shown = step(auth("waiting", written), &here("liquid")).await;
+    let Some(SignInStep::Browser { url, .. }) = shown else {
+        panic!("{shown:?}");
+    };
+    assert_eq!(&*url, "https://auth.xn--exmple-cua/p%C3%A4th");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -269,8 +300,8 @@ async fn only_the_client_that_started_a_sign_in_sees_and_steers_it() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_provider_shows_the_half_of_its_setup_that_t3_offers() {
     let fake = Fake::start(|tag, _, id| match tag {
-        AUTH => vec![chunk(id, vec![auth("idle", Value::Null)])],
-        _ => vec![fail(id, refusal("not available"))],
+        AUTH => vec![chunk(id, vec![auth_of("cursor", "idle", Value::Null)])],
+        _ => vec![fail(id, refusal("cursor", "not available"))],
     })
     .await;
     let signs = SignIns::default();
@@ -279,29 +310,91 @@ async fn a_provider_shows_the_half_of_its_setup_that_t3_offers() {
         .unwrap();
     let ProviderSetup { install, sign_in } = setup.current();
     assert!(install.is_none() && sign_in.is_some());
-    let neither = Fake::start(|_, _, id| vec![fail(id, refusal("not available"))]).await;
+    let neither = Fake::start(|_, _, id| vec![fail(id, refusal("pi", "not available"))]).await;
     let refused = follow(&neither.client().await, &signs, "pi", &here("liquid")).await;
     assert_eq!(refused.err().as_deref(), Some("not available"));
+    for (fake, instance) in [(fake, "cursor"), (neither, "pi")] {
+        for tag in [INSTALL, AUTH] {
+            assert_eq!(fake.payloads(tag), [json!({"instanceId": instance})]);
+        }
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_provider_that_t3_rebuilds_is_waited_for_and_its_old_setup_ends() {
-    const GONE: &str = "This provider instance is no longer available.";
-    let asked = std::sync::atomic::AtomicUsize::new(0);
-    let fake = Fake::start(move |tag, _, id| match tag {
-        AUTH if asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 => {
-            vec![fail(id, refusal(GONE))]
-        }
-        AUTH => vec![chunk(id, vec![auth("idle", Value::Null)])],
-        _ => vec![chunk(id, vec![idle_install()])],
-    })
-    .await;
+    let fake = rebuilt_after(1).await;
     let signs = SignIns::default();
     let client = fake.client().await;
     let mut setup = follow(&client, &signs, "codex", &here("liquid"))
         .await
         .unwrap();
     assert!(setup.current().sign_in.is_some());
-    fake.end(AUTH, refusal(GONE));
+    fake.end(AUTH, refusal("codex", GONE));
     assert_eq!(within("the end", setup.changed()).await, None);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_half_that_t3_rebuilds_for_long_joins_the_open_setup() {
+    let fake = rebuilt_after(10).await;
+    let signs = SignIns::default();
+    let mut setup = follow(&fake.client().await, &signs, "codex", &here("liquid"))
+        .await
+        .unwrap();
+    let first = setup.current();
+    assert!(first.install.is_some() && first.sign_in.is_none());
+    let mut running = idle_install();
+    running["phase"] = json!("downloading");
+    fake.push(INSTALL, vec![running]);
+    let shown = within("the progress", setup.changed()).await.unwrap();
+    assert_eq!(shown.install.unwrap().phase, InstallPhase::Downloading);
+    let shown = within("the sign-in", setup.changed()).await.unwrap();
+    assert_eq!(shown.sign_in.unwrap().phase, SignInPhase::Idle);
+    assert_eq!(shown.install.unwrap().phase, InstallPhase::Downloading);
+    fake.push(AUTH, vec![auth("starting", Value::Null)]);
+    let shown = within("the next step", setup.changed()).await.unwrap();
+    assert_eq!(shown.sign_in.unwrap().phase, SignInPhase::Starting);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_started_sign_in_belongs_to_the_client_that_started_it() {
+    let started = Arc::new(AtomicBool::new(false));
+    let now = started.clone();
+    let page = "https://auth.openai.com/authorize";
+    let fake = Fake::start(move |tag, _, id| {
+        let waiting = auth("waiting", browser(page, json!({"requiresConsent": true})));
+        match tag {
+            "provider.auth.start" => {
+                now.store(true, Ordering::SeqCst);
+                vec![ok(id, waiting)]
+            }
+            AUTH if now.load(Ordering::SeqCst) => vec![chunk(id, vec![waiting])],
+            AUTH => vec![chunk(id, vec![auth("idle", Value::Null)])],
+            INSTALL => vec![chunk(id, vec![idle_install()])],
+            _ => vec![ok(id, json!({}))],
+        }
+    })
+    .await;
+    let client = fake.client().await;
+    let (signs, liquid, other) = (SignIns::default(), here("liquid"), here("other"));
+    let sign_in = async |who: &SetupClient| {
+        let setup = follow(&client, &signs, "codex", who).await.unwrap();
+        setup.current().sign_in.unwrap()
+    };
+    assert_eq!(sign_in(&liquid).await.phase, SignInPhase::Idle);
+    start(&client, &signs, "codex", None, &liquid)
+        .await
+        .unwrap();
+    assert!(started.load(Ordering::SeqCst));
+    let shown = sign_in(&liquid).await;
+    assert_eq!(shown.flow.as_deref(), Some("flow-1"));
+    assert!(matches!(shown.step, Some(SignInStep::Browser { .. })));
+    assert_eq!(sign_in(&other).await.step, None);
+    let refused = accept(&client, &signs, "codex", "flow-1", "i-1", &other).await;
+    assert!(refused.unwrap_err().contains("another client"));
+    accept(&client, &signs, "codex", "flow-1", "i-1", &liquid)
+        .await
+        .unwrap();
+    cancel(&client, &signs, "codex", "flow-1", &liquid)
+        .await
+        .unwrap();
 }

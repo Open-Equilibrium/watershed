@@ -10,11 +10,15 @@ use super::{Host, each, text};
 use crate::Secret;
 use crate::t3::{Client, Failure, Subscription, Watch};
 use crate::util::lock;
+use crate::visible::visible_name;
 
+const INSTALL: &str = "provider.install.subscribe";
+const AUTH: &str = "provider.auth.subscribe";
 const ELSEWHERE: &str = "Sign-in is in progress in another client.";
 const REBUILT: &str = "This provider instance is no longer available.";
 const REBUILD_TRIES: usize = 8;
 const REBUILD_PAUSE: Duration = Duration::from_millis(250);
+const LONG_REBUILD_PAUSE: Duration = Duration::from_secs(1);
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -193,9 +197,7 @@ pub(crate) async fn start(
     client: &SetupClient,
 ) -> Result<(), String> {
     let _start = signs.starting.lock().await;
-    let (state, _) = opened(t3, "provider.auth.subscribe", instance)
-        .await
-        .map_err(why)?;
+    let (state, _) = opened(t3, AUTH, instance).await.map_err(why)?;
     let current = sign_in_of(&state, client.same_machine);
     if current.phase.active() {
         signs.check(instance, client)?;
@@ -270,10 +272,28 @@ fn why(failure: Failure) -> String {
     }
 }
 
-async fn next(stream: &mut Option<Subscription>) -> Option<Value> {
-    match stream {
-        Some(open) => open.recv().await,
-        None => std::future::pending().await,
+async fn keep(
+    t3: &Client,
+    tag: &str,
+    instance: &str,
+    mut half: Result<Subscription, Failure>,
+    tell: impl Fn(&Value),
+) {
+    while rebuilding(&half) {
+        tokio::time::sleep(LONG_REBUILD_PAUSE).await;
+        half = opened(t3, tag, instance).await.map(|(state, stream)| {
+            tell(&state);
+            stream
+        });
+    }
+    match half {
+        Ok(mut stream) => {
+            while let Some(state) = stream.recv().await {
+                tell(&state);
+            }
+        }
+        Err(Failure::Refused(_)) => std::future::pending().await,
+        Err(Failure::ConnectionLost) => {}
     }
 }
 
@@ -289,10 +309,7 @@ pub(crate) async fn follow(
 ) -> Result<Watch<ProviderSetup>, String> {
     let mut tries = 1;
     let (installs, auths) = loop {
-        let halves = tokio::join!(
-            opened(t3, "provider.install.subscribe", instance),
-            opened(t3, "provider.auth.subscribe", instance),
-        );
+        let halves = tokio::join!(opened(t3, INSTALL, instance), opened(t3, AUTH, instance),);
         if tries == REBUILD_TRIES || !(rebuilding(&halves.0) || rebuilding(&halves.1)) {
             break halves;
         }
@@ -303,13 +320,14 @@ pub(crate) async fn follow(
         (Err(Failure::Refused(_)), Err(failure))
         | (Err(failure @ Failure::ConnectionLost), _)
         | (_, Err(failure @ Failure::ConnectionLost)) => return Err(why(failure)),
-        (installs, auths) => (installs.ok(), auths.ok()),
+        halves => halves,
     };
-    let (instance, client) = (instance.to_owned(), client.clone());
+    let (t3, instance, client) = (t3.clone(), instance.to_owned(), client.clone());
     let owners = signs.owners.clone();
+    let asked = instance.clone();
     let shown = move |state: &Value| {
         let sign_in = sign_in_of(state, client.same_machine);
-        if sign_in.phase.active() && lock(&owners).get(&instance) != Some(&client) {
+        if sign_in.phase.active() && lock(&owners).get(&asked) != Some(&client) {
             return ProviderSignIn {
                 flow: None,
                 step: None,
@@ -319,25 +337,26 @@ pub(crate) async fn follow(
         }
         sign_in
     };
-    let (state, mut installs) = installs.unzip();
-    let install = state.as_ref().map(install_of);
-    let (state, mut auths) = auths.unzip();
-    let sign_in = state.as_ref().map(&shown);
-    let mut setup = ProviderSetup { install, sign_in };
-    let (sender, latest) = tokio::sync::watch::channel(setup.clone());
+    let mut setup = ProviderSetup::default();
+    let installs = installs.map(|(state, stream)| {
+        setup.install = Some(install_of(&state));
+        stream
+    });
+    let auths = auths.map(|(state, stream)| {
+        setup.sign_in = Some(shown(&state));
+        stream
+    });
+    let (sender, latest) = tokio::sync::watch::channel(setup);
     let task = tokio::spawn(async move {
-        loop {
-            let told = tokio::select! {
-                state = next(&mut installs) => {
-                    state.map(|state| setup.install = Some(install_of(&state)))
-                }
-                state = next(&mut auths) => {
-                    state.map(|state| setup.sign_in = Some(shown(&state)))
-                }
-            };
-            if told.is_none() || sender.send(setup.clone()).is_err() {
-                break;
-            }
+        let install = |state: &Value| {
+            sender.send_modify(|setup| setup.install = Some(install_of(state)));
+        };
+        let sign_in = |state: &Value| {
+            sender.send_modify(|setup| setup.sign_in = Some(shown(state)));
+        };
+        tokio::select! {
+            () = keep(&t3, INSTALL, &instance, installs, install) => {}
+            () = keep(&t3, AUTH, &instance, auths, sign_in) => {}
         }
     });
     Ok(Watch::of(latest, task))
@@ -391,10 +410,10 @@ fn step_of(state: &Value, same_machine: bool) -> Option<SignInStep> {
         _ => return Some(SignInStep::Typed),
     };
     let url = url.as_str()?;
-    if !opens_safely(url) {
+    let Some(url) = safe_address(url) else {
         return Some(SignInStep::UnsafeLink);
-    }
-    let url = Secret::from(url.to_owned());
+    };
+    let url = Secret::from(url);
     if interaction["type"] == "deviceCode" {
         return Some(SignInStep::DeviceCode {
             url,
@@ -411,12 +430,15 @@ fn step_of(state: &Value, same_machine: bool) -> Option<SignInStep> {
     })
 }
 
-fn opens_safely(address: &str) -> bool {
-    !address.contains(char::is_whitespace)
-        && Url::parse(address).is_ok_and(|url| {
-            url.scheme() == "https"
-                && url.has_host()
-                && url.username().is_empty()
-                && url.password().is_none()
-        })
+pub(super) fn safe_address(address: &str) -> Option<String> {
+    let misleading = |c: char| c == '\\' || c.is_whitespace() || c.is_control();
+    if address.contains(misleading) || visible_name(address) != address {
+        return None;
+    }
+    let url = Url::parse(address).ok()?;
+    let plain = url.scheme() == "https"
+        && url.has_host()
+        && url.username().is_empty()
+        && url.password().is_none();
+    plain.then(|| url.into())
 }

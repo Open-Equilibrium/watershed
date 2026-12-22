@@ -4,6 +4,7 @@ use serde_json::{Value, json};
 
 use super::Host;
 use super::provider_instances::{custom_models, removable, takes_models};
+use super::provider_setup::safe_address;
 use super::provider_update::{ProviderUpdate, update_of};
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
@@ -101,7 +102,7 @@ fn offer_of(provider: &Value, stored: &Value, system: &Value) -> Option<SetupOff
     let can_install = setup["canInstall"] == true;
     let can_sign_in = setup["canAuthenticate"] == true;
     let checking = !installed && provider["status"] == "warning" && *auth == "unknown";
-    let missing = if provider["enabled"] == false || checking {
+    let missing = if switched_off(provider) || checking {
         None
     } else if !installed {
         can_install.then_some(SetupNeed::Install)
@@ -119,9 +120,7 @@ fn offer_of(provider: &Value, stored: &Value, system: &Value) -> Option<SetupOff
             .filter(|_| can_install)
             .map(str::to_owned),
         sign_in_command: sign_in_command(provider, stored).map(str::to_owned),
-        docs: docs
-            .filter(|docs| docs.starts_with("https://"))
-            .map(str::to_owned),
+        docs: docs.and_then(safe_address),
     })
 }
 
@@ -270,9 +269,13 @@ fn driver_label(driver: &str) -> String {
     label
 }
 
+fn switched_off(provider: &Value) -> bool {
+    provider["status"] == "disabled" || provider["enabled"] == false
+}
+
 fn problem(provider: &Value) -> Option<ProviderProblem> {
     let status = provider["status"].as_str().unwrap_or_default();
-    if status == "disabled" || provider["enabled"] == false {
+    if switched_off(provider) {
         return None;
     }
     let text = |value: &Value| {
@@ -433,6 +436,8 @@ mod tests {
         assert_eq!(elsewhere, None);
         provider["enabled"] = json!(false);
         assert_eq!(offer_of(&provider, &none, &mac).unwrap().missing, None);
+        let off = setup(true, "disabled", "unauthenticated");
+        assert_eq!(offer_of(&off, &none, &mac).unwrap().missing, None);
         assert_eq!(offer_of(&json!({"driver": "pi"}), &none, &mac), None);
     }
 
