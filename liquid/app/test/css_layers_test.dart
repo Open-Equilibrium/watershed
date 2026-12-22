@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/workspace/css/css_geometry.dart';
 import 'package:liquid/src/workspace/css/css_layers.dart';
 
 import 'css_conformance/live.dart';
@@ -99,5 +100,62 @@ void main() {
     kit.answer(el('html', 0, 0), styles);
     await tester.pump();
     expect(height(), 40);
+  });
+
+  testWidgets('fixed and sticky parts follow the window over an App', (
+    tester,
+  ) async {
+    final kit = CssKit(tester);
+    Map<String, Object?> pinned(String side) => {
+      'display': 'block',
+      'position': 'fixed',
+      side: 0,
+      'height': 20,
+      'width': 100,
+    };
+    final styles = [
+      {'display': 'block'},
+      {'display': 'block', 'height': 3000},
+      pinned('top'),
+      pinned('bottom'),
+      {...pinned('bottom'), 'position': 'sticky'},
+      {'display': 'block', 'height': 40},
+    ];
+    await kit.show(
+      el('html', 0, 0, [
+        el('main', 1, 1),
+        el('header', 2, 2),
+        el('footer', 3, 3),
+        el('aside', 4, 4),
+      ]),
+      styles,
+    );
+    expect('${tester.takeException()}', contains('overflowed'));
+    final scene = kit.state.scene;
+    double top(String tag) {
+      final root = scene.root!;
+      final box = root.all.firstWhere((box) => box.tag == tag);
+      return placed(root, box, box.rect).top;
+    }
+
+    List<double> tops() => [
+      for (final tag in ['header', 'footer', 'aside']) top(tag),
+    ];
+    final last = scene.view - 20;
+    expect(tops(), [0, last, last]);
+    scene.from = 500;
+    expect(tops(), [500, 500 + last, 500 + last]);
+    scene.from = -200;
+    expect(tops(), [0, last - 200, last - 200]);
+    scene.from = 9000;
+    expect(tops(), [3000, 3000, 3000]);
+    scene.from = 0;
+    kit.answer(
+      el('html', 0, 0, [el('main', 1, 5), el('footer', 3, 3)]),
+      styles,
+    );
+    await tester.pump();
+    tester.takeException();
+    expect((scene.tall, top('footer')), (scene.view, last));
   });
 }

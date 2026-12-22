@@ -45,6 +45,8 @@ final class Piece {
   CssStyle get style => atomic ? host.parent!.style : host.style;
 }
 
+typedef Window = ({double from, double view, double tall});
+
 typedef CrossedRoom = ({double? along, double? across, EdgeInsets padding});
 
 final class Box {
@@ -62,6 +64,7 @@ final class Box {
   bool picked = false;
   Size? pulled;
   CrossedRoom? room;
+  Window? window;
   TableGrid? grid;
   GridCell? cell;
   ColumnStrip? columns;

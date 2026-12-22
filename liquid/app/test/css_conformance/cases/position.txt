@@ -187,3 +187,47 @@
   <div className="frame"><div className="a" /><div className="b" /><div className="c" /><div className="d" /></div>
   <div className="block"><div className="a" /><div className="b" /></div>
 </div>
+
+=== window-tall paint=10
+.tall { height: 900px; background: #cde; }
+.foot { position: fixed; left: 0; right: 10px; bottom: 0; height: 40px; background: #06c; }
+.half { position: fixed; top: 50%; left: 50px; width: 40px; height: 10%; background: #c60; }
+.over { position: fixed; inset: 20px 300px 40px 20px; background: #0c6; }
+.loose { position: absolute; right: 0; bottom: 60px; width: 30px; height: 30px; background: #60c; }
+.still { position: fixed; width: 20px; height: 20px; background: #000; }
+---
+<div className="page">
+  <div className="tall"><div className="foot" /><div className="half" /><div className="over" /><div className="loose" /></div>
+  <div className="still" />
+</div>
+
+=== window-short
+.low { height: 100px; }
+.foot { position: fixed; left: 0; right: 0; bottom: 10px; height: 40px; }
+---
+<div className="page"><div className="low" /><div className="foot" /></div>
+
+=== window-sticky paint=10
+.tall { height: 700px; background: #cde; }
+.head { position: sticky; top: 0; height: 30px; background: #0c6; }
+.foot { position: sticky; bottom: 0; height: 40px; margin-top: 12px; background: #06c; }
+.held { height: 20px; }
+.inner { position: sticky; bottom: 60px; height: 20px; background: #c60; }
+.grid { display: grid; grid-template-columns: 100px 1fr; align-items: start; }
+.side { position: sticky; bottom: 0; height: 30px; background: #60c; }
+---
+<div className="page">
+  <div className="head" />
+  <div className="tall" />
+  <div className="held"><div className="inner" /></div>
+  <div className="grid"><div className="side" /><div className="inner" /></div>
+  <div className="foot" />
+</div>
+
+=== window-sticky-in-fixed
+.pin { position: fixed; top: 500px; left: 0; width: 200px; height: 200px; }
+.foot { position: sticky; bottom: 0; height: 40px; }
+.fill { height: 150px; }
+.tall { height: 900px; }
+---
+<div className="page"><div className="tall" /><div className="pin"><div className="fill" /><div className="foot" /></div></div>
