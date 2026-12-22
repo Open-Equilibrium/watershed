@@ -141,3 +141,22 @@ String pressureUsage(BridgePressureAgent agent, {required bool byCpu}) {
       : cores.toStringAsFixed(1);
   return shown == '1' ? '1 core' : '$shown cores';
 }
+
+String? culpritNote(BridgeHostPressure? pressure, String thread) {
+  if (pressure == null ||
+      !pressure.warnings.any(
+        (warning) =>
+            warning.kind == BridgePressureKind.memory ||
+            warning.kind == BridgePressureKind.cpu,
+      )) {
+    return null;
+  }
+  final agent = pressure.agents
+      .where((agent) => agent.threadId == thread)
+      .firstOrNull;
+  if (agent == null) return null;
+  final byCpu = pressure.byCpu;
+  final strain = byCpu ? 'overloaded' : 'low on memory';
+  return 'Using ${pressureUsage(agent, byCpu: byCpu)} while this machine is '
+      '$strain. Stopping it helps the rest.';
+}

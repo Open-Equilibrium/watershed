@@ -279,3 +279,35 @@ class _HostPressureRowState extends State<HostPressureRow> {
     );
   }
 }
+
+String? threadPressure(SessionState state, HostThread listed) => culpritNote(
+  state.hostNotices.pressures.value[listed.address],
+  listed.thread.id,
+);
+
+class HostPressureMark extends StatelessWidget {
+  const HostPressureMark({
+    super.key,
+    required this.state,
+    required this.listed,
+  });
+
+  final SessionState state;
+  final HostThread listed;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: state.hostNotices.pressures,
+    builder: (context, _, _) => switch (threadPressure(state, listed)) {
+      final note? => Tooltip(
+        message: note,
+        child: Icon(
+          LucideIcons.triangleAlert,
+          size: WsMetrics.iconSm,
+          color: context.ws.warning,
+        ),
+      ),
+      null => const SizedBox.shrink(),
+    },
+  );
+}

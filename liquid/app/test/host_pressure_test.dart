@@ -92,6 +92,40 @@ void main() {
     expectNone(_row);
   });
 
+  testWidgets('a thread among the heaviest on a strained host is marked on '
+      'its card, also once the notice is hidden', (tester) async {
+    final bench = await show(tester);
+    final card = find.byKey(const Key('session-one'));
+    const note =
+        'Using 300 MB while this machine is low on memory. Stopping it helps '
+        'the rest.';
+    const agents = [
+      BridgePressureAgent(
+        threadId: 'one',
+        agent: 'Codex',
+        memoryBytes: 300 * _mb,
+      ),
+    ];
+    await tell(
+      tester,
+      bench.host,
+      _strained([_warning(BridgePressureKind.disk, 1)], agents: agents),
+    );
+    expectNone(inside(card, find.byTooltip(note)));
+    await tell(
+      tester,
+      bench.host,
+      _strained([_warning(BridgePressureKind.memory, 1)], agents: agents),
+    );
+    expectOne(inside(card, find.byTooltip(note)));
+    await tap(tester, _row);
+    await tap(tester, find.text('Until it clears'));
+    expectNone(_row);
+    expectOne(inside(card, find.byTooltip(note)));
+    await tell(tester, bench.host, _relieved);
+    expectNone(inside(card, find.byTooltip(note)));
+  });
+
   testWidgets('a notice hidden until it clears returns with the next strain', (
     tester,
   ) async {
