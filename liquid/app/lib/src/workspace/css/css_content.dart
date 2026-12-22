@@ -88,10 +88,11 @@ final class ContentPainter {
     final space = box.contentRect.shift(at);
     switch (box.tag) {
       case 'svg':
+        final by = _snapped(at, box, box.rect).topLeft - box.rect.topLeft - at;
         SvgPainter(
           box,
           measure.shaper,
-        ).paint(canvas, space, clipped: box.clips);
+        ).paint(canvas, space.shift(by), clipped: box.clips);
       case 'img':
         _image(canvas, _snapped(at, box, box.contentRect), at, box);
       case 'canvas':

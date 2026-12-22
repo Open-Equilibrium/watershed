@@ -1,6 +1,7 @@
 import 'dart:ui';
 
-import 'package:flutter/painting.dart' show TextLeadingDistribution, TextStyle;
+import 'package:flutter/widgets.dart'
+    show StringCharacters, TextLeadingDistribution, TextStyle;
 import 'package:vector_math/vector_math_64.dart' show Matrix4;
 
 import 'css_caps.dart';
@@ -118,6 +119,8 @@ const _inherited = [
   'border-collapse',
   'border-spacing',
 ];
+
+final _spaces = RegExp(r'\s+|\S+');
 
 final class CssStyle {
   CssStyle(this.map);
@@ -417,6 +420,16 @@ final class CssStyle {
       ),
       _ => (weight, slant == FontStyle.italic),
     };
+    final tracks = !strange
+        ? ''
+        : families.first == CssFonts.system
+        ? tracksOf(code)
+        : null;
+    final track = switch (tracks) {
+      null => 0.0,
+      '' => fonts.track(families.first, size) + drift,
+      _ => fonts.track(tracks, size),
+    };
     return TextStyle(
       inherit: false,
       color: stroked || brush != null ? null : ink ?? inked,
@@ -444,9 +457,7 @@ final class CssStyle {
           : FontStyle.normal,
       height: height,
       leadingDistribution: TextLeadingDistribution.even,
-      letterSpacing:
-          tracking +
-          (strange ? 0 : fonts.track(families.first, size) + drift) * fontSize,
+      letterSpacing: tracking + track * fontSize,
       wordSpacing: resolve(map['word-spacing'], this.fontSize) + spread,
       textBaseline: TextBaseline.alphabetic,
       fontFeatures: [
@@ -484,6 +495,7 @@ final class CssStyle {
     double drift = 0,
     Set<int> strangers = const {},
   }) sync* {
+    final cursive = strangers.any(isCursive);
     TextStyle at(int code, bool emoji, {bool small = false}) => this.text(
       fonts,
       ink: ink,
@@ -492,7 +504,7 @@ final class CssStyle {
       brush: brush,
       code: code,
       emoji: emoji,
-      strange: strangers.contains(code) && !tracked(code),
+      strange: strangers.contains(code),
       small: small,
       drift: drift,
     );
@@ -502,7 +514,33 @@ final class CssStyle {
       int code, {
       bool emoji = false,
     }) sync* {
-      final style = at(code, emoji);
+      final plain = at(code, emoji);
+      final style = cursive && !strangers.contains(code)
+          ? _apart(plain)
+          : plain;
+      if (strangers.contains(code) && tracksOf(code) == indian) {
+        final rest = style.copyWith(letterSpacing: 0);
+        for (final word in _spaces.allMatches(run).map((word) => word[0]!)) {
+          final letters = word.characters;
+          if (word.runes.any(isLeading)) {
+            final early = letters.first.runes.any(isLeading) ? 1 : 0;
+            final share = (letters.length + early) / fonts.gaps(word);
+            yield (
+              word,
+              style.copyWith(letterSpacing: style.letterSpacing! * share),
+            );
+            continue;
+          }
+          for (final letter in letters) {
+            final first = String.fromCharCode(letter.runes.first);
+            yield (first, style);
+            if (letter.length > first.length) {
+              yield (letter.substring(first.length), rest);
+            }
+          }
+        }
+        return;
+      }
       if (caps == null || fonts.shapes(style.fontFamily!, caps)) {
         yield (run, style);
         return;

@@ -202,7 +202,9 @@ final class _Recorder {
       _blocks(at, child);
     });
     if (box.grid != null) {
+      if (box.clips) _push(box, at);
       _sliced(box, () => _content.grid(_surface, at, box));
+      if (box.clips) _pop();
     }
   }
 

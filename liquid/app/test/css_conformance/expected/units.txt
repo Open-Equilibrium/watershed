@@ -257,3 +257,31 @@ div.page 0 0 400 60
 :
 2x fff
 8x fff*6 f00*4 fff*8 f00*4 fff*8 f00*4 fff*8 f00*4
+=== digit-widths-by-weight 63d49244
+# 400
+div.page 0 0 400 70
+ div.a 0 0 103.36 10
+ div.b 0 10 89.59 10
+ div.c 0 20 136.64 10
+ div.d 0 30 112.19 10
+ div.e 0 40 91.52 10
+ div.f 0 50 107.55 10
+ div.g 0 60 95.19 10
+# 400 2x
+div.page 0 0 400 70
+ div.a 0 0 103.36 10
+ div.b 0 10 89.59 10
+ div.c 0 20 136.64 10
+ div.d 0 30 112.19 10
+ div.e 0 40 91.52 10
+ div.f 0 50 107.55 10
+ div.g 0 60 95.2 10
+=== html-and-body-sizes c96a8d9e
+# 400
+div.page 0 0 400 32
+ div.a 0 0 100 20
+ div.b 0 20 60 12
+# 400 2x
+div.page 0 0 400 32
+ div.a 0 0 100 20
+ div.b 0 20 60 12

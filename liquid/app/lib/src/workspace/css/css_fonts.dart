@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'css_limits.dart';
@@ -86,6 +87,7 @@ final class CssFonts {
       2048,
       [(5, 50), (6, 50), (12, 0), (18, -25), (36, -50), (73, -50)],
     ),
+    indian: (1000, [(12, 38), (17, 20), (28, 0), (34, -10)]),
     'Skia': (2048, [(9, 15), (10, 0), (12, -5), (18, -25), (19, -25)]),
   };
 
@@ -164,6 +166,7 @@ final class CssFonts {
     String other, {
     String? feature,
     String sample = 'mmmmiiiiilW0',
+    double apart = 0,
   }) {
     final builder = ui.ParagraphBuilder(ui.ParagraphStyle())
       ..pushStyle(
@@ -171,6 +174,7 @@ final class CssFonts {
           fontFamily: family,
           fontFamilyFallback: [other],
           fontSize: _sampled,
+          letterSpacing: apart,
           fontFeatures: [if (feature != null) ui.FontFeature(feature)],
         ),
       )
@@ -182,12 +186,56 @@ final class CssFonts {
     return width;
   }
 
+  static final _gaps = <String, int>{};
+
+  int gaps(String word) {
+    if (_gaps.length > maxShapes) _gaps.clear();
+    return _gaps[word] ??= math.max(
+      1,
+      ((_wide(system, last, sample: word, apart: 10) -
+                  _wide(system, last, sample: word)) /
+              10)
+          .round(),
+    );
+  }
+
+  static bool _lettered(int code) =>
+      code >= 0x180 && code < 0x530 || code >= 0x1e00 && code < 0x2000;
+
+  static final _covered = <(String, int), bool>{};
+
+  static bool _covers(String family, int code) {
+    if (_covered.length > maxShapes) _covered.clear();
+    final sample = String.fromCharCode(code);
+    return _covered[(family, code)] ??=
+        _wide(family, 'Menlo', sample: sample) ==
+        _wide(family, 'Helvetica', sample: sample);
+  }
+
   static bool _exists(String family) {
     if (_present.length > maxShapes) _present.clear();
     return _present[family] ??=
         _generic.containsValue(family) ||
-        _wide(family, 'Courier') == _wide(family, last);
+        _wide(family, 'Courier') == _wide(family, last) ||
+        _scripts.any(
+          (text) => _wide(family, last, sample: text) != _bare(text),
+        );
   }
+
+  static const _scripts = [
+    '0123456789',
+    'بسم الله',
+    'שלום',
+    'नमस्ते',
+    'สวัสดี',
+    'গতকাল',
+    '☺→■',
+  ];
+
+  static final _plain = <String, double>{};
+
+  static double _bare(String text) =>
+      _plain[text] ??= _wide('No such font', last, sample: text);
 
   String _named(String family) => family == 'BlinkMacSystemFont'
       ? _generic['system-ui']!
@@ -241,6 +289,10 @@ final class CssFonts {
           families.add(face.family);
         }
       }
+    }
+    final later = families.indexOf(system);
+    if (later > 0 && _lettered(code) && !_covers(families.first, code)) {
+      families.removeRange(0, later);
     }
     if (!emoji) {
       final base = families.firstOrNull ?? last;

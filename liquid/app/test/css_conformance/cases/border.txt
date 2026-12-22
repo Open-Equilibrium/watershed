@@ -296,3 +296,10 @@ i { width: 40px; height: 34px; border-radius: 6px; border: 3px dashed #336699; b
 .e { border: 1px dashed #336699; border-radius: 8px; }
 ---
 <div className="page"><i /><i className="b" /><i className="c" /><i className="d" /><i className="e" /></div>
+
+=== logical-lines
+.page { --line: #888; }
+.page > div { margin: 4px; }
+.a { border-block: 1px solid var(--line); } .b { border-block: 3px double red; } .c { border-inline: 2px solid var(--line); } .d { border-block-end: 1px solid var(--line); border-inline-start: 3px solid red; } .e { border-block-width: 2px; border-block-style: solid; }
+---
+<div className="page"><div className="a">X</div><div className="b">X</div><div className="c">X</div><div className="d">X</div><div className="e">X</div></div>

@@ -1,7 +1,8 @@
 use crate::length::number;
 use serde_json::{Map, Value};
+use taffy::Overflow;
 use taffy::prelude::*;
-use taffy::style::{BoxSizing, ExpandedLengthPercentageAuto};
+use taffy::style::ExpandedLengthPercentageAuto;
 
 pub struct Seen {
     pub block: Style,
@@ -37,7 +38,8 @@ pub fn seen(style: &Style, given: &Map<String, Value>, ratio: Option<f32>) -> Op
             placed.size.width = Dimension::max_content();
         }
         let mut celled = placed.clone();
-        if unsized_box && style.box_sizing == BoxSizing::ContentBox {
+        let limitless = style.max_size.width.is_auto();
+        if unsized_box && limitless && style.align_self != Some(AlignItems::STRETCH) {
             celled.size.height = Dimension::max_content();
             celled.aspect_ratio = None;
             for limit in [&mut celled.min_size, &mut celled.max_size] {
@@ -66,6 +68,15 @@ pub fn seen(style: &Style, given: &Map<String, Value>, ratio: Option<f32>) -> Op
         }));
     }
     None
+}
+
+pub fn asked(style: &Style, seen: Option<&Seen>) -> Option<Box<Style>> {
+    let least = !style.min_size.width.is_auto() && style.size.width.is_auto();
+    (least && style.display != Display::None).then(|| {
+        let mut asked = seen.map_or(style, |seen| &seen.grid).clone();
+        asked.overflow.x = Overflow::Hidden;
+        Box::new(asked)
+    })
 }
 
 fn replaced(style: &Style) -> Style {

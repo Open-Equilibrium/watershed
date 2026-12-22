@@ -509,3 +509,10 @@ textarea, input, select { font-family: Ahem; font-size: 20px; line-height: 1.5; 
 .a { display: block; font: 10px Ahem; }
 ---
 <div className="page"><input className="a" type="range" value="50" /></div>
+
+=== range-backgrounds paint=2
+.page { padding: 4px; background: #ccddee; }
+input { display: block; width: 60px; margin: 0 0 3px; }
+.b { background: #ffcc66; } .c { appearance: none; } .d { appearance: none; background: transparent; } .e { border-radius: 6px; } .f { padding: 3px; }
+---
+<div className="page"><input type="range" value="30" /><input type="range" className="b" value="50" /><input type="range" className="c" value="80" /><input type="range" className="d" value="80" /><input type="range" className="e" value="80" /><input type="range" className="f" value="80" /><input type="range" value="30" disabled={true} /></div>

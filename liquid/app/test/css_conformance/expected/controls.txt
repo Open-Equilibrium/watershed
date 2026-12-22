@@ -2701,3 +2701,149 @@ div.page 0 0 400 28
 1x fff*3 -*29 61a9ff*6 -*29
 1x fff*32 - 61a9ff*4 -*2
 1x fff*33 -*4
+=== range-backgrounds 07564804
+# 400
+div.page 0 0 400 147
+ input 4 4 60 16
+ input.b 4 23 60 16
+ input.c 4 42 60 16
+ input.d 4 61 60 16
+ input.e 4 80 60 16
+ input.f 4 99 66 22
+ input 4 124 60 16
+:
+1x cde*200
+1x cde*11 -*3 cde*186
+1x cde*9 -*7 cde*184
+1x cde*2 -*9 0075ff*3 -*17 cde*169
+1x cde*2 -*8 0075ff*5 -*17 cde*168
+1x cde*2 -*2 0075ff*11 -*2 efefef*13 -*2 cde*168
+1x cde*2 -*2 0075ff*11 -*2 efefef*12 -*3 cde*168
+1x cde*2 -*8 0075ff*4 -*17 cde*169
+1x cde*9 -*2 0075ff*2 -*3 cde*184
+1x cde*10 -*5 cde*185
+1x cde*200
+1x cde*14 -*5 cde*181
+1x cde*13 -*3 0075ff*2 -*2 cde*180
+1x cde*2 -*13 0075ff*4 -*12 cde*169
+1x cde*2 -*2 0075ff*16 - efefef*8 -*3 cde*168
+1x cde*2 -*2 0075ff*16 - efefef*9 -*2 cde*168
+1x cde*2 -*12 0075ff*5 -*13 cde*168
+1x cde*2 -*13 0075ff*4 -*12 cde*169
+1x cde*13 -*7 cde*180
+1x cde*15 -*3 cde*182
+1x cde -*31 cde*168
+1x cde - fff*18 -*7 fff*4 - cde*168
+1x cde - fff*17 -*3 0075ff*3 -*2 fff*4 - cde*168
+1x cde - fff*17 -*2 0075ff*5 -*2 fff*3 - cde*168
+2x cde - fff*17 - 0075ff*6 -*2 fff*3 - cde*168
+1x cde - fff*17 -*2 0075ff*4 -*3 fff*3 - cde*168
+1x cde - fff*18 -*2 0075ff*2 -*3 fff*4 - cde*168
+1x cde -*31 cde*168
+1x cde*200
+1x cde*21 -*5 cde*174
+1x cde*20 -*2 0075ff*2 -*3 cde*173
+1x cde*19 -*2 0075ff*4 -*2 cde*173
+2x cde*19 - 0075ff*6 -*2 cde*172
+1x cde*19 -*2 0075ff*5 -*2 cde*172
+1x cde*19 -*2 0075ff*4 -*2 cde*173
+1x cde*20 -*7 cde*173
+2x cde*22 -*3 cde*175
+1x cde*20 -*7 cde*173
+1x cde*2 -*20 0075ff*3 -*6 cde*169
+1x cde*2 -*19 0075ff*5 -*6 cde*168
+1x cde*2 -*2 0075ff*22 -*2 efefef*2 -*2 cde*168
+1x cde*2 -*2 0075ff*22 -*2 efefef -*3 cde*168
+1x cde*2 -*19 0075ff*4 -*6 cde*169
+1x cde*20 -*2 0075ff*2 -*3 cde*173
+1x cde*21 -*5 cde*174
+2x cde*200
+1x cde*23 -*3 cde*174
+1x cde*21 -*7 cde*172
+1x cde*2 -*21 0075ff*3 -*8 cde*166
+1x cde*2 -*20 0075ff*5 -*8 cde*165
+1x cde*2 -*2 0075ff*24 - efefef*4 -*2 cde*165
+1x cde*2 -*2 0075ff*24 - efefef*3 -*3 cde*165
+1x cde*2 -*21 0075ff*4 -*7 cde*166
+1x cde*21 -*3 0075ff*2 -*2 cde*172
+1x cde*22 -*5 cde*173
+3x cde*200
+1x cde*9 -*6 cde*185
+1x cde*3 -*7 cbcbcb*4 -*17 cde*169
+1x cde*2 -*7 cbcbcb*6 -*17 cde*168
+1x cde*2 - cbcbcb*12 - d7e2ee*14 -*2 cde*168
+1x cde*2 -*2 cbcbcb*11 - d7e2ee*14 -*2 cde*168
+1x cde*2 -*8 cbcbcb*5 -*16 cde*169
+1x cde*9 -*2 cbcbcb*3 -*2 cde*184
+1x cde*10 -*4 cde*186
+3x cde*200
+# 400 2x
+div.page 0 0 400 147
+ input 4 4 60 16
+ input.b 4 23 60 16
+ input.c 4 42 60 16
+ input.d 4 61 60 16
+ input.e 4 80 60 16
+ input.f 4 99 66 22
+ input 4 124 60 16
+:
+2x cde*200
+1x cde*10 -*2 0075ff -*2 cde*185
+1x cde*9 - 0075ff*5 - cde*184
+1x cde*2 -*7 0075ff*7 -*16 cde*168
+2x cde*2 - 0075ff*13 - efefef*14 - cde*168
+1x cde*2 -*7 0075ff*6 -*16 cde*169
+1x cde*9 - 0075ff*5 - cde*184
+1x cde*10 -*5 cde*185
+1x cde*200
+1x cde*15 -*4 cde*181
+1x cde*14 - 0075ff*4 - cde*180
+1x cde*3 -*11 0075ff*6 -*11 cde*169
+1x cde*2 - 0075ff*17 - efefef*9 -*2 cde*168
+1x cde*2 - 0075ff*17 - efefef*10 - cde*168
+1x cde*2 -*2 0075ff*16 - efefef*9 -*2 cde*168
+1x cde*3 -*11 0075ff*6 -*11 cde*169
+1x cde*14 - 0075ff*3 -*2 cde*180
+1x cde*16 -*2 cde*182
+1x cde*200
+1x cde*2 fff*19 -*2 0075ff -*2 fff*6 cde*168
+1x cde*2 fff*18 - 0075ff*5 - fff*5 cde*168
+1x cde*2 fff*17 - 0075ff*7 fff*5 cde*168
+2x cde*2 fff*17 - 0075ff*7 - fff*4 cde*168
+1x cde*2 fff*17 - 0075ff*6 - fff*5 cde*168
+1x cde*2 fff*18 - 0075ff*5 - fff*5 cde*168
+1x cde*2 fff*19 -*5 fff*6 cde*168
+1x cde*200
+1x cde*22 -*3 cde*175
+1x cde*20 - 0075ff*4 -*2 cde*173
+1x cde*20 0075ff*6 - cde*173
+2x cde*19 - 0075ff*7 - cde*172
+1x cde*19 - 0075ff*7 cde*173
+1x cde*20 - 0075ff*5 - cde*173
+1x cde*20 -*2 0075ff*3 - cde*174
+1x cde*22 -*3 cde*175
+1x cde*200
+1x cde*21 -*2 0075ff -*2 cde*174
+1x cde*20 - 0075ff*5 - cde*173
+1x cde*2 -*18 0075ff*7 -*5 cde*168
+2x cde*2 - 0075ff*24 - efefef*3 - cde*168
+1x cde*2 -*18 0075ff*6 -*5 cde*169
+1x cde*20 - 0075ff*5 - cde*173
+1x cde*21 -*5 cde*174
+3x cde*200
+1x cde*22 -*2 0075ff*2 -*2 cde*172
+1x cde*21 - 0075ff*5 - cde*172
+1x cde*2 -*20 0075ff*6 -*7 cde*165
+2x cde*2 - 0075ff*25 - efefef*5 - cde*165
+1x cde*2 -*20 0075ff*6 -*6 cde*166
+1x cde*21 -*2 0075ff*4 - cde*172
+1x cde*23 -*4 cde*173
+3x cde*200
+1x cde*10 - cbcbcb*3 - cde*185
+1x cde*9 - cbcbcb*5 - cde*184
+1x cde*2 -*7 cbcbcb*7 -*15 cde*169
+2x cde*2 - cbcbcb*13 d7e2ee*15 - cde*168
+1x cde*2 -*7 cbcbcb*7 -*15 cde*169
+1x cde*9 - cbcbcb*5 - cde*184
+1x cde*10 -*2 cbcbcb - cde*186
+3x cde*200

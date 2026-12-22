@@ -77,10 +77,24 @@ final _typeds = {
 final _plains = _sorted(_plain);
 final _serifs = _sorted(_footed);
 
-bool tracked(int code) =>
-    code >= 0x530 && code < 0x600 ||
-    code >= 0x900 && code < 0x980 ||
-    code >= 0x10a0 && code < 0x1100;
+const indian = 'SF India';
+
+String? tracksOf(int code) => switch (code) {
+  >= 0x300 && < 0x600 || >= 0x10a0 && < 0x1100 => '',
+  >= 0x1e00 && < 0x2000 => '',
+  >= 0x900 && < 0xb80 || >= 0xc00 && < 0xd00 => indian,
+  _ => null,
+};
+
+bool isLeading(int code) => const {
+  ...{0x93f, 0x9bf, 0x9c7, 0x9c8, 0x9cb, 0x9cc, 0xa3f, 0xabf},
+  ...{0xb47, 0xb48, 0xb4b, 0xb4c},
+}.contains(code);
+
+bool isCursive(int code) =>
+    code >= 0x600 && code < 0x8a0 ||
+    code >= 0xfb50 && code < 0xfe00 ||
+    code >= 0xfe70 && code < 0xff00;
 
 bool isSymbol(int code) =>
     code >= 0x370 &&

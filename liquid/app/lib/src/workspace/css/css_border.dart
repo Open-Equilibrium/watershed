@@ -344,8 +344,10 @@ RRect insetShape(RRect shape, EdgeInsets by) {
   );
 }
 
-RRect innerShape(Box box, Offset at) =>
-    insetShape(box.style.shape(at & box.size), box.border);
+RRect innerShape(Box box, Offset at) => insetShape(
+  box.style.shape(at & box.size),
+  box.grid?.collapsed ?? false ? EdgeInsets.zero : box.border,
+);
 
 RRect clipShape(Box box, Offset at) {
   final style = box.style;

@@ -158,6 +158,21 @@ fn legacy(values: &Values, shown: &mut Map<String, Json>) {
     );
 }
 
+fn scrolled(values: &Values, shown: &mut Map<String, Json>) {
+    let sides = ["overflow-x", "overflow-y"];
+    let scrolls = |side: &str| !matches!(word(values, side), "" | "visible" | "clip");
+    if !sides.iter().any(|side| scrolls(side)) {
+        return;
+    }
+    for side in sides.into_iter().filter(|side| !scrolls(side)) {
+        let held = match word(values, side) {
+            "clip" => "hidden",
+            _ => "auto",
+        };
+        shown.insert(side.into(), json!(held));
+    }
+}
+
 pub fn shown(values: &Values, zoom: f64) -> Json {
     let visible = values.iter().filter(|(name, _)| !KEPT.contains(name));
     let mut shown: Map<String, Json> = visible
@@ -183,6 +198,7 @@ pub fn shown(values: &Values, zoom: f64) -> Json {
         shown.insert("zoom".into(), json!(zoom));
     }
     legacy(values, &mut shown);
+    scrolled(values, &mut shown);
     let contained = ["layout", "paint"]
         .iter()
         .any(|word| has(values, "contain", word))

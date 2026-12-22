@@ -1763,3 +1763,100 @@ svg 0 0 140 70
 1x fff*36 -*2 fff*22 -*4
 1x fff*39 - 369 -*3 fff*2 -*5 fff*2 -*5 fff*2 -*2
 1x fff*40 -*4 fff*2 -*5 fff*2 -*5
+=== paths-with-mistakes 6b5bc879
+# 400
+svg 0 0 180 40
+:
+1x fff
+1x fff*17 -*2 fff*27 -*10 fff*3 -*2
+1x fff*16 -*6 fff*24 -*10 fff*3 -*3
+1x fff*17 -*8 fff*22 -*3 fff*4 -*2 fff*3 -*3
+1x fff*20 -*6 fff*22 -*3 fff*3 -*2 fff*4 -*3
+1x fff*23 -*2 fff*24 -*3 fff*2 -*2 fff*4 -*4 fff*7 -*8
+1x fff*50 -*3 fff -*2 fff*5 -*3 fff*6 -*10
+1x fff*51 -*5 fff*6 -*3 fff*4 -*4 fff*4 -*4
+1x fff*52 -*4 fff*6 -*4 fff*3 -*3 fff*6 -*3
+1x fff*53 -*3 fff*7 -*3 fff*3 -*2 fff*7 -*3
+1x fff*54 -*2 fff*8 -
+1x fff*54 -*2
+# 400 2x
+svg 0 0 180 40
+:
+2x fff
+1x fff*17 -*4 fff*25 - 369*8 - fff*3 -*2
+1x fff*18 -*2 369 -*3 fff*23 - 369 - fff*4 -*2 fff*3 -*3
+1x fff*21 -*2 369 - fff*23 - 369 - fff*3 -*2 fff*4 -*2
+1x fff*24 - fff*24 - 369 - fff*2 -*2 fff*5 -*2 fff*9 -*6
+1x fff*50 - 369 - fff -*2 fff*5 -*3 fff*7 -*6 369 -
+1x fff*51 - 369 -*3 fff*6 -*2 fff*6 -*2 fff*5 -*3
+1x fff*52 - 369 -*2 fff*7 -*2 fff*4 -*2 fff*7 - 369 -
+1x fff*53 - 369 - fff*7 -*3 fff*3 -*2 fff*8 -*2
+1x fff*54 -*2
+=== drawings-between-dots 7a83f282
+# 400
+div.page 0 0 400 50.78
+ svg 2.39 3.3 60.39 20.59
+ svg 2.39 25.19 40.69 21
+:
+3x fff
+2x fff*2 eee*61
+1x fff*2 eee*29 -*24 eee*8
+3x fff*2 eee*3 -*23 eee*3 -*24 eee*8
+1x fff*2 eee*3 -*2 369*18 -*3 eee*3 -*24 eee*8
+6x fff*2 eee*3 -*2 369*18 -*3 eee*22 -*5 eee*8
+2x fff*2 eee*3 -*23 eee*22 -*5 eee*8
+1x fff*2 eee*3 -*22 eee*23 -*5 eee*8
+1x fff*2 eee*48 -*5 eee*8
+1x fff*2 eee*48 -*4 eee*9
+3x fff*2 eee*61
+1x fff
+1x fff*2 eee*41
+1x fff*2 eee*8 -*4 eee*12 -*13 eee*4
+1x fff*2 eee*5 -*10 eee*9 -*13 eee*4
+1x fff*2 eee*4 -*12 eee*8 -*13 eee*4
+1x fff*2 eee*3 -*6 369*2 -*6 eee*7 -*3 396*7 -*3 eee*4
+1x fff*2 eee*2 -*5 369*6 -*5 eee*6 -*3 396*7 -*3 eee*4
+1x fff*2 eee*2 -*4 369*8 -*5 eee*5 -*3 396*7 -*3 eee*4
+1x fff*2 eee -*4 369*10 -*4 eee*5 -*3 396*7 -*3 eee*4
+1x fff*2 eee -*4 369*11 -*3 eee*5 -*3 396*7 -*3 eee*4
+3x fff*2 eee -*3 369*12 -*3 eee*5 -*3 396*7 -*3 eee*4
+1x fff*2 eee -*4 369*11 -*3 eee*5 -*3 396*7 -*3 eee*4
+1x fff*2 eee -*4 369*10 -*4 eee*5 -*3 396*7 -*3 eee*4
+1x fff*2 eee*2 -*4 369*8 -*4 eee*6 -*3 396*7 -*3 eee*4
+1x fff*2 eee*2 -*5 369*6 -*5 eee*6 -*3 396*7 -*3 eee*4
+1x fff*2 eee*3 -*6 369*2 -*6 eee*7 -*3 396*7 -*3 eee*4
+1x fff*2 eee*4 -*12 eee*8 -*13 eee*4
+1x fff*2 eee*5 -*10 eee*9 -*13 eee*4
+1x fff*2 eee*8 -*4 eee*12 -*13 eee*4
+1x fff*2 eee*41
+# 400 2x
+div.page 0 0 400 50.78
+ svg 2.4 3.3 60.4 20.59
+ svg 2.4 25.19 40.7 21
+:
+3x fff
+3x fff*2 eee*61
+1x fff*2 eee*30 -*22 eee*9
+1x fff*2 eee*4 -*21 eee*5 - 933*20 - eee*9
+1x fff*2 eee*4 - 369*19 - eee*5 -*20 933 - eee*9
+8x fff*2 eee*4 - 369*19 - eee*24 - 933 - eee*9
+1x fff*2 eee*4 -*21 eee*24 - 933 - eee*9
+1x fff*2 eee*49 - 933 - eee*9
+1x fff*2 eee*49 -*3 eee*9
+4x fff*2 eee*61
+1x fff
+2x fff*2 eee*41
+1x fff*2 eee*7 -*7 eee*11 -*12 eee*4
+1x fff*2 eee*5 -*4 369*3 -*4 eee*9 - 396*9 -*2 eee*4
+1x fff*2 eee*4 -*3 369*7 -*3 eee*8 - 396*9 -*2 eee*4
+1x fff*2 eee*3 -*3 369*9 -*2 eee*8 - 396*9 -*2 eee*4
+1x fff*2 eee*3 -*2 369*11 -*2 eee*7 - 396*9 -*2 eee*4
+1x fff*2 eee*2 -*2 369*13 - eee*7 - 396*9 -*2 eee*4
+5x fff*2 eee*2 -*2 369*13 -*2 eee*6 - 396*9 -*2 eee*4
+1x fff*2 eee*3 - 369*12 -*2 eee*7 - 396*9 -*2 eee*4
+1x fff*2 eee*3 -*2 369*11 -*2 eee*7 - 396*9 -*2 eee*4
+1x fff*2 eee*4 -*2 369*9 -*2 eee*8 - 396*9 -*2 eee*4
+1x fff*2 eee*5 -*3 369*5 -*3 eee*9 - 396*9 -*2 eee*4
+1x fff*2 eee*6 -*9 eee*10 -*12 eee*4
+1x fff*2 eee*9 -*3 eee*13 -*11 eee*5
+2x fff*2 eee*41
