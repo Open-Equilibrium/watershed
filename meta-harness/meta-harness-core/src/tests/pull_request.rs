@@ -6,7 +6,7 @@ use super::fake_t3::{Fake, chunk, ok};
 use super::git::{Reply, SHELL, checkout, extended, shell};
 use crate::git::pull_request::{PullRequestKey, files_of, links_of, read_diff, timeline_of};
 use crate::git::{
-    Git, LineComment, LineCount, PullRequestAction, PullRequestAt, PullRequestDetail,
+    ArtifactPage, Git, LineComment, LineCount, PullRequestAction, PullRequestAt, PullRequestDetail,
     PullRequestEdit, PullRequestQuery, ReviewPosition, ReviewVerdict, StackHeads,
 };
 
@@ -97,7 +97,7 @@ async fn the_card_reads_the_pull_request_its_checks_and_what_the_viewer_may_do()
         "range_comment": false, "reply": true, "resolve": true, "edit": false,
         "maintainer_edits": null, "label": null, "request_reviewers": null,
         "search_reviewers": false, "react": false, "comment": false, "verdicts": [],
-        "approval_advisory": false, "workflow_approvals": 0, "stacks": false,
+        "approval_advisory": false, "artifacts": false, "workflow_approvals": 0, "stacks": false,
         "stack_actions": false, "stack_auto_merge": false, "stack_rebase": false});
     let expected = json!({
         "number": 42, "title": "Add it", "body": "Adds it.\n", "url": URL, "state": "open",
@@ -785,7 +785,7 @@ async fn sizes_are_asked_for_known_projects_and_answered_in_the_order_asked() {
 async fn what_the_viewer_may_change_needs_both_the_host_and_their_permission() {
     let offered = json!({"actions": ["approve-workflows"], "mergeMethods": [], "comment": true,
         "reactions": true, "labels": true, "stacks": true, "stackActions": true,
-        "stackAutoMerge": true, "edit": {"changeRequest": true, "maintainerEdits": true},
+        "stackAutoMerge": true, "artifacts": true, "edit": {"changeRequest": true, "maintainerEdits": true},
         "reviewers": {"request": true, "listCandidates": true, "searchCandidates": true},
         "review": {"verdicts": ["comment", "approve", "request-changes"]}});
     let granted = json!({"actions": ["approve-workflows"], "comment": true, "labels": false,
@@ -815,6 +815,7 @@ async fn what_the_viewer_may_change_needs_both_the_host_and_their_permission() {
         ("stack_actions", json!(true)),
         ("stack_auto_merge", json!(true)),
         ("stack_rebase", json!(true)),
+        ("artifacts", json!(true)),
     ] {
         assert_eq!(can[name], expected, "{name}");
     }
@@ -1007,4 +1008,61 @@ fn a_thread_lists_its_linked_issues_newest_first() {
     );
     assert_eq!(listed[0].reference.project_id, "project-1");
     assert_eq!(listed[0].url, URL);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn artifacts_are_read_page_by_page_for_the_head_shown() {
+    const ARTIFACTS: &str = "pullRequests.artifacts";
+    let item = |number: u64, extra: Value| {
+        extended(
+            json!({"number": number, "name": "Report", "author": "ann", "commitSha": "abc",
+                "markdown": null}),
+            extra,
+        )
+    };
+    let page = json!({"hasNextPage": true, "items": [
+        item(1, json!({"markdown": "# Passed"})),
+        item(2, json!({"htmlUpdatedAt": "2026-12-22T08:00:00Z", "author": null})),
+        item(3, json!({"markdown": "x".repeat(65_537)})),
+    ]});
+    let html = |html: Value| Reply::Value(json!({"items": [], "hasNextPage": false, "html": html}));
+    let (fake, git) = checkout(vec![
+        (SHELL, shell()),
+        (ARTIFACTS, Reply::Value(page)),
+        (ARTIFACTS, html(json!("<b>Fine</b>"))),
+        (ARTIFACTS, html(json!("x".repeat(2 * 1024 * 1024 + 1)))),
+        (ARTIFACTS, html(Value::Null)),
+    ])
+    .await;
+    let at = |head: Option<&str>| ArtifactPage {
+        number: 42,
+        head: head.map(str::to_owned),
+        page: 2,
+    };
+    let read = git.pull_request_artifacts(&at(Some("abc"))).await.unwrap();
+    let named_as = |number: u64, markdown: Value, html: Value, author: Value| {
+        json!({"number": number, "name": "Report", "author": author, "commit": "abc",
+            "markdown": markdown, "html_updated": html})
+    };
+    assert_eq!(
+        json!(read),
+        json!({"more": true, "items": [
+            named_as(1, json!("# Passed"), Value::Null, json!("ann")),
+            named_as(2, Value::Null, json!("2026-12-22T08:00:00Z"), Value::Null),
+            named_as(3, Value::Null, Value::Null, json!("ann")),
+        ]})
+    );
+    let mut pages = Vec::new();
+    for _ in 0..3 {
+        let read = git.pull_request_artifact_html(&at(None), 2, "today").await;
+        pages.push(read.unwrap());
+    }
+    assert_eq!(pages, [Some("<b>Fine</b>".to_owned()), None, None]);
+    assert_eq!(
+        fake.payloads(ARTIFACTS)[..2],
+        [
+            named(json!({"page": 2, "headSha": "abc"})),
+            named(json!({"page": 2, "html": {"number": 2, "updatedAt": "today"}})),
+        ]
+    );
 }

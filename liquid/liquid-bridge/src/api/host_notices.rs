@@ -38,6 +38,19 @@ pub struct BridgeHostPressure {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeForceStopEnd {
+    Stopped,
+    ShuttingDown,
+    Shared,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BridgeForceStop {
+    pub end: BridgeForceStopEnd,
+    pub shared_with: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeUpdateState {
     Idle,
     Queued,
@@ -69,6 +82,10 @@ pub struct BridgeHostNotices {
 impl AgentHost {
     pub fn update_provider(&self, instance: String) -> Result<(), String> {
         run(self.host.update_provider(&instance))
+    }
+
+    pub fn force_stop(&self, thread: String) -> Result<BridgeForceStop, String> {
+        run(self.host.force_stop(&thread)).map(Mirror::mirror)
     }
 
     pub fn notices(&self, sink: StreamSink<BridgeHostNotices>) -> Result<(), String> {

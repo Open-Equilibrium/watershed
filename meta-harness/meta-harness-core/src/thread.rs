@@ -14,11 +14,13 @@ use crate::t3::{Client, Projection, fresh_id};
 use crate::{Attachment, Outgoing};
 
 mod activity;
+mod command_output;
 pub(crate) mod details;
 pub(crate) mod files;
 mod forward;
 pub(crate) mod lineage;
 mod notices;
+mod queue;
 pub(crate) mod record;
 pub(crate) mod repositories;
 mod requests;
@@ -30,6 +32,7 @@ mod timeline_event;
 mod tool_use;
 
 pub use activity::{BackgroundKind, BackgroundTask, LimitPause, RunPhase, ThreadActivity};
+pub use command_output::{CommandOutputFrame, CommandOutputKind};
 pub use details::{
     Automation, Delivery, FileShell, HostResources, LocalServer, Pace, RemoteOpenTarget, RunStatus,
     Schedule, ScheduleKind, UsageLimits, UsageWindow,
@@ -40,6 +43,7 @@ pub use notices::{CompactFirst, PromptSuggestion, ThreadFailure};
 pub use preview::{
     BrowserAdjust, BrowserViewItem, BrowserViewport, ServerBrowserTab, ServerBrowserTabState,
 };
+pub use queue::{QueuedMessage, QueuedSource};
 use record::{active, checkpoints, predecessor, run_id, turns};
 pub(crate) use record::{describe, duration, failed, usage_of};
 pub use repositories::{ProjectScript, Repository, RepositoryDiff, TurnDiff};
@@ -90,6 +94,10 @@ pub struct Turn {
     pub checkpoint: bool,
     #[serde(default)]
     pub repositories_changed: bool,
+    #[serde(default)]
+    pub retryable: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub queued: Option<QueuedMessage>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -308,10 +316,14 @@ impl Thread {
         &self,
         environment_id: &str,
         project_id: Option<&str>,
+        request: Option<&str>,
     ) -> Result<Handoff, String> {
         let mut payload = json!({"threadId": self.id, "environmentId": environment_id});
         if let Some(project) = project_id {
             payload["projectId"] = json!(project);
+        }
+        if let Some(request) = request {
+            payload["turnItemId"] = json!(request);
         }
         decode(self.client.call("threadHandoff.start", payload).await?)
     }

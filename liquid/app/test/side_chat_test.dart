@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/composer.dart';
 import 'package:liquid/src/agent/composer_commands.dart';
+import 'package:liquid/src/agent/model_picker.dart';
 import 'package:liquid/src/agent/side_chat.dart';
 import 'package:liquid/src/agent/tabs/sliding_tabs.dart';
 import 'package:liquid/src/controls.dart';
@@ -228,6 +229,35 @@ void main() {
     expect(chat.session.sideChats, hasLength(1));
     expectOne(find.textContaining('Side chats cannot start side chats.'));
     expect(_text(tester, _sideComposer), '/side again?');
+  });
+
+  testWidgets('a side chat takes one model, also as a draft', (tester) async {
+    final chat = await chatIn(tester);
+    final beside = SessionState.beside(chat.state);
+    expect(beside.thread.draft, isTrue);
+    expect(beside.thread.takesSeveralModels, isFalse);
+    await beside.dispose();
+
+    chat.host.providerList = [
+      providerOf(
+        models: [
+          modelOf('claude-opus-5-5', 'Claude Opus 5.5'),
+          modelOf('claude-sonnet-5-5', 'Claude Sonnet 5.5'),
+        ],
+      ),
+    ];
+    await _say(tester, _mainComposer, '/side ');
+    await tap(tester, inside(_pane, find.byType(ModelMenu)));
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tap(
+      tester,
+      find.byKey(const Key('model claudeAgent claude-sonnet-5-5')),
+    );
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pumpAndSettle();
+    expect(chat.sideSession.chosen?.model, 'claude-sonnet-5-5');
+    expect(chat.state.thread.models.value, isNull);
+    expect(chat.host.calls, isNot(contains(startsWith('start '))));
   });
 
   testWidgets('a queued message being edited stays in its thread', (

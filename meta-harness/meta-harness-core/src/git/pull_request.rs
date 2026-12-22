@@ -7,6 +7,7 @@ use super::project::repository_of;
 use super::read::{number, text, with};
 use crate::host::{each, shell_snapshot};
 
+mod artifacts;
 mod detail;
 mod diff;
 mod edit;
@@ -16,6 +17,7 @@ mod prompt;
 mod review;
 mod stack;
 
+pub use artifacts::{ArtifactPage, PullRequestArtifact, PullRequestArtifacts};
 pub use detail::{PullRequestAbilities, PullRequestCheck, PullRequestDetail, PullRequestLabel};
 pub(crate) use diff::read_diff;
 pub use diff::{PullRequestDiff, PullRequestFile};

@@ -745,6 +745,9 @@ impl Session {
             HostCall::GitHubStatus => to(host.github_status().await?),
             HostCall::GitHubAccounts => to(host.github_accounts().await?),
             HostCall::SetGitHubAccount(rule) => to(host.set_github_account(&rule).await?),
+            HostCall::SetGitHubHost { host: name, on } => {
+                to(host.set_github_host(&name, on).await?)
+            }
             HostCall::LookupRepository { repository } => {
                 to(host.lookup_repository(&repository).await?)
             }
@@ -777,7 +780,9 @@ impl Session {
             HostCall::SetFallbackModel(choice) => {
                 to(host.set_fallback_model(choice.as_ref()).await?)
             }
-            HostCall::ModelFallback(wanted) => to(host.model_fallback(&wanted).await?),
+            HostCall::ModelFallback { wanted, root } => {
+                to(host.model_fallback(&wanted, root.as_deref()).await?)
+            }
             HostCall::SetSourceControlWriterModel(choice) => to(host
                 .set_source_control_writer_model(choice.as_ref())
                 .await?),
@@ -791,6 +796,16 @@ impl Session {
             }
             HostCall::ProviderStatuses => to(host.provider_statuses().await?),
             HostCall::UpdateProvider(instance) => to(host.update_provider(&instance).await?),
+            HostCall::ForceStop(thread) => to(host.force_stop(&thread).await?),
+            HostCall::ChangeTask { id, change } => {
+                agents::change_task(&self.shared, &id, change).await
+            }
+            HostCall::AddTask(task) => agents::add_task(&self.shared, &task).await,
+            HostCall::TaskProjects => to(host.task_projects().await?),
+            HostCall::TaskWebhook(id) => to(host.task_webhook(&id).await?),
+            HostCall::RenewTaskWebhook(id) => to(host.renew_task_webhook(&id).await?),
+            HostCall::TaskDeliveries(id) => to(host.task_deliveries(&id).await?),
+            HostCall::TaskRequest { id, delivery } => to(host.task_request(&id, &delivery).await?),
             HostCall::ToolApprovals => to(host.tool_approvals().await?),
             HostCall::RevokeToolApprovals(approvals) => {
                 to(host.revoke_tool_approvals(&approvals).await?)
@@ -898,9 +913,10 @@ impl Session {
             ThreadCall::HandoffStart {
                 environment_id,
                 project_id,
+                request,
             } => {
                 let state = thread
-                    .handoff_start(&environment_id, project_id.as_deref())
+                    .handoff_start(&environment_id, project_id.as_deref(), request.as_deref())
                     .await?;
                 carry::once_departed(
                     self.shared.clone(),
@@ -993,6 +1009,10 @@ impl Session {
                 let watch = self.host().notices().await?;
                 answer(out, id, to(watch.current())?, watch_items(watch)).await;
             }
+            Stream::ScheduledTasks => {
+                let watch = self.host().watch_scheduled_tasks().await?;
+                answer(out, id, to(watch.current())?, watch_items(watch)).await;
+            }
             Stream::Servers { root, id: thread } => {
                 let watch = self.thread(&root, &thread).await?.servers().await?;
                 answer(out, id, to(watch.current())?, watch_items(watch)).await;
@@ -1074,6 +1094,25 @@ impl Session {
                         Ok(Some(event)) => Some((to(event), events)),
                         Ok(None) => None,
                         Err(error) => Some((Err(error), events)),
+                    }
+                });
+                answer(out, id, Value::Null, items).await;
+            }
+            Stream::CommandOutput {
+                root,
+                id: thread,
+                item,
+            } => {
+                let output = self
+                    .thread(&root, &thread)
+                    .await?
+                    .command_output(item)
+                    .await?;
+                let items = unfold(Some(output), |output| async move {
+                    let mut output = output?;
+                    match output.recv().await {
+                        Ok(frame) => Some((to(frame?), Some(output))),
+                        Err(error) => Some((Err(error), None)),
                     }
                 });
                 answer(out, id, Value::Null, items).await;

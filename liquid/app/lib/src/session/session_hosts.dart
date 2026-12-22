@@ -205,7 +205,7 @@ extension SessionHosts on SessionState {
         final starred = await view.favorites();
         draft.providers.value = listed;
         draft.favorites.value = starred;
-        draft.model.value ??= _offeredDefault(listed) ?? _firstModel(listed);
+        draft.model.value ??= startModel(listed);
         await _standIn(draft, view);
       }
       final git = draft.git.value;
@@ -223,14 +223,16 @@ extension SessionHosts on SessionState {
   Future<void> _standIn(ThreadSession draft, HostBackend host) async {
     final wanted = draft.wantedModel;
     if (wanted == null || !draft.draft || draft._modelPicked) return;
+    final root = draft.startRoot.value;
     final BridgeModelFallback? found;
     try {
-      found = await host.modelFallback(wanted);
+      found = await host.modelFallback(wanted, root);
     } on Object catch (_) {
       return;
     }
     if (!draft.draft ||
         draft._modelPicked ||
+        draft.startRoot.value != root ||
         !identical(draft.wantedModel, wanted)) {
       return;
     }

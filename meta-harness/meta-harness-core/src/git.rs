@@ -22,12 +22,13 @@ pub use issue::{
     IssueThread, IssueTracker, LinkedIssue,
 };
 pub use pull_request::{
-    ChecksState, FileViewed, LabelCandidate, LineComment, LinkedPullRequest, PullRequestAbilities,
-    PullRequestAction, PullRequestActivity, PullRequestAt, PullRequestCheck, PullRequestDetail,
-    PullRequestDiff, PullRequestEdit, PullRequestFile, PullRequestKey, PullRequestLabel,
-    PullRequestListing, PullRequestQuery, PullRequestStack, PullRequestState, PullRequestSummary,
-    ResolvedPullRequest, ReviewPosition, ReviewThread, ReviewVerdict, ReviewerCandidate,
-    StackHeads, StackLayer, ThreadComment, ThreadPullRequest, TimelineEvent,
+    ArtifactPage, ChecksState, FileViewed, LabelCandidate, LineComment, LinkedPullRequest,
+    PullRequestAbilities, PullRequestAction, PullRequestActivity, PullRequestArtifact,
+    PullRequestArtifacts, PullRequestAt, PullRequestCheck, PullRequestDetail, PullRequestDiff,
+    PullRequestEdit, PullRequestFile, PullRequestKey, PullRequestLabel, PullRequestListing,
+    PullRequestQuery, PullRequestStack, PullRequestState, PullRequestSummary, ResolvedPullRequest,
+    ReviewPosition, ReviewThread, ReviewVerdict, ReviewerCandidate, StackHeads, StackLayer,
+    ThreadComment, ThreadPullRequest, TimelineEvent,
 };
 pub use reaction::Reaction;
 pub(crate) use read::{count, text};

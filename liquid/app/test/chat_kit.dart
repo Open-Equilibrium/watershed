@@ -7,10 +7,12 @@ import 'package:liquid/src/workspace/markdown_view.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/chat_view.dart';
+import 'package:liquid/src/agent/command_output.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/agent/tabs/sliding_tabs.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/notifications/notification_settings.dart';
+import 'package:liquid/src/rust/api/command_output.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
@@ -65,6 +67,13 @@ BridgeTranscriptItem thought(int id, String text) =>
 void readPlainMarkdown() {
   SectionMarkdown.read = plainMarkdown;
   ChatMarkdown.read = (text) => plainMarkdown(text, true);
+  StoredCommandOutput.read = (output) => BridgeCommandOutput(
+    text: output,
+    styles: const [],
+    firstLine: 0,
+    truncated: false,
+    running: false,
+  );
 }
 
 void runIdleTasksAtOnce(WidgetTester tester) {

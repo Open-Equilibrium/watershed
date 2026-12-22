@@ -17,7 +17,7 @@ pub const API_HEADER: &str = "meta-harness-api";
 
 pub const PAIRING_HEADER: &str = "meta-harness-pairing";
 
-pub const API_VERSION: u32 = 40;
+pub const API_VERSION: u32 = 45;
 
 pub const UNKNOWN_REQUEST: &str = "Meta-Harness does not understand this request";
 
@@ -136,7 +136,12 @@ pub(crate) enum HostCall {
     SetSourceControlWriterModel(Option<ModelChoice>),
     FallbackModel,
     SetFallbackModel(Option<ModelChoice>),
-    ModelFallback(ModelChoice),
+    ModelFallback {
+        #[serde(flatten)]
+        wanted: ModelChoice,
+        #[serde(default)]
+        root: Option<String>,
+    },
     Favorites,
     SetFavorites(Vec<ModelFavorite>),
     HostSettings,
@@ -150,6 +155,20 @@ pub(crate) enum HostCall {
     },
     ProviderStatuses,
     UpdateProvider(String),
+    ForceStop(String),
+    ChangeTask {
+        id: String,
+        change: crate::TaskChange,
+    },
+    AddTask(crate::NewTask),
+    TaskProjects,
+    TaskWebhook(String),
+    RenewTaskWebhook(String),
+    TaskDeliveries(String),
+    TaskRequest {
+        id: String,
+        delivery: String,
+    },
     ToolApprovals,
     RevokeToolApprovals(Vec<crate::ToolApproval>),
     RefreshProvider(String),
@@ -203,6 +222,10 @@ pub(crate) enum HostCall {
     GitHubStatus,
     GitHubAccounts,
     SetGitHubAccount(crate::AccountRule),
+    SetGitHubHost {
+        host: String,
+        on: bool,
+    },
     LookupRepository {
         repository: String,
     },
@@ -449,10 +472,19 @@ pub(crate) enum ThreadCall {
     HandoffStart {
         environment_id: String,
         project_id: Option<String>,
+        #[serde(default)]
+        request: Option<String>,
     },
     HandoffCancel,
+    HandoffDecline(String),
+    LinkDecline(String),
     HandoffAdopt,
     CancelSetup,
+    RetrySetup(u64),
+    MoveQueued {
+        turn: u64,
+        before: Option<u64>,
+    },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -548,6 +580,12 @@ pub(crate) enum GitCall {
         commit: Option<String>,
     },
     PullRequestActivity(u64),
+    PullRequestArtifacts(crate::ArtifactPage),
+    PullRequestArtifactHtml {
+        at: crate::ArtifactPage,
+        artifact: u64,
+        updated: String,
+    },
     SubmitReview {
         number: u64,
         verdict: ReviewVerdict,
@@ -685,6 +723,7 @@ pub(crate) enum Stream {
     AgentAnnouncements,
     ThreadChanges,
     HostNotices,
+    ScheduledTasks,
     Servers {
         root: String,
         id: String,
@@ -708,6 +747,11 @@ pub(crate) enum Stream {
         terminal: String,
         cols: u16,
         rows: u16,
+    },
+    CommandOutput {
+        root: String,
+        id: String,
+        item: crate::event::ItemId,
     },
     Preview {
         root: String,

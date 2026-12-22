@@ -116,6 +116,7 @@ class BridgeGitHubAccountHost {
   final List<BridgeAccountOverride> overrides;
   final List<BridgeAccountCandidate> candidates;
   final List<BridgeAccountProject> projects;
+  final bool off;
 
   const BridgeGitHubAccountHost({
     required this.host,
@@ -127,6 +128,7 @@ class BridgeGitHubAccountHost {
     required this.overrides,
     required this.candidates,
     required this.projects,
+    required this.off,
   });
 
   @override
@@ -139,7 +141,8 @@ class BridgeGitHubAccountHost {
       environmentVariable.hashCode ^
       overrides.hashCode ^
       candidates.hashCode ^
-      projects.hashCode;
+      projects.hashCode ^
+      off.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -154,5 +157,6 @@ class BridgeGitHubAccountHost {
           environmentVariable == other.environmentVariable &&
           overrides == other.overrides &&
           candidates == other.candidates &&
-          projects == other.projects;
+          projects == other.projects &&
+          off == other.off;
 }

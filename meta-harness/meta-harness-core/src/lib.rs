@@ -49,25 +49,25 @@ pub use config::{
 pub use context::Context;
 pub use event::{
     AgentEvent, ApprovalOption, Attached, ChatEvent, ChatEventKind, ChatEventState, FileOperation,
-    HtmlRender, ItemDetail, ItemId, ItemKind, ItemStatus, MediaSize, PendingRequest, Question,
-    Request, RequestId, Secret, SecretField, SecretRequest, StepStatus, TaskStep, ToolAction,
-    ToolUse, TurnId, Usage,
+    HandoffRequest, HtmlRender, ItemDetail, ItemId, ItemKind, ItemStatus, MediaSize,
+    PendingRequest, Question, Request, RequestId, Secret, SecretField, SecretRequest, StepStatus,
+    TaskStep, ToolAction, ToolUse, TurnId, Usage,
+};
+pub use git::{
+    ArtifactPage, ChecksState, FileViewed, IssueAbilities, IssueCandidates, IssueComment,
+    IssueDetail, IssueEdit, IssueEvent, IssueLinkedPullRequest, IssueListing, IssueQuery, IssueRef,
+    IssueScope, IssueSummary, IssueThread, IssueTracker, LabelCandidate, LineComment, LinkedIssue,
+    LinkedPullRequest, PullRequestAbilities, PullRequestAction, PullRequestActivity,
+    PullRequestArtifact, PullRequestArtifacts, PullRequestAt, PullRequestCheck, PullRequestDetail,
+    PullRequestDiff, PullRequestEdit, PullRequestFile, PullRequestKey, PullRequestLabel,
+    PullRequestListing, PullRequestQuery, PullRequestStack, PullRequestState, PullRequestSummary,
+    Reaction, ReadProblem, ReviewPosition, ReviewThread, ReviewVerdict, ReviewerCandidate,
+    StackHeads, StackLayer, ThreadComment, ThreadPullRequest, TimelineEvent,
 };
 pub use git::{
     BranchChanges, BranchCommit, BranchCommits, BranchPullRequest, BranchPullRequests, ChangedFile,
     FileEntry, Git, GitAction, GitActionRequest, GitProgress, GitStatus, LineCount, Ref, Refs,
     RemoteBranch, RemoteBranches, ResolvedPullRequest,
-};
-pub use git::{
-    ChecksState, FileViewed, IssueAbilities, IssueCandidates, IssueComment, IssueDetail, IssueEdit,
-    IssueEvent, IssueLinkedPullRequest, IssueListing, IssueQuery, IssueRef, IssueScope,
-    IssueSummary, IssueThread, IssueTracker, LabelCandidate, LineComment, LinkedIssue,
-    LinkedPullRequest, PullRequestAbilities, PullRequestAction, PullRequestActivity, PullRequestAt,
-    PullRequestCheck, PullRequestDetail, PullRequestDiff, PullRequestEdit, PullRequestFile,
-    PullRequestKey, PullRequestLabel, PullRequestListing, PullRequestQuery, PullRequestStack,
-    PullRequestState, PullRequestSummary, Reaction, ReadProblem, ReviewPosition, ReviewThread,
-    ReviewVerdict, ReviewerCandidate, StackHeads, StackLayer, ThreadComment, ThreadPullRequest,
-    TimelineEvent,
 };
 pub use git::{GitHubRepository, GitHubRepositoryLookup, GitHubStatus};
 pub use git::{
@@ -81,7 +81,8 @@ pub use host::github_accounts::{
 };
 pub use host::model_fallback::ModelFallback;
 pub use host::notices::{
-    HostNotices, HostPressure, MacMemory, PressureAgent, PressureKind, PressureWarning,
+    ForceStop, ForceStopEnd, HostNotices, HostPressure, MacMemory, PressureAgent, PressureKind,
+    PressureWarning,
 };
 pub use host::project_settings::{
     ProjectFile, ProjectFileStatus, ProjectScriptConfig, ProjectSettings, ProjectSettingsPatch,
@@ -89,6 +90,11 @@ pub use host::project_settings::{
 pub use host::projects::HostProject;
 pub use host::provider_status::{ProviderProblem, ProviderStatus, ProviderStatusKey};
 pub use host::provider_update::{ProviderUpdate, UpdateState};
+pub use host::scheduled_tasks::{
+    FilterTest, NewTask, ScheduledTask, SignatureEdit, TaskChange, TaskDestination, TaskEdit,
+    TaskProject, TaskSetup, TaskWorkspace, WebhookDelivery, WebhookFilter, WebhookRequest,
+    WebhookSettings, WebhookSignature,
+};
 pub use host::tool_approvals::ToolApproval;
 pub use host::usage::{
     CategoryCost, ExternalUsage, LimitsAccount, ModelAlias, ModelPrice, ProviderLimits,
@@ -125,9 +131,10 @@ pub use thread::files::{
 };
 pub use thread::{
     Automation, BackgroundKind, BackgroundTask, BrowserAdjust, BrowserViewItem, BrowserViewport,
-    ChatItem, CompactFirst, Delivery, FileShell, Group, HostResources, LimitPause, Lineage,
-    LineageRow, LocalServer, Pace, ProjectScript, PromptSuggestion, Relation, RemoteOpenTarget,
-    Repository, RepositoryDiff, RunPhase, RunStatus, Schedule, ScheduleKind, ServerBrowserTab,
+    ChatItem, CommandOutputFrame, CommandOutputKind, CompactFirst, Delivery, FileShell, Group,
+    HostResources, LimitPause, Lineage, LineageRow, LocalServer, Pace, ProjectScript,
+    PromptSuggestion, QueuedMessage, QueuedSource, Relation, RemoteOpenTarget, Repository,
+    RepositoryDiff, RunPhase, RunStatus, Schedule, ScheduleKind, ServerBrowserTab,
     ServerBrowserTabState, SetupPhase, SetupScript, SetupStage, SetupStageKind, SetupStatus,
     Snapshot, SubagentAsk, SubagentRow, SubagentState, TerminalEvent, ThreadActivity, ThreadEvent,
     ThreadFailure, Turn, TurnDiff, TurnFile, TurnStatus, UsageLimits, UsageWindow, WorktreeSetup,
@@ -138,7 +145,7 @@ pub use thread_sets::{CarriedTools, ThreadSet, ThreadTools};
 pub use thread_signals::Signals;
 pub use thread_state::ThreadState;
 pub use util::rfc3339_millis;
-pub use visible::{from_visible, visible, visible_lines, visible_name};
+pub use visible::{from_visible, hides, visible, visible_lines, visible_name};
 
 #[cfg(test)]
 mod tests;

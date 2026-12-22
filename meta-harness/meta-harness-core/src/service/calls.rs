@@ -73,6 +73,8 @@ pub(super) async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Val
         ThreadCall::ReadAsset(path) => to(thread.read_asset(&path).await?),
         ThreadCall::ReadMedia(media) => to(thread.read_media(&media).await?),
         ThreadCall::CancelSetup => to(thread.cancel_setup().await?),
+        ThreadCall::RetrySetup(turn) => to(thread.retry_setup(turn).await?),
+        ThreadCall::MoveQueued { turn, before } => to(thread.move_queued(turn, before).await?),
         ThreadCall::RecoverFromLimit { resume, snooze } => {
             to(thread.recover_from_limit(resume, snooze).await?)
         }
@@ -166,6 +168,14 @@ pub(super) async fn git_call(git: &crate::Git, call: GitCall) -> Result<Value, S
             to(git.pull_request_files(number, commit.as_deref()).await?)
         }
         GitCall::PullRequestActivity(number) => to(git.pull_request_activity(number).await?),
+        GitCall::PullRequestArtifacts(at) => to(git.pull_request_artifacts(&at).await?),
+        GitCall::PullRequestArtifactHtml {
+            at,
+            artifact,
+            updated,
+        } => to(git
+            .pull_request_artifact_html(&at, artifact, &updated)
+            .await?),
         GitCall::SubmitReview {
             number,
             verdict,

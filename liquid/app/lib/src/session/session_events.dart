@@ -37,7 +37,9 @@ extension ThreadEvents on ThreadSession {
     turns.value = read;
     queued.value = [
       for (final turn in read)
-        if (turn.status == BridgeTurnStatus.queued) turn,
+        if (turn.status == BridgeTurnStatus.queued &&
+            turn.queued?.source != BridgeQueuedSource.completion)
+          turn,
     ];
     final ends = {
       for (final turn in read)

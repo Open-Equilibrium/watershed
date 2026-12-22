@@ -74,6 +74,48 @@ async fn a_host_links_another_hosts_t3_through_t3s_peer_link_and_removing_it_unl
     assert!(t3_environments(&home_a).is_empty());
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_request_to_link_a_host_stays_open_after_a_link_until_a_person_answers_it() {
+    let (dir, repo, _) = fixture();
+    let (home_a, home_b) = (dir.path().join("a"), dir.path().join("b"));
+    let ((_a, a), (_b, b)) = tokio::join!(start_service(&home_a), start_service(&home_b));
+    let asks = format!("link {}", b.environment_id().await.unwrap());
+    let project = a.project(&repo).await.unwrap();
+    let thread = project
+        .start(start(&asks, Workspace::Checkout, Permissions::FullAccess))
+        .await
+        .unwrap();
+    let request = |snapshot: &Snapshot| {
+        let mut items = snapshot.transcript.iter();
+        items.find_map(|item| match &item.detail {
+            ItemDetail::Event(event) if event.kind == ChatEventKind::LinkRequest => {
+                Some((**event).clone())
+            }
+            _ => None,
+        })
+    };
+    let asked = wait(&thread, |s| completed(1)(s) && request(s).is_some()).await;
+    let asked = request(&asked).unwrap();
+    assert_eq!(asked.to.as_deref(), Some("desk"));
+    assert_eq!(asked.note.as_deref(), Some("To run the tests there"));
+    let id = asked.link.clone().expect("the request can be answered");
+
+    let address = format!("ws://127.0.0.1:{}", remote_on_free(&b).await);
+    let code = invite(&b, ClientKind::Host, Access::Auto).await;
+    a.host_add(&address, &code, Some(Access::Auto))
+        .await
+        .unwrap();
+    assert_eq!(t3_environments(&home_a).len(), 1);
+    assert_eq!(request(&thread.snapshot().await.unwrap()), Some(asked));
+
+    thread.link_decline(&id).await.unwrap();
+    let declined =
+        |s: &Snapshot| request(s).is_some_and(|event| event.source.as_deref() == Some("declined"));
+    let answered = request(&wait(&thread, declined).await).unwrap();
+    assert_eq!(answered.link, None);
+    assert_eq!(t3_environments(&home_a).len(), 1);
+}
+
 fn link_sessions<const N: usize>(home: &Path, labels: [&str; N]) -> [usize; N] {
     let list = t3_json(home, &["auth", "session", "list", "--json"]);
     labels.map(|label| {

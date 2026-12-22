@@ -431,6 +431,7 @@ pub struct BridgeQuestionAnswer {
     pub typed: bool,
 }
 
+#[derive(Clone, PartialEq, Eq)]
 pub struct BridgeSecretValue {
     pub field: String,
     pub value: String,
@@ -469,6 +470,7 @@ pub struct AgentHost {
     announcements: stream::Generation,
     thread_changes: stream::Generation,
     pub(crate) notices: stream::Generation,
+    pub(crate) scheduled_tasks: stream::Generation,
 }
 
 impl AgentHost {
@@ -485,6 +487,7 @@ impl AgentHost {
             announcements: stream::Generation::default(),
             thread_changes: stream::Generation::default(),
             notices: stream::Generation::default(),
+            scheduled_tasks: stream::Generation::default(),
         })
     }
 
@@ -503,6 +506,7 @@ impl AgentHost {
             announcements: stream::Generation::default(),
             thread_changes: stream::Generation::default(),
             notices: stream::Generation::default(),
+            scheduled_tasks: stream::Generation::default(),
         })
     }
 
@@ -674,9 +678,10 @@ impl AgentHost {
     pub fn model_fallback(
         &self,
         wanted: BridgeModelChoice,
+        root: Option<String>,
     ) -> Result<Option<BridgeModelFallback>, String> {
         let wanted = convert::to_model_choice(wanted)?;
-        Ok(run(self.host.model_fallback(&wanted))?.map(Mirror::mirror))
+        Ok(run(self.host.model_fallback(&wanted, root.as_deref()))?.map(Mirror::mirror))
     }
 
     pub fn set_source_control_writer_model(
@@ -800,6 +805,7 @@ fn outgoing_of(
     attachments: Vec<BridgeAttachment>,
     review_comments: Vec<BridgeReviewComment>,
     preview_annotations: Vec<BridgePreviewAnnotation>,
+    threads: Vec<BridgeThreadReference>,
 ) -> Outgoing {
     Outgoing {
         attachments: attachments.into_iter().map(Attachment::from).collect(),
@@ -810,6 +816,14 @@ fn outgoing_of(
         preview_annotations: preview_annotations
             .into_iter()
             .map(PreviewAnnotation::from)
+            .collect(),
+        threads: threads
+            .into_iter()
+            .map(|thread| ThreadReference {
+                environment: thread.environment,
+                thread: thread.thread,
+                title: thread.title,
+            })
             .collect(),
         ..Outgoing::default()
     }
@@ -830,6 +844,7 @@ impl AgentProject {
         attachments: Vec<BridgeAttachment>,
         review_comments: Vec<BridgeReviewComment>,
         preview_annotations: Vec<BridgePreviewAnnotation>,
+        threads: Vec<BridgeThreadReference>,
         choice: BridgeSetChoice,
         changes: BridgeToolChanges,
     ) -> Result<AgentSession, String> {
@@ -847,7 +862,7 @@ impl AgentProject {
             title,
             set: choice.to_core()?,
             changes: changes.mirror(),
-            outgoing: outgoing_of(attachments, review_comments, preview_annotations),
+            outgoing: outgoing_of(attachments, review_comments, preview_annotations, threads),
         }))?;
         Ok(AgentSession::new(thread, self.root.clone()))
     }
@@ -864,6 +879,7 @@ impl AgentProject {
         attachments: Vec<BridgeAttachment>,
         review_comments: Vec<BridgeReviewComment>,
         preview_annotations: Vec<BridgePreviewAnnotation>,
+        threads: Vec<BridgeThreadReference>,
     ) -> Result<AgentSession, String> {
         self.start_built_in_in(
             &threads::folder()?,
@@ -876,6 +892,7 @@ impl AgentProject {
             attachments,
             review_comments,
             preview_annotations,
+            threads,
         )
     }
 
@@ -892,6 +909,7 @@ impl AgentProject {
         attachments: Vec<BridgeAttachment>,
         review_comments: Vec<BridgeReviewComment>,
         preview_annotations: Vec<BridgePreviewAnnotation>,
+        threads: Vec<BridgeThreadReference>,
     ) -> Result<AgentSession, String> {
         threads::remember(folder, &thread, LIQUID_AI)?;
         self.start(
@@ -906,6 +924,7 @@ impl AgentProject {
             attachments,
             review_comments,
             preview_annotations,
+            threads,
             BridgeSetChoice::no_set(),
             BridgeToolChanges::default(),
         )
@@ -1081,6 +1100,11 @@ pub struct BridgeSubscription {
 
 const UNSTREAMED: usize = 4;
 
+#[flutter_rust_bridge::frb(sync)]
+pub fn call_unanswered(error: String) -> bool {
+    meta_harness_core::remote::may_pass(&error)
+}
+
 #[flutter_rust_bridge::frb(opaque)]
 pub struct AgentSession {
     pub(crate) thread: Thread,
@@ -1094,6 +1118,7 @@ pub struct AgentSession {
     servers_generation: stream::Generation,
     automations_generation: stream::Generation,
     terminal_generations: Mutex<HashMap<String, stream::Generation>>,
+    pub(crate) command_outputs: Mutex<HashMap<i64, stream::Generation>>,
     lineage: Mutex<Option<LineageChanges>>,
     events_generation: stream::Generation,
     lineage_generation: stream::Generation,
@@ -1126,6 +1151,7 @@ impl AgentSession {
             servers_generation: stream::Generation::default(),
             automations_generation: stream::Generation::default(),
             terminal_generations: Mutex::default(),
+            command_outputs: Mutex::default(),
             lineage: Mutex::default(),
             events_generation: stream::Generation::default(),
             lineage_generation: stream::Generation::default(),
@@ -1283,23 +1309,24 @@ impl AgentSession {
         compact: bool,
     ) -> Result<(), String> {
         let outgoing = Outgoing {
-            threads: threads
-                .into_iter()
-                .map(|thread| ThreadReference {
-                    environment: thread.environment,
-                    thread: thread.thread,
-                    title: thread.title,
-                })
-                .collect(),
             fresh,
             compact,
-            ..outgoing_of(attachments, review_comments, preview_annotations)
+            ..outgoing_of(attachments, review_comments, preview_annotations, threads)
         };
         run(self.thread.send_with(&text, steer, outgoing))
     }
 
     pub fn cancel_setup(&self) -> Result<bool, String> {
         run(self.thread.cancel_setup())
+    }
+
+    pub fn retry_setup(&self, turn: i64) -> Result<(), String> {
+        run(self.thread.retry_setup(u64::try_from(turn).unwrap_or(0)))
+    }
+
+    pub fn move_queued(&self, turn: i64, before: Option<i64>) -> Result<(), String> {
+        let number = |turn: i64| u64::try_from(turn).unwrap_or(0);
+        run(self.thread.move_queued(number(turn), before.map(number)))
     }
 
     pub fn stop(&self) -> Result<(), String> {

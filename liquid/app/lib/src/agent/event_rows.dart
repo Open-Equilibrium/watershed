@@ -7,6 +7,8 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import 'chat_settings.dart';
+import 'handoff_request_card.dart';
+import 'link_request_card.dart';
 import 'side_thread_trigger.dart';
 import 'ticking.dart';
 import 'work_rows.dart';
@@ -52,6 +54,24 @@ String _compaction(BridgeChatEvent event) => switch (event.state) {
   _ => 'Compacting context',
 };
 
+String _moveAnswer(BridgeChatEvent event) => switch (event.source) {
+  'pending' => 'Waiting in the original thread',
+  'accepted' when event.to != null => 'Accepted for ${event.to}',
+  'accepted' => 'Accepted',
+  'declined' => 'Declined',
+  _ => 'Closed',
+};
+
+String _linkAnswer(BridgeChatEvent event) => switch (event.source) {
+  'pending' when event.link != null => 'Dismissed',
+  'pending' => 'Waiting in the original thread',
+  'linked' when event.to != null => 'Linked ${event.to}',
+  'linked' => 'Linked',
+  'declined' => 'Declined',
+  'failed' => 'Could not link',
+  _ => 'Closed',
+};
+
 String eventLabel(BridgeChatEvent event) => switch (event.kind) {
   BridgeChatEventKind.compaction => _compaction(event),
   BridgeChatEventKind.interrupted => 'Run interrupted',
@@ -62,6 +82,10 @@ String eventLabel(BridgeChatEvent event) => switch (event.kind) {
     event.title == null ? 'Created thread' : 'Created thread · ${event.title}',
   BridgeChatEventKind.subagent => event.title ?? 'Subagent',
   BridgeChatEventKind.questions => 'Answered questions',
+  BridgeChatEventKind.handoffRequest =>
+    'Move this thread · ${_moveAnswer(event)}',
+  BridgeChatEventKind.linkRequest =>
+    'Link an agent host · ${_linkAnswer(event)}',
   BridgeChatEventKind.notification ||
   BridgeChatEventKind.other => event.title ?? 'Update',
 };
@@ -78,6 +102,13 @@ IconData _icon(BridgeChatEvent event) => switch (event.kind) {
   BridgeChatEventKind.threadCreated => LucideIcons.messagesSquare,
   BridgeChatEventKind.subagent => LucideIcons.bot,
   BridgeChatEventKind.questions => LucideIcons.messageCircle,
+  BridgeChatEventKind.handoffRequest ||
+  BridgeChatEventKind.linkRequest => switch (event.state) {
+    BridgeChatEventState.completed => LucideIcons.check,
+    BridgeChatEventState.failed => LucideIcons.circleAlert,
+    BridgeChatEventState.stopped => LucideIcons.minus,
+    _ => LucideIcons.lock,
+  },
   BridgeChatEventKind.notification
       when event.state == BridgeChatEventState.failed =>
     LucideIcons.circleAlert,
@@ -96,6 +127,7 @@ String? _note(BridgeChatEvent event) => switch (event.kind) {
   BridgeChatEventKind.compaction
       when event.state != BridgeChatEventState.failed =>
     null,
+  BridgeChatEventKind.linkRequest when event.source == 'pending' => null,
   _ => event.note,
 };
 
@@ -116,10 +148,18 @@ String? _note(BridgeChatEvent event) => switch (event.kind) {
       };
 
 class EventRow extends StatefulWidget {
-  const EventRow({super.key, required this.item, required this.onOpenThread});
+  const EventRow({
+    super.key,
+    required this.state,
+    required this.item,
+    required this.onOpenThread,
+    this.onRetry,
+  });
 
+  final SessionState state;
   final ItemView item;
   final void Function(String thread, [SideThreadIntent? intent]) onOpenThread;
+  final VoidCallback? onRetry;
 
   @override
   State<EventRow> createState() => _EventRowState();
@@ -130,10 +170,26 @@ class _EventRowState extends State<EventRow> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([widget.item.facts, widget.item.outcome]),
+    listenable: Listenable.merge([
+      widget.item.facts,
+      widget.item.outcome,
+      widget.state.dismissedLinks,
+    ]),
     builder: (context, _) {
       final event = widget.item.facts.value.event;
-      return event == null ? const SizedBox.shrink() : _row(context, event);
+      if (event == null) return const SizedBox.shrink();
+      final state = widget.state;
+      return switch (event) {
+        BridgeChatEvent(:final request?) => HandoffRequestCard(
+          state: state,
+          event: event,
+          request: request,
+        ),
+        BridgeChatEvent(:final link?)
+            when !state.dismissedLinks.value.contains(link) =>
+          LinkRequestCard(state: state, event: event, request: link),
+        _ => _row(context, event),
+      };
     },
   );
 
@@ -172,6 +228,12 @@ class _EventRowState extends State<EventRow> {
         ],
         if (!eventRests(event) && event.kind == BridgeChatEventKind.compaction)
           Icon(LucideIcons.loader, size: 14, color: ws.textFaint),
+        if (widget.onRetry case final retry?)
+          GhostButton(
+            icon: LucideIcons.rotateCcw,
+            label: 'Retry',
+            onPressed: retry,
+          ),
         if (action != null)
           Semantics(
             label: action.spoken,
