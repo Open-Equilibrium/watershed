@@ -229,8 +229,8 @@ impl Faces {
     pub fn learn(&mut self, index: usize, by: Descriptors, bytes: Option<&[u8]>) {
         let found = match (&by.local, bytes) {
             (_, Some(bytes)) => measured(bytes),
-            (Some((family, weight, _)), _) => {
-                installed::face(family, f64::from(*weight)).map(|face| (face, [None; 3]))
+            (Some((family, weight, leaning)), _) => {
+                installed::face(family, f64::from(*weight), *leaning).map(|face| (face, [None; 3]))
             }
             _ => None,
         };
@@ -274,7 +274,7 @@ impl Faces {
         for family in families.filter_map(Json::as_str) {
             let chosen = self.chosen(family, wish);
             if chosen.is_empty() {
-                first = first.or_else(|| installed::face(family, wish.weight));
+                first = first.or_else(|| installed::face(family, wish.weight, wish.lean >= LEAN));
                 list.push(json!(family));
                 continue;
             }
