@@ -34,11 +34,15 @@ class AreaItems {
     required this.area,
     required this.items,
     this.liquidSkills = const [],
+    this.started = false,
   });
 
   final String area;
   final List<AreaItem> items;
   final List<BridgeSkill> liquidSkills;
+  final bool started;
+
+  bool get undecided => items.isEmpty && !started;
 }
 
 sealed class ItemOnHost {
@@ -150,11 +154,13 @@ class FirstOpen {
     required this.area,
     required this.followers,
     required this.hosts,
+    this.startEmpty,
   });
 
   final String area;
   final List<String> followers;
   final List<FirstOpenHost> hosts;
+  final Future<void> Function()? startEmpty;
 
   bool get differ => hosts.any((host) => (host.differs ?? 0) > 0);
 }
@@ -170,6 +176,11 @@ String setsWarning(String host, int? count) => [
     '${plural(count, 'capability set')} of $host ${count == 1 ? 'is' : 'are'}',
   'not taken over. T${_lose(count).substring(1)}',
 ].join(' ');
+
+String setsMissing(String host, int count) =>
+    '${plural(count, 'capability set')} of $host ${count == 1 ? 'is' : 'are'} '
+    'not in this Workspace. If you apply without adding '
+    '${count == 1 ? 'it' : 'them'}, ${_lose(count)}';
 
 String setsOnlyFrom(String host, int count) =>
     '${plural(count, 'capability set')} of $host ${count == 1 ? 'is' : 'are'} '

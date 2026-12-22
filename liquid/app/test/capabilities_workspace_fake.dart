@@ -105,6 +105,7 @@ class FakeCapabilities implements LiquidWorkspace {
   final mcp = <String, String>{};
   final skipped = <String, String>{};
   final githubLinks = <String>[];
+  bool started = false;
   final sets = <String, FakeSet>{};
   final clis = <String, FakeCli>{};
   final folders = <String, ({BridgeFolderKind kind, String name})>{};
@@ -260,6 +261,7 @@ class FakeCapabilities implements LiquidWorkspace {
       mcpServers: servers,
       liquidSkills: liquid,
       githubLinks: githubLinks,
+      started: started,
       sets: [
         for (final MapEntry(key: id, value: set) in sets.entries)
           BridgeCapabilitySet(
@@ -621,6 +623,18 @@ class FakeCapabilities implements LiquidWorkspace {
     ],
     sent: const BridgeSent(workspace: 'area', blocks: [], own: [], taken: []),
   );
+
+  @override
+  Future<List<BridgeSetLeft>> capabilitiesAddSets({
+    required String host,
+    required BridgeCapabilities desired,
+  }) async => throw UnimplementedError();
+
+  @override
+  Future<void> capabilitiesStartEmpty() async {
+    started = true;
+    fake.announce(const BridgeResource(kind: BridgeResourceKind.capabilities));
+  }
 
   @override
   Future<List<BridgeSetLeft>> capabilitiesImport({

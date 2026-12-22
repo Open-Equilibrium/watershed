@@ -11,6 +11,7 @@ typedef _Configuration = ({
   Map<CapabilityBlock, String> ids,
   Set<String> removed,
   Map<String, String> takeOvers,
+  bool started,
 });
 
 typedef _Held = ({
@@ -89,10 +90,12 @@ class _World {
     ids: {for (final block in model.config.keys) block: model.idAt(block)},
     removed: {...model.removed},
     takeOvers: {...model.takeOvers},
+    started: model.started,
   );
 
   void restore(_Configuration to) {
     model
+      ..started = to.started
       ..config = {...to.config}
       ..ids.clear()
       ..ids.addAll(to.ids)
@@ -128,6 +131,7 @@ class _World {
   }
 
   static bool _same(_Configuration a, _Configuration b) =>
+      a.started == b.started &&
       a.config.length == b.config.length &&
       a.config.entries.every(
         (entry) =>
@@ -176,6 +180,11 @@ class _World {
 
   Future<void> decide() async {
     if (sync.firstOpen case final page?) {
+      if (random.nextInt(4) == 0) {
+        steps.add('start empty');
+        await changing(page.startEmpty!);
+        return;
+      }
       final choices = [...page.hosts.where((host) => host.takeOver != null)];
       if (choices.isEmpty) return;
       final host = pick(choices);
@@ -253,9 +262,8 @@ class _World {
         } else {
           steps.add('$address deletes ${block.name}');
           host.blocks.remove(block);
-          held[address]!
-            ..items.remove(block)
-            ..deleted[block] = null;
+          final had = held[address]!.items.remove(block);
+          if (had?.id != null) held[address]!.deleted[block] = null;
         }
         await sync.retry(address);
     }
@@ -265,7 +273,7 @@ class _World {
       links.online(address) &&
       held[address]!.refuses == null &&
       sync.firstOpen == null &&
-      model.config.isNotEmpty;
+      (model.config.isNotEmpty || model.started);
 
   Future<void> step() async {
     count();
@@ -344,10 +352,11 @@ class _World {
           if (!seen!.ids.containsValue(value) && model.labels[value] == block)
             key,
       };
-      if (taken == null && by.isEmpty) {
+      final next = taken == null ? by : {...taken.where(liveTakeOver)};
+      if (next.isEmpty) {
         host.deleted.remove(block);
-      } else if (taken == null) {
-        host.deleted[block] = by;
+      } else {
+        host.deleted[block] = next;
       }
     } else if (applied && undone) {
       host.deleted[block] = null;
@@ -387,7 +396,10 @@ class _World {
           before != null && before.id == null && before.equal.isEmpty;
       final taken = overwritten
           ? const <String>{}
-          : {...?before?.taken, if (unsynced) ...takeOversOf(id)};
+          : {
+              ...?before?.taken.where(liveTakeOver),
+              if (unsynced) ...takeOversOf(id),
+            };
       if (version == null) {
         host.items.remove(block);
         continue;
@@ -410,7 +422,7 @@ class _World {
         continue;
       }
       final from = before?.id;
-      if (applied && id == null && before != null && known(before)) {
+      if (applied && id == null && live(from) && known(before!)) {
         fail('stays: $why');
       }
       final moved = seen!.ids.entries.any(

@@ -418,6 +418,7 @@ class FakeArea implements CapabilitiesModel {
 
   Map<CapabilityBlock, Object> config;
   BridgeHostSets? sets;
+  bool started = false;
   final deletedSets = <String>{};
   final ids = <CapabilityBlock, String>{};
   final removed = <String>{};
@@ -461,6 +462,7 @@ class FakeArea implements CapabilitiesModel {
           ),
       ],
       liquidSkills: const [liquidSkill],
+      started: started,
     );
   }
 
@@ -640,6 +642,41 @@ class FakeArea implements CapabilitiesModel {
       sets = taken;
     }
     return left;
+  }
+
+  @override
+  Future<List<BridgeSetLeft>> addSets(
+    String host,
+    BridgeCapabilities desired,
+  ) async {
+    log.add('add sets of $host');
+    if (importError case final error?) throw error;
+    final added = desired.sets!.sets;
+    final used = {
+      for (final set in added) ...[
+        for (final name in set.skills) skill(name),
+        for (final name in set.servers) server(name),
+      ],
+    };
+    versionsOf(desired).forEach((block, version) {
+      if (used.contains(block) && !config.containsKey(block)) {
+        create(block, _taken(version));
+      }
+    });
+    sets = BridgeHostSets(
+      defaultSet: sets?.defaultSet,
+      sets: [...?sets?.sets, ...added],
+      skills: const [],
+      servers: const [],
+      liquidSkills: const [],
+    );
+    return left;
+  }
+
+  @override
+  Future<void> startEmpty() async {
+    log.add('start empty');
+    started = true;
   }
 }
 

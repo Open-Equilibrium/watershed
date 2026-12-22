@@ -205,6 +205,7 @@ class CapabilitiesResult {
     this.message,
     this.retry,
     this.apply,
+    this.addSets,
   });
 
   final String text;
@@ -216,6 +217,8 @@ class CapabilitiesResult {
   final VoidCallback? retry;
 
   final VoidCallback? apply;
+
+  final VoidCallback? addSets;
 }
 
 abstract interface class AgentHostLinks {

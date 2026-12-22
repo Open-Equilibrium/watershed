@@ -46,7 +46,8 @@ HostPartLabel? hostLabel(HostResult result) {
     return (
       head: '${host.name} has capability sets this Workspace does not have',
       tail:
-          'it gets this Workspace once you apply it in Settings › Agent hosts.',
+          'it gets this Workspace once you add them or apply without them in '
+          'Settings › Agent hosts.',
     );
   }
   final since = switch (state.since) {

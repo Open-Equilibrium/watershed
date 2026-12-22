@@ -116,7 +116,8 @@ void main() {
     expect(
       waitingTip(s.resultOf(codeReview).waiting),
       'Laptop has capability sets this Workspace does not have. It gets this '
-      'Workspace once you apply it in Settings › Agent hosts.',
+      'Workspace once you add them or apply without them in Settings › Agent '
+      'hosts.',
     );
     final row = find.text('Not applied · would lose 1 set');
     final color = tester.element(row).ws.warning;

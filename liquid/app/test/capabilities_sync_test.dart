@@ -815,6 +815,7 @@ void main() {
         ],
         liquidSkills: const [liquidSkill],
         githubLinks: const [],
+        started: false,
         sets: const [],
         clis: const [],
         folders: const [],
@@ -862,8 +863,9 @@ void main() {
       expect(result.failed, isFalse);
       expect(
         result.message,
-        '1 capability set of Laptop is not taken over. Threads and agents '
-        'that use it lose its tools until you give them a set again.',
+        '1 capability set of Laptop is not in this Workspace. If you apply '
+        'without adding it, threads and agents that use it lose its tools '
+        'until you give them a set again.',
       );
       expect(s.foot.single.text, 'Not applied · would lose 1 set');
       expect(s.foot.single.kind, FootKind.asks);
@@ -955,6 +957,86 @@ void main() {
       expect(_idsOn(links.hosts[laptop]!), ['s1', 's2', 'old']);
     });
 
+    testWidgets('gets the Workspace together with its own sets once a person '
+        'adds them, which an undo takes back', (tester) async {
+      model = FakeArea({codeReview: 'Review'})..sets = _sets(servers: []);
+      const linear = '{"url":"linear"}';
+      links.hosts[laptop] =
+          FakeHost({server('linear'): linear, deploy: '{"command":"spare"}'})
+            ..sets = const BridgeHostSets(
+              defaultSet: 't1',
+              sets: [
+                BridgeHostSet(
+                  id: 't1',
+                  name: 'Ops',
+                  skills: [],
+                  servers: ['linear', 'gone'],
+                  tools: [],
+                ),
+                BridgeHostSet(
+                  id: 's1',
+                  name: 'x',
+                  skills: [],
+                  servers: [],
+                  tools: [],
+                ),
+              ],
+              skills: [],
+              servers: [],
+              liquidSkills: [],
+            );
+      model.left = const [BridgeSetLeft(name: 'Ops', entry: 'gone')];
+      final s = start(saved: [saved('Laptop', laptop)]);
+      await s.start();
+      await settle(tester);
+      expect(links.applied, [null]);
+      expect(asked(laptop), startsWith('1 capability set of Laptop'));
+
+      final add = hosts.capabilitiesResults.value[laptop]!.addSets!;
+      add();
+      add();
+      await settle(tester);
+
+      expect(model.log, ['add sets of Laptop']);
+      expect(
+        notices.single,
+        'Took over 1 MCP server and 1 capability set from Laptop. Left out of '
+        'the sets, as Laptop does not have it: gone (Ops).',
+      );
+      expect(asked(laptop), isNull);
+      for (final address in [null, laptop]) {
+        expect(_idsOn(links.hosts[address]!), ['s1', 't1']);
+        expect(links.hosts[address]!.blocks[server('linear')], linear);
+      }
+      expect(links.hosts[laptop]!.blocks[codeReview], 'Review');
+      expect([for (final item in s.hostOnly) item.block], [deploy]);
+
+      model
+        ..sets = _sets(servers: [])
+        ..config.remove(server('linear'));
+      await edited(tester);
+      expect(asked(laptop), startsWith('1 capability set of Laptop'));
+      expect(_idsOn(links.hosts[laptop]!), ['s1', 't1']);
+      expect(links.hosts[laptop]!.blocks[server('linear')], linear);
+    });
+
+    testWidgets('keeps asking when its sets could not be added, and says why', (
+      tester,
+    ) async {
+      links.hosts[laptop]!.sets = _sets();
+      model.importError = StateError('at most 64 capability sets');
+      final s = start(saved: [saved('Laptop', laptop)]);
+      await s.start();
+      await settle(tester);
+      hosts.capabilitiesResults.value[laptop]!.addSets!();
+      await settle(tester);
+
+      expect(notices.single, startsWith('Could not add the sets of Laptop. '));
+      expect(notices.single, contains('at most 64 capability sets'));
+      expect(asked(laptop), startsWith('1 capability set of Laptop'));
+      expect(links.applied, [null]);
+    });
+
     testWidgets('is asked again when another device undoes the take-over of '
         'its sets', (tester) async {
       model = FakeArea();
@@ -976,6 +1058,49 @@ void main() {
   });
 
   group('first open', () {
+    testWidgets('started empty, the hosts keep what they have, ask about their '
+        'sets, and get what is made from then on', (tester) async {
+      model = FakeArea();
+      links.hosts[null] = FakeHost({codeReview: 'Mine'});
+      links.hosts[laptop] = FakeHost({codeReview: 'Theirs'})..sets = _theirs;
+      final s = start(saved: [saved('Laptop', laptop)]);
+      await s.start();
+      await settle(tester);
+      expect(links.applied, isEmpty);
+
+      await s.firstOpen!.startEmpty!();
+      await settle(tester);
+      expect(s.firstOpen, isNull);
+      expect(model.log, ['start empty']);
+      expect(links.applied, [null]);
+      expect(links.hosts[null]!.blocks[codeReview], 'Mine');
+      expect([for (final item in s.hostOnly) item.block], [codeReview]);
+      expect(
+        hosts.capabilitiesResults.value[laptop]!.message,
+        startsWith('1 capability set of Laptop'),
+      );
+      hosts.capabilitiesResults.value[laptop]!.apply!();
+      await settle(tester);
+      expect(links.hosts[laptop]!.blocks[codeReview], 'Theirs');
+
+      sync!.dispose();
+      final again = start(saved: [saved('Laptop', laptop)]);
+      await again.start();
+      await settle(tester);
+      expect(again.firstOpen, isNull);
+      model.create(deploy, '{"url":"x"}');
+      await edited(tester);
+      for (final address in [null, laptop]) {
+        expect(links.hosts[address]!.blocks[deploy], '{"url":"x"}');
+      }
+
+      model
+        ..config = {}
+        ..started = false;
+      await edited(tester);
+      expect(again.firstOpen!.hosts, hasLength(2));
+    });
+
     final mine = {codeReview: 'Review', github: '{"command":"gh"}'};
     Future<void> takeOver(String? address) => sync!.firstOpen!.hosts
         .singleWhere((host) => host.address == address)

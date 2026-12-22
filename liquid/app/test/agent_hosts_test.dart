@@ -830,6 +830,32 @@ void main() {
     expectNone(find.widgetWithText(SecondaryButton, 'Retry'));
     await tap(tester, find.widgetWithText(SecondaryButton, 'Apply'));
     expect(applied, 1);
+    expectNone(find.text('Add its sets to this Workspace'));
+  });
+
+  testWidgets('beside Apply a host’s own sets can be added to the Workspace', (
+    tester,
+  ) async {
+    final hosts = controller(settings: const AgentHostsSettings([mini]));
+    var added = 0;
+    await show(tester, hosts);
+    hosts.capabilitiesResults.value = {
+      remote: CapabilitiesResult(
+        'Capabilities not applied',
+        message: '2 capability sets are not in this Workspace.',
+        apply: () {},
+        addSets: () => added++,
+      ),
+    };
+    await tester.pumpAndSettle();
+    expectOne(find.widgetWithText(SecondaryButton, 'Apply'));
+    expectOne(
+      find.bySemanticsLabel(
+        'Add the capability sets of ${mini.name} to this Workspace',
+      ),
+    );
+    await tap(tester, find.text('Add its sets to this Workspace'));
+    expect(added, 1);
   });
 
   test('a paired host that follows no Workspace follows the one it was paired '

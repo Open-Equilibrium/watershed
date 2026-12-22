@@ -300,7 +300,7 @@ class _AgentHostsPaneState extends State<AgentHostsPane> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(name, style: compactStyle(ws.text, WsMetrics.fwMedium)),
-                  _statusLine(context, address, failed),
+                  _statusLine(context, address, name, failed),
                 ],
               ),
             ),
@@ -324,7 +324,12 @@ class _AgentHostsPaneState extends State<AgentHostsPane> {
     );
   }
 
-  Widget _statusLine(BuildContext context, String? address, bool failed) {
+  Widget _statusLine(
+    BuildContext context,
+    String? address,
+    String name,
+    bool failed,
+  ) {
     final ws = context.ws;
     final result = widget.hosts.capabilitiesResults.value[address];
     final style = smallStyle(failed ? ws.danger : ws.textMuted);
@@ -349,6 +354,23 @@ class _AgentHostsPaneState extends State<AgentHostsPane> {
             message,
             style: smallStyle(result!.failed ? ws.danger : ws.warning),
           ),
+        if (result?.addSets case final add?)
+          Transform.translate(
+            offset: const Offset(-buttonPadding, 0),
+            child: Wrap(
+              spacing: WsMetrics.space2,
+              children: [
+                SecondaryButton(
+                  label: 'Add its sets to this Workspace',
+                  semanticsLabel:
+                      'Add the capability sets of $name to this Workspace',
+                  color: ws.text,
+                  onPressed: add,
+                ),
+                _apply(context, name, result!.apply),
+              ],
+            ),
+          ),
       ],
     );
   }
@@ -356,19 +378,28 @@ class _AgentHostsPaneState extends State<AgentHostsPane> {
   Widget? _next(String? address, String name) {
     final result = widget.hosts.capabilitiesResults.value[address];
     final apply = result?.apply;
-    final act = apply ?? result?.retry;
-    if (act == null) return null;
+    final retry = result?.retry;
+    if (result?.addSets != null || (apply ?? retry) == null) return null;
     return Padding(
       padding: const EdgeInsets.only(right: WsMetrics.space3),
-      child: SecondaryButton(
-        label: apply == null ? 'Retry' : 'Apply',
-        semanticsLabel: apply == null ? null : 'Apply Capabilities to $name',
-        icon: apply == null ? LucideIcons.rotateCcw : null,
-        color: context.ws.text,
-        onPressed: act,
-      ),
+      child: apply != null
+          ? _apply(context, name, apply)
+          : SecondaryButton(
+              label: 'Retry',
+              icon: LucideIcons.rotateCcw,
+              color: context.ws.text,
+              onPressed: retry,
+            ),
     );
   }
+
+  Widget _apply(BuildContext context, String name, VoidCallback? apply) =>
+      SecondaryButton(
+        label: 'Apply',
+        semanticsLabel: 'Apply Capabilities to $name',
+        color: context.ws.text,
+        onPressed: apply,
+      );
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(

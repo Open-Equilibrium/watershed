@@ -5,6 +5,7 @@ import 'package:liquid/src/agent/tabs/tab_strip.dart';
 import 'package:liquid/src/capabilities/first_open.dart';
 import 'package:liquid/src/capabilities/sidebar.dart';
 import 'package:liquid/src/capabilities/sync.dart';
+import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/theme.dart';
@@ -224,6 +225,45 @@ void main() {
     expect(taken, ['Build server']);
   });
 
+  testWidgets('the first-open screen offers to start empty and says what that '
+      'means, or why it failed', (tester) async {
+    var started = 0;
+    final notices = <String>[];
+    await pumpApp(
+      tester,
+      Scaffold(
+        body: FirstOpenScreen(
+          notice: notices.add,
+          page: FirstOpen(
+            area: 'Studio North',
+            followers: const ['This Mac'],
+            hosts: const [],
+            startEmpty: () async {
+              if (started++ > 0) throw StateError('disk full');
+            },
+          ),
+        ),
+      ),
+    );
+    expect(
+      find.text(
+        'Or start with nothing here. What your agent hosts have stays on them, '
+        'but their threads get no Skills or MCP servers until a capability set '
+        'names them.',
+      ),
+      findsOneWidget,
+    );
+    final start = find.widgetWithText(SecondaryButton, 'Start empty');
+    await tester.tap(start);
+    await tester.pump();
+    expect(started, 1);
+    expect(notices, isEmpty);
+    await tester.tap(start);
+    await tester.pump();
+    expect(notices.single, contains('Could not start empty.'));
+    expect(notices.single, contains('disk full'));
+  });
+
   testWidgets('the first-open screen warns at a host whose sets are lost and '
       'names no difference when there is none', (tester) async {
     var taken = 0;
@@ -249,6 +289,7 @@ void main() {
         ),
       ),
     );
+    expect(find.text('Start empty'), findsNothing);
     final warning = find.text(
       '3 capability sets of This Mac are taken over only from This Mac. '
       'Otherwise threads and agents that use one lose its tools until you give '
