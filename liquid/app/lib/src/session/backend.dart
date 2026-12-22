@@ -296,6 +296,8 @@ class HostBackend {
   Future<void> cancelSignIn(String instance, String flow) =>
       _host.cancelSignIn(instance: instance, flow: flow);
 
+  Future<void> signOut(String instance) => _host.signOut(instance: instance);
+
   Future<void> addProvider(BridgeNewProvider provider) =>
       _host.addProvider(provider: provider);
 

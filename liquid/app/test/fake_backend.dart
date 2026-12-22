@@ -935,6 +935,10 @@ class FakeAgentHost with CallHooks implements HostBackend {
   Future<void> cancelSignIn(String instance, String flow) =>
       _asked('cancelSignIn', 'cancel sign-in $instance $flow');
 
+  @override
+  Future<void> signOut(String instance) =>
+      _asked('signOut', 'sign out $instance');
+
   final addedProviders = <BridgeNewProvider>[];
 
   @override

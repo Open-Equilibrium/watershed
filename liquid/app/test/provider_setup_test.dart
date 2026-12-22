@@ -24,6 +24,7 @@ BridgeSetupOffer _offer({
   bool signedIn = false,
   bool canInstall = true,
   bool canSignIn = true,
+  bool canSignOut = true,
   BridgeSetupNeed? missing,
   String? installCommand = _command,
 }) => BridgeSetupOffer(
@@ -35,6 +36,7 @@ BridgeSetupOffer _offer({
   installCommand: installCommand,
   signInCommand: 'codex login',
   docs: 'https://docs.example.com/codex',
+  canSignOut: canSignOut,
 );
 
 final _notInstalled = _offer(
@@ -309,8 +311,64 @@ void main() {
     await press(tester, button('Cancel'));
     expect(host.calls, contains('cancel sign-in codex flow-1'));
 
+    host.providerStatusList = [_status(_signedIn)];
+    await now(tester, _signs(BridgeSignInPhase.succeeded));
+    await press(tester, button('Sign out'));
+    expectOne(find.text('Sign out of Codex on Mac mini?'));
+    await key(tester, LogicalKeyboardKey.enter);
+    expect(host.calls, contains('sign out codex'));
     await press(tester, button('Add…'));
     expectOne(find.text('Add instance'));
+  });
+
+  group('sign-out', () {
+    testWidgets('asks first, names what it ends, and reads the account again', (
+      tester,
+    ) async {
+      await show(tester, [_status(_signedIn)], setup: _signs(_idleSignIn));
+      await tap(tester, find.text('Sign out'));
+      expectOne(find.text('Sign out of Codex on Mac mini?'));
+      expectOne(
+        find.text(
+          'This stops running threads that share this sign-in. Thread history '
+          'is kept.',
+        ),
+      );
+      expectOne(
+        find.text(
+          'Anything else on Mac mini that uses this sign-in, such as the '
+          'provider’s own command, is signed out too.',
+        ),
+      );
+      await tap(tester, find.text('Cancel'));
+      expect(host.calls, isNot(contains('sign out codex')));
+
+      host.failures['signOut'] = 'offline';
+      await tap(tester, find.text('Sign out'));
+      await tap(tester, find.widgetWithText(DangerButton, 'Sign out'));
+      expectOne(find.text('Could not sign out of Codex: offline'));
+      expect(host.refreshedProviders, isEmpty);
+
+      host.providerStatusList = [_status(_signedOut)];
+      await tap(tester, find.text('Sign out'));
+      await tap(tester, find.widgetWithText(DangerButton, 'Sign out'));
+      expect(host.calls, contains('sign out codex'));
+      expect(host.refreshedProviders, ['codex']);
+      expect(changes, 1);
+      expectOne(find.text('Sign in on Mac mini.'));
+      expectNone(find.text('Sign out'));
+    });
+
+    testWidgets('is offered only for an account the provider can sign out, and '
+        'not while a sign-in runs', (tester) async {
+      await show(tester, [
+        _status(_offer(signedIn: true, canSignOut: false)),
+      ], setup: _signs(_idleSignIn));
+      expectOne(find.text('Change account'));
+      expectNone(find.text('Sign out'));
+      await show(tester, [_status(_signedIn)], setup: _waits(_browser()));
+      expectNone(find.text('Sign out'));
+    });
   });
 
   group('sign-in', () {

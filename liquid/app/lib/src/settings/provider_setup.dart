@@ -144,6 +144,31 @@ class _ProviderSetupLinesState extends State<ProviderSetupLines> {
     return problem == null;
   }
 
+  Future<void> _signOut() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => DangerDialog(
+        title: 'Sign out of $_name on ${widget.place}?',
+        action: 'Sign out',
+        children: [
+          for (final text in [
+            'This stops running threads that share this sign-in. Thread '
+                'history is kept.',
+            'Anything else on ${widget.place} that uses this sign-in, such as '
+                'the provider’s own command, is signed out too.',
+          ])
+            Text(text, style: DangerDialog.text(context)),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final done = await _ask(
+      'sign out of $_name',
+      () => widget.host.signOut(_instance),
+    );
+    if (done) await _finished();
+  }
+
   Future<bool> _accept(BridgeSignInStep step) async {
     final flow = _setup?.signIn?.flow;
     final id = step.id;
@@ -376,6 +401,18 @@ class _ProviderSetupLinesState extends State<ProviderSetupLines> {
                         () => widget.host.startSignIn(_instance, method?.id),
                       ),
                     ),
+              disabledReason: widget.status.enabled
+                  ? _waiting
+                  : 'Switch $_name on first',
+            ),
+          if (!active && signedIn && _offer.canSignOut)
+            SecondaryButton(
+              focusable: true,
+              label: 'Sign out',
+              semanticsLabel: 'Sign out of $_name on ${widget.place}',
+              onPressed: _asking || signIn == null || !widget.status.enabled
+                  ? null
+                  : () => unawaited(_signOut()),
               disabledReason: widget.status.enabled
                   ? _waiting
                   : 'Switch $_name on first',
