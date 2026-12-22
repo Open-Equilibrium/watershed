@@ -523,3 +523,8 @@ button { display: grid; justify-items: center; gap: 8px; padding: 10px 6px 6px; 
     <button><span className="d"><span className="t">xxx</span></span><span className="s">xx xx xxxxx</span></button>
   </div>
 </div>
+
+=== square-cells-set-the-row widths=301,400
+main { display: grid; } .g { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: center; } b { aspect-ratio: 1; width: 100%; background: #789; }
+---
+<main><div className="g"><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /><b /></div><p>x</p></main>

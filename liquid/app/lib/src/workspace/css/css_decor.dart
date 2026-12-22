@@ -5,6 +5,7 @@ import 'package:flutter/painting.dart';
 import 'css_background.dart';
 import 'css_border.dart';
 import 'css_box.dart';
+import 'css_covered.dart';
 import 'css_ink.dart';
 import 'css_shadow.dart';
 import 'css_style.dart';
@@ -38,7 +39,7 @@ void paintDecor(
       ..clipRRect(shape)
       ..saveLayer(rect.inflate(1), Paint());
   }
-  if (!style.clipsText) {
+  if (!style.clipsText && !covered(box)) {
     paintBackground(
       canvas,
       rect,

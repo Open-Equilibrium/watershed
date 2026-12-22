@@ -45,6 +45,8 @@ final class ColumnStrip {
 
   Offset shift(double y) => offset(_at(y));
 
+  Offset moved = Offset.zero;
+
   final records = <int, Record>{};
 
   (int, int) span(Box strip, Box box) {

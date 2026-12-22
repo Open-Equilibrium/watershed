@@ -41,14 +41,16 @@ Matrix4 matrixOf(List<Object?> functions, Size size) {
   return matrix;
 }
 
-Matrix4 _spun(Vector3 axis, double turn) {
-  final spun = Matrix4.identity()..rotate(axis, turn);
-  final values = spun.storage;
-  for (var index = 0; index < values.length; index++) {
+Matrix4 _spun(Vector3 axis, double turn) =>
+    evened(Matrix4.identity()..rotate(axis, turn));
+
+Matrix4 evened(Matrix4 matrix) {
+  final values = matrix.storage;
+  for (var index = 0; index < 12; index++) {
     final whole = values[index].roundToDouble();
     if ((values[index] - whole).abs() < 1e-12) values[index] = whole;
   }
-  return spun;
+  return matrix;
 }
 
 Matrix4 attributeMatrix(String text) {

@@ -9,6 +9,7 @@ import 'css_fonts.dart';
 import 'css_ink.dart';
 import 'css_limits.dart';
 import 'css_shape.dart';
+import 'css_sharp.dart';
 import 'css_style.dart';
 import 'css_value.dart';
 
@@ -212,7 +213,9 @@ final class Replay {
 
   void _stroked(Path path) {
     final dashes = _state.dashes;
-    final line = dashes.isEmpty ? path : _ink.dashed(path, dashes);
+    final line = dashes.isEmpty
+        ? path
+        : _ink.dashed(path, dashes, 0, grainOf(_canvas));
     _drawn(_state.stroke, (paint) => _canvas.drawPath(line, paint));
   }
 

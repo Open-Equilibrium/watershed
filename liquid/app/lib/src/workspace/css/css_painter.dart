@@ -141,7 +141,8 @@ final class ScenePainter {
         style.filters.isEmpty &&
         !style.masked &&
         style.clip.isEmpty) {
-      paintDecor(context.canvas, ink, at & box.size, box, alpha: style.opacity);
+      final rect = snapped(at & box.size, seatOf(box) - at);
+      paintDecor(context.canvas, ink, rect, box, alpha: style.opacity);
       return;
     }
     context.canvas.saveLayer(
@@ -424,8 +425,10 @@ final class ScenePainter {
     final outside = _inColumn;
     for (var column = 0; column < columns.used; column++) {
       _inColumn = Slice(strip, column);
-      _content(context, at + columns.offset(column), strip);
+      columns.moved = columns.offset(column);
+      _content(context, at + columns.moved, strip);
     }
+    columns.moved = Offset.zero;
     _inColumn = outside;
   }
 

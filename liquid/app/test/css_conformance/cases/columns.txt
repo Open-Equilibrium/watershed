@@ -181,3 +181,8 @@ li { margin: 0 0 24px; }
   <ul className="t"><li>xx</li><li>xx</li><li>xx</li><li>xx</li></ul><p>x</p>
   <ul className="t b"><li>xx</li><li>xx</li><li>xx</li></ul><p>x</p>
 </div>
+
+=== boxes-in-the-second-column-stand-on-whole-dots widths=300 paint=1
+main { columns: 2; column-gap: 20px; } p { margin: 0; height: 40.5px; break-inside: avoid; } b { display: block; height: 10px; background: #1d4ed8; }
+---
+<main><p><b></b></p><p><b></b></p></main>

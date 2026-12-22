@@ -656,7 +656,7 @@ impl Pass<'_, '_, '_> {
         };
         if inputs.run_mode != RunMode::PerformLayout {
             if known.width || !known.height {
-                return compute_grid_layout(self, id, inputs);
+                return self.gridded(id, inputs);
             }
             let found = self.probe(id, inputs, kids, false);
             return found.map_or(LayoutOutput::HIDDEN, |found| found.output);
@@ -667,7 +667,7 @@ impl Pass<'_, '_, '_> {
                 axis: RequestedAxis::Both,
                 ..inputs
             };
-            let size = compute_grid_layout(self, id, asked).size;
+            let size = self.gridded(id, asked).size;
             inputs.known_dimensions.height = Some(size.height);
         }
         self.gridded(id, inputs)

@@ -245,6 +245,7 @@ final class SvgText implements Bounded {
     final level = flat || along && lean != 0
         ? ((start + lean * base - slip).roundToDouble() - start) / lean
         : base;
+    final eased = shaper.ink.eased(matrix);
     for (final name in paintOrder(owner.style)) {
       final paint = brush(owner, name, bounds);
       if (paint == null) continue;
@@ -256,7 +257,7 @@ final class SvgText implements Bounded {
             colour: plain ? paint.color : null,
             brush: plain ? null : paint,
           )
-          .paint(canvas, Offset(at.dx, level));
+          .paint(canvas, Offset(at.dx, level) + eased);
     }
   }
 }

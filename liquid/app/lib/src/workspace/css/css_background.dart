@@ -281,10 +281,12 @@ void _layer(
     } else if (drawing != null) {
       drawing.paint(drawn, whole, zoom * scale);
     } else {
-      drawn.drawRect(
-        whole,
-        Paint()..shader = gradient(_scaled(layer, scale), whole),
-      );
+      drawn
+        ..scale(scale)
+        ..drawRect(
+          Offset.zero & tile,
+          Paint()..shader = gradient(layer, Offset.zero & tile),
+        );
     }
     final picture = recorder.endRecording();
     pattern = picture.toImageSync(
@@ -312,22 +314,6 @@ void _layer(
 
 Rect _wholeOf(ui.Image image) =>
     Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble());
-
-Json _scaled(Json layer, double scale) => {
-  ...layer,
-  's': [
-    for (final raw in layer['s']! as List)
-      if (raw case [final colour, num px])
-        [colour, px * scale]
-      else if (raw case [final colour, [num px, num share]])
-        [
-          colour,
-          [px * scale, share],
-        ]
-      else
-        raw,
-  ],
-};
 
 Size _tileSize(
   Size space,

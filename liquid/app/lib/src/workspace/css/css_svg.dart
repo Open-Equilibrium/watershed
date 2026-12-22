@@ -317,9 +317,12 @@ final class SvgPainter {
         );
         scale = length / number(given);
       }
-      line = ink.dashed(path, [
-        for (final dash in pattern) dash * scale,
-      ], resolve(style.map['stroke-dashoffset'], basis) * scale);
+      line = ink.dashed(
+        path,
+        [for (final dash in pattern) dash * scale],
+        resolve(style.map['stroke-dashoffset'], basis) * scale,
+        grainOf(canvas),
+      );
     }
     final bands = stroke.shader == null ? straightLines(line, stroke) : null;
     if (bands != null && _upright(canvas)) {

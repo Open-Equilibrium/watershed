@@ -27,7 +27,7 @@ void cutBy(ui.Canvas canvas, void Function() shape, void Function() source) {
     ..restore();
 }
 
-double level(double place) => place.roundToDouble() - place;
+double level(double place) => (place + 1 / 1024).roundToDouble() - place;
 
 Rect snapped(Rect rect, Offset away) {
   final place = rect.shift(away);
@@ -74,6 +74,16 @@ final class AppInk {
     return Upright(whole.storage, scale);
   }
 
+  Offset eased(Float64List matrix) {
+    if (!ui.ImageFilter.isShaderFilterSupported) return Offset.zero;
+    final space = upright(matrix);
+    final turn = space.redo?.storage;
+    if (turn == null || turn[0].abs() < 1e-6 || turn[1].abs() < 1e-6) {
+      return Offset.zero;
+    }
+    return const Offset(-0.55, 0.12) / (space.scale * space.grow);
+  }
+
   void beneath(Matrix4? place, void Function() paint) {
     final (outer, space) = (under, _space);
     under = place;
@@ -93,7 +103,21 @@ final class AppInk {
 
   bool spendMarks(int shapes) => (_marks -= shapes) >= 0;
 
-  Path dashed(Path path, List<double> pattern, [double offset = 0]) {
+  Path dashed(
+    Path path,
+    List<double> pattern, [
+    double offset = 0,
+    double grain = 1,
+  ]) {
+    if (grain != 1 && grain > 0 && grain.isFinite) {
+      final large = dashed(
+        path.transform(Matrix4.diagonal3Values(grain, grain, 1).storage),
+        [for (final dash in pattern) dash * grain],
+        offset * grain,
+      );
+      final back = Matrix4.diagonal3Values(1 / grain, 1 / grain, 1);
+      return large.transform(back.storage);
+    }
     final total = pattern.fold(0.0, (sum, dash) => sum + dash);
     if (total <= 0) return path;
     final made = Path();

@@ -264,7 +264,7 @@ final class TextInk {
         stroked: stroked,
       );
       final from = at + Offset(part.rect.left + part.before, part.baseline);
-      shaped.paint(canvas, from, thrown);
+      shaped.paint(canvas, from + ink.eased(canvas.getTransform()), thrown);
     }
 
     if (style.strokeWidth <= 0) return draw(stroked: false);
