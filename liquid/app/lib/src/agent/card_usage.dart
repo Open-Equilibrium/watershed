@@ -52,7 +52,7 @@ class UsageSection extends StatelessWidget {
       } on Object catch (error) {
         state.notify(NoticeLevel.warning, 'Could not read limits: $error');
       }
-      await thread.readStatistics();
+      await thread.readUsage();
     }
 
     unawaited(

@@ -58,6 +58,8 @@ pub(crate) fn event(kind: BridgeEventKind, sequence: i64) -> BridgeEvent {
         request: None,
         request_id: None,
         activity: None,
+        turns: Vec::new(),
+        turn_order: None,
     }
 }
 
@@ -316,7 +318,16 @@ impl From<ThreadEvent> for BridgeEvent {
             AgentEvent::TurnAborted { turn, .. } => {
                 with(BridgeEventKind::TurnAborted, Some(turn.0))
             }
-            AgentEvent::TurnsChanged => with(BridgeEventKind::TurnsChanged, None),
+            AgentEvent::TurnsChanged { turns, order } => BridgeEvent {
+                turns: turns.into_iter().map(self::turn).collect(),
+                turn_order: order.map(|order| {
+                    order
+                        .into_iter()
+                        .map(|turn| u32::try_from(turn).unwrap_or(u32::MAX))
+                        .collect()
+                }),
+                ..with(BridgeEventKind::TurnsChanged, None)
+            },
             AgentEvent::ThreadChanged => with(BridgeEventKind::ThreadChanged, None),
             AgentEvent::ActivityChanged { activity } => BridgeEvent {
                 activity: Some((*activity).mirror()),
@@ -446,7 +457,7 @@ pub(crate) fn turn(turn: Turn) -> BridgeTurn {
         prompt: turn.prompt,
         started_ms: turn.started_ms.map(int),
         ended_ms: turn.ended_ms.map(int),
-        files: int(turn.files.len()),
+        files: int(turn.files),
         added: int(turn.added),
         removed: int(turn.removed),
         checkpoint: turn.checkpoint,

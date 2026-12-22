@@ -330,6 +330,7 @@ pub(crate) enum ThreadCall {
     Model,
     Permissions,
     Record,
+    TurnFiles,
     Send {
         text: String,
         steer: bool,

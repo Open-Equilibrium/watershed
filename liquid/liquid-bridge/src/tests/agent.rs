@@ -361,6 +361,8 @@ fn a_session_streams_diffs_reverts_and_exports_through_the_bridge() {
         serde_json::from_str(&std::fs::read_to_string(folder.join("record.json")).expect("record"))
             .expect("json");
     assert_eq!(record["turns"].as_array().map(Vec::len), Some(2));
+    assert_eq!(record["turns"][1]["changedFiles"], 1);
+    assert_eq!(record["turns"][1]["files"][0]["path"], "contract.txt");
     assert!(folder.join("thread.json").is_file() && folder.join("README.txt").is_file());
 
     assert_eq!(session.revert(2, true).expect("reverted"), "append second");

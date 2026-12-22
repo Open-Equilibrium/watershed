@@ -54,7 +54,12 @@ class ThreadSession {
   final queued = ValueNotifier<List<BridgeTurn>>(const []);
   final savingQueued = ValueNotifier<Set<int>>(const {});
   final turns = ValueNotifier<List<BridgeTurn>>(const []);
-  final statistics = ValueNotifier<BridgeStatistics?>(null);
+  late final statistics = WatchedValue<BridgeStatistics?>(
+    null,
+    onWatched: () {
+      if (_statisticsStale) unawaited(_statisticsRead());
+    },
+  );
   final statisticsProblem = ValueNotifier<({String title, String text})?>(null);
   final contextWindow = ValueNotifier<BridgeContext?>(null);
   final servers = ValueNotifier<List<BridgeLocalServer>>(const []);
@@ -110,7 +115,10 @@ class ThreadSession {
   int _applied = 0;
   int _confirmed = 0;
   bool _confirming = false;
-  int _turnReads = 0;
+  bool _statisticsStale = true;
+  late final _statisticsRead = OneAtATime(_readStatistics);
+  late final _usageRead = OneAtATime(_readUsage);
+  late final _turnEndRead = OneAtATime(_readTurnEnd);
   int _titleReads = 0;
   int _reloads = 0;
 
@@ -211,8 +219,8 @@ class ThreadSession {
       _end(error);
       return false;
     }
-    unawaited(readStatistics());
-    unawaited(readChanges());
+    unawaited(readUsage());
+    _refreshChanges();
     unawaited(_follow(next));
     unawaited(_readAgent());
     unawaited(tools.read());
@@ -350,7 +358,7 @@ class ThreadSession {
     state.status.addListener(() {
       final scope = diff.scope.value;
       if (scope is UncommittedChanges || scope is BranchChanges) {
-        unawaited(readChanges());
+        _refreshChanges();
       }
     });
     return state;

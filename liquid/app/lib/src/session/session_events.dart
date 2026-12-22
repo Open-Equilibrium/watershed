@@ -142,14 +142,21 @@ extension ThreadEvents on ThreadSession {
     }
     if (event.sequence <= _sequence && !_newerActivity(event)) return;
     switch (event.kind) {
-      case BridgeEventKind.turnStarted ||
-          BridgeEventKind.turnsChanged ||
-          BridgeEventKind.turnCompleted ||
-          BridgeEventKind.turnAborted:
-        unawaited(_readTurns(ended: event.kind != BridgeEventKind.turnStarted));
-        if (event.kind == BridgeEventKind.turnCompleted) {
-          unawaited(_state.agents.turnEnded());
+      case BridgeEventKind.turnStarted:
+        break;
+      case BridgeEventKind.turnsChanged:
+        _setTurns(_turnsWith(event));
+        final ended = event.turns.any(
+          (turn) => turn.status == .completed || turn.status == .aborted,
+        );
+        if (ended || event.turns.isEmpty) {
+          unawaited(_turnEndRead());
         }
+      case BridgeEventKind.turnCompleted:
+        unawaited(_turnEndRead());
+        unawaited(_state.agents.turnEnded());
+      case BridgeEventKind.turnAborted:
+        unawaited(_turnEndRead());
       case BridgeEventKind.itemStarted:
         final view = _view(event.item!, event.turn ?? 0);
         _byId[view.id] = view;
@@ -178,7 +185,7 @@ extension ThreadEvents on ThreadSession {
         }
       case BridgeEventKind.modelRequestCompleted:
         totals.value = totals.value.add(event.usage!);
-        unawaited(readStatistics());
+        unawaited(readUsage());
       case BridgeEventKind.activityChanged:
         activity.value = event.activity ?? idleActivity;
       case BridgeEventKind.threadChanged:
@@ -198,30 +205,27 @@ extension ThreadEvents on ThreadSession {
       event.kind == BridgeEventKind.activityChanged &&
       (event.activity?.revision ?? 0) > activity.value.revision;
 
-  Future<void> _readTurns({required bool ended}) async {
+  List<BridgeTurn> _turnsWith(BridgeEvent event) {
+    final byNumber = {
+      for (final turn in turns.value) turn.number: turn,
+      for (final turn in event.turns) turn.number: turn,
+    };
+    return switch (event.turnOrder) {
+      null => byNumber.values.toList(),
+      final order => [for (final number in order) ?byNumber[number]],
+    };
+  }
+
+  Future<void> _readTurnEnd() async {
     final session = _session;
     if (session == null) return;
-    final turnRead = ++_turnReads;
-    try {
-      final read = await session.turns();
-      if (_left) return;
-      if (turnRead == _turnReads) {
-        _setTurns(read);
-        _status();
-      }
-      if (ended) {
-        unawaited(
-          _fill('the repositories', session.repositories, repositories),
-        );
-        await _readTitle();
-        if (_left) return;
-        unawaited(readChanges());
-        unawaited(readStatistics());
-        unawaited(_state.loadStart());
-      }
-    } on Object catch (error) {
-      _warn('Could not read the turns: $error');
-    }
+    unawaited(_state.loadStart());
+    await Future.wait([
+      _fill('the repositories', session.repositories, repositories),
+      _readTitle(),
+      readUsage(),
+      if (diff.changed.watched) readChanges(),
+    ]);
   }
 
   Future<void> _readTitle() async {
@@ -257,8 +261,8 @@ extension ThreadEvents on ThreadSession {
       _replay(held, snapshot.sequence);
       unawaited(_readTitle());
       unawaited(_state.agents.load());
-      unawaited(readChanges());
-      unawaited(readStatistics());
+      _refreshChanges();
+      unawaited(readUsage());
     } on Object catch (error) {
       if (!_left && reload == _reloads) {
         _replay(_held ?? const [], _sequence);

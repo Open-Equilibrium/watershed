@@ -82,7 +82,10 @@ mixin CallHooks {
     await _gated(call);
   }
 
+  final reads = <String, int>{};
+
   Future<void> _gated(String call) async {
+    reads.update(call, (count) => count + 1, ifAbsent: () => 1);
     final gate = gates.remove(call);
     if (gate != null) await gate.future;
     if (failures.remove(call) case final error?) throw error;
@@ -1361,7 +1364,27 @@ class FakeSession with CallHooks, HeldOpen implements SessionBackend {
   @override
   bool get refuses => closed || (_host?.closed ?? false);
 
-  void emit(BridgeEvent event) => _events.add(event);
+  void emit(BridgeEvent event) {
+    final ofTurns = const {
+      BridgeEventKind.turnStarted,
+      BridgeEventKind.turnsChanged,
+      BridgeEventKind.turnCompleted,
+      BridgeEventKind.turnAborted,
+    }.contains(event.kind);
+    if (ofTurns) {
+      _events.add(
+        turnsChanged(
+          event.sequence,
+          turnList,
+          order: [for (final turn in turnList) turn.number],
+        ),
+      );
+    }
+    if (event.kind != .turnsChanged) _events.add(event);
+  }
+
+  void tell(BridgeEvent event) => _events.add(event);
+
   void fail(Object error) => _events.addError(error);
 
   @override
@@ -1407,7 +1430,7 @@ class FakeSession with CallHooks, HeldOpen implements SessionBackend {
 
   BridgeSnapshot _current({BridgeHandoff? handoff}) => snapshotOf(
     sequence: current.sequence,
-    turns: current.turns,
+    turns: current.turns.isEmpty ? turnList : current.turns,
     transcript: current.transcript,
     requests: current.requests,
     handoff: handoff ?? current.handoff,
@@ -1683,7 +1706,10 @@ class FakeSession with CallHooks, HeldOpen implements SessionBackend {
         );
 
   @override
-  Future<List<BridgeRepository>> repositories() async => repositoryList;
+  Future<List<BridgeRepository>> repositories() async {
+    await hook('repositories');
+    return repositoryList;
+  }
 
   @override
   Future<List<BridgeProjectScript>> projectScripts() async => scriptList;
@@ -3013,6 +3039,18 @@ BridgeEvent event(
   request: request,
   requestId: requestId,
   activity: activity,
+  turns: const [],
+);
+
+BridgeEvent turnsChanged(
+  int sequence,
+  List<BridgeTurn> turns, {
+  List<int>? order,
+}) => .new(
+  kind: .turnsChanged,
+  sequence: sequence,
+  turns: turns,
+  turnOrder: order == null ? null : .fromList(order),
 );
 
 BridgeItem item(

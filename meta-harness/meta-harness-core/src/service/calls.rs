@@ -18,6 +18,7 @@ pub(super) async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Val
         ThreadCall::Model => to(thread.model()),
         ThreadCall::Permissions => to(thread.permissions()),
         ThreadCall::Record => to(thread.record()),
+        ThreadCall::TurnFiles => to(thread.turn_files()),
         ThreadCall::Send {
             text,
             steer,

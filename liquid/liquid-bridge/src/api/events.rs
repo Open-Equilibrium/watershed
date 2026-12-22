@@ -1,6 +1,7 @@
 use flutter_rust_bridge::frb;
 
 use crate::api::attachments::BridgeAttachment;
+use crate::api::thread::BridgeTurn;
 use crate::api::timeline::{BridgeChatEvent, BridgeMediaSize, BridgeThreadActivity, BridgeToolUse};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -35,6 +36,8 @@ pub struct BridgeEvent {
     pub request: Option<BridgeRequest>,
     pub request_id: Option<String>,
     pub activity: Option<BridgeThreadActivity>,
+    pub turns: Vec<BridgeTurn>,
+    pub turn_order: Option<Vec<u32>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

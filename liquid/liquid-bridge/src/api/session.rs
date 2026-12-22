@@ -1912,6 +1912,7 @@ impl AgentSession {
     ) -> Result<PathBuf, String> {
         let thread = run(self.thread.record())?;
         let turns = run(self.thread.turns())?;
+        let files: HashMap<_, _> = run(self.thread.turn_files())?.into_iter().collect();
         let harness = self.model()?.map(|m| m.instance);
         let record = serde_json::json!({
             "schema": "watershed-session-record-v2",
@@ -1929,7 +1930,8 @@ impl AgentSession {
                 },
                 "startedMs": t.started_ms,
                 "endedMs": t.ended_ms,
-                "files": t.files.iter().map(|f| serde_json::json!({
+                "changedFiles": t.files,
+                "files": files.get(&t.number).into_iter().flatten().map(|f| serde_json::json!({
                     "path": f.path, "kind": f.kind, "added": f.added, "removed": f.removed,
                 })).collect::<Vec<_>>(),
             })).collect::<Vec<_>>(),

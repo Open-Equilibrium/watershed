@@ -55,13 +55,8 @@ extension ThreadPanels on ThreadSession {
         diff.changed.value = listed.files;
         return;
       }
-      final turns = session == null
-          ? const <BridgeTurn>[]
-          : await session.turns();
-      if (!isLatest()) return;
       diff.shownRepository = null;
-      _setTurns(turns);
-      final pair = compared(turns, scope);
+      final pair = compared(turns.value, scope);
       if (pair == null || session == null) {
         diff.shownScope.value = scope;
         diff.shown.value = null;
@@ -177,9 +172,27 @@ extension ThreadPanels on ThreadSession {
         : null;
   }
 
-  Future<void> readStatistics() async {
+  void _refreshChanges() {
+    if (diff.changed.watched) unawaited(readChanges());
+  }
+
+  Future<void> readUsage() {
+    _statisticsStale = true;
+    if (statistics.watched) unawaited(_statisticsRead());
+    return _usageRead();
+  }
+
+  Future<void> _readUsage() async {
     final session = _session;
     if (session == null) return;
+    await _fill('the context window', session.context, contextWindow);
+    await _fill('the usage limits', session.usageLimits, limits);
+  }
+
+  Future<void> _readStatistics() async {
+    final session = _session;
+    if (session == null) return;
+    _statisticsStale = false;
     try {
       final read = await session.statistics();
       if (_left) return;
@@ -191,7 +204,5 @@ extension ThreadPanels on ThreadSession {
       statisticsProblem.value = (title: 'No statistics shown', text: text);
       _state.notify(NoticeLevel.warning, text);
     }
-    await _fill('the context window', session.context, contextWindow);
-    await _fill('the usage limits', session.usageLimits, limits);
   }
 }

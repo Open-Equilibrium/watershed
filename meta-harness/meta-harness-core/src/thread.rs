@@ -92,7 +92,7 @@ pub struct Turn {
     pub prompt: String,
     pub started_ms: Option<u64>,
     pub ended_ms: Option<u64>,
-    pub files: Vec<TurnFile>,
+    pub files: u32,
     pub added: u32,
     pub removed: u32,
     pub checkpoint: bool,
@@ -138,6 +138,7 @@ struct State {
     sequence: u64,
     items: HashMap<String, ItemId>,
     subscribers: Vec<mpsc::Sender<ThreadEvent>>,
+    told_turns: Option<Vec<Turn>>,
     ended: bool,
     metadata: u64,
     lineage: watch::Sender<()>,
@@ -198,6 +199,7 @@ impl Thread {
             sequence: first["snapshotSequence"].as_u64().unwrap_or_default(),
             items: HashMap::new(),
             subscribers: Vec::new(),
+            told_turns: None,
             ended: false,
             metadata: 0,
             lineage: watch::Sender::new(()),
@@ -306,10 +308,17 @@ impl Thread {
         state
             .subscribers
             .retain(|subscriber| !subscriber.is_closed());
+        if state.subscribers.is_empty() {
+            state.told_turns = None;
+        }
         if !state.ended {
             state.subscribers.push(sender);
         }
-        (snapshot(&mut state), receiver)
+        let snapshot = snapshot(&mut state);
+        state
+            .told_turns
+            .get_or_insert_with(|| snapshot.turns.clone());
+        (snapshot, receiver)
     }
 
     pub(crate) fn watched(&self) -> bool {
@@ -328,6 +337,10 @@ impl Thread {
 
     pub fn turns(&self) -> Vec<Turn> {
         turns(&self.state().projection)
+    }
+
+    pub fn turn_files(&self) -> Vec<(u64, Vec<TurnFile>)> {
+        record::turn_files(&self.state().projection)
     }
 
     pub async fn handoff_start(

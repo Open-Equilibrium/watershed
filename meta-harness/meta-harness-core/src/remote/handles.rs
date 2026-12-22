@@ -20,7 +20,7 @@ use crate::{
     RemoteBranches, Repository, RequestId, ResolvedPullRequest, ReviewGuideState, ReviewThread,
     ReviewVerdict, ReviewerCandidate, ServerBrowserTab, SetChoice, Snapshot, StartThread,
     Statistics, TerminalEvent, ThreadChange, ThreadComment, ThreadEvent, ThreadSummary,
-    ToolChanges, Turn, TurnDiff, UsageLimits, Watch,
+    ToolChanges, Turn, TurnDiff, TurnFile, UsageLimits, Watch,
 };
 
 fn text_path(path: &Path) -> Result<String, String> {
@@ -214,6 +214,7 @@ impl Thread {
         model() -> Option<ModelChoice> => ThreadCall::Model;
         permissions() -> Option<Permissions> => ThreadCall::Permissions;
         record() -> Value => ThreadCall::Record;
+        turn_files() -> Vec<(u64, Vec<TurnFile>)> => ThreadCall::TurnFiles;
         stop() -> () => ThreadCall::Stop;
         usage_limits() -> Option<UsageLimits> => ThreadCall::UsageLimits;
         editors() -> Vec<String> => ThreadCall::Editors;

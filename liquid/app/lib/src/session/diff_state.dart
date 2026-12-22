@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import 'backend.dart';
+import 'reads.dart';
 import 'turn_scope.dart';
 import '../rust/api/details.dart';
 import '../rust/api/events.dart';
@@ -17,7 +18,7 @@ class DiffState {
   final scope = ValueNotifier<DiffScope>(const LatestTurn());
   final shown = ValueNotifier<Compared?>(null);
   final shownScope = ValueNotifier<DiffScope>(const LatestTurn());
-  final changed = ValueNotifier<List<BridgeFileChange>?>(null);
+  final changed = WatchedValue<List<BridgeFileChange>?>(null);
   final sections = ValueNotifier<List<BridgeDiffSection>>(const []);
   final section = ValueNotifier<String?>(null);
   final incomplete = ValueNotifier(false);

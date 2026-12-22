@@ -128,7 +128,13 @@ async fn queued_messages_come_in_the_order_they_will_run_and_can_be_moved() {
         vec![event(2, "run.updated", waiting("r2", 2, Some(1)))],
     );
     let told = until_sequence(&fake, &mut events, 3).await;
-    assert!(told.contains(&AgentEvent::TurnsChanged), "{told:?}");
+    assert_eq!(
+        told,
+        [AgentEvent::TurnsChanged {
+            turns: Vec::new(),
+            order: Some(vec![1, 2, 3, 4])
+        }]
+    );
     assert_eq!(order(&thread), [1, 2, 3, 4]);
 }
 
@@ -149,7 +155,8 @@ async fn a_queued_message_that_loses_a_file_tells_its_turns_changed() {
         vec![event(2, "message.updated", message(json!([])))],
     );
     let told = until_sequence(&fake, &mut events, 3).await;
-    assert!(told.contains(&AgentEvent::TurnsChanged), "{told:?}");
+    let turns = thread.turns();
+    assert_eq!(told, [AgentEvent::TurnsChanged { turns, order: None }]);
     assert!(queued(&thread, 1).files.is_empty());
     assert_eq!(thread.snapshot().turns[0].status, TurnStatus::Queued);
 }

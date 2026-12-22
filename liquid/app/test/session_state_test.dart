@@ -21,16 +21,7 @@ final _haiku = choiceOf('claude-haiku');
 final _opus = choiceOf('claude-opus-5-5');
 
 class _DelayedReads extends FakeSession {
-  final turnReads = <Completer<List<BridgeTurn>>>[];
-  bool gateTurns = false;
   Completer<BridgeSnapshot>? snapshotGate;
-
-  @override
-  Future<List<BridgeTurn>> turns() {
-    if (!gateTurns) return super.turns();
-    turnReads.add(Completer());
-    return turnReads.last.future;
-  }
 
   @override
   Future<BridgeSnapshot> snapshot() => snapshotGate?.future ?? super.snapshot();
@@ -425,24 +416,60 @@ void main() {
   });
 
   group('the events of a thread', () {
-    test('a slower turn read cannot replace a newer one', () async {
-      final delayed = _DelayedReads();
-      await switchTo(delayed);
-      delayed.gateTurns = true;
-      await emit(event(BridgeEventKind.turnStarted, 1, turn: 1));
-      await emit(event(BridgeEventKind.turnCompleted, 2, turn: 1));
-      delayed.turnReads[1].complete([turnOf(1)]);
+    test('of a turn change it alone, and what comes while its end is read '
+        'is read once', () async {
+      await open();
+      final turns = [for (var n = 1; n <= 40; n++) turnOf(n)];
+      session.turnList = [
+        ...turns.take(39),
+        turnOf(40, status: .running, checkpoint: false),
+      ];
+      await emit(event(.turnStarted, 1, turn: 40));
+      expect(state.thread.status.value, RunStatus.running);
+      final before = session.reads['repositories']!;
+      final reading = session.gates['repositories'] = Completer<void>();
+      session
+        ..calls.clear()
+        ..tell(turnsChanged(2, [turnOf(40, checkpoint: false)]))
+        ..tell(event(.turnCompleted, 2, turn: 40))
+        ..tell(turnsChanged(3, [turns.last]))
+        ..tell(turnsChanged(4, const []));
       await pumpEventQueue();
-      delayed.turnReads[0].complete([
-        turnOf(1, status: BridgeTurnStatus.running),
-      ]);
+      expect(session.reads['repositories'], before + 1);
+      reading.complete();
       await pumpEventQueue();
+      expect(state.thread.turns.value, turns);
       expect(state.thread.status.value, RunStatus.idle);
+      expect(session.reads['turns'], isNull);
+      expect(session.reads['repositories'], before + 2);
+      expect(session.reads['statistics'], isNull);
+      expect(session.calls, isNot(contains(startsWith('changes '))));
+
+      state.thread.statistics.addListener(() {});
+      await pumpEventQueue();
+      expect(session.reads['statistics'], 1);
     });
 
+    test(
+      'put the turns in the order the host names and drop the others',
+      () async {
+        await open();
+        session
+          ..tell(turnsChanged(1, [turnOf(1), turnOf(2), turnOf(3)]))
+          ..tell(turnsChanged(2, const [], order: [3, 1]));
+        await pumpEventQueue();
+        expect(
+          [for (final turn in state.thread.turns.value) turn.number],
+          [3, 1],
+        );
+      },
+    );
+
     test('that end a turn whose title cannot be read warn and still refresh '
-        'the changes, statistics and list', () async {
+        'the shown changes, statistics and list', () async {
       await open();
+      state.thread.statistics.addListener(() {});
+      state.thread.diff.changed.addListener(() {});
       session
         ..calls.clear()
         ..failures['title'] = StateError('the title is locked')
@@ -981,6 +1008,7 @@ void main() {
 
   test('the Uncommitted scope reads again when the status changes', () async {
     await open();
+    state.thread.diff.changed.addListener(() {});
     final git = session.gitBackend..changes = [fileOf('a.dart')];
     await state.thread.showTurns(const UncommittedChanges());
     List<String>? changed() => [

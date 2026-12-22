@@ -16,7 +16,7 @@ pub(super) async fn streamed_reply(host: &remote::Host) {
     loop {
         match events.recv().await.unwrap().unwrap().event {
             AgentEvent::ContentDelta { delta, .. } => pieces.push(delta),
-            AgentEvent::TurnsChanged => changes += 1,
+            AgentEvent::TurnsChanged { .. } => changes += 1,
             AgentEvent::ItemCompleted {
                 kind: ItemKind::AssistantMessage,
                 text,
