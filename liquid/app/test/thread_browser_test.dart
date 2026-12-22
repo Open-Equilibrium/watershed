@@ -11,6 +11,7 @@ import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/composer_attachments.dart';
 import 'package:liquid/src/agent/right_panels.dart' show popupLimitText;
 import 'package:liquid/src/agent/server_browser_tab.dart';
+import 'package:liquid/src/agent/session_menus.dart' show openerOf;
 import 'package:liquid/src/agent/tabs/sliding_tabs.dart';
 import 'package:liquid/src/browser/browser_defaults.dart';
 import 'package:liquid/src/browser/browser_engine.dart';
@@ -362,12 +363,73 @@ void main() {
     await tester.pumpAndSettle();
     expect(open(), hasLength(6));
     expect(chat.state.notices.value.last.text, popupLimitText);
-    opener.ask(const BrowserSaved('/Users/ana/Downloads/a.zip'));
+    BrowserDownloads.end(const BrowserSaved('/Users/ana/Downloads/a.zip'));
     await tester.pumpAndSettle();
     expect(
       chat.state.notices.value.last.text,
       'Saved to /Users/ana/Downloads/a.zip',
     );
+  });
+
+  testWidgets('a page on the web opens nothing on a remote agent host, and '
+      'the preview in use stays', (tester) async {
+    final chat = await showChat(tester);
+    await chat.state.addHost('studio', FakeAgentHost()..environment = 'studio');
+    await chat.state.openThread('thread-1', address: 'studio', root: acmeRoot);
+    await tester.pumpAndSettle();
+    await chat.openPanel('Browser');
+    await chat.browseTo('a.dev');
+    final page = chat.engines.last
+      ..navigated(BrowserStatus(url: Uri.parse('https://a.dev/')))
+      ..ask(BrowserPopup(Uri.parse('http://localhost:9200/')));
+    await tester.pumpAndSettle();
+    expect(chat.engines.last, same(page));
+    expect(chat.actions, isNot(contains(startsWith('preview '))));
+    expect(chat.state.notices.value.last.text, contains('localhost:9200'));
+    page
+      ..navigated(BrowserStatus(url: Uri.parse('http://localhost:3000/')))
+      ..ask(BrowserPopup(Uri.parse('http://localhost:3000/help')));
+    await tester.pumpAndSettle();
+    expect(chat.engines.last, isNot(same(page)));
+  });
+
+  testWidgets('a server page’s sign-in opens in this computer’s browser only '
+      'where this computer reaches the page', (tester) async {
+    final chat = await showChat(tester);
+    bool opens(String url) => openerOf(chat.state, Uri.parse(url)) != null;
+    expect(opens('https://a.dev/'), isTrue);
+    expect(opens('http://localhost:3000/'), isTrue);
+    expect(opens('http://a.dev/'), isFalse);
+    await chat.state.addHost('studio', FakeAgentHost()..environment = 'studio');
+    await chat.state.openThread('thread-1', address: 'studio', root: acmeRoot);
+    await tester.pumpAndSettle();
+    expect(opens('https://a.dev/'), isTrue);
+    expect(opens('http://localhost:3000/'), isFalse);
+    expect(opens('https://127.0.0.1:3000/'), isFalse);
+  });
+
+  testWidgets('a floating popup that closes does not float its opener while '
+      'the panel shows it', (tester) async {
+    final chat = await showChat(tester);
+    final opener = browserTabOf('t1', url: 'https://a.dev/', title: 'Shop');
+    final popup = browserTabOf('t2', url: 'https://pay.dev/', opener: 't1');
+    await chat.openPanel('Browser');
+    await listServerTabs(chat, [opener]);
+    await tap(tester, find.text('Shop'));
+    await tap(tester, find.byTooltip('Float preview over chat'));
+    expectOne(_miniPlayer);
+    final view = chat.session.browserViews.values.last;
+    view.add(_viewMessage(_youControl));
+    await tester.pumpAndSettle();
+    await tap(tester, find.byKey(const Key('server browser frame')));
+    await key(tester, LogicalKeyboardKey.keyQ);
+    view.add(_viewMessage({'type': 'popup', 'tabId': 't2'}));
+    await listServerTabs(chat, [opener, popup]);
+    await chat.togglePanel();
+    expect(_serverTabInFront(tester), 't1');
+    expectOne(_miniPlayer);
+    await listServerTabs(chat, [opener]);
+    expectNone(_miniPlayer);
   });
 
   testWidgets('closing the panel floats the page in front as T3’s does, '

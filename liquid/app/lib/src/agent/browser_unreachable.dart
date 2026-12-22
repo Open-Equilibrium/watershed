@@ -115,7 +115,7 @@ class BrowserFileNotShown extends StatelessWidget {
 
   final Uri url;
   final String name;
-  final VoidCallback onOpen;
+  final VoidCallback? onOpen;
   final VoidCallback? onDownload;
 
   @override
@@ -126,7 +126,8 @@ class BrowserFileNotShown extends StatelessWidget {
       TextSpan(text: ' from ${_hostOf(url)} was downloaded instead.'),
     ],
     actions: [
-      SecondaryButton(label: 'Open in browser', onPressed: onOpen),
+      if (onOpen != null)
+        SecondaryButton(label: 'Open in browser', onPressed: onOpen),
       PrimaryButton(
         label: 'Download',
         disabledReason: 'Saving…',

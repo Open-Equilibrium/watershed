@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' as ui;
 
@@ -47,6 +48,7 @@ void main() {
   late List<String> errors;
   late List<String> told;
   late List<String> popups;
+  late List<Uri> opened;
   ui.Image? image;
 
   Future<void> prepareFrame(WidgetTester tester) async {
@@ -61,6 +63,7 @@ void main() {
     errors = [];
     told = [];
     popups = [];
+    opened = [];
     await prepareFrame(tester);
     await pumpApp(
       tester,
@@ -72,7 +75,8 @@ void main() {
           onError: errors.add,
           onInfo: told.add,
           onPopup: popups.add,
-          onOpenInBrowser: (_) {},
+          opener: (url) =>
+              url.host == 'localhost' ? null : () => opened.add(url),
           decode: (_) async => image!.clone(),
         ),
       ),
@@ -158,7 +162,7 @@ void main() {
         onError: (_) {},
         onInfo: (_) {},
         onPopup: (_) {},
-        onOpenInBrowser: (_) {},
+        opener: (_) => null,
         decode: (_) async => image!.clone(),
       ),
       size: const Size(400, 300),
@@ -317,6 +321,72 @@ void main() {
     await tap(tester, find.text('Save'));
     expect(told, ['Saved to /Users/ana/Downloads/a.csv']);
     expectNone(find.text('Downloaded a.csv'));
+    await hear(tester, [offer]);
+    expectOne(find.text('Downloaded a.csv'));
+    await hear(tester, [message(control('agent'))]);
+    expectNone(find.text('Downloaded a.csv'));
+  });
+
+  testWidgets('files chosen after control was lost are not sent, and the '
+      'person hears so', (tester) async {
+    final chosen = Completer<List<String>>();
+    final before = BrowserFiles.pick;
+    BrowserFiles.pick = ({required multiple, required accept}) => chosen.future;
+    addTearDown(() => BrowserFiles.pick = before);
+    await show(tester, browserTabOf('t1', url: 'https://a.dev/'));
+    await hear(tester, [
+      ...frameFor('you'),
+      message({
+        'type': 'fileChooser',
+        'id': 'c1',
+        'multiple': false,
+        'accept': '',
+      }),
+    ]);
+    await tap(tester, find.text('Choose file'));
+    await hear(tester, [message(control('agent'))]);
+    chosen.complete(['/home/ana/a.txt']);
+    await tester.pumpAndSettle();
+    expect(
+      session.calls.where((call) => call.startsWith('browser upload')),
+      isEmpty,
+    );
+    expect(errors, [filesNotSent]);
+  });
+
+  testWidgets('a page that asks for a sign-in can be dismissed or opened in '
+      'this computer’s browser, never signed in to here', (tester) async {
+    Future<void> ask(String url) async {
+      await tester.pumpWidget(const SizedBox());
+      await show(tester, browserTabOf('t1', url: url));
+      await hear(tester, [
+        ...frameFor('you'),
+        message({
+          ...control('you'),
+          'dialog': {
+            'type': 'auth',
+            'authChallengeId': 'a1',
+            'message': 'https://a.dev asks you to sign in.',
+            'defaultValue': '',
+          },
+        }),
+      ]);
+      expectOne(find.text('https://a.dev asks you to sign in.'));
+      expectNone(find.byKey(const Key('server browser dialog response')));
+    }
+
+    await ask('https://a.dev/');
+    expectNone(find.text(signInNotOffered));
+    await tap(tester, find.text('Open in browser'));
+    expect(opened, [Uri.parse('https://a.dev/')]);
+    await ask('http://localhost:3000/');
+    expectOne(find.text(signInNotOffered));
+    expectNone(find.text('Open in browser'));
+    session.browserInputs.clear();
+    await tap(tester, find.text('Dismiss'));
+    expect(session.browserInputs, [
+      {'type': 'dialog', 'accept': false, 'authChallengeId': 'a1'},
+    ]);
   });
 
   testWidgets('a page gets only the files the person picks, and Cancel '

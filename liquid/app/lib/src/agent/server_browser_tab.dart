@@ -32,6 +32,14 @@ import 'browser_zoom.dart';
 const serverTakeControl = 'Take control to use the page.';
 const openOnThisComputer = 'Open on this computer';
 
+typedef PageOpener = VoidCallback? Function(Uri url);
+
+const filesNotSent =
+    'The files were not sent: you no longer control the page, or it no longer '
+    'asks for them.';
+
+const signInNotOffered = 'This page needs a sign-in Liquid does not offer.';
+
 class ServerBrowserTab extends StatefulWidget {
   const ServerBrowserTab({
     super.key,
@@ -41,7 +49,7 @@ class ServerBrowserTab extends StatefulWidget {
     required this.onError,
     required this.onInfo,
     required this.onPopup,
-    required this.onOpenInBrowser,
+    required this.opener,
     this.onFloat,
     this.decode = decodeFrame,
     this.defaults = const BrowserDefaults(),
@@ -54,7 +62,7 @@ class ServerBrowserTab extends StatefulWidget {
   final ValueChanged<String> onError;
   final ValueChanged<String> onInfo;
   final ValueChanged<String> onPopup;
-  final ValueChanged<Uri> onOpenInBrowser;
+  final PageOpener opener;
   final VoidCallback? onFloat;
   final FrameDecoder decode;
 
@@ -278,7 +286,7 @@ class _ServerBrowserTabState extends State<ServerBrowserTab> {
                       onReload: _reload,
                       onError: widget.onError,
                       onInfo: widget.onInfo,
-                      onOpenInBrowser: widget.onOpenInBrowser,
+                      opener: widget.opener,
                     ),
                   ),
                 ],
@@ -299,7 +307,7 @@ class ServerFloatingView extends StatefulWidget {
     required this.onError,
     required this.onInfo,
     required this.onPopup,
-    required this.onOpenInBrowser,
+    required this.opener,
     this.decode = decodeFrame,
   });
 
@@ -308,7 +316,7 @@ class ServerFloatingView extends StatefulWidget {
   final ValueChanged<String> onError;
   final ValueChanged<String> onInfo;
   final ValueChanged<String> onPopup;
-  final ValueChanged<Uri> onOpenInBrowser;
+  final PageOpener opener;
   final FrameDecoder decode;
 
   @override
@@ -357,7 +365,7 @@ class _ServerFloatingViewState extends State<ServerFloatingView> {
             onReload: _reload,
             onError: widget.onError,
             onInfo: widget.onInfo,
-            onOpenInBrowser: widget.onOpenInBrowser,
+            opener: widget.opener,
           ),
         ),
         ServerControlStrip(view: _view, bottom: true),
@@ -430,7 +438,7 @@ class ServerPageView extends StatefulWidget {
     required this.onReload,
     required this.onError,
     required this.onInfo,
-    required this.onOpenInBrowser,
+    required this.opener,
   });
 
   final ServerView view;
@@ -439,7 +447,7 @@ class ServerPageView extends StatefulWidget {
   final VoidCallback onReload;
   final ValueChanged<String> onError;
   final ValueChanged<String> onInfo;
-  final ValueChanged<Uri> onOpenInBrowser;
+  final PageOpener opener;
 
   @override
   State<ServerPageView> createState() => _ServerPageViewState();
@@ -531,7 +539,8 @@ class _ServerPageViewState extends State<ServerPageView> {
         multiple: asked.multiple,
         accept: asked.accept,
       );
-      if (paths.isNotEmpty) await _view.answerChooser(asked, paths);
+      if (paths.isEmpty || await _view.answerChooser(asked, paths)) return;
+      widget.onError(filesNotSent);
     } on Object catch (error) {
       widget.onError('Could not send the files to the page: $error');
     }
@@ -556,7 +565,7 @@ class _ServerPageViewState extends State<ServerPageView> {
       return BrowserFileNotShown(
         url: url,
         name: file.name,
-        onOpen: () => widget.onOpenInBrowser(url),
+        onOpen: widget.opener(url),
         onDownload: _view.saving(download)
             ? null
             : () => unawaited(_save(download)),
@@ -648,7 +657,7 @@ class _ServerPageViewState extends State<ServerPageView> {
                     ),
                   ),
                 ),
-              if (_view.downloads.isNotEmpty)
+              if (_view.inControl && _view.downloads.isNotEmpty)
                 Positioned(
                   left: WsMetrics.space2,
                   right: WsMetrics.space2,
@@ -732,12 +741,17 @@ class _ServerPageViewState extends State<ServerPageView> {
       _shownDialog = dialog;
       _dialogText.text = dialog.type == 'prompt' ? dialog.defaultValue : '';
     }
+    final url = Uri.tryParse(widget.tab.url ?? '');
+    final signIn = dialog.type == 'auth';
+    final open = signIn && url != null ? widget.opener(url) : null;
     return PageCard(
       label: 'Browser dialog',
       text: dialog.message,
       body: [
         if (!_view.inControl)
           Text('Take control to respond.', style: smallStyle(ws.textMuted))
+        else if (signIn && open == null)
+          Text(signInNotOffered, style: smallStyle(ws.textMuted))
         else if (dialog.type == 'prompt')
           TextField(
             key: const Key('server browser dialog response'),
@@ -751,7 +765,9 @@ class _ServerPageViewState extends State<ServerPageView> {
             label: 'Dismiss',
             onPressed: () => _view.answer(accept: false),
           ),
-          if (dialog.type != 'auth')
+          if (open != null)
+            PrimaryButton(label: 'Open in browser', onPressed: open),
+          if (!signIn)
             PrimaryButton(
               label: 'Accept',
               onPressed: () =>

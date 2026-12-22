@@ -97,6 +97,7 @@ class RightPanels extends ChangeNotifier implements SideChats {
     state.current.addListener(_threadChanged);
     _browsers.addListener(notifyListeners);
     _moves = state.threadMoves.listen(_threadMoved);
+    _downloads = BrowserDownloads.ended.listen(_downloadEnded);
     state.sideChats = this;
   }
 
@@ -110,6 +111,7 @@ class RightPanels extends ChangeNotifier implements SideChats {
   final _openers = <String, String>{};
   var _pagesMade = 0;
   late final StreamSubscription<ThreadMove> _moves;
+  late final StreamSubscription<BrowserDownloadEnd> _downloads;
 
   final focus = FocusNode(debugLabel: 'right panel');
   final contentFocus = FocusNode(debugLabel: 'file contents');
@@ -294,7 +296,9 @@ class RightPanels extends ChangeNotifier implements SideChats {
     final floating = _floatingServer.value;
     if (floating != null && servers.tab(floating.tab) == null) {
       final opener = servers.tab(_openers[floating.tab] ?? '');
-      _floatingServer.value = opener == null
+      final front = tabs.shown ? tabs.active?.id : null;
+      _floatingServer.value =
+          opener == null || front == ServerPanelTab(opener.tab).id
           ? null
           : (thread: floating.thread, tab: opener.tab);
     }
@@ -419,19 +423,33 @@ class RightPanels extends ChangeNotifier implements SideChats {
     switch (request) {
       case BrowserPopup(:final url):
         _openPopup(from, url);
-      case BrowserSaved(:final path):
-        _inform('Saved to $path');
-      case BrowserSaveFailed(:final name, :final reason):
-        _fail('Could not save $name: $reason');
       case BrowserOffer():
     }
   }
+
+  void _downloadEnded(BrowserDownloadEnd download) => switch (download) {
+    BrowserSaved(:final path) => _inform('Saved to $path'),
+    BrowserSaveFailed(:final name, :final reason) => _fail(
+      'Could not save $name: $reason',
+    ),
+  };
 
   void _openPopup(String from, Uri url) {
     final panel = _threads.values
         .where((panel) => panel.tabs.of(BrowserPanelTab(from).id) != null)
         .firstOrNull;
     if (panel == null) return;
+    final shown = identical(panel, _threads[state.thread.key]);
+    final asking = _browsers.pageOf(from).status.url;
+    if (browserIsLoopback(url) &&
+        !(shown && state.thread.address == null) &&
+        !(asking != null && browserIsLoopback(asking))) {
+      _inform(
+        'A page asked for ${url.authority} on the agent host. Enter the '
+        'address yourself to open it.',
+      );
+      return;
+    }
     final open = panel.tabs.all.whereType<BrowserPanelTab>();
     if (open.where((tab) => _popups.contains(tab.page)).length >= popupLimit) {
       _inform(popupLimitText);
@@ -441,9 +459,7 @@ class RightPanels extends ChangeNotifier implements SideChats {
     _popups.add(page);
     _browsers.pageOf(page).openWhenShown(url);
     final tab = BrowserPanelTab(page);
-    identical(panel, _threads[state.thread.key])
-        ? _open(tab)
-        : panel.tabs.open(tab);
+    shown ? _open(tab) : panel.tabs.open(tab);
   }
 
   void _open(PanelTab tab) {
@@ -588,6 +604,7 @@ class RightPanels extends ChangeNotifier implements SideChats {
     if (Links.inApp == _openLink) Links.inApp = null;
     state.current.removeListener(_threadChanged);
     unawaited(_moves.cancel());
+    unawaited(_downloads.cancel());
     _servers.dispose();
     _shells.dispose();
     for (final shown in [_floating, _floatingServer, picked, adding]) {
@@ -902,7 +919,7 @@ class ThreadRightPanel extends StatelessWidget {
           onMoveHere: () => panels._moveHere(server.tab),
           onInfo: panels._inform,
           onPopup: panels._showPopup,
-          onOpenInBrowser: (url) => openInBrowser(state, url.toString()),
+          opener: (url) => openerOf(state, url),
           onFloat: () => panels._floatServer(server.tab),
           onError: panels._fail,
         );
@@ -977,7 +994,7 @@ class FloatingServerBrowser extends StatelessWidget {
           onError: panels._fail,
           onInfo: panels._inform,
           onPopup: (id) => panels._showPopup(id, floating: true),
-          onOpenInBrowser: (url) => openInBrowser(panels.state, url.toString()),
+          opener: (url) => openerOf(panels.state, url),
         ),
         onDock: () => panels._selectServer(floating.tab),
         onClose: () => panels._floatingServer.value = null,

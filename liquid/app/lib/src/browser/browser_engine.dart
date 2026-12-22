@@ -150,13 +150,25 @@ class BrowserOffer extends BrowserRequest {
   final String name;
 }
 
-class BrowserSaved extends BrowserRequest {
+sealed class BrowserDownloadEnd {
+  const BrowserDownloadEnd();
+}
+
+abstract final class BrowserDownloads {
+  static final _ended = StreamController<BrowserDownloadEnd>.broadcast();
+
+  static Stream<BrowserDownloadEnd> get ended => _ended.stream;
+
+  static void end(BrowserDownloadEnd download) => _ended.add(download);
+}
+
+class BrowserSaved extends BrowserDownloadEnd {
   const BrowserSaved(this.path);
 
   final String path;
 }
 
-class BrowserSaveFailed extends BrowserRequest {
+class BrowserSaveFailed extends BrowserDownloadEnd {
   const BrowserSaveFailed(this.name, this.reason);
 
   final String name;

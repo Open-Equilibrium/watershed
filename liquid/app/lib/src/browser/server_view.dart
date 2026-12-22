@@ -23,7 +23,12 @@ Future<ui.Image> decodeFrame(Uint8List jpeg) async {
 
 enum ServerController { you, agent, anotherViewer, unclaimed }
 
-typedef ServerDialog = ({String type, String message, String defaultValue});
+typedef ServerDialog = ({
+  String type,
+  String message,
+  String defaultValue,
+  String? challenge,
+});
 
 class ServerControl {
   const ServerControl(this.canOperate, this.controller, this.dialog);
@@ -260,16 +265,17 @@ class ServerView extends ChangeNotifier {
     if (downloads.remove(download)) notifyListeners();
   }
 
-  Future<void> answerChooser(
+  Future<bool> answerChooser(
     ServerFileChooser asked,
     List<String> paths,
   ) async {
-    if (uploading || chooser != asked) return;
+    if (uploading || chooser != asked || !inControl) return false;
     uploading = true;
     notifyListeners();
     try {
       await _session.browserUpload(tab, asked.id, uploadsOf(paths));
       if (chooser == asked) chooser = null;
+      return true;
     } finally {
       uploading = false;
       if (!_disposed) notifyListeners();
@@ -279,6 +285,7 @@ class ServerView extends ChangeNotifier {
   void answer({required bool accept, String? text}) => send({
     'type': 'dialog',
     'accept': accept,
+    'authChallengeId': ?control?.dialog?.challenge,
     if (accept && control?.dialog?.type == 'prompt') 'promptText': text ?? '',
   });
 
@@ -532,6 +539,10 @@ class ServerView extends ChangeNotifier {
       defaultValue: switch (json['defaultValue']) {
         final String value => value,
         _ => '',
+      },
+      challenge: switch (json['authChallengeId']) {
+        final String id => id,
+        _ => null,
       },
     ),
     _ => null,

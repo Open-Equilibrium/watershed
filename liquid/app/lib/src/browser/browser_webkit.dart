@@ -169,13 +169,14 @@ class WebKitBrowserEngine implements BrowserEngine {
   }
 
   static Future<void> _asked(Map<Object?, Object?> asked) async {
-    final request = await _requestOf(asked);
+    if (await _endOf(asked) case final end?) return BrowserDownloads.end(end);
+    final request = _requestOf(asked);
     final engine = _engines[asked['id']]?.target;
     if (request == null || engine == null || engine._requests.isClosed) return;
     engine._requests.add(request);
   }
 
-  static Future<BrowserRequest?> _requestOf(Map<Object?, Object?> asked) async {
+  static BrowserRequest? _requestOf(Map<Object?, Object?> asked) {
     switch (asked) {
       case {'kind': 'popup', 'url': final String url}:
         return BrowserPopup(Uri.parse(url));
@@ -185,6 +186,13 @@ class WebKitBrowserEngine implements BrowserEngine {
         'name': final String name,
       }:
         return BrowserOffer(Uri.parse(url), browserDownloadName(name: name));
+      default:
+        return null;
+    }
+  }
+
+  static Future<BrowserDownloadEnd?> _endOf(Map<Object?, Object?> asked) async {
+    switch (asked) {
       case {
         'kind': 'failed',
         'name': final String name,
