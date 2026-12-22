@@ -42,7 +42,7 @@ Composer attachments cross the service socket as one base64 message to T3's loop
 
 Thread notifications, off by default, hand macOS a thread's title and no message text; its Notification Center settings decide whether the lock screen shows them. The last ten thread searches are a [private text](#private-texts) until Clear search history.
 
-Meta-Harness reads the pictures and files of a Chat from the thread's host through T3's asset route (`ThreadCall::ReadMedia`). Liquid asks only for a sent attachment or a host path: a web address, another scheme or a network share in a reply loads nothing. Download writes one sent file under a free name in Downloads.
+Meta-Harness reads the pictures and files of a Chat from the thread's host through T3's asset route (`ThreadCall::ReadMedia`). Liquid asks only for a sent attachment or a host path: a web address, another scheme or a network share in a reply loads nothing. A path in a reply, absolute or relative (`..` included), can name any file the host's user can read, also outside the checkout. T3 serves it only if its extension is one T3 previews (such as image, audio, video, PDF, Office or font), and never its own secrets or databases. Pictures load when they show, sound and video only on Play; the bytes stay in Liquid's memory unless downloaded. Download writes one sent file under a free name in Downloads.
 
 Secret answers pass through Liquid and Meta-Harness to T3's secret store. Both intermediaries hold values only in memory until sent and exclude them from storage, logs and errors. Remote answers use paired connections encrypted solely by Tailscale.
 
@@ -50,7 +50,7 @@ Secret answers pass through Liquid and Meta-Harness to T3's secret store. Both i
 
 - Image, PDF, audio, video and font previews use T3's checkout asset route over the same loopback path and service socket. Liquid holds bytes only in memory. Save file writes an unencrypted copy under its original name in Downloads without prompting. Watershed never sends it elsewhere.
 - Notebook HTML retains only T3-allowed tags and attributes. WebKit disables page scripts and navigation. Content policy permits only inline styles and PNG, JPEG, GIF or WebP data images.
-- Audio, video and font files, up to 50 MB, reach WebKit as data inside a page Liquid writes. Its content policy loads only that data and runs only Liquid's own script, which reports a file that does not play; navigation is refused. Closing the preview empties the page.
+- Audio, video and font files, up to 50 MB, reach WebKit as data inside a page Liquid writes. Liquid embeds only file types from its fixed list, never a sender's own text. The page's content policy loads only that data and runs only Liquid's own script, marked with a random nonce per page, which reports a file that does not play; navigation is refused. Closing the preview empties the page.
 - For remote threads, Open in editor and Files hand macOS a fixed VS Code family, Zed or JetBrains Gateway link using T3's SSH address. Meta-Harness allows only Tailscale or mDNS, with letters, digits, dots and dashes in host and user, plus underscores in user. Neither may start with a dash. The editor connects with the user's SSH keys.
 
 Export record writes prompts, tool output and per-turn changed paths and line counts to a new Downloads folder with user permissions. It copies no project file contents. Files remain unencrypted and local. The record may be incomplete.

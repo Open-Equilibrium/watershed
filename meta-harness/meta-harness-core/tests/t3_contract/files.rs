@@ -84,6 +84,18 @@ pub(super) async fn checkout_and_terminal(host: &remote::Host, home: &Path) {
             (mime, name.as_bytes().to_vec())
         );
     }
+    let beside = checkout.parent().unwrap().join("beside.png");
+    std::fs::write(&beside, pixel).unwrap();
+    std::fs::write(checkout.join("../notes.txt"), "private").unwrap();
+    for path in ["../beside.png", &beside.to_string_lossy()] {
+        let media = meta_harness_core::Media::File(path.to_owned());
+        assert_eq!(thread.read_media(media).await.unwrap(), image);
+    }
+    let text = meta_harness_core::Media::File("../notes.txt".to_owned());
+    assert_refused(
+        thread.read_media(text).await,
+        "AssetPreviewTypeValidationError",
+    );
     super::terminal::check(&thread).await;
     super::terminal::command_output(&thread).await;
     super::terminal::page(&thread, home).await;
