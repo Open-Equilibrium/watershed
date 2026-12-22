@@ -421,4 +421,18 @@ async fn a_sign_out_ends_only_the_login_of_its_account() {
     assert_eq!(elsewhere("work"), Some(true));
     assert_eq!(elsewhere("plain"), Some(false));
     assert_eq!(elsewhere("codex"), None);
+
+    let shared = host.own("a/auth.json");
+    let (home, login) = homes.codex_login("work", &person).unwrap();
+    let linked = home.join("auth.json");
+    std::fs::remove_file(&linked).unwrap();
+    std::fs::hard_link(&shared, &linked).unwrap();
+    let done = async {
+        std::fs::remove_file(&linked).unwrap();
+        Ok(())
+    };
+    sign_out_codex(&home, &login, done).await.unwrap();
+    assert!(!shared.exists(), "a hard link shares the login as well");
+    std::fs::write(&shared, "next login").unwrap();
+    assert_eq!(read(&linked), "next login");
 }

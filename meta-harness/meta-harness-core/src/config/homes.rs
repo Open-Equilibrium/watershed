@@ -94,7 +94,7 @@ pub(crate) async fn sign_out_codex(
     signed_out: impl Future<Output = Result<(), String>>,
 ) -> Result<(), String> {
     let (linked, own) = (home.join(CODEX_LOGIN[0]), login.join(CODEX_LOGIN[0]));
-    let shared = std::fs::read_link(&linked).is_ok_and(|target| target == own);
+    let shared = links_to(&linked, &own) || crate::platform::same_file(&linked, &own);
     let done = signed_out.await;
     if shared {
         if done.is_ok() {
@@ -284,11 +284,15 @@ fn link_with(
 ) -> Result<(), String> {
     match std::fs::symlink_metadata(path) {
         Ok(meta) if !meta.file_type().is_symlink() => return Ok(()),
-        Ok(_) if std::fs::read_link(path).is_ok_and(|t| t == target) => return Ok(()),
+        Ok(_) if links_to(path, target) => return Ok(()),
         Ok(_) => remove_link(path)?,
         Err(_) => {}
     }
     make().map_err(|e| failed(path, &e))
+}
+
+fn links_to(path: &Path, target: &Path) -> bool {
+    std::fs::read_link(path).is_ok_and(|held| held == target)
 }
 
 fn remove_link(path: &Path) -> Result<(), String> {
@@ -336,5 +340,21 @@ mod tests {
         let folder = dir.join("folder");
         std::fs::create_dir(&folder).unwrap();
         assert!(hard_link_or_skip(&dir.join("other"), &folder, refused()).is_err());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_junction_leads_to_the_very_folder_whatever_its_name_says() {
+        let dir = Dir::new();
+        for name in ["%TEMP%", "a!PATH!b & c^d"] {
+            let (target, link) = (dir.join(name), dir.join(&format!("{name} link")));
+            std::fs::create_dir(&target).unwrap();
+            crate::platform::junction(&link, &target).unwrap();
+            std::fs::write(link.join("thread"), name).unwrap();
+            assert_eq!(
+                std::fs::read_to_string(target.join("thread")).unwrap(),
+                name
+            );
+        }
     }
 }
