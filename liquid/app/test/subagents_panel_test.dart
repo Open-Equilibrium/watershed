@@ -83,7 +83,7 @@ void main() {
   ) async {
     final chat = await show(tester, [
       agentOf('Review', workflow: true, state: BridgeSubagentState.running),
-      agentOf('Search', depth: 1, phase: 'Find'),
+      agentOf('Survey', depth: 1, phase: 'Find'),
       agentOf(
         'Verify',
         depth: 1,
@@ -92,10 +92,10 @@ void main() {
       ),
     ]);
     await chat.openPanel('Subagents');
-    expectNone(find.text('Search'));
+    expectNone(find.text('Survey'));
     expectOne(find.text('Verify'));
     await tap(tester, find.text('Find'));
-    expectOne(find.text('Search'));
+    expectOne(find.text('Survey'));
     await tap(tester, find.byTooltip('Collapse Review'));
     expectNone(find.text('Prove'));
   });
