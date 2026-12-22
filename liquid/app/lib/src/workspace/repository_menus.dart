@@ -196,6 +196,7 @@ class RepositoryActions {
   Future<void> _startFromIssue(BridgeIssueSummary issue) =>
       _guard('start the thread', () async {
         final checkout = await _checkout();
+        state.revealThread?.call();
         state.newSession(
           start: (address: reads.addressOf(environment), root: checkout.root),
         );
@@ -205,6 +206,7 @@ class RepositoryActions {
   Future<void> _startOnBranch(BridgeRemoteBranch branch) =>
       _guard('start the thread', () async {
         final checkout = await _checkout();
+        state.revealThread?.call();
         state.newSession(
           start: (address: reads.addressOf(environment), root: checkout.root),
         );

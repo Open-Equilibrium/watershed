@@ -157,6 +157,8 @@ class SessionState {
   ];
 
   VoidCallback? showThread;
+
+  VoidCallback? revealThread;
   ValueChanged<ThreadKey>? leaving;
 
   void _start() {

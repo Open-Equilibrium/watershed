@@ -9,7 +9,10 @@ import 'package:liquid/src/agent/shell_menus.dart';
 import 'package:liquid/src/agent/tabs/new_tab_page.dart';
 import 'package:liquid/src/agent/tabs/tab_strip.dart';
 import 'package:liquid/src/diff/diff_view.dart';
+import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/agents.dart';
+import 'package:liquid/src/rust/api/git.dart';
+import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings_page.dart';
@@ -17,11 +20,24 @@ import 'package:liquid/src/shortcuts/keymap.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
 import 'package:liquid/src/workspace/command_center.dart';
 import 'package:liquid/src/workspace/page_view.dart';
+import 'package:liquid/src/workspace/repository_menus.dart';
+import 'package:liquid/src/workspace/repository_rows.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart' hide key;
+import 'issues_page_test.dart' show detailOf, issueOf;
 import 'page_kit.dart';
+import 'repository_kit.dart';
+
+final _issue = issueOf(number: 97, title: 'CSV export breaks on commas');
+final _pull = prOf(212, 'Fix login timeout', checksState: 'failing');
+const _branch = BridgeRemoteBranch(
+  name: 'feature',
+  shown: 'feature',
+  remote: 'upstream',
+  default_: false,
+);
 
 void main() {
   final kit = PageKit();
@@ -270,6 +286,48 @@ void main() {
     expectOne(find.byType(DiffView));
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
+  testWidgets('a request of a thread that is not shown is announced on a New '
+      'tab, and Open shows the thread', (tester) async {
+    await show(tester, ['Plan']);
+    await tap(tester, find.bySemanticsLabel('Messages'));
+    await commandTap(tester, row('Fix login'));
+    await press(tester, LogicalKeyboardKey.keyT);
+    expect(bar(tester), ['Plan', 'Fix login', '[New tab]']);
+
+    const asks = 'The agent wants to work in your Workspace';
+    Future<void> ask(String thread) async {
+      kit.fake
+        ..agentGrants = [
+          BridgeAgentGrant(
+            thread: thread,
+            profile: 'agent-scribe',
+            state: BridgeGrantState.requested,
+          ),
+        ]
+        ..announce(const BridgeResource(kind: BridgeResourceKind.workspace));
+      await tester.pumpAndSettle();
+    }
+
+    await ask('thread-1');
+    expect(session.notice.value?.text, asks);
+    session.notice.value!.open!();
+    await tester.pumpAndSettle();
+    expect(bar(tester), ['Plan', '[Fix login]']);
+    expectOne(find.byType(ChatView));
+
+    await press(tester, LogicalKeyboardKey.keyT);
+    await ask('thread-2');
+    session.notice.value!.open!();
+    await tester.pumpAndSettle();
+    expect(bar(tester), ['Plan', 'Fix login', '[Add tests]']);
+
+    final told = session.notices.value.length;
+    await ask('thread-1');
+    expect(session.notices.value, hasLength(told + 1));
+    await ask('thread-2');
+    expect(session.notices.value, hasLength(told + 1));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
   testWidgets('an agent opens in a new tab from its menu', (tester) async {
     await show(
       tester,
@@ -281,6 +339,59 @@ void main() {
     await tap(tester, find.text('Open in new tab'));
     expect(bar(tester), ['Plan', '[Avalon]']);
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  for (final (label, repositoryRow) in [
+    ('Start thread from this issue', IssueRow(_issue)),
+    ('Start thread on this branch', const RemoteBranchRow(_branch)),
+    ('Checkout…', PullRequestRow(_pull)),
+    ('Fix findings', PullRequestRow(_pull)),
+  ]) {
+    testWidgets('$label in a repository Source shows the new thread in a tab '
+        'beside the Source', (tester) async {
+      final git = FakeGit()..issueDetails['97'] = detailOf(summary: _issue);
+      host = FakeAgentHost(git: git);
+      session = SessionState(host);
+      addTearDown(session.dispose);
+      await tester.pump();
+      await kit.show(
+        tester,
+        const [],
+        session: session,
+        before: () => kit.fake
+          ..areas.add(const BridgeArea(id: repositoryArea, name: 'Library'))
+          ..pages[repositoryArea] = []
+          ..sourceList[repositoryArea] = const [watershedSource],
+      );
+      kit.workspace.open.value = const OpenPage.repository(
+        repositoryArea,
+        repositorySource,
+        BridgeSourceList.issues,
+      );
+      await tester.pumpAndSettle();
+      final source = bar(tester).single.replaceAll(RegExp(r'[\[\]]'), '');
+
+      RepositoryActions(
+            state: session,
+            reads: FakeReads(git),
+            repository: watershedRepository,
+            environment: 'env-mac',
+          )
+          .entries(
+            tester.element(find.byType(TabStrip)),
+            repositoryRow,
+            (run) => run(),
+          )
+          .whereType<MenuRow>()
+          .firstWhere((entry) => entry.label == label)
+          .onTap!();
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pumpAndSettle();
+      if (label == 'Checkout…') await tap(tester, find.text('Local'));
+      expect(bar(tester), [source, '[New thread]']);
+      expect(library(tester), isFalse);
+      expectOne(find.byType(ChatView));
+    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }
 
   testWidgets('Close others leaves the tab it was asked on', (tester) async {
     await show(tester, ['Plan', 'Notes', 'Ideas']);

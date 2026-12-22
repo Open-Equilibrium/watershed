@@ -15,13 +15,18 @@ import 'proposal_card.dart';
 typedef ProposalDecision = ({String thread, String description, bool allowed});
 
 class AgentCards {
-  AgentCards({required this.state, required this.workspace}) {
+  AgentCards({
+    required this.state,
+    required this.workspace,
+    required this.showsThread,
+  }) {
     _seen = _pending().keys.toSet();
     _work.addListener(_announce);
   }
 
   final SessionState state;
   final WorkspaceState workspace;
+  final bool Function() showsThread;
 
   final decided = ValueNotifier<Map<String, ProposalDecision>>(const {});
 
@@ -143,7 +148,7 @@ class AgentCards {
   }
 
   bool _visible(String thread) =>
-      state.thread.session?.id == thread && workspace.open.value == null;
+      state.thread.session?.id == thread && showsThread();
 
   void _notify(String thread, String text) {
     final hosted = _hostedOf(thread);
@@ -151,7 +156,7 @@ class AgentCards {
       NoticeLevel.info,
       text,
       open: () {
-        workspace.open.value = null;
+        state.revealThread?.call();
         unawaited(
           hosted == null
               ? state.thread.openRelated(thread)

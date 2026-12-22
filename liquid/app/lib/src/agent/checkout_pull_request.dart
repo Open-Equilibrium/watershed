@@ -180,6 +180,7 @@ class _CheckoutPullRequestState extends State<_CheckoutPullRequest> {
         worktree: worktree,
       );
       if (mounted) Navigator.of(context).pop();
+      state.revealThread?.call();
       state.newSession(start: widget.start, environment: widget.environment);
       state.draftFor(state.thread, checked);
     } on Object catch (error) {

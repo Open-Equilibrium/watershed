@@ -198,7 +198,15 @@ class _AgentShellState extends State<AgentShell> with Listening {
   final _finding = ValueNotifier(false);
   late final _cards = widget.state == null || widget.workspace == null
       ? null
-      : AgentCards(state: widget.state!, workspace: widget.workspace!);
+      : AgentCards(
+          state: widget.state!,
+          workspace: widget.workspace!,
+          showsThread: () =>
+              _tabs.showsThread &&
+              _section != RailItem.capabilities &&
+              _settings.value == null &&
+              _page.value == null,
+        );
   late final _conversations = switch (widget.state) {
     final state? => ConversationBlocks(
       main: state,
@@ -277,7 +285,9 @@ class _AgentShellState extends State<AgentShell> with Listening {
     _hideWhitespace();
     if (widget.state case final state?) {
       state.hostLabel = _hostName;
-      state.showThread = _showAside;
+      state
+        ..showThread = _showAside
+        ..revealThread = _reveal;
       listen(state.current, _bindThread);
       _bindThread();
       state.composerDrafts.createWith(
@@ -415,6 +425,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
     _conversations?.dispose();
     if (widget.state?.showThread == _showAside) {
       widget.state?.showThread = null;
+      widget.state?.revealThread = null;
     }
     _cards?.dispose();
     widget.workspaces?.shellUnmounted();
@@ -478,6 +489,8 @@ class _AgentShellState extends State<AgentShell> with Listening {
   }
 
   void _showAside() => _tabs.aside(_showSession);
+
+  void _reveal() => _tabs.showsThread ? _showThread() : _showAside();
 
   void _showThread() {
     _settings.value = null;

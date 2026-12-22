@@ -299,6 +299,7 @@ Future<void> draftFromPullRequest(
   required void Function(ThreadSession draft) fill,
 }) async {
   final preparing = git.pullRequestWorktree(url);
+  state.revealThread?.call();
   state.newSession(start: start);
   final draft = state.thread;
   await state.reported('Could not prepare the pull request checkout', () async {
