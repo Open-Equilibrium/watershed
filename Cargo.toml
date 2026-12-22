@@ -21,7 +21,7 @@ publish = false
 
 [workspace.dependencies]
 aws-lc-rs = { version = "=1.20.0", default-features = false, features = ["alloc", "aws-lc-sys"] }
-automerge = { version = "=0.12.0", default-features = false }
+automerge = { version = "=0.13.0", default-features = false }
 # Attachment bytes in Meta-Harness's JSON socket messages, at the version tungstenite already locks.
 base64 = "=0.23.1"
 flutter_rust_bridge = "=2.13.0"
