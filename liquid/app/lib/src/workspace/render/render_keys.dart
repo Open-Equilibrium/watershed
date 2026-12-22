@@ -25,44 +25,107 @@ const _logical = {
   'ArrowDown': LogicalKeyboardKey.arrowDown,
 };
 
-(KeyDownEvent, KeyUpEvent) _events(String name) {
-  if (name.length != 1 && !_logical.containsKey(name)) {
-    throw 'Unknown key: $name. Use one letter or ${_logical.keys.join(', ')}.';
+const _together = {
+  'Shift': (PhysicalKeyboardKey.shiftLeft, LogicalKeyboardKey.shiftLeft),
+  'Alt': (PhysicalKeyboardKey.altLeft, LogicalKeyboardKey.altLeft),
+  'Control': (PhysicalKeyboardKey.controlLeft, LogicalKeyboardKey.controlLeft),
+  'Meta': (PhysicalKeyboardKey.metaLeft, LogicalKeyboardKey.metaLeft),
+};
+
+final _combined = RegExp('^((?:(?:${_together.keys.join('|')})\\+)*)(.+)\$');
+
+final class HeldKey {
+  HeldKey(String wanted) {
+    final parts = _combined.firstMatch(wanted);
+    name = parts?[2] ?? '';
+    modifiers = [...?parts?[1]?.split('+').where((key) => key.isNotEmpty)];
+    if (name.length != 1 && !_logical.containsKey(name)) {
+      throw 'Unknown key: $wanted. Use one letter or ${_logical.keys.join(', ')}, '
+          'after ${_together.keys.map((key) => '$key+').join(', ')} if held with it.';
+    }
   }
-  final letter = name.toLowerCase().codeUnitAt(0);
-  final logical = _logical[name] ?? LogicalKeyboardKey(letter);
-  final physical =
+
+  late final String name;
+  late final List<String> modifiers;
+
+  late final int _letter = name.toLowerCase().codeUnitAt(0);
+  late final LogicalKeyboardKey _key =
+      _logical[name] ?? LogicalKeyboardKey(_letter);
+  late final PhysicalKeyboardKey _place =
       _physical[name] ??
-      (letter >= 0x61 && letter <= 0x7a
-          ? PhysicalKeyboardKey(0x70004 + letter - 0x61)
+      (_letter >= 0x61 && _letter <= 0x7a
+          ? PhysicalKeyboardKey(0x70004 + _letter - 0x61)
           : const PhysicalKeyboardKey(0));
-  final time = Duration(milliseconds: DateTime.now().millisecondsSinceEpoch);
-  final written = name.length == 1 ? name : null;
-  return (
-    KeyDownEvent(
-      physicalKey: physical,
-      logicalKey: logical,
-      character: name == 'Space' ? ' ' : written,
-      timeStamp: time,
+
+  String? get _written => name == 'Space'
+      ? ' '
+      : name.length != 1 ||
+            modifiers.any((key) => key == 'Control' || key == 'Meta')
+      ? null
+      : modifiers.contains('Shift')
+      ? name.toUpperCase()
+      : name;
+
+  FocusNode? get _focused => FocusManager.instance.primaryFocus;
+
+  void down() {
+    final focused = _focused;
+    if (name != 'Tab' && (focused == null || focused is FocusScopeNode)) {
+      throw 'Nothing has the focus for the key $name. Click an element first, or press Tab.';
+    }
+    for (final key in modifiers) {
+      final (place, held) = _together[key]!;
+      _tell(
+        KeyDownEvent(physicalKey: place, logicalKey: held, timeStamp: _now),
+      );
+    }
+    _pressed(
+      KeyDownEvent(
+        physicalKey: _place,
+        logicalKey: _key,
+        character: _written,
+        timeStamp: _now,
+      ),
+    );
+  }
+
+  void again() => _pressed(
+    KeyRepeatEvent(
+      physicalKey: _place,
+      logicalKey: _key,
+      character: _written,
+      timeStamp: _now,
     ),
-    KeyUpEvent(physicalKey: physical, logicalKey: logical, timeStamp: time),
   );
+
+  void up() {
+    _heard(
+      _focused,
+      KeyUpEvent(physicalKey: _place, logicalKey: _key, timeStamp: _now),
+    );
+    for (final key in modifiers.reversed) {
+      final (place, held) = _together[key]!;
+      _tell(KeyUpEvent(physicalKey: place, logicalKey: held, timeStamp: _now));
+    }
+  }
+
+  void _pressed(KeyEvent event) {
+    final focused = _focused;
+    if (_heard(focused, event)) return;
+    if (name != 'Tab') return _edit(_fieldOf(focused), name, _written);
+    modifiers.contains('Shift')
+        ? focused?.previousFocus()
+        : focused?.nextFocus();
+  }
+
+  void _tell(KeyEvent event) {
+    HardwareKeyboard.instance.handleKeyEvent(event);
+    _heard(_focused, event);
+  }
 }
 
-void pressKey(String name) {
-  final (down, up) = _events(name);
-  final focused = FocusManager.instance.primaryFocus;
-  if (name == 'Tab') {
-    if (!_heard(focused, down)) focused?.nextFocus();
-    _heard(focused, up);
-    return;
-  }
-  if (focused == null || focused is FocusScopeNode) {
-    throw 'Nothing has the focus for the key $name. Click an element first, or press Tab.';
-  }
-  if (!_heard(focused, down)) _edit(_fieldOf(focused), name, down.character);
-  _heard(FocusManager.instance.primaryFocus, up);
-}
+Duration get _now =>
+    Duration(milliseconds: DateTime.now().millisecondsSinceEpoch);
 
 EditableTextState? _fieldOf(FocusNode? focused) =>
     focused?.context?.findAncestorStateOfType<EditableTextState>();

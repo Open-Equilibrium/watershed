@@ -9,10 +9,11 @@ import 'render_keys.dart';
 const _mouse = PointerDeviceKind.mouse;
 const _longestWait = 10.0;
 const _mostPresses = 100;
+const _repeats = 50;
 const _above = 200.0;
 const _steps =
     'click:Label, hover:Label, type:Label>text, key:Enter, key:ArrowLeft*3, '
-    'drag:Label>40,0, scroll:300, scroll:Label>200 or wait:1';
+    'key:Shift+ArrowLeft, hold:ArrowLeft>0.5, drag:Label>40,0, scroll:300, scroll:Label>200 or wait:1';
 
 typedef Pause = Future<void> Function(Duration time);
 
@@ -37,12 +38,26 @@ final class RenderActs {
       case 'wait':
         await _rest((_number(arg, _longestWait) * 1000).round());
       case 'key':
-        final [key, ...times] = arg.split('*');
+        final [name, ...times] = arg.split('*');
+        final key = HeldKey(name);
         final count = times.isEmpty ? 1 : _number(times.first, _mostPresses);
         for (var i = 0; i < count; i++) {
-          pressKey(key);
+          key
+            ..down()
+            ..up();
           await _rest(40);
         }
+      case 'hold':
+        final (name, time) = _given(arg);
+        final key = HeldKey(name);
+        final times = _number(time, _longestWait) * 1000 ~/ _repeats;
+        key.down();
+        for (var i = 0; i < times; i++) {
+          await _rest(_repeats);
+          key.again();
+        }
+        key.up();
+        await _rest(40);
       case 'hover':
         _hover(await _shownAt(arg));
         await _rest(150);

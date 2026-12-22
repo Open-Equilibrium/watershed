@@ -55,6 +55,7 @@ final class _Rendered {
         'aria-label': 'Board',
         'tabIndex': 0,
         ..._on('onKeyDown', 2),
+        ..._on('onKeyUp', 7),
         ..._on('onPointerMove', 3),
       }),
       el('input', 3, 1, [], {
@@ -152,6 +153,25 @@ void main() {
     expect(shown.events('onClick').single['handler'], 6);
   });
 
+  testWidgets('steps press keys together and hold one down', (tester) async {
+    final shown = _Rendered(tester);
+    await shown.show();
+    final acts = shown.acts;
+    await acts.act('click:Board');
+    await acts.act('key:Shift+ArrowRight');
+    await acts.act('key:ArrowRight');
+    final [_, together, alone] = shown.events('onKeyDown').toList();
+    expect((together['key'], together['shiftKey']), ('ArrowRight', true));
+    expect((alone['key'], alone['shiftKey']), ('ArrowRight', false));
+
+    await acts.act('hold:ArrowLeft>0.3');
+    final held = shown.events('onKeyDown').skip(3).toList();
+    expect(held.length, greaterThan(3));
+    expect(held.first['repeat'], isFalse);
+    expect([for (final key in held.skip(1)) key['repeat']], everyElement(true));
+    expect(shown.events('onKeyUp').last['key'], 'ArrowLeft');
+  });
+
   testWidgets('a step that cannot be done says what would work', (
     tester,
   ) async {
@@ -164,6 +184,8 @@ void main() {
       ),
       ('key:ArrowLeft', 'Click an element first'),
       ('key:Hyper', 'Unknown key'),
+      ('key:Hyper+a', 'Unknown key'),
+      ('hold:a', 'Label>value'),
       ('type:Save>x', 'No text field'),
       ('jump:Save', 'click:Label'),
       ('click', 'click:Label'),
