@@ -11,7 +11,6 @@ import '../browser/server_tabs.dart';
 import '../diff/diff_model.dart';
 import '../diff/diff_view.dart';
 import '../diff/diff_settings.dart';
-import '../rust/api/details.dart';
 import '../menu.dart';
 import '../session/backend.dart';
 import '../session/projects.dart';
@@ -383,12 +382,22 @@ class RightPanels extends ChangeNotifier {
     }
   }
 
-  void runScript(BridgeProjectScript script) {
+  void runCommand(String command) {
     final open = terminals;
     if (open == null) return;
-    final id = tabs.freeTerminal();
+    final id = tabs.unseenTerminal();
     _open(TerminalPanelTab.of(id));
-    open.of(id).type(' ${script.command}\r');
+    open.of(id).type('$command\r');
+  }
+
+  void openTerminal(String id) {
+    if (terminals == null) return;
+    final held = tabs.all
+        .whereType<TerminalPanelTab>()
+        .where((tab) => tab.terminals.contains(id))
+        .firstOrNull;
+    if (held != null) tabs.update(held.activate(id));
+    _open(held ?? TerminalPanelTab.of(id));
   }
 
   @override

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../after_build.dart';
 import '../controls.dart';
+import '../height_handle.dart';
 import '../listening.dart';
 import '../menu.dart';
 import '../owned_subtree.dart';
@@ -15,6 +16,7 @@ import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../workspace/chat_code.dart';
 import '../workspace/chooser.dart';
 import '../workspace/conversation_reference.dart';
 import '../workspace/media_block.dart';
@@ -255,31 +257,51 @@ class _ConversationBlockState extends State<ConversationBlock>
           builder: (thread) => ThreadDrop(
             state: session,
             thread: thread,
-            child: ChatView(
-              state: session,
-              input: KeyedSubtree(
-                key: _input,
-                child: ListenableBuilder(
-                  listenable: session.composerDrafts,
-                  builder: (context, _) => ActionArea(
-                    state: session,
-                    composer: session.composerDrafts.composer,
-                    composerFocus: _composer,
-                    chatSettings: conversations.chatSettings,
-                    shown: () => _tile.hasFocus,
+            child: ListenableBuilder(
+              listenable: conversations.diffSettings,
+              builder: (context, chat) => ChatCodeScope(
+                wrap: conversations.diffSettings.value.wordWrap,
+                onRun: (command) => unawaited(_run(command)),
+                onError: (text) => session.notify(NoticeLevel.error, text),
+                child: chat!,
+              ),
+              child: ChatView(
+                state: session,
+                input: KeyedSubtree(
+                  key: _input,
+                  child: ListenableBuilder(
+                    listenable: session.composerDrafts,
+                    builder: (context, _) => ActionArea(
+                      state: session,
+                      composer: session.composerDrafts.composer,
+                      composerFocus: _composer,
+                      chatSettings: conversations.chatSettings,
+                      shown: () => _tile.hasFocus,
+                    ),
                   ),
                 ),
+                cards: conversations.cards,
+                finding: _finding,
+                chatSettings: conversations.chatSettings,
+                openCode: conversations.openCode,
+                onOpenDiff: (turn) => unawaited(_openDiff(turn)),
+                onOpenTerminal: (id) => unawaited(_openTerminal(id)),
               ),
-              cards: conversations.cards,
-              finding: _finding,
-              chatSettings: conversations.chatSettings,
-              openCode: conversations.openCode,
-              onOpenDiff: (turn) => unawaited(_openDiff(turn)),
             ),
           ),
         ),
       ),
     );
+  }
+
+  Future<void> _run(String command) async {
+    final onRun = widget.conversations.onRun;
+    if (await _held.openInMain()) onRun(command);
+  }
+
+  Future<void> _openTerminal(String id) async {
+    final onTerminal = widget.conversations.onTerminal;
+    if (await _held.openInMain()) onTerminal(id);
   }
 
   Future<void> _openDiff(int turn) async {
@@ -396,47 +418,16 @@ class _ConversationBlockState extends State<ConversationBlock>
           ),
   );
 
-  Widget _handle() {
-    final ws = context.ws;
-    return Semantics(
-      container: true,
-      slider: true,
-      label: 'Conversation height',
-      value: '${_height.round()}',
-      increasedValue:
-          '${(_height + _heightStep).clamp(minConversationHeight, maxConversationHeight).round()}',
-      decreasedValue:
-          '${(_height - _heightStep).clamp(minConversationHeight, maxConversationHeight).round()}',
-      onIncrease: () => _resize(_height + _heightStep),
-      onDecrease: () => _resize(_height - _heightStep),
-      child: MouseRegion(
-        cursor: SystemMouseCursors.resizeUpDown,
-        child: GestureDetector(
-          key: const Key('conversation height'),
-          behavior: HitTestBehavior.opaque,
-          excludeFromSemantics: true,
-          onVerticalDragUpdate: (details) => setState(
-            () => _dragged = (_height + details.delta.dy).clamp(
-              minConversationHeight,
-              maxConversationHeight,
-            ),
-          ),
-          onVerticalDragEnd: (_) => _resize(_height),
-          onVerticalDragCancel: () => setState(() => _dragged = null),
-          child: SizedBox(
-            height: WsMetrics.space3,
-            child: Center(
-              child: Container(
-                width: 32,
-                height: 3,
-                decoration: roundedBox(ws.borderStrong),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget _handle() => HeightHandle(
+    key: const Key('conversation height'),
+    label: 'Conversation height',
+    height: _height,
+    min: minConversationHeight,
+    max: maxConversationHeight,
+    step: _heightStep,
+    onDrag: (height) => setState(() => _dragged = height),
+    onResize: _resize,
+  );
 
   @override
   Widget build(BuildContext context) {

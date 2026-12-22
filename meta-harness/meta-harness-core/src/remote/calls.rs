@@ -88,6 +88,8 @@ impl Host {
                 patch: patch.clone(),
             });
         provider_statuses() -> Vec<ProviderStatus> => Call::Host(HostCall::ProviderStatuses);
+        refresh_provider(instance: &str) -> () =>
+            Call::Host(HostCall::RefreshProvider(instance.to_owned()));
         usage(period: &UsagePeriod, how: UsageRead) -> UsageSummary =>
             Call::Host(HostCall::Usage { period: period.clone(), how });
         usage_limits(fresh: bool) -> Vec<ProviderLimits> =>

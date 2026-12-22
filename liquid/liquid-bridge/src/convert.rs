@@ -179,6 +179,7 @@ fn item(
         },
         files: attached.files.mirror(),
         sizes: attached.sizes.mirror(),
+        fresh_session: attached.fresh_session,
         steps,
         routine,
         opening,

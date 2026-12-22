@@ -7,7 +7,8 @@ class NoticeBox extends StatelessWidget {
   const NoticeBox({
     super.key,
     required this.icon,
-    required this.title,
+    this.title,
+    this.below,
     this.iconColor,
     this.description,
     this.actions = const [],
@@ -15,7 +16,8 @@ class NoticeBox extends StatelessWidget {
 
   final IconData icon;
   final Color? iconColor;
-  final String title;
+  final String? title;
+  final Widget? below;
   final String? description;
   final List<Widget> actions;
 
@@ -34,9 +36,11 @@ class NoticeBox extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: compactStyle(ws.text, FontWeight.w600)),
+                if (title case final title?)
+                  Text(title, style: compactStyle(ws.text, FontWeight.w600)),
                 if (description case final text?)
                   Text(text, style: smallStyle(ws.textMuted)),
+                ?below,
               ],
             ),
           ),

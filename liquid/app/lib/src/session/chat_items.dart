@@ -17,6 +17,7 @@ class ItemView {
     this.messageId,
     this.warning = false,
     this.opening = BridgeOpening.none,
+    this.freshSession = false,
   });
 
   final int id;
@@ -31,6 +32,7 @@ class ItemView {
   final String? messageId;
   final bool warning;
   final BridgeOpening opening;
+  final bool freshSession;
   final ValueNotifier<String> text = ValueNotifier('');
 
   final ValueNotifier<ItemFacts> facts = ValueNotifier(noFacts);
