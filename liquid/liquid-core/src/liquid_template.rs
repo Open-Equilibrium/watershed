@@ -11,10 +11,17 @@ use crate::template_write::Spot;
 use crate::workspace::{Workspace, Written};
 use crate::{AreaId, Changed, Document, Error, PageId};
 
-pub(crate) const FILES: [(&str, &str); 1] = [(
-    "ticket-board",
-    include_str!("../templates/ticket-board.json"),
-)];
+pub(crate) const FILES: [(&str, &str); 3] = [
+    (
+        "ticket-board",
+        include_str!("../templates/ticket-board.json"),
+    ),
+    ("crm", include_str!("../templates/crm.json")),
+    (
+        "content-calendar",
+        include_str!("../templates/content-calendar.json"),
+    ),
+];
 
 const REMOVED: &str = "removed-templates";
 pub(crate) const FROM_LIQUID: &str = "from-liquid";

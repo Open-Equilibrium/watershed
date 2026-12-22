@@ -452,7 +452,11 @@ fn an_added_row_links_to_the_row_that_started_it() {
     create(&mut b.w, setup).unwrap();
 
     let r = b.row();
-    assert!(b.set(&r, &b.amount.clone(), Number(5.)).ran[0].outcome.is_ok());
+    assert!(
+        b.set(&r, &b.amount.clone(), Number(5.)).ran[0]
+            .outcome
+            .is_ok()
+    );
     let rows = b.w.rows(&to, &all()).unwrap().rows;
     assert_eq!(rows[0].cell(&link), Some(&Links(vec![r.clone()])));
 

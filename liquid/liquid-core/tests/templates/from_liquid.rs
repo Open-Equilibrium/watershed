@@ -126,3 +126,94 @@ fn a_removed_template_stays_away_until_it_is_brought_back() {
     assert!(!b.shipped("Ticket board").removed);
     apply(&mut b.w, from).unwrap();
 }
+
+#[test]
+fn a_crm_and_a_content_calendar_come_from_liquid_as_data() {
+    let mut b = Board::new();
+    let mut of = |title: &str| {
+        let template = b.shipped(title).id;
+        let preview = b.w.template_preview(&template).unwrap();
+        let tables = preview.tables.into_iter();
+        let views = preview.views.into_iter();
+        (
+            tables
+                .map(|table| (table.name, table.links.join(", ")))
+                .collect::<Vec<_>>(),
+            views.map(|view| view.name).collect::<Vec<_>>(),
+            preview.automations,
+        )
+    };
+    let named = |tables: &[(&str, &str)]| {
+        let tables = tables.iter();
+        tables
+            .map(|(name, link)| ((*name).to_owned(), (*link).to_owned()))
+            .collect::<Vec<_>>()
+    };
+    let (tables, views, automations) = of("CRM");
+    let linked = [
+        ("Deals", "Companies"),
+        ("Companies", ""),
+        ("People", "Companies"),
+        ("Handovers", "Deals"),
+    ];
+    assert_eq!(tables, named(&linked));
+    assert_eq!(
+        views[..4],
+        ["Board", "Open deals", "Calendar", "Value per stage"]
+    );
+    assert!(automations.iter().all(|(_, missing)| missing.is_empty()));
+
+    let (tables, views, automations) = of("Content calendar");
+    assert_eq!(tables, named(&[("Posts", "Campaigns"), ("Campaigns", "")]));
+    assert_eq!(views[..3], ["Calendar", "Board", "Table"]);
+    let (_, missing) = automations.into_iter().next().unwrap();
+    assert_eq!(missing, [Missing::Project, Missing::Access]);
+}
+
+#[test]
+fn a_won_deal_gets_a_handover_that_links_to_it() {
+    let mut b = Board::new();
+    let crm = b.shipped("CRM").id;
+    let page = b.from(&crm);
+    let deals = b.shown(&page, BlockKind::Database);
+    for automation in b.w.automations().unwrap() {
+        let on = SetAutomationOn {
+            automation: automation.id,
+            on: true,
+        };
+        apply(&mut b.w, on).unwrap();
+    }
+    let field_of = |b: &mut Board, table: &BlockId, name: &str| {
+        let fields = b.w.database(table).unwrap().unwrap().fields;
+        fields.into_iter().find(|field| field.name == name).unwrap()
+    };
+    let stage = field_of(&mut b, &deals, "Stage");
+    let option = |name: &str| {
+        let option = stage.options.iter().find(|option| option.name == name);
+        Cell::Select(option.unwrap().id.clone())
+    };
+    let added = common::row(&mut b.w, &deals);
+    let rows = b.w.rows(&deals, &all()).unwrap().rows;
+    let of = |id: &RowId| rows.iter().find(|row| row.id == *id).unwrap();
+    assert_eq!(of(&added).cell(&stage.id), Some(&option("New")));
+
+    let won = SetCell {
+        block: deals.clone(),
+        row: rows[0].id.clone(),
+        field: stage.id.clone(),
+        value: option("Won"),
+    };
+    let ran = apply(&mut b.w, won).unwrap().ran;
+    assert_eq!(
+        ran[0].notices,
+        ["Your first deal is won. Its handover is ready to plan."]
+    );
+    let tables = b.w.tables().unwrap();
+    let handovers = tables.iter().find(|table| table.name == "Handovers");
+    let handovers = handovers.unwrap().id.clone();
+    let deal = field_of(&mut b, &handovers, "Deal").id;
+    assert_eq!(
+        b.cells(&handovers, &deal),
+        [Cell::Links(vec![rows[0].id.clone()])]
+    );
+}
