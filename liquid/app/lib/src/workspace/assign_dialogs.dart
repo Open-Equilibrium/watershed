@@ -8,6 +8,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'lookup.dart';
 import 'row_agents.dart';
+import 'test_plan.dart';
 
 String assignedTo(BridgeAssign to) => switch (to) {
   BridgeAssign(:final agent?) => '${agent.name} on ${to.hostName}',
@@ -54,12 +55,14 @@ Future<AssignTest?> askAssignTest(
   BridgeTestMessage shown,
   BridgeAssign to, {
   required bool others,
+  BridgeTestPlan? plan,
+  String? notStarted,
 }) => showOwnedDialog<AssignTest>(
   context: context,
   builder: (context) {
     void pick(AssignTest test) => Navigator.of(context).pop(test);
     return ActionDialog(
-      title: 'Test with “${titled(shown.title)}”?',
+      title: testTitle(shown.title),
       actions: [
         PrimaryButton(
           label: 'Test without agent',
@@ -68,7 +71,10 @@ Future<AssignTest?> askAssignTest(
         ),
         SecondaryButton(
           label: 'Start agent',
-          onPressed: () => pick(AssignTest.withAgent),
+          onPressed: notStarted == null
+              ? () => pick(AssignTest.withAgent)
+              : null,
+          disabledReason: notStarted,
         ),
       ],
       children: [
@@ -78,6 +84,7 @@ Future<AssignTest?> askAssignTest(
           'really assigns the row to ${assignedTo(to)}.',
           style: DangerDialog.text(context),
         ),
+        if (plan != null) TestPlanSteps(plan),
         _MessageBox(shown.message),
       ],
     );

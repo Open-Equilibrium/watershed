@@ -386,6 +386,15 @@ class FakeWorkspace implements LiquidWorkspace {
   Future<BridgeTestMessage> testMessage({required String automation}) async =>
       testMessageValue;
 
+  BridgeTestPlan testPlanValue = const BridgeTestPlan(
+    title: 'CSV export breaks',
+    steps: [],
+  );
+
+  @override
+  Future<BridgeTestPlan> testPlan({required String automation}) async =>
+      testPlanValue;
+
   final testedWithoutAgent = <String>[];
 
   @override

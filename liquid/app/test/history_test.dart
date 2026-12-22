@@ -28,6 +28,7 @@ BridgeEntry entry(
   bool toReview = false,
   bool quiet = false,
   BridgeActor? keptBy,
+  List<BridgeSkippedStep> skipped = const [],
 }) => BridgeEntry(
   actions: [id],
   at: DateTime.now().millisecondsSinceEpoch,
@@ -46,6 +47,7 @@ BridgeEntry entry(
   toReview: toReview,
   quiet: quiet,
   keptBy: keptBy,
+  skipped: skipped,
 );
 
 Finder inHistory(Finder finder) =>
@@ -111,6 +113,31 @@ Future<PageKit> revertDialog(
 }
 
 void main() {
+  testWidgets('a run says which of its steps it skipped and why', (
+    tester,
+  ) async {
+    final kit = PageKit();
+    await kit.show(tester, const [TextPart('October')]);
+    kit.fake.entries.add(
+      entry(
+        'r1',
+        'Ran “Route tickets”',
+        skipped: const [
+          BridgeSkippedStep(
+            step: 2,
+            what: 'show a notification',
+            reason: 'only if “Priority” is “High”',
+          ),
+        ],
+      ),
+    );
+    await tap(tester, find.byKey(const Key('sidebar history')));
+    expectOne(inHistory(find.textContaining('skipped 1 step')));
+    expectOne(
+      find.text('Step 2, show a notification: only if “Priority” is “High”'),
+    );
+  });
+
   testWidgets(
     'an approved Proposal names its agent for you and the person who approved it',
     (tester) async {
