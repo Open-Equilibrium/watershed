@@ -59,6 +59,7 @@ class _UsagePageState extends State<UsagePage> with Listening {
   final _focus = FocusNode(debugLabel: 'usage page');
   late final _data = UsageData(widget.state);
   late final _credits = CreditUses.of(widget.state);
+  late final StreamSubscription<UsageAccessChange> _access;
   CreditRead? _taken;
   Set<String?>? _selected;
   int? _shownDays;
@@ -91,6 +92,9 @@ class _UsagePageState extends State<UsagePage> with Listening {
     listen(widget.state.hostProblems, _hostsChanged);
     _taken = _credits.read;
     listen(_credits, _takeRead);
+    _access = widget.state.usageAccessChanges.listen(
+      (change) => _accessAnswered([change]),
+    );
     _load();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _focus.requestFocus();
@@ -99,6 +103,7 @@ class _UsagePageState extends State<UsagePage> with Listening {
 
   @override
   void dispose() {
+    unawaited(_access.cancel());
     _credits.forgetAnswered();
     _focus.dispose();
     _data.dispose();
@@ -122,7 +127,7 @@ class _UsagePageState extends State<UsagePage> with Listening {
     );
   }
 
-  void _accessAnswered(List<UsageAccessPrompt> saved) {
+  void _accessAnswered(Iterable<UsageAccessChange> saved) {
     if (!mounted) return;
     _data.accessAnswered(saved);
     unawaited(_data.load(_preferences.days));
@@ -297,7 +302,7 @@ class _UsagePageState extends State<UsagePage> with Listening {
       return UsageAccessQuestion(
         state: widget.state,
         prompts: prompts,
-        onSaved: _accessAnswered,
+        onSaved: (saved) => _accessAnswered(saved.map(usageAccessChange)),
       );
     }
     String named(String? host, String error) =>
@@ -308,6 +313,7 @@ class _UsagePageState extends State<UsagePage> with Listening {
         for (final host in hosts)
           if (_data.limitError(host) case final error?)
             named(host, 'Could not read limits. $error'),
+        ..._data.accessProblems(hosts),
       ];
       if (limits.isEmpty) {
         return _data.limitsAnswered(hosts)
@@ -345,11 +351,14 @@ class _UsagePageState extends State<UsagePage> with Listening {
       dimmed:
           days != _preferences.days ||
           hosts.any((host) => _data.loading(host, days)),
-      sourceMessages: usageSourceMessages([
-        for (final host in summaries)
-          for (final source in host.summary.sources)
-            if (!hidden.contains(source.provider)) source,
-      ]),
+      sourceMessages: [
+        ..._data.accessProblems(hosts),
+        ...usageSourceMessages([
+          for (final host in summaries)
+            for (final source in host.summary.sources)
+              if (!hidden.contains(source.provider)) source,
+        ]),
+      ],
       pricing: summaries
           .map((host) => host.summary)
           .where((summary) => summary.pricingSource != null)

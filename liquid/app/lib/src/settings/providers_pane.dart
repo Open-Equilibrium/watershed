@@ -14,7 +14,9 @@ import '../theme/tokens.g.dart';
 import 'host_settings_pane.dart';
 
 class ProvidersPane extends HostPane {
-  const ProvidersPane({super.key, required super.host});
+  const ProvidersPane({super.key, required super.host, this.onAccess});
+
+  final ValueChanged<String>? onAccess;
 
   @override
   State<ProvidersPane> createState() => _ProvidersPaneState();
@@ -97,8 +99,10 @@ class _ProvidersPaneState extends HostPaneState<ProvidersPane> {
       _access[instance] = allowed;
       _problem = null;
     });
+    final tell = widget.onAccess;
     try {
-      await queue((host) => host.setUsageAccess(instance, allowed: allowed));
+      await queue((host) => host.changeUsageAccess(instance, allowed: allowed));
+      tell?.call(instance);
     } on Object catch (error) {
       if (mounted) {
         setState(() => _problem = 'Could not save usage access: $error');

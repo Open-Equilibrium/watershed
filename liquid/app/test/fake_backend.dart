@@ -537,10 +537,25 @@ class FakeAgentHost with CallHooks implements HostBackend {
     priceChanges.add(changes);
   }
 
+  final usageAnsweredElsewhere = <String>{};
+
   @override
-  Future<void> setUsageAccess(String instance, {required bool allowed}) async {
+  Future<bool> answerUsageAccess(
+    String instance, {
+    required bool allowed,
+  }) async {
     calls.add('access $instance $allowed');
-    await hook('setUsageAccess');
+    await hook('answerUsageAccess');
+    return !usageAnsweredElsewhere.contains(instance);
+  }
+
+  @override
+  Future<void> changeUsageAccess(
+    String instance, {
+    required bool allowed,
+  }) async {
+    calls.add('change access $instance $allowed');
+    await hook('changeUsageAccess');
     providerStatusList = [
       for (final status in providerStatusList)
         status.instance != instance

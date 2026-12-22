@@ -1592,7 +1592,17 @@ class _AgentShellState extends State<AgentShell> with Listening {
                   onDismissSaveFailure: () => _saveFailure.value = null,
                   chat: ChatPane(settings: _chatSettings, state: widget.state),
                   diffs: DiffsPane(settings: _diffSettings),
-                  providers: _hostPane((host) => ProvidersPane(host: host)),
+                  providers: _hostPane((host) {
+                    final (_, address, environment, _) = _hosted!;
+                    return ProvidersPane(
+                      host: host,
+                      onAccess: (instance) => widget.state?.tellUsageAccess((
+                        host: address,
+                        environment: environment,
+                        instance: instance,
+                      )),
+                    );
+                  }),
                   threads: _hostPane(
                     (host) => ThreadsPane(
                       host: host,

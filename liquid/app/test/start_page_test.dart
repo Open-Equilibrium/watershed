@@ -746,7 +746,7 @@ void main() {
 
     testWidgets('Usage access under Providers changes an answer later, and a '
         'save that fails is taken back', (tester) async {
-      await show(tester);
+      final state = (await show(tester)).state;
       project.providerStatusList = const [
         BridgeProviderStatus(
           instance: 'claude_work',
@@ -766,6 +766,11 @@ void main() {
           headline: 'Authenticated',
         ),
       ];
+      final told = <String>[];
+      final telling = state.usageAccessChanges.listen(
+        (change) => told.add('${change.environment} ${change.instance}'),
+      );
+      addTearDown(telling.cancel);
       await openSettings(tester, 'Providers');
       final access = find.byType(EntrySwitch);
       expectOne(access);
@@ -773,12 +778,13 @@ void main() {
       expectOne(find.textContaining('ask Anthropic for your reset credits'));
       expect(tester.widget<EntrySwitch>(access).on, isTrue);
       await tapShown(tester, access);
-      expect(project.calls, contains('access claude_work false'));
+      expect(project.calls, contains('change access claude_work false'));
       expect(tester.widget<EntrySwitch>(access).on, isFalse);
-      project.failures['setUsageAccess'] = StateError('disk full');
+      project.failures['changeUsageAccess'] = StateError('disk full');
       await tapShown(tester, access);
       expect(tester.widget<EntrySwitch>(access).on, isFalse);
       expectOne(find.textContaining('Could not save usage access'));
+      expect(told, ['${project.environment} claude_work']);
     });
 
     testWidgets('Projects adds an action to a project, saved to T3 Code', (

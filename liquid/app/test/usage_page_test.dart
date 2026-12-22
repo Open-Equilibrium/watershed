@@ -24,7 +24,11 @@ String _day(int ago) => DateFormat(
   'en_US',
 ).format(DateTime.now().subtract(Duration(days: ago)));
 
-BridgeUsageSummary _twoProviders({bool refreshing = false}) => summaryOf(
+BridgeUsageSummary _twoProviders({
+  bool refreshing = false,
+  String? accessProblem,
+}) => summaryOf(
+  accessProblem: accessProblem,
   sources: [
     sourceOf(sessions: 4, refreshing: refreshing),
     sourceOf(provider: 'codex', path: '/home/.codex'),
@@ -198,7 +202,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(agent('Codex'), findsNWidgets(2));
     expectOne(inPage(find.text(state.hostNameOf('studio'))));
-    studio.failures['setUsageAccess'] = StateError('the connection closed');
+    studio.failures['answerUsageAccess'] = StateError('the connection closed');
     host.usageSummary = summaryOf();
     await tap(tester, find.text('Allow'));
     expect(answers(host), ['access codex true']);
@@ -209,6 +213,63 @@ void main() {
     state.failHost('studio', 'offline');
     await tester.pumpAndSettle();
     expectNone(question());
+  });
+
+  testWidgets('an answer changed in Settings leaves the open question and '
+      'reads usage again', (tester) async {
+    final host = await pumpPage(
+      tester,
+      summary: summaryOf(access: [accessOf('claudeAgent'), accessOf('codex')]),
+    );
+    host.usageSummary = summaryOf(access: [accessOf('codex')]);
+    final before = host.calls.length;
+    state.tellUsageAccess((
+      host: null,
+      environment: state.environmentOf(null),
+      instance: 'claudeAgent',
+    ));
+    await tester.pump(Duration.zero);
+    expectNone(agent('Claude Code'));
+    expectOne(agent('Codex'));
+    await tester.pumpAndSettle();
+    expect(host.calls.skip(before), contains(startsWith('usage')));
+    await tap(tester, find.text('Allow'));
+    expect(answers(host), ['access codex true']);
+  });
+
+  testWidgets('an answer stored elsewhere meanwhile stays, and the question '
+      'says so', (tester) async {
+    final host = await pumpPage(
+      tester,
+      summary: summaryOf(access: [accessOf('claudeAgent'), accessOf('codex')]),
+    );
+    host
+      ..usageAnsweredElsewhere.add('claudeAgent')
+      ..usageSummary = summaryOf();
+    await tap(tester, find.text('Allow'));
+    expectNone(question());
+    final said = state.notices.value.single.text;
+    expect(said, contains('already answered for Claude Code and stays'));
+  });
+
+  testWidgets('a failed check of who answered keeps the usage and the open '
+      'question, and says why', (tester) async {
+    final asking = summaryOf(access: [accessOf('codex')]);
+    final host = await pumpPage(
+      tester,
+      summary: _twoProviders(accessProblem: 'settings are busy'),
+    );
+    expectOne(find.textContaining('settings are busy'));
+    await tap(tester, find.text('Cost'));
+    expectNone(question());
+    expectOne(find.textContaining('settings are busy'));
+    expectNone(find.textContaining('Could not read usage'));
+    host.usageSummary = asking;
+    await tap(tester, find.byTooltip('Refresh usage'));
+    expectOne(question());
+    host.usageSummary = _twoProviders(accessProblem: 'settings are busy');
+    await tap(tester, find.byTooltip('Refresh usage'));
+    expectOne(question());
   });
 
   testWidgets('a usage read that began before the answer cannot ask again', (

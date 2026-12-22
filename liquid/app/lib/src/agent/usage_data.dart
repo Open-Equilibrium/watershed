@@ -24,6 +24,8 @@ class UsageData extends ChangeNotifier {
   final _access =
       <String?, (String? environment, List<BridgeUsageAccessRequest>)>{};
 
+  final _accessProblems = <String?, String>{};
+
   final _limits =
       <String?, (String? environment, List<BridgeProviderLimits>)>{};
   final _limitErrors = <String?, String>{};
@@ -71,7 +73,15 @@ class UsageData extends ChangeNotifier {
           usageAccessPrompt(state, address, request),
   ];
 
-  void accessAnswered(List<UsageAccessPrompt> saved) {
+  List<String> accessProblems(Iterable<String?> selected) => [
+    for (final address in selected)
+      if (_accessProblems[address] case final problem?
+          when state.hostOf(address) != null)
+        'Could not check which agents may show usage on ${label(address)}. '
+            '$problem',
+  ];
+
+  void accessAnswered(Iterable<UsageAccessChange> saved) {
     for (final prompt in saved) {
       if (_access[prompt.host] case (final environment, final requests)
           when environment == prompt.environment) {
@@ -155,6 +165,12 @@ class UsageData extends ChangeNotifier {
     bool stale() => _disposed || _asked[key] != turn;
     void keep(BridgeUsageSummary summary) {
       _summaries[key] = summary;
+      if (summary.accessProblem case final problem?) {
+        _accessProblems[address] = problem;
+        if (_access[address]?.$1 == environment) return;
+      } else {
+        _accessProblems.remove(address);
+      }
       _access[address] = (environment, summary.accessRequests);
     }
 

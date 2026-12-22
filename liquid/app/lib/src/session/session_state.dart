@@ -96,6 +96,12 @@ class Notice {
   final String? openLabel;
 }
 
+typedef UsageAccessChange = ({
+  String? host,
+  String? environment,
+  String instance,
+});
+
 @immutable
 class ModelStandIn {
   const ModelStandIn({
@@ -387,6 +393,10 @@ class SessionState {
   late final StreamController<ThreadMove> _moves =
       main?._moves ?? StreamController.broadcast(sync: true);
   Stream<ThreadMove> get threadMoves => _moves.stream;
+  late final StreamController<UsageAccessChange> _usageAccess =
+      main?._usageAccess ?? StreamController.broadcast(sync: true);
+  Stream<UsageAccessChange> get usageAccessChanges => _usageAccess.stream;
+  void tellUsageAccess(UsageAccessChange change) => _usageAccess.add(change);
   late final ValueNotifier<List<BridgeSnoozePreset>?> snoozePresets =
       main?.snoozePresets ?? ValueNotifier(null);
 
@@ -464,6 +474,7 @@ class SessionState {
       await beside.dispose();
     }
     unawaited(_moves.close());
+    unawaited(_usageAccess.close());
     _agents.closeAll();
   }
 }

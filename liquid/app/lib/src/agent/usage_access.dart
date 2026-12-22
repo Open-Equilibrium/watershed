@@ -34,6 +34,12 @@ UsageAccessPrompt usageAccessPrompt(
   name: request.name ?? driverName(request.driver),
 );
 
+UsageAccessChange usageAccessChange(UsageAccessPrompt prompt) => (
+  host: prompt.host,
+  environment: prompt.environment,
+  instance: prompt.instance,
+);
+
 String usageAccessReads(String driver) => switch (driver) {
   'claudeAgent' || 'grok' || 'antigravity' => 'Session history and sign-in',
   'opencode' => 'Usage database and Go key',
@@ -94,23 +100,32 @@ class _UsageAccessChoicesState extends State<_UsageAccessChoices> {
     setState(() => _saving = true);
     final prompts = widget.prompts;
     final saved = <UsageAccessPrompt>[];
+    final kept = <String>[];
     Object? failure;
     await Future.wait([
       for (final prompt in prompts)
         () async {
           try {
-            await widget.state
+            final stored = await widget.state
                 .liveHost(prompt.host, prompt.environment)
-                .setUsageAccess(
+                .answerUsageAccess(
                   prompt.instance,
                   allowed: allow && _chosen(prompt),
                 );
             saved.add(prompt);
+            if (!stored) kept.add(prompt.name);
           } on Object catch (error) {
             failure ??= error;
           }
         }(),
     ]);
+    if (kept.isNotEmpty) {
+      widget.state.notify(
+        NoticeLevel.warning,
+        'Usage access was already answered for ${kept.join(', ')} and stays '
+        'as it was. Settings › Providers changes it.',
+      );
+    }
     if (failure case final failure?) {
       widget.state.notify(
         NoticeLevel.error,
