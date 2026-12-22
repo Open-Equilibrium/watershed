@@ -34,6 +34,22 @@ pub(crate) struct FilePart {
     pub length: u32,
 }
 
+impl FilePart {
+    fn last(self) -> u64 {
+        self.offset
+            .saturating_add(u64::from(self.length).saturating_sub(1))
+    }
+
+    fn answered(self, range: &str) -> Option<(u64, u64)> {
+        let (span, size) = range.strip_prefix("bytes ")?.split_once('/')?;
+        let (first, last) = span.split_once('-')?;
+        let size = size.parse::<u64>().ok()?;
+        let wanted = self.last().min(size.checked_sub(1)?);
+        let exact = first.parse() == Ok(self.offset) && last.parse() == Ok(wanted);
+        (exact && self.offset <= wanted).then(|| (size, wanted - self.offset + 1))
+    }
+}
+
 #[derive(Clone, Copy)]
 enum Body<'a> {
     Empty,
@@ -76,14 +92,17 @@ impl Http {
             .request(Method::GET, self.route(path)?, Body::EmptyForPart(part))
             .await?;
         let refused = || "T3 did not send the part of the file asked for.".to_owned();
-        let size = response
+        let (size, length) = response
             .headers()
             .get(CONTENT_RANGE)
-            .and_then(|value| value.to_str().ok()?.rsplit('/').next()?.parse().ok())
+            .and_then(|value| part.answered(value.to_str().ok()?))
             .filter(|_| response.status() == StatusCode::PARTIAL_CONTENT)
             .ok_or_else(refused)?;
         let limit = (part.length as usize).min(MAX_BYTES);
-        let bytes = read_capped(response, limit).await?.ok_or_else(refused)?;
+        let bytes = read_capped(response, limit)
+            .await?
+            .filter(|bytes| bytes.len() as u64 == length)
+            .ok_or_else(refused)?;
         Ok((size, bytes))
     }
 
@@ -141,9 +160,8 @@ impl Http {
             .bearer_auth(token);
         request = match body {
             Body::Empty => request,
-            Body::EmptyForPart(FilePart { offset, length }) => {
-                let last = offset.saturating_add(u64::from(length).saturating_sub(1));
-                request.header(RANGE, format!("bytes={offset}-{last}"))
+            Body::EmptyForPart(part) => {
+                request.header(RANGE, format!("bytes={}-{}", part.offset, part.last()))
             }
             Body::Json(body) => request.json(body),
             Body::Form(form) => request
@@ -410,6 +428,17 @@ mod tests {
 
     #[tokio::test]
     async fn a_part_of_a_file_says_how_large_the_file_is_and_a_whole_answer_is_refused() {
+        const RANGES: [(&str, &str); 9] = [
+            ("bytes 5-6/7", "ab"),
+            ("bytes 0-2/9", "abc"),
+            ("bytes 5-6/9", "ab"),
+            ("bytes 5-7/9", "ab"),
+            ("bytes 5-7/7", "abc"),
+            ("bytes 5-4/9", ""),
+            ("lines 5-7/9", "abc"),
+            ("bytes */9", "abc"),
+            ("bytes 5-7/*", "abc"),
+        ];
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let origin = format!("http://{}", listener.local_addr().unwrap());
         let http = Http::new(&origin, numbered_sessions().1).unwrap();
@@ -421,6 +450,14 @@ mod tests {
             ] {
                 let (mut client, request) = asked(&listener).await;
                 assert!(request.contains("range: bytes=5-7\r\n"), "{request}");
+                client.write_all(reply.as_bytes()).await.unwrap();
+            }
+            for (range, body) in RANGES {
+                let (mut client, _) = asked(&listener).await;
+                let length = body.len();
+                let reply = format!(
+                    "HTTP/1.1 206 Partial Content\r\ncontent-range: {range}\r\ncontent-length: {length}\r\nconnection: close\r\n\r\n{body}"
+                );
                 client.write_all(reply.as_bytes()).await.unwrap();
             }
         };
@@ -435,6 +472,14 @@ mod tests {
             );
             for _ in 0..2 {
                 assert!(http.get_part("/api/assets/disk.dmg", part).await.is_err());
+            }
+            for (at, (range, body)) in RANGES.into_iter().enumerate() {
+                let read = http.get_part("/api/assets/disk.dmg", part).await;
+                if at == 0 {
+                    assert_eq!(read, Ok((7, body.into())), "{range}");
+                } else {
+                    assert!(read.is_err(), "{range}");
+                }
             }
         };
         tokio::join!(client, server);
