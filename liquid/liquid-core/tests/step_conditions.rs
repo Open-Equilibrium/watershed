@@ -356,15 +356,12 @@ fn a_condition_on_something_deleted_stops_the_whole_run_and_says_so() {
     ])
     .unwrap();
     d.w.revert(&owner(), &[option_added]).unwrap();
-    let before = d.latest();
     let ran = d.press();
-    assert_eq!(
-        refusal(&ran.outcome.unwrap_err()),
-        "the condition of step 2 uses an option of “Priority” that was deleted"
+    d.stops(
+        ran,
+        "the condition of step 2 uses an option of “Priority” that was deleted",
     );
-    assert!(ran.notices.is_empty() && ran.changed.is_empty());
     assert_eq!(d.cell(&d.priority.clone()), Empty, "step 1 is taken back");
-    assert_eq!(d.latest(), before);
 
     d.save(vec![
         first.into(),
@@ -587,10 +584,9 @@ fn a_condition_on_a_field_the_role_may_not_read_stops_the_run() {
     let role = d.only_here();
     let automation = d.automation.clone().unwrap();
     apply(&mut d.w, SetAutomationRole { automation, role }).unwrap();
-    assert_eq!(
-        refusal(&d.press().outcome.unwrap_err()),
-        "the condition of step 2 uses “Salary”, which its Role may not read"
-    );
+    let ran = d.press();
+    let hidden = "the condition of step 2 uses “Salary”, which its Role may not read";
+    d.stops(ran, hidden);
     assert_eq!(d.cell(&d.priority.clone()), Empty);
 }
 
@@ -902,4 +898,117 @@ fn delete_for_good_takes_the_reasons_of_skipped_steps_along() {
             .iter()
             .any(|entry| entry.title == "Ran an Automation")
     );
+}
+
+#[test]
+fn delete_for_good_takes_the_reason_of_a_stopped_run_along() {
+    let mut d = Desk::new();
+    let salary = d.salary();
+    let rich = only_if(notify("Yes"), &salary, Above(Number(5000.)));
+    d.save(vec![rich]).unwrap();
+    let role = d.only_here();
+    let automation = d.automation.clone().unwrap();
+    apply(&mut d.w, SetAutomationRole { automation, role }).unwrap();
+    d.press().outcome.unwrap_err();
+    let block = d.table.clone();
+    apply(&mut d.w, DeleteTable { block }).unwrap();
+    d.w.purge(&owner(), &Purge::Table(d.table.clone())).unwrap();
+    let kept = d.w.history(None, 200).unwrap();
+    assert!(!serde_json::to_string(&kept).unwrap().contains("Salary"));
+    let kept = entries(&mut d.w);
+    let stopped = kept.iter().find(|entry| entry.stopped.is_some()).unwrap();
+    assert_eq!(stopped.title, "Stopped an Automation");
+}
+
+#[test]
+fn a_broken_step_after_the_agent_is_told_before_it_starts() {
+    let mut d = Desk::new();
+    let salary = d.salary();
+    let rich = only_if(d.rank(&d.high), &salary, Above(Number(5000.)));
+    d.save(vec![d.assign().into(), rich]).unwrap();
+    d.on();
+    assert_eq!(d.press().outcome, Ok(None));
+    let start = d.w.starts().unwrap().remove(0).id;
+    let role = d.only_here();
+    let automation = d.automation.clone().unwrap();
+    let change = SetAutomationRole {
+        automation: automation.clone(),
+        role,
+    };
+    apply(&mut d.w, change).unwrap();
+    d.w.drop_start(&start).unwrap();
+    let hidden = "the condition of step 2 uses “Salary”, which its Role may not read";
+    let plan = d.w.test_plan(&automation).unwrap();
+    assert_eq!(refusal(&plan.failure.unwrap()), hidden);
+    let ran = d.press();
+    d.stops(ran, hidden);
+    let ran = d.w.test(&owner(), &automation).unwrap();
+    d.stops(ran, hidden);
+    assert!(d.w.starts().unwrap().is_empty(), "no agent is asked for");
+}
+
+#[test]
+fn a_waiting_start_is_not_sent_when_a_later_step_broke() {
+    let mut d = Desk::new();
+    let extra = AddField {
+        block: d.table.clone(),
+        place: liquid_core::Place::Last,
+        name: "Extra".into(),
+        kind: Kind::Text,
+    };
+    let (Created::Field(extra), added) = d.added(extra) else {
+        panic!("a field")
+    };
+    let named = notify(&format!("About {{{extra}}}"));
+    d.save(vec![d.assign().into(), named.into()]).unwrap();
+    d.on();
+    assert_eq!(d.press().outcome, Ok(None));
+    let start = d.w.starts().unwrap().remove(0).id;
+    assert_eq!(d.w.start_order(&start).unwrap().unwrap().stale, None);
+    d.w.revert(&owner(), &[added]).unwrap();
+    let order = d.w.start_order(&start).unwrap().unwrap();
+    let gone = "step 2 uses a field that was deleted";
+    assert_eq!(order.stale.as_deref(), Some(gone));
+}
+
+#[test]
+fn a_waiting_start_whose_condition_broke_is_not_sent() {
+    let mut d = Desk::new();
+    let extra = AddField {
+        block: d.table.clone(),
+        place: liquid_core::Place::Last,
+        name: "Extra".into(),
+        kind: Kind::Text,
+    };
+    let (Created::Field(extra), added) = d.added(extra) else {
+        panic!("a field")
+    };
+    let score = Set {
+        field: d.points.clone(),
+        value: Number(3.),
+    };
+    d.save(vec![d.assign().into()]).unwrap();
+    let late = only_if(notify("Yes"), &extra, Match::Empty);
+    d.top(
+        &extra,
+        Match::Empty,
+        vec![score.into(), d.assign().into(), late],
+    );
+    d.on();
+    assert_eq!(d.press().outcome, Ok(None));
+    let start = d.w.starts().unwrap().remove(0).id;
+    assert_eq!(d.w.start_order(&start).unwrap().unwrap().stale, None);
+    d.w.confirm_starts(std::slice::from_ref(&start), &[])
+        .unwrap();
+    assert!(d.w.send_start(&start, "t1").unwrap());
+    d.w.revert(&owner(), &[added]).unwrap();
+    let order = d.w.start_order(&start).unwrap().unwrap();
+    let gone = "its condition uses a field that was deleted";
+    assert_eq!(order.stale.as_deref(), Some(gone));
+
+    let ran = d.w.accept_start(&start, None).unwrap().unwrap();
+    d.stops(ran, gone);
+    assert_eq!(d.cell(&d.points.clone()), Empty);
+    let shown = d.w.row_of_thread("desk", "t1").unwrap().unwrap();
+    assert_eq!(shown.row, d.row, "the agent keeps the row it has");
 }

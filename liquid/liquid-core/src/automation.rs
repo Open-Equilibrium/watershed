@@ -397,23 +397,20 @@ impl<S: Store> Workspace<S> {
             };
         };
         let table = trigger.table();
-        let kind = |workspace: &mut Self, table: &BlockId, field: &FieldId| {
-            database::field_kind(workspace.table_doc(table)?, table, field)
-        };
         match trigger {
             Trigger::RowAdded(table) => {
                 self.table_doc(table)?;
             }
             Trigger::FieldChanged(table, field) => {
                 if matches!(
-                    kind(self, table, field)?,
+                    self.kind_of(table, field)?,
                     FieldKind::Formula | FieldKind::Button | FieldKind::Agent
                 ) {
                     return Err(Error::WrongKind);
                 }
             }
             Trigger::Clicked(table, field) => {
-                if kind(self, table, field)? != FieldKind::Button {
+                if self.kind_of(table, field)? != FieldKind::Button {
                     return Err(Error::WrongKind);
                 }
             }
@@ -426,68 +423,78 @@ impl<S: Store> Workspace<S> {
             return Err(Error::TooMany);
         }
         for step in &setup.steps {
-            match &step.act {
-                Step::Set { field, value } => self.check_value(table, field, value)?,
-                Step::AddRow { table: to, cells } => {
-                    self.table_doc(to)?;
-                    if cells.len() > crate::MAX_FIELDS {
-                        return Err(Error::TooMany);
-                    }
-                    for (field, input) in cells {
-                        match input {
-                            CellInput::Value(value) => self.check_value(to, field, value)?,
-                            CellInput::Trigger(from) => {
-                                let source = kind(self, table, from)?;
-                                let target = kind(self, to, field)?;
-                                if source != target || !copyable(target) {
-                                    return Err(Error::WrongKind);
-                                }
+            self.check_act(table, &step.act)?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn check_act(&mut self, table: &BlockId, act: &Step) -> Result<(), Error> {
+        let long = |text: &str| text.chars().count() > MAX_AUTOMATION_TEXT;
+        match act {
+            Step::Set { field, value } => self.check_value(table, field, value)?,
+            Step::AddRow { table: to, cells } => {
+                self.table_doc(to)?;
+                if cells.len() > crate::MAX_FIELDS {
+                    return Err(Error::TooMany);
+                }
+                for (field, input) in cells {
+                    match input {
+                        CellInput::Value(value) => self.check_value(to, field, value)?,
+                        CellInput::Trigger(from) => {
+                            let source = self.kind_of(table, from)?;
+                            let target = self.kind_of(to, field)?;
+                            if source != target || !copyable(target) {
+                                return Err(Error::WrongKind);
                             }
                         }
                     }
                 }
-                Step::CreatePage {
-                    template,
-                    area,
-                    parent,
-                    title,
-                } => {
-                    self.area_of(template)?;
-                    if !self.areas()?.iter().any(|known| known.id == *area) {
-                        return Err(Error::NotFound);
-                    }
-                    if let Some(parent) = parent
-                        && self.area_of(parent)? != *area
+            }
+            Step::CreatePage {
+                template,
+                area,
+                parent,
+                title,
+            } => {
+                self.area_of(template)?;
+                if !self.areas()?.iter().any(|known| known.id == *area) {
+                    return Err(Error::NotFound);
+                }
+                if let Some(parent) = parent
+                    && self.area_of(parent)? != *area
+                {
+                    return Err(Error::NotFound);
+                }
+                if let Some(field) = title
+                    && self.kind_of(table, field)? != FieldKind::Text
+                {
+                    return Err(Error::WrongKind);
+                }
+            }
+            Step::Notify { message } => {
+                if long(message) {
+                    return Err(Error::TooLong);
+                }
+                self.check_tokens(table, message)?;
+            }
+            Step::Assign(assign) => {
+                assign.check()?;
+                self.check_tokens(table, &assign.task)?;
+                if let Some(access) = assign.access() {
+                    self.role(&access.role)?;
+                    if let Some(area) = &access.area
+                        && !self.areas()?.iter().any(|known| known.id == *area)
                     {
                         return Err(Error::NotFound);
-                    }
-                    if let Some(field) = title
-                        && kind(self, table, field)? != FieldKind::Text
-                    {
-                        return Err(Error::WrongKind);
-                    }
-                }
-                Step::Notify { message } => {
-                    if long(message) {
-                        return Err(Error::TooLong);
-                    }
-                    self.check_tokens(table, message)?;
-                }
-                Step::Assign(assign) => {
-                    assign.check()?;
-                    self.check_tokens(table, &assign.task)?;
-                    if let Some(access) = assign.access() {
-                        self.role(&access.role)?;
-                        if let Some(area) = &access.area
-                            && !self.areas()?.iter().any(|known| known.id == *area)
-                        {
-                            return Err(Error::NotFound);
-                        }
                     }
                 }
             }
         }
         Ok(())
+    }
+
+    fn kind_of(&mut self, table: &BlockId, field: &FieldId) -> Result<FieldKind, Error> {
+        database::field_kind(self.table_doc(table)?, table, field)
     }
 
     fn check_tokens(&mut self, table: &BlockId, text: &str) -> Result<(), Error> {
@@ -993,8 +1000,8 @@ impl<S: Store> Workspace<S> {
         self.permit(actor)?;
         let automation = self.automation(automation)?;
         let (_, row) = self.test_row(&automation)?;
-        let top = self.broken_condition(&automation);
-        let stopped = self.stopped(&automation, None, top);
+        let broken = self.broken(&automation);
+        let stopped = self.stopped(&automation, None, broken);
         Ok(stopped.unwrap_or_else(|| self.run_steps(&automation, &row, None, None)))
     }
 
@@ -1014,6 +1021,10 @@ impl<S: Store> Workspace<S> {
         cause: Option<ActionId>,
         test: bool,
     ) -> Ran {
+        let steps = self.broken_step(automation);
+        if let Some(stopped) = self.stopped(automation, cause.as_ref(), steps) {
+            return stopped;
+        }
         match self.starts_agent(automation, row) {
             Ok(true) => self.run_start(automation, row, cause, test),
             Ok(false) => self.run_steps(automation, row, cause, None),
@@ -1105,7 +1116,7 @@ impl<S: Store> Workspace<S> {
             let triggering =
                 triggering.ok_or_else(|| Error::Refused("its row was deleted".into()))?;
             let started = matches!(step.act, Step::Assign(_)) && assigned.is_some();
-            if !started && let Some(reason) = self.unmet(automation, &table, row, (at, step))? {
+            if !started && let Some(reason) = self.unmet(&table, row, &step.only_if)? {
                 last.skipped += 1;
                 skipped.push(Skipped {
                     table: table.clone(),

@@ -66,7 +66,7 @@ pub(crate) fn holds(shown: &Row, condition: &Filter) -> bool {
     }
 }
 
-fn reads(act: &Step) -> Vec<FieldId> {
+pub(crate) fn reads(act: &Step) -> Vec<FieldId> {
     let named = |text: &str| tokens(text).map(FieldId::stored).collect();
     match act {
         Step::Set { .. } => Vec::new(),
@@ -79,7 +79,11 @@ fn reads(act: &Step) -> Vec<FieldId> {
             .collect(),
         Step::CreatePage { title, .. } => title.iter().cloned().collect(),
         Step::Notify { message } => named(message),
-        Step::Assign(assign) => named(&assign.task),
+        Step::Assign(assign) => {
+            let mut used: Vec<_> = named(&assign.task);
+            used.extend(assign.field.clone());
+            used
+        }
     }
 }
 
@@ -155,36 +159,21 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn unmet(
         &mut self,
-        automation: &Automation,
         table: &BlockId,
         row: &RowId,
-        (at, step): (usize, &AutomationStep),
+        conditions: &[Filter],
     ) -> Result<Option<SkipReason>, Error> {
-        let number = at + 1;
-        let used = reads(&step.act);
-        if used.is_empty() && step.only_if.is_empty() {
+        if conditions.is_empty() {
             return Ok(None);
         }
-        let fields = self.fields_of(table)?;
-        if !step.only_if.is_empty() {
-            let part = Part::StepCondition(number);
-            if let Some(broken) = self.broken_filter(automation, part, &step.only_if)? {
-                return Err(Error::Refused(broken.text(&fields)));
+        let shown = self.calculated_row(table, row)?;
+        for condition in conditions {
+            if matches!(shown.computed(&condition.field), Some(Value::Error(_))) {
+                return Ok(Some(SkipReason::FormulaError(condition.field.clone())));
             }
-            let shown = self.calculated_row(table, row)?;
-            for condition in &step.only_if {
-                if matches!(shown.computed(&condition.field), Some(Value::Error(_))) {
-                    return Ok(Some(SkipReason::FormulaError(condition.field.clone())));
-                }
-                if !holds(&shown, condition) {
-                    return Ok(Some(SkipReason::NotMet(condition.clone())));
-                }
+            if !holds(&shown, condition) {
+                return Ok(Some(SkipReason::NotMet(condition.clone())));
             }
-        }
-        if used.iter().any(|field| known(&fields, field).is_none()) {
-            return Err(Error::Refused(format!(
-                "step {number} uses a field that was deleted"
-            )));
         }
         Ok(None)
     }
@@ -217,7 +206,7 @@ impl<S: Store> Workspace<S> {
             None => Ok(false),
             Some((_, step)) if step.only_if.is_empty() => Ok(true),
             Some((at, step)) => self.rehearse(automation, &table, row, at, |this| {
-                Ok(this.unmet(automation, &table, row, (at, step))?.is_none())
+                Ok(this.unmet(&table, row, &step.only_if)?.is_none())
             }),
         }
     }
@@ -247,13 +236,16 @@ impl<S: Store> Workspace<S> {
                 skipped: None,
             });
         }
-        let mut run = Run::new(&automation, table.clone(), &row, None);
-        let tried = match self.broken_condition(&automation)? {
-            Some(broken) => Err(Error::Refused(broken.text(&fields))),
-            None => self
-                .permitted(&automation, &table)
-                .and_then(|()| self.take_steps(&mut run, 0..steps.len())),
+        let broken = self.broken(&automation)?;
+        let until = match broken.as_ref().map(|broken| &broken.part) {
+            None => steps.len(),
+            Some(Part::Condition) => 0,
+            Some(Part::StepCondition(step) | Part::Step(step)) => step - 1,
         };
+        let mut run = Run::new(&automation, table.clone(), &row, None);
+        let tried = self
+            .permitted(&automation, &table)
+            .and_then(|()| self.take_steps(&mut run, 0..until));
         self.rollback();
         for skip in run.skipped {
             steps[skip.step - 1].skipped = Some(skip.reason.text(&fields));
@@ -261,7 +253,10 @@ impl<S: Store> Workspace<S> {
         Ok(TestPlan {
             title: self.title_for(&automation.role, &table, &row)?,
             steps,
-            failure: tried.err(),
+            failure: match broken {
+                Some(broken) => Some(Error::Refused(broken.text(&fields))),
+                None => tried.err(),
+            },
         })
     }
 }

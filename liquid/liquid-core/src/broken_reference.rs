@@ -1,17 +1,22 @@
 use serde::{Deserialize, Serialize};
 
-use crate::step_condition::{known, quoted};
+use crate::step_condition::{known, quoted, reads};
 use crate::store::Store;
-use crate::{Automation, BlockId, Error, Field, FieldId, FieldKind, Filter, Permission, Workspace};
+use crate::{
+    Automation, BlockId, Error, Field, FieldId, FieldKind, Filter, Permission, Step, Workspace,
+};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Part {
     Condition,
     StepCondition(usize),
+    Step(usize),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Problem {
+    Deleted,
+    Changed,
     FieldDeleted,
     OptionDeleted(FieldId),
     TypeChanged(FieldId),
@@ -34,8 +39,11 @@ impl Broken {
         let part = match self.part {
             Part::Condition => "its condition".to_owned(),
             Part::StepCondition(step) => format!("the condition of step {step}"),
+            Part::Step(step) => format!("step {step}"),
         };
         let problem = match &self.problem {
+            Problem::Deleted => "something that was deleted".to_owned(),
+            Problem::Changed => "a field whose type was changed".to_owned(),
             Problem::FieldDeleted => "a field that was deleted".to_owned(),
             Problem::OptionDeleted(field) => {
                 format!("an option of {} that was deleted", named(field))
@@ -60,6 +68,47 @@ impl<S: Store> Workspace<S> {
             .as_ref()
             .and_then(|last| last.stopped.as_ref());
         stopped.map(|broken| self.broken_text(broken)).transpose()
+    }
+
+    pub(crate) fn broken(&mut self, automation: &Automation) -> Result<Option<Broken>, Error> {
+        match self.broken_condition(automation)? {
+            Some(broken) => Ok(Some(broken)),
+            None => self.broken_step(automation),
+        }
+    }
+
+    pub(crate) fn broken_step(&mut self, automation: &Automation) -> Result<Option<Broken>, Error> {
+        let Some(trigger) = &automation.setup.trigger else {
+            return Ok(None);
+        };
+        let table = trigger.table();
+        for (at, step) in automation.setup.steps.iter().enumerate() {
+            let part = Part::StepCondition(at + 1);
+            if let Some(broken) = self.broken_filter(automation, part, &step.only_if)? {
+                return Ok(Some(broken));
+            }
+            if let Some(problem) = self.broken_act(table, &step.act)? {
+                return Ok(Some(Broken {
+                    table: table.clone(),
+                    part: Part::Step(at + 1),
+                    problem,
+                }));
+            }
+        }
+        Ok(None)
+    }
+
+    fn broken_act(&mut self, table: &BlockId, act: &Step) -> Result<Option<Problem>, Error> {
+        let fields = self.fields_of(table)?;
+        if (reads(act).iter()).any(|field| known(&fields, field).is_none()) {
+            return Ok(Some(Problem::FieldDeleted));
+        }
+        match self.check_act(table, act) {
+            Ok(()) => Ok(None),
+            Err(Error::NotFound) => Ok(Some(Problem::Deleted)),
+            Err(Error::WrongKind) => Ok(Some(Problem::Changed)),
+            Err(error) => Err(error),
+        }
     }
 
     pub(crate) fn broken_condition(
