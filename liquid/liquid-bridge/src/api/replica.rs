@@ -20,8 +20,8 @@ use crate::threads;
 
 use super::automation::BridgeRan;
 use super::workspace::{
-    BridgeAnswer, BridgeAppView, BridgeApplied, BridgeChange, BridgeMutation, BridgeQuery,
-    BridgeResource,
+    BridgeAnswer, BridgeAppView, BridgeApplied, BridgeChange, BridgeMutation, BridgeMutationKind,
+    BridgeQuery, BridgeResource,
 };
 
 #[flutter_rust_bridge::frb(opaque)]
@@ -67,6 +67,9 @@ impl LiquidWorkspace {
     }
 
     pub fn apply(&self, mutation: BridgeMutation) -> Result<BridgeApplied, String> {
+        if mutation.kind == BridgeMutationKind::LinkRow {
+            return self.link_row(&mutation).map(Mirror::mirror);
+        }
         self.done(mutation.to_core()?).map(Mirror::mirror)
     }
 
@@ -108,6 +111,7 @@ impl LiquidWorkspace {
 
     pub fn allow_agent_grant(
         &self,
+        host: String,
         thread: String,
         profile: String,
         role: String,
@@ -117,8 +121,9 @@ impl LiquidWorkspace {
         let registered = self
             .registry
             .as_deref()
-            .and_then(|registry| threads::profile_of(registry, &thread));
+            .and_then(|registry| threads::profile_on(registry, &host, &thread));
         self.done(Mutation::AllowAgentGrant {
+            host,
             thread,
             profile: registered.unwrap_or_else(|| AgentProfileId::new(profile)),
             role: given(&role, "role")?,
@@ -128,12 +133,14 @@ impl LiquidWorkspace {
         .map(acted)
     }
 
-    pub fn deny_agent_grant(&self, thread: String) -> Result<String, String> {
-        self.done(Mutation::DenyAgentGrant { thread }).map(acted)
+    pub fn deny_agent_grant(&self, host: String, thread: String) -> Result<String, String> {
+        self.done(Mutation::DenyAgentGrant { host, thread })
+            .map(acted)
     }
 
-    pub fn revoke_agent_grant(&self, thread: String) -> Result<String, String> {
-        self.done(Mutation::RevokeAgentGrant { thread }).map(acted)
+    pub fn revoke_agent_grant(&self, host: String, thread: String) -> Result<String, String> {
+        self.done(Mutation::RevokeAgentGrant { host, thread })
+            .map(acted)
     }
 
     pub fn remembered(&self, key: String) -> Result<Option<String>, String> {

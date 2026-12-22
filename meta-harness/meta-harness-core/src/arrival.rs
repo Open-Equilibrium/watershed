@@ -114,14 +114,16 @@ pub(crate) fn unchanged(task: &Value, written: &Value) -> bool {
 }
 
 pub(crate) fn used_up(copy: &RoutineCopy, routine: &Value, now_ms: u64) -> bool {
+    copy.id == routine["id"] && copy.written["schedule"] == routine["schedule"] && ran(copy, now_ms)
+}
+
+pub(crate) fn ran(copy: &RoutineCopy, now_ms: u64) -> bool {
     let schedule = &copy.written["schedule"];
     let run_at = schedule["runAt"].as_str();
     let run_at = run_at.and_then(crate::util::rfc3339_millis);
     copy.settled
-        && copy.id == routine["id"]
         && copy.written["enabled"] == true
         && schedule["type"] == "once"
-        && *schedule == routine["schedule"]
         && run_at.is_some_and(|run_at| run_at <= crate::store::sql(now_ms))
 }
 
@@ -183,7 +185,9 @@ pub(crate) fn place_memory(
     let next = digest(files);
     let known: Vec<_> = earlier.iter().chain([&next]).collect();
     set_memory(&store.db(), id, &known)?;
-    agents::unpack(&folder, files)?;
+    agents::unpack(&folder, files, |displaced| {
+        known_memory(&store.db(), id, displaced, &folder).map(|_| ())
+    })?;
     set_memory(&store.db(), id, &[&next])?;
     agents::instructions_in(&folder)
 }
@@ -209,20 +213,24 @@ fn set_memory(db: &Connection, id: &str, known: &[&String]) -> Result<(), String
 
 fn untouched_memory(db: &Connection, folder: &Path, id: &str) -> Result<Option<String>, String> {
     let places: [PathBuf; 2] = [folder.to_path_buf(), folder.with_extension("replaced")];
-    let Some(there) = places.iter().find(|place| place.exists()) else {
-        return Ok(None);
-    };
+    match places.iter().find(|place| place.exists()) {
+        Some(there) => known_memory(db, id, there, there).map(Some),
+        None => Ok(None),
+    }
+}
+
+fn known_memory(db: &Connection, id: &str, there: &Path, shown: &Path) -> Result<String, String> {
     let found = digest(&agents::carried_files(there)?);
     let sql = "SELECT memory FROM agent_arrival WHERE agent = ?1";
     let known: String = db.query_row(sql, [id], |row| row.get(0)).map_err(failed)?;
     let known: Vec<String> = serde_json::from_str(&known).map_err(|e| e.to_string())?;
     if known.contains(&found) {
-        Ok(Some(found))
+        Ok(found)
     } else {
         Err(format!(
             "The agent's memory copied by an earlier try was changed on this host. \
              Move {} elsewhere to let the agent arrive.",
-            there.display()
+            shown.display()
         ))
     }
 }

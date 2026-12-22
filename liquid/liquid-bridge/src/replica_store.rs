@@ -37,6 +37,10 @@ impl Store for Replica {
         }
     }
 
+    fn clear_log(&mut self) -> Result<(), Error> {
+        each!(self, store => store.clear_log())
+    }
+
     fn migrate(&mut self, writes: &[Write]) -> Result<(), Error> {
         match self {
             Self::Disk(store) => store.migrate(writes),

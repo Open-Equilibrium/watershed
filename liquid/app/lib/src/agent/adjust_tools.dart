@@ -249,7 +249,7 @@ class _AdjustToolsState extends State<_AdjustTools> {
     final own = changes.where((change) => change.name == name).firstOrNull;
     final on = own?.enabled ?? named?.contains(name) ?? false;
     return EntrySwitch(
-      key: Key('switch $name'),
+      key: Key('switch ${server ? 'server' : 'skill'} $name'),
       icon: server ? LucideIcons.plug : LucideIcons.bookText,
       name: name,
       label: '$name in this thread',

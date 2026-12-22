@@ -14,6 +14,7 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'repository_reads.dart';
 import 'repository_rows.dart';
 
 RepositoryRow? peekRowOf(RepositoryRow row) => switch (row) {
@@ -142,13 +143,8 @@ class _RepositoryPeekState extends State<RepositoryPeek> {
                     PullRequestView(
                       state: widget.state,
                       git: opened.checkout.git,
-                      environment: widget.state.environmentOf(
-                        opened.checkout.address,
-                      ),
-                      project: (
-                        address: opened.checkout.address,
-                        root: opened.checkout.root,
-                      ),
+                      environment: opened.checkout.environment,
+                      project: placeOf(opened.checkout),
                       pr: BridgeBranchPullRequest(
                         number: summary.number,
                         title: summary.title,
@@ -163,9 +159,7 @@ class _RepositoryPeekState extends State<RepositoryPeek> {
                   (IssueRow(), BridgeIssueDetail detail) => IssueDetailView(
                     state: widget.state,
                     git: opened.checkout.git,
-                    environment: widget.state.environmentOf(
-                      opened.checkout.address,
-                    ),
+                    environment: opened.checkout.environment,
                     detail: detail,
                     reads: _reads,
                     onChanged: () => unawaited(_refresh()),

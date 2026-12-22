@@ -370,7 +370,11 @@ pub(crate) fn pack(agent: &Agent, routines: Vec<Value>) -> Result<AgentCarry, St
     })
 }
 
-pub(crate) fn unpack(folder: &Path, files: &[CarriedFile]) -> Result<(), String> {
+pub(crate) fn unpack(
+    folder: &Path,
+    files: &[CarriedFile],
+    unchanged: impl FnOnce(&Path) -> Result<(), String>,
+) -> Result<(), String> {
     let previous = folder.with_extension("replaced");
     if previous.exists() && !folder.exists() {
         std::fs::rename(&previous, folder)
@@ -379,7 +383,8 @@ pub(crate) fn unpack(folder: &Path, files: &[CarriedFile]) -> Result<(), String>
     let staging = folder.with_extension("unpacking");
     let _ = std::fs::remove_dir_all(&staging);
     crate::store::create_private_dir(&staging)?;
-    let placed = stage(&staging, files, MAX_MEMORY_BYTES).and_then(|()| swap(&staging, folder));
+    let placed =
+        stage(&staging, files, MAX_MEMORY_BYTES).and_then(|()| swap(&staging, folder, unchanged));
     let _ = std::fs::remove_dir_all(&staging);
     placed
 }
@@ -396,16 +401,15 @@ pub(crate) fn remove_memory(folder: &Path) -> Result<(), String> {
         folder.with_extension("unpacking"),
     );
     remove(&staging)?;
-    if folder.exists() {
-        remove(&previous)?;
-    }
     for path in [folder, &previous] {
         if path.exists() {
             std::fs::rename(path, &staging)
                 .map_err(|error| format!("Could not remove {}: {error}", path.display()))?;
+            remove(&staging)?;
         }
     }
-    folder.parent().map_or(Ok(()), remove)
+    let _ = folder.parent().map(std::fs::remove_dir);
+    Ok(())
 }
 
 pub(crate) fn stage(staging: &Path, files: &[CarriedFile], limit: u64) -> Result<(), String> {
@@ -416,9 +420,10 @@ pub(crate) fn stage(staging: &Path, files: &[CarriedFile], limit: u64) -> Result
         let relative = Path::new(&file.path);
         let plain = relative
             .components()
-            .all(|part| matches!(part, std::path::Component::Normal(_)));
+            .all(|part| matches!(part, std::path::Component::Normal(_)))
+            && !file.path.split('/').any(|part| matches!(part, "" | "."));
         let renamed = cfg!(windows) && file.path.contains(['\\', ':']);
-        if !plain || renamed || file.path.is_empty() {
+        if !plain || renamed {
             return Err(format!(
                 "A carried memory file has no plain path: {:?}",
                 file.path
@@ -465,7 +470,11 @@ pub(crate) fn stage(staging: &Path, files: &[CarriedFile], limit: u64) -> Result
     Ok(())
 }
 
-fn swap(staging: &Path, folder: &Path) -> Result<(), String> {
+fn swap(
+    staging: &Path,
+    folder: &Path,
+    unchanged: impl FnOnce(&Path) -> Result<(), String>,
+) -> Result<(), String> {
     let previous = folder.with_extension("replaced");
     let _ = std::fs::remove_dir_all(&previous);
     let moved = match std::fs::rename(folder, &previous) {
@@ -473,11 +482,16 @@ fn swap(staging: &Path, folder: &Path) -> Result<(), String> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
         Err(error) => return Err(format!("Could not replace {}: {error}", folder.display())),
     };
-    if let Err(error) = std::fs::rename(staging, folder) {
+    let checked = if moved { unchanged(&previous) } else { Ok(()) };
+    let placed = checked.and_then(|()| {
+        std::fs::rename(staging, folder)
+            .map_err(|error| format!("Could not write {}: {error}", folder.display()))
+    });
+    if let Err(error) = placed {
         if moved {
             let _ = std::fs::rename(&previous, folder);
         }
-        return Err(format!("Could not write {}: {error}", folder.display()));
+        return Err(error);
     }
     if let Err(error) = crate::platform::sync_folder(folder) {
         if moved
@@ -586,6 +600,7 @@ pub(crate) fn migrate(db: &Connection) -> Result<(), String> {
             ("carried", "TEXT"),
             ("move_failed", "TEXT"),
             ("set_id", "TEXT"),
+            ("sent", "TEXT"),
         ],
     )
     .map(|_| ())
@@ -739,6 +754,7 @@ pub(crate) fn check_icon(icon: &str) -> Result<(), String> {
 pub(crate) enum Mark {
     Carried,
     MoveFailed,
+    Sent,
 }
 
 impl Mark {
@@ -746,6 +762,7 @@ impl Mark {
         match self {
             Self::Carried => "carried",
             Self::MoveFailed => "move_failed",
+            Self::Sent => "sent",
         }
     }
 }
@@ -767,6 +784,30 @@ pub(crate) fn set_mark(
         mark.column()
     );
     update(db, id, &sql, params![id, to])
+}
+
+pub(crate) fn note_sent(
+    db: &Connection,
+    id: &str,
+    handoff: &str,
+    routines: &[Value],
+) -> Result<(), String> {
+    let earlier = sent(db, id, handoff)?;
+    let always: Vec<_> = routines
+        .iter()
+        .filter(|routine| earlier.as_ref().is_none_or(|sent| sent.contains(routine)))
+        .collect();
+    let sent = serde_json::json!([handoff, always]).to_string();
+    set_mark(db, id, Mark::Sent, Some(&sent))
+}
+
+pub(crate) fn sent(db: &Connection, id: &str, handoff: &str) -> Result<Option<Vec<Value>>, String> {
+    let Some(sent) = mark_of(db, id, Mark::Sent)? else {
+        return Ok(None);
+    };
+    let (of, routines): (String, Vec<Value>) =
+        serde_json::from_str(&sent).map_err(|e| e.to_string())?;
+    Ok((of == handoff).then_some(routines))
 }
 
 pub(crate) fn set_icon(db: &Connection, id: &str, icon: &str) -> Result<(), String> {

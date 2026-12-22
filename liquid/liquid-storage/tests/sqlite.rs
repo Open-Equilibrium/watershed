@@ -237,6 +237,7 @@ fn pending_reviews_survive_reopen_and_migration() {
     let thread = "thread-scribe";
     let profile = AgentProfileId::new("scribe");
     let grant = Mutation::AllowAgentGrant {
+        host: "desk".into(),
         thread: thread.into(),
         profile: profile.clone(),
         role: Template::CanManage.id(),
@@ -245,7 +246,7 @@ fn pending_reviews_survive_reopen_and_migration() {
     };
     apply(&mut db, grant);
     let actor = db
-        .agent_actor(thread, Some(&profile), &mut Vec::new())
+        .agent_actor("desk", thread, Some(&profile), &mut Vec::new())
         .unwrap();
     let [kept, left, reverted, restored] = ["A", "B", "C", "D"].map(|text| {
         let block = section(&mut db, &p);
@@ -289,6 +290,10 @@ fn a_read_through_host_survives_a_reopen_until_it_is_cleared_or_its_source_is_re
     assert_eq!(store().read_through(&source).unwrap(), None);
     store().set_read_through(&source, Some("other")).unwrap();
     store().locate(&source, "/home/benni/repo").unwrap();
+    let kept = store().read_through(&source).unwrap();
+    assert_eq!(kept.as_deref(), Some("other"));
+    let path = store().source_path(&source).unwrap();
+    assert_eq!(path.as_deref(), Some("/home/benni/repo"));
     let document = Document::Source(source.clone());
     store().migrate(&[Write::Remove { document }]).unwrap();
     assert_eq!(store().read_through(&source).unwrap(), None);

@@ -202,13 +202,17 @@ pub(super) async fn call(shared: &Arc<Shared>, call: AgentsCall) -> Result<Value
             let (thread, left) = project.place(new.thread.as_deref()).await?;
             let earlier = sets::earlier(shared, &thread, left.as_ref()).await?;
             let mut agent = agents::create(&shared.store.db(), &shared.home, &new, &thread)?;
+            let mut tried = None;
             let opened = match assign(shared, &agent, &new.set) {
-                Ok(()) => open_agent(shared, &project, &agent, left).await.map(|_| ()),
+                Ok(binding) => {
+                    tried = binding;
+                    open_agent(shared, &project, &agent, left).await.map(|_| ())
+                }
                 Err(error) => Err(error),
             };
             if let Err(error) = opened {
                 let _ = agents::remove(&shared.store.db(), &agent.id);
-                sets::unlaunched(shared, &project, &agent.thread, earlier).await;
+                sets::unlaunched(shared, &project, &agent.thread, tried.as_ref(), earlier).await;
                 if let Some(folder) = agent.memory.parent() {
                     let _ = std::fs::remove_dir_all(folder);
                 }
@@ -372,20 +376,24 @@ async fn update_agent(
     to(named(shared, &agent.id)?)
 }
 
-fn assign(shared: &Shared, agent: &Agent, choice: &SetChoice) -> Result<(), String> {
+fn assign(
+    shared: &Shared,
+    agent: &Agent,
+    choice: &SetChoice,
+) -> Result<Option<thread_sets::Binding>, String> {
     let binding = sets::offered(shared)?.chosen(choice, Default::default());
     let set = binding.as_ref().and_then(|bound| bound.set.as_deref());
     agents::set_tools(&shared.store.db(), &agent.id, set)?;
     thread_sets::set(&shared.store.db(), &agent.thread, binding.as_ref())?;
     shared.thread_sets.wake();
-    Ok(())
+    Ok(binding)
 }
 
 async fn reassign(shared: &Shared, agent: &Agent, choice: &SetChoice) -> Result<(), String> {
     if let Some(thread) = existing(shared, &agent.root, &agent.thread).await? {
         sets::switch(shared, &thread, choice, Default::default()).await?;
     }
-    assign(shared, agent, choice)
+    assign(shared, agent, choice).map(|_| ())
 }
 
 pub(crate) async fn retune(

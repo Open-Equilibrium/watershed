@@ -209,6 +209,31 @@ void main() {
       expectNone(inMenu('old.md'));
     });
 
+    testWidgets('finds the files of a mention typed while it still opened', (
+      tester,
+    ) async {
+      final chat = await show(tester, open: null);
+      const file = BridgePathEntry(
+        path: 'new.md',
+        directory: false,
+        ignored: false,
+      );
+      chat.host.sessions['thread-1'] = FakeSession(id: 'thread-1')
+        ..gitBackend.pathList = [file];
+      final opening = chat.host.hold = Completer<void>();
+      unawaited(chat.state.openThread('thread-1', root: acmeRoot));
+      await tester.pumpAndSettle();
+      await chat.type('@md');
+      final found = find.descendant(
+        of: find.byType(MentionMenu),
+        matching: find.text('new.md'),
+      );
+      expectNone(found);
+      opening.complete();
+      await tester.pumpAndSettle();
+      expectOne(found);
+    });
+
     testWidgets('clicked while another still opens shows at once, and the '
         'earlier one never lands on it', (tester) async {
       final chat = await show(tester, open: null);

@@ -806,9 +806,10 @@ impl Session {
         match call {
             ProjectCall::Threads => to(project.threads().await?),
             ProjectCall::Start(start) => {
-                let thread = sets::start(&self.shared, &project, start).await?;
-                let id = thread.id().to_owned();
-                self.keep(thread).await;
+                let (id, thread) = sets::start(&self.shared, &project, start).await?;
+                if let Some(thread) = thread {
+                    self.keep(thread).await;
+                }
                 to(id)
             }
             ProjectCall::Open(id) => to(self.thread(root, &id).await.map(|_| ())?),
@@ -821,7 +822,7 @@ impl Session {
                     .await
                     .retain(|(known, _)| *known != thread.id);
                 project.delete(&thread, worktree).await?;
-                to(sets::forget(&self.shared, &thread.id)?)
+                to(sets::removed(&self.shared.store, &thread.id)?)
             }
             ProjectCall::Archive { thread, archived } => {
                 to(project.archive(&thread, archived).await?)

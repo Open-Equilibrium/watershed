@@ -351,6 +351,22 @@ impl Thread {
             .collect())
     }
 
+    pub(crate) async fn remove_sent_routines(&self, sent: &[Value]) -> Result<(), String> {
+        for routine in self.routine_tasks().await? {
+            if sent.contains(&routine) {
+                self.remove_routine(routine["id"].as_str().unwrap_or_default())
+                    .await?;
+            } else {
+                eprintln!(
+                    "meta: the routine {} of the moved thread {} was changed after it was sent \
+                     and stays on this host",
+                    routine["title"], self.id
+                );
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) async fn save_routine(&self, copy: &Value, existing: bool) -> Result<Value, String> {
         let mut task = self.bind_routine(copy);
         if existing {

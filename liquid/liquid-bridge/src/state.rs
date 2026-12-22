@@ -9,7 +9,9 @@ use liquid_core::{
 };
 
 use crate::api::replica::LiquidWorkspace;
+use crate::api::workspace::BridgeMutation;
 use crate::app_view::{ViewMsg, ViewThread};
+use crate::given::given;
 use crate::message::message;
 use crate::opening::ReplicaLock;
 use crate::replica_store::Replica;
@@ -176,6 +178,26 @@ impl LiquidWorkspace {
 
     pub(crate) fn done(&self, mutation: Mutation) -> Result<Applied, String> {
         self.mutate(mutation).map_err(message)
+    }
+
+    pub(crate) fn link_row(&self, asked: &BridgeMutation) -> Result<Applied, String> {
+        let cell = (
+            given(&asked.block, "block")?,
+            given(&asked.row, "row")?,
+            given(&asked.field, "field")?,
+        );
+        let link = given(&asked.link, "link")?;
+        self.change(|workspace, owner| {
+            workspace.link_row(owner.clone(), Origin::Ui, cell, &link, asked.on)
+        })
+        .map_err(message)
+    }
+
+    pub(crate) fn ensure(&self, mutation: Mutation) -> Result<(), String> {
+        match self.mutate(mutation) {
+            Ok(_) | Err(Error::NoChange) => Ok(()),
+            Err(error) => Err(message(error)),
+        }
     }
 
     pub(crate) fn mutate(&self, mutation: Mutation) -> Result<Applied, Error> {

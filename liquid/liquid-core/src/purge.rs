@@ -244,6 +244,10 @@ impl<S: Store> Workspace<S> {
         purged
     }
 
+    pub fn clear_log(&mut self) -> Result<(), Error> {
+        self.store.clear_log()
+    }
+
     fn removed_under(&mut self, page: &PageId) -> Result<Vec<SourceId>, Error> {
         if self.area_of(page).is_ok() {
             return Ok(Vec::new());

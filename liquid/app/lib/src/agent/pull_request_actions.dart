@@ -363,7 +363,7 @@ class _PullRequestMoreMenuState extends State<PullRequestMoreMenu> {
           ),
         ),
         MenuRow(
-          label: fixesHere(widget.state, widget.project)
+          label: fixesIn(widget.state.thread, widget.state, widget.project)
               ? 'Fix findings in this thread'
               : 'Fix findings in a thread',
           icon: LucideIcons.wrench,

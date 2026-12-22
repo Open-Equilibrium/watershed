@@ -174,8 +174,11 @@ async fn discard(shared: &Arc<Shared>, thread: &Thread, id: &str) -> Result<(), 
     let memory = agents::blocking(move || arrival::discard_memory(&held.store, &held.home, &agent));
     kept.extend(memory.await.err());
     kept.extend(sets::release_copy(shared, thread.id()).err());
-    if kept.is_empty() {
-        arrival::end(&shared.store.db(), id)
+    let db = shared.store.db();
+    if kept.is_empty() && arrival::routines(&db, id)?.is_empty() {
+        arrival::end(&db, id)
+    } else if kept.is_empty() {
+        Ok(())
     } else {
         Err(kept.join("; "))
     }
@@ -194,6 +197,7 @@ async fn discard_routines(shared: &Shared, thread: &Thread, id: &str) -> Result<
                 thread.remove_routine(&copy.id).await
             }
             Some(task) => Err(edited(task)),
+            None if arrival::ran(&copy, crate::store::now_ms()) => continue,
             None if copy.settled => Ok(()),
             None => Err(format!(
                 "T3 did not confirm the routine {}",

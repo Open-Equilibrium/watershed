@@ -29,6 +29,10 @@ fn file(path: &str, text: &str) -> CarriedFile {
     }
 }
 
+fn unpack(folder: &std::path::Path, files: &[CarriedFile]) -> Result<(), String> {
+    agents::unpack(folder, files, |_| Ok(()))
+}
+
 fn text(path: std::path::PathBuf) -> String {
     std::fs::read_to_string(path).unwrap()
 }
@@ -262,26 +266,33 @@ fn a_carry_moves_memory_whole_and_refuses_unsafe_paths_and_sizes() {
     let aside = target.with_extension("replaced");
     std::fs::create_dir_all(&aside).unwrap();
     std::fs::write(aside.join("notes.md"), "kept").unwrap();
-    let mut unsafe_paths = vec!["../escape.md", "/etc/passwd", ""];
+    let mut unsafe_paths = vec![
+        "../escape.md",
+        "/etc/passwd",
+        "",
+        "days//notes.md",
+        "days/./notes.md",
+        "days/",
+    ];
     if cfg!(windows) {
         unsafe_paths.extend(["days\\notes.md", "notes.md:stream"]);
     }
     for path in unsafe_paths {
-        let refused = agents::unpack(&target, &[file("notes.md", "new"), file(path, "x")]);
+        let refused = unpack(&target, &[file("notes.md", "new"), file(path, "x")]);
         assert!(refused.is_err(), "{path:?}");
         assert_eq!(text(target.join("notes.md")), "kept");
     }
     let twice = [file("a.md", "1"), file("a.md", "2")];
-    assert!(agents::unpack(&target, &twice).is_err());
+    assert!(unpack(&target, &twice).is_err());
     std::fs::write(home.join("probe"), "").unwrap();
     let aliased = [file("a.md", "1"), file("A.md", "2")];
-    let refused = agents::unpack(&home.join("aliased"), &aliased).is_err();
+    let refused = unpack(&home.join("aliased"), &aliased).is_err();
     assert_eq!(refused, home.join("PROBE").exists());
     let two = [file("a.md", "0123456789"), file("b.md", "0123456789")];
     assert!(agents::stage(&home.join("fits"), &two, 20).is_ok());
     assert!(agents::stage(&home.join("over"), &two, 19).is_err());
 
-    agents::unpack(&target, &carry.files).unwrap();
+    unpack(&target, &carry.files).unwrap();
     assert_eq!(text(target.join("days/raw.md")), "raw");
     assert!(!target.join("notes.md").exists());
     assert_private(&target.join("days/raw.md"));
@@ -293,10 +304,10 @@ fn a_replacement_that_cannot_be_made_durable_leaves_the_previous_memory_active()
     use std::os::unix::fs::PermissionsExt;
     let home = Dir::new();
     let folder = home.join("arrived");
-    agents::unpack(&folder, &[file("notes.md", "old")]).unwrap();
+    unpack(&folder, &[file("notes.md", "old")]).unwrap();
     let mode = |mode| std::fs::set_permissions(&*home, std::fs::Permissions::from_mode(mode));
     mode(0o300).unwrap();
-    let outcome = agents::unpack(&folder, &[file("notes.md", "new")]);
+    let outcome = unpack(&folder, &[file("notes.md", "new")]);
     mode(0o700).unwrap();
     assert!(outcome.is_err());
     assert_eq!(text(folder.join("notes.md")), "old");
@@ -460,4 +471,53 @@ async fn an_agent_never_records_narrower_access_than_its_thread_or_routines_keep
             assert!(names_before || error.contains(after.mode()), "{error}");
         }
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_routine_added_or_changed_after_it_was_sent_stays_on_the_host_the_agent_left() {
+    use super::fake_t3::{chunk, ok};
+    use super::thread::{follow_answering, projection};
+    let task = |id: &str, prompt: &str| serde_json::json!({"id": id, "title": id, "prompt": prompt, "threadId": "thread-1"});
+    let copy = |id: &str, prompt: &str| agents::routine_copy(&task(id, prompt));
+    let home = Dir::new();
+    let store = Store::open(&home.join("meta-harness.sqlite")).unwrap();
+    let new = new_agent(Permissions::Auto);
+    let id = agents::create(&store.db(), &home, &new, "thread-1")
+        .unwrap()
+        .id;
+    let sent = |handoff: &str| agents::sent(&store.db(), &id, handoff).unwrap();
+    let note = |handoff: &str, routines: &[serde_json::Value]| {
+        agents::note_sent(&store.db(), &id, handoff, routines).unwrap();
+    };
+    note("earlier", &[copy("other", "poll")]);
+    assert_eq!(sent("move"), None);
+    note("move", &[copy("kept", "poll"), copy("edited", "poll")]);
+    let next = [
+        copy("kept", "poll"),
+        copy("edited", "new"),
+        copy("added", "poll"),
+    ];
+    note("move", &next);
+    let sent = sent("move").unwrap();
+    assert_eq!(sent, [copy("kept", "poll")]);
+
+    let tasks = [
+        task("kept", "poll"),
+        task("edited", "new"),
+        task("added", "poll"),
+    ];
+    let (fake, thread) = follow_answering(
+        projection(serde_json::json!({})),
+        1,
+        move |tag, _, id| match tag {
+            "scheduledTasks.subscribe" => {
+                vec![chunk(id, vec![serde_json::json!({"tasks": tasks})])]
+            }
+            _ => vec![ok(id, serde_json::json!({}))],
+        },
+    )
+    .await;
+    thread.remove_sent_routines(&sent).await.unwrap();
+    let removed = fake.payloads("scheduledTasks.delete");
+    assert_eq!(removed, [serde_json::json!({"id": "kept"})]);
 }

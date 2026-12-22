@@ -273,6 +273,8 @@ abstract interface class AgentHostLinks {
     String? environment,
   });
 
+  Future<BridgeFollowedSets> sets(String? address, {String? environment});
+
   Future<Map<String, int>> setThreads(String? address, {String? environment});
 
   void disconnect(String address);

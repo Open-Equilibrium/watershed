@@ -9,7 +9,25 @@ use liquid_core::AgentProfileId;
 
 const FILE: &str = "threads.json";
 
-static LISTING: Mutex<Option<(i64, Vec<String>)>> = Mutex::new(None);
+static LISTING: Mutex<Option<Listing>> = Mutex::new(None);
+static HOST: Mutex<Option<String>> = Mutex::new(None);
+
+#[derive(Clone)]
+pub(crate) struct Listing {
+    pub(crate) at: i64,
+    pub(crate) host: String,
+    pub(crate) live: Vec<String>,
+}
+
+pub(crate) fn set_host(host: String) {
+    if let Ok(mut known) = HOST.lock() {
+        *known = Some(host);
+    }
+}
+
+pub(crate) fn host() -> Option<String> {
+    HOST.lock().ok()?.clone()
+}
 
 pub(crate) fn now_ms() -> i64 {
     SystemTime::now()
@@ -80,6 +98,11 @@ pub(crate) fn profile_of(folder: &Path, thread: &str) -> Option<AgentProfileId> 
         .map(|(_, profile)| AgentProfileId::new(profile))
 }
 
+pub(crate) fn profile_on(folder: &Path, on: &str, thread: &str) -> Option<AgentProfileId> {
+    let local = host().is_some_and(|host| host == on);
+    local.then(|| profile_of(folder, thread)).flatten()
+}
+
 pub(crate) fn threads_of(folder: &Path, profile: &str) -> Vec<String> {
     let of = stored(folder).unwrap_or_default().into_iter();
     of.filter(|(_, known)| known == profile)
@@ -87,13 +110,13 @@ pub(crate) fn threads_of(folder: &Path, profile: &str) -> Vec<String> {
         .collect()
 }
 
-pub(crate) fn observe(at: i64, live: Vec<String>) {
+pub(crate) fn observe(listed: Listing) {
     if let Ok(mut listing) = LISTING.lock() {
-        *listing = Some((at, live));
+        *listing = Some(listed);
     }
 }
 
-pub(crate) fn listing() -> Option<(i64, Vec<String>)> {
+pub(crate) fn listing() -> Option<Listing> {
     LISTING.lock().ok()?.clone()
 }
 

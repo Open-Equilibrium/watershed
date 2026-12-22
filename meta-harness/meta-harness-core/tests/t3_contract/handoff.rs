@@ -79,6 +79,7 @@ async fn a_second_same_named_host_carries_its_own_memory_and_routines_and_announ
     );
     assert!(source.agents().await.unwrap().is_empty());
     assert!(source.agent_routines("news-bot").await.is_err());
+    assert!(routines_of(&thread).await.is_empty());
 }
 
 async fn moved_from_a(link: &Hosts, repo_a: &Path, repo_b: &Path) -> String {
@@ -480,6 +481,10 @@ async fn a_copy_that_t3_ran_or_moved_with_its_thread_is_no_edit() {
         (routines_of(&thread).await == ["Morning"]).then_some(())
     })
     .await;
+    let mut unsafe_path = profile.clone();
+    unsafe_path.files[0].path = "../instructions.md".into();
+    assert!(carrier.adopt_agent(&id, unsafe_path).await.is_err());
+    assert!(routines_of(&thread).await.is_empty());
     carrier.adopt_agent(&id, profile.clone()).await.unwrap();
     assert_eq!(routines_of(&thread).await, ["Morning"]);
 
