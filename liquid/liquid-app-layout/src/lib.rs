@@ -9,6 +9,7 @@ mod seen;
 mod style;
 mod table;
 mod tree;
+mod units;
 
 pub use ffi::{
     Handle, MeasureFn, liquid_app_layout_compute, liquid_app_layout_dirty, liquid_app_layout_free,

@@ -79,7 +79,7 @@ impl Pass<'_, '_, '_> {
         let space = room.map_or(inputs.available_space.width, AvailableSpace::Definite);
         let placed = self.legend(legend, room, space);
         let tall = placed.outer().height;
-        let inset = ((tall - border.top) / 2.0).max(0.0);
+        let inset = ((placed.size.height - border.top) / 2.0).max(0.0);
         let node = self.node_mut(id);
         node.inset = [inset, 0.0];
         node.style.border.top = LengthPercentage::length(border.top.max(tall));

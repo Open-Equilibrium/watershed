@@ -114,7 +114,7 @@ fn ratio(value: &[Token], context: &Context) -> Outcome<serde_json::Value> {
 }
 
 fn flex(value: &[Token], context: &Context, out: &mut Props) -> Outcome {
-    let (mut grow, mut shrink, mut basis) = (1.0, 1.0, json!(0));
+    let (mut grow, mut shrink, mut basis) = (1.0, 1.0, json!([0, 0]));
     match value {
         [Token::Ident(word)] if word == "none" => (grow, shrink, basis) = (0.0, 0.0, json!("auto")),
         [Token::Ident(word)] if word == "auto" => basis = json!("auto"),
@@ -126,9 +126,6 @@ fn flex(value: &[Token], context: &Context, out: &mut Props) -> Outcome {
                     Ok(Quantity::Number(number)) if numbers < 2 => {
                         if numbers == 0 {
                             grow = number;
-                            if words(value).len() == 1 {
-                                basis = json!([0, 0]);
-                            }
                         } else {
                             shrink = number;
                         }
@@ -141,9 +138,6 @@ fn flex(value: &[Token], context: &Context, out: &mut Props) -> Outcome {
                 }
             }
         }
-    }
-    if basis == json!([0, 0]) {
-        basis = json!(0);
     }
     out.push(("flex-grow", json!(grow)));
     out.push(("flex-shrink", json!(shrink)));
