@@ -3188,3 +3188,41 @@ fn a_table_that_cannot_be_read_is_never_taken_for_a_page_or_row_that_is_gone() {
     assert_eq!(failed.code, "failed");
     assert!(!workspace.is_table_loaded(&tables[1]));
 }
+
+#[test]
+fn numbers_from_a_reserve_merge_without_touching_the_rows_there_are() {
+    use crate::database::{self, Index};
+    use crate::numbering::{GIVEN, NUMBER, given, number_rows};
+
+    let table = BlockId::stored("requests");
+    let mut desk = crate::model::document(&automerge::ActorId::random());
+    crate::model::create_maps(&mut desk, &[crate::model::BLOCKS]).unwrap();
+    database::create(&mut desk, &table).unwrap();
+    let mut index = Index::read(&desk, &table).unwrap();
+    let old = database::add_row(&mut desk, &mut index, &table, Place::Last).unwrap();
+    number_rows(&mut desk, &mut index, &table, None).unwrap();
+    let entry = database::entry(&desk, &table).unwrap();
+    desk.put(&entry, GIVEN, 200_u64).unwrap();
+
+    let mut laptop = crate::model::load(&desk.save(), &automerge::ActorId::random()).unwrap();
+    let mut rows = Vec::new();
+    for (doc, first) in [(&mut desk, 1_u64), (&mut laptop, 101)] {
+        let mut index = Index::read(doc, &table).unwrap();
+        let row = database::add_row(doc, &mut index, &table, Place::Last).unwrap();
+        let held = database::map(doc, &entry, database::ROWS).unwrap();
+        let held = crate::model::child(doc, &held, row.as_str()).unwrap();
+        doc.put(&held, NUMBER, first + 1).unwrap();
+        doc.put(&entry, GIVEN, 200_u64).unwrap();
+        rows.push((row, Some(first + 1)));
+    }
+    let mut both = merged(&desk.save(), &laptop.save());
+    let mut index = Index::read(&both, &table).unwrap();
+    rows.push((old, Some(1)));
+    for (row, number) in &rows {
+        let known = index.rows.iter().find(|known| known.id == *row).unwrap();
+        assert_eq!(known.number, *number);
+    }
+    database::add_row(&mut both, &mut index, &table, Place::Last).unwrap();
+    assert_eq!(index.rows.last().unwrap().number, Some(201));
+    assert_eq!(given(&both, &entry), Some(201));
+}

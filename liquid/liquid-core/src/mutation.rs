@@ -54,6 +54,7 @@ pub enum FieldKind {
     Formula,
     Button,
     Link,
+    Id,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -66,9 +67,14 @@ pub enum Cell {
     Checkbox(bool),
     Files(Vec<crate::Media>),
     Links(Vec<crate::RowId>),
+    Id(crate::NumberedId),
 }
 
 impl Cell {
+    pub(crate) fn shares_id(&self) -> bool {
+        matches!(self, Cell::Id(id) if id.shared)
+    }
+
     pub(crate) fn text(&self, field: &crate::Field) -> String {
         match self {
             Cell::Empty => String::new(),
@@ -93,6 +99,7 @@ impl Cell {
                 .collect::<Vec<_>>()
                 .join(", "),
             Cell::Links(_) => String::new(),
+            Cell::Id(id) => id.to_string(),
         }
     }
 }
@@ -107,6 +114,7 @@ impl PartialEq for Cell {
             (Self::Checkbox(a), Self::Checkbox(b)) => a == b,
             (Self::Files(a), Self::Files(b)) => a == b,
             (Self::Links(a), Self::Links(b)) => a == b,
+            (Self::Id(a), Self::Id(b)) => a == b,
             _ => false,
         }
     }
@@ -669,6 +677,18 @@ pub enum Mutation {
         place: Place<FieldId>,
         name: String,
         kind: FieldKind,
+    },
+    AddIdField {
+        block: BlockId,
+        place: Place<FieldId>,
+        name: String,
+        prefix: String,
+        numbers: Option<FieldId>,
+    },
+    SetPrefix {
+        block: BlockId,
+        field: FieldId,
+        prefix: String,
     },
     RenameField {
         block: BlockId,

@@ -985,15 +985,8 @@ impl<S: Store> Workspace<S> {
                             .find(|(id, _)| id == &field.id)
                             .map(|(_, value)| value_text(value))
                             .or_else(|| {
-                                row.links.iter().find(|(id, _)| id == &field.id).map(
-                                    |(_, linked)| {
-                                        linked
-                                            .iter()
-                                            .map(|(_, name)| name.as_str())
-                                            .collect::<Vec<_>>()
-                                            .join(", ")
-                                    },
-                                )
+                                let linked = row.links.iter().find(|(id, _)| id == &field.id);
+                                linked.map(|(_, linked)| crate::database::joined(linked))
                             })
                             .or_else(|| {
                                 row.cells

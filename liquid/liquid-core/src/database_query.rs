@@ -357,6 +357,7 @@ pub(crate) fn matching<R: QueryRow>(
                 .iter()
                 .any(|field| match row.value(&field.id).as_deref() {
                     Some(Cell::Text(text)) => text.to_lowercase().contains(&search),
+                    Some(Cell::Id(id)) => id.to_string().to_lowercase().contains(&search),
                     Some(Cell::Select(option)) => options
                         .get(option.as_str())
                         .is_some_and(|name| name.contains(&search)),
@@ -400,7 +401,7 @@ fn ordered(
     descending: bool,
     positions: &HashMap<&str, usize>,
 ) -> Ordering {
-    match (a, b) {
+    match (given(a), given(b)) {
         (None, None) => Ordering::Equal,
         (None, Some(_)) => Ordering::Greater,
         (Some(_), None) => Ordering::Less,
@@ -457,6 +458,15 @@ pub(crate) fn check_filter(
             | Match::Above(Cell::Date(date))
             | Match::Below(Cell::Date(date)),
         ) if valid_date(date) => Ok(()),
+        (
+            FieldKind::Id,
+            Match::Is(Cell::Number(number))
+            | Match::IsNot(Cell::Number(number))
+            | Match::Above(Cell::Number(number))
+            | Match::Below(Cell::Number(number)),
+        ) if number.is_finite() => Ok(()),
+        (FieldKind::Id, Match::Contains(text)) if !long(text) => Ok(()),
+        (FieldKind::Id, Match::Contains(_)) => Err(Error::TooLong),
         (FieldKind::Date, Match::Between(from, to)) if valid_date(from) && valid_date(to) => Ok(()),
         (FieldKind::Checkbox, Match::Is(Cell::Checkbox(_)) | Match::IsNot(Cell::Checkbox(_))) => {
             Ok(())
@@ -496,7 +506,6 @@ fn shown(live: &[&FieldId], row: &Indexed) -> Row {
         computed: Vec::new(),
         links: Vec::new(),
         page: row.written,
-        linked: Vec::new(),
     }
 }
 
@@ -526,8 +535,20 @@ pub(crate) fn value_cell(value: &crate::Value) -> Option<Cell> {
     }
 }
 
+fn given(cell: Option<&Cell>) -> Option<&Cell> {
+    cell.filter(|cell| !matches!(cell, Cell::Id(id) if id.number.is_none()))
+}
+
 pub(crate) fn matches(cell: Option<&Cell>, matches: &Match) -> bool {
-    match (matches, cell) {
+    if let Some(Cell::Id(id)) = given(cell) {
+        let number = id.number.map(|number| Cell::Number(number as f64));
+        let shown = Cell::Text(id.to_string());
+        return match matches {
+            Match::Contains(_) => self::matches(Some(&shown), matches),
+            _ => self::matches(number.as_ref(), matches),
+        };
+    }
+    match (matches, given(cell)) {
         (Match::ThisRow, _) => false,
         (Match::Is(Cell::Links(wanted)), Some(Cell::Links(linked))) => {
             wanted.iter().all(|row| linked.contains(row))
@@ -568,6 +589,7 @@ fn kind_rank(cell: &Cell) -> u8 {
         Cell::Select(_) => 5,
         Cell::Files(_) => 6,
         Cell::Links(_) => 7,
+        Cell::Id(_) => 8,
     }
 }
 
@@ -576,6 +598,7 @@ fn compare(a: &Cell, b: &Cell, positions: &HashMap<&str, usize>) -> Ordering {
         (Cell::Text(a), Cell::Text(b)) => a.to_lowercase().cmp(&b.to_lowercase()),
         (Cell::Number(a), Cell::Number(b)) => a.total_cmp(b),
         (Cell::Date(a), Cell::Date(b)) => a.cmp(b),
+        (Cell::Id(a), Cell::Id(b)) => (&a.prefix, a.number).cmp(&(&b.prefix, b.number)),
         (Cell::Checkbox(a), Cell::Checkbox(b)) => a.cmp(b),
         (Cell::Select(a), Cell::Select(b)) => {
             positions.get(a.as_str()).cmp(&positions.get(b.as_str()))

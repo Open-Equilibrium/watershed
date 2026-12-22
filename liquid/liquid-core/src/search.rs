@@ -46,6 +46,7 @@ pub struct Hit {
     pub id: String,
     pub page: Option<PageId>,
     pub text: String,
+    pub shown_id: Option<String>,
 }
 
 pub fn search_words(query: &str) -> Vec<String> {

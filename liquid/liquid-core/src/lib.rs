@@ -39,6 +39,7 @@ mod markdown;
 mod mcp_value;
 mod model;
 mod mutation;
+mod numbering;
 mod order;
 mod patch;
 mod private_text;
@@ -116,7 +117,7 @@ pub use conversation::{
     MIN_CONVERSATION_HEIGHT,
 };
 pub use database::{
-    Database, Field, MAX_FIELDS, MAX_FILES, MAX_OPTIONS, NumberFormat, NumberStyle, Row,
+    Database, Field, LinkedRow, MAX_FIELDS, MAX_FILES, MAX_OPTIONS, NumberFormat, NumberStyle, Row,
     SelectOption,
 };
 pub use database_query::{Filter, Group, GroupUnit, MAX_FILTER_TEXT, Match, RowQuery, Rows, Sort};
@@ -147,6 +148,7 @@ pub use mutation::{
     Actor, Applied, Cell, Changed, Created, Error, FieldKind, Limit, Mutation, Origin, Place,
     Request, TextStyle,
 };
+pub use numbering::{MAX_PREFIX, NumberedId};
 pub use private_text::{MAX_PRIVATE_TEXT, PrivateText, PrivateTextStore};
 pub use proposal::Proposal;
 pub use repository_link::{GithubView, github_view};

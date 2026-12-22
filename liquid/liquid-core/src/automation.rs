@@ -329,7 +329,7 @@ impl<S: Store> Workspace<S> {
             Trigger::FieldChanged(table, field) => {
                 if matches!(
                     kind(self, table, field)?,
-                    FieldKind::Formula | FieldKind::Button
+                    FieldKind::Formula | FieldKind::Button | FieldKind::Id
                 ) {
                     return Err(Error::WrongKind);
                 }
@@ -968,13 +968,7 @@ impl<S: Store> Workspace<S> {
                     .links
                     .iter()
                     .find(|(id, _)| *id == field.id)
-                    .map(|(_, linked)| {
-                        linked
-                            .iter()
-                            .map(|(_, name)| name.as_str())
-                            .collect::<Vec<_>>()
-                            .join(", ")
-                    })
+                    .map(|(_, linked)| crate::database::joined(linked))
                     .unwrap_or_default(),
                 FieldKind::Formula => shown
                     .computed(&field.id)

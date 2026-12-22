@@ -355,7 +355,7 @@ impl<S: Store> Workspace<S> {
             let patches = doc
                 .diff(&current, &target)
                 .into_iter()
-                .filter(|patch| !hidden.contains(&patch.obj) && !patch::is_mark(patch))
+                .filter(|patch| !hidden.contains(&patch.obj))
                 .collect();
             patch::apply(doc, &mut patch::Ids::default(), patches)?;
             for view in &hidden {

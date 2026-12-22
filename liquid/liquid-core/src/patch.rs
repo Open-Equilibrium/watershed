@@ -8,11 +8,16 @@ use automerge::{
 
 use crate::Error;
 use crate::model::WRITTEN;
+use crate::numbering::{GIVEN, NUMBER};
 
 #[derive(Default)]
 pub(crate) struct Ids(HashMap<ObjId, ObjId>);
 
 impl Ids {
+    fn keeps(&self, patch: &Patch) -> bool {
+        is_mark(patch) && (written(patch) || !self.0.contains_key(&patch.obj))
+    }
+
     fn of(&self, obj: &ObjId) -> ObjId {
         self.0.get(obj).cloned().unwrap_or_else(|| obj.clone())
     }
@@ -44,6 +49,9 @@ fn put_value(
 
 pub(crate) fn apply(doc: &mut AutoCommit, ids: &mut Ids, patches: Vec<Patch>) -> Result<(), Error> {
     for patch in patches {
+        if ids.keeps(&patch) {
+            continue;
+        }
         let obj = ids.of(&patch.obj);
         match patch.action {
             PatchAction::PutMap { key, value, .. } => {
@@ -111,23 +119,26 @@ pub(crate) fn apply(doc: &mut AutoCommit, ids: &mut Ids, patches: Vec<Patch>) ->
     Ok(())
 }
 
+fn key(patch: &Patch) -> Option<&str> {
+    match &patch.action {
+        PatchAction::PutMap { key, .. } | PatchAction::DeleteMap { key } => Some(key),
+        _ => None,
+    }
+}
+
+fn written(patch: &Patch) -> bool {
+    key(patch) == Some(WRITTEN)
+}
+
 pub(crate) fn is_mark(patch: &Patch) -> bool {
-    matches!(
-        &patch.action,
-        PatchAction::PutMap { key, .. } | PatchAction::DeleteMap { key } if key == WRITTEN
-    )
+    matches!(key(patch), Some(WRITTEN | NUMBER | GIVEN))
 }
 
 pub(crate) fn touched(patches: &[Patch]) -> Vec<(ObjId, String)> {
     patches
         .iter()
         .filter(|patch| !is_mark(patch))
-        .filter_map(|patch| match &patch.action {
-            PatchAction::PutMap { key, .. } | PatchAction::DeleteMap { key } => {
-                Some((patch.obj.clone(), key.clone()))
-            }
-            _ => None,
-        })
+        .filter_map(|patch| Some((patch.obj.clone(), key(patch)?.to_owned())))
         .collect()
 }
 
@@ -157,6 +168,9 @@ pub(crate) fn copy(
                     }
                     Value::Scalar(scalar) => target.put(to, key.as_str(), scalar.into_owned())?,
                 }
+            }
+            if let Some(given) = crate::numbering::given(source, from) {
+                target.put(to, GIVEN, given)?;
             }
         }
         ObjType::List => {

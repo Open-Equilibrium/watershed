@@ -226,10 +226,11 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn row_title(&mut self, table: &BlockId, row: &RowId) -> Result<String, Error> {
         let doc = self.doc(&Document::Table(table.clone()))?;
-        let first = database::read(doc, table)?.and_then(|read| read.fields.into_iter().next());
-        Ok(first.map_or_else(String::new, |first| {
-            database::any_cell(doc, table, row, &first)
-                .map(|cell| cell.text(&first))
+        let read = database::read(doc, table)?;
+        let title = read.as_ref().and_then(database::Database::title);
+        Ok(title.map_or_else(String::new, |title| {
+            database::any_cell(doc, table, row, title)
+                .map(|cell| cell.text(title))
                 .unwrap_or_default()
         }))
     }
@@ -239,15 +240,15 @@ impl<S: Store> Workspace<S> {
         table: &BlockId,
     ) -> Result<Vec<(PageId, String)>, Error> {
         let (doc, index) = self.table_index(table)?;
-        let first = database::read(doc, table)?.and_then(|read| read.fields.into_iter().next());
+        let read = database::read(doc, table)?;
+        let first = read.as_ref().and_then(database::Database::title);
         Ok(index
             .rows
             .iter()
             .filter(|row| row.written)
             .map(|row| {
-                let title = first
-                    .as_ref()
-                    .and_then(|first| Some(row.cells.get(first.id.as_str())?.text(first)));
+                let title =
+                    first.and_then(|first| Some(row.cells.get(first.id.as_str())?.text(first)));
                 (id_of(table, &row.id), title.unwrap_or_default())
             })
             .collect())
@@ -369,7 +370,8 @@ impl<S: Store> Workspace<S> {
         let mut written = Written {
             touched: documents.to_vec(),
             ..Written::default()
-        };
+        }
+        .also(self.settle_ids(documents)?);
         for (table, row) in self.rows_of(documents)?.difference(before) {
             let page = Document::Page(id_of(table, row));
             if !self.store.chunks(&page)?.is_empty() {
@@ -380,7 +382,7 @@ impl<S: Store> Workspace<S> {
         Ok(written
             .touched
             .into_iter()
-            .filter(|document| matches!(document, Document::Table(_)))
+            .filter(|document| matches!(document, Document::Table(_) | Document::Workspace))
             .collect())
     }
 

@@ -140,8 +140,9 @@ fn purged_title(kind: &str) -> &'static str {
         | "UpdateSourceTab"
         | "MoveSourceTab"
         | "RemoveSourceTab" => "Changed a Source",
-        "AddField" | "RenameField" | "RemoveField" | "SetFieldFormula" | "AddOption"
-        | "SetOption" | "RemoveOption" | "SetFieldKind" | "SetFieldFormat" => "Changed fields",
+        "AddField" | "AddIdField" | "SetPrefix" | "RenameField" | "RemoveField"
+        | "SetFieldFormula" | "AddOption" | "SetOption" | "RemoveOption" | "SetFieldKind"
+        | "SetFieldFormat" => "Changed fields",
         "Proposed" | "Denied" => "Proposal",
         _ => "Changed a Block",
     }
@@ -635,6 +636,8 @@ impl<S: Store> Workspace<S> {
                     format!("Changed the icon of {}", table(self, block))
                 }
                 Mutation::AddField { block, .. }
+                | Mutation::AddIdField { block, .. }
+                | Mutation::SetPrefix { block, .. }
                 | Mutation::RenameField { block, .. }
                 | Mutation::SetFieldFormula { block, .. }
                 | Mutation::SetFieldLink { block, .. }

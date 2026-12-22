@@ -404,10 +404,25 @@ impl<S: Store> Workspace<S> {
                 name,
                 kind,
             } => {
+                if *kind == crate::FieldKind::Id {
+                    return Err(Error::WrongKind);
+                }
                 let doc = self.table_doc(block)?;
                 let field = database::add_field(doc, block, place.as_ref(), name, *kind)?;
                 Ok(table_changed(block, Some(Created::Field(field))))
             }
+            Mutation::AddIdField {
+                block,
+                place,
+                name,
+                prefix,
+                numbers,
+            } => self.write_add_id_field(block, place.as_ref(), name, prefix, numbers.as_ref()),
+            Mutation::SetPrefix {
+                block,
+                field,
+                prefix,
+            } => self.write_set_prefix(block, field, prefix),
             Mutation::SetFieldFormula {
                 block,
                 field,
