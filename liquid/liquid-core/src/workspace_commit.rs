@@ -21,6 +21,7 @@ pub(crate) struct Turn {
 }
 
 const COMPACT_AFTER: usize = 1_000;
+const COMPACT_CHANGE: usize = 10_000;
 pub const MAX_PAGE_BYTES: usize = 64 * 1024 * 1024;
 
 pub(crate) fn trigger(
@@ -266,13 +267,15 @@ impl<S: Store> Workspace<S> {
                     chunk,
                 });
             }
-            if loaded.chunks >= COMPACT_AFTER {
+            let change = loaded.doc.get_change_by_hash(&hash);
+            let large = change.as_ref().is_some_and(|it| it.len() >= COMPACT_CHANGE);
+            if large || loaded.chunks >= COMPACT_AFTER {
                 let snapshot = loaded.doc.save();
                 loaded.bytes = snapshot.len();
                 loaded.chunks = 1;
                 oversized |= is_oversized(&document, loaded, cap);
                 writes.push(Write::Replace { document, snapshot });
-            } else if let Some(mut change) = loaded.doc.get_change_by_hash(&hash) {
+            } else if let Some(mut change) = change {
                 let chunk = change.bytes().into_owned();
                 loaded.bytes += chunk.len();
                 loaded.chunks += 1;
