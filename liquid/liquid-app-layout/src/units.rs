@@ -1,5 +1,5 @@
-const UNITS: f32 = 64.0;
-const WHOLE: f32 = 131_072.0;
+pub const UNITS: f32 = 64.0;
+pub const WHOLE: f32 = 131_072.0;
 const SLACK: f32 = 1e-2;
 
 fn kept(px: f32, round: impl FnOnce(f32) -> f32) -> f32 {

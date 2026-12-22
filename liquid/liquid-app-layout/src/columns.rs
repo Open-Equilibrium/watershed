@@ -1,3 +1,6 @@
+use crate::parts;
+use crate::units::cut;
+
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Column {
     pub least: f32,
@@ -8,7 +11,7 @@ pub struct Column {
 
 impl Column {
     fn shared(&self, room: f32) -> Option<f32> {
-        self.share.map(|share| (share * room).max(self.least))
+        self.share.map(|share| cut(share * room).max(self.least))
     }
 
     fn guesses(&self, room: f32) -> [f32; 4] {
@@ -53,14 +56,11 @@ pub fn widest(columns: &[Column]) -> f32 {
 }
 
 fn spread(widths: &mut [f32], extra: f32, weights: &[f32]) -> bool {
-    let whole: f32 = weights.iter().sum();
-    if whole <= 0.0 {
-        return false;
+    let some = weights.iter().sum::<f32>() > 0.0;
+    if some {
+        parts::columns(widths, weights, extra);
     }
-    for (width, weight) in widths.iter_mut().zip(weights) {
-        *width += extra * weight / whole;
-    }
-    true
+    some
 }
 
 pub fn shared(columns: &[Column], room: f32) -> Vec<f32> {
@@ -72,9 +72,13 @@ pub fn shared(columns: &[Column], room: f32) -> Vec<f32> {
     }
     for at in 1..4 {
         if room < sums[at] {
-            let part = (room - sums[at - 1]) / (sums[at] - sums[at - 1]);
-            let between = |guess: &[f32; 4]| guess[at - 1] + (guess[at] - guess[at - 1]) * part;
-            return guesses.iter().map(between).collect();
+            let mut widths = pick(at - 1);
+            let wants: Vec<f32> = guesses
+                .iter()
+                .map(|guess| guess[at] - guess[at - 1])
+                .collect();
+            let _ = spread(&mut widths, room - sums[at - 1], &wants);
+            return widths;
         }
     }
     let mut widths = pick(3);
@@ -120,7 +124,7 @@ pub fn spanned(columns: &mut [Column], least: f32, most: f32, share: Option<f32>
 
 pub fn even(columns: &[Column], room: f32) -> Vec<f32> {
     let wide = |column: &Column| match column.share {
-        Some(share) => Some(share * room),
+        Some(share) => Some(cut(share * room)),
         None => column.fixed.then_some(column.most),
     };
     let mut widths: Vec<f32> = columns

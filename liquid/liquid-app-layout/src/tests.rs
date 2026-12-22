@@ -9,6 +9,7 @@ use std::cell::Cell;
 use std::ptr::{null, null_mut};
 
 mod floats;
+mod parts;
 
 fn words(_: usize, asked: Asked) -> Measured {
     let (known, room) = (asked.known, asked.room);

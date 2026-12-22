@@ -97,3 +97,19 @@ input::-ms-thumb { color: #ff0000; }
 .thin::-webkit-scrollbar { width: 0; height: 0; }
 ---
 <div className="page"><div className="box gone">one two three four five</div><div className="box thin">one two three four five</div></div>
+
+=== many-shares-of-odd-room widths=301,358 paint=1
+.page { font-size: 10px; } .g { display: grid; margin-bottom: 4px; } .g > *, .f > * { background: #88c; height: 8px; } .g > :nth-child(even), .f > :nth-child(even) { background: #393; } .a { grid-template-columns: repeat(13, 1fr); gap: 3px; } .b { grid-template-columns: 1fr 2fr 1.5fr auto; } .c { grid-template-columns: repeat(auto-fit, minmax(60px, 1fr)); column-gap: 7px; } .d { grid-template-columns: auto auto auto; } .f { display: flex; margin-bottom: 4px; } .f > * { flex: 1; } .h > :first-child { flex: 2.5; } .s > * { flex: 0 1 90px; } .j { justify-content: space-between; } .j > * { flex: none; width: 17px; } .e { justify-content: space-evenly; } .o { justify-content: space-around; }
+---
+<div className="page">
+  <div className="g a"><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /></div>
+  <div className="g b"><i /><i /><i /><i>ab</i></div>
+  <div className="g c"><i /><i /><i /></div>
+  <div className="g d"><i>a</i><i>abcd</i><i /></div>
+  <div className="f"><i /><i /><i /><i /><i /><i /><i /></div>
+  <div className="f h"><i /><i /><i /><i /></div>
+  <div className="f s"><i /><i /><i /><i /><i /><i /><i /></div>
+  <div className="f j"><i /><i /><i /><i /><i /></div>
+  <div className="f j e"><i /><i /><i /><i /><i /></div>
+  <div className="f j o"><i /><i /><i /><i /><i /></div>
+</div>

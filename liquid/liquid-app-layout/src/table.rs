@@ -6,7 +6,7 @@ use taffy::tree::{
     Baselines, LayoutInput, LayoutOutput, OofCandidates, RequestedAxis, RunMode,
     ScrollableOverflow, SizingMode,
 };
-use taffy::{LayoutPartialTree, MaybeResolve, Point, ResolveOrZero, compute_oof_layout};
+use taffy::{Direction, LayoutPartialTree, MaybeResolve, Point, ResolveOrZero, compute_oof_layout};
 
 const MAX_COLUMNS: usize = 1_000;
 
@@ -571,9 +571,13 @@ impl Pass<'_, '_, '_> {
             return flat(width, inputs.known_dimensions.height.unwrap_or(0.0));
         }
         let room = (width - gaps).max(0.0);
-        let widths = match evenly {
-            true => even(&built.columns, room),
-            false => shared(&built.columns, room),
+        let divide = if evenly { even } else { shared };
+        let widths = match self.node(id).style.direction {
+            Direction::Ltr => divide(&built.columns, room),
+            Direction::Rtl => {
+                let columns: Vec<Column> = built.columns.iter().rev().copied().collect();
+                divide(&columns, room).into_iter().rev().collect()
+            }
         };
         self.heights(&mut built, &widths, gap);
         let head = self.captions(&built, width, false, 0.0, false);
