@@ -60,10 +60,30 @@ impl Home {
 
 #[test]
 fn an_agent_has_no_command_that_installs_or_signs_in_a_provider() {
+    let home = Home::new();
+    for args in [
+        "provider install codex",
+        "provider sign-in codex",
+        "provider sign-out codex",
+        "install codex",
+        "login codex",
+        "logout codex",
+        "auth login codex",
+        "auth connect codex",
+    ] {
+        let refused = home.call(args, "", false);
+        let named = refused["error"].as_str().unwrap();
+        assert!(named.starts_with(&format!("no command {args}")), "{named}");
+    }
+    let setup = [
+        "provider", "install", "sign-in", "sign-out", "login", "logout", "auth",
+    ];
     for command in COMMANDS {
-        for word in ["provider", "install", "sign", "login"] {
-            assert!(!command.usage.contains(word), "{}", command.usage);
-        }
+        let named = command
+            .usage
+            .split_ascii_whitespace()
+            .any(|word| setup.contains(&word));
+        assert!(!named, "{}", command.usage);
     }
 }
 
