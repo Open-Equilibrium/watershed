@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
+import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/session_state.dart';
 
 import 'chat_kit.dart';
@@ -109,6 +110,51 @@ void main() {
     sending.complete();
     await tester.pumpAndSettle();
     expect(chat.state.open.value.thread, 'thread-3');
+  });
+
+  for (final (followUp, turns, sent) in [
+    (FollowUp.steer, const <BridgeTurn>[], 'send Run the build'),
+    (FollowUp.steer, [runningTurn(1)], 'steer Run the build'),
+    (FollowUp.queue, [runningTurn(1)], 'send Run the build'),
+  ]) {
+    testWidgets('⌘⌥⏎ sends in ${turns.isEmpty ? 'an idle' : 'a running'} '
+        'thread (${followUp.name}) and opens a new thread of its project, not '
+        'the next one', (tester) async {
+      final chat = await showChat(
+        tester,
+        chat: ChatSettingsController(ChatSettings(followUp: followUp)),
+        turns: turns,
+        threads: [threadOf('thread-1'), threadOf('thread-2')],
+      );
+      await chat.type('Run the build');
+      await chat.press(LogicalKeyboardKey.enter, option: true);
+      expect(chat.actions, [sent]);
+      expect(starts(chat), isEmpty);
+      expect(chat.state.thread.draft, isTrue);
+      expect(chat.state.thread.startRoot.value, acmeRoot);
+      expect(chat.draft.text, isEmpty);
+      expect(chat.composerFocused, isTrue);
+    });
+  }
+
+  testWidgets('⌘⌥⏎ without a prompt stays on its thread, and never leaves one '
+      'opened while it sends', (tester) async {
+    final chat = await showTwoThreads(tester);
+    await tap(tester, chat.composer);
+    await chat.press(LogicalKeyboardKey.enter, option: true);
+    expect(chat.state.open.value.thread, 'thread-1');
+    expect(chat.actions, isEmpty);
+
+    final first = chat.session;
+    final sending = first.gates['send'] = Completer<void>();
+    await chat.type('Run the build');
+    await chat.press(LogicalKeyboardKey.enter, option: true);
+    expect(chat.state.open.value.thread, 'thread-1');
+    await chat.open('thread-2');
+    sending.complete();
+    await tester.pumpAndSettle();
+    expect(chat.state.open.value.thread, 'thread-2');
+    expect(ChatBench.actionsOf(first), ['send Run the build']);
   });
 
   testWidgets('⌘⏎ stays on a thread whose send fails, and on one opened '

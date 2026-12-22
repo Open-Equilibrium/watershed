@@ -145,15 +145,13 @@ void main() {
       expect(chat.draft.text, _feedsDraft);
     });
 
-    testWidgets('gets back the text of a send that could not start a new '
-        'thread', (tester) async {
+    testWidgets('gets back the text of a failed send that was to open a new '
+        'thread, and stays open', (tester) async {
       final chat = await show(tester);
       await chat.type('Start fresh.');
-      chat.host.openError = 'the host is busy';
+      chat.session.failures['send'] = 'the host is busy';
       await chat.press(LogicalKeyboardKey.enter, option: true);
-      expect(chat.draft.text, isEmpty);
-      chat.host.openError = null;
-      await chat.open('thread-1');
+      expect(chat.state.open.value.thread, 'thread-1');
       expect(chat.draft.text, 'Start fresh.');
     });
 

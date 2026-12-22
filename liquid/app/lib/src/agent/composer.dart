@@ -96,6 +96,8 @@ class _ComposerState extends State<Composer> with Listening {
       _waitingApprovals.isNotEmpty ||
       (widget.chatSettings?.value.followUp ?? FollowUp.steer) == FollowUp.steer;
 
+  bool get _steers => _thread.status.value != RunStatus.idle && steerFirst;
+
   void _rebuild() => setState(() {});
 
   @override
@@ -243,16 +245,16 @@ class _ComposerState extends State<Composer> with Listening {
       widget.state.notify(NoticeLevel.error, browserAnnotationsWhileEditing);
       return;
     }
-    _send(steer: _thread.status.value != RunStatus.idle && steerFirst);
+    _send(steer: _steers);
   }
 
-  Future<void> _sendAndMoveOn() async {
+  Future<void> _sendAndMoveOn({bool newThread = false}) async {
     final state = widget.state;
     final sent = _thread;
     if (sent.newAgent ||
         state.agents.composing.value ||
         state.agents.open.value != null) {
-      await _send(steer: false);
+      await _send(steer: _steers);
       return;
     }
     if (sent.draft) {
@@ -277,8 +279,11 @@ class _ComposerState extends State<Composer> with Listening {
       );
       return;
     }
-    final moveOn = planNextThread(state);
-    if (await _send(steer: false) && identical(state.thread, sent)) moveOn();
+    final moveOn = newThread
+        ? () =>
+              state.newSession(start: (address: sent.address, root: sent.root))
+        : planNextThread(state);
+    if (await _send(steer: _steers) && identical(state.thread, sent)) moveOn();
   }
 
   void _queue() {
@@ -410,38 +415,6 @@ class _ComposerState extends State<Composer> with Listening {
       taken.text,
     );
     return false;
-  }
-
-  void _sendInNewThread(SessionState state) {
-    if (_thread.draft) {
-      unawaited(_sendAndMoveOn());
-      return;
-    }
-    final drafts = state.composerDrafts;
-    final typed = drafts.composer.text.trim();
-    final files = _attachments.ready;
-    final root = _thread.root;
-    if ((typed.isEmpty && files.isEmpty) ||
-        !_attachments.canSend ||
-        _attachments.elsewhere(state.composerEnvironment) ||
-        _thread.session == null ||
-        root == null) {
-      return;
-    }
-    final text = typed.isEmpty ? attachmentOnlyPrompt : typed;
-    final from = _attachments;
-    final taken = drafts.takeSent();
-    state.newSession(start: (address: _thread.address, root: root));
-    unawaited(
-      _deliver(
-        state.thread,
-        text,
-        steer: false,
-        taken: taken,
-        from: from,
-        attachments: files,
-      ),
-    );
   }
 
   void _sendQueuedNow() {
@@ -608,15 +581,14 @@ class _ComposerState extends State<Composer> with Listening {
                       Flexible(
                         child: CallbackShortcuts(
                           bindings: keys.bind({
-                            Command.send: () =>
-                                _send(steer: busy && steerFirst),
+                            Command.send: () => _send(steer: _steers),
                             Command.queue: _queue,
                             Command.stash: () {
                               if (_editing == null) unawaited(_stash.stash());
                             },
                             Command.steerQueued: _sendQueuedNow,
                             Command.sendInNewThread: () =>
-                                _sendInNewThread(state),
+                                unawaited(_sendAndMoveOn(newThread: true)),
                             if (busy)
                               Command.stop: () =>
                                   _primary.currentState?.requestStop(),
