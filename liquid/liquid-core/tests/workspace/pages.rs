@@ -259,10 +259,13 @@ fn a_table_outlives_its_last_view_and_its_deletion_takes_its_views_and_dependent
         automation("Flag", Trigger::RowAdded(expenses.clone()), Vec::new()),
     );
     let (months, _) = table(&mut workspace, &review, "Months");
-    let summary = vec![Step::AddRow {
-        table: expenses.clone(),
-        cells: Vec::new(),
-    }];
+    let summary = vec![
+        Step::AddRow {
+            table: expenses.clone(),
+            cells: Vec::new(),
+        }
+        .into(),
+    ];
     created(
         &mut workspace,
         automation("Summary", Trigger::RowAdded(months), summary),

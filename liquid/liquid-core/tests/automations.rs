@@ -34,7 +34,7 @@ fn rule(trigger: Trigger, conditions: Vec<Filter>, steps: Vec<Step>) -> Automati
         name: "Budget".into(),
         trigger: Some(trigger),
         conditions,
-        steps,
+        steps: steps.into_iter().map(Into::into).collect(),
     }
 }
 fn create(w: &mut Workspace, setup: AutomationSetup) -> Result<AutomationId, Error> {
@@ -166,7 +166,7 @@ fn invalid_triggers_conditions_and_values_are_refused() {
     let mut reject = |setup, error| assert_eq!(create(&mut b.w, setup), Err(error));
     reject(
         AutomationSetup {
-            steps: vec![notify(&format!("Clicked {{{button}}}"))],
+            steps: vec![notify(&format!("Clicked {{{button}}}")).into()],
             ..base.clone()
         },
         Error::NotFound,
@@ -194,7 +194,7 @@ fn invalid_triggers_conditions_and_values_are_refused() {
     ] {
         reject(
             AutomationSetup {
-                steps: vec![Set { field, value }],
+                steps: vec![Set { field, value }.into()],
                 ..base.clone()
             },
             error,
@@ -300,7 +300,7 @@ fn removed_fields_and_options_disable_only_dependent_steps_and_allow_repair() {
             .find(|a| a.id == id)
             .unwrap();
     assert!(!broken.on && broken.setup.conditions.is_empty());
-    assert_eq!(broken.setup.steps, [notify("{Amount} spent")]);
+    assert_eq!(broken.setup.steps, [notify("{Amount} spent").into()]);
     assert_eq!(apply(&mut b.w, on.clone()), Err(Error::NotAllowed));
     broken.setup.trigger = Some(b.changed(&b.name));
     b.edit(SetAutomation {
@@ -417,7 +417,8 @@ fn copy_steps_require_matching_types_and_lose_removed_fields() {
         [Step::AddRow {
             table: to,
             cells: vec![(spent, CellInput::Trigger(b.amount))]
-        }]
+        }
+        .into()]
     );
 }
 

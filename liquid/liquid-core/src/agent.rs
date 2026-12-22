@@ -215,6 +215,17 @@ impl<S: Store> Workspace<S> {
             | Mutation::SetFieldLink {
                 table: Some(table), ..
             } => Root::Table(table.clone()),
+            Mutation::CreateAutomation { setup } | Mutation::SetAutomation { setup, .. } => {
+                let Some(trigger) = &setup.trigger else {
+                    return Ok(Vec::new());
+                };
+                let mut found = Vec::new();
+                for condition in setup.filters() {
+                    let field = condition.field.clone();
+                    found.extend(self.reads(Root::Field(trigger.table().clone(), field))?);
+                }
+                return Ok(found);
+            }
             _ => return Ok(Vec::new()),
         };
         self.reads(root)

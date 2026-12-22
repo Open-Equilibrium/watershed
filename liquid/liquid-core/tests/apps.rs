@@ -763,9 +763,12 @@ fn an_app_action_starts_an_automation_only_for_a_person() {
         name: "Greet".into(),
         trigger: Some(Trigger::RowAdded(table_id(&mut w, "Habits"))),
         conditions: vec![],
-        steps: vec![Step::Notify {
-            message: "Hi".into(),
-        }],
+        steps: vec![
+            Step::Notify {
+                message: "Hi".into(),
+            }
+            .into(),
+        ],
     };
     let setup = Box::new(setup);
     apply(&mut w, Mutation::CreateAutomation { setup }).unwrap();

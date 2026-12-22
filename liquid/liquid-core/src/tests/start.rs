@@ -68,11 +68,12 @@ impl Shop {
             trigger: Some(Trigger::Clicked(table.clone(), button.clone())),
             conditions: Vec::new(),
             steps: vec![
-                Step::Assign(Box::new(assign())),
+                Step::Assign(Box::new(assign())).into(),
                 Step::AddRow {
                     table: table.clone(),
                     cells: Vec::new(),
-                },
+                }
+                .into(),
             ],
         };
         let setup = Box::new(setup);

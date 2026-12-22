@@ -104,11 +104,12 @@ impl Tickets {
             trigger: Some(Trigger::Clicked(self.table.clone(), self.button.clone())),
             conditions: Vec::new(),
             steps: vec![
-                Step::Assign(Box::new(self.assign())),
+                Step::Assign(Box::new(self.assign())).into(),
                 Step::Set {
                     field: self.status.clone(),
                     value: Select(self.doing.clone()),
-                },
+                }
+                .into(),
             ],
         }
     }
@@ -447,7 +448,7 @@ fn a_thread_on_another_host_or_of_a_persistent_agent_gets_no_grant() {
     assert!(t.w.agent_grants().unwrap().is_empty());
 
     let mut setup = t.stored().setup;
-    let Step::Assign(assign) = &mut setup.steps[0] else {
+    let Step::Assign(assign) = &mut setup.steps[0].act else {
         panic!("the step")
     };
     assign.to = Assignee::Agent(NamedAgent {
@@ -468,7 +469,7 @@ fn a_thread_that_goes_on_under_a_step_without_access_loses_its_grant() {
     t.accepted("t1");
     assert!(t.agent_adds_a_row("t1"));
     let mut setup = t.stored().setup;
-    let Step::Assign(assign) = &mut setup.steps[0] else {
+    let Step::Assign(assign) = &mut setup.steps[0].act else {
         panic!("the step")
     };
     let Assignee::Thread(thread) = &mut assign.to else {
@@ -486,7 +487,7 @@ fn a_role_a_step_grants_stays_and_a_change_of_the_automation_leaves_running_thre
     let mut t = Tickets::on();
     let narrow = role(&mut t.w, vec![], vec![]);
     let mut setup = t.setup();
-    let Step::Assign(assign) = &mut setup.steps[0] else {
+    let Step::Assign(assign) = &mut setup.steps[0].act else {
         panic!("the step")
     };
     assign.to = thread_in(None, narrow.clone());
@@ -626,7 +627,7 @@ fn threads_whose_names_run_together_keep_their_own_rows() {
     t.accepted("desk t");
     let first = t.row.clone();
     let mut setup = t.stored().setup;
-    let Step::Assign(assign) = &mut setup.steps[0] else {
+    let Step::Assign(assign) = &mut setup.steps[0].act else {
         panic!("the step")
     };
     assign.host = format!("{HOST} desk");
@@ -740,7 +741,7 @@ fn a_test_without_the_agent_runs_the_other_steps_and_a_test_with_it_asks_for_a_s
 fn a_step_without_a_task_says_so() {
     let mut t = Tickets::on();
     let mut setup = t.stored().setup;
-    let Step::Assign(assign) = &mut setup.steps[0] else {
+    let Step::Assign(assign) = &mut setup.steps[0].act else {
         panic!("the step")
     };
     assign.task = " ".into();

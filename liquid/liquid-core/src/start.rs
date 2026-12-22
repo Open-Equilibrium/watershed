@@ -240,27 +240,47 @@ impl<S: Store> Workspace<S> {
         };
         let automation = known(self.automation(&kept.automation))?;
         let stale = match &automation {
-            None => Some("the Automation was deleted"),
+            None => Some("the Automation was deleted".to_owned()),
             Some(automation) if fingerprint(automation)? != kept.setup => {
-                Some("the Automation was changed")
+                Some("the Automation was changed".to_owned())
             }
             Some(automation) if !kept.test && !automation.on => {
-                Some("the Automation was turned off")
+                Some("the Automation was turned off".to_owned())
             }
             Some(automation) => match known(self.meets(&automation.setup, &kept.row))? {
                 Some(true) => None,
                 Some(false) if kept.test && self.row_cells(&kept)?.is_some() => None,
-                _ => Some("the row no longer meets the conditions"),
+                _ => Some("the row no longer meets the conditions".to_owned()),
             },
         };
-        match (automation, stale) {
-            (Some(automation), None) => {
-                order.message =
-                    self.assign_message(&automation, &kept.table, &kept.row, &kept.id)?;
-            }
-            (_, reason) => order.stale = reason.map(str::to_owned),
+        let (Some(automation), None) = (automation, &stale) else {
+            order.stale = stale;
+            return Ok(Some(order));
+        };
+        match self.ordered(&automation, &kept) {
+            Ok((title, message)) => (order.title, order.message) = (title, message),
+            Err(error) if interrupted(&error) => return Err(error),
+            Err(Error::Refused(reason)) => order.stale = Some(reason),
+            Err(_) => order.stale = Some("a step before it cannot run".into()),
         }
         Ok(Some(order))
+    }
+
+    fn ordered(&mut self, automation: &Automation, kept: &Kept) -> Result<(String, String), Error> {
+        let (table, row) = (&kept.table, &kept.row);
+        let (at, step) = automation.setup.assign_step().ok_or(Error::NotFound)?;
+        let role = Permission::Role(automation.role.clone());
+        self.rehearse(automation, table, row, at, |this, _| {
+            if let Some(reason) = this.unmet(&role, table, row, (at, step))? {
+                let what = this.step_name(table, &step.act)?;
+                return Err(Error::Refused(format!("“{what}” runs {reason}")));
+            }
+            let title = this.title_for(&automation.role, table, row)?;
+            Ok((
+                title,
+                this.assign_message(automation, table, row, &kept.id)?,
+            ))
+        })
     }
 
     fn row_cells(&mut self, kept: &Kept) -> Result<Option<Vec<Cell>>, Error> {
@@ -410,6 +430,7 @@ impl<S: Store> Workspace<S> {
             Permission::Role(kept.role.clone()),
             kept.cause.clone(),
             vec![Document::Table(kept.table.clone())],
+            Vec::new(),
             Vec::new(),
         )?;
         Ok(())

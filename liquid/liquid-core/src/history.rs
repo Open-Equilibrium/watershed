@@ -23,6 +23,8 @@ pub enum Operation {
     Run {
         automation: AutomationId,
         cause: Option<ActionId>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        skipped: Vec<crate::Skipped>,
     },
     Revert {
         reverted: Vec<ActionId>,

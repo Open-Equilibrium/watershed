@@ -63,6 +63,7 @@ mod source_file;
 mod source_repository;
 mod source_tab;
 mod start;
+mod step_condition;
 mod store;
 mod tab;
 mod text_diff;
@@ -174,6 +175,7 @@ pub use source_file::{
 pub use source_repository::Repository;
 pub use source_tab::{SourceFilter, SourceList, SourceTab, SourceTabSetup};
 pub use start::{AssignedRow, Order, Start, StartState};
+pub use step_condition::{AutomationStep, PlannedStep, Skipped, TestPlan};
 pub use store::{Commit, MemoryStore, Store, Write};
 pub use tab::{Layout, MAX_TABS, Tab, TabSetup};
 pub use total::{FieldTotal, Total};
