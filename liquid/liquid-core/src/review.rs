@@ -69,14 +69,22 @@ pub fn by_agent(actor: &Actor) -> bool {
     }
 }
 
-pub fn reviewable(action: &Action) -> bool {
+pub(crate) fn awaits_review(action: &Action) -> bool {
     by_agent(&action.actor)
         && action.approver.is_none()
-        && !action.changes.is_empty()
         && matches!(
             action.operation,
             Operation::Mutation(_) | Operation::App { .. }
         )
+}
+
+pub fn reviewable(action: &Action) -> bool {
+    awaits_review(action) && !action.changes.is_empty()
+}
+
+fn whole(action: &Action) -> bool {
+    let held = |document| action.heads.iter().any(|(known, _)| known == document);
+    action.changes.iter().all(|(document, _)| held(document))
 }
 
 pub fn settled<'a>(

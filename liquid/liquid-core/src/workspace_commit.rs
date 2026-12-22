@@ -178,7 +178,7 @@ impl<S: Store> Workspace<S> {
             at: 0,
             approver,
         };
-        if crate::reviewable(&action) {
+        if crate::review::awaits_review(&action) {
             written.changed.push(crate::Changed::Reviews);
         }
         self.record(action, &written.touched, Vec::new(), index)?;

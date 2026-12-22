@@ -446,6 +446,7 @@ fn an_agents_changes_wait_for_review_until_the_person_keeps_them() {
             value: Cell::Number(2800.0),
         },
     );
+    assert!(changed.changed.contains(&Changed::Reviews));
     let add = Mutation::AddRow {
         block: budget.table.clone(),
         place: Place::Last,
