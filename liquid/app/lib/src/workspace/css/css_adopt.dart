@@ -1,3 +1,5 @@
+import 'css_control.dart';
+import 'css_kinds.dart';
 import 'css_box.dart';
 import 'css_motion.dart';
 import 'css_svg_shape.dart';
@@ -72,6 +74,7 @@ bool keepLayout(Box old, Box next) {
     if (a.style.zoom != b.style.zoom ||
         !same(a.style.layout, b.style.layout) ||
         !same(a.tabled, b.tabled) ||
+        a.slides && shareOf(a) != shareOf(b) ||
         _sizing.any((name) => !same(a.props[name], b.props[name]))) {
       changed = true;
     }

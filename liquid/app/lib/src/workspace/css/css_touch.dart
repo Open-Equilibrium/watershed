@@ -190,6 +190,7 @@ final class CssTouch {
   void stop() {
     _page?.cancel();
     _page = null;
+    if (_area case final area?) input.scrolls.rested(input.now(area));
     _area = null;
     _hit = null;
     _finger = null;

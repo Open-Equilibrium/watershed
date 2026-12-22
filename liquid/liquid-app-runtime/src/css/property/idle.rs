@@ -1,5 +1,4 @@
-const ANY: &str = "-webkit-font-smoothing -webkit-tap-highlight-color -webkit-overflow-scrolling -webkit-locale -webkit-rtl-ordering -webkit-user-drag -webkit-user-modify -webkit-app-region app-region text-size-adjust print-color-adjust color-rendering buffered-rendering page page-orientation page-margin-safety speak dynamic-range-limit forced-color-adjust view-transition-name view-transition-class view-transition-group view-transition-scope overlay math-depth math-shift math-style interest-delay interest-delay-start interest-delay-end scroll-target-group scroll-initial-target scroll-axis-lock reading-flow reading-order hyphenate-limit-chars anchor-name anchor-scope position-anchor position-visibility position-try position-try-order position-try-fallbacks timeline-scope trigger-scope scroll-timeline scroll-timeline-name scroll-timeline-axis view-timeline view-timeline-name view-timeline-axis view-timeline-inset pointer-timeline scroll-behavior scrollbar-gutter overflow-anchor overscroll-behavior overscroll-behavior-x overscroll-behavior-y overscroll-behavior-inline overscroll-behavior-block scroll-snap-stop scroll-snap-align window-drag lighting-color frame-sizing ruby-align ruby-overhang ruby-position shape-margin shape-image-threshold text-orientation text-combine-upright border-image-slice border-image-width border-image-outset border-image-repeat offset-distance offset-rotate offset-anchor offset-position text-emphasis-color text-emphasis-position mask-type animation-range animation-range-start animation-range-end animation-trigger text-box-edge";
-const SCROLLS: [&str; 2] = ["scroll-margin", "scroll-padding"];
+const ANY: &str = "-webkit-font-smoothing -webkit-tap-highlight-color -webkit-overflow-scrolling -webkit-locale -webkit-rtl-ordering -webkit-user-drag -webkit-user-modify -webkit-app-region app-region text-size-adjust print-color-adjust color-rendering buffered-rendering page page-orientation page-margin-safety speak dynamic-range-limit forced-color-adjust view-transition-name view-transition-class view-transition-group view-transition-scope overlay math-depth math-shift math-style interest-delay interest-delay-start interest-delay-end scroll-target-group scroll-initial-target scroll-axis-lock reading-flow reading-order hyphenate-limit-chars anchor-name anchor-scope position-anchor position-visibility position-try position-try-order position-try-fallbacks timeline-scope trigger-scope scroll-timeline scroll-timeline-name scroll-timeline-axis view-timeline view-timeline-name view-timeline-axis view-timeline-inset pointer-timeline scrollbar-gutter overflow-anchor overscroll-behavior overscroll-behavior-x overscroll-behavior-y overscroll-behavior-inline overscroll-behavior-block window-drag lighting-color frame-sizing ruby-align ruby-overhang ruby-position shape-margin shape-image-threshold text-orientation text-combine-upright border-image-slice border-image-width border-image-outset border-image-repeat offset-distance offset-rotate offset-anchor offset-position text-emphasis-color text-emphasis-position mask-type animation-range animation-range-start animation-range-end animation-trigger text-box-edge";
 
 const ONLY: &[(&str, &str, &str)] = &[
     (
@@ -60,7 +59,6 @@ const ONLY: &[(&str, &str, &str)] = &[
         "auto",
         "use @keyframes with a duration",
     ),
-    ("scroll-snap-type", "none", "leave it out"),
     ("scroll-marker-group", "none", "leave it out"),
     (
         "position-area",
@@ -136,11 +134,7 @@ const ONLY: &[(&str, &str, &str)] = &[
 ];
 
 pub fn is_ignored(name: &str) -> bool {
-    let mut scrolls = SCROLLS
-        .iter()
-        .filter_map(|prefix| name.strip_prefix(prefix));
     ANY.split(' ').any(|known| known == name)
-        || scrolls.any(|side| side.is_empty() || side.starts_with('-'))
 }
 
 pub fn only(name: &str) -> Option<(&'static str, &'static str)> {

@@ -1,7 +1,7 @@
 const NONE = new Array(24).fill(0);
 const SIZES = ["offsetLeft", "offsetTop", "offsetWidth", "offsetHeight", "clientLeft", "clientTop", "clientWidth", "clientHeight"];
 const [SCROLL_X, SCROLL_Y, SCROLL_WIDTH, SCROLL_HEIGHT, CONTENT, SEEN] = [12, 13, 14, 15, 16, 20];
-const SMOOTH = { smooth: true, auto: false, instant: false };
+const SMOOTH = { smooth: true, auto: null, instant: false };
 
 const handle = (node) => node.element ??= new AppElement(node);
 const nodeOf = (element) => {

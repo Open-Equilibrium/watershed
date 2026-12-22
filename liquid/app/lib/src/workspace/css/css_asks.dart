@@ -7,6 +7,7 @@ import 'css_elements.dart';
 import 'css_input.dart';
 import 'css_limits.dart';
 import 'css_scroll.dart';
+import 'css_snap.dart';
 import 'css_value.dart';
 
 final _place = RegExp(r'^[\w./-]+\.tsx?:\d+:\d+: ');
@@ -77,7 +78,7 @@ final class CssAsks {
     final box = elements[id];
     if (box == null) return;
     switch ((what, rest)) {
-      case ('scroll', [final num? left, final num? top, final bool smooth]):
+      case ('scroll', [final num? left, final num? top, final bool? smooth]):
         final scale = elements.scene.scale;
         scrolls.to(
           box,
@@ -87,12 +88,17 @@ final class CssAsks {
         );
       case (
         'reveal',
-        [final String block, final String inline, final bool smooth],
+        [final String block, final String inline, final bool? smooth],
       ):
         scrolls.reveal(box, block, inline, smooth: smooth);
         if (input.used) {
-          final page = elements.window?.topLeft ?? Offset.zero;
-          final place = elements.place(box).shift(-page);
+          final page = elements.window ?? Rect.zero;
+          final place = pagedArea(
+            box,
+            elements.place(box).shift(-page.topLeft),
+            elements.scene.root!,
+            page.size,
+          );
           scrolls.revealPage(place, block, smooth: smooth);
         }
       case ('focus', _):

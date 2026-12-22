@@ -66,7 +66,9 @@ fn flowing(name: &str) -> Option<&'static str> {
         let (before, rest) = name.split_once(flow)?;
         match before {
             "inset-" if rest.is_empty() => sided("", side, ""),
-            "margin-" | "padding-" | "border-" => sided(before, side, rest),
+            "margin-" | "padding-" | "border-" | "scroll-margin-" | "scroll-padding-" => {
+                sided(before, side, rest)
+            }
             _ => None,
         }
     })
@@ -88,7 +90,14 @@ pub fn is_inline_flow(name: &str) -> bool {
     let halves = ["-start-start-", "-start-end-", "-end-start-", "-end-end-"];
     name.contains("inline-start")
         || name.contains("inline-end")
-        || matches!(name, "margin-inline" | "padding-inline" | "inset-inline")
+        || matches!(
+            name,
+            "margin-inline"
+                | "padding-inline"
+                | "inset-inline"
+                | "scroll-margin-inline"
+                | "scroll-padding-inline"
+        )
         || halves.iter().any(|corner| name.contains(corner))
         || matches!(
             name,

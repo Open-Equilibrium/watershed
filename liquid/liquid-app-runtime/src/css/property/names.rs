@@ -93,6 +93,8 @@ pub const KEYWORDS: &[(&str, &str)] = &[
         "column-rule-style",
         "none hidden solid dashed dotted double groove ridge inset outset",
     ),
+    ("scroll-behavior", "auto smooth"),
+    ("scroll-snap-stop", "normal always"),
     ("break-inside", "auto avoid avoid-column avoid-page"),
     (
         "break-before",
@@ -296,6 +298,14 @@ pub const LENGTHS: &[(&str, u8, &str)] = &[
     ("padding-right", PERCENT, ""),
     ("padding-bottom", PERCENT, ""),
     ("padding-left", PERCENT, ""),
+    ("scroll-margin-top", NEGATIVE, ""),
+    ("scroll-margin-right", NEGATIVE, ""),
+    ("scroll-margin-bottom", NEGATIVE, ""),
+    ("scroll-margin-left", NEGATIVE, ""),
+    ("scroll-padding-top", PERCENT, "auto"),
+    ("scroll-padding-right", PERCENT, "auto"),
+    ("scroll-padding-bottom", PERCENT, "auto"),
+    ("scroll-padding-left", PERCENT, "auto"),
     ("top", PERCENT | NEGATIVE, "auto"),
     ("right", PERCENT | NEGATIVE, "auto"),
     ("bottom", PERCENT | NEGATIVE, "auto"),
@@ -365,6 +375,14 @@ pub const NUMBERS: &[(&str, f64, f64)] = &[
 ];
 
 pub const OTHERS: &[&str] = &[
+    "scroll-snap-type",
+    "scroll-snap-align",
+    "scroll-margin",
+    "scroll-margin-inline",
+    "scroll-margin-block",
+    "scroll-padding",
+    "scroll-padding-inline",
+    "scroll-padding-block",
     "margin",
     "padding",
     "inset",

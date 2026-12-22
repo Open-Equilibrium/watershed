@@ -16,6 +16,7 @@ import 'css_layout_native.dart';
 import 'css_measure.dart';
 import 'css_motion.dart';
 import 'css_painter.dart';
+import 'css_snap.dart';
 import 'css_stacking.dart';
 import 'css_style.dart';
 import 'css_svg.dart';
@@ -43,6 +44,8 @@ final class Scene extends ChangeNotifier {
   double view = 0;
   double tall = 0;
   double _from = 0;
+  final snapped = <Object, Snap>{};
+  bool Function(Box box)? drifting;
   final _interned = <String, CssStyle>{};
   final _drawings = <String, Drawing>{};
 
@@ -198,9 +201,25 @@ final class Scene extends ChangeNotifier {
     tall = layRooms(top, measure, size, view * scale, _from);
     relayout = false;
     for (final box in top.all) {
+      if (box.base.snaps != null) _snap(box);
       box.record = null;
     }
     return Size(width, tall);
+  }
+
+  void _snap(Box box) {
+    if (drifting?.call(box) ?? false) return;
+    final held = snapped.remove(box.token);
+    final (:at, across: _, down: _) = snapped[box.token] =
+        snapOf(
+          box,
+          box.scroll,
+          box.scroll,
+          across: held?.across,
+          down: held?.down,
+        ) ??
+        (at: box.scroll, across: null, down: null);
+    box.scroll = at;
   }
 
   void paint(PaintingContext context, Offset offset) =>

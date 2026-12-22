@@ -2,7 +2,7 @@ use super::live::{control, css, dispatch, event, find, run, shown, step};
 use serde_json::{Value, json};
 
 fn measured() -> Value {
-    let whole = vec![0; 24];
+    let whole = [0; 24];
     let mut boxes = vec![json!(1)];
     boxes.extend(whole.iter().map(|value| json!(value)));
     control(json!({"op": "measure", "render": 1, "boxes": [boxes]}))
@@ -54,7 +54,7 @@ fn a_canvas_from_a_ref_keeps_its_state_and_sends_what_was_drawn_once() {
         40,
         [50, 1, 0xff01_0203_u32, 23, 4, 0.5, 25, 0, 0, 1, 2, 24, 3, 3]
     ]);
-    assert_eq!(drawn(&seen[2]), [first.clone()]);
+    assert_eq!(drawn(&seen[2]), std::slice::from_ref(&first));
     let next = json!([2, 1, "draw", 60, 40, [25, 4, 4, 1, 1]]);
     assert_eq!(drawn(&seen[3]), [first, next]);
 }

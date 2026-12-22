@@ -522,7 +522,12 @@ final class CssInput {
       [step],
       then: ({required refused}) {
         if (refused || pinch) return;
-        if (scrollable(at, by) case final box?) return scrolls.by(box, by);
+        if (scrollable(at, by) case final box?) {
+          scrolls
+            ..by(box, by)
+            ..settle(box);
+          return;
+        }
         if (by.dy != 0) scrolls.page?.pointerScroll(by.dy / scene.scale);
       },
     );

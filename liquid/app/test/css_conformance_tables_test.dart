@@ -7,4 +7,5 @@ void main() => conform(const [
   'letters',
   'hyphens',
   'parts',
+  'snap',
 ]);

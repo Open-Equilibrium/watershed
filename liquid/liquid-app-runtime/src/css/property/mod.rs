@@ -10,6 +10,7 @@ mod idle;
 mod motion;
 mod names;
 mod position;
+mod scroll;
 mod shape;
 mod shorthand;
 mod stroke;
@@ -113,6 +114,7 @@ fn declare_known(name: &str, value: &[Token], context: &Context, out: &mut Props
         "background" | "mask" => background::declare,
         "transition" | "animation" => motion::declare,
         "scrollbar" => scrollbar,
+        "scroll" => scroll::declare,
         "content" if *name != "content" => shape::declare,
         "content" | "counter" | "quotes" => counter::declare,
         "font" | "line" | "list" | "vertical" | "white" => text::declare,
