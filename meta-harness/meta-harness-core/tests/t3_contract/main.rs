@@ -4,7 +4,7 @@
 use base64::Engine as _;
 use meta_harness_core::{
     Access, Agent, AgentCarry, AgentChange, AgentChangeKind, Blocks, CONNECTION_FILE,
-    CapabilitySet, CarriedFile, Change, ClientKind, Follows, GitAction, GitActionRequest,
+    CapabilitySet, CarriedFile, Change, ClientKind, Delivery, Follows, GitAction, GitActionRequest,
     GitProgress, Host, HostConfig, InstructionOrigin, InstructionSource, ItemDetail, McpServer,
     NewAgent, NewRoutine, Permissions, PullRequestQuery, ReviewVerdict, Schedule, ScheduleKind,
     Secret, Service, ServiceConfig, SetChoice, Sets, Snapshot, StartThread, ThreadChange,

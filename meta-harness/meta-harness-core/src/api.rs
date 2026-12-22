@@ -414,6 +414,10 @@ pub(crate) enum ThreadCall {
         id: String,
         enabled: bool,
     },
+    SetAutomationDelivery {
+        id: String,
+        delivery: crate::Delivery,
+    },
     RunAutomationNow(String),
     Visit,
     RestartSession,

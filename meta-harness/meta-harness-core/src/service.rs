@@ -923,8 +923,13 @@ impl Session {
             ThreadCall::SetTools { set, changes } => {
                 to(sets::switch(&self.shared, &thread, &set, changes).await?)
             }
-            ThreadCall::SetAutomationEnabled { id, enabled } => {
-                agents::set_automation_enabled(&self.shared, &thread, id, enabled).await
+            ThreadCall::SetAutomationEnabled { ref id, enabled } => {
+                let change = (id.clone(), "enabled", enabled.into());
+                agents::change_automation(&self.shared, &thread, call, change).await
+            }
+            ThreadCall::SetAutomationDelivery { ref id, delivery } => {
+                let change = (id.clone(), "sendMode", delivery.mode().into());
+                agents::change_automation(&self.shared, &thread, call, change).await
             }
             call => calls::thread_call(&thread, call).await,
         }
