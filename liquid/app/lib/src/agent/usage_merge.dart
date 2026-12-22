@@ -231,7 +231,7 @@ MergedUsage mergeUsage(
         if (source.status != status) continue;
         final key = identity(source);
         if (owners.containsKey(key)) {
-          duplicates.add('${host.label}: ${source.homePath}');
+          duplicates.add('${host.label}: ${source.shownPath}');
           continue;
         }
         owners[key] = (host, source);

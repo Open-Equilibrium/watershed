@@ -12,6 +12,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'page_notice.dart';
+import 'usage_credits.dart';
 import 'usage_data.dart';
 import 'usage_format.dart';
 import 'usage_limits.dart';
@@ -56,6 +57,8 @@ class UsagePage extends StatefulWidget {
 class _UsagePageState extends State<UsagePage> with Listening {
   final _focus = FocusNode(debugLabel: 'usage page');
   late final _data = UsageData(widget.state);
+  late final _credits = CreditUses.of(widget.state);
+  CreditRead? _taken;
   Set<String?>? _selected;
   int? _shownDays;
   var _reachable = <HostBackend>{};
@@ -85,6 +88,8 @@ class _UsagePageState extends State<UsagePage> with Listening {
     super.initState();
     _reachable = _connected;
     listen(widget.state.hostProblems, _hostsChanged);
+    _taken = _credits.read;
+    listen(_credits, _takeRead);
     _load();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _focus.requestFocus();
@@ -93,9 +98,17 @@ class _UsagePageState extends State<UsagePage> with Listening {
 
   @override
   void dispose() {
+    _credits.forgetAnswered();
     _focus.dispose();
     _data.dispose();
     super.dispose();
+  }
+
+  void _takeRead() {
+    if (_credits.read case final read? when !identical(read, _taken)) {
+      _taken = read;
+      _data.take(read);
+    }
   }
 
   void _load({bool refresh = false}) {
@@ -148,7 +161,11 @@ class _UsagePageState extends State<UsagePage> with Listening {
     child: ColoredBox(
       color: context.ws.card,
       child: ListenableBuilder(
-        listenable: Listenable.merge([_data, widget.state.hostProblems]),
+        listenable: Listenable.merge([
+          _data,
+          _credits,
+          widget.state.hostProblems,
+        ]),
         builder: _page,
       ),
     ),
@@ -283,7 +300,7 @@ class _UsagePageState extends State<UsagePage> with Listening {
         now: _data.limitsReadAt == 0
             ? DateTime.now().millisecondsSinceEpoch
             : _data.limitsReadAt,
-        useCredit: _useCredit,
+        credits: _credits,
       );
     }
     final period = _data.period(days);
@@ -340,17 +357,6 @@ class _UsagePageState extends State<UsagePage> with Listening {
       ),
   ];
 
-  Future<String> _useCredit(Redeem redeem, String? creditId) async {
-    try {
-      final host = widget.state.liveHost(redeem.host, redeem.environment);
-      final used = await host.useResetCredit(redeem.instance, creditId);
-      if (mounted) unawaited(_data.loadLimits(_hosts, fresh: true));
-      return resetOutcome(used);
-    } on Object catch (error) {
-      return '$error';
-    }
-  }
-
   Future<void> _openModel(ModelUsage model, int days) async {
     final period = _data.period(days);
     if (period == null) return;
@@ -391,6 +397,7 @@ class _UsagePageState extends State<UsagePage> with Listening {
     label: label,
     icon: LucideIcons.chevronDown,
     onPressed: open ?? () {},
+    focusable: true,
   );
 
   Widget _hostFilter(BuildContext context, MergedUsage merged, int days) {

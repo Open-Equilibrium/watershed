@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../rust/api/usage.dart';
 import '../session/session_state.dart';
+import 'usage_credits.dart';
 import 'usage_limits.dart';
 import 'usage_merge.dart';
 
@@ -23,6 +24,7 @@ class UsageData extends ChangeNotifier {
   final _limits =
       <String?, (String? environment, List<BridgeProviderLimits>)>{};
   final _limitErrors = <String?, String>{};
+  final _limitTurns = <String?, int>{};
   var _limitsLoading = 0;
   int limitsReadAt = 0;
 
@@ -61,9 +63,7 @@ class UsageData extends ChangeNotifier {
     final summary = _summaries[(address, days)];
     final refreshing =
         summary?.sources.any((source) => source.refreshing) ?? false;
-    if (error(address, days) != null && summary == null) {
-      return UsageScan.unavailable;
-    }
+    if (error(address, days) != null) return UsageScan.unavailable;
     if (summary == null) return UsageScan.scanning;
     if (refreshing) return UsageScan.updating;
     return loading(address, days) ? UsageScan.refreshing : UsageScan.ready;
@@ -173,14 +173,35 @@ class UsageData extends ChangeNotifier {
     _changed();
   }
 
+  int _nextTurn(String? address) =>
+      _limitTurns[address] = (_limitTurns[address] ?? 0) + 1;
+
+  void take(CreditRead read) {
+    final (:host, :environment, instance: _) = read.redeem;
+    if (state.environmentOf(host) != environment) return;
+    _nextTurn(host);
+    if (read.limits case final limits?) {
+      _limits[host] = (environment, limits);
+      _limitErrors.remove(host);
+      limitsReadAt = DateTime.now().millisecondsSinceEpoch;
+    } else {
+      _limitErrors[host] = '${read.problem}';
+    }
+    _changed();
+  }
+
   Future<void> _loadLimits(String? address, bool fresh) async {
     final host = state.hostOf(address);
     if (host == null) return;
     final environment = state.environmentOf(address);
+    final turn = _nextTurn(address);
     try {
-      _limits[address] = (environment, await host.usageLimits(fresh: fresh));
+      final limits = await host.usageLimits(fresh: fresh);
+      if (_limitTurns[address] != turn) return;
+      _limits[address] = (environment, limits);
       _limitErrors.remove(address);
     } on Object catch (error) {
+      if (_limitTurns[address] != turn) return;
       _limitErrors[address] = '$error';
     }
     _changed();

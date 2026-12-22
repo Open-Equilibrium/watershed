@@ -13,6 +13,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/section/section_links.dart';
 import 'provider_mark.dart';
+import 'usage_credits.dart';
 import 'usage_limits.dart';
 import 'usage_overview.dart';
 import 'usage_providers.dart';
@@ -52,32 +53,27 @@ String? _until(int? at, int now, String prefix) {
 String _credits(int count) =>
     '$count reset ${count == 1 ? 'credit' : 'credits'} banked';
 
-typedef UseCredit = Future<String> Function(Redeem redeem, String? creditId);
-
 class UsageLimitsView extends StatefulWidget {
   const UsageLimitsView({
     super.key,
     required this.hosts,
     required this.failures,
     required this.now,
-    required this.useCredit,
+    required this.credits,
   });
 
   final List<HostLimits> hosts;
   final List<String> failures;
   final int now;
-  final UseCredit useCredit;
+  final CreditUses credits;
 
   @override
   State<UsageLimitsView> createState() => _UsageLimitsViewState();
 }
 
 class _UsageLimitsViewState extends State<UsageLimitsView> {
-  final _using = <(String, String)>{};
-  final _status = <(String, String), String>{};
-
   Future<void> _confirm(
-    (String, String) at,
+    String window,
     LimitAccount account,
     ResetChoice choice,
   ) async {
@@ -89,6 +85,7 @@ class _UsageLimitsViewState extends State<UsageLimitsView> {
           Builder(
             builder: (context) => PrimaryButton(
               label: 'Use credit',
+              focusable: true,
               onPressed: () => Navigator.of(context).pop(true),
             ),
           ),
@@ -98,14 +95,9 @@ class _UsageLimitsViewState extends State<UsageLimitsView> {
         ],
       ),
     );
-    if (confirmed != true || !mounted || !_using.add(at)) return;
-    setState(() => _status.remove(at));
-    final outcome = await widget.useCredit(account.redeem, choice.creditId);
-    if (!mounted) return;
-    setState(() {
-      _using.remove(at);
-      _status[at] = outcome;
-    });
+    if (confirmed != true || !mounted) return;
+    if (widget.credits.pending(account.redeems)) return;
+    await widget.credits.use(account.redeem, window, choice.creditId);
   }
 
   @override
@@ -192,7 +184,7 @@ class _UsageLimitsViewState extends State<UsageLimitsView> {
                     tooltip: link.label,
                     width: 300,
                     entries: (_) => [
-                      MenuWidget(
+                      _popup(
                         Padding(
                           padding: const EdgeInsets.all(WsMetrics.space2),
                           child: _externalBody(context, link),
@@ -269,11 +261,9 @@ class _UsageLimitsViewState extends State<UsageLimitsView> {
           ],
         ),
         for (final (account, _) in window.columns)
-          if (_using.contains((key, account.key)) ||
-              _status.containsKey((key, account.key)))
+          if (widget.credits.status(account.redeems, key) case final status?)
             Text(
-              '${_shortName(account)}: '
-              '${_using.contains((key, account.key)) ? 'Using reset credit…' : _status[(key, account.key)]}',
+              '${_shortName(account)}: $status',
               style: smallStyle(ws.textMuted),
             ),
       ],
@@ -415,40 +405,40 @@ class _UsageLimitsViewState extends State<UsageLimitsView> {
         context,
         below,
         (choose) => [
-          MenuWidget(
+          _popup(
             _SegmentDetails(
               account: account,
               window: member.window,
               restores: reset?.restores ?? 0,
               now: now,
-              busy: _using.contains((key, account.key)),
+              busy: widget.credits.pending(account.redeems),
               choose: choose,
             ),
           ),
         ],
         width: 300,
       );
-      if (choice != null && mounted) {
-        await _confirm((key, account.key), account, choice);
-      }
+      if (choice != null && mounted) await _confirm(key, account, choice);
     }
 
-    return Tooltip(
-      message: label,
-      child: Semantics(
-        button: true,
+    return Builder(
+      builder: (context) => ChromeButton(
         label: label,
-        excludeSemantics: true,
-        child: Builder(
-          builder: (context) => InkWell(
+        tooltip: label,
+        onPressed: () => unawaited(open(context)),
+        builder: (context, _, focused) => FocusRing(
+          shown: focused,
+          shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(WsMetrics.radius),
-            onTap: () => unawaited(open(context)),
-            child: segment,
           ),
+          child: segment,
         ),
       ),
     );
   }
+
+  MenuWidget _popup(Widget child) =>
+      MenuWidget(Shortcuts(shortcuts: activateKeys, child: child));
 
   Widget _externalBody(BuildContext context, ExternalLink link) {
     final ws = context.ws;
@@ -466,6 +456,7 @@ class _UsageLimitsViewState extends State<UsageLimitsView> {
         GhostButton(
           label: 'Manage usage',
           icon: LucideIcons.externalLink,
+          focusable: true,
           onPressed: () => unawaited(Links.browse(link.url)),
         ),
       ],
@@ -654,6 +645,7 @@ class _SegmentDetailsState extends State<_SegmentDetails> {
                 Expanded(child: Text(choice.summary, style: muted)),
                 if (choice.available > 0)
                   SecondaryButton(
+                    focusable: true,
                     label: widget.busy ? 'Using…' : choice.action,
                     onPressed: widget.busy ? null : () => widget.choose(choice),
                     disabledReason: widget.busy ? 'Using reset credit…' : null,

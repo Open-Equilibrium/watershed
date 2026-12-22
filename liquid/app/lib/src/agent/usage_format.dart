@@ -28,10 +28,26 @@ String formatDayShort(String day) => switch (DateTime.tryParse(day)) {
 
 DateTime? _local(String instant) => DateTime.tryParse(instant)?.toLocal();
 
-String formatUsageHour(String start) => switch (_local(start)) {
-  final at? => formatHour(at),
-  null => start,
-};
+typedef UsageClock = ({DateTime wall, String zone});
+
+UsageClock _localClock(DateTime instant) {
+  final at = instant.toLocal();
+  return (wall: at, zone: at.timeZoneName);
+}
+
+String formatUsageHour(
+  String start, [
+  UsageClock Function(DateTime instant) clock = _localClock,
+]) {
+  final instant = DateTime.tryParse(start);
+  if (instant == null) return start;
+  final (:wall, :zone) = clock(instant);
+  final repeated = [-1, 1].any((hours) {
+    final other = clock(instant.add(Duration(hours: hours))).wall;
+    return other.hour == wall.hour && other.day == wall.day;
+  });
+  return repeated ? '${formatHour(wall)} $zone' : formatHour(wall);
+}
 
 String formatUsageMoment(String instant) => switch (_local(instant)) {
   final at? => '${_day.format(at)}, ${formatHour(at)}',
@@ -47,8 +63,8 @@ String formatRelativeHour(String start, String? reference) {
       until.month,
       until.day,
     ).difference(DateTime.utc(at.year, at.month, at.day)).inDays;
-    if (ago == 0) return '${formatHour(at)} today';
-    if (ago == 1) return '${formatHour(at)} yesterday';
+    if (ago == 0) return '${formatUsageHour(start)} today';
+    if (ago == 1) return '${formatUsageHour(start)} yesterday';
   }
   return formatUsageMoment(start);
 }

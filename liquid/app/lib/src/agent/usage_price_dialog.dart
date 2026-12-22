@@ -418,6 +418,7 @@ class _PriceDialogState extends State<_PriceDialog> {
                           ),
                         ),
                         SecondaryButton(
+                          focusable: true,
                           label: 'Close',
                           onPressed: _saving
                               ? null
@@ -426,6 +427,7 @@ class _PriceDialogState extends State<_PriceDialog> {
                         ),
                         if (changed)
                           SecondaryButton(
+                            focusable: true,
                             label: failed.isNotEmpty
                                 ? 'Discard pending changes'
                                 : 'Discard changes',
@@ -433,6 +435,7 @@ class _PriceDialogState extends State<_PriceDialog> {
                             disabledReason: _saving ? 'Saving…' : null,
                           ),
                         PrimaryButton(
+                          focusable: true,
                           label: _saving
                               ? 'Saving…'
                               : failed.isNotEmpty
@@ -468,6 +471,7 @@ class _PriceDialogState extends State<_PriceDialog> {
         trigger: (open) => Opacity(
           opacity: open == null ? 0.45 : 1,
           child: GhostButton(
+            focusable: true,
             label: _selected == null ? 'All agent hosts' : destination,
             icon: LucideIcons.chevronDown,
             onPressed: open ?? () {},

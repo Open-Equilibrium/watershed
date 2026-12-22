@@ -25,6 +25,7 @@ class LimitAccount {
     required this.accentColor,
     required this.hosts,
     required this.redeem,
+    required this.redeems,
     required this.windows,
     required this.checkedAt,
     required this.credits,
@@ -39,6 +40,7 @@ class LimitAccount {
   final String? accentColor;
   final List<String> hosts;
   final Redeem redeem;
+  final Set<Redeem> redeems;
   final List<BridgeUsageWindow> windows;
   final int checkedAt;
   final BridgeResetCredits? credits;
@@ -86,6 +88,11 @@ List<LimitAccount> collectLimitAccounts(List<HostLimits> hosts) {
       if (entry.limits.notice != null) continue;
       final driver = account?.driver ?? entry.provider;
       final instance = account?.instance ?? entry.provider;
+      final redeem = (
+        host: host.host,
+        environment: host.environment,
+        instance: instance,
+      );
       final next = LimitAccount(
         key: '${host.host}:$instance',
         driver: driver,
@@ -94,11 +101,8 @@ List<LimitAccount> collectLimitAccounts(List<HostLimits> hosts) {
         plan: account?.plan,
         accentColor: account?.accentColor,
         hosts: [host.label],
-        redeem: (
-          host: host.host,
-          environment: host.environment,
-          instance: instance,
-        ),
+        redeem: redeem,
+        redeems: {redeem},
         windows: entry.limits.windows,
         checkedAt: account?.checkedAtMs ?? 0,
         credits: account?.resetCredits,
@@ -127,6 +131,7 @@ List<LimitAccount> collectLimitAccounts(List<HostLimits> hosts) {
         accentColor: had.accentColor ?? next.accentColor,
         hosts: [...had.hosts, if (!had.hosts.contains(host.label)) host.label],
         redeem: winner.redeem,
+        redeems: {...had.redeems, redeem},
         windows: winner.windows,
         checkedAt: winner.checkedAt,
         credits: winner.credits,
@@ -145,6 +150,7 @@ List<LimitAccount> collectLimitAccounts(List<HostLimits> hosts) {
         accentColor: account.accentColor,
         hosts: account.hosts,
         redeem: credited[key]?.redeem ?? account.redeem,
+        redeems: account.redeems,
         windows: account.windows,
         checkedAt: account.checkedAt,
         credits: credited[key]?.credits,

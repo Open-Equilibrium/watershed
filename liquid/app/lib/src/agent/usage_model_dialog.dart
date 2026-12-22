@@ -180,10 +180,12 @@ class _ModelDialog extends StatelessWidget {
                   ),
                   if (unpriced > 0)
                     PrimaryButton(
+                      focusable: true,
                       label: 'Set price',
                       onPressed: () => Navigator.of(context).pop(true),
                     ),
                   SecondaryButton(
+                    focusable: true,
                     label: 'Close',
                     onPressed: () => Navigator.of(context).pop(false),
                   ),

@@ -138,6 +138,7 @@ class _UsageOverviewState extends State<UsageOverview> {
             children: [
               Expanded(child: Text('ChatGPT shared usage', style: muted)),
               GhostButton(
+                focusable: true,
                 label: 'Manage usage',
                 icon: LucideIcons.externalLink,
                 onPressed: () => Links.browse(chatgptUsageUrl),

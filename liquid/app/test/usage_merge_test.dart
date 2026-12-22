@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/usage_format.dart';
 import 'package:liquid/src/agent/usage_merge.dart';
 import 'package:liquid/src/rust/api/usage.dart';
 
@@ -112,6 +113,38 @@ void main() {
       ]).tokens,
       10,
     );
+  });
+
+  test('the hour that repeats when clocks go back names its zone', () {
+    UsageClock vienna(DateTime at) {
+      final summer = at.toUtc().isBefore(DateTime.utc(2026, 10, 25, 1));
+      return (
+        wall: at.toUtc().add(Duration(hours: summer ? 2 : 1)),
+        zone: summer ? 'CEST' : 'CET',
+      );
+    }
+
+    expect(
+      [
+        for (final hour in ['23', '00', '01', '02'])
+          formatUsageHour(
+            '2026-10-${hour == '23' ? 24 : 25}T$hour:00:00Z',
+            vienna,
+          ),
+      ],
+      ['01:00', '02:00 CEST', '02:00 CET', '03:00'],
+    );
+  });
+
+  test('a directory two hosts read is named as it is written out, and matched '
+      'as it is', () {
+    final read = summaryOf(
+      buckets: [bucketOf(output: 10, path: '/home/\ufe0f')],
+      sources: [sourceOf(path: '/home/\ufe0f', shown: '/home/<U+FE0F>')],
+    );
+    final merged = mergeUsage([host(null, read), host('server', read)]);
+    expect(merged.tokens, 10);
+    expect(merged.duplicateSources.single, endsWith(': /home/<U+FE0F>'));
   });
 
   test('a newer partial scan adds only the cells the full scan lacks', () {

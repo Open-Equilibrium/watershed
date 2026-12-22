@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:liquid/src/agent/usage_page.dart';
 import 'package:liquid/src/agent/usage_preferences.dart';
+import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/format.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/details.dart';
@@ -53,6 +56,10 @@ void main() {
 
   late SessionState state;
 
+  Widget page() => Scaffold(
+    body: UsagePage(state: state, onClose: () {}),
+  );
+
   Future<FakeAgentHost> pumpPage(
     WidgetTester tester, {
     BridgeUsageSummary? summary,
@@ -68,13 +75,7 @@ void main() {
     if (prices != null) host.prices = prices;
     state = SessionState(host);
     addTearDown(state.dispose);
-    await pumpApp(
-      tester,
-      Scaffold(
-        body: UsagePage(state: state, onClose: () {}),
-      ),
-      size: const Size(1000, 1400),
-    );
+    await pumpApp(tester, page(), size: const Size(1000, 1400));
     return host;
   }
 
@@ -180,6 +181,166 @@ void main() {
       [...host.calls, ...other.calls].where((call) => call.startsWith('use ')),
       isEmpty,
     );
+  });
+
+  Finder banked() =>
+      find.bySemanticsLabel(RegExp('[0-9] reset credits? banked'));
+
+  List<BridgeProviderLimits> credited({
+    int credits = 2,
+    String? email,
+    int checkedAt = 0,
+  }) => [
+    limitsOf(
+      windows: [
+        _window(),
+        const BridgeUsageWindow(
+          id: 'seven_day',
+          kind: 'weekly',
+          label: 'Weekly',
+          usedPercent: 20,
+          remainingPercent: 80,
+        ),
+      ],
+      email: email,
+      checkedAt: checkedAt,
+      credits: creditsOf(available: credits),
+    ),
+  ];
+
+  Future<void> spend(WidgetTester tester) async {
+    await tap(tester, banked().first);
+    await tap(tester, find.text('Use reset'));
+    await tap(tester, find.text('Use credit'));
+  }
+
+  Future<void> expectBusy(WidgetTester tester) async {
+    await tap(tester, banked().last);
+    expectNone(find.text('Use reset'));
+    expectOne(find.text('Using…'));
+    await key(tester, LogicalKeyboardKey.escape);
+  }
+
+  testWidgets('a reset credit in flight belongs to the account: no window, '
+      'tab or reopened page offers a second one', (tester) async {
+    final host = await pumpPage(tester, limits: credited());
+    final gate = host.gates['useResetCredit'] = Completer<void>();
+    await spend(tester);
+    await expectBusy(tester);
+    await tap(tester, find.text('Cost'));
+    await tap(tester, find.text('Limits'));
+    expectOne(find.textContaining('Using reset credit…'));
+    await expectBusy(tester);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await pumpApp(tester, page());
+    await expectBusy(tester);
+    host.limitsList = credited(credits: 1);
+    gate.complete();
+    await tester.pumpAndSettle();
+    expectOne(find.textContaining('Reset applied.'));
+    expect(host.calls.where((call) => call.startsWith('use ')), hasLength(1));
+    expect(host.calls.where((call) => call == 'limits true'), hasLength(1));
+    await tap(tester, banked().last);
+    expectOne(find.text('Use reset'));
+    expectOne(find.textContaining('1 banked'));
+  });
+
+  testWidgets('a reset credit that failed reads the limits again, since it may '
+      'have been spent', (tester) async {
+    final host = await pumpPage(tester, limits: credited());
+    host.failures['useResetCredit'] = StateError('the connection closed');
+    await spend(tester);
+    expect(host.calls.skip(1), ['use reset claude null', 'limits true']);
+    expectOne(find.textContaining('the connection closed'));
+  });
+
+  testWidgets('a read that was under way cannot bring the spent credit back', (
+    tester,
+  ) async {
+    final host = await pumpPage(tester, limits: credited());
+    final use = host.gates['useResetCredit'] = Completer<void>();
+    await spend(tester);
+    final read = host.gates['usageLimits'] = Completer<void>();
+    await tap(tester, find.byTooltip('Refresh limits'));
+    host.limitsList = credited(credits: 1);
+    use.complete();
+    await tester.pumpAndSettle();
+    host.limitsList = credited();
+    read.complete();
+    await tester.pumpAndSettle();
+    expectOne(find.bySemanticsLabel(RegExp('1 reset credit banked')).first);
+    expectNone(find.bySemanticsLabel(RegExp('2 reset credits banked')));
+  });
+
+  testWidgets('an account on two agent hosts stays busy when the other one '
+      'becomes the fresher', (tester) async {
+    final host = await pumpPage(
+      tester,
+      limits: credited(email: 'a@b.c', checkedAt: 2),
+    );
+    final studio = FakeAgentHost()
+      ..limitsList = credited(email: 'a@b.c', checkedAt: 1);
+    await state.addHost('studio', studio);
+    await tester.pumpAndSettle();
+    final gate = host.gates['useResetCredit'] = Completer<void>();
+    await spend(tester);
+    studio.limitsList = credited(email: 'a@b.c', checkedAt: 3);
+    await tap(tester, find.byTooltip('Refresh limits'));
+    await expectBusy(tester);
+    gate.complete();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a reset credit can be spent with the keyboard, and never by a '
+      'stray Enter', (tester) async {
+    final host = await pumpPage(tester, limits: credited());
+    const enter = LogicalKeyboardKey.enter;
+    await tabTo(tester, find.byTooltip(RegExp('2 reset credits banked')).first);
+    await key(tester, enter);
+    await tabTo(tester, find.widgetWithText(SecondaryButton, 'Use reset'));
+    await key(tester, enter);
+    expectOne(find.text('Use a reset credit?'));
+    await key(tester, enter);
+    expect(host.calls, ['limits false']);
+    await tabTo(tester, find.widgetWithText(PrimaryButton, 'Use credit'));
+    await key(tester, enter);
+    expect(host.calls.skip(1), ['use reset claude null', 'limits true']);
+  });
+
+  testWidgets('the filters, a model price and saving it are reached with the '
+      'keyboard', (tester) async {
+    final host = await pumpPage(tester, summary: _twoProviders());
+    const enter = LogicalKeyboardKey.enter;
+    await key(tester, LogicalKeyboardKey.keyC);
+    await tabTo(tester, find.widgetWithText(GhostButton, 'All agent hosts'));
+    await tabTo(tester, find.widgetWithText(GhostButton, 'All providers'));
+    await key(tester, enter);
+    expectOne(find.byType(Menu));
+    await key(tester, LogicalKeyboardKey.escape);
+    await tabTo(
+      tester,
+      find.ancestor(of: find.text('gpt'), matching: find.byType(InkWell)),
+    );
+    await key(tester, enter);
+    await tabTo(tester, find.widgetWithText(PrimaryButton, 'Set price'));
+    await key(tester, enter);
+    await typeInto(tester, find.byKey(const Key('Input price for gpt')), '1');
+    await typeInto(tester, find.byKey(const Key('Output price for gpt')), '6');
+    await tabTo(tester, find.widgetWithText(PrimaryButton, 'Save changes'));
+    await key(tester, enter);
+    expect(host.priceChanges, hasLength(1));
+  });
+
+  testWidgets('an agent host whose refresh failed is Unavailable, not Ready', (
+    tester,
+  ) async {
+    final host = await pumpPage(tester, summary: _twoProviders());
+    await tap(tester, find.text('Cost'));
+    host.failures['usage'] = StateError('offline');
+    await tap(tester, find.byTooltip('Refresh usage'));
+    await tap(tester, find.text('All agent hosts'));
+    expectOne(find.text('Unavailable'));
+    expectNone(find.text('Ready'));
   });
 
   testWidgets('Cost ranks each provider, draws the daily chart, totals and the '
