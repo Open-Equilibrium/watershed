@@ -40,10 +40,12 @@ final _icons = {
 };
 
 void paintIcon(Canvas canvas, String name, Color ink, Rect space) {
-  final side = space.shortestSide;
+  final low = name == 'calendar';
+  final side = space.shortestSide * (low ? 15 / 16 : 1);
+  final top = low ? space.top : space.center.dy - side / 2;
   canvas
     ..save()
-    ..translate(space.center.dx - side / 2, space.center.dy - side / 2)
+    ..translate(space.center.dx - side / 2, top)
     ..scale(side / 24)
     ..drawPath(_icons[name] ?? Path(), Paint()..color = ink)
     ..restore();

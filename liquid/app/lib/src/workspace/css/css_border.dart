@@ -14,15 +14,21 @@ bool outlined(CssStyle style) =>
     style.str('outline-style', 'none') != 'none' &&
     style.n('outline-width', 3 * style.zoom) > 0;
 
-void drawBorders(Canvas canvas, AppInk ink, CssStyle style, RRect shape) =>
-    _drawFrame(
-      canvas,
-      ink,
-      shape,
-      style.borderWidths,
-      style.borderColours,
-      style.borderStyles,
-    );
+void drawBorders(
+  Canvas canvas,
+  AppInk ink,
+  CssStyle style,
+  RRect shape, {
+  double over = 0,
+}) => _drawFrame(
+  canvas,
+  ink,
+  shape,
+  style.borderWidths,
+  style.borderColours,
+  style.borderStyles,
+  over: over,
+);
 
 void _drawFrame(
   Canvas canvas,
@@ -32,6 +38,7 @@ void _drawFrame(
   List<Color> colours,
   List<String> lines, {
   (RRect, RRect)? whole,
+  double over = 0,
 }) {
   if (lines.any(_deep.contains)) {
     return _drawDeep(canvas, ink, shape, widths, colours, lines);
@@ -49,14 +56,19 @@ void _drawFrame(
     if (colours.first.a == 0) return;
     switch (lines.first) {
       case 'solid':
-        canvas.drawDRRect(shape, inner, Paint()..color = colours.first);
+        canvas.drawDRRect(
+          shape.inflate(over),
+          inner,
+          Paint()..color = colours.first,
+        );
         return;
       case 'double':
         _double(canvas, shape, insets, colours.first);
         return;
       case 'dotted' || 'dashed'
           when rounded && widths.toSet().length == 1 && widths.first > 0:
-        _stroked(canvas, ink, shape, insets, widths.first, colours, lines, 0);
+        final width = widths.first;
+        _stroked(canvas, ink, shape, insets, width, colours, lines, 0, over);
         return;
     }
   }
@@ -166,8 +178,14 @@ List<Offset> _mitre(
     final by = within[corner] - corners[corner];
     double times(double radius, double width) =>
         width == 0 ? 1 : math.max(1, radius / width.abs());
-    return by *
-        math.max(times(radii[corner].x, by.dx), times(radii[corner].y, by.dy));
+    final wanted = math.max(
+      times(radii[corner].x, by.dx),
+      times(radii[corner].y, by.dy),
+    );
+    final (width, room) = corners[from].dy == corners[to].dy
+        ? (by.dy.abs(), inner.height)
+        : (by.dx.abs(), inner.width);
+    return by * (width == 0 ? wanted : math.min(wanted, 1 + room / width));
   }
 
   final (a, b, u, v) = (corners[from], corners[to], reach(from), reach(to));
@@ -249,20 +267,22 @@ void _stroked(
   double width,
   List<Color> colours,
   List<String> lines,
-  int side,
-) {
+  int side, [
+  double over = 0,
+]) {
   final widths = [
     for (final each in [insets.left, insets.top, insets.right, insets.bottom])
       each.round(),
   ];
-  final clipped = widths.toSet().length > 1 || widths.any((each) => each.isOdd);
+  final clipped =
+      over > 0 || widths.toSet().length > 1 || widths.any((each) => each.isOdd);
   if (clipped) {
     canvas
       ..save()
       ..clipPath(
         Path()
           ..fillType = PathFillType.evenOdd
-          ..addRRect(shape)
+          ..addRRect(shape.inflate(over))
           ..addRRect(insetShape(shape, insets)),
       );
   }

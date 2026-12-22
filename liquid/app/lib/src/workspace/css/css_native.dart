@@ -245,8 +245,13 @@ final class NativePainter {
     );
   }
 
-  Rect get _square =>
-      Rect.fromCircle(center: rect.center, radius: rect.shortestSide / 2);
+  Rect get _square {
+    final (side, zoom) = (rect.shortestSide, box.style.zoom);
+    double spare(double room) =>
+        ((room - side) * zoom / 2 + 1e-3).floorToDouble() / zoom;
+    return rect.topLeft + Offset(spare(rect.width), spare(rect.height)) &
+        Size.square(side);
+  }
 
   void _check(_Palette own) {
     final square = _square;
