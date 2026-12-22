@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/chat_view.dart';
 import 'package:liquid/src/agent/conversation_block.dart';
 import 'package:liquid/src/agent/conversation_blocks.dart';
 import 'package:liquid/src/agent/held_list.dart';
@@ -233,23 +235,99 @@ void main() {
     expect(login.closed, isTrue);
   });
 
-  testWidgets(
-    'a message for a new thread goes there and not to the conversation it was '
-    'typed in',
-    (tester) async {
+  Future<void> commandEnter(WidgetTester tester, {bool option = false}) async {
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.meta);
+    if (option) await tester.sendKeyDownEvent(LogicalKeyboardKey.alt);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    if (option) await tester.sendKeyUpEvent(LogicalKeyboardKey.alt);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.meta);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('⌘⏎ sends in a conversation and stays on the Page, and ⌘⌥⏎ sends '
+      'there too and opens a new thread in its own tab', (tester) async {
+    final kit = _Kit(tester);
+    final login = kit.on('thread-1', title: 'Fix login', messages: 1);
+    await kit.show([conversationAt('thread-1', 'Fix login')]);
+    await tester.enterText(composerIn(tiles), 'Go on');
+    await commandEnter(tester);
+    expect(login.calls, contains('send Go on'));
+    expect(kit.workspace.open.value?.page, kit.page);
+    expect(kit.conversationOn(0).thread!.thread, 'thread-1');
+
+    await tester.enterText(composerIn(tiles), 'Ship it');
+    await commandEnter(tester, option: true);
+    expect(login.calls, contains('send Ship it'));
+    expect(kit.host.startThreads, isEmpty);
+    expect(kit.workspace.open.value, isNull);
+    expect(kit.session.thread.draft, isTrue);
+    expect(kit.session.thread.startRoot.value, acmeRoot);
+    expect(kit.conversationOn(0).thread!.thread, 'thread-1');
+  });
+
+  for (final option in [false, true]) {
+    testWidgets('a new conversation starts on its Page with '
+        '${option ? '⌘⌥⏎' : '⌘⏎'}', (tester) async {
       final kit = _Kit(tester);
-      final login = kit.on('thread-1', title: 'Fix login', messages: 1);
-      await kit.show([conversationAt('thread-1', 'Fix login')]);
-      await tester.enterText(composerIn(tiles), 'Something else');
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.meta);
-      await chord(tester, LogicalKeyboardKey.alt, LogicalKeyboardKey.enter);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.meta);
-      expect(login.calls, isNot(contains('send Something else')));
-      expect(kit.host.calls, contains(startsWith('start Something else ')));
-      expect(kit.session.thread.key.thread, kit.host.startThreads.single);
-      expect(kit.conversationOn(0).thread!.thread, 'thread-1');
-    },
-  );
+      await kit.show([null]);
+      await tester.enterText(composerIn(tiles), 'Ship it');
+      await commandEnter(tester, option: option);
+      expect(kit.workspace.open.value?.page, kit.page);
+      expect(
+        kit.conversationOn(0).thread!.thread,
+        kit.host.startThreads.single,
+      );
+    });
+  }
+
+  testWidgets('a prompt stashed in a conversation comes back in Messages', (
+    tester,
+  ) async {
+    final kit = _Kit(tester);
+    kit.on('thread-1', title: 'Fix login', messages: 1);
+    await kit.show([conversationAt('thread-1', 'Fix login')]);
+    await tester.enterText(composerIn(tiles), 'Plan the release');
+    await chord(tester, LogicalKeyboardKey.meta, LogicalKeyboardKey.keyS);
+    await tester.pumpAndSettle();
+    expect(kit.session.stash.value.single.prompt, 'Plan the release');
+  });
+
+  testWidgets('files dropped on a conversation are attached there', (
+    tester,
+  ) async {
+    final kit = _Kit(tester);
+    kit.on('thread-1', title: 'Fix login', messages: 1);
+    await kit.show([conversationAt('thread-1', 'Fix login')]);
+    final folder = Directory.systemTemp.createTempSync('block-drop');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    final file = File('${folder.path}/notes.txt')..writeAsStringSync('abc');
+    await dragFilesTo(
+      tester,
+      tester.getRect(find.byType(ChatView)).topCenter + const Offset(0, 80),
+    );
+    expectOne(find.text('Drop files to attach'));
+    await tester.runAsync(() async {
+      await nativeDrop(tester, 'performOperation', [file.path]);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+    await tester.pumpAndSettle();
+    expectOne(find.descendant(of: tiles, matching: find.text('notes.txt')));
+  });
+
+  testWidgets('⌘⇧M in a conversation opens its own models and keeps the Page', (
+    tester,
+  ) async {
+    final kit = _Kit(tester);
+    kit.on('thread-1', title: 'Fix login', messages: 1);
+    await kit.show([conversationAt('thread-1', 'Fix login')]);
+    await tap(tester, composerIn(tiles));
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.meta);
+    await chord(tester, LogicalKeyboardKey.shift, LogicalKeyboardKey.keyM);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.meta);
+    await tester.pumpAndSettle();
+    expectOne(find.byKey(const Key('model picker')));
+    expect(kit.workspace.open.value?.page, kit.page);
+  });
 
   testWidgets('unsent text of a new conversation outlives leaving the Page', (
     tester,

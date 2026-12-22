@@ -25,6 +25,7 @@ import '../owned_subtree.dart';
 import '../session/agents_state.dart';
 import '../session/assistant_citation.dart';
 import '../session/backend.dart';
+import '../session/composer_menu.dart';
 import '../session/projects.dart';
 import '../session/session_state.dart';
 import '../session/turn_scope.dart';
@@ -61,6 +62,7 @@ import 'action_area.dart';
 import 'agent_cards.dart';
 import 'archive_pane.dart';
 import 'browser_tab.dart';
+import 'chat_drop.dart';
 import 'chat_settings.dart';
 import 'chat_view.dart';
 import 'citation_text.dart';
@@ -84,6 +86,7 @@ import 'session_header.dart';
 import 'shell_menus.dart';
 import 'side_pages.dart';
 import 'sidebar.dart';
+import 'start_page.dart';
 import 'statistics_panel.dart';
 import 'status_bar.dart';
 import 'tabs/kept_scroll.dart';
@@ -201,12 +204,14 @@ class _AgentShellState extends State<AgentShell> with Listening {
       : AgentCards(
           state: widget.state!,
           workspace: widget.workspace!,
-          showsThread: () =>
-              _tabs.showsThread &&
-              _section != RailItem.capabilities &&
-              _settings.value == null &&
-              _page.value == null,
+          showsThread: _threadShows,
         );
+  bool _threadShows() =>
+      _tabs.showsThread &&
+      _section != RailItem.capabilities &&
+      _settings.value == null &&
+      _page.value == null;
+
   late final _conversations = switch (widget.state) {
     final state? => ConversationBlocks(
       main: state,
@@ -688,6 +693,14 @@ class _AgentShellState extends State<AgentShell> with Listening {
     }
   }
 
+  void _toggleMenu(ComposerMenu menu) {
+    _showThread();
+    if (!_tabs.showsThread) return;
+    widget.state!.composerMenu
+      ..value = menu
+      ..value = null;
+  }
+
   void _toggleCard() {
     _showThread();
     _card.toggle();
@@ -804,6 +817,9 @@ class _AgentShellState extends State<AgentShell> with Listening {
         _showThread();
         _composerFocus.requestFocus();
       },
+      for (final MapEntry(key: command, value: menu)
+          in composerMenuCommands.entries)
+        command: () => _toggleMenu(menu),
       Command.newSession: _newSession,
       Command.previousThread: () => _stepThread(state, -1),
       Command.nextThread: () => _stepThread(state, 1),
@@ -1461,6 +1477,18 @@ class _AgentShellState extends State<AgentShell> with Listening {
     );
   }
 
+  Widget _dropping(SessionState state, ThreadSession thread, Widget chat) =>
+      ListenableBuilder(
+        listenable: Listenable.merge([_settings, _page]),
+        builder: (context, child) => ThreadDrop(
+          state: state,
+          thread: thread,
+          enabled: _settings.value == null && _page.value == null,
+          child: child!,
+        ),
+        child: chat,
+      );
+
   Widget _agentSurface(SessionState state, ThreadSession thread) {
     final panels = _panels!;
     return Column(
@@ -1507,21 +1535,26 @@ class _AgentShellState extends State<AgentShell> with Listening {
                               onCloseDiff: () => _toggleRight(RightTab.diff),
                               onAddToChat: _addToChat,
                             ),
-                      child: ChatView(
-                        state: state,
-                        input: ActionArea(
+                      child: _dropping(
+                        state,
+                        thread,
+                        ChatView(
                           state: state,
-                          composer: state.composerDrafts.composer,
-                          composerFocus: _composerFocus,
+                          input: ActionArea(
+                            state: state,
+                            composer: state.composerDrafts.composer,
+                            composerFocus: _composerFocus,
+                            chatSettings: _chatSettings,
+                            shown: _threadShows,
+                          ),
+                          cards: _cards,
+                          finding: _finding,
+                          onOpenDiff: (turn) => _openDiff(OneTurn(turn)),
                           chatSettings: _chatSettings,
+                          openCode: widget.capabilities == null
+                              ? null
+                              : _openCapability,
                         ),
-                        cards: _cards,
-                        finding: _finding,
-                        onOpenDiff: (turn) => _openDiff(OneTurn(turn)),
-                        chatSettings: _chatSettings,
-                        openCode: widget.capabilities == null
-                            ? null
-                            : _openCapability,
                       ),
                     );
                   },

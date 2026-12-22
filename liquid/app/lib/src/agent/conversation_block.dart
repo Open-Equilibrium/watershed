@@ -22,6 +22,7 @@ import '../workspace/page_views.dart';
 import '../workspace/wheel_latch.dart';
 import '../workspace/workspace_state.dart';
 import 'action_area.dart';
+import 'chat_drop.dart';
 import 'chat_view.dart';
 import 'conversation_blocks.dart';
 import 'held_list.dart';
@@ -245,25 +246,29 @@ class _ConversationBlockState extends State<ConversationBlock>
         onNotification: _measured,
         child: OwnedSubtree(
           owner: session.current,
-          builder: (_) => ChatView(
+          builder: (thread) => ThreadDrop(
             state: session,
-            input: KeyedSubtree(
-              key: _input,
-              child: ListenableBuilder(
-                listenable: session.composerDrafts,
-                builder: (context, _) => ActionArea(
-                  state: session,
-                  composer: session.composerDrafts.composer,
-                  composerFocus: _composer,
-                  chatSettings: conversations.chatSettings,
-                  keepsFocus: () => _tile.hasFocus,
+            thread: thread,
+            child: ChatView(
+              state: session,
+              input: KeyedSubtree(
+                key: _input,
+                child: ListenableBuilder(
+                  listenable: session.composerDrafts,
+                  builder: (context, _) => ActionArea(
+                    state: session,
+                    composer: session.composerDrafts.composer,
+                    composerFocus: _composer,
+                    chatSettings: conversations.chatSettings,
+                    shown: () => _tile.hasFocus,
+                  ),
                 ),
               ),
+              cards: conversations.cards,
+              chatSettings: conversations.chatSettings,
+              openCode: conversations.openCode,
+              onOpenDiff: (turn) => unawaited(_openDiff(turn)),
             ),
-            cards: conversations.cards,
-            chatSettings: conversations.chatSettings,
-            openCode: conversations.openCode,
-            onOpenDiff: (turn) => unawaited(_openDiff(turn)),
           ),
         ),
       ),

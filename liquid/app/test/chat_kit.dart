@@ -219,6 +219,15 @@ class ChatBench {
     await tester.pumpAndSettle();
   }
 
+  static final attach = find.byTooltip('Attach files or a folder');
+
+  Future<void> attachFiles() => attachFilesIn(tester);
+
+  static Future<void> attachFilesIn(WidgetTester tester) async {
+    await tap(tester, attach);
+    await tap(tester, find.text('Files…'));
+  }
+
   Future<void> submit([String? text]) async {
     if (text != null) await type(text);
     await tap(tester, find.byTooltip('Submit message'));
@@ -313,4 +322,22 @@ class ChatBench {
     await tap(tester, find.byKey(const Key('browser annotation attach')));
     await tester.pumpAndSettle();
   }
+}
+
+Future<void> nativeDrop(
+  WidgetTester tester,
+  String method,
+  Object? args,
+) async {
+  await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+    'desktop_drop',
+    const StandardMethodCodec().encodeMethodCall(MethodCall(method, args)),
+    (_) {},
+  );
+  await tester.pump();
+}
+
+Future<void> dragFilesTo(WidgetTester tester, Offset at) async {
+  await nativeDrop(tester, 'entered', [at.dx, at.dy]);
+  await nativeDrop(tester, 'updated', [at.dx, at.dy]);
 }

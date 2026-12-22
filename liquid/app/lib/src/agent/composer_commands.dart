@@ -1,0 +1,25 @@
+import 'dart:async';
+
+import '../rust/api/events.dart';
+import '../session/session_state.dart';
+
+bool isForkCommand(String typed) => typed.trim().toLowerCase() == '/fork';
+
+int? latestReplyTurn(ThreadSession thread) => thread.items.value
+    .where(
+      (item) =>
+          item.kind == BridgeItemKind.assistantMessage &&
+          item.outcome.value != null,
+    )
+    .lastOrNull
+    ?.turn;
+
+void forkLatest(SessionState state, {required void Function() clear}) {
+  final turn = latestReplyTurn(state.thread);
+  if (turn == null) {
+    state.notify(NoticeLevel.info, 'Cannot fork from the last response.');
+    return;
+  }
+  clear();
+  unawaited(state.thread.fork(turn));
+}

@@ -237,8 +237,10 @@ class PageKit {
     fake = FakeWorkspace()..device.addAll(device);
     before?.call();
     workspace = WorkspaceState(fake);
-    workspace.open.value = await workspace.start(show: session == null);
-    if (session == null) {
+    workspace.open.value = await workspace.start(
+      show: session == null || parts.isNotEmpty,
+    );
+    if (session == null || parts.isNotEmpty) {
       page = workspace.open.value!.page;
       await _add(parts);
       if (!fresh) {

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
@@ -489,6 +491,159 @@ void main() {
       expect(session.thread.diff.comments.value, isNotEmpty);
     }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
   }
+
+  final composer = find.byKey(const Key('composer'));
+
+  Future<void> type(WidgetTester tester, String text) async {
+    await tester.enterText(composer, text);
+    await tester.pumpAndSettle();
+  }
+
+  const command = LogicalKeyboardKey.metaLeft;
+
+  testWidgets('⌘⌥⏎ sends in the thread and starts the next one in its tab, and '
+      '⌘⏎ starts that one in the background, whose notice shows it from any '
+      'tab', (tester) async {
+    await show(tester, ['Plan']);
+    await tap(tester, find.bySemanticsLabel('Messages'));
+    await commandTap(tester, row('Fix login'));
+    await type(tester, 'Run the build');
+    await press(
+      tester,
+      LogicalKeyboardKey.enter,
+      held: [command, LogicalKeyboardKey.altLeft],
+    );
+    expect(host.sessions['thread-1']!.calls, contains('send Run the build'));
+    expect(bar(tester), ['Plan', '[New thread]']);
+
+    await type(tester, 'Write the notes');
+    await press(tester, LogicalKeyboardKey.enter);
+    final started = host.startThreads.single;
+    expect(bar(tester), ['Plan', '[New thread]']);
+    expect(session.thread.draft, isTrue);
+    expect(session.notice.value?.text, 'Started in background');
+
+    final open = session.notice.value!.open!;
+    await tap(tester, tab('Plan'));
+    open();
+    await tester.pumpAndSettle();
+    expect(session.thread.key.thread, started);
+    expect(bar(tester), ['Plan', '[Session]', 'New thread']);
+    expectOne(find.byType(ChatView));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets('a start in the background that fails shows its draft from any '
+      'tab', (tester) async {
+    await show(tester, ['Plan']);
+    await commandTap(tester, row('Plan'));
+    await tap(tester, find.bySemanticsLabel('Messages'));
+    await commandTap(tester, row('Fix login'));
+    session.newSession(start: (address: null, root: acmeRoot));
+    await tester.pumpAndSettle();
+    host.openError = 'the host is busy';
+    await type(tester, 'Write the notes');
+    await press(tester, LogicalKeyboardKey.enter);
+    final open = session.notice.value!.open!;
+    await tap(tester, tab('Plan'));
+    open();
+    await tester.pumpAndSettle();
+    expect(bar(tester), ['Plan', '[New thread]', 'New thread']);
+    expectOne(find.text('Write the notes'));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  for (final (name, held) in [
+    ('⌘⏎', [command]),
+    ('⌘⌥⏎', [command, LogicalKeyboardKey.altLeft]),
+  ]) {
+    testWidgets('$name does not leave its thread once another tab shows', (
+      tester,
+    ) async {
+      await show(tester, ['Plan']);
+      await tap(tester, find.bySemanticsLabel('Messages'));
+      await commandTap(tester, row('Fix login'));
+      final sending = host.sessions['thread-1']!.gates['send'] =
+          Completer<void>();
+      await type(tester, 'Run the build');
+      for (final key in held) {
+        await tester.sendKeyDownEvent(key);
+      }
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      for (final key in held.reversed) {
+        await tester.sendKeyUpEvent(key);
+      }
+      await tester.pump();
+      await tester.tap(tab('Plan'));
+      await tester.pump(const Duration(milliseconds: 500));
+      sending.complete();
+      await tester.pumpAndSettle();
+      expect(session.thread.key.thread, 'thread-1');
+      expect(bar(tester), ['[Plan]', 'Fix login']);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }
+
+  testWidgets(
+    'each tab keeps its prompt, the stash moves one between tabs, and '
+    'its menu closes with its tab',
+    (tester) async {
+      await show(tester, ['Plan']);
+      await tap(tester, find.bySemanticsLabel('Messages'));
+      await commandTap(tester, row('Fix login'));
+      await type(tester, 'Plan the release');
+      await commandTap(tester, row('Add tests'));
+      await type(tester, 'Cover the parser');
+
+      await tap(tester, tab('Fix login'));
+      expect(session.composerDrafts.composer.text, 'Plan the release');
+      await tap(tester, composer);
+      await press(tester, LogicalKeyboardKey.keyS);
+      expect(session.composerDrafts.composer.text, isEmpty);
+      await tap(tester, tab('Add tests'));
+      expect(session.composerDrafts.composer.text, 'Cover the parser');
+      await type(tester, '');
+      await press(tester, LogicalKeyboardKey.keyS);
+      expect(session.composerDrafts.composer.text, 'Plan the release');
+      await press(tester, LogicalKeyboardKey.keyS);
+      await tap(tester, tab('Fix login'));
+      expect(session.composerDrafts.composer.text, isEmpty);
+
+      final entry = find.byTooltip('Delete stashed prompt');
+      await tap(tester, find.byKey(const Key('stash badge')));
+      expectOne(entry);
+      await press(
+        tester,
+        LogicalKeyboardKey.tab,
+        held: [LogicalKeyboardKey.controlLeft, LogicalKeyboardKey.shiftLeft],
+      );
+      expect(bar(tester).first, '[Plan]');
+      expectNone(entry);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+  );
+
+  testWidgets(
+    '⌘⇧M from a Page shows the thread in its own tab with its models',
+    (tester) async {
+      await show(tester, ['Plan']);
+      await tap(tester, find.bySemanticsLabel('Messages'));
+      await commandTap(tester, row('Fix login'));
+      await tap(tester, tab('Plan'));
+      await press(
+        tester,
+        LogicalKeyboardKey.keyM,
+        held: [command, LogicalKeyboardKey.shiftLeft],
+      );
+      expect(bar(tester), ['Plan', '[Fix login]']);
+      expectOne(find.byKey(const Key('model picker')));
+      await press(
+        tester,
+        LogicalKeyboardKey.tab,
+        held: [LogicalKeyboardKey.controlLeft],
+      );
+      expect(bar(tester), ['[Plan]', 'Fix login']);
+      expectNone(find.byKey(const Key('model picker')));
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+  );
 
   testWidgets('Close others leaves the tab it was asked on', (tester) async {
     await show(tester, ['Plan', 'Notes', 'Ideas']);

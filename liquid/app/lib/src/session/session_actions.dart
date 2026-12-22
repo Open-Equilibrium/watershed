@@ -319,6 +319,7 @@ extension ThreadActions on ThreadSession {
     List<BridgeReviewComment> reviewComments = const [],
     List<BridgePreviewAnnotation> previewAnnotations = const [],
     List<BridgeRequest> decline = const [],
+    void Function()? openFailed,
   }) async {
     sending.value++;
     try {
@@ -329,6 +330,7 @@ extension ThreadActions on ThreadSession {
         reviewComments: reviewComments,
         previewAnnotations: previewAnnotations,
         decline: decline,
+        openFailed: openFailed,
       );
     } finally {
       sending.value--;
@@ -342,6 +344,7 @@ extension ThreadActions on ThreadSession {
     required List<BridgeReviewComment> reviewComments,
     required List<BridgePreviewAnnotation> previewAnnotations,
     required List<BridgeRequest> decline,
+    required void Function()? openFailed,
   }) async {
     final shots = <BridgeAttachment>[];
     try {
@@ -481,7 +484,14 @@ extension ThreadActions on ThreadSession {
       return !resumed;
     } on Object catch (error) {
       unawaited(_state._discardShots(host, shots));
-      _state.notify(NoticeLevel.error, 'Could not send the message: $error');
+      _state.notify(
+        NoticeLevel.error,
+        openFailed == null
+            ? 'Could not send the message: $error'
+            : 'Background task failed: $error',
+        open: openFailed,
+        openLabel: 'Open draft',
+      );
       return false;
     }
   }
