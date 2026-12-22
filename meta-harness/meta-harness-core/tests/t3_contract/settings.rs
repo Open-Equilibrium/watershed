@@ -81,11 +81,26 @@ async fn tool_approvals(host: &remote::Host, home: &Path) {
 }
 
 async fn github_accounts(host: &remote::Host) {
-    let rule = |account: Option<&str>| AccountRule {
+    let rule_of = |owner: &str, account: Option<&str>| AccountRule {
         host: "github.com".into(),
-        scope: Some((AccountRuleKind::Owner, "Acme".into())),
+        scope: Some((AccountRuleKind::Owner, owner.into())),
         account: account.map(str::to_owned),
     };
+    let rule = |account: Option<&str>| rule_of("Acme", account);
+    let owners = ["one", "two", "three", "four"];
+    for account in [Some("work"), None] {
+        let [one, two, three, four] = owners.map(|owner| rule_of(owner, account));
+        let saved = tokio::join!(
+            host.set_github_account(&one),
+            host.set_github_account(&two),
+            host.set_github_account(&three),
+            host.set_github_account(&four),
+        );
+        assert_eq!(saved, (Ok(()), Ok(()), Ok(()), Ok(())));
+        let hosts = host.github_accounts().await.unwrap();
+        let kept: usize = hosts.iter().map(|known| known.overrides.len()).sum();
+        assert_eq!(kept, if account.is_some() { owners.len() } else { 0 });
+    }
     host.set_github_account(&rule(Some("work"))).await.unwrap();
     let hosts = host.github_accounts().await.unwrap();
     let github = hosts.iter().find(|known| known.host == "github.com");

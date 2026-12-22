@@ -95,6 +95,15 @@ fn a_github_host_lists_its_logins_its_overrides_and_what_can_still_be_overridden
 }
 
 #[test]
+fn a_saved_default_account_stays_listed_once_its_host_has_no_login() {
+    let saved = json!({"github.com": {"account": "home"}, "ghe.example": {"enabled": false}});
+    let hosts = account_hosts(&discovery(json!([])), &saved, &json!([]));
+    assert_eq!(hosts.len(), 1);
+    assert_eq!(hosts[0].host, "github.com");
+    assert_eq!(hosts[0].default_account.as_deref(), Some("home"));
+}
+
+#[test]
 fn a_token_variable_is_named_and_is_no_login_to_choose() {
     let mut entry = login("ci", true, true);
     entry["environmentVariable"] = json!("GH_TOKEN");

@@ -77,6 +77,7 @@ impl Host {
     }
 
     pub async fn set_github_account(&self, rule: &AccountRule) -> Result<(), String> {
+        let _edit = self.account_edits.lock().await;
         let hosts = with_rule(saved_hosts(&self.config().await?), rule)?;
         self.update_settings(json!({"sourceControlHosts": {"github": {"hosts": hosts}}}))
             .await
@@ -118,9 +119,11 @@ pub(crate) fn account_hosts(
         }
     }
     for (host, choice) in saved.as_object().into_iter().flatten() {
-        let ruled =
-            !rules_of(choice, "owners").is_empty() || !rules_of(choice, "repositories").is_empty();
-        if ruled && !hosts.contains(host) {
+        let saved = choice["account"].is_string()
+            || ["owners", "repositories"]
+                .iter()
+                .any(|key| !rules_of(choice, key).is_empty());
+        if saved && !hosts.contains(host) {
             hosts.push(host.clone());
         }
     }
@@ -186,9 +189,6 @@ fn account_host(
             .find_map(|entry| entry["environmentVariable"].as_str().map(str::to_owned)),
         overrides,
         candidates: candidates(host, choice, &logins, projects),
-        active: logins.active,
-        logins: logins.selectable,
-    }
         projects: each(projects)
             .filter_map(|project| {
                 let (owner, name) = repository_on(host, project)?;
@@ -199,6 +199,9 @@ fn account_host(
                 })
             })
             .collect(),
+        active: logins.active,
+        logins: logins.selectable,
+    }
 }
 
 fn repository_on(host: &str, project: &Value) -> Option<(String, String)> {
