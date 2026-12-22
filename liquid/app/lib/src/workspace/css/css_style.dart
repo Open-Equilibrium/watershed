@@ -60,6 +60,7 @@ bool _forWords(String name) =>
       'letter-spacing',
       'word-spacing',
       'word-break',
+      'line-break',
       'white-space',
       'overflow-wrap',
       'text-align',

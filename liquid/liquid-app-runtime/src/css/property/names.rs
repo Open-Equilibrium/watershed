@@ -23,6 +23,7 @@ pub const INHERITED: &[&str] = &[
     "text-shadow",
     "overflow-wrap",
     "word-break",
+    "line-break",
     "visibility",
     "cursor",
     "pointer-events",
@@ -177,7 +178,8 @@ pub const KEYWORDS: &[(&str, &str)] = &[
     ("text-overflow", "clip ellipsis"),
     ("white-space-collapse", "collapse preserve preserve-breaks"),
     ("overflow-wrap", "normal break-word anywhere"),
-    ("word-break", "normal break-word break-all"),
+    ("word-break", "normal break-word break-all keep-all"),
+    ("line-break", "auto normal strict"),
     ("visibility", "visible hidden"),
     ("pointer-events", "auto none"),
     (

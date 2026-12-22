@@ -113,7 +113,6 @@ const ONLY: &[(&str, &str, &str)] = &[
         "use a tspan-free text with its own y",
     ),
     ("baseline-source", "auto", "use align-items: baseline"),
-    ("line-break", "auto normal", "leave it out"),
     ("corner-shape", "round", "use border-radius"),
     ("corner-top-left-shape", "round", "use border-radius"),
     ("corner-top-right-shape", "round", "use border-radius"),

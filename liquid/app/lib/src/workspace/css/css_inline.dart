@@ -239,6 +239,8 @@ bool _opens(List<Piece> pieces, List<(int, int, int)> chars, int at) {
     after,
     earlier: at > 1 ? chars[at - 2].$3 : null,
     all: style.str('word-break') == 'break-all',
+    keep: style.str('word-break') == 'keep-all',
+    strict: style.str('line-break') == 'strict',
   );
 }
 
