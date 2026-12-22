@@ -141,19 +141,17 @@ extension _TableBlockEdits on _TableBlockState {
     if (mounted) _update(() {});
   }
 
-  IdOffer? _idOffer() {
-    final database = _database;
-    if (database == null ||
-        database.fields.any((field) => field.kind == BridgeFieldKind.id)) {
+  NewId? _newId() {
+    final fields = _database?.fields;
+    if (fields == null ||
+        fields.any((field) => field.kind == BridgeFieldKind.id)) {
       return null;
     }
-    final keys = keysIn(database.fields, [
-      for (var index = 0; index < math.min(_rows.count ?? 0, 50); index++)
-        ?_rows.at(index),
-    ]);
-    return IdOffer(
-      prefix: keys?.prefix ?? suggestedPrefix(database.name),
-      keys: keys?.field,
+    return NewId(
+      fields: fields,
+      offer: (prefix) async => (await _state.read(
+        query(BridgeQueryKind.idOffer, block: _block, search: prefix),
+      )).idOffer!,
       onAdd: _addId,
     );
   }

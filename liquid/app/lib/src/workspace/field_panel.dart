@@ -57,7 +57,7 @@ class FieldPanel extends StatefulWidget {
 
   final Future<void> Function(String name, BridgeFieldKind kind) onAdd;
   final VoidCallback onClose;
-  final IdOffer? ids;
+  final NewId? ids;
 
   @override
   State<FieldPanel> createState() => _FieldPanelState();
@@ -122,7 +122,7 @@ class _FieldPanelState extends State<FieldPanel> {
     if (widget.ids case final ids? when _numbering) {
       final name = _name.text.trim();
       return IdForm(
-        offer: ids,
+        id: ids,
         name: name.isEmpty ? fieldKindName(BridgeFieldKind.id) : name,
         onKind: () {
           setState(() => _numbering = false);
@@ -187,7 +187,7 @@ class FieldPanelPortal extends StatelessWidget {
   final Rect? anchor;
 
   final Future<void> Function(String name, BridgeFieldKind kind) onAdd;
-  final IdOffer? Function() ids;
+  final NewId? Function() ids;
 
   final Widget child;
 

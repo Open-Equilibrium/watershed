@@ -24,7 +24,6 @@ import 'repository_add_dialog.dart';
 import 'repository_reads.dart';
 import 'repository_rows.dart';
 import 'repository_search.dart';
-import 'row_id.dart' show namesId;
 import 'slash_commands.dart';
 import 'app_picker.dart';
 import 'table_pickers.dart';
@@ -216,7 +215,7 @@ class _CommandCenterState extends State<CommandCenter> {
       )).hits;
       if (mounted && search == _searches) {
         final byId = hits.any(
-          (hit) => hit.found == BridgeFound.row && namesId(typed, hit.shownId),
+          (hit) => hit.found == BridgeFound.row && hit.shownId != null,
         );
         setState(
           () => _hits = (

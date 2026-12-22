@@ -75,7 +75,9 @@ extension _FakeQueries on FakeWorkspace {
       List<BridgeAppEntry> apps = const [],
       BridgeApp? app,
       BridgeRowPage? rowPage,
+      BridgeIdOffer? idOffer,
     }) => BridgeAnswer(
+      idOffer: idOffer,
       rowPage: rowPage,
       apps: apps,
       app: app,
@@ -239,7 +241,13 @@ extension _FakeQueries on FakeWorkspace {
       }(),
       BridgeQueryKind.groups => answer(groups: _groups(query)),
       BridgeQueryKind.search => answer(hits: _search(query)),
-      BridgeQueryKind.rowsWithId => answer(hits: _rowsWithId(query.search!)),
+      BridgeQueryKind.idAtEnd => () {
+        final id = _idAtEnd.firstMatch(query.search!)?[0];
+        return answer(text: id, hits: id == null ? const [] : _rowsWithId(id));
+      }(),
+      BridgeQueryKind.idOffer => answer(
+        idOffer: idOffer(query.block!, query.search),
+      ),
       BridgeQueryKind.workspace => answer(text: name, icon: icon),
       BridgeQueryKind.tables => answer(
         count: tables.length,
@@ -318,11 +326,33 @@ extension _FakeQueries on FakeWorkspace {
 
   static final _asId = RegExp(r'^([a-z][a-z0-9]*)[ -]?(\d+)$');
 
+  static final _idAtEnd = RegExp(r'\b[A-Za-z]+[ -]?\d+$');
+
+  int? _numberOf(String text) =>
+      int.tryParse(_asId.firstMatch(text.trim().toLowerCase())?[2] ?? '');
+
   String? _shownId(BridgeRow row) => row.cells
       .where((cell) => cell.value.kind == BridgeCellKind.id)
       .firstOrNull
       ?.value
       .text;
+
+  BridgeFilter _numbered(String table, BridgeFilter filter) {
+    final ofId = databases[table]!.fields.any(
+      (field) => field.id == filter.field && field.kind == BridgeFieldKind.id,
+    );
+    final typed = filter.value?.text;
+    if (!ofId || filter.matches == BridgeMatch.contains || typed == null) {
+      return filter;
+    }
+    final number = _numberOf(typed);
+    if (number == null) throw '“$typed” is no ID of this Table.';
+    return BridgeFilter(
+      field: filter.field,
+      matches: filter.matches,
+      value: numberValue(number.toDouble()),
+    );
+  }
 
   String _freePrefix(BridgeMutation mutation) {
     final prefix = mutation.prefix!;

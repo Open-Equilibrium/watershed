@@ -74,37 +74,75 @@ void _adding() {
     expectNone(inside(panel, find.text('ID')));
   });
 
-  testWidgets('a column of keys offers its prefix and its numbers', (
+  testWidgets('a column of keys is offered and says what every row gets', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final kit = TicketKit();
+    await kit.showTickets(tester);
+    kit.fake.idOffer = (table, prefix) => BridgeIdOffer(
+      prefix: prefix ?? 'OLD',
+      numbered: false,
+      column: 'title',
+      fromColumn: prefix == 'T2' ? 1 : 2,
+      newNumbers: prefix == 'T2' ? 4 : 3,
+    );
+    await choose(tester, ofTickets);
+    expectOne(inside(panel, find.text('OLD-1, OLD-2, …')));
+    final keys = inside(panel, find.byKey(const Key('id numbers')));
+    Matcher choice({required bool on}) => isSemantics(
+      label: 'Take the numbers from “Title”',
+      hasToggledState: true,
+      isToggled: on,
+      isFocusable: true,
+      hasTapAction: true,
+    );
+    expect(tester.getSemantics(keys), choice(on: false));
+    expectNone(inside(panel, find.textContaining('New number')));
+
+    await key(tester, LogicalKeyboardKey.tab);
+    await key(tester, LogicalKeyboardKey.space);
+    expect(tester.getSemantics(keys), choice(on: true));
+    expectOne(
+      inside(
+        panel,
+        find.textContaining(
+          'Number from “Title”: 2 rows. New number after the highest: 3 rows.',
+        ),
+      ),
+    );
+    await typeInto(tester, prefix, 't2');
+    expectOne(
+      inside(
+        panel,
+        find.textContaining('1 row. New number after the highest: 4'),
+      ),
+    );
+    await tap(tester, inside(panel, find.text('Add ID')));
+    final added = kit.applied(BridgeMutationKind.addIdField).single;
+    expect((added.prefix, added.field), ('T2', 'title'));
+    semantics.dispose();
+  });
+
+  testWidgets('rows that keep their numbers take none from a column', (
     tester,
   ) async {
     final kit = TicketKit();
     await kit.showTickets(tester);
-    kit.fake.rows[kit.tickets] = [
-      for (final (at, row) in kit.fake.rows[kit.tickets]!.indexed)
-        BridgeRow(
-          id: row.id,
-          cells: [
-            BridgeFieldCell(
-              field: 'title',
-              value: cell(BridgeCellKind.text, text: 'OLD-${at + 7}'),
-            ),
-          ],
-          computed: const [],
-        ),
-    ];
-    kit.fake.announce(
-      BridgeResource(kind: BridgeResourceKind.table, block: kit.tickets),
+    kit.fake.idOffer = (table, prefix) => BridgeIdOffer(
+      prefix: prefix ?? 'TIC',
+      numbered: true,
+      fromColumn: 0,
+      newNumbers: 0,
     );
-    await tester.pumpAndSettle();
     await choose(tester, ofTickets);
-    expectOne(inside(panel, find.text('OLD-1, OLD-2, …')));
-    await tap(
-      tester,
-      inside(panel, find.text('Take the numbers from “Title”')),
+    expectNone(inside(panel, find.byKey(const Key('id numbers'))));
+    expectOne(
+      inside(
+        panel,
+        find.textContaining('The rows keep the numbers they have.'),
+      ),
     );
-    await tap(tester, inside(panel, find.text('Add ID')));
-    final added = kit.applied(BridgeMutationKind.addIdField).single;
-    expect((added.prefix, added.field), ('OLD', 'title'));
   });
 }
 
@@ -171,12 +209,27 @@ void _inTheTable() {
     await typeInto(tester, find.byKey(const Key('filter value')), 'app-2');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
-    final filter = kit
-        .applied(BridgeMutationKind.setTabFilter)
-        .last
-        .filters
-        .single;
-    expect((filter.matches, filter.value?.number), (BridgeMatch.is_, 2));
+    Iterable<BridgeMutation> written() =>
+        kit.applied(BridgeMutationKind.setTabFilter);
+    final filter = written().single.filters.single;
+    expect((filter.matches, filter.value?.text), (BridgeMatch.is_, 'app-2'));
+    expectOne(find.textContaining('ID is APP-2'));
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('filter value')))
+          .controller!
+          .text,
+      'APP-2',
+    );
+    await key(tester, LogicalKeyboardKey.enter);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(written(), hasLength(1));
+
+    await typeInto(tester, find.byKey(const Key('filter value')), 'LAW');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expectOne(find.textContaining('“LAW” is no ID of this Table.'));
     expectOne(find.textContaining('ID is APP-2'));
   });
 }
@@ -280,5 +333,25 @@ void _inTexts() {
     await typeIn(tester, '1');
     expectNone(offer);
     expect(editorOf(tester, 0).model.paras.single.text, 'We wait APP-1');
+  });
+
+  testWidgets('Enter links only the ID that stands at the caret now', (
+    tester,
+  ) async {
+    final kit = await show(tester);
+    await typeIn(tester, ' APP-1');
+    expectOne(offer);
+    kit.fake.deferReads(BridgeQueryKind.idAtEnd);
+    final waiting = kit.fake.deferred!;
+    await typeIn(tester, '2');
+    expect(waiting, isNotEmpty);
+    await key(tester, LogicalKeyboardKey.enter);
+    final paras = editorOf(tester, 0).model.paras;
+    expect([for (final para in paras) para.text], ['We wait APP-12', '']);
+    for (final read in waiting) {
+      read.complete();
+    }
+    await tester.pumpAndSettle();
+    expectNone(offer);
   });
 }

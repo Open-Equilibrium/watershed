@@ -97,7 +97,10 @@ extension _FakeTables on FakeWorkspace {
                 ? mutation.sorts
                 : null,
             filters: mutation.kind == BridgeMutationKind.setTabFilter
-                ? mutation.filters
+                ? [
+                    for (final filter in mutation.filters)
+                      _numbered(shown.block, filter),
+                  ]
                 : null,
             folded: mutation.kind == BridgeMutationKind.setTabFolded
                 ? mutation.tabs.first.folded

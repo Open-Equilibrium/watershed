@@ -475,7 +475,7 @@ class _TableBlockState extends NamedBlockState<TableBlock> implements CellDrop {
           plus: _plus,
           anchor: _panelAt,
           onAdd: _addField,
-          ids: _idOffer,
+          ids: _newId,
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: WsMetrics.space3),
             child: Column(

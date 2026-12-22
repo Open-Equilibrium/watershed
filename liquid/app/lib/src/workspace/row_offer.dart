@@ -8,13 +8,15 @@ import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import 'lookup.dart';
-import 'row_id.dart';
 import 'section/section_editor.dart';
 import 'section/section_links.dart';
 import 'section/section_model.dart';
 import 'workspace_state.dart';
 
+typedef _Before = ({int para, String text});
 typedef _Word = ({int para, int start, int end, String text});
+
+final _digit = RegExp(r'[0-9]$');
 
 class RowOffer extends StatefulWidget {
   const RowOffer({
@@ -55,7 +57,7 @@ class RowOfferState extends State<RowOffer> {
     if (_shown.isShowing) _shown.hide();
   }
 
-  _Word? _typedId() {
+  _Before? _before() {
     final editor = widget.editor();
     if (editor == null || !editor.focus.hasFocus || !editor.collapsed) {
       return null;
@@ -64,47 +66,51 @@ class RowOfferState extends State<RowOffer> {
     if (para >= widget.model.paras.length) return null;
     final text = widget.model.paras[para].text;
     if (offset > text.length) return null;
-    final found = idBefore(text.substring(0, offset));
-    if (found == null || editor.linkAt((para: para, offset: found)) != null) {
-      return null;
-    }
-    return (
-      para: para,
-      start: found,
-      end: offset,
-      text: text.substring(found, offset),
-    );
+    final before = text.substring(0, offset);
+    return _digit.hasMatch(before) ? (para: para, text: before) : null;
+  }
+
+  bool get _current {
+    final word = _word;
+    final before = _before();
+    return word != null &&
+        before != null &&
+        before.para == word.para &&
+        before.text.length == word.end &&
+        before.text.substring(word.start) == word.text;
   }
 
   Future<void> _look() async {
-    final word = _typedId();
-    if (word == null) return close();
-    if (_left == (word.para, word.start)) return;
-    _left = null;
+    final before = _before();
+    if (before == null) return close();
     final asked = ++_asked;
-    final List<BridgeHit> hits;
+    final BridgeAnswer answer;
     try {
-      hits = (await widget.state.read(
-        query(BridgeQueryKind.rowsWithId, search: word.text),
-      )).hits;
+      answer = await widget.state.read(
+        query(BridgeQueryKind.idAtEnd, search: before.text),
+      );
     } on Object catch (error) {
       if (mounted) widget.state.readFailed(error);
       return;
     }
-    if (!mounted || asked != _asked) return;
-    if (_typedId() != word) return;
+    if (!mounted || asked != _asked || _before() != before) return;
     final known = [
-      for (final hit in hits)
+      for (final hit in answer.hits)
         if (hit.rowPage != null && hit.shownId != null) hit,
     ];
-    final place = widget.editor()?.caretRect((
-      para: word.para,
-      offset: word.start,
-    ));
-    if (known.isEmpty || place == null) return close();
+    final id = answer.text;
+    if (id == null || known.isEmpty) return close();
+    final end = before.text.length;
+    final start = end - id.length;
+    if (_left == (before.para, start)) return;
+    _left = null;
+    final editor = widget.editor();
+    final from = (para: before.para, offset: start);
+    final place = editor?.caretRect(from);
+    if (place == null || editor?.linkAt(from) != null) return close();
     setState(() {
       _place = place;
-      _word = word;
+      _word = (para: before.para, start: start, end: end, text: id);
       _hits = known;
       _at = 0;
     });
@@ -119,9 +125,8 @@ class RowOfferState extends State<RowOffer> {
   void _take(int index) {
     final word = _word;
     final editor = widget.editor();
-    if (word == null || editor == null || index >= _hits.length) {
-      return _leave();
-    }
+    if (word == null || editor == null || !_current) return close();
+    if (index >= _hits.length) return _leave();
     final hit = _hits[index];
     final place = hit.rowPage!;
     close();
@@ -143,8 +148,9 @@ class RowOfferState extends State<RowOffer> {
     width: 360,
   );
 
-  KeyEventResult key(KeyEvent event) =>
-      _shown.isShowing ? _picker.key(event) : KeyEventResult.ignored;
+  KeyEventResult key(KeyEvent event) => _shown.isShowing && _current
+      ? _picker.key(event)
+      : KeyEventResult.ignored;
 
   @override
   Widget build(BuildContext context) => OverlayPortal.overlayChildLayoutBuilder(

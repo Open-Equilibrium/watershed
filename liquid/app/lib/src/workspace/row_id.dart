@@ -5,62 +5,20 @@ import 'package:flutter/services.dart';
 
 import '../after_build.dart';
 import '../controls.dart';
+import '../entry_switch.dart';
+import '../format.dart';
 import '../rust/api/database.dart';
+import '../rust/api/workspace.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'field_panel.dart';
-import 'table_cells.dart';
+import 'lookup.dart';
 
 const longestPrefix = 10;
 
-final _key = RegExp('^([A-Za-z][A-Za-z0-9]{0,${longestPrefix - 1}})-[0-9]+\$');
-final _written = RegExp(
-  r'(?<![\p{L}\p{N}-])[A-Za-z][A-Za-z0-9]{0,9}-[0-9]{1,15}$',
-  unicode: true,
-);
 final _notInPrefix = RegExp('[^A-Za-z0-9]');
-final _number = RegExp(r'^(?:[A-Za-z][A-Za-z0-9]*[ -]?)?([0-9]{1,15})$');
-
-int? typedNumber(String typed) =>
-    int.tryParse(_number.firstMatch(typed.trim())?[1] ?? '');
-
-int? idBefore(String text) => _written.firstMatch(text)?.start;
-
-bool namesId(String typed, String? shownId) {
-  final number = typedNumber(typed);
-  return number != null &&
-      int.tryParse(typed.trim()) == null &&
-      (shownId?.endsWith('-$number') ?? false);
-}
-
-String suggestedPrefix(String table) {
-  final known = table
-      .replaceAll(_notInPrefix, '')
-      .replaceFirst(RegExp('^[0-9]+'), '')
-      .toUpperCase();
-  return known.length <= 3 ? known : known.substring(0, 3);
-}
-
-({BridgeField field, String prefix})? keysIn(
-  List<BridgeField> fields,
-  Iterable<BridgeRow> rows,
-) {
-  for (final field in fields) {
-    if (field.kind != BridgeFieldKind.text) continue;
-    final prefixes = {
-      for (final row in rows)
-        for (final cell in row.cells)
-          if (cell.field == field.id && (cell.value.text ?? '').isNotEmpty)
-            _key.firstMatch(cell.value.text!.trim())?[1]?.toUpperCase(),
-    };
-    if (prefixes.singleOrNull case final prefix?) {
-      return (field: field, prefix: prefix);
-    }
-  }
-  return null;
-}
 
 class RowIdView extends StatelessWidget {
   const RowIdView(this.cell, {super.key});
@@ -250,15 +208,11 @@ class _PrefixEditorState extends State<PrefixEditor> {
   );
 }
 
-class IdOffer {
-  const IdOffer({
-    required this.prefix,
-    required this.keys,
-    required this.onAdd,
-  });
+class NewId {
+  const NewId({required this.fields, required this.offer, required this.onAdd});
 
-  final String prefix;
-  final BridgeField? keys;
+  final List<BridgeField> fields;
+  final Future<BridgeIdOffer> Function(String? prefix) offer;
   final Future<void> Function(String name, String prefix, String? numbers)
   onAdd;
 }
@@ -266,13 +220,13 @@ class IdOffer {
 class IdForm extends StatefulWidget {
   const IdForm({
     super.key,
-    required this.offer,
+    required this.id,
     required this.name,
     required this.onKind,
     required this.onClose,
   });
 
-  final IdOffer offer;
+  final NewId id;
   final String name;
   final VoidCallback onKind;
   final VoidCallback onClose;
@@ -283,17 +237,11 @@ class IdForm extends StatefulWidget {
 
 class _IdFormState extends State<IdForm> {
   late final _name = TextEditingController(text: widget.name);
-  late final _prefix = TextEditingController.fromValue(
-    TextEditingValue(
-      text: widget.offer.prefix,
-      selection: TextSelection(
-        baseOffset: 0,
-        extentOffset: widget.offer.prefix.length,
-      ),
-    ),
-  );
+  final _prefix = TextEditingController();
   final _nameFocus = FocusNode(debugLabel: 'Field name');
   final _prefixFocus = FocusNode(debugLabel: 'ID prefix');
+  BridgeIdOffer? _offer;
+  var _offers = 0;
   var _fromKeys = false;
   var _adding = false;
   String? _refusal;
@@ -302,6 +250,7 @@ class _IdFormState extends State<IdForm> {
   void initState() {
     super.initState();
     afterBuild(_prefixFocus.requestFocus);
+    unawaited(_ask(null));
   }
 
   @override
@@ -313,16 +262,42 @@ class _IdFormState extends State<IdForm> {
     super.dispose();
   }
 
+  Future<void> _ask(String? prefix) async {
+    final asked = ++_offers;
+    final BridgeIdOffer offer;
+    try {
+      offer = await widget.id.offer(prefix);
+    } on Object catch (error) {
+      if (mounted && asked == _offers) setState(() => _refusal = '$error');
+      return;
+    }
+    if (!mounted || asked != _offers) return;
+    setState(() => _offer = offer);
+    if (prefix != null) return;
+    _prefix.value = TextEditingValue(
+      text: offer.prefix,
+      selection: TextSelection(
+        baseOffset: 0,
+        extentOffset: offer.prefix.length,
+      ),
+    );
+  }
+
+  void _prefixTyped() {
+    setState(() => _refusal = null);
+    unawaited(_ask(_prefix.text));
+  }
+
   Future<void> _add() async {
     final prefix = _prefix.text;
     if (_adding || prefix.isEmpty) return;
     _adding = true;
     final name = _name.text.trim();
     try {
-      await widget.offer.onAdd(
+      await widget.id.onAdd(
         name.isEmpty ? fieldKindName(BridgeFieldKind.id) : name,
         prefix,
-        _fromKeys ? widget.offer.keys?.id : null,
+        _fromKeys ? _offer?.column : null,
       );
     } on Object catch (error) {
       if (mounted) setState(() => _refusal = '$error');
@@ -352,102 +327,95 @@ class _IdFormState extends State<IdForm> {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final keys = widget.offer.keys;
-    return CallbackShortcuts(
-      bindings: {
-        const Keys(LogicalKeyboardKey.escape).activator: widget.onClose,
-      },
-      child: FloatingPanel(
-        key: const Key('field panel'),
-        width: 360,
-        padding: const EdgeInsets.all(WsMetrics.space4),
-        child: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _line(
-                'Name',
-                _InputBox(
-                  focus: _nameFocus,
-                  child: TextField(
-                    controller: _name,
-                    focusNode: _nameFocus,
-                    style: uiStyle(ws.text),
-                    decoration: const InputDecoration.collapsed(hintText: null),
-                    onSubmitted: (_) => unawaited(_add()),
-                  ),
-                ),
-              ),
-              _line(
-                'Kind',
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: SecondaryButton(
-                    key: const Key('id kind'),
-                    icon: fieldKindIcon(BridgeFieldKind.id),
-                    label: fieldKindName(BridgeFieldKind.id),
-                    onPressed: widget.onKind,
-                  ),
-                ),
-              ),
-              _line(
-                'Prefix',
-                _PrefixInput(
-                  text: _prefix,
-                  focus: _prefixFocus,
-                  refusal: _refusal,
-                  onChanged: () => setState(() => _refusal = null),
-                  onSubmit: () => unawaited(_add()),
-                ),
-              ),
-              if (keys != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: WsMetrics.space3),
-                  child: GestureDetector(
-                    key: const Key('id numbers'),
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => setState(() => _fromKeys = !_fromKeys),
-                    child: Row(
-                      spacing: WsMetrics.space2,
-                      children: [
-                        CellCheckbox(checked: _fromKeys),
-                        Expanded(
-                          child: Text(
-                            'Take the numbers from “${keys.name}”',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: compactStyle(ws.text),
-                          ),
-                        ),
-                      ],
+    final offer = _offer;
+    final keys = widget.id.fields.byId(offer?.column);
+    return FocusScope(
+      child: CallbackShortcuts(
+        bindings: {
+          const Keys(LogicalKeyboardKey.escape).activator: widget.onClose,
+        },
+        child: FloatingPanel(
+          key: const Key('field panel'),
+          width: 360,
+          padding: const EdgeInsets.all(WsMetrics.space4),
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _line(
+                  'Name',
+                  _InputBox(
+                    focus: _nameFocus,
+                    child: TextField(
+                      controller: _name,
+                      focusNode: _nameFocus,
+                      style: uiStyle(ws.text),
+                      decoration: const InputDecoration.collapsed(
+                        hintText: null,
+                      ),
+                      onSubmitted: (_) => unawaited(_add()),
                     ),
                   ),
                 ),
-              Text(
-                _fromKeys
-                    ? 'Rows without a number there go on after the highest '
-                          'one. Nobody can type into this field.'
-                    : 'Rows that are already there are numbered in the order '
-                          'they stand now. Nobody can type into this field.',
-                style: smallStyle(ws.textMuted),
-              ),
-              const SizedBox(height: WsMetrics.space4),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                spacing: WsMetrics.space2,
-                children: [
-                  GhostButton(label: 'Cancel', onPressed: widget.onClose),
-                  PrimaryButton(
-                    label: 'Add ID',
-                    onPressed: _prefix.text.isEmpty
-                        ? null
-                        : () => unawaited(_add()),
-                    disabledReason: 'An ID needs a prefix',
+                _line(
+                  'Kind',
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: SecondaryButton(
+                      key: const Key('id kind'),
+                      icon: fieldKindIcon(BridgeFieldKind.id),
+                      label: fieldKindName(BridgeFieldKind.id),
+                      onPressed: widget.onKind,
+                    ),
                   ),
-                ],
-              ),
-            ],
+                ),
+                _line(
+                  'Prefix',
+                  _PrefixInput(
+                    text: _prefix,
+                    focus: _prefixFocus,
+                    refusal: _refusal,
+                    onChanged: _prefixTyped,
+                    onSubmit: () => unawaited(_add()),
+                  ),
+                ),
+                if (offer != null && keys != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: WsMetrics.space3),
+                    child: EntrySwitch(
+                      key: const Key('id numbers'),
+                      name: 'Take the numbers from “${keys.name}”',
+                      label: 'Take the numbers from “${keys.name}”',
+                      on: _fromKeys,
+                      onChanged: (on) => setState(() => _fromKeys = on),
+                    ),
+                  ),
+                Text(
+                  '${switch (offer) {
+                    BridgeIdOffer(numbered: true) => 'The rows keep the numbers they have.',
+                    final offer? when _fromKeys && keys != null => 'Number from “${keys.name}”: ${plural(offer.fromColumn, 'row')}. New number after the highest: ${plural(offer.newNumbers, 'row')}.',
+                    _ => 'Rows that are already there are numbered in the order they stand now.',
+                  }} Nobody can type into this field.',
+                  style: smallStyle(ws.textMuted),
+                ),
+                const SizedBox(height: WsMetrics.space4),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  spacing: WsMetrics.space2,
+                  children: [
+                    GhostButton(label: 'Cancel', onPressed: widget.onClose),
+                    PrimaryButton(
+                      label: 'Add ID',
+                      onPressed: _prefix.text.isEmpty
+                          ? null
+                          : () => unawaited(_add()),
+                      disabledReason: 'An ID needs a prefix',
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),

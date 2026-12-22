@@ -17,6 +17,7 @@ import 'package:liquid/src/rust/api/role.dart';
 import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/rust/api/drawing.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
+import 'package:liquid/src/workspace/cell_values.dart' show numberValue;
 import 'package:liquid/src/workspace/workspace_state.dart' show mutation;
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
@@ -619,6 +620,16 @@ class FakeWorkspace implements LiquidWorkspace {
   }
 
   Completer<void>? agentWorkGate;
+
+  late BridgeIdOffer Function(String table, String? prefix) idOffer =
+      (table, prefix) => BridgeIdOffer(
+        prefix:
+            prefix ??
+            databases[table]!.name.toUpperCase().padRight(3).substring(0, 3),
+        numbered: false,
+        fromColumn: 0,
+        newNumbers: rows[table]!.length,
+      );
 
   @override
   Future<BridgeAnswer> query({required BridgeQuery query}) async {

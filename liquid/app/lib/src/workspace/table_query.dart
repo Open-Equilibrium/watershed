@@ -15,7 +15,6 @@ import '../theme/tokens.g.dart';
 import 'cell_values.dart';
 import 'field_panel.dart';
 import 'lookup.dart';
-import 'row_id.dart';
 import 'same_content.dart';
 import 'table_cells.dart';
 
@@ -514,19 +513,20 @@ class _FilterEditorState extends State<FilterEditor> {
     _field = field;
     _match = filter.matches;
     _value = filter.value;
-    final value = filter.value;
-    _show(switch (value?.kind) {
-      BridgeCellKind.number when field.kind == BridgeFieldKind.id =>
-        '${field.prefix}-${value!.number.toInt()}',
-      BridgeCellKind.number => numberText(widget.numbers, value!.number),
-      BridgeCellKind.date => switch (DateTime.tryParse(value!.text ?? '')) {
-        final day? => shownDays(widget.locale).format(day),
-        null => value.text ?? '',
-      },
-      BridgeCellKind.text => value!.text ?? '',
-      _ => '',
-    });
+    _show(_shownText(filter.value));
   }
+
+  String _shownText(BridgeCell? value) => switch (value?.kind) {
+    BridgeCellKind.number when _field.kind == BridgeFieldKind.id =>
+      '${_field.prefix}-${value!.number.toInt()}',
+    BridgeCellKind.number => numberText(widget.numbers, value!.number),
+    BridgeCellKind.date => switch (DateTime.tryParse(value!.text ?? '')) {
+      final day? => shownDays(widget.locale).format(day),
+      null => value.text ?? '',
+    },
+    BridgeCellKind.text => value!.text ?? '',
+    _ => '',
+  };
 
   void _show(String text) {
     if (writeText(_typed, TextEditingValue(text: text))) _replaced = true;
@@ -581,8 +581,12 @@ class _FilterEditorState extends State<FilterEditor> {
               : null;
         }
       case BridgeFieldKind.id:
-        final number = typedNumber(typed);
-        return number == null ? null : numberValue(number);
+        final saved = widget.filter;
+        return saved != null &&
+                saved.field == _field.id &&
+                typed == _shownText(saved.value)
+            ? saved.value
+            : textValue(BridgeCellKind.text, typed);
       case BridgeFieldKind.date:
         final day = parseDay(typed, widget.locale);
         return day == null
@@ -694,8 +698,6 @@ class _FilterEditorState extends State<FilterEditor> {
                 padding: const EdgeInsets.only(top: WsMetrics.space1),
                 child: Text(switch (_field.kind) {
                   BridgeFieldKind.date => 'This is not a date.',
-                  BridgeFieldKind.id =>
-                    'Type an ID such as ${_field.prefix}-1.',
                   _ => 'This is not a number.',
                 }, style: smallStyle(ws.danger)),
               ),
