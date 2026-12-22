@@ -13,6 +13,7 @@ pub mod database;
 pub mod details;
 pub mod drawing;
 pub mod events;
+pub mod file_database;
 pub mod files;
 pub mod git;
 pub mod github;

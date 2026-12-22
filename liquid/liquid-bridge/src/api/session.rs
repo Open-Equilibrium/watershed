@@ -20,6 +20,7 @@ use crate::api::details::{
     BridgeProjectScript, BridgeRepository, BridgeUsageLimits,
 };
 use crate::api::events::{BridgeDiffSection, BridgeEvent, BridgeEventKind};
+use crate::api::file_database::FileDatabase;
 use crate::api::files::{
     BridgeContentSearch, BridgeFileAsset, BridgeFileContents, BridgeFileListing,
 };
@@ -1834,6 +1835,29 @@ impl AgentSession {
 
     pub fn files_asset(&self, path: String) -> Result<BridgeFileAsset, String> {
         run(self.thread.read_asset(&path)).map(crate::convert::file_asset)
+    }
+
+    pub fn files_asset_part(
+        &self,
+        path: String,
+        offset: i64,
+        length: u32,
+    ) -> Result<crate::api::files::BridgeFilePart, String> {
+        let offset = u64::try_from(offset).map_err(|error| error.to_string())?;
+        run(self.thread.read_asset_part(&path, offset, length)).map(|part| {
+            crate::api::files::BridgeFilePart {
+                size: part.size.try_into().unwrap_or(i64::MAX),
+                bytes: part.bytes,
+            }
+        })
+    }
+
+    pub fn file_database(&self, path: String) -> Result<FileDatabase, String> {
+        if !cfg!(target_os = "macos") {
+            return Err("Database previews need macOS for now.".into());
+        }
+        let runtime = crate::opening::installed_app_runtime().map_err(crate::message::message)?;
+        FileDatabase::open(&runtime, &run(self.thread.read_asset(&path))?.bytes)
     }
 
     pub fn attachment_media(

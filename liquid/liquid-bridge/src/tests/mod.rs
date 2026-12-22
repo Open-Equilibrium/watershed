@@ -13,6 +13,7 @@ mod capability_sets;
 mod channel;
 mod convert;
 mod database;
+mod file_database;
 mod following;
 mod host;
 mod hosts;

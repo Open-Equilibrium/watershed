@@ -1695,6 +1695,7 @@ dependencies = [
  "oxc_syntax",
  "oxc_transformer",
  "rquickjs",
+ "rusqlite",
  "rustix",
  "serde",
  "serde_json",
