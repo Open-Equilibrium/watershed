@@ -171,6 +171,52 @@ fn connections_need_both_app_and_table_access_and_denials_only_disclose_the_alia
 }
 
 #[test]
+fn a_row_an_app_adds_gets_the_next_number_and_the_app_reads_it() {
+    let source = HABITS
+        .replace(
+            r#"db.table("tasks").insert({ title: args.title }); return "task";"#,
+            r#"db.table("tasks").insert({ title: args.title }); db.table("tasks").insert({ title: args.title }); return "tasks";"#,
+        )
+        .replace(
+            r#"db.table("tasks").list().length"#,
+            r#"db.table("tasks").list({ filter: { ID: "TASK-3" } }).map((row) => row.fields.ID)"#,
+        );
+    let (mut w, _, p) = app_workspace();
+    let (app, _) = create_app(&mut w, &p, &source);
+    let tasks = table(&mut w, &p, "Tasks").0;
+    field(&mut w, &tasks, "title", FieldKind::Text);
+    let add_row = |w: &mut Workspace| {
+        let add = Mutation::AddRow {
+            block: tasks.clone(),
+            place: liquid_core::Place::Last,
+            cells: Vec::new(),
+        };
+        apply(w, add).unwrap();
+    };
+    add_row(&mut w);
+    let ids = Mutation::AddIdField {
+        block: tasks.clone(),
+        place: liquid_core::Place::First,
+        name: "ID".into(),
+        prefix: "TASK".into(),
+        numbers: None,
+    };
+    apply(&mut w, ids).unwrap();
+    let bind = Mutation::BindAppConnection {
+        page: p.clone(),
+        block: app.clone(),
+        alias: "tasks".into(),
+        table: tasks.clone(),
+    };
+    apply(&mut w, bind).unwrap();
+    w.run_action(&p, &app, &owner_call(), "addTask", json!({"title":"t"}))
+        .unwrap();
+    assert_eq!(query_value(&mut w, &p, &app, "peek"), json!(["TASK-3"]));
+    add_row(&mut w);
+    assert_eq!(w.id_hits("TASK-4").unwrap().len(), 1);
+}
+
+#[test]
 fn deleting_an_app_for_good_leaves_nothing_of_it_in_the_store() {
     let (mut w, _, page) = app_workspace();
     let (app, view) = create_app(&mut w, &page, HABITS);
