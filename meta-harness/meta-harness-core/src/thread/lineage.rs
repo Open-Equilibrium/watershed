@@ -587,6 +587,18 @@ impl Thread {
         Ok(())
     }
 
+    pub async fn restart_session(&self) -> Result<(), String> {
+        self.disconnect().await?;
+        let instance = self.state().projection.thread["providerInstanceId"].clone();
+        self.client
+            .call(
+                "server.refreshProviders",
+                json!({"instanceId": instance, "cwd": self.folder(), "fresh": true}),
+            )
+            .await?;
+        Ok(())
+    }
+
     async fn stop_descendant(&self, child: &str) -> Result<(), String> {
         let shown = self
             .lineage()

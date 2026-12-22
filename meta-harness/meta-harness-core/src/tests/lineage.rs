@@ -231,6 +231,27 @@ async fn a_workflow_and_a_nested_subagent_stop_but_never_an_unrelated_thread() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_restart_detaches_the_session_and_reads_its_provider_again() {
+    let (fake, thread) = follow_answering(
+        projection(json!({
+            "thread": {"id": "thread-1", "providerInstanceId": "codex"},
+            "providerSessions": [{"id": "ps-1", "status": "running"}],
+        })),
+        1,
+        |_, _, id| vec![ok(id, json!({}))],
+    )
+    .await;
+    thread.restart_session().await.unwrap();
+    let sent = fake.payloads("orchestration.dispatchCommand");
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["type"], "provider-session.detach");
+    assert_eq!(sent[0]["providerSessionId"], "ps-1");
+    let read = fake.payloads("server.refreshProviders");
+    assert_eq!(read[0]["instanceId"], "codex");
+    assert_eq!(read[0]["fresh"], true);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn lineage_watches_wake_for_a_change_of_the_thread_or_its_shell_and_stop_when_dropped() {
     let (fake, thread) = follow_answering(projection(json!({})), 1, |tag, _, id| match tag {
         "orchestration.subscribeShell" => Vec::new(),

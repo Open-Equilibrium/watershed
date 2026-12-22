@@ -400,6 +400,7 @@ pub(crate) enum ThreadCall {
     },
     RunAutomationNow(String),
     Visit,
+    RestartSession,
     UsageLimits,
     Editors,
     OpenInEditor(String),

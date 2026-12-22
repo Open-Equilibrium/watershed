@@ -267,6 +267,7 @@ impl Thread {
             ThreadCall::SetAutomationEnabled { id: id.to_owned(), enabled };
         run_automation_now(id: &str) -> () => ThreadCall::RunAutomationNow(id.to_owned());
         visit() -> () => ThreadCall::Visit;
+        restart_session() -> () => ThreadCall::RestartSession;
         stop_subagent(subagent: &str) -> () => ThreadCall::StopSubagent(subagent.to_owned());
         open_in_editor(editor: &str) -> () => ThreadCall::OpenInEditor(editor.to_owned());
     }
