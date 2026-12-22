@@ -2981,8 +2981,8 @@ fn wire__crate__api__session__AgentHost_finish_sign_in_impl(
                 flutter_rust_bridge::for_generated::RustAutoOpaqueInner<AgentHost>,
             >>::sse_decode(&mut deserializer);
             let api_instance = <String>::sse_decode(&mut deserializer);
-            let api_flow = <String>::sse_decode(&mut deserializer);
-            let api_pasted = <String>::sse_decode(&mut deserializer);
+            let api_code =
+                <crate::api::provider_setup::BridgeSignInCode>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, String>((move || {
@@ -3003,8 +3003,7 @@ fn wire__crate__api__session__AgentHost_finish_sign_in_impl(
                     let output_ok = crate::api::session::AgentHost::finish_sign_in(
                         &*api_that_guard,
                         api_instance,
-                        api_flow,
-                        api_pasted,
+                        api_code,
                     )?;
                     std::result::Result::Ok(output_ok)
                 })())
@@ -9344,6 +9343,7 @@ fn wire__crate__api__session__AgentSession_finish_mcp_sign_in_impl(
                 flutter_rust_bridge::for_generated::RustAutoOpaqueInner<AgentSession>,
             >>::sse_decode(&mut deserializer);
             let api_server = <String>::sse_decode(&mut deserializer);
+            let api_provider_thread = <String>::sse_decode(&mut deserializer);
             let api_address = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
@@ -9365,6 +9365,7 @@ fn wire__crate__api__session__AgentSession_finish_mcp_sign_in_impl(
                     let output_ok = crate::api::session::AgentSession::finish_mcp_sign_in(
                         &*api_that_guard,
                         api_server,
+                        api_provider_thread,
                         api_address,
                     )?;
                     std::result::Result::Ok(output_ok)
@@ -26557,9 +26558,11 @@ impl SseDecode for crate::api::events::BridgeMcpSignIn {
 impl SseDecode for crate::api::session::BridgeMcpSignInPage {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_providerThread = <String>::sse_decode(deserializer);
         let mut var_url = <Option<String>>::sse_decode(deserializer);
         let mut var_signedInMs = <Option<i64>>::sse_decode(deserializer);
         return crate::api::session::BridgeMcpSignInPage {
+            provider_thread: var_providerThread,
             url: var_url,
             signed_in_ms: var_signedInMs,
         };
@@ -29358,6 +29361,23 @@ impl SseDecode for crate::api::workspace::BridgeShown {
             view: var_view,
             title: var_title,
             tabs: var_tabs,
+        };
+    }
+}
+
+impl SseDecode for crate::api::provider_setup::BridgeSignInCode {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_flow = <String>::sse_decode(deserializer);
+        let mut var_step = <String>::sse_decode(deserializer);
+        let mut var_asked =
+            <crate::api::provider_setup::BridgePastedBack>::sse_decode(deserializer);
+        let mut var_pasted = <String>::sse_decode(deserializer);
+        return crate::api::provider_setup::BridgeSignInCode {
+            flow: var_flow,
+            step: var_step,
+            asked: var_asked,
+            pasted: var_pasted,
         };
     }
 }
@@ -43440,6 +43460,7 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::events::BridgeMcpSignIn>
 impl flutter_rust_bridge::IntoDart for crate::api::session::BridgeMcpSignInPage {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
+            self.provider_thread.into_into_dart().into_dart(),
             self.url.into_into_dart().into_dart(),
             self.signed_in_ms.into_into_dart().into_dart(),
         ]
@@ -47106,6 +47127,29 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::workspace::BridgeShown>
     for crate::api::workspace::BridgeShown
 {
     fn into_into_dart(self) -> crate::api::workspace::BridgeShown {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::provider_setup::BridgeSignInCode {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.flow.into_into_dart().into_dart(),
+            self.step.into_into_dart().into_dart(),
+            self.asked.into_into_dart().into_dart(),
+            self.pasted.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::provider_setup::BridgeSignInCode
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::provider_setup::BridgeSignInCode>
+    for crate::api::provider_setup::BridgeSignInCode
+{
+    fn into_into_dart(self) -> crate::api::provider_setup::BridgeSignInCode {
         self
     }
 }
@@ -53148,6 +53192,7 @@ impl SseEncode for crate::api::events::BridgeMcpSignIn {
 impl SseEncode for crate::api::session::BridgeMcpSignInPage {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.provider_thread, serializer);
         <Option<String>>::sse_encode(self.url, serializer);
         <Option<i64>>::sse_encode(self.signed_in_ms, serializer);
     }
@@ -55210,6 +55255,16 @@ impl SseEncode for crate::api::workspace::BridgeShown {
         <String>::sse_encode(self.view, serializer);
         <String>::sse_encode(self.title, serializer);
         <Vec<crate::api::database::BridgeTab>>::sse_encode(self.tabs, serializer);
+    }
+}
+
+impl SseEncode for crate::api::provider_setup::BridgeSignInCode {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.flow, serializer);
+        <String>::sse_encode(self.step, serializer);
+        <crate::api::provider_setup::BridgePastedBack>::sse_encode(self.asked, serializer);
+        <String>::sse_encode(self.pasted, serializer);
     }
 }
 

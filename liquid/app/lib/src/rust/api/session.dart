@@ -230,8 +230,7 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<void> finishSignIn({
     required String instance,
-    required String flow,
-    required String pasted,
+    required BridgeSignInCode code,
   });
 
   Future<BridgeForceStop> forceStop({required String thread});
@@ -608,6 +607,7 @@ abstract class AgentSession implements RustOpaqueInterface {
 
   Future<PlatformInt64> finishMcpSignIn({
     required String server,
+    required String providerThread,
     required String address,
   });
 
@@ -831,19 +831,26 @@ class BridgeHostThread {
 }
 
 class BridgeMcpSignInPage {
+  final String providerThread;
   final String? url;
   final PlatformInt64? signedInMs;
 
-  const BridgeMcpSignInPage({this.url, this.signedInMs});
+  const BridgeMcpSignInPage({
+    required this.providerThread,
+    this.url,
+    this.signedInMs,
+  });
 
   @override
-  int get hashCode => url.hashCode ^ signedInMs.hashCode;
+  int get hashCode =>
+      providerThread.hashCode ^ url.hashCode ^ signedInMs.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is BridgeMcpSignInPage &&
           runtimeType == other.runtimeType &&
+          providerThread == other.providerThread &&
           url == other.url &&
           signedInMs == other.signedInMs;
 }

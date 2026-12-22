@@ -416,8 +416,7 @@ abstract class RustLibApi extends BaseApi {
   Future<void> crateApiSessionAgentHostFinishSignIn({
     required AgentHost that,
     required String instance,
-    required String flow,
-    required String pasted,
+    required BridgeSignInCode code,
   });
 
   Future<BridgeForceStop> crateApiSessionAgentHostForceStop({
@@ -1046,6 +1045,7 @@ abstract class RustLibApi extends BaseApi {
   Future<PlatformInt64> crateApiSessionAgentSessionFinishMcpSignIn({
     required AgentSession that,
     required String server,
+    required String providerThread,
     required String address,
   });
 
@@ -4552,8 +4552,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Future<void> crateApiSessionAgentHostFinishSignIn({
     required AgentHost that,
     required String instance,
-    required String flow,
-    required String pasted,
+    required BridgeSignInCode code,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -4564,8 +4563,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_String(instance, serializer);
-          sse_encode_String(flow, serializer);
-          sse_encode_String(pasted, serializer);
+          sse_encode_box_autoadd_bridge_sign_in_code(code, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -4578,7 +4576,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiSessionAgentHostFinishSignInConstMeta,
-        argValues: [that, instance, flow, pasted],
+        argValues: [that, instance, code],
         apiImpl: this,
       ),
     );
@@ -4587,7 +4585,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiSessionAgentHostFinishSignInConstMeta =>
       const TaskConstMeta(
         debugName: "AgentHost_finish_sign_in",
-        argNames: ["that", "instance", "flow", "pasted"],
+        argNames: ["that", "instance", "code"],
       );
 
   @override
@@ -9261,6 +9259,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Future<PlatformInt64> crateApiSessionAgentSessionFinishMcpSignIn({
     required AgentSession that,
     required String server,
+    required String providerThread,
     required String address,
   }) {
     return handler.executeNormal(
@@ -9272,6 +9271,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_String(server, serializer);
+          sse_encode_String(providerThread, serializer);
           sse_encode_String(address, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
@@ -9285,7 +9285,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiSessionAgentSessionFinishMcpSignInConstMeta,
-        argValues: [that, server, address],
+        argValues: [that, server, providerThread, address],
         apiImpl: this,
       ),
     );
@@ -9294,7 +9294,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiSessionAgentSessionFinishMcpSignInConstMeta =>
       const TaskConstMeta(
         debugName: "AgentSession_finish_mcp_sign_in",
-        argNames: ["that", "server", "address"],
+        argNames: ["that", "server", "providerThread", "address"],
       );
 
   @override
@@ -19867,6 +19867,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeSignInCode dco_decode_box_autoadd_bridge_sign_in_code(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_bridge_sign_in_code(raw);
+  }
+
+  @protected
   BridgeSignInStep dco_decode_box_autoadd_bridge_sign_in_step(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_bridge_sign_in_step(raw);
@@ -22969,11 +22975,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeMcpSignInPage dco_decode_bridge_mcp_sign_in_page(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 2)
-      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
     return BridgeMcpSignInPage(
-      url: dco_decode_opt_String(arr[0]),
-      signedInMs: dco_decode_opt_box_autoadd_i_64(arr[1]),
+      providerThread: dco_decode_String(arr[0]),
+      url: dco_decode_opt_String(arr[1]),
+      signedInMs: dco_decode_opt_box_autoadd_i_64(arr[2]),
     );
   }
 
@@ -24947,6 +24954,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       view: dco_decode_String(arr[1]),
       title: dco_decode_String(arr[2]),
       tabs: dco_decode_list_bridge_tab(arr[3]),
+    );
+  }
+
+  @protected
+  BridgeSignInCode dco_decode_bridge_sign_in_code(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return BridgeSignInCode(
+      flow: dco_decode_String(arr[0]),
+      step: dco_decode_String(arr[1]),
+      asked: dco_decode_bridge_pasted_back(arr[2]),
+      pasted: dco_decode_String(arr[3]),
     );
   }
 
@@ -30025,6 +30046,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeSignInCode sse_decode_box_autoadd_bridge_sign_in_code(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_bridge_sign_in_code(deserializer));
+  }
+
+  @protected
   BridgeSignInStep sse_decode_box_autoadd_bridge_sign_in_step(
     SseDeserializer deserializer,
   ) {
@@ -33690,9 +33719,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_providerThread = sse_decode_String(deserializer);
     var var_url = sse_decode_opt_String(deserializer);
     var var_signedInMs = sse_decode_opt_box_autoadd_i_64(deserializer);
-    return BridgeMcpSignInPage(url: var_url, signedInMs: var_signedInMs);
+    return BridgeMcpSignInPage(
+      providerThread: var_providerThread,
+      url: var_url,
+      signedInMs: var_signedInMs,
+    );
   }
 
   @protected
@@ -36093,6 +36127,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       view: var_view,
       title: var_title,
       tabs: var_tabs,
+    );
+  }
+
+  @protected
+  BridgeSignInCode sse_decode_bridge_sign_in_code(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_flow = sse_decode_String(deserializer);
+    var var_step = sse_decode_String(deserializer);
+    var var_asked = sse_decode_bridge_pasted_back(deserializer);
+    var var_pasted = sse_decode_String(deserializer);
+    return BridgeSignInCode(
+      flow: var_flow,
+      step: var_step,
+      asked: var_asked,
+      pasted: var_pasted,
     );
   }
 
@@ -43760,6 +43811,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_box_autoadd_bridge_sign_in_code(
+    BridgeSignInCode self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bridge_sign_in_code(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_bridge_sign_in_step(
     BridgeSignInStep self,
     SseSerializer serializer,
@@ -46661,6 +46721,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.providerThread, serializer);
     sse_encode_opt_String(self.url, serializer);
     sse_encode_opt_box_autoadd_i_64(self.signedInMs, serializer);
   }
@@ -48433,6 +48494,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.view, serializer);
     sse_encode_String(self.title, serializer);
     sse_encode_list_bridge_tab(self.tabs, serializer);
+  }
+
+  @protected
+  void sse_encode_bridge_sign_in_code(
+    BridgeSignInCode self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.flow, serializer);
+    sse_encode_String(self.step, serializer);
+    sse_encode_bridge_pasted_back(self.asked, serializer);
+    sse_encode_String(self.pasted, serializer);
   }
 
   @protected
@@ -54268,13 +54341,11 @@ class AgentHostImpl extends RustOpaque implements AgentHost {
 
   Future<void> finishSignIn({
     required String instance,
-    required String flow,
-    required String pasted,
+    required BridgeSignInCode code,
   }) => RustLib.instance.api.crateApiSessionAgentHostFinishSignIn(
     that: this,
     instance: instance,
-    flow: flow,
-    pasted: pasted,
+    code: code,
   );
 
   Future<BridgeForceStop> forceStop({required String thread}) => RustLib
@@ -55051,10 +55122,12 @@ class AgentSessionImpl extends RustOpaque implements AgentSession {
 
   Future<PlatformInt64> finishMcpSignIn({
     required String server,
+    required String providerThread,
     required String address,
   }) => RustLib.instance.api.crateApiSessionAgentSessionFinishMcpSignIn(
     that: this,
     server: server,
+    providerThread: providerThread,
     address: address,
   );
 

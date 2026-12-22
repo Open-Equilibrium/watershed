@@ -639,6 +639,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeSetupScript dco_decode_box_autoadd_bridge_setup_script(dynamic raw);
 
   @protected
+  BridgeSignInCode dco_decode_box_autoadd_bridge_sign_in_code(dynamic raw);
+
+  @protected
   BridgeSignInStep dco_decode_box_autoadd_bridge_sign_in_step(dynamic raw);
 
   @protected
@@ -1868,6 +1871,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeShown dco_decode_bridge_shown(dynamic raw);
+
+  @protected
+  BridgeSignInCode dco_decode_bridge_sign_in_code(dynamic raw);
 
   @protected
   BridgeSignInMethod dco_decode_bridge_sign_in_method(dynamic raw);
@@ -4098,6 +4104,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeSignInCode sse_decode_box_autoadd_bridge_sign_in_code(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeSignInStep sse_decode_box_autoadd_bridge_sign_in_step(
     SseDeserializer deserializer,
   );
@@ -5719,6 +5730,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeShown sse_decode_bridge_shown(SseDeserializer deserializer);
+
+  @protected
+  BridgeSignInCode sse_decode_bridge_sign_in_code(SseDeserializer deserializer);
 
   @protected
   BridgeSignInMethod sse_decode_bridge_sign_in_method(
@@ -8625,6 +8639,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_bridge_sign_in_code(
+    BridgeSignInCode self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_bridge_sign_in_step(
     BridgeSignInStep self,
     SseSerializer serializer,
@@ -10792,6 +10812,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_bridge_shown(BridgeShown self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_bridge_sign_in_code(
+    BridgeSignInCode self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_bridge_sign_in_method(
