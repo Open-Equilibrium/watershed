@@ -60,6 +60,7 @@ class _World {
   final steps = <String>[];
   final failures = <Object>[];
   CapabilityBlock? heldBack;
+  _Configuration? seen;
   late CapabilitiesSync sync;
 
   String version() => '{"command":"v${random.nextInt(3)}"}';
@@ -71,7 +72,7 @@ class _World {
 
   _Configuration get now => (
     config: {...model.config},
-    ids: {...model.ids},
+    ids: {for (final block in model.config.keys) block: model.idAt(block)},
     removed: {...model.removed},
   );
 
@@ -162,10 +163,16 @@ class _World {
       if (choices.isEmpty) return;
       final host = pick(choices);
       steps.add('take over all of ${host.name}');
-      final from = held[host.address]!;
+      final taken = links.hosts[host.address]!.blocks;
+      final agree = choices.every((choice) {
+        final theirs = links.hosts[choice.address]!.blocks;
+        return blocks.every((at) => sameVersion(theirs[at], taken[at]));
+      });
       await changing(host.takeOver!);
-      for (final block in model.config.keys) {
-        from.chosen[block] = idAt(block);
+      for (final from in agree ? choices : [host]) {
+        for (final block in model.config.keys) {
+          held[from.address]!.chosen[block] = idAt(block);
+        }
       }
       return;
     }
@@ -218,13 +225,19 @@ class _World {
   }
 
   Future<void> step() async {
-    for (final MapEntry(key: address, value: host) in held.entries) {
-      host.applied = links.applied.where((at) => at == address).length;
-    }
+    count();
     switch (random.nextInt(6)) {
       case 0 || 1 || 2:
         for (var i = random.nextInt(3); i >= 0; i--) {
           await edit();
+        }
+        if (random.nextBool()) {
+          links.during = () async {
+            steps.add('while sending');
+            seen = now;
+            await edit();
+            sync.edited();
+          };
         }
       case 3 || 4:
         await decide();
@@ -232,16 +245,30 @@ class _World {
         await disturb();
     }
     sync.edited();
-    await tester.pump(const Duration(milliseconds: 600));
-    await settle();
-    held.forEach(check);
+    for (var i = 0; i < 2; i++) {
+      await tester.pump(const Duration(milliseconds: 600));
+      await settle();
+      links.during = null;
+      seen ??= now;
+      held.forEach(check);
+      seen = null;
+      count();
+    }
     expect(failures, isEmpty, reason: '$steps');
+  }
+
+  void count() {
+    for (final MapEntry(key: address, value: host) in held.entries) {
+      host.applied = links.applied.where((at) => at == address).length;
+    }
   }
 
   bool live(String? id) =>
       id != null &&
-      (model.removed.contains(id) ||
-          model.config.keys.any((block) => idAt(block) == id));
+      [
+        seen!,
+        now,
+      ].any((at) => at.removed.contains(id) || at.ids.containsValue(id));
 
   bool known(_Held held) => {held.id, ...held.equal}.any(live);
 
@@ -253,7 +280,7 @@ class _World {
     for (final block in blocks) {
       final before = host.items[block];
       final version = now[block];
-      final id = idAt(block);
+      final id = seen!.config.containsKey(block) ? seen!.ids[block] : null;
       final why = '${block.name} on $address after $steps';
       final chosen = host.chosen.containsKey(block) && host.chosen[block] == id;
       if (before != null &&
@@ -269,7 +296,7 @@ class _World {
       if (applied &&
           id != null &&
           block != heldBack &&
-          sameVersion(version, model.config[block])) {
+          sameVersion(version, seen!.config[block])) {
         final own =
             host.own.contains(id) ||
             before != null && before.own && !known(before);
@@ -286,15 +313,15 @@ class _World {
       if (applied && id == null && live(from)) {
         fail('stays: $why');
       }
-      final moved = model.config.keys.any(
-        (at) => at != block && idAt(at) == from,
+      final moved = seen!.ids.entries.any(
+        (at) => at.key != block && at.value == from,
       );
       host.items[block] = (
         version: version,
         id: applied && !live(from) ? null : from,
         equal: {
           ...?before?.equal,
-          if (block == heldBack && sameVersion(version, model.config[block]))
+          if (block == heldBack && sameVersion(version, seen!.config[block]))
             id!,
         },
         own: (before?.own ?? false) && !(applied && moved),
@@ -312,7 +339,9 @@ void main() {
     for (var seed = 0; seed < 150; seed++) {
       final world = _World(tester, seed);
       await world.start();
+      world.seen = world.now;
       world.held.forEach(world.check);
+      world.seen = null;
       for (var step = 0; step < 60; step++) {
         world.steps.add('$seed.$step');
         await world.step();

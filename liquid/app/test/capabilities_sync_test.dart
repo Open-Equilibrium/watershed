@@ -1443,6 +1443,49 @@ void main() {
       expect(sync!.resultOf(github).differs, hasLength(1));
     });
 
+    for (final undone in [false, true]) {
+      testWidgets('an item ${undone ? 'undone' : 'renamed'} while it is sent '
+          'leaves the host', (tester) async {
+        model = FakeArea({deploy: 'y'});
+        await start().start();
+        await settle(tester);
+        model.create(instruction('Rev'), 'x');
+        links.during = () async {
+          model.config.remove(instruction('Rev'));
+          if (!undone) {
+            model.ids[instruction('Review')] = model.idAt(instruction('Rev'));
+            model.config[instruction('Review')] = 'x';
+          }
+          sync!.edited();
+        };
+        await edited(tester);
+        keeps(null, {deploy: 'y', instruction('Rev'): 'x'});
+        await edited(tester);
+        keeps(null, {deploy: 'y', if (!undone) instruction('Review'): 'x'});
+      });
+    }
+
+    testWidgets('a rename to a name the host uses itself, once undone, does '
+        'not cost the host its item', (tester) async {
+      model = FakeArea({codeReview: 'Review'});
+      links.hosts[null] = FakeHost({github: 'x', deploy: 'y'});
+      await start().start();
+      await settle(tester);
+      await sync!.takeOver(null, github);
+      await settle(tester);
+      final id = model.ids.remove(github)!;
+      for (final (from, to) in [(github, deploy), (deploy, github)]) {
+        model.ids
+          ..remove(from)
+          ..[to] = id;
+        model.config[to] = model.config.remove(from)!;
+        await edited(tester);
+      }
+      model.config.remove(github);
+      await edited(tester);
+      keeps(null, {codeReview: 'Review', github: 'x', deploy: 'y'});
+    });
+
     testWidgets('what a host holds without a record of who sent it is a '
         'difference to decide', (tester) async {
       model = FakeArea({deploy: 'y'});

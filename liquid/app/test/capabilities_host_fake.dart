@@ -149,6 +149,7 @@ class FakeHostLinks implements AgentHostLinks {
   final followed = <(String?, String)>[];
   final applied = <String?>[];
   Completer<void>? stall;
+  Future<void> Function()? during;
   final stallCompare = <String?, Completer<void>>{};
   final stallFollow = <String?, Completer<void>>{};
 
@@ -259,7 +260,11 @@ class FakeHostLinks implements AgentHostLinks {
     String? environment,
   }) async {
     final host = _on(address, environment);
-    return capabilitiesOf(host.blocks, sent: host.sent);
+    final held = capabilitiesOf(host.blocks, sent: host.sent);
+    final change = during;
+    during = null;
+    await change?.call();
+    return held;
   }
 
   BridgeCheck Function(String text) answer = (_) =>
@@ -410,10 +415,14 @@ class FakeArea implements CapabilitiesModel {
 
   @override
   Future<BridgeCapabilities> export() async {
-    final read = capabilitiesOf({
-      ...config,
-      ...versionsOf(_liquid),
-    }, sets: sets);
+    final read = capabilitiesOf(
+      {...config, ...versionsOf(_liquid)},
+      sets: sets,
+      sent: _sent({
+        for (final block in config.keys) block: idAt(block),
+        for (final block in versionsOf(_liquid).keys) block: null,
+      }),
+    );
     final stall = stallExport;
     stallExport = null;
     await stall?.future;
@@ -453,46 +462,51 @@ class FakeArea implements CapabilitiesModel {
   Future<ForHost> forHost({
     required Set<CapabilityBlock> held,
     required BridgeSent? sent,
-    required Set<CapabilityBlock> sending,
+    required Map<CapabilityBlock, String?> sending,
   }) async {
     final ours = sent?.workspace == area ? sent : null;
     final before = {
       for (final entry in ours?.blocks ?? const <BridgeSentBlock>[])
-        blockAt(entry.block): entry,
+        blockAt(entry.block): entry.id,
     };
     final had = {...?ours?.own};
-    final known = {...config.keys.map(idAt), ...removed};
+    final known = {...config.keys.map(idAt), ...removed, ...sending.values};
     bool left(CapabilityBlock block) =>
         held.contains(block) &&
-        switch (before[block]) {
-          null => true,
-          BridgeSentBlock(:final id) =>
-            id != null && had.contains(id) && !known.contains(id),
-        };
+        (!before.containsKey(block) ||
+            had.contains(before[block]) && !known.contains(before[block]));
     return (
       leave: {
         for (final block in held)
           if (left(block) &&
-              (!sending.contains(block) || before.containsKey(block)))
+              (!sending.containsKey(block) || before.containsKey(block)))
             block,
       },
-      sent: BridgeSent(
-        workspace: area,
-        blocks: [
-          for (final block in sending)
-            BridgeSentBlock(
-              block: BridgeBlock(kind: block.kind, name: block.name),
-              id: config.containsKey(block) ? idAt(block) : null,
-            ),
-        ],
+      sent: _sent(
+        sending,
         own: {
           ...had.where(known.contains),
-          for (final block in sending)
-            if (config.containsKey(block) && left(block)) idAt(block),
-        }.toList(),
+          for (final MapEntry(key: block, value: id) in sending.entries)
+            if (left(block)) ?id,
+        },
       ),
     );
   }
+
+  BridgeSent _sent(
+    Map<CapabilityBlock, String?> ids, {
+    Set<String> own = const {},
+  }) => BridgeSent(
+    workspace: area,
+    blocks: [
+      for (final MapEntry(key: block, value: id) in ids.entries)
+        BridgeSentBlock(
+          block: BridgeBlock(kind: block.kind, name: block.name),
+          id: id,
+        ),
+    ],
+    own: [...own],
+  );
 
   @override
   Future<Set<String>> unknownSets(Set<String> ids) async => ids.difference({
