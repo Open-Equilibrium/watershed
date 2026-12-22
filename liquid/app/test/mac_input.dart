@@ -9,6 +9,7 @@ class MacInput {
   final WidgetTester tester;
   final _coming = Queue<Map<dynamic, dynamic>>();
   var _read = 0;
+  var _client = -1;
 
   String text = '';
   int _base = 0;
@@ -32,7 +33,10 @@ class MacInput {
     if (_read > log.length) _read = 0;
     for (; _read < log.length; _read++) {
       final MethodCall(:method, :arguments) = log[_read];
-      if (method == 'TextInput.setClient') _coming.clear();
+      if (method == 'TextInput.setClient') {
+        _coming.clear();
+        _client = (arguments as List<dynamic>).first as int;
+      }
       if (method == 'TextInput.setEditingState') {
         _coming.add(arguments as Map<dynamic, dynamic>);
       }
@@ -66,7 +70,7 @@ class MacInput {
       SystemChannels.textInput.name,
       codec.encodeMethodCall(
         MethodCall('TextInputClient.updateEditingStateWithDeltas', [
-          -1,
+          _client,
           {
             'deltas': [
               {
