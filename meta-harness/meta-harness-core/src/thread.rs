@@ -31,8 +31,8 @@ mod tool_use;
 
 pub use activity::{BackgroundKind, BackgroundTask, LimitPause, RunPhase, ThreadActivity};
 pub use details::{
-    Automation, FileShell, HostResources, LocalServer, Pace, RemoteOpenTarget, RunStatus, Schedule,
-    ScheduleKind, UsageLimits, UsageWindow,
+    Automation, Delivery, FileShell, HostResources, LocalServer, Pace, RemoteOpenTarget, RunStatus,
+    Schedule, ScheduleKind, UsageLimits, UsageWindow,
 };
 pub(crate) use details::{editor_ids, routine};
 pub use lineage::{Group, Lineage, LineageRow, Relation};
@@ -140,7 +140,7 @@ impl Drop for Follower {
 }
 
 #[derive(Clone, Copy)]
-enum Delivery {
+enum Dispatch {
     Auto { steer: bool },
     Queued,
     Fresh,
@@ -322,18 +322,18 @@ impl Thread {
     ) -> Result<(), String> {
         let (text, context) = crate::composer::message(text, &outgoing)?;
         let mut compacting = false;
-        let delivery = if outgoing.fresh {
-            Delivery::Fresh
+        let dispatch = if outgoing.fresh {
+            Dispatch::Fresh
         } else if outgoing.compact && !compacts(&text) {
             compacting = self.compact_once().await?;
-            Delivery::Queued
+            Dispatch::Queued
         } else {
-            Delivery::Auto { steer }
+            Dispatch::Auto { steer }
         };
         self.post(
             &fresh_id("msg"),
             &text,
-            delivery,
+            dispatch,
             &outgoing.attachments,
             context,
         )
@@ -359,7 +359,7 @@ impl Thread {
             .post(
                 &fresh_id("msg"),
                 "/compact",
-                Delivery::Compaction,
+                Dispatch::Compaction,
                 &[],
                 None,
             )
@@ -376,7 +376,7 @@ impl Thread {
         if self.state().projection.prompts().contains_key(id) {
             return Ok(());
         }
-        self.post(id, text, Delivery::Auto { steer }, &[], None)
+        self.post(id, text, Dispatch::Auto { steer }, &[], None)
             .await
     }
 
@@ -384,15 +384,15 @@ impl Thread {
         &self,
         id: &str,
         text: &str,
-        delivery: Delivery,
+        dispatch: Dispatch,
         attachments: &[Attachment],
         context: Option<Value>,
     ) -> Result<(), String> {
         let running = self.state().projection.runs.iter().any(active);
-        let queued = match delivery {
-            Delivery::Queued => true,
-            Delivery::Auto { steer: true } | Delivery::Compaction => false,
-            Delivery::Auto { steer: false } | Delivery::Fresh => running,
+        let queued = match dispatch {
+            Dispatch::Queued => true,
+            Dispatch::Auto { steer: true } | Dispatch::Compaction => false,
+            Dispatch::Auto { steer: false } | Dispatch::Fresh => running,
         };
         let (mode, intent) = match (queued, running) {
             (true, _) => (json!({"type": "queue_after_active"}), None),
@@ -414,10 +414,10 @@ impl Thread {
         if let Some(context) = context {
             command["context"] = context;
         }
-        match delivery {
-            Delivery::Fresh => command["freshContext"] = json!(true),
-            Delivery::Compaction => command["idleCompaction"] = json!("onReturn"),
-            Delivery::Auto { .. } | Delivery::Queued => {}
+        match dispatch {
+            Dispatch::Fresh => command["freshContext"] = json!(true),
+            Dispatch::Compaction => command["idleCompaction"] = json!("onReturn"),
+            Dispatch::Auto { .. } | Dispatch::Queued => {}
         }
         self.dispatch(command).await
     }
@@ -431,7 +431,7 @@ impl Thread {
         self.post(
             id,
             text,
-            Delivery::Auto { steer: false },
+            Dispatch::Auto { steer: false },
             &[],
             Some(context),
         )

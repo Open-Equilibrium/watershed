@@ -9,10 +9,12 @@ class SettingMenu extends StatelessWidget {
     required this.title,
     required this.shown,
     required this.entries,
+    this.disabledReason,
   });
 
   final String title;
   final String shown;
+  final String? disabledReason;
   final List<MenuEntry> Function(ValueChanged<VoidCallback> choose) entries;
 
   @override
@@ -20,12 +22,14 @@ class SettingMenu extends StatelessWidget {
     width: 240,
     end: true,
     fromChecked: true,
+    enabled: disabledReason == null,
     entries: entries,
     onSelected: (change) => change(),
     trigger: (open) => SecondaryButton(
       label: shown,
       semanticsLabel: '$title: $shown',
       onPressed: open,
+      disabledReason: disabledReason,
     ),
   );
 }

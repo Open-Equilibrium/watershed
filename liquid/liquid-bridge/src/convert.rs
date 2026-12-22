@@ -237,6 +237,7 @@ pub(crate) fn request(pending: PendingRequest) -> BridgeRequest {
                 options: options
                     .into_iter()
                     .map(|o| BridgeApprovalOption {
+                        for_project: o.for_project(),
                         decision: o.decision,
                         label: visible_name(&o.label),
                         warning: o.warning.map(|warning| visible(&warning)),
@@ -1113,11 +1114,13 @@ pub(crate) fn automations(tasks: Vec<Automation>) -> Vec<BridgeAutomation> {
             next_run_ms: task.next_run_ms.map(int),
             last_run: match task.last_run {
                 RunStatus::Never => BridgeRunStatus::Never,
+                RunStatus::Queued => BridgeRunStatus::Queued,
                 RunStatus::Running => BridgeRunStatus::Running,
                 RunStatus::Succeeded => BridgeRunStatus::Succeeded,
                 RunStatus::Failed => BridgeRunStatus::Failed,
             },
             blocked_by_policy: task.blocked_by_policy.map(|reason| visible(&reason)),
+            delivery: task.delivery.mirror(),
         })
         .collect()
 }

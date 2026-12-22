@@ -88,6 +88,8 @@ pub struct NewRoutine {
     pub title: String,
     pub prompt: String,
     pub schedule: crate::thread::Schedule,
+    #[serde(default)]
+    pub delivery: crate::Delivery,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]

@@ -39,6 +39,7 @@ class _ThreadProblemsState extends State<ThreadProblems> with Listening {
       _thread.model,
       _thread.providers,
       _thread.startRoot,
+      widget.state.hostNotices.updates,
     ]) {
       listen(source, _read);
     }

@@ -138,6 +138,8 @@ pub struct HostSettings {
     pub worktree_policy_overrides: bool,
     pub workflows: bool,
     #[serde(default)]
+    pub auto_update_providers: bool,
+    #[serde(default)]
     pub merge_method: DefaultMergeMethod,
     #[serde(default)]
     pub remove_agent_credits: bool,
@@ -176,6 +178,8 @@ pub struct HostSettingsPatch {
     pub worktree_on_merge: Option<bool>,
     pub worktree_unchanged: Option<bool>,
     pub workflows: Option<bool>,
+    #[serde(default)]
+    pub auto_update_providers: Option<bool>,
     pub merge_method: Option<DefaultMergeMethod>,
     pub remove_agent_credits: Option<bool>,
     pub git_fetch_seconds: Option<u32>,
@@ -260,6 +264,7 @@ impl HostSettings {
                 Some("custom" | "off")
             ),
             workflows: flag(&settings["workflowsEnabled"], false),
+            auto_update_providers: flag(&settings["autoUpdateProviders"], false),
             merge_method: parse(
                 &settings["pullRequestMergeMethod"],
                 DefaultMergeMethod::LastSelected,
@@ -371,6 +376,7 @@ impl HostSettingsPatch {
                 some(&self.auto_resume_limited_threads),
             ),
             ("workflowsEnabled", some(&self.workflows)),
+            ("autoUpdateProviders", some(&self.auto_update_providers)),
             ("promptSuggestionsEnabled", some(&self.suggest_prompts)),
             ("snoozeLimitedThreads", some(&self.snooze_limited_threads)),
             (

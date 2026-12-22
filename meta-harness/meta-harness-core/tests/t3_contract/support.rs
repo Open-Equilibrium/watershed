@@ -97,6 +97,7 @@ pub(crate) fn every_hour(title: &str, prompt: &str) -> NewRoutine {
             weekdays: Vec::new(),
             run_at: None,
         },
+        delivery: Delivery::Queue,
     }
 }
 

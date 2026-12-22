@@ -2,7 +2,7 @@ use std::time::{Duration, Instant};
 
 use super::t3::{Home, scripted, start, stop, until};
 use crate::api::browser::{BridgeBrowserViewport, BridgeBrowserViewportKind};
-use crate::api::details::{BridgeSchedule, BridgeScheduleKind};
+use crate::api::details::{BridgeDelivery, BridgeSchedule, BridgeScheduleKind};
 use crate::api::git::{
     BridgeIssueQuery, BridgeIssueRef, BridgePullRequestFilter, BridgeViewedChange,
 };
@@ -48,7 +48,13 @@ fn a_persistent_agent_keeps_its_instructions_routines_and_mentions_until_removed
             weekdays: vec![weekday],
             run_at: None,
         };
-        host.agent_routine_add(name(), "Nightly".into(), "check".into(), schedule)
+        host.agent_routine_add(
+            name(),
+            "Nightly".into(),
+            "check".into(),
+            schedule,
+            BridgeDelivery::Queue,
+        )
     };
     assert_eq!(add(-1).unwrap_err(), "A weekday is 0 to 6.");
     let routine = add(1).unwrap();
@@ -225,6 +231,10 @@ fn a_session_reaches_its_files_browser_and_place_and_refuses_what_is_not_its_own
     assert_eq!(session.stop_server(1, 70_000), Err(no_port));
     assert!(session.run_automation_now("none".into()).is_err());
     assert!(session.set_automation_enabled("none".into(), true).is_err());
+    assert_eq!(
+        session.set_automation_delivery("none".into(), BridgeDelivery::SteerOrStart),
+        Err("This thread no longer has that automation.".to_owned())
+    );
 
     assert_eq!(session.browser_tabs_subscribe(), Ok(vec![]));
     let wide = BridgeBrowserViewport {

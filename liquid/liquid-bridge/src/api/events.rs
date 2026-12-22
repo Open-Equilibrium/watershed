@@ -167,11 +167,14 @@ pub struct BridgeApproval {
     pub options: Vec<BridgeApprovalOption>,
 }
 
+#[flutter_rust_bridge::frb]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeApprovalOption {
     pub decision: String,
     pub label: String,
     pub warning: Option<String>,
+    #[frb(default = false)]
+    pub for_project: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -6,10 +6,14 @@ use futures_util::FutureExt;
 use serde_json::{Value, json};
 
 mod attachments;
+pub(crate) mod github_accounts;
 pub(crate) mod model_fallback;
+pub(crate) mod notices;
 pub(crate) mod project_settings;
 pub(crate) mod projects;
 pub(crate) mod provider_status;
+pub(crate) mod provider_update;
+pub(crate) mod tool_approvals;
 pub(crate) mod usage;
 pub(crate) mod workflows;
 
@@ -41,6 +45,7 @@ pub struct Host {
     server: tokio::sync::Mutex<Server>,
     pub(crate) client: Client,
     origin: String,
+    account_edits: tokio::sync::Mutex<()>,
 }
 
 pub(crate) fn each(value: &Value) -> impl Iterator<Item = &Value> {
@@ -58,6 +63,7 @@ impl Host {
             origin: server.origin.clone(),
             server: tokio::sync::Mutex::new(server),
             client,
+            account_edits: tokio::sync::Mutex::default(),
         })
     }
 

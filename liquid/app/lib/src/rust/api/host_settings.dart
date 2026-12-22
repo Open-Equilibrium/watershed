@@ -40,6 +40,7 @@ class BridgeHostSettings {
   final bool worktreeUnchanged;
   final bool worktreePolicyOverrides;
   final bool workflows;
+  final bool autoUpdateProviders;
   final BridgeDefaultMergeMethod mergeMethod;
   final bool removeAgentCredits;
   final int gitFetchSeconds;
@@ -74,6 +75,7 @@ class BridgeHostSettings {
     required this.worktreeUnchanged,
     required this.worktreePolicyOverrides,
     required this.workflows,
+    this.autoUpdateProviders = false,
     required this.mergeMethod,
     required this.removeAgentCredits,
     required this.gitFetchSeconds,
@@ -110,6 +112,7 @@ class BridgeHostSettings {
       worktreeUnchanged.hashCode ^
       worktreePolicyOverrides.hashCode ^
       workflows.hashCode ^
+      autoUpdateProviders.hashCode ^
       mergeMethod.hashCode ^
       removeAgentCredits.hashCode ^
       gitFetchSeconds.hashCode ^
@@ -148,6 +151,7 @@ class BridgeHostSettings {
           worktreeUnchanged == other.worktreeUnchanged &&
           worktreePolicyOverrides == other.worktreePolicyOverrides &&
           workflows == other.workflows &&
+          autoUpdateProviders == other.autoUpdateProviders &&
           mergeMethod == other.mergeMethod &&
           removeAgentCredits == other.removeAgentCredits &&
           gitFetchSeconds == other.gitFetchSeconds &&
@@ -183,6 +187,7 @@ class BridgeHostSettingsPatch {
   final bool? worktreeOnMerge;
   final bool? worktreeUnchanged;
   final bool? workflows;
+  final bool? autoUpdateProviders;
   final BridgeDefaultMergeMethod? mergeMethod;
   final bool? removeAgentCredits;
   final int? gitFetchSeconds;
@@ -217,6 +222,7 @@ class BridgeHostSettingsPatch {
     this.worktreeOnMerge,
     this.worktreeUnchanged,
     this.workflows,
+    this.autoUpdateProviders,
     this.mergeMethod,
     this.removeAgentCredits,
     this.gitFetchSeconds,
@@ -256,6 +262,7 @@ class BridgeHostSettingsPatch {
       worktreeOnMerge.hashCode ^
       worktreeUnchanged.hashCode ^
       workflows.hashCode ^
+      autoUpdateProviders.hashCode ^
       mergeMethod.hashCode ^
       removeAgentCredits.hashCode ^
       gitFetchSeconds.hashCode ^
@@ -294,6 +301,7 @@ class BridgeHostSettingsPatch {
           worktreeOnMerge == other.worktreeOnMerge &&
           worktreeUnchanged == other.worktreeUnchanged &&
           workflows == other.workflows &&
+          autoUpdateProviders == other.autoUpdateProviders &&
           mergeMethod == other.mergeMethod &&
           removeAgentCredits == other.removeAgentCredits &&
           gitFetchSeconds == other.gitFetchSeconds &&

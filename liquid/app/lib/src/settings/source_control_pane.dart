@@ -8,6 +8,7 @@ import '../rust/api/session.dart';
 import '../rust/api/host_settings.dart';
 import '../session/backend.dart';
 import '../theme/tokens.g.dart';
+import 'github_accounts_section.dart';
 import 'host_model_row.dart';
 import 'host_settings_pane.dart';
 import 'number_field.dart';
@@ -150,6 +151,7 @@ class SourceControlPane extends StatelessWidget {
             ),
           ),
         ),
+        GitHubAccountsSection(host: host),
       ],
     ),
   );
@@ -252,6 +254,7 @@ const sourceControlWriterModelText = SettingText(
 const sourceControlTexts = [
   followPullRequestTemplatesText,
   sourceControlWriterModelText,
+  githubAccountsText,
   defaultMergeMethodText,
   removeAgentCreditsText,
   gitFetchIntervalText,
