@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -391,6 +392,37 @@ void main() {
       ..ask(BrowserPopup(Uri.parse('http://localhost:3000/help')));
     await tester.pumpAndSettle();
     expect(chat.engines.last, isNot(same(page)));
+  });
+
+  testWidgets('a relayed page’s popup to its own port opens, and one to '
+      'another port waits for Open, also in a duplicate', (tester) async {
+    final chat = await showChat(tester);
+    await chat.state.addHost('studio', FakeAgentHost()..environment = 'studio');
+    await chat.state.openThread('thread-1', address: 'studio', root: acmeRoot);
+    await tester.pumpAndSettle();
+    final session = chat.state.thread.session! as FakeSession;
+    List<String> relays() => [
+      for (final call in session.calls)
+        if (call.startsWith('preview open')) call,
+    ];
+    await chat.openPanel('Browser');
+    await chat.browseTo('localhost:3000');
+    final page = chat.engines.last;
+    page.ask(BrowserPopup(Uri.parse('http://localhost:3000/help')));
+    await tester.pumpAndSettle();
+    expect(chat.engines.last.loads, [Uri.parse('http://localhost:3000/help')]);
+    expect(relays(), ['preview open 3000', 'preview open 3000']);
+
+    page.ask(BrowserPopup(Uri.parse('http://localhost:9200/')));
+    await tester.pumpAndSettle();
+    expect(chat.engines.last.loads, isEmpty);
+    expect(chat.addressText, 'http://localhost:9200/');
+    await tap(tester, chat.tab('localhost:9200'), buttons: kSecondaryButton);
+    await tap(tester, find.text('Duplicate'));
+    expect(chat.engines.last.loads, isEmpty);
+    expect(relays(), hasLength(2));
+    await tap(tester, find.text('Open'));
+    expect(relays().last, 'preview open 9200');
   });
 
   testWidgets('a server page’s sign-in opens in this computer’s browser only '
