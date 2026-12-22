@@ -46,16 +46,18 @@ fn a_client_told_only_the_news_holds_the_same_list_as_the_host() {
     let news = host.news(now.clone(), client.revision().as_deref());
     assert_eq!((news.threads.len(), news.removed.len()), (0, 0));
     client.take(news);
-    for change in [listed(7_000, 9_000), listed(7_001, 9_001)] {
-        now.push(change);
-        now.remove(0);
-        in_order(&mut now);
-        let lost = host.news(now.clone(), client.revision().as_deref());
-        drop(lost);
+    for (lost, first) in [(1, 7_000), (2, 8_000)] {
+        for id in first..=first + lost {
+            now.push(listed(id, 2_000 + id as u64));
+            now.remove(0);
+            in_order(&mut now);
+            let news = host.news(now.clone(), client.revision().as_deref());
+            if id == first + lost {
+                assert!(!news.partial, "{lost} lost answers bring the whole list");
+                assert_eq!(client.take(sent(&news)), now, "{lost}");
+            }
+        }
     }
-    let news = host.news(now.clone(), client.revision().as_deref());
-    assert!(!news.partial, "a lost answer is followed by the whole list");
-    assert_eq!(client.take(news), now);
 }
 
 #[tokio::test]
