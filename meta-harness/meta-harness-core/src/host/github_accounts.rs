@@ -28,6 +28,13 @@ pub struct AccountCandidate {
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct AccountProject {
+    pub root: String,
+    pub repository: String,
+    pub inherited: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct BrokenAccount {
     pub account: String,
     pub error: Option<String>,
@@ -43,6 +50,8 @@ pub struct GitHubAccountHost {
     pub environment_variable: Option<String>,
     pub overrides: Vec<AccountOverride>,
     pub candidates: Vec<AccountCandidate>,
+    #[serde(default)]
+    pub projects: Vec<AccountProject>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -180,6 +189,16 @@ fn account_host(
         active: logins.active,
         logins: logins.selectable,
     }
+        projects: each(projects)
+            .filter_map(|project| {
+                let (owner, name) = repository_on(host, project)?;
+                Some(AccountProject {
+                    root: text(&project["workspaceRoot"]),
+                    repository: format!("{owner}/{name}"),
+                    inherited: effective_account(choice, &logins, &owner),
+                })
+            })
+            .collect(),
 }
 
 fn repository_on(host: &str, project: &Value) -> Option<(String, String)> {

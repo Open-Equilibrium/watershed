@@ -75,7 +75,7 @@ pub use git::{
 };
 pub use handoff::{Handoff, HandoffOption, ProjectChoice};
 pub use host::github_accounts::{
-    AccountCandidate, AccountOverride, AccountRule, AccountRuleKind, BrokenAccount,
+    AccountCandidate, AccountOverride, AccountProject, AccountRule, AccountRuleKind, BrokenAccount,
     GitHubAccountHost,
 };
 pub use host::model_fallback::ModelFallback;

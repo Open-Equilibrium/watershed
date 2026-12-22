@@ -16,7 +16,7 @@ fn login(account: &str, active: bool, authenticated: bool) -> Value {
 }
 
 fn project(owner: &str, name: &str) -> Value {
-    json!({"repositoryIdentity": {"canonicalKey": format!("github.com/{owner}/{name}"),
+    json!({"workspaceRoot": format!("/work/{name}"), "repositoryIdentity": {"canonicalKey": format!("github.com/{owner}/{name}"),
         "provider": "github", "owner": owner, "name": name}})
 }
 
@@ -75,6 +75,20 @@ fn a_github_host_lists_its_logins_its_overrides_and_what_can_still_be_overridden
             (Repository, "me/notes", Some("work")),
         ],
         "an override starts on the first login that changes something"
+    );
+    let projects: Vec<_> = github
+        .projects
+        .iter()
+        .map(|found| (&*found.root, &*found.repository, found.inherited.as_deref()))
+        .collect();
+    assert_eq!(
+        projects,
+        [
+            ("/work/Site", "acme/site", Some("work")),
+            ("/work/App", "acme/app", Some("work")),
+            ("/work/notes", "me/notes", Some("home")),
+        ],
+        "a project without its own rule follows its owner"
     );
     assert_eq!(hosts[1].host, "ghe.example");
     assert!(hosts[1].logins.is_empty() && !hosts[1].overrides[0].signed_in);

@@ -25,6 +25,13 @@ pub struct BridgeAccountCandidate {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeAccountProject {
+    pub root: String,
+    pub repository: String,
+    pub inherited: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeBrokenAccount {
     pub account: String,
     pub error: Option<String>,
@@ -40,6 +47,7 @@ pub struct BridgeGitHubAccountHost {
     pub environment_variable: Option<String>,
     pub overrides: Vec<BridgeAccountOverride>,
     pub candidates: Vec<BridgeAccountCandidate>,
+    pub projects: Vec<BridgeAccountProject>,
 }
 
 impl AgentHost {
