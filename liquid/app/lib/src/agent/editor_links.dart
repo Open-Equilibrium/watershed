@@ -2,6 +2,7 @@ import 'dart:io';
 
 import '../rust/api/files.dart';
 import '../session/backend.dart';
+import '../session/session_state.dart';
 import 'session_menus.dart' show systemOpen;
 
 const _editorLabels = {
@@ -86,6 +87,40 @@ String remoteEditorUrl(
 
 typedef _Route = ({BridgeRemoteOpenTarget target, String folder, String place});
 
+Future<EditorLinks?> threadEditors(SessionState state) async {
+  final session = state.thread.session;
+  if (session == null) return null;
+  final address = state.thread.address;
+  try {
+    return await EditorLinks.read(
+      session,
+      local: address == null,
+      computer: state.hostOf(null),
+      place: address == null ? null : state.hostLabel?.call(address),
+    );
+  } on Object catch (error) {
+    state.notify(NoticeLevel.warning, 'Could not list the editors: $error');
+    return null;
+  }
+}
+
+Future<void> openInFavorite(
+  SessionState state,
+  String? favorite, {
+  String? path,
+}) async {
+  final links = await threadEditors(state);
+  if (links == null) return;
+  final editor = links.preferred(favorite, file: path != null);
+  if (editor == null) {
+    return state.notify(
+      NoticeLevel.warning,
+      links.unavailable ?? 'No installed editors found',
+    );
+  }
+  await links.openWith(state, editor, path: path);
+}
+
 class EditorLinks {
   const EditorLinks._(this._session, this.editors, {this.unavailable})
     : _route = null;
@@ -123,6 +158,29 @@ class EditorLinks {
       [...editors.where(_remoteCapable)],
       (target: target, folder: shell.folder, place: where),
     );
+  }
+
+  String? preferred(String? saved, {bool file = false}) =>
+      editors.contains(saved)
+      ? saved
+      : editors
+            .where((editor) => !file || editor != 'file-manager')
+            .firstOrNull;
+
+  Future<void> openWith(
+    SessionState state,
+    String editor, {
+    String? path,
+  }) async {
+    try {
+      state.notify(NoticeLevel.info, await open(editor, path: path));
+    } on Object catch (error) {
+      state.notify(
+        NoticeLevel.error,
+        'Could not open ${path ?? 'the folder'} in ${editorName(editor)}: '
+        '$error',
+      );
+    }
   }
 
   Future<String> open(String editor, {String? path}) async {
