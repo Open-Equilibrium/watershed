@@ -16,6 +16,7 @@ void main() {
       (int, int) start = (1024, 1366),
       Size panel = const Size(880, 600),
       double? ratio,
+      double scale = 1,
     }) {
       final result = resizeFromRail(
         (width: start.$1, height: start.$2),
@@ -23,6 +24,7 @@ void main() {
         panel,
         edge,
         aspectRatio: ratio,
+        scale: scale,
       );
       expect(
         (result.width, result.height),
@@ -32,6 +34,8 @@ void main() {
     }
 
     drag(west, const Offset(60, 0), (964, 1366));
+    drag(west, const Offset(60, 0), (784, 1366), scale: 0.5);
+    drag(east, const Offset(60, 0), (1264, 1366), scale: 0.5);
     drag(west, const Offset(-60, 0), (1024, 1366), start: (964, 1366));
     drag(west, const Offset(200, 0), (768, 1366));
     drag(east, const Offset(-60, 0), (964, 1366));

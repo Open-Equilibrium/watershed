@@ -69,7 +69,7 @@ final class BrowserTests: XCTestCase {
     spin("the page loads", until: { !view.isLoading && view.url == url }, line: line)
   }
 
-  func asks(_ script: String, _ view: BrowserView, in world: WKContentWorld = .page) -> Any? {
+  func asks(_ script: String, _ view: WKWebView, in world: WKContentWorld = .page) -> Any? {
     var answer: Any??
     view.evaluateJavaScript(script, in: nil, in: world) { answer = .some(try? $0.get()) }
     spin("the page answers", until: { answer != nil })

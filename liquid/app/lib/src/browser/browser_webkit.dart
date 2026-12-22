@@ -179,6 +179,9 @@ class WebKitBrowserEngine implements BrowserEngine {
   Future<void> zoom(double factor) => _call('zoom', {'factor': factor});
 
   @override
+  Future<void> layout(double? width) => _call('layout', {'width': width});
+
+  @override
   Future<BrowserFind> find(String query, BrowserFindStep step) async =>
       browserFindOf(
         '${await _run('($_findScript)(${jsonEncode(query)}, ${step.delta})')}',

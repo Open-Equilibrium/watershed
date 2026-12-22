@@ -55,7 +55,8 @@ class BrowserMiniPlayer extends StatefulWidget {
 }
 
 class _BrowserMiniPlayerState extends State<BrowserMiniPlayer> {
-  Rect? _frame;
+  Rect? _chosen;
+  var _frame = Rect.zero;
   StreamSubscription<String>? _failures;
 
   @override
@@ -79,7 +80,30 @@ class _BrowserMiniPlayerState extends State<BrowserMiniPlayer> {
     super.dispose();
   }
 
+  Size _shaped(double width, Size page, Size most, {double? least}) {
+    final shape = page.width / page.height;
+    final fitted = math.min(
+      math.max(width, least ?? _min.height * shape),
+      math.max(1.0, math.min(most.width, most.height * shape)),
+    );
+    return Size(fitted, fitted / shape);
+  }
+
   Rect _fit(Rect frame, Size area) {
+    if (widget.page?.layoutSize case final page?) {
+      final size = _shaped(
+        frame.width,
+        page,
+        Size(area.width - 2 * _gap, area.height - 2 * _gap),
+        least: math.min(frame.width, _min.height * page.width / page.height),
+      );
+      return Rect.fromLTWH(
+        frame.left.clamp(_gap, math.max(_gap, area.width - _gap - size.width)),
+        frame.top.clamp(_gap, math.max(_gap, area.height - _gap - size.height)),
+        size.width,
+        size.height,
+      );
+    }
     final width = frame.width.clamp(
       math.min(_min.width, area.width),
       math.max(_min.width, area.width - 2 * _gap),
@@ -105,10 +129,53 @@ class _BrowserMiniPlayerState extends State<BrowserMiniPlayer> {
   }
 
   void _move(Offset delta, Size area) =>
-      setState(() => _frame = _fit(_frame!.shift(delta), area));
+      setState(() => _chosen = _frame = _fit(_frame.shift(delta), area));
+
+  void _resizeShaped(_Side side, Offset delta, Size area, Size page) {
+    final frame = _frame;
+    final shape = page.width / page.height;
+    final width =
+        frame.width +
+        (side.right
+            ? delta.dx
+            : side.left
+            ? -delta.dx
+            : 0);
+    final height =
+        frame.height +
+        (side.bottom
+            ? delta.dy
+            : side.top
+            ? -delta.dy
+            : 0);
+    final across = side.left || side.right;
+    final size = _shaped(
+      across && (side.top || side.bottom)
+          ? (width + height / shape) / (1 + 1 / (shape * shape))
+          : across
+          ? width
+          : height * shape,
+      page,
+      Size(
+        side.left ? frame.right - _gap : area.width - _gap - frame.left,
+        side.top ? frame.bottom - _gap : area.height - _gap - frame.top,
+      ),
+    );
+    setState(
+      () => _chosen = _frame = Rect.fromLTWH(
+        side.left ? frame.right - size.width : frame.left,
+        side.top ? frame.bottom - size.height : frame.top,
+        size.width,
+        size.height,
+      ),
+    );
+  }
 
   void _resize(_Side side, Offset delta, Size area) {
-    var frame = _frame!;
+    if (widget.page?.layoutSize case final page?) {
+      return _resizeShaped(side, delta, area, page);
+    }
+    var frame = _frame;
     var left = frame.left;
     var top = frame.top;
     var right = frame.right;
@@ -118,32 +185,42 @@ class _BrowserMiniPlayerState extends State<BrowserMiniPlayer> {
     if (side.top) top = math.min(top + delta.dy, bottom - _min.height);
     if (side.bottom) bottom = math.max(bottom + delta.dy, top + _min.height);
     frame = Rect.fromLTRB(left, top, right, bottom);
-    setState(() => _frame = _fit(frame, area));
+    setState(() => _chosen = _frame = _fit(frame, area));
+  }
+
+  Rect _first(Size area) {
+    final page = widget.page?.layoutSize;
+    final size = page == null ? _start : _shaped(_start.width, page, _start);
+    return Rect.fromLTWH(
+      area.width - _gap - size.width,
+      area.height - _gap - size.height,
+      size.width,
+      size.height,
+    );
   }
 
   @override
   Widget build(BuildContext context) => Positioned.fill(
-    child: LayoutBuilder(
-      builder: (context, box) {
-        final area = box.biggest;
-        final frame = _fit(
-          _frame ??
-              Rect.fromLTWH(
-                area.width - _gap - _start.width,
-                area.height - _gap - _start.height,
-                _start.width,
-                _start.height,
-              ),
-          area,
-        );
-        _frame = frame;
-        return Stack(
-          children: [
-            Positioned.fromRect(rect: frame, child: _player(context, area)),
-          ],
-        );
-      },
-    ),
+    child: switch (widget.page) {
+      final page? => ListenableBuilder(
+        listenable: page,
+        builder: (context, _) => _placed(),
+      ),
+      null => _placed(),
+    },
+  );
+
+  Widget _placed() => LayoutBuilder(
+    builder: (context, box) {
+      final area = box.biggest;
+      final frame = _fit(_chosen ?? _first(area), area);
+      _frame = frame;
+      return Stack(
+        children: [
+          Positioned.fromRect(rect: frame, child: _player(context, area)),
+        ],
+      );
+    },
   );
 
   Widget _player(BuildContext context, Size area) {
@@ -264,7 +341,12 @@ class _FloatingPage extends StatelessWidget {
       final BrowserStatus(:url, :failure, :loading) = page.status;
       return Stack(
         children: [
-          Positioned.fill(child: BrowserPageView(page: page)),
+          Positioned.fill(
+            child: BrowserPageView(
+              page: page,
+              layoutWidth: page.layoutSize.width,
+            ),
+          ),
           if (url != null && failure != null && !loading)
             Positioned.fill(
               child: BrowserUnreachable(

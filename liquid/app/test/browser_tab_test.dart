@@ -1264,8 +1264,16 @@ void main() {
     );
   });
 
-  Size pageSize(WidgetTester tester) =>
+  Size drawnSize(WidgetTester tester) =>
       tester.getSize(find.byKey(const Key('browser view')));
+
+  Size pageSize(WidgetTester tester) {
+    final drawn = drawnSize(tester);
+    final width = engine.layouts.lastOrNull;
+    if (width == null) return drawn;
+    final height = drawn.height * width / drawn.width;
+    return Size(width, height.roundToDouble());
+  }
 
   String fieldText(WidgetTester tester, String key) => tester
       .widget<EditableText>(
@@ -1366,72 +1374,34 @@ void main() {
     expect(after.size, before.size);
   });
 
-  testWidgets('the resize handles stay on the frame edges while it scrolls', (
-    tester,
-  ) async {
-    await openExample(tester, device: true);
-    await tap(tester, find.byKey(const Key('device preset')));
-    await tap(tester, find.text('iPad Pro'));
-    final before = tester.getRect(find.byKey(const Key('browser view')));
-    await tester.dragFrom(const Offset(800, 450), const Offset(-150, 0));
-    await tester.pumpAndSettle();
-    final page = tester.getRect(find.byKey(const Key('browser view')));
-    expect(page.left, lessThan(before.left));
-    expect(
-      tester.getRect(find.byKey(const Key('viewport resize east rail'))).left,
-      closeTo(page.right, 0.5),
-    );
-  });
-
-  testWidgets('a preset larger than the panel is shown at its size, and '
-      'dragging each edge moves that edge with the pointer', (tester) async {
+  testWidgets('a preset larger than the panel is scaled to fit, and dragging '
+      'an edge moves that edge with the pointer', (tester) async {
     await openExample(tester, device: true);
     await tap(tester, find.byKey(const Key('device preset')));
     await tap(tester, find.text('iPad Pro'));
     final view = find.byKey(const Key('browser view'));
+    Rect rail(String edge) =>
+        tester.getRect(find.byKey(Key('viewport resize $edge rail')));
     final before = tester.getRect(view);
-    expect(before.size, const Size(1024, 1366));
-    final west = tester.getRect(
-      find.byKey(const Key('viewport resize west rail')),
-    );
-    await tester.dragFrom(Offset(west.center.dx, 300), const Offset(60, 0));
-    await tester.pumpAndSettle();
-    final inward = tester.getRect(view);
-    expect(inward.left - before.left, closeTo(60, 0.5));
-    expect(inward.right, closeTo(before.right, 0.5));
-    final back = tester.getRect(
-      find.byKey(const Key('viewport resize west rail')),
-    );
-    await tester.dragFrom(Offset(back.center.dx, 300), const Offset(-60, 0));
-    await tester.pumpAndSettle();
-    final outward = tester.getRect(view);
-    expect(outward.left, closeTo(before.left, 0.5));
-    expect(outward.right, closeTo(before.right, 0.5));
+    expect(before.height, 514);
+    expect(before.width, closeTo(514 * 1024 / 1366, 0.5));
+    expect(engine.layouts.last, 1024);
+    expect(rail('east').left, closeTo(before.right, 0.5));
+    expect(rail('west').right, closeTo(before.left, 0.5));
 
-    await tester.dragFrom(const Offset(800, 450), const Offset(-300, 0));
+    await tester.dragFrom(rail('east').center, const Offset(60, 0));
     await tester.pumpAndSettle();
-    final scrolled = tester.getRect(view);
-    final east = tester.getRect(
-      find.byKey(const Key('viewport resize east rail')),
+    final wider = tester.getRect(view);
+    expect(wider.right - before.right, closeTo(60, 1));
+    expect(before.left - wider.left, closeTo(60, 1));
+    expect(fieldText(tester, 'viewport height'), '1366');
+    expect(
+      engine.layouts.last,
+      double.parse(fieldText(tester, 'viewport width')),
     );
-    await tester.dragFrom(Offset(east.center.dx, 300), const Offset(-60, 0));
+    await tester.dragFrom(rail('west').center, const Offset(60, 0));
     await tester.pumpAndSettle();
-    final shorter = tester.getRect(view);
-    expect(shorter.right - scrolled.right, closeTo(-60, 0.5));
-    expect(shorter.left, closeTo(scrolled.left, 0.5));
-
-    await tester.dragFrom(const Offset(800, 450), const Offset(0, -1000));
-    await tester.pumpAndSettle();
-    final lower = tester.getRect(view);
-    expect(lower.top, lessThan(scrolled.top));
-    final south = tester.getRect(
-      find.byKey(const Key('viewport resize south rail')),
-    );
-    await tester.dragFrom(south.center, const Offset(0, -60));
-    await tester.pumpAndSettle();
-    final flatter = tester.getRect(view);
-    expect(flatter.bottom - lower.bottom, closeTo(-60, 0.5));
-    expect(flatter.top, closeTo(lower.top, 0.5));
+    expect(tester.getRect(view).width, closeTo(before.width, 1));
   });
 
   testWidgets('a device preset lays the page out at its size, Rotate swaps '
@@ -1441,7 +1411,7 @@ void main() {
     await tap(tester, find.byKey(const Key('device preset')));
     await tap(tester, find.text('iPhone SE'));
     expect(pageSize(tester), const Size(375, 667));
-    expect(tester.getRect(find.byKey(const Key('browser view'))).height, 667);
+    expect(drawnSize(tester).height, 514);
     await tap(tester, find.byTooltip('Rotate viewport'));
     expect(pageSize(tester), const Size(667, 375));
     expectOne(find.text('iPhone SE'));
@@ -1536,6 +1506,25 @@ void main() {
     await tap(tester, find.text('iPad Mini'));
     await typeField(tester, 'viewport width', '300');
     expect(fieldText(tester, 'viewport height'), '400');
+  });
+
+  testWidgets('zoom enlarges a device frame that keeps its size in pixels, '
+      'until it fills the panel', (tester) async {
+    await show(tester);
+    await showSized(tester, '400', '300');
+    expect(drawnSize(tester), const Size(400, 300));
+    await page.zoomIn();
+    await tester.pumpAndSettle();
+    expect(drawnSize(tester).width, closeTo(440, 0.5));
+    expect(engine.layouts.last, closeTo(440, 0.001));
+    expect(fieldText(tester, 'viewport width'), '400');
+    for (var i = 0; i < 6; i++) {
+      await page.zoomIn();
+      await tester.pumpAndSettle();
+    }
+    expect(drawnSize(tester).height, closeTo(514, 0.5));
+    await choose(tester, 'Hide device toolbar');
+    expect(engine.layouts.last, isNull);
   });
 
   testWidgets('hiding the device toolbar, from its Close button or the … menu, '

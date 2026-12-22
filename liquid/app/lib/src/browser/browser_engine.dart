@@ -199,6 +199,8 @@ abstract interface class BrowserEngine {
 
   Future<void> zoom(double factor);
 
+  Future<void> layout(double? width);
+
   Future<BrowserFind> find(String query, BrowserFindStep step);
 
   Future<void> clearFind();
@@ -432,6 +434,22 @@ class BrowserPage extends ChangeNotifier {
     if (_picking) unawaited(cancelPick());
     if (_status.url == null) return;
     await _call('zoom the page', () => _engine.zoom(factor));
+  }
+
+  double? _layoutWidth;
+  Size? _shownAt;
+
+  Size get layoutSize => switch (_viewport) {
+    final viewport? => Size(viewport.width * _zoom, viewport.height * _zoom),
+    null => _shownAt ?? const Size(1280, 800),
+  };
+
+  void shownAt(Size size) => _shownAt = size;
+
+  void layOut(double? width) {
+    if (_disposed || width == _layoutWidth) return;
+    _layoutWidth = width;
+    unawaited(_call('scale the page', () => _engine.layout(width)));
   }
 
   void setViewport(DeviceViewport? viewport) {

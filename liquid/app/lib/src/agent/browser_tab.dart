@@ -24,7 +24,6 @@ import '../workspace/document_find.dart';
 import 'browser_annotation_box.dart';
 import 'browser_capture_toast.dart';
 import 'browser_device_frame.dart';
-import 'browser_device_handles.dart';
 import 'browser_device_toolbar.dart';
 import 'browser_empty.dart';
 import 'browser_page_cards.dart';
@@ -98,7 +97,6 @@ class _BrowserTabState extends State<BrowserTab> {
   final _findText = TextEditingController();
   final _findFocus = FocusNode(debugLabel: 'browser find');
   final _annotateFocus = FocusNode(debugLabel: 'browser annotate');
-  final _deviceScroll = DeviceScroll();
   final _bodyKey = GlobalKey();
   final _pageKey = GlobalKey();
   var _finding = false;
@@ -152,7 +150,6 @@ class _BrowserTabState extends State<BrowserTab> {
     _findText.dispose();
     _findFocus.dispose();
     _annotateFocus.dispose();
-    _deviceScroll.dispose();
     super.dispose();
   }
 
@@ -368,22 +365,32 @@ class _BrowserTabState extends State<BrowserTab> {
     final body = _bodyKey.currentContext?.size ?? const Size(1024, 768);
     widget.page.setViewport(
       viewport == null
-          ? widget.defaults.viewport ?? responsiveDeviceViewport(body)
+          ? widget.defaults.viewport ??
+                responsiveDeviceViewport(body, zoom: widget.page.zoom)
           : null,
     );
   }
 
   Widget _page(DeviceViewport? viewport) {
+    final page = widget.page;
     final view = KeyedSubtree(
       key: _pageKey,
-      child: BrowserPageView(page: widget.page),
+      child: BrowserPageView(
+        page: page,
+        layoutWidth: viewport == null ? null : page.layoutSize.width,
+      ),
     );
     return viewport == null
-        ? view
+        ? LayoutBuilder(
+            builder: (context, box) {
+              page.shownAt(box.biggest);
+              return view;
+            },
+          )
         : DeviceViewportFrame(
             viewport: viewport,
-            onChanged: widget.page.setViewport,
-            scroll: _deviceScroll,
+            zoom: page.zoom,
+            onChanged: page.setViewport,
             child: view,
           );
   }
@@ -783,9 +790,10 @@ class BrowserOffers extends StatelessWidget {
 }
 
 class BrowserPageView extends StatelessWidget {
-  const BrowserPageView({super.key, required this.page});
+  const BrowserPageView({super.key, required this.page, this.layoutWidth});
 
   final BrowserPage page;
+  final double? layoutWidth;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -808,6 +816,33 @@ class BrowserPageView extends StatelessWidget {
               ],
             ),
           )
-        : page.view,
+        : _LaidOutPage(page: page, width: layoutWidth),
   );
+}
+
+class _LaidOutPage extends StatefulWidget {
+  const _LaidOutPage({required this.page, required this.width});
+
+  final BrowserPage page;
+  final double? width;
+
+  @override
+  State<_LaidOutPage> createState() => _LaidOutPageState();
+}
+
+class _LaidOutPageState extends State<_LaidOutPage> {
+  @override
+  void initState() {
+    super.initState();
+    widget.page.layOut(widget.width);
+  }
+
+  @override
+  void didUpdateWidget(_LaidOutPage old) {
+    super.didUpdateWidget(old);
+    widget.page.layOut(widget.width);
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.page.view;
 }
