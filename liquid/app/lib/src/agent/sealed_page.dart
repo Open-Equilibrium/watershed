@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
-import 'end_page.dart';
+import '../browser/end_page.dart';
 import 'sealed_navigation.dart';
 
 const sealedPageFailure = 'LiquidPageFailure';

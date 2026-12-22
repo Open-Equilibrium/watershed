@@ -6,13 +6,13 @@ import 'package:flutter/widgets.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
-import '../agent/end_page.dart';
 import '../rust/api/browser.dart';
 import 'browser_address.dart';
 import 'browser_engine.dart';
 import 'browser_failure.dart';
 import 'browser_pick.dart';
 import 'browser_pick_script.dart';
+import 'end_page.dart';
 
 BrowserEngine webKitBrowserEngine(BrowserReport report) =>
     WebKitBrowserEngine(report);
