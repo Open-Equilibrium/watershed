@@ -471,6 +471,12 @@ abstract class AgentSession implements RustOpaqueInterface {
 
   Future<void> browserClose({required String tab});
 
+  Future<String> browserDownloadSave({
+    required String tab,
+    required String id,
+    required String name,
+  });
+
   Future<void> browserInput({
     required String connection,
     required String message,
@@ -491,6 +497,12 @@ abstract class AgentSession implements RustOpaqueInterface {
   Future<void> browserTabsStop();
 
   Future<List<BridgeServerBrowserTab>> browserTabsSubscribe();
+
+  Future<void> browserUpload({
+    required String tab,
+    required String chooser,
+    required List<BridgeBrowserUpload> files,
+  });
 
   Stream<BridgeBrowserViewItem> browserView({
     required String connection,

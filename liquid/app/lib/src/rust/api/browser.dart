@@ -7,10 +7,54 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `dimension`
+// These functions are ignored because they are not marked as `pub`: `dimension`, `keep`, `uploads`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `BrowserState`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 // These functions are ignored (category: IgnoreBecauseOwnerTyShouldIgnore): `default`
+
+Future<String> browserKeepDownload({
+  required String file,
+  required String name,
+}) => RustLib.instance.api.crateApiBrowserBrowserKeepDownload(
+  file: file,
+  name: name,
+);
+
+class BridgeBrowserDownload {
+  final String id;
+  final String name;
+
+  const BridgeBrowserDownload({required this.id, required this.name});
+
+  @override
+  int get hashCode => id.hashCode ^ name.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeBrowserDownload &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name;
+}
+
+class BridgeBrowserUpload {
+  final String path;
+  final String mimeType;
+
+  const BridgeBrowserUpload({required this.path, required this.mimeType});
+
+  @override
+  int get hashCode => path.hashCode ^ mimeType.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeBrowserUpload &&
+          runtimeType == other.runtimeType &&
+          path == other.path &&
+          mimeType == other.mimeType;
+}
 
 class BridgeBrowserViewItem {
   final BridgeBrowserViewKind kind;
@@ -79,6 +123,8 @@ class BridgeServerBrowserTab {
   final BridgeServerBrowserTabState state;
   final PlatformInt64? failureCode;
   final String? failure;
+  final BridgeBrowserDownload? download;
+  final String? opener;
   final bool canGoBack;
   final bool canGoForward;
   final bool agent;
@@ -96,6 +142,8 @@ class BridgeServerBrowserTab {
     required this.state,
     this.failureCode,
     this.failure,
+    this.download,
+    this.opener,
     required this.canGoBack,
     required this.canGoForward,
     required this.agent,
@@ -115,6 +163,8 @@ class BridgeServerBrowserTab {
       state.hashCode ^
       failureCode.hashCode ^
       failure.hashCode ^
+      download.hashCode ^
+      opener.hashCode ^
       canGoBack.hashCode ^
       canGoForward.hashCode ^
       agent.hashCode ^
@@ -136,6 +186,8 @@ class BridgeServerBrowserTab {
           state == other.state &&
           failureCode == other.failureCode &&
           failure == other.failure &&
+          download == other.download &&
+          opener == other.opener &&
           canGoBack == other.canGoBack &&
           canGoForward == other.canGoForward &&
           agent == other.agent &&
