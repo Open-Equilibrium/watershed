@@ -6,7 +6,6 @@ import 'package:flutter/widgets.dart' show EdgeInsets, StringCharacters;
 import 'css_beside.dart';
 import 'css_box.dart';
 import 'css_break.dart';
-import 'css_hyphens.dart';
 import 'css_inline.dart';
 import 'css_shape.dart';
 import 'css_style.dart';
@@ -75,7 +74,7 @@ final class TextPart extends Part {
   double baseline = 0;
   double around = 0;
   double spread = 0;
-  bool dashed = false;
+  String sign = '';
 
   @override
   void lower(double by) {
@@ -86,9 +85,8 @@ final class TextPart extends Part {
 
   bool get ellipsis => piece < 0;
 
-  String text(List<Piece> pieces) => ellipsis
-      ? '…'
-      : '${pieces[piece].text.substring(from, to)}${dashed ? hyphenSign : ''}';
+  String text(List<Piece> pieces) =>
+      ellipsis ? '…' : '${pieces[piece].text.substring(from, to)}$sign';
 }
 
 final class InlineLines {
@@ -453,7 +451,7 @@ final class LinePlacer {
         last.rect.right == _x) {
       last
         ..to = unit.to
-        ..dashed = unit.dashed
+        ..sign = unit.sign
         ..rect = Rect.fromLTRB(
           last.rect.left,
           last.rect.top,
@@ -463,7 +461,7 @@ final class LinePlacer {
     } else if (!unit.tab && unit.to > unit.from) {
       final part = TextPart(unit.piece, unit.from, unit.to)
         ..spread = spread
-        ..dashed = unit.dashed
+        ..sign = unit.sign
         ..baseline = state.shift
         ..rect = Rect.fromLTRB(
           _x,
@@ -550,9 +548,9 @@ double placeIn(
   TextPart part,
   int offset,
 ) {
-  if (offset == part.to) return part.rect.width;
+  if (offset == part.to && part.sign.isEmpty) return part.rect.width;
   if (part.ellipsis) return offset > part.from ? part.rect.width : 0;
-  if (part.dashed && offset > part.to) return part.rect.width;
+  if (part.sign.isNotEmpty && offset > part.to) return part.rect.width;
   final piece = pieces[part.piece];
   final blanks = part.spread == 0
       ? 0

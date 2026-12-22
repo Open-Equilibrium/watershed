@@ -24,17 +24,17 @@ final class Unit {
     this.dash = 0,
     this.guessed = false,
     this.closing = false,
-    this.dashed = false,
+    this.sign = '',
   });
 
-  Unit withDash() => Unit(
+  Unit withDash(String sign) => Unit(
     piece,
     from: from,
     to: to,
     width: width + dash,
     space: space,
     ends: ends,
-    dashed: true,
+    sign: sign,
   );
 
   Unit kerned(double kern) => Unit(
@@ -76,7 +76,7 @@ final class Unit {
   final double dash;
   final bool guessed;
   final bool closing;
-  final bool dashed;
+  final String sign;
 }
 
 typedef Sizes = double Function(int piece);
@@ -187,7 +187,7 @@ void _split(
       : piece.style.str('hyphens', 'manual');
   final dash = hyphens == 'none' || !_soft(piece.text, hyphens)
       ? 0.0
-      : shaper.shape(hyphenSign, piece.style).width;
+      : shaper.shape(shaper.hyphen(piece.style), piece.style).width;
   double dashAt(int at) {
     final head = piece.text.substring(offset(start), offset(at));
     return dash +
@@ -466,7 +466,9 @@ final class LineBreaker {
       } else if (end < _units.length && !unit.tab) {
         units[at] = _closing(unit);
       }
-      if (unit.dash > 0 && end < _units.length) units[at] = unit.withDash();
+      if (unit.dash > 0 && end < _units.length) {
+        units[at] = unit.withDash(shaper.hyphen(piece.style));
+      }
       break;
     }
     var x = before;

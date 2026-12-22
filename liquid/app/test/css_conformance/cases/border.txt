@@ -265,3 +265,13 @@
 <div className="page">
   <div className="left" /><div className="top" /><div className="ring" /><div className="half" />
 </div>
+
+=== thin-borders paint=5
+.page { font: 14px/1.5 Ahem; }
+.page > div { margin-bottom: 4px; }
+.a { border-top: .5pt solid #999; padding-top: 2mm; }
+.b { border: .8pt solid #369; }
+.c { border-top: 1.6px solid #963; display: flex; }
+.d { outline: .5pt solid #693; }
+---
+<div className="page"><div className="a">x</div><div className="b">x</div><div className="c">x</div><div className="d">x</div></div>

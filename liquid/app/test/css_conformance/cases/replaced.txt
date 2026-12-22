@@ -1455,3 +1455,13 @@ img { max-width: 100%; display: block; }
   <div className="row v9"><canvas width="80" height="40" /></div>
   <div className="row v10"><canvas width="80" height="40" /></div>
 </div>
+
+=== ratios-in-64ths paint=5
+.page { width: 333px; }
+svg { display: block; width: 23.7%; height: auto; background: #ddeeff; margin: 0 0 1px; }
+.b { aspect-ratio: 1.7; width: 23.7%; background: #ffcc00; }
+---
+<div className="page">
+  <svg viewBox="0 0 17 7" /><svg viewBox="0 0 17 7" /><svg viewBox="0 0 17 7" /><svg viewBox="0 0 17 7" /><svg viewBox="0 0 17 7" /><svg viewBox="0 0 17 7" />
+  <div className="b" /><div className="b" /><div className="b" /><div className="b" /><div className="b" /><div className="b" />
+</div>

@@ -91,6 +91,10 @@ final class TextShaper {
   TextShaper(this.ink);
 
   final AppInk ink;
+
+  String hyphen(CssStyle style) =>
+      ink.fonts.hyphen(ink.fonts.pick(style.faces, 0x2010).families.first);
+
   final _shapes = <(String, CssStyle, double, ui.Color?, bool), Shaped>{};
 
   final _metrics =

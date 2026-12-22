@@ -3,7 +3,6 @@ import 'dart:io';
 
 import 'package:ffi/ffi.dart';
 
-const hyphenSign = '\u2010';
 const _shortest = 5;
 const _longest = 100;
 const _languages = 100;

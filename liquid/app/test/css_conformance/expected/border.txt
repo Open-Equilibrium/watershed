@@ -1145,3 +1145,44 @@ div.page 0 0 400 52
 1x fff*3 - 1f6f5c - fffdf7*25 -*2 fff*3 -*2 fffdf7*26 -*2 fff*6 - e4e4e4*12 - fff*9 fffef9 fffdf7*12 fffffe
 1x fff*4 - 1f6f5c - fffdf7*23 -*2 fff*5 -*2 fffdf7*24 -*2 fff*8 - e4e4e4*9 - fff*13 fffdf7*10
 1x fff*5 -*26 fff*7 -*26 fff*11 -*2 e4e4e4*4 - fff*17 fffdf8 fffdf7*4 fffefa
+=== thin-borders 6e210232
+# 400
+div.page 0 0 400 107.55
+ div.a 0 0 400 29.55 | 0 11.55 14 14
+ div.b 0 33.55 400 23 | 1 37.55 14 14
+ div.c 0 60.55 400 22 | 0 64.55 14 14
+ div.d 0 86.55 400 21 | 0 89.55 14 14
+:
+2x fff
+1x -*3
+2x 000*3
+2x fff
+1x -*3
+2x 000*3
+1x -*3
+2x -*80
+2x 000*3
+1x -*3
+1x fff
+1x -*80
+2x 000*3
+1x -*3
+1x -*80
+# 400 2x
+div.page 0 0 400 107.55
+ div.a 0 0 400 29.05 | 0 11.55 14 14
+ div.b 0 33.05 400 23 | 1 37.55 14 14
+ div.c 0 60.05 400 22.5 | 0 65.05 14 14
+ div.d 0 86.55 400 21 | 0 90.05 14 14
+:
+2x fff
+3x 000*3
+1x fff
+1x -*80
+1x -*3
+2x 000*3
+3x fff
+3x 000*3
+2x fff
+3x 000*3
+1x -*80

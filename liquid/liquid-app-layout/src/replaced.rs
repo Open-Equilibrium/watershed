@@ -1,4 +1,5 @@
 use crate::length::number;
+use crate::units::cut;
 use serde_json::{Map, Value};
 use taffy::prelude::*;
 use taffy::style::BoxSizing;
@@ -133,9 +134,10 @@ impl Natural {
         stretched: f32,
         edges: Size<f32>,
     ) -> Size<f32> {
-        let tall = |width: f32, ratio: f32| ((width + edges.width) / ratio - edges.height).max(0.0);
+        let tall =
+            |width: f32, ratio: f32| (cut((width + edges.width) / ratio) - edges.height).max(0.0);
         let wide =
-            |height: f32, ratio: f32| ((height + edges.height) * ratio - edges.width).max(0.0);
+            |height: f32, ratio: f32| (cut((height + edges.height) * ratio) - edges.width).max(0.0);
         let unsized_width = DEFAULT_WIDTH * self.zoom;
         let unsized_height = DEFAULT_HEIGHT * self.zoom;
         match (width, height, self.ratio) {
@@ -187,7 +189,7 @@ fn constrained(width: f32, height: f32, across: Range, down: Range) -> Size<f32>
         (false, _) => most,
     };
     Size {
-        width: across.hold(width * scale),
-        height: down.hold(height * scale),
+        width: across.hold(cut(width * scale)),
+        height: down.hold(cut(height * scale)),
     }
 }

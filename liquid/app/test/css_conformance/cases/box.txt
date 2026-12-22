@@ -269,3 +269,14 @@
   <div className="h">x</div>
   <div className="row"><div className="a">xx xx xx</div><div className="d">x x x</div></div>
 </div>
+
+=== shares-in-64ths paint=5
+.page { font: 14px/1.5 Ahem; width: 333px; }
+.page > div { padding-top: 1.7%; margin-bottom: 0.33%; background: #ddeeff; }
+.tall { position: relative; height: 101px; }
+.tall i { position: absolute; top: 23.3%; left: 17.1%; width: 31.7%; height: 13.1%; background: #336699; }
+---
+<div className="page">
+  <div /><div /><div /><div /><div /><div /><div /><div /><div /><div /><div /><div />
+  <div className="tall"><i /></div>
+</div>

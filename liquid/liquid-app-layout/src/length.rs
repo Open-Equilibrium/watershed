@@ -124,7 +124,7 @@ impl Calcs {
             Expr::Linear {
                 px: 0.0,
                 share: Some(share),
-            } => T::from_percent(share),
+            } if share == 0.0 || share == 1.0 => T::from_percent(share),
             _ if self.held.len() + 1 >= 1 << CALC_BITS => return None,
             expr => calc(self.keep(expr)),
         })
