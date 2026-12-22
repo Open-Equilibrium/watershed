@@ -5,17 +5,22 @@ import 'package:flutter/material.dart';
 import '../after_build.dart';
 import '../controls.dart';
 import '../listening.dart';
+import '../agent/session_menus.dart' show openInBrowser;
 import '../menu.dart';
+import '../rust/api/details.dart';
 import '../rust/api/events.dart';
 import '../rust/api/session.dart';
+import '../session/projects.dart';
 import '../session/session_state.dart';
 import '../shortcuts/keymap.dart';
+import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'base_ref_picker.dart';
 import 'diff_model.dart';
 import 'diff_settings.dart';
 import 'file_tile.dart';
+import 'menu_trigger.dart';
 import 'review_comments.dart';
 import 'revert_dialog.dart';
 import 'stacked_diff.dart';
@@ -79,6 +84,7 @@ class _DiffViewState extends State<DiffView> with Listening {
       AllTurns() => ('all-turns', 'All turns'),
       UncommittedChanges() => ('uncommitted', 'Uncommitted changes'),
       BranchChanges() => ('branch', 'Branch changes'),
+      OneCommit(:final sha, :final subject) => ('commit:$sha', subject),
       _ => ('diff', 'Diff'),
     };
     return DiffComments(
@@ -263,6 +269,9 @@ class _DiffViewState extends State<DiffView> with Listening {
             git.status,
             _thread.diff.changesProblem,
             _thread.diff.baseRef,
+            _thread.diff.repository,
+            _thread.diff.commitsAt,
+            _thread.repositories,
           ]),
           builder: (context, _) {
             final repository = git.status.value?.repository ?? false;
@@ -277,16 +286,50 @@ class _DiffViewState extends State<DiffView> with Listening {
   );
 
   BaseRefPicker _basePicker() {
-    final git = _thread.git.value;
+    final repository = _thread.diff.repository.value;
+    final own = repository == null ? _thread.git.value.status.value : null;
     final chosen = _thread.diff.baseRef.value;
     return BaseRefPicker(
-      head: git.status.value?.branch ?? '',
-      base: chosen ?? git.status.value?.branchBase ?? 'Automatic',
+      head: repository?.branch ?? own?.branch ?? '',
+      base: chosen ?? own?.branchBase ?? 'Automatic',
       chosen: chosen,
-      loadRefs: () async => [
-        for (final ref in (await git.backend.refs('')).refs) ref.shown,
-      ],
+      loadRefs: _thread.diffRefs,
       onChoose: (ref) => unawaited(_thread.selectBaseRef(ref)),
+    );
+  }
+
+  static bool _ofGit(DiffScope scope) => switch (scope) {
+    BranchChanges() || UncommittedChanges() || OneCommit() => true,
+    LatestTurn() || OneTurn() || AllTurns() => false,
+  };
+
+  Widget? _repositoryPicker() {
+    final others = [
+      for (final repository in _thread.repositories.value)
+        if (repository.isRepository) repository,
+    ];
+    if (others.isEmpty) return null;
+    final chosen = _thread.diff.repository.value;
+    final folder = projectName(_thread.root ?? '');
+    final name = chosen?.name ?? folder;
+    return MenuButton<BridgeRepository?>(
+      tooltip: 'Repository: $name',
+      onSelected: (repository) =>
+          unawaited(_thread.selectRepository(repository)),
+      entries: (choose) => [
+        MenuRow(
+          label: folder,
+          checked: chosen == null,
+          onTap: () => choose(null),
+        ),
+        for (final repository in others)
+          MenuRow(
+            label: repository.name,
+            checked: repository.repositoryPath == chosen?.repositoryPath,
+            onTap: () => choose(repository),
+          ),
+      ],
+      child: MenuTrigger(name),
     );
   }
 
@@ -310,6 +353,21 @@ class _DiffViewState extends State<DiffView> with Listening {
           : null,
       repository: repository,
       baseRef: scope is BranchChanges ? _basePicker() : null,
+      repositories: _ofGit(scope) ? _repositoryPicker() : null,
+      commits: () => _thread.diff.commits.value,
+      commitsProblem: () => _thread.diff.commitsProblem.value,
+      commitUrl: switch ((scope, _thread.diff.commitsAt.value)) {
+        (OneCommit(:final sha), final at?) => '$at$sha',
+        _ => null,
+      },
+      onOpenUrl: (url) => unawaited(openInBrowser(widget.state, url)),
+      listenable: Listenable.merge([
+        _thread.diff.commits,
+        _thread.diff.commitsProblem,
+      ]),
+      onMenu: () {
+        if (repository) unawaited(_thread.readCommits());
+      },
       onSelect: (scope) => unawaited(_thread.showTurns(scope)),
       onRevert: switch ((scope, shown)) {
         (OneTurn() || LatestTurn(), final shown?) => () => unawaited(
@@ -338,7 +396,13 @@ class _DiffViewState extends State<DiffView> with Listening {
               WsMetrics.space7,
               0,
             ),
-            child: header,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: header),
+                if (_ofGit(_thread.diff.shownScope.value)) _refresh(),
+              ],
+            ),
           ),
         Expanded(
           child: Center(
@@ -367,6 +431,17 @@ class _DiffViewState extends State<DiffView> with Listening {
     );
   }
 
+  Widget _refresh() => ValueListenableBuilder(
+    valueListenable: _thread.diff.reading,
+    builder: (context, reading, _) => LiquidIconButton(
+      key: const Key('refresh diff'),
+      icon: LucideIcons.refreshCw,
+      tooltip: reading ? 'Refreshing diff…' : 'Refresh diff',
+      spinning: reading,
+      onPressed: () => unawaited(_thread.readChanges()),
+    ),
+  );
+
   Widget _toolbar(BuildContext context) {
     final settings = widget.settings.value;
     final allCollapsed =
@@ -377,6 +452,7 @@ class _DiffViewState extends State<DiffView> with Listening {
       spacing: WsMetrics.space3,
       runSpacing: WsMetrics.space2,
       children: [
+        if (_ofGit(_thread.diff.shownScope.value)) _refresh(),
         DiffToggle(
           label: allCollapsed ? 'Expand all files' : 'Collapse all files',
           on: false,
@@ -433,6 +509,7 @@ class _DiffViewState extends State<DiffView> with Listening {
       final title = switch (scope) {
         UncommittedChanges() => 'No uncommitted changes',
         BranchChanges() => 'No changes on this branch',
+        OneCommit() => 'No changes in this commit',
         AllTurns() => 'No changes in these turns',
         _ => 'No changes in this turn',
       };
@@ -447,6 +524,7 @@ class _DiffViewState extends State<DiffView> with Listening {
               UncommittedChanges() =>
                 'The checkout is the same as its last commit.',
               BranchChanges() => 'The branch is the same as its base.',
+              OneCommit() => 'The commit changes no file.',
               _ => 'The project was the same at its end as at its start.',
             });
     }

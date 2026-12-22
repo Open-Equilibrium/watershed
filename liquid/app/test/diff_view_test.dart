@@ -7,12 +7,15 @@ import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/diff/diff_model.dart';
-import 'package:liquid/src/diff/diff_panel.dart';
+import 'package:liquid/src/diff/diff_view.dart';
 import 'package:liquid/src/diff/file_tile.dart';
 import 'package:liquid/src/diff/revert_dialog.dart';
 import 'package:liquid/src/diff/stacked_diff.dart';
 import 'package:liquid/src/diff/diff_settings.dart';
+import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/events.dart';
+import 'package:liquid/src/rust/api/git.dart';
+import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/session_state.dart';
 
@@ -82,15 +85,15 @@ void main() {
         'b.txt': '@@ -1 +1 @@\n-b\n+second file\n',
       },
     );
-    expectOne(find.byType(DiffPanel));
+    expectOne(find.byType(DiffView));
     expect(find.text('Latest turn'), findsWidgets);
     expectOne(find.text('2 files · +2 −0'));
     expectOne(containing('first file'));
     expectOne(containing('second file'));
 
-    await tester.tap(find.byKey(const Key('diff-panel-close')));
+    await tester.tap(find.bySemanticsLabel('Close Diff'));
     await tester.pumpAndSettle();
-    expectNone(find.byType(DiffPanel));
+    expectNone(find.byType(DiffView));
   });
 
   String bigPatch(int lines) => [
@@ -165,6 +168,120 @@ void main() {
       expectOne(find.text('develop'));
     },
   );
+
+  testWidgets('one commit of the branch shows on its own and links to GitHub', (
+    tester,
+  ) async {
+    await show(tester, turns: twoTurns);
+    project.session.gitBackend
+      ..branchFiles = [fileOf('feature.txt')]
+      ..commits = BridgeBranchCommits(
+        commits: [
+          BridgeBranchCommit(sha: 'abcdef1234567890', subject: 'Add the form'),
+          BridgeBranchCommit(sha: '1234567abcdef890', subject: 'Start it'),
+        ],
+        truncated: true,
+      );
+    project.gitProjectList = [
+      const BridgeHostProject(
+        root: acmeRoot,
+        title: 'acme',
+        remoteUrl: 'https://github.com/acme/shop.git',
+      ),
+    ];
+    await tap(tester, find.text('Latest turn').last);
+    await tap(tester, find.text('Commits'));
+    expectOne(find.text('Showing latest 2 commits'));
+    await tap(tester, find.text('Add the form'));
+
+    expect(
+      project.session.gitBackend.calls,
+      contains('commit files abcdef1234567890'),
+    );
+    expectOne(find.text('Add the form'));
+    expect(find.text('feature.txt'), findsWidgets);
+    expectOne(
+      find.byTooltip('https://github.com/acme/shop/commit/abcdef1234567890'),
+    );
+  });
+
+  testWidgets('a branch without commits of its own says so', (tester) async {
+    await show(tester, turns: twoTurns);
+    await tap(tester, find.text('Latest turn').last);
+    await tap(tester, find.text('Commits'));
+    expectOne(find.text('No commits on this branch.'));
+  });
+
+  testWidgets('the Diff compares another repository the thread changed', (
+    tester,
+  ) async {
+    final session = FakeSession()
+      ..repositoryList = [
+        BridgeRepository(
+          name: 'api',
+          repositoryPath: '/p/api',
+          cwd: '/p/api',
+          branch: 'api-work',
+          isRepository: true,
+          changedFiles: 1,
+          insertions: 1,
+          deletions: 0,
+        ),
+      ];
+    session.repositoryGits['/p/api'] = FakeGit()
+      ..branchFiles = [fileOf('server.txt')];
+    await show(tester, turns: twoTurns, session: session);
+    await chooseScope(tester, 'Latest turn', 'Changes');
+    expectNone(find.text('server.txt'));
+
+    final picker = find.byWidgetPredicate(
+      (widget) => widget is MenuButton<BridgeRepository?>,
+    );
+    await tap(tester, picker);
+    await tap(
+      tester,
+      find.descendant(of: find.byType(Menu), matching: find.text('api')),
+    );
+    expect(find.text('server.txt'), findsWidgets);
+    expectOne(find.text('api-work'));
+
+    final read = session.repositoryGits['/p/api']!.calls.length;
+    await tap(tester, find.byTooltip('Refresh diff'));
+    expect(session.repositoryGits['/p/api']!.calls.length, greaterThan(read));
+  });
+
+  testWidgets('a base has a local and a remote version, found by its name', (
+    tester,
+  ) async {
+    await show(tester, turns: twoTurns);
+    project.session.gitBackend
+      ..refList = [
+        refOf('main', isDefault: true),
+        refOf('origin/main', remote: 'origin'),
+        refOf('origin/release', remote: 'origin'),
+      ]
+      ..change(gitStatusOf(branch: 'feature', branchBase: 'origin/main'));
+    await chooseScope(tester, 'Latest turn', 'Changes');
+    await tap(tester, find.text('origin/main'));
+    expect(
+      find.descendant(
+        of: find.byType(Dialog),
+        matching: find.text('origin/main'),
+      ),
+      findsNothing,
+    );
+    expectOne(find.byTooltip('Remote only'));
+    await tap(tester, find.byType(Switch));
+    expect(
+      project.session.gitBackend.calls,
+      contains('branch changes base=origin/main'),
+    );
+
+    await tap(tester, find.text('origin/main'));
+    await tester.enterText(find.byType(TextField).last, 'nothing');
+    await tester.pumpAndSettle();
+    expectOne(find.text('No matching refs.'));
+  });
 
   testWidgets(
     'a split diff pairs edits, keeps extra additions and folds a folder',

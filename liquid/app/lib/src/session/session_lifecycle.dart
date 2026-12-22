@@ -246,6 +246,8 @@ extension SessionLifecycle on SessionState {
         key.environment == _agents.environmentAt(listed.host);
   }
 
+  ThreadKey keyOf(HostThread listed) => _keyOn(listed.host, listed.thread.id);
+
   bool isNoProject(HostThread listed) => isNoProjectRoot(listed.root);
 
   bool isNoProjectRoot(String root) =>

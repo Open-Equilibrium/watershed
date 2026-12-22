@@ -822,6 +822,21 @@ extension ThreadActions on ThreadSession {
         : BridgeThreadChange.settle,
   );
 
+  Future<void> toggleOpenRead() async {
+    final listed = this.listed;
+    final session = this.session;
+    if (listed == null || session == null) return;
+    final thread = listed.thread;
+    if (thread.state == BridgeThreadState.completed ||
+        thread.state == BridgeThreadState.failed) {
+      if (await _state.act(session.visit, 'mark the thread read')) {
+        await _state.loadThreads();
+      }
+    } else if (thread.placement.completedRun && !thread.running) {
+      await _state.changeThread(listed, BridgeThreadChange.markUnread);
+    }
+  }
+
   Future<void> _changeOpen(
     BridgeThreadChange Function(BridgeThreadPlacement placement) choose,
   ) async {
@@ -868,6 +883,17 @@ extension ThreadActions on ThreadSession {
 
   Future<void> disconnect() =>
       _state.act(() => _open.disconnect(), 'disconnect agent thread');
+
+  Future<void> restartSession() async {
+    if (!await _state.act(() => _open.restartSession(), 'restart the agent')) {
+      return;
+    }
+    _state.notify(
+      NoticeLevel.info,
+      'The agent session will restart. Your next message restarts the agent. '
+      'This conversation is kept.',
+    );
+  }
 
   Future<void> stopSubagent(String id) =>
       _state.act(() => _open.stopSubagent(id), 'stop subagent');
