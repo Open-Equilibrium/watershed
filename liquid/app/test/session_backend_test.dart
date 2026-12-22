@@ -196,6 +196,9 @@ void main() {
     final handle = RegExp(
       r'\b(AgentHost|AgentProject|AgentSession|GitCheckout)\b(?!\.connect)',
     );
+    final declared = RegExp(
+      r'^(?:  |.*\bclass [^(]*\()(?:required )?((?:late )?(?:final|var) .*)',
+    );
     final held = [
       for (final file in Directory('lib').listSync(recursive: true))
         if (file is File &&
@@ -204,8 +207,8 @@ void main() {
           for (final line in file.readAsLinesSync())
             if (handle.hasMatch(line) &&
                 (!file.path.endsWith('session/backend.dart') ||
-                    RegExp(r'^  (late )?(final|var) ').hasMatch(line)))
-              line.trim(),
+                    declared.hasMatch(line)))
+              declared.firstMatch(line)?.group(1) ?? line.trim(),
     ];
     expect(held, hasLength(3));
     expect(held, everyElement(startsWith('final Live<')));

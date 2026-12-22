@@ -145,6 +145,7 @@ class const ComposerChips({
             ),
             if (thread.tools.sets != null)
               SetPicker(
+                key: ObjectKey(thread),
                 state: state,
                 thread: thread,
                 iconOnly: room.maxWidth < _roomForPermissionsLabel,

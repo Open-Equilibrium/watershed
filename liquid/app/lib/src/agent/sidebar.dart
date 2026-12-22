@@ -124,6 +124,7 @@ class const Sidebar({
                 .where((automation) => automation.attention != null)
                 .length;
             return _FootRow(
+              key: const Key('sidebar automations'),
               LucideIcons.zap,
               'Automations',
               onTap: onAutomations,
@@ -145,6 +146,7 @@ class const Sidebar({
           },
         ),
         _FootRow(
+          key: const Key('sidebar history'),
           LucideIcons.clock,
           'History',
           onTap: () =>
@@ -157,8 +159,12 @@ class const Sidebar({
   Widget _messages(BuildContext context) {
     final state = this.state;
     if (state == null) return const SizedBox.shrink();
-    Widget page(IconData icon, String label, AgentPage page) =>
-        _FootRow(icon, label, onTap: () => onPage(page));
+    Widget page(IconData icon, String label, AgentPage page) => _FootRow(
+      key: Key('sidebar ${label.toLowerCase()}'),
+      icon,
+      label,
+      onTap: () => onPage(page),
+    );
     final list = _list(
       [
         SliverFillRemaining(
@@ -227,14 +233,13 @@ class const Sidebar({
   }
 }
 
-class _FootRow(
+class const _FootRow(
   final IconData icon,
   final String label, {
+  super.key,
   required final VoidCallback onTap,
   final Widget? trailing,
 }) extends StatelessWidget {
-  this : super(key: Key('sidebar ${label.toLowerCase()}'));
-
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;

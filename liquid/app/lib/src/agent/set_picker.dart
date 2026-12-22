@@ -139,14 +139,13 @@ class const _Caption(final String text) extends StatelessWidget {
   );
 }
 
-class SetPicker({
+class const SetPicker({
+  super.key,
   required final SessionState state,
   required final ThreadSession thread,
   required final bool iconOnly,
   required final double maxWidth,
 }) extends StatefulWidget {
-  this : super(key: ObjectKey(thread));
-
   @override
   State<SetPicker> createState() => _SetPickerState();
 }
