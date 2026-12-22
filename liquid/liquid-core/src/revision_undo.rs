@@ -37,7 +37,7 @@ fn carrier(recent: &[Action], id: &ActionId) -> ActionId {
     current
 }
 
-fn commit_step(
+pub(crate) fn commit_step(
     fork: &mut AutoCommit,
     message: &str,
     document: &Document,
