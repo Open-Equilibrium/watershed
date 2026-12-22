@@ -116,8 +116,10 @@ void main() {
     expect((made.title, made.template), ('Weekly review', false));
     expect(kit.workspace.open.value?.page, made.id);
 
-    await tap(tester, find.byTooltip('New Page or Source').first);
-    await tap(tester, find.byKey(ValueKey('new from ${template.id}')));
+    await areaMenu(tester);
+    await tap(tester, find.byKey(const Key('from template')));
+    await tap(tester, find.byKey(ValueKey('pick ${template.id}')));
+    await tap(tester, find.byKey(const Key('make from template')));
     final again = kit.fake.pages[area]!.last;
     expect(again.id, isNot(made.id));
     expect(

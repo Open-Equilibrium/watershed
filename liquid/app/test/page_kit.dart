@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/layout_settings.dart';
@@ -17,6 +18,7 @@ import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/shortcuts/shortcut_store.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/whiteboard/board_controller.dart';
+import 'package:liquid/src/workspace/area_heading.dart';
 import 'package:liquid/src/workspace/media_block.dart';
 import 'package:liquid/src/workspace/page_views.dart';
 import 'package:liquid/src/workspace/pdf_pages.dart';
@@ -473,6 +475,11 @@ class PageKit {
   List<String> get texts => fake.textsOf(page);
 
   String blockAt(int index) => fake.views[page]![index].block;
+}
+
+Future<void> areaMenu(WidgetTester tester) async {
+  await tester.tap(find.byType(AreaHeading).first, buttons: kSecondaryButton);
+  await tester.pumpAndSettle();
 }
 
 Finder section(int index) => find.byType(SectionEditor).at(index);

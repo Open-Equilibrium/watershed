@@ -1049,8 +1049,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
 
   void _newPage() {
     final workspace = widget.workspace!;
-    final area =
-        workspace.open.value?.area ?? workspace.areas.value.firstOrNull?.id;
+    final area = workspace.shownArea;
     if (area == null) return;
     _settings.value = null;
     workspace.newPage(area);

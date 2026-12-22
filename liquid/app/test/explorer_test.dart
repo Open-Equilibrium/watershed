@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_view.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/workspace/area_heading.dart';
 import 'package:liquid/src/workspace/page_view.dart';
 import 'package:liquid/src/agent/sidebar.dart';
 
@@ -149,8 +150,10 @@ void main() {
     await show(tester);
     await typeTitle(tester, 'Trip');
 
-    await tap(tester, find.byTooltip('New Page or Source'));
-    await tap(tester, find.byKey(const Key('new page')));
+    await tap(
+      tester,
+      inside(find.byType(AreaHeading), find.byTooltip('New Page')),
+    );
     await tester.pumpAndSettle();
     expect(inSidebar('Untitled'), findsNothing);
     expect(storedTitle(), 'Trip');

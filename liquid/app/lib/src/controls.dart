@@ -219,6 +219,7 @@ class ChromeButton extends StatefulWidget {
     this.tooltip,
     this.selected,
     this.expanded,
+    this.focusNode,
     this.cursor = SystemMouseCursors.click,
   });
 
@@ -227,6 +228,7 @@ class ChromeButton extends StatefulWidget {
   final VoidCallback onPressed;
   final bool? selected;
   final bool? expanded;
+  final FocusNode? focusNode;
   final MouseCursor cursor;
   final Widget Function(BuildContext context, bool hovered, bool focused)
   builder;
@@ -249,6 +251,7 @@ class _ChromeButtonState extends State<ChromeButton> {
       onTap: widget.onPressed,
       child: ExcludeSemantics(
         child: FocusableActionDetector(
+          focusNode: widget.focusNode,
           mouseCursor: widget.cursor,
           onShowHoverHighlight: (hovered) => setState(() => _hovered = hovered),
           onShowFocusHighlight: (focused) => setState(() => _focused = focused),

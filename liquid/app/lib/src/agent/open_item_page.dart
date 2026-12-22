@@ -79,6 +79,7 @@ class OpenItemPage extends StatelessWidget {
       state: workspace,
       open: open,
       agents: agents,
+      sessions: sessions,
       conversation: switch (conversations) {
         final conversations? => (views, view) => ConversationBlock(
           key: ValueKey(view.id),

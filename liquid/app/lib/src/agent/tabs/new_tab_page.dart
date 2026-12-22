@@ -8,11 +8,12 @@ import '../../theme/theme.dart';
 import '../../theme/tokens.g.dart';
 import '../../workspace/lookup.dart';
 import '../../workspace/page_icon.dart';
+import '../../workspace/start_choices.dart';
 import '../../workspace/workspace_state.dart';
 import '../threads_section.dart' show sidebarThreads;
 
 const _shownRecent = 5;
-const _newTabWidth = 360.0;
+const _newTabWidth = 520.0;
 
 class NewTabPage extends StatelessWidget {
   const NewTabPage({
@@ -35,6 +36,7 @@ class NewTabPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([
+      workspace?.areas,
       workspace?.recent,
       workspace?.templates.changed,
       session?.recent,
@@ -77,6 +79,20 @@ class NewTabPage extends StatelessWidget {
             keys: keys.label(Command.commandCenter),
             onOpen: onSearch,
           ),
+        if ((workspace, workspace?.shownArea) case (
+          final workspace?,
+          final area?,
+        ))
+          ..._section(context, 'Start in ${workspace.areaName(area)} with', [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space4),
+              child: StartChoices(
+                state: workspace,
+                area: area,
+                sessions: session,
+              ),
+            ),
+          ]),
         ..._section(context, 'Recent Pages', _pages()),
         ..._section(context, 'Recent threads', _threads(icon)),
       ],

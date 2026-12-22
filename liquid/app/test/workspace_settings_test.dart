@@ -45,10 +45,11 @@ void main() {
 
   testWidgets('an area’s menu in the Explorer renames it too', (tester) async {
     await kit.show(tester, const [TextPart('October')]);
-    await tap(tester, find.byTooltip('New Page or Source').first);
+    await areaMenu(tester);
     await tap(tester, find.byKey(const Key('rename area')));
-    await tester.enterText(find.byKey(const Key('rename name')), 'Notes');
-    await key(tester, LogicalKeyboardKey.enter);
+    await tester.enterText(find.byKey(const Key('area name')), 'Notes');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
     expect(kit.fake.areas.single.name, 'Notes');
   });
 }

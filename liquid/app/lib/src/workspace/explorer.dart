@@ -7,7 +7,6 @@ import '../agent/session_menus.dart';
 import '../agent/side_row.dart';
 import '../controls.dart';
 import '../format.dart' show plural;
-import '../menu.dart';
 import '../rust/api/history.dart';
 import '../rust/api/templates.dart';
 import '../rust/api/workspace.dart';
@@ -17,12 +16,14 @@ import '../theme/tokens.g.dart';
 import '../rust/api/source.dart';
 import '../session/session_state.dart';
 import 'agent_review.dart' show ReviewCount;
+import 'area_heading.dart';
+import 'markdown_drop.dart';
 import 'open_aside.dart';
 import 'page_delete.dart';
 import 'page_icon.dart';
-import 'repository_add_dialog.dart';
 import 'repository_source_actions.dart';
 import 'source_kind.dart' show sourceIcon, sourceListIcon, sourceListName;
+import 'start_choices.dart';
 import 'template_dialog.dart';
 import 'template_picker.dart';
 import 'workspace_general.dart';
@@ -645,7 +646,14 @@ class _AreaState extends State<_Area> {
     }
   }
 
-  bool _hovered = false;
+  var _dropsOver = 0;
+
+  Widget _dropped(Widget child) => MarkdownDrop(
+    state: widget.state,
+    area: widget.area.id,
+    onOver: (over) => setState(() => _dropsOver += over ? 1 : -1),
+    child: child,
+  );
 
   @override
   void initState() {
@@ -713,95 +721,18 @@ class _AreaState extends State<_Area> {
     return SliverMainAxisGroup(
       slivers: [
         SliverToBoxAdapter(
-          child: MouseRegion(
-            onEnter: (_) => setState(() => _hovered = true),
-            onExit: (_) => setState(() => _hovered = false),
-            child: SidebarHeading(
-              widget.area.name,
-              underRow: widget.underRow,
-              folded: folded,
-              onToggle: () => widget.state.toggleFold(widget.area.id),
-              trailing: MenuButton<VoidCallback>(
-                trigger: (open) => HeadingButton(
-                  tooltip: 'New Page or Source',
-                  shown: _hovered,
-                  onPressed: open,
-                ),
-                onSelected: (run) => run(),
-                entries: (choose) => [
-                  MenuRow(
-                    key: const Key('new page'),
-                    icon: LucideIcons.filePlus,
-                    label: 'New Page',
-                    onTap: () => choose(_newPage),
-                  ),
-                  for (final template in widget.state.templates.own)
-                    MenuRow(
-                      key: ValueKey('new from ${template.id}'),
-                      leading: PageIcon(template.icon),
-                      label: template.title.isEmpty ? untitled : template.title,
-                      detail: 'Template',
-                      onTap: () => choose(
-                        () => unawaited(
-                          widget.state.templates.make(widget.area.id, template),
-                        ),
-                      ),
-                    ),
-                  const MenuDivider(),
-                  MenuRow.submenu(
-                    key: const Key('add source'),
-                    icon: LucideIcons.folderOpen,
-                    label: 'Add Source',
-                    submenu: [
-                      MenuRow(
-                        key: const Key('add file source'),
-                        icon: LucideIcons.folder,
-                        label: 'File or folder…',
-                        onTap: () => choose(
-                          () => unawaited(
-                            widget.state.pickSource(widget.area.id),
-                          ),
-                        ),
-                      ),
-                      if (widget.sessions case final sessions?)
-                        MenuRow(
-                          key: const Key('add repository'),
-                          icon: LucideIcons.folderGit,
-                          label: 'GitHub repository…',
-                          onTap: () => choose(
-                            () => unawaited(
-                              showRepositoryAddDialog(
-                                context,
-                                sessions: sessions,
-                                workspace: widget.state,
-                                area: widget.area.id,
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                  MenuRow(
-                    key: const Key('rename area'),
-                    icon: LucideIcons.pencil,
-                    label: 'Rename area…',
-                    onTap: () => choose(
-                      () => unawaited(
-                        renameArea(context, widget.state, widget.area),
-                      ),
-                    ),
-                  ),
-                  MenuRow(
-                    key: const Key('import markdown'),
-                    icon: LucideIcons.download,
-                    label: 'Import Markdown…',
-                    onTap: () => choose(
-                      () =>
-                          unawaited(widget.state.pickMarkdown(widget.area.id)),
-                    ),
-                  ),
-                ],
+          child: _dropped(
+            AreaHeading(
+              area: widget.area,
+              adds: AreaAdditions(
+                widget.state,
+                area: widget.area.id,
+                sessions: widget.sessions,
               ),
+              folded: folded,
+              dropping: _dropsOver > 0,
+              underRow: widget.underRow,
+              onNewPage: _newPage,
             ),
           ),
         ),
@@ -904,7 +835,7 @@ class _AreaState extends State<_Area> {
               sourcesOf(null, 0);
               return SliverList.builder(
                 itemCount: rows.length,
-                itemBuilder: (context, index) => rows[index],
+                itemBuilder: (context, index) => _dropped(rows[index]),
               );
             },
           ),

@@ -44,8 +44,7 @@ void main() {
       kit.show(tester, const [], session: session);
 
   Future<void> openDialog(WidgetTester tester) async {
-    await tester.tap(find.byTooltip('New Page or Source').first);
-    await settle(tester);
+    await areaMenu(tester);
     await tap(tester, find.byKey(const Key('add source')));
     await tap(tester, find.byKey(const Key('add repository')));
     await settle(tester);

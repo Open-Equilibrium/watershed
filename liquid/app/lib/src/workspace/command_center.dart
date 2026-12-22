@@ -295,8 +295,13 @@ class _CommandCenterState extends State<CommandCenter> {
     return _state.areas.value.byId(area)?.name;
   }
 
+  PageViews? get _storedPage => switch (_state.currentPage.value) {
+    final views? when !_state.unsaved.holds(views.page) => views,
+    _ => null,
+  };
+
   List<_Item> _actions(String filter) {
-    final views = _state.currentPage.value;
+    final views = _storedPage;
     return [
       for (final action in widget.actions())
         if (!action.searched || filter.isNotEmpty)
@@ -419,7 +424,7 @@ class _CommandCenterState extends State<CommandCenter> {
   }
 
   List<_Item> _asks(String typed) {
-    final page = _state.currentPage.value?.page;
+    final page = _storedPage?.page;
     final title = page == null
         ? null
         : _titleOf(page).replaceAll(RegExp(r'[\[\]]'), '');
