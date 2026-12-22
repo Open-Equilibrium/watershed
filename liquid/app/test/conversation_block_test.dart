@@ -13,7 +13,6 @@ import 'package:liquid/src/agent/conversation_blocks.dart';
 import 'package:liquid/src/agent/held_list.dart';
 import 'package:liquid/src/agent/rail.dart';
 import 'package:liquid/src/agent/shell.dart';
-import 'package:liquid/src/agent/host_picture.dart';
 import 'package:liquid/src/workspace/document_find.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 import 'package:liquid/src/rust/api/files.dart';
@@ -25,7 +24,6 @@ import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/conversation.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/session.dart';
-import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/theme.dart';
@@ -816,65 +814,139 @@ void main() {
     },
   );
 
-  testWidgets('a limit, background work and pictures in a conversation belong '
-      'to its own thread', (tester) async {
-    final kit = _Kit(tester);
-    final login = kit.on('thread-1', title: 'Fix login', messages: 1);
-    final tests = kit.on('thread-2', title: 'Add tests');
-    tests
-      ..media['out/plan.png'] = BridgeFileAsset(
-        mimeType: 'image/png',
-        bytes: base64Decode(
-          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
-        ),
-      )
-      ..current = snapshotOf(
-        transcript: [reply(1, 'Done')],
-        turns: [turnOf(1, status: BridgeTurnStatus.running)],
-        activity: BridgeThreadActivity(
-          background: const [
-            BridgeBackgroundTask(
-              id: 'watch',
-              kind: BridgeBackgroundKind.command,
-              label: 'npm run watch',
-              awaited: false,
-              needsYou: false,
-            ),
-          ],
-          limit: BridgeLimitPause(
-            resetMs: DateTime(2100).millisecondsSinceEpoch,
-            schedulable: true,
-            snoozed: false,
-            items: Int64List(0),
+  testWidgets(
+    'two conversations of threads with one id on two agent hosts each '
+    'find, reply, load, stop and resume on their own',
+    (tester) async {
+      final kit = _Kit(tester);
+      final studio = FakeAgentHost()
+        ..environment = 'studio'
+        ..threadList = [threadOf('thread-1', title: 'Fix login')];
+      FakeSession answering(FakeAgentHost host, String text) =>
+          host.sessions['thread-1'] = FakeSession()
+            ..sessionTitle = 'Fix login'
+            ..media['out/plan.png'] = BridgeFileAsset(
+              mimeType: 'image/png',
+              bytes: base64Decode(
+                'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+              ),
+            )
+            ..current = snapshotOf(
+              transcript: [
+                chatItem(
+                  item(
+                    12,
+                    BridgeItemKind.assistantMessage,
+                    ended: true,
+                    messageId: 'msg-12',
+                    sizes: const [
+                      BridgeMediaSize(
+                        source: 'out/plan.png',
+                        width: 40,
+                        height: 40,
+                      ),
+                    ],
+                  ),
+                  1,
+                  text,
+                ),
+              ],
+              turns: [turnOf(1)],
+              activity: BridgeThreadActivity(
+                background: const [
+                  BridgeBackgroundTask(
+                    id: 'watch',
+                    kind: BridgeBackgroundKind.command,
+                    label: 'npm run watch',
+                    awaited: false,
+                    needsYou: false,
+                  ),
+                ],
+                limit: BridgeLimitPause(
+                  resetMs: DateTime(2100).millisecondsSinceEpoch,
+                  schedulable: true,
+                  snoozed: false,
+                  items: Int64List(0),
+                ),
+              ),
+            );
+      final sessions = [
+        answering(kit.host, 'Answer here'),
+        answering(studio, 'Answer from the studio'),
+      ];
+      await kit.show(
+        [
+          conversationAt('thread-1', 'Fix login'),
+          conversationAt(
+            'thread-1',
+            'Fix login',
+            address: 'studio.local',
+            environment: 'studio',
           ),
-        ),
+        ],
+        read: (text) => [
+          ...plainMarkdown(text, true),
+          if (text.startsWith('Answer'))
+            _pasted(BridgePastedKind.image, 'Plan', source: 'out/plan.png'),
+        ],
       );
-    await kit.show(
-      [
-        conversationAt('thread-1', 'Fix login'),
-        conversationAt('thread-2', 'Add tests'),
-      ],
-      read: (text) => text == 'Done'
-          ? [_pasted(BridgePastedKind.image, 'Plan', source: 'out/plan.png')]
-          : plainMarkdown(text, true),
-    );
-    await tester.ensureVisible(tiles.last);
-    await tester.pumpAndSettle();
-    final own = tiles.last;
-    Finder inOwn(Finder finder) => find.descendant(of: own, matching: finder);
-    expectOne(find.textContaining('npm run watch'));
-    expectOne(inOwn(find.textContaining('npm run watch')));
-    await tap(tester, inOwn(find.text('Resume at reset')));
-    expect(tests.calls, contains('recover resume=true snooze=null'));
-    expectOne(inOwn(find.byType(PictureView)));
-    expect(tests.calls, contains('media out/plan.png'));
-    expect(
-      login.calls.where(
-        (call) => call.startsWith('recover') || call.startsWith('media'),
-      ),
-      isEmpty,
-    );
-  });
+      await kit.session.addHost('studio.local', studio);
+      await tester.pumpAndSettle();
+
+      final environments = [fakeEnvironment, 'studio'];
+      for (final (index, own) in sessions.indexed) {
+        final tile = tiles.at(index);
+        final other = sessions[1 - index];
+        Finder inTile(Finder finder) =>
+            find.descendant(of: tile, matching: finder);
+        await tester.ensureVisible(tile);
+        await tester.pumpAndSettle();
+        final before = [...other.calls];
+        expect(
+          own.calls.where((call) => call == 'media out/plan.png'),
+          hasLength(1),
+        );
+
+        await tap(tester, inTile(find.text('Stop')));
+        await tap(tester, inTile(find.text('Resume at reset')));
+        expect(
+          own.calls,
+          containsAll(['stop', 'recover resume=true snooze=null']),
+        );
+
+        await tap(tester, composerIn(tile));
+        await chord(tester, LogicalKeyboardKey.meta, LogicalKeyboardKey.keyF);
+        expectOne(find.byType(DocumentFind));
+        await tester.enterText(
+          inTile(find.byKey(const Key('document find field'))),
+          'studio',
+        );
+        await tester.pumpAndSettle();
+        expectOne(inTile(find.text(index == 0 ? '0/0' : '1/1')));
+        await key(tester, LogicalKeyboardKey.escape);
+
+        final answer = inTile(find.textContaining('Answer', findRichText: true))
+            .first;
+        await tester.ensureVisible(answer);
+        await tester.pumpAndSettle();
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        await mouse.addPointer(location: tester.getCenter(answer));
+        await tester.pumpAndSettle();
+        await tap(tester, inTile(find.byTooltip('Reply to this response')));
+        await mouse.removePointer();
+        expectOne(find.text('Replying to'));
+        expectOne(inTile(find.text('Replying to')));
+        await tester.enterText(composerIn(tile), 'Why $index?');
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+        expect(
+          own.calls.where((call) => call.startsWith('send ')).single,
+          allOf(contains(environments[index]), endsWith('Why $index?')),
+        );
+        expect(other.calls, before);
+      }
+    },
+  );
 
   testWidgets('⌘F finds in the conversation that has the focus', (
     tester,
