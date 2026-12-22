@@ -1,0 +1,200 @@
+use std::collections::{HashMap, VecDeque};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::{Arc, Condvar, LazyLock, Mutex, PoisonError, Weak};
+use std::time::Duration;
+
+use flutter_rust_bridge::for_generated::{DartAbi, rust_auto_opaque_encode};
+
+use liquid_channel::{Failure, Request};
+use liquid_core::{AgentProfileId, AppRuntime, Created, Error, LIQUID_AI};
+use liquid_storage::Sqlite;
+use serde_json::{Value, json};
+
+use crate::api::replica::LiquidWorkspace;
+use crate::frb_generated::MoiArc;
+use crate::keys::DATABASE_FILE;
+use crate::opening::SessionLock;
+use crate::state::{Inner, locked, state_of};
+
+const EXTERNAL_TYPED_DATA: i32 = 8;
+
+type Post = unsafe extern "C" fn(i64, *mut DartAbi) -> bool;
+
+unsafe extern "C" {
+    fn store_dart_post_cobject(post: Post);
+}
+
+#[derive(Default)]
+struct Mail {
+    boxes: Mutex<HashMap<i64, VecDeque<Vec<u8>>>>,
+    arrived: Condvar,
+}
+
+static MAIL: LazyLock<Mail> = LazyLock::new(Mail::default);
+
+unsafe extern "C" fn keep(port: i64, message: *mut DartAbi) -> bool {
+    let message = unsafe { &*message };
+    assert_eq!(message.ty as i32, EXTERNAL_TYPED_DATA, "bytes for Dart");
+    let bytes = unsafe {
+        let sent = message.value.as_external_typed_data;
+        let length = usize::try_from(sent.length).expect("a length");
+        let bytes = std::slice::from_raw_parts(sent.data, length).to_vec();
+        (sent.callback)(sent.data.cast(), sent.peer);
+        bytes
+    };
+    keep_for(port, bytes);
+    true
+}
+
+fn keep_for(port: i64, bytes: Vec<u8>) {
+    locked(&MAIL.boxes)
+        .entry(port)
+        .or_default()
+        .push_back(bytes);
+    MAIL.arrived.notify_all();
+}
+
+fn hand_over(bytes: &[u8]) -> *mut u8 {
+    let mut parcel = (bytes.len() as u64).to_ne_bytes().to_vec();
+    parcel.extend_from_slice(bytes);
+    Box::into_raw(parcel.into_boxed_slice()).cast()
+}
+
+static OPENED: LazyLock<Mutex<HashMap<i64, Weak<Mutex<Inner>>>>> = LazyLock::new(Mutex::default);
+
+#[unsafe(no_mangle)]
+pub extern "C" fn liquid_test_port() -> i64 {
+    static PORTS: AtomicI64 = AtomicI64::new(-1);
+    unsafe { store_dart_post_cobject(keep) };
+    PORTS.fetch_sub(1, Ordering::Relaxed)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn liquid_test_take(port: i64, millis: u64) -> *mut u8 {
+    let empty = |boxes: &mut HashMap<i64, VecDeque<Vec<u8>>>| !boxes.contains_key(&port);
+    let (mut boxes, _) = MAIL
+        .arrived
+        .wait_timeout_while(locked(&MAIL.boxes), Duration::from_millis(millis), empty)
+        .unwrap_or_else(PoisonError::into_inner);
+    let Some(mail) = boxes.get_mut(&port) else {
+        return std::ptr::null_mut();
+    };
+    let bytes = mail.pop_front().unwrap_or_default();
+    if mail.is_empty() {
+        boxes.remove(&port);
+    }
+    hand_over(&bytes)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn liquid_test_arrived() -> i64 {
+    let boxes = locked(&MAIL.boxes);
+    boxes.keys().copied().find(|port| *port > 0).unwrap_or(0)
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn liquid_test_free(parcel: *mut u8) {
+    unsafe {
+        let length = parcel.cast::<u64>().read_unaligned() as usize + size_of::<u64>();
+        drop(Box::from_raw(std::ptr::slice_from_raw_parts_mut(
+            parcel, length,
+        )));
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn liquid_test_ask(port: i64, asked: *const u8, length: usize) {
+    let answer = match ask(port, unsafe { std::slice::from_raw_parts(asked, length) }) {
+        Ok(answer) => json!({ "answer": answer }),
+        Err(error) => json!({ "error": error }),
+    };
+    keep_for(port, answer.to_string().into_bytes());
+}
+
+fn ask(port: i64, asked: &[u8]) -> Result<Value, String> {
+    let mut asked: Value = serde_json::from_slice(asked).map_err(|error| error.to_string())?;
+    let state = locked(&OPENED).get(&port).and_then(Weak::upgrade);
+    let workspace = LiquidWorkspace::shared(state.ok_or("the Workspace is closed")?);
+    if let Some(mutation) = asked.get_mut("person").map(Value::take) {
+        let mutation = serde_json::from_value(mutation).map_err(|error| error.to_string())?;
+        let done = workspace.done(mutation)?;
+        let row = match done.created {
+            Some(Created::Row(row)) => Some(row),
+            _ => None,
+        };
+        return Ok(json!({ "action": done.action, "row": row }));
+    }
+    let request =
+        serde_json::from_value(asked["agent"].take()).map_err(|error| error.to_string())?;
+    agent(&workspace, request).map_err(|failure| failure.error)
+}
+
+fn agent(workspace: &LiquidWorkspace, request: Request) -> Result<Value, Failure> {
+    let mut inner = state_of(&workspace.inner).map_err(|error| Failure::new("stopped", error))?;
+    let mut changed = Vec::new();
+    let built_in = AgentProfileId::new(LIQUID_AI);
+    let actor = inner.workspace.agent_actor(
+        super::AGENT_HOST,
+        &request.thread,
+        Some(&built_in),
+        &mut changed,
+    );
+    inner.notify(&changed);
+    let (answer, changed) = inner
+        .workspace
+        .cli(actor?, &request.command, request.args)?;
+    inner.notify(&changed);
+    inner.release_unfollowed();
+    Ok(answer)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn liquid_test_pass(millis: u64) {
+    liquid_core::passed::add(millis);
+}
+
+fn app_runtime() -> Result<AppRuntime, Error> {
+    let target = std::env::var_os("CARGO_TARGET_DIR").map_or_else(
+        || Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target"),
+        PathBuf::from,
+    );
+    Ok(super::app_runtime_at(
+        target.join("debug/liquid-app-worker"),
+    ))
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn liquid_test_open(
+    port: i64,
+    folder: *const u8,
+    length: usize,
+    key: *const [u8; 32],
+) -> usize {
+    let (folder, key) = unsafe { (std::slice::from_raw_parts(folder, length), *key) };
+    let opened = std::str::from_utf8(folder)
+        .map_err(|error| error.to_string())
+        .and_then(|folder| {
+            let lock = SessionLock::take(&Path::new(folder).join("replica.lock"), "this replica")?;
+            let file = Path::new(folder).join(DATABASE_FILE);
+            LiquidWorkspace::open_replica(
+                || Sqlite::open(&file, &key)?.unsynced(),
+                lock,
+                app_runtime,
+            )
+        });
+    match opened {
+        Ok(workspace) => {
+            let state = Arc::downgrade(&workspace.inner);
+            let opened = rust_auto_opaque_encode::<_, MoiArc<_>>(workspace)
+                .sse_encode_raw()
+                .0;
+            locked(&OPENED).insert(port, state);
+            opened
+        }
+        Err(reason) => {
+            keep_for(port, reason.into_bytes());
+            0
+        }
+    }
+}
