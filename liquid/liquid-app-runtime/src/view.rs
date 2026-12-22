@@ -1,6 +1,7 @@
 use crate::{
-    AppError, AppErrorKind, MAX_FILE_BYTES, MAX_VIEW_ASKS, MAX_VIEW_NODES, canvas::Canvas,
-    css::Surroundings, css::parts::is_part, engine::Engine, error::run, look::Look, tree,
+    AppError, AppErrorKind, MAX_CSS_NOTES, MAX_FILE_BYTES, MAX_VIEW_ASKS, MAX_VIEW_NODES,
+    canvas::Canvas, css::Surroundings, css::parts::is_part, engine::Engine, error::run, look::Look,
+    tree,
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
@@ -31,6 +32,7 @@ pub struct View {
     rendered: u64,
     wait: bool,
     timers: Value,
+    notes: Vec<Value>,
     asks: VecDeque<Value>,
     asked: u64,
     themes: Value,
@@ -86,6 +88,7 @@ impl View {
             rendered: 0,
             wait: false,
             timers: json!([]),
+            notes: Vec::new(),
             asks: VecDeque::new(),
             asked: 0,
             themes: json!([]),
@@ -171,6 +174,9 @@ impl View {
         self.moved |= news["moved"] == true;
         self.news |= news["timers"] != self.timers;
         self.timers = news["timers"].take();
+        let notes = news["notes"].as_array_mut().into_iter().flatten();
+        self.notes.extend(notes.map(Value::take));
+        self.notes.truncate(MAX_CSS_NOTES);
         for (held, name) in [(&mut self.animate, "animate"), (&mut self.window, "window")] {
             self.news |= news[name] != *held;
             *held = news[name].take();
@@ -217,7 +223,7 @@ impl View {
         json!({
             "timers": self.timers, "asks": self.asks, "heard": self.heard, "held": self.held,
             "render": self.rendered, "wait": self.wait, "animate": self.animate, "window": self.window, "beat": self.beat,
-            "read": self.read,
+            "read": self.read, "notes": self.notes,
         })
     }
 

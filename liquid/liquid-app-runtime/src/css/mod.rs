@@ -38,12 +38,15 @@ pub use cascade::{Surroundings, style};
 pub use styles::Styles;
 pub use svg::parse as parse_svg;
 
-pub fn inline(name: &str, text: &str) -> Result<(), String> {
-    let tokens = tokens::Scanner::new(text)
-        .until(&[';'])
-        .map_err(|error| error.message)?;
+pub fn inline(name: &str, text: &str) -> Result<Option<String>, String> {
+    let mut scanner = tokens::Scanner::new(text);
+    let tokens = scanner.until(&[';']).map_err(|error| error.message)?;
     let value = tokens::trimmed(&tokens);
-    sheet::check(name, value, &value::Context::default(), |_| {})
+    let ended = scanner.peek().map(|_| format!("{name}: {text} has a ;"));
+    if let Some(problem) = ended.or_else(|| sheet::problem(name, value)) {
+        return Ok(Some(sheet::skipped(&problem)));
+    }
+    sheet::check(name, value, &value::Context::default(), |_| {}).map(|()| None)
 }
 
 pub fn font(text: &str, styles: &Styles) -> Option<Value> {

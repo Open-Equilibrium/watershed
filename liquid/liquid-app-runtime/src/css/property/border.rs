@@ -124,6 +124,9 @@ fn line(name: &'static str, value: &[Token], context: &Context, out: &mut Props)
             })?;
         }
     }
+    if name == "border" {
+        out.push(("border-image-source", json!([])));
+    }
     let sides: Vec<&str> = match name {
         "border" => SIDES
             .iter()

@@ -37,6 +37,7 @@ pub struct Styles {
     keyframes: Vec<Keyframes>,
     pub fonts: Vec<Descriptors>,
     pub urls: Vec<(String, String)>,
+    pub notes: Vec<String>,
     pub faces: Faces,
     index: HashMap<Key, Vec<(usize, usize)>>,
     stateful: Vec<(usize, usize)>,
@@ -120,6 +121,7 @@ impl Styles {
         self.keyframes.extend(sheet.keyframes);
         self.fonts.extend(sheet.fonts);
         self.urls.extend(sheet.urls);
+        self.notes.extend(sheet.notes);
         self.registered.extend(sheet.registered);
     }
 

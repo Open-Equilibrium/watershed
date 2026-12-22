@@ -2,11 +2,13 @@ mod aliases;
 mod arrangement;
 mod background;
 mod border;
+mod border_image;
 mod counter;
 mod effect;
 mod gradient;
 mod grid;
 mod idle;
+mod invalid;
 mod motion;
 mod names;
 mod position;
@@ -28,6 +30,7 @@ use serde_json::{Value as Json, json};
 
 pub use aliases::{is_flow, is_inline_flow, mirrored, standing};
 pub use counter::STYLES;
+pub use invalid::is_invalid;
 pub use motion::ease;
 pub use names::{INHERITED, unknown};
 pub use shorthand::{is_shorthand, longhands};
@@ -124,6 +127,7 @@ fn declare_known(name: &str, value: &[Token], context: &Context, out: &mut Props
     let family = name.split_once('-').map_or(*name, |(family, _)| family);
     let declare = match family {
         "grid" => grid::declare,
+        "border" if name.starts_with("border-image") => border_image::declare,
         "border" | "outline" => border::declare,
         "column" | "columns" => border::declare,
         "background" | "mask" => background::declare,

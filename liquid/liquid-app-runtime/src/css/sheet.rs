@@ -3,14 +3,14 @@ use super::container::Container;
 use super::font_face::Descriptors;
 use super::layers::Layers;
 use super::media::{self, Media};
-use super::property::{Props, declare, ease, longhands, unknown};
+use super::property::{Props, declare, ease, is_invalid, longhands, unknown};
 use super::registered::Registered;
 use super::selector::Selector;
 use super::tokens::{Failure, Scanner, Token, failure, print, split, trimmed, words};
 use super::value::Context;
 use super::variables::uses_variable;
 use crate::transform::{error_at, place};
-use crate::{AppError, MAX_CSS_NESTING, MAX_CSS_RULES, MAX_KEYFRAME_STEPS};
+use crate::{AppError, MAX_CSS_NESTING, MAX_CSS_NOTES, MAX_CSS_RULES, MAX_KEYFRAME_STEPS};
 use serde_json::Value as Json;
 use std::rc::Rc;
 
@@ -53,6 +53,7 @@ pub struct Sheet {
     pub fonts: Vec<Descriptors>,
     pub registered: Vec<(String, Registered)>,
     pub urls: Vec<(String, String)>,
+    pub notes: Vec<String>,
 }
 
 #[derive(Default)]
@@ -121,6 +122,7 @@ const AT_RULES: &[(&str, &str)] = &[
     ("font-palette-values", "leave it out"),
     ("function", "use calc() and custom properties"),
 ];
+const BARS: &str = "a scrollbar of an App lies over the content and takes no room; of ::-webkit-scrollbar only display: none and the background of -thumb show, better written as scrollbar-width and scrollbar-color";
 const PAGED: [&str; 2] = ["page", "view-transition"];
 const FOREIGN: [&str; 4] = ["-moz-", "-ms-", "-o-", "-khtml-"];
 
@@ -204,26 +206,48 @@ impl Parser<'_> {
         declarations: &mut Vec<Rc<Declaration>>,
         start: usize,
     ) -> Result<(), Failure> {
-        let selectors = scope.parent.as_deref().map_or(&[][..], Vec::as_slice);
-        let hosts: Vec<Selector> = selectors.iter().filter_map(Selector::scroller).collect();
+        let selectors = scope.parent.clone().unwrap_or_default();
+        let (hosts, parts): (Vec<Selector>, Vec<Option<&str>>) =
+            selectors.iter().filter_map(Selector::scroller).unzip();
         if hosts.is_empty() || declarations.is_empty() {
             return Ok(());
+        }
+        if hosts.len() < selectors.len() {
+            return failure(start, "write ::-webkit-scrollbar in a rule of its own");
         }
         let hides = |held: &Rc<Declaration>| match held.name.as_str() {
             "display" => print(&held.value) == "none",
             "width" | "height" => matches!(print(&held.value).as_str(), "0" | "0px"),
             _ => false,
         };
-        if hosts.len() < selectors.len() || !declarations.iter().any(hides) {
-            return failure(
-                start,
-                "::-webkit-scrollbar can only be hidden, with display: none; to colour or thin the scrollbar use scrollbar-color and scrollbar-width",
-            );
-        }
+        let all = |part: &str| parts.iter().all(|found| *found == Some(part));
         let important = declarations.iter().any(|held| held.important);
         let none = vec![Token::Ident("none".into())];
-        let hidden = self.declaration("scrollbar-width".into(), none, important, start)?;
-        *declarations = vec![Rc::new(hidden)];
+        let filled = declarations.iter().rev();
+        let filled =
+            filled.filter(|held| matches!(held.name.as_str(), "background" | "background-color"));
+        let fill = filled.map(|held| {
+            [
+                held.value.as_slice(),
+                &[Token::Space, Token::Ident("transparent".into())],
+            ]
+            .concat()
+        });
+        let mut fill = fill;
+        let fill = fill
+            .next()
+            .filter(|both| check("scrollbar-color", both, &Context::default(), |_| {}).is_ok());
+        let shown = match fill {
+            _ if all("") && declarations.iter().any(hides) => Some(("scrollbar-width", none)),
+            fill => {
+                self.note(start, BARS);
+                fill.filter(|_| all("-thumb"))
+                    .map(|fill| ("scrollbar-color", fill))
+            }
+        };
+        let shown =
+            shown.map(|(name, value)| self.declaration(name.into(), value, important, start));
+        *declarations = shown.transpose()?.into_iter().map(Rc::new).collect();
         scope.parent = Some(Rc::new(hosts));
         Ok(())
     }
@@ -287,13 +311,14 @@ impl Parser<'_> {
         let start = self.scanner.at;
         let head = self.scanner.until(&[':', ';', '}', '{'])?;
         let [Token::Ident(name)] = trimmed(&head) else {
-            return failure(
-                start,
-                match self.scanner.peek() {
-                    None => "a rule is not closed with '}'".to_owned(),
-                    _ => format!("{} is not a property", print(&head)),
-                },
-            );
+            if self.scanner.peek().is_none() {
+                return failure(start, "a rule is not closed with '}'");
+            }
+            self.scanner.until(&[';', '}'])?;
+            if !dead {
+                self.skip(start, &format!("{} is not a property", print(&head)));
+            }
+            return Ok(None);
         };
         let name = if name.starts_with("--") {
             name.clone()
@@ -301,7 +326,11 @@ impl Parser<'_> {
             name.to_ascii_lowercase()
         };
         if !self.scanner.eat(':') {
-            return failure(start, format!("{name} has no value; write {name}: value;"));
+            self.scanner.until(&[';', '}'])?;
+            if !dead {
+                self.skip(start, &format!("{name} has no value; write {name}: value;"));
+            }
+            return Ok(None);
         }
         let mut value = self.scanner.until(&[';', '}'])?;
         let bang = value.iter().rposition(|token| *token == Token::Delim('!'));
@@ -316,8 +345,27 @@ impl Parser<'_> {
         if dead || foreign || is_void(&name, &value) {
             return Ok(None);
         }
+        if let Some(problem) = self.invalid(&name, &value) {
+            self.skip(start, &problem);
+            return Ok(None);
+        }
         let declaration = self.declaration(name, trimmed(&value).to_vec(), important, start)?;
         Ok(Some(Rc::new(declaration)))
+    }
+
+    fn invalid(&self, name: &str, value: &[Token]) -> Option<String> {
+        (self.path != AGENT_PATH).then(|| problem(name, value))?
+    }
+
+    fn skip(&mut self, start: usize, problem: &str) {
+        self.note(start, &skipped(problem));
+    }
+
+    fn note(&mut self, start: usize, note: &str) {
+        if self.sheet.notes.len() < MAX_CSS_NOTES {
+            let place = self.place(start);
+            self.sheet.notes.push(format!("{place}: {note}"));
+        }
     }
 
     fn declaration(
@@ -502,7 +550,8 @@ pub fn supports(tokens: &[Token]) -> Result<bool, String> {
                     let at = inner.iter().position(|token| *token == Token::Colon);
                     let value = trimmed(&inner[at.unwrap_or(0) + 1..]);
                     let name = name.to_ascii_lowercase();
-                    check(&name, value, &Context::default(), |_| {}).is_ok()
+                    problem(&name, value).is_none()
+                        && check(&name, value, &Context::default(), |_| {}).is_ok()
                 }
                 _ => false,
             },
@@ -524,17 +573,12 @@ pub fn aligns_heading(value: &[Token]) -> bool {
 }
 
 pub fn is_wide(value: &[Token]) -> Option<&str> {
-    match value {
-        [Token::Ident(word)]
-            if matches!(
-                word.as_str(),
-                "inherit" | "initial" | "unset" | "revert" | "revert-layer"
-            ) =>
-        {
-            Some(word)
-        }
-        _ => None,
-    }
+    let [Token::Ident(word)] = value else {
+        return None;
+    };
+    ["inherit", "initial", "unset", "revert", "revert-layer"]
+        .into_iter()
+        .find(|wide| word.eq_ignore_ascii_case(wide))
 }
 
 fn is_void(name: &str, value: &[Token]) -> bool {
@@ -544,6 +588,22 @@ fn is_void(name: &str, value: &[Token]) -> bool {
         last.is_some_and(|last| is_wide(std::slice::from_ref(last)).is_some())
     });
     matches!(name, "font" | "font-family") && !whole && named
+}
+
+pub fn problem(name: &str, value: &[Token]) -> Option<String> {
+    let value = trimmed(value);
+    let personal = name.starts_with("--") || uses_variable(value) || is_wide(value).is_some();
+    if personal && (name.starts_with("--") || longhands(name).is_some()) {
+        return None;
+    }
+    is_invalid(name, value).then(|| {
+        let found = check(name, value, &Context::default(), |_| {}).err();
+        found.unwrap_or_else(|| format!("{name}: {} is not valid", print(value)))
+    })
+}
+
+pub fn skipped(problem: &str) -> String {
+    format!("{problem}; this is not CSS, so it is left out as in a browser")
 }
 
 pub fn check(

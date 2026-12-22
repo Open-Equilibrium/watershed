@@ -4,6 +4,7 @@ import 'package:flutter/painting.dart';
 
 import 'css_background.dart';
 import 'css_border.dart';
+import 'css_border_image.dart';
 import 'css_box.dart';
 import 'css_covered.dart';
 import 'css_ink.dart';
@@ -13,7 +14,7 @@ import 'css_style.dart';
 int paintsOf(CssStyle style) =>
     (style.background != null ? 1 : 0) +
     style.list('background-image').where((layer) => layer != null).length +
-    (style.bordered ? 2 : 0) +
+    (style.bordered || borderImage(style) != null ? 2 : 0) +
     style.list('box-shadow').length +
     (outlined(style) ? 1 : 0);
 
@@ -29,7 +30,8 @@ void paintDecor(
   final style = box.style;
   final shape = style.shape(rect);
   drawOuterShadows(canvas, style, shape);
-  final edged = style.bordered && bordered;
+  final pictured = bordered && borderImage(style) != null;
+  final edged = style.bordered && bordered && !pictured;
   final meets = edged && style.rounded && !style.clipsText && style.filled;
   final hidden = meets && gap == null ? _hiddenEdge(style) : null;
   final cut = meets && hidden == null && gap == null;
@@ -64,6 +66,10 @@ void paintDecor(
       ..restore()
       ..restore();
     return;
+  }
+  if (pictured) {
+    if (paintBorderImage(canvas, ink, style, rect)) return;
+    return drawBorders(canvas, ink, style, shape);
   }
   if (!edged) return;
   if (gap == null) return drawBorders(canvas, ink, style, shape);

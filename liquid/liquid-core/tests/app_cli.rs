@@ -320,6 +320,44 @@ fn the_check_names_links_that_open_nothing() {
 }
 
 #[test]
+fn the_check_names_what_is_no_css_and_goes_on() {
+    let mut s = Session::new();
+    s.write(
+        "styles.css",
+        ".a { colr: red; color: #0; color: blue !ie }\n.b { *zoom: 1; margin: 10; color: green }",
+    )
+    .unwrap();
+    s.write(
+        "ui.tsx",
+        "import \"./styles.css\";\nexport default () => <p className=\"b\" style={{ width: \"wide\", height: 4 }}>x</p>;",
+    )
+    .unwrap();
+    let check = s.run("app check", json!({})).unwrap();
+    assert_eq!(check["errors"], json!([]), "{check}");
+    let notes: Vec<&str> = check["notes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|note| note.as_str().unwrap())
+        .collect();
+    let wanted = [
+        ("styles.css:1:", "did you mean color?"),
+        ("styles.css:1:", "#0 is not a colour"),
+        ("styles.css:1:", "blue"),
+        ("styles.css:2:", "*zoom is not a property"),
+        ("styles.css:2:", "10px"),
+        ("<p>", "width: wide"),
+    ];
+    assert_eq!(notes.len(), wanted.len(), "{notes:?}");
+    for (note, (place, part)) in notes.iter().zip(wanted) {
+        assert!(
+            note.starts_with(place) && note.contains(part) && note.contains("left out"),
+            "{note}"
+        );
+    }
+}
+
+#[test]
 fn the_check_refuses_more_fonts_than_an_app_may_have() {
     let ahem = include_bytes!("../../app/test/css_conformance/Ahem.ttf");
     let css = "@font-face { font-family: A; src: url(a.ttf) } ".repeat(17);

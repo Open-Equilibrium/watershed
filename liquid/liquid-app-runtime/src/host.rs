@@ -24,6 +24,7 @@ const UNEXPECTED: &str = "the App worker sent an unexpected response";
 #[derive(Debug, Clone, PartialEq)]
 pub struct LoadReport {
     pub declaration: Value,
+    pub notes: Vec<String>,
 }
 
 pub trait Host {
@@ -216,9 +217,9 @@ impl AppWorker {
             self.start()?;
         }
         match self.exchange(&Request::Load { entry, files }, deadline)? {
-            Response::Loaded { declaration } => {
+            Response::Loaded { declaration, notes } => {
                 self.ready = true;
-                Ok(LoadReport { declaration })
+                Ok(LoadReport { declaration, notes })
             }
             Response::Error(error) => Err(self.failed(error)),
             _ => Err(self.unexpected()),

@@ -94,7 +94,7 @@ impl Session {
         self.channel.borrow_mut().begin_call();
         let outcome = match request {
             Request::Load { entry, files } => match self.load(entry, &files) {
-                Ok(declaration) => return Response::Loaded { declaration },
+                Ok((declaration, notes)) => return Response::Loaded { declaration, notes },
                 Err(error) => Err(error),
             },
             Request::Call { export, args } => {
@@ -124,18 +124,23 @@ impl Session {
         }
     }
 
-    fn load(&mut self, entry: String, files: &BTreeMap<String, String>) -> Result<Value, AppError> {
+    fn load(
+        &mut self,
+        entry: String,
+        files: &BTreeMap<String, String>,
+    ) -> Result<(Value, Vec<String>), AppError> {
         let modules = transform::link(files, |name, source| self.cache.build(name, source))?;
         let look = Rc::new(Look::new(files, &modules, UI_ENTRY)?);
         let modules = Rc::new(modules);
         let declaration = Engine::new(modules.clone(), &entry, self.channel.clone())?.declaration;
+        let notes = look.notes().to_vec();
         self.views.clear();
         self.app = Some(App {
             modules,
             entry,
             look,
         });
-        Ok(declaration)
+        Ok((declaration, notes))
     }
 
     fn engine(&self, entry: Option<&str>) -> Result<Engine, AppError> {
