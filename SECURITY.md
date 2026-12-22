@@ -178,12 +178,12 @@ Watershed adds no harness sandbox. Agents inherit the installation account's rea
 
 Only the App worker executes App code. It refuses code without a declared Confinement. The shipped worker rejects `unconfined-for-tests`. Only test builds enable that Cargo feature through dev-dependencies. Linux and Windows lack confinement, so product builds cannot run Apps there.
 
-- On macOS, [Seatbelt](liquid/liquid-app-runtime/src/sandbox.rs) via `/usr/bin/sandbox-exec` denies by default. It permits only worker execution, `sysctl-read`, reads of the root entry, worker, `/System` and `/usr/lib`, and executable mappings from those last two trees. No file writes or network.
+- On macOS, [Seatbelt](liquid/liquid-app-runtime/src/sandbox.rs) via `/usr/bin/sandbox-exec` denies by default. It permits only worker execution, `sysctl-read`, reads of the root entry, worker, `/System` and `/usr/lib`, executable mappings from those last two trees and, so that Apps show local time, reads of macOS's time zone files and of the link naming the set zone. No file writes or network.
 - Imports resolve only to App files and `liquid:app`. No host API, including `fetch`, `require`, `process`, `std` or `os`.
 - Calls get fresh JavaScript contexts. Each open App view retains a private context across renders. The worker and build cache persist across calls without sharing JavaScript state.
 - Memory, CPU time, stack, message size and wall time limits stop code with errors naming the limit. The host kills unresponsive workers.
 
-**Accepted risks.** Confinement bounds exposure to memory-safety flaws in QuickJS-NG's C code. Startup needs root directory access, revealing names in `/` without granting access to their contents.
+**Accepted risks.** Confinement bounds exposure to memory-safety flaws in QuickJS-NG's C code. Startup needs root directory access, revealing names in `/` without granting access to their contents. Apps can learn the Mac's time zone.
 
 ## Liquid Browser tab
 
