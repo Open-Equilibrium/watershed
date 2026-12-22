@@ -53,6 +53,7 @@ part 'session_lifecycle.dart';
 part 'session_panels.dart';
 part 'session_thread.dart';
 part 'session_tools.dart';
+part 'side_chats.dart';
 
 enum RunStatus { idle, running, waitingForYou }
 
@@ -177,6 +178,8 @@ class SessionState {
   VoidCallback? showThread;
 
   VoidCallback? revealThread;
+  SideChats? sideChats;
+  final startingSideChats = ValueNotifier(const <String>{});
   ValueChanged<ThreadKey>? leaving;
 
   void _start() {

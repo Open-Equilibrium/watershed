@@ -257,6 +257,20 @@ class FakeAgentHost with CallHooks implements HostBackend {
   Future<void> delete(String root, String id, {required bool worktree}) async =>
       calls.add('delete $id worktree=$worktree');
 
+  final used = <String>{};
+
+  @override
+  Future<bool> deleteUnused(String root, String id) async {
+    calls.add('delete unused $id');
+    await hook('deleteUnused');
+    if (used.contains(id)) return false;
+    threadList = [
+      for (final listed in threadList)
+        if (listed.id != id) listed,
+    ];
+    return true;
+  }
+
   @override
   Future<String> environmentId() async {
     await hook('environmentId');
@@ -1107,6 +1121,7 @@ class FakeSession with CallHooks, HeldOpen implements SessionBackend {
 
   final reviewComments = <BridgeReviewComment>[];
   final previewAnnotations = <BridgePreviewAnnotation>[];
+  final threads = <BridgeThreadReference>[];
 
   @override
   Future<void> send(
@@ -1115,12 +1130,14 @@ class FakeSession with CallHooks, HeldOpen implements SessionBackend {
     List<BridgeAttachment> attachments = const [],
     List<BridgeReviewComment> reviewComments = const [],
     List<BridgePreviewAnnotation> previewAnnotations = const [],
+    List<BridgeThreadReference> threads = const [],
   }) async {
     calls.add('${steer ? 'steer' : 'send'} $text${_attached(attachments)}');
     await hook('send');
     if (sendError case final error?) throw error;
     this.reviewComments.addAll(reviewComments);
     this.previewAnnotations.addAll(previewAnnotations);
+    this.threads.addAll(threads);
   }
 
   @override
@@ -1163,6 +1180,26 @@ class FakeSession with CallHooks, HeldOpen implements SessionBackend {
     calls.add('fork $turn');
     forks.add(thread);
     await hook('fork');
+  }
+
+  final sideChats = <String>[];
+  String? asideError;
+
+  @override
+  Future<void> sideChat(String thread) async {
+    calls.add('side chat');
+    await hook('sideChat');
+    sideChats.add(thread);
+    final host = _host!;
+    host.sessions[thread] = FakeSession(id: thread)..sendError = asideError;
+    host.threadList = [
+      ...host.threadList,
+      threadOf(
+        thread,
+        title: 'Side chat',
+        signals: signalsOf(sideChatOf: id),
+      ),
+    ];
   }
 
   @override
@@ -2355,6 +2392,7 @@ BridgeThreadSummary copyThread(
 
 BridgeThreadSignals signalsOf({
   bool child = false,
+  String? sideChatOf,
   int subagents = 0,
   int terminals = 0,
   List<BridgeLinkedIssue> issues = const [],
@@ -2366,7 +2404,8 @@ BridgeThreadSignals signalsOf({
   bool backgroundWake = false,
   bool autoSettleOff = false,
 }) => BridgeThreadSignals(
-  child: child,
+  child: child || sideChatOf != null,
+  sideChatOf: sideChatOf,
   subagents: subagents,
   terminals: terminals,
   issues: issues,

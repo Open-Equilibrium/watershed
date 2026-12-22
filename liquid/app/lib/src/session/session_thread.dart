@@ -23,6 +23,7 @@ class ThreadSession {
   bool draft;
   bool startAttempted = false;
   int _issuePicks = 0;
+  bool _startingSideChat = false;
   Future<bool>? _modelChange;
   BridgeModelChoice? _modelInEffect;
   bool newAgent = false;
@@ -39,6 +40,7 @@ class ThreadSession {
     comments: _state.composerDrafts.reviewsOf(draftOfThread(key)),
     hideWhitespace: _state.hideWhitespace,
   );
+  late final addedThreads = _state.composerDrafts.threadsOf(draftOfThread(key));
   final status = ValueNotifier(RunStatus.idle);
   final items = ValueNotifier<List<ItemView>>(const []);
   final readingChat = ValueNotifier(false);

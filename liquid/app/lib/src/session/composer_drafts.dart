@@ -29,6 +29,7 @@ class _KeptDrafts {
   final files = <DraftKey, ComposerAttachments>{};
   final reviews = <DraftKey, ValueNotifier<List<BridgeReviewComment>>>{};
   final replies = <DraftKey, AssistantCitation>{};
+  final threads = <DraftKey, ValueNotifier<List<BridgeThreadReference>>>{};
   final dropped = <DraftKey>{};
   final live = <ComposerDrafts>{};
 }
@@ -101,6 +102,9 @@ class ComposerDrafts extends ChangeNotifier {
 
   ValueNotifier<List<BridgeReviewComment>> reviewsOf(DraftKey key) =>
       _reviews.putIfAbsent(key, () => ValueNotifier(const []));
+
+  ValueNotifier<List<BridgeThreadReference>> threadsOf(DraftKey key) =>
+      _kept.threads.putIfAbsent(key, () => ValueNotifier(const []));
 
   AssistantCitation? get reply => _replies[_key];
 
@@ -222,6 +226,7 @@ class ComposerDrafts extends ChangeNotifier {
     _storedFiles.remove(key)?.clear();
     _reviews.remove(key);
     _replies.remove(key);
+    _kept.threads.remove(key);
   }
 
   void rekey(DraftKey from, DraftKey to) {
