@@ -84,6 +84,7 @@ impl Pass<'_, '_, '_> {
             known.width = Some(across(width));
         }
         if let (Some(width), None) = (known.width, known.height) {
+            let width = across(width);
             let content = if heightens {
                 let room = AvailableSpace::Definite(width);
                 let content = ask(self, known, room, RequestedAxis::Both).height;

@@ -506,3 +506,20 @@ button { display: grid; justify-items: center; gap: 8px; padding: 10px 6px 6px; 
   <button><span className="d"><span className="t">xxxxx</span></span><span className="s">xx xx</span></button>
   <div className="g"><button><span className="d"><span className="t">xxxxx</span></span><span className="s">xx xx</span></button><button><span className="d"><span className="t">xxx</span></span><span className="s">xx xx xxxxx</span></button></div>
 </div>
+
+=== shapes-no-wider-than-their-limit
+.page { width: 300px; }
+.g { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 10px; }
+button { display: grid; justify-items: center; gap: 8px; padding: 10px 6px 6px; border: 0; font: 20px Ahem; }
+.d { display: grid; place-items: center; width: 100%; aspect-ratio: 1; max-width: 100px; }
+.p { padding: 8px 0 3px; }
+.t { font-size: 13px; padding: 0 14px; }
+.s { font-size: 12px; }
+---
+<div className="page">
+  <div className="g">
+    <button><span className="d"><span className="t">xxxxx</span></span><span className="s">xx xx</span></button>
+    <button><span className="d p"><span className="t">xxx xx xxx xxx xx</span></span><span className="s">xx xx xxxxx xx xx xx xxxxxxxxxx</span></button>
+    <button><span className="d"><span className="t">xxx</span></span><span className="s">xx xx xxxxx</span></button>
+  </div>
+</div>
