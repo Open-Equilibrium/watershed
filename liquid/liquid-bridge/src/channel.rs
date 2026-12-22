@@ -48,13 +48,16 @@ impl Channel {
             }
             std::fs::remove_file(path).map_err(|error| error.to_string())?;
         }
+        let (stop, stopped) = stop_signal().map_err(|error| error.to_string())?;
         let listener = UnixListener::bind(path).map_err(|error| error.to_string())?;
-        listener
+        let private = std::fs::Permissions::from_mode(0o600);
+        let prepared = listener
             .set_nonblocking(true)
-            .map_err(|error| error.to_string())?;
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
-            .map_err(|error| error.to_string())?;
-        let (stop, stopped) = UnixStream::pair().map_err(|error| error.to_string())?;
+            .and_then(|()| std::fs::set_permissions(path, private));
+        if let Err(error) = prepared {
+            let _ = std::fs::remove_file(path);
+            return Err(error.to_string());
+        }
         let folder = folder.to_path_buf();
         let accept = std::thread::spawn(move || accept_loop(listener, state, stopped, folder));
         Ok(Self {
@@ -75,18 +78,25 @@ impl Drop for Channel {
     }
 }
 
-fn waits_for_client(listener: &UnixListener, stopped: &UnixStream) -> bool {
-    loop {
-        let mut ready = [
-            PollFd::new(listener, PollFlags::IN),
-            PollFd::new(stopped, PollFlags::IN),
-        ];
-        match poll(&mut ready, None) {
-            Ok(_) => return ready[1].revents().is_empty(),
-            Err(rustix::io::Errno::INTR) => {}
-            Err(_) => std::thread::sleep(FAILED_WAIT),
-        }
+pub(crate) fn stop_signal() -> std::io::Result<(UnixStream, UnixStream)> {
+    let (stop, stopped) = UnixStream::pair()?;
+    stopped.set_nonblocking(true)?;
+    Ok((stop, stopped))
+}
+
+fn until_ready(listener: &UnixListener, stopped: &UnixStream) -> rustix::io::Result<()> {
+    let mut ready = [
+        PollFd::new(listener, PollFlags::IN),
+        PollFd::new(stopped, PollFlags::IN),
+    ];
+    poll(&mut ready, None).map(|_| ())
+}
+
+pub(crate) fn runs_on(mut stopped: &UnixStream, wait: impl Fn() -> rustix::io::Result<()>) -> bool {
+    if !matches!(wait(), Ok(()) | Err(rustix::io::Errno::INTR)) {
+        std::thread::sleep(FAILED_WAIT);
     }
+    !matches!(stopped.read(&mut [0]), Ok(0))
 }
 
 fn accept_loop(
@@ -97,7 +107,7 @@ fn accept_loop(
 ) {
     let clients = Arc::new(AtomicUsize::new(0));
     let mut serving: Vec<(UnixStream, JoinHandle<()>)> = Vec::new();
-    while waits_for_client(&listener, &stopped) {
+    while runs_on(&stopped, || until_ready(&listener, &stopped)) {
         match listener.accept() {
             Ok((stream, _)) => {
                 let _ = stream.set_nonblocking(false);
