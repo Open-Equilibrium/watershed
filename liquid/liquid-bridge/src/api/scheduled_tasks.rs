@@ -1,7 +1,11 @@
-use meta_harness_core::{TaskChange, TaskEdit, from_visible};
+use meta_harness_core::{
+    NewTask, TaskChange, TaskEdit, TaskSetup, TaskWorkspace, WebhookFilter, from_visible,
+};
 
+use crate::api::agents::BridgeAddedRoutine;
 use crate::api::details::{BridgeAutomation, BridgeDelivery, BridgeSchedule};
-use crate::api::session::{AgentHost, RUNTIME, run};
+use crate::api::session::{AgentHost, BridgeModelChoice, BridgePermissions, RUNTIME, run};
+use crate::convert;
 use crate::frb_generated::StreamSink;
 use crate::mirror::Mirror;
 use crate::stream::{attach_results, reconnect, until_ended};
@@ -12,6 +16,147 @@ pub struct BridgeScheduledTask {
     pub prompt: String,
     pub thread: Option<String>,
     pub failure: Option<String>,
+    pub setup: Option<BridgeTaskSetup>,
+    pub webhook: Option<BridgeWebhookSettings>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeTaskDestination {
+    NewThread,
+    Continue,
+    FreshSession,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeTaskWorkspace {
+    pub base: Option<String>,
+    pub from_origin: bool,
+    pub path: Option<String>,
+}
+
+impl BridgeTaskWorkspace {
+    fn to_core(&self) -> TaskWorkspace {
+        match (&self.base, &self.path) {
+            (Some(base), _) => TaskWorkspace::NewWorktree {
+                base: base.clone(),
+                from_origin: self.from_origin,
+            },
+            (None, Some(path)) => TaskWorkspace::Worktree { path: path.clone() },
+            (None, None) => TaskWorkspace::Checkout,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeTaskSetup {
+    pub project: String,
+    pub destination: BridgeTaskDestination,
+    pub workspace: BridgeTaskWorkspace,
+    pub model: BridgeModelChoice,
+    pub permissions: BridgePermissions,
+}
+
+impl BridgeTaskSetup {
+    fn into_core(self) -> Result<TaskSetup, String> {
+        Ok(TaskSetup {
+            workspace: self.workspace.to_core(),
+            project: self.project,
+            destination: self.destination.mirror(),
+            model: convert::to_model_choice(self.model)?,
+            permissions: self.permissions.mirror(),
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeTaskProject {
+    pub id: String,
+    pub root: String,
+    pub title: String,
+    pub switched_off: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeFilterTest {
+    Equals,
+    NotEquals,
+    In,
+    StartsWith,
+    Exists,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeWebhookFilter {
+    pub path: String,
+    pub test: BridgeFilterTest,
+    pub values: Vec<String>,
+}
+
+impl BridgeWebhookFilter {
+    fn to_core(&self) -> WebhookFilter {
+        WebhookFilter {
+            path: from_visible(&self.path),
+            test: self.test.mirror(),
+            values: self
+                .values
+                .iter()
+                .map(|value| from_visible(value))
+                .collect(),
+        }
+    }
+}
+
+fn filters(filters: &[BridgeWebhookFilter]) -> Vec<WebhookFilter> {
+    filters.iter().map(BridgeWebhookFilter::to_core).collect()
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeWebhookSignature {
+    pub header: String,
+    pub encoding: String,
+    pub prefix: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeWebhookSettings {
+    pub signature: Option<BridgeWebhookSignature>,
+    pub filters: Vec<BridgeWebhookFilter>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeWebhookDelivery {
+    pub id: String,
+    pub received_ms: Option<i64>,
+    pub method: String,
+    pub outcome: String,
+    pub signature_verified: bool,
+    pub pending: bool,
+    pub missing: Vec<String>,
+    pub error: Option<String>,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct BridgeWebhookHeader {
+    pub name: String,
+    pub value: String,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct BridgeWebhookRequest {
+    pub delivery: BridgeWebhookDelivery,
+    pub query: String,
+    pub headers: Vec<BridgeWebhookHeader>,
+    pub body: String,
+    pub truncated: bool,
+    pub prompt: Option<String>,
+}
+
+impl std::fmt::Debug for BridgeWebhookRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("BridgeWebhookRequest")
+            .field("delivery", &self.delivery)
+            .finish_non_exhaustive()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -20,6 +165,12 @@ pub struct BridgeTaskEdit {
     pub prompt: Option<String>,
     pub schedule: Option<BridgeSchedule>,
     pub delivery: Option<BridgeDelivery>,
+    pub filters: Option<Vec<BridgeWebhookFilter>>,
+    pub project: Option<String>,
+    pub destination: Option<BridgeTaskDestination>,
+    pub workspace: Option<BridgeTaskWorkspace>,
+    pub model: Option<BridgeModelChoice>,
+    pub permissions: Option<BridgePermissions>,
 }
 
 impl BridgeTaskEdit {
@@ -33,6 +184,16 @@ impl BridgeTaskEdit {
                 .map(BridgeSchedule::to_core)
                 .transpose()?,
             delivery: self.delivery.mirror(),
+            filters: self.filters.as_deref().map(filters),
+            project: self.project.clone(),
+            destination: self.destination.mirror(),
+            workspace: self.workspace.as_ref().map(BridgeTaskWorkspace::to_core),
+            model: self
+                .model
+                .clone()
+                .map(convert::to_model_choice)
+                .transpose()?,
+            permissions: self.permissions.mirror(),
         })
     }
 }
@@ -107,7 +268,55 @@ impl AgentHost {
     ) -> Result<Option<String>, String> {
         run(self
             .host
-            .change_task(&id, TaskChange::Edit(edit.to_core()?)))
+            .change_task(&id, TaskChange::Edit(Box::new(edit.to_core()?))))
+        .map(Mirror::mirror)
+    }
+
+    pub fn add_scheduled_task(
+        &self,
+        title: String,
+        prompt: String,
+        schedule: BridgeSchedule,
+        delivery: BridgeDelivery,
+        filters: Vec<BridgeWebhookFilter>,
+        setup: BridgeTaskSetup,
+    ) -> Result<BridgeAddedRoutine, String> {
+        run(self.host.add_task(NewTask {
+            title,
+            prompt,
+            schedule: schedule.to_core()?,
+            delivery: delivery.mirror(),
+            filters: self::filters(&filters),
+            setup: setup.into_core()?,
+        }))
+        .map(Mirror::mirror)
+    }
+
+    pub fn scheduled_task_projects(&self) -> Result<Vec<BridgeTaskProject>, String> {
+        run(self.host.task_projects()).map(Mirror::mirror)
+    }
+
+    pub fn scheduled_task_webhook(&self, id: String) -> Result<String, String> {
+        run(self.host.task_webhook(&id)).map(Mirror::mirror)
+    }
+
+    pub fn renew_scheduled_task_webhook(&self, id: String) -> Result<String, String> {
+        run(self.host.renew_task_webhook(&id)).map(Mirror::mirror)
+    }
+
+    pub fn scheduled_task_deliveries(
+        &self,
+        id: String,
+    ) -> Result<Vec<BridgeWebhookDelivery>, String> {
+        run(self.host.task_deliveries(&id)).map(Mirror::mirror)
+    }
+
+    pub fn scheduled_task_request(
+        &self,
+        id: String,
+        delivery: String,
+    ) -> Result<BridgeWebhookRequest, String> {
+        run(self.host.task_request(&id, &delivery)).map(Mirror::mirror)
     }
 
     fn change_task(&self, id: &str, change: TaskChange) -> Result<(), String> {

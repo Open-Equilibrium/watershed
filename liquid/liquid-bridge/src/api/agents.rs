@@ -60,10 +60,18 @@ pub struct BridgeMention {
     pub answer: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct BridgeAddedRoutine {
     pub id: String,
     pub webhook: Option<String>,
+}
+
+impl std::fmt::Debug for BridgeAddedRoutine {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("BridgeAddedRoutine")
+            .field("id", &self.id)
+            .finish_non_exhaustive()
+    }
 }
 
 impl AgentHost {
