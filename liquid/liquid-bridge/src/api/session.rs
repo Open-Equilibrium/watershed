@@ -302,6 +302,7 @@ pub struct BridgeHostThread {
     pub thread: BridgeThreadSummary,
 }
 
+#[flutter_rust_bridge::frb]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeThreadSummary {
     pub id: String,
@@ -319,6 +320,10 @@ pub struct BridgeThreadSummary {
     pub links: Option<Vec<crate::api::git::BridgeLinkedPullRequest>>,
     pub issues: Option<Vec<crate::api::git::BridgeLinkedIssue>>,
     pub signals: BridgeThreadSignals,
+    pub provider: Option<String>,
+    pub model: Option<String>,
+    #[frb(default = "const []")]
+    pub earlier_providers: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

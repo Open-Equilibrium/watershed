@@ -87,6 +87,7 @@ pub use host::project_settings::{
     ProjectFile, ProjectFileStatus, ProjectScriptConfig, ProjectSettings, ProjectSettingsPatch,
 };
 pub use host::projects::HostProject;
+pub use host::provider_labels::{ModelLabel, ProviderLabel};
 pub use host::provider_status::{ProviderProblem, ProviderStatus, ProviderStatusKey};
 pub use host::provider_update::{ProviderUpdate, UpdateState};
 pub use host::scheduled_tasks::{ScheduledTask, TaskChange, TaskEdit};

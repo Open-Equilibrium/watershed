@@ -613,6 +613,13 @@ pub(crate) fn thread_summary(thread: ThreadSummary) -> BridgeThreadSummary {
         links: Some(thread.links.mirror()),
         issues: Some(thread.issues.mirror()),
         signals: thread_signals(thread.signals),
+        provider: thread.provider,
+        model: thread.model.map(|model| visible_name(&model)),
+        earlier_providers: thread
+            .earlier_providers
+            .iter()
+            .map(|earlier| visible_name(earlier))
+            .collect(),
     }
 }
 

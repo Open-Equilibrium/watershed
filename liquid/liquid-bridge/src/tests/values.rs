@@ -167,6 +167,9 @@ fn a_thread_keeps_its_place_and_each_of_its_states() {
                 auto_settle_off: true,
                 ..Signals::default()
             },
+            provider: Some("codex".into()),
+            model: Some("gpt-6".into()),
+            earlier_providers: vec!["claudeAgent".into()],
         };
         let shown = convert::thread_summary(summary.clone());
         same(shown.clone(), summary.clone());
