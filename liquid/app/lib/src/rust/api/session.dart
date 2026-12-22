@@ -14,7 +14,9 @@ import 'events.dart';
 import 'files.dart';
 import 'git.dart';
 import 'github.dart';
+import 'github_accounts.dart';
 import 'handoff.dart';
+import 'host_notices.dart';
 import 'host_settings.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
@@ -24,6 +26,7 @@ import 'terminal.dart';
 import 'thread.dart';
 import 'thread_tools.dart';
 import 'timeline.dart';
+import 'tool_approvals.dart';
 import 'usage.dart';
 import 'workflows.dart';
 
@@ -64,6 +67,7 @@ abstract class AgentHost implements RustOpaqueInterface {
     required String title,
     required String prompt,
     required BridgeSchedule schedule,
+    required BridgeDelivery delivery,
   });
 
   Future<void> agentRoutineRemove({required String name, required String id});
@@ -187,6 +191,8 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<List<BridgeHostProject>> gitProjects();
 
+  Future<List<BridgeGitHubAccountHost>> githubAccounts();
+
   Future<BridgeGitHubStatus> githubStatus();
 
   Future<List<BridgeHostProject>> hostProjects();
@@ -196,6 +202,10 @@ abstract class AgentHost implements RustOpaqueInterface {
   Future<BridgeGitHubRepositoryLookup> lookupGithubRepository({
     required String repository,
   });
+
+  Stream<BridgeHostNotices> notices();
+
+  Future<void> noticesStop();
 
   Future<AgentProject> project({required String root});
 
@@ -207,6 +217,10 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<void> resumeWorkflow({required String runId});
 
+  Future<void> revokeToolApprovals({
+    required List<BridgeToolApproval> approvals,
+  });
+
   Future<BridgeWorkflowWrite> saveWorkflowDefinition({
     required String name,
     required String source,
@@ -215,6 +229,15 @@ abstract class AgentHost implements RustOpaqueInterface {
   Future<List<BridgeThreadMatch>> searchThreads({required String query});
 
   Future<void> setFavorites({required List<BridgeModelFavorite> favorites});
+
+  Future<void> setGithubAccountOverride({
+    required String host,
+    required BridgeAccountRuleKind kind,
+    required String name,
+    String? account,
+  });
+
+  Future<void> setGithubDefaultAccount({required String host, String? account});
 
   Future<void> setSourceControlWriterModel({BridgeModelChoice? choice});
 
@@ -232,12 +255,16 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<List<BridgeHostThread>> threads();
 
+  Future<List<BridgeToolApproval>> toolApprovals();
+
   Future<void> updateHostSettings({required BridgeHostSettingsPatch patch});
 
   Future<void> updateProjectSettings({
     required String root,
     required BridgeProjectSettingsPatch patch,
   });
+
+  Future<void> updateProvider({required String instance});
 
   Future<BridgeAttachment> uploadAttachment({
     required BridgeAttachmentKind kind,
@@ -550,6 +577,11 @@ abstract class AgentSession implements RustOpaqueInterface {
   Future<void> serversStop();
 
   Future<List<BridgeLocalServer>> serversSubscribe();
+
+  Future<void> setAutomationDelivery({
+    required String id,
+    required BridgeDelivery delivery,
+  });
 
   Future<void> setAutomationEnabled({
     required String id,
@@ -1018,6 +1050,7 @@ class BridgeProviderStatus {
   final String headline;
   final String? detail;
   final String? version;
+  final BridgeProviderUpdate? update;
 
   const BridgeProviderStatus({
     required this.instance,
@@ -1027,6 +1060,7 @@ class BridgeProviderStatus {
     required this.headline,
     this.detail,
     this.version,
+    this.update,
   });
 
   @override
@@ -1037,7 +1071,8 @@ class BridgeProviderStatus {
       status.hashCode ^
       headline.hashCode ^
       detail.hashCode ^
-      version.hashCode;
+      version.hashCode ^
+      update.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1050,7 +1085,8 @@ class BridgeProviderStatus {
           status == other.status &&
           headline == other.headline &&
           detail == other.detail &&
-          version == other.version;
+          version == other.version &&
+          update == other.update;
 }
 
 enum BridgeProviderStatusKey { disabled, neutral, ready, warning, error }

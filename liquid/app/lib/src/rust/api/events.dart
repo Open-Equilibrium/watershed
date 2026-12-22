@@ -44,15 +44,21 @@ class BridgeApprovalOption {
   final String decision;
   final String label;
   final String? warning;
+  final bool forProject;
 
   const BridgeApprovalOption({
     required this.decision,
     required this.label,
     this.warning,
+    this.forProject = false,
   });
 
   @override
-  int get hashCode => decision.hashCode ^ label.hashCode ^ warning.hashCode;
+  int get hashCode =>
+      decision.hashCode ^
+      label.hashCode ^
+      warning.hashCode ^
+      forProject.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -61,7 +67,8 @@ class BridgeApprovalOption {
           runtimeType == other.runtimeType &&
           decision == other.decision &&
           label == other.label &&
-          warning == other.warning;
+          warning == other.warning &&
+          forProject == other.forProject;
 }
 
 enum BridgeChangeStatus { added, modified, deleted, renamed }
