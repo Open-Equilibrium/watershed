@@ -298,6 +298,7 @@ class FakeWorkspace implements LiquidWorkspace {
       startList.where((start) => start.id == id).firstOrNull;
 
   Object? startsError;
+  Object? declineError;
 
   bool _setStart(
     String id,
@@ -329,8 +330,22 @@ class FakeWorkspace implements LiquidWorkspace {
   Future<List<BridgeStart>> starts() async => [...startList];
 
   @override
-  Future<void> confirmStarts({required List<String> starts}) async {
-    for (final start in starts) {
+  Future<void> confirmStarts({
+    required List<String> confirmed,
+    required List<String> declined,
+  }) async {
+    if (declined.isNotEmpty) {
+      if (declineError case final error?) throw error;
+    }
+    for (final start in declined) {
+      startCalls.add('drop $start');
+      _startOf(start)?.thread == null
+          ? _removeStart(start)
+          : _setStart(start, {
+              BridgeStartState.asked,
+            }, BridgeStartState.canceled);
+    }
+    for (final start in confirmed) {
       _setStart(start, {BridgeStartState.asked}, BridgeStartState.ready);
     }
   }
@@ -386,16 +401,11 @@ class FakeWorkspace implements LiquidWorkspace {
   @override
   Future<bool> cancelStart({required String start}) async {
     startCalls.add('cancel $start');
-    if (_setStart(start, {
-      BridgeStartState.sending,
-    }, BridgeStartState.canceled)) {
-      return true;
-    }
-    final state = _startOf(start)?.state;
-    if (state != BridgeStartState.asked && state != BridgeStartState.ready) {
-      return false;
-    }
-    return _removeStart(start);
+    final known = _startOf(start);
+    if (known == null || known.state == BridgeStartState.canceled) return false;
+    return known.thread == null
+        ? _removeStart(start)
+        : _setStart(start, {known.state}, BridgeStartState.canceled);
   }
 
   @override

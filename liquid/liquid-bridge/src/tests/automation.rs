@@ -315,7 +315,7 @@ fn a_row_is_assigned_once_the_host_took_it() {
     assert_eq!((order.stale, order.previous), (None, None));
     assert!(order.message.ends_with("Task\nFix the ticket"));
     space
-        .confirm_starts(vec![start.id.clone(), "gone".into()])
+        .confirm_starts(vec![start.id.clone(), "gone".into()], Vec::new())
         .unwrap();
     let refused = space.refuse_start(start.id.clone(), "no such folder".into());
     assert_eq!(refused, Ok(true));

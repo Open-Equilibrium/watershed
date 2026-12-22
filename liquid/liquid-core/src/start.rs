@@ -88,6 +88,16 @@ impl Kept {
         }
     }
 
+    fn given_up(mut self) -> Result<Write, Error> {
+        match self.thread {
+            None => Ok(self.removal()),
+            Some(_) => {
+                self.state = StartState::Canceled;
+                self.write()
+            }
+        }
+    }
+
     fn settled(&self, worker: &Worker) -> Result<Vec<Write>, Error> {
         let row = AssignedRow {
             table: self.table.clone(),
@@ -216,10 +226,19 @@ impl<S: Store> Workspace<S> {
         self.store.migrate(&[kept.write()?])
     }
 
-    pub fn confirm_starts(&mut self, ids: &[String]) -> Result<(), Error> {
+    pub fn confirm_starts(
+        &mut self,
+        confirmed: &[String],
+        declined: &[String],
+    ) -> Result<(), Error> {
         let mut writes = Vec::new();
         for mut kept in self.kept_starts()? {
-            if kept.state == StartState::Asked && ids.contains(&kept.id) {
+            if kept.state != StartState::Asked {
+                continue;
+            }
+            if declined.contains(&kept.id) {
+                writes.push(kept.given_up()?);
+            } else if confirmed.contains(&kept.id) {
                 kept.state = StartState::Ready;
                 writes.push(kept.write()?);
             }
@@ -240,17 +259,19 @@ impl<S: Store> Workspace<S> {
         };
         let automation = known(self.automation(&kept.automation))?;
         let stale = match &automation {
-            None => Some("the Automation was deleted"),
+            None => Some("the Automation was deleted".to_owned()),
             Some(automation) if fingerprint(automation)? != kept.setup => {
-                Some("the Automation was changed")
+                Some("the Automation was changed".to_owned())
             }
             Some(automation) if !kept.test && !automation.on => {
-                Some("the Automation was turned off")
+                Some("the Automation was turned off".to_owned())
             }
             Some(automation) => match known(self.meets(&automation.setup, &kept.row))? {
-                Some(true) => None,
-                Some(false) if kept.test && self.row_cells(&kept)?.is_some() => None,
-                _ => Some("the row no longer meets the conditions"),
+                Some(true) => self.denial(automation, &kept)?,
+                Some(false) if kept.test && self.row_cells(&kept)?.is_some() => {
+                    self.denial(automation, &kept)?
+                }
+                _ => Some("the row no longer meets the conditions".to_owned()),
             },
         };
         match (automation, stale) {
@@ -258,9 +279,22 @@ impl<S: Store> Workspace<S> {
                 order.message =
                     self.assign_message(&automation, &kept.table, &kept.row, &kept.id)?;
             }
-            (_, reason) => order.stale = reason.map(str::to_owned),
+            (_, reason) => order.stale = reason,
         }
         Ok(Some(order))
+    }
+
+    fn denial(&mut self, automation: &Automation, kept: &Kept) -> Result<Option<String>, Error> {
+        match self.permitted(automation, &kept.table) {
+            Ok(()) => Ok(None),
+            Err(Error::Denied { capability, table }) => Ok(Some(format!(
+                "its Role no longer allows {capability} on “{table}”"
+            ))),
+            Err(Error::NotFound) => Ok(Some(
+                "its Role, or something it uses, was deleted".to_owned(),
+            )),
+            Err(error) => Err(error),
+        }
     }
 
     fn row_cells(&mut self, kept: &Kept) -> Result<Option<Vec<Cell>>, Error> {
@@ -313,14 +347,12 @@ impl<S: Store> Workspace<S> {
     }
 
     pub fn cancel_start(&mut self, id: &str) -> Result<bool, Error> {
-        match self.current(id)?.map(|kept| kept.state) {
-            Some(StartState::Asked | StartState::Ready) => self.drop_start(id),
-            Some(StartState::Sending) => self.advance(id, |kept| {
-                kept.state = StartState::Canceled;
-                true
-            }),
-            Some(StartState::Canceled | StartState::Refused(_)) | None => Ok(false),
-        }
+        let kept = self.current(id)?;
+        let Some(kept) = kept.filter(|kept| kept.state != StartState::Canceled) else {
+            return Ok(false);
+        };
+        self.store.migrate(&[kept.given_up()?])?;
+        Ok(true)
     }
 
     pub fn drop_start(&mut self, id: &str) -> Result<bool, Error> {
@@ -441,10 +473,14 @@ impl<S: Store> Workspace<S> {
         }))
     }
 
-    pub(crate) fn forget_starts(&mut self, table: &BlockId) -> Result<Vec<Write>, Error> {
+    pub(crate) fn forget_starts(
+        &mut self,
+        table: &BlockId,
+        removed: bool,
+    ) -> Result<Vec<Write>, Error> {
         let rows: Vec<RowId> = match known(self.database_index(table))? {
-            Some((_, index)) => index.rows.iter().map(|row| row.id.clone()).collect(),
-            None => Vec::new(),
+            Some((_, index)) if !removed => index.rows.iter().map(|row| row.id.clone()).collect(),
+            _ => Vec::new(),
         };
         let gone = |row: &str| !rows.iter().any(|kept| kept.as_str() == row);
         let mut forgotten = Vec::new();

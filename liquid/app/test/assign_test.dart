@@ -361,6 +361,23 @@ void main() {
     expectNone(find.textContaining('rows at once?'));
     expect(desk.host.startThreads, hasLength(5));
     expect(desk.fake.startList, isEmpty);
+
+    desk.fake
+      ..declineError = 'the disk is full'
+      ..ask([
+        for (var row = 1; row <= 6; row++) startOf('u$row', table: desk.table),
+      ]);
+    await tester.pump();
+    await tester.pump(RowAgents.burst);
+    await tester.pumpAndSettle();
+    await key(tester, LogicalKeyboardKey.escape);
+    await desk.fake.cancelStart(start: 'm-u1');
+    await tester.pump(RowAgents.again);
+    await tester.pumpAndSettle();
+    expectOne(find.text('Assign 5 rows at once?'));
+    expectNone(find.text('Assign the first 5'));
+    expectOne(find.text('Assign 5 rows'));
+    expect(desk.host.startThreads, hasLength(5));
   });
 
   testWidgets('a Page says that its assigning Automation arrived switched '

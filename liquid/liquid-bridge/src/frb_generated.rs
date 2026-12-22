@@ -18130,7 +18130,8 @@ fn wire__crate__api__replica__LiquidWorkspace_confirm_starts_impl(
             let api_that = <RustOpaqueMoi<
                 flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LiquidWorkspace>,
             >>::sse_decode(&mut deserializer);
-            let api_starts = <Vec<String>>::sse_decode(&mut deserializer);
+            let api_confirmed = <Vec<String>>::sse_decode(&mut deserializer);
+            let api_declined = <Vec<String>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, String>((move || {
@@ -18150,7 +18151,8 @@ fn wire__crate__api__replica__LiquidWorkspace_confirm_starts_impl(
                     let api_that_guard = api_that_guard.unwrap();
                     let output_ok = crate::api::replica::LiquidWorkspace::confirm_starts(
                         &*api_that_guard,
-                        api_starts,
+                        api_confirmed,
+                        api_declined,
                     )?;
                     std::result::Result::Ok(output_ok)
                 })())

@@ -90,6 +90,7 @@ class _Refusal implements Exception {
 typedef _Target = ({
   String thread,
   bool busy,
+  int? before,
   Future<void> Function(String message) send,
 });
 
@@ -137,6 +138,8 @@ class RowAgents extends ChangeNotifier {
   final _settling = <String>{};
   final _handling = <String>{};
   final _told = <String>{};
+  final _unsaved = <String>{};
+  final _before = <String, int>{};
   final _lanes = <String, Future<void>>{};
   final _runs = <String, _Run>{};
   final _followed = <(String, String), _Followed>{};
@@ -203,44 +206,40 @@ class RowAgents extends ChangeNotifier {
     }
     final few = <BridgeStart>[];
     for (final starts in groups.values) {
-      if (starts.length > askAbove) {
+      if (starts.length > askAbove ||
+          starts.any((start) => _unsaved.contains(start.id))) {
         asking.value ??= ManyRows(starts, (count) => _assign(starts, count));
       } else {
         few.addAll(starts);
       }
     }
-    _settle(few, _confirmed);
+    _settle(few);
   }
 
   void _assign(List<BridgeStart> starts, int count) {
     asking.value = null;
-    _settle(starts.take(count), _confirmed);
-    _settle(starts.skip(count), _declined);
+    _settle(starts.take(count), declined: starts.skip(count));
     _confirm();
   }
 
-  Future<void> _confirmed(List<String> starts) =>
-      _workspace.workspace.confirmStarts(starts: starts);
-
-  Future<void> _declined(List<String> starts) async {
-    for (final start in starts) {
-      await _workspace.workspace.dropStart(start: start);
-    }
-  }
-
   void _settle(
-    Iterable<BridgeStart> starts,
-    Future<void> Function(List<String> starts) change,
-  ) {
-    final ids = [for (final start in starts) start.id];
+    Iterable<BridgeStart> confirmed, {
+    Iterable<BridgeStart> declined = const [],
+  }) {
+    final ids = [for (final start in confirmed.followedBy(declined)) start.id];
     if (ids.isEmpty) return;
     _settling.addAll(ids);
     unawaited(() async {
       try {
-        await change(ids);
+        await _workspace.workspace.confirmStarts(
+          confirmed: [for (final start in confirmed) start.id],
+          declined: [for (final start in declined) start.id],
+        );
+        _unsaved.removeAll(ids);
       } on Object catch (error) {
         if (_disposed) return;
         _settling.removeAll(ids);
+        if (declined.isNotEmpty) _unsaved.addAll(ids);
         if (_told.add(ids.first)) _notSaved(error);
         _tryLater();
       }
@@ -378,6 +377,7 @@ class RowAgents extends ChangeNotifier {
       }
       if (!taken) return _refuse(start, host, '$error', thread: target.thread);
     }
+    if (target.before case final before?) _before[start.id] = before;
     await _accept(start, host, target.thread);
   }
 
@@ -474,6 +474,7 @@ class RowAgents extends ChangeNotifier {
         busy:
             previous != null &&
             _goesOn(await _turnOn(host, previous.thread, previous.assignment)),
+        before: null,
         send: (message) => _in(
           host,
           agent.root,
@@ -498,6 +499,7 @@ class RowAgents extends ChangeNotifier {
       return (
         thread: earlier.thread.id,
         busy: _occupied(earlier.thread),
+        before: earlier.thread.updatedMs,
         send: (message) => _goOn(host, earlier, wanted, message),
       );
     }
@@ -509,6 +511,7 @@ class RowAgents extends ChangeNotifier {
     return (
       thread: thread,
       busy: false,
+      before: null,
       send: (message) => _startNew(host, thread, order.title, wanted, message),
     );
   }
@@ -636,7 +639,11 @@ class RowAgents extends ChangeNotifier {
   );
 
   void dismiss(BridgeStart start) => unawaited(
-    _changed(() => _workspace.workspace.dropStart(start: start.id)),
+    _changed(
+      () => start.state == BridgeStartState.canceled
+          ? _workspace.workspace.dropStart(start: start.id)
+          : _workspace.workspace.cancelStart(start: start.id),
+    ),
   );
 
   Future<void> cancel(BridgeStart start) async {
@@ -766,7 +773,9 @@ class RowAgents extends ChangeNotifier {
     }
     if (worker.agent != null) return _agentWork(worker, listed);
     return RowWork(
-      listed.thread.archived
+      _asBefore(worker, listed)
+          ? RowStage.starting
+          : listed.thread.archived
           ? RowStage.archived
           : _occupied(listed.thread)
           ? RowStage.working
@@ -775,6 +784,12 @@ class RowAgents extends ChangeNotifier {
       listed: listed,
     );
   }
+
+  bool _asBefore(BridgeWorker worker, HostThread listed) =>
+      switch ((_before[worker.assignment], listed.thread.updatedMs)) {
+        (final before?, final now?) => now <= before,
+        _ => false,
+      };
 
   RowWork _startWork(BridgeStart start, BridgeWorker? worker) => RowWork(
     switch (start.state) {

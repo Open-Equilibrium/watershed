@@ -61,6 +61,8 @@ bool assignsRows(BridgeAutomationSetup setup) =>
 
 String _tip(RowWork work) => switch (work) {
   RowWork(stage: RowStage.refused, :final start?) => start.refused!,
+  RowWork(stage: RowStage.starting, start: null) =>
+    '${work.hostName} has taken it. The agent is about to begin.',
   RowWork(stage: RowStage.starting) =>
     '${work.hostName} has not answered yet. Nothing is written until it does.',
   RowWork(stage: RowStage.waiting) =>
