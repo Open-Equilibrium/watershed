@@ -46,6 +46,9 @@ class _FileTableState extends State<FileTable> {
     0,
     (most, row) => math.max(most, row.length),
   );
+  late final _starts = [
+    for (var at = 0, row = 0; row < _rows.length; at += _rows[row++].length) at,
+  ];
   late final _widths = [
     for (var column = 0; column < _columns; column++) _widthOf(column),
   ];
@@ -68,13 +71,7 @@ class _FileTableState extends State<FileTable> {
   void initState() {
     super.initState();
     widget.find.addListener(_found);
-    afterBuild(
-      () => widget.find.read([
-        for (final row in _rows)
-          for (var column = 0; column < _columns; column++)
-            column < row.length ? row[column] : '',
-      ]),
-    );
+    afterBuild(() => widget.find.read([for (final row in _rows) ...row]));
   }
 
   @override
@@ -91,8 +88,8 @@ class _FileTableState extends State<FileTable> {
     _steps = widget.find.steps;
     final match = widget.find.match;
     if (match == null || !_down.hasClients) return;
-    final row = match.text ~/ _columns;
-    final left = _lefts[match.text % _columns];
+    final row = lowerBound(_rows.length, (at) => _starts[at] <= match.text) - 1;
+    final left = _lefts[match.text - _starts[row]];
     if (row > 0) {
       final last = _down.position.maxScrollExtent;
       _down.jumpTo(math.min(last, last * (row - 1) / (_rows.length - 1)));
@@ -188,14 +185,8 @@ class _FileTableState extends State<FileTable> {
     },
   );
 
-  int _columnAt(double x) {
-    var from = 0, to = _columns - 1;
-    while (from < to) {
-      final middle = (from + to + 1) ~/ 2;
-      _lefts[middle] <= x ? from = middle : to = middle - 1;
-    }
-    return from;
-  }
+  int _columnAt(double x) =>
+      math.max(0, lowerBound(_columns, (at) => _lefts[at] <= x) - 1);
 
   Widget _row(WsPalette ws, int index, double left, int first, int last) {
     final header = index == 0;
@@ -222,7 +213,7 @@ class _FileTableState extends State<FileTable> {
                 )
                   _cell(
                     ws,
-                    index * _columns + column,
+                    column < cells.length ? _starts[index] + column : null,
                     column < cells.length ? cells[column] : '',
                     width: _widths[column],
                     header: header,
@@ -261,12 +252,14 @@ class _FileTableState extends State<FileTable> {
 
   Widget _cell(
     WsPalette ws,
-    int at,
+    int? at,
     String text, {
     required double width,
     required bool header,
   }) {
-    final found = widget.find.pattern == null ? null : widget.find.inText(at);
+    final found = at == null || widget.find.pattern == null
+        ? null
+        : widget.find.inText(at);
     final span = TextSpan(text: text);
     final cell = Text.rich(
       found == null || found.ranges.isEmpty

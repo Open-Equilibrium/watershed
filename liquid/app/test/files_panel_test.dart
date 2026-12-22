@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/file_editor.dart';
 import 'package:liquid/src/agent/file_breadcrumbs.dart';
+import 'package:liquid/src/agent/file_find.dart';
 import 'package:liquid/src/agent/file_table.dart';
 import 'package:liquid/src/agent/file_tree.dart';
 import 'package:liquid/src/agent/files_panel.dart';
@@ -81,6 +82,16 @@ Future<void> edit(WidgetTester tester, String text) async {
 Future<void> rightClick(WidgetTester tester, Finder target) async {
   await tester.tap(target, buttons: kSecondaryButton);
   await tester.pumpAndSettle();
+}
+
+class _Reads extends FileFind {
+  List<String> texts = const [];
+
+  @override
+  void read(List<String> texts) {
+    this.texts = texts;
+    super.read(texts);
+  }
 }
 
 void main() {
@@ -859,7 +870,7 @@ void main() {
       ..files['log.tsv'] = [
         'Id\tEvent',
         for (var row = 1; row <= 400; row++)
-          '$row\t${row % 200 == 0 ? 'needle' : 'hay'}',
+          row.isOdd ? '$row' : '$row\t${row % 200 == 0 ? 'needle' : 'hay'}',
       ].join('\n');
     final focus = FocusNode();
     addTearDown(focus.dispose);
@@ -891,6 +902,26 @@ void main() {
     await tap(tester, find.byTooltip('Next match'));
     expectOne(cell);
     expectOne(find.text('Event'));
+  });
+
+  testWidgets('a table finds only in the cells its rows have', (tester) async {
+    final reads = _Reads();
+    addTearDown(reads.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: liquidTheme(Brightness.light),
+        home: Scaffold(
+          body: FileTable(
+            name: 'a.csv',
+            text: 'a,b,c\n1\n2,x\n',
+            delimiter: ',',
+            find: reads,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(reads.texts, ['a', 'b', 'c', '1', '2', 'x']);
   });
 
   group('a media file', () {
