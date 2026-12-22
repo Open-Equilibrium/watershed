@@ -213,12 +213,14 @@ impl Thread {
         merge_back() -> () => ThreadCall::MergeBack;
         disconnect() -> () => ThreadCall::Disconnect;
         handoff_options() -> Vec<HandoffOption> => ThreadCall::HandoffOptions;
-        handoff_start(environment_id: &str, project_id: Option<&str>) -> Handoff =>
+        handoff_start(environment_id: &str, project_id: Option<&str>, request: Option<&str>) -> Handoff =>
             ThreadCall::HandoffStart {
                 environment_id: environment_id.to_owned(),
                 project_id: project_id.map(str::to_owned),
+                request: request.map(str::to_owned),
             };
         handoff_cancel() -> () => ThreadCall::HandoffCancel;
+        handoff_decline(request: &str) -> () => ThreadCall::HandoffDecline(request.to_owned());
         handoff_adopt() -> () => ThreadCall::HandoffAdopt;
         send_with(text: &str, steer: bool, outgoing: Outgoing) -> () =>
             ThreadCall::Send { text: text.to_owned(), steer, outgoing };

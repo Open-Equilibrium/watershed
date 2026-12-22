@@ -891,9 +891,15 @@ class FakeAgentHost with CallHooks implements HostBackend {
     String id, {
     required String environment,
     String? project,
+    String? request,
   }) async {
     await hook('handoffStart');
-    calls.add('handoff start $id $environment ${project ?? 'null'}');
+    calls.add(
+      [
+        'handoff start $id $environment ${project ?? 'null'}',
+        ?request,
+      ].join(' '),
+    );
     final option = handoffOptionList.firstWhere(
       (option) => option.environmentId == environment,
     );
@@ -909,6 +915,12 @@ class FakeAgentHost with CallHooks implements HostBackend {
     );
     session.handoff = answer;
     return answer;
+  }
+
+  @override
+  Future<void> handoffDecline(String root, String id, String request) async {
+    await hook('handoffDecline');
+    calls.add('handoff decline $id $request');
   }
 
   @override

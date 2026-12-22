@@ -1,6 +1,6 @@
 use serde_json::Value;
 
-use crate::event::{ChatEvent, ChatEventKind, ChatEventState};
+use crate::event::{ChatEvent, ChatEventKind, ChatEventState, HandoffRequest};
 
 fn text(value: &Value) -> Option<String> {
     value
@@ -67,6 +67,7 @@ pub(super) fn chat_event(item: &Value) -> Option<ChatEvent> {
         "subagent" => subagent(item, plain),
         "notification" => notification(item, plain)?,
         "user_input_request" => questions(item, plain)?,
+        "handoff_request" => handoff_request(item, plain),
         unknown => ChatEvent {
             title: plain
                 .title
@@ -76,6 +77,37 @@ pub(super) fn chat_event(item: &Value) -> Option<ChatEvent> {
             ..plain
         },
     })
+}
+
+fn handoff_request(item: &Value, plain: ChatEvent) -> ChatEvent {
+    let status = text(&item["handoffStatus"]);
+    let failure = text(&item["failure"]);
+    let request = (status.as_deref() == Some("pending") && item["inherited"] != true)
+        .then(|| text(&item["id"]))
+        .flatten()
+        .map(|id| HandoffRequest {
+            id,
+            environment: text(&item["environmentId"]),
+            project: text(&item["projectId"]),
+        });
+    let asked = request.as_ref();
+    ChatEvent {
+        kind: ChatEventKind::HandoffRequest,
+        state: if failure.is_some() {
+            ChatEventState::Failed
+        } else {
+            plain.state
+        },
+        to: asked
+            .and_then(|_| text(&item["label"]))
+            .or_else(|| text(&item["acceptedLabel"])),
+        note: asked
+            .and_then(|_| text(&item["continuationPrompt"]))
+            .or(failure),
+        source: status,
+        request,
+        ..plain
+    }
 }
 
 fn models(item: &Value) -> Vec<String> {

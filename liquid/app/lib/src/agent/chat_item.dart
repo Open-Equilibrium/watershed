@@ -339,6 +339,7 @@ class ItemTile extends StatelessWidget {
           BridgeItemKind.taskList => TaskListRow(item: item),
           BridgeItemKind.proposedPlan => PlanCard(text: text),
           BridgeItemKind.event => EventRow(
+            state: state,
             item: item,
             onOpenThread: (id) => unawaited(thread.openRelated(id)),
           ),

@@ -69,12 +69,22 @@ class HostBackend {
     String id, {
     required String environment,
     String? project,
+    String? request,
   }) => _projects.use(
     root,
-    (host) async =>
-        (await host.open(id: id))
-            .handoffStart(environmentId: environment, projectId: project),
+    (host) async => (await host.open(id: id)).handoffStart(
+      environmentId: environment,
+      projectId: project,
+      request: request,
+    ),
   );
+
+  Future<void> handoffDecline(String root, String id, String request) =>
+      _projects.use(
+        root,
+        (project) async =>
+            (await project.open(id: id)).handoffDecline(request: request),
+      );
 
   Future<void> handoffCancel(String root, String id) => _projects.use(
     root,

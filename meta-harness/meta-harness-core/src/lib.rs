@@ -48,9 +48,9 @@ pub use config::{
 pub use context::Context;
 pub use event::{
     AgentEvent, ApprovalOption, Attached, ChatEvent, ChatEventKind, ChatEventState, FileOperation,
-    HtmlRender, ItemDetail, ItemId, ItemKind, ItemStatus, MediaSize, PendingRequest, Question,
-    Request, RequestId, Secret, SecretField, SecretRequest, StepStatus, TaskStep, ToolAction,
-    ToolUse, TurnId, Usage,
+    HandoffRequest, HtmlRender, ItemDetail, ItemId, ItemKind, ItemStatus, MediaSize,
+    PendingRequest, Question, Request, RequestId, Secret, SecretField, SecretRequest, StepStatus,
+    TaskStep, ToolAction, ToolUse, TurnId, Usage,
 };
 pub use git::{
     ArtifactPage, ChecksState, FileViewed, IssueAbilities, IssueCandidates, IssueComment,

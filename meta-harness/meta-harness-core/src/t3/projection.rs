@@ -61,6 +61,7 @@ impl Projection {
                 return false;
             }
             *row = take(row, "item");
+            row["inherited"] = true.into();
             true
         });
         projection

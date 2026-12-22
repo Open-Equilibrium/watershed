@@ -435,8 +435,11 @@ pub(crate) enum ThreadCall {
     HandoffStart {
         environment_id: String,
         project_id: Option<String>,
+        #[serde(default)]
+        request: Option<String>,
     },
     HandoffCancel,
+    HandoffDecline(String),
     HandoffAdopt,
 }
 

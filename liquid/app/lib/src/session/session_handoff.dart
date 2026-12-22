@@ -51,6 +51,11 @@ extension ThreadHandoff on ThreadSession {
     'keep the thread here',
   );
 
+  Future<void> declineHandoff(String request) => _state.act(
+    () => _onHost((host, root, id) => host.handoffDecline(root, id, request)),
+    'decline the move',
+  );
+
   Future<void> readHandoff() async {
     final session = _session;
     if (session == null) return;

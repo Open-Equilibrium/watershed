@@ -1,13 +1,13 @@
 use meta_harness_core::{
     AgentEvent, ApprovalOption, Attached, Attachment, AttachmentKind, BranchChanges,
     BranchPullRequest, ChangedFile, ChatEvent, ChatEventKind, Context, FileAsset, FileOperation,
-    GitStatus, GuideAttention, GuideExcerpt, GuideFile, GuideNote, GuideRun, GuideStop, HtmlRender,
-    ItemDetail, ItemId, ItemKind, ItemStatus, LineCount, ModelChoice, ModelUsage, OptionValue,
-    PendingRequest, PullRequestArtifact, PullRequestCheck, PullRequestDetail, PullRequestFile,
-    PullRequestLabel, PullRequestSummary, Question, Reaction, Request, RequestId, ReviewGuide,
-    ReviewGuideState, ReviewPosition, ReviewThread, SecretField, SecretRequest, Statistics,
-    StepStatus, TaskStep, ThreadComment, ThreadEvent, TimelineEvent, ToolAction, ToolCalls,
-    ToolUse, TurnId, TurnStatistics, Usage,
+    GitStatus, GuideAttention, GuideExcerpt, GuideFile, GuideNote, GuideRun, GuideStop,
+    HandoffRequest, HtmlRender, ItemDetail, ItemId, ItemKind, ItemStatus, LineCount, ModelChoice,
+    ModelUsage, OptionValue, PendingRequest, PullRequestArtifact, PullRequestCheck,
+    PullRequestDetail, PullRequestFile, PullRequestLabel, PullRequestSummary, Question, Reaction,
+    Request, RequestId, ReviewGuide, ReviewGuideState, ReviewPosition, ReviewThread, SecretField,
+    SecretRequest, Statistics, StepStatus, TaskStep, ThreadComment, ThreadEvent, TimelineEvent,
+    ToolAction, ToolCalls, ToolUse, TurnId, TurnStatistics, Usage,
 };
 
 use crate::api::events::{
@@ -917,6 +917,12 @@ fn a_step_an_event_and_a_declined_end_cross_with_what_they_did() {
             tokens: Some((900, 90)),
             from: vec!["Codex\u{202E}".to_owned()],
             to: Some("Claude\u{200B}".to_owned()),
+            note: Some("Then\u{202E} push".to_owned()),
+            request: Some(HandoffRequest {
+                id: "ask".to_owned(),
+                environment: Some("b".to_owned()),
+                project: None,
+            }),
             ..ChatEvent::default()
         })),
     )
@@ -929,6 +935,8 @@ fn a_step_an_event_and_a_declined_end_cross_with_what_they_did() {
     );
     assert_eq!(compacted.from, ["Codex<U+202E>"]);
     assert_eq!(compacted.to.as_deref(), Some("Claude<U+200B>"));
+    assert_eq!(compacted.note.as_deref(), Some("Then<U+202E> push"));
+    assert_eq!(compacted.request.expect("the request").id, "ask");
     let declined = sequenced(
         2,
         AgentEvent::ItemCompleted {

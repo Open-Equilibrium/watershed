@@ -876,9 +876,10 @@ impl Session {
             ThreadCall::HandoffStart {
                 environment_id,
                 project_id,
+                request,
             } => {
                 let state = thread
-                    .handoff_start(&environment_id, project_id.as_deref())
+                    .handoff_start(&environment_id, project_id.as_deref(), request.as_deref())
                     .await?;
                 carry::once_departed(
                     self.shared.clone(),

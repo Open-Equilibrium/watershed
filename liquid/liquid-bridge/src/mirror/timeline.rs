@@ -1,14 +1,14 @@
 use meta_harness_core::{
     BackgroundKind, BackgroundTask, ChatEvent, ChatEventKind, ChatEventState, FileOperation,
-    LimitPause, MediaSize, RunPhase, ThreadActivity, ToolAction, ToolUse,
+    HandoffRequest, LimitPause, MediaSize, RunPhase, ThreadActivity, ToolAction, ToolUse,
 };
 
 use super::visible::Visible;
 use super::{mirrors, same_kinds};
 use crate::api::timeline::{
     BridgeBackgroundKind, BridgeBackgroundTask, BridgeChatEvent, BridgeChatEventKind,
-    BridgeChatEventState, BridgeFileOperation, BridgeLimitPause, BridgeMediaSize, BridgeRunPhase,
-    BridgeThreadActivity, BridgeToolAction, BridgeToolUse,
+    BridgeChatEventState, BridgeFileOperation, BridgeHandoffRequest, BridgeLimitPause,
+    BridgeMediaSize, BridgeRunPhase, BridgeThreadActivity, BridgeToolAction, BridgeToolUse,
 };
 
 same_kinds! {
@@ -18,7 +18,7 @@ same_kinds! {
     BridgeFileOperation = FileOperation { Create, Edit }
     BridgeChatEventKind = ChatEventKind {
         Other, Compaction, Interrupted, Handoff, Fork, ForkedFrom, ThreadCreated, Subagent,
-        Notification, Questions,
+        Notification, Questions, HandoffRequest,
     }
     BridgeChatEventState = ChatEventState {
         Queued, Running, Waiting, Idle, Completed, Failed, Stopped,
@@ -37,8 +37,9 @@ mirrors! {
         kind, state, title: event.title.name(), note: event.note.text(), thread,
         tokens_before: event.tokens.and_then(|(before, _)| i64::try_from(before).ok()),
         tokens_after: event.tokens.and_then(|(_, after)| i64::try_from(after).ok()),
-        from: event.from.name(), to: event.to.name(), source,
+        from: event.from.name(), to: event.to.name(), source, request,
     }
+    (request: HandoffRequest) -> BridgeHandoffRequest { id, environment, project }
     (size: MediaSize) -> BridgeMediaSize { source, width, height }
     (task: BackgroundTask) -> BridgeBackgroundTask {
         id, kind, label: task.label.name(), progress: task.progress.name(), thread, awaited,

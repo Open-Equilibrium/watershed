@@ -1073,7 +1073,7 @@ fn a_thread_has_no_machine_to_move_to_until_one_is_linked() {
     assert!(thread.snapshot().expect("the snapshot").handoff.is_none());
     assert!(
         thread
-            .handoff_start("no-such-machine".to_owned(), None)
+            .handoff_start("no-such-machine".to_owned(), None, None)
             .is_err(),
         "a move to a machine that is not linked is refused"
     );

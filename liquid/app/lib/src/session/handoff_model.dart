@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../agent_hosts/agent_hosts.dart';
 import '../rust/api/handoff.dart';
+import '../rust/api/timeline.dart';
 import 'backend.dart';
 
 class HandoffModel extends ChangeNotifier {
@@ -11,12 +12,14 @@ class HandoffModel extends ChangeNotifier {
     required this.threadId,
     required this.sourceName,
     required this.targetHost,
+    this.request,
   });
 
   final HostBackend source;
   final String root;
   final String threadId;
   final String sourceName;
+  final BridgeHandoffRequest? request;
 
   final Future<HostBackend> Function(String environment) targetHost;
 
@@ -61,7 +64,15 @@ class HandoffModel extends ChangeNotifier {
   Future<void> load() async {
     try {
       _options = await source.handoffOptions(root, threadId);
-      _selected = _options.where((option) => !disabled(option)).firstOrNull;
+      final suggested = request?.environment;
+      _selected = _options
+          .where(
+            (option) =>
+                !disabled(option) &&
+                (suggested == null || option.environmentId == suggested),
+          )
+          .firstOrNull;
+      _project = _suggestedProject();
       _loaded = true;
       if (_selected case final chosen?) await _configure(chosen);
     } on Object catch (error) {
@@ -74,12 +85,21 @@ class HandoffModel extends ChangeNotifier {
   Future<void> select(BridgeHandoffOption option) async {
     if (disabled(option) || identical(option, _selected)) return;
     _selected = option;
-    _project = null;
+    _project = _suggestedProject();
     _configuration = null;
     _configurationProblem = null;
     notifyListeners();
     await _configure(option);
     notifyListeners();
+  }
+
+  BridgeProjectChoice? _suggestedProject() {
+    final option = _selected;
+    return option?.environmentId == request?.environment
+        ? option?.projectChoices
+              .where((choice) => choice.id == request?.project)
+              .firstOrNull
+        : null;
   }
 
   void pickProject(BridgeProjectChoice? project) {
@@ -116,6 +136,7 @@ class HandoffModel extends ChangeNotifier {
         threadId,
         environment: option.environmentId,
         project: projectId,
+        request: request?.id,
       );
     } finally {
       _starting = false;

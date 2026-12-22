@@ -162,6 +162,35 @@ fn what_happened_between_turns_is_an_event_and_an_unknown_kind_keeps_its_name() 
             json!({"kind": "Questions", "state": "Completed", "note": "Blue · x, y"}),
         ),
         (
+            json!({"id": "ask", "type": "handoff_request", "status": "waiting", "title": "Move this thread",
+                "handoffStatus": "pending", "environmentId": "b", "label": "Desk", "projectId": "p",
+                "continuationPrompt": "Run the tests"}),
+            json!({"kind": "HandoffRequest", "state": "Waiting", "title": "Move this thread", "to": "Desk",
+                "note": "Run the tests", "source": "pending",
+                "request": {"id": "ask", "environment": "b", "project": "p"}}),
+        ),
+        (
+            json!({"id": "ask", "type": "handoff_request", "status": "waiting", "handoffStatus": "pending",
+                "environmentId": "b", "inherited": true}),
+            json!({"kind": "HandoffRequest", "state": "Waiting", "source": "pending"}),
+        ),
+        (
+            json!({"id": "ask", "type": "handoff_request", "status": "completed", "handoffStatus": "accepted",
+                "label": "Desk", "acceptedLabel": "Attic", "continuationPrompt": "Run the tests"}),
+            json!({"kind": "HandoffRequest", "state": "Completed", "to": "Attic", "source": "accepted"}),
+        ),
+        (
+            json!({"id": "ask", "type": "handoff_request", "status": "completed", "handoffStatus": "accepted",
+                "acceptedLabel": "Attic", "failure": "Attic is offline"}),
+            json!({"kind": "HandoffRequest", "state": "Failed", "to": "Attic", "note": "Attic is offline",
+                "source": "accepted"}),
+        ),
+        (
+            json!({"id": "ask", "type": "handoff_request", "status": "cancelled", "handoffStatus": "declined",
+                "label": "Desk"}),
+            json!({"kind": "HandoffRequest", "state": "Stopped", "source": "declined"}),
+        ),
+        (
             json!({"type": "moon_phase", "status": "completed"}),
             json!({"kind": "Other", "state": "Completed", "title": "moon phase"}),
         ),

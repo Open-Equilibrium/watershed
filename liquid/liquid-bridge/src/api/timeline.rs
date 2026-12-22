@@ -40,6 +40,14 @@ pub enum BridgeChatEventKind {
     Subagent,
     Notification,
     Questions,
+    HandoffRequest,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeHandoffRequest {
+    pub id: String,
+    pub environment: Option<String>,
+    pub project: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -65,6 +73,7 @@ pub struct BridgeChatEvent {
     pub from: Vec<String>,
     pub to: Option<String>,
     pub source: Option<String>,
+    pub request: Option<BridgeHandoffRequest>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

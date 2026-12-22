@@ -6,6 +6,7 @@ import '../rust/api/timeline.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
+import 'handoff_request_card.dart';
 import 'ticking.dart';
 import 'work_rows.dart';
 
@@ -50,6 +51,14 @@ String _compaction(BridgeChatEvent event) => switch (event.state) {
   _ => 'Compacting context',
 };
 
+String _moveAnswer(BridgeChatEvent event) => switch (event.source) {
+  'pending' => 'Waiting in the original thread',
+  'accepted' when event.to != null => 'Accepted for ${event.to}',
+  'accepted' => 'Accepted',
+  'declined' => 'Declined',
+  _ => 'Closed',
+};
+
 String eventLabel(BridgeChatEvent event) => switch (event.kind) {
   BridgeChatEventKind.compaction => _compaction(event),
   BridgeChatEventKind.interrupted => 'Run interrupted',
@@ -60,6 +69,8 @@ String eventLabel(BridgeChatEvent event) => switch (event.kind) {
     event.title == null ? 'Created thread' : 'Created thread · ${event.title}',
   BridgeChatEventKind.subagent => event.title ?? 'Subagent',
   BridgeChatEventKind.questions => 'Answered questions',
+  BridgeChatEventKind.handoffRequest =>
+    'Move this thread · ${_moveAnswer(event)}',
   BridgeChatEventKind.notification ||
   BridgeChatEventKind.other => event.title ?? 'Update',
 };
@@ -76,6 +87,12 @@ IconData _icon(BridgeChatEvent event) => switch (event.kind) {
   BridgeChatEventKind.threadCreated => LucideIcons.messagesSquare,
   BridgeChatEventKind.subagent => LucideIcons.bot,
   BridgeChatEventKind.questions => LucideIcons.messageCircle,
+  BridgeChatEventKind.handoffRequest => switch (event.state) {
+    BridgeChatEventState.completed => LucideIcons.check,
+    BridgeChatEventState.failed => LucideIcons.circleAlert,
+    BridgeChatEventState.stopped => LucideIcons.minus,
+    _ => LucideIcons.lock,
+  },
   BridgeChatEventKind.notification
       when event.state == BridgeChatEventState.failed =>
     LucideIcons.circleAlert,
@@ -114,8 +131,14 @@ String? _note(BridgeChatEvent event) => switch (event.kind) {
       };
 
 class EventRow extends StatefulWidget {
-  const EventRow({super.key, required this.item, required this.onOpenThread});
+  const EventRow({
+    super.key,
+    required this.state,
+    required this.item,
+    required this.onOpenThread,
+  });
 
+  final SessionState state;
   final ItemView item;
   final ValueChanged<String> onOpenThread;
 
@@ -131,7 +154,15 @@ class _EventRowState extends State<EventRow> {
     listenable: Listenable.merge([widget.item.facts, widget.item.outcome]),
     builder: (context, _) {
       final event = widget.item.facts.value.event;
-      return event == null ? const SizedBox.shrink() : _row(context, event);
+      if (event == null) return const SizedBox.shrink();
+      return switch (event.request) {
+        final request? => HandoffRequestCard(
+          state: widget.state,
+          event: event,
+          request: request,
+        ),
+        null => _row(context, event),
+      };
     },
   );
 
