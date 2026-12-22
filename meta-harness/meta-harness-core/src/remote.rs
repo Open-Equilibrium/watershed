@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use futures_util::{SinkExt, StreamExt};
@@ -155,14 +155,7 @@ impl Waiter {
     }
 }
 
-#[derive(Default)]
-struct Lacks {
-    news: AtomicBool,
-    find: AtomicBool,
-}
-
 struct Link {
-    lacks: Lacks,
     probe: Arc<tokio::sync::Notify>,
     out: mpsc::UnboundedSender<Message>,
     waiters: Arc<Mutex<Option<HashMap<u64, Waiter>>>>,
@@ -224,7 +217,6 @@ where
         }
     });
     Arc::new(Link {
-        lacks: Lacks::default(),
         probe,
         out,
         waiters,
@@ -368,24 +360,6 @@ impl Host {
         )?;
         let _waiter = WaiterGuard { link, id };
         answer_value(answered).await
-    }
-
-    async fn newer<T: DeserializeOwned>(
-        &self,
-        lacks: fn(&Lacks) -> &AtomicBool,
-        call: Call,
-    ) -> Result<Option<T>, String> {
-        let link = self.link().await?;
-        if lacks(&link.lacks).load(Ordering::Relaxed) {
-            return Ok(None);
-        }
-        match self.call(call).await {
-            Err(error) if error.starts_with(api::UNKNOWN_REQUEST) => {
-                lacks(&link.lacks).store(true, Ordering::Relaxed);
-                Ok(None)
-            }
-            answer => answer.map(Some),
-        }
     }
 
     async fn items<T: DeserializeOwned>(&self, stream: api::Stream) -> Result<Stream<T>, String> {

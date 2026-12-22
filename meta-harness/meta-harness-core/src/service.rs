@@ -764,7 +764,6 @@ impl Session {
             HostCall::LookupRepository { repository } => {
                 to(host.lookup_repository(&repository).await?)
             }
-            HostCall::Threads => to(host.threads().await?),
             HostCall::ThreadsSince(since) => {
                 let mut told = self.told.lock().await;
                 to(told.news(host.threads().await?, since.as_deref()))

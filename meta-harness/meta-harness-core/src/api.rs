@@ -229,7 +229,6 @@ pub(crate) enum HostCall {
     LookupRepository {
         repository: String,
     },
-    Threads,
     ThreadsSince(Option<String>),
     SearchThreads {
         query: String,

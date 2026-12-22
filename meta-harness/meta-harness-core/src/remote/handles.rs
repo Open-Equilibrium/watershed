@@ -38,11 +38,7 @@ impl Host {
             host: self.clone(),
             root: text_path(root)?,
         };
-        let find = project.asks(ProjectCall::Find);
-        let found: Option<()> = self.newer(|lacks| &lacks.find, find).await?;
-        if found.is_none() {
-            project.threads().await?;
-        }
+        self.call::<()>(project.asks(ProjectCall::Find)).await?;
         Ok(project)
     }
 

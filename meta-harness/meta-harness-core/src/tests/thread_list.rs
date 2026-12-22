@@ -1,13 +1,6 @@
-use std::sync::{Arc, Mutex};
-
-use futures_util::{SinkExt, StreamExt};
-use serde_json::{Value, json};
-use tokio::net::TcpListener;
-use tokio_tungstenite::tungstenite::Message;
+use serde_json::json;
 
 use crate::HostThread;
-use crate::api::UNKNOWN_REQUEST;
-use crate::remote::Host;
 use crate::thread_list::{ThreadList, ThreadNews, in_order};
 
 fn listed(id: usize, updated: u64) -> HostThread {
@@ -56,41 +49,4 @@ fn a_client_told_only_the_news_holds_the_same_list_as_the_host() {
     let news = host.news(now.clone(), client.revision().as_deref());
     assert!(!news.partial, "a lost answer is followed by the whole list");
     assert_eq!(client.take(news), now);
-}
-
-#[tokio::test]
-async fn a_host_that_knows_no_news_still_lists_its_threads_and_finds_projects() {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("ws://{}", listener.local_addr().unwrap());
-    let asked: Arc<Mutex<Vec<String>>> = Arc::default();
-    let log = asked.clone();
-    tokio::spawn(async move {
-        let (socket, _) = listener.accept().await.unwrap();
-        let mut socket = tokio_tungstenite::accept_async(socket).await.unwrap();
-        while let Some(Ok(Message::Text(text))) = socket.next().await {
-            let request: Value = serde_json::from_str(&text).unwrap();
-            let id = &request["id"];
-            log.lock().unwrap().push(request["call"].to_string());
-            let reply = match request.to_string() {
-                asked if asked.contains("_since") || asked.contains("find") => {
-                    json!({"id": id, "error": format!("{UNKNOWN_REQUEST}: unknown variant")})
-                }
-                asked if asked.contains("project") => json!({"id": id, "ok": []}),
-                _ => json!({"id": id, "ok": [listed(1, 1_000)]}),
-            };
-            let reply = Message::Text(reply.to_string().into());
-            socket.send(reply).await.unwrap();
-        }
-    });
-    let host = Host::connect_to(&url, "token", "test").await.unwrap();
-    for _ in 0..2 {
-        assert_eq!(host.threads().await.unwrap(), [listed(1, 1_000)]);
-    }
-    for _ in 0..2 {
-        host.project(std::path::Path::new("/repo")).await.unwrap();
-    }
-    let asked = asked.lock().unwrap().join("\n");
-    assert_eq!(asked.matches("_since").count(), 1, "{asked}");
-    assert_eq!(asked.matches("find").count(), 1, "{asked}");
-    assert_eq!(asked.matches("project").count(), 3, "{asked}");
 }

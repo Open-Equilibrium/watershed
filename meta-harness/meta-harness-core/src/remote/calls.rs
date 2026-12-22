@@ -43,11 +43,8 @@ impl Host {
     pub async fn threads(&self) -> Result<Vec<HostThread>, String> {
         let mut known = self.inner.threads.lock().await;
         let since = Call::Host(HostCall::ThreadsSince(known.revision()));
-        if let Some(news) = self.newer(|lacks| &lacks.news, since).await? {
-            return Ok(known.take(news));
-        }
-        drop(known);
-        self.call(Call::Host(HostCall::Threads)).await
+        let news = self.call(since).await?;
+        Ok(known.take(news))
     }
 
     calls! {
