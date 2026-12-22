@@ -1721,6 +1721,13 @@ impl AgentSession {
             .map(crate::convert::file_asset)
     }
 
+    pub fn file_media_save(&self, path: String) -> Result<String, String> {
+        let file = self.file_media(path.clone())?;
+        let downloads = download_dir().ok_or("No Downloads folder was found.")?;
+        crate::api::files::save_in(&downloads, &path, &file.bytes)
+            .map(|saved| visible_name(&saved.to_string_lossy()))
+    }
+
     pub fn recover_from_limit(
         &self,
         resume: Option<bool>,
