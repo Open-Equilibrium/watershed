@@ -68,6 +68,8 @@ Repeat the Section typing spike on a real Mac, including previously passing case
 - Add Automation notifications using Source column formulas. Decide cross-Page storage for synchronized Chart and Calculation Views and [row Pages](docs/decisions/open-decisions.html#d-115) across Views.
 - Left from the Tables concept (ADR-0244), as Excel's habits: cell ranges selected by drag or ⇧-arrows; ⌘C/⌘V as tab-separated text, so pasting into Excel and back works; pasted rows becoming rows, with more columns than fields adding fields whose kind each pasted column decides; ＋ adding a field at once, without asking for a kind, with a note that names the found kind and offers to change or rename it; the selection's fill handle continuing numbers and days; .xlsx and .csv import and export, formulas translated where Excel has the function; more field kinds (multi-select, person, URL, email, phone, status, created and edited time and by whom) and layouts (list, gallery, timeline).
 
+- **Left from assigning rows (ADR-0375, [mockup](docs/design/mockups/liquid-rows-and-agents.html)).** Row Pages, which then go along in the message and complete the ticket board; Workspace access for threads on other agent hosts.
+
 #### M3b — Apps and agent actions
 
 1. Confine workers with Linux and Windows clients.
