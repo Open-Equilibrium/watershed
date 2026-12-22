@@ -1819,3 +1819,34 @@ div.page 0 10 300 151
 1x -*2 dde*58
 1x 000*2 dde*58
 1x -*2 dde*58
+=== what-is-no-css 1dd49109
+# 300
+div.page 0 4 300 68
+ div.a 4 4 100 20
+ div.b 4 28 100 20
+ div.c 4 52 100 20
+:
+1x fff
+1x fff -*51
+9x fff - 0a0*49 -
+1x fff -*51
+1x fff
+1x fff -*51
+9x fff - 0a0*49 -
+1x fff -*51
+1x fff
+1x fff -*51
+9x fff - 0a0*49 -
+1x fff -*51
+# 300 2x
+div.page 0 4 300 68
+ div.a 4 4 100 20
+ div.b 4 28 100 20
+ div.c 4 52 100 20
+:
+2x fff
+10x fff*2 0a0*50
+2x fff
+10x fff*2 0a0*50
+2x fff
+10x fff*2 0a0*50

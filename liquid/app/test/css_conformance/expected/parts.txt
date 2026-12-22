@@ -1187,3 +1187,127 @@ div.page 0 0 358 116
 1x fff*27 -*18 fff*53 -*18 fff*54 -*18 fff*53 -*18 fff*54 -*18
 7x fff*27 - 88c*16 - fff*53 - 393*16 - fff*54 - 88c*16 - fff*53 - 393*16 - fff*54 - 88c*16 -
 1x fff*27 -*18 fff*53 -*18 fff*54 -*18 fff*53 -*18 fff*54 -*18
+=== scrollbars-an-app-draws 88005ff0
+# 300
+div.page 0 6 300 192
+ div.a 6 6 120 60
+  p 6 6 120 200
+ div.b 6 72 120 60
+  p 6 72 120 200
+ div.c 6 138 120 60
+  p 6 138 120 200
+:
+4x fff
+1x fff*3 fefefe fff*3 fefefe fff*3 fefefe fff*3 fefefe fff*3 fefefe fff*3 fefefe fff*3 fefefe fff*3 fefefe fff*3 fefefe fff*3 fefefe fff*3 fefefe fff*3 fefefe fff*3 fefefe fff*3 fefefe fff*3 fefefe
+2x fff*3 fefefe*60
+1x fff*3 fdfdfd*60
+1x fff*3 fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd
+1x fff*3 fcfcfc*60
+1x fff*3 fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc
+1x fff*3 fbfbfb*60
+2x fff*3 fafafa*60
+2x fff*3 f9f9f9*60
+2x fff*3 f8f8f8*60
+2x fff*3 f7f7f7*60
+2x fff*3 f6f6f6*60
+2x fff*3 f5f5f5*60
+2x fff*3 f4f4f4*60
+2x fff*3 f3f3f3*60
+2x fff*3 f2f2f2*60
+2x fff*3 f1f1f1*60
+1x fff*3 f0f0f0*60
+4x fff
+1x fff*3 fefefe fff*3 fefefe fff*3 fefefe fff*3 fefefe fff*3 fefefe fff*3 fefefe fff*3 fefefe fff*3 fefefe fff*3 fefefe fff*3 fefefe fff*3 fefefe fff*3 fefefe fff*3 fefefe fff*3 fefefe fff*3 fefefe
+2x fff*3 fefefe*60
+1x fff*3 fdfdfd*60
+1x fff*3 fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd
+1x fff*3 fcfcfc*60
+1x fff*3 fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc
+1x fff*3 fbfbfb*60
+2x fff*3 fafafa*60
+2x fff*3 f9f9f9*60
+2x fff*3 f8f8f8*60
+2x fff*3 f7f7f7*60
+2x fff*3 f6f6f6*60
+2x fff*3 f5f5f5*60
+2x fff*3 f4f4f4*60
+2x fff*3 f3f3f3*60
+2x fff*3 f2f2f2*60
+2x fff*3 f1f1f1*60
+1x fff*3 f0f0f0*60
+4x fff
+1x fff*3 fefefe fff*3 fefefe fff*3 fefefe fff*3 fefefe fff*3 fefefe fff*3 fefefe fff*3 fefefe fff*3 fefefe fff*3 fefefe fff*3 fefefe fff*3 fefefe fff*3 fefefe fff*3 fefefe fff*3 fefefe fff*3 fefefe
+2x fff*3 fefefe*60
+1x fff*3 fdfdfd*60
+1x fff*3 fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd fcfcfc fdfdfd
+1x fff*3 fcfcfc*60
+1x fff*3 fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc fbfbfb fcfcfc
+1x fff*3 fbfbfb*60
+2x fff*3 fafafa*60
+2x fff*3 f9f9f9*60
+2x fff*3 f8f8f8*60
+2x fff*3 f7f7f7*60
+2x fff*3 f6f6f6*60
+2x fff*3 f5f5f5*60
+2x fff*3 f4f4f4*60
+2x fff*3 f3f3f3*60
+2x fff*3 f2f2f2*60
+2x fff*3 f1f1f1*60
+1x fff*3 f0f0f0*60
+# 300 2x
+div.page 0 6 300 192
+ div.a 6 6 120 60
+  p 6 6 120 200
+ div.b 6 72 120 60
+  p 6 72 120 200
+ div.c 6 138 120 60
+  p 6 138 120 200
+:
+3x fff
+2x fff*3 fefefe*60
+2x fff*3 fdfdfd*60
+2x fff*3 fcfcfc*60
+2x fff*3 fbfbfb*60
+2x fff*3 fafafa*60
+2x fff*3 f9f9f9*60
+2x fff*3 f8f8f8*60
+2x fff*3 f7f7f7*60
+2x fff*3 f6f6f6*60
+2x fff*3 f5f5f5*60
+2x fff*3 f4f4f4*60
+2x fff*3 f3f3f3*60
+2x fff*3 f2f2f2*60
+2x fff*3 f1f1f1*60
+2x fff*3 f0f0f0*60
+3x fff
+2x fff*3 fefefe*60
+2x fff*3 fdfdfd*60
+2x fff*3 fcfcfc*60
+2x fff*3 fbfbfb*60
+2x fff*3 fafafa*60
+2x fff*3 f9f9f9*60
+2x fff*3 f8f8f8*60
+2x fff*3 f7f7f7*60
+2x fff*3 f6f6f6*60
+2x fff*3 f5f5f5*60
+2x fff*3 f4f4f4*60
+2x fff*3 f3f3f3*60
+2x fff*3 f2f2f2*60
+2x fff*3 f1f1f1*60
+2x fff*3 f0f0f0*60
+3x fff
+2x fff*3 fefefe*60
+2x fff*3 fdfdfd*60
+2x fff*3 fcfcfc*60
+2x fff*3 fbfbfb*60
+2x fff*3 fafafa*60
+2x fff*3 f9f9f9*60
+2x fff*3 f8f8f8*60
+2x fff*3 f7f7f7*60
+2x fff*3 f6f6f6*60
+2x fff*3 f5f5f5*60
+2x fff*3 f4f4f4*60
+2x fff*3 f3f3f3*60
+2x fff*3 f2f2f2*60
+2x fff*3 f1f1f1*60
+2x fff*3 f0f0f0*60

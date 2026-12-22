@@ -145,3 +145,17 @@ canvas { display: block; }
 const c = canvas.getContext("2d");
 c.font = "40px Ahem";
 ["top", "hanging", "middle", "ideographic", "bottom"].forEach((line, at) => { c.textBaseline = line; c.fillText("X", 8 + at * 56, 50); });
+
+=== pixels-an-app-made paint=2
+canvas { display: block; background: #eeeeee; }
+---
+<div className="page"><canvas width="160" height="80" /></div>
+---
+---
+const c = canvas.getContext("2d");
+c.fillStyle = "#00aa00"; c.fillRect(0, 0, 60, 80);
+c.translate(30, 30); c.globalAlpha = 0.3;
+const i = c.createImageData(40, 40);
+for (let y = 0; y < 40; y++) for (let x = 0; x < 40; x++) i.data.set(x < 20 ? [255, 0, 0, 255] : y < 20 ? [0, 0, 255, 128] : [0, 0, 0, 0], (y * 40 + x) * 4);
+c.putImageData(i, 40, 10);
+c.putImageData(i, 100, -8);

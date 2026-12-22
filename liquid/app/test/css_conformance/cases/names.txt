@@ -122,3 +122,12 @@
 .page { font: 10px/1.6 Ahem; } p { background: #dde; } p:has(b) { background: #fc9; } p:has(+ .x) { padding-left: 10px; } p:lang(de) { background: #9c9; } p:lang(fr) { padding-top: 5px; }
 ---
 <div className="page"><p>a <b>b</b></p><p>c</p><p className="x">d</p><p lang="de-AT">e</p><p lang="fr">f</p><p lang="en-GB">g</p></div>
+
+=== what-is-no-css paint=2 widths=300
+.page > div { width: 100px; height: 20px; margin: 4px; background: #00aa00; }
+.a { float: start; width: 12; colr: red; background: #ff00; }
+.b { width: 60px; *zoom: 1; width: 4foo; background: conic-gradient(#0a0 0%, #00a 0 50%, #0a0 0) 0 0 / 0 0, #0000aa; }
+.c { color red; width: 40px; }
+@supports (float: start) { .c { width: 80px; } }
+---
+<div className="page"><div className="a" /><div className="b" /><div className="c" /></div>

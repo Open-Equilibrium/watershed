@@ -289,7 +289,11 @@ class _TextState extends State<_Text> implements CssTextControl {
         : field;
     final placed = Align(
       alignment: long ? Alignment.topLeft : Alignment.centerLeft,
-      child: label != null ? Semantics(label: label, child: lined) : lined,
+      child: _unwrapped(
+        label != null ? Semantics(label: label, child: lined) : lined,
+        style,
+        long: long,
+      ),
     );
     final edged = long
         ? placed
@@ -309,6 +313,36 @@ class _TextState extends State<_Text> implements CssTextControl {
         : edged;
   }
 
+  Widget _unwrapped(Widget field, TextStyle style, {required bool long}) {
+    final box = widget.box;
+    if (!long || !box.style.nowrap) return field;
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      reverse: box.style.rtl,
+      clipBehavior: Clip.none,
+      child: ValueListenableBuilder(
+        valueListenable: _text,
+        builder: (context, value, child) {
+          final words = TextPainter(
+            text: widget.shaper.written(
+              value.text.isEmpty ? box.word('placeholder') ?? '' : value.text,
+              box.style,
+              style,
+            ),
+            textDirection: _way(box),
+          )..layout();
+          final wide = words.width + caretGap + box.style.zoom;
+          words.dispose();
+          return SizedBox(
+            width: math.max(wide, box.contentRect.width),
+            child: child,
+          );
+        },
+        child: field,
+      ),
+    );
+  }
+
   Widget? _hint(TextStyle? style, {required bool long}) {
     final box = widget.box;
     final text = box.word('placeholder');
@@ -320,7 +354,10 @@ class _TextState extends State<_Text> implements CssTextControl {
         textDirection: _way(box),
         textAlign: _side(box),
         maxLines: long ? null : 1,
-        overflow: long ? null : TextOverflow.ellipsis,
+        softWrap: long,
+        overflow: box.style.str('text-overflow') == 'ellipsis'
+            ? TextOverflow.ellipsis
+            : TextOverflow.clip,
       ),
     );
   }
