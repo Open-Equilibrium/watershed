@@ -179,6 +179,7 @@ class SessionState {
       sidebar = shown.sidebar,
       openHost = shown.openHost,
       hostLabel = shown.hostLabel,
+      openProvider = shown.openProvider,
       clock = shown.clock {
     final root = shown.startRoot.value;
     _current = _newDraft(
@@ -279,6 +280,16 @@ class SessionState {
   final workflowDrafts = Expando<Map<String, String>>();
 
   String Function(String? address)? hostLabel;
+
+  void Function(String? address, String instance)? openProvider;
+
+  late final ValueNotifier<int> providerChanges =
+      main?.providerChanges ?? ValueNotifier(0);
+
+  void providersChanged() {
+    providerChanges.value++;
+    unawaited((main ?? this)._readStart());
+  }
 
   ValueNotifier<Map<String?, String>> get hostProblems => _agents.problems;
 

@@ -4,15 +4,19 @@ import 'package:flutter/material.dart';
 
 import '../agent/model_picker.dart';
 import '../agent/usage_access.dart';
+import '../after_build.dart';
 import '../agent/usage_providers.dart';
 import '../controls.dart';
 import '../entry_switch.dart';
 import '../rust/api/session.dart';
 import '../session/backend.dart';
+import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'host_model_row.dart';
 import 'host_settings_pane.dart';
+import 'provider_instances.dart';
+import 'provider_setup.dart';
 import 'provider_updates.dart';
 import 'tool_approvals_section.dart';
 
@@ -22,10 +26,16 @@ class ProvidersPane extends HostPane {
     required super.host,
     this.updates,
     this.onAccess,
+    this.onChanged,
+    this.place = 'this agent host',
+    this.reveal,
   });
 
   final Listenable? updates;
   final ValueChanged<String>? onAccess;
+  final VoidCallback? onChanged;
+  final String place;
+  final String? reveal;
 
   @override
   State<ProvidersPane> createState() => _ProvidersPaneState();
@@ -34,6 +44,9 @@ class ProvidersPane extends HostPane {
 class _ProvidersPaneState extends HostPaneState<ProvidersPane> {
   List<BridgeProviderStatus>? _statuses;
   final _access = <String, bool>{};
+  final _refused = <String, String>{};
+  final _revealed = GlobalKey();
+  late var _reveal = widget.reveal != null;
   String? _problem;
   int _reads = 0;
 
@@ -69,12 +82,85 @@ class _ProvidersPaneState extends HostPaneState<ProvidersPane> {
         _problem = null;
         _statuses = statuses;
       });
+      if (_reveal) {
+        _reveal = false;
+        afterBuild(() {
+          if (_revealed.currentContext case final shown?) {
+            unawaited(Scrollable.ensureVisible(shown));
+          }
+        });
+      }
     } on Object catch (error) {
       if (mounted && reading == _reads && _statuses == null) {
         setState(() => _problem = 'Could not read the providers: $error');
       }
     }
   }
+
+  Future<void> _changed() async {
+    widget.onChanged?.call();
+    await read();
+  }
+
+  Future<void> _probe(String instance) async {
+    try {
+      await queue((host) => host.refreshProvider(instance));
+    } on Object catch (_) {}
+    if (mounted) await _changed();
+  }
+
+  Future<void> _change(
+    BridgeProviderStatus status,
+    Future<void> Function(HostBackend host) write, {
+    bool probe = false,
+  }) async {
+    setState(() => _refused.remove(status.instance));
+    try {
+      await queue(write);
+    } on Object catch (error) {
+      if (mounted) {
+        setState(
+          () => _refused[status.instance] =
+              'Could not save ${status.name}: $error',
+        );
+      }
+      return;
+    }
+    if (mounted) await (probe ? _probe(status.instance) : _changed());
+  }
+
+  Future<void> _remove(BridgeProviderStatus status) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => DangerDialog(
+        title: 'Remove the ${status.name} provider instance?',
+        action: 'Delete instance',
+        children: [
+          Text(
+            'Its threads can no longer continue on it. Its sign-in and files '
+            'on ${widget.place} stay.',
+            style: DangerDialog.text(context),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await _change(status, (host) => host.removeProvider(status.instance));
+  }
+
+  void _add(List<BridgeProviderStatus> statuses) => unawaited(
+    showDialog<void>(
+      context: context,
+      builder: (_) => AddProviderDialog(
+        statuses: statuses,
+        place: widget.place,
+        onAdd: (provider) async {
+          await queue((host) => host.addProvider(provider));
+          unawaited(_probe(provider.instance));
+        },
+      ),
+    ),
+  );
 
   Future<void> _setAccess(String instance, bool allowed) async {
     setState(() {
@@ -101,19 +187,51 @@ class _ProvidersPaneState extends HostPaneState<ProvidersPane> {
   @override
   Widget build(BuildContext context) => SettingsPane(
     title: 'Providers',
-    spacing: WsMetrics.space4,
+    spacing: WsMetrics.space5,
     children: [
       for (final status in _statuses ?? const <BridgeProviderStatus>[])
         _ProviderStatusRow(
-          key: ValueKey(status.instance),
+          key: status.instance == widget.reveal
+              ? _revealed
+              : ValueKey(status.instance),
           host: widget.host,
           status: status,
+          place: widget.place,
+          problem: _refused[status.instance],
+          onChanged: _changed,
+          onEnabled: (enabled) => unawaited(
+            _change(
+              status,
+              (host) =>
+                  host.setProviderEnabled(status.instance, enabled: enabled),
+              probe: enabled,
+            ),
+          ),
+          onRemove: () => unawaited(_remove(status)),
+          onModel: (model, {required added}) => unawaited(
+            _change(
+              status,
+              (host) => added
+                  ? host.addProviderModel(status.instance, model)
+                  : host.removeProviderModel(status.instance, model),
+            ),
+          ),
           access: _access[status.instance] ?? status.usageAccess ?? false,
           onAccess: (allowed) =>
               unawaited(_setAccess(status.instance, allowed)),
           onUpdated: read,
         ),
       if (_problem case final problem?) WarningNotice(problem, danger: true),
+      if (_statuses case final statuses?
+          when addableProviders(statuses).isNotEmpty)
+        SettingRow.text(
+          addProviderText,
+          control: SecondaryButton(
+            label: 'Add…',
+            semanticsLabel: 'Add provider',
+            onPressed: () => _add(statuses),
+          ),
+        ),
       _TextGenerationRow(host: widget.host),
       ToolApprovalsSection(host: widget.host),
       ProviderUpdatesFold(host: widget.host),
@@ -188,6 +306,12 @@ class _ProviderStatusRow extends StatelessWidget {
     required this.access,
     required this.onAccess,
     required this.onUpdated,
+    required this.place,
+    required this.problem,
+    required this.onChanged,
+    required this.onEnabled,
+    required this.onRemove,
+    required this.onModel,
   });
 
   final HostBackend host;
@@ -195,6 +319,12 @@ class _ProviderStatusRow extends StatelessWidget {
   final BridgeProviderStatus status;
   final bool access;
   final ValueChanged<bool> onAccess;
+  final String place;
+  final String? problem;
+  final Future<void> Function() onChanged;
+  final ValueChanged<bool> onEnabled;
+  final VoidCallback onRemove;
+  final void Function(String model, {required bool added}) onModel;
 
   @override
   Widget build(BuildContext context) {
@@ -219,6 +349,20 @@ class _ProviderStatusRow extends StatelessWidget {
             ),
             if (status.version case final version?)
               Text(version, style: smallStyle(ws.textMuted)),
+            const Spacer(),
+            if (status.removable)
+              LiquidIconButton(
+                icon: LucideIcons.trash,
+                tooltip: 'Delete instance ${status.instance}',
+                onPressed: onRemove,
+              ),
+            EntrySwitch(
+              name: 'Enable ${status.name}',
+              label: 'Enable ${status.name}',
+              on: status.enabled,
+              markOnly: true,
+              onChanged: onEnabled,
+            ),
           ],
         ),
         Row(
@@ -235,6 +379,21 @@ class _ProviderStatusRow extends StatelessWidget {
         ),
         if (status.update case final update?)
           ProviderUpdateLine(host: host, update: update, onDone: onUpdated),
+        if (status.setup case final offer?)
+          ProviderSetupLines(
+            host: host,
+            status: status,
+            offer: offer,
+            place: place,
+            onChanged: onChanged,
+          ),
+        if (status.customModels case final models?)
+          CustomModels(
+            models: models,
+            onAdd: (model) => onModel(model, added: true),
+            onRemove: (model) => onModel(model, added: false),
+          ),
+        if (problem case final problem?) WarningNotice(problem, danger: true),
         if (providerOfDriver(status.driver) != null)
           Row(
             spacing: WsMetrics.space3,
@@ -274,6 +433,7 @@ const textGenerationText = SettingText(
 );
 
 const providersTexts = [
+  addProviderText,
   textGenerationText,
   toolApprovalsText,
   autoUpdateProvidersText,

@@ -19,6 +19,7 @@ import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/host_notices.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/rust/api/project_settings.dart';
+import 'package:liquid/src/rust/api/provider_setup.dart';
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/scheduled_tasks.dart';
 import 'package:liquid/src/rust/api/session.dart';
@@ -885,6 +886,78 @@ class FakeAgentHost with CallHooks implements HostBackend {
     calls.add('update provider $instance');
     await hook('updateProvider');
   }
+
+  final _setups = <String, BridgeProviderSetup>{};
+  final _setupNews = StreamController<String>.broadcast(sync: true);
+
+  void setUpNow(String instance, BridgeProviderSetup setup) {
+    _setups[instance] = setup;
+    _setupNews.add(instance);
+  }
+
+  @override
+  Stream<BridgeProviderSetup> providerSetup(String instance) async* {
+    calls.add('follow setup $instance');
+    await hook('providerSetup');
+    if (_setups[instance] case final setup?) yield setup;
+    yield* _setupNews.stream
+        .where((changed) => changed == instance)
+        .map((_) => _setups[instance]!);
+  }
+
+  Future<void> _asked(String name, String call) async {
+    calls.add(call);
+    await hook(name);
+  }
+
+  @override
+  Future<void> installProvider(String instance) =>
+      _asked('installProvider', 'install $instance');
+
+  @override
+  Future<void> cancelInstall(String instance, String operation) =>
+      _asked('cancelInstall', 'cancel install $instance $operation');
+
+  @override
+  Future<void> startSignIn(String instance, String? method) => _asked(
+    'startSignIn',
+    'sign in $instance${method == null ? '' : ' $method'}',
+  );
+
+  @override
+  Future<void> acceptSignIn(String instance, String flow, String step) =>
+      _asked('acceptSignIn', 'accept sign-in $instance $flow $step');
+
+  @override
+  Future<void> cancelSignIn(String instance, String flow) =>
+      _asked('cancelSignIn', 'cancel sign-in $instance $flow');
+
+  final addedProviders = <BridgeNewProvider>[];
+
+  @override
+  Future<void> addProvider(BridgeNewProvider provider) async {
+    await hook('addProvider');
+    addedProviders.add(provider);
+  }
+
+  @override
+  Future<void> removeProvider(String instance) =>
+      _asked('removeProvider', 'remove provider $instance');
+
+  @override
+  Future<void> setProviderEnabled(String instance, {required bool enabled}) =>
+      _asked(
+        'setProviderEnabled',
+        '${enabled ? 'enable' : 'disable'} provider $instance',
+      );
+
+  @override
+  Future<void> addProviderModel(String instance, String model) =>
+      _asked('addProviderModel', 'add model $instance $model');
+
+  @override
+  Future<void> removeProviderModel(String instance, String model) =>
+      _asked('removeProviderModel', 'remove model $instance $model');
 
   BridgeForceStop forceStopped = const BridgeForceStop(
     end: BridgeForceStopEnd.stopped,

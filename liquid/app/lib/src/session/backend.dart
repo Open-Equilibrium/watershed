@@ -16,6 +16,7 @@ import '../rust/api/github_accounts.dart';
 import '../rust/api/handoff.dart' as handoff;
 import '../rust/api/host_notices.dart';
 import '../rust/api/project_settings.dart';
+import '../rust/api/provider_setup.dart';
 import '../rust/api/scheduled_tasks.dart';
 import '../rust/api/session.dart';
 import '../rust/api/terminal.dart';
@@ -274,6 +275,41 @@ class HostBackend {
 
   Future<void> updateProvider(String instance) =>
       _host.updateProvider(instance: instance);
+
+  Stream<BridgeProviderSetup> providerSetup(String instance) => stopOnCancel(
+    _host.providerSetup(instance: instance),
+    () => _host.providerSetupStop(instance: instance),
+  );
+
+  Future<void> installProvider(String instance) =>
+      _host.installProvider(instance: instance);
+
+  Future<void> cancelInstall(String instance, String operation) =>
+      _host.cancelInstall(instance: instance, operation: operation);
+
+  Future<void> startSignIn(String instance, String? method) =>
+      _host.startSignIn(instance: instance, method: method);
+
+  Future<void> acceptSignIn(String instance, String flow, String step) =>
+      _host.acceptSignIn(instance: instance, flow: flow, step: step);
+
+  Future<void> cancelSignIn(String instance, String flow) =>
+      _host.cancelSignIn(instance: instance, flow: flow);
+
+  Future<void> addProvider(BridgeNewProvider provider) =>
+      _host.addProvider(provider: provider);
+
+  Future<void> removeProvider(String instance) =>
+      _host.removeProvider(instance: instance);
+
+  Future<void> setProviderEnabled(String instance, {required bool enabled}) =>
+      _host.setProviderEnabled(instance: instance, enabled: enabled);
+
+  Future<void> addProviderModel(String instance, String model) =>
+      _host.addProviderModel(instance: instance, model: model);
+
+  Future<void> removeProviderModel(String instance, String model) =>
+      _host.removeProviderModel(instance: instance, model: model);
 
   Future<BridgeForceStop> forceStop(String thread) =>
       _host.forceStop(thread: thread);

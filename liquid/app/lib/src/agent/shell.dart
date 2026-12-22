@@ -359,6 +359,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
     _hideWhitespace();
     if (widget.state case final state?) {
       state.hostLabel = _hostName;
+      state.openProvider = _showProviders;
       state
         ..showThread = _showAside
         ..revealThread = _reveal;
@@ -1562,6 +1563,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
   (SettingsSection?, String?, String, HostBackend)? _hosted;
 
   ProjectPlace? _settingsAt;
+  String? _shownProvider;
 
   void _continueElsewhere(HostThread listed) => unawaited(
     handoffSession(context, widget.state!, listed, nameOf: _hostName),
@@ -1572,7 +1574,8 @@ class _AgentShellState extends State<AgentShell> with Listening {
     _settings.value = SettingsSection.projects;
   }
 
-  void _showProviders(String? address) {
+  void _showProviders(String? address, [String? instance]) {
+    _shownProvider = instance;
     _settingsAt = (address: address, root: '');
     _settings.value = SettingsSection.providers;
   }
@@ -1580,7 +1583,10 @@ class _AgentShellState extends State<AgentShell> with Listening {
   void _followHost() {
     final state = widget.state;
     final section = _settings.value;
-    if (section == null) _settingsAt = null;
+    if (section == null) {
+      _settingsAt = null;
+      _shownProvider = null;
+    }
     final address = switch (_settingsAt) {
       final place? => place.address,
       null => state?.startHostAddress,
@@ -1634,6 +1640,9 @@ class _AgentShellState extends State<AgentShell> with Listening {
                     return ProvidersPane(
                       host: host,
                       updates: widget.state?.hostNotices.updates,
+                      place: _hostName(address),
+                      reveal: _shownProvider,
+                      onChanged: widget.state?.providersChanged,
                       onAccess: (instance) => widget.state?.tellUsageAccess((
                         host: address,
                         environment: environment,

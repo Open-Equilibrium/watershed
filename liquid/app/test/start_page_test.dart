@@ -772,7 +772,9 @@ void main() {
       );
       addTearDown(telling.cancel);
       await openSettings(tester, 'Providers');
-      final access = find.byType(EntrySwitch);
+      final access = find.byWidgetPredicate(
+        (widget) => widget is EntrySwitch && widget.name == 'Usage access',
+      );
       expectOne(access);
       expectOne(find.bySemanticsLabel('Usage access for Claude Work'));
       expectOne(find.textContaining('ask Anthropic for your reset credits'));
