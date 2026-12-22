@@ -96,6 +96,27 @@ void main() {
     expectOne(find.byType(ProvidersPane));
   });
 
+  testWidgets('an update that failed while the sidebar was hidden is told when '
+      'it opens, and stays through hiding it again', (tester) async {
+    final host = await showSidebar(tester);
+    await tell(tester, host, [_update(_running)]);
+    Future<void> toggle() =>
+        tap(tester, find.byTooltip(RegExp('(Hide|Show) sidebar')));
+    await toggle();
+    expectNone(_pill);
+    await tell(tester, host, [_update(_failed, at: 2)]);
+    for (var times = 0; times < 2; times++) {
+      await toggle();
+      expectOne(inside(_pill, find.text('Codex v1.4.0 update failed')));
+      await toggle();
+    }
+    await toggle();
+    await tap(tester, find.byTooltip('Dismiss until provider status changes'));
+    await toggle();
+    await toggle();
+    expectNone(_pill);
+  });
+
   test('updates of several providers are told together, a provider once', () {
     final running = updateNotice({
       null: [
