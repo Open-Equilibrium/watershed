@@ -73,8 +73,14 @@ extension _TableBlockEdits on _TableBlockState {
     } on Object catch (_) {}
   }
 
-  Future<void> _removeRow(String row) =>
-      _write(_table.change(BridgeMutationKind.removeRow, row: row));
+  Future<void> _removeRow(String row) async {
+    if (_rowNamed(row) case final shown?) {
+      await deleteRow(context, _table, shown);
+    }
+  }
+
+  void _openRow(String row, {bool aside = false}) =>
+      unawaited(_table.openRow(row, aside: aside));
 
   Future<void> _takeFilterValue(String row) async {
     for (final filter in _liveFilters) {
@@ -86,6 +92,7 @@ extension _TableBlockEdits on _TableBlockState {
         await _table.setCell(row, field, value);
       }
     }
+    await _table.linkHere(row, _liveFilters);
   }
 
   Future<String> _addOption(BridgeField field, String name, int color) async {

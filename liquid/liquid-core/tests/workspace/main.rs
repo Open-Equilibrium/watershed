@@ -6,6 +6,7 @@ mod conversations;
 mod history;
 mod markdown;
 mod pages;
+mod row_pages;
 mod tables;
 mod titles;
 
@@ -18,18 +19,6 @@ fn kinds(workspace: &mut Workspace, page: &PageId) -> Vec<BlockKind> {
         .unwrap()
         .into_iter()
         .map(|view| view.kind)
-        .collect()
-}
-
-fn texts(workspace: &mut Workspace, page: &PageId) -> Vec<Vec<String>> {
-    workspace
-        .views(page, 0, usize::MAX)
-        .unwrap()
-        .into_iter()
-        .map(|view| match view.kind {
-            BlockKind::Section => paragraphs(workspace, page, &view.block).unwrap(),
-            kind => vec![format!("{kind:?}")],
-        })
         .collect()
 }
 

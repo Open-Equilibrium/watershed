@@ -19,7 +19,7 @@ import 'role.dart';
 import 'section.dart';
 import 'source.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `hash`, `hash`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `hash`, `hash`
 
 class BridgeAgentGrant {
   final String host;
@@ -78,6 +78,7 @@ class BridgeAnswer {
   final BridgeDrawing? drawing;
   final BridgeDatabase? database;
   final List<BridgeRow> rows;
+  final BridgeRowPage? rowPage;
   final List<BridgeGroup> groups;
   final List<BridgeHit> hits;
   final List<BridgeTable> tables;
@@ -112,6 +113,7 @@ class BridgeAnswer {
     this.drawing,
     this.database,
     required this.rows,
+    this.rowPage,
     required this.groups,
     required this.hits,
     required this.tables,
@@ -148,6 +150,7 @@ class BridgeAnswer {
       drawing.hashCode ^
       database.hashCode ^
       rows.hashCode ^
+      rowPage.hashCode ^
       groups.hashCode ^
       hits.hashCode ^
       tables.hashCode ^
@@ -186,6 +189,7 @@ class BridgeAnswer {
           drawing == other.drawing &&
           database == other.database &&
           rows == other.rows &&
+          rowPage == other.rowPage &&
           groups == other.groups &&
           hits == other.hits &&
           tables == other.tables &&
@@ -616,18 +620,24 @@ class BridgeHit {
   final BridgeFound found;
   final String id;
   final String? page;
+  final BridgeRowPage? rowPage;
   final String text;
 
   const BridgeHit({
     required this.found,
     required this.id,
     this.page,
+    this.rowPage,
     required this.text,
   });
 
   @override
   int get hashCode =>
-      found.hashCode ^ id.hashCode ^ page.hashCode ^ text.hashCode;
+      found.hashCode ^
+      id.hashCode ^
+      page.hashCode ^
+      rowPage.hashCode ^
+      text.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -637,6 +647,7 @@ class BridgeHit {
           found == other.found &&
           id == other.id &&
           page == other.page &&
+          rowPage == other.rowPage &&
           text == other.text;
 }
 
@@ -1071,6 +1082,7 @@ class BridgeQuery {
   final List<BridgeFilter> filters;
   final BridgeFilter? within;
   final BridgeGroupUnit? groupUnit;
+  final String? row;
   final String? search;
   final List<BridgeFieldTotal> totals;
 
@@ -1086,6 +1098,7 @@ class BridgeQuery {
     required this.filters,
     this.within,
     this.groupUnit,
+    this.row,
     this.search,
     required this.totals,
   });
@@ -1103,6 +1116,7 @@ class BridgeQuery {
       filters.hashCode ^
       within.hashCode ^
       groupUnit.hashCode ^
+      row.hashCode ^
       search.hashCode ^
       totals.hashCode;
 
@@ -1122,6 +1136,7 @@ class BridgeQuery {
           filters == other.filters &&
           within == other.within &&
           groupUnit == other.groupUnit &&
+          row == other.row &&
           search == other.search &&
           totals == other.totals;
 }
@@ -1151,6 +1166,7 @@ enum BridgeQueryKind {
   formulas,
   blockMarkdown,
   tableDependents,
+  rowPage,
   app,
   apps,
   proposals,
@@ -1196,6 +1212,45 @@ enum BridgeResourceKind {
   proposals,
   reviews,
   capabilities,
+}
+
+class BridgeRowPage {
+  final String page;
+  final String area;
+  final String table;
+  final String row;
+  final String title;
+  final bool written;
+
+  const BridgeRowPage({
+    required this.page,
+    required this.area,
+    required this.table,
+    required this.row,
+    required this.title,
+    required this.written,
+  });
+
+  @override
+  int get hashCode =>
+      page.hashCode ^
+      area.hashCode ^
+      table.hashCode ^
+      row.hashCode ^
+      title.hashCode ^
+      written.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeRowPage &&
+          runtimeType == other.runtimeType &&
+          page == other.page &&
+          area == other.area &&
+          table == other.table &&
+          row == other.row &&
+          title == other.title &&
+          written == other.written;
 }
 
 class BridgeShown {

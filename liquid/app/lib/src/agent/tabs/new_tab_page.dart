@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../controls.dart';
@@ -14,7 +16,7 @@ import '../threads_section.dart' show sidebarThreads;
 const _shownRecent = 5;
 const _newTabWidth = 360.0;
 
-class NewTabPage extends StatelessWidget {
+class NewTabPage extends StatefulWidget {
   const NewTabPage({
     super.key,
     required this.session,
@@ -33,12 +35,24 @@ class NewTabPage extends StatelessWidget {
   final ValueChanged<HostThread> onThread;
 
   @override
+  State<NewTabPage> createState() => _NewTabPageState();
+}
+
+class _NewTabPageState extends State<NewTabPage> {
+  @override
+  void initState() {
+    super.initState();
+    unawaited(widget.workspace?.findRecentRows());
+  }
+
+  @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([
-      workspace?.recent,
-      workspace?.templatesChanged,
-      session?.recent,
-      session?.agents.list,
+      widget.workspace?.recent,
+      widget.workspace?.rowPages,
+      widget.workspace?.templatesChanged,
+      widget.session?.recent,
+      widget.session?.agents.list,
     ]),
     builder: (context, _) => Center(
       child: SingleChildScrollView(
@@ -56,35 +70,35 @@ class NewTabPage extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (workspace != null)
+        if (widget.workspace != null)
           _Entry(
             icon: icon(LucideIcons.filePlus),
             label: 'New Page',
             keys: keys.label(Command.newPage),
-            onOpen: onNewPage,
+            onOpen: widget.onNewPage,
           ),
-        if (session != null)
+        if (widget.session != null)
           _Entry(
             icon: icon(LucideIcons.messageSquarePlus),
             label: 'New thread',
             keys: keys.label(Command.newSession),
-            onOpen: onNewThread,
+            onOpen: widget.onNewThread,
           ),
-        if (workspace != null)
+        if (widget.workspace != null)
           _Entry(
             icon: icon(LucideIcons.search),
             label: 'Search…',
             keys: keys.label(Command.commandCenter),
-            onOpen: onSearch,
+            onOpen: widget.onSearch,
           ),
-        ..._section(context, 'Recent Pages', _pages()),
+        ..._section(context, 'Recent Pages', _pages(icon)),
         ..._section(context, 'Recent threads', _threads(icon)),
       ],
     );
   }
 
-  List<Widget> _pages() {
-    final workspace = this.workspace;
+  List<Widget> _pages(Icon Function(IconData glyph) icon) {
+    final workspace = widget.workspace;
     if (workspace == null) return const [];
     return [
       for (final page
@@ -92,7 +106,9 @@ class NewTabPage extends StatelessWidget {
               .where((page) => workspace.areaOfPage(page) != null)
               .take(_shownRecent))
         _Entry(
-          icon: PageIcon(workspace.iconOf(page)),
+          icon: workspace.rowPages[page] == null
+              ? PageIcon(workspace.iconOf(page))
+              : icon(LucideIcons.fileText),
           label: titled(workspace.titleOf(page)),
           onOpen: () => workspace.openPageById(page),
         ),
@@ -100,12 +116,12 @@ class NewTabPage extends StatelessWidget {
   }
 
   List<Widget> _threads(Icon Function(IconData glyph) icon) => [
-    if (session case final session?)
+    if (widget.session case final session?)
       for (final listed in sidebarThreads(session).take(_shownRecent))
         _Entry(
           icon: icon(LucideIcons.messagesSquare),
           label: listed.thread.title,
-          onOpen: () => onThread(listed),
+          onOpen: () => widget.onThread(listed),
         ),
   ];
 

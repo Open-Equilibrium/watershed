@@ -68,34 +68,27 @@ pub(crate) fn table_changed(table: &BlockId, created: Option<Created>) -> Writte
 
 impl<S: Store> Workspace<S> {
     pub fn table_dependents(&mut self, table: &BlockId) -> Result<Vec<Dependent>, Error> {
+        self.scanning(|w| w.dependents_of(table))
+    }
+
+    fn dependents_of(&mut self, table: &BlockId) -> Result<Vec<Dependent>, Error> {
         if self.table_name(table)?.is_none() {
             return Err(Error::NotFound);
         }
         let mut found = Vec::new();
+        let mut pages = Vec::new();
         for area in self.all_areas()? {
-            for page in self.pages(&area.id)? {
-                for view in self.views(&page.id, 0, usize::MAX)? {
-                    let doc = self.page_doc(&page.id)?;
-                    match view.kind {
-                        BlockKind::Chart
-                            if matches!(
-                                chart::stored(doc, &view.block).and_then(|setup| setup.source),
-                                Some(ChartSource::Table(ref source)) if source == table
-                            ) =>
-                        {
-                            found.push(Dependent::Chart(view.title));
-                        }
-                        BlockKind::Calculation
-                            if calculation::formulas(doc, &view.block)
-                                .iter()
-                                .any(|formula| reads(formula, table)) =>
-                        {
-                            found.push(Dependent::Calculation(view.title));
-                        }
-                        _ => {}
-                    }
-                }
+            pages.extend(self.pages(&area.id)?.into_iter().map(|page| page.id));
+        }
+        for shown in self.tables()? {
+            if shown.id != *table {
+                let document = Document::Table(shown.id.clone());
+                pages.extend(self.visiting(document, |w| w.written_row_pages(&shown.id))?);
             }
+        }
+        for page in pages {
+            let document = Document::Page(page.clone());
+            found.extend(self.visiting(document, |w| w.dependents_on(&page, table))?);
         }
         for automation in self.automations()? {
             if !automation.setup.tables().any(|used| used == table) {
@@ -107,6 +100,32 @@ impl<S: Store> Workspace<S> {
             } else {
                 Dependent::WorkspaceAutomation(name)
             });
+        }
+        Ok(found)
+    }
+
+    fn dependents_on(&mut self, page: &PageId, table: &BlockId) -> Result<Vec<Dependent>, Error> {
+        let mut found = Vec::new();
+        for view in self.views(page, 0, usize::MAX)? {
+            let doc = self.page_doc(page)?;
+            match view.kind {
+                BlockKind::Chart
+                    if matches!(
+                        chart::stored(doc, &view.block).and_then(|setup| setup.source),
+                        Some(ChartSource::Table(ref source)) if source == table
+                    ) =>
+                {
+                    found.push(Dependent::Chart(view.title));
+                }
+                BlockKind::Calculation
+                    if calculation::formulas(doc, &view.block)
+                        .iter()
+                        .any(|formula| reads(formula, table)) =>
+                {
+                    found.push(Dependent::Calculation(view.title));
+                }
+                _ => {}
+            }
         }
         Ok(found)
     }
@@ -160,7 +179,9 @@ impl<S: Store> Workspace<S> {
         }
         let area = self.area_of(page)?;
         let (table, written) = self.write_create_table(&area, name, Some(source), None)?;
-        self.show_new_table(written, page, after, &table, name, &tabs, id)
+        let mut written = self.show_new_table(written, page, after, &table, name, &tabs, id)?;
+        self.copy_row_pages(source, &table, &mut written)?;
+        Ok(written)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -291,7 +312,9 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn write_delete_table(&mut self, table: &BlockId) -> Result<Written, Error> {
         let shown = self.table_views(table)?;
         let database = self.database(table)?.ok_or(Error::NotFound)?;
-        let rows = self.table_index(table)?.1.row_ids();
+        let index = self.table_index(table)?.1;
+        let rows = index.row_ids();
+        let written_rows: Vec<RowId> = index.written_rows().cloned().collect();
         let workspace = self.doc(&Document::Workspace)?;
         let entry = model::live(workspace, TABLES, table.as_str()).ok_or(Error::NotFound)?;
         model::mark_deleted(workspace, &entry)?;
@@ -307,8 +330,16 @@ impl<S: Store> Workspace<S> {
         let (touched, changed) =
             connection::disconnect(self, connection::of_table(table, &database.fields))?;
         written.changed.extend(changed);
+        let mut own = Vec::new();
+        for row in &written_rows {
+            self.leave_row_page(table, row, &mut written)?;
+            own.push(crate::row_page::id_of(table, row));
+        }
         written = written.also(touched);
         for (page, view) in shown {
+            if own.contains(&page) {
+                continue;
+            }
             let (doc, order) = match self.page(&page) {
                 Ok(loaded) => loaded,
                 Err(Error::NotFound) => continue,
@@ -381,8 +412,19 @@ impl<S: Store> Workspace<S> {
         field: &FieldId,
         value: &Cell,
     ) -> Result<Written, Error> {
-        let sized;
-        let value = match value {
+        let value = self.held_cell(block, field, value)?;
+        let (doc, index) = self.table_index(block)?;
+        database::set_cell(doc, index, block, row, field, &value)?;
+        Ok(table_changed(block, None))
+    }
+
+    pub(crate) fn held_cell(
+        &mut self,
+        block: &BlockId,
+        field: &FieldId,
+        value: &Cell,
+    ) -> Result<Cell, Error> {
+        match value {
             Cell::Files(files) => {
                 let mut checked = Vec::with_capacity(files.len().min(crate::MAX_FILES + 1));
                 for file in files.iter().take(crate::MAX_FILES + 1) {
@@ -395,21 +437,18 @@ impl<S: Store> Workspace<S> {
                         ..file.clone()
                     });
                 }
-                sized = Cell::Files(checked);
-                &sized
+                return Ok(Cell::Files(checked));
             }
-            value => value,
-        };
-        if let Cell::Links(rows) = value {
-            let target = self.link_target(block, field)?.ok_or(Error::WrongKind)?;
-            let doc = self.table_doc(&target)?;
-            for linked in rows {
-                database::row_exists(doc, &target, linked)?;
+            Cell::Links(rows) => {
+                let target = self.link_target(block, field)?.ok_or(Error::WrongKind)?;
+                let doc = self.table_doc(&target)?;
+                for linked in rows {
+                    database::row_exists(doc, &target, linked)?;
+                }
             }
+            _ => {}
         }
-        let (doc, index) = self.table_index(block)?;
-        database::set_cell(doc, index, block, row, field, value)?;
-        Ok(table_changed(block, None))
+        Ok(value.clone())
     }
 
     fn link_target(&mut self, block: &BlockId, field: &FieldId) -> Result<Option<BlockId>, Error> {

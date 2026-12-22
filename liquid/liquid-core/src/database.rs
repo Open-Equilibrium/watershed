@@ -4,7 +4,7 @@ use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ObjType, ReadDoc, ScalarValue, Value};
 use serde::{Deserialize, Serialize};
 
-use crate::model::{self, BLOCKS, KIND, NAME, SORT};
+use crate::model::{self, BLOCKS, KIND, NAME, SORT, WRITTEN};
 use crate::{BlockId, Cell, Error, FieldId, FieldKind, OptionId, Place, RowId};
 
 const DATABASE: &str = "database";
@@ -80,6 +80,8 @@ pub struct Row {
     pub cells: Vec<(FieldId, Cell)>,
     pub computed: Vec<(FieldId, crate::Value)>,
     pub links: Vec<(FieldId, Vec<(RowId, String)>)>,
+    pub page: bool,
+    pub linked: Vec<RowId>,
 }
 
 impl Row {
@@ -118,6 +120,7 @@ pub(crate) struct Indexed {
     pub(crate) sort: String,
     pub(crate) id: RowId,
     pub(crate) cells: HashMap<String, Cell>,
+    pub(crate) written: bool,
 }
 
 impl Index {
@@ -133,6 +136,7 @@ impl Index {
             .into_iter()
             .map(|row| Indexed {
                 sort: row.sort().unwrap_or_default().to_string(),
+                written: row.get(WRITTEN) == Some("true"),
                 cells: cells(doc, &rows_map, &row.id, &kinds),
                 id: RowId::stored(&row.id),
             })
@@ -151,6 +155,23 @@ impl Index {
 
     pub(crate) fn cells(&self, row: &RowId) -> Option<&HashMap<String, Cell>> {
         Some(&self.rows[*self.positions.get(row)?].cells)
+    }
+
+    pub(crate) fn named(&self, rows: &[RowId]) -> Vec<&Indexed> {
+        let mut at: Vec<usize> = rows
+            .iter()
+            .filter_map(|row| self.positions.get(row).copied())
+            .collect();
+        at.sort_unstable();
+        at.dedup();
+        at.into_iter().map(|at| &self.rows[at]).collect()
+    }
+
+    pub(crate) fn written_rows(&self) -> impl Iterator<Item = &RowId> {
+        self.rows
+            .iter()
+            .filter(|row| row.written)
+            .map(|row| &row.id)
     }
 
     pub(crate) fn row_ids(&self) -> Vec<RowId> {
@@ -172,7 +193,15 @@ impl Index {
             .rows
             .partition_point(|row| (&row.sort, &row.id) < (&sort, &id));
         let cells = HashMap::new();
-        self.rows.insert(index, Indexed { sort, id, cells });
+        self.rows.insert(
+            index,
+            Indexed {
+                sort,
+                id,
+                cells,
+                written: false,
+            },
+        );
         self.reposition(index);
     }
 
@@ -671,6 +700,47 @@ pub(crate) fn remove_row(
     model::mark_deleted(doc, &entry)?;
     index.remove(row_id);
     Ok(())
+}
+
+pub(crate) fn any_cell(
+    doc: &AutoCommit,
+    block: &BlockId,
+    row: &RowId,
+    field: &Field,
+) -> Option<Cell> {
+    let blocks = model::child(doc, &automerge::ROOT, BLOCKS)?;
+    let rows = model::child(doc, &model::child(doc, &blocks, block.as_str())?, ROWS)?;
+    let kinds = HashMap::from([(field.id.to_string(), field.kind)]);
+    cells(doc, &rows, row.as_str(), &kinds).remove(field.id.as_str())
+}
+
+pub(crate) fn mark_row(
+    doc: &mut AutoCommit,
+    index: &mut Index,
+    block: &BlockId,
+    row_id: &RowId,
+    written: bool,
+) -> Result<bool, Error> {
+    let entry = match row(doc, block, row_id) {
+        Ok(entry) => entry,
+        Err(Error::NotFound) => return Ok(false),
+        Err(error) => return Err(error),
+    };
+    if flagged(doc, &entry)? == written {
+        return Ok(false);
+    }
+    doc.put(&entry, WRITTEN, written)?;
+    if let Some(&at) = index.positions.get(row_id) {
+        index.rows[at].written = written;
+    }
+    Ok(true)
+}
+
+fn flagged(doc: &AutoCommit, entry: &ObjId) -> Result<bool, Error> {
+    Ok(matches!(
+        doc.get(entry, WRITTEN)?,
+        Some((Value::Scalar(value), _)) if value.as_ref() == &ScalarValue::Boolean(true)
+    ))
 }
 
 pub(crate) fn valid_date(date: &str) -> bool {

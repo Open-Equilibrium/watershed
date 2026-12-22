@@ -604,6 +604,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeRoleSetup dco_decode_box_autoadd_bridge_role_setup(dynamic raw);
 
   @protected
+  BridgeRowPage dco_decode_box_autoadd_bridge_row_page(dynamic raw);
+
+  @protected
   BridgeRunPhase dco_decode_box_autoadd_bridge_run_phase(dynamic raw);
 
   @protected
@@ -1786,6 +1789,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeRow dco_decode_bridge_row(dynamic raw);
+
+  @protected
+  BridgeRowPage dco_decode_bridge_row_page(dynamic raw);
+
+  @protected
+  BridgeRowVersion dco_decode_bridge_row_version(dynamic raw);
 
   @protected
   BridgeRun dco_decode_bridge_run(dynamic raw);
@@ -3255,6 +3264,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeRoleSetup? dco_decode_opt_box_autoadd_bridge_role_setup(dynamic raw);
 
   @protected
+  BridgeRowPage? dco_decode_opt_box_autoadd_bridge_row_page(dynamic raw);
+
+  @protected
   BridgeRunPhase? dco_decode_opt_box_autoadd_bridge_run_phase(dynamic raw);
 
   @protected
@@ -4115,6 +4127,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeRoleSetup sse_decode_box_autoadd_bridge_role_setup(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeRowPage sse_decode_box_autoadd_bridge_row_page(
     SseDeserializer deserializer,
   );
 
@@ -5685,6 +5702,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeRow sse_decode_bridge_row(SseDeserializer deserializer);
+
+  @protected
+  BridgeRowPage sse_decode_bridge_row_page(SseDeserializer deserializer);
+
+  @protected
+  BridgeRowVersion sse_decode_bridge_row_version(SseDeserializer deserializer);
 
   @protected
   BridgeRun sse_decode_bridge_run(SseDeserializer deserializer);
@@ -7682,6 +7705,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeRowPage? sse_decode_opt_box_autoadd_bridge_row_page(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeRunPhase? sse_decode_opt_box_autoadd_bridge_run_phase(
     SseDeserializer deserializer,
   );
@@ -8723,6 +8751,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_bridge_role_setup(
     BridgeRoleSetup self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_bridge_row_page(
+    BridgeRowPage self,
     SseSerializer serializer,
   );
 
@@ -10804,6 +10838,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_bridge_row(BridgeRow self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_bridge_row_page(BridgeRowPage self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_bridge_row_version(
+    BridgeRowVersion self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_bridge_run(BridgeRun self, SseSerializer serializer);
@@ -13361,6 +13404,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_bridge_role_setup(
     BridgeRoleSetup? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_bridge_row_page(
+    BridgeRowPage? self,
     SseSerializer serializer,
   );
 

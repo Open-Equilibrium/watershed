@@ -405,6 +405,7 @@ class _AutomationEditorState extends State<AutomationEditor> {
                                   kind: BridgeStepKind.createPage,
                                   template: template.id,
                                   area: area,
+                                  row: true,
                                   cells: const [],
                                 ),
                               ),

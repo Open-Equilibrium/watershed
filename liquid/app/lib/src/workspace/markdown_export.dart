@@ -132,29 +132,33 @@ class _ExportDialogState extends State<ExportDialog> {
       children: [
         Text(
           _subpages
-              ? 'Exports “$named” and its subpages, each as its own .md file '
-                    'in a folder.'
+              ? 'Exports “$named”, its subpages and the Pages of the rows it '
+                    'shows, each as its own .md file in a folder.'
               : 'Exports “$named” as one .md file.',
           style: DangerDialog.text(context),
         ),
-        Row(
-          children: [
-            Checkbox(
-              key: const Key('include subpages'),
-              value: _subpages,
-              onChanged: (on) {
-                setState(() {
-                  _subpages = on ?? false;
-                  _leftOut = null;
-                });
-                _read();
-              },
-            ),
-            const Expanded(
-              child: Text('Include subpages, each as its own file in a folder'),
-            ),
-          ],
-        ),
+        if (widget.state.rowPages[widget.page] == null)
+          Row(
+            children: [
+              Checkbox(
+                key: const Key('include subpages'),
+                value: _subpages,
+                onChanged: (on) {
+                  setState(() {
+                    _subpages = on ?? false;
+                    _leftOut = null;
+                  });
+                  _read();
+                },
+              ),
+              const Expanded(
+                child: Text(
+                  'Include subpages and the Pages of rows, each as its own file '
+                  'in a folder',
+                ),
+              ),
+            ],
+          ),
         if (leftOut != null && leftOut.isNotEmpty)
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,

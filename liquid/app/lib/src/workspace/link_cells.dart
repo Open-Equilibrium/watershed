@@ -6,6 +6,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'formula_text.dart';
+import 'row_page_mark.dart';
 
 List<Suggestion> linkedSuggestions(BridgeDatabase database) => [
   for (final field in database.fields)
@@ -17,9 +18,10 @@ List<Suggestion> linkedSuggestions(BridgeDatabase database) => [
 ];
 
 class LinkChips extends StatelessWidget {
-  const LinkChips({super.key, required this.links});
+  const LinkChips({super.key, required this.links, this.onOpen});
 
   final List<BridgeLinkedRow> links;
+  final ValueChanged<String>? onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -29,19 +31,48 @@ class LinkChips extends StatelessWidget {
       runSpacing: WsMetrics.space1,
       children: [
         for (final link in links)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
-            decoration: roundedBox(ws.subtle),
-            child: Text(
-              link.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: compactStyle(ws.text),
+          _opened(
+            link,
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
+              decoration: roundedBox(ws.subtle),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (link.page) ...[
+                    const RowPageMark(size: 12),
+                    const SizedBox(width: WsMetrics.space1),
+                  ],
+                  Flexible(
+                    child: Text(
+                      link.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: compactStyle(ws.text),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
       ],
     );
   }
+
+  Widget _opened(BridgeLinkedRow link, Widget chip) => switch (onOpen) {
+    final open? => Semantics(
+      link: true,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          key: ValueKey('linked ${link.id}'),
+          onTap: () => open(link.id),
+          child: chip,
+        ),
+      ),
+    ),
+    null => chip,
+  };
 }
 
 typedef LinkChoice = ({String id, String name});

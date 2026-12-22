@@ -33,6 +33,7 @@ class CellSelection extends ChangeNotifier {
     required this.pressed,
     required this.insertBelow,
     required this.removeRow,
+    required this.openRow,
     required this.linkMenu,
   }) {
     editFocus.addListener(() {
@@ -72,6 +73,8 @@ class CellSelection extends ChangeNotifier {
   final void Function(String row) insertBelow;
 
   final void Function(String row) removeRow;
+
+  final void Function(String row, {bool aside}) openRow;
 
   (int, int)? selected;
   var editing = false;
@@ -642,6 +645,17 @@ class CellSelection extends ChangeNotifier {
     final keys = HardwareKeyboard.instance;
     if (pressed(event, Command.insertRowBelow)) {
       if (event is! KeyRepeatEvent) insertBelow(row.id);
+      return KeyEventResult.handled;
+    }
+    final (_, column) = selected!;
+    if (column == 0 &&
+        field.kind != BridgeFieldKind.checkbox &&
+        pressed(event, Command.openRow)) {
+      if (event is! KeyRepeatEvent) openRow(row.id);
+      return KeyEventResult.handled;
+    }
+    if (pressed(event, Command.openRowInNewTab)) {
+      if (event is! KeyRepeatEvent) openRow(row.id, aside: true);
       return KeyEventResult.handled;
     }
     if (pressed(event, Command.deleteRow)) {
