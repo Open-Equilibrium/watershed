@@ -820,12 +820,14 @@ void main() {
       HostThread(
         host: state.hostOf(null)!,
         address: null,
+        environment: state.environmentOf(null)!,
         root: acmeRoot,
         thread: threadOf('thread-1', title: 'Fix login'),
       ),
       HostThread(
         host: state.hostOf(null)!,
         address: null,
+        environment: state.environmentOf(null)!,
         root: acmeRoot,
         thread: threadOf('thread-2', title: 'Older try'),
       ),

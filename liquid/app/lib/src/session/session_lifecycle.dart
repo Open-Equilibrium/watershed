@@ -24,6 +24,35 @@ extension SessionLifecycle on SessionState {
     return next;
   }
 
+  List<UnsentDraft> get unsentDrafts => [
+    for (final draft in _drafts.reversed)
+      if (!draft.newAgent && !draft.starting.value)
+        if (composerDrafts.previewOf(draftOfThread(draft.key))
+            case final preview?)
+          if (_scoped(draft)) (draft: draft, preview: preview),
+  ];
+
+  bool _scoped(ThreadSession draft) {
+    final root = draft.startRoot.value;
+    return root == null
+        ? sidebar.value.projects.isEmpty
+        : sidebar.value.shows((address: draft.startAddress, root: root));
+  }
+
+  void discardDraft(ThreadSession draft) {
+    final content = composerDrafts.take(draftOfThread(draft.key));
+    threadUndo.offer(
+      Undoable.discard,
+      draft,
+      () async =>
+          _drafts.contains(draft) &&
+              composerDrafts.restore(draftOfThread(draft.key), content)
+          ? null
+          : 'The draft has new content.',
+      kept: content.files.clear,
+    );
+  }
+
   void markStarted(ThreadSession started) {
     started.draft = false;
     _drafts.remove(started);
@@ -116,6 +145,13 @@ extension SessionLifecycle on SessionState {
     _adopt(draft);
     _showStartCheckout();
     unawaited(loadStart());
+  }
+
+  void newThreadOnBranch(HostThread listed) {
+    newSession(start: (address: listed.address, root: listed.root))
+      ..worktree.value = listed.thread.worktree
+      ..newWorktree.value = false
+      ..base.value = listed.thread.branch;
   }
 
   ThreadSession? _unsentDraft(
@@ -243,8 +279,15 @@ extension SessionLifecycle on SessionState {
   bool isOpenThread(HostThread listed) {
     final key = open.value;
     return key.thread == listed.thread.id &&
-        key.environment == _agents.environmentAt(listed.host);
+        key.environment == listed.environment;
   }
+
+  void findInThread(HostThread listed, String text, FoundNear? near) =>
+      findAsked.value = (
+        thread: (environment: listed.environment, thread: listed.thread.id),
+        text: text,
+        near: near,
+      );
 
   bool isNoProject(HostThread listed) => isNoProjectRoot(listed.root);
 

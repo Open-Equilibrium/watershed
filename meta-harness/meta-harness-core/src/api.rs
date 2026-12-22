@@ -17,7 +17,7 @@ pub const API_HEADER: &str = "meta-harness-api";
 
 pub const PAIRING_HEADER: &str = "meta-harness-pairing";
 
-pub const API_VERSION: u32 = 31;
+pub const API_VERSION: u32 = 32;
 
 pub const UNKNOWN_REQUEST: &str = "Meta-Harness does not understand this request";
 
@@ -184,6 +184,9 @@ pub(crate) enum HostCall {
         repository: String,
     },
     Threads,
+    SearchThreads {
+        query: String,
+    },
     CloneProject {
         remote_url: String,
         path: String,
@@ -254,9 +257,6 @@ pub(crate) enum ProjectCall {
     Change {
         thread: String,
         change: ThreadChange,
-    },
-    Search {
-        query: String,
     },
     MoveThread {
         thread: String,
@@ -609,6 +609,7 @@ pub(crate) enum Stream {
         id: String,
     },
     AgentAnnouncements,
+    ThreadChanges,
     Servers {
         root: String,
         id: String,

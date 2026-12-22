@@ -171,6 +171,7 @@ class ComposerStash extends ChangeNotifier {
       for (final item in items) {
         unawaited(attachments.remove(item.key));
       }
+      drafts.setAside();
     } on Object catch (error) {
       _refuse('Could not stash this prompt: $error');
     } finally {

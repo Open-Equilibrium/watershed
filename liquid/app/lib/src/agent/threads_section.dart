@@ -9,25 +9,17 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/workspace_state.dart';
+import '../session/thread_selection.dart';
 import 'side_row.dart';
 import 'thread_card.dart';
 import 'ticking.dart';
 import 'thread_list.dart';
+import 'thread_scope.dart';
 
 final _noPage = ValueNotifier<OpenPage?>(null);
 
-List<HostThread> _visibleThreads(SessionState state) {
-  final agentThreads = state.agents.threads;
-  return [
-    for (final listed in state.recent.value)
-      if (!listed.thread.archived &&
-          !agentThreads.contains((listed.host, listed.thread.id)))
-        listed,
-  ];
-}
-
 List<HostThread> sidebarThreads(SessionState state) =>
-    partitionThreads(_visibleThreads(state), state.clock()).ordered;
+    partitionThreads(visibleThreads(state), state.clock()).ordered;
 
 const _settledInitialCount = 10;
 const _settledPageCount = 25;
@@ -57,6 +49,21 @@ class _ThreadsSectionState extends State<ThreadsSection> {
     ThreadSection.settled,
   };
   var _settledShown = _settledInitialCount;
+  final _selection = ThreadSelection();
+
+  @override
+  void initState() {
+    super.initState();
+    widget.state.sidebar.addListener(_selection.clear);
+  }
+
+  @override
+  void dispose() {
+    widget.state.sidebar.removeListener(_selection.clear);
+    _selection.dispose();
+    super.dispose();
+  }
+
   void _toggle(ThreadSection section) => setState(() {
     if (!_collapsed.remove(section)) _collapsed.add(section);
   });
@@ -72,34 +79,63 @@ class _ThreadsSectionState extends State<ThreadsSection> {
         widget.state.thread.status,
         widget.state.thread.request,
         widget.state.agents.list,
+        widget.state.sidebar,
         widget.state.snoozePresets,
+        _selection,
         widget.workspace?.open ?? _noPage,
       ]),
       builder: (context, _) {
-        final visible = _visibleThreads(widget.state);
+        final visible = visibleThreads(widget.state);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (visible.isEmpty) const _NoThreads() else ..._sections(visible),
+            if (visible.isEmpty)
+              _noThreads(any: false)
+            else
+              ..._sections(visible),
           ],
         );
       },
     ),
   );
 
+  Widget _noThreads({required bool any}) {
+    final names = scopedNames(widget.state);
+    final where = names.length == 1 ? names.single : 'these projects';
+    return _NoThreads(
+      names.isEmpty
+          ? 'No threads yet'
+          : any
+          ? 'No active threads in $where'
+          : 'No threads in $where yet',
+      onShowAll: names.isEmpty
+          ? null
+          : () => unawaited(widget.state.sidebar.showProjects(const [])),
+    );
+  }
+
   List<Widget> _sections(List<HostThread> visible) {
     final state = widget.state;
     final now = state.clock();
     final list = partitionThreads(visible, now);
     final open = widget.workspace?.open.value == null;
-    Widget card(HostThread listed) => ThreadCard(
-      state: state,
-      listed: listed,
-      now: now,
-      selected: open && state.isOpenThread(listed),
-      onShow: widget.onShow,
-      onMove: widget.onMove,
-    );
+    final shown = <HostThread>[];
+    _selection
+      ..order = shown
+      ..open = !open ? null : visible.where(state.isOpenThread).firstOrNull;
+    Widget card(HostThread listed) {
+      shown.add(listed);
+      return ThreadCard(
+        state: state,
+        selection: _selection,
+        listed: listed,
+        now: now,
+        selected: open && state.isOpenThread(listed),
+        onShow: widget.onShow,
+        onMove: widget.onMove,
+      );
+    }
+
     Widget header(ThreadSection section, String label, int count) =>
         _ShelfHeader(
           key: Key('shelf-${section.name}'),
@@ -130,6 +166,11 @@ class _ThreadsSectionState extends State<ThreadsSection> {
     );
     final hidden = list.settled.length - settled.length;
     return [
+      if (scopedNames(state).isNotEmpty &&
+          list.pinned.isEmpty &&
+          list.active.isEmpty &&
+          list.working.isEmpty)
+        _noThreads(any: true),
       for (final (index, listed) in list.pinned.indexed)
         _dragRow(listed, card(listed), list.pinned, index, pinned: true),
       for (final (index, listed) in list.active.indexed)
@@ -197,7 +238,9 @@ class _ThreadsSectionState extends State<ThreadsSection> {
         pinned ? BridgeThreadChange.pin : BridgeThreadChange.unpin,
     ];
     for (final step in steps) {
-      if (!await widget.state.changeThread(dragged, step)) return;
+      if (!await widget.state.changeThread(dragged, step, undoable: false)) {
+        return;
+      }
     }
     await widget.state.reorderThread(
       dragged,
@@ -245,15 +288,37 @@ class _ThreadsSectionState extends State<ThreadsSection> {
 }
 
 class _NoThreads extends StatelessWidget {
-  const _NoThreads();
+  const _NoThreads(this.text, {this.onShowAll});
+
+  final String text;
+  final VoidCallback? onShowAll;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(
-      horizontal: WsMetrics.space3,
-      vertical: WsMetrics.space2,
-    ),
-    child: Text('No threads yet', style: smallStyle(context.ws.textFaint)),
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: sideInset,
+          vertical: WsMetrics.space2,
+        ),
+        child: Text(text, style: smallStyle(context.ws.textFaint)),
+      ),
+      if (onShowAll case final onShowAll?)
+        SideLine(
+          onTap: onShowAll,
+          children: [
+            Expanded(
+              child: Text(
+                'Show all projects',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: smallStyle(context.ws.textMuted),
+              ),
+            ),
+          ],
+        ),
+    ],
   );
 }
 

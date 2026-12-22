@@ -125,6 +125,7 @@ enum BridgeEventKind {
   threadChanged,
   activityChanged,
   agentChanged,
+  threadsChanged,
   rolledBack,
   itemStarted,
   contentDelta,
