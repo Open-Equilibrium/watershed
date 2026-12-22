@@ -140,6 +140,13 @@ impl Host {
     }
 }
 
+fn lead_to(link: &Path, folder: &Path) {
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(folder, link).unwrap();
+    #[cfg(windows)]
+    crate::platform::junction(link, folder).unwrap();
+}
+
 struct Accounts(PathBuf);
 
 impl Accounts {
@@ -829,7 +836,6 @@ async fn a_removed_instance_leaves_nothing_its_harness_wrote_beside_the_threads(
     );
 }
 
-#[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_sweep_follows_no_link_out_of_the_home_and_names_it() {
     let host = Host::new(accounts).await;
@@ -847,7 +853,7 @@ async fn a_sweep_follows_no_link_out_of_the_home_and_names_it() {
     }
     let lead = |link: PathBuf| {
         let _ = std::fs::remove_dir(&link);
-        std::os::unix::fs::symlink(&person, link).unwrap();
+        lead_to(&link, &person);
     };
     host.drop_entry("work");
     host.drop_entry("mine");
