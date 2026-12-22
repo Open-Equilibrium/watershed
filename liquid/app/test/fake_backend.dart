@@ -1665,6 +1665,12 @@ class FakeSession with CallHooks implements SessionBackend {
   Future<BridgeFileAsset> fileMedia(String path) async => _media(path);
 
   @override
+  Future<String> saveMedia(String path) async {
+    calls.add('save media $path');
+    return '/Downloads/${path.split('/').last}';
+  }
+
+  @override
   Future<void> recoverFromLimit({bool? resume, bool? snooze}) async {
     calls.add('recover resume=$resume snooze=$snooze');
     await hook('recover');

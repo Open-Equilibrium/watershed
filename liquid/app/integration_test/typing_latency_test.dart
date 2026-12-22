@@ -16,17 +16,18 @@ import 'package:liquid/src/workspace/page_view.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
+import 'measuring.dart';
+
 const blocks = 1000;
 const keystrokes = 300;
-
-double percentile(List<double> sorted, double share) =>
-    sorted[((sorted.length - 1) * share).round()];
 
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   binding.framePolicy = LiveTestWidgetsFlutterBindingFramePolicy.fullyLive;
 
   testWidgets('typing in a long Page', (tester) async {
+    preventAppNap();
+    tester.testTextInput.register();
     final stem = RustLib.kDefaultExternalLibraryLoaderConfig.stem;
     await RustLib.init(
       externalLibrary: ExternalLibrary.open(
@@ -36,8 +37,8 @@ void main() {
     final dir = Directory.systemTemp.createTempSync('liquid-typing-');
     final workspace = await LiquidWorkspace.open(dir: dir.path);
     final state = WorkspaceState(workspace);
-    await state.start();
-    final open = state.open.value!;
+    final open = (await state.start())!;
+    state.open.value = open;
     String? after;
     for (var index = 0; index < blocks; index++) {
       final added = await state.apply(
@@ -63,6 +64,9 @@ void main() {
     await tester.tap(field);
     await tester.pumpAndSettle();
     final editor = tester.state<SectionEditorState>(field);
+    editor.focus.requestFocus();
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.hasAnyClients, isTrue);
     var typed = editor.model.paras.single.text;
     expect(typed, startsWith('Paragraph 0 '));
 
@@ -103,6 +107,7 @@ void main() {
         'p99': percentile(toBuilt, 0.99),
         'max': toBuilt.last,
       },
+      'vsync_to_build_ms': frameStarts(timings),
       'raster_ms': {
         'p50': percentile(raster, 0.5),
         'p99': percentile(raster, 0.99),
