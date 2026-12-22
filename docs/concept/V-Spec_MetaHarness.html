@@ -192,14 +192,14 @@ meta metrics ...</code></pre>
     </div></section>
 
     <section id="config" class="section"><h2>7. Central config</h2><div class="body">
-      <p>Unlike T3 Code, Meta-Harness keeps harness configurations centrally (ADR-0225, ADR-0227, ADR-0298). Implemented for Claude Code and Codex (<code>config</code> in core): a revision holds instructions, skills and MCP servers. Meta-Harness writes the current instructions and skills into a home per harness it owns, which T3 starts each harness with (<code>CLAUDE_CONFIG_DIR</code>, <code>CODEX_HOME</code>), and the MCP servers into T3's settings, from which T3 gives them to every harness.</p>
+      <p>Unlike T3 Code, Meta-Harness keeps harness configurations centrally (ADR-0225, ADR-0227, ADR-0298). Implemented for Claude Code and Codex (<code>config</code> in core): a revision holds instructions, skills and MCP servers. Meta-Harness writes the current instructions and skills into a home of its own for every Claude Code and Codex instance, which T3 starts that instance with (<code>CLAUDE_CONFIG_DIR</code>, <code>CODEX_HOME</code>), and the MCP servers into T3's settings, from which T3 gives them to every harness.</p>
       <table style="width:100%;table-layout:fixed;overflow-wrap:anywhere">
         <tr><th>Block</th><th>Claude Code home</th><th>Codex home</th></tr>
         <tr><td>Instructions, joined in name order</td><td><code>CLAUDE.md</code></td><td><code>AGENTS.md</code></td></tr>
         <tr><td>Skills: a folder of text files with a <code>SKILL.md</code></td><td><code>skills/&lt;name&gt;/</code></td><td><code>skills/&lt;name&gt;/</code></td></tr>
         <tr><td>MCP servers: a command with <code>env</code> keys, or an http(s) address with <code>headers</code> keys</td><td colspan="2">none: <code>mcpServers</code> in T3's settings</td></tr>
       </table>
-      <p>The person's own <code>~/.claude</code> and <code>~/.codex</code> stay unchanged and do not configure these sessions; both harnesses keep the person's login. Meta-Harness replaces only what it wrote. A change is a JSON array of blocks to set, or with <code>null</code> to remove, at most 256 per proposal:</p>
+      <p>The person's own <code>~/.claude</code> and <code>~/.codex</code>, and the home entered for an added instance, stay unchanged and do not configure these sessions; every instance keeps its own login (<a href="../../SECURITY.md#meta-harness-service-and-configuration">linked files</a>). A change counts as applied once every home has it; Meta-Harness tries a failed one again every 30 seconds. Meta-Harness replaces only what it wrote. A change is a JSON array of blocks to set, or with <code>null</code> to remove, at most 256 per proposal:</p>
       <pre><code>meta config propose change.json "Test first"
 [{"instruction": {"name": "rules", "text": "Run the tests."}},
  {"instruction": {"name": "old", "text": null}},
