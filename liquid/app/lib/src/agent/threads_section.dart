@@ -13,6 +13,7 @@ import 'side_row.dart';
 import 'thread_card.dart';
 import 'ticking.dart';
 import 'thread_list.dart';
+import 'thread_scope.dart';
 
 final _noPage = ValueNotifier<OpenPage?>(null);
 
@@ -62,6 +63,7 @@ class _ThreadsSectionState extends State<ThreadsSection> {
         widget.state.thread.status,
         widget.state.thread.request,
         widget.state.agents.list,
+        widget.state.sidebar,
         widget.state.snoozePresets,
         widget.workspace?.open ?? _noPage,
       ]),
@@ -70,12 +72,30 @@ class _ThreadsSectionState extends State<ThreadsSection> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (visible.isEmpty) const _NoThreads() else ..._sections(visible),
+            if (visible.isEmpty)
+              _noThreads(any: false)
+            else
+              ..._sections(visible),
           ],
         );
       },
     ),
   );
+
+  Widget _noThreads({required bool any}) {
+    final names = scopedNames(widget.state);
+    final where = names.length == 1 ? names.single : 'these projects';
+    return _NoThreads(
+      names.isEmpty
+          ? 'No threads yet'
+          : any
+          ? 'No active threads in $where'
+          : 'No threads in $where yet',
+      onShowAll: names.isEmpty
+          ? null
+          : () => unawaited(widget.state.sidebar.showProjects(const [])),
+    );
+  }
 
   List<Widget> _sections(List<HostThread> visible) {
     final state = widget.state;
@@ -120,6 +140,11 @@ class _ThreadsSectionState extends State<ThreadsSection> {
     );
     final hidden = list.settled.length - settled.length;
     return [
+      if (scopedNames(state).isNotEmpty &&
+          list.pinned.isEmpty &&
+          list.active.isEmpty &&
+          list.working.isEmpty)
+        _noThreads(any: true),
       for (final (index, listed) in list.pinned.indexed)
         _dragRow(listed, card(listed), list.pinned, index, pinned: true),
       for (final (index, listed) in list.active.indexed)
@@ -237,15 +262,37 @@ class _ThreadsSectionState extends State<ThreadsSection> {
 }
 
 class _NoThreads extends StatelessWidget {
-  const _NoThreads();
+  const _NoThreads(this.text, {this.onShowAll});
+
+  final String text;
+  final VoidCallback? onShowAll;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(
-      horizontal: WsMetrics.space3,
-      vertical: WsMetrics.space2,
-    ),
-    child: Text('No threads yet', style: smallStyle(context.ws.textFaint)),
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: sideInset,
+          vertical: WsMetrics.space2,
+        ),
+        child: Text(text, style: smallStyle(context.ws.textFaint)),
+      ),
+      if (onShowAll case final onShowAll?)
+        SideLine(
+          onTap: onShowAll,
+          children: [
+            Expanded(
+              child: Text(
+                'Show all projects',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: smallStyle(context.ws.textMuted),
+              ),
+            ),
+          ],
+        ),
+    ],
   );
 }
 

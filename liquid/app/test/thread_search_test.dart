@@ -73,6 +73,7 @@ void main() {
     expectOne(find.text('No threads found'));
 
     await tap(tester, find.byTooltip('Clear thread search'));
+    await key(tester, LogicalKeyboardKey.escape);
     expectOne(_row('one'));
     expectOne(_row('three'));
   });
@@ -112,6 +113,7 @@ void main() {
     await tester.tap(_field);
     await key(tester, LogicalKeyboardKey.escape);
     expect(tester.widget<TextField>(_field).controller!.text, isEmpty);
+    await key(tester, LogicalKeyboardKey.escape);
     expectOne(_row('one'));
   });
 
@@ -129,6 +131,7 @@ void main() {
     await key(tester, LogicalKeyboardKey.escape);
     await tap(tester, find.text('Clear search history'));
     expect(find.text('login'), findsNothing);
+    await key(tester, LogicalKeyboardKey.escape);
     expectOne(_row('two'));
   });
 }

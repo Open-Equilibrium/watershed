@@ -15,6 +15,7 @@ import '../workspace/workspace_state.dart';
 import 'side_row.dart';
 import 'thread_card.dart';
 import 'thread_list.dart';
+import 'thread_scope.dart';
 import 'threads_section.dart';
 
 class ThreadsPanel extends StatefulWidget {
@@ -55,6 +56,7 @@ class _ThreadsPanelState extends State<ThreadsPanel> with Listening {
     listen(_messages, _rebuild);
     listen(_state.recent, _rebuild);
     listen(_state.sidebar, _rebuild);
+    listen(_state.open, _widen);
   }
 
   @override
@@ -66,6 +68,18 @@ class _ThreadsPanelState extends State<ThreadsPanel> with Listening {
   }
 
   void _rebuild() => setState(() {});
+
+  void _widen() {
+    final sidebar = _state.sidebar;
+    final projects = sidebar.value.projects;
+    if (projects.isEmpty) return;
+    for (final listed in unscopedThreads(_state)) {
+      final place = (address: listed.address, root: listed.root);
+      if (_state.isOpenThread(listed) && !projects.contains(place)) {
+        unawaited(sidebar.showProjects([...projects, place]));
+      }
+    }
+  }
 
   void _typed() {
     _messages.search(_field.text);
@@ -157,11 +171,19 @@ class _ThreadsPanelState extends State<ThreadsPanel> with Listening {
           const SingleActivator(LogicalKeyboardKey.arrowDown): () => _step(1),
           const SingleActivator(LogicalKeyboardKey.arrowUp): () => _step(-1),
         },
-        child: _SearchField(
-          controller: _field,
-          focus: _focus,
-          onClear: _clear,
-          onEnter: _enter,
+        child: Row(
+          spacing: WsMetrics.space1,
+          children: [
+            Expanded(
+              child: _SearchField(
+                controller: _field,
+                focus: _focus,
+                onClear: _clear,
+                onEnter: _enter,
+              ),
+            ),
+            ThreadScopeButton(state: _state),
+          ],
         ),
       ),
       if (_searching)
@@ -327,7 +349,14 @@ class _RecentSearches extends StatelessWidget {
             SideLine(
               onTap: onForget,
               children: [
-                Text('Clear search history', style: smallStyle(ws.textMuted)),
+                Expanded(
+                  child: Text(
+                    'Clear search history',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: smallStyle(ws.textMuted),
+                  ),
+                ),
               ],
             ),
           ],

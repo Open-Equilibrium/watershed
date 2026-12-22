@@ -2,6 +2,14 @@ import '../rust/api/session.dart';
 import '../session/session_state.dart';
 
 List<HostThread> visibleThreads(SessionState state) {
+  final sidebar = state.sidebar.value;
+  return [
+    for (final listed in unscopedThreads(state))
+      if (sidebar.shows((address: listed.address, root: listed.root))) listed,
+  ];
+}
+
+List<HostThread> unscopedThreads(SessionState state) {
   final agentThreads = state.agents.threads;
   return [
     for (final listed in state.recent.value)
