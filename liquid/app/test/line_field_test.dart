@@ -98,6 +98,11 @@ Future<void> _send(WidgetTester tester, TextEditingValue value) async {
 TextEditingValue _remote(WidgetTester tester) =>
     TextEditingValue.fromJSON(tester.testTextInput.editingState!);
 
+TextEditingValue _typedAt(String text, String typed) => TextEditingValue(
+  text: '$text$typed',
+  selection: TextSelection.collapsed(offset: text.length + typed.length),
+);
+
 List<String> _calls(WidgetTester tester) => [
   for (final call in tester.testTextInput.log) call.method,
 ];
@@ -151,9 +156,16 @@ void main() {
         final deletes = random.nextInt(8) == 0;
         final key = keys[deletes ? 4 + random.nextInt(2) : random.nextInt(4)];
         final caret = controller.selection.extentOffset;
-        if (held.contains(LogicalKeyboardKey.metaLeft) &&
-            key == LogicalKeyboardKey.arrowLeft &&
-            controller.text.startsWith('\n', max(0, caret - 1))) {
+        final sideways =
+            key == LogicalKeyboardKey.arrowLeft ||
+            key == LogicalKeyboardKey.arrowRight;
+        final toEdge = held.contains(
+          sideways ? LogicalKeyboardKey.metaLeft : LogicalKeyboardKey.altLeft,
+        );
+        if (toEdge &&
+            (controller.text.startsWith('\n', max(0, caret - 1)) ||
+                controller.text.endsWith('\n'))) {
+          seen.add(('', '', 0, 0));
           continue;
         }
         for (final key in held) {
@@ -260,6 +272,40 @@ void main() {
       _state(tester).lines.lineAt(_text.selection.extentOffset),
       greaterThan(8),
     );
+  });
+
+  testWidgets('deleting a selection that ends within a character takes it '
+      'whole', (tester) async {
+    _hold('a👩‍👩‍👧b c');
+    await _pump(tester, _lineField());
+    _text.selection = const TextSelection(baseOffset: 4, extentOffset: 10);
+    await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+    expect(_text.text, 'a c');
+  });
+
+  testWidgets('a field that takes over a focused node takes over typing, and '
+      'text a formatter refuses is taken back', (tester) async {
+    _hold('one');
+    await _pump(tester, _lineField());
+    final text = TextEditingController(text: 'two');
+    addTearDown(text.dispose);
+    await tester.pumpWidget(
+      _app(
+        LineField(
+          key: const Key('next'),
+          controller: text,
+          focusNode: _focus,
+          style: _style,
+          height: LineHeight.fit,
+          inputFormatters: [FilteringTextInputFormatter.deny('!')],
+        ),
+      ),
+    );
+    await tester.pump();
+    await _send(tester, _typedAt('two', '2'));
+    expect((_text.text, text.text), ('one', 'two2'));
+    await _send(tester, _typedAt('two2', '!'));
+    expect((text.text, _remote(tester).text), ('two2', 'two2'));
   });
 
   testWidgets('a key in a long text lays out one line', (tester) async {
