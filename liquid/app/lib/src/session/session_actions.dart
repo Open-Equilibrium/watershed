@@ -106,7 +106,7 @@ extension SessionActions on SessionState {
     draft.issue.value = null;
     draft.permissions.value = defaultPermissionsFor(root);
     if (draft.draft) {
-      _rekeyDraft(draft, root == null ? null : draft.startEnvironment);
+      rekeyDraft(draft, root == null ? null : draft.startEnvironment);
       if (identical(draft, thread)) _showStartCheckout();
     }
     unawaited(loadStart());
@@ -424,7 +424,7 @@ extension ThreadActions on ThreadSession {
         final HostBackend host;
         try {
           host = this.host = hostToStart(address);
-          _state._rekeyDraft(this, _state.environmentOf(address));
+          _state.rekeyDraft(this, _state.environmentOf(address));
           final started = startAttempted ? await _startedOn(host) : null;
           if (started != null) {
             resumed = true;
@@ -570,7 +570,7 @@ extension ThreadActions on ThreadSession {
     }
     left.close();
     if (listed.root != root) {
-      _state._rekeyDraft(this, key.environment, thread: _newThreadId());
+      _state.rekeyDraft(this, key.environment, thread: _newThreadId());
     }
     return null;
   }

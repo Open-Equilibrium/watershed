@@ -141,6 +141,7 @@ class AgentsState {
         agent = listed;
       } else {
         final target = await _state.newTarget(draft);
+        _state.rekeyDraft(draft, _state.environmentOf(draft.startHostAddress));
         draft.startAttempted = true;
         try {
           agent = await host.agentStart(
@@ -157,6 +158,7 @@ class AgentsState {
         }
       }
       _state.markStarted(draft);
+      unawaited(_state.loadStart());
       await load();
       if (identical(_state.thread, draft)) {
         await show(

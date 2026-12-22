@@ -29,7 +29,7 @@ extension SessionLifecycle on SessionState {
     _drafts.remove(started);
   }
 
-  void _rekeyDraft(ThreadSession draft, String? environment, {String? thread}) {
+  void rekeyDraft(ThreadSession draft, String? environment, {String? thread}) {
     final from = draft.key;
     draft.key = (environment: environment, thread: thread ?? from.thread);
     if (draft.key == from) return;

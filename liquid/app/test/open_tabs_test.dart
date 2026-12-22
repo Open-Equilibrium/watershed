@@ -1,13 +1,22 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/tabs/open_tabs.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/session/thread_folders.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
 import 'fake_workspace.dart';
+
+class _Folders extends ThreadFolders {
+  _Folders() : super('/threads');
+
+  @override
+  Future<String> create() async => '/threads/new';
+}
 
 void main() {
   late FakeWorkspace fake;
@@ -34,7 +43,7 @@ void main() {
       ];
     host.sessions['thread-1'] = FakeSession()..sessionTitle = 'Fix login';
     host.sessions['thread-2'] = FakeSession()..sessionTitle = 'Add tests';
-    session = SessionState(connected ? host : null);
+    session = SessionState(connected ? host : null, folders: _Folders());
     await tester.pump();
     if (connected) await session.loadStart();
     await tester.pump();
@@ -283,6 +292,38 @@ void main() {
     await tester.pump();
     expect(bar(), '[Notes]');
     expect(session.notice.value, isNull);
+  });
+
+  testWidgets('an agent created without a project opens again in the tab that '
+      'was left while it was created', (tester) async {
+    await start(tester);
+    final plan = await page(tester, 'Plan');
+    await open(tester, plan);
+    tabs.aside(() {
+      workspace.open.value = null;
+      tabs.arrive();
+      session.agents.compose();
+    });
+    await tester.pump();
+    final draft = session.thread;
+    draft.model.value = choiceOf('claude-opus-5-5');
+    final creating = host.gates['agentStart'] = Completer<void>();
+    final sent = draft.send('Watch the feeds');
+    await tester.pump();
+    final id = host.agentStartThreads.single;
+
+    tabs.select(tabs.all.first);
+    await tester.pump();
+    host.threadList = [...host.threadList, threadOf(id, title: 'Feeds')];
+    creating.complete();
+    expect(await sent, isTrue);
+    await tester.pump();
+    expect(bar(), '[Plan], New agent');
+
+    tabs.select(tabs.all.last);
+    await tester.pump();
+    expect(tabs.waiting, isFalse);
+    expect(session.thread.key.thread, id);
   });
 
   testWidgets('deleting the shown Page or thread shows the tab beside it', (
