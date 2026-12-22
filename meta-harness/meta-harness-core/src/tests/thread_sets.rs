@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use serde_json::{Value, json};
@@ -16,8 +16,8 @@ use crate::store::Store;
 use crate::t3::Client;
 use crate::thread_sets::{self, Binding, Offered};
 use crate::{
-    Block, BlockKind, Blocks, CapabilitySet, CarriedTools, Change, Follows, Sent, SetChoice, Sets,
-    ThreadSet, ThreadTools, ToolChanges, ToolChoice,
+    Block, BlockKind, Blocks, CapabilitySet, CarriedTools, Change, Follows, McpServer, Sent,
+    SetChoice, Sets, ThreadSet, ThreadTools, ToolChanges, ToolChoice,
 };
 
 const SHELL: &str = "orchestration.subscribeShell";
@@ -109,7 +109,7 @@ fn offered(sets: Option<Sets>) -> Offered {
         skills: [("draw".to_owned(), named.into())].into(),
         ..Default::default()
     };
-    Offered::of(sets, &blocks, managed)
+    Offered::of(sets, &blocks, managed, BTreeSet::new())
 }
 
 #[test]
@@ -214,7 +214,7 @@ fn a_limited_server_is_on_only_behind_the_relay_and_its_mark_changes_with_the_ch
         relayed: Default::default(),
         ..managed(&waiting)
     };
-    let offers = Offered::of(Some(waiting), &Blocks::default(), unplaced);
+    let offers = Offered::of(Some(waiting), &Blocks::default(), unplaced, BTreeSet::new());
     assert_eq!(offers.tools(&hiring), changes(&[], &[("wiki", true)]));
     assert_eq!(offers.choice(&hiring, "mail"), None);
     let everyday = changes(&[], &[("mail", true)]);
@@ -222,7 +222,12 @@ fn a_limited_server_is_on_only_behind_the_relay_and_its_mark_changes_with_the_ch
 
     let mut sets = limited(ToolChoice::ReadOnly);
     let (signs_in, entry) = signing_in(&sets);
-    let offers = Offered::of(Some(sets.clone()), &Blocks::default(), signs_in.clone());
+    let offers = Offered::of(
+        Some(sets.clone()),
+        &Blocks::default(),
+        signs_in.clone(),
+        BTreeSet::new(),
+    );
     assert_eq!(offers.tools(&hiring), changes(&[], &[("wiki", true)]));
     assert_eq!(offers.choice(&hiring, "mail"), None);
     let everyday = offers.tools(&to("everyday"));
@@ -719,6 +724,301 @@ fn a_host_that_changes_its_workspace_keeps_a_threads_own_change_to_what_stays_on
     assert_eq!(kept, Some(stays));
     let replaced = apply("second", &[("mail", "m3")], &[]);
     assert_eq!(replaced, Some(changes(&[], &[("wiki", true)])));
+}
+
+#[derive(Clone, Default)]
+struct Studio {
+    name: &'static str,
+    servers: BTreeMap<&'static str, (String, String)>,
+    sets: Vec<CapabilitySet>,
+}
+
+impl Studio {
+    fn of(name: &'static str, servers: &[(&'static str, &str, &str)]) -> Self {
+        let servers = servers.iter();
+        Self {
+            name,
+            servers: servers
+                .map(|(name, id, run)| (*name, ((*id).to_owned(), (*run).to_owned())))
+                .collect(),
+            sets: Vec::new(),
+        }
+    }
+
+    fn set(mut self, id: &str, servers: &[(&str, ToolChoice)]) -> Self {
+        let named = servers.iter().map(|(name, _)| (*name).to_owned());
+        let limited = servers.iter().filter(|(_, choice)| choice.is_limited());
+        self.sets.push(CapabilitySet {
+            id: id.to_owned(),
+            name: id.to_owned(),
+            servers: named.collect(),
+            tools: limited
+                .map(|(name, choice)| ((*name).to_owned(), choice.clone()))
+                .collect(),
+            ..CapabilitySet::default()
+        });
+        self
+    }
+
+    fn apply(&self, store: &Store, overwrite: &[Block]) {
+        let follows = Follows {
+            workspace: self.name.to_owned(),
+            name: self.name.to_owned(),
+        };
+        store.follow(&follows).unwrap();
+        let servers = self.servers.iter();
+        let server = |(name, (_, run)): (&&str, &(String, String))| {
+            let Change::McpServer { name, server } = command_server(name, run, &[]) else {
+                panic!("an MCP server")
+            };
+            (name, server.unwrap())
+        };
+        let blocks = Blocks {
+            mcp_servers: servers.clone().map(server).collect(),
+            ..Blocks::default()
+        };
+        let sets = Sets {
+            sets: self.sets.clone(),
+            server_ids: servers
+                .map(|(name, (id, _))| ((*name).to_owned(), id.clone()))
+                .collect(),
+            sent: Some(Sent {
+                workspace: self.name.to_owned(),
+                blocks: Vec::new(),
+                own: Vec::new(),
+                taken: Vec::new(),
+            }),
+            ..Sets::default()
+        };
+        let written = store.apply(&follows, &blocks, Some(&sets), [overwrite, &[]], |_| Ok(()));
+        written.unwrap();
+        let held = store.current().unwrap().blocks.mcp_servers;
+        let placed = Managed {
+            servers: held.into_keys().collect(),
+            relayed: sets.limited_servers().into_keys().collect(),
+            ..Managed::default()
+        };
+        store.hold(&placed).unwrap();
+    }
+}
+
+const THREAD: &str = "thread-1";
+
+fn choose(store: &Store, set: Option<&str>, servers: &[(&str, bool)]) {
+    let binding = Binding {
+        set: set.map(str::to_owned),
+        changes: changes(&[], servers),
+    };
+    thread_sets::set(&store.db(), THREAD, Some(&binding)).unwrap();
+}
+
+fn chosen(store: &Store) -> Binding {
+    let bound = thread_sets::bound(&store.db(), THREAD).unwrap();
+    bound.unwrap()
+}
+
+fn given(store: &Store, server: &str) -> Option<ToolChoice> {
+    store.offered().unwrap().choice(&chosen(store), server)
+}
+
+#[test]
+fn a_thread_never_gets_more_of_a_limited_server_when_its_limit_is_lost() {
+    let reads = ToolChoice::ReadOnly;
+    let north = Studio::of("north", &[("mail", "m1", "mail")]);
+    let limited = north.clone().set("s1", &[("mail", reads.clone())]);
+    let south = Studio::of("south", &[("wiki", "w1", "wiki")]);
+    let without = north.clone().set("s1", &[]);
+    let whole = north.clone().set("s1", &[("mail", ToolChoice::All)]);
+    let renamed = Studio::of("south", &[("post", "m1", "mail")]);
+    let wider = renamed.clone().set("s1", &[("post", ToolChoice::All)]);
+    let same = renamed.clone().set("s1", &[("post", reads.clone())]);
+    let away = |studio: &Studio| Studio {
+        name: "south",
+        ..studio.clone()
+    };
+    for (next, server, expected) in [
+        (&south, "mail", None),
+        (&renamed, "post", None),
+        (&without, "mail", None),
+        (&away(&without), "mail", None),
+        (&wider, "post", None),
+        (&away(&whole), "mail", None),
+        (&same, "post", Some(reads.clone())),
+        (&whole, "mail", Some(ToolChoice::All)),
+    ] {
+        let (_dir, store) = opened();
+        without.apply(&store, &[]);
+        choose(&store, Some("s1"), &[("mail", true)]);
+        assert_eq!(given(&store, "mail"), Some(ToolChoice::All));
+        limited.apply(&store, &[]);
+        assert_eq!(given(&store, "mail"), Some(reads.clone()));
+        next.apply(&store, &[]);
+        assert_eq!(given(&store, server), expected, "{} {server}", next.name);
+        limited.apply(&store, &[]);
+        assert_ne!(given(&store, "mail"), Some(ToolChoice::All));
+    }
+}
+
+#[test]
+fn a_thread_nobody_knows_loses_a_server_whose_limit_went_with_the_workspace() {
+    let north = Studio::of("north", &[("mail", "m1", "mail")]);
+    let limited = north.clone().set("s1", &[("mail", ToolChoice::ReadOnly)]);
+    let after = |next: &Studio, servers: &[(&str, bool)]| {
+        let (_dir, store) = opened();
+        limited.apply(&store, &[]);
+        next.apply(&store, &[]);
+        let offered = store.offered().unwrap();
+        offered.unknown(&changes(&[], servers)).servers
+    };
+    let all = changes(&[], &[("mail", true)]).servers;
+    let south = Studio::of("south", &[]);
+    for mark in ["mail#read-only", "mail#unknown"] {
+        let held = [("mail", true), (mark, true)];
+        assert_eq!(after(&north, &held), all, "its own Workspace opened it");
+        assert_eq!(after(&south, &held), BTreeMap::new());
+    }
+    assert_eq!(after(&south, &[("mail", true)]), all);
+    let direct = [("mail-direct", true), ("mail#direct:mail-direct", true)];
+    assert_eq!(after(&south, &direct), all);
+}
+
+#[test]
+fn an_own_change_follows_the_server_the_host_holds_after_a_move() {
+    let north = [("mail", "m1", "mail"), ("post", "p1", "post")];
+    let post = Block {
+        kind: BlockKind::McpServer,
+        name: "post".to_owned(),
+    };
+    for (own, overwrite, expected) in [
+        ([true, false], true, true),
+        ([false, true], true, false),
+        ([true, false], false, false),
+        ([false, true], false, false),
+        ([true, true], false, true),
+    ] {
+        let (_dir, store) = opened();
+        Studio::of("north", &north).apply(&store, &[]);
+        choose(&store, None, &[("mail", own[0]), ("post", own[1])]);
+        let overwrite = overwrite.then(|| post.clone());
+        let south = Studio::of("south", &[("post", "m1", "mail")]);
+        south.apply(&store, overwrite.as_slice());
+        let on = chosen(&store).changes.servers["post"];
+        assert_eq!(on, expected, "{own:?} {overwrite:?}");
+    }
+}
+
+#[test]
+fn a_server_the_host_keeps_stays_limited_when_its_name_means_another_one_elsewhere() {
+    let north = Studio::of("north", &[("mail", "m1", "mail")]);
+    let north = north.set("s1", &[("mail", ToolChoice::ReadOnly)]);
+    let south = Studio::of("south", &[("mail", "x1", "other"), ("post", "m1", "mail")]);
+    let south = south.set("s1", &[("mail", ToolChoice::All)]);
+    let (_dir, store) = opened();
+    north.apply(&store, &[]);
+    choose(&store, Some("s1"), &[]);
+    south.apply(&store, &[]);
+    assert_eq!(given(&store, "mail"), None);
+}
+
+struct Dice(u64);
+
+impl Dice {
+    fn roll(&mut self, sides: usize) -> usize {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        usize::try_from(self.0 % sides as u64).unwrap()
+    }
+
+    fn choice(&mut self) -> ToolChoice {
+        let on = [("read", self.roll(2) == 0), ("send", self.roll(2) == 0)];
+        match self.roll(4) {
+            0 | 1 => ToolChoice::All,
+            2 => ToolChoice::ReadOnly,
+            _ => ToolChoice::Selected(on.map(|(tool, on)| (tool.to_owned(), on)).into()),
+        }
+    }
+
+    fn studio(&mut self, name: &'static str) -> Studio {
+        let mut ids: Vec<String> = ["1", "2", "3", "4"].map(str::to_owned).into();
+        let mut studio = Studio::of(name, &[]);
+        for server in SERVERS {
+            if self.roll(4) > 0 {
+                let id = ids.remove(self.roll(ids.len()));
+                let run = format!("run-{}", self.roll(2));
+                studio.servers.insert(server, (id, run));
+            }
+        }
+        for set in ["s1", "s2"] {
+            if self.roll(4) > 0 {
+                let named = SERVERS.map(|server| (server, self.choice()));
+                let named = named.into_iter().filter(|_| self.roll(3) > 0);
+                studio = studio.set(set, &named.collect::<Vec<_>>());
+            }
+        }
+        studio
+    }
+}
+
+const SERVERS: [&str; 3] = ["mail", "wiki", "post"];
+
+fn reaches(store: &Store) -> BTreeMap<&'static str, (ToolChoice, McpServer)> {
+    let held = store.current().unwrap().blocks.mcp_servers;
+    let reach = |server| Some((server, (given(store, server)?, held[server].clone())));
+    SERVERS.into_iter().filter_map(reach).collect()
+}
+
+#[test]
+fn no_move_to_another_workspace_gives_a_thread_more_than_it_had() {
+    let moves = 400;
+    let (_dir, store) = opened();
+    let mut dice = Dice(0x9e37_79b9_7f4a_7c15);
+    let mut here = dice.studio("north");
+    here.apply(&store, &[]);
+    let mut kept = 0;
+    for step in 0..moves {
+        let set = ["s1", "s2", "gone"][dice.roll(3)];
+        let own = SERVERS.map(|server| (server, dice.roll(2) == 0));
+        let own: Vec<_> = own.into_iter().filter(|_| dice.roll(2) == 0).collect();
+        choose(&store, Some(set), &own);
+        if dice.roll(3) == 0 {
+            here = dice.studio(here.name);
+            here.apply(&store, &[]);
+        }
+        let (before, bound) = (reaches(&store), chosen(&store));
+        let had = store.current().unwrap().blocks.mcp_servers;
+        let next = ["north", "south"][usize::from(here.name == "north")];
+        let there = dice.studio(next);
+        let overwrite = SERVERS.map(|name| Block {
+            kind: BlockKind::McpServer,
+            name: name.to_owned(),
+        });
+        let overwrite = &overwrite[..dice.roll(4)];
+        there.apply(&store, overwrite);
+        let sets = there.sets.iter().filter(|held| held.id == set);
+        let names: BTreeSet<String> = sets.flat_map(|set| set.servers.clone()).collect();
+        for (server, (now, run)) in reaches(&store) {
+            let id = there.servers.get(server).map(|(id, _)| id);
+            let mut known = here.servers.iter();
+            let known = known.find(|(_, (held, _))| Some(held) == id);
+            let stayed = had.get(server) == Some(&run);
+            let was = known.filter(|_| !stayed);
+            let was = was.map_or(server, |(name, _)| *name);
+            let why = format!("{step}: {server} {now:?} by {set} after {bound:?} {before:?}");
+            assert_ne!(bound.changes.servers.get(was), Some(&false), "{why}");
+            let by_set = names.contains(server);
+            match before.get(was) {
+                Some((had, before)) => {
+                    assert!(now.is_within(had), "{why}");
+                    assert!(by_set || known.is_some() || run == *before, "{why}");
+                }
+                None => assert!(by_set, "{why}"),
+            }
+            kept += 1;
+        }
+        here = there;
+    }
+    assert!(kept > moves / 4, "{kept} servers stayed on");
 }
 
 #[tokio::test(flavor = "multi_thread")]

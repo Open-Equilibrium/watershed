@@ -154,7 +154,8 @@ impl Store {
     pub fn offered(&self) -> Result<Offered, String> {
         let db = self.db();
         let Current { blocks, sets, .. } = current(&db)?;
-        Ok(Offered::of(sets, &blocks, tools::load(&db)?))
+        let lost = sets::lost_limits(&db)?;
+        Ok(Offered::of(sets, &blocks, tools::load(&db)?, lost))
     }
 
     pub fn server_tools(&self) -> Result<BTreeMap<String, ServerTools>, String> {
@@ -275,7 +276,11 @@ impl Store {
         desired::set_baseline(&tx, &workspace.workspace, &plan.baseline)?;
         if let Some(sets) = sets {
             if let Some(before) = sets::load(&tx)? {
-                crate::thread_sets::follow_names(&tx, &before, sets, &plan.target)?;
+                let held = [&base.blocks, &plan.target];
+                crate::thread_sets::follow_names(&tx, [&before, sets], held)?;
+                if before.workspace() != sets.workspace() {
+                    sets::lose_limits(&tx, &before)?;
+                }
             }
             let before = desired::sent(&tx, &workspace.workspace)?;
             let sent = sets.sent.clone();

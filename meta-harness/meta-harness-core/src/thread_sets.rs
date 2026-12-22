@@ -93,10 +93,16 @@ pub(crate) struct Offered {
     named: BTreeMap<String, String>,
     managed: Managed,
     limited: BTreeMap<String, String>,
+    lost: BTreeSet<String>,
 }
 
 impl Offered {
-    pub(crate) fn of(sets: Option<Sets>, blocks: &Blocks, managed: Managed) -> Self {
+    pub(crate) fn of(
+        sets: Option<Sets>,
+        blocks: &Blocks,
+        managed: Managed,
+        mut lost: BTreeSet<String>,
+    ) -> Self {
         let mut named = BTreeMap::new();
         for (folder, files) in &blocks.skills {
             let name = skill_names(folder, files).find(|name| name != folder);
@@ -104,11 +110,13 @@ impl Offered {
         }
         let mut limited = sets.as_ref().map(Sets::limited_servers).unwrap_or_default();
         limited.retain(|name, _| managed.servers.contains(name));
+        lost.retain(|name| !limited.contains_key(name));
         Self {
             sets,
             named,
             managed,
             limited,
+            lost,
         }
     }
 
@@ -202,6 +210,12 @@ impl Offered {
             if let Some(on) = tools.servers.get_mut(name).filter(|on| **on) {
                 *on = self.managed.relayed.contains(name);
                 tools.servers.insert(format!("{name}{UNKNOWN}"), true);
+            }
+        }
+        let marks = actual.servers.keys().filter(|name| !name.contains(DIRECT));
+        for (name, _) in marks.filter_map(|name| name.split_once(MARK)) {
+            if self.lost.contains(name) {
+                tools.servers.remove(name);
             }
         }
         tools
@@ -342,42 +356,107 @@ pub(crate) fn inherit(db: &Connection, thread: &str, made: &Binding) -> Result<B
     Ok(bound(db, thread)?.unwrap_or_default())
 }
 
+struct Names<'a, T> {
+    ids: [&'a Ids; 2],
+    items: [&'a BTreeMap<String, T>; 2],
+}
+
+fn same_id<'a>([from, to]: [&'a Ids; 2], name: &str) -> Option<&'a String> {
+    let id = from.get(name)?;
+    let mut names = to.iter().filter(|(_, other)| *other == id);
+    names.next().map(|(name, _)| name)
+}
+
+impl<T: PartialEq> Names<'_, T> {
+    fn renamed(&self, changes: &BTreeMap<String, bool>) -> BTreeMap<String, bool> {
+        let own = changes.iter();
+        let own = own.filter(|(name, _)| !self.ids[0].contains_key(*name));
+        let mut next: BTreeMap<_, _> = own.map(|(name, on)| (name.clone(), *on)).collect();
+        let named = changes.iter();
+        next.extend(named.filter_map(|(name, on)| Some((same_id(self.ids, name)?.clone(), *on))));
+        next
+    }
+
+    fn moved(
+        &self,
+        changes: &BTreeMap<String, bool>,
+        limits: impl Fn(&str) -> Option<ToolChoice>,
+        given: impl Fn(&str) -> Option<ToolChoice>,
+    ) -> BTreeMap<String, bool> {
+        let [before, after] = self.ids;
+        let [had, held] = self.items;
+        let names: BTreeSet<_> = after
+            .keys()
+            .chain(held.keys())
+            .chain(changes.keys())
+            .collect();
+        let follow = |name: &String| {
+            let stayed = held
+                .get(name)
+                .is_some_and(|item| had.get(name) == Some(item));
+            let known = same_id([after, before], name);
+            let named = (stayed || known.is_none()).then_some(name);
+            let earlier = || [named, known].into_iter().flatten();
+            let mut limits = earlier().filter_map(|name| limits(name)).peekable();
+            let limited = limits.peek().is_some();
+            let now = given(name);
+            let wider = now
+                .as_ref()
+                .is_some_and(|now| limits.any(|limit| !now.is_within(&limit)));
+            if wider || earlier().any(|name| changes.get(name) == Some(&false)) {
+                return Some(false);
+            }
+            let source = if stayed { Some(name) } else { known };
+            let held = |name: &&String| had.contains_key(*name) && changes.contains_key(*name);
+            let on = source.filter(held).is_some();
+            (on && (now.is_some() || !limited)).then_some(true)
+        };
+        let next = names
+            .into_iter()
+            .filter_map(|name| Some((name.clone(), follow(name)?)));
+        next.collect()
+    }
+}
+
 pub(crate) fn follow_names(
     db: &Connection,
-    before: &Sets,
-    after: &Sets,
-    held: &Blocks,
+    [before, after]: [&Sets; 2],
+    [had, held]: [&Blocks; 2],
 ) -> Result<(), String> {
-    let workspaces = [before, after].map(|sets| sets.sent.as_ref().map(|sent| &sent.workspace));
-    let moved = matches!(workspaces, [Some(from), Some(to)] if from != to);
-    let renamed = |changes: &BTreeMap<String, bool>,
-                   [before, after]: [&Ids; 2],
-                   stays: &dyn Fn(&String) -> bool| {
-        let named = |name: &String| match before.get(name) {
-            None => Some(name.clone()),
-            Some(id) => {
-                let mut names = after.iter().filter(|(_, other)| *other == id);
-                let renamed = names.next().map(|(name, _)| name.clone());
-                renamed.or_else(|| (moved && stays(name)).then(|| name.clone()))
-            }
-        };
-        let changes = changes.iter();
-        changes
-            .filter_map(|(name, on)| Some((named(name)?, *on)))
-            .collect()
+    let skills = Names {
+        ids: [&before.skill_ids, &after.skill_ids],
+        items: [&had.skills, &held.skills],
     };
-    for (thread, Binding { changes, .. }) in all(db)? {
-        let next = ToolChanges {
-            skills: renamed(
-                &changes.skills,
-                [&before.skill_ids, &after.skill_ids],
-                &|name| held.skills.contains_key(name),
-            ),
-            servers: renamed(
-                &changes.servers,
-                [&before.server_ids, &after.server_ids],
-                &|name| held.mcp_servers.contains_key(name),
-            ),
+    let servers = Names {
+        ids: [&before.server_ids, &after.server_ids],
+        items: [&had.mcp_servers, &held.mcp_servers],
+    };
+    for (thread, Binding { set, changes }) in all(db)? {
+        let of = |sets: &Sets| {
+            let mut sets = sets.sets.iter();
+            sets.find(|held| Some(&held.id) == set.as_ref()).cloned()
+        };
+        let (was, now) = (of(before), of(after));
+        let limits = |name: &str| was.as_ref()?.limit(name).cloned();
+        let given = |name: &str| {
+            let set = now.as_ref().filter(|set| set.servers.contains(name))?;
+            Some(set.limit(name).cloned().unwrap_or_default())
+        };
+        let next = if before.workspace() == after.workspace() {
+            let mut own = changes.servers.clone();
+            own.retain(|name, on| {
+                let named = same_id(servers.ids, name).unwrap_or(name);
+                !*on || limits(name).is_none() || given(named).is_some()
+            });
+            ToolChanges {
+                skills: skills.renamed(&changes.skills),
+                servers: servers.renamed(&own),
+            }
+        } else {
+            ToolChanges {
+                skills: skills.moved(&changes.skills, |_| None, |_| None),
+                servers: servers.moved(&changes.servers, limits, given),
+            }
         };
         if next != changes {
             db.execute(
