@@ -457,6 +457,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeHtmlRender dco_decode_box_autoadd_bridge_html_render(dynamic raw);
 
   @protected
+  BridgeIdOffer dco_decode_box_autoadd_bridge_id_offer(dynamic raw);
+
+  @protected
   BridgeIssueEdit dco_decode_box_autoadd_bridge_issue_edit(dynamic raw);
 
   @protected
@@ -1228,6 +1231,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeHtmlRender dco_decode_bridge_html_render(dynamic raw);
+
+  @protected
+  BridgeIdOffer dco_decode_bridge_id_offer(dynamic raw);
 
   @protected
   BridgeInstructionOrigin dco_decode_bridge_instruction_origin(dynamic raw);
@@ -3014,6 +3020,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeHtmlRender? dco_decode_opt_box_autoadd_bridge_html_render(dynamic raw);
 
   @protected
+  BridgeIdOffer? dco_decode_opt_box_autoadd_bridge_id_offer(dynamic raw);
+
+  @protected
   BridgeItem? dco_decode_opt_box_autoadd_bridge_item(dynamic raw);
 
   @protected
@@ -3743,6 +3752,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeHtmlRender sse_decode_box_autoadd_bridge_html_render(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeIdOffer sse_decode_box_autoadd_bridge_id_offer(
     SseDeserializer deserializer,
   );
 
@@ -4762,6 +4776,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeHtmlRender sse_decode_bridge_html_render(SseDeserializer deserializer);
+
+  @protected
+  BridgeIdOffer sse_decode_bridge_id_offer(SseDeserializer deserializer);
 
   @protected
   BridgeInstructionOrigin sse_decode_bridge_instruction_origin(
@@ -7176,6 +7193,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeIdOffer? sse_decode_opt_box_autoadd_bridge_id_offer(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeItem? sse_decode_opt_box_autoadd_bridge_item(
     SseDeserializer deserializer,
   );
@@ -8068,6 +8090,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_bridge_html_render(
     BridgeHtmlRender self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_bridge_id_offer(
+    BridgeIdOffer self,
     SseSerializer serializer,
   );
 
@@ -9417,6 +9445,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     BridgeHtmlRender self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_bridge_id_offer(BridgeIdOffer self, SseSerializer serializer);
 
   @protected
   void sse_encode_bridge_instruction_origin(
@@ -12550,6 +12581,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_bridge_html_render(
     BridgeHtmlRender? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_bridge_id_offer(
+    BridgeIdOffer? self,
     SseSerializer serializer,
   );
 

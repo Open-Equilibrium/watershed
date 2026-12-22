@@ -19,7 +19,7 @@ import 'role.dart';
 import 'section.dart';
 import 'source.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `hash`, `hash`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `hash`, `hash`
 
 class BridgeAgentGrant {
   final String host;
@@ -98,6 +98,7 @@ class BridgeAnswer {
   final List<BridgeProposal> proposals;
   final List<BridgeAgentRole> agentRoles;
   final List<BridgeAgentGrant> agentGrants;
+  final BridgeIdOffer? idOffer;
 
   const BridgeAnswer({
     required this.formulas,
@@ -133,6 +134,7 @@ class BridgeAnswer {
     required this.proposals,
     required this.agentRoles,
     required this.agentGrants,
+    this.idOffer,
   });
 
   @override
@@ -169,7 +171,8 @@ class BridgeAnswer {
       app.hashCode ^
       proposals.hashCode ^
       agentRoles.hashCode ^
-      agentGrants.hashCode;
+      agentGrants.hashCode ^
+      idOffer.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -208,7 +211,8 @@ class BridgeAnswer {
           app == other.app &&
           proposals == other.proposals &&
           agentRoles == other.agentRoles &&
-          agentGrants == other.agentGrants;
+          agentGrants == other.agentGrants &&
+          idOffer == other.idOffer;
 }
 
 class BridgeApp {
@@ -653,6 +657,41 @@ class BridgeHit {
           rowPage == other.rowPage &&
           text == other.text &&
           shownId == other.shownId;
+}
+
+class BridgeIdOffer {
+  final String prefix;
+  final bool numbered;
+  final String? column;
+  final PlatformInt64 fromColumn;
+  final PlatformInt64 newNumbers;
+
+  const BridgeIdOffer({
+    required this.prefix,
+    required this.numbered,
+    this.column,
+    required this.fromColumn,
+    required this.newNumbers,
+  });
+
+  @override
+  int get hashCode =>
+      prefix.hashCode ^
+      numbered.hashCode ^
+      column.hashCode ^
+      fromColumn.hashCode ^
+      newNumbers.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeIdOffer &&
+          runtimeType == other.runtimeType &&
+          prefix == other.prefix &&
+          numbered == other.numbered &&
+          column == other.column &&
+          fromColumn == other.fromColumn &&
+          newNumbers == other.newNumbers;
 }
 
 class BridgeMutation {
@@ -1182,7 +1221,8 @@ enum BridgeQueryKind {
   proposals,
   agentRoles,
   agentGrants,
-  rowsWithId,
+  idAtEnd,
+  idOffer,
 }
 
 class BridgeResource {

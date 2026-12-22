@@ -22032,6 +22032,8 @@ impl SseDecode for crate::api::workspace::BridgeAnswer {
         let mut var_agentRoles = <Vec<crate::api::role::BridgeAgentRole>>::sse_decode(deserializer);
         let mut var_agentGrants =
             <Vec<crate::api::workspace::BridgeAgentGrant>>::sse_decode(deserializer);
+        let mut var_idOffer =
+            <Option<crate::api::workspace::BridgeIdOffer>>::sse_decode(deserializer);
         return crate::api::workspace::BridgeAnswer {
             formulas: var_formulas,
             areas: var_areas,
@@ -22066,6 +22068,7 @@ impl SseDecode for crate::api::workspace::BridgeAnswer {
             proposals: var_proposals,
             agent_roles: var_agentRoles,
             agent_grants: var_agentGrants,
+            id_offer: var_idOffer,
         };
     }
 }
@@ -24786,6 +24789,24 @@ impl SseDecode for crate::api::events::BridgeHtmlRender {
     }
 }
 
+impl SseDecode for crate::api::workspace::BridgeIdOffer {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_prefix = <String>::sse_decode(deserializer);
+        let mut var_numbered = <bool>::sse_decode(deserializer);
+        let mut var_column = <Option<String>>::sse_decode(deserializer);
+        let mut var_fromColumn = <i64>::sse_decode(deserializer);
+        let mut var_newNumbers = <i64>::sse_decode(deserializer);
+        return crate::api::workspace::BridgeIdOffer {
+            prefix: var_prefix,
+            numbered: var_numbered,
+            column: var_column,
+            from_column: var_fromColumn,
+            new_numbers: var_newNumbers,
+        };
+    }
+}
+
 impl SseDecode for crate::api::thread_tools::BridgeInstructionOrigin {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -27258,7 +27279,8 @@ impl SseDecode for crate::api::workspace::BridgeQueryKind {
             27 => crate::api::workspace::BridgeQueryKind::Proposals,
             28 => crate::api::workspace::BridgeQueryKind::AgentRoles,
             29 => crate::api::workspace::BridgeQueryKind::AgentGrants,
-            30 => crate::api::workspace::BridgeQueryKind::RowsWithId,
+            30 => crate::api::workspace::BridgeQueryKind::IdAtEnd,
+            31 => crate::api::workspace::BridgeQueryKind::IdOffer,
             _ => unreachable!("Invalid variant for BridgeQueryKind: {}", inner),
         };
     }
@@ -33781,6 +33803,19 @@ impl SseDecode for Option<crate::api::events::BridgeHtmlRender> {
     }
 }
 
+impl SseDecode for Option<crate::api::workspace::BridgeIdOffer> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::workspace::BridgeIdOffer>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<crate::api::events::BridgeItem> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -37300,6 +37335,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeAnswer {
             self.proposals.into_into_dart().into_dart(),
             self.agent_roles.into_into_dart().into_dart(),
             self.agent_grants.into_into_dart().into_dart(),
+            self.id_offer.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -40997,6 +41033,30 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::events::BridgeHtmlRender>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeIdOffer {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.prefix.into_into_dart().into_dart(),
+            self.numbered.into_into_dart().into_dart(),
+            self.column.into_into_dart().into_dart(),
+            self.from_column.into_into_dart().into_dart(),
+            self.new_numbers.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::workspace::BridgeIdOffer
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::workspace::BridgeIdOffer>
+    for crate::api::workspace::BridgeIdOffer
+{
+    fn into_into_dart(self) -> crate::api::workspace::BridgeIdOffer {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::thread_tools::BridgeInstructionOrigin {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         match self {
@@ -44075,7 +44135,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeQueryKind {
             Self::Proposals => 27.into_dart(),
             Self::AgentRoles => 28.into_dart(),
             Self::AgentGrants => 29.into_dart(),
-            Self::RowsWithId => 30.into_dart(),
+            Self::IdAtEnd => 30.into_dart(),
+            Self::IdOffer => 31.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -48874,6 +48935,7 @@ impl SseEncode for crate::api::workspace::BridgeAnswer {
         <Vec<crate::api::workspace::BridgeProposal>>::sse_encode(self.proposals, serializer);
         <Vec<crate::api::role::BridgeAgentRole>>::sse_encode(self.agent_roles, serializer);
         <Vec<crate::api::workspace::BridgeAgentGrant>>::sse_encode(self.agent_grants, serializer);
+        <Option<crate::api::workspace::BridgeIdOffer>>::sse_encode(self.id_offer, serializer);
     }
 }
 
@@ -50967,6 +51029,17 @@ impl SseEncode for crate::api::events::BridgeHtmlRender {
     }
 }
 
+impl SseEncode for crate::api::workspace::BridgeIdOffer {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.prefix, serializer);
+        <bool>::sse_encode(self.numbered, serializer);
+        <Option<String>>::sse_encode(self.column, serializer);
+        <i64>::sse_encode(self.from_column, serializer);
+        <i64>::sse_encode(self.new_numbers, serializer);
+    }
+}
+
 impl SseEncode for crate::api::thread_tools::BridgeInstructionOrigin {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -52716,7 +52789,8 @@ impl SseEncode for crate::api::workspace::BridgeQueryKind {
                 crate::api::workspace::BridgeQueryKind::Proposals => 27,
                 crate::api::workspace::BridgeQueryKind::AgentRoles => 28,
                 crate::api::workspace::BridgeQueryKind::AgentGrants => 29,
-                crate::api::workspace::BridgeQueryKind::RowsWithId => 30,
+                crate::api::workspace::BridgeQueryKind::IdAtEnd => 30,
+                crate::api::workspace::BridgeQueryKind::IdOffer => 31,
                 _ => {
                     unimplemented!("");
                 }
@@ -57583,6 +57657,16 @@ impl SseEncode for Option<crate::api::events::BridgeHtmlRender> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <crate::api::events::BridgeHtmlRender>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::workspace::BridgeIdOffer> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::workspace::BridgeIdOffer>::sse_encode(value, serializer);
         }
     }
 }
