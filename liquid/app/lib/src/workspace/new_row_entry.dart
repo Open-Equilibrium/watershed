@@ -6,7 +6,6 @@ import 'package:flutter/services.dart';
 import '../after_build.dart';
 import '../menu.dart';
 import '../rust/api/database.dart';
-import '../text.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
