@@ -29,9 +29,12 @@ sealed class Part {
 
   final int piece;
   Rect rect = Rect.zero;
+  Rect? stood;
   Offset _led = Offset.zero;
 
   double get down => _led.dy;
+
+  Rect get place => stood ?? rect;
 
   void lead(Offset by) {
     if (by == _led) return;

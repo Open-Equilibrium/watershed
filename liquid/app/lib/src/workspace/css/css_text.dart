@@ -50,13 +50,31 @@ final class TextInk {
           final host = part.ellipsis ? text.parent! : pieces[part.piece].host;
           if (!host.style.visible) continue;
           final rules = [..._rules(host, text), ...base];
-          _ruled(canvas, at, text, part, rules, open, through: false);
-          _words(canvas, at + _level(text, part), part, pieces, host.style);
-          _ruled(canvas, at, text, part, rules, open, through: true);
+          _along(canvas, at, text, part, (at) {
+            _ruled(canvas, at, text, part, rules, open, through: false);
+            _words(canvas, at + _level(text, part), part, pieces, host.style);
+            _ruled(canvas, at, text, part, rules, open, through: true);
+          });
         case AtomicPart() || SpotPart():
           break;
       }
     }
+  }
+
+  void _along(
+    Canvas canvas,
+    Offset at,
+    Box text,
+    Part part,
+    void Function(Offset at) paint,
+  ) {
+    if (part.stood == null) return paint(at);
+    canvas
+      ..save()
+      ..translate(at.dx + text.size.width, at.dy)
+      ..rotate(math.pi / 2);
+    paint(Offset.zero);
+    canvas.restore();
   }
 
   void outlines(Canvas canvas, Offset at, Box text, Box owner) {
@@ -65,7 +83,7 @@ final class TextInk {
       if (!identical(box.owner, owner)) continue;
       for (final part in parts) {
         assert(identical(pieces[part.piece].host, box), 'a part of its box');
-        paintOutline(canvas, ink, _snapped(at, text, part.rect), box);
+        paintOutline(canvas, ink, _snapped(at, text, part.place), box);
       }
     }
   }
@@ -109,7 +127,7 @@ final class TextInk {
     List<BoxPart> all,
   ) {
     if (all.length == 1) {
-      paintDecor(canvas, ink, _snapped(at, text, part.rect), box);
+      paintDecor(canvas, ink, _snapped(at, text, part.place), box);
       return;
     }
     _sliced(canvas, at, part, all, (whole) {
@@ -128,8 +146,23 @@ final class TextInk {
         .takeWhile((other) => !identical(other, part))
         .fold(0.0, (sum, other) => sum + other.rect.width);
     final wide = all.fold(0.0, (sum, other) => sum + other.rect.width);
-    final rect = part.rect.shift(at);
+    final rect = part.place.shift(at);
     const far = 1e4;
+    if (part.stood != null) {
+      canvas
+        ..save()
+        ..clipRect(
+          Rect.fromLTRB(
+            rect.left - far,
+            identical(part, all.first) ? rect.top - far : rect.top,
+            rect.right + far,
+            identical(part, all.last) ? rect.bottom + far : rect.bottom,
+          ),
+        );
+      paint(Rect.fromLTWH(rect.left, rect.top - before, rect.width, wide));
+      canvas.restore();
+      return;
+    }
     canvas
       ..save()
       ..clipRect(
@@ -169,33 +202,37 @@ final class TextInk {
       if (!host.style.visible || within != null && !host.within(within)) {
         continue;
       }
-      _words(
-        canvas,
-        at + _level(text, part),
-        part,
-        pieces,
-        host.style,
-        colour: const Color(0xff000000),
-      );
+      _along(canvas, at, text, part, (at) {
+        _words(
+          canvas,
+          at + _level(text, part),
+          part,
+          pieces,
+          host.style,
+          const Color(0xff000000),
+        );
+      });
     }
   }
 
-  Offset _level(Box text, TextPart part) =>
-      Offset(0, level(text.global.dy + part.baseline));
+  Offset _level(Box text, TextPart part) => part.stood == null
+      ? Offset(0, level(text.global.dy + part.baseline))
+      : Offset(0, -level(text.global.dx + text.size.width - part.baseline));
 
   void _words(
     Canvas canvas,
     Offset at,
     TextPart part,
     List<Piece> pieces,
-    CssStyle style, {
+    CssStyle style, [
     Color? colour,
-  }) {
+    Offset thrown = Offset.zero,
+  ]) {
     if (colour == null) {
-      for (final (offset, blur, shade) in style.textShadows.reversed) {
+      for (final (thrown, blur, shade) in style.textShadows.reversed) {
         if (shade.a == 0) continue;
         void draw(Color colour) =>
-            _words(canvas, at + offset, part, pieces, style, colour: colour);
+            _words(canvas, at, part, pieces, style, colour, thrown);
         if (blur <= 0) {
           draw(shade);
           continue;
@@ -205,8 +242,8 @@ final class TextInk {
         final paint = Paint()
           ..imageFilter = shaded(blur, space)
           ..colorFilter = ColorFilter.mode(shade, BlendMode.srcIn);
-        for (final glyph in _glyphs(part, pieces, style)) {
-          final place = glyph.shift(at + offset);
+        for (final glyph in _glyphs(part, pieces, style, thrown)) {
+          final place = glyph.shift(at);
           space.layer(canvas, paint, bounds: place, () {
             canvas.clipRect(place);
             draw(solid);
@@ -224,7 +261,8 @@ final class TextInk {
         colour: colour,
         stroked: stroked,
       );
-      shaped.paint(canvas, at + Offset(part.rect.left, part.baseline));
+      final from = at + Offset(part.rect.left, part.baseline);
+      shaped.paint(canvas, from, thrown);
     }
 
     if (style.strokeWidth <= 0) return draw(stroked: false);
@@ -233,7 +271,12 @@ final class TextInk {
     draw(stroked: !first);
   }
 
-  List<Rect> _glyphs(TextPart part, List<Piece> pieces, CssStyle style) {
+  List<Rect> _glyphs(
+    TextPart part,
+    List<Piece> pieces,
+    CssStyle style,
+    Offset thrown,
+  ) {
     final words = part.text(pieces);
     final shaped = shaper.shape(
       words,
@@ -244,15 +287,10 @@ final class TextInk {
     final from = part.rect.left - shaped.lead;
     final (reach, y) = (style.fontSize * 2, part.baseline);
     final found = <Rect>[];
-    for (var at = 0; at < words.length;) {
-      final glyph = shaped.paragraph.getGlyphInfoAt(at);
-      if (glyph == null) break;
-      final range = glyph.graphemeClusterCodeUnitRange;
-      at = math.max(at + 1, range.end);
-      if (range.textInside(words).trim().isEmpty) continue;
-      final Rect(:left, :right) = glyph.graphemeClusterLayoutBounds;
-      if (right <= left) continue;
-      found.add(Rect.fromLTRB(from + left, y - reach, from + right, y + reach));
+    for (final (:left, :right, :upright) in shaped.glyphs(words)) {
+      final by = upright ? Offset(thrown.dy, -thrown.dx) : thrown;
+      final place = Rect.fromLTRB(left, y - reach, right, y + reach);
+      found.add(place.translate(from + by.dx, by.dy));
     }
     if (found.isEmpty) return const [];
     found.sort((a, b) => a.left.compareTo(b.left));
@@ -285,7 +323,9 @@ final class TextInk {
       if (_lines(up) case final lines?) {
         made.add((box: up, inline: false, lines: lines));
       }
-      if (up.style.loose || up.style.display.startsWith('inline')) break;
+      if (up.style.loose) break;
+      final item = up.parent?.style.lays ?? false;
+      if (!item && up.style.display.startsWith('inline')) break;
     }
     return made;
   }
@@ -325,7 +365,7 @@ final class TextInk {
       final top = baseline - font.ascent;
       for (final line in lines) {
         final y = switch (line) {
-          'underline' when !through => baseline + gap,
+          'underline' when !through => baseline + font.under(size) + gap,
           'overline' when !through => top - thick,
           'line-through' when through =>
             top + 2 * font.exactAscent / 3 - thick / 2,
@@ -425,14 +465,7 @@ final class TextInk {
       ..clipRect(band);
     final pieces = text.pieces!;
     final host = part.ellipsis ? text.parent! : pieces[part.piece].host;
-    _words(
-      canvas,
-      at,
-      part,
-      pieces,
-      host.style,
-      colour: const Color(0xff000000),
-    );
+    _words(canvas, at, part, pieces, host.style, const Color(0xff000000));
     canvas
       ..restore()
       ..restore();

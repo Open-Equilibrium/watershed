@@ -11,5 +11,6 @@ void main() => conform(const [
   'inline',
   'subgrid',
   'rtl',
+  'vertical',
   'drawing',
 ]);

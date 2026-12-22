@@ -5,7 +5,7 @@ use super::elements::At;
 use super::faces::{Face, Faces, Wish};
 use super::letter;
 use super::property::{
-    INHERITED, Props, declare, is_inline_flow, is_shorthand, longhands, mirrored,
+    INHERITED, Props, declare, is_flow, is_inline_flow, is_shorthand, longhands, mirrored, standing,
 };
 use super::selector::{Element, Generated};
 use super::sheet::{Declaration, aligns_heading, is_wide, step_ease};
@@ -142,6 +142,10 @@ impl Computed {
 
     pub fn masks(&self) -> bool {
         self.has_effect("mask-image")
+    }
+
+    pub fn word(&self, name: &str) -> &str {
+        self.values.get(name).and_then(Json::as_str).unwrap_or("")
     }
 
     pub fn refers(&self, name: &str) -> bool {
@@ -283,7 +287,7 @@ enum Stage {
 impl Stage {
     fn sets(self, name: &str) -> bool {
         let stage = match name {
-            "color-scheme" | "zoom" | "direction" => Self::Scheme,
+            "color-scheme" | "zoom" | "direction" | "writing-mode" => Self::Scheme,
             "font-size"
             | "font-size-kind"
             | "font-family"
@@ -672,6 +676,12 @@ impl Pass<'_, '_> {
         if let Some(faces) = made.own_faces.take() {
             values.insert("font-faces", faces);
         }
+        let mode = |values: &Values| values.get("writing-mode").cloned();
+        let across = |mode: Option<Json>| mode.is_none_or(|mode| mode == "horizontal-tb");
+        let inline = values.get("display").is_none_or(|kind| kind == "inline");
+        if inline && across(mode(&values)) != across(mode(&parent.values)) {
+            values.insert("display", json!("inline-block"));
+        }
         made.values = values;
         made.decorated = decorated(&declared);
         Ok(made)
@@ -748,9 +758,13 @@ impl Pass<'_, '_> {
             && values
                 .get("direction")
                 .is_some_and(|direction| direction == "rtl");
-        let turned = |name: &'static str| match flips {
-            true => mirrored(name).unwrap_or(name),
-            false => name,
+        let stands = is_flow(&held.name)
+            && values
+                .get("writing-mode")
+                .is_some_and(|mode| mode != "horizontal-tb");
+        let turned = |name: &'static str| {
+            let along = flips.then(|| mirrored(name)).flatten().unwrap_or(name);
+            stands.then(|| standing(along)).flatten().unwrap_or(along)
         };
         let names = longhands(&held.name)
             .unwrap_or_default()

@@ -111,6 +111,48 @@ pub fn is_inline_flow(name: &str) -> bool {
         })
 }
 
+pub fn is_flow(name: &str) -> bool {
+    let sized = [
+        "inline-size",
+        "block-size",
+        "logical-width",
+        "logical-height",
+    ];
+    is_inline_flow(name)
+        || name.contains("-block-")
+        || name.ends_with("-block")
+        || matches!(name, "overflow-inline" | "overflow-block")
+        || sized.iter().any(|size| name.ends_with(size))
+        || (name.strip_prefix("-webkit-"))
+            .is_some_and(|old| old.contains("-before") || old.contains("-after"))
+}
+
+const STANDING: [(&str, &str); 8] = [
+    ("top-left", "top-right"),
+    ("top-right", "bottom-right"),
+    ("bottom-right", "bottom-left"),
+    ("bottom-left", "top-left"),
+    ("top", "right"),
+    ("right", "bottom"),
+    ("bottom", "left"),
+    ("left", "top"),
+];
+
+const CROSSED: [(&str, &str); 4] = [
+    ("width", "height"),
+    ("height", "width"),
+    ("overflow-x", "overflow-y"),
+    ("overflow-y", "overflow-x"),
+];
+
+pub fn standing(name: &str) -> Option<&'static str> {
+    let swapped = |pairs: &[(&str, &str)]| {
+        let (from, to) = pairs.iter().find(|(from, _)| name.contains(from))?;
+        super::names::known(&name.replacen(from, to, 1))
+    };
+    swapped(&STANDING).or_else(|| swapped(&CROSSED))
+}
+
 pub fn mirrored(name: &str) -> Option<&'static str> {
     let other = match name.contains("left") {
         true => name.replacen("left", "right", 1),

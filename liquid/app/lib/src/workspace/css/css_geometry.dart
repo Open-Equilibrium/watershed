@@ -127,7 +127,7 @@ Rect placed(Box root, Box box, Rect rect) {
     return [
       for (final part in text.lines!.parts.whereType<BoxPart>())
         if (identical(pieces[part.piece].host, box))
-          placed(root, text, part.rect),
+          placed(root, text, part.place),
     ].reduce((a, b) => a.expandToInclude(b));
   }
   final inner = MatrixUtils.transformRect(placeOf(strip!, box), rect);

@@ -105,7 +105,7 @@ impl Reader<'_> {
                 _ => Direction::Ltr,
             },
             item_is_replaced: self.style.contains_key("natural"),
-            item_is_table: self.style.contains_key("table"),
+            item_is_table: self.style.contains_key("table") || self.text("crosses") == "block",
             box_sizing: match self.text("box-sizing") {
                 "border-box" => BoxSizing::BorderBox,
                 _ => BoxSizing::ContentBox,

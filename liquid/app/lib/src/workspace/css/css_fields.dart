@@ -424,23 +424,26 @@ class _Range extends StatelessWidget {
         overlayShape: const RoundSliderOverlayShape(overlayRadius: 0),
         thumbShape: _UnseenThumb(box),
       ),
-      child: Directionality(
-        textDirection: _way(box),
-        child: Slider(
-          focusNode: input.focusOf(box),
-          min: least,
-          max: most > least ? most : least + 1,
-          value: number(
-            box.props['value'],
-            least,
-          ).clamp(least, most > least ? most : least + 1),
-          divisions: step > 0 && (most - least) / step < 1000
-              ? ((most - least) / step).round().clamp(1, 1000)
-              : null,
-          semanticFormatterCallback: text,
-          onChanged: box.disabled
-              ? null
-              : (value) => input.changed(box, {'value': text(value)}),
+      child: RotatedBox(
+        quarterTurns: box.style.upended ? 1 : 0,
+        child: Directionality(
+          textDirection: _way(box),
+          child: Slider(
+            focusNode: input.focusOf(box),
+            min: least,
+            max: most > least ? most : least + 1,
+            value: number(
+              box.props['value'],
+              least,
+            ).clamp(least, most > least ? most : least + 1),
+            divisions: step > 0 && (most - least) / step < 1000
+                ? ((most - least) / step).round().clamp(1, 1000)
+                : null,
+            semanticFormatterCallback: text,
+            onChanged: box.disabled
+                ? null
+                : (value) => input.changed(box, {'value': text(value)}),
+          ),
         ),
       ),
     );

@@ -216,6 +216,7 @@ final class Scene extends ChangeNotifier {
 
   Size layout(double width) {
     final top = root!;
+    measure.view = view * scale;
     final size = (_layout ??= BoxLayout(
       top,
       measure,

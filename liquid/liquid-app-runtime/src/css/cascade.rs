@@ -183,6 +183,7 @@ impl Pass<'_, '_> {
             let native = matches!(look, Some("auto" | "dark"));
             self.elements.native.set(native.then_some(index));
         }
+        self.stands(index, &computed)?;
         let held = self.containers.len();
         let letter = self.heads(index, &computed);
         self.contain(index, &computed);
@@ -342,6 +343,57 @@ impl Pass<'_, '_> {
         self.effects += usize::from(computed.costly());
         self.live += usize::from(computed.has_effect("backdrop-filter"));
         Ok(computed)
+    }
+
+    fn stands(&self, index: usize, computed: &Computed) -> Result<(), AppError> {
+        let node = &self.elements.nodes[index];
+        let mode = computed.word("writing-mode");
+        let ranges = node.tag == "input" && node.json["props"]["type"] == "range";
+        let ranges = ranges || is_part(node.tag);
+        if !mode.starts_with("vertical") || ranges || computed.word("display") == "none" {
+            return Ok(());
+        }
+        let kind = node.json["props"]["type"].as_str().unwrap_or("text");
+        let field = match node.tag {
+            "input" => !matches!(kind, "checkbox" | "radio" | "button" | "submit" | "reset"),
+            "textarea" | "select" | "progress" | "meter" => true,
+            tag => tag.starts_with(|first: char| first.is_ascii_uppercase()),
+        };
+        let columned = ["column-count", "column-width"];
+        let numbered = |name: &&str| computed.values.get(*name).is_some_and(Json::is_number);
+        let why = if mode == "vertical-lr" {
+            "vertical-lr works only on <input type=\"range\">; use vertical-rl".to_owned()
+        } else if field {
+            format!(
+                "vertical-rl does not work on <{}>; set writing-mode: horizontal-tb on it",
+                node.tag
+            )
+        } else if computed.word("display").contains("table") {
+            "vertical-rl does not work on a table; use display: grid".to_owned()
+        } else if columned.iter().any(|name| numbered(name)) {
+            "vertical-rl does not work with columns; use display: grid".to_owned()
+        } else if computed.word("display") == "list-item"
+            && computed.word("list-style-type") != "none"
+        {
+            "vertical-rl does not draw list markers; set list-style: none".to_owned()
+        } else {
+            return Ok(());
+        };
+        let place = self.place(index, "writing-mode");
+        Err(run(format!("{place}: writing-mode: {why}")))
+    }
+
+    fn place(&self, index: usize, name: &str) -> String {
+        let mut at = Some(At(self.elements, index));
+        while let Some(element) = at {
+            let matched = self.matched(element.1, None);
+            let mut declarations = matched.iter().rev().map(|held| &held.declaration);
+            if let Some(held) = declarations.find(|held| held.name.ends_with(name)) {
+                return held.place.clone();
+            }
+            at = element.parent();
+        }
+        format!("the style of <{}>", self.elements.nodes[index].tag)
     }
 
     fn drawable(&self, index: usize, computed: &Computed) -> Result<(), AppError> {

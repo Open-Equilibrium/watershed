@@ -6,6 +6,7 @@ import 'css_beside.dart';
 import 'css_box.dart';
 import 'css_columns.dart';
 import 'css_control.dart';
+import 'css_crossed.dart';
 import 'css_kinds.dart';
 import 'css_layers.dart';
 import 'css_layout_native.dart';
@@ -14,7 +15,7 @@ import 'css_spots.dart';
 import 'css_value.dart';
 
 final class BoxLayout {
-  BoxLayout(this.root, this.host) {
+  BoxLayout(this.root, this.host, {this.standing = false}) {
     _visit(root);
     _encoded = [for (final box in boxes) _style(box)];
     _tree = LayoutTree([
@@ -31,6 +32,7 @@ final class BoxLayout {
 
   final Box root;
   final LayoutHost host;
+  final bool standing;
   final boxes = <Box>[];
   late List<Json> _encoded;
   late final LayoutTree _tree;
@@ -39,7 +41,11 @@ final class BoxLayout {
   var _stale = true;
 
   static bool _measured(Box box) =>
-      box.isText || box.kit != null || box.replaced || box.tag == columnsTag;
+      box.isText ||
+      box.kit != null ||
+      box.replaced ||
+      box.tag == columnsTag ||
+      box.crosses;
 
   static Iterable<Box> _inside(Box box) =>
       _measured(box) ? const [] : box.children.where((child) => !child.isRoom);
@@ -52,7 +58,15 @@ final class BoxLayout {
     _inside(box).forEach(_visit);
   }
 
-  Json _style(Box box) => switch (box.pulled) {
+  Json _style(Box box) {
+    final style = standing ? lying(_physical(box)) : _physical(box);
+    return switch (box.room) {
+      null => style,
+      final room => roomed(style, room),
+    };
+  }
+
+  Json _physical(Box box) => switch (box.pulled) {
     null => _styled(box),
     final size => {
       ..._styled(box),
@@ -64,7 +78,18 @@ final class BoxLayout {
 
   Json _styled(Box box) {
     if (box.isText) return const {};
-    if (controlOf(box) case final control?) return controlStyle(box, control);
+    if (controlOf(box) case final control?) {
+      final style = controlStyle(box, control);
+      return box.crosses ? aroundCrossed(box, style) : style;
+    }
+    if (box.crosses) return aroundCrossed(box, box.style.layout);
+    if (box.tag == standingTag) {
+      final style = box.style.layout;
+      final button = controlOf(box.parent!) == Control.push;
+      return button && box.style.display == 'block'
+          ? {...style, 'centers': true}
+          : style;
+    }
     return box.replaced || box.isWidget
         ? replacedStyle(box, host.natural(box))
         : {
@@ -128,23 +153,38 @@ final class BoxLayout {
       final at = index * layoutFields;
       double f(int field) => out[at + field];
       if (index > 0) {
+        final around = f(0).toInt();
+        final room = out[around * layoutFields + 4];
         box
-          ..anchor = boxes[f(0).toInt()]
+          ..anchor = boxes[around]
           ..pos =
-              Offset(f(1), f(2)) +
+              (standing
+                  ? Offset(room - f(2) - f(4), f(1))
+                  : Offset(f(1), f(2))) +
               ledBy(
                 box.style.loose ? null : box.parent,
                 box.anchor!.contentRect.size,
               );
       }
+      Size sized(int field) => standing
+          ? Size(f(field + 1), f(field))
+          : Size(f(field), f(field + 1));
+      EdgeInsets edged(EdgeInsets edges) => standing ? stood(edges) : edges;
+      EdgeInsets edges(int field) => edged(
+        EdgeInsets.fromLTRB(f(field), f(field + 1), f(field + 2), f(field + 3)),
+      );
       box
-        ..size = Size(f(3), f(4))
-        ..content = Size(f(5), f(6))
-        ..border = EdgeInsets.fromLTRB(f(7), f(8), f(9), f(10))
-        ..inset = EdgeInsets.only(top: f(15), bottom: f(16))
-        ..padding = EdgeInsets.fromLTRB(f(11), f(12), f(13), f(14));
-      box.scroll = box.bounded(box.scroll);
-      if (box.isText || box.tag == columnsTag) host.settle(box);
+        ..size = sized(3)
+        ..content = sized(5)
+        ..border = edges(7)
+        ..inset = edged(EdgeInsets.only(top: f(15), bottom: f(16)))
+        ..padding = edges(11);
+      if (!box.crosses) {
+        box.scroll = box.bounded(box.scroll);
+      }
+      if (box.isText || box.tag == columnsTag || box.crosses) {
+        host.settle(box);
+      }
     }
     for (final box in boxes) {
       box.grid?.place();
@@ -154,6 +194,8 @@ final class BoxLayout {
 }
 
 abstract interface class LayoutHost {
+  double get view;
+
   Measured measure(
     Box box,
     double knownWidth,

@@ -160,7 +160,7 @@ double textHeight(CssStyle style, TextShaper shaper) =>
     case Control.tick:
       return (hasLook(style) ? Size.square(13 * style.zoom) : Size.zero, -1);
     case Control.size:
-      return (Size(innerWidth(box, shaper), 0), -1);
+      return (Size(style.upended ? 0 : innerWidth(box, shaper), 0), -1);
     case Control.editor:
       final tall = textHeight(style, shaper);
       return (Size(0, tall), textBaseline(tall, strut));
@@ -246,7 +246,17 @@ String labelOfChoice(Box box) =>
 void slide(Box range) {
   final thumb = range.inside(thumbTag);
   if (thumb == null) return;
-  final room = thumb.parent!.contentRect.width - thumb.size.width;
+  final around = thumb.parent!.contentRect;
+  if (range.style.upended) {
+    final share = shareOf(range);
+    final room = around.height - thumb.size.height;
+    thumb.pos = Offset(
+      around.left + (around.width - thumb.size.width) / 2,
+      around.top + room * (range.style.rtl ? 1 - share : share),
+    );
+    return;
+  }
+  final room = around.width - thumb.size.width;
   thumb.pos += Offset(room * shareOf(range) * (range.style.rtl ? -1 : 1), 0);
 }
 

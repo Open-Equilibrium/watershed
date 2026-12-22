@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:liquid/src/workspace/css/css_box.dart';
+import 'package:liquid/src/workspace/css/css_crossed.dart';
 import 'package:liquid/src/workspace/css/css_geometry.dart';
 import 'package:liquid/src/workspace/css/css_lines.dart';
 import 'package:liquid/src/workspace/css/css_scene.dart';
@@ -94,7 +95,10 @@ final class _Words {
             math.max(one, two),
             part.rect.bottom,
           );
-          _add(held, bounds(text, rect));
+          final own = part.stood == null
+              ? rect
+              : stoodIn(text.size.width, rect);
+          _add(held, bounds(text, own));
         }
       }
     }

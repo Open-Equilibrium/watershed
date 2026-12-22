@@ -43,6 +43,7 @@ const _layoutNames = {
   'field-sizing',
   'scrollbar-width',
   'direction',
+  'writing-mode',
 };
 
 bool _forLetters(String name) =>
@@ -79,6 +80,8 @@ bool _forWords(String name) =>
       'tab-size',
       'hyphens',
       'direction',
+      'writing-mode',
+      'text-orientation',
       'unicode-bidi',
       'vertical-align',
     }.contains(name) ||
@@ -102,6 +105,8 @@ const _inherited = [
   '-webkit-text-',
   'tab-size',
   'direction',
+  'writing-mode',
+  'text-orientation',
   'zoom',
   'white-space',
   'overflow-wrap',
@@ -178,7 +183,23 @@ final class CssStyle {
   );
   late final double zoom = n('zoom', 1);
   late final bool holds = map['holds'] == true;
+  late final bool lays = display.endsWith('flex') || display.endsWith('grid');
   late final bool rtl = str('direction') == 'rtl';
+
+  late final bool vertical = str('writing-mode') == 'vertical-rl';
+
+  late final bool upended = str('writing-mode').startsWith('vertical');
+
+  late final CssStyle across = CssStyle({...map}..remove('writing-mode'));
+
+  late final CssStyle upright = CssStyle({
+    ...across.map,
+    'letter-spacing': 0,
+    'font-features': [
+      ...list('font-features'),
+      ['vert', 1],
+    ],
+  });
 
   late final double leaning = switch (str('text-align')) {
     'center' => 0.5,

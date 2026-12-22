@@ -80,6 +80,7 @@ pub(crate) struct Node {
     pub(crate) unlimited: bool,
     centers: bool,
     squeezes: bool,
+    crosses: bool,
     contained: Size<Option<f32>>,
     room: Option<f32>,
     calcs: Calcs,
@@ -114,6 +115,7 @@ impl Node {
             unlimited: true,
             centers: given.contains_key("centers"),
             squeezes: given.contains_key("squeezes") && shares(given, "width"),
+            crosses: given.contains_key("crosses"),
             contained: contained(given),
             room: None,
             shares: Shares::read(given, &style),
@@ -212,7 +214,7 @@ impl LayoutTree {
         (node.style, node.calcs, node.seen) = (dressed.style, dressed.calcs, dressed.seen);
         (node.natural, node.ratio) = (dressed.natural, dressed.ratio);
         (node.centers, node.squeezes) = (dressed.centers, dressed.squeezes);
-        node.contained = dressed.contained;
+        (node.contained, node.crosses) = (dressed.contained, dressed.crosses);
         (node.limits, node.legend) = (dressed.limits, dressed.legend);
         (node.part, node.shares) = (dressed.part, dressed.shares);
         self.mark_dirty(index);
@@ -710,6 +712,17 @@ impl Pass<'_, '_, '_> {
         let node = &self.tree.nodes[usize::from(id)];
         let (measure, steps) = (&mut *self.measure, &mut self.steps);
         let (mut baseline, mut tall, mut reach, mut placed) = (None, 0.0, 0.0, Vec::new());
+        let fixed = match node.crosses {
+            true => {
+                let resolve = |handle, basis| self.tree.resolve(handle, basis);
+                let sized = node.style.size.maybe_resolve(inputs.parent_size, resolve);
+                inputs.known_dimensions.or(sized)
+            }
+            false => Size {
+                height: None,
+                ..inputs.known_dimensions
+            },
+        };
         let mut output = compute_leaf_layout(
             inputs,
             &node.style,
@@ -722,12 +735,21 @@ impl Pass<'_, '_, '_> {
                     };
                 }
                 *steps += MEASURE_STEPS;
-                let fixed = inputs.known_dimensions.width;
-                let width = fixed.and(available.width.into_option());
+                let held = |fixed: Option<f32>, room: AvailableSpace| fixed.and(room.into_option());
+                let mut asked = [
+                    known.width.or(held(fixed.width, available.width)),
+                    known.height.or(held(fixed.height, available.height)),
+                ];
+                if node.crosses {
+                    asked = [
+                        held(fixed.width, available.width),
+                        held(fixed.height, available.height),
+                    ];
+                }
                 let measured = measure(
                     usize::from(id),
                     Asked {
-                        known: [known.width.or(width), known.height],
+                        known: asked,
                         room: [available.width.into(), available.height.into()],
                         basis: inputs.parent_size.height,
                         around: around.clone(),

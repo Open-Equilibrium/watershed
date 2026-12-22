@@ -7,6 +7,8 @@ import 'css_kinds.dart';
 import 'css_path.dart';
 import 'css_shape.dart';
 
+const usualRange = 129.0;
+
 double innerWidth(Box size, TextShaper shaper) {
   final style = size.style;
   if (size.props['widest'] case final List<Object?> fields) {
@@ -17,7 +19,7 @@ double innerWidth(Box size, TextShaper shaper) {
     }
     return sum.ceilToDouble();
   }
-  if (size.host.slides) return 129 * style.zoom;
+  if (size.host.slides) return usualRange * style.zoom;
   return lettersWide(
     style,
     shaper,

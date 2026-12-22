@@ -838,3 +838,60 @@ fn the_direction_follows_dir_and_the_first_strong_letter() {
     assert_eq!(at(&made, &[])["direction"], "rtl");
     assert_eq!(at(&made, &[0])["margin-left"], json!(3.0));
 }
+
+#[test]
+fn vertical_writing_turns_flow_sides_and_refuses_what_cannot_stand() {
+    let css = |more: &str| {
+        format!(
+            ".a {{\n writing-mode: vertical-rl; margin-inline: 1px 2px; margin-block: 3px 4px; inline-size: 50px; min-block-size: 9px; padding-top: 5px; border-start-end-radius: 6px }} {more}"
+        )
+    };
+    let tree = |inner: Value| node("div", "a", json!([inner]));
+    let around = Surroundings::default();
+    let made = styled(&css(""), &tree(node("p", "", json!(["one"]))), &around).unwrap();
+    let root = at(&made, &[]);
+    let sides = ["top", "bottom", "right", "left"].map(|side| &root[format!("margin-{side}")]);
+    assert_eq!(sides, [1.0, 2.0, 3.0, 4.0].map(|px| json!(px)).each_ref());
+    assert_eq!(
+        (&root["height"], &root["min-width"]),
+        (&json!(50.0), &json!(9.0))
+    );
+    assert_eq!(root["padding-top"], json!(5.0));
+    assert!(
+        root["border-bottom-right-radius"].is_array()
+            || root["border-bottom-right-radius"].is_number()
+    );
+    let inner = at(&made, &[0]);
+    assert_eq!(inner["writing-mode"], "vertical-rl");
+    assert_eq!(
+        (&inner["margin-right"], &inner["margin-top"]),
+        (&json!(16.0), &Value::Null)
+    );
+
+    for (inner, more, hint) in [
+        (node("select", "", json!([])), "", "horizontal-tb"),
+        (node("DateField", "", json!([])), "", "horizontal-tb"),
+        (node("li", "", json!(["one"])), "", "list-style: none"),
+        (
+            node("p", "", json!([])),
+            "p { column-count: 2 }",
+            "display: grid",
+        ),
+        (
+            node("p", "", json!([])),
+            "p { display: table }",
+            "display: grid",
+        ),
+        (
+            node("p", "", json!([])),
+            "p { writing-mode: vertical-lr }",
+            "vertical-rl",
+        ),
+    ] {
+        let error = styled(&css(more), &tree(inner), &around).unwrap_err();
+        assert!(error.contains("a.css:") && error.contains(hint), "{error}");
+    }
+    let range = json!({"type": "input", "props": {"type": "range"}, "children": []});
+    let more = "input { writing-mode: vertical-lr }";
+    assert!(styled(&css(more), &tree(range), &around).is_ok());
+}

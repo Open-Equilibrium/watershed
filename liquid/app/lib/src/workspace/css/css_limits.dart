@@ -12,6 +12,7 @@ const maxTimerMs = 0x7fffffff;
 const maxAsks = 64;
 const maxTablePlaces = 100000;
 const maxColumns = 200;
+const maxCrossings = 4;
 const maxColumnDepth = 4;
 const maxChoices = 500;
 const maxAskText = 8192;

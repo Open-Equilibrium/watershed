@@ -324,10 +324,18 @@ final class NativePainter {
     final (theme, accent) = _themed(box);
     final colour = box.disabled ? theme.accent[3] : accent;
     final thumb = box.inside(thumbTag);
-    final middle = thumb == null
-        ? 0.0
-        : ((thumb.global - box.global).dx + thumb.size.width / 2) /
+    final upended = box.style.upended;
+    final centre = thumb == null
+        ? Offset.zero
+        : (thumb.global - box.global + thumb.size.center(Offset.zero)) /
               box.style.zoom;
+    final middle = upended ? centre.dy : centre.dx;
+    final rect = upended ? Offset.zero & this.rect.size.flipped : this.rect;
+    if (upended) {
+      canvas
+        ..translate(this.rect.right, this.rect.top)
+        ..rotate(math.pi / 2);
+    }
     final edge = 1 / box.style.zoom;
     final track = Rect.fromLTRB(
       rect.left + edge,

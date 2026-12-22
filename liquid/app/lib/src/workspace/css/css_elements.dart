@@ -86,7 +86,7 @@ final class CssElements {
       final (pieces, parts) = (text.pieces!, text.lines?.parts ?? const []);
       final lines = [
         for (final part in parts.whereType<BoxPart>())
-          if (identical(pieces[part.piece].host, box)) part.rect,
+          if (identical(pieces[part.piece].host, box)) part.place,
       ];
       if (lines.isEmpty) break;
       return (text, lines.reduce((a, b) => a.expandToInclude(b)));

@@ -51,6 +51,8 @@ pub const INHERITED: &[&str] = &[
     "marker-mid",
     "marker-end",
     "direction",
+    "writing-mode",
+    "text-orientation",
     "hyphens",
     "text-align-last",
     "text-indent",
@@ -195,6 +197,8 @@ pub const KEYWORDS: &[(&str, &str)] = &[
     ),
     ("isolation", "auto isolate"),
     ("direction", "ltr rtl"),
+    ("writing-mode", "horizontal-tb vertical-rl vertical-lr"),
+    ("text-orientation", "mixed upright"),
     ("unicode-bidi", "normal embed isolate plaintext"),
     (
         "font-variant-ligatures",

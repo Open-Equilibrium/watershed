@@ -39,15 +39,16 @@ Offset ledBy(Box? inline, Size around, {Box? own}) {
   return by;
 }
 
-void lead(Box text, Size around) {
+void lead(Box text, Size around, {required bool standing}) {
   final pieces = text.pieces!;
   for (final part in text.lines!.parts) {
     if (part.piece < 0) continue;
     final piece = pieces[part.piece];
     final host = piece.host;
-    part.lead(
-      piece.holds ? ledBy(host.parent, around, own: host) : ledBy(host, around),
-    );
+    final by = piece.holds
+        ? ledBy(host.parent, around, own: host)
+        : ledBy(host, around);
+    part.lead(standing ? Offset(by.dy, -by.dx) : by);
   }
 }
 
@@ -72,7 +73,7 @@ void placeHeld(Box text, LayoutHost host) {
     if (held == null) continue;
     final own = [
       for (final part in parts.whereType<BoxPart>())
-        if (identical(pieces[part.piece].host, inline)) part.rect,
+        if (identical(pieces[part.piece].host, inline)) part.place,
     ];
     if (own.isEmpty) continue;
     final from = inline.border.topLeft + own.first.topLeft;
@@ -102,14 +103,22 @@ void placeSpots(Box text) {
     bool free(String near, String far) =>
         [near, far].every((side) => (style.map[side] ?? 'auto') == 'auto');
     final inline = style.display.startsWith('inline');
+    final standing = part.stood != null;
+    final rect = part.place;
     final start = inline
-        ? part.rect.topLeft
-        : Offset(0, part.fresh ? part.rect.top : part.rect.bottom);
+        ? rect.topLeft
+        : standing
+        ? Offset(part.fresh ? rect.right : rect.left, 0)
+        : Offset(0, part.fresh ? rect.top : rect.bottom);
     final at = text.global + start - around.global + around.scroll;
     double margin(String side) =>
         resolve(style.map['margin-$side'], around.size.width);
     box.pos = Offset(
-      free('left', 'right') ? at.dx + margin('left') : box.pos.dx,
+      free('left', 'right')
+          ? standing
+                ? at.dx - margin('right') - box.size.width
+                : at.dx + margin('left')
+          : box.pos.dx,
       free('top', 'bottom') ? at.dy + margin('top') : box.pos.dy,
     );
   }

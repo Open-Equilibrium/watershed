@@ -1,6 +1,8 @@
 import 'css_box.dart';
 import 'css_columns.dart';
 import 'css_control.dart';
+import 'css_crossed.dart';
+import 'css_inner.dart';
 import 'css_kinds.dart';
 import 'css_layers.dart';
 import 'css_marker.dart';
@@ -24,6 +26,7 @@ final class _Builder implements BoxMaker {
 
   late final _tables = TableMaker(this);
   final _top = TopLayer();
+  var _standing = false;
 
   final List<CssStyle> styles;
 
@@ -85,18 +88,36 @@ final class _Builder implements BoxMaker {
     }
     if (isTable(box.base)) {
       _tables.make(box, children);
+    } else if (box.slides) {
+      _held(box.base.vertical, () => fill(box, children));
+      _thumb(box);
+    } else if (box.base.vertical != _standing) {
+      _cross(box, children);
     } else if (_columned(box)) {
       _columns(box, children);
     } else {
       fill(box, children);
     }
-    if (box.slides) _thumb(box);
     return box;
+  }
+
+  void _cross(Box box, List<Object?> children) {
+    final inner = Box(standingTag, const {}, standingStyle(box.base));
+    _held(box.base.vertical, () => fill(inner, children));
+    _adopt(box, inner);
+  }
+
+  void _held(bool standing, void Function() fill) {
+    final before = _standing;
+    _standing = standing;
+    fill();
+    _standing = before;
   }
 
   void _thumb(Box range) {
     final thumb = range.inside(thumbTag);
     if (thumb == null) return;
+    if (range.base.upended) _upend(range, thumb.parent!);
     final look = [
       range.base,
       thumb.base,
@@ -112,10 +133,14 @@ final class _Builder implements BoxMaker {
     });
   }
 
-  bool _columned(Box box) =>
-      isColumned(box.base) &&
-      !box.base.display.endsWith('flex') &&
-      !box.base.display.endsWith('grid');
+  void _upend(Box range, Box track) {
+    void give(Box box, Json more) =>
+        box.style = box.base = CssStyle({...box.base.map, ...more});
+    give(track.parent!, const {'flex-direction': 'column'});
+    give(track, {'flex-basis': usualRange * range.base.zoom, 'min-height': 0});
+  }
+
+  bool _columned(Box box) => isColumned(box.base) && !box.base.lays;
 
   void _columns(Box box, List<Object?> children) {
     var group = <Object?>[];

@@ -132,7 +132,7 @@ Box? _text(Box box, Offset at, Box owner) {
       final local = at - host.pos;
       if (_flow(host, local, owner) case final found?) return found;
       if (_covers(host, local)) return host;
-    } else if (part.rect.contains(at) &&
+    } else if (part.place.contains(at) &&
         host.style.touchable &&
         host.style.visible) {
       return host;

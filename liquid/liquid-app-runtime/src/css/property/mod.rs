@@ -26,7 +26,7 @@ use idle::{is_ignored, only};
 use names::{NEGATIVE, PERCENT};
 use serde_json::{Value as Json, json};
 
-pub use aliases::{is_inline_flow, mirrored};
+pub use aliases::{is_flow, is_inline_flow, mirrored, standing};
 pub use counter::STYLES;
 pub use motion::ease;
 pub use names::{INHERITED, unknown};

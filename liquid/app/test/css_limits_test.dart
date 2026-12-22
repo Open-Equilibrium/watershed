@@ -19,9 +19,9 @@ const _glass = {
   ],
 };
 
-Map<String, Object?> _nested(int depth) =>
+Map<String, Object?> _nested(int depth, {int looks = 1}) =>
     [for (var id = 1; id < depth; id++) id]
-        .fold(el('p', 0, 0), (inner, id) => el('div', id, 0, [inner]));
+        .fold(el('p', 0, 0), (inner, id) => el('div', id, id % looks, [inner]));
 
 Map<String, Object?> _many(int count, [int style = 0]) =>
     el('html', 0, 0, [for (var id = 1; id <= count; id++) el('i', id, style)]);
@@ -184,6 +184,14 @@ void main() {
       _nested(maxColumnDepth + 2),
       [
         {..._block, 'column-count': 2},
+      ],
+      null,
+    ),
+    'writing modes in writing modes': (
+      _nested(maxCrossings + 2, looks: 2),
+      [
+        {..._block, 'writing-mode': 'vertical-rl'},
+        {..._block, 'writing-mode': 'horizontal-tb'},
       ],
       null,
     ),
