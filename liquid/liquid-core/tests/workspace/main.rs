@@ -22,18 +22,6 @@ fn kinds(workspace: &mut Workspace, page: &PageId) -> Vec<BlockKind> {
         .collect()
 }
 
-fn texts(workspace: &mut Workspace, page: &PageId) -> Vec<Vec<String>> {
-    workspace
-        .views(page, 0, usize::MAX)
-        .unwrap()
-        .into_iter()
-        .map(|view| match view.kind {
-            BlockKind::Section => paragraphs(workspace, page, &view.block).unwrap(),
-            kind => vec![format!("{kind:?}")],
-        })
-        .collect()
-}
-
 fn entries(workspace: &mut Workspace) -> Vec<Entry> {
     workspace
         .entries(&EntryQuery {

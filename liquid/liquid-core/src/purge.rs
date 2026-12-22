@@ -146,11 +146,11 @@ impl<S: Store> Workspace<S> {
                     .map(|page| Document::Page(PageId::stored(page))),
             );
         }
-        documents.extend(
-            tables
-                .iter()
-                .map(|table| Document::Table(BlockId::stored(table))),
-        );
+        for table in tables {
+            let table = BlockId::stored(&table);
+            documents.extend(self.all_row_pages(&table)?.into_iter().map(Document::Page));
+            documents.push(Document::Table(table));
+        }
         Ok(documents)
     }
 
@@ -169,6 +169,9 @@ impl<S: Store> Workspace<S> {
         gone: &[Document],
     ) -> Result<Vec<Write>, Error> {
         let mut unused = candidates;
+        if unused.is_empty() {
+            return Ok(Vec::new());
+        }
         let pending: Vec<String> = self
             .proposals()?
             .iter()
@@ -290,6 +293,13 @@ impl<S: Store> Workspace<S> {
         let (document, removed) = match target {
             Purge::Page(page) => {
                 self.doc(&Document::Page(page.clone()))?;
+                if self
+                    .docs
+                    .get(&Document::Page(page.clone()))
+                    .is_some_and(|loaded| loaded.begun.is_some())
+                {
+                    return Err(Error::NoChange);
+                }
                 (Document::Page(page.clone()), false)
             }
             Purge::Table(table) => {
@@ -339,7 +349,15 @@ impl<S: Store> Workspace<S> {
             Purge::App(app) => self.app_tables(app)?,
             _ => Vec::new(),
         };
+        let mut row_pages = Vec::new();
+        for table in owned.iter().chain(match target {
+            Purge::Table(table) => Some(table),
+            _ => None,
+        }) {
+            row_pages.extend(self.pages_of_gone_rows(table)?);
+        }
         let mut gone = vec![document.clone()];
+        gone.extend(row_pages.iter().cloned().map(Document::Page));
         gone.extend(owned.iter().map(|table| Document::Table(table.clone())));
         gone.extend(
             sources
@@ -347,11 +365,13 @@ impl<S: Store> Workspace<S> {
                 .map(|source| Document::Source(source.clone())),
         );
         let mut candidates = attachments(self.doc(&document)?, None);
-        for table in &owned {
-            candidates.extend(attachments(
-                self.doc(&Document::Table(table.clone()))?,
-                None,
-            ));
+        for kept in owned
+            .iter()
+            .cloned()
+            .map(Document::Table)
+            .chain(row_pages.iter().cloned().map(Document::Page))
+        {
+            candidates.extend(attachments(self.doc(&kept)?, None));
         }
         let mut recorded = Recorded::default();
         let vanished = match target {
@@ -373,9 +393,16 @@ impl<S: Store> Workspace<S> {
                 .map(|source| Mention::Anywhere(source.as_str())),
         );
         let ids: Vec<&str> = marks.iter().map(|mark| mark.id()).collect();
-        let proposals = vanished && self.forget_about(&ids)?;
+        let mut proposals = vanished && self.forget_about(&ids)?;
+        let own: Vec<&str> = row_pages.iter().map(PageId::as_str).collect();
+        proposals |= !own.is_empty() && self.forget_about(&own)?;
+        marks.extend(row_pages.iter().map(|page| Mention::Page(page.as_str())));
         let scanned = match target {
-            Purge::Table(_) if !removed => Some(vec![document.clone()]),
+            Purge::Table(_) if !removed => {
+                let mut scanned = gone.clone();
+                scanned.push(Document::Workspace);
+                Some(scanned)
+            }
             Purge::Page(page) if sources.is_empty() => {
                 let mut scanned = vec![document.clone()];
                 scanned.extend(self.any_page(page).map(|(area, _)| Document::Area(area)));
@@ -408,6 +435,12 @@ impl<S: Store> Workspace<S> {
         }
         for source in &sources {
             doomed.push(Document::Source(source.clone()));
+        }
+        for page in &row_pages {
+            let page = Document::Page(page.clone());
+            if !doomed.contains(&page) {
+                doomed.push(page);
+            }
         }
         for gone in doomed {
             recorded.writes.push(Write::Remove {
@@ -458,8 +491,12 @@ impl<S: Store> Workspace<S> {
         }
         let reviewed = redact.iter().any(|action| crate::by_agent(&action.actor));
         recorded.redact = redact;
-        let skipped: &[Document] = if removed { &gone } else { &[] };
-        let forgotten = self.forgotten(candidates, skipped)?;
+        let skipped: Vec<Document> = gone
+            .iter()
+            .filter(|kept| removed || **kept != document)
+            .cloned()
+            .collect();
+        let forgotten = self.forgotten(candidates, &skipped)?;
         recorded.writes.extend(forgotten);
         let mut changed = Vec::new();
         if reviewed {

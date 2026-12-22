@@ -1,9 +1,9 @@
 use liquid_core::{
     AreaId, BlockId, Cell, Document, EntryQuery, Error, FieldId, FieldKind, Found, MemoryStore,
-    Mutation, PageId, RowId, Store, Write,
+    Mutation, PageId, Purge, RowId, Store, Write,
 };
 
-use super::{entries, texts};
+use super::entries;
 use crate::common::*;
 
 struct Tickets {
@@ -385,4 +385,159 @@ fn a_restored_table_brings_its_rows_back_with_their_pages() {
     assert_eq!(marked(&mut t.w, &t.table), [true]);
     assert_eq!(found(&mut t.w, "commas"), 1);
     assert_eq!(texts(&mut t.w, &page), [["Fields with commas break."]]);
+}
+
+fn attached(w: &mut Workspace, page: &PageId, bytes: &[u8]) -> liquid_core::AttachmentId {
+    let mut upload = w.begin_upload(&owner(), bytes.len() as u64).unwrap();
+    w.upload(&mut upload, bytes).unwrap();
+    let attachment = w.finish_upload(upload).unwrap().id;
+    let media = Mutation::AddMediaBlock {
+        id: None,
+        page: page.clone(),
+        after: None,
+        name: "Screen.png".into(),
+        media_type: "image/png".into(),
+        attachment: attachment.clone(),
+    };
+    apply(w, media).unwrap();
+    attachment
+}
+
+fn kept(w: &mut Workspace, page: &PageId, attachment: &liquid_core::AttachmentId) -> (bool, bool) {
+    let written = !chunks(w, page).is_empty();
+    (written, w.attachment_size(attachment).unwrap().is_some())
+}
+
+#[test]
+fn deleting_a_table_or_its_versions_for_good_takes_the_pages_of_the_rows_that_are_gone() {
+    let mut t = tickets();
+    let other = row(&mut t.w, &t.table);
+    let stays = t.w.row_page(&t.table, &t.row).unwrap();
+    let goes = t.w.row_page(&t.table, &other).unwrap();
+    section(&mut t.w, &goes, None, "hunter2");
+    let stays_file = attached(&mut t.w, &stays, b"kept");
+    let goes_file = attached(&mut t.w, &goes, b"gone");
+    let remove = Mutation::RemoveRow {
+        block: t.table.clone(),
+        row: other,
+    };
+    apply(&mut t.w, remove).unwrap();
+    let mut w = Workspace::open(t.w.into_store()).unwrap();
+    w.purge(&owner(), &Purge::Page(t.board.clone())).unwrap();
+    assert_eq!(kept(&mut w, &goes, &goes_file), (true, true));
+    w.purge(&owner(), &Purge::Table(t.table.clone())).unwrap();
+    assert_eq!(kept(&mut w, &goes, &goes_file), (false, false));
+    assert_eq!(kept(&mut w, &stays, &stays_file), (true, true));
+    let listed = format!("{:?}", w.history(None, 100).unwrap());
+    assert!(!listed.contains("hunter2"));
+
+    let delete = Mutation::DeleteTable {
+        block: t.table.clone(),
+    };
+    apply(&mut w, delete).unwrap();
+    w.purge(&owner(), &Purge::Table(t.table.clone())).unwrap();
+    assert_eq!(kept(&mut w, &stays, &stays_file), (false, false));
+}
+
+#[test]
+fn deleting_the_versions_of_a_row_page_keeps_what_it_shows() {
+    let mut t = tickets();
+    let page = t.w.row_page(&t.table, &t.row).unwrap();
+    let nothing = t.w.purge(&owner(), &Purge::Page(page.clone()));
+    assert_eq!(nothing.unwrap_err(), Error::NoChange);
+    let (_, view) = section(&mut t.w, &page, None, "hunter2");
+    section(&mut t.w, &page, None, "Steps");
+    let remove = Mutation::RemoveView {
+        page: page.clone(),
+        view,
+    };
+    apply(&mut t.w, remove).unwrap();
+    t.w.purge(&owner(), &Purge::Page(page.clone())).unwrap();
+    let mut w = Workspace::open(t.w.into_store()).unwrap();
+    assert_eq!(w.row_of(&page).unwrap(), Some((t.table.clone(), t.row)));
+    assert_eq!(texts(&mut w, &page), [["Steps"]]);
+    assert_eq!(marked(&mut w, &t.table), [true]);
+    let listed = format!("{:?}", w.history(None, 100).unwrap());
+    assert!(!listed.contains("hunter2"));
+}
+
+#[test]
+fn a_duplicated_table_has_copies_of_the_pages() {
+    let mut t = tickets();
+    row(&mut t.w, &t.table);
+    let page = t.w.row_page(&t.table, &t.row).unwrap();
+    section(&mut t.w, &page, None, "Steps");
+    let copy = Mutation::DuplicateTable {
+        page: t.board.clone(),
+        after: None,
+        table: t.table.clone(),
+        name: "Tickets copy".into(),
+        tabs: Vec::new(),
+        id: None,
+    };
+    let (copy, _) = block(&mut t.w, copy);
+    assert_eq!(marked(&mut t.w, &copy), [true, false]);
+    let copied = t.w.row_page(&copy, &t.row).unwrap();
+    assert_ne!(copied, page);
+    assert_eq!(texts(&mut t.w, &copied), [["Steps"]]);
+    section(&mut t.w, &copied, None, "Only in the copy");
+    let mut w = Workspace::open(t.w.into_store()).unwrap();
+    assert_eq!(texts(&mut w, &page), [["Steps"]]);
+    assert_eq!(texts(&mut w, &copied).len(), 2);
+}
+
+#[test]
+fn a_row_page_saved_as_a_template_takes_the_name_of_the_row() {
+    let mut t = tickets();
+    let page = t.w.row_page(&t.table, &t.row).unwrap();
+    section(&mut t.w, &page, None, "Steps");
+    let template = Mutation::DuplicatePage {
+        id: None,
+        page,
+        template: true,
+    };
+    apply(&mut t.w, template).unwrap();
+    let made =
+        t.w.pages(&t.area)
+            .unwrap()
+            .into_iter()
+            .find(|page| page.template)
+            .unwrap();
+    assert_eq!(made.title, "CSV export breaks");
+    assert_eq!(texts(&mut t.w, &made.id), [["Steps"]]);
+}
+
+#[test]
+fn exporting_writes_one_file_per_written_row_page() {
+    let mut t = tickets();
+    let severity = field(&mut t.w, &t.table, "Severity", FieldKind::Text);
+    set_cell(
+        &mut t.w,
+        &t.table,
+        &t.row,
+        &severity,
+        Cell::Text("High".into()),
+    );
+    row(&mut t.w, &t.table);
+    let page = t.w.row_page(&t.table, &t.row).unwrap();
+    section(&mut t.w, &page, None, "Fields with commas break.");
+    let paths = |export: liquid_core::Export| -> Vec<String> {
+        export.files.into_iter().map(|file| file.path).collect()
+    };
+    let alone = t.w.export_markdown(&t.board, false).unwrap();
+    assert_eq!(paths(alone), ["Ticket board.md"]);
+    let all = t.w.export_markdown(&t.board, true).unwrap();
+    assert_eq!(
+        all.files[1].text,
+        "# CSV export breaks\n\n| Severity |\n| --- |\n| High |\n\nFields with commas break.\n"
+    );
+    assert_eq!(
+        paths(all),
+        [
+            "Ticket board.md",
+            "Ticket board/Tickets/CSV export breaks.md"
+        ]
+    );
+    let own = t.w.export_markdown(&page, false).unwrap();
+    assert_eq!(paths(own), ["CSV export breaks.md"]);
 }

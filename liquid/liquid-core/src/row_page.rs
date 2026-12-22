@@ -1,10 +1,11 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
+use automerge::legacy::{Key, ObjectId, OpId, OpType};
 use automerge::transaction::{CommitOptions, Transactable};
 use automerge::{ActorId, AutoCommit, ROOT};
 use sha2::{Digest, Sha256};
 
-use crate::model::{self, BLOCKS, TABLE, TABLES, VIEWS};
+use crate::model::{self, BLOCKS, TABLE, TABLES, VIEWS, WRITTEN};
 use crate::store::Store;
 use crate::workspace::{Loaded, Workspace, Written};
 use crate::{BlockId, BlockKind, Changed, Document, Error, Mutation, PageId, RowId, database};
@@ -39,6 +40,31 @@ fn begin(device: &ActorId, table: &BlockId, row: &RowId) -> Result<Loaded, Error
         begun: Some(begun),
         ..Loaded::new(doc.with_actor(device.clone()), 0)
     })
+}
+
+fn ever_written(doc: &mut AutoCommit) -> HashSet<RowId> {
+    let mut entries: HashMap<OpId, String> = HashMap::new();
+    let mut written = Vec::new();
+    for change in doc.get_changes(&[]) {
+        let change = change.decode();
+        for (at, op) in (change.start_op.get()..).zip(change.operations) {
+            let Key::Map(key) = op.key else {
+                continue;
+            };
+            if matches!(op.action, OpType::Make(_)) {
+                entries.insert(OpId(at, change.actor_id.clone()), key.to_string());
+            } else if key == WRITTEN
+                && let ObjectId::Id(entry) = op.obj
+            {
+                written.push(entry);
+            }
+        }
+    }
+    written
+        .iter()
+        .filter_map(|entry| entries.get(entry))
+        .map(|row| RowId::stored(row))
+        .collect()
 }
 
 fn holder(doc: &AutoCommit, page: &PageId) -> Option<(BlockId, RowId)> {
@@ -259,6 +285,76 @@ impl<S: Store> Workspace<S> {
             Err(Error::NotFound) => Ok(()),
             Err(error) => Err(error),
         }
+    }
+
+    pub(crate) fn fill_row_page(
+        &mut self,
+        table: &BlockId,
+        row: &RowId,
+        template: &PageId,
+    ) -> Result<Option<(Mutation, Written)>, Error> {
+        let page = self.row_page(table, row)?;
+        if self.holds_content(&page)? {
+            return Ok(None);
+        }
+        let mut written = self.write_insert_template(&page, None, template)?;
+        self.mark_row_pages(&mut written)?;
+        let made = Mutation::InsertTemplate {
+            page,
+            after: None,
+            template: template.clone(),
+        };
+        Ok(Some((made, written)))
+    }
+
+    pub(crate) fn all_row_pages(&mut self, table: &BlockId) -> Result<Vec<PageId>, Error> {
+        let doc = match self.doc(&Document::Table(table.clone())) {
+            Ok(doc) => doc,
+            Err(Error::NotFound) => return Ok(Vec::new()),
+            Err(error) => return Err(error),
+        };
+        let mut rows: Vec<RowId> = ever_written(doc).into_iter().collect();
+        rows.sort();
+        Ok(rows.iter().map(|row| id_of(table, row)).collect())
+    }
+
+    pub(crate) fn pages_of_gone_rows(&mut self, table: &BlockId) -> Result<Vec<PageId>, Error> {
+        let mut pages = self.all_row_pages(table)?;
+        if self.table_name(table)?.is_some() {
+            let live: HashSet<PageId> = self
+                .table_index(table)?
+                .1
+                .row_ids()
+                .iter()
+                .map(|row| id_of(table, row))
+                .collect();
+            pages.retain(|page| !live.contains(page));
+        }
+        let mut kept = Vec::new();
+        for page in pages {
+            if !self.store.chunks(&Document::Page(page.clone()))?.is_empty() {
+                kept.push(page);
+            }
+        }
+        Ok(kept)
+    }
+
+    pub(crate) fn copy_row_pages(
+        &mut self,
+        from: &BlockId,
+        to: &BlockId,
+        written: &mut Written,
+    ) -> Result<(), Error> {
+        let rows: Vec<RowId> = self.table_index(from)?.1.written_rows().cloned().collect();
+        for (document, doc) in written.new.drain(..) {
+            self.docs.insert(document, Loaded::new(doc, 0));
+        }
+        for row in rows {
+            let source = self.row_page(from, &row)?;
+            let target = self.row_page(to, &row)?;
+            self.copy_views(&source, &target, None, written)?;
+        }
+        Ok(())
     }
 
     pub(crate) fn live_table_area(&mut self, table: &BlockId) -> Result<crate::AreaId, Error> {

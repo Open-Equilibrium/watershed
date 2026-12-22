@@ -463,6 +463,7 @@ fn template_steps_validate_parent_and_title_and_recover_with_the_template() {
                 area: b.private.clone(),
                 parent,
                 title,
+                row: false,
             }],
         )
     };
@@ -572,6 +573,7 @@ fn template_steps_need_read_on_the_source_area_and_apply_on_each_table() {
             area: b.private.clone(),
             title: None,
             parent: None,
+            row: false,
         };
         let setup = rule(b.changed(&name), vec![], vec![step]);
         let automation = create(&mut b.w, setup).unwrap();
@@ -587,4 +589,69 @@ fn template_steps_need_read_on_the_source_area_and_apply_on_each_table() {
         );
         assert_eq!(b.w.pages(&b.private).unwrap(), before);
     }
+}
+
+#[test]
+fn a_template_step_fills_the_page_of_the_row_and_never_a_written_one() {
+    let mut b = Budget::new();
+    let template = page(&mut b.w, &b.private, "Bug report");
+    section(&mut b.w, &template, None, "Steps to reproduce");
+    let other = area(&mut b.w, "Other");
+    let step = Step::CreatePage {
+        template,
+        area: other,
+        parent: None,
+        title: None,
+        row: true,
+    };
+    let name = b.name.clone();
+    let setup = rule(b.changed(&name), vec![], vec![step.clone()]);
+    let automation = create(&mut b.w, setup).unwrap();
+    let pages = b.w.pages(&b.private).unwrap().len();
+    let r = b.row();
+    let filled = b.w.row_page(&b.t, &r).unwrap();
+    let last = |w: &mut Workspace| w.automations().unwrap()[0].last.clone().unwrap();
+
+    let ran = b.set(&r, &name, Text("Rent".into())).ran;
+    assert!(ran[0].outcome.is_ok());
+    assert_eq!(texts(&mut b.w, &filled), [["Steps to reproduce"]]);
+    assert_eq!((last(&mut b.w).pages, last(&mut b.w).kept), (1, 0));
+    assert!(b.w.rows(&b.t, &all()).unwrap().rows[0].page);
+    assert_eq!(
+        b.w.search("reproduce", liquid_core::Found::Text, 9)
+            .unwrap()
+            .len(),
+        2
+    );
+
+    b.set(&r, &name, Text("Water".into()));
+    assert_eq!(texts(&mut b.w, &filled), [["Steps to reproduce"]]);
+    assert_eq!((last(&mut b.w).pages, last(&mut b.w).kept), (0, 1));
+    assert_eq!(b.w.pages(&b.private).unwrap().len(), pages);
+
+    b.edit(ProtectTable {
+        table: b.t.clone(),
+        roles: vec![],
+    });
+    let grant = Grant {
+        target: Target::Area(b.private.clone()),
+        allows: EDIT,
+    };
+    let role = role(&mut b.w, vec![grant], Sensitive::ALL.into());
+    b.edit(SetAutomationRole { automation, role });
+    let r = b.row();
+    assert_eq!(
+        b.set(&r, &name, Text("Gas".into())).ran[0].outcome,
+        Err(Error::Denied {
+            capability: Capability::Apply,
+            table: "Expenses".into()
+        })
+    );
+    let stored = serde_json::to_value(&step).unwrap();
+    let mut old = stored.clone();
+    old["CreatePage"].as_object_mut().unwrap().remove("row");
+    let Step::CreatePage { row, .. } = serde_json::from_value(old).unwrap() else {
+        panic!()
+    };
+    assert!(!row);
 }

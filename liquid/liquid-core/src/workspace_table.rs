@@ -160,7 +160,9 @@ impl<S: Store> Workspace<S> {
         }
         let area = self.area_of(page)?;
         let (table, written) = self.write_create_table(&area, name, Some(source), None)?;
-        self.show_new_table(written, page, after, &table, name, &tabs, id)
+        let mut written = self.show_new_table(written, page, after, &table, name, &tabs, id)?;
+        self.copy_row_pages(source, &table, &mut written)?;
+        Ok(written)
     }
 
     #[allow(clippy::too_many_arguments)]
