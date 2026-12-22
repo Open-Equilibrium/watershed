@@ -45,6 +45,26 @@ BridgeReviewComment? reviewCommentOf(Object? json) => switch (json) {
   _ => null,
 };
 
+Map<String, Object?> threadReferenceJson(BridgeThreadReference reference) => {
+  'environment': reference.environment,
+  'thread': reference.thread,
+  'title': reference.title,
+};
+
+BridgeThreadReference? threadReferenceOf(Object? json) => switch (json) {
+  {
+    'environment': final String environment,
+    'thread': final String thread,
+    'title': final String title,
+  } =>
+    BridgeThreadReference(
+      environment: environment,
+      thread: thread,
+      title: title,
+    ),
+  _ => null,
+};
+
 Map<String, Object?> pageAnnotationJson(BridgePreviewAnnotation annotation) => {
   'pageUrl': annotation.pageUrl,
   'pageTitle': annotation.pageTitle,

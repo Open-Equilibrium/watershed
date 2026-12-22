@@ -358,6 +358,11 @@ void main() {
     prefix: '',
     suffix: '',
   );
+  const other = BridgeThreadReference(
+    environment: fakeEnvironment,
+    thread: 'thread-2',
+    title: 'Add tests',
+  );
   const comment = BridgeReviewComment(
     sectionId: 'turn:1',
     sectionTitle: 'Turn 1',
@@ -400,6 +405,7 @@ void main() {
     final thread = chat.state.thread;
     chat.state.composerDrafts.replyTo(quote);
     thread.diff.comments.value = [comment];
+    thread.intent.threads.value = [other];
     thread.annotate(
       annotation,
       send: false,
@@ -417,12 +423,14 @@ void main() {
     await stash(chat, 'Plan the release');
     expect(drafts.reply, isNull);
     expect(chat.state.thread.diff.comments.value, isEmpty);
+    expect(chat.state.thread.intent.threads.value, isEmpty);
     expect(chat.state.annotations.value, isEmpty);
 
     await stash(chat);
     expect(chat.draft.text, 'Plan the release');
     expect(drafts.reply?.messageId, 'msg-1');
     expect(chat.state.thread.diff.comments.value, [comment]);
+    expect(chat.state.thread.intent.threads.value, [other]);
     final back = chat.state.annotations.value.single;
     expect(chat.state.screenshotOf(back), [7, 8]);
 
@@ -436,9 +444,8 @@ void main() {
     expect(chat.state.annotations.value, hasLength(1));
   });
 
-  testWidgets('a page picture alone can be stashed, comments alone cannot', (
-    tester,
-  ) async {
+  testWidgets('a page picture or a thread alone can be stashed, comments alone '
+      'cannot', (tester) async {
     final chat = await showChat(tester);
     await tap(tester, chat.composer);
     chat.state.thread.diff.comments.value = [comment];
@@ -446,8 +453,12 @@ void main() {
     expectOne(find.text('Nothing stashed yet.'));
     await key(tester, LogicalKeyboardKey.escape);
     addContext(chat);
+    final references = chat.state.thread.intent.threads..value = [];
     await stash(chat);
     expect(stashSnippet(chat.state.stash.value.single), '(1 image)');
+    references.value = [other];
+    await stash(chat);
+    expect(stashSnippet(chat.state.stash.value.first), 'Add tests');
   });
 
   test('a stored prompt keeps its reply, comments, annotations and page '
@@ -460,6 +471,7 @@ void main() {
       ],
       reply: quote,
       reviews: const [comment],
+      threads: const [other],
       annotations: [
         (annotation: annotation, screenshot: Uint8List.fromList([7, 8])),
         (annotation: annotation, screenshot: null),
@@ -469,6 +481,7 @@ void main() {
     expect(read.files.single.bytes, [1]);
     expect(read.reply?.text, 'Use the cache');
     expect(read.reviews, [comment]);
+    expect(read.threads, [other]);
     expect(read.annotations.first.screenshot, [7, 8]);
     expect(read.annotations.last.screenshot, isNull);
     final page = read.annotations.first.annotation;
@@ -485,6 +498,6 @@ void main() {
     )!;
     expect((old.prompt, old.files.single.bytes.single), ('Old', 9));
     expect(old.reply, isNull);
-    expect([...old.reviews, ...old.annotations], isEmpty);
+    expect([...old.reviews, ...old.annotations, ...old.threads], isEmpty);
   });
 }

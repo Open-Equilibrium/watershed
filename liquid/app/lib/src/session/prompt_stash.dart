@@ -19,6 +19,7 @@ class StashedPrompt {
     this.reply,
     this.reviews = const [],
     this.annotations = const [],
+    this.threads = const [],
   });
 
   final int stashedMs;
@@ -27,6 +28,7 @@ class StashedPrompt {
   final AssistantCitation? reply;
   final List<BridgeReviewComment> reviews;
   final List<PageAnnotation> annotations;
+  final List<BridgeThreadReference> threads;
 
   Iterable<Uint8List> get _contents => [
     for (final file in files) file.bytes,
@@ -54,6 +56,8 @@ class StashedPrompt {
         if (reply case final reply?) 'reply': assistantCitationLink(reply),
         if (reviews.isNotEmpty)
           'reviews': reviews.map(reviewCommentJson).toList(),
+        if (threads.isNotEmpty)
+          'threads': threads.map(threadReferenceJson).toList(),
         if (annotations.isNotEmpty)
           'annotations': [
             for (final (:annotation, :screenshot) in annotations)
@@ -117,6 +121,9 @@ class StashedPrompt {
             for (final json in _list(head['reviews'])) ?reviewCommentOf(json),
           ],
           annotations: annotations,
+          threads: [
+            for (final json in _list(head['threads'])) ?threadReferenceOf(json),
+          ],
         );
       }
     } on FormatException catch (_) {

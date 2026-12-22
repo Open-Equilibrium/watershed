@@ -32,6 +32,9 @@ String stashSnippet(StashedPrompt entry) {
         ? text
         : '${letters.take(_snippetLength).string.trimRight()}…';
   }
+  if (entry.threads.isNotEmpty) {
+    return entry.threads.map((thread) => thread.title).join(', ');
+  }
   final images = entry.images;
   final files = entry.files.where((file) => !file.image).length;
   if (images + files == 0) return '(empty)';
@@ -202,6 +205,7 @@ class ComposerStash extends ChangeNotifier {
     final reply = drafts.reply;
     final comments = thread.diff.comments;
     final reviews = comments.value;
+    final threads = thread.intent.threads.value;
     final annotations = [
       for (final annotation in _state.annotations.value)
         (annotation: annotation, screenshot: _state.screenshotOf(annotation)),
@@ -218,6 +222,7 @@ class ComposerStash extends ChangeNotifier {
     if (prompt.isEmpty &&
         items.isEmpty &&
         shots.isEmpty &&
+        threads.isEmpty &&
         attachments.canSend) {
       if (entries.length == 1) return restore(entries.single);
       return toggle();
@@ -253,6 +258,7 @@ class ComposerStash extends ChangeNotifier {
         reply: reply,
         reviews: reviews,
         annotations: annotations,
+        threads: threads,
       );
       await _stash.add(entry);
       if (!same()) return _drop(entry);
@@ -265,6 +271,11 @@ class ComposerStash extends ChangeNotifier {
       comments.value = [
         for (final comment in comments.value)
           if (!reviews.any((taken) => identical(taken, comment))) comment,
+      ];
+      final references = thread.intent.threads;
+      references.value = [
+        for (final reference in references.value)
+          if (!threads.contains(reference)) reference,
       ];
       thread.takeAnnotations([
         for (final entry in annotations) entry.annotation,
@@ -308,6 +319,12 @@ class ComposerStash extends ChangeNotifier {
       final comments = thread.diff.comments;
       comments.value = [...comments.value, ...entry.reviews];
     }
+    final references = thread.intent.threads;
+    references.value = [
+      ...references.value,
+      for (final reference in entry.threads)
+        if (!references.value.contains(reference)) reference,
+    ];
     for (final (:annotation, :screenshot) in entry.annotations) {
       thread.annotate(annotation, send: false, screenshot: screenshot);
     }

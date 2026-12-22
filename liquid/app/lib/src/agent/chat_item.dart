@@ -25,6 +25,7 @@ import 'image_viewer.dart';
 import 'html_render.dart';
 import 'html_render_webkit.dart';
 import 'agent_chat.dart';
+import 'media_tile.dart';
 import 'message_actions.dart';
 import 'plan_card.dart';
 import 'sent_files.dart';
@@ -164,16 +165,33 @@ class ItemTile extends StatelessWidget {
     int index,
   ) {
     final session = state.thread.session;
+    String? playable(MarkdownPicture picture) => playableType(
+      hostPath(picture.source) ?? Uri.tryParse(picture.source)?.path ?? '',
+    );
     HostPicture? hosted(MarkdownPicture picture) =>
         switch (hostPath(picture.source)) {
-          final path? when session != null => HostPicture(
-            session,
-            '${item.id} $path',
-            (session) => session.fileMedia(path),
-          ),
+          final path? when session != null && playable(picture) == null =>
+            HostPicture(
+              session,
+              '${item.id} $path',
+              (session) => session.fileMedia(path),
+            ),
           _ => null,
         };
     final (:source, :name) = pictures[index];
+    if (playable(pictures[index]) case final type?) {
+      final path = hostPath(source);
+      if (path == null || session == null) {
+        return PictureUnavailable(name, what: mediaUnavailable(type));
+      }
+      return MediaTile(
+        key: ValueKey((item.id, path)),
+        name: name.isEmpty ? path.split(RegExp(r'[/\\]')).last : name,
+        type: type,
+        load: () async => (await session.fileMedia(path)).bytes,
+        onDownload: () => unawaited(state.thread.downloadMedia(path)),
+      );
+    }
     final size = item.facts.value.sizes
         .where((size) => size.source == source)
         .firstOrNull;
