@@ -71,7 +71,7 @@ class _Bench {
                   focusNode: focus,
                   keys: keys,
                   history: history,
-                  chip: (chip, _) => Text('<${chip.value}>'),
+                  chip: (chip, _, {required leads}) => Text('<${chip.value}>'),
                   isSkill: (name) => name == 'review',
                   style: const TextStyle(fontSize: 14, height: 1.5),
                 ),

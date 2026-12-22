@@ -27,7 +27,11 @@ const _coloredAtOnce = 2000;
 const _coloredAtMost = 20000;
 const _colorsLater = Duration(milliseconds: 300);
 
-typedef ChipBuilder = Widget Function(PromptChip chip, String source);
+typedef ChipBuilder = Widget Function(
+  PromptChip chip,
+  String source, {
+  required bool leads,
+});
 
 class RichLook {
   RichLook(this.draft, {required this.changed});
@@ -43,7 +47,7 @@ class RichLook {
   late ChipBuilder _chip;
   var _unit = 1.0;
   final _frames = <Object, Widget Function(Widget text)>{};
-  final _chips = <String, Widget>{};
+  final _chips = <(String, bool), Widget>{};
   final _colors = <int, _Colors>{};
   Timer? _later;
   String? _directed;
@@ -367,10 +371,11 @@ class RichLook {
           continue;
         }
         final source = text.substring(chip!.start, chip.end);
+        final leads = _leads(lines, line, chip);
         looks.add(
           LinePiece.chip(
             chip.end - chip.start,
-            _chips[source] ??= _chip(chip, source),
+            _chips[(source, leads)] ??= _chip(chip, source, leads: leads),
           ),
         );
         at = chip.end - lead;
@@ -416,6 +421,14 @@ class RichLook {
       delimiter(to);
     }
     return looks;
+  }
+
+  static final _word = RegExp(r'\S+');
+
+  static bool _leads(Lines lines, int line, PromptChip chip) {
+    final start = lines.startOf(line);
+    final first = _word.firstMatch(lines.text);
+    return first?.start == start + chip.start && first?.end == start + chip.end;
   }
 
   TextStyle get _delimiter => TextStyle(

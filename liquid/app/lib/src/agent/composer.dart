@@ -651,7 +651,10 @@ class _ComposerState extends State<Composer> with Listening {
     },
   );
 
-  Widget _chip(PromptChip chip, String source) {
+  bool get _sendsToAgents =>
+      _editing == null && widget.state.composerDrafts.reply == null;
+
+  Widget _chip(PromptChip chip, String source, {required bool leads}) {
     final state = widget.state;
     switch (chip.kind) {
       case PromptChipKind.key:
@@ -671,10 +674,9 @@ class _ComposerState extends State<Composer> with Listening {
         );
       case PromptChipKind.file:
         final path = chip.value;
-        final agent = state.agents.on(
-          state.thread.host,
-          (agent) => agent.named && agent.name == path,
-        );
+        final agent = leads && _sendsToAgents
+            ? state.agents.addressed(_thread, '$source ')
+            : null;
         if (agent != null) {
           return MentionChip.agent(
             agent.title,
@@ -715,7 +717,12 @@ class _ComposerState extends State<Composer> with Listening {
           keys: _pastedKeys,
           history: widget.state.composerDrafts.history,
           chip: _chip,
-          chipsFrom: (skills, widget.state.agents.list.value),
+          chipsFrom: (
+            skills,
+            widget.state.agents.list.value,
+            _thread.session?.id,
+            _sendsToAgents,
+          ),
           isSkill: skills.containsKey,
           style: style,
           hint: hint,

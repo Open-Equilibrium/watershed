@@ -89,6 +89,21 @@ void main() {
     expectOne(chat.inComposer(find.byType(AgentIcon)));
     expectNone(shown('HOME'));
     expect(chat.draft.text, typed);
+    for (final (draft, agent) in [
+      ('  @news-bot hi', true),
+      ('@news-bot, hi', false),
+      ('ask @news-bot about it', false),
+      ('hi\n@news-bot about it', false),
+      ('- @news-bot about it', false),
+    ]) {
+      await chat.type(draft);
+      expect(
+        chat.inComposer(find.byType(AgentIcon)),
+        agent ? findsOneWidget : findsNothing,
+        reason: draft,
+      );
+    }
+    await chat.type(typed);
     await tap(tester, shown('README.md'));
     expect(
       inside(find.byType(RightPanel), find.text('README.md')),

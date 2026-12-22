@@ -220,14 +220,17 @@ class AgentsState {
   }
 
   (HostAgent, String)? _mentioned(ThreadSession thread, String text) {
-    final match = RegExp(r'^@([a-z][a-z0-9-]*)\s+(\S[\s\S]*)$')
-        .firstMatch(text);
-    if (match == null) return null;
-    final hosted = on(thread.host, (agent) => agent.name == match.group(1));
-    if (hosted == null || hosted.agent.threads.contains(thread.session?.id)) {
-      return null;
-    }
-    return (hosted, match.group(2)!.trim());
+    final said = text.substring(text.indexOf(RegExp(r'\s|$'))).trim();
+    final hosted = said.isEmpty ? null : addressed(thread, text);
+    return hosted == null ? null : (hosted, said);
+  }
+
+  HostAgent? addressed(ThreadSession thread, String text) {
+    final id = thread.session?.id;
+    final name = RegExp(r'^@([a-z][a-z0-9-]*)\s').firstMatch(text)?[1];
+    if (name == null || id == null) return null;
+    final hosted = on(thread.host, (agent) => agent.name == name);
+    return hosted == null || hosted.agent.threads.contains(id) ? null : hosted;
   }
 
   bool isMention(ThreadSession thread, String text) =>
