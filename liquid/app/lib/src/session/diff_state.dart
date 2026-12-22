@@ -27,5 +27,6 @@ class DiffState {
   final commitsProblem = ValueNotifier<String?>(null);
 
   GitBackend? shownGit;
+  BridgeRepository? shownRepository;
   int requests = 0;
 }

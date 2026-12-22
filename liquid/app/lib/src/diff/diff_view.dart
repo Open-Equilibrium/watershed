@@ -78,27 +78,25 @@ class _DiffViewState extends State<DiffView> with Listening {
   ReviewDraft? _draft;
 
   DiffComments _comments(List<BridgeReviewComment> saved) {
-    final shown = _thread.diff.shownScope.value;
-    final turn = _thread.diff.shown.value?.to.number;
-    final (sectionId, title) = switch (shown) {
-      OneTurn() ||
-      LatestTurn() when turn != null => ('turn:$turn', 'Turn $turn'),
-      AllTurns() => ('all-turns', 'All turns'),
-      UncommittedChanges() => ('uncommitted', 'Uncommitted changes'),
-      BranchChanges() => ('branch', 'Branch changes'),
-      OneCommit(:final sha, :final subject) => ('commit:$sha', subject),
-      _ => ('diff', 'Diff'),
-    };
+    final section = diffSection(
+      _thread.diff.shownScope.value,
+      turn: _thread.diff.shown.value?.to.number,
+      repository: _thread.diff.shownRepository,
+    );
     return DiffComments(
       comments: saved,
       draft: _draft,
-      sectionId: sectionId,
-      sectionTitle: title,
+      section: section,
       onSelect: (path, index, {required extend}) => setState(() {
         final draft = _draft;
-        _draft = extend && draft != null && draft.path == path
-            ? (path: path, anchor: draft.anchor, end: index)
-            : (path: path, anchor: index, end: index);
+        final from =
+            extend &&
+                draft != null &&
+                draft.section == section.id &&
+                draft.path == path
+            ? draft.anchor
+            : index;
+        _draft = (section: section.id, path: path, anchor: from, end: index);
       }),
       onCancel: () => setState(() => _draft = null),
       onSubmit: (comment) {

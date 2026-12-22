@@ -16,6 +16,7 @@ extension ThreadPanels on ThreadSession {
       final scope = diff.scope.value;
       final hideWhitespace = diff.hideWhitespace.value;
       final checkout = _diffGit;
+      final repository = diff.repository.value;
       final ofGit = switch (scope) {
         BranchChanges() => await checkout.branchChanges(
           hideWhitespace: hideWhitespace,
@@ -33,6 +34,7 @@ extension ThreadPanels on ThreadSession {
       if (ofGit != null) {
         if (!isLatest()) return;
         diff.shownGit = checkout;
+        diff.shownRepository = repository;
         diff.shownScope.value = scope;
         diff.shown.value = null;
         diff.changesProblem.value = null;
@@ -43,6 +45,7 @@ extension ThreadPanels on ThreadSession {
           ? const <BridgeTurn>[]
           : await session.turns();
       if (!isLatest()) return;
+      diff.shownRepository = null;
       _setTurns(read);
       final pair = compared(read, scope);
       if (pair == null || session == null) {

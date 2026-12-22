@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/menu.dart';
+import 'package:liquid/src/agent/file_selection.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/diff/diff_model.dart';
 import 'package:liquid/src/diff/diff_view.dart';
@@ -248,6 +249,77 @@ void main() {
     final read = session.repositoryGits['/p/api']!.calls.length;
     await tap(tester, find.byTooltip('Refresh diff'));
     expect(session.repositoryGits['/p/api']!.calls.length, greaterThan(read));
+  });
+
+  testWidgets('a comment is drawn only in the changes and the repository it '
+      'was written in', (tester) async {
+    const patch = '@@ -1 +1,3 @@\n a\n+b\n+c\n';
+    FakeGit gitWithReadme() => FakeGit()
+      ..branchFiles = [fileOf('README.md')]
+      ..patches = {'README.md': patch};
+    final session = FakeSession()
+      ..gitBackend = gitWithReadme()
+      ..repositoryGits['/p/api'] = gitWithReadme()
+      ..repositoryList = [
+        BridgeRepository(
+          name: 'api',
+          repositoryPath: '/p/api',
+          cwd: '/p/api',
+          isRepository: true,
+          changedFiles: 1,
+          insertions: 1,
+          deletions: 0,
+        ),
+      ];
+    await show(
+      tester,
+      turns: twoTurns,
+      changes: [fileOf('README.md')],
+      patches: {'README.md': patch},
+      session: session,
+    );
+    final state = tester.widget<AgentShell>(find.byType(AgentShell)).state!;
+    state.thread.diff.comments.value = [
+      fileReviewComment('README.md', 'a\nb\nc', (start: 1, end: 3), 'In file.'),
+    ];
+    await tester.pumpAndSettle();
+    expectNone(find.text('In file.'));
+
+    await chooseScope(tester, 'Latest turn', 'Changes');
+    await tap(tester, find.bySemanticsLabel('Comment on line 2'));
+    final field = find.byKey(const Key('diff-comment-field'));
+    await tester.enterText(field, 'In this one.');
+    await tap(tester, find.text('Comment'));
+    expectOne(find.text('In this one.'));
+    await tap(tester, find.bySemanticsLabel('Comment on line 3'));
+    expectOne(field);
+
+    Future<void> pick(String name) async {
+      await tap(
+        tester,
+        find.byWidgetPredicate(
+          (widget) => widget is MenuButton<BridgeRepository?>,
+        ),
+      );
+      await tap(
+        tester,
+        find.descendant(of: find.byType(Menu), matching: find.text(name)),
+      );
+    }
+
+    await pick('api');
+    expectNone(find.text('In this one.'));
+    expectNone(field);
+    await tap(tester, find.bySemanticsLabel('Comment on line 2'));
+    await tester.enterText(field, 'In api.');
+    await tap(tester, find.text('Comment'));
+    expectOne(find.text('In api.'));
+    final [_, own, other] = state.thread.diff.comments.value;
+    expect(own.sectionId, isNot(other.sectionId));
+    expect(other.sectionTitle, endsWith('in api'));
+
+    await chooseScope(tester, 'Changes', 'Latest turn');
+    expectNone(find.text('In api.'));
   });
 
   testWidgets('a base has a local and a remote version, found by its name', (

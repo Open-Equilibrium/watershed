@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../diff/review_comments.dart';
 import '../highlight.dart';
 import '../rust/api/session.dart';
 import '../theme/icons.dart';
@@ -18,8 +19,8 @@ BridgeReviewComment fileReviewComment(
   LineRange lines,
   String text,
 ) => BridgeReviewComment(
-  sectionId: 'file:$path',
-  sectionTitle: 'File comment',
+  sectionId: fileSection(path).id,
+  sectionTitle: fileSection(path).title,
   filePath: path,
   startIndex: lines.start - 1,
   endIndex: lines.end - 1,
