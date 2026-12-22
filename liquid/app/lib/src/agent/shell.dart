@@ -1821,6 +1821,8 @@ class _AgentShellState extends State<AgentShell> with Listening {
                             wrap: _diffSettings.value.wordWrap,
                             onRun: (command) =>
                                 unawaited(panels.runCommand(command)),
+                            onError: (text) =>
+                                state.notify(NoticeLevel.error, text),
                             child: chat!,
                           ),
                           child: ChatView(

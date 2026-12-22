@@ -262,6 +262,7 @@ class _ConversationBlockState extends State<ConversationBlock>
               builder: (context, chat) => ChatCodeScope(
                 wrap: conversations.diffSettings.value.wordWrap,
                 onRun: (command) => unawaited(_run(command)),
+                onError: (text) => session.notify(NoticeLevel.error, text),
                 child: chat!,
               ),
               child: ChatView(

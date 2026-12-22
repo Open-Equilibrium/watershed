@@ -59,21 +59,27 @@ class _PlanCardState extends State<PlanCard> with Copied {
     }
   }
 
-  void _save() {
-    final thread = widget.state.thread;
-    final session = thread.session;
+  Future<void> _save() async {
+    final state = widget.state;
+    final session = state.thread.session;
     if (session == null) return;
-    unawaited(
-      showOwnedDialog<void>(
-        context: context,
-        builder: (_) => _SavePlanDialog(
-          state: widget.state,
-          session: session,
-          folder: thread.worktree.value ?? thread.root ?? 'the workspace',
-          path: _path ?? _plan.fileName,
-          contents: _plan.exported,
-          onPath: (path) => _path = path,
-        ),
+    final String folder;
+    try {
+      folder = (await session.fileShell()).folder;
+    } on Object catch (error) {
+      state.notify(NoticeLevel.error, 'Could not save plan: $error');
+      return;
+    }
+    if (!mounted) return;
+    await showOwnedDialog<void>(
+      context: context,
+      builder: (_) => _SavePlanDialog(
+        state: state,
+        session: session,
+        folder: folder,
+        path: _path ?? _plan.fileName,
+        contents: _plan.exported,
+        onPath: (path) => _path = path,
       ),
     );
   }
@@ -134,10 +140,14 @@ class _PlanCardState extends State<PlanCard> with Copied {
                 end: true,
                 onSelected: (action) => switch (action) {
                   _PlanAction.copy => unawaited(
-                    copying(writeClipboard(_plan.exported)),
+                    copying(
+                      writeClipboard(_plan.exported),
+                      onError: (text) =>
+                          widget.state.notify(NoticeLevel.error, text),
+                    ),
                   ),
                   _PlanAction.download => unawaited(_download()),
-                  _PlanAction.save => _save(),
+                  _PlanAction.save => unawaited(_save()),
                 },
                 entries: (choose) => [
                   MenuRow(

@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/terminal.dart';
+import 'package:liquid/src/workspace/chat_table.dart';
 import 'package:liquid/src/workspace/paste.dart';
 
 import 'chat_kit.dart';
@@ -198,5 +200,59 @@ void main() {
     expect(chat['html'], contains('<pre>Name     N\n'));
     final picture = await copy('Copy as PNG');
     expect((picture['image']! as Uint8List).sublist(1, 4), 'PNG'.codeUnits);
+  });
+
+  testWidgets('a copy the clipboard refuses says so', (tester) async {
+    writeClipboard = (_) async =>
+        throw PlatformException(code: 'unwritten', message: 'No clipboard.');
+    for (final copy in [
+      () => tap(tester, find.byTooltip('Copy code')),
+      () async {
+        await tap(tester, _table);
+        await tap(tester, find.text('Copy as CSV'));
+      },
+    ]) {
+      await show(tester, '```sh\nls\n```\n\n| A |\n| --- |\n| 1 |');
+      await copy();
+      expectOne(find.text('Could not copy: No clipboard.'));
+      expectNone(find.byTooltip('Copied'));
+    }
+  });
+
+  test('a cell a spreadsheet would calculate is copied as text', () {
+    for (final (cell, copied) in [
+      ('=HYPERLINK("a")', '\'=HYPERLINK("a")'),
+      ('+cmd|x', "'+cmd|x"),
+      ('-A1', "'-A1"),
+      ('@SUM(A1)', "'@SUM(A1)"),
+      ('\t=A1', "'\t=A1"),
+      ('＝A1', "'＝A1"),
+      ('-5', '-5'),
+      ('+1,234.5', '+1,234.5'),
+      ('-3.2e-4', '-3.2e-4'),
+      ('-12 %', '-12 %'),
+      ('-', '-'),
+      ('--', '--'),
+      ('a=b', 'a=b'),
+    ]) {
+      final csv = tableAsCsv([
+        [cell],
+      ]);
+      expect(
+        csv.startsWith('"')
+            ? csv.substring(1, csv.length - 1).replaceAll('""', '"')
+            : csv,
+        copied,
+      );
+      expect(
+        tableAsHtml([
+          ['N'],
+          [cell],
+        ]),
+        contains(
+          '>${const HtmlEscape(HtmlEscapeMode.attribute).convert(copied)}</td>',
+        ),
+      );
+    }
   });
 }

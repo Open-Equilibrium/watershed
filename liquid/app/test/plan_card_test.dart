@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/plan_text.dart';
 import 'package:liquid/src/rust/api/events.dart';
+import 'package:liquid/src/rust/api/files.dart';
 import 'package:liquid/src/workspace/markdown_export.dart';
 
 import 'chat_kit.dart';
@@ -87,8 +88,13 @@ void main() {
   testWidgets('a plan is saved in the thread’s folder; a failed save keeps the '
       'dialog open', (tester) async {
     final chat = await show(tester, _long);
+    chat.session.fileShellValue = const BridgeFileShell(
+      folder: '/trees/login',
+      reveal: 'finder',
+      remoteTargets: [],
+    );
     await act(tester, 'Save to workspace');
-    expectOne(find.text('Enter a path relative to $acmeRoot.'));
+    expectOne(find.text('Enter a path relative to /trees/login.'));
     final path = find.byKey(const Key('plan path'));
     await typeInto(tester, path, ' ');
     await tap(tester, find.text('Save'));

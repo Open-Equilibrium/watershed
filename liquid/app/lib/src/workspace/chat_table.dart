@@ -10,6 +10,7 @@ import '../copied.dart';
 import '../menu.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
+import 'chat_code.dart' show ChatCodeScope;
 import 'paste.dart' show writeClipboard, writeRichClipboard;
 
 enum TableCopy {
@@ -34,11 +35,24 @@ String tableAsMarkdown(List<List<String>> rows) {
   ].join('\n');
 }
 
+final _calculated = RegExp(
+  r'^\s*[=+\-@＝＋－＠].*[\p{L}\p{N}]',
+  unicode: true,
+  dotAll: true,
+);
+final _number = RegExp(r'^[+-](?:\d[\d.,]*|\.\d+)(?:[eE][+-]?\d+)?\s*%?$');
+
+String _asText(String cell) =>
+    _calculated.hasMatch(cell) && !_number.hasMatch(cell.trim())
+    ? "'$cell"
+    : cell;
+
 String tableAsCsv(List<List<String>> rows) {
   final quoted = RegExp('[",\n\u2028\u2029]');
   return [
     for (final row in rows)
       row
+          .map(_asText)
           .map(
             (cell) => quoted.hasMatch(cell) || cell != cell.trim()
                 ? '"${cell.replaceAll('"', '""')}"'
@@ -53,7 +67,7 @@ String tableAsHtml(List<List<String>> rows) {
   const header =
       '$cell;background-color:#f6f8fa;color:#1f2328;font-weight:600;text-align:left';
   String row(List<String> cells, String tag, String style) =>
-      '    <tr>${[for (final text in cells) '<$tag style="$style">${_escaped(text)}</$tag>'].join()}</tr>';
+      '    <tr>${[for (final text in cells) '<$tag style="$style">${_escaped(_asText(text))}</$tag>'].join()}</tr>';
   return [
     '<table dir="ltr" style="border-collapse:collapse">',
     for (final (index, cells) in rows.indexed)
@@ -199,7 +213,9 @@ class _ChatTableState extends State<ChatTable> with Copied {
           icon: copied ? LucideIcons.check : LucideIcons.copy,
           tooltip: copied ? 'Copied' : 'Copy table',
           end: true,
-          onSelected: (format) => unawaited(copying(_copy(format))),
+          onSelected: (format) => unawaited(
+            copying(_copy(format), onError: ChatCodeScope.of(context)?.onError),
+          ),
           entries: (choose) => [
             for (final format in TableCopy.values)
               MenuRow(label: format.label, onTap: () => choose(format)),

@@ -12,11 +12,13 @@ class ChatCodeScope extends InheritedWidget {
     super.key,
     required this.wrap,
     required this.onRun,
+    required this.onError,
     required super.child,
   });
 
   final bool wrap;
   final ValueChanged<String> onRun;
+  final ValueChanged<String> onError;
 
   static ChatCodeScope? of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<ChatCodeScope>();
@@ -97,6 +99,7 @@ class _ChatCodeState extends State<ChatCode> {
             CopyButton(
               label: 'Copy code',
               copy: () => writeClipboard(widget.code),
+              onError: scope?.onError,
             ),
           ],
         ),

@@ -180,14 +180,14 @@ private func clipboardCall(_ call: FlutterMethodCall, result: @escaping FlutterR
   }
 }
 
-private func writeClipboard(_ flavors: [String: Any]) -> Bool {
+func writeClipboard(_ flavors: [String: Any], to board: NSPasteboard = .general) -> Bool {
   let item = NSPasteboardItem()
   if let text = flavors["text"] as? String { item.setString(text, forType: .string) }
   if let html = flavors["html"] as? String { item.setString(html, forType: .html) }
   if let image = flavors["image"] as? FlutterStandardTypedData {
     item.setData(image.data, forType: .png)
   }
-  let board = NSPasteboard.general
+  guard !item.types.isEmpty else { return false }
   board.clearContents()
   return board.writeObjects([item])
 }
