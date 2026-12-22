@@ -204,6 +204,34 @@ async fn a_reset_or_a_compaction_told_late_reaches_who_follows() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_finished_message_that_gets_its_files_and_sizes_late_tells_who_follows() {
+    let (fake, thread) = follow(
+        projection(json!({"turnItems": [
+            {"id": "a", "type": "assistant_message", "status": "completed", "text": "![](a.png)"},
+        ]})),
+        0,
+    )
+    .await;
+    let (_, mut events) = thread.subscribe();
+    let sized = json!({"id": "a", "type": "assistant_message", "status": "completed",
+        "text": "![](a.png)", "mediaSizes": {"a.png": {"width": 20, "height": 10}}});
+    fake.push(
+        SUBSCRIBE,
+        vec![
+            event(1, "turn-item.updated", sized.clone()),
+            event(2, "turn-item.updated", sized),
+        ],
+    );
+    let told = json!(until_sequence(&fake, &mut events, 3).await);
+    assert_eq!(told.as_array().map(Vec::len), Some(1), "{told}");
+    assert_eq!(
+        told[0]["ItemUpdated"]["attached"],
+        json!(thread.snapshot().transcript[0].attached)
+    );
+    assert!(!thread.snapshot().transcript[0].attached.is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_turn_says_when_it_prepares_its_worktree_or_compacts_before_the_message() {
     let mut preparing = run("r1", 1, "preparing", "m");
     preparing["workspacePreparation"] = json!({"type": "worktree"});

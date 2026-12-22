@@ -4,7 +4,8 @@ use serde_json::Value;
 
 use super::activity::{activity, may_change};
 use super::record::{
-    at, attached, describe, duration, ended, status_of, text_of, turn_of, turns, usage_of,
+    at, attached as attached_to, describe, duration, ended, status_of, text_of, turn_of, turns,
+    usage_of,
 };
 use super::requests::pending;
 use super::{ChatItem, Snapshot, State, ThreadEvent};
@@ -124,6 +125,8 @@ fn translate(state: &mut State, change: Change) -> Vec<AgentEvent> {
             let turn = turn_of(&state.projection, payload);
             let item = item_id(&mut state.items, &payload["id"]);
             let mut events = Vec::new();
+            let ends = ended(payload) && !before.as_ref().is_some_and(ended);
+            let attached = attached_to(payload);
             match before.as_ref().and_then(describe) {
                 None => events.push(AgentEvent::ItemStarted {
                     turn,
@@ -131,10 +134,10 @@ fn translate(state: &mut State, change: Change) -> Vec<AgentEvent> {
                     kind,
                     detail,
                     at_ms: at(payload),
-                    attached: attached(payload),
+                    attached: attached.clone(),
                 }),
                 Some((_, old))
-                    if old != detail
+                    if (old != detail
                         && matches!(
                             detail,
                             ItemDetail::Tasks { .. }
@@ -144,9 +147,15 @@ fn translate(state: &mut State, change: Change) -> Vec<AgentEvent> {
                                 | ItemDetail::Request { .. }
                                 | ItemDetail::Tool { .. }
                                 | ItemDetail::Event(_)
-                        ) =>
+                        ))
+                        || (!ends
+                            && before.as_ref().is_some_and(|b| attached_to(b) != attached)) =>
                 {
-                    events.push(AgentEvent::ItemUpdated { item, detail });
+                    events.push(AgentEvent::ItemUpdated {
+                        item,
+                        detail,
+                        attached: attached.clone(),
+                    });
                 }
                 Some(_) => {}
             }
@@ -158,7 +167,7 @@ fn translate(state: &mut State, change: Change) -> Vec<AgentEvent> {
                     delta: delta.to_owned(),
                 });
             }
-            if ended(payload) && !before.as_ref().is_some_and(ended) {
+            if ends {
                 events.push(AgentEvent::ItemCompleted {
                     turn,
                     item,
@@ -167,7 +176,7 @@ fn translate(state: &mut State, change: Change) -> Vec<AgentEvent> {
                     status: status_of(payload),
                     duration_ms: duration(payload),
                     at_ms: at(payload),
-                    attached: attached(payload),
+                    attached,
                 });
             }
             events.extend(request);
@@ -243,7 +252,7 @@ pub(super) fn snapshot(state: &mut State) -> Snapshot {
                 status: ended(item).then(|| status_of(item)),
                 duration_ms: duration(item),
                 at_ms: at(item),
-                attached: attached(item),
+                attached: attached_to(item),
             })
         })
         .collect();

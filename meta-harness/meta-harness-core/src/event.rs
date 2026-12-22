@@ -324,6 +324,8 @@ pub enum AgentEvent {
     ItemUpdated {
         item: ItemId,
         detail: ItemDetail,
+        #[serde(default, skip_serializing_if = "Attached::is_empty")]
+        attached: Attached,
     },
     ItemCompleted {
         turn: TurnId,

@@ -129,6 +129,7 @@ fn a_task_list_crosses_with_its_steps_and_each_change_of_them() {
         AgentEvent::ItemUpdated {
             item: ItemId(4),
             detail: tasks([StepStatus::Completed, StepStatus::Running]),
+            attached: Default::default(),
         },
     );
 
@@ -752,6 +753,7 @@ fn a_finished_html_render_crosses_as_an_update_with_its_page_reference() {
                 height: 420,
                 heights: vec![(728, 400)],
             }),
+            attached: Default::default(),
         },
     );
     assert_eq!(updated.kind, BridgeEventKind::ItemUpdated);
@@ -778,6 +780,7 @@ fn a_send_to_user_message_crosses_as_an_update_with_its_text() {
             detail: ItemDetail::Sent {
                 text: "## Draft".to_owned(),
             },
+            attached: Default::default(),
         },
     );
     assert_eq!(

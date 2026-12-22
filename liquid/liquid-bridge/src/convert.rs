@@ -350,14 +350,18 @@ impl From<ThreadEvent> for BridgeEvent {
                 text: Some(delta),
                 ..with(BridgeEventKind::ContentDelta, None)
             },
-            AgentEvent::ItemUpdated { item: id, detail } => BridgeEvent {
+            AgentEvent::ItemUpdated {
+                item: id,
+                detail,
+                attached,
+            } => BridgeEvent {
                 item: Some(item(
                     id,
                     ItemKind::TaskList,
                     &detail,
                     None,
                     (None, None),
-                    Attached::default(),
+                    attached,
                 )),
                 ..with(BridgeEventKind::ItemUpdated, None)
             },
