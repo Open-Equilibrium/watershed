@@ -1,5 +1,5 @@
 use liquid_core::{
-    chat_task_markers, markdown_of as copied, pasted_blocks, pasted_markdown as pasted,
+    chat_blocks, chat_task_markers, markdown_of as copied, pasted_markdown as pasted,
 };
 
 use super::replica::LiquidWorkspace;
@@ -34,6 +34,7 @@ pub enum BridgePastedKind {
     Code,
     Math,
     Table,
+    Image,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -42,6 +43,7 @@ pub struct BridgePasted {
     pub paragraph: BridgeParagraph,
     pub language: String,
     pub text: String,
+    pub source: Option<String>,
 }
 
 #[flutter_rust_bridge::frb(sync)]
@@ -56,7 +58,7 @@ pub fn pasted_markdown(text: String, ours: bool) -> Vec<BridgePasted> {
 
 #[flutter_rust_bridge::frb(sync)]
 pub fn chat_markdown(text: String) -> Vec<BridgePasted> {
-    items(pasted_blocks(&text, true))
+    items(chat_blocks(&text))
 }
 
 #[flutter_rust_bridge::frb(sync)]

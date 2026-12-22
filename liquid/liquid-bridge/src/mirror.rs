@@ -15,6 +15,7 @@ mod role;
 mod section;
 pub(crate) mod source;
 mod thread_tools;
+mod timeline;
 mod visible;
 mod workspace;
 

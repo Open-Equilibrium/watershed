@@ -1,12 +1,16 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
+import '../found_text.dart';
 import '../theme/theme.dart';
 import '../workspace/section/section_links.dart';
 
 final _links = RegExp(
   r'\[([^\]\n]+)\]\((liquid://(?:page|code|source)/[^\s)]+)\)',
 );
+
+String sentPlainText(String text) =>
+    text.replaceAllMapped(_links, (match) => match[1]!);
 
 class SentText extends StatefulWidget {
   const SentText(
@@ -51,7 +55,8 @@ class _SentTextState extends State<SentText> {
     final openCode = widget.openCode;
     final openSource = widget.openSource;
     if (openPage == null && openCode == null && openSource == null) {
-      return Text(widget.text, style: widget.style);
+      return FoundMarks(context)
+          .text(TextSpan(text: widget.text), style: widget.style);
     }
     final text = widget.text;
     final spans = <InlineSpan>[];
@@ -84,6 +89,7 @@ class _SentTextState extends State<SentText> {
       at = match.end;
     }
     spans.add(TextSpan(text: text.substring(at)));
-    return Text.rich(TextSpan(children: spans), style: widget.style);
+    return FoundMarks(context)
+        .text(TextSpan(children: spans), style: widget.style);
   }
 }

@@ -290,7 +290,7 @@ void main() {
           location: chat.tester.getCenter(find.text('Run the build')),
         );
         await chat.tester.pumpAndSettle();
-        await tap(chat.tester, find.text('Edit from here'));
+        await tap(chat.tester, find.byTooltip('Edit from here'));
         await mouse.removePointer();
       },
     ),

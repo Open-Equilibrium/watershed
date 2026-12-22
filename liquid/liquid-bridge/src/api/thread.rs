@@ -10,6 +10,7 @@ pub struct BridgeSnapshot {
     pub handoff: Option<crate::api::handoff::BridgeHandoff>,
     pub tools: Option<BridgeThreadTools>,
     pub instructions: Vec<BridgeInstructionSource>,
+    pub activity: crate::api::timeline::BridgeThreadActivity,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

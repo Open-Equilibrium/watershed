@@ -275,6 +275,7 @@ fn no_negative_count_reaches_a_host() {
         kind: BridgeAttachmentKind::File,
         id: "att-2".into(),
         name: "notes.txt".into(),
+        shown: "notes.txt".into(),
         mime_type: "text/plain".into(),
         size_bytes: -5,
     });

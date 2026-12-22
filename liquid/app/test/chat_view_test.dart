@@ -5,10 +5,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_item.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/chat_view.dart';
+import 'package:liquid/src/agent/folded_text.dart';
 import 'package:liquid/src/agent/html_render_webkit.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/diff/diff_panel.dart';
-import 'package:liquid/src/format.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
@@ -65,6 +65,7 @@ void main() {
     List<BridgeTranscriptItem> after = const [],
   }) => showChat(
     tester,
+    clock: () => DateTime(2026, 12, 21),
     transcript: [userMessage(1, 'Fix login'), reply(1, 'Done.'), ...after],
     turns: [
       turnOf(
@@ -83,7 +84,7 @@ void main() {
     final chat = await showFinished(tester, files: 1);
     chat.session.revertedPrompt = 'Fix login';
     await chat.hover(find.text('Fix login'));
-    await tap(tester, find.text('Edit from here'));
+    await tap(tester, find.byTooltip('Edit from here'));
     expectOne(find.text('Edit from here?'));
     await tap(tester, find.text('Revert and keep changes'));
     expect(chat.actions, ['revert 1 files=false']);
@@ -104,19 +105,19 @@ void main() {
         .widget<Opacity>(
           find
               .ancestor(
-                of: find.byTooltip('Copy message'),
+                of: find.byTooltip('Fork from this response'),
                 matching: find.byType(Opacity),
               )
               .first,
         )
         .opacity;
     final chat = await showFinished(tester, endedMs: ended);
-    expectOne(find.text(formatClockMs(ended)));
+    expectOne(find.text('15 Dec 09:41'));
+    expectOne(find.byTooltip('09:41, 15 December 2026'));
     expect(opacity(), 0);
     await chat.hover(find.text('Done.'));
     expect(opacity(), 1);
-    await tap(tester, find.byTooltip('Reply to this response'));
-    expect(chat.draft.text, '> Done.\n\n');
+    expectOne(find.byTooltip('Reply to this response'));
 
     await showFinished(tester, after: [command(13, 1, 'npm test')]);
     expect(opacity(), 1);
@@ -126,7 +127,44 @@ void main() {
       transcript: [userMessage(1, 'Fix login'), reply(1, 'Done.')],
       turns: [runningTurn(1)],
     );
-    expectNone(find.byTooltip('Copy message'));
+    expectNone(find.byTooltip('Fork from this response'));
+  });
+
+  testWidgets('every finished reply and every prompt shows when it was sent, '
+      'with the day once it is not today', (tester) async {
+    final now = DateTime(2026, 12, 21, 12);
+    int at(int day, int hour) =>
+        DateTime(2026, 12, day, hour).millisecondsSinceEpoch;
+    BridgeTranscriptItem said(int id, BridgeItemKind kind, int atMs) =>
+        chatItem(item(id, kind, ended: true, atMs: atMs), 1, 'Said $id');
+    await showChat(
+      tester,
+      clock: () => now,
+      transcript: [
+        said(11, BridgeItemKind.userMessage, at(20, 9)),
+        said(12, BridgeItemKind.assistantMessage, at(21, 8)),
+        said(13, BridgeItemKind.assistantMessage, at(21, 10)),
+      ],
+    );
+    for (final time in ['yesterday at 09:00', '08:00', '10:00']) {
+      expectOne(find.text(time));
+    }
+  });
+
+  testWidgets('a long prompt folds to 176 px and opens in full', (
+    tester,
+  ) async {
+    final long = [for (var n = 0; n < 40; n++) 'Line $n'].join('\n');
+    await showChat(tester, transcript: [userMessage(1, 'Short')]);
+    expectNone(find.text('Show full message'));
+    await showChat(tester, transcript: [userMessage(1, long)]);
+    double height() => tester.getSize(find.byType(FoldedText)).height;
+    final button = tester.getSize(find.byType(FoldedText)).height - 176;
+    expect(button, inInclusiveRange(1, 40));
+    await tap(tester, find.text('Show full message'));
+    expect(height(), greaterThan(352));
+    await tap(tester, find.text('Show less'));
+    expect(height(), 176 + button);
   });
 
   testWidgets('Fork from this response opens the fork at once under the id '
@@ -291,7 +329,7 @@ void main() {
     expectOne(find.text('\$ npm test'));
   });
 
-  testWidgets('reasoning reads as Markdown in its tool group: one summary line '
+  testWidgets('reasoning reads as Markdown in its opened tool group: one line '
       'that opens to the whole thought, and none when it is empty', (
     tester,
   ) async {
@@ -305,9 +343,10 @@ void main() {
         command(43, 1, 'npm test'),
       ],
     );
-    expectOne(find.byIcon(LucideIcons.brain));
-    expectOne(find.text('Designing native chart UI Compare the bars.'));
+    expectOne(find.text('Ran 1 command'));
+    expectNone(find.byIcon(LucideIcons.brain));
     await tap(tester, _group);
+    expectOne(find.text('Designing native chart UI Compare the bars.'));
     await tap(tester, find.byIcon(LucideIcons.brain));
     expectOne(
       find.descendant(

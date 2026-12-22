@@ -1,11 +1,15 @@
 use serde_json::Value;
 
+use super::timeline_event::chat_event;
+use super::tool_use::{tool_use, unwrapped};
 use super::{Turn, TurnFile, TurnStatus};
 use crate::event::{
-    ItemDetail, ItemKind, ItemStatus, RequestId, StepStatus, TaskStep, TurnId, Usage,
+    Attached, ItemDetail, ItemKind, ItemStatus, MediaSize, RequestId, StepStatus, TaskStep, TurnId,
+    Usage,
 };
 use crate::git::count;
 use crate::t3::{Projection, millis, prompt_of};
+use crate::{Attachment, AttachmentKind};
 
 pub(super) fn active(run: &Value) -> bool {
     matches!(
@@ -170,9 +174,13 @@ fn message_detail(item: &Value) -> ItemDetail {
     }
 }
 
-pub(super) fn status_of(item: &Value) -> ItemStatus {
+pub(crate) fn status_of(item: &Value) -> ItemStatus {
     if stopped(item) {
-        ItemStatus::Stopped
+        if item["toolNonExecutionKind"] == "declined" {
+            ItemStatus::Declined
+        } else {
+            ItemStatus::Stopped
+        }
     } else if failed(item) {
         ItemStatus::Failed
     } else {
@@ -192,7 +200,72 @@ fn stopped(item: &Value) -> bool {
 }
 
 pub(crate) fn failed(item: &Value) -> bool {
-    item["status"] == "failed" || item["exitCode"].as_i64().is_some_and(|code| code != 0)
+    item["status"] == "failed"
+        || item["exitCode"]
+            .as_i64()
+            .map_or(item["outputIndicatesFailure"] == true, |code| code != 0)
+        || (item["output"]["isError"] == true && item["type"] == "dynamic_tool")
+}
+
+pub(super) fn attached(item: &Value) -> Attached {
+    if !matches!(
+        item["type"].as_str(),
+        Some("user_message" | "assistant_message")
+    ) {
+        return Attached::default();
+    }
+    let file = |file: &Value| {
+        let field = |key: &str| file[key].as_str().unwrap_or_default().to_owned();
+        Some(Attachment {
+            kind: if file["type"] == "image" {
+                AttachmentKind::Image
+            } else {
+                AttachmentKind::File
+            },
+            id: file["id"].as_str()?.to_owned(),
+            name: field("name"),
+            mime_type: field("mimeType"),
+            size_bytes: file["fullSizeBytes"]
+                .as_u64()
+                .or_else(|| file["sizeBytes"].as_u64())
+                .unwrap_or_default(),
+        })
+    };
+    let side = |value: &Value| {
+        value
+            .as_u64()
+            .and_then(|side| u32::try_from(side).ok())
+            .filter(|&side| side > 0)
+    };
+    Attached {
+        files: item["attachments"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(file)
+            .collect(),
+        sizes: item["mediaSizes"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .filter_map(|(source, size)| {
+                Some(MediaSize {
+                    source: source.clone(),
+                    width: side(&size["width"])?,
+                    height: side(&size["height"])?,
+                })
+            })
+            .collect(),
+    }
+}
+
+pub(super) fn at(item: &Value) -> Option<u64> {
+    let own = if ended(item) {
+        "completedAt"
+    } else {
+        "startedAt"
+    };
+    millis(&item[own]).or_else(|| millis(&item["updatedAt"]))
 }
 
 pub(crate) fn duration(item: &Value) -> Option<u64> {
@@ -299,14 +372,22 @@ pub(crate) fn describe(item: &Value) -> Option<(ItemKind, ItemDetail)> {
     let tool = |name: String, target: Option<String>| ItemDetail::Tool {
         name,
         target: target.unwrap_or_default(),
+        used: Some(Box::new(tool_use(item))),
     };
     Some(match item["type"].as_str()? {
         "user_message" => (ItemKind::UserMessage, message_detail(item)),
         "assistant_message" => (ItemKind::AssistantMessage, assistant_detail(item)),
         "reasoning" => (ItemKind::Reasoning, ItemDetail::None),
+        "command_execution" if item["input"] == "Preparing workspace" => return None,
         "command_execution" => (
             ItemKind::CommandExecution,
-            tool("bash".to_owned(), line("input").or_else(|| line("title"))),
+            tool(
+                "bash".to_owned(),
+                item["input"]
+                    .as_str()
+                    .and_then(|command| unwrapped(command).lines().next().map(str::to_owned))
+                    .or_else(|| line("title")),
+            ),
         ),
         "file_change" => (
             ItemKind::FileChange,
@@ -359,7 +440,10 @@ pub(crate) fn describe(item: &Value) -> Option<(ItemKind, ItemDetail)> {
                 });
             (ItemKind::DynamicToolCall, detail)
         }
-        _ => return None,
+        _ => (
+            ItemKind::Event,
+            ItemDetail::Event(Box::new(chat_event(item)?)),
+        ),
     })
 }
 

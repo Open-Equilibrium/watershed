@@ -71,6 +71,40 @@ String formatClock(DateTime at) =>
 String formatClockMs(int ms) =>
     formatClock(DateTime.fromMillisecondsSinceEpoch(ms));
 
+const monthNames = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
+String shortMonth(DateTime at) => monthNames[at.month - 1].substring(0, 3);
+
+int _dayOf(DateTime at) =>
+    DateTime.utc(at.year, at.month, at.day).millisecondsSinceEpoch ~/ 86400000;
+
+String formatDayAware(DateTime at, DateTime now) {
+  final time = formatClock(at);
+  final year = at.year == now.year ? '' : ' ${at.year}';
+  return switch (_dayOf(at) - _dayOf(now)) {
+    0 => time,
+    -1 => 'yesterday at $time',
+    1 => 'tomorrow at $time',
+    _ => '${at.day} ${shortMonth(at)}$year $time',
+  };
+}
+
+String formatFullTime(DateTime at) =>
+    '${formatClock(at)}, ${at.day} ${monthNames[at.month - 1]} ${at.year}';
+
 String? formatUntil(int? atMs) {
   if (atMs == null) return null;
   final left = atMs - DateTime.now().millisecondsSinceEpoch;

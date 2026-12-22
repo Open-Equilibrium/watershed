@@ -39,6 +39,7 @@ void main() {
       kind: kind,
       id: 'att-${uploads.length}',
       name: name,
+      shown: name,
       mimeType: mimeType,
       sizeBytes: bytes.length,
     );
