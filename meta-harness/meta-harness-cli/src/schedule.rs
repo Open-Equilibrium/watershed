@@ -195,7 +195,8 @@ fn routine(given: &Given<'_>) -> Result<NewRoutine, String> {
             .schedule
             .ok_or("meta schedule add needs --every, --at, --once or --webhook")?,
         title: edit.title.unwrap_or_else(|| {
-            let first = prompt.lines().next().unwrap_or_default();
+            let mut lines = prompt.lines().map(str::trim);
+            let first = lines.find(|line| !line.is_empty()).unwrap_or_default();
             first.chars().take(80).collect()
         }),
         prompt,
@@ -354,6 +355,10 @@ mod tests {
             (at.schedule.kind, at.schedule.weekdays),
             (ScheduleKind::FixedTime, vec![1, 5])
         );
+        let long = format!("\n \n  Read the feeds. {}\nThen plan.", "x".repeat(90));
+        let titled = added(&["--every", "1h", "--prompt", &long]).unwrap();
+        assert!(titled.title.starts_with("Read the feeds. x"));
+        assert_eq!((titled.title.len(), &titled.prompt), (80, &long));
         let once = added(&["--once", "2999-12-01T07:30:00+01:00", "--prompt", "Once."]).unwrap();
         assert_eq!(
             once.schedule.run_at.as_deref(),
