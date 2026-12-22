@@ -125,6 +125,39 @@ void main() {
     expect(engine.windows, 0);
   });
 
+  test('a page’s dialog waits for the answer, and is refused once it or its '
+      'page ends', () async {
+    final asked = {
+      'kind': 'prompt',
+      'host': 'a.dev',
+      'text': 'Name',
+      'filled': 'Ada',
+      'again': true,
+      'focused': true,
+    };
+    final dialogs = <BrowserDialog>[];
+    engine.requests.listen((request) => dialogs.add(request as BrowserDialog));
+    final first = native('dialog', asked);
+    await pumpEventQueue();
+    final BrowserDialog(:kind, :host, :text, :filled, :again, :focused) =
+        dialogs.single;
+    expect(
+      (kind, host, text, filled, again, focused),
+      (BrowserDialogKind.prompt, 'a.dev', 'Name', 'Ada', true, true),
+    );
+    dialogs.single.answer((accept: true, text: 'Grace', silence: true));
+    expect(await first, {'accept': true, 'text': 'Grace', 'silence': true});
+    const refused = {'accept': false, 'text': '', 'silence': false};
+    final second = native('dialog', asked);
+    await pumpEventQueue();
+    await native('dialogEnded', {});
+    expect(await second, refused);
+    final third = native('dialog', asked);
+    await pumpEventQueue();
+    engine.dispose();
+    expect(await third, refused);
+  });
+
   test('a page another page opened keeps its own view, loads the address it '
       'was opened with letter for letter and can close itself', () async {
     late BrowserEngine opened;

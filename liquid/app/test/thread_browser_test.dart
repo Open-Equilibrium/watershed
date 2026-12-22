@@ -22,6 +22,7 @@ import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/theme/icons.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 import 'package:liquid/src/workspace/section/section_links.dart';
 
@@ -407,6 +408,35 @@ void main() {
     expect(open(), hasLength(2));
     expect(chat.addressText, contains('a.dev'));
     expect(chat.engines.last.disposed, isTrue);
+  });
+
+  testWidgets('a page in the background that asks marks its tab and leaves the '
+      'keyboard where it is', (tester) async {
+    final chat = await showChat(tester);
+    await chat.openPanel('Browser');
+    await chat.browseTo('a.dev');
+    final page = chat.engines.single;
+    await chat.openPanel('Diff');
+    final focus = FocusManager.instance.primaryFocus;
+    final dialog = BrowserDialog(
+      kind: BrowserDialogKind.alert,
+      host: 'a.dev',
+      text: 'Hello',
+      focused: true,
+    );
+    page.ask(dialog);
+    await tester.pumpAndSettle();
+    final mark = find.descendant(
+      of: find.byType(SlidingTabs<String>),
+      matching: find.byIcon(LucideIcons.bell),
+    );
+    expectOne(mark);
+    expectNone(find.text('Hello'));
+    expect(FocusManager.instance.primaryFocus, same(focus));
+    await tap(tester, chat.tab('a.dev'));
+    await tap(tester, find.text('OK'));
+    expect((await dialog.answered).accept, isTrue);
+    expectNone(mark);
   });
 
   testWidgets('an Incognito page names its profile, passes it on, moves to no '

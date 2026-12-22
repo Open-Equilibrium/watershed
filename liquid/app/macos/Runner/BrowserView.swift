@@ -154,7 +154,13 @@ final class BrowserView: WKWebView {
     return url.isEmpty ? shown : url
   }
 
+  func go(_ move: () -> Void) {
+    guardian.personLeaves()
+    move()
+  }
+
   func show(_ url: URL) {
+    guardian.personLeaves()
     guard !guardian.letGo(to: url) else { return tell(.status(status)) }
     wish = (url.absoluteString, nil)
     let started = load(URLRequest(url: url))
@@ -184,6 +190,8 @@ final class BrowserView: WKWebView {
   }
 
   func stop() {
+    guardian.dialogs.end()
+    guardian.stays()
     wish = nil
     stopLoading()
     busy = false
@@ -193,6 +201,7 @@ final class BrowserView: WKWebView {
   func finished(_ failure: BrowserFailure? = nil) {
     busy = false
     wish = nil
+    guardian.stays()
     var now = status
     now.finished = true
     now.failure = failure
@@ -212,6 +221,7 @@ final class BrowserView: WKWebView {
   }
 
   func crashed() {
+    guardian.dialogs.end()
     failed(
       NSError(
         domain: WKErrorDomain, code: WKError.webContentProcessTerminated.rawValue,

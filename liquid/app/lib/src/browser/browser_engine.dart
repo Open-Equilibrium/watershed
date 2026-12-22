@@ -186,6 +186,37 @@ class BrowserLeft extends BrowserRequest {
   const BrowserLeft();
 }
 
+enum BrowserDialogKind { alert, confirm, prompt, leave }
+
+typedef BrowserDialogAnswer = ({bool accept, String text, bool silence});
+
+class BrowserDialog extends BrowserRequest {
+  BrowserDialog({
+    required this.kind,
+    required this.host,
+    required this.text,
+    this.filled = '',
+    this.again = false,
+    this.focused = false,
+  });
+
+  final BrowserDialogKind kind;
+  final String host;
+  final String text;
+  final String filled;
+  final bool again;
+  final bool focused;
+  final _answer = Completer<BrowserDialogAnswer>.sync();
+
+  Future<BrowserDialogAnswer> get answered => _answer.future;
+
+  void answer(BrowserDialogAnswer answer) {
+    if (!_answer.isCompleted) _answer.complete(answer);
+  }
+
+  void end() => answer((accept: false, text: '', silence: false));
+}
+
 class BrowserOffer extends BrowserRequest {
   const BrowserOffer(this.url, this.name);
 
@@ -298,6 +329,7 @@ class BrowserPage extends ChangeNotifier {
   late final StreamSubscription<BrowserRequest> _asked;
   final _requests = StreamController<BrowserRequest>.broadcast(sync: true);
   final _offers = <BrowserOffer>[];
+  BrowserDialog? _dialog;
   var _separate = false;
   final _annotations = StreamController<BrowserPickSubmitted>.broadcast();
   final _failures = StreamController<String>.broadcast();
@@ -343,8 +375,24 @@ class BrowserPage extends ChangeNotifier {
 
   List<BrowserOffer> get offers => List.unmodifiable(_offers);
 
+  BrowserDialog? get dialog => _dialog;
+
+  void _ask(BrowserDialog dialog) {
+    _dialog?.end();
+    _dialog = dialog;
+    unawaited(
+      dialog.answered.then((_) {
+        if (_disposed || !identical(dialog, _dialog)) return;
+        _dialog = null;
+        notifyListeners();
+      }),
+    );
+    notifyListeners();
+  }
+
   void _request(BrowserRequest request) {
     if (_disposed) return;
+    if (request is BrowserDialog) return _ask(request);
     if (request is! BrowserOffer) {
       _requests.add(request);
       return;
@@ -744,6 +792,7 @@ class BrowserPage extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _dialog?.end();
     if (_separate) {
       unawaited(_engine.separate(open: false).catchError((Object _) {}));
     }

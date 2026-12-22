@@ -15,11 +15,13 @@ final class BrowserViews {
   private var views: [Int64: BrowserView] = [:]
   private var windows: [Int64: BrowserPopupWindow] = [:]
   private var popups: Int64 = 0
+  private var sheets: [Int64: DialogSheet] = [:]
   private var placing: Set<Int64> = []
   private var left: Set<Int64> = []
   private let profiles = BrowserProfiles()
   private let send: (String, [String: Any], ((Any?) -> Void)?) -> Void
   private lazy var separates = SeparatePreviews { [weak self] id in
+    self?.views[id]?.guardian.dialogs.move()
     self?.send("separateClosed", ["id": id], nil)
   }
 
@@ -57,11 +59,11 @@ final class BrowserViews {
           .failure(BrowserFault(code: "address", message: "The address is not a web page.")))
       }
       view.show(url)
-    case "reload": view.reload()
-    case "reloadFromOrigin": view.reloadFromOrigin()
+    case "reload": view.go { view.reload() }
+    case "reloadFromOrigin": view.go { view.reloadFromOrigin() }
     case "stop": view.stop()
-    case "back": view.goBack()
-    case "forward": view.goForward()
+    case "back": view.go { view.goBack() }
+    case "forward": view.go { view.goForward() }
     case "zoom": view.zoom = CGFloat(args["factor"] as? Double ?? 1)
     case "layout": view.layoutWidth = (args["width"] as? Double).map { CGFloat($0) }
     case "focus": focusPage(view)
@@ -85,10 +87,11 @@ final class BrowserViews {
     case "clear": return clear(view.configuration.websiteDataStore, args["what"], answer)
     case "separate":
       guard args["open"] as? Bool == true else {
-        separates.close(id)
+        view.guardian.dialogs.move { separates.close(id) }
         break
       }
       return separates.open(view, id: id, title: args["title"] as? String) { failure in
+        if failure == nil { view.guardian.dialogs.move() }
         answer(
           failure.map { .failure(BrowserFault(code: "separate", message: $0)) } ?? .success(nil))
       }
@@ -122,8 +125,28 @@ final class BrowserViews {
       self?.tell($0, of: id)
     }
     view.opens = { [weak self] in self?.popup($0, with: $1, from: id) }
+    let dialogs = view.guardian.dialogs
+    dialogs.show = { [weak self] in self?.show($0, of: id, give: $1) }
+    dialogs.hide = { [weak self] in self?.hideDialog(of: id) }
     views[id] = view
     return view
+  }
+
+  private func show(_ dialog: BrowserDialog, of id: Int64, give: @escaping PageDialogs.Give) {
+    if placing.contains(id) || views[id]?.guardian.holds != false { return give(DialogAnswer()) }
+    if let window = windows[id]?.window ?? separates.shown[id]?.panel {
+      sheets[id] = DialogSheet(dialog, on: window) { [weak self] in
+        self?.sheets[id] = nil
+        give($0)
+      }
+    } else {
+      send("dialog", dialog.arguments(id: id)) { give(DialogAnswer($0)) }
+    }
+  }
+
+  private func hideDialog(of id: Int64) {
+    if let sheet = sheets.removeValue(forKey: id) { return sheet.end() }
+    send("dialogEnded", ["id": id], nil)
   }
 
   private func popup(

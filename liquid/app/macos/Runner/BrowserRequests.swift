@@ -54,10 +54,14 @@ final class PersonPress {
   func take(
     by asking: PageFrame?, now: TimeInterval = ProcessInfo.processInfo.systemUptime
   ) -> Bool {
-    guard now < until, let asking, asking == frame else { return false }
+    guard counts(for: asking, now: now) else { return false }
     end()
     return true
   }
+
+  func counts(
+    for asking: PageFrame?, now: TimeInterval = ProcessInfo.processInfo.systemUptime
+  ) -> Bool { now < until && asking != nil && asking == frame }
 
   func end() { start(0) }
 
@@ -249,6 +253,8 @@ let browserDownloads = BrowserDownloads()
 
 final class BrowserGuard: NSObject, WKUIDelegate, WKNavigationDelegate {
   let press = PersonPress()
+  let dialogs = PageDialogs()
+  private var leaves = false
   private weak var view: BrowserView?
   private let report: (BrowserRequest) -> Void
   private var monitor: Any?
@@ -286,6 +292,13 @@ final class BrowserGuard: NSObject, WKUIDelegate, WKNavigationDelegate {
     let at = content.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow
     return content.hitTest(at)?.isDescendant(of: view) ?? false
   }
+
+  func personLeaves() {
+    dialogs.end()
+    leaves = true
+  }
+
+  func stays() { leaves = false }
 
   var holds: Bool { held != nil }
 
@@ -346,6 +359,9 @@ final class BrowserGuard: NSObject, WKUIDelegate, WKNavigationDelegate {
 
   func webView(_ webView: WKWebView, didCommit committed: WKNavigation!) {
     press.end()
+    dialogs.end()
+    if leaves { dialogs.forgive() }
+    leaves = false
     explained = false
     refused = false
     view?.committed()
@@ -420,6 +436,7 @@ final class BrowserGuard: NSObject, WKUIDelegate, WKNavigationDelegate {
     guard mayShow(request.url, inFrame: navigationAction.targetFrame.map { !$0.isMainFrame } ?? false)
     else { return decisionHandler(.cancel) }
     asked = asked.suffix(mostAsked - 1) + [(request.url, main, source, canRepeat(request))]
+    if main, press.counts(for: source), request.url?.host != view?.url?.host { leaves = true }
     if held != nil {
       held?.append((main, request.url, decisionHandler))
     } else {

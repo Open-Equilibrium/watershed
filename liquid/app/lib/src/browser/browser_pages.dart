@@ -24,6 +24,7 @@ class BrowserPages extends ChangeNotifier {
   final _titles = <String, BrowserTitle>{};
   final _live = <String, BrowserPage>{};
   final _memos = <String, BrowserMemo>{};
+  final _asking = <String>{};
   final BrowserHistories _histories;
 
   BrowserHistory historyOf(String project) => _histories.of(project);
@@ -39,10 +40,13 @@ class BrowserPages extends ChangeNotifier {
       final oldest = _live.keys.first;
       final evicted = _live.remove(oldest)!;
       _memos[oldest] = evicted.memo;
+      _asking.remove(oldest);
       evicted.dispose();
     }
     return page;
   }
+
+  bool asks(String page) => _asking.contains(page);
 
   int windowsOf(String page) => _live[page]?.windows ?? 0;
 
@@ -70,6 +74,7 @@ class BrowserPages extends ChangeNotifier {
     _live.remove(thread)?.dispose();
     _memos.remove(thread);
     _titles.remove(thread);
+    _asking.remove(thread);
   }
 
   @override
@@ -101,7 +106,13 @@ class BrowserPages extends ChangeNotifier {
     page.addListener(() {
       final title = _titleOf(page.status.title, page.covered);
       final memo = page.memo;
-      if (_titles[thread] == title && _memos[thread] == memo) return;
+      final asks = page.dialog != null;
+      if (_titles[thread] == title &&
+          _memos[thread] == memo &&
+          asks == this.asks(thread)) {
+        return;
+      }
+      asks ? _asking.add(thread) : _asking.remove(thread);
       _titles[thread] = title;
       _memos[thread] = memo;
       notifyListeners();

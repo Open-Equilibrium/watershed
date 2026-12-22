@@ -25,6 +25,7 @@ import 'browser_annotation_box.dart';
 import 'browser_capture_toast.dart';
 import 'browser_device_frame.dart';
 import 'browser_device_toolbar.dart';
+import 'browser_dialog_card.dart';
 import 'browser_empty.dart';
 import 'browser_page_cards.dart';
 import 'browser_unreachable.dart';
@@ -770,6 +771,10 @@ class _BrowserTabState extends State<BrowserTab> {
                         onStep: _step,
                         onClose: _closeFind,
                       ),
+                    ),
+                  if (widget.page.dialog != null)
+                    Positioned.fill(
+                      child: BrowserDialogCard(page: widget.page),
                     ),
                 ],
               ),

@@ -9,6 +9,7 @@ import '../controls.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'browser_dialog_card.dart';
 import 'browser_tab.dart';
 import 'browser_unreachable.dart';
 
@@ -362,6 +363,8 @@ class _FloatingPage extends StatelessWidget {
               bottom: WsMetrics.space2,
               child: BrowserOffers(page: page),
             ),
+          if (page.dialog != null)
+            Positioned.fill(child: BrowserDialogCard(page: page)),
         ],
       );
     },

@@ -158,6 +158,36 @@ class WebKitBrowserEngine implements BrowserEngine {
     return null;
   }
 
+  BrowserDialog? _dialog;
+
+  Future<Map<String, Object?>?> _answerOf(Map<Object?, Object?> asked) async {
+    if (asked case {
+      'kind': final String kind,
+      'host': final String host,
+      'text': final String text,
+      'filled': final String filled,
+      'again': final bool again,
+      'focused': final bool focused,
+    }) {
+      final dialog = _dialog = BrowserDialog(
+        kind: BrowserDialogKind.values.byName(kind),
+        host: host,
+        text: text,
+        filled: filled,
+        again: again,
+        focused: focused,
+      );
+      _requests.add(dialog);
+      final answer = await dialog.answered;
+      return {
+        'accept': answer.accept,
+        'text': answer.text,
+        'silence': answer.silence,
+      };
+    }
+    return null;
+  }
+
   static Future<void> _asked(Map<Object?, Object?> asked) async {
     if (await _endOf(asked) case final end?) return BrowserDownloads.end(end);
     final request = _requestOf(asked);
@@ -308,6 +338,10 @@ class WebKitBrowserEngine implements BrowserEngine {
           engine._separateClosed.add(null);
         case 'popup':
           return engine._placeOf(told);
+        case 'dialog':
+          return engine._answerOf(told);
+        case 'dialogEnded':
+          engine._dialog?.end();
         case 'windowClosed':
           engine.windows--;
         case 'closed':
@@ -350,6 +384,7 @@ class WebKitBrowserEngine implements BrowserEngine {
   @override
   void dispose() {
     _engines.remove(_id);
+    _dialog?.end();
     _call<void>('close').ignore();
     unawaited(_requests.close());
     unawaited(_pageMessages.close());

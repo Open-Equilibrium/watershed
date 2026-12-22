@@ -718,6 +718,165 @@ final class BrowserTests: XCTestCase {
     XCTAssertFalse(window.isVisible)
   }
 
+  private func dialogs(_ shop: Popups) -> [[String: Any]] {
+    shop.told.filter { $0.method == "dialog" }.map(\.args)
+  }
+
+  func testAPagesDialogNamesItsHostAndGetsThePersonsAnswer() throws {
+    let pages = try LocalPages { _ in ("text/html", "<title>Docs</title>") }
+    let shop = try Popups(answer: ["accept": true, "text": "ada", "silence": false])
+    load(pages.url("/"), in: shop.page)
+    XCTAssertEqual(asks("alert('Saved\\u202e!'); 1", shop.page) as? Int, 1)
+    XCTAssertEqual(asks("confirm('Delete it?')", shop.page) as? Bool, true)
+    XCTAssertEqual(asks("prompt('Name', 'x')", shop.page) as? String, "ada")
+    shop.answer = ["accept": false, "text": "ada", "silence": false]
+    XCTAssertEqual(asks("confirm('Delete it?')", shop.page) as? Bool, false)
+    XCTAssertEqual(asks("prompt('Name') === null", shop.page) as? Bool, true)
+    let told = dialogs(shop)
+    XCTAssertEqual(
+      told.map { $0["kind"] as? String }, ["alert", "confirm", "prompt", "confirm", "prompt"])
+    XCTAssertEqual(Set(told.map { $0["host"] as? String }), ["http://localhost:\(pages.port)"])
+    XCTAssertEqual(told[0]["text"] as? String, "Saved<U+202E>!")
+    XCTAssertEqual(told[2]["filled"] as? String, "x")
+    XCTAssertEqual(told.map { $0["again"] as? Bool }, [false, true, true, true, true])
+    XCTAssertEqual(told[0]["id"] as? Int64, 1)
+  }
+
+  func testDialogTextIsShortAndShowsHiddenCharacters() {
+    XCTAssertEqual(
+      shownText("a\u{200b}b\u{0}\u{2028}\r\n\tc\u{fe0f}"),
+      "a<U+200B>b<U+0000><U+2028> \n c<U+FE0F>")
+    XCTAssertEqual(shownText("❤️ 👨‍👩‍👧 é"), "❤️ 👨‍👩‍👧 é")
+    XCTAssertEqual(shownText(String(repeating: "x", count: 2_000)).count, 1_001)
+    XCTAssertEqual(
+      shownText(String(repeating: "\n", count: 50)), String(repeating: "\n", count: 20) + "…")
+  }
+
+  func testASilencedPageAsksAgainOnlyAfterThePersonLeavesIt() throws {
+    let pages = try LocalPages { _ in ("text/html", "<title>Docs</title>") }
+    let shop = try Popups(answer: ["accept": true, "text": "", "silence": true])
+    load(pages.url("/"), in: shop.page)
+    XCTAssertEqual(asks("confirm('One')", shop.page) as? Bool, true)
+    XCTAssertEqual(asks("alert('Two'); confirm('Three')", shop.page) as? Bool, false)
+    XCTAssertEqual(dialogs(shop).count, 1)
+    _ = asks("location.href = '/again'; 0", shop.page)
+    spin("the page moves itself", until: { shop.page.address == pages.url("/again").absoluteString })
+    XCTAssertEqual(asks("confirm('Four')", shop.page) as? Bool, false)
+    XCTAssertEqual(dialogs(shop).count, 1)
+    shop.views.call("load", ["id": Int64(1), "url": pages.url("/new").absoluteString]) { _ in }
+    XCTAssertEqual(asks("confirm('Five')", shop.page) as? Bool, false, "until the new page is there")
+    spin("the new page shows", until: { shop.page.address == pages.url("/new").absoluteString })
+    XCTAssertEqual(asks("confirm('Six')", shop.page) as? Bool, true)
+    XCTAssertEqual(dialogs(shop).count, 2)
+    XCTAssertEqual(dialogs(shop).last?["again"] as? Bool, false)
+  }
+
+  func testAnOpenDialogEndsWithItsPage() throws {
+    let pages = try LocalPages { _ in ("text/html", "<title>Docs</title>") }
+    let shop = try Popups(answer: ["accept": true])
+    for (method, args) in [
+      ("stop", [:]), ("load", ["url": pages.url("/b").absoluteString]), ("close", [:]),
+    ] as [(String, [String: Any])] {
+      load(pages.url("/a"), in: shop.page)
+      shop.waits = true
+      shop.told = []
+      var answer: Any??
+      shop.page.evaluateJavaScript("confirm('Stay?')") { value, _ in answer = .some(value) }
+      spin("the page asks", until: { shop.replies.count == 1 })
+      XCTAssertTrue(answer == nil)
+      shop.views.call(method, args.merging(["id": Int64(1)]) { $1 }) { _ in }
+      XCTAssertEqual(shop.told.filter { $0.method == "dialogEnded" }.count, 1, method)
+      spin("the page goes on", until: { answer != nil })
+      XCTAssertNotEqual(answer as? Bool, true)
+      shop.waits = false
+      shop.replies.removeFirst()()
+    }
+  }
+
+  func testLeavingAPageWithUnsavedInputAsksFirst() throws {
+    let pages = try LocalPages { path in
+      (
+        "text/html",
+        path == "/form"
+          ? self.button("") + "<script>onbeforeunload = () => 'You won a prize'</script>"
+          : "<title>Next</title>"
+      )
+    }
+    let shop = try Popups(answer: ["accept": false])
+    let next = pages.url("/next").absoluteString
+    load(pages.url("/form"), in: shop.page)
+    try press(shop.page, at: onButton)
+    RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+    shop.views.call("load", ["id": Int64(1), "url": next]) { _ in }
+    spin("Liquid asks", until: { !dialogs(shop).isEmpty })
+    XCTAssertEqual(dialogs(shop)[0]["kind"] as? String, "leave")
+    XCTAssertEqual(
+      dialogs(shop)[0]["text"] as? String, "Leave this page? Changes you made may not be saved.")
+    let last = { shop.told.last { $0.method == "status" }?.args }
+    spin("the page stays", until: { last()?["loading"] as? Bool == false && last()?["wished"] == nil })
+    XCTAssertEqual(shop.page.address, pages.url("/form").absoluteString)
+    shop.answer = ["accept": true]
+    shop.views.call("load", ["id": Int64(1), "url": next]) { _ in }
+    spin("the next page shows", until: { shop.page.address == next })
+  }
+
+  func testADialogOfASignInWindowIsASheetOnThatWindow() throws {
+    let pages = try LocalPages { path in
+      ("text/html", path == "/" ? self.button("window.popup = window.open('/signin', 's', 'width=400')") : "<title>Account</title>")
+    }
+    let shop = try Popups(answer: ["place": "window"])
+    load(pages.url("/"), in: shop.page)
+    try press(shop.page, at: onButton)
+    spin("the window shows the page", until: { shop.popup?.window?.subtitle == "Account" })
+    let popup = try XCTUnwrap(shop.popup)
+    let window = try XCTUnwrap(popup.window)
+    var answer: Any??
+    popup.evaluateJavaScript("confirm('Allow?')") { value, _ in answer = .some(value) }
+    if !window.isKeyWindow {
+      RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+      XCTAssertNil(window.attachedSheet, "a window in the background waits")
+      NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window)
+    }
+    spin("the sheet shows", until: { window.attachedSheet != nil })
+    XCTAssertNil(shop.window.attachedSheet)
+    XCTAssertTrue(dialogs(shop).isEmpty)
+    let sheet = try XCTUnwrap(window.attachedSheet)
+    XCTAssertTrue(words(sheet.contentView).contains("http://localhost:\(pages.port)"))
+    XCTAssertTrue(words(sheet.contentView).contains("Allow?"))
+    window.endSheet(sheet, returnCode: .alertFirstButtonReturn)
+    spin("the page is answered", until: { answer != nil })
+    XCTAssertEqual(answer as? Bool, true)
+    window.close()
+  }
+
+  private func words(_ view: NSView?) -> [String] {
+    guard let view else { return [] }
+    return ((view as? NSTextField).map { [$0.stringValue] } ?? []) + view.subviews.flatMap(words)
+  }
+
+  func testADialogFollowsItsPageIntoItsOwnWindowAndBack() throws {
+    let pages = try LocalPages { _ in ("text/html", "<title>Docs</title>") }
+    let shop = try Popups(answer: ["accept": true])
+    load(pages.url("/"), in: shop.page)
+    shop.waits = true
+    var answer: Any??
+    shop.page.evaluateJavaScript("confirm('Go on?')") { value, _ in answer = .some(value) }
+    spin("the page asks", until: { dialogs(shop).count == 1 })
+    shop.page.removeFromSuperview()
+    XCTAssertNil(done("separate", ["id": Int64(1), "open": true], in: shop.views))
+    let panel = try XCTUnwrap(shop.page.window)
+    XCTAssertEqual(shop.told.last?.method, "dialogEnded")
+    shop.waits = false
+    shop.replies.removeFirst()()
+    XCTAssertTrue(answer == nil, "the card that is gone answers no more")
+    NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: panel)
+    spin("the sheet shows", until: { panel.attachedSheet != nil })
+    XCTAssertNil(done("separate", ["id": Int64(1), "open": false], in: shop.views))
+    spin("the page is answered", until: { answer != nil })
+    XCTAssertEqual(dialogs(shop).count, 2)
+    XCTAssertEqual(answer as? Bool, true)
+  }
+
   func testAPopupWindowFitsTheScreenAndNamesItsHost() {
     let screen = NSSize(width: 1000, height: 700)
     XCTAssertEqual(

@@ -3,6 +3,7 @@ import WebKit
 
 let popupSize = NSSize(width: 500, height: 600)
 private let popupLeast = NSSize(width: 240, height: 160)
+private let plainScheme = "http://"
 private let besideTitle: CGFloat = 110
 
 struct BrowserPopup: Equatable {
@@ -36,12 +37,19 @@ func titleWidth(_ title: String) -> CGFloat {
 }
 
 func popupTitle(_ address: String?, width: CGFloat = .infinity) -> String {
-  guard let address, let url = URL(string: address), isWeb(url), let host = url.host else {
-    return "about:blank"
-  }
-  let place = host + (url.port.map { ":\($0)" } ?? "")
-  let scheme = url.scheme?.lowercased() == "https" ? "" : "http://"
-  return scheme + frontCut(place) { titleWidth(scheme + $0) <= width }
+  guard let address, let url = URL(string: address), isWeb(url),
+    let place = hostName(scheme: url.scheme, host: url.host, port: url.port ?? 0)
+  else { return blankPage }
+  let scheme = place.hasPrefix(plainScheme) ? plainScheme : ""
+  return scheme
+    + frontCut(String(place.dropFirst(scheme.count))) {
+      titleWidth(scheme + $0) <= width
+    }
+}
+
+func hostName(scheme: String?, host: String?, port: Int) -> String? {
+  guard let host, !host.isEmpty else { return nil }
+  return (scheme?.lowercased() == "https" ? "" : plainScheme) + host + (port == 0 ? "" : ":\(port)")
 }
 
 func frontCut(_ text: String, fits: (String) -> Bool) -> String {

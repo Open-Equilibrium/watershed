@@ -562,7 +562,7 @@ class RightPanels extends ChangeNotifier implements SideChats {
         });
       case BrowserRefused(:final url):
         _refuseLoopback(url);
-      case BrowserOffer():
+      case BrowserOffer() || BrowserDialog():
     }
   }
 
@@ -918,9 +918,14 @@ class ThreadRightPanel extends StatelessWidget {
       _ => false,
     },
     preview: tab is FilePanelTab && !tab.kept,
-    status: tab is ThreadPanelTab
-        ? sideChatStatus(panels._listedSide(tab.thread))
-        : null,
+    status: switch (tab) {
+      ThreadPanelTab(:final thread) => sideChatStatus(
+        panels._listedSide(thread),
+      ),
+      BrowserPanelTab(:final page) when panels._browsers.asks(page) =>
+        'asks you',
+      _ => null,
+    },
     icon: (context, selected) {
       final color = selected ? context.ws.textMuted : context.ws.textFaint;
       return switch (tab) {
@@ -928,6 +933,11 @@ class ThreadRightPanel extends StatelessWidget {
           panels._listedSide(thread),
           subagent: subagent,
           color: color,
+        ),
+        BrowserPanelTab(:final page) when panels._browsers.asks(page) => Icon(
+          LucideIcons.bell,
+          size: WsMetrics.iconSm,
+          color: context.ws.warning,
         ),
         _ => Icon(
           tab is FilePanelTab ? LucideIcons.file : tab.kind.icon,
