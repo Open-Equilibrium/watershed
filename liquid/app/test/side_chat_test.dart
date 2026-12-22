@@ -14,6 +14,7 @@ import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/session/assistant_citation.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
+import 'package:liquid/src/workspace/media_block.dart';
 
 import 'chat_kit.dart';
 import 'fake_backend.dart';
@@ -380,5 +381,90 @@ void main() {
     chat.host.openError = null;
     await tap(tester, inside(_pane, find.text('Try again')));
     expectOne(_sideComposer);
+  });
+
+  for (final hidden in [false, true]) {
+    testWidgets('closing a side chat keeps it with the text in its composer'
+        '${hidden ? ', also behind another tab' : ''}', (tester) async {
+      final chat = await chatIn(tester);
+      await chat.openPanel('Side chat');
+      await typeInto(tester, _sideComposer, 'a long question');
+      if (hidden) await chat.openPanel('Files');
+      await tap(tester, chat.tab('Side chat'), buttons: kSecondaryButton);
+      await tap(tester, find.text('Close'));
+      expectNone(chat.tab('Side chat'));
+      expect(chat.host.calls, isNot(contains(startsWith('delete unused'))));
+
+      await chat.state.openThread(chat.side, root: acmeRoot, host: chat.host);
+      await tester.pumpAndSettle();
+      expect(_text(tester, _sideComposer), 'a long question');
+      expect(_focused(tester, _sideComposer), isTrue);
+    });
+  }
+
+  testWidgets('closing a side chat keeps it with the files in its composer', (
+    tester,
+  ) async {
+    final chat = await chatIn(tester);
+    final pickFiles = MediaPlatform.pickFiles;
+    MediaPlatform.pickFiles = () async => [
+      MediaSource.bytes('notes.txt', Uint8List(3)),
+    ];
+    addTearDown(() => MediaPlatform.pickFiles = pickFiles);
+    await chat.openPanel('Side chat');
+    await tap(tester, inside(_pane, ChatBench.attach));
+    await tap(tester, find.text('Files…'));
+    await tap(tester, find.byTooltip('Close side chat'));
+    expect(chat.host.calls, isNot(contains(startsWith('delete unused'))));
+  });
+
+  testWidgets('a quote taken aside stays when its tab closes while the side '
+      'chat still starts', (tester) async {
+    final chat = await chatIn(tester);
+    final starting = chat.session.gates['sideChat'] = Completer();
+    unawaited(chat.state.thread.startSideChat(draft: 'About this: '));
+    await tester.pumpAndSettle();
+    await tap(tester, find.byTooltip('Close side chat'));
+    starting.complete();
+    await tester.pumpAndSettle();
+    expect(chat.session.sideChats, hasLength(1));
+    expect(chat.host.calls, isNot(contains(startsWith('delete unused'))));
+  });
+
+  testWidgets('a question that fails while its side chat still loads takes the '
+      'side chat along', (tester) async {
+    final chat = await chatIn(tester);
+    final starting = chat.session.gates['sideChat'] = Completer();
+    chat.session.asideError = 'The provider refused.';
+    await typeInto(tester, _mainComposer, '/side why?');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    starting.complete();
+    await tester.pumpAndSettle();
+    expectNone(chat.tab('Side chat'));
+    expect(chat.host.calls, contains(startsWith('delete unused')));
+    expect(_text(tester, _mainComposer), '/side why?');
+  });
+
+  testWidgets('a side chat that loads leaves the focus where the person took '
+      'it', (tester) async {
+    final chat = await chatIn(tester);
+    final starting = chat.session.gates['sideChat'] = Completer();
+    await typeInto(tester, _mainComposer, '/side why?');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(_mainComposer);
+    await tester.pump();
+    expect(_focused(tester, _mainComposer), isTrue);
+    starting.complete();
+    await tester.pumpAndSettle();
+    expectOne(_sideComposer);
+    expect(_focused(tester, _mainComposer), isTrue);
+
+    await chat.togglePanel();
+    await chat.togglePanel();
+    expect(_focused(tester, _sideComposer), isTrue);
   });
 }

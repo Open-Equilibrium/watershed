@@ -13,6 +13,7 @@ import 'package:liquid/src/agent/conversation_blocks.dart';
 import 'package:liquid/src/agent/held_list.dart';
 import 'package:liquid/src/agent/rail.dart';
 import 'package:liquid/src/agent/shell.dart';
+import 'package:liquid/src/agent/side_chat.dart';
 import 'package:liquid/src/workspace/document_find.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 import 'package:liquid/src/diff/diff_settings.dart';
@@ -256,6 +257,29 @@ void main() {
     await tester.pumpAndSettle();
     expect(login.calls, contains('send Go on'));
     expect(login.closed, isTrue);
+  });
+
+  testWidgets('/side in a conversation asks its question after the Page is '
+      'gone', (tester) async {
+    final kit = _Kit(tester);
+    final login = kit.on('thread-1', title: 'Fix login', messages: 1);
+    await kit.show([conversationAt('thread-1', 'Fix login')]);
+    final forks = login.gates['sideChat'] = Completer();
+    await tester.enterText(composerIn(tiles), '/side why?');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(tiles, findsNothing);
+    expect(kit.session.open.value.thread, 'thread-1');
+    forks.complete();
+    await tester.pump();
+    final side = login.sideChats.single;
+    expect(kit.host.sessions[side]?.calls, contains('send why?'));
+    await tester.pumpAndSettle();
+    expect(login.closed, isTrue);
+    expect(kit.host.calls, isNot(contains(startsWith('delete unused'))));
+    expect(find.byType(SideChatPane), findsOneWidget);
   });
 
   Future<void> commandEnter(WidgetTester tester, {bool option = false}) async {

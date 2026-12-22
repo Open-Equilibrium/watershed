@@ -218,7 +218,7 @@ class RightPanels extends ChangeNotifier implements SideChats {
   bool _sideTakesFocus(String thread) {
     if (_sideAwaitsFocus != thread) return false;
     _sideAwaitsFocus = null;
-    return true;
+    return focus.hasFocus;
   }
 
   @override

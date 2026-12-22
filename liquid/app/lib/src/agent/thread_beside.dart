@@ -104,6 +104,7 @@ abstract class ThreadBeside extends ChangeNotifier {
     final session? =>
       session.thread.starting.value ||
           session.thread.sending.value > 0 ||
+          session.thread.startingSideChat.value ||
           session.thread.draft && !session.composerDrafts.idle,
     null => false,
   };
@@ -139,7 +140,7 @@ abstract class ThreadBeside extends ChangeNotifier {
     final listed = main.listedThread(at.thread, host);
     if (listed == null) {
       if (!_checked) {
-        if (!_checking) unawaited(_recheck());
+        unawaited(_recheck());
         return follows ? _shown : ConversationPlace.loading;
       }
       drop();
@@ -178,6 +179,7 @@ abstract class ThreadBeside extends ChangeNotifier {
   }
 
   Future<void> _recheck() async {
+    if (_checking) return;
     _checking = true;
     _checked = await _list();
     _checking = false;
@@ -233,6 +235,7 @@ abstract class ThreadBeside extends ChangeNotifier {
     thread?.openFailed.addListener(sync);
     thread?.starting.addListener(startedOrNot);
     thread?.sending.addListener(_sent);
+    thread?.startingSideChat.addListener(_sent);
   }
 
   void _rebound() {
@@ -247,6 +250,7 @@ abstract class ThreadBeside extends ChangeNotifier {
     thread?.openFailed.removeListener(sync);
     thread?.starting.removeListener(startedOrNot);
     thread?.sending.removeListener(_sent);
+    thread?.startingSideChat.removeListener(_sent);
   }
 
   void _sent() {

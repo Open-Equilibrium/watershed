@@ -42,7 +42,8 @@ extension SideChatState on SessionState {
   Future<void> closeSideChat(ThreadKey key) async {
     final listed = _listedAt(key);
     if (listed?.thread.signals.sideChatOf == null ||
-        startingSideChats.value.contains(key.thread)) {
+        startingSideChats.value.contains(key.thread) ||
+        composerDrafts.holds(draftOfThread(key))) {
       return;
     }
     await _deleteUnused(listed!.host, listed.root, key);
@@ -87,8 +88,8 @@ extension SideChatActions on ThreadSession {
       );
       return false;
     }
-    if (_startingSideChat) return false;
-    _startingSideChat = true;
+    if (startingSideChat.value) return false;
+    startingSideChat.value = true;
     final side = (environment: key.environment, thread: _newThreadId());
     main.startingSideChats.value = {
       ...main.startingSideChats.value,
@@ -129,13 +130,14 @@ extension SideChatActions on ThreadSession {
       if (forked) unawaited(main._deleteUnused(host!, root!, side));
       return false;
     } finally {
-      _startingSideChat = false;
+      startingSideChat.value = false;
       main.startingSideChats.value = {
         for (final starting in main.startingSideChats.value)
           if (starting != side.thread) starting,
       };
     }
-    if (!sides.holdsSideChat(key, side.thread)) {
+    if (!sides.holdsSideChat(key, side.thread) &&
+        !main.composerDrafts.holds(draftOfThread(side))) {
       unawaited(main._deleteUnused(host!, root!, side));
     }
     return true;

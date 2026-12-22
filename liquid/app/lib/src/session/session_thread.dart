@@ -23,13 +23,13 @@ class ThreadSession {
   bool draft;
   bool startAttempted = false;
   int _issuePicks = 0;
-  bool _startingSideChat = false;
   Future<bool>? _modelChange;
   BridgeModelChoice? _modelInEffect;
   bool newAgent = false;
   bool builtIn = false;
   bool renameOnAttach = false;
   final starting = ValueNotifier(false);
+  final startingSideChat = ValueNotifier(false);
   final sending = ValueNotifier(0);
   final openFailed = ValueNotifier(false);
   HostBackend? host;

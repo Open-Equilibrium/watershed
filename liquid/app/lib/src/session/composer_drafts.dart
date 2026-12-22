@@ -146,6 +146,11 @@ class ComposerDrafts extends ChangeNotifier {
     notifyListeners();
   }
 
+  bool holds(DraftKey key) =>
+      (_kept.live.where((drafts) => drafts._key == key).firstOrNull ?? this)
+          ._preview(key) !=
+      null;
+
   DraftPreview? _preview(DraftKey key) {
     final open = key == _key;
     final text = (open ? _composer.value : _stored[key])?.text ?? '';
