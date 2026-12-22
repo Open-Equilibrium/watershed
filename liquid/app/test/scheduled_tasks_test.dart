@@ -47,6 +47,28 @@ final _onWebhook = BridgeSchedule(
   weekdays: Int64List(0),
 );
 
+final _triage = scheduledTaskOf(
+  'a',
+  'Triage',
+  schedule: _onWebhook,
+  delivery: null,
+  setup: _setup(),
+  webhook: const BridgeWebhookSettings(
+    signature: BridgeWebhookSignature(
+      header: 'x-hub-signature-256',
+      encoding: 'hex',
+      prefix: 'sha256=',
+    ),
+    filters: [
+      BridgeWebhookFilter(
+        path: 'body.action',
+        test: BridgeFilterTest.in_,
+        values: ['opened', 'edited'],
+      ),
+    ],
+  ),
+);
+
 void main() {
   late FakeAgentHost mac;
   late FakeAgentHost mini;
@@ -378,29 +400,7 @@ void main() {
 
   testWidgets('a webhook task shows its address and signature, asks before the '
       'address changes, and checks its filters', (tester) async {
-    await show(tester, [
-      scheduledTaskOf(
-        'a',
-        'Triage',
-        schedule: _onWebhook,
-        delivery: null,
-        setup: _setup(),
-        webhook: const BridgeWebhookSettings(
-          signature: BridgeWebhookSignature(
-            header: 'x-hub-signature-256',
-            encoding: 'hex',
-            prefix: 'sha256=',
-          ),
-          filters: [
-            BridgeWebhookFilter(
-              path: 'body.action',
-              test: BridgeFilterTest.in_,
-              values: ['opened', 'edited'],
-            ),
-          ],
-        ),
-      ),
-    ]);
+    await show(tester, [_triage]);
     expectOne(find.text('On webhook · listening'));
     await choose(tester, 'Triage', 'Edit');
     expectOne(find.textContaining('/api/hooks/a/token-0'));
@@ -451,6 +451,31 @@ void main() {
       ('headers.x-event', BridgeFilterTest.exists),
     );
     expect(filter.values, isEmpty);
+  });
+
+  testWidgets('a task asked for from its message opens with every field', (
+    tester,
+  ) async {
+    await show(tester, const []);
+    await tester.pumpWidget(const SizedBox());
+    mac.scheduledTaskList = [_triage];
+    state.taskAsked.value = (address: null, task: 'a');
+    await pumpApp(
+      tester,
+      Scaffold(
+        body: ScheduledTasksPane(state: state, onLeave: () => left++),
+      ),
+      size: const Size(800, 900),
+    );
+    await tester.pumpAndSettle();
+    expectOne(find.text('Edit task'));
+    expectOne(find.widgetWithText(TextField, 'Read the feeds of Triage.'));
+    expectOne(find.bySemanticsLabel('Project: Acme API'));
+    expectOne(find.bySemanticsLabel(RegExp('^Destination: ')));
+    expectOne(find.byKey(const Key('permissions')));
+    expectOne(find.textContaining('/api/hooks/a/token-0'));
+    expectOne(find.text('x-hub-signature-256'));
+    expectOne(find.text('opened, edited'));
   });
 
   testWidgets('a saved filter keeps its values unless its row is edited', (
