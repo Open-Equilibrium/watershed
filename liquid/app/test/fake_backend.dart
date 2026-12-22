@@ -966,6 +966,10 @@ class FakeAgentHost with CallHooks implements HostBackend {
   Future<void> removeProviderModel(String instance, String model) =>
       _asked('removeProviderModel', 'remove model $instance $model');
 
+  @override
+  Future<void> unusedHomeRead(String instance) =>
+      _asked('unusedHomeRead', 'read unused home $instance');
+
   BridgeForceStop forceStopped = const BridgeForceStop(
     end: BridgeForceStopEnd.stopped,
     sharedWith: 0,

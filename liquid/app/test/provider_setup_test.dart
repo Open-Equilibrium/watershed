@@ -54,6 +54,7 @@ BridgeProviderStatus _status(
   bool enabled = true,
   List<String>? models,
   bool removable = false,
+  BridgeUnusedHome? unused,
 }) => BridgeProviderStatus(
   instance: instance,
   driver: driver,
@@ -64,6 +65,7 @@ BridgeProviderStatus _status(
   setup: setup,
   customModels: models,
   removable: removable,
+  unusedHome: unused,
 );
 
 BridgeProviderSetup _installs(
@@ -710,7 +712,31 @@ void main() {
     ) async {
       await show(tester, [_status(null)]);
       await tap(tester, find.text('Add…'));
-      expectOne(find.textContaining("Holds this account's sign-in and threads."));
+      expectOne(
+        find.textContaining("Holds this account's sign-in and threads."),
+      );
+    });
+
+    testWidgets('say once what their own folder held and where it goes', (
+      tester,
+    ) async {
+      BridgeProviderStatus work([BridgeUnusedHome? unused]) =>
+          _status(null, instance: 'codex_work', name: 'Work', unused: unused);
+      await show(tester, [
+        work(
+          const BridgeUnusedHome(
+            folder: '/Users/me/.codex-work',
+            holds: ['AGENTS.md', 'config.toml', 'skills'],
+          ),
+        ),
+      ]);
+      expectOne(find.textContaining('threads in /Users/me/.codex-work are'));
+      expectOne(find.textContaining('AGENTS.md, config.toml, skills.'));
+      expectOne(find.textContaining('you still need in Capabilities.'));
+      host.providerStatusList = [work()];
+      await tap(tester, find.text('Got it'));
+      expect(host.calls, contains('read unused home codex_work'));
+      expectNone(find.textContaining('/Users/me/.codex-work'));
     });
 
     testWidgets('are added with an id of their own and no credential', (

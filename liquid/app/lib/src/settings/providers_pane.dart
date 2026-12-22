@@ -271,6 +271,9 @@ class _ProvidersPaneState extends HostPaneState<ProvidersPane> {
                   : host.removeProviderModel(status.instance, model),
             ),
           ),
+          onUnusedRead: () => unawaited(
+            _change(status, (host) => host.unusedHomeRead(status.instance)),
+          ),
           access: _access[status.instance] ?? status.usageAccess ?? false,
           onAccess: (allowed) =>
               unawaited(_setAccess(status.instance, allowed)),
@@ -369,6 +372,7 @@ class _ProviderStatusRow extends StatelessWidget {
     required this.onEnabled,
     required this.onRemove,
     required this.onModel,
+    required this.onUnusedRead,
   });
 
   final HostBackend host;
@@ -383,6 +387,7 @@ class _ProviderStatusRow extends StatelessWidget {
   final ValueChanged<bool> onEnabled;
   final VoidCallback onRemove;
   final void Function(String model, {required bool added}) onModel;
+  final VoidCallback onUnusedRead;
 
   @override
   Widget build(BuildContext context) {
@@ -444,6 +449,20 @@ class _ProviderStatusRow extends StatelessWidget {
               'Reset because they used ${status.name}: ${reset.join(', ')}.',
               style: smallStyle(ws.textMuted),
             ),
+          ),
+        if (status.unusedHome case final unused?)
+          WarningNotice(
+            unusedHomeText(unused),
+            info: true,
+            actions: [
+              SecondaryButton(
+                focusable: true,
+                label: 'Got it',
+                semanticsLabel:
+                    'Got it, ${status.name} does not use ${unused.folder}',
+                onPressed: onUnusedRead,
+              ),
+            ],
           ),
         if (status.setup case final offer?)
           ProviderSetupLines(

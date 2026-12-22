@@ -313,6 +313,9 @@ class HostBackend {
   Future<void> removeProviderModel(String instance, String model) =>
       _host.removeProviderModel(instance: instance, model: model);
 
+  Future<void> unusedHomeRead(String instance) =>
+      _host.unusedHomeRead(instance: instance);
+
   Future<BridgeForceStop> forceStop(String thread) =>
       _host.forceStop(thread: thread);
 

@@ -17,6 +17,12 @@ const addProviderText = SettingText(
   'Add an account or configure another provider on this agent host.',
 );
 
+String unusedHomeText(BridgeUnusedHome unused) =>
+    'Only the sign-in and threads in ${unused.folder} are used. Liquid '
+    'manages the rest for this account, so these do not apply here: '
+    '${unused.holds.join(', ')}. Add the instructions, skills and MCP servers '
+    'you still need in Capabilities.';
+
 const _codex = 'codex';
 const _claude = 'claudeAgent';
 const _registry = 'acpRegistry';
