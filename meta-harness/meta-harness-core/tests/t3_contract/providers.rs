@@ -91,9 +91,20 @@ async fn instances(host: &remote::Host) {
         let change = InstanceChange::Enable(on);
         host.change_provider("codex", change).await.unwrap();
     };
-    codex(false).await;
-    codex(true).await;
-    assert_eq!(host.text_generation_model().await.unwrap(), model);
+    let model = model.expect("T3's default model");
+    assert_eq!(model.instance, "codex");
+    for used in [Some(&model), None] {
+        host.set_source_control_writer_model(used).await.unwrap();
+        host.set_fallback_model(used).await.unwrap();
+        codex(false).await;
+        let moved = host.text_generation_model().await.unwrap().unwrap();
+        assert_eq!(moved.instance, "claudeAgent");
+        assert_eq!(host.source_control_writer_model().await.unwrap(), None);
+        assert_eq!(host.fallback_model().await.unwrap(), None);
+        codex(true).await;
+        assert_eq!(host.text_generation_model().await.unwrap(), Some(moved));
+    }
+    host.set_text_generation_model(&model).await.unwrap();
 }
 
 async fn until(

@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use super::{Host, each};
 use crate::t3::Client;
 
+const TEXT_GENERATION: &str = "textGenerationModelSelection";
 const REGISTRY: &str = "acpRegistry";
 const MODEL_LENGTH: usize = 256;
 const ID_LENGTH: usize = 64;
@@ -121,7 +122,6 @@ pub(crate) async fn change(
 ) -> Result<(), String> {
     let config = client.call("server.getConfig", json!({})).await?;
     let settings = &config["settings"];
-    let mut patch = json!({});
     let (operation, entry) = match wanted {
         InstanceChange::Add(new) => ("create", Some(new_entry(&config, instance, new)?)),
         InstanceChange::Remove => {
@@ -135,13 +135,6 @@ pub(crate) async fn change(
             entry["enabled"] = json!(on);
             if let Some(own) = entry.get_mut("config").and_then(Value::as_object_mut) {
                 own.remove("enabled");
-            }
-            if !on && settings["textGenerationModelSelection"]["instanceId"] == instance {
-                patch["textGenerationModelSelection"] = json!({
-                    "instanceId": "codex",
-                    "model": "gpt-6-luna",
-                    "options": [{"id": "reasoningEffort", "value": "low"}],
-                });
             }
             ("upsert", Some(entry))
         }
@@ -167,7 +160,37 @@ pub(crate) async fn change(
             ("upsert", Some(entry))
         }
     };
-    save_instance(client, patch, operation, instance, entry).await
+    let freed = matches!(
+        wanted,
+        InstanceChange::Remove | InstanceChange::Enable(false)
+    );
+    let mut patch = json!({});
+    for choice in [
+        "fallbackModelSelection",
+        "sourceControlWriterModelSelection",
+    ] {
+        if freed && names(&config, choice, instance) {
+            patch[choice] = Value::Null;
+        }
+    }
+    save_instance(client, patch, operation, instance, entry).await?;
+    if freed && names(&config, TEXT_GENERATION, instance) {
+        let config = client.call("server.getConfig", json!({})).await?;
+        if !names(&config, TEXT_GENERATION, instance) {
+            let next = &config["settings"][TEXT_GENERATION];
+            client
+                .call(
+                    "server.updateSettings",
+                    json!({"patch": {TEXT_GENERATION: next}}),
+                )
+                .await?;
+        }
+    }
+    Ok(())
+}
+
+fn names(config: &Value, choice: &str, instance: &str) -> bool {
+    config["settings"][choice]["instanceId"] == instance
 }
 
 fn new_model<'a>(

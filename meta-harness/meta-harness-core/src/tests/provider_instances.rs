@@ -30,22 +30,35 @@ fn config() -> Value {
     })
 }
 
-async fn written(instance: &str, wanted: InstanceChange) -> Result<Value, String> {
-    let fake = Fake::start(|tag, _, id| {
-        vec![ok(
-            id,
-            if tag == "server.getConfig" {
-                config()
-            } else {
-                json!({})
-            },
-        )]
+async fn asked(
+    config: Value,
+    generated: Value,
+    instance: &str,
+    wanted: InstanceChange,
+) -> (Result<(), String>, Vec<Value>) {
+    let saved = std::sync::atomic::AtomicBool::new(false);
+    let fake = Fake::start(move |tag, _, id| {
+        let mut answer = json!({});
+        if tag == "server.updateSettings" {
+            saved.store(true, std::sync::atomic::Ordering::SeqCst);
+        } else {
+            answer = config.clone();
+            if saved.load(std::sync::atomic::Ordering::SeqCst) {
+                answer["settings"]["textGenerationModelSelection"] = generated.clone();
+            }
+        }
+        vec![ok(id, answer)]
     })
     .await;
-    change(&fake.client().await, instance, &wanted).await?;
-    let mut sent = fake.payloads("server.updateSettings");
-    assert_eq!(sent.len(), 1);
-    Ok(sent.remove(0))
+    let done = change(&fake.client().await, instance, &wanted).await;
+    (done, fake.payloads("server.updateSettings"))
+}
+
+async fn written(instance: &str, wanted: InstanceChange) -> Result<Value, String> {
+    let kept = config()["settings"]["textGenerationModelSelection"].clone();
+    let (done, mut sent) = asked(config(), kept, instance, wanted).await;
+    assert_eq!(sent.len(), usize::from(done.is_ok()), "{done:?}: {sent:?}");
+    done.map(|()| sent.remove(0))
 }
 
 fn new(driver: &str) -> NewInstance {
@@ -104,7 +117,7 @@ async fn only_an_added_instance_can_be_removed() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_switch_keeps_the_instance_and_frees_the_text_generation_model() {
+async fn the_switch_keeps_the_instance_and_its_settings() {
     let on = written("claude_work", InstanceChange::Enable(true))
         .await
         .unwrap();
@@ -114,13 +127,6 @@ async fn the_switch_keeps_the_instance_and_frees_the_text_generation_model() {
     assert_eq!(instance["config"].get("enabled"), None);
     assert_eq!(instance["config"]["homePath"], "/w");
     assert_eq!(instance["environment"][0]["valueRedacted"], true);
-    let off = written("claude_work", InstanceChange::Enable(false))
-        .await
-        .unwrap();
-    assert_eq!(
-        off["patch"]["textGenerationModelSelection"]["instanceId"],
-        "codex"
-    );
     let other = written("codex", InstanceChange::Enable(false))
         .await
         .unwrap();
@@ -135,6 +141,45 @@ async fn the_switch_keeps_the_instance_and_frees_the_text_generation_model() {
             .unwrap_err()
             .contains("gone")
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_instance_switched_off_or_removed_frees_every_model_choice_that_names_it() {
+    let chosen = |instance: &str, model: &str| json!({"instanceId": instance, "model": model});
+    let mut used = config();
+    for choice in [
+        "fallbackModelSelection",
+        "sourceControlWriterModelSelection",
+    ] {
+        used["settings"][choice] = chosen("claude_work", "haiku");
+    }
+    let next = chosen("claudeAgent", "claude-haiku-5-5");
+    for wanted in [InstanceChange::Enable(false), InstanceChange::Remove] {
+        let (done, sent) = asked(used.clone(), next.clone(), "claude_work", wanted.clone()).await;
+        assert_eq!(done, Ok(()));
+        assert_eq!(sent.len(), 2, "{sent:?}");
+        assert_eq!(
+            sent[0]["patch"],
+            json!({"fallbackModelSelection": null, "sourceControlWriterModelSelection": null}),
+            "{wanted:?}"
+        );
+        assert_eq!(
+            sent[1],
+            json!({"patch": {"textGenerationModelSelection": next}})
+        );
+    }
+    let mut codex = config();
+    let selected = chosen("codex", "gpt-6");
+    codex["settings"]["textGenerationModelSelection"] = selected.clone();
+    for (generated, saves) in [(next, 2), (selected, 1)] {
+        let off = InstanceChange::Enable(false);
+        let (done, sent) = asked(codex.clone(), generated.clone(), "codex", off).await;
+        assert_eq!((done, sent.len()), (Ok(()), saves), "{sent:?}");
+        assert_eq!(sent[0]["patch"], json!({}));
+        if let Some(moved) = sent.get(1) {
+            assert_eq!(moved["patch"]["textGenerationModelSelection"], generated);
+        }
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
