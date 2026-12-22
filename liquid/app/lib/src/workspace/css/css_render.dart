@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'css_box.dart';
+import 'css_control.dart';
 import 'css_input.dart';
 import 'css_kinds.dart';
 import 'css_scene.dart';
@@ -176,8 +177,10 @@ class RenderScene extends RenderBox
         BoxConstraints.tight(data.content ? box.fieldRect.size : box.size),
         parentUsesSize: data.content,
       );
-      data.offset =
-          box.global + (data.content ? box.fieldRect.topLeft : Offset.zero);
+      if (data.content) {
+        box.childPlace = fieldPlace(box, child, scene.measure.shaper);
+      }
+      data.offset = box.global + (data.content ? box.childPlace : Offset.zero);
     }
   }
 
@@ -206,7 +209,7 @@ class RenderScene extends RenderBox
     final box = _field(position);
     final child = box?.child;
     if (box == null || child == null) return false;
-    final local = scene.toLocal(box, position) - box.fieldRect.topLeft;
+    final local = scene.toLocal(box, position) - box.childPlace;
     return result.addWithPaintOffset(
       offset: position - local,
       position: position,

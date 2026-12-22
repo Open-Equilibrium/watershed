@@ -78,10 +78,7 @@ final class SvgEffects {
     final target = shapeNamed(box, clipNamed(box), 'clipPath')!;
     if (!ink.spendMarks(target.all.length)) return source();
     if (!_open.add(target)) return source();
-    canvas.saveLayer(null, Paint());
-    source();
-    canvas.saveLayer(null, Paint()..blendMode = BlendMode.dstIn);
-    _within(canvas, space, (_) {
+    void shape() => _within(canvas, space, (_) {
       final plain = (bounds: space.bounds, view: space.view, place: null);
       clip(canvas, target, plain, () {
         if (shapeMatrix(target, space.view) case final matrix?) {
@@ -94,11 +91,9 @@ final class SvgEffects {
           solid(canvas, child);
         }
       });
+      _open.remove(target);
     });
-    canvas
-      ..restore()
-      ..restore();
-    _open.remove(target);
+    cutBy(canvas, shape, source);
   }
 
   void _cut(Canvas canvas, Path path, VoidCallback source) {
@@ -111,20 +106,15 @@ final class SvgEffects {
 
   void mask(Canvas canvas, Box box, SvgSpace space, VoidCallback source) {
     if (!masking(box)) return source();
-    canvas.saveLayer(null, Paint());
-    source();
-    canvas.saveLayer(null, Paint()..blendMode = BlendMode.dstIn);
     final wide = strokes(box) ? strokeOf(box, space.view.size) / 2 : 0.0;
-    paintMask(
+    void shape() => paintMask(
       canvas,
       space.bounds.inflate(wide),
       box,
       ink,
       (canvas, id, mode) => masked(canvas, box, id, mode, space),
     );
-    canvas
-      ..restore()
-      ..restore();
+    cutBy(canvas, shape, source);
   }
 
   static bool masking(Box box) => box.style

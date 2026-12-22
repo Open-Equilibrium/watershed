@@ -11,6 +11,7 @@ import 'css_ink.dart';
 import 'css_line.dart';
 import 'css_lines.dart';
 import 'css_shape.dart';
+import 'css_space.dart';
 import 'css_style.dart';
 import 'css_value.dart';
 
@@ -89,7 +90,7 @@ final class TextInk {
   }
 
   Rect _snapped(Offset at, Box text, Rect rect) =>
-      ink.snap(rect.shift(at), text.global - at);
+      ink.snap(rect.shift(at), seatOf(text) - at);
 
   Map<Box, List<BoxPart>> _fragments(Box text) {
     final made = Map<Box, List<BoxPart>>.identity();
@@ -216,8 +217,8 @@ final class TextInk {
   }
 
   Offset _level(Box text, TextPart part) => part.stood == null
-      ? Offset(0, level(text.global.dy + part.baseline))
-      : Offset(0, -level(text.global.dx + text.size.width - part.baseline));
+      ? Offset(0, level(seatOf(text).dy + part.baseline))
+      : Offset(0, -level(seatOf(text).dx + text.size.width - part.baseline));
 
   void _words(
     Canvas canvas,

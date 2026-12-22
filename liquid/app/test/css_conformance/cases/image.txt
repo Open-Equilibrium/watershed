@@ -77,3 +77,9 @@
 .a { width: 60px; height: 60px; border-radius: 50%; object-fit: cover; display: block; }
 ---
 <div className="page"><img className="a" src="./photo.png" alt="" /></div>
+
+=== rounded-pictures-with-padding paint=1
+.page { padding: 4px; } img, canvas { display: block; width: 40px; height: 26px; margin-bottom: 4px; border-radius: 12px; background: #dff; padding: 4px; border: 2px solid #369; }
+.b { padding: 2px 9px 0 0; border: 0; }
+---
+<div className="page"><img src="./photo.png" /><img className="b" src="./photo.png" /></div>

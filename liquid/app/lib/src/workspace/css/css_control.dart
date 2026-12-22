@@ -1,11 +1,13 @@
 import 'dart:math' as math;
 
-import 'package:flutter/painting.dart';
+import 'package:flutter/rendering.dart';
 
 import 'css_box.dart';
+import 'css_ink.dart';
 import 'css_inner.dart';
 import 'css_kinds.dart';
 import 'css_shape.dart';
+import 'css_space.dart';
 import 'css_style.dart';
 import 'css_value.dart';
 
@@ -134,7 +136,7 @@ double textHeight(CssStyle style, TextShaper shaper) =>
     case Control.text:
       final tall = textHeight(style, shaper);
       final wide = lettersWide(style, shaper, sizeOf(box));
-      return (Size(wide, tall), textBaseline(tall, strut));
+      return (Size(wide, tall), _writtenBaseline(tall, strut));
     case Control.area:
       final bar = style.scrollsY ? 16.0 * style.zoom : 0.0;
       final cols = math.max(1.0, number(box.props['cols'], 20));
@@ -164,7 +166,7 @@ double textHeight(CssStyle style, TextShaper shaper) =>
       return (Size(style.upended ? 0 : innerWidth(box, shaper), 0), -1);
     case Control.editor:
       final tall = textHeight(style, shaper);
-      return (Size(0, tall), textBaseline(tall, strut));
+      return (Size(0, tall), _writtenBaseline(tall, strut));
     case Control.spin:
       return (Size(hasLook(style) ? 11 * style.zoom : 0, 0), -1);
     case Control.cancel:
@@ -183,6 +185,9 @@ double textHeight(CssStyle style, TextShaper shaper) =>
 double textBaseline(double tall, Shaped strut) =>
     ((tall - strut.ascent - strut.descent) / 2 + 1e-4).floorToDouble() +
     strut.ascent;
+
+double _writtenBaseline(double tall, Shaped strut) =>
+    (tall - strut.tall) / 2 + textBaseline(strut.tall, strut);
 
 double? controlBaseline(Box box, Control control, TextShaper shaper) {
   switch (control) {
@@ -203,6 +208,26 @@ double? controlBaseline(Box box, Control control, TextShaper shaper) {
     case _:
       return null;
   }
+}
+
+Offset fieldPlace(Box box, RenderBox child, TextShaper shaper) {
+  final place = box.fieldRect.topLeft;
+  final own = box.writes
+      ? child.getDistanceToBaseline(TextBaseline.alphabetic, onlyReal: true)
+      : null;
+  if (own == null) return place;
+  final (style, editor) = (box.style, box.inside(editorTag));
+  final strut = shaper.strut(style);
+  final base = box.tag == 'textarea'
+      ? box.contentRect.top + textBaseline(shaper.lineHeight(style), strut)
+      : editor == null
+      ? controlBaseline(box, Control.text, shaper)!
+      : (editor.global - box.global).dy +
+            controlBaseline(editor, Control.editor, shaper)!;
+  return Offset(
+    place.dx - strut.lead,
+    base + level(seatOf(box).dy + base) - (own * 64).roundToDouble() / 64,
+  );
 }
 
 typedef Choice = ({

@@ -15,6 +15,7 @@ import 'css_measure.dart';
 import 'css_native.dart';
 import 'css_replaced.dart';
 import 'css_shadow.dart';
+import 'css_space.dart';
 import 'css_svg.dart';
 import 'css_table_border.dart';
 import 'css_text.dart';
@@ -34,7 +35,12 @@ final class ContentPainter {
       : paintOutline(canvas, ink, _snapped(at, box, box.rect), box);
 
   Rect _snapped(Offset at, Box box, Rect rect) =>
-      ink.snap(rect.shift(at), box.global - at);
+      ink.snap(rect.shift(at), seatOf(box) - at);
+
+  RRect _filled(Offset at, Box box) => insetShape(
+    box.style.shape(_snapped(at, box, box.rect)),
+    box.border + box.padding,
+  );
 
   void _behind(Canvas canvas, Offset at, Box box) {
     final area = _snapped(at, box, box.rect);
@@ -88,18 +94,21 @@ final class ContentPainter {
     final space = box.contentRect.shift(at);
     switch (box.tag) {
       case 'svg':
-        final by = _snapped(at, box, box.rect).topLeft - box.rect.topLeft - at;
-        SvgPainter(
-          box,
-          measure.shaper,
-        ).paint(canvas, space.shift(by), clipped: box.clips);
+        final whole = _snapped(at, box, box.rect);
+        final by = whole.topLeft - box.rect.topLeft - at;
+        SvgPainter(box, measure.shaper).paint(
+          canvas,
+          space.shift(by),
+          clipped: box.clips,
+          shape: box.clips ? _filled(at, box) : null,
+        );
       case 'img':
         _image(canvas, _snapped(at, box, box.contentRect), at, box);
       case 'canvas':
         if (box.drawing case (final picture, final isolated)) {
           canvas
             ..save()
-            ..clipRRect(innerShape(box, at))
+            ..clipRRect(_filled(at, box))
             ..translate(space.left, space.top)
             ..scale(box.style.zoom);
           if (isolated) canvas.saveLayer(null, Paint());
@@ -147,7 +156,7 @@ final class ContentPainter {
       canvas,
       Offset(
         start + left,
-        space.top - box.contentRect.top + base + level(box.global.dy + base),
+        space.top - box.contentRect.top + base + level(seatOf(box).dy + base),
       ),
     );
     canvas.restore();
@@ -157,7 +166,7 @@ final class ContentPainter {
     final size = Size(image.width.toDouble(), image.height.toDouble());
     canvas
       ..save()
-      ..clipRRect(innerShape(box, at))
+      ..clipRRect(_filled(at, box))
       ..drawImageRect(
         image,
         Offset.zero & size,
@@ -177,7 +186,7 @@ final class ContentPainter {
       final fit = box.style.str('object-fit', 'fill');
       canvas
         ..save()
-        ..clipRRect(innerShape(box, at));
+        ..clipRRect(_filled(at, box));
       final size = concrete(measure.natural(drawing)!, space.size);
       final placed = fitted(space, size, fit, box);
       SvgPainter(drawing, measure.shaper).paint(canvas, placed);
@@ -209,7 +218,7 @@ final class ContentPainter {
         inner.top +
         textBaseline(shaper.lineHeight(box.style), shaper.strut(box.style));
     final down = baselineOf(box, shaper, last: false) ?? empty;
-    final y = down + level(box.global.dy + down);
+    final y = down + level(seatOf(box).dy + down);
     final x = box.style.rtl ? box.size.width : 0.0;
     paintOutsideMarker(canvas, at + Offset(x, y), box, shaper);
   }

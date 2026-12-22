@@ -217,3 +217,9 @@
   <div className="scene"><div className="group"><div className="a" /><div className="b" /></div></div>
   <div className="scene"><div className="group flat"><div className="a" /><div className="b" /></div></div>
 </div>
+
+=== turned-boxes-start-on-whole-dots paint=1
+.page { padding: 3.4px 2.7px; } div div, svg { width: 20px; height: 12px; background: #369; margin-bottom: 7.3px; display: block; font: 8px Ahem; color: #c33; }
+.a { transform: rotate(90deg); } .b { transform: scale(1.5, 1); margin-left: 8.4px; } .c { transform: rotate(90deg) translate(1.3px, 0.4px); border: 1px solid #000; } .d { transform: translate(0.3px, 0.2px); } .page .e { width: 6.4px; height: 5.3px; margin: 2.3px; background: #fc0; }
+---
+<div className="page"><div className="a">X</div><div className="b">XX<div className="e" /></div><div className="c"><div className="e" /></div><div className="d">X</div><svg className="a" viewBox="0 0 20 12"><rect x="2" y="2" width="9" height="6" fill="#fc0" /></svg><div className="a"><div className="e a" /></div></div>

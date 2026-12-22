@@ -17,6 +17,16 @@ abstract interface class Drawing {
   void paint(Canvas canvas, Rect rect, double zoom);
 }
 
+void cutBy(ui.Canvas canvas, void Function() shape, void Function() source) {
+  canvas.saveLayer(null, ui.Paint());
+  shape();
+  canvas.saveLayer(null, ui.Paint()..blendMode = ui.BlendMode.srcIn);
+  source();
+  canvas
+    ..restore()
+    ..restore();
+}
+
 double level(double place) => place.roundToDouble() - place;
 
 final class AppInk {

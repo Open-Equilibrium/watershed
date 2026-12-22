@@ -5,6 +5,7 @@ import 'package:flutter/painting.dart' show MatrixUtils;
 import 'package:vector_math/vector_math_64.dart' show Matrix4, Vector3, Vector4;
 
 import 'css_box.dart';
+import 'css_ink.dart';
 import 'css_value.dart';
 
 Matrix4? _own(Box box) {
@@ -37,6 +38,32 @@ Matrix4? boxMatrix(Box box) => switch (_own(box)) {
   final matrix? => _flat(matrix),
   null => null,
 };
+
+Matrix4? _turn(Box box) {
+  final matrix = box.style.transformed ? boxMatrix(box) : null;
+  if (matrix == null) return null;
+  final storage = matrix.storage;
+  final plain = Matrix4.translationValues(storage[12], storage[13], 0);
+  return matrix == plain ? null : matrix;
+}
+
+Offset seatOf(Box box) {
+  for (Box? up = box.owner; up != null; up = up.anchor?.owner) {
+    if (_turn(up) != null) return box.global - up.global;
+  }
+  return box.global;
+}
+
+Offset seated(Box box) {
+  if (_turn(box) == null) return Offset.zero;
+  final outer = box.anchor == null ? box.global : box.global - _origin(box);
+  return Offset(level(outer.dx), level(outer.dy));
+}
+
+Offset _origin(Box box) {
+  final parent = box.anchor!;
+  return parent.global - seatOf(parent);
+}
 
 bool inSpace(Box box) => box.parent?.style.deepens ?? false;
 

@@ -234,12 +234,13 @@ class _TextState extends State<_Text> implements CssTextControl {
   Widget build(BuildContext context) {
     final box = widget.box;
     final long = box.tag == 'textarea';
-    final (:style, :hint, :down) = _dressed(long: long);
+    final (:style, :hint) = _dressed(long: long);
     final field = TextField(
       controller: _text,
       focusNode: _focus,
       scrollController: _scroll,
       enabled: !box.disabled,
+      clipBehavior: Clip.none,
       readOnly: box.props['readOnly'] == true,
       obscureText: box.kind == 'password',
       maxLines: long ? null : 1,
@@ -271,19 +272,26 @@ class _TextState extends State<_Text> implements CssTextControl {
       onSubmitted: long ? null : (_) => _input.submitted(box),
     );
     final label = box.word('aria-label');
-    final placed = Transform.translate(
-      offset: Offset(0, down),
-      child: Align(
-        alignment: long ? Alignment.topLeft : Alignment.centerLeft,
-        child: label != null ? Semantics(label: label, child: field) : field,
-      ),
+    final placed = Align(
+      alignment: long ? Alignment.topLeft : Alignment.centerLeft,
+      child: label != null ? Semantics(label: label, child: field) : field,
     );
+    final edged = long
+        ? placed
+        : ClipRect(
+            clipper: _Edge(
+              _focus,
+              widget.shaper.strut(box.style).lead,
+              caretGap + box.style.zoom,
+            ),
+            child: placed,
+          );
     return _offered
         ? _offers.around(
             math.max(140, box.size.width / _input.scene.scale),
-            placed,
+            edged,
           )
-        : placed;
+        : edged;
   }
 
   Widget? _hint(TextStyle? style, {required bool long}) {
@@ -303,23 +311,37 @@ class _TextState extends State<_Text> implements CssTextControl {
     );
   }
 
-  ({TextStyle style, TextStyle? hint, double down}) _dressed({
-    required bool long,
-  }) {
+  ({TextStyle style, TextStyle? hint}) _dressed({required bool long}) {
     final (box, shaper) = (widget.box, widget.shaper);
-    final strut = shaper.strut(box.style);
-    final tall = long
-        ? shaper.lineHeight(box.style)
-        : textHeight(box.style, shaper);
-    final own = strut.paragraph.height;
-    final height = long ? tall / box.style.fontSize : null;
+    final height = long
+        ? shaper.lineHeight(box.style) / box.style.fontSize
+        : null;
     final fonts = shaper.ink.fonts;
     return (
       style: box.style.text(fonts, height: height),
       hint: box.placeholder?.text(fonts, height: height),
-      down: textBaseline(tall, strut) - tall / 2 - (strut.baseline - own / 2),
     );
   }
+}
+
+final class _Edge extends CustomClipper<Rect> {
+  const _Edge(this.focus, this.lead, this.spare) : super(reclip: focus);
+
+  final FocusNode focus;
+  final double lead;
+  final double spare;
+
+  @override
+  Rect getClip(Size size) => Rect.fromLTRB(
+    lead,
+    -size.height,
+    size.width + lead - (focus.hasFocus ? 0 : spare),
+    size.height * 2,
+  );
+
+  @override
+  bool shouldReclip(_Edge old) =>
+      (old.focus, old.lead, old.spare) != (focus, lead, spare);
 }
 
 TextEditingValue _fit(TextEditingValue old, TextEditingValue next, int most) {
