@@ -239,7 +239,8 @@ final class LinePlacer {
 
   (double, double) _leading(CssStyle style, Shaped strut) {
     final tall = (shaper.lineHeight(style) * 64 + 1e-3).floorToDouble() / 64;
-    final half = ((tall - strut.ascent - strut.descent) / 2).floorToDouble();
+    final spare = (tall - strut.ascent - strut.descent) * 32;
+    final half = (spare.truncateToDouble() / 64).floorToDouble();
     final above = strut.ascent + half;
     return (above, tall - above);
   }

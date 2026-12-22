@@ -544,3 +544,8 @@ pre { margin: 0; font: 16px/1.4 Hand; } code { font: 13.5px/1.6 Ahem; white-spac
   <div><span><u>yy-</u>xx</span></div>
   <div><span>xx-<i></i></span></div>
 </div>
+
+=== line-heights-a-hair-too-small
+.page { padding: 10px; } p { font: 20px Ahem; margin: 0 0 6px; color: #369; background: #dff; } .a { line-height: 19.985px; } .b { line-height: 13.985px; } .c { line-height: 13.97px; } .d { line-height: 25.985px; } span { background: #fc9; }
+---
+<div className="page"><p className="a">x<span>x</span></p><p className="b">x<span>x</span></p><p className="c">x<span>x</span></p><p className="d">x<span>x</span></p></div>
