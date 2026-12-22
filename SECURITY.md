@@ -78,7 +78,9 @@ T3 owns thread handoff, refusal and recovery. Departed threads are read-only at 
 
 An agent may ask to move its thread to another host. Its card names the suggested host and shows the text that continues there. Nothing moves until a person confirms the move dialog, where they may choose another host; Not now declines the request.
 
-A person's change on the Scheduled tasks page to a routine takes the same path as one on the agent's card, so it is never held or offered for undo as the agent's.
+An agent may also ask to link another host. Its card only informs: it marks the agent's words as the agent's and shows two fixed commands. ADDRESS in `meta host add ADDRESS` stays a placeholder, since the pairing code goes to that address and an agent must not choose it. Liquid neither links a host nor takes a pairing code. Decline answers T3; Dismiss hides the card until Liquid restarts and leaves the request open.
+
+A person's change to a routine, on the Scheduled tasks page or the agent's card, counts as the person's only for the fields it touched. An edit writes only those, and what the agent changed in the same turn is still held or offered for undo.
 
 A persistent agent may edit its name and `instructions.md` in its owner-only memory folder and its thread-bound T3 routines. After a scheduled or webhook turn, Meta-Harness rolls these configuration changes back and holds them in Chat for approval or discard. Person-initiated turns, including mentions, show changes with Undo.
 
