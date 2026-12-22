@@ -2,7 +2,6 @@ import base64
 import gzip
 import io
 import json
-import os
 import random
 import re
 import struct
@@ -32,8 +31,9 @@ const page = { body: { append() {} }, createElement: () => ({ decode: async () =
 const world = createContext({ TextDecoder, TextEncoder, atob, btoa, document: page, Blob, URL });
 const source = process.argv.slice(1).map((path) => readFileSync(path, 'utf8')).join('\\n');
 runInContext(source + ';Object.assign(globalThis, { startArchive, listing })', world);
-if (process.env.LISTED) {
-  const [count, length] = JSON.parse(process.env.LISTED);
+const cases = JSON.parse(readFileSync(0, 'utf8'));
+if (cases.listed) {
+  const [count, length] = cases.listed;
   const entries = Array.from({ length: count }, (_, at) => ({ path: `${at}`.padEnd(length), size: 1, directory: false }));
   try {
     console.log(world.listing(entries).length);
@@ -43,7 +43,7 @@ if (process.env.LISTED) {
   process.exit(0);
 }
 const results = [];
-for (const { name, data, ranged, reads } of JSON.parse(readFileSync(0, 'utf8'))) {
+for (const { name, data, ranged, reads } of cases) {
   const file = new Uint8Array(Buffer.from(data, 'base64'));
   const told = [], waiting = [];
   let fetched = 0;
@@ -172,12 +172,14 @@ class ArchivePreview(unittest.TestCase):
     def test_the_names_of_a_listing_have_a_total_size(self):
         for listed, said in (((100_000, 80), "100000"), ((2_049, 4_096), "archive-names-too-long")):
             done = subprocess.run(["node", "--input-type=module", "-e", PROGRAM, *map(str, SCRIPTS)], check=True, encoding="utf-8",
-                                  capture_output=True, input="[]", env={**os.environ, "LISTED": json.dumps(listed)})
+                                  capture_output=True, input=json.dumps({"listed": listed}))
             self.assertEqual(done.stdout.strip(), said)
 
     def test_a_long_text_arrives_only_as_its_start(self):
-        [result] = preview({"name": "a.gz", "data": gzip.compress(random.Random(3).randbytes(2_000_000))})
-        self.assertEqual((result["entries"][0]["size"], len(read(result)["a"])), (2_000_000, 1024 * 1024 + 1))
+        sample = random.Random(3).randbytes(2_000_000)
+        [result] = preview({"name": "a.gz", "data": gzip.compress(sample)})
+        self.assertEqual(result["entries"][0]["size"], len(sample))
+        self.assertEqual(read(result)["a"], sample[:1024 * 1024 + 1])
 
     def test_a_password_opens_an_entry_and_stays_for_the_next(self):
         reads = [[0, None], [0, "wrong"], [0, "secret"], [0, None]]

@@ -53,13 +53,12 @@ function startArchive({ name, bytes, size }, tell) {
     return { volume, entries: listing(entries) };
   });
   const clear = () => {
-    turn++;
     stage.replaceChildren();
     if (address) URL.revokeObjectURL(address);
     address = null;
+    return ++turn;
   };
-  const draw = async (content) => {
-    const mine = turn;
+  const draw = async (content, mine) => {
     if (!imageSize(content)) refuse('picture-unreadable');
     const src = URL.createObjectURL(new Blob([content]));
     const picture = Object.assign(document.createElement('img'), { src, alt: '' });
@@ -77,13 +76,13 @@ function startArchive({ name, bytes, size }, tell) {
     clear,
     read: (at, password) =>
       answer({ type: 'entry', at }, async () => {
-        clear();
+        const mine = clear();
         const word = password ?? known;
         try {
           const content = await entries[at].read(word);
           known = word;
           if (ARCHIVE_PICTURE.test(entries[at].path)) {
-            await draw(content);
+            await draw(content, mine);
             return { picture: true };
           }
           return { content: toBase64(content.subarray(0, MAX_SHOWN_TEXT + 1)) };

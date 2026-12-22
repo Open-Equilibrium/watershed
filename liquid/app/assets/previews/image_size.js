@@ -1,5 +1,21 @@
 'use strict';
 const MAX_IMAGE_PIXELS = 16777216;
+const MAX_VECTOR_DEPTH = 4;
+const MAX_DATA_TYPE = 1000;
+const IMAGE_TYPES = [
+  ['image/png', [0x89, 0x50, 0x4e, 0x47]],
+  ['image/jpeg', [0xff, 0xd8, 0xff]],
+  ['image/gif', [0x47, 0x49, 0x46, 0x38]],
+  ['image/webp', [0x52, 0x49, 0x46, 0x46]],
+  ['image/bmp', [0x42, 0x4d]],
+];
+const FONT_TYPES = [
+  ['font/otf', [0x4f, 0x54, 0x54, 0x4f]],
+  ['font/ttf', [0, 1, 0, 0]],
+  ['font/ttf', [0x74, 0x72, 0x75, 0x65]],
+  ['font/woff', [0x77, 0x4f, 0x46, 0x46]],
+  ['font/woff2', [0x77, 0x4f, 0x46, 0x32]],
+];
 
 const imageView = (bytes) => new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 const holds = (bytes, mark, at = 0) => [...mark].every((letter, index) => bytes[at + index] === letter.charCodeAt(0));
@@ -84,4 +100,67 @@ function imageSize(bytes) {
   if (!size) return null;
   const [width, height] = size;
   return width > 0 && height > 0 && width <= MAX_IMAGE_PIXELS / height ? { width, height } : null;
+}
+
+function decoded(bytes) {
+  const [first, second] = bytes;
+  const label = first === 0xff && second === 0xfe ? 'utf-16le'
+    : first === 0xfe && second === 0xff ? 'utf-16be'
+    : /^[^>]{0,200}?encoding\s*=\s*["']([\w.-]+)["']/.exec(String.fromCharCode(...bytes.subarray(0, 200)))?.[1] ?? 'utf-8';
+  try {
+    return new TextDecoder(label).decode(bytes);
+  } catch {
+    return new TextDecoder().decode(bytes);
+  }
+}
+
+function dataContent(address) {
+  const [, type, written] = /^data:([^,]*),([^]*)$/i.exec(address.trim()) ?? [];
+  if (written === undefined) return null;
+  try {
+    const plain = written
+      .replace(/[^\x00-\x7f]+/g, encodeURIComponent)
+      .replace(/%([\da-f]{2})/gi, (_, code) => String.fromCharCode(Number.parseInt(code, 16)));
+    return Uint8Array.from(/;\s*base64\s*$/i.test(type) ? atob(plain) : plain, (letter) => letter.charCodeAt(0));
+  } catch {
+    return null;
+  }
+}
+
+function holdsOnlyMeasured(written, depth = 0) {
+  if (!/data:|\\/i.test(written.replace(/[\t\n\r]/g, ''))) return true;
+  const text = written
+    .replace(/\\(?:([\da-f]{1,6})\s?|([^]))/gi, (_, code, letter) =>
+      code ? String.fromCodePoint(Math.min(Number.parseInt(code, 16), 0x10ffff)) : letter)
+    .replace(/[\t\n\r]/g, '');
+  const start = /(?<![\w-])data:/gi;
+  while (start.test(text)) {
+    const from = start.lastIndex - 5;
+    const comma = text.slice(from, from + MAX_DATA_TYPE).indexOf(',');
+    if (comma < 0) return false;
+    const [body] = /[^"')\s]*/.exec(text.slice(from + comma + 1));
+    start.lastIndex = from + comma + 1 + body.length;
+    if (body !== '' && !measured(dataContent(text.slice(from, start.lastIndex)), depth + 1)) return false;
+  }
+  return true;
+}
+
+function measuredVector(bytes, depth) {
+  const text = decoded(bytes);
+  if (depth > MAX_VECTOR_DEPTH || !/<svg|:svg/i.test(text) || /<!ENTITY|<\?xml-stylesheet/i.test(text)) return null;
+  const picture = new DOMParser().parseFromString(text, 'image/svg+xml');
+  if (picture.documentElement.localName !== 'svg' || picture.getElementsByTagName('parsererror').length > 0) return null;
+  const whole = [...picture.querySelectorAll('*')].every(
+    (node) =>
+      [...node.attributes].every(({ value }) => holdsOnlyMeasured(value, depth)) &&
+      (node.localName.toLowerCase() !== 'style' || holdsOnlyMeasured(node.textContent, depth)),
+  );
+  return whole ? { type: 'image/svg+xml', content: new XMLSerializer().serializeToString(picture) } : null;
+}
+
+function measured(content, depth = 0) {
+  if (!content) return null;
+  const [type] = [...IMAGE_TYPES, ...FONT_TYPES].find(([, mark]) => mark.every((byte, at) => content[at] === byte)) ?? [];
+  if (!type) return measuredVector(content, depth);
+  return type.startsWith('font/') || imageSize(content) ? { type, content } : null;
 }

@@ -1,3 +1,4 @@
+import { measured } from '../../previews/image_size.js';
 export const maxImageSide = 2560;
 export function cappedVectorSize(natural) {
   const shrink = Math.min(1, maxImageSide / Math.max(natural.width, natural.height));
@@ -30,7 +31,9 @@ export function intrinsicTileScale(intrinsic, bitmap) {
   return { x: intrinsic.width / bitmap.width, y: intrinsic.height / bitmap.height };
 }
 export async function rasterize(request) {
-  const url = URL.createObjectURL(request.blob);
+  const vector = measured(new Uint8Array(await request.blob.arrayBuffer()));
+  if (vector?.type !== 'image/svg+xml') return { asset: request.asset, bitmap: undefined };
+  const url = URL.createObjectURL(new Blob([vector.content], { type: vector.type }));
   const image = new Image();
   image.src = url;
   try {

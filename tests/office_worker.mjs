@@ -30,8 +30,8 @@ registerHooks({
     }
     if (!url.startsWith(assets.href + 'previews/')) return next(url, { ...context, format: 'module' });
     const source = readFileSync(new URL(url), 'utf8');
-    const [, name] = /^(?:async )?function (\w+)[^]*$/m.exec(source.slice(source.lastIndexOf('\nfunction ') + 1));
-    return { format: 'module', source: `${source}\nexport { ${name} };`, shortCircuit: true };
+    const functions = [...source.matchAll(/^(?:async )?function (\w+)/gm)].map(([, name]) => name);
+    return { format: 'module', source: `${source}\nexport { ${functions} };`, shortCircuit: true };
   },
 });
 

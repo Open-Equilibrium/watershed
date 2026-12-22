@@ -3,7 +3,7 @@ const OFFICE_HOME = 'https://office.invalid/office/';
 const OFFICE_ENGINES = { xlsx: 'spreadsheet', pptx: 'presentation', docx: 'document' };
 const OFFICE_IMPORT = /((?:^|[;}\s])(?:import|export)\s*(?:[\w*{}\s,$]+?\s*from\s*)?)(["'])([^"'\n]+)\2/g;
 const OFFICE_LATER = /\bimport\(\s*(["'])([^"'\n]+)\1\s*\)/g;
-const OFFICE_SHARED = { 'previews/external_url.js': 'externalUrl', 'previews/image_size.js': 'imageSize' };
+const OFFICE_SHARED = { 'previews/external_url.js': 'externalUrl', 'previews/image_size.js': 'imageSize, measured' };
 const OFFICE_FONT = /^fonts(?:-\w+)?\/assets\/([\w-]+\.[ot]tf\.zst)$/;
 
 const officeScript = (text) => URL.createObjectURL(new Blob([text], { type: 'text/javascript' }));

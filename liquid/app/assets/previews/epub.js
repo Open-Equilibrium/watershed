@@ -25,19 +25,6 @@ const DROPPED = new Set(
 const LOADS = new Set(['src', 'href', 'poster', 'srcset', 'data', 'background', 'action', 'formaction', 'ping',
   'srcdoc', 'manifest', 'longdesc', 'cite', 'codebase', 'classid', 'archive', 'profile', 'imagesrcset', 'target',
   'autoplay', 'autofocus', 'loop', 'contenteditable', 'accesskey', 'tabindex', 'is', 'slot']);
-const IMAGE_TYPES = [
-  ['image/png', [0x89, 0x50, 0x4e, 0x47]],
-  ['image/jpeg', [0xff, 0xd8, 0xff]],
-  ['image/gif', [0x47, 0x49, 0x46, 0x38]],
-  ['image/webp', [0x52, 0x49, 0x46, 0x46]],
-];
-const FONT_TYPES = [
-  ['font/otf', [0x4f, 0x54, 0x54, 0x4f]],
-  ['font/ttf', [0, 1, 0, 0]],
-  ['font/ttf', [0x74, 0x72, 0x75, 0x65]],
-  ['font/woff', [0x77, 0x4f, 0x46, 0x46]],
-  ['font/woff2', [0x77, 0x4f, 0x46, 0x32]],
-];
 const MEDIA_TYPES = {
   mp3: 'audio/mpeg', m4a: 'audio/mp4', ogg: 'audio/ogg', opus: 'audio/ogg', wav: 'audio/wav',
   mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', ogv: 'video/ogg',
@@ -49,18 +36,6 @@ const words = (value) => (value ?? '').split(/\s+/).filter(Boolean);
 function shortTitle(value) {
   const letters = [...(value ?? '').replace(/\s+/g, ' ').trim()];
   return letters.length > MAX_TITLE ? letters.slice(0, MAX_TITLE).join('') : letters.join('') || null;
-}
-
-function decoded(bytes) {
-  const [first, second] = bytes;
-  const label = first === 0xff && second === 0xfe ? 'utf-16le'
-    : first === 0xfe && second === 0xff ? 'utf-16be'
-    : /^[^>]{0,200}?encoding\s*=\s*["']([\w.-]+)["']/.exec(String.fromCharCode(...bytes.subarray(0, 200)))?.[1] ?? 'utf-8';
-  try {
-    return new TextDecoder(label).decode(bytes);
-  } catch {
-    return new TextDecoder().decode(bytes);
-  }
 }
 
 function parsedXml(text) {
@@ -226,29 +201,18 @@ function openBook(bytes, password) {
       const content = read && reveal(target, read);
       const found = content && typeOf(content, target);
       if (!found) return null;
-      const url = stored(content, found);
+      const url = stored(found.content, found.type);
       made.set(target, url);
       return url;
     };
-    const signed = (types) => (content) =>
-      types.find(([, signature]) => signature.every((byte, at) => content[at] === byte))?.[0] ?? null;
-    const imageType = (content, target) => {
-      const type = signed(IMAGE_TYPES)(content);
-      return type ? imageSize(content) && type : /\.svgz?$/i.test(target) ? 'image/svg+xml' : null;
+    const mediaType = (content, target) => {
+      const type = MEDIA_TYPES[target.slice(target.lastIndexOf('.') + 1).toLowerCase()];
+      return type ? { type, content } : null;
     };
-    const mediaType = (content, target) => MEDIA_TYPES[target.slice(target.lastIndexOf('.') + 1).toLowerCase()] ?? null;
-    const embedded = (value, kinds) => (new RegExp(`^data:(${kinds})[/;,]`, 'i').test(value.trim()) ? value.trim() : null);
-    const pictured = (value) => {
-      const content = /^data:image\/(?:png|jpe?g|gif|webp)[^,]*;base64,(.*)$/is.exec(value)?.[1];
-      try {
-        return content === undefined || imageSize(fromBase64(content.replace(/\s/g, ''))) ? value : null;
-      } catch {
-        return null;
-      }
-    };
-    const image = (base, href) => {
-      const own = embedded(href, 'image');
-      return own ? pictured(own) : asset(locate(base, href), imageType);
+    const picture = (base, href) => {
+      if (!/^\s*data:/i.test(href)) return asset(locate(base, href), (content) => measured(content));
+      const own = measured(dataContent(href));
+      return own && stored(own.content, own.type);
     };
 
     const played = (base, href) => {
@@ -302,18 +266,18 @@ function openBook(bytes, password) {
     const linkedPart = (base, written) => {
       const href = written.replace(/\\(.)/g, '$1');
       if (href.startsWith('#')) return `url("${href.replaceAll('"', '%22')}")`;
-      const found = embedded(href, 'image|font|application') ??
-        asset(locate(base, href), (content, target) => signed(FONT_TYPES)(content) ?? imageType(content, target));
-      return `url("${found ? found.replaceAll('"', '%22') : 'data:,'}")`;
+      return `url("${picture(base, href) ?? 'data:,'}")`;
     };
-    const css = (text, base, within = null) =>
-      text
+    const css = (text, base, within = null) => {
+      const linked = text
         .replace(/\/\*[\s\S]*?(?:\*\/|$)/g, ' ')
         .replace(CSS_LINK, (_, double, single, bare, condition, url, quoted, plain) => {
           if (condition === undefined) return linkedPart(base, url ?? quoted ?? plain.trim());
           const inner = within ? sheet(locate(base, double ?? single ?? bare), within) : '';
           return inner === '' || condition.trim() === '' ? inner : `@media ${condition}{${inner}}`;
         });
+      return holdsOnlyMeasured(linked) ? linked : '';
+    };
 
     const actions = [];
     const act = (target, action) => target.setAttribute('href', `${LINK}${actions.push(action) - 1}`);
@@ -323,7 +287,7 @@ function openBook(bytes, password) {
       for (const { namespaceURI, name, localName, value } of attributes) {
         if (localName === 'style') target.setAttribute('style', css(value, path));
         else if (/url\(/i.test(value)) target.setAttributeNS(namespaceURI, name, css(value, path));
-        else target.setAttributeNS(namespaceURI, name, value);
+        else if (holdsOnlyMeasured(value)) target.setAttributeNS(namespaceURI, name, value);
       }
       const href = source.getAttribute('href') ?? source.getAttributeNS(XLINK, 'href');
       const kind = source.localName.toLowerCase();
@@ -332,10 +296,10 @@ function openBook(bytes, password) {
         if (place) act(target, { place });
         else if (/^(https?:|mailto:)/i.test(href.trim())) act(target, { external: href.trim() });
       } else if (source.namespaceURI === SVG && href !== null) {
-        const found = href.startsWith('#') ? href : kind === 'image' || kind === 'feimage' ? image(path, href) : null;
+        const found = href.startsWith('#') ? href : kind === 'image' || kind === 'feimage' ? picture(path, href) : null;
         if (found) target.setAttribute('href', found);
       } else if (kind === 'img') {
-        const found = image(path, source.getAttribute('src') ?? '');
+        const found = picture(path, source.getAttribute('src') ?? '');
         if (found) target.setAttribute('src', found);
       } else if (kind === 'audio' || kind === 'video') {
         const sources = [source, ...source.querySelectorAll('source')]
@@ -347,7 +311,7 @@ function openBook(bytes, password) {
             kind,
             sources,
             title: labelled(source),
-            poster: image(path, source.getAttribute('poster') ?? ''),
+            poster: picture(path, source.getAttribute('poster') ?? ''),
             muted: source.hasAttribute('muted'),
             loop: source.hasAttribute('loop'),
             tracks: [...source.querySelectorAll('track')].flatMap((track) => {
@@ -385,7 +349,7 @@ function openBook(bytes, password) {
     };
 
     if (/^image\/(?!svg)/.test(type)) {
-      const url = asset(path, imageType);
+      const url = asset(path, (content) => measured(content));
       if (!url) refuse('epub-no-chapters');
       return { urls, actions, styles: [], styled: false, picture: true, title: null, size: null, narration,
         fill: (document) => document.body.append(Object.assign(document.createElement('img'), { src: url })) };
