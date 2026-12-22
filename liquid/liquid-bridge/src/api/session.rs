@@ -218,6 +218,7 @@ pub struct BridgeProviderStatus {
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct BridgeMcpSignInPage {
+    pub provider_thread: String,
     pub url: Option<String>,
     pub signed_in_ms: Option<i64>,
 }
@@ -1458,16 +1459,22 @@ impl AgentSession {
     pub fn start_mcp_sign_in(&self, server: String) -> Result<BridgeMcpSignInPage, String> {
         let page = run(self.thread.start_mcp_sign_in(&from_visible(&server)))?;
         Ok(BridgeMcpSignInPage {
+            provider_thread: page.provider_thread,
             url: page.url.map(|url| (*url).to_owned()),
             signed_in_ms: page.signed_in_ms.map(convert::int),
         })
     }
 
-    pub fn finish_mcp_sign_in(&self, server: String, address: String) -> Result<i64, String> {
+    pub fn finish_mcp_sign_in(
+        &self,
+        server: String,
+        provider_thread: String,
+        address: String,
+    ) -> Result<i64, String> {
         let address = meta_harness_core::Secret::from(address);
         run(self
             .thread
-            .finish_mcp_sign_in(&from_visible(&server), address))
+            .finish_mcp_sign_in(&from_visible(&server), &provider_thread, address))
         .map(convert::int)
     }
 

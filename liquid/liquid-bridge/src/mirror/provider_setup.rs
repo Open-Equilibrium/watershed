@@ -1,14 +1,14 @@
 use meta_harness_core::{
-    InstallPhase, PastedBack, ProviderInstall, ProviderSetup, ProviderSignIn, SetupNeed,
-    SetupOffer, SignInMethod, SignInPhase, SignInStep,
+    InstallPhase, PastedBack, ProviderInstall, ProviderSetup, ProviderSignIn, Secret, SetupNeed,
+    SetupOffer, SignInCode, SignInMethod, SignInPhase, SignInStep,
 };
 
 use super::visible::Visible;
 use super::{Mirror, fitting, mirrors, same_kinds};
 use crate::api::provider_setup::{
     BridgeInstallPhase, BridgePastedBack, BridgeProviderInstall, BridgeProviderSetup,
-    BridgeProviderSignIn, BridgeSetupNeed, BridgeSetupOffer, BridgeSignInMethod, BridgeSignInPhase,
-    BridgeSignInStep, BridgeSignInStepKind,
+    BridgeProviderSignIn, BridgeSetupNeed, BridgeSetupOffer, BridgeSignInCode, BridgeSignInMethod,
+    BridgeSignInPhase, BridgeSignInStep, BridgeSignInStepKind,
 };
 
 same_kinds! {
@@ -70,6 +70,17 @@ impl Mirror<BridgeSignInStep> for SignInStep {
             },
             Self::Typed => bare(BridgeSignInStepKind::Typed),
             Self::UnsafeLink => bare(BridgeSignInStepKind::UnsafeLink),
+        }
+    }
+}
+
+impl From<BridgeSignInCode> for SignInCode {
+    fn from(code: BridgeSignInCode) -> Self {
+        Self {
+            flow: code.flow,
+            step: code.step,
+            asked: code.asked.mirror(),
+            pasted: Secret::from(code.pasted),
         }
     }
 }

@@ -1,4 +1,4 @@
-use meta_harness_core::{InstanceChange, NewInstance, Secret, from_visible};
+use meta_harness_core::{InstanceChange, NewInstance, from_visible};
 use tokio::sync::watch;
 
 use crate::api::session::{AgentHost, RUNTIME, run};
@@ -89,6 +89,14 @@ pub struct BridgeSignInStep {
 }
 
 #[derive(Clone, PartialEq, Eq)]
+pub struct BridgeSignInCode {
+    pub flow: String,
+    pub step: String,
+    pub asked: BridgePastedBack,
+    pub pasted: String,
+}
+
+#[derive(Clone, PartialEq, Eq)]
 pub struct BridgeProviderSignIn {
     pub phase: BridgeSignInPhase,
     pub flow: Option<String>,
@@ -176,15 +184,8 @@ impl AgentHost {
         run(self.host.accept_sign_in(&instance, &flow, &step))
     }
 
-    pub fn finish_sign_in(
-        &self,
-        instance: String,
-        flow: String,
-        pasted: String,
-    ) -> Result<(), String> {
-        run(self
-            .host
-            .finish_sign_in(&instance, &flow, Secret::from(pasted)))
+    pub fn finish_sign_in(&self, instance: String, code: BridgeSignInCode) -> Result<(), String> {
+        run(self.host.finish_sign_in(&instance, code.into()))
     }
 
     pub fn cancel_sign_in(&self, instance: String, flow: String) -> Result<(), String> {
