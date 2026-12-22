@@ -395,3 +395,34 @@ fn a_catalog_offers_only_the_skills_and_commands_a_thread_s_set_leaves_on() {
         pair("Review liquid-tables", "review compact")
     );
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn many_threads_are_looked_up_with_one_question() {
+    let fake = Fake::start(|tag, _, id| match tag {
+        "orchestration.subscribeShell" => {
+            let projects =
+                json!([{"id": "p"}, {"id": "gone", "deletedAt": "2026-01-01T00:00:00Z"}]);
+            let snapshot = json!({"projects": projects, "threads": []});
+            let snapshot = json!({"kind": "snapshot", "snapshot": snapshot});
+            vec![super::fake_t3::chunk(id, vec![snapshot])]
+        }
+        _ => vec![ok(
+            id,
+            json!({"a": {"projectId": "p"}, "b": {"projectId": "gone"}, "c": {"projectId": null}}),
+        )],
+    })
+    .await;
+    let client = fake.client().await;
+    let there = crate::host::existing_threads(&client, &["a", "b", "c", "d"]);
+    let mut there: Vec<_> = there.await.unwrap().into_iter().collect();
+    there.sort();
+    assert_eq!(there, ["a", "c"]);
+    let nobody = crate::host::existing_threads(&client, &[]).await.unwrap();
+    assert!(nobody.is_empty());
+    for tag in [
+        "orchestration.getThreadLinkMetadata",
+        "orchestration.subscribeShell",
+    ] {
+        assert_eq!(fake.payloads(tag).len(), 1, "{tag}");
+    }
+}

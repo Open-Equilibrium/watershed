@@ -142,10 +142,18 @@ pub(crate) struct Snapshot {
     pub fresh: bool,
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Listed {
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
+pub(crate) struct Sent {
+    pub handoff: String,
     pub routines: Vec<Value>,
-    pub idle: bool,
+    #[serde(default)]
+    pub ids: Vec<Value>,
+    #[serde(default)]
+    pub thread: String,
+    #[serde(default)]
+    pub environment: String,
+    #[serde(default)]
+    pub departed_as: String,
 }
 
 pub const MAX_MEMORY_BYTES: u64 = 100 * 1024 * 1024;
@@ -601,6 +609,7 @@ pub(crate) fn migrate(db: &Connection) -> Result<(), String> {
             ("move_failed", "TEXT"),
             ("set_id", "TEXT"),
             ("sent", "TEXT"),
+            ("noticed", "TEXT"),
         ],
     )
     .map(|_| ())
@@ -755,6 +764,7 @@ pub(crate) enum Mark {
     Carried,
     MoveFailed,
     Sent,
+    Noticed,
 }
 
 impl Mark {
@@ -763,6 +773,7 @@ impl Mark {
             Self::Carried => "carried",
             Self::MoveFailed => "move_failed",
             Self::Sent => "sent",
+            Self::Noticed => "noticed",
         }
     }
 }
@@ -789,25 +800,52 @@ pub(crate) fn set_mark(
 pub(crate) fn note_sent(
     db: &Connection,
     id: &str,
-    handoff: &str,
-    routines: &[Value],
-) -> Result<(), String> {
-    let earlier = sent(db, id, handoff)?;
-    let always: Vec<_> = routines
+    mut sent: Sent,
+) -> Result<Option<String>, String> {
+    let before = mark_of(db, id, Mark::Sent)?;
+    let earlier = sent_in(before.as_deref())?.filter(|earlier| earlier.handoff == sent.handoff);
+    sent.ids = sent
+        .routines
         .iter()
-        .filter(|routine| earlier.as_ref().is_none_or(|sent| sent.contains(routine)))
+        .map(|task| task["id"].clone())
         .collect();
-    let sent = serde_json::json!([handoff, always]).to_string();
-    set_mark(db, id, Mark::Sent, Some(&sent))
+    if let Some(earlier) = earlier {
+        sent.routines.retain(|task| earlier.routines.contains(task));
+        sent.ids.extend(earlier.ids);
+    }
+    set_mark(db, id, Mark::Sent, Some(&json(&sent)))?;
+    Ok(before)
 }
 
-pub(crate) fn sent(db: &Connection, id: &str, handoff: &str) -> Result<Option<Vec<Value>>, String> {
-    let Some(sent) = mark_of(db, id, Mark::Sent)? else {
+pub(crate) fn sent(db: &Connection, id: &str) -> Result<Option<Sent>, String> {
+    sent_in(mark_of(db, id, Mark::Sent)?.as_deref())
+}
+
+fn sent_in(mark: Option<&str>) -> Result<Option<Sent>, String> {
+    mark.map(|sent| serde_json::from_str(sent).map_err(|e| e.to_string()))
+        .transpose()
+}
+
+pub(crate) fn noticed(
+    db: &Connection,
+    id: &str,
+    thread: &str,
+) -> Result<Option<Option<u64>>, String> {
+    let Some(noticed) = mark_of(db, id, Mark::Noticed)? else {
         return Ok(None);
     };
-    let (of, routines): (String, Vec<Value>) =
-        serde_json::from_str(&sent).map_err(|e| e.to_string())?;
-    Ok((of == handoff).then_some(routines))
+    let (at, turn): (String, Option<u64>) =
+        serde_json::from_str(&noticed).map_err(|e| e.to_string())?;
+    Ok((at == thread).then_some(turn))
+}
+
+pub(crate) fn note(
+    db: &Connection,
+    id: &str,
+    thread: &str,
+    turn: Option<u64>,
+) -> Result<(), String> {
+    set_mark(db, id, Mark::Noticed, Some(&json(&(thread, turn))))
 }
 
 pub(crate) fn set_icon(db: &Connection, id: &str, icon: &str) -> Result<(), String> {
@@ -935,21 +973,21 @@ fn compared(task: &Value) -> Vec<&Value> {
 }
 
 pub(crate) fn can_return(task: &Value, now_ms: u64) -> bool {
-    let schedule = &task["schedule"];
-    let run_at = schedule["runAt"].as_str();
-    let run_at = run_at.and_then(crate::util::rfc3339_millis);
-    match schedule["type"].as_str() {
-        Some("webhook") => false,
-        Some("once") => task["enabled"] != true || run_at.is_some_and(|at| at > sql(now_ms)),
-        _ => true,
-    }
+    task["schedule"]["type"] != "webhook" && !expired(task, now_ms)
 }
 
-pub(crate) fn last_state(seen: &Snapshot, listed: Option<&Listed>) -> Vec<(Value, bool)> {
-    let last = listed.map_or(&seen.routines, |listed| &listed.routines);
+pub(crate) fn expired(task: &Value, now_ms: u64) -> bool {
+    let run_at = task["schedule"]["runAt"].as_str();
+    let run_at = run_at.and_then(crate::util::rfc3339_millis);
+    task["enabled"] == true
+        && task["schedule"]["type"] == "once"
+        && run_at.is_none_or(|at| at <= sql(now_ms))
+}
+
+pub(crate) fn last_state(seen: &Snapshot, listed: Option<&Vec<Value>>) -> Vec<(Value, bool)> {
+    let last = listed.unwrap_or(&seen.routines);
     let known = |task: &Value| {
-        listed.is_some_and(|listed| listed.idle)
-            || listed.is_some() && seen.routines.iter().any(|seen| same_routine(seen, task))
+        listed.is_some() && seen.routines.iter().any(|seen| same_routine(seen, task))
     };
     last.iter()
         .map(|task| {

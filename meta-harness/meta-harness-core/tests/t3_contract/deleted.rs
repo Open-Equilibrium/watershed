@@ -1,6 +1,6 @@
 use super::handoff::{
-    carried, depart, departing_bot, linked_as, moved_once, refused_then_stopped, routine_copy,
-    store,
+    answer_lost_once, carried, depart, departing_bot, left, linked_as, moved_once, point_at,
+    refused_then_stopped, routine_copy, store, titles,
 };
 use super::*;
 
@@ -244,6 +244,21 @@ async fn an_agent_that_arrived_from_another_host_goes_on_there_once_its_thread_i
     );
 }
 
+async fn waiting_to_leave(
+    dir: &Path,
+    link: &Hosts,
+    thread: &remote::Thread,
+) -> (tokio::net::TcpListener, String, String) {
+    let unreachable = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = store(dir, "a")
+        .query_row("SELECT address FROM host_link", [], |row| row.get(0))
+        .unwrap();
+    point_at(dir, &format!("ws://{}", unreachable.local_addr().unwrap()));
+    let id = depart(link, thread).await;
+    drop(unreachable.accept().await.unwrap());
+    (unreachable, address, id)
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_move_still_brings_the_agent_along_once_its_departed_thread_is_deleted() {
     let dir = tempdir::Dir::new();
@@ -251,20 +266,7 @@ async fn a_move_still_brings_the_agent_along_once_its_departed_thread_is_deleted
     let a = &link.a.1;
     add(a, "Morning").await;
     let noon = add(a, "Noon").await;
-    let unreachable = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let store = store(dir.path(), "a");
-    let address: String = store
-        .query_row("SELECT address FROM host_link", [], |row| row.get(0))
-        .unwrap();
-    let nowhere = format!("ws://{}", unreachable.local_addr().unwrap());
-    let point_at = |address: &str| {
-        store
-            .execute("UPDATE host_link SET address = ?1", [address])
-            .unwrap();
-    };
-    point_at(&nowhere);
-    let id = depart(&link, &thread).await;
-    drop(unreachable.accept().await.unwrap());
+    let (unreachable, address, id) = waiting_to_leave(dir.path(), &link, &thread).await;
     let paused = json!({"id": noon, "enabled": false});
     t3_call(&dir.path().join("a"), "scheduledTasks.setEnabled", paused).await;
     are(a, &[("Morning", true), ("Noon", false)]).await;
@@ -273,8 +275,9 @@ async fn a_move_still_brings_the_agent_along_once_its_departed_thread_is_deleted
     drop(unreachable.accept().await.unwrap());
     let waiting = a.agents().await.unwrap();
     assert_eq!(waiting[0].thread, thread.id(), "it leaves with its thread");
+    assert_refused(rename(a, "Avalon").await, "news-bot is moving to ");
     drop(unreachable);
-    point_at(&address);
+    point_at(dir.path(), &address);
 
     moved_once(a, &link.b.1, &id).await;
     are(&link.b.1, &[("Morning", true), ("Noon", false)]).await;
@@ -282,7 +285,6 @@ async fn a_move_still_brings_the_agent_along_once_its_departed_thread_is_deleted
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_routine_returns_as_it_last_was_and_paused_when_that_is_unknown() {
-    use AgentChangeKind::{RoutineChanged, RoutineRemoved};
     let (dir, repo, _) = fixture();
     let home = dir.path();
     let (service, host) = start_service(home).await;
@@ -309,20 +311,13 @@ async fn a_routine_returns_as_it_last_was_and_paused_when_that_is_unknown() {
         ("There", false),
     ];
     thread.set_automation_enabled(&ids[0], false).await.unwrap();
-    are(&host, &last).await;
+    stay(&host, &last).await;
 
     delete(&project, &created.thread).await;
     let second = replaced(&host, &before).await;
     are(&host, &last).await;
-    assert_eq!(
-        changed(&host).await,
-        [
-            (RoutineChanged, "New".to_owned(), true),
-            (RoutineRemoved, "Removed".to_owned(), true),
-            (RoutineChanged, "There".to_owned(), false),
-        ],
-        "what changed in T3 is listed, what the person paused here is not"
-    );
+    let changes = changed(&host).await;
+    assert!(changes.is_empty(), "the person's own: {changes:?}");
 
     service.stop().await;
     delete_in_t3(home, &repo, &second.thread).await;
@@ -331,15 +326,14 @@ async fn a_routine_returns_as_it_last_was_and_paused_when_that_is_unknown() {
     let paused = last.map(|(title, _)| (title, false));
     are(&host, &paused).await;
     let changes = host.agent_changes("news-bot").await.unwrap();
-    let stopped: Vec<_> = changes[3..].iter().collect();
-    let mut titles: Vec<_> = stopped
+    let mut titles: Vec<_> = changes
         .iter()
         .map(|change| change.routine.as_ref().unwrap())
         .map(|routine| (routine.title.as_str(), routine.enabled))
         .collect();
     titles.sort();
     assert_eq!(titles, [("Kept", false), ("New", false)]);
-    for change in stopped {
+    for change in changes {
         host.agent_undo("news-bot", change.id).await.unwrap();
     }
     are(&host, &last).await;
@@ -511,4 +505,168 @@ async fn a_routine_carried_paused_is_listed_as_changed_where_it_arrives() {
     b.agent_undo("news-bot", change).await.unwrap();
     are(b, &[("Morning", true), ("Paused", true)]).await;
     assert_eq!(a.agents().await.unwrap().len(), 1);
+}
+
+fn seconds_from_now(seconds: u32) -> String {
+    let now = "SELECT strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?1)";
+    let store = rusqlite::Connection::open_in_memory().unwrap();
+    let ahead = format!("+{seconds} seconds");
+    store.query_row(now, [ahead], |row| row.get(0)).unwrap()
+}
+
+fn once_in(title: &str, seconds: u32) -> NewRoutine {
+    let mut once = every_hour(title, "Check the feeds.");
+    once.schedule.kind = ScheduleKind::Once;
+    once.schedule.every_ms = None;
+    once.schedule.run_at = Some(seconds_from_now(seconds));
+    once
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_one_time_routine_whose_time_passes_on_the_way_does_not_stop_the_move() {
+    let dir = tempdir::Dir::new();
+    let (link, thread) = departing_bot(dir.path()).await;
+    let (a, b) = (&link.a.1, &link.b.1);
+    add(a, "Morning").await;
+    let (unreachable, address, id) = waiting_to_leave(dir.path(), &link, &thread).await;
+    let mut once = routine_copy("Once");
+    let at = seconds_from_now(6);
+    once["schedule"] = json!({"type": "once", "runAt": at});
+    let home = dir.path().join("a");
+    let task = t3_tasks(&home).await.remove(0);
+    for key in ["projectId", "threadId", "threadMode"] {
+        once[key] = task[key].clone();
+    }
+    once.as_object_mut().unwrap().remove("id");
+    t3_call(&home, "scheduledTasks.upsert", once).await;
+    are(a, &[("Morning", true), ("Once", true)]).await;
+    let project = a.project(&dir.path().join("repo-a")).await.unwrap();
+    delete(&project, thread.id()).await;
+    settle("the time of the routine passes", async || {
+        (seconds_from_now(0) > at).then_some(())
+    })
+    .await;
+    drop(unreachable);
+    point_at(dir.path(), &address);
+
+    moved_once(a, b, &id).await;
+    are(b, &[("Morning", true)]).await;
+    let removed = (AgentChangeKind::RoutineRemoved, "Once".to_owned(), true);
+    assert_eq!(changed(b).await, [removed]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_deleted_thread_whose_agent_arrived_unheard_ends_the_move() {
+    let dir = tempdir::Dir::new();
+    let (link, thread, address) = answer_lost_once(dir.path(), true).await;
+    let (a, b) = (&link.a.1, &link.b.1);
+    point_at(dir.path(), &address);
+    let project = a.project(&dir.path().join("repo-a")).await.unwrap();
+    delete(&project, thread.id()).await;
+    left(a).await;
+    assert_eq!(titles(b).await, ["Sent"]);
+    let tasks = t3_tasks(&dir.path().join("a")).await;
+    assert!(tasks.is_empty(), "{tasks:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_move_cut_off_by_a_restart_ends_once_the_destination_has_the_agent() {
+    let dir = tempdir::Dir::new();
+    let (link, thread, address) = answer_lost_once(dir.path(), false).await;
+    let Hosts {
+        a: (stopped, _), b, ..
+    } = link;
+    stopped.stop().await;
+    point_at(dir.path(), &address);
+    let home = dir.path().join("a");
+    delete_in_t3(&home, &dir.path().join("repo-a"), thread.id()).await;
+    let (_a, a) = start_service(&home).await;
+    left(&a).await;
+    assert_eq!(titles(&b.1).await, ["Sent"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_may_run_on_an_unreachable_destination_returns_paused() {
+    let dir = tempdir::Dir::new();
+    let (link, thread, _) = answer_lost_once(dir.path(), true).await;
+    let a = &link.a.1;
+    add(a, "Added").await;
+    let before = a.agents().await.unwrap().remove(0);
+    let project = a.project(&dir.path().join("repo-a")).await.unwrap();
+    let silent = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    point_at(
+        dir.path(),
+        &format!("ws://{}", silent.local_addr().unwrap()),
+    );
+    delete(&project, thread.id()).await;
+    let waits = "news-bot waits to hear whether its move to another host arrived.";
+    assert_refused(rename(a, "Avalon").await, waits);
+    let next = replaced(a, &before).await;
+    only_the_thread_differs(&before, &next);
+    are(a, &[("Added", true), ("Sent", false)]).await;
+    let paused = (AgentChangeKind::RoutineChanged, "Sent".to_owned(), false);
+    assert_eq!(changed(a).await, [paused]);
+    rename(a, "Avalon").await.unwrap();
+}
+
+async fn stay(host: &remote::Host, expected: &[(&str, bool)]) {
+    are(host, expected).await;
+    for _ in 0..10 {
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        are(host, expected).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_routine_paused_in_t3_stays_paused_when_another_one_ran() {
+    let (dir, repo, _) = fixture();
+    let home = dir.path();
+    let (service, host) = start_service(home).await;
+    let created = host.agent_create(news_bot(&repo)).await.unwrap();
+    let project = host.project(&repo).await.unwrap();
+    let thread = project.open(&created.thread).await.unwrap();
+    wait(&thread, completed(1)).await;
+    let hourly = add(&host, "Hourly").await;
+    let (first, second) = (add(&host, "One").await, add(&host, "Two").await);
+    let pause = async |id: &str| {
+        let paused = json!({"id": id, "enabled": false});
+        t3_call(home, "scheduledTasks.setEnabled", paused).await;
+    };
+    pause(&first).await;
+    let paused = [("Hourly", true), ("One", false), ("Two", true)];
+    stay(&host, &paused).await;
+    thread.run_automation_now(&hourly).await.unwrap();
+    wait(&thread, completed(2)).await;
+    stay(&host, &paused).await;
+    assert!(host.agent_changes("news-bot").await.unwrap().is_empty());
+
+    service.stop().await;
+    let alone = support::host(&home.join("t3")).await;
+    pause(&second).await;
+    alone.shutdown().await;
+    let (service, host) = start_service(home).await;
+    let last = [("Hourly", true), ("One", false), ("Two", false)];
+    stay(&host, &last).await;
+    assert!(host.agent_changes("news-bot").await.unwrap().is_empty());
+    service.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_one_time_routine_that_ran_is_no_change_of_the_agent() {
+    let (dir, repo, _) = fixture();
+    let (service, host) = start_service(dir.path()).await;
+    let created = host.agent_create(news_bot(&repo)).await.unwrap();
+    let project = host.project(&repo).await.unwrap();
+    let thread = project.open(&created.thread).await.unwrap();
+    wait(&thread, completed(1)).await;
+    let once = once_in("Once", 3);
+    host.agent_routine_add("news-bot", once).await.unwrap();
+    wait(&thread, completed(2)).await;
+    settle("T3 takes the routine that ran", async || {
+        states(&host).await.is_empty().then_some(())
+    })
+    .await;
+    stay(&host, &[]).await;
+    assert!(host.agent_changes("news-bot").await.unwrap().is_empty());
+    service.stop().await;
 }

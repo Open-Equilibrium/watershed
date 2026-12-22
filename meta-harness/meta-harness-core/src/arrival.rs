@@ -14,6 +14,8 @@ CREATE TABLE IF NOT EXISTS agent_arrival_routine (
     PRIMARY KEY (agent, routine));
 ";
 
+pub(crate) type Change = (AgentChangeKind, Option<String>, Option<String>);
+
 pub(crate) struct Arrival<'a> {
     pub id: &'a str,
     pub thread: &'a str,
@@ -23,7 +25,7 @@ pub(crate) struct Arrival<'a> {
     pub set: Option<&'a str>,
     pub handoff: &'a str,
     pub seen: &'a Snapshot,
-    pub paused: &'a [Value],
+    pub changes: Vec<Change>,
 }
 
 pub(crate) struct RoutineCopy {
@@ -43,7 +45,7 @@ pub(crate) fn begin(db: &Connection, thread: &str) -> Result<String, String> {
         .map_err(failed)
 }
 
-pub(crate) fn finish(db: &mut Connection, arrival: &Arrival) -> Result<(), String> {
+pub(crate) fn finish(db: &mut Connection, arrival: Arrival) -> Result<(), String> {
     let id = arrival.id;
     let tx = db.transaction().map_err(failed)?;
     let instructions = &arrival.seen.instructions;
@@ -55,14 +57,7 @@ pub(crate) fn finish(db: &mut Connection, arrival: &Arrival) -> Result<(), Strin
     agents::set_tools(&tx, id, arrival.set)?;
     agents::set_seen(&tx, id, arrival.seen)?;
     agents::set_mark(&tx, id, Mark::Carried, Some(arrival.handoff))?;
-    for routine in arrival.paused {
-        let mut before = routine.clone();
-        before["enabled"] = json!(true);
-        let change = (
-            AgentChangeKind::RoutineChanged,
-            Some(before.to_string()),
-            Some(routine.to_string()),
-        );
+    for change in arrival.changes {
         agents::record(&tx, id, arrival.thread, None, false, change)?;
     }
     tx.execute("DELETE FROM agent_arrival_routine WHERE agent = ?1", [id])

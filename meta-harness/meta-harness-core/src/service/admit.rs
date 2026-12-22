@@ -39,6 +39,7 @@ impl Caller {
                     HostsCall::T3Pairing { .. }
                         | HostsCall::Carry { .. }
                         | HostsCall::CarryTools { .. }
+                        | HostsCall::Adopted { .. }
                 )
             ),
         }

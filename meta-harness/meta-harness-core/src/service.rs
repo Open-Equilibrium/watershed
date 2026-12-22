@@ -686,6 +686,10 @@ impl Session {
                     .await
                     .map(|_| ())?)
             }
+            HostsCall::Adopted { thread, handoff } => {
+                let (_, handle) = self.arrived(&thread).await?;
+                to(adoption::adopted(shared, handle.id(), &handoff).await?)
+            }
             HostsCall::Revoke(name) => {
                 let had_client = shared.links.revoke(&shared.store, &name).await?;
                 let _ = shared.revoked.send(name.clone());

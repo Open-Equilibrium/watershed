@@ -875,14 +875,14 @@ async fn a_routine_added_after_a_refused_move_leaves_with_the_retry() {
     assert!(t3_tasks(&dir.path().join("a")).await.is_empty());
 }
 
-async fn left(source: &remote::Host) {
+pub(super) async fn left(source: &remote::Host) {
     settle("the agent leaves the source", async || {
         source.agents().await.ok().filter(Vec::is_empty)
     })
     .await;
 }
 
-async fn titles(host: &remote::Host) -> Vec<String> {
+pub(super) async fn titles(host: &remote::Host) -> Vec<String> {
     let routines = host.agent_routines("news-bot").await.unwrap();
     routines.into_iter().map(|routine| routine.title).collect()
 }
@@ -917,46 +917,60 @@ async fn answer_lost(listener: tokio::net::TcpListener, address: String, b: &rem
 
 const LARGE: usize = 512 * 1024;
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_routine_added_after_a_lost_answer_and_a_failed_try_stays_on_the_source() {
+pub(super) async fn answer_lost_once(
+    dir: &Path,
+    then_fails: bool,
+) -> (Hosts, remote::Thread, String) {
     use std::os::unix::fs::PermissionsExt;
-    let dir = tempdir::Dir::new();
-    let (link, thread) = departing_bot(dir.path()).await;
-    let (a, home) = (&link.a.1, dir.path().join("a"));
+    let (link, thread) = departing_bot(dir).await;
+    let a = &link.a.1;
     let sent = every_hour("Sent", "Check the feeds.");
     a.agent_routine_add("news-bot", sent).await.unwrap();
     let notes = a.agents().await.unwrap()[0].memory.join("notes.md");
     std::fs::write(&notes, "x".repeat(LARGE)).unwrap();
     let mode = |mode| std::fs::set_permissions(&notes, std::fs::Permissions::from_mode(mode));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let links = store(dir.path(), "a");
-    let point_at = |address: &str| {
-        links
-            .execute("UPDATE host_link SET address = ?1", [address])
-            .unwrap();
-    };
-    let address: String = links
+    let address: String = store(dir, "a")
         .query_row("SELECT address FROM host_link", [], |row| row.get(0))
         .unwrap();
-    point_at(&format!("ws://{}", listener.local_addr().unwrap()));
+    point_at(dir, &format!("ws://{}", listener.local_addr().unwrap()));
     let lost = async {
         answer_lost(listener, address.clone(), &link.b.1).await;
-        mode(0o000).unwrap();
+        if then_fails {
+            mode(0o000).unwrap();
+        }
     };
     tokio::join!(lost, depart(&link, &thread));
-    settle("the next try fails for good", async || {
-        move_failed(dir.path(), "news-bot").map(|_| ())
-    })
-    .await;
+    if then_fails {
+        settle("the next try fails for good", async || {
+            move_failed(dir, "news-bot").map(|_| ())
+        })
+        .await;
+        mode(0o600).unwrap();
+    }
+    (link, thread, address)
+}
+
+pub(super) fn point_at(dir: &Path, address: &str) {
+    store(dir, "a")
+        .execute("UPDATE host_link SET address = ?1", [address])
+        .unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_routine_added_after_a_lost_answer_and_a_failed_try_stays_on_the_source() {
+    let dir = tempdir::Dir::new();
+    let (link, _, address) = answer_lost_once(dir.path(), true).await;
     let added = every_hour("Added", "Check the feeds.");
+    let a = &link.a.1;
     a.agent_routine_add("news-bot", added).await.unwrap();
 
     let Hosts {
         a: (stopped, _), b, ..
     } = link;
     stopped.stop().await;
-    mode(0o600).unwrap();
-    point_at(&address);
+    point_at(dir.path(), &address);
+    let home = dir.path().join("a");
     let (_a, a) = start_service(&home).await;
     left(&a).await;
     assert_eq!(titles(&b.1).await, ["Sent"]);

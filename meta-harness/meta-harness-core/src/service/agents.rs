@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use tokio::task::JoinHandle;
 
 use super::{Shared, sets, to};
-use crate::agents::{self, Agent, AgentChangeKind, Listed, Snapshot};
+use crate::agents::{self, Agent, AgentChangeKind, Sent, Snapshot};
 use crate::api::{AgentsCall, ThreadCall};
 use crate::handoff::Handoff;
 use crate::thread::TurnStatus;
@@ -26,8 +26,8 @@ pub(super) struct Watchers {
     tasks: std::sync::Mutex<HashMap<String, JoinHandle<()>>>,
     unreverted: std::sync::Mutex<HashMap<String, Vec<Found>>>,
     followed: std::sync::Mutex<HashMap<String, Thread>>,
-    noticed: std::sync::Mutex<HashMap<String, (String, Option<u64>)>>,
-    listed: std::sync::Mutex<HashMap<String, Listed>>,
+    listed: std::sync::Mutex<HashMap<String, Vec<Value>>>,
+    unreachable: std::sync::Mutex<HashSet<String>>,
     pub(super) retrying: std::sync::Mutex<HashSet<String>>,
     pub(super) serial: tokio::sync::Mutex<()>,
 }
@@ -45,7 +45,6 @@ impl Watchers {
             task.abort();
         }
         crate::util::lock(&self.followed).remove(id);
-        crate::util::lock(&self.noticed).remove(id);
         crate::util::lock(&self.listed).remove(id);
     }
 
@@ -56,31 +55,7 @@ impl Watchers {
             .cloned()
     }
 
-    fn settled(&self, agent: &str, thread: &str) -> bool {
-        self.followed(agent, thread).is_some_and(|followed| {
-            let noticed = crate::util::lock(&self.noticed);
-            let noticed = noticed.get(agent).filter(|(noticed, _)| noticed == thread);
-            idle(&followed) && noticed.is_some_and(|(_, turn)| last_turn(&followed) <= *turn)
-        })
-    }
-
-    fn observe(&self, agent: &str, thread: &str, routines: Vec<Value>) {
-        let idle = self.settled(agent, thread);
-        let mut listed = crate::util::lock(&self.listed);
-        if listed
-            .get(agent)
-            .is_none_or(|last| last.routines != routines)
-        {
-            listed.insert(agent.to_owned(), Listed { routines, idle });
-        }
-    }
-
-    fn note(&self, agent: &Agent, turn: Option<u64>) {
-        let noticed = (agent.thread.clone(), turn);
-        crate::util::lock(&self.noticed).insert(agent.id.clone(), noticed);
-    }
-
-    fn listed(&self, agent: &str) -> Option<Listed> {
+    fn listed(&self, agent: &str) -> Option<Vec<Value>> {
         crate::util::lock(&self.listed).get(agent).cloned()
     }
 
@@ -125,6 +100,16 @@ async fn list_routines(shared: &Shared) -> Result<(), String> {
     let client = &shared.host.client;
     let mut lists = client.action("scheduledTasks.subscribe", json!({})).await?;
     while let Some(list) = lists.recv().await {
+        let known = agents::list(&shared.store.db(), &shared.home)?;
+        let empty: Vec<&str> = known
+            .iter()
+            .filter(|agent| {
+                let last = shared.agents.listed(&agent.id);
+                bound(&list, &agent.thread).is_empty() && last.is_none_or(|last| !last.is_empty())
+            })
+            .map(|agent| agent.thread.as_str())
+            .collect();
+        let there = crate::host::existing_threads(client, &empty).await?;
         let _serial = shared.agents.serial.lock().await;
         let agents = agents::list(&shared.store.db(), &shared.home)?;
         for agent in agents {
@@ -134,15 +119,39 @@ async fn list_routines(shared: &Shared) -> Result<(), String> {
             }
             let routines = bound(&list, &agent.thread);
             let last = shared.agents.listed(&agent.id);
-            if last.is_some_and(|last| last.routines == routines) {
+            if last.is_some_and(|last| last == routines) {
                 continue;
             }
-            if !routines.is_empty() || crate::host::thread_exists(client, &agent.thread).await? {
-                shared.agents.observe(&agent.id, &agent.thread, routines);
+            if !routines.is_empty() || there.contains(&agent.thread) {
+                observe(shared, &agent, routines).await?;
             }
         }
     }
     Err("T3 closed the list of routines".to_owned())
+}
+
+async fn observe(shared: &Shared, agent: &Agent, mut routines: Vec<Value>) -> Result<(), String> {
+    let seen = agents::seen(&shared.store.db(), &agent.id)?;
+    if seen.routines != routines
+        && let Some(thread) = at_rest(shared, &agent.id, &agent.thread)?
+    {
+        let now = thread.routine_tasks().await?;
+        if thread.exists().await? && at_rest(shared, &agent.id, &agent.thread)?.is_some() {
+            absorb(shared, agent, |seen| seen.routines.clone_from(&now))?;
+            routines = now;
+        }
+    }
+    crate::util::lock(&shared.agents.listed).insert(agent.id.clone(), routines);
+    Ok(())
+}
+
+fn at_rest(shared: &Shared, agent: &str, thread: &str) -> Result<Option<Thread>, String> {
+    let Some(followed) = shared.agents.followed(agent, thread) else {
+        return Ok(None);
+    };
+    let noticed = agents::noticed(&shared.store.db(), agent, thread)?;
+    let rests = idle(&followed) && noticed.is_some_and(|noticed| last_turn(&followed) <= noticed);
+    Ok(rests.then_some(followed))
 }
 
 fn bound(list: &Value, thread: &str) -> Vec<Value> {
@@ -517,10 +526,85 @@ fn named(shared: &Shared, name: &str) -> Result<Agent, String> {
 
 async fn staying(shared: &Shared, name: &str) -> Result<Agent, String> {
     let agent = named(shared, name)?;
-    if let Some(thread) = existing(shared, &agent.root, &agent.thread).await? {
-        stays(shared, &agent, thread.snapshot().handoff.as_ref())?;
+    match existing(shared, &agent.root, &agent.thread).await? {
+        Some(thread) => stays(shared, &agent, thread.snapshot().handoff.as_ref())?,
+        None => settled_here(shared, &agent)?,
     }
     Ok(agent)
+}
+
+fn settled_here(shared: &Shared, agent: &Agent) -> Result<(), String> {
+    not_leaving(shared, agent)?;
+    let asked = crate::util::lock(&shared.agents.unreachable).contains(&agent.thread);
+    if !asked && sent_from(shared, agent)?.is_some() {
+        return Err(format!(
+            "{} waits to hear whether its move to another host arrived.",
+            agent.title
+        ));
+    }
+    Ok(())
+}
+
+fn not_leaving(shared: &Shared, agent: &Agent) -> Result<(), String> {
+    match shared.agents.followed(&agent.id, &agent.thread) {
+        Some(deleted) => match deleted.snapshot().handoff {
+            Some(departed @ Handoff::Departed { .. }) => stays(shared, agent, Some(&departed)),
+            _ => Ok(()),
+        },
+        None if crate::util::lock(&shared.agents.retrying).contains(&agent.thread) => {
+            Err(format!("{} is moving to another host.", agent.title))
+        }
+        None => Ok(()),
+    }
+}
+
+fn sent_from(shared: &Shared, agent: &Agent) -> Result<Option<Sent>, String> {
+    let sent = agents::sent(&shared.store.db(), &agent.id)?;
+    Ok(sent.filter(|sent| sent.thread == agent.thread))
+}
+
+async fn arrived_unheard(shared: &Shared, id: &str) -> Result<bool, String> {
+    let get = || agents::get(&shared.store.db(), &shared.home, id);
+    let Some(agent) = get()? else {
+        return Ok(false);
+    };
+    let Some(sent) = sent_from(shared, &agent)? else {
+        return Ok(false);
+    };
+    if not_leaving(shared, &agent).is_err()
+        || crate::host::thread_exists(&shared.host.client, &agent.thread).await?
+    {
+        return Ok(false);
+    }
+    let answer = tokio::time::timeout(RETRY, super::carry::adopted(shared, &sent)).await;
+    let answer = answer.unwrap_or_else(|_| Err("it did not answer in time".to_owned()));
+    let _serial = shared.agents.serial.lock().await;
+    let same = |now: &Agent| now.thread == agent.thread;
+    if !get()?.as_ref().is_some_and(same) || sent_from(shared, &agent)?.as_ref() != Some(&sent) {
+        return Ok(false);
+    }
+    match answer {
+        Ok(true) => left(shared, &agent).map(|()| true),
+        Ok(false) => {
+            agents::set_mark(&shared.store.db(), id, agents::Mark::Sent, None).map(|()| false)
+        }
+        Err(error) => {
+            eprintln!(
+                "meta: whether the agent {} arrived on the other host is not known, so what was \
+                 sent there returns paused: {error}",
+                agent.name
+            );
+            crate::util::lock(&shared.agents.unreachable).insert(agent.thread);
+            Ok(false)
+        }
+    }
+}
+
+pub(super) fn left(shared: &Shared, agent: &Agent) -> Result<(), String> {
+    agents::remove(&shared.store.db(), &agent.id)?;
+    shared.agents.stop(&agent.id);
+    announce(shared);
+    sets::forget(shared, &agent.thread)
 }
 
 fn stays(shared: &Shared, agent: &Agent, handoff: Option<&Handoff>) -> Result<(), String> {
@@ -573,7 +657,7 @@ fn absorb_routines(
 ) -> Result<(), String> {
     absorb(shared, agent, |seen| change(&mut seen.routines))?;
     if let Some(listed) = crate::util::lock(&shared.agents.listed).get_mut(&agent.id) {
-        change(&mut listed.routines);
+        change(listed);
     }
     Ok(())
 }
@@ -768,17 +852,7 @@ async fn after_deletion(
     if crate::host::thread_exists(&shared.host.client, &agent.thread).await? {
         return Err(taken);
     }
-    match shared.agents.followed(&agent.id, &agent.thread) {
-        Some(deleted) => {
-            if let Some(departed @ Handoff::Departed { .. }) = deleted.snapshot().handoff {
-                stays(shared, agent, Some(&departed))?;
-            }
-        }
-        None if crate::util::lock(&shared.agents.retrying).contains(&agent.thread) => {
-            return Err(format!("{} is moving to another host.", agent.title));
-        }
-        None => {}
-    }
+    settled_here(shared, agent)?;
     let previous = match &agent.previous {
         Some(previous) if project.is_listed(previous).await? => previous,
         _ => &agent.thread,
@@ -842,9 +916,17 @@ async fn return_routines(
         .partition::<Vec<_>, _>(|task| place(task) == Some(thread.id()));
     seen.routines = left;
     let earlier = agents::threads(&shared.store.db(), &agent.id)?;
-    let returning: Vec<Value> = left_behind(shared, agent, deleted, &list, &seen)
+    let sent = agents::sent(&shared.store.db(), &agent.id)?;
+    let elsewhere = sent.filter(|sent| sent.thread == deleted);
+    let elsewhere = elsewhere.map(|sent| sent.ids).unwrap_or_default();
+    let returning: Vec<Value> = left_behind(shared, agent, deleted, &list, &seen)?
         .into_iter()
-        .map(|(task, _)| task)
+        .map(|(mut task, _)| {
+            if elsewhere.contains(&task["id"]) {
+                task["enabled"] = json!(false);
+            }
+            task
+        })
         .filter(|task| match place(task) {
             Some(at) => at != thread.id() && earlier.iter().any(|earlier| earlier == at),
             None => agents::can_return(task, crate::store::now_ms()),
@@ -883,12 +965,15 @@ pub(super) fn left_behind(
     deleted: &str,
     list: &Value,
     seen: &Snapshot,
-) -> Vec<(Value, bool)> {
+) -> Result<Vec<(Value, bool)>, String> {
     let there = bound(list, deleted);
-    if !there.is_empty() {
-        shared.agents.observe(&agent.id, deleted, there);
-    }
-    agents::last_state(seen, shared.agents.listed(&agent.id).as_ref())
+    Ok(if there.is_empty() {
+        agents::last_state(seen, shared.agents.listed(&agent.id).as_ref())
+    } else if at_rest(shared, &agent.id, deleted)?.is_some() {
+        there.into_iter().map(|task| (task, false)).collect()
+    } else {
+        agents::last_state(seen, Some(&there))
+    })
 }
 
 async fn introduce(shared: &Shared, agent: &Agent, thread: &Thread) -> Result<(), String> {
@@ -951,11 +1036,18 @@ async fn notice(
     if !thread.exists().await? {
         return Ok(());
     }
-    let seen = agents::seen(&shared.store.db(), &agent.id)?;
+    let mut seen = agents::seen(&shared.store.db(), &agent.id)?;
     if seen.fresh {
         agents::set_seen(&shared.store.db(), &agent.id, &now)?;
-        shared.agents.note(agent, turn);
-        return Ok(());
+        return agents::note(&shared.store.db(), &agent.id, thread.id(), turn);
+    }
+    if at_rest(shared, &agent.id, thread.id())?.is_some() {
+        seen.routines.clone_from(&now.routines);
+    } else {
+        seen.routines.retain(|task| {
+            !agents::expired(task, crate::store::now_ms())
+                || now.routines.iter().any(|now| now["id"] == task["id"])
+        });
     }
     let routine = turn.is_none_or(|turn| started_by_routine(thread, turn));
     let pending: Vec<_> = agents::changes(&shared.store.db(), &agent.id)?
@@ -1014,8 +1106,7 @@ async fn notice(
         announce(shared);
     }
     agents::set_seen(&shared.store.db(), &agent.id, &baseline(now, &held))?;
-    shared.agents.note(agent, turn);
-    Ok(())
+    agents::note(&shared.store.db(), &agent.id, thread.id(), turn)
 }
 
 fn baseline(
@@ -1088,6 +1179,9 @@ async fn watch(shared: Arc<Shared>, id: String) {
 
 async fn follow(shared: &Shared, id: &str) -> Result<(), String> {
     loop {
+        if arrived_unheard(shared, id).await? {
+            return Ok(());
+        }
         let thread = {
             let _serial = shared.agents.serial.lock().await;
             let Some(agent) = agents::get(&shared.store.db(), &shared.home, id)? else {
