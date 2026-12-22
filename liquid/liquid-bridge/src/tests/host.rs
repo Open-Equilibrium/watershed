@@ -175,12 +175,17 @@ fn names_from_a_host_show_hidden_characters_written_out() {
         ("Nightly<U+202E>check", Some("Off<U+202E> by policy"))
     );
     assert_eq!(routine.schedule.weekdays, [1, 3]);
-    let limits = convert::usage_limits(UsageLimits {
-        notice: Some("Token\u{202e} expired".into()),
-        needs_access: false,
-        windows: Vec::new(),
-    });
-    assert_eq!(limits.notice.as_deref(), Some("Token<U+202E> expired"));
+    for needs_access in [false, true] {
+        let limits = convert::usage_limits(UsageLimits {
+            notice: Some("Token\u{202e} expired".into()),
+            needs_access,
+            windows: Vec::new(),
+        });
+        assert_eq!(
+            (limits.notice.as_deref(), limits.needs_access),
+            (Some("Token<U+202E> expired"), needs_access)
+        );
+    }
 }
 
 #[test]

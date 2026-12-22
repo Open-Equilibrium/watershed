@@ -82,8 +82,8 @@ pub use host::projects::HostProject;
 pub use host::provider_status::{ProviderStatus, ProviderStatusKey};
 pub use host::usage::{
     CategoryCost, ExternalUsage, LimitsAccount, ModelAlias, ModelPrice, ProviderLimits,
-    ResetCreditOption, ResetCreditUse, ResetCredits, TokenSplit, UsageAccessRequest, UsageBucket,
-    UsagePeriod, UsagePriceChange, UsagePrices, UsageRead, UsageSource, UsageSummary,
+    ResetCreditOption, ResetCreditUse, ResetCredits, TokenSplit, UsageAccessRequest, UsageAnswer,
+    UsageBucket, UsagePeriod, UsagePriceChange, UsagePrices, UsageRead, UsageSource, UsageSummary,
     current_period, local_time_zone,
 };
 pub use host::workflows::{

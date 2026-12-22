@@ -1,7 +1,8 @@
 use super::*;
 use meta_harness_core::{
     BlockState, HostSettingsPatch, ModelAlias, ModelChoice, ModelPrice, ProjectScriptConfig,
-    ProjectSettingsPatch, UsagePriceChange, UsageRead, current_period, default_snooze_presets,
+    ProjectSettingsPatch, UsageAnswer, UsagePriceChange, UsageRead, current_period,
+    default_snooze_presets,
 };
 
 pub(super) async fn round_trip(host: &remote::Host, home: &Path) {
@@ -74,12 +75,17 @@ async fn usage_access(host: &remote::Host) {
         .into_iter()
         .next()
         .expect("T3 asks about an agent nobody has answered for");
-    host.set_usage_access(&instance, false).await.unwrap();
+    let answer =
+        async |instance: &str, allowed, how| host.set_usage_access(instance, allowed, how).await;
+    assert!(answer(&instance, false, UsageAnswer::First).await.unwrap());
+    assert!(!answer(&instance, true, UsageAnswer::First).await.unwrap());
     assert!(!asked().await.contains(&instance));
     let statuses = host.provider_statuses().await.unwrap();
     let status = statuses.iter().find(|status| status.instance == instance);
     assert_eq!(status.unwrap().usage_access, Some(false));
-    assert!(host.set_usage_access("missing", true).await.is_err());
+    assert!(answer(&instance, true, UsageAnswer::Change).await.unwrap());
+    assert!(answer("missing", true, UsageAnswer::First).await.is_err());
+    assert!(answer("missing", true, UsageAnswer::Change).await.is_err());
 }
 
 async fn workflows(host: &remote::Host) {

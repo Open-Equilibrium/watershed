@@ -8,7 +8,7 @@ use crate::hosts::{Access, ClientKind};
 use crate::{
     GitActionRequest, HostSettingsPatch, ModelChoice, ModelFavorite, Outgoing, Permissions,
     ProjectSettingsPatch, PullRequestQuery, ReviewVerdict, Secret, StartThread, ThreadChange,
-    ThreadSummary, UsagePeriod, UsagePriceChange, UsageRead,
+    ThreadSummary, UsageAnswer, UsagePeriod, UsagePriceChange, UsageRead,
 };
 
 pub const CLIENT_HEADER: &str = "meta-harness-client";
@@ -162,6 +162,8 @@ pub(crate) enum HostCall {
     SetUsageAccess {
         instance: String,
         allowed: bool,
+        #[serde(default)]
+        how: UsageAnswer,
     },
     UseResetCredit {
         instance: String,

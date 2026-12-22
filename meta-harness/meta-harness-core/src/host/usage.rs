@@ -43,6 +43,15 @@ pub struct UsageSummary {
     pub chatgpt_sharing: bool,
     #[serde(default)]
     pub access_requests: Vec<UsageAccessRequest>,
+    #[serde(default)]
+    pub access_problem: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum UsageAnswer {
+    #[default]
+    First,
+    Change,
 }
 
 #[derive(Serialize, Deserialize, Clone, Default, PartialEq, Eq)]
@@ -232,8 +241,13 @@ impl Host {
         write_prices(&self.client, changes).await
     }
 
-    pub async fn set_usage_access(&self, instance: &str, allowed: bool) -> Result<(), String> {
-        write_access(&self.client, instance, allowed).await
+    pub async fn set_usage_access(
+        &self,
+        instance: &str,
+        allowed: bool,
+        how: UsageAnswer,
+    ) -> Result<bool, String> {
+        write_access(&self.client, instance, allowed, how).await
     }
 
     pub async fn use_reset_credit(
@@ -384,8 +398,12 @@ pub(crate) async fn read(
     let reply = client.call("server.getUsageSummary", input).await?;
     let mut summary = summary(&reply);
     if each(&reply["accessRequests"]).next().is_some() {
-        let live = client.call("server.getConfig", json!({})).await?;
-        summary.access_requests = unanswered(&reply["accessRequests"], &live);
+        match client.call("server.getConfig", json!({})).await {
+            Ok(live) => {
+                summary.access_requests = unanswered(&reply["accessRequests"], &live);
+            }
+            Err(problem) => summary.access_problem = Some(problem),
+        }
     }
     summary.chatgpt_sharing = each(&config["providers"]).any(|provider| {
         provider["auth"]["status"] == "authenticated"
@@ -418,9 +436,13 @@ pub(crate) async fn write_access(
     client: &Client,
     instance: &str,
     allowed: bool,
-) -> Result<(), String> {
+    how: UsageAnswer,
+) -> Result<bool, String> {
     let config = client.call("server.getConfig", json!({})).await?;
     let stored = &config["settings"]["providerInstances"][instance];
+    if how == UsageAnswer::First && !stored["usageAccess"].is_null() {
+        return Ok(false);
+    }
     let mut entry = if stored.is_object() {
         stored.clone()
     } else {
@@ -437,7 +459,7 @@ pub(crate) async fn write_access(
             }}),
         )
         .await
-        .map(|_| ())
+        .map(|_| true)
 }
 
 fn prices_of(value: &Value) -> impl Iterator<Item = (&String, &Value)> {
@@ -639,5 +661,6 @@ fn summary(reply: &Value) -> UsageSummary {
         priced_at_ms: millis(&pricing["fetchedAt"]),
         chatgpt_sharing: false,
         access_requests: Vec::new(),
+        access_problem: None,
     }
 }

@@ -1,6 +1,6 @@
 use std::fmt;
 
-use meta_harness_core::{ModelAlias, ModelPrice, UsagePriceChange, current_period};
+use meta_harness_core::{ModelAlias, ModelPrice, UsageAnswer, UsagePriceChange, current_period};
 
 use crate::api::details::BridgeUsageLimits;
 use crate::api::session::{AgentHost, run};
@@ -31,6 +31,7 @@ pub struct BridgeUsageSummary {
     pub priced_at_ms: Option<i64>,
     pub chatgpt_sharing: bool,
     pub access_requests: Vec<BridgeUsageAccessRequest>,
+    pub access_problem: Option<String>,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -259,8 +260,17 @@ impl AgentHost {
         run(self.host.set_usage_prices(&changes.changes()))
     }
 
-    pub fn set_usage_access(&self, instance: String, allowed: bool) -> Result<(), String> {
-        run(self.host.set_usage_access(&instance, allowed))
+    pub fn answer_usage_access(&self, instance: String, allowed: bool) -> Result<bool, String> {
+        run(self
+            .host
+            .set_usage_access(&instance, allowed, UsageAnswer::First))
+    }
+
+    pub fn change_usage_access(&self, instance: String, allowed: bool) -> Result<(), String> {
+        run(self
+            .host
+            .set_usage_access(&instance, allowed, UsageAnswer::Change))
+        .map(drop)
     }
 
     pub fn use_reset_credit(

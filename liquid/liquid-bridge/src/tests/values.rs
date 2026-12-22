@@ -423,6 +423,7 @@ fn a_usage_summary_keeps_its_counts_and_writes_out_hidden_characters() {
             driver: provider.into(),
             name: Some(model.into()),
         }],
+        access_problem: Some(problem.into()),
     };
     let shown: BridgeUsageSummary =
         summary("cl\u{200b}i", "op\u{202e}us", "No\u{202e} file").mirror();
