@@ -90,7 +90,7 @@ type Edge = "start" | "center" | "end" | "nearest";
 export type AppValidity = Record<"valid" | "valueMissing" | "typeMismatch" | "patternMismatch" | "tooLong" | "tooShort" | "rangeUnderflow" | "rangeOverflow" | "stepMismatch" | "badInput" | "customError", boolean>;
 export interface AppFileList { readonly length: number; readonly [at: number]: File; item(at: number): File | null; [Symbol.iterator](): IterableIterator<File> }
 export interface AppElement {
-  readonly tagName: string; readonly id: string; readonly className: string; readonly name: string; readonly type: string;
+  readonly textContent: string; readonly innerText: string; readonly tagName: string; readonly id: string; readonly className: string; readonly name: string; readonly type: string;
   readonly dataset: Record<string, string>; readonly disabled: boolean;
   readonly parentElement: AppElement | null;
   readonly offsetLeft: number; readonly offsetTop: number; readonly offsetWidth: number; readonly offsetHeight: number;
@@ -108,6 +108,8 @@ export interface AppElement {
   stepUp(count?: number): void; stepDown(count?: number): void; showPicker(): void; reset(): void; requestSubmit(button?: AppElement): void;
   open: boolean; returnValue: string; show(): void; showModal(): void; close(returnValue?: string): void;
   width: number; height: number; getContext(kind: "2d"): CanvasRenderingContext2D;
+  addEventListener(type: AppEventName, run: Listener, options?: boolean | { capture?: boolean; once?: boolean; passive?: boolean }): void;
+  removeEventListener(type: AppEventName, run: Listener, options?: boolean | { capture?: boolean }): void;
   click(): void; focus(): void; blur(): void; setPointerCapture(pointerId?: number): void; releasePointerCapture(pointerId?: number): void;
 }
 export interface AppEvent {
@@ -117,8 +119,11 @@ export interface AppEvent {
   key: string; code: string; repeat: boolean; shiftKey: boolean; metaKey: boolean; ctrlKey: boolean; altKey: boolean;
   readonly propertyName: string; readonly animationName: string; readonly elapsedTime: number;
   submitter: AppElement | null; oldState: "open" | "closed"; newState: "open" | "closed";
-  preventDefault(): void; stopPropagation(): void;
+  preventDefault(): void; stopPropagation(): void; stopImmediatePropagation(): void;
 }
+export type AppEventName = "click" | "dblclick" | "pointerdown" | "pointermove" | "pointerup" | "pointercancel" | "pointerenter" | "pointerleave"
+  | "mousedown" | "mousemove" | "mouseup" | "mouseenter" | "mouseleave" | "keydown" | "keyup" | "input" | "change" | "focus" | "blur" | "wheel" | "scroll"
+  | "submit" | "reset" | "invalid" | "toggle" | "close" | "cancel" | "transitionend" | "animationstart" | "animationiteration" | "animationend";
 type Listener = (event: AppEvent) => void | Promise<void>;
 
 type WindowListen = {
@@ -154,6 +159,14 @@ declare global {
   function getComputedStyle(canvas: AppElement): { getPropertyValue(name: `--${string}`): string };
   const performance: { now(): number };
   const window: AppWindow;
+  const document: Pick<AppWindow, "addEventListener" | "removeEventListener"> & {
+    readonly documentElement: Readonly<Pick<AppElement, "clientWidth" | "clientHeight" | "scrollLeft" | "scrollTop" | "scrollWidth" | "scrollHeight">>;
+  };
+  class ImageData {
+    constructor(width: number, height: number);
+    constructor(data: Uint8ClampedArray, width: number, height?: number);
+    readonly width: number; readonly height: number; readonly data: Uint8ClampedArray;
+  }
   const devicePixelRatio: number, innerWidth: number, innerHeight: number, scrollX: number, scrollY: number;
   class File {
     private constructor();

@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -271,6 +274,89 @@ void main() {
     expect(await kit.pixel(50, 60), once);
     expect((await kit.pixel(30, 60)).a, 0);
   });
+
+  String packed(List<int> pixels) => base64.encode(zlib.encode(pixels));
+
+  testWidgets('pixels replace what the canvas showed, whatever its state', (
+    tester,
+  ) async {
+    final kit = CssKit(tester);
+    final canvas = el('canvas', 1, 0, [], {'ref': 7});
+    final pixels = [
+      for (var at = 0; at < 200; at++) ...[0, 0, 255, at.isEven ? 255 : 0],
+    ];
+    await kit.show(
+      el('html', 0, 0, [canvas]),
+      [_block],
+      state: {
+        'asks': [
+          [
+            1,
+            7,
+            'draw',
+            100,
+            40,
+            [
+              ...[1, 0xffff0000, 25, 0, 0, 100, 40, 4, 0.1],
+              ...[51, 10, 5, 20, 10, packed(pixels)],
+              ...[4, 1, 25, 50, 0, 1, 40],
+            ],
+          ],
+        ],
+      },
+    );
+    await tester.pump();
+    await tester.pump();
+    final [red, blue, none] = [
+      for (final x in [5, 10, 11]) await kit.pixel(x, 46),
+    ];
+    expect((red.r, red.a), (1, 1));
+    expect((blue.b, blue.a), (1, 1));
+    expect(none.a, 0);
+  });
+
+  for (final (name, put) in [
+    (
+      'too many pixels',
+      [
+        51,
+        0,
+        0,
+        2048,
+        1024,
+        packed([0]),
+      ],
+    ),
+    ('no width', [51, 0, 0, 0, 1, packed([])]),
+    (
+      'too few bytes',
+      [
+        51,
+        0,
+        0,
+        2,
+        2,
+        packed([1, 2, 3]),
+      ],
+    ),
+    ('too many bytes', [51, 0, 0, 1, 1, packed(List.filled(100000, 0))]),
+    ('broken bytes', [51, 0, 0, 1, 1, 'AAAA']),
+    ('no base64', [51, 0, 0, 1, 1, '%']),
+  ]) {
+    testWidgets('a canvas put with $name is refused', (tester) async {
+      final kit = CssKit(tester);
+      final canvas = el('canvas', 1, 0, [], {'ref': 7});
+      await kit.show(el('html', 0, 0, [canvas]), [_block]);
+      kit.tell({
+        'asks': [
+          [1, 7, 'draw', 100, 40, put],
+        ],
+      });
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(const Key('refused')), findsOneWidget);
+    });
+  }
 
   for (final (name, width, height) in [
     ('wide', maxCanvasSide + 1, 1),

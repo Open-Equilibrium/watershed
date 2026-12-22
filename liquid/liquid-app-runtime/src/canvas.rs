@@ -1,10 +1,13 @@
 use crate::{
-    AppError, MAX_CSS_BLUR, MAX_CSS_LIST, MAX_CSS_STOPS, MAX_DRAW_COMMANDS, css,
+    AppError, MAX_CSS_BLUR, MAX_CSS_LIST, MAX_CSS_STOPS, MAX_DRAW_COMMANDS, MAX_DRAW_PIXEL_BYTES,
+    MAX_DRAW_PIXELS, css,
     error::{limit, run},
     look::Look,
 };
+use base64::{Engine as _, engine::general_purpose::STANDARD};
+use flate2::{Compression, write::ZlibEncoder};
 use serde_json::{Value, json};
-use std::collections::HashMap;
+use std::{collections::HashMap, io::Write as _};
 
 const KNOWN_COLOURS: usize = 4_096;
 const KNOWN_FONTS: usize = 256;
@@ -30,6 +33,7 @@ impl Canvas {
             return Err(run("a <canvas> draw function draws on its first argument"));
         };
         let (mut at, mut commands) = (0, 0);
+        let (mut pixels, mut bytes) = (0, 0);
         while at < list.len() {
             commands += 1;
             if commands > MAX_DRAW_COMMANDS {
@@ -68,6 +72,18 @@ impl Canvas {
                         )));
                     }
                     numbers(dashes)?;
+                }
+                51 => {
+                    numbers(&args[..4])?;
+                    let [width, height] =
+                        [2, 3].map(|side| args[side].as_u64().unwrap_or(u64::MAX));
+                    pixels = width.saturating_mul(height).saturating_add(pixels);
+                    bytes += args[4].as_str().map_or(usize::MAX - bytes, str::len);
+                    if pixels > MAX_DRAW_PIXELS || bytes > MAX_DRAW_PIXEL_BYTES {
+                        return Err(limit(format!(
+                            "putImageData() puts at most {MAX_DRAW_PIXELS} pixels and {MAX_DRAW_PIXEL_BYTES} packed bytes on a <canvas> at once; make the image smaller and scale the canvas with CSS"
+                        )));
+                    }
                 }
                 _ => numbers(args)?,
             }
@@ -123,6 +139,12 @@ impl Canvas {
     }
 }
 
+pub fn packed(pixels: &[u8]) -> String {
+    let mut packing = ZlibEncoder::new(Vec::new(), Compression::fast());
+    let whole = packing.write_all(pixels).and_then(|()| packing.finish());
+    STANDARD.encode(whole.unwrap_or_default())
+}
+
 fn numbers(values: &[Value]) -> Result<(), AppError> {
     match values.iter().all(Value::is_number) {
         true => Ok(()),
@@ -139,7 +161,7 @@ fn arity(code: u64) -> Option<usize> {
         41 | 50 => Some(0),
         42 | 49 => Some(6),
         43 => Some(8),
-        44 | 47 => Some(5),
+        44 | 47 | 51 => Some(5),
         45 | 46 => Some(3),
         _ => None,
     }

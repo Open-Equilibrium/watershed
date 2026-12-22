@@ -8,6 +8,7 @@ import 'css_filter.dart';
 import 'css_fonts.dart';
 import 'css_ink.dart';
 import 'css_limits.dart';
+import 'css_pixels.dart';
 import 'css_shape.dart';
 import 'css_sharp.dart';
 import 'css_style.dart';
@@ -32,7 +33,7 @@ int after(List<Object?> commands, int at) =>
       41 || resetCommand => 0,
       42 || 49 => 6,
       43 => 8,
-      44 || 47 => 5,
+      44 || 47 || 51 => 5,
       45 || 46 => 3,
       final code => throw StateError('an App canvas sent an unknown $code'),
     };
@@ -315,11 +316,21 @@ final class Replay {
     }
   }
 
+  void _put(ui.Image image, Offset at) {
+    _inked = _isolated = true;
+    _canvas
+      ..restoreToCount(2)
+      ..drawImage(image, at, Paint()..blendMode = BlendMode.src);
+    image.dispose();
+    _placed();
+  }
+
   static PathFillType _winding(double rule) =>
       rule == 1 ? PathFillType.evenOdd : PathFillType.nonZero;
 
   void _run() {
     var drawn = 0;
+    var pixels = 0;
     while (_at < _list.length) {
       if (++drawn > maxDrawCommands) {
         throw const AppRefused('A canvas draws too much.');
@@ -466,6 +477,16 @@ final class Replay {
               _ready(Paint()..filterQuality = FilterQuality.medium),
             );
           }
+        case 51:
+          final (x, y) = (_next(), _next());
+          final (width, height) = (_next().toInt(), _next().toInt());
+          if (width < 1 ||
+              height < 1 ||
+              width > maxDrawnPixels ||
+              (pixels += width * height) > maxDrawnPixels) {
+            throw const AppRefused('A canvas draws too many pixels.');
+          }
+          _put(pixelsOf('${_list[_at++]}', width, height), Offset(x, y));
         case 48:
           _state.dashes = [
             for (final dash in _list[_at++]! as List) number(dash),

@@ -13,10 +13,6 @@ use std::{
 
 const ABSENT: &[(&str, &str)] = &[
     (
-        "document",
-        "Apps have no document; use state, className and ref",
-    ),
-    (
         "fetch",
         "Apps have no internet access; read data with useQuery",
     ),

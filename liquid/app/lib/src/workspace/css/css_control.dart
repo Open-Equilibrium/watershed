@@ -52,6 +52,9 @@ Control? controlOf(Box box) => switch (box.tag) {
   _ => null,
 };
 
+bool isEditable(Box box) =>
+    box.tag == 'textarea' && box.parent?.props['contentEditable'] != null;
+
 String _look(CssStyle style) => style.str('appearance', 'none');
 
 bool isNative(CssStyle style) => const {'auto', 'dark'}.contains(_look(style));
@@ -152,7 +155,9 @@ double textHeight(CssStyle style, TextShaper shaper) {
       final cols = math.max(1.0, number(box.props['cols'], 20));
       final wide = lettersWide(style, shaper, cols, bar);
       final rows = math.max(1, number(box.props['rows'], 2));
-      return (Size(wide, shaper.lineHeight(style) * rows), -1);
+      final line = shaper.lineHeight(style);
+      final baseline = isEditable(box) ? textBaseline(line, strut) : -1.0;
+      return (Size(wide, line * rows), baseline);
     case Control.menu:
       final more = hasLook(style)
           ? const Offset(16, 2) * style.zoom

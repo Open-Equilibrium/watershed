@@ -208,7 +208,10 @@ fn window_reaches_nothing_an_app_lacks_without_it() {
     let refused = [
         ("window.print()", "Apps cannot print"),
         ("window.localStorage", "keep data in a table of the App"),
-        ("window.document", "Apps have no document"),
+        (
+            "document.body",
+            "the document of an App has no body; use state, className and ref",
+        ),
         ("window.parent", "parent is not defined"),
         ("window.__liquid_view", "is not defined"),
         ("window.fetch", "no internet access"),
@@ -258,4 +261,120 @@ fn mouse_events_follow_their_pointer_events_unless_those_are_refused() {
     );
     assert_eq!(said[4], "same");
     assert!(find(&seen[0]["value"], "none").is_null());
+}
+
+const HEARS: &str = r#"import { useEffect, useRef, useState } from "liquid:app";
+export default function View() {
+  const [outer, inner] = [useRef(null), useRef(null)];
+  const [log, say] = useState("");
+  const add = (word) => say((all) => `${all} ${word}`);
+  useEffect(() => {
+    const wheel = (event) => { event.preventDefault(); add(`${event.type}${event.deltaY}${event.currentTarget.id}`); };
+    const gone = () => add("gone");
+    inner.current.addEventListener("wheel", wheel, { passive: false });
+    inner.current.addEventListener("wheel", wheel, { passive: false });
+    inner.current.addEventListener("wheel", gone);
+    inner.current.removeEventListener("wheel", gone);
+    outer.current.addEventListener("wheel", (event) => { event.preventDefault(); add("capture"); }, { capture: true, once: true, passive: true });
+    outer.current.addEventListener("wheel", (event) => { add("outer"); event.stopPropagation(); });
+    outer.current.addEventListener("pointerdown", (event) => { add("first"); event.stopImmediatePropagation(); });
+    outer.current.addEventListener("pointerdown", () => add("second"));
+  }, []);
+  return <main ref={outer} id="o" onWheel={() => add("prop")}><p ref={inner} id="i">{log}</p></main>;
+}"#;
+
+#[test]
+fn an_element_of_a_ref_hears_what_an_app_adds_to_it() {
+    let wheel = |target: u64, path: Value| {
+        let mut wheel = step("onWheel", target, path);
+        wheel["value"] = json!({"deltaY": 3});
+        event(&wheel, &[])
+    };
+    let seen = run(
+        HEARS,
+        &[
+            styled(400, 300),
+            measured(),
+            wheel(2, json!([[2], [1]])),
+            wheel(2, json!([[2], [1]])),
+            wheel(1, json!([[1]])),
+            event(&step("onPointerDown", 2, json!([[3]])), &[]),
+        ],
+    );
+    let said: Vec<String> = seen[3..].iter().map(shown).collect();
+    let first = " capture wheel3i outer";
+    let second = format!("{first} wheel3i outer");
+    assert_eq!(
+        said,
+        [
+            first.to_owned(),
+            second.clone(),
+            format!("{second} outer"),
+            format!("{second} outer first"),
+        ],
+        "{seen:?}"
+    );
+    let refused: Vec<_> = seen[3..]
+        .iter()
+        .map(|seen| css(seen)["held"].as_array().map(Vec::len))
+        .collect();
+    assert_eq!(refused, [Some(1), Some(2), Some(2), Some(2)]);
+}
+
+#[test]
+fn an_element_refuses_what_it_never_hears() {
+    for (body, hint) in [
+        ("canvas.addEventListener(\"paste\", () => {})", "not paste"),
+        ("canvas.addEventListener(\"change\", () => {})", "use input"),
+        ("canvas.addEventListener(\"wheel\", 1)", "addEventListener"),
+        (
+            "for (let i = 0; i < 101; i++) canvas.addEventListener(\"wheel\", () => i)",
+            "at most 100 listeners",
+        ),
+    ] {
+        let seen = run(&effect(body), &[styled(400, 300), measured()]);
+        let answer = seen[2].to_string();
+        assert!(answer.contains(hint), "{body}: {answer}");
+    }
+}
+
+#[test]
+fn a_document_says_how_large_the_page_is_and_hears_what_window_hears() {
+    let ui = r#"import { useEffect, useState } from "liquid:app";
+export default function View() {
+  const [log, say] = useState("");
+  useEffect(() => {
+    const page = document.documentElement;
+    const read = () => say([page.clientWidth, page.clientHeight, page.scrollLeft, page.scrollTop, page.scrollWidth, page.scrollHeight].join());
+    document.addEventListener("scroll", read, { passive: true });
+    read();
+  }, []);
+  return <main><p>{log}</p></main>;
+}"#;
+    let scrolled = json!({"op": "measure", "render": 2, "boxes": [[0, 0, 40, 400, 900.4]]});
+    let seen = run(ui, &[styled(400, 300), control(scrolled)]);
+    assert_eq!(shown(&seen[1]), "400,300,0,0,400,300", "{:?}", seen[1]);
+    assert_eq!(shown(&seen[2]), "400,300,0,40,400,900", "{:?}", seen[2]);
+}
+
+#[test]
+fn pixels_reach_the_canvas_packed_and_once() {
+    let ui = effect(
+        r#"const pen = canvas.getContext("2d");
+        const image = pen.createImageData(2, 1);
+        image.data.set([300, 0, 0, 255, 1, 2, 3, 4]);
+        pen.putImageData(image, 1.7, -1);
+        say([image.width, image.height, image.data.length, image.data[0], image instanceof ImageData].join());"#,
+    );
+    let seen = run(&ui, &[styled(400, 300), measured()]);
+    assert_eq!(shown(&seen[2]), "2,1,8,255,true", "{:?}", seen[2]);
+    let sent = &drawn(&seen[2])[0][5];
+    assert_eq!(
+        sent.as_array().unwrap()[..6],
+        [50, 51, 1, -1, 2, 1].map(|part| json!(part))
+    );
+    assert_eq!(
+        sent[6],
+        json!(crate::canvas::packed(&[255, 0, 0, 255, 1, 2, 3, 4]))
+    );
 }

@@ -1,7 +1,9 @@
 const SINGLE = words("onPointerEnter onPointerLeave onMouseEnter onMouseLeave onScroll onInvalid onToggle onBeforeToggle onClose onCancel");
+const ALONE = new Set([...SINGLE, "onFocus", "onBlur"]);
+const TYPES = new Map([...EVENTS].map((on) => [on === "onDoubleClick" ? "dblclick" : on.slice(2).toLowerCase(), on]));
 
 class AppEvent {
-  #fixed; #stopped = false;
+  #fixed; #stopped = false; #halted = false; #passive = false;
   constructor(on, value, target) {
     const { fixed = false, ...given } = value;
     this.#fixed = fixed;
@@ -9,31 +11,55 @@ class AppEvent {
     Object.assign(this, given, { type, target, currentTarget: target, defaultPrevented: false });
   }
   static stopped(event) { return event.#stopped; }
+  static halted(event) { return event.#halted; }
+  static hand(event, { run, passive }) {
+    event.#passive = passive;
+    try { run(event); } finally { event.#passive = false; }
+  }
   get nativeEvent() { return this; }
   preventDefault() {
+    if (this.#passive) return;
     if (this.#fixed) throw new Error("in a text field preventDefault() stops Enter, Tab, Escape and the up and down arrows; to refuse typed text, leave it out in onChange");
     this.defaultPrevented = true;
   }
   isDefaultPrevented() { return this.defaultPrevented; }
   stopPropagation() { this.#stopped = true; }
+  stopImmediatePropagation() { this.#stopped = this.#halted = true; }
   isPropagationStopped() { return this.#stopped; }
   persist() {}
 }
 
 function climb(on, node) {
   const path = [];
-  for (let up = node; up; up = SINGLE.has(on) ? null : up.host) if (typeof up.props?.[on] === "function") path.push([up]);
+  for (let up = node; up; up = SINGLE.has(on) ? null : up.host) if (typeof up.props?.[on] === "function" || hearsOn(up, on)) path.push([up]);
   return path;
+}
+
+const hearsOn = (node, on) => (node.heard?.get(on) ?? []).length > 0;
+
+function at(event, [held, x, y, width, height]) {
+  if (typeof x === "number") Object.assign(event, { x, y, width, height });
+  event.currentTarget = handle(held);
+  return held;
+}
+
+function listened(on, node, event, path) {
+  const steps = path.filter(([held]) => hearsOn(held, on) && (held === node || !ALONE.has(on)));
+  for (const capture of [true, false]) {
+    for (const step of capture ? [...steps].reverse() : steps) {
+      ring(at(event, step).heard, on, event, capture);
+      if (AppEvent.stopped(event)) return;
+    }
+  }
 }
 
 function emit(on, node, value = {}, path = climb(on, node)) {
   const event = new AppEvent(on, value, handle(node));
   aired(on, event, true);
+  if (!AppEvent.stopped(event)) listened(on, node, event, path);
   if (AppEvent.stopped(event)) return event;
-  for (const [held, x, y, width, height] of path) {
-    if (typeof x === "number") Object.assign(event, { x, y, width, height });
-    event.currentTarget = handle(held);
-    held.props[on]?.(event);
+  for (const step of path) {
+    at(event, step).props[on]?.(event);
     if (AppEvent.stopped(event)) return event;
   }
   aired(on, event);

@@ -2,6 +2,7 @@ const NONE = new Array(24).fill(0);
 const SIZES = ["offsetLeft", "offsetTop", "offsetWidth", "offsetHeight", "clientLeft", "clientTop", "clientWidth", "clientHeight"];
 const INNER = 8;
 const [SCROLL_X, SCROLL_Y, SCROLL_WIDTH, SCROLL_HEIGHT, CONTENT, SEEN] = [12, 13, 14, 15, 16, 20];
+const PICKED = new Set(["checkbox", "radio", "select-one", "select-multiple", "file"]);
 const SMOOTH = { smooth: true, auto: null, instant: false };
 
 const handle = (node) => node.element ??= new AppElement(node);
@@ -39,7 +40,8 @@ function laid(boxes) {
   if (known.size === 0) return;
   for (const node of view.order) if (known.has(node.id)) node.box = known.get(node.id);
   view.look = view.observers.size > 0;
-  const [x, y] = known.get(0) ?? [page.x, page.y];
+  const [x, y, wide, tall] = known.get(0) ?? [page.x, page.y, page.wide, page.tall];
+  Object.assign(page, { wide, tall });
   seen({ x, y });
 }
 
@@ -105,6 +107,19 @@ class AppElement {
     view.coded = true;
     try { press(this.#node, {}); } finally { view.coded = outer; }
   }
+  addEventListener(type, run, options) {
+    const [node, on] = [this.#node, TYPES.get(type)];
+    if (!on || on === "onChange" && !PICKED.has(this.type)) throw new Error(`an App element hears ${[...TYPES.keys()].join(", ")}, not ${type}${on ? " here; use input" : ""}`);
+    hear(node.heard ??= new Map(), on, run, options);
+    if (!node.out || Object.hasOwn(node.out.props, on)) return;
+    node.out.props[on] = { handler: listen(node, on) };
+    view.stale = view.told = true;
+  }
+  removeEventListener(type, run, options) {
+    const [store, on] = [this.#node.heard, TYPES.get(type)];
+    const held = heldAs(store?.get(on), run, options);
+    if (held) unheard(store, on, held);
+  }
   focus() { ask(this.#node, "focus"); }
   blur() { ask(this.#node, "blur"); }
   setPointerCapture() { ask(this.#node, "capture"); }
@@ -114,16 +129,26 @@ SIZES.forEach((name, at) => Object.defineProperty(AppElement.prototype, name, {
   get() { return Math.round(boxOf(AppElement.node(this))[at + 4]); },
 }));
 const ABSENT = {
-  style: "use the prop style", classList: "use className", innerHTML: "write the elements as TSX", textContent: "keep the text in state",
-  innerText: "keep the text in state", closest: "use event.currentTarget, or data- attributes", matches: "compare id, className or dataset",
+  style: "use the prop style", classList: "use className", innerHTML: "write the elements as TSX", closest: "use event.currentTarget, or data- attributes", matches: "compare id, className or dataset",
   querySelector: "give the element its own ref", querySelectorAll: "give each element its own ref", children: "give each element its own ref",
-  addEventListener: "use a prop such as onKeyDown", appendChild: "render the element", animate: "use @keyframes or transition",
+  appendChild: "render the element", animate: "use @keyframes or transition",
   submit: "use requestSubmit()",
   toDataURL: "Apps cannot read pixels", toBlob: "Apps cannot read pixels",
 };
 for (const [name, hint] of Object.entries(ABSENT)) {
   const missing = () => { throw new Error(`an App element has no ${name}; ${hint}`); };
   Object.defineProperty(AppElement.prototype, name, { get: missing, set: missing });
+}
+
+for (const name of ["textContent", "innerText"]) {
+  const refuse = () => { throw new Error(`an App element has no ${name}, except one with contentEditable; keep the text in state`); };
+  Object.defineProperty(AppElement.prototype, name, {
+    get() {
+      const field = view.order.find((node) => node.type === "textarea" && node.host === AppElement.node(this) && writes(node.host));
+      return field ? valueOf(field) : refuse();
+    },
+    set: refuse,
+  });
 }
 
 class Observer {
