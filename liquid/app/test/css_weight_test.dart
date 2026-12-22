@@ -54,4 +54,25 @@ void main() {
     }
     expect(inksOf(const Color(0xff10b981), splits: false), hasLength(1));
   });
+
+  test('letters that run into each other stay as light as they are', () async {
+    const colour = Color(0xffff8e84);
+    final recorder = PictureRecorder();
+    final canvas = Canvas(recorder)
+      ..drawColor(const Color(0xff201f18), BlendMode.src);
+    for (final (:ink, :over) in coatsOf('\u0645\u0635', colour, splits: true)) {
+      drawCoat(canvas, over, const Rect.fromLTWH(0, 0, 3, 1), () {
+        canvas
+          ..drawRect(const Rect.fromLTWH(0, 0, 2, 1), ink)
+          ..drawRect(const Rect.fromLTWH(1, 0, 2, 1), ink);
+      });
+    }
+    final image = await recorder.endRecording().toImage(3, 1);
+    final dots = (await image.toByteData())!;
+    for (var at = 0; at < 3; at++) {
+      expect(dots.getUint8(at * 4 + 1), closeTo(0x8e, 2));
+      expect(dots.getUint8(at * 4 + 2), closeTo(0x84, 2));
+    }
+    expect(coatsOf('ab', colour, splits: true).last.over, isNull);
+  });
 }

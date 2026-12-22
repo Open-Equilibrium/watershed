@@ -22,6 +22,35 @@ double _more(Color colour) {
   };
 }
 
+final _meets = RegExp(
+  r'[\u0600-\u08ff\u0900-\u0dff\u1000-\u109f\u1780-\u17ff]',
+);
+
+typedef Coat = ({Paint ink, Paint? over});
+
+List<Coat> coatsOf(String text, Color colour, {bool? splits}) {
+  final meets = colour.a == 1 && _meets.hasMatch(text);
+  return [
+    for (final ink in inksOf(colour, splits: splits))
+      if (meets && ink.color.a < 1)
+        (ink: Paint()..color = ink.color.withValues(alpha: 1), over: ink)
+      else
+        (ink: ink, over: null),
+  ];
+}
+
+void drawCoat(Canvas canvas, Paint? over, Rect area, VoidCallback draw) {
+  if (over == null) return draw();
+  canvas.saveLayer(
+    area,
+    Paint()
+      ..color = Color.fromRGBO(0, 0, 0, over.color.a)
+      ..blendMode = over.blendMode,
+  );
+  draw();
+  canvas.restore();
+}
+
 List<Paint> inksOf(Color colour, {bool? splits}) {
   Paint plain(Color colour) => Paint()..color = colour;
   final light = _light(colour);
