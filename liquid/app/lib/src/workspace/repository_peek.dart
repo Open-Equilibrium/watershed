@@ -9,6 +9,7 @@ import '../agent/pull_request_checks.dart';
 import '../agent/pull_request_tab.dart';
 import '../agent/session_menus.dart';
 import '../controls.dart';
+import '../editing/line_field.dart' show textFieldFocused;
 import '../rust/api/git.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
@@ -95,11 +96,7 @@ class _RepositoryPeekState extends State<RepositoryPeek> {
 
   KeyEventResult _key(KeyEvent event) {
     const close = SingleActivator(LogicalKeyboardKey.escape);
-    final typing =
-        FocusManager.instance.primaryFocus?.context
-            ?.findAncestorWidgetOfExactType<EditableText>() !=
-        null;
-    if (typing || !close.accepts(event, HardwareKeyboard.instance)) {
+    if (textFieldFocused || !close.accepts(event, HardwareKeyboard.instance)) {
       return KeyEventResult.ignored;
     }
     widget.onClose();
