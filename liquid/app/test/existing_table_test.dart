@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
-import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/theme/icons.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
@@ -16,7 +14,7 @@ void main() {
   Future<String> secondPage() async {
     final made = await kit.workspace.apply(
       mutation(
-        BridgeMutationKind.createPage,
+        .createPage,
         area: kit.workspace.areas.value.single.id,
         text: 'Review',
       ),
@@ -27,7 +25,7 @@ void main() {
   Future<void> addTable(WidgetTester tester, String name) async {
     await kit.workspace.apply(
       mutation(
-        BridgeMutationKind.createTable,
+        .createTable,
         area: kit.workspace.areas.value.single.id,
         text: name,
       ),
@@ -42,12 +40,12 @@ void main() {
       tester.testTextInput.updateEditingValue(
         TextEditingValue(
           text: typed,
-          selection: TextSelection.collapsed(offset: typed.length),
+          selection: .collapsed(offset: typed.length),
         ),
       );
       await tester.pumpAndSettle();
     }
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
   }
 
   final picker = find.byKey(const Key('table picker'));
@@ -61,22 +59,22 @@ void main() {
     const sort = BridgeSort(field: 'amount', descending: true);
     await kit.workspace.apply(
       mutation(
-        BridgeMutationKind.addTableView,
+        .addTableView,
         page: review,
         block: expenses,
         text: 'Big costs',
         tabs: [
-          tabOf(BridgeLayout.table, name: 'By amount', sorts: [sort]),
+          tabOf(.table, name: 'By amount', sorts: [sort]),
         ],
       ),
     );
     await slash(tester, 'table');
-    await key(tester, LogicalKeyboardKey.arrowDown);
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .arrowDown);
+    await key(tester, .enter);
     expectOne(find.text('Add a View of “Expenses”'));
-    await key(tester, LogicalKeyboardKey.arrowDown);
-    await key(tester, LogicalKeyboardKey.enter);
-    final added = kit.applied(BridgeMutationKind.addTableView).last;
+    await key(tester, .arrowDown);
+    await key(tester, .enter);
+    final added = kit.applied(.addTableView).last;
     expect(added.block, expenses);
     expect(
       [for (final tab in added.tabs) (tab.name, tab.sorts.single)],
@@ -90,16 +88,16 @@ void main() {
   ) async {
     await kit.show(tester, [const TextPart('')]);
     await addTable(tester, 'Expenses');
-    kit.fake.deferReads(BridgeQueryKind.tableViews);
+    kit.fake.deferReads(.tableViews);
     await slash(tester, 'table');
-    await key(tester, LogicalKeyboardKey.arrowDown);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await key(tester, .arrowDown);
+    await tester.sendKeyEvent(.enter);
     await tester.pump();
     expectOne(find.text('Add a View of “Expenses”'));
     kit.fake.deferred!.single.complete();
     await tester.pumpAndSettle();
     expectNone(find.text('Add a View of “Expenses”'));
-    expect(kit.applied(BridgeMutationKind.addTableView), hasLength(1));
+    expect(kit.applied(.addTableView), hasLength(1));
     expect(FocusManager.instance.primaryFocus?.debugLabel, 'View title');
   });
 
@@ -110,24 +108,24 @@ void main() {
     final expenses = kit.fake.tables.single.id;
     await kit.workspace.apply(
       mutation(
-        BridgeMutationKind.addTableView,
+        .addTableView,
         page: kit.page,
         block: expenses,
         text: 'Big costs',
-        tabs: [tabOf(BridgeLayout.table, name: 'By amount')],
+        tabs: [tabOf(.table, name: 'By amount')],
       ),
     );
-    kit.fake.deferReads(BridgeQueryKind.tableViews);
+    kit.fake.deferReads(.tableViews);
     await slash(tester, 'table');
-    await key(tester, LogicalKeyboardKey.arrowDown);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await key(tester, .arrowDown);
+    await tester.sendKeyEvent(.enter);
     await tester.pump();
     expectNone(find.text('Or copy the tabs of'));
     kit.fake.resumeReads();
     await tester.pumpAndSettle();
     expectOne(find.text('Or copy the tabs of'));
-    await key(tester, LogicalKeyboardKey.enter);
-    expect(kit.applied(BridgeMutationKind.addTableView), hasLength(2));
+    await key(tester, .enter);
+    expect(kit.applied(.addTableView), hasLength(2));
   });
 
   testWidgets('Change Table… in a View\'s actions points it at another Table, '
@@ -144,7 +142,7 @@ void main() {
       inside(find.byKey(Key('table $table')), find.byIcon(LucideIcons.check)),
     );
     await tap(tester, find.byKey(Key('table $trips')));
-    final changed = kit.applied(BridgeMutationKind.setViewTable).single;
+    final changed = kit.applied(.setViewTable).single;
     expect((changed.page, changed.block), (kit.page, trips));
     expect(
       kit.fake.views[kit.page]!.where((view) => view.block == trips),
@@ -164,8 +162,8 @@ void main() {
     await slash(tester, 'app');
     expectOne(find.byKey(const Key('app picker')));
     expectNone(find.text('New App'));
-    await key(tester, LogicalKeyboardKey.enter);
-    final added = kit.applied(BridgeMutationKind.addAppView).single;
+    await key(tester, .enter);
+    final added = kit.applied(.addAppView).single;
     expect(
       (added.page, added.block, added.text),
       (kit.page, app, 'Fitness overview'),

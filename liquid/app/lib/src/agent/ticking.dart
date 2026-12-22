@@ -2,23 +2,17 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
-class Ticking extends StatefulWidget {
-  const Ticking({
-    super.key,
-    required this.builder,
-    this.active = true,
-    this.every = const Duration(seconds: 1),
-  });
-
-  final WidgetBuilder builder;
-  final bool active;
-  final Duration every;
-
+class const Ticking({
+  super.key,
+  required final WidgetBuilder builder,
+  final bool active = true,
+  final Duration every = const Duration(seconds: 1),
+}) extends StatefulWidget {
   @override
   State<Ticking> createState() => _TickingState();
 }
 
-class _TickingState extends State<Ticking> {
+class _TickingState() extends State<Ticking> {
   Timer? _tick;
 
   @override

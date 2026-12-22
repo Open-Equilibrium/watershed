@@ -8,29 +8,20 @@ import '../theme/tokens.g.dart';
 import 'code_lines.dart';
 import 'file_find.dart';
 
-class FileText extends StatefulWidget {
-  const FileText({
-    super.key,
-    required this.path,
-    required this.text,
-    required this.line,
-    required this.opens,
-    required this.wrap,
-    required this.find,
-  });
-
-  final String path;
-  final String text;
-  final int? line;
-  final int opens;
-  final bool wrap;
-  final FileFind find;
-
+class const FileText({
+  super.key,
+  required final String path,
+  required final String text,
+  required final int? line,
+  required final int opens,
+  required final bool wrap,
+  required final FileFind find,
+}) extends StatefulWidget {
   @override
   State<FileText> createState() => _FileTextState();
 }
 
-class _FileTextState extends State<FileText> {
+class _FileTextState() extends State<FileText> {
   static const _gutter = 44.0;
   static const _before = _gutter + WsMetrics.space3;
 
@@ -115,13 +106,13 @@ class _FileTextState extends State<FileText> {
       }
       final measure = TextPainter(
         text: TextSpan(text: lines.lineOf(longest), style: style),
-        textDirection: TextDirection.ltr,
+        textDirection: .ltr,
         textScaler: scaler,
       )..layout();
       final wide = _before + measure.width + WsMetrics.space3;
       measure.dispose();
       return SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
+        scrollDirection: .horizontal,
         child: SizedBox(width: wide, child: list),
       );
     },
@@ -135,13 +126,13 @@ class _FileTextState extends State<FileText> {
     return ColoredBox(
       color: index + 1 == widget.line ? ws.accentSubtle : Colors.transparent,
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         children: [
           SizedBox(
             width: _gutter,
             child: Text(
               '${index + 1}',
-              textAlign: TextAlign.right,
+              textAlign: .right,
               style: monoStyle(context, color: ws.textFaint),
             ),
           ),

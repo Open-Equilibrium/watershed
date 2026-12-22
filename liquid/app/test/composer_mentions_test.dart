@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/composer_trigger.dart';
 import 'package:liquid/src/agent/mention_menu.dart';
@@ -12,7 +11,7 @@ import 'focus_kit.dart';
 ComposerTrigger? _at(String text, [int? caret]) => composerTriggerAt(
   TextEditingValue(
     text: text,
-    selection: TextSelection.collapsed(offset: caret ?? text.length),
+    selection: .collapsed(offset: caret ?? text.length),
   ),
 );
 
@@ -87,7 +86,7 @@ void main() {
     chat.tester.testTextInput.updateEditingValue(
       TextEditingValue(
         text: text,
-        selection: TextSelection.collapsed(offset: caret),
+        selection: .collapsed(offset: caret),
       ),
     );
     await chat.tester.pumpAndSettle();
@@ -104,7 +103,7 @@ void main() {
     expect(chat.draft.selection.baseOffset, 'Compare @README.md '.length);
 
     await edit(chat, r'Compare $ti', 11);
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     expect(chat.draft.text, r'Compare $tidy ');
     expect(chat.actions, isNot(contains(startsWith('send'))));
   });
@@ -114,7 +113,7 @@ void main() {
     final chat = await show(tester);
     await chat.type('see @RE');
     expectOne(inMenu('README.md'));
-    await key(tester, LogicalKeyboardKey.escape);
+    await key(tester, .escape);
     await chat.type('see @REA');
     expectNone(find.byType(MentionMenu));
     await chat.type('see @REA @RE');

@@ -9,23 +9,17 @@ import '../theme/icons.dart';
 import 'handoff_dialog.dart';
 import 'notice_box.dart';
 
-class HandoffRequestCard extends StatefulWidget {
-  const HandoffRequestCard({
-    super.key,
-    required this.state,
-    required this.event,
-    required this.request,
-  });
-
-  final SessionState state;
-  final BridgeChatEvent event;
-  final BridgeHandoffRequest request;
-
+class const HandoffRequestCard({
+  super.key,
+  required final SessionState state,
+  required final BridgeChatEvent event,
+  required final BridgeHandoffRequest request,
+}) extends StatefulWidget {
   @override
   State<HandoffRequestCard> createState() => _HandoffRequestCardState();
 }
 
-class _HandoffRequestCardState extends State<HandoffRequestCard> {
+class _HandoffRequestCardState() extends State<HandoffRequestCard> {
   bool _declining = false;
 
   Future<void> _decline() async {

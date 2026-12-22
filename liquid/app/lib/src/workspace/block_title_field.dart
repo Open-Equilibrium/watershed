@@ -4,18 +4,12 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'explorer.dart' show untitled;
 
-class BlockTitleField extends StatelessWidget {
-  const BlockTitleField({
-    super.key,
-    required this.controller,
-    required this.focusNode,
-    this.selectAllOnFocus,
-  });
-
-  final TextEditingController controller;
-  final FocusNode focusNode;
-  final bool? selectAllOnFocus;
-
+class const BlockTitleField({
+  super.key,
+  required final TextEditingController controller,
+  required final FocusNode focusNode,
+  final bool? selectAllOnFocus,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -28,7 +22,7 @@ class BlockTitleField extends StatelessWidget {
         fontWeight: WsMetrics.fwSemibold,
         color: ws.text,
       ),
-      decoration: InputDecoration.collapsed(
+      decoration: .collapsed(
         hintText: untitled,
         hintStyle: TextStyle(color: ws.textFaint),
       ),

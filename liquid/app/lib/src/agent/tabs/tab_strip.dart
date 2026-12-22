@@ -14,24 +14,15 @@ import 'open_tabs.dart';
 import 'sliding_tabs.dart';
 import 'tab_label.dart';
 
-class TabStrip extends StatelessWidget {
-  const TabStrip({
-    super.key,
-    required this.tabs,
-    required this.shown,
-    required this.onSelect,
-    required this.onClose,
-    required this.onNew,
-    required this.onGo,
-  });
-
-  final OpenTabs tabs;
-  final bool shown;
-  final ValueChanged<OpenTab> onSelect;
-  final ValueChanged<OpenTab> onClose;
-  final VoidCallback onNew;
-  final ValueChanged<int> onGo;
-
+class const TabStrip({
+  super.key,
+  required final OpenTabs tabs,
+  required final bool shown,
+  required final ValueChanged<OpenTab> onSelect,
+  required final ValueChanged<OpenTab> onClose,
+  required final VoidCallback onNew,
+  required final ValueChanged<int> onGo,
+}) extends StatelessWidget {
   void _move(OpenTab tab, int to) {
     final from = tabs.all.indexOf(tab);
     if (from >= 0 && from != to) tabs.move(from, to);
@@ -45,7 +36,7 @@ class TabStrip extends StatelessWidget {
       (choose) => [
         MenuRow(
           label: 'Close',
-          detail: keys.label(Command.closeTab),
+          detail: keys.label(.closeTab),
           onTap: () => choose(() => onClose(tab)),
         ),
         if (tabs.all.length > 1)
@@ -59,13 +50,13 @@ class TabStrip extends StatelessWidget {
         const MenuDivider(),
         MenuRow(
           label: Command.newTab.label,
-          detail: keys.label(Command.newTab),
+          detail: keys.label(.newTab),
           onTap: () => choose(onNew),
         ),
         if (tabs.canReopen)
           MenuRow(
             label: Command.reopenTab.label,
-            detail: keys.label(Command.reopenTab),
+            detail: keys.label(.reopenTab),
             onTap: () => choose(tabs.reopen),
           ),
       ],

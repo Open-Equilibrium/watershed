@@ -2,7 +2,7 @@ import 'package:flutter/services.dart';
 
 import 'server_view.dart';
 
-class SelectMenuKeys {
+class SelectMenuKeys() {
   String? _menu;
   int? _marked;
   final _held = <PhysicalKeyboardKey>{};
@@ -17,21 +17,19 @@ class SelectMenuKeys {
     final at = markedIn(menu);
     final last = menu.options.length - 1;
     switch (event.logicalKey) {
-      case LogicalKeyboardKey.arrowDown:
+      case .arrowDown:
         _mark(menu, _enabled(menu, (at ?? -1) + 1, 1));
-      case LogicalKeyboardKey.arrowUp:
+      case .arrowUp:
         _mark(menu, _enabled(menu, (at ?? last + 1) - 1, -1));
-      case LogicalKeyboardKey.home:
+      case .home:
         _mark(menu, _enabled(menu, 0, 1));
-      case LogicalKeyboardKey.end:
+      case .end:
         _mark(menu, _enabled(menu, last, -1));
-      case LogicalKeyboardKey.enter ||
-          LogicalKeyboardKey.numpadEnter ||
-          LogicalKeyboardKey.space:
+      case .enter || .numpadEnter || .space:
         if (at != null && at >= 0 && at <= last && !menu.options[at].disabled) {
           view.choose(at);
         }
-      case LogicalKeyboardKey.escape || LogicalKeyboardKey.tab:
+      case .escape || .tab:
         view.closeSelectMenu();
       default:
         final typed = event.character?.toLowerCase();

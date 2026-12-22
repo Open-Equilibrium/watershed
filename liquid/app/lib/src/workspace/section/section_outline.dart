@@ -8,23 +8,22 @@ import 'section_model.dart';
 const outlineMinimum = 3;
 
 int headingLevel(BridgeTextStyle style) => switch (style) {
-  BridgeTextStyle.heading1 => 1,
-  BridgeTextStyle.heading2 => 2,
-  BridgeTextStyle.heading3 => 3,
+  .heading1 => 1,
+  .heading2 => 2,
+  .heading3 => 3,
   _ => 0,
 };
 
-class SectionOutline extends StatefulWidget {
-  const SectionOutline({super.key, required this.model, required this.onJump});
-
-  final SectionModel model;
-  final void Function(int para) onJump;
-
+class const SectionOutline({
+  super.key,
+  required final SectionModel model,
+  required final void Function(int para) onJump,
+}) extends StatefulWidget {
   @override
   State<SectionOutline> createState() => _SectionOutlineState();
 }
 
-class _SectionOutlineState extends State<SectionOutline> {
+class _SectionOutlineState() extends State<SectionOutline> {
   var _open = false;
 
   @override
@@ -46,14 +45,14 @@ class _SectionOutlineState extends State<SectionOutline> {
             duration: WsMetrics.motionFast,
             curve: WsMetrics.ease,
             width: _open ? 200 : 24,
-            padding: const EdgeInsets.all(WsMetrics.space2),
+            padding: const .all(WsMetrics.space2),
             decoration: roundedBox(
               _open ? ws.card : null,
               border: _open ? ws.border : null,
             ),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: .start,
+              mainAxisSize: .min,
               children: [
                 for (final para in headings)
                   if (_open)
@@ -61,14 +60,14 @@ class _SectionOutlineState extends State<SectionOutline> {
                       key: Key('outline heading $para'),
                       onTap: () => widget.onJump(para),
                       child: Padding(
-                        padding: EdgeInsets.only(
+                        padding: .only(
                           left: 12.0 * (headingLevel(paras[para].style) - 1),
                           bottom: WsMetrics.space1,
                         ),
                         child: Text(
                           paras[para].text,
                           maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                          overflow: .ellipsis,
                           style: smallStyle(ws.text),
                         ),
                       ),
@@ -78,7 +77,7 @@ class _SectionOutlineState extends State<SectionOutline> {
                       key: Key('outline dash $para'),
                       width: 12,
                       height: 2,
-                      margin: const EdgeInsets.only(bottom: WsMetrics.space1),
+                      margin: const .only(bottom: WsMetrics.space1),
                       color: ws.textFaint,
                     ),
               ],

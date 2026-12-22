@@ -32,7 +32,7 @@ List<MenuEntry> _setEntries({
 }) {
   MenuRow row(String? id, String name, {IconData? icon, String detail = ''}) {
     final checked = current(id);
-    return MenuRow.custom(
+    return .custom(
       key: Key('set $name'),
       checked: checked,
       leading: _Glyph(icon),
@@ -66,11 +66,7 @@ List<MenuEntry> _setEntries({
   ];
 }
 
-class _Glyph extends StatelessWidget {
-  const _Glyph(this.icon);
-
-  final IconData? icon;
-
+class const _Glyph(final IconData? icon) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox.square(
     dimension: WsMetrics.iconMd,
@@ -80,33 +76,26 @@ class _Glyph extends StatelessWidget {
   );
 }
 
-class _SetLabel extends StatelessWidget {
-  const _SetLabel({
-    required this.name,
-    required this.detail,
-    required this.checked,
-    required this.wideDetail,
-  });
-
-  final String name;
-  final String detail;
-  final bool wideDetail;
-  final bool checked;
-
+class const _SetLabel({
+  required final String name,
+  required final String detail,
+  required final bool checked,
+  required final bool wideDetail,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     final title = Text(
       name,
       maxLines: 1,
-      overflow: TextOverflow.ellipsis,
+      overflow: .ellipsis,
       style: uiStyle(ws.text),
     );
     final note = Text(
       detail,
       maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      textAlign: TextAlign.end,
+      overflow: .ellipsis,
+      textAlign: .end,
       style: smallStyle(ws.textFaint),
     );
     return Semantics(
@@ -115,9 +104,7 @@ class _SetLabel extends StatelessWidget {
       inMutuallyExclusiveGroup: true,
       child: ExcludeSemantics(
         child: Padding(
-          padding: EdgeInsets.only(
-            right: checked ? 0 : menuInset + WsMetrics.iconMd,
-          ),
+          padding: .only(right: checked ? 0 : menuInset + WsMetrics.iconMd),
           child: Row(
             spacing: menuInset,
             children: wideDetail
@@ -136,14 +123,10 @@ class _SetLabel extends StatelessWidget {
   }
 }
 
-class _Caption extends StatelessWidget {
-  const _Caption(this.text);
-
-  final String text;
-
+class const _Caption(final String text) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(
+    padding: const .fromLTRB(
       menuInset,
       WsMetrics.space1,
       menuInset,
@@ -156,24 +139,19 @@ class _Caption extends StatelessWidget {
   );
 }
 
-class SetPicker extends StatefulWidget {
-  SetPicker({
-    required this.state,
-    required this.thread,
-    required this.iconOnly,
-    required this.maxWidth,
-  }) : super(key: ObjectKey(thread));
-
-  final SessionState state;
-  final ThreadSession thread;
-  final bool iconOnly;
-  final double maxWidth;
+class SetPicker({
+  required final SessionState state,
+  required final ThreadSession thread,
+  required final bool iconOnly,
+  required final double maxWidth,
+}) extends StatefulWidget {
+  this : super(key: ObjectKey(thread));
 
   @override
   State<SetPicker> createState() => _SetPickerState();
 }
 
-class _SetPickerState extends State<SetPicker> {
+class _SetPickerState() extends State<SetPicker> {
   final _tip = GlobalKey<TooltipState>();
   late final _changes = Listenable.merge([
     widget.thread.tools,
@@ -192,7 +170,7 @@ class _SetPickerState extends State<SetPicker> {
   List<MenuEntry> _entries(ValueChanged<VoidCallback> choose) {
     final (sets, shown) = (_tools.sets, _tools.shown);
     if (sets == null || shown == null) return const [];
-    final custom = shown.kind == BridgeThreadSetKind.custom;
+    final custom = shown.kind == .custom;
     final entries = _setEntries(
       sets: sets,
       current: (id) => !custom && id == shown.setId,
@@ -237,7 +215,7 @@ class _SetPickerState extends State<SetPicker> {
       final (sets, shown) = (_tools.sets, _tools.shown);
       if (sets == null || shown == null) return const SizedBox.shrink();
       final closed = _tools.closed;
-      final custom = shown.kind == BridgeThreadSetKind.custom;
+      final custom = shown.kind == .custom;
       final name = custom ? 'Custom' : setName(sets, shown.setId);
       final count = custom
           ? 0
@@ -264,7 +242,7 @@ class _SetPickerState extends State<SetPicker> {
             message: closed ? setClosed : label,
             excludeFromSemantics: !closed,
             child: InkWell(
-              borderRadius: BorderRadius.circular(WsMetrics.radiusRound),
+              borderRadius: .circular(WsMetrics.radiusRound),
               focusColor: context.ws.glassHighlightRim,
               onFocusChange: (focused) {
                 if (closed && focused) _explain();
@@ -303,12 +281,11 @@ class _SetPickerState extends State<SetPicker> {
   );
 }
 
-class AgentSetRow extends StatelessWidget {
-  const AgentSetRow({super.key, required this.state, required this.hosted});
-
-  final SessionState state;
-  final HostAgent hosted;
-
+class const AgentSetRow({
+  super.key,
+  required final SessionState state,
+  required final HostAgent hosted,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -322,7 +299,7 @@ class AgentSetRow extends StatelessWidget {
       fromChecked: true,
       width: _menuWidth,
       group: cardTapGroup,
-      listenable: Listenable.merge([thread.tools, thread.status]),
+      listenable: .merge([thread.tools, thread.status]),
       onOpen: () => unawaited(thread.tools.read()),
       onSelected: (set) {
         if (set != agent.setId) {
@@ -361,14 +338,14 @@ class AgentSetRow extends StatelessWidget {
         children: [
           Expanded(
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              mainAxisAlignment: .spaceBetween,
               children: [
                 const Flexible(
                   flex: 3,
                   child: Text(
                     'Capability set',
                     maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                    overflow: .ellipsis,
                   ),
                 ),
                 Flexible(
@@ -376,7 +353,7 @@ class AgentSetRow extends StatelessWidget {
                   child: Text(
                     setName(sets, agent.setId),
                     maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                    overflow: .ellipsis,
                     style: small(ws.textFaint),
                   ),
                 ),

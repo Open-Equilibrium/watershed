@@ -37,16 +37,13 @@ String threadScopeLabel(SessionState state) {
   ].join(' · ');
 }
 
-class ThreadScopeButton extends StatefulWidget {
-  const ThreadScopeButton({super.key, required this.state});
-
-  final SessionState state;
-
+class const ThreadScopeButton({super.key, required final SessionState state})
+    extends StatefulWidget {
   @override
   State<ThreadScopeButton> createState() => _ThreadScopeButtonState();
 }
 
-class _ThreadScopeButtonState extends State<ThreadScopeButton> {
+class _ThreadScopeButtonState() extends State<ThreadScopeButton> {
   final _query = TextEditingController();
   final _known = ValueNotifier<Set<ProjectPlace>>(const {});
 
@@ -112,7 +109,7 @@ class _ThreadScopeButtonState extends State<ThreadScopeButton> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([_state.sidebar, _state.recent]),
+    listenable: .merge([_state.sidebar, _state.recent]),
     builder: (context, _) {
       final ws = context.ws;
       final settings = _state.sidebar.value;
@@ -121,14 +118,9 @@ class _ThreadScopeButtonState extends State<ThreadScopeButton> {
         key: const Key('thread-scope'),
         width: WsMetrics.widthMenu + WsMetrics.space8,
         onOpen: _opened,
-        listenable: Listenable.merge([
-          _query,
-          _known,
-          _state.sidebar,
-          _state.recent,
-        ]),
+        listenable: .merge([_query, _known, _state.sidebar, _state.recent]),
         trigger: (open) => Stack(
-          alignment: AlignmentDirectional.topEnd,
+          alignment: .topEnd,
           children: [
             LiquidIconButton(
               icon: LucideIcons.listFilter,
@@ -141,10 +133,7 @@ class _ThreadScopeButtonState extends State<ThreadScopeButton> {
                 child: Container(
                   width: 6,
                   height: 6,
-                  decoration: BoxDecoration(
-                    color: ws.warning,
-                    shape: BoxShape.circle,
-                  ),
+                  decoration: BoxDecoration(color: ws.warning, shape: .circle),
                 ),
               ),
           ],
@@ -212,16 +201,13 @@ class _ThreadScopeButtonState extends State<ThreadScopeButton> {
   }
 }
 
-class _ScopeSearch extends StatefulWidget {
-  const _ScopeSearch({required this.controller});
-
-  final TextEditingController controller;
-
+class const _ScopeSearch({required final TextEditingController controller})
+    extends StatefulWidget {
   @override
   State<_ScopeSearch> createState() => _ScopeSearchState();
 }
 
-class _ScopeSearchState extends State<_ScopeSearch> {
+class _ScopeSearchState() extends State<_ScopeSearch> {
   final _focus = FocusNode();
 
   @override
@@ -238,7 +224,7 @@ class _ScopeSearchState extends State<_ScopeSearch> {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(
+    padding: const .symmetric(
       horizontal: WsMetrics.space3,
       vertical: WsMetrics.space2,
     ),
@@ -247,9 +233,7 @@ class _ScopeSearchState extends State<_ScopeSearch> {
       controller: widget.controller,
       focusNode: _focus,
       style: const TextStyle(fontSize: WsMetrics.fsCompact),
-      decoration: const InputDecoration.collapsed(
-        hintText: 'Search projects...',
-      ),
+      decoration: const .collapsed(hintText: 'Search projects...'),
     ),
   );
 }

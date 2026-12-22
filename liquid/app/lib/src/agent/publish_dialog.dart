@@ -20,17 +20,15 @@ Future<void> showPublishDialog(
   builder: (_) => _PublishDialog(state: state, git: git),
 );
 
-class _PublishDialog extends StatefulWidget {
-  const _PublishDialog({required this.state, required this.git});
-
-  final SessionState state;
-  final GitBackend git;
-
+class const _PublishDialog({
+  required final SessionState state,
+  required final GitBackend git,
+}) extends StatefulWidget {
   @override
   State<_PublishDialog> createState() => _PublishDialogState();
 }
 
-class _PublishDialogState extends State<_PublishDialog> {
+class _PublishDialogState() extends State<_PublishDialog> {
   final _repository = TextEditingController();
   bool _public = false;
   bool _publishing = false;

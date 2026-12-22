@@ -8,7 +8,7 @@ List<DiffLine> ignoringWhitespace(List<DiffLine> lines) {
   var index = 0;
   while (index < lines.length) {
     final line = lines[index];
-    if (line.kind != DiffKind.removed && line.kind != DiffKind.added) {
+    if (line.kind != .removed && line.kind != .added) {
       shown.add(line);
       index++;
       continue;
@@ -16,11 +16,8 @@ List<DiffLine> ignoringWhitespace(List<DiffLine> lines) {
     final removed = <DiffLine>[];
     final added = <DiffLine>[];
     while (index < lines.length &&
-        (lines[index].kind == DiffKind.removed ||
-            lines[index].kind == DiffKind.added)) {
-      (lines[index].kind == DiffKind.removed ? removed : added).add(
-        lines[index],
-      );
+        (lines[index].kind == .removed || lines[index].kind == .added)) {
+      (lines[index].kind == .removed ? removed : added).add(lines[index]);
       index++;
     }
     shown.addAll(matchedLines(removed, added, key: _bare));
@@ -71,7 +68,7 @@ List<DiffLine> matchedLines(
       flush();
       shown.add(
         DiffLine(
-          DiffKind.context,
+          .context,
           added[j].text,
           oldNumber: removed[i].oldNumber,
           newNumber: added[j].newNumber,

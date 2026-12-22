@@ -14,33 +14,22 @@ import 'sidebar_rows.dart';
 const _step = 18.0;
 const _count = 18 + WsMetrics.space2;
 
-class CapabilitySideRow extends StatefulWidget {
-  const CapabilitySideRow({
-    super.key,
-    required this.row,
-    required this.node,
-    required this.selected,
-    required this.onOpen,
-    required this.onKey,
-    this.onToggle,
-    this.mark,
-    this.menu,
-  });
-
-  final CapabilityRow row;
-  final FocusNode node;
-  final bool selected;
-  final VoidCallback onOpen;
-  final VoidCallback? onToggle;
-  final KeyEventResult Function(KeyEvent event) onKey;
-  final String? mark;
-  final EntryMenu? menu;
-
+class const CapabilitySideRow({
+  super.key,
+  required final CapabilityRow row,
+  required final FocusNode node,
+  required final bool selected,
+  required final VoidCallback onOpen,
+  required final KeyEventResult Function(KeyEvent event) onKey,
+  final VoidCallback? onToggle,
+  final String? mark,
+  final EntryMenu? menu,
+}) extends StatefulWidget {
   @override
   State<CapabilitySideRow> createState() => _CapabilitySideRowState();
 }
 
-class _CapabilitySideRowState extends State<CapabilitySideRow> {
+class _CapabilitySideRowState() extends State<CapabilitySideRow> {
   var _hovered = false;
   var _focused = false;
 
@@ -68,7 +57,7 @@ class _CapabilitySideRowState extends State<CapabilitySideRow> {
         label: '${_row.name} $what',
         onTap: toggle,
         child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
+          behavior: .opaque,
           onTap: toggle,
           child: Icon(
             _row.open ? LucideIcons.chevronDown : LucideIcons.chevronRight,
@@ -84,8 +73,8 @@ class _CapabilitySideRowState extends State<CapabilitySideRow> {
     child: Text(
       widget.mark ?? _row.note!,
       maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      textAlign: TextAlign.end,
+      overflow: .ellipsis,
+      textAlign: .end,
       style: widget.mark == null
           ? smallStyle(widget.selected ? ws.text : ws.textFaint)
           : smallStyle(ws.warning, WsMetrics.fwSemibold),
@@ -112,7 +101,7 @@ class _CapabilitySideRowState extends State<CapabilitySideRow> {
     child: Text(
       _row.name,
       maxLines: 1,
-      overflow: TextOverflow.ellipsis,
+      overflow: .ellipsis,
       style: TextStyle(
         color: _row.pale
             ? ws.textFaint
@@ -147,7 +136,7 @@ class _CapabilitySideRowState extends State<CapabilitySideRow> {
           Expanded(
             child: LayoutBuilder(
               builder: (context, room) => Stack(
-                alignment: AlignmentDirectional.centerEnd,
+                alignment: .centerEnd,
                 children: [
                   Row(
                     children: [
@@ -203,9 +192,8 @@ class _CapabilitySideRowState extends State<CapabilitySideRow> {
           selected: widget.selected,
           child: Focus(
             focusNode: node,
-            onKeyEvent: (node, event) => node.hasPrimaryFocus
-                ? widget.onKey(event)
-                : KeyEventResult.ignored,
+            onKeyEvent: (node, event) =>
+                node.hasPrimaryFocus ? widget.onKey(event) : .ignored,
             child: InkWell(
               onTap: () {
                 node.requestFocus();

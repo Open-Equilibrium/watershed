@@ -10,36 +10,21 @@ import 'chat_drop.dart';
 import 'chat_settings.dart';
 import 'chat_view.dart';
 
-class BesideChat extends StatelessWidget {
-  const BesideChat({
-    super.key,
-    required this.session,
-    required this.composerFocus,
-    required this.finding,
-    required this.shown,
-    required this.onOpenDiff,
-    required this.onRun,
-    required this.onOpenTerminal,
-    required this.diffSettings,
-    this.inputKey,
-    this.cards,
-    this.chatSettings,
-    this.openCode,
-  });
-
-  final SessionState session;
-  final FocusNode composerFocus;
-  final ValueNotifier<bool> finding;
-  final ValueGetter<bool> shown;
-  final ValueChanged<int> onOpenDiff;
-  final ValueChanged<String> onRun;
-  final ValueChanged<String> onOpenTerminal;
-  final DiffSettingsController diffSettings;
-  final Key? inputKey;
-  final AgentCards? cards;
-  final ChatSettingsController? chatSettings;
-  final ValueChanged<String>? openCode;
-
+class const BesideChat({
+  super.key,
+  required final SessionState session,
+  required final FocusNode composerFocus,
+  required final ValueNotifier<bool> finding,
+  required final ValueGetter<bool> shown,
+  required final ValueChanged<int> onOpenDiff,
+  required final ValueChanged<String> onRun,
+  required final ValueChanged<String> onOpenTerminal,
+  required final DiffSettingsController diffSettings,
+  final Key? inputKey,
+  final AgentCards? cards,
+  final ChatSettingsController? chatSettings,
+  final ValueChanged<String>? openCode,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => OwnedSubtree(
     owner: session.current,
@@ -51,7 +36,7 @@ class BesideChat extends StatelessWidget {
         builder: (context, chat) => ChatCodeScope(
           wrap: diffSettings.value.wordWrap,
           onRun: onRun,
-          onError: (text) => session.notify(NoticeLevel.error, text),
+          onError: (text) => session.notify(.error, text),
           child: chat!,
         ),
         child: ChatView(

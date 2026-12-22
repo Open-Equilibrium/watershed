@@ -1,6 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
-    show Int64List;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/details.dart';
 
@@ -18,20 +16,16 @@ BridgeSchedule scheduleOf(
   timeOfDay: timeOfDay,
   everyMs: everyMs,
   runAt: runAt,
-  weekdays: Int64List.fromList(weekdays),
+  weekdays: .fromList(weekdays),
 );
 
 BridgeSchedule daily(String time, {List<int> weekdays = const []}) =>
-    scheduleOf(
-      BridgeScheduleKind.fixedTime,
-      timeOfDay: time,
-      weekdays: weekdays,
-    );
+    scheduleOf(.fixedTime, timeOfDay: time, weekdays: weekdays);
 
 BridgeAutomation taskOf({
   String id = 'a1',
   String title = 'Nightly check',
-  BridgeRunStatus lastRun = BridgeRunStatus.never,
+  BridgeRunStatus lastRun = .never,
   int? nextRunMs,
   BridgeSchedule? schedule,
   BridgeDelivery? delivery,
@@ -75,7 +69,7 @@ void main() {
   ) async {
     final session = FakeSession()
       ..automationList = [
-        taskOf(lastRun: BridgeRunStatus.queued, delivery: BridgeDelivery.queue),
+        taskOf(lastRun: .queued, delivery: .queue),
         taskOf(id: 'a2', title: 'Set up by T3'),
       ];
     await pumpCard(tester, session: session);

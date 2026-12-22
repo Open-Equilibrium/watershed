@@ -11,45 +11,30 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'ticking.dart';
 
-class TurnFold extends StatelessWidget {
-  const TurnFold({
-    super.key,
-    required this.label,
-    required this.open,
-    required this.onToggle,
-  });
-
-  final String label;
-  final bool open;
-  final VoidCallback onToggle;
-
+class const TurnFold({
+  super.key,
+  required final String label,
+  required final bool open,
+  required final VoidCallback onToggle,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Container(
-      margin: const EdgeInsets.only(bottom: WsMetrics.space2),
-      padding: const EdgeInsets.only(
-        top: WsMetrics.space1,
-        bottom: WsMetrics.space2,
-      ),
+      margin: const .only(bottom: WsMetrics.space2),
+      padding: const .only(top: WsMetrics.space1, bottom: WsMetrics.space2),
       decoration: ruledBox(ws),
-      alignment: Alignment.centerLeft,
+      alignment: .centerLeft,
       child: _Disclosure(label: label, open: open, onToggle: onToggle),
     );
   }
 }
 
-class _Disclosure extends StatelessWidget {
-  const _Disclosure({
-    required this.label,
-    required this.open,
-    required this.onToggle,
-  });
-
-  final String label;
-  final bool open;
-  final VoidCallback onToggle;
-
+class const _Disclosure({
+  required final String label,
+  required final bool open,
+  required final VoidCallback onToggle,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final muted = context.ws.textMuted;
@@ -57,12 +42,12 @@ class _Disclosure extends StatelessWidget {
       button: true,
       expanded: open,
       child: InkWell(
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
+        borderRadius: .circular(WsMetrics.radius),
         onTap: onToggle,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space1),
+          padding: const .symmetric(horizontal: WsMetrics.space1),
           child: Row(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisSize: .min,
             spacing: WsMetrics.space1,
             children: [
               Text(
@@ -70,7 +55,7 @@ class _Disclosure extends StatelessWidget {
                 style: TextStyle(
                   color: muted,
                   fontSize: WsMetrics.fsCompact,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+                  fontFeatures: const [.tabularFigures()],
                 ),
               ),
               Icon(
@@ -86,19 +71,12 @@ class _Disclosure extends StatelessWidget {
   }
 }
 
-class TurnChanges extends StatelessWidget {
-  const TurnChanges({
-    super.key,
-    required this.turn,
-    this.onOpenDiff,
-    this.onRevert,
-  });
-
-  final BridgeTurn turn;
-  final VoidCallback? onOpenDiff;
-
-  final VoidCallback? onRevert;
-
+class const TurnChanges({
+  super.key,
+  required final BridgeTurn turn,
+  final VoidCallback? onOpenDiff,
+  final VoidCallback? onRevert,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -130,26 +108,16 @@ class TurnChanges extends StatelessWidget {
   }
 }
 
-class WorkingRow extends StatelessWidget {
-  const WorkingRow({
-    super.key,
-    this.startedMs,
-    this.awaiting,
-    this.phase,
-    this.agents,
-    this.open = true,
-    this.onToggle,
-    this.trailing,
-  });
-
-  final int? startedMs;
-  final String? awaiting;
-  final BridgeRunPhase? phase;
-  final int? agents;
-  final bool open;
-  final VoidCallback? onToggle;
-  final Widget? trailing;
-
+class const WorkingRow({
+  super.key,
+  final int? startedMs,
+  final String? awaiting,
+  final BridgeRunPhase? phase,
+  final int? agents,
+  final bool open = true,
+  final VoidCallback? onToggle,
+  final Widget? trailing,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => switch (trailing) {
     final trailing? => Row(
@@ -170,7 +138,7 @@ class WorkingRow extends StatelessWidget {
         return Text(label, style: compactStyle(context.ws.textMuted));
       }
       return Align(
-        alignment: Alignment.centerLeft,
+        alignment: .centerLeft,
         child: _Disclosure(
           label: open || count == 0
               ? label
@@ -183,10 +151,10 @@ class WorkingRow extends StatelessWidget {
   );
 
   String _label() {
-    if (phase == BridgeRunPhase.preparingWorktree) {
+    if (phase == .preparingWorktree) {
       return 'Setting up worktree…';
     }
-    final compacting = phase == BridgeRunPhase.compacting;
+    final compacting = phase == .compacting;
     final started = startedMs;
     if (started == null) return compacting ? 'Compacting…' : 'Working...';
     final seconds = math.max(

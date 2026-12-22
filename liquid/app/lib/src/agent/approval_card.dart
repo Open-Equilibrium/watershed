@@ -11,23 +11,16 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'agent_card_frame.dart';
 
-class ApprovalRow extends StatelessWidget {
-  const ApprovalRow({
-    super.key,
-    required this.state,
-    required this.thread,
-    required this.request,
-    required this.approval,
-  });
-
-  final SessionState state;
-  final ThreadSession thread;
-  final BridgeRequest request;
-  final BridgeApproval approval;
-
+class const ApprovalRow({
+  super.key,
+  required final SessionState state,
+  required final ThreadSession thread,
+  required final BridgeRequest request,
+  required final BridgeApproval approval,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([
+    listenable: .merge([
       thread.lineage,
       state.agents.list,
       state.recent,
@@ -78,7 +71,7 @@ class ApprovalRow extends StatelessWidget {
                 ),
             ],
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+              padding: const .symmetric(horizontal: WsMetrics.space3),
               child: Text('More', style: small),
             ),
           ),

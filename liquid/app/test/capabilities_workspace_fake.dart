@@ -47,11 +47,7 @@ Future<void> searchCommandCenter(WidgetTester tester, String text) async {
 }
 
 BridgeCapabilityEdit byMara([int? at]) => BridgeCapabilityEdit(
-  actor: const BridgeActor(
-    kind: BridgeActorKind.person,
-    id: 'mara',
-    person: 'Mara',
-  ),
+  actor: const BridgeActor(kind: .person, id: 'mara', person: 'Mara'),
   at:
       at ??
       DateTime.now().copyWith(hour: 11, minute: 20).millisecondsSinceEpoch,
@@ -59,10 +55,7 @@ BridgeCapabilityEdit byMara([int? at]) => BridgeCapabilityEdit(
 
 final _pinned = RegExp(r'(?:@|==)(\d[\w.-]*)');
 
-class _Skill {
-  _Skill(this.description);
-
-  String description;
+class _Skill(var String description) {
   String frontMatter = '';
   String body = '';
   final files = <String, String>{};
@@ -70,18 +63,15 @@ class _Skill {
   String get text => '---\ndescription: $description\n$frontMatter---\n\n$body';
 }
 
-class FakeSet {
-  FakeSet(this.name);
-
-  String name;
+class FakeSet(var String name) {
   final entries = <String>{};
   final tools = <String, BridgeToolChoice>{};
 }
 
 typedef FakeCli = ({String name, String command, String description});
 
-class FakeCapabilities implements LiquidWorkspace {
-  FakeCapabilities(this.fake) {
+class FakeCapabilities(final FakeWorkspace fake) implements LiquidWorkspace {
+  this {
     fake.pages[capsArea] = [];
   }
 
@@ -98,7 +88,6 @@ class FakeCapabilities implements LiquidWorkspace {
   Future<void> close({required int subscription}) =>
       fake.close(subscription: subscription);
 
-  final FakeWorkspace fake;
   final calls = <String>[];
   final edited = <String, BridgeCapabilityEdit>{};
   final skills = <String, _Skill>{};
@@ -132,7 +121,7 @@ class FakeCapabilities implements LiquidWorkspace {
   Future<String> _page(String title, {String? parent}) async =>
       (await fake.apply(
         mutation: mutation(
-          BridgeMutationKind.createPage,
+          .createPage,
           area: capsArea,
           parent: parent,
           text: title,
@@ -226,7 +215,7 @@ class FakeCapabilities implements LiquidWorkspace {
     final instructions = [
       for (final page in _pages)
         if (page.parent == null && !skills.containsKey(page.id))
-          entry(page.id, BridgeCapabilityKind.instruction, page.title),
+          entry(page.id, .instruction, page.title),
     ]..sort((a, b) => a.name.compareTo(b.name));
     final skillList = [
       for (final MapEntry(key: id, value: skill) in skills.entries)
@@ -241,9 +230,7 @@ class FakeCapabilities implements LiquidWorkspace {
             for (final MapEntry(key: file, value: path) in skill.files.entries)
               entry(
                 file,
-                path.endsWith('.md')
-                    ? BridgeCapabilityKind.skillPage
-                    : BridgeCapabilityKind.skillCode,
+                path.endsWith('.md') ? .skillPage : .skillCode,
                 path.endsWith('.md') ? _title(file) : path,
               ),
           ]..sort((a, b) => a.name.compareTo(b.name)),
@@ -251,7 +238,7 @@ class FakeCapabilities implements LiquidWorkspace {
     ]..sort((a, b) => a.name.compareTo(b.name));
     final servers = [
       for (final MapEntry(key: id, value: name) in mcp.entries)
-        entry(id, BridgeCapabilityKind.mcpServer, name),
+        entry(id, .mcpServer, name),
     ]..sort((a, b) => a.name.compareTo(b.name));
     return BridgeCapabilityTree(
       area: capsArea,
@@ -338,7 +325,7 @@ class FakeCapabilities implements LiquidWorkspace {
         if (tool.enabled) tool.name,
     ];
     calls.add('tools ${choice.mode.name} $on in ${set.name}');
-    choice.mode == BridgeToolMode.all
+    choice.mode == .all
         ? set.tools.remove(choice.server)
         : set.tools[choice.server] = choice;
   }
@@ -512,7 +499,7 @@ class FakeCapabilities implements LiquidWorkspace {
       throw 'Another instruction has that name.';
     }
     await fake.apply(
-      mutation: mutation(BridgeMutationKind.renamePage, page: item, text: name),
+      mutation: mutation(.renamePage, page: item, text: name),
     );
   }
 
@@ -530,9 +517,7 @@ class FakeCapabilities implements LiquidWorkspace {
       skill.files.remove(item);
     }
     if (_pages.any((page) => page.id == item)) {
-      await fake.apply(
-        mutation: mutation(BridgeMutationKind.deletePage, page: item),
-      );
+      await fake.apply(mutation: mutation(.deletePage, page: item));
     }
   }
 
@@ -600,7 +585,7 @@ class FakeCapabilities implements LiquidWorkspace {
     mcp[id] = name;
     code[id] = block.hostText!;
     edited[id] = byMara(DateTime.now().millisecondsSinceEpoch);
-    fake.announce(const BridgeResource(kind: BridgeResourceKind.capabilities));
+    fake.announce(const BridgeResource(kind: .capabilities));
   }
 
   @override
@@ -635,9 +620,7 @@ class FakeCapabilities implements LiquidWorkspace {
     }
     Future<void>.delayed(
       const Duration(milliseconds: 200),
-      () => fake.announce(
-        const BridgeResource(kind: BridgeResourceKind.capabilities),
-      ),
+      () => fake.announce(const BridgeResource(kind: .capabilities)),
     );
     return const [];
   }
@@ -652,7 +635,7 @@ class FakeCapabilities implements LiquidWorkspace {
   }
 }
 
-class CapsKit {
+class CapsKit() {
   late FakeWorkspace fake;
   late FakeCapabilities api;
   late WorkspaceState workspace;
@@ -661,7 +644,7 @@ class CapsKit {
   Future<void> show(
     WidgetTester tester, {
     CapabilitySeams seams = const CapabilitySeams(),
-    Brightness brightness = Brightness.light,
+    Brightness brightness = .light,
     Size size = const Size(1400, 900),
     Future<void> Function(FakeCapabilities api)? arrange,
     bool seed = true,

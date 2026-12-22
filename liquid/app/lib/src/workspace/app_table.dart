@@ -5,23 +5,17 @@ import '../theme/tokens.g.dart';
 import 'app_view.dart';
 import 'table_cells.dart';
 
-class AppTable extends StatelessWidget {
-  const AppTable({
-    super.key,
-    required this.columns,
-    required this.rows,
-    this.onRowPress,
-  });
-
-  final List<String> columns;
-  final List<List<Object?>> rows;
-  final void Function(int index)? onRowPress;
-
+class const AppTable({
+  super.key,
+  required final List<String> columns,
+  required final List<List<Object?>> rows,
+  final void Function(int index)? onRowPress,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         _line(
           context,
@@ -43,7 +37,7 @@ class AppTable extends StatelessWidget {
                 WsMetrics.fsCompact,
                 WsMetrics.lhCompact,
                 color: ws.text,
-                features: const [FontFeature.tabularFigures()],
+                features: const [.tabularFigures()],
               ),
             ),
           ),
@@ -58,7 +52,7 @@ class AppTable extends StatelessWidget {
     bool header = false,
   }) => Container(
     height: WsMetrics.rowTable,
-    padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
+    padding: const .symmetric(horizontal: WsMetrics.space2),
     decoration: header
         ? BoxDecoration(
             border: Border(bottom: BorderSide(color: context.ws.border)),
@@ -69,12 +63,7 @@ class AppTable extends StatelessWidget {
         for (final cell in cells)
           Expanded(
             child: header
-                ? Text(
-                    '$cell',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: style,
-                  )
+                ? Text('$cell', maxLines: 1, overflow: .ellipsis, style: style)
                 : _cell(cell, style),
           ),
       ],
@@ -84,15 +73,15 @@ class AppTable extends StatelessWidget {
   Widget _cell(Object? value, TextStyle style) {
     if (value is bool) {
       return Align(
-        alignment: Alignment.centerLeft,
+        alignment: .centerLeft,
         child: CellCheckbox(checked: value),
       );
     }
     return Text(
       value == null ? '' : '$value',
       maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      textAlign: value is num ? TextAlign.right : TextAlign.left,
+      overflow: .ellipsis,
+      textAlign: value is num ? .right : .left,
       style: style,
     );
   }
