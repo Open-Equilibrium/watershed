@@ -364,15 +364,14 @@ pub(crate) async fn t3_call(
         };
         let received: serde_json::Value = serde_json::from_str(&text).unwrap();
         let frames = received.as_array().cloned().unwrap_or(vec![received]);
-        for frame in frames.iter().filter(|frame| frame["requestId"] == "1") {
-            match frame["_tag"].as_str() {
-                Some("Chunk") => return frame["values"][0].clone(),
-                _ => {
-                    assert_eq!(frame["exit"]["_tag"], "Success", "{tag}: {frame}");
-                    return frame["exit"]["value"].clone();
-                }
-            }
+        let Some(frame) = frames.iter().find(|frame| frame["requestId"] == "1") else {
+            continue;
+        };
+        if frame["_tag"] == "Chunk" {
+            return frame["values"][0].clone();
         }
+        assert_eq!(frame["exit"]["_tag"], "Success", "{tag}: {frame}");
+        return frame["exit"]["value"].clone();
     }
 }
 
