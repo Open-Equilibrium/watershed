@@ -1,5 +1,6 @@
 use crate::length::number;
 use serde_json::{Map, Value};
+use taffy::Overflow;
 use taffy::prelude::*;
 
 pub struct Seen {
@@ -35,9 +36,16 @@ pub fn seen(style: &Style, given: &Map<String, Value>, ratio: Option<f32>) -> Op
         if style.size.width == free && style.size.height != free {
             placed.size.width = Dimension::max_content();
         }
+        let mut grid = placed.clone();
+        let free = Size::auto();
+        let limitless = style.min_size.height.is_auto() && style.max_size == free;
+        if unsized_box && limitless && style.align_self != Some(AlignItems::STRETCH) {
+            grid.aspect_ratio = None;
+            grid.size.height = Dimension::max_content();
+        }
         return Some(Box::new(Seen {
-            block: placed.clone(),
-            grid: placed,
+            block: placed,
+            grid,
             loose: shaped(true),
             flex: shaped(unsized_box),
         }));
@@ -53,6 +61,15 @@ pub fn seen(style: &Style, given: &Map<String, Value>, ratio: Option<f32>) -> Op
         }));
     }
     None
+}
+
+pub fn asked(style: &Style) -> Option<Box<Style>> {
+    let least = !style.min_size.width.is_auto() && style.size.width.is_auto();
+    (least && style.display != Display::None).then(|| {
+        let mut asked = style.clone();
+        asked.overflow.x = Overflow::Hidden;
+        Box::new(asked)
+    })
 }
 
 fn replaced(style: &Style) -> Style {

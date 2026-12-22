@@ -69,6 +69,7 @@ type Measure<'m> = dyn FnMut(usize, Asked) -> Measured + 'm;
 pub(crate) struct Node {
     pub(crate) style: Style,
     seen: Option<Box<Seen>>,
+    asked: Option<Box<Style>>,
     natural: Option<Natural>,
     ratio: Option<f32>,
     limits: Option<Limits>,
@@ -100,6 +101,7 @@ impl Node {
         let ratio = natural.map_or(own, |natural| natural.ratio());
         Self {
             seen: seen::seen(&style, given, ratio),
+            asked: seen::asked(&style),
             ratio: own.filter(|_| natural.is_none()),
             natural,
             limits: Limits::read(given),
@@ -201,7 +203,7 @@ impl LayoutTree {
         (node.style, node.calcs, node.seen) = (dressed.style, dressed.calcs, dressed.seen);
         (node.natural, node.ratio) = (dressed.natural, dressed.ratio);
         (node.centers, node.squeezes) = (dressed.centers, dressed.squeezes);
-        node.contained = dressed.contained;
+        (node.contained, node.asked) = (dressed.contained, dressed.asked);
         (node.limits, node.legend) = (dressed.limits, dressed.legend);
         node.part = dressed.part;
         self.mark_dirty(index);
@@ -249,6 +251,7 @@ impl LayoutTree {
             tree: self,
             measure,
             steps: 0,
+            asking: false,
         };
         pass.limit();
         match fit {
@@ -303,6 +306,7 @@ pub(crate) struct Pass<'t, 'm, 'f> {
     pub(crate) tree: &'t mut LayoutTree,
     measure: &'m mut Measure<'f>,
     steps: usize,
+    asking: bool,
 }
 
 impl Pass<'_, '_, '_> {
@@ -325,6 +329,7 @@ impl Pass<'_, '_, '_> {
             let found = limits.measured(|space| self.content_width(index.into(), space));
             let node = &mut self.tree.nodes[index];
             limits::hold(&mut node.style, node.seen.as_deref_mut(), found);
+            node.asked = seen::asked(&node.style);
             node.cache.clear();
         }
     }
@@ -661,7 +666,13 @@ impl Pass<'_, '_, '_> {
         match (node.style.display, node.children.is_empty()) {
             (Display::None, _) => compute_hidden_layout(self, id),
             (Display::Flex, false) => compute_flexbox_layout(self, id, inputs),
-            (Display::Grid, false) => compute_grid_layout(self, id, inputs),
+            (Display::Grid, false) => {
+                let asking = inputs.run_mode == RunMode::ComputeSize;
+                let outer = std::mem::replace(&mut self.asking, asking);
+                let output = compute_grid_layout(self, id, inputs);
+                self.asking = outer;
+                output
+            }
             (Display::Block, false) => compute_block_layout(self, id, inputs, block),
             (Display::FlowRoot, false) => compute_block_layout(self, id, inputs, None),
             (_, true) => self.leaf(id, inputs, block),
@@ -887,7 +898,9 @@ impl LayoutGridContainer for Pass<'_, '_, '_> {
     }
 
     fn get_grid_child_style(&self, id: NodeId) -> &Style {
-        self.node(id).seen(|seen| &seen.grid)
+        let node = self.node(id);
+        let asked = node.asked.as_deref().filter(|_| self.asking);
+        asked.unwrap_or(node.seen(|seen| &seen.grid))
     }
 
     fn set_detailed_grid_info(&mut self, id: NodeId, info: DetailedGridInfo<String>) {

@@ -206,3 +206,10 @@ table { border-spacing: 0; }
   <div className="b"><div className="r"><div className="d">xx</div><div className="d">xxxxx</div></div></div>
   <div className="h"><div className="r"><div className="d">xxx</div><div className="d">x</div></div></div>
 </div></div>
+
+=== absolute-caption
+table { border-collapse: collapse; width: 300px; } td, th { border: 1px solid #000; padding: 4px; }
+.s { border-collapse: separate; border-spacing: 5px; margin-top: 10px; }
+caption, .b { position: absolute; width: 10px; height: 10px; background: red; }
+---
+<div className="page"><table><caption>c</caption><thead><tr><th>A</th><th>B</th></tr></thead><tbody><tr><td>1</td><td>2</td></tr></tbody></table><table className="s"><caption>c</caption><tbody><tr><td>1</td><td className="b">2</td><td>3</td></tr></tbody></table></div>

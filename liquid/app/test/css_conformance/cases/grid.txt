@@ -377,3 +377,34 @@
 .row i { display: block; flex: 1; aspect-ratio: 3 / 2; }
 ---
 <div className="page"><div className="grid"><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /></div><div className="row"><i /><i /><i /><i /><i /><i /><i /></div><p>after</p></div>
+
+=== smallest-tracks
+.g { display: grid; justify-content: start; background: #eee; margin: 4px; }
+.m { width: min-content; }
+.r { display: grid; grid-template-columns: 1fr 1fr; width: 160px; }
+input { font: inherit; } .z { min-width: 0; } .o { overflow: hidden; } .i { width: 60px; min-width: 0; }
+.f { grid-template-columns: minmax(auto, 30px); }
+---
+<div className="page"><div className="g m"><div className="z">XXXXXX XX</div></div><div className="g m"><div className="o">XXXXXX XX</div></div><div className="g m"><div>XXXXXX XX</div></div><div className="g m f"><div>XXXXXX XX</div></div><div className="g m"><div className="i">XXXXXX XX</div></div><div className="r"><div className="g"><div className="z">XXXXXXXXXXXXXX</div></div><div className="g"><input className="z" /></div></div><div className="r"><div className="g"><input /></div><div className="g"><input className="z" /></div></div></div>
+
+=== blank-in-row
+.g { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; font-size: 10px; }
+button { aspect-ratio: 1; padding: 0; border: 1px solid; font: inherit; }
+---
+<div className="page"><div className="g"><span /><button>X</button><button>X</button><button>X</button></div></div>
+
+=== taller-than-its-shape
+.page { width: 150px; }
+.g { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin-bottom: 10px; }
+.g > * { font: inherit; padding: 0; border: 1px solid; min-width: 0; }
+.s { aspect-ratio: 1; } .c { display: flex; flex-direction: column; }
+.t { height: 70px; }
+---
+<div className="page"><div className="g"><span className="b" /><button className="s c"><span className="t">X</span></button><span /></div><div className="g"><span className="b" /><div className="s c"><span className="t">X</span></div><span /></div><div className="g"><span className="b" /><div className="s"><div className="t">X</div></div><span /></div><div className="g"><span className="b" /><button className="s"><div className="t">X</div></button><span /></div></div>
+
+=== shapes-in-grids
+.g { display: grid; grid-template-columns: 60px 1fr 90px; grid-auto-rows: minmax(40px, auto); gap: 5px; margin-bottom: 5px; background: #eee; }
+.g > div { aspect-ratio: 2; background: #abc; }
+.c { max-height: 20px; } .e { align-self: end; } .f { align-self: stretch; } .h { min-width: 90px; } .i { padding: 10px; } .k { overflow: hidden; }
+---
+<div className="page"><div className="g"><div>X</div><div>X</div><div>XX</div><div>X</div><div className="c">X</div><div>XX</div><div className="e">X</div><div className="f">X</div><div className="h">X</div><div className="i">X</div><div>X</div><div className="k"><p>X</p><p>X</p><p>X</p></div></div></div>

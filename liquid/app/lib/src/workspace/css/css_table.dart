@@ -153,8 +153,11 @@ final class TableMaker {
     parent.children.add(child);
   }
 
-  String _kind(Object? child) =>
-      child is Json ? maker.styleOf(child).display : '';
+  String _kind(Object? child) {
+    if (child is! Json) return '';
+    final style = maker.styleOf(child);
+    return style.loose ? '' : style.display;
+  }
 
   void make(Box table, List<Object?> children) {
     final grid = table.grid = TableGrid(table);
