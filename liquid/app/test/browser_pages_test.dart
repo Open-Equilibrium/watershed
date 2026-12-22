@@ -17,7 +17,7 @@ void main() {
     });
   });
 
-  tearDown(() => pages.disposeAll());
+  tearDown(() => pages.dispose());
 
   test('the ninth page shown disposes the least recently shown one, which '
       'keeps its address and zoom for when it is shown again', () async {

@@ -1,0 +1,71 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../controls.dart';
+import '../owned_subtree.dart';
+import '../terminal/thread_terminal.dart' show terminalLabel;
+import 'panel_tabs.dart';
+import 'right_panels.dart';
+
+void closePanelTabs(
+  BuildContext context,
+  RightPanels panels,
+  List<String> ids, {
+  required VoidCallback onClosed,
+}) {
+  final tabs = panels.tabs;
+  Iterable<PanelTab> closing() => tabs.all.where((tab) => ids.contains(tab.id));
+  final ends = [
+    for (final tab in closing())
+      if (tab is TerminalPanelTab) ...tab.terminals,
+  ];
+  _confirm(context, ends, () {
+    if (!identical(tabs, panels.tabs)) return;
+    final closed = [...closing()];
+    tabs.close(ids);
+    panels.release(closed);
+    onClosed();
+  });
+}
+
+void closePanelTerminal(
+  BuildContext context,
+  RightPanels panels,
+  String id, {
+  required VoidCallback onClosed,
+}) {
+  final tabs = panels.tabs;
+  _confirm(context, [id], () {
+    if (!identical(tabs, panels.tabs)) return;
+    panels.closeTerminal(id);
+    onClosed();
+  });
+}
+
+void _confirm(BuildContext context, List<String> ids, VoidCallback close) {
+  if (ids.isEmpty) return close();
+  final names = [for (final id in ids) '"${terminalLabel(id)}"'];
+  final one = ids.length == 1;
+  unawaited(
+    showOwnedDialog<void>(
+      context: context,
+      builder: (context) => DangerDialog(
+        title: one
+            ? 'Close terminal ${names.single}?'
+            : 'Close ${ids.length} terminals?',
+        action: one ? 'Close terminal' : 'Close terminals',
+        onConfirm: close,
+        children: [
+          Text(
+            one
+                ? 'This stops the running process and clears its history.'
+                : 'This stops their running processes and clears their '
+                      'histories: ${names.join(', ')}.',
+            style: DangerDialog.text(context),
+          ),
+        ],
+      ),
+    ),
+  );
+}

@@ -75,6 +75,8 @@ import 'git_actions.dart';
 import 'handoff_dialog.dart';
 import 'layout_settings.dart';
 import 'open_item_page.dart';
+import 'panel_close.dart';
+import 'panel_tabs.dart';
 import 'project_picker.dart';
 import 'project_search.dart';
 import 'rail.dart';
@@ -570,13 +572,41 @@ class _AgentShellState extends State<AgentShell> with Listening {
       return close();
     }
     if (_section == RailItem.capabilities) return _onTabs(() {});
-    final panel = _panels?.tab;
-    if (_tabs.showsThread && panel?.value != null) {
-      panel!.value = null;
-      return _focus.requestFocus();
+    if (_panels case final panels? when _tabs.showsThread) {
+      if (panels.tabs.shown && panels.focus.hasFocus) return _closePanelTab();
     }
     _closeTab(_tabs.selected);
   }
+
+  void _closePanelTab() {
+    final panels = _panels!;
+    switch (panels.active) {
+      case null:
+        _hidePanel();
+      case TerminalPanelTab(:final active):
+        _closeTerminal(active);
+      case final tab:
+        final picked = panels.picked.value;
+        _closePanelTabs(picked.contains(tab.id) ? [...picked] : [tab.id]);
+    }
+  }
+
+  void _hidePanel() {
+    _panels!.tabs.hide();
+    _leavePanel();
+  }
+
+  void _leavePanel() =>
+      (_composerFocus.context == null ? _focus : _composerFocus).requestFocus();
+
+  void _closePanelTabs(List<String> ids) =>
+      closePanelTabs(context, _panels!, ids, onClosed: _followPanel);
+
+  void _closeTerminal(String id) =>
+      closePanelTerminal(context, _panels!, id, onClosed: _followPanel);
+
+  void _followPanel() =>
+      _panels!.tabs.shown ? _panels.takeFocus() : _leavePanel();
 
   late final _overlays = <(VoidCallback, bool Function())>[
     for (final shown in [
@@ -655,11 +685,10 @@ class _AgentShellState extends State<AgentShell> with Listening {
 
   void _openDiff(DiffScope scope) {
     unawaited(widget.state!.thread.showTurns(scope));
-    _showThread();
-    _panels!.tab.value = RightTab.diff;
+    _panels!.show(PanelKind.diff);
   }
 
-  void _openPullRequest() => _panels!.select(RightTab.pullRequest);
+  void _openPullRequest() => _panels!.show(PanelKind.pullRequest);
 
   final _filePicker = ValueNotifier(false);
   final _projectSearch = ValueNotifier(false);
@@ -668,15 +697,34 @@ class _AgentShellState extends State<AgentShell> with Listening {
     _filePicker.value = false;
     _projectSearch.value = false;
     _panels!.openFile(path, line: line);
-    _focus.requestFocus();
   }
 
-  void _toggleRight(RightTab tab) {
+  void _toggleSurface(PanelKind kind) {
     final panels = _panels!;
-    if (!panels.shows(tab)) return panels.select(tab);
+    if (!panels.shows(kind)) return panels.show(kind);
     _showThread();
-    panels.tab.value = null;
-    _focus.requestFocus();
+    _hidePanel();
+  }
+
+  void _togglePanel() {
+    _showThread();
+    if (_panels!.tabs.shown) return _hidePanel();
+    _panels.tabs.show();
+    _panels.takeFocus();
+  }
+
+  void _maximizePanel() {
+    _showThread();
+    final panels = _panels!;
+    panels.tabs.maximize(!panels.tabs.maximized);
+    panels.takeFocus();
+  }
+
+  void _addPanelSurface() {
+    _showThread();
+    final panels = _panels!;
+    panels.tabs.show();
+    afterBuild(() => panels.adding.value++);
   }
 
   void _openCitation(AssistantCitation cite) => unawaited(
@@ -789,19 +837,19 @@ class _AgentShellState extends State<AgentShell> with Listening {
   late final Map<Command, VoidCallback> _actions = {
     if (widget.state case final state?) ...{
       Command.diff: () {
-        if (state.thread.git.value.gitThread) _toggleRight(RightTab.diff);
+        if (state.thread.git.value.gitThread) _toggleSurface(PanelKind.diff);
       },
-      Command.browser: () => _toggleRight(RightTab.browser),
-      Command.terminal: () => _toggleRight(RightTab.terminal),
+      Command.browser: () => _toggleSurface(PanelKind.browser),
+      Command.terminal: () => _toggleSurface(PanelKind.terminal),
       Command.usage: () => _showPage(AgentPage.usage),
       Command.filePicker: () => _filePicker.value = !_filePicker.value,
       Command.projectSearch: () => _projectSearch.value = !_projectSearch.value,
       Command.sessionDetails: _toggleCard,
       Command.pinThread: () => unawaited(state.thread.toggleOpenPin()),
       Command.settleThread: () => unawaited(state.thread.toggleOpenSettle()),
-      Command.rightPanel: () => _toggleRight(
-        state.thread.git.value.gitThread ? RightTab.diff : RightTab.files,
-      ),
+      Command.rightPanel: _togglePanel,
+      Command.maximizePanel: _maximizePanel,
+      Command.addPanelSurface: _addPanelSurface,
       Command.findInThread: () {
         if (!_tabs.showsThread) return;
         _showThread();
@@ -1193,12 +1241,10 @@ class _AgentShellState extends State<AgentShell> with Listening {
   Widget _statusBar(SessionState state, ThreadSession _) => GitStatusBuilder(
     state: state,
     builder: (git) => ListenableBuilder(
-      listenable: _panels!.tab,
+      listenable: _panels!,
       builder: (context, _) => StatusBar(
         state: state,
-        keys: _panels.tab.value == RightTab.diff && git.gitThread
-            ? diffKeys()
-            : '',
+        keys: _panels.shows(PanelKind.diff) ? diffKeys() : '',
       ),
     ),
   );
@@ -1502,19 +1548,17 @@ class _AgentShellState extends State<AgentShell> with Listening {
           card: _card,
           toggleFocus: _cardToggleFocus,
           onDetails: _toggleCard,
+          panels: panels,
+          onPanel: _togglePanel,
         ),
         Expanded(
           child: Stack(
             children: [
               Positioned.fill(
                 child: ListenableBuilder(
-                  listenable: Listenable.merge([
-                    panels.tab,
-                    thread.readingChat,
-                  ]),
+                  listenable: Listenable.merge([panels, thread.readingChat]),
                   builder: (context, _) {
                     panels.serverTabs;
-                    final tab = panels.tab.value;
                     return SessionCardArea(
                       state: state,
                       workspace: widget.workspace,
@@ -1527,15 +1571,16 @@ class _AgentShellState extends State<AgentShell> with Listening {
                       onRunScript: panels.runScript,
                       onPullRequest: _openPullRequest,
                       onDismiss: _closeCardPopover,
-                      diff: tab == null
+                      maximized: panels.tabs.maximized,
+                      panel: !panels.tabs.shown
                           ? null
                           : ThreadRightPanel(
                               panels: panels,
-                              tab: tab,
                               diffSettings: _diffSettings,
                               cardSettings: _cardSettings,
                               parseDiff: widget.parseDiff,
-                              onCloseDiff: () => _toggleRight(RightTab.diff),
+                              onClose: _closePanelTabs,
+                              onCloseTerminal: _closeTerminal,
                               onAddToChat: _addToChat,
                             ),
                       child: _dropping(

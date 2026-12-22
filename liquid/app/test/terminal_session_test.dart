@@ -18,9 +18,14 @@ void main() {
   test('a host error is reported with the terminal it belongs to', () async {
     final session = FakeSession();
     final reported = <String>[];
-    final terminal = ThreadTerminal('term-1', session, onError: reported.add);
+    final terminal = ThreadTerminal(
+      'term-1',
+      session,
+      onError: reported.add,
+      onExit: () {},
+    );
     addTearDown(terminal.close);
-    await terminal.open();
+    await terminal.attach();
 
     session.emitTerminal(
       'term-1',

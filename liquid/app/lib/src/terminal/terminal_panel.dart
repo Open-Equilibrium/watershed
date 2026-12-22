@@ -3,153 +3,293 @@ import 'dart:async';
 import 'package:flterm/flterm.dart' show TerminalView;
 import 'package:flutter/material.dart';
 
+import '../agent/panel_tabs.dart';
+import '../controls.dart';
+import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../workspace/document_find.dart';
 import 'terminal_theme.dart';
 import 'thread_terminal.dart';
 import 'thread_terminals.dart';
 
 class TerminalPanel extends StatelessWidget {
-  const TerminalPanel({super.key, required this.terminals});
+  const TerminalPanel({
+    super.key,
+    required this.tab,
+    required this.terminals,
+    required this.onActive,
+    required this.onNew,
+    required this.onSplit,
+    required this.onClose,
+  });
 
+  final TerminalPanelTab tab;
   final ThreadTerminals terminals;
+  final ValueChanged<String> onActive;
+  final VoidCallback onNew;
+  final ValueChanged<Axis> onSplit;
+  final ValueChanged<String> onClose;
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: terminals,
-    builder: (context, _) {
-      final active = terminals.active;
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _Tabs(terminals: terminals),
-          Expanded(
-            child: active == null
-                ? const SizedBox.shrink()
-                : TerminalView(
-                    key: ValueKey(active.id),
-                    controller: active.controller,
-                    theme: liquidTerminalTheme(context.ws),
-                    autofocus: true,
+  Widget build(BuildContext context) => CallbackShortcuts(
+    bindings: Keymap.of(context).bind({
+      Command.splitTerminal: () => onSplit(Axis.horizontal),
+      Command.splitTerminalVertically: () => onSplit(Axis.vertical),
+      Command.newTerminal: onNew,
+      Command.goBack: () {},
+      Command.goForward: () {},
+    }),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(child: _panes(context)),
+        if (tab.terminals.length > 1)
+          _TerminalList(tab: tab, onActive: onActive, onClose: onClose),
+      ],
+    ),
+  );
+
+  Widget _panes(BuildContext context) {
+    final finds = [for (final id in tab.terminals) terminals.of(id).finding];
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: Flex(
+            direction: tab.split,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final id in tab.terminals)
+                Expanded(
+                  key: ValueKey(id),
+                  child: Listener(
+                    onPointerDown: (_) {
+                      if (id != tab.active) onActive(id);
+                    },
+                    child: _Pane(terminal: terminals.of(id)),
                   ),
+                ),
+            ],
+          ),
+        ),
+        Positioned(
+          top: WsMetrics.space2,
+          right: WsMetrics.space3,
+          child: ListenableBuilder(
+            listenable: Listenable.merge(finds),
+            builder: (context, buttons) => finds.any((find) => find.value)
+                ? const SizedBox.shrink()
+                : buttons!,
+            child: _buttons(context),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buttons(BuildContext context) {
+    final ws = context.ws;
+    Widget split(Axis axis, IconData icon, String name) {
+      final label = 'Split Terminal $name';
+      const full = '(max ${TerminalPanelTab.max} per group)';
+      return LiquidIconButton(
+        icon: icon,
+        tooltip: label,
+        disabledReason: '$label $full',
+        onPressed: tab.full ? null : () => onSplit(axis),
+      );
+    }
+
+    return DecoratedBox(
+      decoration: roundedBox(ws.surface, border: ws.border),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          split(Axis.horizontal, LucideIcons.columns2, 'Horizontally'),
+          split(Axis.vertical, LucideIcons.rows2, 'Vertically'),
+          LiquidIconButton(
+            key: const Key('new terminal'),
+            icon: LucideIcons.plus,
+            tooltip: 'New Terminal',
+            onPressed: onNew,
+          ),
+          LiquidIconButton(
+            icon: LucideIcons.trash,
+            tooltip: 'Close Terminal',
+            onPressed: () => onClose(tab.active),
           ),
         ],
-      );
-    },
-  );
+      ),
+    );
+  }
 }
 
-class _Tabs extends StatelessWidget {
-  const _Tabs({required this.terminals});
+class _TerminalList extends StatelessWidget {
+  const _TerminalList({
+    required this.tab,
+    required this.onActive,
+    required this.onClose,
+  });
 
-  final ThreadTerminals terminals;
+  static const _width = 144.0;
+
+  final TerminalPanelTab tab;
+  final ValueChanged<String> onActive;
+  final ValueChanged<String> onClose;
 
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
+    final beside = tab.split == Axis.horizontal;
     return Container(
-      height: 38,
-      padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
-      decoration: ruledBox(ws),
-      child: Row(
+      width: _width,
+      padding: const EdgeInsets.all(WsMetrics.space2),
+      decoration: BoxDecoration(
+        border: Border(left: BorderSide(color: ws.border)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
+          Padding(
+            padding: const EdgeInsets.all(WsMetrics.space2),
+            child: Row(
+              spacing: WsMetrics.space2,
+              children: [
+                Icon(
+                  beside ? LucideIcons.columns2 : LucideIcons.rows2,
+                  size: WsMetrics.iconSm,
+                  color: ws.textMuted,
+                ),
+                Expanded(
+                  child: Text(
+                    beside ? 'Side by side' : 'Stacked',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: smallStyle(ws.textMuted),
+                  ),
+                ),
+                Text(
+                  '${tab.terminals.length}',
+                  style: smallStyle(ws.textFaint),
+                ),
+              ],
+            ),
+          ),
+          for (final id in tab.terminals)
+            DecoratedBox(
+              decoration: roundedBox(
+                id == tab.active ? ws.selected : Colors.transparent,
+              ),
               child: Row(
                 children: [
-                  for (final terminal in terminals.terminals)
-                    _Tab(terminal: terminal, terminals: terminals),
+                  Expanded(
+                    child: ChromeButton(
+                      label: terminalLabel(id),
+                      selected: id == tab.active,
+                      onPressed: () => onActive(id),
+                      builder: (context, over, focused) => FocusRing(
+                        shown: focused,
+                        shape: const RoundedRectangleBorder(),
+                        child: Padding(
+                          padding: const EdgeInsets.all(WsMetrics.space2),
+                          child: Text(
+                            terminalLabel(id),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: smallStyle(
+                              over || id == tab.active ? ws.text : ws.textMuted,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  LiquidIconButton(
+                    icon: LucideIcons.x,
+                    tooltip: 'Close ${terminalLabel(id)}',
+                    onPressed: () => onClose(id),
+                  ),
                 ],
               ),
             ),
-          ),
-          _IconAction(
-            key: const Key('new terminal'),
-            tooltip: terminals.full
-                ? 'New Terminal (max ${ThreadTerminals.max} per group)'
-                : 'New Terminal',
-            icon: LucideIcons.plus,
-            onPressed: terminals.full ? null : () => unawaited(terminals.add()),
-          ),
         ],
       ),
     );
   }
 }
 
-class _Tab extends StatelessWidget {
-  const _Tab({required this.terminal, required this.terminals});
+class _Pane extends StatefulWidget {
+  const _Pane({required this.terminal});
 
   final ThreadTerminal terminal;
-  final ThreadTerminals terminals;
+
+  @override
+  State<_Pane> createState() => _PaneState();
+}
+
+class _PaneState extends State<_Pane> {
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _follow(shown: Visibility.of(context));
+  }
+
+  @override
+  void didUpdateWidget(_Pane old) {
+    super.didUpdateWidget(old);
+    if (identical(old.terminal, widget.terminal)) return;
+    old.terminal.detach();
+    _follow(shown: Visibility.of(context));
+  }
+
+  void _follow({required bool shown}) =>
+      shown ? unawaited(widget.terminal.attach()) : widget.terminal.detach();
+
+  @override
+  void dispose() {
+    widget.terminal.detach();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final ws = context.ws;
-    final selected = identical(terminals.active, terminal);
-    return Semantics(
-      selected: selected,
-      inMutuallyExclusiveGroup: true,
-      child: Container(
-        decoration: BoxDecoration(
-          border: Border(
-            bottom: BorderSide(
-              color: selected ? ws.accent : Colors.transparent,
-              width: 2,
+    final terminal = widget.terminal;
+    final search = terminal.controller.search;
+    return CallbackShortcuts(
+      bindings: Fixed.findInTerminal.bind([
+        () => terminal.finding.value = true,
+      ]),
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: TerminalView(
+              controller: terminal.controller,
+              focusNode: terminal.focus,
+              theme: liquidTerminalTheme(context.ws),
             ),
           ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            InkWell(
-              key: Key('terminal tab ${terminal.id}'),
-              onTap: () => terminals.select(terminal),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: WsMetrics.space3,
-                ),
-                child: Text(
-                  terminal.label,
-                  style: TextStyle(
-                    color: selected ? ws.accent : ws.textMuted,
-                    fontWeight: WsMetrics.fwMedium,
-                  ),
-                ),
-              ),
+          Positioned(
+            top: WsMetrics.space2,
+            right: WsMetrics.space2,
+            child: ListenableBuilder(
+              listenable: Listenable.merge([terminal.finding, search]),
+              builder: (context, _) => terminal.finding.value
+                  ? DocumentFind(
+                      hint: 'Find in terminal',
+                      closeTooltip: 'Close find',
+                      autofocus: true,
+                      matches: search.query == null ? 0 : search.totalMatches,
+                      label: terminal.findLabel,
+                      onQuery: terminal.find,
+                      onStep: terminal.stepFind,
+                      onClose: terminal.closeFind,
+                    )
+                  : const SizedBox.shrink(),
             ),
-            _IconAction(
-              tooltip: 'Close Terminal',
-              icon: LucideIcons.x,
-              onPressed: () => unawaited(terminals.close(terminal)),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
-}
-
-class _IconAction extends StatelessWidget {
-  const _IconAction({
-    super.key,
-    required this.tooltip,
-    required this.icon,
-    required this.onPressed,
-  });
-
-  final String tooltip;
-  final IconData icon;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) => IconButton(
-    tooltip: tooltip,
-    icon: Icon(icon, size: 16, color: context.ws.textMuted),
-    constraints: const BoxConstraints.tightFor(width: 28, height: 28),
-    padding: EdgeInsets.zero,
-    onPressed: onPressed,
-  );
 }

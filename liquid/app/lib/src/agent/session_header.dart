@@ -13,6 +13,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'git_actions.dart';
+import 'right_panels.dart';
 import 'session_card_area.dart';
 import 'session_card_layout.dart';
 import 'session_title.dart';
@@ -24,12 +25,16 @@ class SessionHeader extends StatelessWidget {
     required this.card,
     required this.toggleFocus,
     required this.onDetails,
+    required this.panels,
+    required this.onPanel,
   });
 
   final SessionState state;
   final CardVisibility card;
   final FocusNode toggleFocus;
   final VoidCallback onDetails;
+  final RightPanels panels;
+  final VoidCallback onPanel;
 
   String get _project {
     final root = _folder(state);
@@ -103,6 +108,19 @@ class SessionHeader extends StatelessWidget {
             ),
           ),
           _DetailsButton(card: card, focus: toggleFocus, onPressed: onDetails),
+          ListenableBuilder(
+            listenable: panels,
+            builder: (context, _) => CommandHint(
+              command: Command.rightPanel,
+              child: LiquidIconButton(
+                key: const Key('right panel toggle'),
+                icon: LucideIcons.panelRight,
+                tooltip: 'Toggle right panel',
+                on: panels.tabs.shown,
+                onPressed: onPanel,
+              ),
+            ),
+          ),
         ],
       ),
     );
