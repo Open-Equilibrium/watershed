@@ -5,52 +5,66 @@ use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
 use std::time::Duration;
 
+use futures_util::StreamExt;
+use futures_util::stream::SplitStream;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
-use tokio::time::Instant;
+use tokio::time::{Instant, Interval, sleep_until};
+use tokio_tungstenite::WebSocketStream;
+use tokio_tungstenite::tungstenite::{Message, Utf8Bytes};
 
-use crate::util::{IDLE, lock};
+use crate::util::{IDLE, PING, lock, pings};
 
 const PROBE: Duration = Duration::from_secs(5);
 
-const SLOWEST_UPLOAD: f64 = 128.0 * 1024.0;
-const LONGEST_UPLOAD: Duration = Duration::from_secs(32);
+const LARGE: usize = 64 * 1024;
+const LARGE_WITHIN: Duration = Duration::from_secs(PING.as_secs() + 2);
 
 struct Moved {
     heard: Instant,
-    sent_by: Instant,
-    sending: Duration,
+    since: Instant,
+    written: usize,
+    large: Option<Instant>,
 }
 
 #[derive(Clone)]
-pub(super) struct Traffic(Arc<Mutex<Moved>>);
+struct Traffic(Arc<Mutex<Moved>>);
 
 impl Traffic {
-    pub fn new() -> Self {
-        let now = Instant::now();
-        Self(Arc::new(Mutex::new(Moved {
-            heard: now,
-            sent_by: now,
-            sending: Duration::ZERO,
-        })))
-    }
-
     fn heard(&self) {
         lock(&self.0).heard = Instant::now();
     }
 
     fn sent(&self, bytes: usize) {
         let (now, mut moved) = (Instant::now(), lock(&self.0));
-        let takes = Duration::from_secs_f64(bytes as f64 / SLOWEST_UPLOAD);
-        let from = moved.sent_by.max(now);
-        let until = (from + takes).min(now + LONGEST_UPLOAD);
-        moved.sent_by = until;
-        moved.sending += until - from;
+        if now - moved.since > LARGE_WITHIN {
+            (moved.since, moved.written) = (now, 0);
+        }
+        moved.written += bytes;
+        if moved.written >= LARGE {
+            moved.large = Some(now);
+        }
     }
 }
 
-pub(super) struct Counted<S> {
-    pub stream: S,
-    pub traffic: Traffic,
+pub(crate) struct Counted<S> {
+    stream: S,
+    traffic: Traffic,
+}
+
+impl<S> Counted<S> {
+    pub fn new(stream: S) -> Self {
+        let now = Instant::now();
+        let moved = Moved {
+            heard: now,
+            since: now,
+            written: 0,
+            large: None,
+        };
+        Self {
+            stream,
+            traffic: Traffic(Arc::new(Mutex::new(moved))),
+        }
+    }
 }
 
 impl<S: AsyncRead + Unpin> AsyncRead for Counted<S> {
@@ -90,54 +104,92 @@ impl<S: AsyncWrite + Unpin> AsyncWrite for Counted<S> {
     }
 }
 
-pub(super) struct Probes {
+struct Probe {
+    number: u64,
+    asked: Instant,
+}
+
+pub(crate) enum Heard {
+    Text(Utf8Bytes),
+    Beat,
+}
+
+pub(crate) struct Line<S> {
+    frames: SplitStream<WebSocketStream<Counted<S>>>,
     traffic: Traffic,
+    beat: Interval,
     waiting: VecDeque<Probe>,
     last: u64,
 }
 
-struct Probe {
-    number: u64,
-    asked: Instant,
-    ahead: Duration,
-    sending: Duration,
-}
-
-impl Probes {
-    pub fn new(traffic: Traffic) -> Self {
-        Self {
+impl<S: AsyncRead + AsyncWrite + Unpin> Line<S> {
+    pub fn split(
+        socket: WebSocketStream<Counted<S>>,
+    ) -> (
+        futures_util::stream::SplitSink<WebSocketStream<Counted<S>>, Message>,
+        Self,
+    ) {
+        let traffic = socket.get_ref().traffic.clone();
+        let (sink, frames) = socket.split();
+        let line = Self {
+            frames,
             traffic,
+            beat: pings(),
             waiting: VecDeque::new(),
             last: 0,
+        };
+        (sink, line)
+    }
+
+    pub fn probe(&mut self) -> Message {
+        self.last += 1;
+        self.waiting.push_back(Probe {
+            number: self.last,
+            asked: Instant::now(),
+        });
+        Message::Ping(self.last.to_be_bytes().to_vec().into())
+    }
+
+    pub async fn next(&mut self) -> Option<Heard> {
+        loop {
+            let end = self.given_up_at();
+            tokio::select! {
+                biased;
+                _ = self.beat.tick() => return Some(Heard::Beat),
+                frame = self.frames.next() => match frame {
+                    Some(Ok(Message::Text(text))) => return Some(Heard::Text(text)),
+                    Some(Ok(Message::Pong(payload))) => self.answered(&payload),
+                    Some(Ok(_)) => {}
+                    _ => return None,
+                },
+                () = sleep_until(end) => {
+                    if self.given_up_at() <= Instant::now() {
+                        return None;
+                    }
+                }
+            }
         }
     }
 
-    pub fn ask(&mut self) -> Vec<u8> {
-        self.last += 1;
-        let (asked, moved) = (Instant::now(), lock(&self.traffic.0));
-        self.waiting.push_back(Probe {
-            number: self.last,
-            asked,
-            ahead: moved.sent_by.saturating_duration_since(asked),
-            sending: moved.sending,
-        });
-        self.last.to_be_bytes().to_vec()
-    }
-
-    pub fn answered(&mut self, payload: &[u8]) {
+    fn answered(&mut self, payload: &[u8]) {
         if let Ok(number) = payload.try_into().map(u64::from_be_bytes) {
             self.waiting.retain(|probe| probe.number > number);
         }
     }
 
-    pub fn given_up_at(&self) -> Instant {
+    fn given_up_at(&self) -> Instant {
         let moved = lock(&self.traffic.0);
-        match self.waiting.front() {
-            Some(probe) => {
-                let sending = probe.ahead + (moved.sending - probe.sending);
-                probe.asked.max(moved.heard) + sending + PROBE
-            }
-            None => moved.heard + IDLE,
-        }
+        let Some(probe) = self.waiting.front() else {
+            return moved.heard + IDLE;
+        };
+        let behind_an_upload = moved
+            .large
+            .is_some_and(|at| at + LARGE_WITHIN > probe.asked);
+        let more = if behind_an_upload {
+            LARGE_WITHIN
+        } else {
+            Duration::ZERO
+        };
+        probe.asked.max(moved.heard) + PROBE + more
     }
 }

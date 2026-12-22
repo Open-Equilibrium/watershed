@@ -1,15 +1,17 @@
+use std::cell::Cell;
 use std::time::Duration;
 
-use futures_util::{SinkExt, StreamExt};
+use futures_util::SinkExt;
 use serde_json::json;
 use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream, duplex};
 use tokio::time::{Instant, sleep, timeout};
 use tokio_tungstenite::tungstenite::Message;
 
+use crate::remote::traffic::{Counted, Heard, Line};
 use crate::remote::{Host, connection_lost};
 
 const SECOND: Duration = Duration::from_secs(1);
-const GUARD: Duration = Duration::from_secs(120);
+const GUARD: Duration = Duration::from_secs(600);
 const MANY: usize = 8 * 1024 * 1024;
 
 async fn carry(
@@ -35,14 +37,23 @@ async fn linked(up: usize, down: usize, answer: String) -> Host {
     tokio::spawn(carry(far_out, near_in, down));
     tokio::spawn(async move {
         let config = Some(crate::api::socket_config());
-        let socket = tokio_tungstenite::accept_async_with_config(server, config).await;
-        let mut socket = socket.unwrap();
-        while let Some(Ok(message)) = socket.next().await {
-            if message.is_text() {
-                let answer = Message::Text(answer.clone().into());
-                let _ = socket.send(answer).await;
+        let socket =
+            tokio_tungstenite::accept_async_with_config(Counted::new(server), config).await;
+        let (mut sink, mut line) = Line::split(socket.unwrap());
+        let (out, mut outgoing) = tokio::sync::mpsc::channel::<Message>(256);
+        let writer = tokio::spawn(async move {
+            while let Some(message) = outgoing.recv().await {
+                let _ = sink.send(message).await;
             }
+        });
+        while let Some(heard) = line.next().await {
+            let sent = match heard {
+                Heard::Text(_) => Message::Text(answer.clone().into()),
+                Heard::Beat => Message::Ping(Vec::new().into()),
+            };
+            let _ = out.try_send(sent);
         }
+        writer.abort();
     });
     Host::over(client).await
 }
@@ -58,37 +69,44 @@ async fn until_answered<T>(call: impl Future<Output = T>, meanwhile: impl Future
     timeout(GUARD, both).await.expect("an answer in time")
 }
 
-#[tokio::test(start_paused = true)]
-async fn a_probe_leaves_a_link_that_is_busy_with_one_long_message() {
-    let refused = json!({"id": 1, "error": "no"}).to_string();
-    let host = linked(MANY / 40, MANY, refused).await;
-    let long = "x".repeat(MANY);
-    let upload = host.lookup_repository(&long);
-    let probes = async {
-        for _ in 0..4 {
-            sleep(SECOND * 4).await;
-            host.probe().await;
-        }
-    };
-    let answer = until_answered(upload, probes).await;
-    assert_eq!(answer.unwrap_err(), "no");
-
-    let long = json!({"id": 1, "error": long}).to_string();
-    let host = linked(MANY, MANY / 40, long).await;
-    let download = host.status();
-    let probe = async {
-        sleep(SECOND * 2).await;
+async fn probed(host: &Host) {
+    for _ in 0..40 {
+        sleep(SECOND * 5).await;
         host.probe().await;
-    };
-    let answer = until_answered(download, probe).await;
-    assert_eq!(answer.unwrap_err().len(), MANY);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn both_sides_leave_a_link_that_is_busy_with_one_long_message() {
+    let refused = json!({"id": 1, "error": "no"}).to_string();
+    for (bytes, seconds) in [(MANY, 150), (MANY / 8, 128)] {
+        let host = linked(bytes / seconds, MANY, refused.clone()).await;
+        let (long, asked) = ("x".repeat(bytes), Instant::now());
+        let answer = until_answered(host.lookup_repository(&long), probed(&host)).await;
+        assert_eq!(answer.unwrap_err(), "no");
+        assert!(asked.elapsed() > SECOND * 120, "{:?}", asked.elapsed());
+    }
+
+    let long = json!({"id": 1, "error": "x".repeat(MANY)}).to_string();
+    for asks in [true, false] {
+        let host = linked(MANY, MANY / 150, long.clone()).await;
+        let asked = Instant::now();
+        let meanwhile = async {
+            if asks {
+                probed(&host).await;
+            }
+        };
+        let answer = until_answered(host.status(), meanwhile).await;
+        assert_eq!(answer.unwrap_err().len(), MANY, "{asks}");
+        assert!(asked.elapsed() > SECOND * 120, "{:?}", asked.elapsed());
+    }
 }
 
 #[tokio::test(start_paused = true)]
 async fn neither_waiting_frames_nor_more_probes_nor_small_calls_keep_a_dead_link() {
     let (client, server) = duplex(64 * 1024);
     let (held, wait) = tokio::sync::oneshot::channel::<()>();
-    tokio::spawn(async move {
+    let peer = tokio::spawn(async move {
         let mut socket = tokio_tungstenite::accept_async(server).await.unwrap();
         for _ in 0..100 {
             let ping = Message::Ping(vec![0; 100].into());
@@ -102,16 +120,67 @@ async fn neither_waiting_frames_nor_more_probes_nor_small_calls_keep_a_dead_link
         host.probe().await;
         host.status().await
     };
+    let (probes, calls) = (Cell::new(0), Cell::new(0));
     let busy = async {
         for _ in 0..20 {
             sleep(SECOND).await;
             host.probe().await;
-            let _ = timeout(SECOND / 10, host.providers()).await;
+            probes.set(probes.get() + 1);
+            let unanswered = timeout(SECOND / 10, host.providers()).await.is_err();
+            calls.set(calls.get() + usize::from(unanswered));
         }
     };
-    let answer = until_answered(status, busy).await;
-    let error = answer.unwrap_err();
+    let error = until_answered(status, busy).await.unwrap_err();
     assert!(connection_lost(&error), "{error}");
-    assert!(asked.elapsed() < SECOND * 7, "{:?}", asked.elapsed());
+    let took = asked.elapsed();
+    assert!(took >= SECOND * 5 && took < SECOND * 7, "{took:?}");
+    let busy = (probes.get(), calls.get());
+    assert!(busy.0 >= 4 && busy.1 >= 4, "{busy:?}");
+    assert!(!peer.is_finished(), "the peer keeps the link open");
     drop(held);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_upload_whose_answers_never_arrive_postpones_the_end_only_so_far() {
+    let (client, server) = duplex(64 * 1024);
+    let peer = tokio::spawn(async move {
+        let socket = tokio_tungstenite::accept_async(server).await.unwrap();
+        let mut stream = socket.into_inner();
+        let mut piece = vec![0; MANY / 1_000];
+        while let Ok(1..) = stream.read(&mut piece).await {
+            sleep(SECOND / 10).await;
+        }
+    });
+    let host = Host::over(client).await;
+    let (long, asked) = ("x".repeat(MANY * 2), Instant::now());
+    let error = until_answered(host.lookup_repository(&long), probed(&host)).await;
+    let error = error.unwrap_err();
+    assert!(connection_lost(&error), "{error}");
+    let took = asked.elapsed();
+    assert!(took > SECOND * 10 && took < SECOND * 45, "{took:?}");
+    assert!(!peer.is_finished(), "the upload was still going on");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_client_that_says_nothing_is_let_go() {
+    let (client, server) = duplex(64 * 1024);
+    let request = "ws://localhost";
+    let (accepted, silent) = tokio::join!(
+        tokio_tungstenite::accept_async(Counted::new(server)),
+        tokio_tungstenite::client_async(request, client),
+    );
+    let (_sink, mut line) = Line::split(accepted.unwrap());
+    let asked = Instant::now();
+    let beats = async {
+        let mut beats = 0;
+        while line.next().await.is_some() {
+            beats += 1;
+        }
+        beats
+    };
+    let beats = timeout(GUARD, beats).await.expect("the end in time");
+    assert!(beats >= 2, "{beats}");
+    let took = asked.elapsed();
+    assert!(took >= SECOND * 90 && took < SECOND * 92, "{took:?}");
+    drop(silent);
 }

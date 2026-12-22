@@ -31,11 +31,11 @@ macro_rules! calls {
 mod calls;
 mod handles;
 pub(crate) mod preview;
-mod traffic;
+pub(crate) mod traffic;
 
 pub use handles::{Git, Project, Thread};
 pub use preview::Preview;
-use traffic::{Counted, Probes, Traffic};
+use traffic::{Counted, Heard, Line};
 
 pub struct LineageChanges(crate::Watch<()>);
 
@@ -172,8 +172,7 @@ fn attend<S>(socket: WebSocketStream<Counted<S>>) -> Arc<Link>
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
-    let mut probes = Probes::new(socket.get_ref().traffic.clone());
-    let (mut sink, mut frames) = socket.split();
+    let (mut sink, mut line) = Line::split(socket);
     let (out, mut outgoing) = mpsc::unbounded_channel::<Message>();
     let waiters: Arc<Mutex<Option<HashMap<u64, Waiter>>>> =
         Arc::new(Mutex::new(Some(HashMap::new())));
@@ -191,31 +190,28 @@ where
     let probed = probe.clone();
     tokio::spawn(async move {
         loop {
-            let frame = tokio::select! {
+            let heard = tokio::select! {
                 biased;
-                frame = frames.next() => frame,
+                heard = line.next() => heard,
                 () = probed.notified() => {
                     if let Some(out) = cancel.upgrade() {
-                        let _ = out.send(Message::Ping(probes.ask().into()));
-                    }
-                    continue;
-                }
-                () = tokio::time::sleep_until(probes.given_up_at()) => {
-                    if probes.given_up_at() <= tokio::time::Instant::now() {
-                        break;
+                        let _ = out.send(line.probe());
                     }
                     continue;
                 }
             };
-            match frame {
-                Some(Ok(Message::Text(text))) => {
+            match heard {
+                Some(Heard::Text(text)) => {
                     if let Ok(reply) = serde_json::from_str::<Reply>(&text) {
                         deliver(&read, &cancel, reply);
                     }
                 }
-                Some(Ok(Message::Pong(payload))) => probes.answered(&payload),
-                Some(Ok(_)) => {}
-                _ => break,
+                Some(Heard::Beat) => {
+                    if let Some(out) = cancel.upgrade() {
+                        let _ = out.send(Message::Pong(Vec::new().into()));
+                    }
+                }
+                None => break,
             }
         }
         writer.abort();
@@ -355,10 +351,18 @@ impl Host {
 
     async fn call<T: DeserializeOwned>(&self, call: Call) -> Result<T, String> {
         let link = self.link().await?;
+        self.call_on(&link, call).await
+    }
+
+    async fn call_on<T: DeserializeOwned>(
+        &self,
+        link: &Arc<Link>,
+        call: Call,
+    ) -> Result<T, String> {
         let id = self.inner.next.fetch_add(1, Ordering::Relaxed);
         let (answer, answered) = oneshot::channel();
         send(
-            &link,
+            link,
             id,
             Waiter::Call(answer),
             &api::Request::Call {
@@ -366,7 +370,10 @@ impl Host {
                 call: Box::new(call),
             },
         )?;
-        let _waiter = WaiterGuard { link, id };
+        let _waiter = WaiterGuard {
+            link: link.clone(),
+            id,
+        };
         answer_value(answered).await
     }
 
@@ -379,7 +386,7 @@ impl Host {
         if lacks(&link.lacks).load(Ordering::Relaxed) {
             return Ok(None);
         }
-        match self.call(call).await {
+        match self.call_on(&link, call).await {
             Err(error) if error.starts_with(api::UNKNOWN_REQUEST) => {
                 lacks(&link.lacks).store(true, Ordering::Relaxed);
                 Ok(None)
@@ -486,8 +493,7 @@ async fn upgrade<S: AsyncRead + AsyncWrite + Unpin>(
     request: Request,
     stream: S,
 ) -> tokio_tungstenite::tungstenite::Result<WebSocketStream<Counted<S>>> {
-    let traffic = Traffic::new();
-    let stream = Counted { stream, traffic };
+    let stream = Counted::new(stream);
     let config = Some(api::socket_config());
     let (socket, _) = tokio_tungstenite::client_async_with_config(request, stream, config).await?;
     Ok(socket)
