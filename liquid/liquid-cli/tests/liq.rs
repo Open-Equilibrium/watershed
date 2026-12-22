@@ -221,6 +221,8 @@ fn command_payloads_and_import_boundaries() -> std::io::Result<()> {
         "table read": ["T", {"table":"T"}],
         "table rows": ["T --where x=1 --sort y:desc --limit 3 --cursor c",
             {"table":"T","where":["x=1"],"sort":["y:desc"],"limit":3,"cursor":"c"}],
+        "view rows": ["V --tab Board --where x=1 --sort y:desc --limit 3 --cursor c",
+            {"view":"V","tab":"Board","where":["x=1"],"sort":["y:desc"],"limit":3,"cursor":"c"}],
         "row add": ["T --set x=1 --set y=2", {"table":"T","set":["x=1","y=2"]}],
         "row set": ["T R --set x=1", {"table":"T","row":"R","set":["x=1"]}],
         "row rm": ["T R", {"table":"T","row":"R"}],
