@@ -1101,23 +1101,7 @@ void main() {
   });
 
   listTest('a refresh the person asks for announces what it read', (h) async {
-    final announced = <String>[];
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMessageHandler('flutter/accessibility', (message) async {
-      final event =
-          const StandardMessageCodec().decodeMessage(message)!
-              as Map<Object?, Object?>;
-      if (event['type'] == 'announce') {
-        announced.add(
-          (event['data']! as Map<Object?, Object?>)['message']! as String,
-        );
-      }
-      return null;
-    });
-    addTearDown(
-      () => messenger.setMockMessageHandler('flutter/accessibility', null),
-    );
+    final announced = heardAnnouncements();
     await h.mount();
     expect(announced, isEmpty);
     await h.refresh();

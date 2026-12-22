@@ -10,6 +10,18 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
+const addableFields = [
+  BridgeFieldKind.text,
+  BridgeFieldKind.number,
+  BridgeFieldKind.select,
+  BridgeFieldKind.date,
+  BridgeFieldKind.checkbox,
+  BridgeFieldKind.file,
+  BridgeFieldKind.formula,
+  BridgeFieldKind.button,
+  BridgeFieldKind.link,
+];
+
 String fieldKindName(BridgeFieldKind kind) => switch (kind) {
   BridgeFieldKind.text => 'Text',
   BridgeFieldKind.number => 'Number',
@@ -20,6 +32,7 @@ String fieldKindName(BridgeFieldKind kind) => switch (kind) {
   BridgeFieldKind.formula => 'Formula',
   BridgeFieldKind.button => 'Button',
   BridgeFieldKind.link => 'Link',
+  BridgeFieldKind.agent => 'Agent',
 };
 
 IconData fieldKindIcon(BridgeFieldKind kind) => switch (kind) {
@@ -32,6 +45,7 @@ IconData fieldKindIcon(BridgeFieldKind kind) => switch (kind) {
   BridgeFieldKind.formula => LucideIcons.functionSquare,
   BridgeFieldKind.link => LucideIcons.link,
   BridgeFieldKind.button => LucideIcons.mousePointerClick,
+  BridgeFieldKind.agent => LucideIcons.bot,
 };
 
 class FieldPanel extends StatefulWidget {
@@ -45,7 +59,7 @@ class FieldPanel extends StatefulWidget {
       _rowHeight +
       2 * WsMetrics.space1 +
       _labelHeight +
-      BridgeFieldKind.values.length * _rowHeight;
+      addableFields.length * _rowHeight;
 
   final Future<void> Function(String name, BridgeFieldKind kind) onAdd;
   final VoidCallback onClose;
@@ -90,10 +104,10 @@ class _FieldPanelState extends State<FieldPanel> {
   }
 
   Picker get _picker => Picker(
-    count: BridgeFieldKind.values.length,
-    chosen: BridgeFieldKind.values.indexOf(_kind),
-    onChoose: (index) => setState(() => _kind = BridgeFieldKind.values[index]),
-    onTake: (index) => unawaited(_add(BridgeFieldKind.values[index])),
+    count: addableFields.length,
+    chosen: addableFields.indexOf(_kind),
+    onChoose: (index) => setState(() => _kind = addableFields[index]),
+    onTake: (index) => unawaited(_add(addableFields[index])),
     field: _name,
     onEscape: widget.onClose,
     width: 250,
@@ -102,7 +116,7 @@ class _FieldPanelState extends State<FieldPanel> {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    const kinds = BridgeFieldKind.values;
+    const kinds = addableFields;
     return KeyedSubtree(
       key: const Key('field panel'),
       child: _picker.menu(

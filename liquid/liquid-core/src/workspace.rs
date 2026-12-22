@@ -35,6 +35,7 @@ pub struct Workspace<S: Store> {
     pub(crate) checks: HashMap<(String, BlockId), crate::app_check::AppCheck>,
     pub(crate) page_bytes: usize,
     pub(crate) row_pages: HashMap<PageId, (BlockId, RowId)>,
+    pub(crate) pending: Vec<Write>,
 }
 
 pub(crate) struct Loaded {
@@ -153,6 +154,7 @@ impl<S: Store> Workspace<S> {
             heads: Vec::new(),
             at: 0,
             approver: None,
+            quiet: false,
         };
         this.record(
             action,
@@ -179,6 +181,7 @@ impl<S: Store> Workspace<S> {
             checks: HashMap::new(),
             page_bytes: crate::MAX_PAGE_BYTES,
             row_pages: HashMap::new(),
+            pending: Vec::new(),
         })
     }
 

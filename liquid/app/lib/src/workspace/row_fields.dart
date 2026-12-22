@@ -9,6 +9,7 @@ import '../rust/api/database.dart';
 import '../rust/api/workspace.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'agent_cell.dart';
 import 'cell_pickers.dart';
 import 'cell_values.dart';
 import 'field_panel.dart' show fieldKindIcon;
@@ -191,7 +192,11 @@ class _RowFieldsState extends State<RowFields> {
           BridgeFieldKind.link:
         _pick(field);
       case BridgeFieldKind.button:
-        unawaited(_data.press(widget.row.id, field.id));
+        final state = _data.views.state;
+        if (heldByAgent(state, _data.block, widget.row, field)) return false;
+        unawaited(state.press(_data.block, widget.row.id, field.id));
+      case BridgeFieldKind.agent:
+        openRowAgent(_data.views.state, _data.block, widget.row);
       case BridgeFieldKind.text ||
           BridgeFieldKind.number ||
           BridgeFieldKind.formula ||
@@ -365,9 +370,20 @@ class _RowFieldsState extends State<RowFields> {
           done: _closePick,
         ),
       ),
-      BridgeFieldKind.button => CellButton(
-        label: field.name,
-        onPressed: () => unawaited(_data.press(widget.row.id, field.id)),
+      BridgeFieldKind.button => RowButton(
+        state: _data.views.state,
+        table: _data.block,
+        row: widget.row,
+        field: field,
+      ),
+      BridgeFieldKind.agent => AgentCell(
+        state: _data.views.state,
+        table: _data.block,
+        row: widget.row.id,
+        title: rowTitle(widget.row, _data.database),
+        worker: workerOn(widget.row),
+        onRemove: () => _write(field, emptyValue),
+        empty: Text('Not assigned', style: compactStyle(context.ws.textFaint)),
       ),
       BridgeFieldKind.formula || BridgeFieldKind.file => _shown(field, held),
     };

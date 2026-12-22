@@ -108,9 +108,6 @@ class TableData extends TableWriter {
 
   Future<BridgeAnswer> read(BridgeQuery query) => views.state.read(query);
 
-  Future<void> press(String row, String field) =>
-      views.state.press(block, row, field);
-
   PendingSetup<BridgeCell?> cell(BridgeRow row, String field) => PendingSetup(
     views.state,
     'cell/$block/${row.id}/$field',

@@ -346,6 +346,7 @@ impl<S: Store> Workspace<S> {
             heads: Vec::new(),
             at: 0,
             approver: None,
+            quiet: false,
         };
         let message = header(&action);
         let owned = match target {
@@ -372,6 +373,13 @@ impl<S: Store> Workspace<S> {
         let mut gone: HashSet<Document> = under.iter().cloned().collect();
         gone.insert(document.clone());
         let mut recorded = Recorded::default();
+        let tables = match target {
+            Purge::Table(table) => std::slice::from_ref(table),
+            _ => &owned[..],
+        };
+        for table in tables {
+            recorded.writes.extend(self.forget_starts(table, removed)?);
+        }
         let vanished = match target {
             Purge::Page(page) => self.area_of(page).is_err(),
             _ => removed,

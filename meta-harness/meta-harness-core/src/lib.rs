@@ -30,7 +30,6 @@ mod thread_sets;
 pub mod thread_signals;
 pub mod thread_state;
 mod util;
-mod visible;
 
 pub use agents::{
     AddedRoutine, Agent, AgentCarry, AgentChange, AgentChangeKind, CarriedFile, Mention, NewAgent,
@@ -148,7 +147,7 @@ pub use thread_sets::{CarriedTools, ThreadSet, ThreadTools};
 pub use thread_signals::Signals;
 pub use thread_state::ThreadState;
 pub use util::rfc3339_millis;
-pub use visible::{from_visible, hides, visible, visible_lines, visible_name};
+pub use visible_text::{from_visible, hides, visible, visible_lines, visible_name};
 
 #[cfg(test)]
 mod tests;

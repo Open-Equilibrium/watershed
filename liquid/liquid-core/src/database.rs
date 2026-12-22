@@ -318,6 +318,7 @@ pub(crate) fn kind_name(kind: FieldKind) -> &'static str {
         FieldKind::Formula => "formula",
         FieldKind::Button => "button",
         FieldKind::Link => "link",
+        FieldKind::Agent => "agent",
     }
 }
 
@@ -332,6 +333,7 @@ pub(crate) fn kind(name: Option<&str>) -> Option<FieldKind> {
         "formula" => FieldKind::Formula,
         "button" => FieldKind::Button,
         "link" => FieldKind::Link,
+        "agent" => FieldKind::Agent,
         _ => return None,
     })
 }
@@ -373,6 +375,13 @@ fn add_field_to(
 ) -> Result<(), Error> {
     let siblings = model::sorted_in(doc, fields);
     if siblings.len() >= MAX_FIELDS {
+        return Err(Error::TooMany);
+    }
+    if kind == FieldKind::Agent
+        && siblings
+            .iter()
+            .any(|field| self::kind(field.get(KIND)) == Some(FieldKind::Agent))
+    {
         return Err(Error::TooMany);
     }
     let sort = model::sort_at(&siblings, place.map(|after| after.as_str()))?;
@@ -547,7 +556,7 @@ fn display(cell: &Cell, names: &HashMap<String, String>) -> String {
         Cell::Select(option) => names.get(option.as_str()).cloned().unwrap_or_default(),
         Cell::Checkbox(true) => "true".into(),
         Cell::Checkbox(false) => String::new(),
-        Cell::Files(_) | Cell::Links(_) => String::new(),
+        Cell::Files(_) | Cell::Links(_) | Cell::Agent(_) => String::new(),
     }
 }
 
@@ -865,6 +874,32 @@ pub(crate) fn set_cell(
     value: &Cell,
 ) -> Result<(), Error> {
     check_cell(doc, block, field_id, value)?;
+    write_cell(doc, index, block, row_id, field_id, value)
+}
+
+pub(crate) fn set_worker(
+    doc: &mut AutoCommit,
+    index: &mut Index,
+    block: &BlockId,
+    row_id: &RowId,
+    field_id: &FieldId,
+    worker: &crate::Worker,
+) -> Result<(), Error> {
+    if field_kind(doc, block, field_id)? != FieldKind::Agent {
+        return Err(Error::WrongKind);
+    }
+    let cell = Cell::Agent(Box::new(worker.clone()));
+    write_cell(doc, index, block, row_id, field_id, &cell)
+}
+
+fn write_cell(
+    doc: &mut AutoCommit,
+    index: &mut Index,
+    block: &BlockId,
+    row_id: &RowId,
+    field_id: &FieldId,
+    value: &Cell,
+) -> Result<(), Error> {
     let cells = map(doc, &row(doc, block, row_id)?, CELLS)?;
     let stored = match value {
         Cell::Number(number) => Cell::Number(*number + 0.0),
@@ -927,6 +962,10 @@ fn put_cell(doc: &mut AutoCommit, cells: &ObjId, field: &str, value: &Cell) -> R
         Cell::Number(number) => ScalarValue::F64(*number),
         Cell::Checkbox(ticked) => ScalarValue::Boolean(*ticked),
         Cell::Select(option) => ScalarValue::Str(option.as_str().into()),
+        Cell::Agent(worker) => {
+            let stored = serde_json::to_string(worker).map_err(|_| Error::WrongKind)?;
+            ScalarValue::Str(stored.into())
+        }
     };
     doc.put(cells, field, scalar)?;
     Ok(())
@@ -987,6 +1026,9 @@ pub(crate) fn copy(
         let entry = model::insert_in(to, &rows, &row.id, &[(SORT, sort)])?;
         let cells_map = to.put_object(&entry, CELLS, ObjType::Map)?;
         for (field, cell) in cells(from, &source_rows, &row.id, &kinds) {
+            if matches!(cell, Cell::Agent(_)) {
+                continue;
+            }
             put_cell(to, &cells_map, &field, &cell)?;
         }
     }
@@ -1096,6 +1138,10 @@ fn cells(
             }
             (FieldKind::Checkbox, ScalarValue::Boolean(ticked)) => Cell::Checkbox(*ticked),
             (FieldKind::Select, ScalarValue::Str(option)) => Cell::Select(OptionId::stored(option)),
+            (FieldKind::Agent, ScalarValue::Str(stored)) => match serde_json::from_str(stored) {
+                Ok(worker) => Cell::Agent(worker),
+                Err(_) => continue,
+            },
             (FieldKind::Number | FieldKind::Date | FieldKind::Checkbox, ScalarValue::Str(text)) => {
                 Cell::Text(text.to_string())
             }

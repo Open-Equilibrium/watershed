@@ -76,7 +76,7 @@ impl ToolChoice {
 pub(crate) fn is_tool_name(name: &str) -> bool {
     (1..=MAX_TOOL_NAME).contains(&name.len())
         && name.trim() == name
-        && !name.chars().any(crate::visible::hides_in_name)
+        && !name.chars().any(visible_text::hides_in_name)
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -141,7 +141,7 @@ fn shown(description: &str) -> String {
     let line = crate::util::collapse(start);
     let plain: String = line
         .chars()
-        .filter(|c| !crate::visible::hides_in_name(*c))
+        .filter(|c| !visible_text::hides_in_name(*c))
         .collect();
     crate::util::clamp(&plain, MAX_DESCRIPTION)
 }

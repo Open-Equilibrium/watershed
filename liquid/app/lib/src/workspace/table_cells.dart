@@ -193,6 +193,7 @@ class CellView extends StatelessWidget {
         null => cell.text ?? '',
       }),
       BridgeCellKind.checkbox => CellCheckbox(checked: cell!.checked),
+      BridgeCellKind.agent => cellText(cell!.worker?.agent?.name ?? 'Thread'),
       BridgeCellKind.files => FileChips(cell!.files, uploading: uploading),
     };
   }

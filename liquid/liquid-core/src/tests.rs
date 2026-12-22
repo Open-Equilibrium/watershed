@@ -74,19 +74,36 @@ fn text_of<S: Store>(
     Some(lines.join("\n"))
 }
 
+mod start;
+
 #[derive(Default)]
 struct Flaky {
     inner: MemoryStore,
     failing: bool,
+    writes_left: Option<usize>,
     index_failing: bool,
     indexed_failing: bool,
     history_failing: bool,
+    device_failing: bool,
     unreadable: Option<Document>,
     unreadable_once: Option<Document>,
     discarded: Vec<String>,
     written_index: Vec<crate::IndexWrite>,
     actions_read: usize,
     chunk_reads: usize,
+}
+
+impl Flaky {
+    fn write(&mut self) -> Result<(), Error> {
+        match &mut self.writes_left {
+            Some(0) => Err(Error::Storage("disk full".into())),
+            Some(left) => {
+                *left -= 1;
+                Ok(())
+            }
+            None => Ok(()),
+        }
+    }
 }
 
 impl Store for Flaky {
@@ -103,15 +120,18 @@ impl Store for Flaky {
         if self.failing {
             return Err(Error::Storage("disk full".into()));
         }
+        self.write()?;
         self.written_index.extend(commit.index.iter().cloned());
         self.inner.commit(commit)
     }
 
     fn clear_log(&mut self) -> Result<(), Error> {
+        self.write()?;
         self.inner.clear_log()
     }
 
     fn migrate(&mut self, writes: &[crate::Write]) -> Result<(), Error> {
+        self.write()?;
         self.inner.migrate(writes)
     }
 
@@ -163,6 +183,7 @@ impl Store for Flaky {
         if self.failing {
             return Err(Error::Storage("disk full".into()));
         }
+        self.write()?;
         self.inner.put_part(upload, index, bytes)
     }
 
@@ -173,15 +194,18 @@ impl Store for Flaky {
         size: u64,
         parts: u64,
     ) -> Result<(), Error> {
+        self.write()?;
         self.inner.finish_upload(upload, attachment, size, parts)
     }
 
     fn discard_upload(&mut self, upload: &str) -> Result<(), Error> {
         self.discarded.push(upload.to_string());
+        self.write()?;
         self.inner.discard_upload(upload)
     }
 
     fn forget(&mut self, attachment: &AttachmentId) -> Result<(), Error> {
+        self.write()?;
         self.inner.forget(attachment)
     }
 
@@ -194,10 +218,18 @@ impl Store for Flaky {
     }
 
     fn remembered(&mut self, key: &str) -> Result<Option<String>, Error> {
+        if self.device_failing {
+            return Err(Error::Storage("disk full".into()));
+        }
         self.inner.remembered(key)
     }
 
+    fn remembered_under(&mut self, prefix: &str) -> Result<Vec<(String, String)>, Error> {
+        self.inner.remembered_under(prefix)
+    }
+
     fn remember(&mut self, key: &str, value: Option<&str>, most: usize) -> Result<(), Error> {
+        self.write()?;
         self.inner.remember(key, value, most)
     }
 
@@ -206,6 +238,7 @@ impl Store for Flaky {
     }
 
     fn locate(&mut self, source: &crate::SourceId, path: &str) -> Result<(), Error> {
+        self.write()?;
         self.inner.locate(source, path)
     }
 
@@ -218,6 +251,7 @@ impl Store for Flaky {
         source: &crate::SourceId,
         host: Option<&str>,
     ) -> Result<(), Error> {
+        self.write()?;
         self.inner.set_read_through(source, host)
     }
 
@@ -225,6 +259,7 @@ impl Store for Flaky {
         if self.index_failing {
             return Err(Error::Storage("disk full".into()));
         }
+        self.write()?;
         self.inner.index(writes, version)
     }
 
@@ -3491,6 +3526,55 @@ fn undo_and_redo_keep_the_page_of_a_row_as_a_fresh_read_finds_it() {
         workspace.undo(&owner).unwrap().unwrap();
         assert_eq!(&agrees(&mut workspace, &format!("undoing to {at}")), state);
     }
+}
+
+#[test]
+fn a_revert_on_the_page_of_a_row_marks_only_that_row() {
+    let owner = Actor::Person(PersonId::new("benni"));
+    let Varied {
+        mut workspace,
+        mutations,
+    } = varied();
+    let Mutation::SetCell { block, row, .. } = &mutations[2] else {
+        panic!("a cell")
+    };
+    let page = workspace.row_page(block, row).unwrap();
+    let views = ["Contract", "Deposit"].map(|text| {
+        let made = Mutation::AddSection {
+            id: None,
+            page: page.clone(),
+            after: None,
+            text: text.into(),
+        };
+        let Created::Block { view, .. } = created(&mut workspace, made) else {
+            panic!("a Section")
+        };
+        view
+    });
+    let mut remove = |view: &ViewId| {
+        let gone = Mutation::RemoveView {
+            page: page.clone(),
+            view: view.clone(),
+        };
+        apply(&mut workspace, gone).unwrap().action
+    };
+    let actions = views.map(|view| remove(&view));
+    agrees(&mut workspace, "removing both");
+    workspace.store.written_index.clear();
+    workspace.revert(&owner, &actions[..1]).unwrap();
+    let written: Vec<&String> = workspace
+        .store
+        .written_index
+        .iter()
+        .filter(|write| write.found == Found::Row && write.id.starts_with(block.as_str()))
+        .map(|write| &write.id)
+        .collect();
+    let own = crate::workspace_index::row_key(block, row);
+    assert!(written.iter().all(|id| **id == own), "{written:?}");
+    agrees(&mut workspace, "reverting the first");
+    let rows = workspace.database_index(block).unwrap().1;
+    let marked = rows.rows.iter().filter(|row| row.written);
+    assert_eq!(marked.map(|row| &row.id).collect::<Vec<_>>(), [row]);
 }
 
 #[test]

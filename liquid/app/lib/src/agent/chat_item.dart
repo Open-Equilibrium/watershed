@@ -29,6 +29,7 @@ import 'agent_chat.dart';
 import 'media_tile.dart';
 import 'message_actions.dart';
 import 'plan_card.dart';
+import 'row_message.dart';
 import 'sent_files.dart';
 import 'sent_text.dart';
 import 'task_list_row.dart';
@@ -114,6 +115,9 @@ class ItemTile extends StatelessWidget {
   }
 
   Widget _sentText(String text, TextStyle? prose) {
+    if (rowOrderIn(text) case final order?) {
+      return RowMessage(order, workspace: workspace, style: prose);
+    }
     final split = splitAssistantCitations(text);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -310,6 +314,11 @@ class ItemTile extends StatelessWidget {
             message: Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
+                if ((rowOrderIn(text), workspace) case (
+                  final order?,
+                  final workspace?,
+                ))
+                  RowRunLine(order, workspace: workspace, state: state),
                 if (!continuesSteer)
                   if (item.steer.value case final steer?) _SteerMarker(steer),
                 if (item.facts.value.files.isNotEmpty)
