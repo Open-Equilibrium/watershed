@@ -132,7 +132,8 @@ fn message(item: &ChatItem) -> Option<(&'static str, String)> {
         | ItemKind::DynamicToolCall
         | ItemKind::TaskList
         | ItemKind::ApprovalRequest
-        | ItemKind::SystemNotice => return None,
+        | ItemKind::SystemNotice
+        | ItemKind::Event => return None,
     };
     Some((role, format!("[Historical {role}; {kind}]\n{body}")))
 }

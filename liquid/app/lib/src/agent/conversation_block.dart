@@ -11,6 +11,7 @@ import '../owned_subtree.dart';
 import '../rust/api/workspace.dart';
 import '../session/projects.dart';
 import '../session/session_state.dart';
+import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -53,6 +54,7 @@ class _ConversationBlockState extends State<ConversationBlock>
   late final BlockWatch _watch;
   final _tile = FocusNode(debugLabel: 'Conversation');
   final _composer = FocusNode(debugLabel: 'Conversation composer');
+  final _finding = ValueNotifier(false);
   final _input = GlobalKey(debugLabel: 'Conversation input');
   var _visible = false;
   var _scrolls = false;
@@ -95,6 +97,7 @@ class _ConversationBlockState extends State<ConversationBlock>
     _held.leave(this);
     _tile.dispose();
     _composer.dispose();
+    _finding.dispose();
   }
 
   void _changed() {
@@ -231,7 +234,10 @@ class _ConversationBlockState extends State<ConversationBlock>
   }
 
   bool _measured(ScrollMetricsNotification changed) {
-    if (changed.context.findAncestorWidgetOfExactType<HeldList>() != null) {
+    final context = changed.context;
+    final list = context.findAncestorWidgetOfExactType<HeldList>();
+    final scrolled = context.findAncestorWidgetOfExactType<Scrollable>();
+    if (list != null && scrolled?.controller == list.controller) {
       _scrolls = changed.metrics.maxScrollExtent > 0;
     }
     return false;
@@ -265,6 +271,7 @@ class _ConversationBlockState extends State<ConversationBlock>
                 ),
               ),
               cards: conversations.cards,
+              finding: _finding,
               chatSettings: conversations.chatSettings,
               openCode: conversations.openCode,
               onOpenDiff: (turn) => unawaited(_openDiff(turn)),
@@ -442,6 +449,9 @@ class _ConversationBlockState extends State<ConversationBlock>
       hint: _live ? 'Press Enter to write, Escape to leave' : null,
       child: CallbackShortcuts(
         bindings: {
+          if (_live)
+            ...Keymap.of(context)
+                .bind({Command.findInThread: () => _finding.value = true}),
           if (_tile.hasPrimaryFocus) ...{
             if (_live)
               const SingleActivator(LogicalKeyboardKey.enter):

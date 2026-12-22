@@ -1,6 +1,6 @@
 use liquid_core::{
     AreaId, BlockKind, Created, Found, LeftOut, MarkdownFile, MarkdownItem, MarkdownLine, Mutation,
-    PageId, SectionEdit, TextMark, TextStyle,
+    PageId, SectionEdit, TextMark, TextStyle, chat_blocks, chat_task_markers,
 };
 
 use super::kinds;
@@ -170,11 +170,99 @@ fn copied_text_pastes_back_with_its_styles_and_text_from_elsewhere_keeps_its_esc
 fn chat_task_markers_are_the_parsers_own_as_utf16_offsets_into_the_source() {
     let text = "---\r\ntitle: Ä\r\n---\r\n🙂\r\n\r\n    - [ ] code\r\n\r\n<!--\r\n- [ ] hidden\r\n-->\r\n\r\n- [ ] one\r\n- [X] two\r\n";
     let source: Vec<u16> = text.encode_utf16().collect();
-    let markers: Vec<String> = liquid_core::chat_task_markers(text)
+    let markers: Vec<String> = chat_task_markers(text)
         .into_iter()
         .map(|at| String::from_utf16(&source[at..at + 9]).unwrap())
         .collect();
     assert_eq!(markers, ["[ ] one\r\n", "[X] two\r\n"]);
+}
+
+#[test]
+fn a_chat_list_item_has_one_marker_whatever_it_holds() {
+    let shown = |text: &str| -> Vec<(TextStyle, u8, String)> {
+        chat_blocks(text)
+            .into_iter()
+            .map(|item| match item {
+                MarkdownItem::Line(line) => (line.style, line.indent, line.text()),
+                MarkdownItem::Image { path, .. } => (TextStyle::Paragraph, 9, path),
+                MarkdownItem::Math(math) => (TextStyle::Paragraph, 9, math),
+                _ => panic!("a line, a picture or math"),
+            })
+            .collect()
+    };
+    let todo = |done| TextStyle::Todo { done };
+    let rest = TextStyle::Paragraph;
+    for (text, blocks) in [
+        (
+            "- [ ] Before ![](a.png) after\n- [x] ![](b.png)\n- [ ] c",
+            vec![
+                (todo(false), 0, "Before "),
+                (rest, 9, "a.png"),
+                (rest, 1, " after"),
+                (todo(true), 0, ""),
+                (rest, 9, "b.png"),
+                (todo(false), 0, "c"),
+            ],
+        ),
+        (
+            "- [ ] one\n  wrapped\n\n  <b>\n- [x] $$x$$",
+            vec![
+                (todo(false), 0, "one"),
+                (rest, 1, "wrapped"),
+                (rest, 1, "<b>"),
+                (todo(true), 0, ""),
+                (rest, 9, "x"),
+            ],
+        ),
+        (
+            "1. a ![](a.png) b\n2. c\n   - d\n     e",
+            vec![
+                (TextStyle::Numbered, 0, "a "),
+                (rest, 9, "a.png"),
+                (rest, 1, " b"),
+                (TextStyle::Numbered, 0, "c"),
+                (TextStyle::Bullet, 1, "d"),
+                (rest, 2, "e"),
+            ],
+        ),
+    ] {
+        let expected: Vec<_> = blocks
+            .into_iter()
+            .map(|(style, indent, text)| (style, indent, text.to_owned()))
+            .collect();
+        assert_eq!(shown(text), expected, "{text}");
+        let boxes = expected
+            .iter()
+            .filter(|(style, ..)| matches!(style, TextStyle::Todo { .. }))
+            .count();
+        assert_eq!(chat_task_markers(text).len(), boxes, "{text}");
+    }
+}
+
+#[test]
+fn a_picture_inside_a_chat_link_keeps_where_the_link_goes() {
+    let linked = |text: &str, to: &str| {
+        let runs = vec![(text.to_owned(), vec![TextMark::Link(to.to_owned())])];
+        MarkdownItem::Line(MarkdownLine {
+            style: TextStyle::Paragraph,
+            indent: 0,
+            runs,
+        })
+    };
+    let shot = MarkdownItem::Image {
+        path: "shot.png".to_owned(),
+        alt: "Shot".to_owned(),
+    };
+    assert_eq!(
+        chat_blocks(
+            "[![Shot](shot.png)](https://a.example)\n\n[![](https://b.example/i.svg)](https://b.example)"
+        ),
+        [
+            shot,
+            linked("Shot", "https://a.example"),
+            linked("https://b.example", "https://b.example"),
+        ]
+    );
 }
 
 #[test]

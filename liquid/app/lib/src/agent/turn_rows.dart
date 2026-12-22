@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../controls.dart';
 import '../format.dart';
 import '../rust/api/thread.dart';
+import '../rust/api/timeline.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -33,33 +34,51 @@ class TurnFold extends StatelessWidget {
       ),
       decoration: ruledBox(ws),
       alignment: Alignment.centerLeft,
-      child: Semantics(
-        button: true,
-        expanded: open,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
-          onTap: onToggle,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space1),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: WsMetrics.space1,
-              children: [
-                Text(
-                  label,
-                  style: TextStyle(
-                    color: ws.textMuted,
-                    fontSize: WsMetrics.fsCompact,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
+      child: _Disclosure(label: label, open: open, onToggle: onToggle),
+    );
+  }
+}
+
+class _Disclosure extends StatelessWidget {
+  const _Disclosure({
+    required this.label,
+    required this.open,
+    required this.onToggle,
+  });
+
+  final String label;
+  final bool open;
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = context.ws.textMuted;
+    return Semantics(
+      button: true,
+      expanded: open,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
+        onTap: onToggle,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space1),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: WsMetrics.space1,
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  color: muted,
+                  fontSize: WsMetrics.fsCompact,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
-                Icon(
-                  open ? LucideIcons.chevronDown : LucideIcons.chevronRight,
-                  size: 14,
-                  color: ws.textMuted,
-                ),
-              ],
-            ),
+              ),
+              Icon(
+                open ? LucideIcons.chevronDown : LucideIcons.chevronRight,
+                size: 14,
+                color: muted,
+              ),
+            ],
           ),
         ),
       ),
@@ -112,24 +131,56 @@ class TurnChanges extends StatelessWidget {
 }
 
 class WorkingRow extends StatelessWidget {
-  const WorkingRow({super.key, this.startedMs, this.awaiting});
+  const WorkingRow({
+    super.key,
+    this.startedMs,
+    this.awaiting,
+    this.phase,
+    this.agents,
+    this.open = true,
+    this.onToggle,
+  });
 
   final int? startedMs;
   final String? awaiting;
+  final BridgeRunPhase? phase;
+  final int? agents;
+  final bool open;
+  final VoidCallback? onToggle;
 
   @override
   Widget build(BuildContext context) => Ticking(
-    builder: (context) =>
-        Text(awaiting ?? _elapsed(), style: compactStyle(context.ws.textMuted)),
+    builder: (context) {
+      final label = awaiting ?? _label();
+      final count = agents;
+      if (count == null) {
+        return Text(label, style: compactStyle(context.ws.textMuted));
+      }
+      return Align(
+        alignment: Alignment.centerLeft,
+        child: _Disclosure(
+          label: open || count == 0
+              ? label
+              : '$label · ${plural(count, 'active agent')}',
+          open: open,
+          onToggle: onToggle!,
+        ),
+      );
+    },
   );
 
-  String _elapsed() {
+  String _label() {
+    if (phase == BridgeRunPhase.preparingWorktree) {
+      return 'Setting up worktree…';
+    }
+    final compacting = phase == BridgeRunPhase.compacting;
     final started = startedMs;
-    if (started == null) return 'Working...';
+    if (started == null) return compacting ? 'Compacting…' : 'Working...';
     final seconds = math.max(
       0,
       (DateTime.now().millisecondsSinceEpoch - started) ~/ 1000,
     );
-    return 'Working for ${seconds < 60 ? '${seconds}s' : formatDuration(seconds * 1000)}';
+    final time = seconds < 60 ? '${seconds}s' : formatDuration(seconds * 1000);
+    return '${compacting ? 'Compacting' : 'Working'} for $time';
   }
 }

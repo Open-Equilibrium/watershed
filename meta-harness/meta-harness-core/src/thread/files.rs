@@ -29,6 +29,17 @@ pub struct FileAsset {
     pub bytes: Vec<u8>,
 }
 
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Media {
+    Attachment {
+        id: String,
+        name: String,
+        mime_type: String,
+    },
+    File(String),
+}
+
 mod base64_bytes {
     use base64::Engine as _;
     use base64::engine::general_purpose::STANDARD;
@@ -110,6 +121,36 @@ impl Thread {
                 json!({"_tag":"draft-workspace-file","cwd":self.folder(),"path":path}),
             )
             .await?;
+        Ok(FileAsset {
+            mime_type: fetched.mime_type,
+            bytes: fetched.bytes,
+        })
+    }
+
+    pub(crate) async fn read_media(&self, media: &Media) -> Result<FileAsset, String> {
+        let resource = match media {
+            Media::Attachment {
+                id,
+                name,
+                mime_type,
+            } => json!({"_tag": "attachment", "attachmentId": id, "fileName": name,
+                "mimeType": mime_type, "disposition": "inline"}),
+            Media::File(path) => {
+                let folder = self.folder();
+                let inside = std::path::Path::new(path)
+                    .strip_prefix(&folder)
+                    .ok()
+                    .map(|rest| rest.to_string_lossy().into_owned());
+                match inside {
+                    None if std::path::Path::new(path).is_absolute() => {
+                        json!({"_tag": "media-file", "threadId": self.id, "path": path})
+                    }
+                    inside => json!({"_tag": "workspace-file", "threadId": self.id,
+                        "path": inside.as_deref().unwrap_or(path)}),
+                }
+            }
+        };
+        let fetched = self.client.asset("file", resource).await?;
         Ok(FileAsset {
             mime_type: fetched.mime_type,
             bytes: fetched.bytes,
