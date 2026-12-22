@@ -141,6 +141,7 @@ class _ThreadProblemsState extends State<ThreadProblems> with Listening {
       actions: [
         if (open != null)
           SecondaryButton(
+            focusable: true,
             label: 'Set up ${status.name}',
             onPressed: () => open(_thread.address, status.instance),
           ),

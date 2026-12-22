@@ -2,8 +2,12 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/session_menus.dart' show runOpener;
+import 'package:liquid/src/controls.dart';
+import 'package:liquid/src/link_address.dart';
 import 'package:liquid/src/rust/api/provider_setup.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/settings/providers_pane.dart';
@@ -127,6 +131,7 @@ void main() {
     WidgetTester tester,
     List<BridgeProviderStatus> statuses, {
     BridgeProviderSetup? setup,
+    Size size = const Size(1250, 1800),
   }) async {
     host.providerStatusList = statuses;
     if (setup != null) host.setUpNow(statuses.first.instance, setup);
@@ -139,7 +144,7 @@ void main() {
           onChanged: () => changes++,
         ),
       ),
-      size: const Size(1250, 1800),
+      size: size,
     );
     await tester.pumpAndSettle();
   }
@@ -148,6 +153,13 @@ void main() {
     host.setUpNow('codex', setup);
     await tester.pumpAndSettle();
   }
+
+  Future<void> press(WidgetTester tester, Finder target) async {
+    await tabTo(tester, target);
+    await key(tester, LogicalKeyboardKey.enter);
+  }
+
+  Finder button(String label) => find.widgetWithText(SecondaryButton, label);
 
   bool enabled(WidgetTester tester, String label) =>
       tester
@@ -260,6 +272,47 @@ void main() {
     });
   });
 
+  testWidgets('installing and signing in work without the mouse', (
+    tester,
+  ) async {
+    await show(tester, [
+      _status(_notInstalled),
+    ], setup: _installs(_idleInstall));
+    await press(tester, button('Install Codex'));
+    expect(host.calls, contains('install codex'));
+    await now(tester, _installs(BridgeInstallPhase.downloading));
+    await press(tester, button('Cancel installation'));
+    expect(host.calls, contains('cancel install codex op-1'));
+
+    host.providerStatusList = [_status(_signedOut)];
+    await now(tester, _installs(BridgeInstallPhase.succeeded));
+    await now(
+      tester,
+      _signs(
+        _idleSignIn,
+        methods: const [
+          BridgeSignInMethod(id: 'chatgpt', name: 'ChatGPT'),
+          BridgeSignInMethod(id: 'device', name: 'Device code'),
+        ],
+      ),
+    );
+    await press(tester, button('Provider default'));
+    expectOne(find.text('Device code').hitTestable());
+    await key(tester, LogicalKeyboardKey.escape);
+    await press(tester, button('Sign in'));
+    expect(host.calls, contains('sign in codex'));
+    await now(tester, _waits(_browser()));
+    await press(tester, find.byType(LinkAddress));
+    expect(opened, [_signInPage]);
+    await press(tester, button('Open browser'));
+    expect(opened, [_signInPage, _signInPage]);
+    await press(tester, button('Cancel'));
+    expect(host.calls, contains('cancel sign-in codex flow-1'));
+
+    await press(tester, button('Add…'));
+    expectOne(find.text('Add instance'));
+  });
+
   group('sign-in', () {
     testWidgets('opens the page of the provider only on a click and shows its '
         'address', (tester) async {
@@ -332,6 +385,25 @@ void main() {
       expect(code, 'WDJB-MJHT');
       await tap(tester, find.text('Open browser'));
       expect(opened, ['https://auth.example.com/device']);
+    });
+
+    testWidgets('shows the whole host of a page, however long it is', (
+      tester,
+    ) async {
+      final host = '${'auth.openai.com.login.session.' * 7}evil.example';
+      final url = 'https://$host/authorize';
+      await show(
+        tester,
+        [_status(_signedOut)],
+        setup: _waits(_browser(url: url)),
+        size: const Size(520, 1800),
+      );
+      expect(tester.takeException(), isNull);
+      final shown = tester.renderObject<RenderParagraph>(find.text(host));
+      expect(shown.didExceedMaxLines, isFalse);
+      expect(shown.size.width, lessThan(520));
+      expectOne(find.text('Open browser').hitTestable());
+      expectOne(find.byTooltip('Copy sign-in link').hitTestable());
     });
 
     testWidgets('never opens a link that is not HTTPS', (tester) async {
@@ -516,6 +588,78 @@ void main() {
       expect(host.calls, contains('remove provider codex_work'));
     });
 
+    testWidgets('that are switched off or removed name the settings that are '
+        'reset, and the text generation model is read again', (tester) async {
+      BridgeModelChoice of(String instance) => BridgeModelChoice(
+        instance: instance,
+        model: 'model-of-$instance',
+        optionIds: const [],
+        values: const [],
+      );
+      final work = _status(
+        null,
+        instance: 'codex_work',
+        name: 'Work',
+        removable: true,
+      );
+      host.textGeneration = of('codex_work');
+      host.fallback = of('codex_work');
+      host.sourceControlWriter = of('codex');
+      await show(tester, [work, _status(null)]);
+      expectOne(find.textContaining('model-of-codex_work'));
+
+      await tap(tester, find.byTooltip('Delete instance codex_work'));
+      expectOne(
+        find.text(
+          'These settings use it and will be reset: Text generation, Fallback '
+          'model.',
+        ),
+      );
+      await tap(tester, find.text('Cancel'));
+
+      final gate = host.gates['setProviderEnabled'] = Completer<void>();
+      await tap(tester, find.bySemanticsLabel('Enable Work'));
+      host.textGeneration = of('claudeAgent');
+      host.fallback = null;
+      gate.complete();
+      await tester.pumpAndSettle();
+      expectOne(
+        find.text(
+          'Reset because they used Work: Text generation, Fallback model.',
+        ),
+      );
+      expectNone(find.textContaining('model-of-codex_work'));
+      expectOne(find.textContaining('model-of-claudeAgent'));
+
+      await tap(tester, find.byTooltip('Delete instance codex_work'));
+      expectNone(find.textContaining('will be reset'));
+      await tap(tester, find.text('Cancel'));
+      host.failures['fallbackModel'] = 'offline';
+      await tap(tester, find.byTooltip('Delete instance codex_work'));
+      expectOne(find.text('Could not read which settings use it: offline'));
+      expectNone(find.text('Delete instance'));
+      await tap(tester, find.text('Close'));
+      await tap(tester, find.bySemanticsLabel('Enable Codex'));
+      expectOne(
+        find.text(
+          'Reset because they used Codex: Source control writer model.',
+        ),
+      );
+    });
+
+    testWidgets('that were added say what does not reach them', (tester) async {
+      const gap =
+          'Skills and instructions from Capabilities do not reach this '
+          'instance.';
+      await show(tester, [
+        _status(null),
+        _status(null, instance: 'codex_work', name: 'Work', removable: true),
+      ]);
+      expectOne(find.text(gap));
+      await tap(tester, find.text('Add…'));
+      expectOne(inside(find.byType(ActionDialog), find.text(gap)));
+    });
+
     testWidgets('are added with an id of their own and no credential', (
       tester,
     ) async {
@@ -594,6 +738,12 @@ void main() {
             ),
           ],
         );
+
+    testWidgets('opens the provider without the mouse', (tester) async {
+      await chat(tester, _notInstalled);
+      await press(tester, button('Set up Claude'));
+      expectOne(find.byType(ProvidersPane));
+    });
 
     testWidgets('leads to the provider that is not installed', (tester) async {
       final bench = await chat(tester, _notInstalled);

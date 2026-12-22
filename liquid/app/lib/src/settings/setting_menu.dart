@@ -26,6 +26,7 @@ class SettingMenu extends StatelessWidget {
     entries: entries,
     onSelected: (change) => change(),
     trigger: (open) => SecondaryButton(
+      focusable: true,
       label: shown,
       semanticsLabel: '$title: $shown',
       onPressed: open,

@@ -14,10 +14,12 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'host_model_row.dart';
+import 'host_pages.dart' show fallbackModelText;
 import 'host_settings_pane.dart';
 import 'provider_instances.dart';
 import 'provider_setup.dart';
 import 'provider_updates.dart';
+import 'source_control_pane.dart' show sourceControlWriterModelText;
 import 'tool_approvals_section.dart';
 
 class ProvidersPane extends HostPane {
@@ -45,12 +47,19 @@ class _ProvidersPaneState extends HostPaneState<ProvidersPane> {
   List<BridgeProviderStatus>? _statuses;
   final _access = <String, bool>{};
   final _refused = <String, String>{};
+  final _reset = <String, List<String>>{};
+  final _textGeneration = GlobalKey<_TextGenerationRowState>();
   final _revealed = GlobalKey();
   late var _reveal = widget.reveal != null;
   String? _problem;
   int _reads = 0;
 
-  void _updatesChanged() => unawaited(read());
+  void _updatesChanged() => unawaited(_readAll());
+
+  Future<void> _readAll() async {
+    unawaited(_textGeneration.currentState?.readAgain());
+    await read();
+  }
 
   @override
   void initState() {
@@ -99,7 +108,7 @@ class _ProvidersPaneState extends HostPaneState<ProvidersPane> {
 
   Future<void> _changed() async {
     widget.onChanged?.call();
-    await read();
+    await _readAll();
   }
 
   Future<void> _probe(String instance) async {
@@ -109,12 +118,35 @@ class _ProvidersPaneState extends HostPaneState<ProvidersPane> {
     if (mounted) await _changed();
   }
 
+  Future<List<String>> _using(HostBackend host, String instance) async {
+    return [
+      for (final (choice, setting) in [
+        (await host.textGenerationModel(), textGenerationText),
+        (await host.fallbackModel(), fallbackModelText),
+        (await host.sourceControlWriterModel(), sourceControlWriterModelText),
+      ])
+        if (choice?.instance == instance) setting.title,
+    ];
+  }
+
+  Future<void> _switchOff(BridgeProviderStatus status) {
+    final instance = status.instance;
+    return _change(status, (host) async {
+      final using = await _using(host, instance);
+      await host.setProviderEnabled(instance, enabled: false);
+      _reset[instance] = using;
+    });
+  }
+
   Future<void> _change(
     BridgeProviderStatus status,
     Future<void> Function(HostBackend host) write, {
     bool probe = false,
   }) async {
-    setState(() => _refused.remove(status.instance));
+    setState(() {
+      _refused.remove(status.instance);
+      _reset.remove(status.instance);
+    });
     try {
       await queue(write);
     } on Object catch (error) {
@@ -129,19 +161,39 @@ class _ProvidersPaneState extends HostPaneState<ProvidersPane> {
     if (mounted) await (probe ? _probe(status.instance) : _changed());
   }
 
+  Future<List<String>> _usedNow(String instance) async {
+    var using = const <String>[];
+    await queue((host) async => using = await _using(host, instance));
+    return using;
+  }
+
   Future<void> _remove(BridgeProviderStatus status) async {
+    final using = _usedNow(status.instance)..ignore();
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => DangerDialog(
-        title: 'Remove the ${status.name} provider instance?',
-        action: 'Delete instance',
-        children: [
-          Text(
-            'Its threads can no longer continue on it. Its sign-in and files '
-            'on ${widget.place} stay.',
-            style: DangerDialog.text(context),
-          ),
-        ],
+      builder: (_) => FutureBuilder(
+        future: using,
+        builder: (context, read) => DangerDialog(
+          title: 'Remove the ${status.name} provider instance?',
+          action: read.hasData ? 'Delete instance' : null,
+          children: [
+            Text(
+              'Its threads can no longer continue on it. Its sign-in and files '
+              'on ${widget.place} stay.',
+              style: DangerDialog.text(context),
+            ),
+            if (read.data case final using? when using.isNotEmpty)
+              Text(
+                'These settings use it and will be reset: ${using.join(', ')}.',
+                style: DangerDialog.text(context),
+              ),
+            if (read.error case final error?)
+              WarningNotice(
+                'Could not read which settings use it: $error',
+                danger: true,
+              ),
+          ],
+        ),
       ),
     );
     if (confirmed != true || !mounted) return;
@@ -198,14 +250,17 @@ class _ProvidersPaneState extends HostPaneState<ProvidersPane> {
           status: status,
           place: widget.place,
           problem: _refused[status.instance],
+          reset: _reset[status.instance] ?? const [],
           onChanged: _changed,
           onEnabled: (enabled) => unawaited(
-            _change(
-              status,
-              (host) =>
-                  host.setProviderEnabled(status.instance, enabled: enabled),
-              probe: enabled,
-            ),
+            enabled
+                ? _change(
+                    status,
+                    (host) =>
+                        host.setProviderEnabled(status.instance, enabled: true),
+                    probe: true,
+                  )
+                : _switchOff(status),
           ),
           onRemove: () => unawaited(_remove(status)),
           onModel: (model, {required added}) => unawaited(
@@ -227,12 +282,13 @@ class _ProvidersPaneState extends HostPaneState<ProvidersPane> {
         SettingRow.text(
           addProviderText,
           control: SecondaryButton(
+            focusable: true,
             label: 'Add…',
             semanticsLabel: 'Add provider',
             onPressed: () => _add(statuses),
           ),
         ),
-      _TextGenerationRow(host: widget.host),
+      _TextGenerationRow(key: _textGeneration, host: widget.host),
       ToolApprovalsSection(host: widget.host),
       ProviderUpdatesFold(host: widget.host),
     ],
@@ -240,7 +296,7 @@ class _ProvidersPaneState extends HostPaneState<ProvidersPane> {
 }
 
 class _TextGenerationRow extends HostPane {
-  const _TextGenerationRow({required super.host});
+  const _TextGenerationRow({super.key, required super.host});
 
   @override
   State<_TextGenerationRow> createState() => _TextGenerationRowState();
@@ -308,6 +364,7 @@ class _ProviderStatusRow extends StatelessWidget {
     required this.onUpdated,
     required this.place,
     required this.problem,
+    required this.reset,
     required this.onChanged,
     required this.onEnabled,
     required this.onRemove,
@@ -321,6 +378,7 @@ class _ProviderStatusRow extends StatelessWidget {
   final ValueChanged<bool> onAccess;
   final String place;
   final String? problem;
+  final List<String> reset;
   final Future<void> Function() onChanged;
   final ValueChanged<bool> onEnabled;
   final VoidCallback onRemove;
@@ -379,6 +437,16 @@ class _ProviderStatusRow extends StatelessWidget {
         ),
         if (status.update case final update?)
           ProviderUpdateLine(host: host, update: update, onDone: onUpdated),
+        if (status.removable)
+          Text(managedGapText, style: smallStyle(ws.textMuted)),
+        if (reset.isNotEmpty)
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              'Reset because they used ${status.name}: ${reset.join(', ')}.',
+              style: smallStyle(ws.textMuted),
+            ),
+          ),
         if (status.setup case final offer?)
           ProviderSetupLines(
             host: host,

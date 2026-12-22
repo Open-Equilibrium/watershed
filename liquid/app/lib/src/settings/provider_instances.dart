@@ -17,6 +17,9 @@ const addProviderText = SettingText(
   'Add an account or configure another provider on this agent host.',
 );
 
+const managedGapText =
+    'Skills and instructions from Capabilities do not reach this instance.';
+
 const _codex = 'codex';
 const _claude = 'claudeAgent';
 const _registry = 'acpRegistry';
@@ -173,6 +176,7 @@ class _AddProviderDialogState extends State<AddProviderDialog> {
         'Add an account or configure a provider on ${widget.place}.',
         style: DangerDialog.text(context),
       ),
+      Text(managedGapText, style: DangerDialog.text(context)),
       Row(
         children: [
           const Expanded(child: Text('Provider')),

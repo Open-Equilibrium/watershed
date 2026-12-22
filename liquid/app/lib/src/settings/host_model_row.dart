@@ -11,6 +11,7 @@ abstract class HostModelRowState<W extends HostPane> extends HostPaneState<W> {
   BridgeModelChoice? choice;
   String? problem;
   int _chosen = 0;
+  int _reads = 0;
 
   String get what;
 
@@ -20,18 +21,19 @@ abstract class HostModelRowState<W extends HostPane> extends HostPaneState<W> {
 
   @override
   Future<void> read() async {
+    final (reading, chosenBefore) = (++_reads, _chosen);
     try {
       final (listed, starred, chosen) = await (
         widget.host.providers(),
         widget.host.favorites(),
         load(widget.host),
       ).wait;
-      if (!mounted) return;
+      if (!mounted || reading != _reads) return;
       setState(() {
         if (providers == null) problem = null;
         providers = listed;
         favorites = starred;
-        choice = chosen;
+        if (chosenBefore == _chosen) choice = chosen;
       });
     } on Object catch (error) {
       if (mounted && providers == null) {

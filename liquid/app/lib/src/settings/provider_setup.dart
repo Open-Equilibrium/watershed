@@ -189,7 +189,11 @@ class _ProviderSetupLinesState extends State<ProviderSetupLines> {
           'Could not follow the setup of $_name: $lost',
           danger: true,
           actions: [
-            SecondaryButton(label: 'Retry', onPressed: () => setState(_follow)),
+            SecondaryButton(
+              label: 'Retry',
+              focusable: true,
+              onPressed: () => setState(_follow),
+            ),
           ],
         )
       else if (!_offer.installed)
@@ -230,6 +234,7 @@ class _ProviderSetupLinesState extends State<ProviderSetupLines> {
         actions: [
           if (running && operation != null)
             SecondaryButton(
+              focusable: true,
               label: 'Cancel installation',
               semanticsLabel: 'Cancel installation of $_name',
               onPressed: _asking
@@ -244,6 +249,7 @@ class _ProviderSetupLinesState extends State<ProviderSetupLines> {
             ),
           if (offered && !running && phase != BridgeInstallPhase.succeeded)
             SecondaryButton(
+              focusable: true,
               label: switch (phase) {
                 BridgeInstallPhase.failed ||
                 BridgeInstallPhase.cancelled => 'Retry installation',
@@ -337,6 +343,7 @@ class _ProviderSetupLinesState extends State<ProviderSetupLines> {
             ),
           if (active && flow != null)
             SecondaryButton(
+              focusable: true,
               label: 'Cancel',
               semanticsLabel: 'Cancel sign-in',
               onPressed: _asking
@@ -351,6 +358,7 @@ class _ProviderSetupLinesState extends State<ProviderSetupLines> {
             ),
           if (!active && _offer.canSignIn)
             SecondaryButton(
+              focusable: true,
               label: signedIn
                   ? 'Change account'
                   : phase == BridgeSignInPhase.failed ||
@@ -411,9 +419,11 @@ class _ProviderSetupLinesState extends State<ProviderSetupLines> {
         Row(
           spacing: WsMetrics.space2,
           children: [
-            LinkAddress(
-              url: url,
-              onOpen: _asking ? null : () => unawaited(_open(url, step)),
+            Flexible(
+              child: LinkAddress(
+                url: url,
+                onOpen: _asking ? null : () => unawaited(_open(url, step)),
+              ),
             ),
             CopyButton(
               label: 'Copy sign-in link',
@@ -422,6 +432,7 @@ class _ProviderSetupLinesState extends State<ProviderSetupLines> {
             ),
             const SizedBox(width: WsMetrics.space2),
             SecondaryButton(
+              focusable: true,
               label: 'Open browser',
               onPressed: _asking ? null : () => unawaited(_open(url, step)),
               disabledReason: _waiting,
@@ -434,6 +445,7 @@ class _ProviderSetupLinesState extends State<ProviderSetupLines> {
   List<Widget> _docs() => [
     if (_offer.docs case final docs?)
       SecondaryButton(
+        focusable: true,
         label: 'Open docs',
         semanticsLabel: 'Open the $_name docs',
         onPressed: () => unawaited(_open(docs)),

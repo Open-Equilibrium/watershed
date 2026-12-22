@@ -785,7 +785,10 @@ class FakeAgentHost with CallHooks implements HostBackend {
   }
 
   @override
-  Future<BridgeModelChoice?> fallbackModel() async => fallback;
+  Future<BridgeModelChoice?> fallbackModel() async {
+    await hook('fallbackModel');
+    return fallback;
+  }
 
   @override
   Future<void> setFallbackModel(BridgeModelChoice? model) async {

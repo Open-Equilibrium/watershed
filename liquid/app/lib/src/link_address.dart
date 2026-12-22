@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'controls.dart';
 import 'theme/icons.dart';
 import 'theme/theme.dart';
 import 'theme/tokens.g.dart';
@@ -14,17 +15,22 @@ class LinkAddress extends StatelessWidget {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final host = Uri.tryParse(url)?.host ?? '';
-    final opens = onOpen != null;
+    final shown = host.isEmpty ? url : host;
+    final open = onOpen;
     final content = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          host.isEmpty ? url : host,
-          style: uiStyle(ws.text, WsMetrics.fwMedium).copyWith(
-            decoration: opens ? TextDecoration.underline : TextDecoration.none,
+        Flexible(
+          child: Text(
+            shown,
+            style: uiStyle(ws.text, WsMetrics.fwMedium).copyWith(
+              decoration: open == null
+                  ? TextDecoration.none
+                  : TextDecoration.underline,
+            ),
           ),
         ),
-        if (opens)
+        if (open != null)
           Icon(
             LucideIcons.arrowUpRight,
             size: WsMetrics.iconSm,
@@ -32,14 +38,18 @@ class LinkAddress extends StatelessWidget {
           ),
       ],
     );
-    return Tooltip(
-      message: url,
-      child: opens
-          ? MouseRegion(
-              cursor: SystemMouseCursors.click,
-              child: GestureDetector(onTap: onOpen, child: content),
-            )
-          : content,
+    if (open == null) return Tooltip(message: url, child: content);
+    return ChromeButton(
+      label: shown,
+      tooltip: url,
+      onPressed: open,
+      builder: (_, _, focused) => FocusRing(
+        shown: focused,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(Radius.circular(WsMetrics.radius)),
+        ),
+        child: content,
+      ),
     );
   }
 }
