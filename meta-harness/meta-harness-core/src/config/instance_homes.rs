@@ -5,7 +5,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use super::Blocks;
-use super::homes::{CODEX_LOGIN, Homes, failed, link, link_folder, real_folder, write};
+use super::homes::{
+    CODEX_LOGIN, Homes, failed, is_link, link, link_folder, provider_instances, real_folder,
+    remove, remove_link, write,
+};
 use crate::store::{self, Store};
 use crate::util::lock;
 
@@ -61,7 +64,7 @@ pub(crate) struct InstanceHome {
     instance: String,
     harness: Harness,
     home: PathBuf,
-    login: PathBuf,
+    login: String,
     told: bool,
 }
 
@@ -94,6 +97,13 @@ impl Harness {
         }
     }
 
+    fn home_variable(self) -> &'static str {
+        match self {
+            Self::Claude => "CLAUDE_CONFIG_DIR",
+            Self::Codex => "CODEX_HOME",
+        }
+    }
+
     fn added(instance: &str, entry: &Value) -> Option<Self> {
         let driver = entry["driver"].as_str()?;
         Self::of(driver).filter(|_| driver != instance)
@@ -102,22 +112,37 @@ impl Harness {
 
 impl Person {
     pub fn of_this_process() -> Result<Self, String> {
-        let folder = std::env::home_dir();
-        let codex = std::env::var_os("CODEX_HOME")
-            .map(PathBuf::from)
+        Self::new(
+            std::env::home_dir(),
+            std::env::var_os("CODEX_HOME").map(PathBuf::from),
+            std::env::var("CLAUDE_CONFIG_DIR").ok(),
+        )
+    }
+
+    pub fn new(
+        folder: Option<PathBuf>,
+        codex: Option<PathBuf>,
+        claude: Option<String>,
+    ) -> Result<Self, String> {
+        let codex = codex
+            .filter(|codex| !codex.as_os_str().is_empty())
             .or_else(|| folder.as_ref().map(|folder| folder.join(".codex")))
             .ok_or("The home folder is unknown.")?;
         Ok(Self {
             folder: folder.unwrap_or_default(),
-            codex,
-            claude: std::env::var("CLAUDE_CONFIG_DIR").ok(),
+            codex: std::path::absolute(&codex).unwrap_or(codex),
+            claude: claude.map(|claude| match std::path::absolute(&claude) {
+                Ok(found) if Path::new(&claude).is_relative() => text(&found),
+                _ => claude,
+            }),
         })
     }
 
-    fn login(&self, harness: Harness) -> PathBuf {
-        match harness {
-            Harness::Claude => self.claude.clone().unwrap_or_default().into(),
-            Harness::Codex => self.codex.clone(),
+    fn own(&self, harness: Harness) -> (PathBuf, String) {
+        match (harness, self.claude.as_deref().unwrap_or_default()) {
+            (Harness::Codex, _) => (self.codex.clone(), text(&self.codex)),
+            (Harness::Claude, "") => (self.folder.join(".claude"), String::new()),
+            (Harness::Claude, claude) => (claude.into(), claude.to_owned()),
         }
     }
 
@@ -141,41 +166,11 @@ impl Person {
         plain
     }
 
-    fn home_of(
-        &self,
-        instance: &str,
-        harness: Harness,
-        entry: &Value,
-        known: Option<&InstanceHome>,
-    ) -> InstanceHome {
-        let variable = match harness {
-            Harness::Claude => "CLAUDE_CONFIG_DIR",
-            Harness::Codex => "CODEX_HOME",
-        };
-        let named = filled(&entry["config"]["homePath"]).or_else(|| variable_of(entry, variable));
-        let (home, login) = match named {
-            Some(home) => (self.path(home), self.path(home)),
-            None => {
-                let login = self.login(harness);
-                if login.as_os_str().is_empty() {
-                    (self.folder.join(".claude"), login)
-                } else {
-                    (login.clone(), login)
-                }
-            }
-        };
-        let own = match harness {
-            Harness::Claude => variable_of(entry, CLAUDE_LOGIN)
-                .filter(|login| known.is_none_or(|known| known.login != Path::new(login))),
-            Harness::Codex => filled(&entry["config"]["shadowHomePath"]),
-        };
-        InstanceHome {
-            instance: instance.to_owned(),
-            harness,
-            told: known.is_some_and(|known| known.told && known.home == home),
-            home,
-            login: own.map_or(login, |own| self.path(own)),
+    fn as_written(&self, folder: &str) -> String {
+        if Path::new(folder).is_absolute() {
+            return folder.to_owned();
         }
+        text(&self.path(folder))
     }
 }
 
@@ -189,7 +184,7 @@ impl Homes {
     pub fn own_login(&self, instance: &str, person: &Person) -> Option<bool> {
         let added = lock(&self.added);
         let home = added.iter().find(|home| home.instance == instance)?;
-        Some(home.login != person.login(home.harness))
+        Some(home.login != person.own(home.harness).1)
     }
 
     pub fn unused(&self, instance: &str) -> Option<UnusedHome> {
@@ -234,16 +229,7 @@ impl Homes {
         let home = added.iter().find(|home| home.instance == instance)?;
         (home.harness == Harness::Codex).then(|| {
             let managed = self.folder(instance, home.harness);
-            (managed, home.login.clone())
-        })
-    }
-
-    pub fn misses<'a>(&self, mut listed: impl Iterator<Item = (&'a str, &'a str)>) -> bool {
-        let added = lock(&self.added);
-        listed.any(|(instance, driver)| {
-            driver != instance
-                && Harness::of(driver).is_some()
-                && !added.iter().any(|home| home.instance == instance)
+            (managed, home.login.clone().into())
         })
     }
 
@@ -257,12 +243,12 @@ impl Homes {
         let Some(harness) = Harness::added(instance, entry) else {
             return Ok(());
         };
-        let home = person.home_of(instance, harness, entry, None);
         let mut wanted = lock(&self.added).clone();
         wanted.retain(|known| known.instance != instance);
+        let home = self.home_of(person, instance, harness, entry, &wanted)?;
         wanted.push(home.clone());
-        self.keep(store, person, &wanted)?;
-        self.link_own(&home)?;
+        let mut placed = self.place(store, person, &wanted)?;
+        placed.pop().expect("a result for each home")?;
         *entry = self.pointed(&home, entry);
         Ok(())
     }
@@ -274,77 +260,198 @@ impl Homes {
         instances: &Map<String, Value>,
     ) -> (Vec<(String, Value)>, Vec<String>) {
         let known = lock(&self.added).clone();
-        let mut lost = Vec::new();
-        let mut wanted = Vec::new();
+        let (mut wanted, mut unread, mut failures) = (Vec::new(), Vec::new(), Vec::new());
         for (instance, entry) in instances {
             let Some(harness) = Harness::added(instance, entry) else {
                 continue;
             };
-            let managed = self.folder(instance, harness);
-            let same =
-                |known: &&InstanceHome| known.instance == *instance && known.harness == harness;
-            let known = known.iter().find(same);
-            let mut home = person.home_of(instance, harness, entry, known);
-            if home.home == person.path(&managed.to_string_lossy()) {
-                let Some(known) = known else {
-                    lost.push(format!(
-                        "Meta-Harness no longer knows which login the provider {instance} uses. \
-                         Remove the provider and add it again."
-                    ));
-                    continue;
-                };
-                let login = match filled(&entry["config"]["shadowHomePath"]) {
-                    Some(login) => person.path(login),
-                    None => known.login.clone(),
-                };
-                home = InstanceHome {
-                    login,
-                    ..known.clone()
-                };
+            match self.home_of(person, instance, harness, entry, &known) {
+                Ok(home) => wanted.push(home),
+                Err(error) => {
+                    failures.push(error);
+                    unread.extend(record(&known, instance, harness).cloned());
+                }
             }
-            wanted.push(home);
         }
-        let mut failures = lost;
-        failures.extend(self.keep(store, person, &wanted).err());
-        let added = lock(&self.added).clone();
+        let resolved = wanted.len();
+        wanted.append(&mut unread);
         let mut moved = Vec::new();
-        for home in wanted.into_iter().filter(|home| added.contains(home)) {
-            let entry = &instances[&home.instance];
-            let pointed = self.pointed(&home, entry);
-            match self.link_own(&home) {
-                Ok(()) if pointed != *entry => moved.push((home.instance, pointed)),
-                Ok(()) => {}
-                Err(error) if pointed != *entry => failures.push(error),
-                Err(error) => eprintln!("meta: {error}"),
+        match self.place(store, person, &wanted) {
+            Ok(placed) => {
+                for (at, (home, placed)) in wanted.iter().zip(placed).enumerate() {
+                    let entry = &instances[&home.instance];
+                    let pointed = self.pointed(home, entry);
+                    match placed {
+                        Err(error) => failures.push(error),
+                        Ok(()) if at < resolved && pointed != *entry => {
+                            moved.push((home.instance.clone(), pointed));
+                        }
+                        Ok(()) => {}
+                    }
+                }
             }
+            Err(error) => failures.push(error),
+        }
+        let stored = Value::Object(instances.clone());
+        match provider_instances(&stored, self, person.claude.as_deref()) {
+            Ok(built_in) => {
+                for instance in ["codex", "claudeAgent"] {
+                    if built_in[instance] != stored[instance] {
+                        moved.push((instance.to_owned(), built_in[instance].clone()));
+                    }
+                }
+            }
+            Err(error) => failures.push(error),
         }
         (moved, failures)
     }
 
-    pub fn sweep(&self, instances: &Map<String, Value>) -> Result<(), String> {
-        let used: Vec<PathBuf> = instances
-            .iter()
-            .filter_map(|(instance, entry)| {
-                Some(self.folder(instance, Harness::added(instance, entry)?))
-            })
-            .collect();
+    pub fn tidy(&self, person: &Person, instances: &Map<String, Value>) -> Result<(), String> {
+        let mut used = Vec::new();
+        for (instance, entry) in instances {
+            if let Some(harness) = Harness::added(instance, entry) {
+                let managed = self.folder(instance, harness);
+                if entry["config"]["setupMode"] == "managed"
+                    && entry["config"]["homePath"] == json!(managed)
+                {
+                    unlink_old(&self.shadows.join(instance).join("shadow"), &managed)?;
+                }
+                used.push(person.path(&text(&managed)));
+            }
+            let variables = entry["environment"].as_array().into_iter().flatten();
+            let named = [
+                &entry["config"]["homePath"],
+                &entry["config"]["shadowHomePath"],
+            ];
+            let named = named.into_iter().chain(variables.map(|v| &v["value"]));
+            used.extend(named.filter_map(filled).map(|named| person.path(named)));
+        }
         real_folder(&self.instances)?;
         let folders =
             std::fs::read_dir(&self.instances).map_err(|e| failed(&self.instances, &e))?;
         for folder in folders {
             let path = folder.map_err(|e| failed(&self.instances, &e))?.path();
-            if used.contains(&path) {
+            let place = person.path(&text(&path));
+            if used.iter().any(|used| used.starts_with(&place)) {
                 continue;
             }
-            let plain = std::fs::symlink_metadata(&path).is_ok_and(|meta| meta.is_dir());
-            let removed = if plain {
-                std::fs::remove_dir_all(&path)
-            } else {
-                std::fs::remove_file(&path).or_else(|_| std::fs::remove_dir(&path))
-            };
-            removed.map_err(|e| format!("Could not remove {}: {e}", path.display()))?;
+            self.clear(&path)?;
         }
         Ok(())
+    }
+
+    fn clear(&self, home: &Path) -> Result<(), String> {
+        if is_link(home) {
+            return remove_link(home);
+        }
+        for name in CODEX_THREADS
+            .iter()
+            .chain(&CLAUDE_THREADS)
+            .chain(&CODEX_LOGIN)
+        {
+            let path = home.join(name);
+            if is_link(&path) {
+                remove_link(&path)?;
+            } else if crate::platform::hard_linked(&path) {
+                remove(&path)?;
+            } else {
+                let _ = std::fs::remove_dir(&path);
+            }
+        }
+        let settings = home.join("settings.json");
+        if std::fs::read_to_string(&settings).is_ok_and(|text| text == CLAUDE_KEEPS_THREADS) {
+            remove(&settings)?;
+        }
+        self.unwrite(home)?;
+        let _ = std::fs::remove_dir(home);
+        Ok(())
+    }
+
+    fn home_of(
+        &self,
+        person: &Person,
+        instance: &str,
+        harness: Harness,
+        entry: &Value,
+        known: &[InstanceHome],
+    ) -> Result<InstanceHome, String> {
+        let read = |name| variable_of(instance, entry, name);
+        let config = &entry["config"];
+        let (home, login) = match filled(&config["homePath"]) {
+            Some(home) => (person.path(home), text(&person.path(home))),
+            None if harness == Harness::Codex && config["setupMode"] == "managed" => {
+                person.own(harness)
+            }
+            None => match read(harness.home_variable())?.filter(|home| !home.is_empty()) {
+                Some(home) => (person.path(home), person.as_written(home)),
+                None => person.own(harness),
+            },
+        };
+        let (home, login) = match self.behind(person, instance, harness, &home, known)? {
+            Some(account) => account,
+            None => (home, login),
+        };
+        let before = record(known, instance, harness);
+        let follows_home = |known: &&InstanceHome| {
+            let own = person.own(harness);
+            known.login == text(&known.home) || (&known.home, &known.login) == (&own.0, &own.1)
+        };
+        let placed = before
+            .filter(follows_home)
+            .map(|known| known.login.as_str());
+        let named = match harness {
+            Harness::Claude => read(CLAUDE_LOGIN)?.filter(|login| Some(*login) != placed),
+            Harness::Codex => filled(&config["shadowHomePath"]),
+        };
+        let login = match named {
+            None => login,
+            Some("") => String::new(),
+            Some(named) => {
+                let folder = person.path(named);
+                match self.behind(person, instance, harness, &folder, known)? {
+                    Some((_, login)) => login,
+                    None => person.as_written(named),
+                }
+            }
+        };
+        Ok(InstanceHome {
+            instance: instance.to_owned(),
+            harness,
+            told: before.is_some_and(|known| known.told && known.home == home),
+            home,
+            login,
+        })
+    }
+
+    fn behind(
+        &self,
+        person: &Person,
+        instance: &str,
+        harness: Harness,
+        folder: &Path,
+        known: &[InstanceHome],
+    ) -> Result<Option<(PathBuf, String)>, String> {
+        let place = |managed: &Path| person.path(&text(managed));
+        let built_in = match harness {
+            Harness::Claude => &self.claude,
+            Harness::Codex => &self.codex,
+        };
+        if folder == place(built_in) {
+            return Ok(Some(person.own(harness)));
+        }
+        if !folder.starts_with(place(&self.instances)) {
+            return Ok(None);
+        }
+        let mut known = known.iter().filter(|known| known.harness == harness);
+        known
+            .find(|known| folder == place(&self.folder(&known.instance, harness)))
+            .map(|known| Some((known.home.clone(), known.login.clone())))
+            .ok_or_else(|| {
+                format!(
+                    "Meta-Harness no longer knows which login the provider {instance} uses. \
+                     Remove the provider and add it again."
+                )
+            })
     }
 
     pub(super) fn write_added(&self, home: &InstanceHome, blocks: &Blocks) -> Result<(), String> {
@@ -365,52 +472,41 @@ impl Homes {
             Harness::Codex => &CODEX_THREADS,
         };
         for name in threads {
-            let own = home.home.join(name);
-            std::fs::create_dir_all(&own).map_err(|e| failed(&own, &e))?;
-            link_folder(&managed.join(name), &own)?;
+            link_folder(&managed.join(name), &home.home.join(name))?;
         }
         if home.harness == Harness::Codex {
-            std::fs::create_dir_all(&home.login).map_err(|e| failed(&home.login, &e))?;
+            let login = Path::new(&home.login);
             for name in CODEX_LOGIN {
-                link(&managed.join(name), &home.login.join(name))?;
+                link(&managed.join(name), &login.join(name))?;
             }
+            std::fs::create_dir_all(login).map_err(|e| failed(login, &e))?;
         }
         Ok(())
     }
 
-    fn keep(&self, store: &Store, person: &Person, wanted: &[InstanceHome]) -> Result<(), String> {
+    fn place(
+        &self,
+        store: &Store,
+        person: &Person,
+        wanted: &[InstanceHome],
+    ) -> Result<Vec<Result<(), String>>, String> {
         let mut db = store.db();
-        let tx = db.transaction().map_err(store::failed)?;
-        let blocks = store::current(&tx)?.blocks;
-        let stale = !store.reconciled();
+        let blocks = store::current(&db)?.blocks;
         let mut added = lock(&self.added);
-        if !stale && *added == wanted {
-            return Ok(());
+        if *added != wanted {
+            let tx = db.transaction().map_err(store::failed)?;
+            save(&tx, wanted)?;
+            tx.commit().map_err(store::failed)?;
+            *added = wanted.to_vec();
         }
-        let mut failures = Vec::new();
-        if stale && let Err(error) = self.write_own(&blocks, &person.codex) {
-            failures.push(error);
-        }
-        let mut kept = Vec::new();
-        for home in wanted {
-            if (stale || !added.contains(home))
-                && let Err(error) = self.write_added(home, &blocks)
-            {
-                failures.push(error);
-                let before = added.iter().find(|known| known.instance == home.instance);
-                kept.extend(before.cloned());
-                continue;
-            }
-            kept.push(home.clone());
-        }
-        save(&tx, &kept)?;
-        tx.commit().map_err(store::failed)?;
-        *added = kept;
-        if failures.is_empty() {
-            store.set_reconciled(true);
-            return Ok(());
-        }
-        Err(failures.join(" "))
+        let own = self.write_own(&blocks, &person.codex);
+        store.set_reconciled(own.is_ok());
+        own?;
+        let place = |home| {
+            self.write_added(home, &blocks)?;
+            self.link_own(home)
+        };
+        Ok(wanted.iter().map(place).collect())
     }
 
     fn folder(&self, instance: &str, harness: Harness) -> PathBuf {
@@ -431,7 +527,7 @@ impl Homes {
         }
         entry["config"]["homePath"] = json!(self.folder(&home.instance, home.harness));
         match home.harness {
-            Harness::Claude => point_claude_login(&mut entry, &home.login.to_string_lossy()),
+            Harness::Claude => point_claude_login(&mut entry, &home.login),
             Harness::Codex => {
                 let config = entry["config"].as_object_mut().expect("a config object");
                 if config.get("shadowHomePath").is_some_and(|path| path != "") {
@@ -469,9 +565,52 @@ fn filled(value: &Value) -> Option<&str> {
         .filter(|text| !text.is_empty())
 }
 
-fn variable_of<'a>(entry: &'a Value, name: &str) -> Option<&'a str> {
+fn variable_of<'a>(
+    instance: &str,
+    entry: &'a Value,
+    name: &str,
+) -> Result<Option<&'a str>, String> {
     let mut variables = entry["environment"].as_array().into_iter().flatten();
-    filled(&variables.find(|variable| variable["name"] == name)?["value"])
+    let Some(variable) = variables.find(|variable| variable["name"] == name) else {
+        return Ok(None);
+    };
+    match variable["value"].as_str() {
+        Some(value) if variable["valueRedacted"] != true => Ok(Some(value.trim())),
+        _ => Err(format!(
+            "T3 keeps {name} of the provider {instance} secret, so Meta-Harness cannot tell which \
+             account it uses and leaves it as it is, without your instructions and skills. Remove \
+             the provider and add it again with that folder as its home, or save the variable in \
+             T3 without hiding its value."
+        )),
+    }
+}
+
+fn record<'a>(
+    known: &'a [InstanceHome],
+    instance: &str,
+    harness: Harness,
+) -> Option<&'a InstanceHome> {
+    let mut known = known.iter();
+    known.find(|known| known.instance == instance && known.harness == harness)
+}
+
+fn unlink_old(shadow: &Path, managed: &Path) -> Result<(), String> {
+    let Ok(entries) = std::fs::read_dir(shadow) else {
+        return Ok(());
+    };
+    for entry in entries.flatten() {
+        let elsewhere = std::fs::read_link(entry.path())
+            .is_ok_and(|target| target.parent().is_some_and(|parent| parent != managed));
+        let replaced = std::fs::symlink_metadata(managed.join(entry.file_name())).is_ok();
+        if elsewhere && !replaced {
+            remove_link(&entry.path())?;
+        }
+    }
+    Ok(())
+}
+
+fn text(path: &Path) -> String {
+    path.to_string_lossy().into_owned()
 }
 
 fn load(db: &Connection) -> Result<Vec<InstanceHome>, String> {
@@ -488,7 +627,7 @@ fn load(db: &Connection) -> Result<Vec<InstanceHome>, String> {
                     _ => Harness::Codex,
                 },
                 home: row.get::<_, String>(2)?.into(),
-                login: row.get::<_, String>(3)?.into(),
+                login: row.get(3)?,
                 told: row.get(4)?,
             })
         })
@@ -500,7 +639,6 @@ fn save(db: &Connection, homes: &[InstanceHome]) -> Result<(), String> {
     db.execute("DELETE FROM instance_home", [])
         .map_err(store::failed)?;
     for home in homes {
-        let text = |path: &Path| path.to_string_lossy().into_owned();
         db.execute(
             "INSERT INTO instance_home (instance, harness, home, login, told)
              VALUES (?1, ?2, ?3, ?4, ?5)",
@@ -508,7 +646,7 @@ fn save(db: &Connection, homes: &[InstanceHome]) -> Result<(), String> {
                 home.instance,
                 home.harness.name(),
                 text(&home.home),
-                text(&home.login),
+                home.login,
                 home.told
             ],
         )

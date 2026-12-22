@@ -211,7 +211,7 @@ impl Service {
         let retry = tokio::spawn(async move {
             tokio::join!(
                 listener::retry(retrying.clone()),
-                retrying.retry_tools(),
+                retrying.keep_tools(),
                 retrying.check_versions(),
             );
         });
@@ -595,13 +595,7 @@ impl Session {
         let Shared { homes, tools, .. } = &*self.shared;
         let own_login = |instance: &str| homes.own_login(instance, tools.person());
         let mut statuses = host.provider_statuses(own_login).await?;
-        let mut listed = statuses
-            .iter()
-            .map(|s| (s.instance.as_str(), s.driver.as_str()));
-        if homes.misses(&mut listed) {
-            self.shared.push_tools().await;
-            statuses = host.provider_statuses(own_login).await?;
-        }
+        tools.look_soon();
         for status in &mut statuses {
             status.unused_home = homes.unused(&status.instance);
         }

@@ -1,13 +1,14 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use serde_json::{Value, json};
 
 use super::capabilities::approve;
 use super::config::{Fixture, instruction, propose, skill};
 use super::fake_t3::{Fake, fail, ok};
-use super::{put, read};
+use super::{put, read, until};
 use crate::config::{ApplyReport, BlockState, Blocks, Follows, Homes, Person, sign_out_codex};
 use crate::service::config::Tools;
 use crate::t3::Client;
@@ -18,6 +19,7 @@ struct Host {
     fixture: Fixture,
     settings: Arc<Mutex<Value>>,
     refuses: Arc<AtomicBool>,
+    silent: Arc<AtomicBool>,
     fake: Fake,
     client: Client,
     homes: Homes,
@@ -32,16 +34,24 @@ impl Host {
             "providerInstances": instances(&base)});
         let settings = Arc::new(Mutex::new(settings));
         let refuses = Arc::new(AtomicBool::new(false));
-        let (held, refusing) = (settings.clone(), refuses.clone());
+        let silent = Arc::new(AtomicBool::new(false));
+        let (held, refusing, mute) = (settings.clone(), refuses.clone(), silent.clone());
         let fake = Fake::start(move |tag, payload, id| {
             let mut held = held.lock().unwrap();
+            let refused = |text| json!({"_tag": "Fail", "error": {"message": text}});
             if tag == "server.getConfig" {
-                return vec![ok(id, json!({"settings": *held}))];
+                return vec![if mute.load(Ordering::SeqCst) {
+                    fail(id, refused("Cannot read"))
+                } else {
+                    ok(id, json!({"settings": *held}))
+                }];
             }
             let mutation = &payload["providerInstanceMutation"];
+            if tag != "server.updateSettings" {
+                return vec![fail(id, refused("No such call"))];
+            }
             if refusing.load(Ordering::SeqCst) && mutation.is_object() {
-                let error = json!({"_tag": "Fail", "error": {"message": "Cannot save"}});
-                return vec![fail(id, error)];
+                return vec![fail(id, refused("Cannot save"))];
             }
             if let Some(instance) = mutation["instanceId"].as_str() {
                 held["providerInstances"][instance] = mutation["instance"].clone();
@@ -61,6 +71,7 @@ impl Host {
             fixture,
             settings,
             refuses,
+            silent,
             fake,
         }
     }
@@ -75,6 +86,32 @@ impl Host {
 
     fn entry(&self, instance: &str) -> Value {
         self.settings.lock().unwrap()["providerInstances"][instance].clone()
+    }
+
+    fn set(&self, instance: &str, entry: Value) {
+        self.settings.lock().unwrap()["providerInstances"][instance] = entry;
+    }
+
+    fn saved(&self) -> Vec<String> {
+        let sent = self.fake.payloads("server.updateSettings").into_iter();
+        let mut saved: Vec<String> = sent
+            .map(|payload| {
+                let mutation = &payload["providerInstanceMutation"];
+                assert_eq!(mutation["operation"], "upsert");
+                mutation["instanceId"].as_str().unwrap().to_owned()
+            })
+            .collect();
+        saved.sort();
+        saved
+    }
+
+    async fn watched(&self, what: &str, done: impl Fn() -> bool) {
+        let store = &self.fixture.store;
+        let look = || self.tools.look(store, &self.homes, &self.client);
+        tokio::select! {
+            () = self.tools.keep(Duration::from_millis(10), look) => {}
+            () = until(what.to_owned(), done) => {}
+        }
     }
 
     fn drop_entry(&self, instance: &str) {
@@ -207,7 +244,10 @@ async fn every_added_account_takes_the_blocks_and_keeps_its_own_login_and_thread
         host.entry("plain")["environment"],
         json!([login(json!(""))])
     );
-    assert_eq!(host.entry("codex"), json!({"driver": "codex"}));
+    assert_eq!(
+        host.entry("codex"),
+        json!({"driver": "codex", "config": {"homePath": host.own("meta/harness/codex")}})
+    );
     assert_eq!(
         host.entry("other")["config"]["homePath"],
         json!(host.own("d"))
@@ -217,17 +257,15 @@ async fn every_added_account_takes_the_blocks_and_keeps_its_own_login_and_thread
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_later_change_reaches_every_account_and_moves_none_again() {
-    let host = Host::new(accounts).await;
-    host.push().await;
-    let moved = host.fake.payloads("server.updateSettings").len();
-    let reopened = Homes::under(&host.own("meta"));
-    reopened.load(&host.fixture.store).unwrap();
-    for (homes, text) in [(&host.homes, "First."), (&reopened, "Second.")] {
-        let write = |blocks: &Blocks| homes.write(blocks, &host.own(".codex"));
+    let mut host = Host::new(accounts).await;
+    assert_eq!(host.push().await, None);
+    let moved = ["Work", "claudeAgent", "codex", "mine", "plain", "work"];
+    assert_eq!(host.saved(), moved);
+    let changed = |host: &Host, text: &str| {
+        let write = |blocks: &Blocks| host.homes.write(blocks, &host.own(".codex"));
         let store = &host.fixture.store;
         let number = propose(store, vec![instruction("rules", text)]);
         store.approve("cli", number, write).unwrap();
-        host.push().await;
         for file in [
             "codex-work/AGENTS.md",
             "codex-+work/AGENTS.md",
@@ -236,9 +274,15 @@ async fn a_later_change_reaches_every_account_and_moves_none_again() {
         ] {
             assert_eq!(read(&host.managed(file)), format!("{text}\n"));
         }
-        assert_eq!(read(&host.managed("codex-+work/auth.json")), "login b");
-    }
-    assert_eq!(host.fake.payloads("server.updateSettings").len(), moved);
+    };
+    changed(&host, "First.");
+    assert_eq!(host.push().await, None);
+    host.homes = Homes::under(&host.own("meta"));
+    host.homes.load(&host.fixture.store).unwrap();
+    changed(&host, "Second.");
+    assert_eq!(host.push().await, None);
+    assert_eq!(read(&host.managed("codex-+work/auth.json")), "login b");
+    assert_eq!(host.saved(), moved);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -294,11 +338,30 @@ async fn blocks_count_as_applied_once_every_account_has_them() {
     }
 
     std::fs::remove_dir_all(host.managed("codex-stuck")).unwrap();
+    let home = || host.entry("stuck")["config"]["homePath"].clone();
     host.refuses.store(true, Ordering::SeqCst);
-    assert!(host.push().await.is_some());
+    let error = host.push().await.expect("T3 refuses the home");
+    assert!(error.contains("Cannot save"), "{error}");
+    assert_eq!(home(), json!(host.own("b")));
+    for state in states(&host.tools.outcome().mark(report.clone(), false)) {
+        assert!(matches!(state, BlockState::Failed(reason) if reason == error));
+    }
     host.refuses.store(false, Ordering::SeqCst);
     assert_eq!(host.push().await, None);
+    assert_eq!(home(), json!(host.managed("codex-stuck")));
     holds(&host.managed("codex-stuck"), "AGENTS.md", "Test first.");
+    let marked = host.tools.outcome().mark(report.clone(), false);
+    assert_eq!(states(&marked), applied);
+
+    host.silent.store(true, Ordering::SeqCst);
+    let store = &host.fixture.store;
+    host.tools.push(store, &host.homes, &host.client).await;
+    for state in states(&host.tools.outcome().mark(report.clone(), false)) {
+        assert!(matches!(state, BlockState::Failed(reason) if reason.contains("Cannot read")));
+    }
+    host.silent.store(false, Ordering::SeqCst);
+    let landed = || host.tools.outcome().landed_everywhere();
+    host.watched("the homes looked at again", landed).await;
     let marked = host.tools.outcome().mark(report, false);
     assert_eq!(states(&marked), applied);
 }
@@ -435,4 +498,297 @@ async fn a_sign_out_ends_only_the_login_of_its_account() {
     assert!(!shared.exists(), "a hard link shares the login as well");
     std::fs::write(&shared, "next login").unwrap();
     assert_eq!(read(&linked), "next login");
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn an_account_t3_keeps_secret_stays_as_it_is_until_its_folder_can_be_read() {
+    let hidden =
+        |name: &str| json!([{"name": name, "value": "", "sensitive": true, "valueRedacted": true}]);
+    let vault = json!([{"name": "CODEX_HOME", "sensitive": true,
+        "value": {"provider": "vault", "reference": "home"}}]);
+    let host = Host::new(|base| {
+        json!({
+            "one": {"driver": "codex", "environment": hidden("CODEX_HOME")},
+            "two": {"driver": "claudeAgent", "environment": hidden("CLAUDE_CONFIG_DIR")},
+            "three": {"driver": "claudeAgent", "environment": hidden(LOGIN),
+                "config": {"homePath": base.own("c")}},
+            "four": {"driver": "codex", "environment": vault},
+            "named": {"driver": "codex", "environment": hidden("CODEX_HOME"),
+                "config": {"homePath": base.own("a")}},
+        })
+    })
+    .await;
+    let before: Vec<Value> = ["one", "two", "three", "four"]
+        .map(|i| host.entry(i))
+        .into();
+    let error = host.push().await.expect("the folders are secret");
+    for text in [
+        "one",
+        "two",
+        "three",
+        "four",
+        "CODEX_HOME",
+        "CLAUDE_CONFIG_DIR",
+        LOGIN,
+    ] {
+        assert!(error.contains(text), "{text}: {error}");
+    }
+    assert!(!error.contains("named"), "{error}");
+    let after: Vec<Value> = ["one", "two", "three", "four"]
+        .map(|i| host.entry(i))
+        .into();
+    assert_eq!(after, before);
+    assert!(!host.managed("codex-one").exists() && !host.managed("claude-two").exists());
+    assert!(!host.own(".claude").exists());
+    assert_eq!(
+        host.entry("named")["config"]["homePath"],
+        json!(host.managed("codex-named"))
+    );
+
+    for (instance, name) in [
+        ("one", "CODEX_HOME"),
+        ("two", "CLAUDE_CONFIG_DIR"),
+        ("three", LOGIN),
+    ] {
+        let mut entry = host.entry(instance);
+        entry["environment"] =
+            json!([{"name": name, "value": host.own("work"), "sensitive": false}]);
+        host.set(instance, entry);
+    }
+    host.drop_entry("four");
+    assert_eq!(host.push().await, None);
+    let link = std::fs::read_link(host.managed("codex-one/auth.json")).unwrap();
+    assert_eq!(link, host.own("work/auth.json"));
+    for instance in ["two", "three"] {
+        assert_eq!(login_of(&host, instance), json!(host.own("work")));
+    }
+
+    let mut entry = host.entry("three");
+    entry["environment"] = hidden(LOGIN);
+    host.set("three", entry.clone());
+    host.take(&blocks("Later."));
+    assert!(host.push().await.is_some());
+    assert_eq!(host.entry("three"), entry);
+    holds(&host.managed("claude-three"), "CLAUDE.md", "Later.");
+}
+
+fn login_of(host: &Host, instance: &str) -> Value {
+    let entry = host.entry(instance);
+    let mut variables = entry["environment"].as_array().unwrap().iter();
+    let login = variables.find(|variable| variable["name"] == LOGIN);
+    login.unwrap()["value"].clone()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_login_folder_named_by_the_person_survives_failed_saves_and_later_changes() {
+    let login = |dir: Value| json!([{"name": LOGIN, "value": dir, "sensitive": false}]);
+    let host = Host::new(|base| {
+        json!({"mine": {"driver": "claudeAgent", "config": {"homePath": base.own("c")},
+            "environment": login(json!(base.own("own")))}})
+    })
+    .await;
+    host.refuses.store(true, Ordering::SeqCst);
+    for _ in 0..2 {
+        assert!(host.push().await.is_some());
+    }
+    host.refuses.store(false, Ordering::SeqCst);
+    assert_eq!(host.push().await, None);
+    assert_eq!(login_of(&host, "mine"), json!(host.own("own")));
+
+    let next = format!("{}/", host.own("next").display());
+    for named in [json!(next), json!("")] {
+        let mut entry = host.entry("mine");
+        entry["environment"] = login(named.clone());
+        host.set("mine", entry);
+        assert_eq!(host.push().await, None);
+        assert_eq!(login_of(&host, "mine"), named);
+        let mut entry = host.entry("mine");
+        entry["environment"] = json!([]);
+        host.set("mine", entry);
+        assert_eq!(host.push().await, None);
+        assert_eq!(login_of(&host, "mine"), named, "a lost variable comes back");
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn what_another_client_or_hand_changes_is_put_right_without_being_asked() {
+    let host = Host::new(accounts).await;
+    host.take(&blocks("Test first."));
+    assert_eq!(host.push().await, None);
+    let home = |instance: &str| host.entry(instance)["config"]["homePath"].clone();
+
+    host.set(
+        "mine",
+        json!({"driver": "claudeAgent", "config": {"homePath": host.own("e")},
+            "environment": host.entry("mine")["environment"]}),
+    );
+    host.set("work", json!({"driver": "claudeAgent"}));
+    host.set(
+        "codex",
+        json!({"driver": "codex", "config": {"homePath": host.own("a")}}),
+    );
+    host.set(
+        "new",
+        json!({"driver": "codex", "config": {"homePath": host.own("b")}}),
+    );
+    std::fs::remove_dir_all(host.managed("codex-+work")).unwrap();
+    std::fs::write(host.managed("claude-plain/CLAUDE.md"), "edited").unwrap();
+    let right = || {
+        home("mine") == json!(host.managed("claude-mine"))
+            && home("work") == json!(host.managed("claude-work"))
+            && home("codex") == json!(host.own("meta/harness/codex"))
+            && home("new") == json!(host.managed("codex-new"))
+            && !host.managed("codex-work").exists()
+            && host.tools.outcome().landed_everywhere()
+    };
+    host.watched("every account in its home", right).await;
+    assert_eq!(login_of(&host, "mine"), json!(host.own("e")));
+    assert_eq!(login_of(&host, "work"), json!(""));
+    for (home, file) in [
+        ("claude-mine", "CLAUDE.md"),
+        ("claude-work", "CLAUDE.md"),
+        ("claude-plain", "CLAUDE.md"),
+        ("codex-new", "AGENTS.md"),
+        ("codex-+work", "AGENTS.md"),
+    ] {
+        holds(&host.managed(home), file, "Test first.");
+    }
+    assert_eq!(read(&host.managed("codex-+work/auth.json")), "login b");
+    let thread = host.managed("codex-+work/sessions/2026/thread.jsonl");
+    assert_eq!(read(&thread), "said before");
+
+    let homes = &host.homes;
+    let broken = homes.codex.join("AGENTS.md");
+    std::fs::remove_file(&broken).unwrap();
+    put(broken.join("in the way"), "");
+    let store = &host.fixture.store;
+    let number = propose(store, vec![instruction("rules", "Later.")]);
+    let write = |blocks: &Blocks| homes.write(blocks, &host.own(".codex"));
+    store.approve("cli", number, write).unwrap_err();
+    assert!(!store.reconciled());
+    std::fs::remove_dir_all(&broken).unwrap();
+    host.watched("the homes written", || store.reconciled())
+        .await;
+    holds(&homes.codex, "AGENTS.md", "Test first.");
+    holds(&host.managed("codex-new"), "AGENTS.md", "Test first.");
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_home_inside_meta_harness_means_the_account_it_belongs_to() {
+    let host = Host::new(accounts).await;
+    host.take(&blocks("Test first."));
+    assert_eq!(host.push().await, None);
+    let point = |instance: &str, driver: &str, home: PathBuf| {
+        host.set(
+            instance,
+            json!({"driver": driver, "config": {"homePath": home}}),
+        );
+    };
+    point("twin", "codex", host.managed("codex-work"));
+    point("named", "claudeAgent", host.managed("claude-mine"));
+    point("person", "codex", host.own("meta/harness/codex"));
+    assert_eq!(host.push().await, None);
+    host.drop_entry("work");
+    host.drop_entry("mine");
+    assert_eq!(host.push().await, None);
+    assert!(!host.managed("codex-work").exists() && !host.managed("claude-mine").exists());
+    let twin = host.managed("codex-twin");
+    assert_eq!(read(&twin.join("auth.json")), "login a");
+    let thread = twin.join("sessions/2026/thread.jsonl");
+    assert_eq!(read(&thread), "said before");
+    assert_eq!(login_of(&host, "named"), json!(host.own("c")));
+    let login = std::fs::read_link(host.managed("codex-person/auth.json")).unwrap();
+    assert_eq!(login, host.own(".codex/auth.json"));
+
+    point("ghost", "codex", host.managed("codex-work"));
+    let error = host.push().await.expect("nobody knows that login");
+    assert!(error.contains("ghost"), "{error}");
+    assert_eq!(
+        host.entry("ghost")["config"]["homePath"],
+        json!(host.managed("codex-work"))
+    );
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn threads_and_logins_found_in_a_managed_home_are_never_removed() {
+    let host = Host::new(accounts).await;
+    host.take(&blocks("Test first."));
+    let work = host.managed("codex-work");
+    put(work.join("sessions/2027/only.jsonl"), "only here");
+    std::fs::create_dir_all(work.join("archived_sessions")).unwrap();
+    let error = host.push().await.expect("threads are in the way");
+    assert!(error.contains("codex-work/sessions"), "{error}");
+    assert_eq!(host.entry("work")["config"]["homePath"], "~/a/");
+
+    let mine = host.managed("claude-mine");
+    put(mine.join(".credentials.json"), "signed in here");
+    host.drop_entry("work");
+    host.drop_entry("mine");
+    for _ in 0..2 {
+        assert_eq!(host.push().await, None);
+        let left = |home: &Path| {
+            let entries = std::fs::read_dir(home).unwrap();
+            let names = entries.map(|entry| entry.unwrap().file_name().into_string().unwrap());
+            names.collect::<Vec<_>>()
+        };
+        assert_eq!(left(&work), ["sessions"]);
+        assert_eq!(left(&mine), [".credentials.json"]);
+    }
+    assert_eq!(read(&work.join("sessions/2027/only.jsonl")), "only here");
+    assert_eq!(read(&mine.join(".credentials.json")), "signed in here");
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_codex_t3_runs_itself_loses_the_links_to_what_no_longer_applies() {
+    let host = Host::new(|base| {
+        put(base.own("a/config.toml"), "model = \"own\"");
+        json!({"work": {"driver": "codex",
+            "config": {"homePath": base.own("a"), "setupMode": "managed"}}})
+    })
+    .await;
+    let shadow = host.own("meta/t3/userdata/providers/codex/work/shadow");
+    std::fs::create_dir_all(&shadow).unwrap();
+    for name in ["config.toml", "sessions"] {
+        std::os::unix::fs::symlink(host.own("a").join(name), shadow.join(name)).unwrap();
+    }
+    put(shadow.join("models.json"), "T3's own");
+    host.refuses.store(true, Ordering::SeqCst);
+    assert!(host.push().await.is_some());
+    assert!(
+        shadow.join("config.toml").exists(),
+        "T3 still runs the old home"
+    );
+    host.refuses.store(false, Ordering::SeqCst);
+    assert_eq!(host.push().await, None);
+    assert!(std::fs::symlink_metadata(shadow.join("config.toml")).is_err());
+    assert!(shadow.join("sessions").exists() && shadow.join("models.json").exists());
+    assert_eq!(read(&host.own("a/config.toml")), "model = \"own\"");
+}
+
+#[test]
+fn the_homes_the_service_inherits_are_absolute_and_keep_how_they_are_written() {
+    let person = |codex: Option<&str>, claude: Option<&str>| {
+        let person = Person::new(
+            Some("/me".into()),
+            codex.map(Into::into),
+            claude.map(Into::into),
+        );
+        let person = person.unwrap();
+        (person.codex, person.claude)
+    };
+    let here = std::env::current_dir().unwrap();
+    let claude = |dir: &str| Some(here.join(dir).to_string_lossy().into_owned());
+    assert_eq!(
+        person(Some("own"), Some("mine")),
+        (here.join("own"), claude("mine"))
+    );
+    let unset = (Path::new("/me/.codex").to_path_buf(), Some(String::new()));
+    assert_eq!(person(Some(""), Some("")), unset);
+    let absolute = here.join("mine").to_string_lossy().into_owned() + "/";
+    assert_eq!(person(None, Some(&absolute)).1, Some(absolute));
 }

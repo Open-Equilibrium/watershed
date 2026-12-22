@@ -18,6 +18,7 @@ pub(crate) struct Homes {
     pub claude: PathBuf,
     pub codex: PathBuf,
     pub(super) instances: PathBuf,
+    pub(super) shadows: PathBuf,
     pub(super) added: Mutex<Vec<InstanceHome>>,
 }
 
@@ -27,16 +28,31 @@ impl Homes {
             claude: home.join("harness").join("claude"),
             codex: home.join("harness").join("codex"),
             instances: home.join("harness").join("instances"),
+            shadows: home.join("t3/userdata/providers/codex"),
             added: Mutex::default(),
         }
     }
 
     pub fn write(&self, blocks: &Blocks, person_codex: &Path) -> Result<(), String> {
         self.write_own(blocks, person_codex)?;
-        let added = lock(&self.added);
-        added
-            .iter()
-            .try_for_each(|home| self.write_added(home, blocks))
+        for home in lock(&self.added).iter() {
+            if let Err(error) = self.write_added(home, blocks) {
+                eprintln!("meta: {error}");
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn unwrite(&self, home: &Path) -> Result<(), String> {
+        if !home.join(MANAGED).exists() {
+            return Ok(());
+        }
+        write_skills(home, &BTreeMap::new())?;
+        for harness in [Harness::Claude, Harness::Codex] {
+            remove(&home.join(harness.instructions()))?;
+        }
+        let _ = std::fs::remove_dir(home.join("skills"));
+        remove(&home.join(MANAGED))
     }
 
     pub(super) fn write_own(&self, blocks: &Blocks, person_codex: &Path) -> Result<(), String> {
@@ -226,7 +242,7 @@ fn holds_text(path: &Path, text: &str) -> bool {
 }
 
 pub(super) fn real_folder(path: &Path) -> Result<(), String> {
-    if std::fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink()) {
+    if is_link(path) {
         remove_link(path)?;
     }
     std::fs::create_dir_all(path).map_err(|e| failed(path, &e))
@@ -248,7 +264,7 @@ fn remove_folder(path: &Path) -> Result<(), String> {
     }
 }
 
-fn remove(path: &Path) -> Result<(), String> {
+pub(super) fn remove(path: &Path) -> Result<(), String> {
     match std::fs::remove_file(path) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(failed(path, &e)),
         _ => Ok(()),
@@ -256,46 +272,57 @@ fn remove(path: &Path) -> Result<(), String> {
 }
 
 pub(super) fn link(path: &Path, target: &Path) -> Result<(), String> {
+    if is_link(path) {
+        if links_to(path, target) {
+            return Ok(());
+        }
+        remove_link(path)?;
+    } else if path.exists() {
+        return Ok(());
+    }
     #[cfg(unix)]
-    let make = || std::os::unix::fs::symlink(target, path);
+    let linked = std::os::unix::fs::symlink(target, path);
     #[cfg(windows)]
-    let make = || {
-        std::os::windows::fs::symlink_file(target, path)
-            .or_else(|error| hard_link_or_skip(path, target, error))
-    };
-    link_with(path, target, make)
+    let linked = std::os::windows::fs::symlink_file(target, path)
+        .or_else(|error| hard_link_or_skip(path, target, error));
+    linked.map_err(|e| failed(path, &e))
 }
 
 pub(super) fn link_folder(path: &Path, target: &Path) -> Result<(), String> {
+    let made = std::fs::create_dir_all(target);
+    if links_to(path, target) {
+        return Ok(());
+    }
+    made.map_err(|e| failed(target, &e))?;
+    if is_link(path) {
+        remove_link(path)?;
+    } else if std::fs::symlink_metadata(path).is_ok() {
+        std::fs::remove_dir(path).map_err(|_| {
+            format!(
+                "{} should lead to {}, but holds threads itself. Meta-Harness leaves them: move \
+                 them there and remove the folder.",
+                path.display(),
+                target.display()
+            )
+        })?;
+    }
     #[cfg(unix)]
-    let make = || std::os::unix::fs::symlink(target, path);
+    let linked = std::os::unix::fs::symlink(target, path);
     #[cfg(windows)]
-    let make = || {
-        std::os::windows::fs::symlink_dir(target, path)
-            .or_else(|_| crate::platform::junction(path, target))
-    };
-    link_with(path, target, make)
+    let linked = std::os::windows::fs::symlink_dir(target, path)
+        .or_else(|_| crate::platform::junction(path, target));
+    linked.map_err(|e| failed(path, &e))
 }
 
-fn link_with(
-    path: &Path,
-    target: &Path,
-    make: impl FnOnce() -> std::io::Result<()>,
-) -> Result<(), String> {
-    match std::fs::symlink_metadata(path) {
-        Ok(meta) if !meta.file_type().is_symlink() => return Ok(()),
-        Ok(_) if links_to(path, target) => return Ok(()),
-        Ok(_) => remove_link(path)?,
-        Err(_) => {}
-    }
-    make().map_err(|e| failed(path, &e))
+pub(super) fn is_link(path: &Path) -> bool {
+    std::fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink())
 }
 
 fn links_to(path: &Path, target: &Path) -> bool {
     std::fs::read_link(path).is_ok_and(|held| held == target)
 }
 
-fn remove_link(path: &Path) -> Result<(), String> {
+pub(super) fn remove_link(path: &Path) -> Result<(), String> {
     std::fs::remove_file(path)
         .or_else(|_| std::fs::remove_dir(path))
         .map_err(|e| failed(path, &e))

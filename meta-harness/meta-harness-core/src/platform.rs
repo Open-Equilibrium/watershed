@@ -191,6 +191,10 @@ pub(crate) fn same_file(one: &Path, other: &Path) -> bool {
     one.is_some_and(|(file, _)| other.is_some_and(|(other, _)| file == other))
 }
 
+pub(crate) fn hard_linked(path: &Path) -> bool {
+    file_id(path).is_some_and(|(_, names)| names > 1)
+}
+
 #[cfg(unix)]
 fn file_id(path: &Path) -> Option<((u64, u64), u64)> {
     use std::os::unix::fs::MetadataExt;

@@ -14,7 +14,7 @@ use crate::store::Store;
 use crate::t3::Client;
 use crate::util::lock;
 
-const RETRY: Duration = Duration::from_secs(30);
+const LOOK: Duration = Duration::from_secs(30);
 
 const VERSION_LOOK: Duration = Duration::from_secs(10 * 60);
 
@@ -25,6 +25,7 @@ pub(crate) struct Tools {
     relay: Relay,
     person: Arc<Person>,
     serial: tokio::sync::Mutex<()>,
+    soon: tokio::sync::Notify,
     outcome: Mutex<Outcome>,
 }
 
@@ -62,22 +63,32 @@ impl Tools {
             outcome.asked += 1;
             outcome.failure = Some(WAITING.to_owned());
         }
+        self.look(store, homes, t3).await
+    }
+
+    pub async fn look(&self, store: &Store, homes: &Homes, t3: &Client) -> Outcome {
         let _serial = self.serial.lock().await;
         let mut pushed = self.outcome();
+        let asked = pushed.failure.is_some();
         match t3.call("server.getConfig", json!({})).await {
             Ok(config) => {
                 let settings = &config["settings"];
                 let placed = self.place_homes(store, homes, t3, settings).await;
                 pushed.homes = placed.err();
-                match place(store, homes, t3, &self.relay, settings).await {
-                    Ok(refused) => {
-                        pushed.failure = None;
-                        pushed.refused = refused;
+                if asked {
+                    match place(store, homes, t3, &self.relay, settings).await {
+                        Ok(refused) => {
+                            pushed.failure = None;
+                            pushed.refused = refused;
+                        }
+                        Err(error) => pushed.failure = Some(error),
                     }
-                    Err(error) => pushed.failure = Some(error),
                 }
             }
-            Err(error) => pushed.failure = Some(error),
+            Err(error) => {
+                pushed.failure = asked.then(|| error.clone());
+                pushed.homes = Some(error);
+            }
         }
         let mut outcome = lock(&self.outcome);
         outcome.homes = pushed.homes.clone();
@@ -88,12 +99,17 @@ impl Tools {
         pushed
     }
 
-    pub async fn retry<Pushed: Future>(&self, every: Duration, push: impl Fn() -> Pushed) {
+    pub fn look_soon(&self) {
+        self.soon.notify_one();
+    }
+
+    pub async fn keep<Looked: Future>(&self, every: Duration, look: impl Fn() -> Looked) {
         loop {
-            tokio::time::sleep(every).await;
-            if !self.outcome().landed_everywhere() {
-                push().await;
+            tokio::select! {
+                () = tokio::time::sleep(every) => {}
+                () = self.soon.notified() => {}
             }
+            look().await;
         }
     }
 
@@ -104,14 +120,17 @@ impl Tools {
         t3: &Client,
         settings: &Value,
     ) -> Result<(), String> {
-        let instances = settings["providerInstances"].as_object();
-        let instances = &instances.cloned().unwrap_or_default();
-        let (moved, mut failures) = homes.settle(store, &self.person, instances);
+        let Some(mut instances) = settings["providerInstances"].as_object().cloned() else {
+            return Ok(());
+        };
+        let (moved, mut failures) = homes.settle(store, &self.person, &instances);
         for (instance, entry) in moved {
-            let saved = save_instance(t3, json!({}), "upsert", &instance, Some(entry)).await;
-            failures.extend(saved.err());
+            match save_instance(t3, json!({}), "upsert", &instance, Some(entry.clone())).await {
+                Ok(()) => drop(instances.insert(instance, entry)),
+                Err(error) => failures.push(error),
+            }
         }
-        failures.extend(homes.sweep(instances).err());
+        failures.extend(homes.tidy(&self.person, &instances).err());
         if failures.is_empty() {
             return Ok(());
         }
@@ -205,8 +224,17 @@ impl Shared {
         }
     }
 
-    pub(super) async fn retry_tools(&self) {
-        self.tools.retry(RETRY, || self.push_tools()).await;
+    pub(super) async fn keep_tools(&self) {
+        let look = async || {
+            let _edits = self.host.provider_edits().await;
+            let landed = self.tools.outcome().failure.is_none();
+            let client = &self.host.client;
+            self.tools.look(&self.store, &self.homes, client).await;
+            if !landed {
+                self.thread_sets.wake();
+            }
+        };
+        self.tools.keep(LOOK, look).await;
     }
 
     pub(super) async fn check_versions(&self) {

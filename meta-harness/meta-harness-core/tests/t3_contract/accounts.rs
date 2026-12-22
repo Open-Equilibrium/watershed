@@ -170,7 +170,11 @@ async fn every_account_of_a_provider_takes_the_blocks_and_keeps_its_login_and_th
     assert!(accounts.stored("second").is_null() && accounts.stored("third").is_null());
     let left = std::fs::read_dir(accounts.managed("")).unwrap();
     let left: Vec<PathBuf> = left.map(|entry| entry.unwrap().path()).collect();
-    assert_eq!(left, [work]);
+    assert!(left.contains(&work) && left.iter().all(|left| [&work, &third].contains(&left)));
+    for name in ["AGENTS.md", "auth.json", "sessions", "skills/ship"] {
+        let written = std::fs::symlink_metadata(third.join(name));
+        assert!(written.is_err(), "{name} stays only where Codex wrote it");
+    }
     let kept = accounts.own("second");
     assert_eq!(read(kept.join("CLAUDE.md")), "own rules");
     let threads = std::fs::read_dir(kept.join("projects/repo")).unwrap();
