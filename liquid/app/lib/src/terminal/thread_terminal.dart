@@ -106,7 +106,7 @@ class ThreadTerminal {
   Future<void> resize(int cols, int rows) async {
     _cols = cols;
     _rows = rows;
-    if (!_attached) return;
+    if (!_attached || !_opened) return;
     try {
       await _session.terminalResize(id, cols: cols, rows: rows);
     } on Object catch (error) {
