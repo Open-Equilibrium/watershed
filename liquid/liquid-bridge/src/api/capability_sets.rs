@@ -1,6 +1,8 @@
+use std::collections::BTreeMap;
+
 use liquid_core::{
-    CapabilityKind, CapabilityName, CapabilityRef, CliId, FolderItem, Mutation, SentCapabilities,
-    SetId,
+    CapabilityExport, CapabilityKind, CapabilityName, CapabilityRef, CliId, FolderItem, Mutation,
+    SentCapabilities, SetId,
 };
 
 use super::capabilities::{BridgeBlock, BridgeSent, BridgeSentBlock};
@@ -66,6 +68,41 @@ fn named(block: BridgeBlock) -> CapabilityName {
     (block.kind.mirror(), block.name)
 }
 
+type Items = BTreeMap<CapabilityName, Option<String>>;
+
+fn items(blocks: Vec<BridgeSentBlock>) -> Items {
+    let blocks = blocks.into_iter();
+    blocks.map(|sent| (named(sent.block), sent.id)).collect()
+}
+
+fn sent_blocks(items: Items) -> Vec<BridgeSentBlock> {
+    let items = items.into_iter();
+    items
+        .map(|(name, id)| BridgeSentBlock {
+            block: block(name),
+            id,
+        })
+        .collect()
+}
+
+pub(super) fn exported(export: &CapabilityExport, workspace: String) -> BridgeSent {
+    let ids = [
+        (CapabilityKind::Instruction, &export.instruction_ids),
+        (CapabilityKind::Skill, &export.skill_ids),
+        (CapabilityKind::McpServer, &export.server_ids),
+    ];
+    let ids = ids.into_iter().flat_map(|(kind, ids)| {
+        let ids = ids.iter();
+        ids.map(move |(name, id)| ((kind, name.clone()), Some(id.clone())))
+    });
+    let shipped = super::skills::names().map(|name| (CapabilityKind::Skill, name.to_owned()));
+    BridgeSent {
+        workspace,
+        blocks: sent_blocks(ids.chain(shipped.map(|name| (name, None))).collect()),
+        own: Vec::new(),
+    }
+}
+
 impl LiquidWorkspace {
     pub fn capabilities_untouched(&self) -> Result<bool, String> {
         self.ask(|workspace| workspace.capabilities_untouched())
@@ -75,33 +112,22 @@ impl LiquidWorkspace {
         &self,
         held: Vec<BridgeBlock>,
         sent: Option<BridgeSent>,
-        sending: Vec<BridgeBlock>,
+        sending: Vec<BridgeSentBlock>,
     ) -> Result<BridgeForHost, String> {
         let workspace = self.capabilities()?.area;
         let sent = sent.filter(|sent| sent.workspace == workspace);
         let sent = sent.map_or_else(SentCapabilities::default, |sent| SentCapabilities {
-            items: (sent.blocks.into_iter())
-                .map(|sent| (named(sent.block), sent.id))
-                .collect(),
+            items: items(sent.blocks),
             own: sent.own.into_iter().collect(),
         });
         let held = held.into_iter().map(named).collect();
-        let sending = sending.into_iter().map(named).collect();
-        let mut plan = self.ask(|space| space.capabilities_for_host(&held, &sent, &sending))?;
-        let shipped = super::skills::names().map(|name| (CapabilityKind::Skill, name.to_owned()));
-        let shipped = shipped.filter(|name| sending.contains(name));
-        plan.sent.items.extend(shipped.map(|name| (name, None)));
-        let items = plan.sent.items.into_iter();
+        let sending = items(sending);
+        let plan = self.ask(|space| space.capabilities_for_host(&held, &sent, &sending))?;
         Ok(BridgeForHost {
             leave: plan.leave.into_iter().map(block).collect(),
             sent: BridgeSent {
                 workspace,
-                blocks: items
-                    .map(|(name, id)| BridgeSentBlock {
-                        block: block(name),
-                        id,
-                    })
-                    .collect(),
+                blocks: sent_blocks(plan.sent.items),
                 own: plan.sent.own.into_iter().collect(),
             },
         })

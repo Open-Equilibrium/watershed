@@ -9,7 +9,7 @@ use super::capabilities::{
     BridgeBlockReport, BridgeBlockState, BridgeCapabilities, BridgeCapabilityText, BridgeSkill,
 };
 use super::capability_sets::{
-    BridgeCapabilityFolder, BridgeCapabilitySet, BridgeCliEntry, BridgeSetLeft,
+    BridgeCapabilityFolder, BridgeCapabilitySet, BridgeCliEntry, BridgeSetLeft, exported,
 };
 use super::handoff::BridgeConfigKind;
 use super::history::BridgeActor;
@@ -280,7 +280,13 @@ impl LiquidWorkspace {
     }
 
     pub fn capabilities_export(&self) -> Result<BridgeCapabilities, String> {
-        let export = self.ask(|workspace| workspace.export_capabilities())?;
+        let (area, export) = self.ask(|workspace| {
+            Ok((
+                workspace.capabilities_area()?,
+                workspace.export_capabilities()?,
+            ))
+        })?;
+        let sent = area.map(|area| exported(&export, area.to_string()));
         let sets = host_sets(&export);
         let mut skills: Vec<BridgeSkill> = export.skills.mirror();
         skills.extend(liquid_skills()?);
@@ -290,7 +296,7 @@ impl LiquidWorkspace {
             skills,
             mcp_servers: export.mcp_servers.mirror(),
             sets: Some(sets),
-            sent: None,
+            sent,
         })
     }
 
