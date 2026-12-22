@@ -130,7 +130,12 @@ async fn project_settings(host: &remote::Host, home: &Path, repo: &Path) {
     );
     let saved = json_file(&home.join("t3/userdata/settings.json"));
     let entry = &saved["projectSettingsOverrides"];
-    let project = entry.as_object().unwrap().values().next().unwrap();
+    let project = entry
+        .as_object()
+        .unwrap()
+        .values()
+        .find(|project| project["defaultProjectScripts"][0]["name"] == "Unit tests")
+        .unwrap();
     assert_eq!(project["defaultAutoPull"], true);
     assert_eq!(project["defaultProjectScripts"][0]["icon"], "test");
     assert_eq!(project["defaultProjectScripts"][0]["async"], false);

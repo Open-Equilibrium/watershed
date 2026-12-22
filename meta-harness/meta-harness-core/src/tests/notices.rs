@@ -182,11 +182,13 @@ async fn a_large_history_whose_cache_expires_can_be_compacted_first() {
     }
 }
 
+type Change = Box<dyn Fn(&mut Value)>;
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_history_that_is_small_busy_or_kept_on_purpose_is_never_compacted_first() {
     let question =
         "This session is 2h 10m old and uses 210,000 tokens. Compact it before continuing?";
-    let cases: [(&str, Box<dyn Fn(&mut Value)>); 7] = [
+    let cases: [(&str, Change); 7] = [
         (
             "compacted since",
             Box::new(|records| {
