@@ -490,7 +490,11 @@ abstract class AgentSession implements RustOpaqueInterface {
 
   Future<List<BridgeRepository>> repositories();
 
+  Future<GitCheckout> repositoryGit({required String repository});
+
   Future<void> respond({required String request, required String decision});
+
+  Future<void> restartSession();
 
   Future<String> revert({
     required PlatformInt64 turn,

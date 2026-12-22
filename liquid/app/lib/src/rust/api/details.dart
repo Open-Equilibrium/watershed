@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeAutomation {
   final String id;
@@ -99,6 +99,7 @@ class BridgeLineage {
   final String? mergeTargetTitle;
   final bool mergeReady;
   final bool canMerge;
+  final List<BridgeSubagent> subagents;
 
   const BridgeLineage({
     required this.rows,
@@ -108,6 +109,7 @@ class BridgeLineage {
     this.mergeTargetTitle,
     required this.mergeReady,
     required this.canMerge,
+    required this.subagents,
   });
 
   @override
@@ -118,7 +120,8 @@ class BridgeLineage {
       canDisconnect.hashCode ^
       mergeTargetTitle.hashCode ^
       mergeReady.hashCode ^
-      canMerge.hashCode;
+      canMerge.hashCode ^
+      subagents.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -131,7 +134,8 @@ class BridgeLineage {
           canDisconnect == other.canDisconnect &&
           mergeTargetTitle == other.mergeTargetTitle &&
           mergeReady == other.mergeReady &&
-          canMerge == other.canMerge;
+          canMerge == other.canMerge &&
+          subagents == other.subagents;
 }
 
 enum BridgeLineageGroup { related, active, previous, sideChats }
@@ -362,6 +366,105 @@ class BridgeSchedule {
 }
 
 enum BridgeScheduleKind { interval, fixedTime, once, webhook }
+
+class BridgeSubagent {
+  final String key;
+  final PlatformInt64 depth;
+  final String? threadId;
+  final String title;
+  final BridgeSubagentState state;
+  final BridgeSubagentAsk? ask;
+  final PlatformInt64 children;
+  final bool workflow;
+  final String? phase;
+  final bool cached;
+  final String? place;
+  final String? model;
+  final String? branch;
+  final String? detail;
+  final PlatformInt64? startedMs;
+  final PlatformInt64? endedMs;
+  final PlatformInt64? updatedMs;
+  final String? stop;
+
+  const BridgeSubagent({
+    required this.key,
+    required this.depth,
+    this.threadId,
+    required this.title,
+    required this.state,
+    this.ask,
+    required this.children,
+    required this.workflow,
+    this.phase,
+    required this.cached,
+    this.place,
+    this.model,
+    this.branch,
+    this.detail,
+    this.startedMs,
+    this.endedMs,
+    this.updatedMs,
+    this.stop,
+  });
+
+  @override
+  int get hashCode =>
+      key.hashCode ^
+      depth.hashCode ^
+      threadId.hashCode ^
+      title.hashCode ^
+      state.hashCode ^
+      ask.hashCode ^
+      children.hashCode ^
+      workflow.hashCode ^
+      phase.hashCode ^
+      cached.hashCode ^
+      place.hashCode ^
+      model.hashCode ^
+      branch.hashCode ^
+      detail.hashCode ^
+      startedMs.hashCode ^
+      endedMs.hashCode ^
+      updatedMs.hashCode ^
+      stop.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeSubagent &&
+          runtimeType == other.runtimeType &&
+          key == other.key &&
+          depth == other.depth &&
+          threadId == other.threadId &&
+          title == other.title &&
+          state == other.state &&
+          ask == other.ask &&
+          children == other.children &&
+          workflow == other.workflow &&
+          phase == other.phase &&
+          cached == other.cached &&
+          place == other.place &&
+          model == other.model &&
+          branch == other.branch &&
+          detail == other.detail &&
+          startedMs == other.startedMs &&
+          endedMs == other.endedMs &&
+          updatedMs == other.updatedMs &&
+          stop == other.stop;
+}
+
+enum BridgeSubagentAsk { approval, input }
+
+enum BridgeSubagentState {
+  queued,
+  running,
+  waiting,
+  done,
+  failed,
+  stopped,
+  idle,
+}
 
 class BridgeUsageLimits {
   final String? notice;
