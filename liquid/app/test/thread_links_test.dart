@@ -1,9 +1,13 @@
+import 'dart:async';
 import 'dart:ui';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
+import 'package:liquid/src/agent/status_bar.dart';
 import 'package:liquid/src/agent/tabs/tab_strip.dart';
+import 'package:liquid/src/agent/thread_link_opener.dart';
 import 'package:liquid/src/browser/browser_engine.dart';
 import 'package:liquid/src/diff/diff_model.dart';
 import 'package:liquid/src/links/incoming_links.dart';
@@ -125,6 +129,59 @@ void main() {
     expect(inside(find.byType(TabStrip), find.text('Fix login')), findsOne);
   });
 
+  final composer = find.byKey(const Key('composer'));
+
+  FocusNode composerFocus(WidgetTester tester) => tester
+      .widget<EditableText>(inside(composer, find.byType(EditableText)))
+      .focusNode;
+
+  Future<SessionState> showWaiting(WidgetTester tester) async {
+    final state = SessionState(null);
+    addTearDown(state.dispose);
+    await state.addHost(
+      'studio',
+      FakeAgentHost()
+        ..environment = 'env-studio'
+        ..threadList = [
+          threadOf('one', title: 'Fix login'),
+          threadOf('two', title: 'Write docs'),
+        ],
+    );
+    await state.openListed(
+      state.recent.value.firstWhere((listed) => listed.thread.id == 'one'),
+    );
+    await pumpApp(
+      tester,
+      AgentShell(state: state, parseDiff: parsePatch),
+      size: const Size(1200, 900),
+    );
+    askedLink.value = linkTo('env-late', 'late');
+    await tester.pump();
+    expect(state.notice.value!.text, contains('Waiting for the agent host'));
+    return state;
+  }
+
+  Future<void> answerLate(WidgetTester tester, SessionState state) async {
+    await state.addHost(
+      null,
+      FakeAgentHost()
+        ..environment = 'env-late'
+        ..threadList = [threadOf('late', title: 'Nightly')],
+    );
+    await tester.pumpAndSettle();
+  }
+
+  const late = (environment: 'env-late', thread: 'late');
+
+  testWidgets('a link nobody acted on since says it waits and opens once its '
+      'host answers', (tester) async {
+    final state = await showWaiting(tester);
+    await tester.pump(const Duration(seconds: 2));
+    await answerLate(tester, state);
+    expect(state.thread.key, late);
+    expect(state.notices.value, isEmpty);
+  });
+
   testWidgets('a link that started Liquid opens once its host answers', (
     tester,
   ) async {
@@ -136,15 +193,91 @@ void main() {
       AgentShell(state: state, parseDiff: parsePatch),
       size: const Size(1200, 900),
     );
-    expect(state.notice.value, isNull);
-    await state.addHost(
-      null,
-      FakeAgentHost()
-        ..environment = 'env-late'
-        ..threadList = [threadOf('late', title: 'Nightly')],
-    );
+    expect(state.notice.value!.text, contains('Waiting for the agent host'));
+    await answerLate(tester, state);
+    expect(state.thread.key, late);
+  });
+
+  for (final (what, act) in <(String, Future<void> Function(WidgetTester))>[
+    (
+      'something is typed',
+      (tester) => tester.enterText(composer, 'Write this down'),
+    ),
+    ('a key is pressed', (tester) => key(tester, LogicalKeyboardKey.keyA)),
+    (
+      'another thread is selected',
+      (tester) => tap(tester, find.text('Write docs').first),
+    ),
+    ('three seconds pass', (tester) => tester.pump(linkPatience)),
+  ]) {
+    testWidgets('once $what, a waiting link only offers its thread', (
+      tester,
+    ) async {
+      final state = await showWaiting(tester);
+      await act(tester);
+      await tester.pump();
+      final before = state.thread.key;
+      expect(before.environment, 'env-studio');
+      await answerLate(tester, state);
+      expect(state.thread.key, before);
+      final offer = state.notices.value.single;
+      expect(offer.text, contains('Nightly'));
+      await tap(tester, find.byKey(const Key('status open')));
+      expect(state.thread.key, late);
+      expect(state.notices.value, isEmpty);
+    });
+  }
+
+  testWidgets('an offered thread still opens from the notifications once the '
+      'notice has faded', (tester) async {
+    final state = await showWaiting(tester);
+    await tester.pump(linkPatience);
+    await answerLate(tester, state);
+    await tester.pump(noticeFade);
     await tester.pumpAndSettle();
-    expect(state.thread.key, (environment: 'env-late', thread: 'late'));
+    expect(state.notice.value, isNull);
+    await tap(tester, find.byKey(const Key('status')));
+    await tap(tester, find.textContaining('Nightly').last);
+    await tap(tester, find.text('Open'));
+    expect(state.thread.key, late);
+  });
+
+  testWidgets('a link that comes while a message is written never puts the '
+      'caret or the next keys into the other thread', (tester) async {
+    final bench = await show(tester);
+    await tester.enterText(composer, 'Half a sen');
+    expect(composerFocus(tester).hasFocus, isTrue);
+    await ask(tester, linkTo(bench.host.environment, 'two'));
+    expect(bench.state.thread.key.thread, 'two');
+    expect(composerFocus(tester).hasFocus, isFalse);
+    expect(tester.testTextInput.hasAnyClients, isFalse);
+    await key(tester, LogicalKeyboardKey.enter);
+    expect(bench.state.composerDrafts.composer.text, isEmpty);
+    expect(bench.actions, isEmpty);
+    await ask(tester, linkTo(bench.host.environment, 'one'));
+    expect(bench.state.composerDrafts.composer.text, 'Half a sen');
+
+    await tester.enterText(composer, 'Half a sentence');
+    await ask(tester, linkTo(bench.host.environment, 'one'));
+    expect(composerFocus(tester).hasFocus, isTrue);
+  });
+
+  testWidgets('keys pressed while the host looks for the thread turn the link '
+      'into an offer', (tester) async {
+    final bench = await show(tester);
+    bench.host.threadList = [
+      ...bench.host.threadList,
+      threadOf('new', title: 'Nightly'),
+    ];
+    final looked = bench.host.gates['threads'] = Completer<void>();
+    askedLink.value = linkTo(bench.host.environment, 'new');
+    await tester.pump();
+    await key(tester, LogicalKeyboardKey.keyA);
+    looked.complete();
+    await tester.pumpAndSettle();
+    expect(bench.state.thread.key.thread, 'one');
+    await tap(tester, find.byKey(const Key('status open')));
+    expect(bench.state.thread.key.thread, 'new');
   });
 
   testWidgets('a link to a message shows that message', (tester) async {

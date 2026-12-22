@@ -356,7 +356,11 @@ class _AgentShellState extends State<AgentShell> with Listening {
           ...state.hostAddresses,
           ...?widget.agentHosts?.value.hosts.map((host) => host.address),
         },
-        onOpen: (listed) => _tabs.aside(() => _openThread(listed)),
+        onOpen: (listed) {
+          final stays = state.isOpenThread(listed) && _threadShows();
+          _tabs.aside(() => _openThread(listed));
+          if (!stays) _focus.requestFocus();
+        },
       );
       listen(state.current, _bindThread);
       listen(state.current, _closeOtherFind);
