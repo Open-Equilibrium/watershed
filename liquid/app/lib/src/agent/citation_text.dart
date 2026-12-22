@@ -24,9 +24,8 @@ class CitationText extends TextEditingController {
   final void Function(AssistantCitation citation) onOpen;
 
   @override
-  set value(TextEditingValue next) => super.value = _guarded(value, next);
-
-  void _replace(TextEditingValue next) => super.value = next;
+  set value(TextEditingValue next) =>
+      super.value = _settled(next, value.selection);
 
   @override
   TextSpan buildTextSpan({
@@ -256,14 +255,6 @@ bool focusCitationPencil(BuildContext field, String source) {
   return found;
 }
 
-bool replaceDraft(TextEditingController controller, TextEditingValue value) {
-  if (controller is! CitationText || controller.text == value.text) {
-    return writeText(controller, value);
-  }
-  controller._replace(value);
-  return true;
-}
-
 void _editComment(BuildContext context, AssistantCitation citation) {
   final field = _fieldOf(context);
   if (field == null) return;
@@ -280,7 +271,7 @@ void _editComment(BuildContext context, AssistantCitation citation) {
       citation.withComment(next.isEmpty ? null : next),
     );
     final caret = cited.start + edited.length;
-    replaceDraft(
+    writeText(
       controller,
       TextEditingValue(
         text: controller.text.replaceRange(cited.start, cited.end, edited),
@@ -330,8 +321,11 @@ bool _plainTab(KeyEvent event) =>
     !HardwareKeyboard.instance.isControlPressed &&
     !HardwareKeyboard.instance.isMetaPressed;
 
-TextEditingValue _guarded(TextEditingValue before, TextEditingValue next) {
-  if (before.text == next.text) return _settled(next, before.selection);
+TextEditingValue withWholeTokens(
+  TextEditingValue before,
+  TextEditingValue next,
+) {
+  if (before.text == next.text) return next;
   final old = before.text;
   final text = next.text;
   final edit = _editedAt(before, next) ?? _diffed(old, text);
@@ -343,9 +337,7 @@ TextEditingValue _guarded(TextEditingValue before, TextEditingValue next) {
       end = math.max(end, token.end);
     }
   }
-  if (start == edit.from && end == edit.oldEnd) {
-    return _settled(next, before.selection);
-  }
+  if (start == edit.from && end == edit.oldEnd) return next;
   final inserted = text.substring(
     edit.from,
     text.length - (old.length - edit.oldEnd),

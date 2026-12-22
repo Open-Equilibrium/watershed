@@ -159,7 +159,6 @@ class RichLook {
               marker: item.marker,
               checked: item.checked,
               style: _style,
-              draft: draft,
               child: text,
             ),
           ),

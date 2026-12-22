@@ -7,7 +7,7 @@ import 'package:flutter/services.dart';
 import '../menu.dart';
 import '../rust/api/session.dart';
 import '../session/session_state.dart';
-import 'citation_text.dart';
+import '../text.dart';
 import 'composer_commands.dart';
 import 'composer_trigger.dart';
 import 'mention_menu.dart';
@@ -63,7 +63,7 @@ class MentionOffers extends ChangeNotifier {
   void write(TextEditingValue value) {
     _seen = value.text;
     _trigger = null;
-    replaceDraft(_draft, value);
+    writeText(_draft, value);
   }
 
   void learnSkills() {

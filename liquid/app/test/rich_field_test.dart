@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,8 +8,14 @@ import 'package:liquid/src/agent/pasted_key_chips.dart';
 import 'package:liquid/src/agent/rich_text/rich_field.dart';
 import 'package:liquid/src/editing/line_field.dart';
 import 'package:liquid/src/editing/line_history.dart';
+import 'package:liquid/src/editing/lines.dart';
+import 'package:liquid/src/session/assistant_citation.dart';
+import 'package:liquid/src/session/pasted_keys.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/paste.dart';
+
+import 'fake_backend.dart';
+import 'pasted_keys_kit.dart';
 
 const _keys = {
   '⌫': LogicalKeyboardKey.backspace,
@@ -32,7 +40,11 @@ class _Bench {
   final field = GlobalKey<RichFieldState>();
   var history = LineHistory(together: const Duration(seconds: 1), byKind: true);
   late CitationText text;
-  final keys = PastedKeyFormatter(onKeys: (_) {}, fillSecret: (_) => false);
+  final found = <PastedKey>[];
+  late final keys = PromptFormatter(
+    onKeys: found.addAll,
+    fillSecret: (_) => false,
+  );
 
   Future<void> show(String marked) async {
     text = CitationText.fromValue(_valueOf(marked), onOpen: (_) {});
@@ -429,6 +441,181 @@ void main() {
     await bench.show('changed elsewhere');
     await undo();
     expect(bench.text.text, 'changed elsewhere');
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets('a key is taken out of what comes in before a list, a quote or '
+      'code gets it, however it comes in', (tester) async {
+    final bench = _Bench(tester);
+    addTearDown(bench.focus.dispose);
+    final key = fakeKey();
+    final wrong = <String>[];
+    for (final (way, enter) in [
+      ('paste', bench.paste),
+      ('input method', bench.insert),
+      (
+        'composing',
+        (String text) async {
+          final before = bench.text.value;
+          final at = before.selection.start;
+          TextEditingValue composed(String text, {required bool ended}) =>
+              TextEditingValue(
+                text: before.text.replaceRange(at, at, text),
+                selection: TextSelection.collapsed(offset: at + text.length),
+                composing: ended
+                    ? TextRange.empty
+                    : TextRange(start: at, end: at + text.length),
+              );
+          await bench.send(composed(text[0], ended: false));
+          await bench.send(composed(text, ended: true));
+        },
+      ),
+    ]) {
+      for (final place in [
+        '|',
+        'word |',
+        '- |',
+        '1. one\n2. |',
+        '- [ ] |',
+        '> |',
+        '# |',
+        '```\n|\n```',
+      ]) {
+        for (final (pasted, rest, name) in [
+          (key, '', 'GITHUB_TOKEN'),
+          ('Use this:\n$key', 'Use this:\n', 'GITHUB_TOKEN'),
+          ('Use this:\nMY_KEY=$key\nnow', 'Use this:\nnow', 'MY_KEY'),
+          ('export MY_KEY="$key"\n- then', '- then', 'MY_KEY'),
+          ('- one\n  $key  \n- two', '- one\n- two', 'GITHUB_TOKEN'),
+          ('Use this:\r\n$key\r\nnow', 'Use this:\r\nnow', 'GITHUB_TOKEN'),
+        ]) {
+          bench.found.clear();
+          await bench.show(place);
+          if (rest.isNotEmpty) await enter(rest);
+          final expected = bench.marked;
+          await bench.show(place);
+          await enter(pasted);
+          final found = [for (final key in bench.found) (key.name, key.value)];
+          if (bench.marked != expected ||
+              found.length != 1 ||
+              found.single != (name, key)) {
+            wrong.add('$way into "$place": ${pasted.replaceAll(key, 'KEY')}');
+          }
+        }
+      }
+    }
+    expect(wrong, isEmpty, reason: wrong.join('\n'));
+    bench.found.clear();
+    await bench.show('- |');
+    await bench.paste('Use this:\n$key', asPlain: true);
+    expect(bench.marked, '- Use this:\n$key|');
+    expect(bench.found, isEmpty);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets('text, lines and steps back follow a plain string, with quotes '
+      'and secured keys in prose and in code', (tester) async {
+    final citation = assistantCitationLink(
+      const AssistantCitation(
+        environmentId: fakeEnvironment,
+        threadId: 'thread-1',
+        messageId: '1',
+        text: 'Use the cache',
+        start: 0,
+        end: 13,
+        prefix: '',
+        suffix: '',
+      ),
+    );
+    final secured = securedKeyReference('GITHUB_TOKEN', keyFile(1));
+    final part = 'one$citation two\nthree $secured four\nfive';
+    final start = '$part\n\n```\n$part\n```\n\n$part';
+    for (var seed = 0; seed < 12; seed++) {
+      final random = Random(seed);
+      final bench = _Bench(tester)..history = LineHistory();
+      addTearDown(bench.focus.dispose);
+      await bench.show(start);
+      final field = tester.state<LineFieldState>(find.byType(LineField));
+      final states = [start];
+      var at = 0;
+      for (var step = 0; step < 40; step++) {
+        final text = states[at];
+        final reason = 'seed $seed, step $step';
+        final change = random.nextInt(8);
+        if (change < 2) {
+          final back = change == 0;
+          await bench.chord(LogicalKeyboardKey.keyZ, shift: !back);
+          at = (at + (back ? -1 : 1)).clamp(0, states.length - 1);
+        } else {
+          final tokens = promptTokensIn(text);
+          bool splits(int offset) =>
+              tokens.any(
+                (token) => token.start < offset && offset < token.end,
+              ) ||
+              offset < text.length && text.codeUnitAt(offset) >> 10 == 0x37;
+          final code = [
+            for (final match in RegExp('```').allMatches(text)) match.start,
+          ];
+          final areas = [
+            (0, code[0] - 2),
+            (code[0] + 4, code[1] - 1),
+            (code[1] + 5, text.length),
+          ];
+          final (from, to) = areas[random.nextInt(3)];
+          int place() {
+            while (true) {
+              final offset = from + random.nextInt(to - from + 1);
+              if (!splits(offset)) return offset;
+            }
+          }
+
+          final (one, other) = (place(), place());
+          final caret = min(one, other);
+          final chosen = change == 2 ? max(one, other) : caret;
+          bench.text.selection = TextSelection(
+            baseOffset: caret,
+            extentOffset: chosen,
+          );
+          await tester.pump();
+          var (first, last, typed) = (caret, chosen, '');
+          if (change < 5) {
+            typed = ['a', '\n', 'é', '👍'][random.nextInt(4)];
+            await (typed == '\n' && from == code[0] + 4
+                ? bench.paste(typed)
+                : bench.insert(typed));
+          } else {
+            final forward = change == 5;
+            if (forward ? caret == to : caret == from) continue;
+            final units = forward
+                ? text.substring(caret).characters.first.length
+                : text.substring(0, caret).characters.last.length;
+            forward ? last += units : first -= units;
+            await bench.type(forward ? '⌦' : '⌫');
+          }
+          for (final token in tokens) {
+            if (first < token.end && last > token.start) {
+              first = min(first, token.start);
+              last = max(last, token.end);
+            }
+          }
+          final next = text.replaceRange(first, last, typed);
+          if (next != text) {
+            states
+              ..length = at + 1
+              ..add(next);
+            at++;
+          }
+        }
+        expect(bench.text.text, states[at], reason: reason);
+        final lines = Lines(states[at]);
+        expect(field.lines.text, lines.text, reason: reason);
+        expect(
+          [for (var i = 0; i < field.lines.count; i++) field.lines.startOf(i)],
+          [for (var i = 0; i < lines.count; i++) lines.startOf(i)],
+          reason: reason,
+        );
+        await tester.pump(const Duration(seconds: 1));
+      }
+      await tester.pumpWidget(const SizedBox());
+    }
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
   testWidgets('a key in a prompt of 2,000 lines draws one line', (

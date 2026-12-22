@@ -124,7 +124,7 @@ class _ComposerState extends State<Composer> with Listening {
     insert: _insert,
   );
   final _history = PromptHistory();
-  late final _pastedKeys = PastedKeyFormatter(
+  late final _pastedKeys = PromptFormatter(
     onKeys: (keys) => _keys.add(keys),
     fillSecret: _thread.fillSecret,
   );
@@ -638,7 +638,7 @@ class _ComposerState extends State<Composer> with Listening {
 
   void _edit(BridgeTurn turn) {
     setState(() => _edited = (thread: _thread, turn: turn.number));
-    replaceDraft(widget.controller, textAtEnd(queuedPrompt(turn)));
+    writeText(widget.controller, textAtEnd(queuedPrompt(turn)));
     widget.focusNode?.requestFocus();
   }
 
@@ -751,7 +751,7 @@ class _ComposerState extends State<Composer> with Listening {
       onWillAcceptWithDetails: (_) => !state.agents.earlier,
       onAcceptWithDetails: (details) {
         final text = withMention(controller.text, details.data.text);
-        replaceDraft(controller, textAtEnd(text));
+        writeText(controller, textAtEnd(text));
       },
       builder: (context, hovering, _) => InputCard(
         ring: hovering.isEmpty ? null : ws.accent,

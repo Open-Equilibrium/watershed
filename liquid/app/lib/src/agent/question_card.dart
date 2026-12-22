@@ -66,14 +66,14 @@ class _QuestionCardState extends State<QuestionCard> with ReadDelay {
     if (mounted) setState(() {});
   }
 
-  late final _pastedKeys = PastedKeyFormatter(
+  late final _pastedKeys = PromptFormatter(
     onKeys: (keys) => _keysOf(_question).add(keys),
     fillSecret: widget.thread.fillSecret,
   );
 
   void _write(BridgeQuestion question, String text) => setState(() {
     _typed[question.id] = text;
-    replaceDraft(_textOf(question), textAtEnd(text));
+    writeText(_textOf(question), textAtEnd(text));
   });
 
   Future<void> _secure(BridgeQuestion question) {

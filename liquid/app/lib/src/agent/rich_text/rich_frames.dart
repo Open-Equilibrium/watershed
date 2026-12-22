@@ -2,23 +2,22 @@ part of 'rich_look.dart';
 
 const _codePadding = EdgeInsets.symmetric(horizontal: WsMetrics.space4);
 
-void _write(RichDraft draft, LineFieldState field, TextRange range, String to) {
+void _write(LineFieldState field, TextRange range, String to) {
   final TextEditingValue(:text, :selection) = field.value;
   final by = to.length - (range.end - range.start);
   int moved(int offset) => offset >= range.end ? offset + by : offset;
-  draft.asIs(
-    () => field.userUpdate(
-      TextEditingValue(
-        text: text.replaceRange(range.start, range.end, to),
-        selection: selection.isValid
-            ? selection.copyWith(
-                baseOffset: moved(selection.baseOffset),
-                extentOffset: moved(selection.extentOffset),
-              )
-            : selection,
-      ),
-      null,
+  field.userUpdate(
+    TextEditingValue(
+      text: text.replaceRange(range.start, range.end, to),
+      selection: selection.isValid
+          ? selection.copyWith(
+              baseOffset: moved(selection.baseOffset),
+              extentOffset: moved(selection.extentOffset),
+            )
+          : selection,
     ),
+    null,
+    asIs: true,
   );
 }
 
@@ -64,7 +63,6 @@ class _Item extends StatelessWidget {
     required this.marker,
     required this.checked,
     required this.style,
-    required this.draft,
     required this.child,
   });
 
@@ -76,7 +74,6 @@ class _Item extends StatelessWidget {
   final String marker;
   final bool checked;
   final TextStyle style;
-  final RichDraft draft;
   final Widget child;
 
   void _check(BuildContext context) {
@@ -86,12 +83,7 @@ class _Item extends StatelessWidget {
     final box = field.lines.shown(line).indexOf('[') + 1;
     if (box == 0) return;
     final start = field.lines.startOf(line) + box;
-    _write(
-      draft,
-      field,
-      TextRange(start: start, end: start + 1),
-      checked ? ' ' : 'x',
-    );
+    _write(field, TextRange(start: start, end: start + 1), checked ? ' ' : 'x');
   }
 
   @override
@@ -235,7 +227,7 @@ class _CodeHeader extends StatelessWidget {
     final range = TextRange(start: start, end: field.lines.endOf(line));
     final by = chosen.length - (range.end - range.start);
     final end = field.lines.endOf(block.closed ? block.last - 1 : block.last);
-    _write(draft, field, range, chosen);
+    _write(field, range, chosen);
     field.select(TextSelection.collapsed(offset: end + by), null);
   }
 

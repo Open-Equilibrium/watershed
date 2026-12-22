@@ -34,7 +34,7 @@ class RichField extends StatefulWidget {
 
   final TextEditingController controller;
   final FocusNode focusNode;
-  final PastedKeyFormatter keys;
+  final PromptFormatter keys;
   final LineHistory history;
   final ChipBuilder chip;
   final Object? chipsFrom;
@@ -52,7 +52,6 @@ class RichFieldState extends State<RichField> {
   final _draft = RichDraft();
   late final _look = RichLook(_draft, changed: _redraw);
   late final _actions = <Type, Action<Intent>>{
-    ...widget.keys.actions,
     for (final edits in [
       _RichEdit<DeleteCharacterIntent>(this),
       _RichEdit<DeleteToNextWordBoundaryIntent>(this),
@@ -125,7 +124,7 @@ class RichFieldState extends State<RichField> {
   void _write(TextEditingValue value, SelectionChangedCause cause) {
     final field = _field;
     if (field == null || value == field.value) return;
-    widget.keys.asIs(() => _draft.asIs(() => field.userUpdate(value, cause)));
+    field.userUpdate(value, cause, asIs: true);
   }
 
   bool caretOnEdgeLine({required bool first}) =>

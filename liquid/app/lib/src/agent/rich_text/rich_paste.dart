@@ -16,10 +16,13 @@ extension on RichFieldState {
         read.image != null) {
       return;
     }
-    final text = (read.text ?? '')
+    final raw = read.text ?? '';
+    if (raw.isEmpty) return;
+    final kept = widget.keys.withoutKeys(raw);
+    if (kept == null) return;
+    final text = kept
         .replaceFirst(RegExp('^\uFEFF'), '')
         .replaceAll(RegExp('\r\n?'), '\n');
-    if (text.isEmpty) return;
     final value = field.value;
     final range = value.selection;
     final written = plainly

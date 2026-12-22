@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/citation_text.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/events.dart';
@@ -33,8 +34,12 @@ final _ask = userMessage(1, 'Why slow?');
 void main() {
   setUp(readPlainMarkdown);
 
-  Future<ChatBench> cite(WidgetTester tester, {bool comment = false}) async {
-    final chat = await showChat(tester, transcript: [_ask]);
+  Future<ChatBench> cite(
+    WidgetTester tester, {
+    bool comment = false,
+    ChatSettingsController? settings,
+  }) async {
+    final chat = await showChat(tester, transcript: [_ask], chat: settings);
     await chat.type('Why slow?  ');
     chat.state.addCitation(_quote);
     await tester.pumpAndSettle();
@@ -112,6 +117,32 @@ void main() {
       'send Why slow?  ${assistantCitationLink(_quote.withComment('Why not a channel?'))}',
     ]);
   });
+
+  for (final rich in [true, false]) {
+    testWidgets(
+      'undo and redo of a comment keep the ${rich ? 'rich' : 'plain'} '
+      'chip',
+      (tester) async {
+        final settings = ChatSettingsController(
+          ChatSettings(richTextComposer: rich),
+        );
+        final chat = await cite(tester, comment: true, settings: settings);
+        const pause = Duration(seconds: 1);
+        final quoted = chat.draft.text;
+        await tester.pump(pause);
+        await save(tester, 'Why not a channel?');
+        await tester.pump(pause);
+        final commented = chat.draft.text;
+        expect(commented, isNot(quoted));
+        await undo(tester);
+        expect(chat.draft.text, quoted);
+        await chat.press(LogicalKeyboardKey.keyZ, shift: true);
+        expect(chat.draft.text, commented);
+        await tester.pump(pause);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+    );
+  }
 
   testWidgets('a comment longer than T3 Code accepts in UTF-16 units cannot be '
       'saved, and one at the limit can', (tester) async {

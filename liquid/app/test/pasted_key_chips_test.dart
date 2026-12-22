@@ -128,6 +128,24 @@ void main() {
     expect(_secretField(tester), isEmpty);
   }, variant: _macOS);
 
+  testWidgets('a key pasted as plain text comes back as it was from the stash '
+      'and from another thread', (tester) async {
+    final chat = await showTwoThreads(tester);
+    await chat.type('- Use this:\n- ');
+    await chat.paste('or that:\n${fakeKey()}', plain: true);
+    final prompt = chat.draft.text;
+    expect(prompt, '- Use this:\n- or that:\n${fakeKey()}');
+    await chat.press(LogicalKeyboardKey.keyS);
+    expect(chat.draft.text, isEmpty);
+    await chat.press(LogicalKeyboardKey.keyS);
+    expect(chat.draft.text, prompt);
+    await chat.open('thread-2');
+    expect(chat.draft.text, isEmpty);
+    await chat.open('thread-1');
+    expect(chat.draft.text, prompt);
+    expect(chat.keys, isEmpty);
+  }, variant: _macOS);
+
   testWidgets('a key is cut out where it was inserted, wherever the caret is', (
     tester,
   ) async {

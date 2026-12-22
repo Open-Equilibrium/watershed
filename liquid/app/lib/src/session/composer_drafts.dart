@@ -1,6 +1,5 @@
 import 'package:flutter/widgets.dart';
 
-import '../agent/citation_text.dart';
 import '../agent/composer_attachments.dart';
 import '../editing/line_history.dart';
 import '../rust/api/session.dart';
@@ -253,7 +252,7 @@ class ComposerDrafts extends ChangeNotifier {
       );
       _files = _newFiles();
       _arrived = null;
-      replaceDraft(_composer, TextEditingValue.empty);
+      writeText(_composer, TextEditingValue.empty);
     } else {
       taken = (
         value: _stored.remove(key) ?? TextEditingValue.empty,
@@ -274,7 +273,7 @@ class ComposerDrafts extends ChangeNotifier {
     keysOf(key).add(content.keys);
     if (key == _key) {
       _files = content.files;
-      replaceDraft(_composer, content.value);
+      writeText(_composer, content.value);
       _arrived = _preview(key);
     } else {
       _keep(key, content.value);
@@ -393,7 +392,7 @@ class ComposerDrafts extends ChangeNotifier {
   }
 
   void _write(TextEditingValue value) {
-    if (!replaceDraft(_composer, value)) return;
+    if (!writeText(_composer, value)) return;
     notifyListeners();
   }
 

@@ -27,13 +27,13 @@ class RichDraft extends ChangeNotifier implements TextInputFormatter {
   ({String text, int caret, Set<InlineMark> marks})? _carried;
   ({String text, int caret, int line})? _converted;
   int? _apart;
-  var _asIs = false;
   var _pasting = false;
 
   Lines get lines => _lines;
 
   void follow(Lines lines, LineSplice? splice) {
     _lines = lines;
+    if (_converted?.text != lines.text) _converted = null;
     kinds.follow(lines, splice);
     final holds = _holds;
     _holds = null;
@@ -50,16 +50,6 @@ class RichDraft extends ChangeNotifier implements TextInputFormatter {
         kinds.hold(waiting, null, _lines);
         notifyListeners();
       }
-    }
-  }
-
-  void asIs(VoidCallback write) {
-    final before = _asIs;
-    _asIs = true;
-    try {
-      write();
-    } finally {
-      _asIs = before;
     }
   }
 
@@ -99,8 +89,7 @@ class RichDraft extends ChangeNotifier implements TextInputFormatter {
     TextEditingValue old,
     TextEditingValue next,
   ) {
-    if (old.text != next.text) _converted = null;
-    if (_asIs || old.text != _lines.text) return next;
+    if (old.text != _lines.text) return next;
     final carried = _carried;
     final apart = _apart;
     _carried = null;
