@@ -75,6 +75,7 @@ impl Client {
 
     async fn shell_as_told(&self) -> Result<(News, Arc<Value>), String> {
         let mut kept = self.shell.kept.lock().await;
+        let ends = self.shell.told.borrow().ends;
         let writes = self.shell.writes.load(Ordering::SeqCst);
         let current = kept
             .as_ref()
@@ -88,7 +89,8 @@ impl Client {
             *kept = Some(opened);
         }
         let kept = kept.as_ref().ok_or("T3 sent no threads")?;
-        let news = *self.shell.told.borrow();
+        let version = self.shell.told.borrow().version;
+        let news = News { version, ends };
         Ok((news, lock(&kept.latest).clone()))
     }
 
@@ -150,15 +152,27 @@ impl Client {
 async fn whole(stream: &mut Subscription) -> Option<Value> {
     loop {
         let item = stream.recv().await?;
-        if item["snapshot"].is_object() {
+        if is_whole(&item) {
             return Some(item);
         }
     }
 }
 
+fn is_whole(item: &Value) -> bool {
+    let lists = ["threads", "projects"].map(|list| &item["snapshot"][list]);
+    let records = |list: &Value| {
+        let list = list.as_array();
+        list.is_some_and(|list| list.iter().all(|record| record["id"].is_string()))
+    };
+    lists.iter().any(|list| !list.is_null())
+        && lists.iter().all(|list| list.is_null() || records(list))
+}
+
 fn take_in(kept: &mut Arc<Value>, mut item: Value) {
     if item["snapshot"].is_object() && item["resolvedRepositoryIdentityRoots"].is_null() {
-        *kept = Arc::new(item);
+        if is_whole(&item) {
+            *kept = Arc::new(item);
+        }
         return;
     }
     let shell = &mut Arc::make_mut(kept)["snapshot"];
@@ -184,7 +198,9 @@ fn take_in(kept: &mut Arc<Value>, mut item: Value) {
 }
 
 fn put(list: &mut Value, record: Value) {
-    if let Some(list) = list.as_array_mut() {
+    if let Some(list) = list.as_array_mut()
+        && record["id"].is_string()
+    {
         match list.iter_mut().find(|known| known["id"] == record["id"]) {
             Some(known) => *known = record,
             None => list.push(record),
@@ -195,5 +211,83 @@ fn put(list: &mut Value, record: Value) {
 fn drop_from(list: &mut Value, id: &Value) {
     if let Some(list) = list.as_array_mut() {
         list.retain(|known| known["id"] != *id);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tests::fake_t3::{Fake, chunk, ok};
+    use crate::tests::{WAIT, within};
+
+    fn news(id: &str) -> tokio_tungstenite::tungstenite::Message {
+        chunk(
+            id,
+            vec![json!({"snapshot": {"projects": [], "threads": []}})],
+        )
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_stream_that_ends_before_its_news_are_told_is_asked_for_again() {
+        let asked = AtomicU64::new(0);
+        let fake = Fake::start(move |tag, _, id| match tag {
+            SHELL if asked.fetch_add(1, Ordering::SeqCst) == 1 => {
+                vec![news(id), ok(id, json!({}))]
+            }
+            SHELL => vec![news(id)],
+            _ => vec![],
+        })
+        .await;
+        let client = fake.client().await;
+        client.shell().await.unwrap();
+        let compared = client
+            .shell
+            .kept
+            .lock()
+            .await
+            .as_ref()
+            .map(|kept| kept.latest.clone());
+        let (holds, held) = std::sync::mpsc::channel();
+        let (release, released) = std::sync::mpsc::channel::<()>();
+        std::thread::spawn(move || {
+            let compared = compared.unwrap();
+            let _compared = lock(&compared);
+            holds.send(()).unwrap();
+            let _ = released.recv_timeout(WAIT);
+        });
+        held.recv_timeout(WAIT).unwrap();
+        client.shell.write().done();
+        let follower = client.clone();
+        let (runtime, (ends, ended)) = (
+            tokio::runtime::Handle::current(),
+            tokio::sync::oneshot::channel(),
+        );
+        std::thread::spawn(move || {
+            runtime.block_on(follower.follow_shell(|_| {}));
+            let _ = ends.send(());
+        });
+        let mut told = client.shell.told.subscribe();
+        within("the end of the second stream", async {
+            told.wait_for(|news| news.ends == 1).await.map(drop)
+        })
+        .await
+        .unwrap();
+        assert_eq!(fake.payloads(SHELL).len(), 2);
+        release.send(()).unwrap();
+        fake.received(SHELL, 3).await;
+        client.close();
+        within("the end of the follower", ended).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_pause_ends_with_the_connection() {
+        let fake = Fake::start(|_, _, _| vec![]).await;
+        let client = fake.client().await;
+        tokio::time::pause();
+        let (asked, mut pause) = (Instant::now(), Pause::default());
+        tokio::join!(client.rest(&mut pause), async { client.close() });
+        assert!(asked.elapsed().is_zero(), "{:?}", asked.elapsed());
+        client.rest(&mut pause).await;
+        assert!(asked.elapsed().is_zero(), "{:?}", asked.elapsed());
     }
 }

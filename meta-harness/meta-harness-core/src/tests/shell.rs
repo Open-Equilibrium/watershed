@@ -1,5 +1,6 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
@@ -120,25 +121,67 @@ async fn news_that_make_no_sense_change_nothing_and_later_ones_still_arrive() {
     let (fake, _) = listing(vec![thread("a", "a")]).await;
     let client = fake.client().await;
     assert_eq!(titles(&client).await, ["a"]);
-    let odd = [json!(5), json!("text"), json!(null), json!([1])];
-    let within_fields = odd.iter().flat_map(|odd| {
-        ["snapshot", "project", "thread", "projectId", "threadId"].map(|key| json!({ key: odd }))
-    });
-    let mut news: Vec<Value> = within_fields.chain(odd.iter().cloned()).collect();
-    news.push(json!({"snapshot": {"projects": 5}, "resolvedRepositoryIdentityRoots": []}));
+    let before = shell_snapshot(&client).await.unwrap()["snapshot"].clone();
+    let valid = [
+        json!({"kind": "snapshot", "snapshot": {"threads": []}}),
+        json!({"kind": "snapshot", "resolvedRepositoryIdentityRoots": [],
+            "snapshot": {"projects": []}}),
+        json!({"kind": "project.updated", "project": {"id": "p"}}),
+        json!({"kind": "project.removed", "projectId": "p"}),
+        json!({"kind": "thread.updated", "location": "active", "thread": {"id": "a"}}),
+        json!({"kind": "thread.updated", "location": "archive", "thread": {"id": "a"}}),
+        json!({"kind": "thread.removed", "location": "active", "threadId": "a"}),
+    ];
+    let odd = [json!(5), json!("odd"), json!(null), json!([1]), json!({})];
+    let fields = [
+        "/snapshot",
+        "/snapshot/threads",
+        "/snapshot/projects",
+        "/project",
+        "/project/id",
+        "/projectId",
+        "/thread",
+        "/thread/id",
+        "/threadId",
+    ];
+    let mut news: Vec<Value> = odd.to_vec();
+    for (event, field) in valid
+        .iter()
+        .flat_map(|event| fields.map(|field| (event, field)))
+    {
+        for odd in &odd {
+            let mut event = event.clone();
+            let names_another =
+                (field.ends_with("Id") || field.ends_with("/id")) && odd.is_string();
+            if let Some(value) = event.pointer_mut(field)
+                && !names_another
+            {
+                *value = odd.clone();
+                news.push(event);
+            }
+        }
+    }
     news.push(updated(thread("b", "b")));
     fake.push(SHELL, news);
     shows(&client, &["a", "b"]).await;
+    let mut after = shell_snapshot(&client).await.unwrap()["snapshot"].clone();
+    after["threads"].as_array_mut().unwrap().pop();
+    assert_eq!(after, before);
     assert_eq!(fake.payloads(SHELL).len(), 1);
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_shell_that_ends_after_each_snapshot_is_asked_for_again_slowly_and_told_once() {
+    let asks: Arc<Mutex<Vec<Instant>>> = Arc::default();
+    let log = asks.clone();
     let fake = Fake::start(move |tag, _, id| match tag {
-        SHELL => vec![
-            chunk(id, vec![snapshot(&[thread("a", "a")])]),
-            ok(id, json!({})),
-        ],
+        SHELL => {
+            log.lock().unwrap().push(Instant::now());
+            vec![
+                chunk(id, vec![snapshot(&[thread("a", "a")])]),
+                ok(id, json!({})),
+            ]
+        }
         _ => vec![],
     })
     .await;
@@ -151,15 +194,16 @@ async fn a_shell_that_ends_after_each_snapshot_is_asked_for_again_slowly_and_tol
         };
         follower.follow_shell(count).await;
     });
-    fake.received(SHELL, 2).await;
-    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-    assert_eq!(fake.payloads(SHELL).len(), 2);
-    assert_eq!(told.load(Ordering::SeqCst), 1);
+    fake.received(SHELL, 3).await;
     client.close();
-    let ended = tokio::time::timeout(std::time::Duration::from_millis(500), following).await;
-    ended
-        .expect("a closed client ends the pause between two asks")
-        .unwrap();
+    within("the end of the follower", following).await.unwrap();
+    let asks = asks.lock().unwrap();
+    let pauses = [asks[1] - asks[0], asks[2] - asks[1]];
+    assert!(
+        pauses[0] >= Duration::from_secs(1) && pauses[1] >= Duration::from_secs(2),
+        "{pauses:?}"
+    );
+    assert_eq!(told.load(Ordering::SeqCst), 1);
 }
 
 #[tokio::test(flavor = "multi_thread")]
