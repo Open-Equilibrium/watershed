@@ -2,12 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../diff/revert_dialog.dart';
-import '../format.dart';
+import '../links/thread_link.dart';
 import '../rust/api/events.dart';
+import '../rust/api/timeline.dart';
 import '../session/assistant_citation.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
@@ -19,12 +19,21 @@ import '../workspace/workspace_state.dart';
 import 'app_embed.dart';
 import 'work_rows.dart';
 import 'citation_text.dart';
+import 'event_rows.dart';
+import 'folded_text.dart';
+import 'host_picture.dart';
+import 'image_viewer.dart';
 import 'html_render.dart';
 import 'html_render_webkit.dart';
 import 'agent_chat.dart';
+import 'media_tile.dart';
+import 'message_actions.dart';
 import 'plan_card.dart';
+import 'sent_files.dart';
 import 'sent_text.dart';
 import 'task_list_row.dart';
+
+const _pictureBound = 480.0;
 
 class ItemTile extends StatelessWidget {
   const ItemTile({
@@ -46,25 +55,62 @@ class ItemTile extends StatelessWidget {
 
   static HtmlRenderView renderView = webKitHtmlRenderView;
 
-  void _cite(String selected) {
+  AssistantCitation? _citation(String selected, String source) {
     final thread = state.thread.session?.id;
     final environment = state.thread.key.environment;
     final message = item.messageId;
-    if (thread == null || environment == null) return;
-    final cite = message == null
+    if (thread == null || environment == null || message == null) return null;
+    return citationOf(
+      environmentId: environment,
+      threadId: thread,
+      messageId: message,
+      source: source,
+      selected: selected,
+    );
+  }
+
+  String? get _promptLink {
+    final environment = state.thread.key.environment;
+    final message = item.messageId;
+    return environment == null || message == null
         ? null
-        : citationOf(
-            environmentId: environment,
-            threadId: thread,
-            messageId: message,
-            source: chatMarkdownPlainText(item.text.value),
-            selected: selected,
-          );
+        : threadLinkOf((
+            environment: environment,
+            thread: state.thread.key.thread,
+            message: message,
+          ));
+  }
+
+  void _cited(String selected, ValueChanged<AssistantCitation> use) {
+    final cite = _citation(selected, chatMarkdownPlainText(item.text.value));
     if (cite == null) {
       state.notify(NoticeLevel.info, 'That selection cannot be cited.');
       return;
     }
-    state.addCitation(cite);
+    use(cite);
+  }
+
+  void _cite(String selected) => _cited(selected, state.addCitation);
+
+  ValueChanged<String>? _askAside() {
+    final thread = state.thread;
+    if (thread.sideChatRefusal != null) return null;
+    return (selected) => _cited(
+      selected,
+      (cite) => unawaited(
+        thread.startSideChat(draft: '${assistantCitationLink(cite)} '),
+      ),
+    );
+  }
+
+  void _reply() {
+    final source = chatMarkdownPlainText(item.text.value);
+    final cite = _citation(quotedStart(source), source);
+    if (cite == null) {
+      state.notify(NoticeLevel.info, 'That response cannot be replied to.');
+      return;
+    }
+    state.composerDrafts.replyTo(cite);
   }
 
   Widget _sentText(String text, TextStyle? prose) {
@@ -112,12 +158,93 @@ class ItemTile extends StatelessWidget {
     };
   }
 
-  Widget _markdown(String text, {ValueChanged<String>? onCite}) {
+  bool get _stops =>
+      item.kind == BridgeItemKind.error || item.kind == BridgeItemKind.event;
+
+  VoidCallback? get _retry {
+    final thread = state.thread;
+    final retryable = thread.turns.value.any(
+      (turn) => turn.number == item.turn && turn.retryable,
+    );
+    return retryable ? () => unawaited(thread.retrySetup(item.turn)) : null;
+  }
+
+  Widget? _time(int? atMs) =>
+      atMs == null ? null : MessageTime(atMs, now: state.clock());
+
+  Widget _picture(
+    BuildContext context,
+    List<MarkdownPicture> pictures,
+    int index,
+  ) {
+    final session = state.thread.session;
+    String? playable(MarkdownPicture picture) => playableType(
+      hostPath(picture.source) ?? Uri.tryParse(picture.source)?.path ?? '',
+    );
+    HostPicture? hosted(MarkdownPicture picture) =>
+        switch (hostPath(picture.source)) {
+          final path? when session != null && playable(picture) == null =>
+            HostPicture(
+              session,
+              '${item.id} $path',
+              (session) => session.fileMedia(path),
+            ),
+          _ => null,
+        };
+    final (:source, :name) = pictures[index];
+    if (playable(pictures[index]) case final type?) {
+      final path = hostPath(source);
+      if (path == null || session == null) {
+        return PictureUnavailable(name, what: mediaUnavailable(type));
+      }
+      return MediaTile(
+        key: ValueKey((item.id, path)),
+        name: name.isEmpty ? path.split(RegExp(r'[/\\]')).last : name,
+        type: type,
+        load: () async => (await session.fileMedia(path)).bytes,
+        onDownload: () => unawaited(state.thread.downloadMedia(path)),
+      );
+    }
+    final size = item.facts.value.sizes
+        .where((size) => size.source == source)
+        .firstOrNull;
+    return PictureView(
+      name: name,
+      picture: hosted(pictures[index]),
+      bound: _pictureBound,
+      size: size == null
+          ? null
+          : Size(size.width.toDouble(), size.height.toDouble()),
+      onOpen: () => unawaited(
+        showImageViewer(
+          context,
+          index: pictures.take(index).map(hosted).nonNulls.length,
+          images: () => [
+            for (final each in pictures)
+              if (hosted(each) case final picture?)
+                (
+                  name: each.name,
+                  picture: picture,
+                  onDraw: null,
+                  onDownload: () => unawaited(
+                    state.thread.downloadMedia(hostPath(each.source)!),
+                  ),
+                ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _markdown(BuildContext context, String text, {bool cites = false}) {
     final workspace = this.workspace;
     return MarkdownView(
       text: text,
       chat: true,
-      onCite: onCite,
+      onCite: cites ? _cite : null,
+      askAside: cites ? _askAside : null,
+      runnable: item.outcome.value != null,
+      picture: (pictures, index) => _picture(context, pictures, index),
       embed: workspace == null
           ? null
           : (page, block, link) => AppEmbed(
@@ -144,6 +271,8 @@ class ItemTile extends StatelessWidget {
         item.render,
         item.sent,
         item.steer,
+        item.facts,
+        if (_stops) thread.turns,
       ]),
       builder: (context, _) {
         final text = item.text.value;
@@ -156,7 +285,7 @@ class ItemTile extends StatelessWidget {
                 'T3 Code',
                 style: smallStyle(ws.textMuted, WsMetrics.fwMedium),
               ),
-              _markdown(sent),
+              _markdown(context, sent),
             ],
           );
         }
@@ -176,71 +305,84 @@ class ItemTile extends StatelessWidget {
           return OpeningLine(state: state, item: item);
         }
         return switch (item.kind) {
-          BridgeItemKind.userMessage => _HoverActions(
+          BridgeItemKind.userMessage => HoverActions(
             end: true,
             message: Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 if (!continuesSteer)
                   if (item.steer.value case final steer?) _SteerMarker(steer),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: Container(
-                    constraints: const BoxConstraints(
-                      maxWidth: readingWidth * 0.8,
+                if (item.facts.value.files.isNotEmpty)
+                  Padding(
+                    padding: EdgeInsets.only(
+                      bottom: text.trim().isEmpty ? 0 : WsMetrics.space1,
                     ),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: WsMetrics.space5,
-                      vertical: WsMetrics.space4,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: context.look.chatWidth.bubble,
+                      ),
+                      child: SentFiles(
+                        state: state,
+                        files: item.facts.value.files,
+                      ),
                     ),
-                    decoration: roundedBox(ws.hover),
-                    child: _sentText(text, prose),
                   ),
-                ),
+                if (text.trim().isNotEmpty || item.facts.value.files.isEmpty)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: Container(
+                      constraints: BoxConstraints(
+                        maxWidth: context.look.chatWidth.bubble,
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: WsMetrics.space5,
+                        vertical: WsMetrics.space4,
+                      ),
+                      decoration: roundedBox(ws.hover),
+                      child: FoldedText(
+                        color: ws.hover,
+                        child: _sentText(text, prose),
+                      ),
+                    ),
+                  ),
               ],
             ),
             actions: [
-              GhostButton(
-                label: 'Edit from here',
+              ?_time(item.facts.value.atMs),
+              LiquidIconButton(
+                icon: LucideIcons.pencil,
+                tooltip: 'Edit from here',
                 onPressed: () =>
                     unawaited(confirmRevert(context, thread, item.turn)),
               ),
-              GhostButton(
-                label: 'Copy message',
-                onPressed: () =>
-                    unawaited(Clipboard.setData(ClipboardData(text: text))),
-              ),
+              CopyMessage(text),
+              if (_promptLink case final link?) CopyPromptLink(link),
             ],
           ),
           BridgeItemKind.assistantMessage => switch (replyPlace) {
-            null => _markdown(text, onCite: _cite),
-            final place => _HoverActions(
+            null => _markdown(context, text, cites: true),
+            final place => HoverActions(
               end: false,
               alwaysVisible: place.alwaysVisible,
-              message: _markdown(text, onCite: _cite),
+              message: _markdown(context, text, cites: true),
               actions: [
-                LiquidIconButton(
-                  icon: LucideIcons.copy,
-                  tooltip: 'Copy message',
-                  onPressed: () =>
-                      unawaited(Clipboard.setData(ClipboardData(text: text))),
-                ),
+                CopyMessage(text),
                 if (item.outcome.value != null) ...[
-                  LiquidIconButton(
-                    icon: LucideIcons.reply,
-                    tooltip: 'Reply to this response',
-                    onPressed: () =>
-                        state.composerDrafts.replace(_quoted(text)),
-                  ),
                   LiquidIconButton(
                     icon: LucideIcons.gitFork,
                     tooltip: 'Fork from this response',
                     onPressed: () => unawaited(thread.fork(item.turn)),
                   ),
+                  LiquidIconButton(
+                    icon: LucideIcons.reply,
+                    tooltip: 'Reply to this response',
+                    onPressed: _reply,
+                  ),
+                  ?_time(
+                    item.facts.value.atMs ??
+                        (place.last ? _endedAt(state, item.turn) : null),
+                  ),
                 ],
-                if (place.last)
-                  if (_endedAt(state, item.turn) case final ended?)
-                    Text(formatClockMs(ended), style: smallStyle(ws.textMuted)),
               ],
             ),
           },
@@ -249,10 +391,19 @@ class ItemTile extends StatelessWidget {
             text,
             info: !item.warning,
           ),
-          BridgeItemKind.error => _ErrorRow(text: text),
+          BridgeItemKind.error => _ErrorRow(text: text, onRetry: _retry),
           BridgeItemKind.taskList => TaskListRow(item: item),
-          BridgeItemKind.proposedPlan => PlanCard(text: text),
-          _ => ToolRow(item: item),
+          BridgeItemKind.proposedPlan => PlanCard(text: text, state: state),
+          BridgeItemKind.event => EventRow(
+            state: state,
+            item: item,
+            onOpenThread: (id) => unawaited(thread.openRelated(id)),
+            onRetry:
+                item.facts.value.event?.kind == BridgeChatEventKind.interrupted
+                ? _retry
+                : null,
+          ),
+          _ => ToolRow(item: item, output: thread.commandOutput),
         };
       },
     );
@@ -292,68 +443,31 @@ class _SteerMarker extends StatelessWidget {
   }
 }
 
-String _quoted(String text) =>
-    '${text.trimRight().split('\n').map((line) => line.isEmpty ? '>' : '> $line').join('\n')}\n\n';
-
 int? _endedAt(SessionState state, int turn) => state.thread.turns.value
     .where((item) => item.number.toInt() == turn)
     .firstOrNull
     ?.endedMs
     ?.toInt();
 
-class _HoverActions extends StatefulWidget {
-  const _HoverActions({
-    required this.end,
-    required this.message,
-    required this.actions,
-    this.alwaysVisible = false,
-  });
-
-  final bool end;
-  final Widget message;
-  final List<Widget> actions;
-  final bool alwaysVisible;
-
-  @override
-  State<_HoverActions> createState() => _HoverActionsState();
-}
-
-class _HoverActionsState extends State<_HoverActions> {
-  bool _hovered = false;
-
-  @override
-  Widget build(BuildContext context) => MouseRegion(
-    onEnter: (_) => setState(() => _hovered = true),
-    onExit: (_) => setState(() => _hovered = false),
-    child: Column(
-      crossAxisAlignment: widget.end
-          ? CrossAxisAlignment.end
-          : CrossAxisAlignment.start,
-      children: [
-        widget.message,
-        Opacity(
-          opacity: _hovered || widget.alwaysVisible ? 1 : 0,
-          child: IgnorePointer(
-            ignoring: !_hovered && !widget.alwaysVisible,
-            child: Wrap(
-              alignment: widget.end ? WrapAlignment.end : WrapAlignment.start,
-              children: widget.actions,
-            ),
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
 class _ErrorRow extends StatelessWidget {
-  const _ErrorRow({required this.text});
+  const _ErrorRow({required this.text, this.onRetry});
 
   final String text;
+  final VoidCallback? onRetry;
 
   @override
-  Widget build(BuildContext context) =>
-      WarningNotice(_errorMessage(text), danger: true);
+  Widget build(BuildContext context) => WarningNotice(
+    _errorMessage(text),
+    danger: true,
+    actions: [
+      if (onRetry != null)
+        SecondaryButton(
+          icon: LucideIcons.rotateCcw,
+          label: 'Retry',
+          onPressed: onRetry,
+        ),
+    ],
+  );
 
   static String _errorMessage(String text) {
     try {

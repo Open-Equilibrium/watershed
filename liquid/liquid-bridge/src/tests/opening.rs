@@ -5,7 +5,7 @@ use std::sync::Mutex;
 use super::space::{mutation, query};
 use super::workspace::Folder;
 use crate::api::replica::LiquidWorkspace;
-use crate::keys::{KEY_NAME_FILE, Keys, path_name};
+use crate::keys::{KEY_NAME_FILE, Keys, path_name, replica_key};
 
 #[derive(Default)]
 pub(super) struct Memory(Mutex<HashMap<String, [u8; 32]>>);
@@ -18,12 +18,12 @@ impl Memory {
 }
 
 #[derive(Default)]
-struct Scripted<'a> {
-    inner: Option<&'a Memory>,
-    key: Option<[u8; 32]>,
-    refuse_write: bool,
-    refuse_delete: bool,
-    unreadable: Option<String>,
+pub(super) struct Scripted<'a> {
+    pub(super) inner: Option<&'a Memory>,
+    pub(super) key: Option<[u8; 32]>,
+    pub(super) refuse_write: bool,
+    pub(super) refuse_delete: bool,
+    pub(super) unreadable: Option<String>,
 }
 
 impl Keys for Scripted<'_> {
@@ -204,6 +204,27 @@ fn a_missing_replica_is_reported_and_takes_only_its_own_closed_file() {
 }
 
 #[test]
+fn a_creation_cut_off_before_the_workspace_file_existed_is_finished_by_the_next_open() {
+    let folder = Folder::new("cut-off");
+    std::fs::create_dir_all(&folder.0).unwrap();
+    let keys = Memory::default();
+    let refusing = Scripted {
+        inner: Some(&keys),
+        refuse_write: true,
+        ..Scripted::default()
+    };
+    assert!(replica_key(&folder.0, &refusing, false).is_err());
+    let made = replica_key(&folder.0, &keys, false).unwrap();
+    assert!(!is_missing(&folder, &keys), "nothing was in it yet");
+    assert_eq!(reopen(&folder, &keys), Ok(0));
+    assert_eq!(keys.only(), Some(made));
+
+    std::fs::remove_file(folder.0.join("replica.db")).unwrap();
+    assert!(is_missing(&folder, &keys));
+    assert!(reopen(&folder, &keys).unwrap_err().contains("is missing"));
+}
+
+#[test]
 fn adopting_a_file_at_the_old_staging_path_keeps_it_and_its_log() {
     let folder = Folder::new("adopt-staged");
     let keys = Memory::default();
@@ -255,7 +276,7 @@ fn a_staging_folder_a_crashed_adoption_left_is_removed_once_no_session_holds_the
 #[test]
 #[ignore = "needs the operating system's keychain"]
 fn the_keychain_keeps_a_replica_key() {
-    let keychain = crate::keys::Keychain;
+    let keychain = crate::keys::REPLICA_KEYS;
     let name = "liquid-bridge-test";
     keychain.delete(name).unwrap();
     assert_eq!(keychain.read(name).unwrap(), None);

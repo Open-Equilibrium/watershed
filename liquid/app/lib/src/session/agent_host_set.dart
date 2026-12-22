@@ -3,24 +3,28 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../agent_hosts/agent_hosts.dart';
-import '../rust/api/events.dart';
 import 'backend.dart';
+import 'host_notices.dart';
 
 class AgentHostSet {
-  AgentHostSet(this._announced);
+  AgentHostSet(this._announced, this._threadsChanged);
 
   final void Function() _announced;
+  final void Function(String? address) _threadsChanged;
   final _hosts =
       <
         String?,
         ({
           HostBackend backend,
           String environment,
-          StreamSubscription<BridgeEvent> announcements,
+          List<StreamSubscription<Object?>> heard,
         })
       >{};
   final _machines = <String?, String>{};
   final _names = <String?, String>{};
+  final _environments = <String?, String>{};
+
+  final notices = HostNotices();
 
   final problems = ValueNotifier<Map<String?, String>>(const {});
 
@@ -39,6 +43,8 @@ class AgentHostSet {
       {..._hosts.keys, ...problems.value.keys}.toList();
 
   String? environmentOf(String? address) => _hosts[address]?.environment;
+
+  String? lastEnvironmentOf(String? address) => _environments[address];
 
   String? environmentAt(HostBackend host) => _hosts.values
       .where((known) => identical(known.backend, host))
@@ -66,10 +72,18 @@ class AgentHostSet {
     String environment,
   ) {
     close(address);
+    _environments[address] = environment;
     _hosts[address] = (
       backend: host,
       environment: environment,
-      announcements: host.agentAnnouncements().listen((_) => _announced()),
+      heard: [
+        host.agentAnnouncements().listen((_) => _announced()),
+        host.threadChanges().listen((_) => _threadsChanged(address)),
+        host.notices().listen(
+          (told) => notices.put(address, told),
+          onError: (Object _) => notices.remove(address),
+        ),
+      ],
     );
     if (machine == null) {
       _machines.remove(address);
@@ -80,8 +94,12 @@ class AgentHostSet {
 
   void close(String? address) {
     final host = _hosts.remove(address);
-    host?.announcements.cancel();
-    host?.backend.close();
+    if (host == null) return;
+    notices.remove(address);
+    for (final heard in host.heard) {
+      heard.cancel();
+    }
+    host.backend.close();
   }
 
   void closeAll() => connected.forEach(close);

@@ -164,10 +164,10 @@ Future<PdfPages> _openThroughChannel(Uint8List bytes) async {
         'from': [from.dx, from.dy],
         'to': [to.dx, to.dy],
       });
-      return PdfText(
-        [for (final rect in answer['rects'] as List? ?? const []) _rect(rect as List)],
-        answer['text'] as String? ?? '',
-      );
+      return PdfText([
+        for (final rect in answer['rects'] as List? ?? const [])
+          _rect(rect as List),
+      ], answer['text'] as String? ?? '');
     },
   );
 }

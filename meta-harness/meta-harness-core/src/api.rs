@@ -1,12 +1,14 @@
 use serde::{Deserialize, Serialize};
 
-use crate::config::{Block, Blocks, Change, Follows, ValueKind};
+use crate::config::{
+    Block, Blocks, Change, Follows, McpServer, ServerTools, SetChoice, Sets, ToolChanges, ValueKind,
+};
 use crate::files::ContentQuery;
 use crate::hosts::{Access, ClientKind};
 use crate::{
     GitActionRequest, HostSettingsPatch, ModelChoice, ModelFavorite, Outgoing, Permissions,
-    ProjectSettingsPatch, PullRequestQuery, ReviewVerdict, StartThread, ThreadChange,
-    ThreadSummary,
+    ProjectSettingsPatch, PullRequestQuery, ReviewVerdict, Secret, StartThread, ThreadChange,
+    ThreadSummary, UsageAnswer, UsagePeriod, UsagePriceChange, UsageRead,
 };
 
 pub const CLIENT_HEADER: &str = "meta-harness-client";
@@ -15,7 +17,7 @@ pub const API_HEADER: &str = "meta-harness-api";
 
 pub const PAIRING_HEADER: &str = "meta-harness-pairing";
 
-pub const API_VERSION: u32 = 27;
+pub const API_VERSION: u32 = 43;
 
 pub const UNKNOWN_REQUEST: &str = "Meta-Harness does not understand this request";
 
@@ -26,14 +28,14 @@ pub(crate) const PREVIEW_QUEUE: usize = 16;
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct Pairing {
     pub name: String,
-    pub token: String,
+    pub token: Secret,
     pub access: Access,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct T3Pairing {
     pub url: String,
-    pub code: String,
+    pub code: Secret,
     pub environment: String,
     pub label: String,
 }
@@ -94,6 +96,7 @@ pub(crate) enum AgentsCall {
         icon: Option<String>,
         model: Option<crate::ModelChoice>,
         permissions: Option<crate::Permissions>,
+        set: Option<SetChoice>,
     },
     Instructions(String),
     SetInstructions {
@@ -131,6 +134,14 @@ pub(crate) enum HostCall {
     SetTextGenerationModel(ModelChoice),
     SourceControlWriterModel,
     SetSourceControlWriterModel(Option<ModelChoice>),
+    FallbackModel,
+    SetFallbackModel(Option<ModelChoice>),
+    ModelFallback {
+        #[serde(flatten)]
+        wanted: ModelChoice,
+        #[serde(default)]
+        root: Option<String>,
+    },
     Favorites,
     SetFavorites(Vec<ModelFavorite>),
     HostSettings,
@@ -143,12 +154,35 @@ pub(crate) enum HostCall {
         patch: ProjectSettingsPatch,
     },
     ProviderStatuses,
+    UpdateProvider(String),
+    ForceStop(String),
+    ChangeTask {
+        id: String,
+        change: crate::TaskChange,
+    },
+    ToolApprovals,
+    RevokeToolApprovals(Vec<crate::ToolApproval>),
+    RefreshProvider(String),
     Usage {
-        days: u32,
-        time_zone: String,
+        period: UsagePeriod,
+        #[serde(default)]
+        how: UsageRead,
     },
     UsageLimits {
         fresh: bool,
+    },
+    UsagePrices,
+    SetUsagePrices(Vec<UsagePriceChange>),
+    SetUsageAccess {
+        instance: String,
+        allowed: bool,
+        #[serde(default)]
+        how: UsageAnswer,
+    },
+    UseResetCredit {
+        instance: String,
+        #[serde(default)]
+        credit_id: Option<String>,
     },
     Workflows,
     WorkflowRun(String),
@@ -169,14 +203,27 @@ pub(crate) enum HostCall {
     Catalog {
         cwd: String,
         instance: String,
+        #[serde(default)]
+        set: SetChoice,
+        #[serde(default)]
+        changes: ToolChanges,
     },
     Projects,
     GitProjects,
     GitHubStatus,
+    GitHubAccounts,
+    SetGitHubAccount(crate::AccountRule),
+    SetGitHubHost {
+        host: String,
+        on: bool,
+    },
     LookupRepository {
         repository: String,
     },
     Threads,
+    SearchThreads {
+        query: String,
+    },
     CloneProject {
         remote_url: String,
         path: String,
@@ -209,12 +256,20 @@ pub(crate) enum HostsCall {
     },
     Carry {
         thread: String,
-        carry: crate::agents::AgentCarry,
+        carry: Box<crate::agents::AgentCarry>,
+    },
+    CarryTools {
+        thread: String,
+        tools: crate::CarriedTools,
+    },
+    Adopted {
+        thread: String,
+        handoff: String,
     },
     Revoke(String),
     Add {
         address: String,
-        code: String,
+        code: Secret,
         access: Option<Access>,
     },
     List,
@@ -227,11 +282,12 @@ pub(crate) enum ProjectCall {
     Threads,
     Start(StartThread),
     Open(String),
-    OnlyThreadInWorktree(ThreadSummary),
+    OnlyThreadInWorktree(Box<ThreadSummary>),
     Delete {
-        thread: ThreadSummary,
+        thread: Box<ThreadSummary>,
         worktree: bool,
     },
+    DeleteUnused(String),
     Archive {
         thread: String,
         archived: bool,
@@ -243,9 +299,6 @@ pub(crate) enum ProjectCall {
     Change {
         thread: String,
         change: ThreadChange,
-    },
-    Search {
-        query: String,
     },
     MoveThread {
         thread: String,
@@ -287,8 +340,13 @@ pub(crate) enum ThreadCall {
         #[serde(default)]
         thread: Option<String>,
     },
+    SideChat(Option<String>),
     SetPermissions(Permissions),
     SetModel(ModelChoice),
+    SetTools {
+        set: SetChoice,
+        changes: ToolChanges,
+    },
     SendQueuedNow(u64),
     EditQueued {
         turn: u64,
@@ -306,7 +364,7 @@ pub(crate) enum ThreadCall {
     Dismiss(String),
     AnswerSecret {
         request: String,
-        values: Vec<(String, crate::Secret)>,
+        values: Vec<(String, Secret)>,
     },
     DeclineSecret(String),
     SetBranch {
@@ -373,13 +431,23 @@ pub(crate) enum ThreadCall {
         reveal: bool,
     },
     ReadAsset(String),
+    ReadMedia(crate::Media),
+    RecoverFromLimit {
+        resume: Option<bool>,
+        snooze: Option<bool>,
+    },
     SearchFiles(ContentQuery),
     SetAutomationEnabled {
         id: String,
         enabled: bool,
     },
+    SetAutomationDelivery {
+        id: String,
+        delivery: crate::Delivery,
+    },
     RunAutomationNow(String),
     Visit,
+    RestartSession,
     UsageLimits,
     Editors,
     OpenInEditor(String),
@@ -394,16 +462,34 @@ pub(crate) enum ThreadCall {
     HandoffStart {
         environment_id: String,
         project_id: Option<String>,
+        #[serde(default)]
+        request: Option<String>,
     },
     HandoffCancel,
+    HandoffDecline(String),
+    LinkDecline(String),
     HandoffAdopt,
+    CancelSetup,
+    RetrySetup(u64),
+    MoveQueued {
+        turn: u64,
+        before: Option<u64>,
+    },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Checkout {
     Project(String),
-    Thread { root: String, id: String },
+    Thread {
+        root: String,
+        id: String,
+    },
+    Repository {
+        root: String,
+        id: String,
+        repository: String,
+    },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -431,6 +517,8 @@ pub(crate) enum GitCall {
     Pull,
     BranchDiff(bool, Option<String>),
     UncommittedDiff(bool),
+    BranchCommits(Option<String>),
+    CommitDiff(bool, String),
     ResolvePullRequest(String),
     CheckOutPullRequest {
         reference: String,
@@ -445,22 +533,56 @@ pub(crate) enum GitCall {
     PullRequest(u64),
     RunPullRequestAction {
         number: u64,
-        action: String,
-        merge_method: Option<String>,
-        update_method: Option<String>,
-        expected_head_sha: Option<String>,
+        #[serde(flatten)]
+        action: crate::PullRequestAction,
     },
+    PullRequestSizes(Vec<crate::PullRequestAt>),
+    ForgetPullRequest(u64),
+    UpdatePullRequest {
+        number: u64,
+        edit: crate::PullRequestEdit,
+    },
+    ReactToPullRequest {
+        number: u64,
+        subject: Option<String>,
+        content: String,
+        reacted: bool,
+    },
+    ReviewerCandidates {
+        number: u64,
+        query: Option<String>,
+    },
+    RequestReviewers {
+        number: u64,
+        reviewers: Vec<(String, String)>,
+        requested: bool,
+    },
+    LabelCandidates(u64),
+    SetPullRequestLabels {
+        number: u64,
+        labels: Vec<String>,
+        applied: bool,
+    },
+    PullRequestStack(u64),
     PullRequestWorktree(String),
     PullRequestFiles {
         number: u64,
         commit: Option<String>,
     },
-    PullRequestTimeline(u64),
+    PullRequestActivity(u64),
+    PullRequestArtifacts(crate::ArtifactPage),
+    PullRequestArtifactHtml {
+        at: crate::ArtifactPage,
+        artifact: u64,
+        updated: String,
+    },
     SubmitReview {
         number: u64,
         verdict: ReviewVerdict,
         body: String,
         comments: Vec<crate::LineComment>,
+        #[serde(default)]
+        expected_head_sha: Option<String>,
     },
     PullRequestThreads(u64),
     PullRequestThreadComments {
@@ -543,14 +665,16 @@ pub(crate) enum ConfigCall {
         server: String,
         kind: ValueKind,
         key: String,
-        value: crate::Secret,
+        value: Secret,
     },
     Follows,
     Follow(Follows),
     Apply {
         workspace: Follows,
         blocks: Blocks,
+        sets: Option<Box<Sets>>,
         overwrite: Vec<Block>,
+        leave: Vec<Block>,
     },
     Compare {
         workspace: String,
@@ -561,6 +685,22 @@ pub(crate) enum ConfigCall {
         text: String,
         mcp_server: bool,
     },
+    Sets,
+    Versions,
+    SetVersionCheck(bool),
+    FixVersion(McpServer),
+    SetThreads,
+    ToolChoice {
+        server: String,
+        thread: String,
+    },
+    SawTools {
+        server: String,
+        given: String,
+        tools: ServerTools,
+    },
+    LookUpTools(String),
+    ServerTools,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -571,6 +711,9 @@ pub(crate) enum Stream {
         id: String,
     },
     AgentAnnouncements,
+    ThreadChanges,
+    HostNotices,
+    ScheduledTasks,
     Servers {
         root: String,
         id: String,
@@ -594,6 +737,11 @@ pub(crate) enum Stream {
         terminal: String,
         cols: u16,
         rows: u16,
+    },
+    CommandOutput {
+        root: String,
+        id: String,
+        item: crate::event::ItemId,
     },
     Preview {
         root: String,

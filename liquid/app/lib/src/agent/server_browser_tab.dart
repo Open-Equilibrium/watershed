@@ -5,6 +5,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../browser/browser_defaults.dart';
 import '../browser/browser_engine.dart';
 import '../browser/server_input.dart';
 import '../browser/server_tabs.dart';
@@ -33,8 +34,10 @@ class ServerBrowserTab extends StatefulWidget {
     required this.onError,
     this.onFloat,
     this.decode = decodeFrame,
+    this.defaults = const BrowserDefaults(),
   });
 
+  final BrowserDefaults defaults;
   final SessionBackend session;
   final BridgeServerBrowserTab tab;
   final VoidCallback onMoveHere;
@@ -117,7 +120,11 @@ class _ServerBrowserTabState extends State<ServerBrowserTab> {
   void _toggleDeviceToolbar(Size body) {
     final viewport = deviceViewport(widget.tab.viewport);
     _resize(
-      serverViewport(viewport == null ? responsiveDeviceViewport(body) : null),
+      serverViewport(
+        viewport == null
+            ? widget.defaults.viewport ?? responsiveDeviceViewport(body)
+            : null,
+      ),
     );
   }
 
@@ -153,6 +160,7 @@ class _ServerBrowserTabState extends State<ServerBrowserTab> {
                 address: _address,
                 focus: _focus,
                 onError: widget.onError,
+                search: widget.defaults.searchTemplate,
                 navigate: (url) =>
                     _view.send({'type': 'navigate', 'url': url.toString()}),
                 actions: [

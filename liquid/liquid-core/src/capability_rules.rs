@@ -3,7 +3,8 @@ use std::collections::BTreeSet;
 use crate::Error;
 
 pub(crate) const SKILL_FILE: &str = "SKILL.md";
-const MAX_NAME: usize = 64;
+pub(crate) const MAX_NAME: usize = 64;
+const MAX_MCP_NAME: usize = 48;
 const MAX_TEXT: usize = 256 * 1024;
 const MAX_PATH: usize = 255;
 const MAX_DESCRIPTION: usize = 1024;
@@ -44,11 +45,40 @@ pub(crate) fn check_host_name(name: &str) -> Result<(), Error> {
     )
 }
 
-pub(crate) fn check_description(text: &str) -> Result<(), Error> {
-    if text.chars().count() > MAX_DESCRIPTION || text.contains(['\n', '\r', '\0']) {
+pub(crate) fn check_mcp_server(name: &str) -> Result<(), Error> {
+    let fine = name.len() <= MAX_MCP_NAME
+        && name.starts_with(|first: char| first.is_ascii_lowercase())
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"-_".contains(&b));
+    if fine {
+        Ok(())
+    } else {
         Err(refused(
-            "A skill's description is one line of at most 1024 characters.",
+            "An MCP server's name is 1 to 48 lowercase letters, digits, - or _, and starts with a letter.",
         ))
+    }
+}
+
+pub(crate) fn check_line(what: &str, text: &str, most: usize) -> Result<(), Error> {
+    if (1..=most).contains(&text.len()) && text.trim() == text && !text.contains(char::is_control) {
+        Ok(())
+    } else {
+        Err(refused(&format!(
+            "{what} is one line of 1 to {most} bytes without spaces at its ends."
+        )))
+    }
+}
+
+pub(crate) fn check_label(word: &str, name: &str) -> Result<(), Error> {
+    check_line(&format!("A {word}'s name"), name, MAX_NAME)
+}
+
+pub(crate) fn check_description(word: &str, text: &str) -> Result<(), Error> {
+    if text.chars().count() > MAX_DESCRIPTION || text.contains(['\n', '\r', '\0']) {
+        Err(refused(&format!(
+            "A {word}'s description is one line of at most {MAX_DESCRIPTION} characters."
+        )))
     } else {
         Ok(())
     }

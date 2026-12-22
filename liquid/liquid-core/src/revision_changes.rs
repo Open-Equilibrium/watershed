@@ -62,7 +62,7 @@ pub(crate) fn paths(
     };
     let deps = change.deps().to_vec();
     let mut found: Vec<Vec<String>> = Vec::new();
-    for patch in doc.diff(&deps, &[*hash]) {
+    for patch in doc.diff(&deps, [*hash]) {
         let last = match &patch.action {
             automerge::PatchAction::PutMap { key, .. }
             | automerge::PatchAction::DeleteMap { key } => Some(key.as_str()),
@@ -158,6 +158,7 @@ fn block_kind(name: Option<&str>) -> &'static str {
         Some("whiteboard") => "Whiteboard",
         Some("calculation") => "Calculation",
         Some("chart") => "Chart",
+        Some("conversation") => "Conversation",
         Some("database") => "Table",
         _ => "Block",
     }
@@ -177,6 +178,7 @@ fn summary(doc: &AutoCommit, target: &Target) -> Option<(&'static str, String)> 
                 "Code" => model::code(doc, block)?.text,
                 "Math" => model::math(doc, block)?,
                 "Media" => model::media(doc, block)?.name,
+                "Conversation" => crate::conversation::title(doc, &BlockId::stored(block)),
                 _ => {
                     let mut out = Vec::new();
                     scalars(doc, &obj, &mut out);
@@ -241,7 +243,7 @@ impl<S: Store> Workspace<S> {
                 };
                 let doc = self.doc(document)?;
                 let past = doc.fork_at(deps)?;
-                let now = doc.fork_at(&[*hash])?;
+                let now = doc.fork_at([*hash])?;
                 for (target, _) in &found {
                     let before = summary(&past, target);
                     let after = summary(&now, target);

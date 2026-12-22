@@ -8,6 +8,8 @@ import WebKit
 import webview_flutter_wkwebview
 
 class MainFlutterWindow: NSWindow {
+  private var notifications: ThreadNotifications?
+
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
     let windowFrame = self.frame
@@ -24,10 +26,13 @@ class MainFlutterWindow: NSWindow {
     ).setMethodCallHandler(liquidKey)
     FlutterMethodChannel(
       name: "liquid/clipboard", binaryMessenger: flutterViewController.engine.binaryMessenger
-    ).setMethodCallHandler(readClipboard)
+    ).setMethodCallHandler(clipboardCall)
     pdfChannel = FlutterMethodChannel(
       name: "liquid/pdf", binaryMessenger: flutterViewController.engine.binaryMessenger)
     pdfChannel?.setMethodCallHandler(pdfPages)
+    FlutterMethodChannel(
+      name: "liquid/image", binaryMessenger: flutterViewController.engine.binaryMessenger
+    ).setMethodCallHandler(imageCall)
     FlutterMethodChannel(
       name: "liquid/open", binaryMessenger: flutterViewController.engine.binaryMessenger
     ).setMethodCallHandler(openFilesOrFolders)
@@ -52,6 +57,9 @@ class MainFlutterWindow: NSWindow {
       self?.titleBarCall(call)
       result(nil)
     }
+    notifications = ThreadNotifications(
+      messenger: flutterViewController.engine.binaryMessenger, window: self)
+    incomingLinks.attach(flutterViewController.engine.binaryMessenger)
     logKeysIfAsked()
 
     super.awakeFromNib()
@@ -61,6 +69,11 @@ class MainFlutterWindow: NSWindow {
         [weak self] _ in self?.placeWindowButtons()
       }
     }
+  }
+
+  @objc func windowShouldClose(_ sender: NSWindow) -> Bool {
+    NSApp.terminate(sender)
+    return false
   }
 
   private func titleBarCall(_ call: FlutterMethodCall) {
@@ -73,6 +86,7 @@ class MainFlutterWindow: NSWindow {
       case "None": break
       default: zoom(nil)
       }
+    case "close": performClose(nil)
     default: break
     }
   }
@@ -158,8 +172,33 @@ private func logKeysIfAsked() {
   }
 }
 
-private func readClipboard(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
-  guard call.method == "read" else { return result(FlutterMethodNotImplemented) }
+private func clipboardCall(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+  switch call.method {
+  case "read": result(readClipboard())
+  case "write":
+    guard writeClipboard(call.arguments as? [String: Any] ?? [:]) else {
+      return result(
+        FlutterError(
+          code: "unwritten", message: "The clipboard did not take the copy.", details: nil))
+    }
+    result(nil)
+  default: result(FlutterMethodNotImplemented)
+  }
+}
+
+func writeClipboard(_ flavors: [String: Any], to board: NSPasteboard = .general) -> Bool {
+  let item = NSPasteboardItem()
+  if let text = flavors["text"] as? String { item.setString(text, forType: .string) }
+  if let html = flavors["html"] as? String { item.setString(html, forType: .html) }
+  if let image = flavors["image"] as? FlutterStandardTypedData {
+    item.setData(image.data, forType: .png)
+  }
+  guard !item.types.isEmpty else { return false }
+  board.clearContents()
+  return board.writeObjects([item])
+}
+
+private func readClipboard() -> [String: Any] {
   let board = NSPasteboard.general
   var read: [String: Any] = [:]
   for _ in 0..<3 {
@@ -170,7 +209,7 @@ private func readClipboard(_ call: FlutterMethodCall, result: @escaping FlutterR
       break
     }
   }
-  result(read)
+  return read
 }
 
 private func clipboardFlavors(_ board: NSPasteboard) -> [String: Any] {

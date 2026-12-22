@@ -63,8 +63,7 @@ class DiffComments {
   const DiffComments({
     required this.comments,
     required this.draft,
-    required this.sectionId,
-    required this.sectionTitle,
+    required this.section,
     required this.onSelect,
     required this.onCancel,
     required this.onSubmit,
@@ -82,13 +81,26 @@ class DiffComments {
   final List<BridgeReviewComment> comments;
   final ReviewDraft? draft;
 
-  final String sectionId;
-  final String sectionTitle;
+  final ReviewSection section;
 
   final void Function(String path, int index, {required bool extend}) onSelect;
   final VoidCallback onCancel;
   final ValueChanged<BridgeReviewComment> onSubmit;
   final ValueChanged<BridgeReviewComment> onDelete;
+
+  Iterable<BridgeReviewComment> endingAt(String path, int index) =>
+      comments.where(
+        (comment) =>
+            comment.sectionId == section.id &&
+            comment.filePath == path &&
+            comment.endIndex == index,
+      );
+
+  ({int start, int end})? draftOn(String path) => switch (draft) {
+    final draft? when draft.section == section.id && draft.path == path =>
+      draftRange(draft),
+    _ => null,
+  };
 }
 
 class StackedDiff extends StatefulWidget {
@@ -290,7 +302,7 @@ class _Row extends StatelessWidget {
   Widget build(BuildContext context) {
     final language = languageOf(change.shown);
     final wrap = settings.wordWrap;
-    final rowHeight = UnifiedLineRow.heightIn(MediaQuery.textScalerOf(context));
+    final rowHeight = UnifiedLineRow.heightIn(context);
     Widget sized(Widget row) =>
         wrap ? row : SizedBox(height: rowHeight, child: row);
     final shared = comments;
@@ -343,10 +355,8 @@ class _Row extends StatelessWidget {
   }
 
   bool _selected(int index) {
-    final draft = comments?.draft;
-    if (draft == null || draft.path != change.path) return false;
-    final range = draftRange(draft);
-    return index >= range.start && index <= range.end;
+    final range = comments?.draftOn(change.path);
+    return range != null && index >= range.start && index <= range.end;
   }
 
   void _select(int index) {
@@ -362,10 +372,7 @@ class _Row extends StatelessWidget {
     final shared = comments;
     if (shared == null) return;
     final lines = patch.result.lines;
-    for (final comment in shared.comments) {
-      if (comment.filePath != change.path || comment.endIndex != index) {
-        continue;
-      }
+    for (final comment in shared.endingAt(change.path, index)) {
       yield Padding(
         padding: const EdgeInsets.all(WsMetrics.space3),
         child: ReviewCommentBlock(
@@ -375,16 +382,13 @@ class _Row extends StatelessWidget {
         ),
       );
     }
-    final draft = shared.draft;
-    if (draft == null || draft.path != change.path) return;
-    final range = draftRange(draft);
-    if (range.end != index) return;
+    final range = shared.draftOn(change.path);
+    if (range == null || range.end != index) return;
     yield Padding(
       padding: const EdgeInsets.all(WsMetrics.space3),
       child: ReviewCommentBox(
         rangeLabel: reviewCommentOf(
-          sectionId: shared.sectionId,
-          sectionTitle: shared.sectionTitle,
+          section: shared.section,
           filePath: change.path,
           lines: lines,
           start: range.start,
@@ -396,8 +400,7 @@ class _Row extends StatelessWidget {
         onCancel: shared.onCancel,
         onComment: (text) => shared.onSubmit(
           reviewCommentOf(
-            sectionId: shared.sectionId,
-            sectionTitle: shared.sectionTitle,
+            section: shared.section,
             filePath: change.path,
             lines: lines,
             start: range.start,

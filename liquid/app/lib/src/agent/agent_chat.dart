@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../format.dart';
 import '../rust/api/agents.dart';
 import '../rust/api/events.dart';
 import '../session/agents_state.dart';
@@ -66,8 +67,11 @@ AgentExtras agentExtras(SessionState state, List<ItemView> items) {
   );
 }
 
-class SinceLastVisit extends StatelessWidget {
-  const SinceLastVisit({super.key});
+class ChatDivider extends StatelessWidget {
+  const ChatDivider({super.key, required this.label, this.icon});
+
+  final String label;
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
@@ -79,7 +83,9 @@ class SinceLastVisit extends StatelessWidget {
         spacing: WsMetrics.space3,
         children: [
           line,
-          Text('Since your last visit', style: smallStyle(ws.textFaint)),
+          if (icon != null)
+            Icon(icon, size: WsMetrics.iconSm, color: ws.textFaint),
+          Text(label, style: smallStyle(ws.textFaint)),
           line,
         ],
       ),
@@ -124,10 +130,7 @@ class RoutineHeading extends StatelessWidget {
 String _when(int ms) {
   final at = DateTime.fromMillisecondsSinceEpoch(ms);
   const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  final clock =
-      '${at.hour.toString().padLeft(2, '0')}:'
-      '${at.minute.toString().padLeft(2, '0')}';
-  return '${days[at.weekday - 1]} $clock';
+  return '${days[at.weekday - 1]} ${formatClock(at)}';
 }
 
 class OpeningLine extends StatelessWidget {
@@ -250,7 +253,11 @@ class _ChangeLine extends StatelessWidget {
       child: Row(
         spacing: WsMetrics.space3,
         children: [
-          Icon(icon, size: 14, color: waiting ? ws.warning : ws.textFaint),
+          Icon(
+            icon,
+            size: WsMetrics.iconSm,
+            color: waiting ? ws.warning : ws.textFaint,
+          ),
           Expanded(
             child: Text(
               waiting ? 'Waiting for you · $text' : text,
@@ -333,7 +340,13 @@ class MentionBlock extends StatelessWidget {
           Row(
             spacing: WsMetrics.space2,
             children: [
-              AgentInitial(title.characters.first.toUpperCase()),
+              AgentIcon(
+                title: title,
+                icon: switch (hosted?.agent) {
+                  final agent? => agent.named ? agent.icon : '',
+                  null => mention.icon,
+                },
+              ),
               Text(title, style: compactStyle(ws.text, WsMetrics.fwSemibold)),
               Text(
                 mention.answered

@@ -28,6 +28,7 @@ pub(super) fn config(home: &Path, acp_agents: Vec<AcpAgent>) -> ServiceConfig {
     ServiceConfig {
         home: home.to_owned(),
         t3: t3.into(),
+        relay: "meta".into(),
         acp_agents,
     }
 }

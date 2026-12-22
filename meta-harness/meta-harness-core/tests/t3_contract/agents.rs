@@ -10,9 +10,7 @@ async fn change_at(host: &remote::Host, key: &str, index: usize) -> AgentChange 
 pub(super) async fn rollover(service: Service, host: &remote::Host, home: &Path) {
     let (_dir, repo, _) = fixture();
     let created = host.agent_create(news_bot(&repo)).await.unwrap();
-    host.agent_update("news-bot", Some("Avalon".to_owned()), None, None, None)
-        .await
-        .unwrap();
+    rename(host, "Avalon").await.unwrap();
     let project = host.project(&repo).await.unwrap();
     let first = project.open(&created.thread).await.unwrap();
     wait(&first, completed(1)).await;
@@ -23,10 +21,7 @@ pub(super) async fn rollover(service: Service, host: &remote::Host, home: &Path)
 
     let mut announcements = host.agent_announcements().await.unwrap();
 
-    first
-        .send_with("fill", false, Default::default())
-        .await
-        .unwrap();
+    tell(&first, "fill").await;
     let moved = tokio::time::timeout(Duration::from_secs(60), async {
         loop {
             announcements
@@ -95,6 +90,7 @@ pub(super) async fn chat(host: &remote::Host) {
             instructions: String::new(),
             request: Some("instruct".to_owned()),
             thread: None,
+            set: Default::default(),
         })
         .await
         .unwrap();
@@ -129,6 +125,12 @@ pub(super) async fn chat(host: &remote::Host) {
         .agent_routine_add(&key, every_hour("Morning", "reinstruct"))
         .await
         .unwrap();
+    thread
+        .set_automation_delivery(&routine.id, Delivery::SteerOrStart)
+        .await
+        .unwrap();
+    let steering = thread.automations().await.unwrap().current();
+    assert_eq!(steering[0].delivery, Some(Delivery::SteerOrStart));
     host.agent_undo(&key, changes[1].id).await.unwrap();
     assert_eq!(host.agent_instructions(&key).await.unwrap(), "");
     assert!(host.agent_undo(&key, changes[1].id).await.is_err());
@@ -249,9 +251,7 @@ async fn held_rename(host: &remote::Host, thread: &remote::Thread) {
             .find(|c| c.kind == AgentChangeKind::Name && c.held)
     })
     .await;
-    host.agent_update("news-bot", Some("news-room".to_owned()), None, None, None)
-        .await
-        .unwrap();
+    rename(host, "news-room").await.unwrap();
     assert!(
         host.agent_apply("news-bot", stale.id).await.is_err(),
         "a held rename does not overwrite a newer rename"
@@ -282,7 +282,7 @@ pub(super) async fn changes(host: &remote::Host) {
     let agent = host.agent_create(news_bot(&repo)).await.unwrap();
     announced(&mut announcements).await;
     assert!(
-        host.agent_update("news-bot", None, None, Some(invalid.model), None)
+        host.agent_update("news-bot", None, None, Some(invalid.model), None, None)
             .await
             .is_err()
     );
@@ -295,6 +295,7 @@ pub(super) async fn changes(host: &remote::Host) {
             Some("x".repeat(201)),
             None,
             None,
+            None,
         )
         .await;
     assert!(rejected.is_err(), "the icon is refused");
@@ -303,12 +304,10 @@ pub(super) async fn changes(host: &remote::Host) {
     let project = host.project(&repo).await.unwrap();
     let thread = project.open(&agent.thread).await.unwrap();
     let (_, mut events) = thread.subscribe().await.unwrap();
-    host.agent_update("news-bot", None, None, None, None)
+    host.agent_update("news-bot", None, None, None, None, None)
         .await
         .unwrap();
-    host.agent_update("news-bot", Some("Avalon".to_owned()), None, None, None)
-        .await
-        .unwrap();
+    rename(host, "Avalon").await.unwrap();
     let changed = |event: &meta_harness_core::ThreadEvent| {
         matches!(event.event, meta_harness_core::AgentEvent::AgentChanged)
     };
@@ -334,7 +333,279 @@ pub(super) async fn changes(host: &remote::Host) {
         "the update that changed nothing is not announced"
     );
     held_rename(host, &thread).await;
+    tasks(host, &thread).await;
+    edited_during_a_routine_run(host, &thread).await;
     let mut removals = host.agent_announcements().await.unwrap();
     host.agent_remove("news-bot").await.unwrap();
     announced(&mut removals).await;
+}
+
+async fn edited_during_a_routine_run(host: &remote::Host, thread: &remote::Thread) {
+    let add = async |title, prompt| {
+        let routine = every_hour(title, prompt);
+        let added = host.agent_routine_add("news-bot", routine).await.unwrap();
+        (added.id, every_hour(title, prompt).schedule)
+    };
+    let (feeds, hourly) = add("Feeds", "Read.").await;
+    let (runner, _) = add("Runner", "rewrite-task-wait").await;
+    let before = host.agent_changes("news-bot").await.unwrap().len();
+    let live = async || {
+        let tasks = host.watch_scheduled_tasks().await.unwrap().current();
+        let mut tasks = tasks.into_iter();
+        tasks.find(|task| task.automation.id == feeds).unwrap()
+    };
+    thread.run_automation_now(&runner).await.unwrap();
+    let rewritten = settle("the routine run rewrites the other routine", async || {
+        Some(live().await).filter(|task| task.prompt == "Read everything.")
+    })
+    .await;
+    assert_eq!(rewritten.automation.title, "All feeds");
+    assert_ne!(rewritten.automation.schedule, hourly);
+
+    let renamed = TaskEdit {
+        title: Some("Morning feeds".to_owned()),
+        ..TaskEdit::default()
+    };
+    for change in [
+        TaskChange::Enabled(false),
+        TaskChange::Delivery(Delivery::SteerOrStart),
+        TaskChange::Edit(renamed),
+    ] {
+        host.change_task(&feeds, change).await.unwrap();
+    }
+    let changed = live().await;
+    assert_eq!(changed.automation.title, "Morning feeds");
+    assert_eq!(changed.prompt, "Read everything.");
+    assert_eq!(
+        changed.automation.schedule, rewritten.automation.schedule,
+        "an edit leaves what the person did not touch"
+    );
+
+    thread.stop().await.unwrap();
+    let held = change_at(host, "news-bot", before).await;
+    assert_eq!(held.kind, AgentChangeKind::RoutineChanged);
+    assert!(held.held, "the agent's own change still waits for approval");
+    let kept = live().await;
+    assert_eq!(kept.prompt, "Read.");
+    assert_eq!(kept.automation.schedule, hourly);
+    assert_eq!(kept.automation.title, "Morning feeds");
+    assert!(!kept.automation.enabled);
+    assert_eq!(kept.automation.delivery, Some(Delivery::SteerOrStart));
+    assert_eq!(
+        host.agent_changes("news-bot").await.unwrap().len(),
+        before + 1
+    );
+}
+
+async fn tasks(host: &remote::Host, thread: &remote::Thread) {
+    let added = host
+        .agent_routine_add("news-bot", every_hour("Digest", "Sum up."))
+        .await
+        .unwrap();
+    let before = host.agent_changes("news-bot").await.unwrap().len();
+    let mut listed = host.watch_scheduled_tasks().await.unwrap();
+    let find = |tasks: Vec<ScheduledTask>| {
+        let mut tasks = tasks.into_iter();
+        tasks.find(|task| task.automation.id == added.id)
+    };
+    let task = find(listed.current()).expect("the routine is a scheduled task of the host");
+    assert_eq!(task.prompt, "Sum up.");
+    assert_eq!(task.thread.as_deref(), Some(thread.id()));
+
+    let edit = TaskEdit {
+        title: Some("Weekly digest".to_owned()),
+        prompt: Some("Sum up the week.".to_owned()),
+        schedule: Some(task.automation.schedule.clone()),
+        delivery: Some(Delivery::SteerOrStart),
+    };
+    let webhook = host.change_task(&added.id, TaskChange::Edit(edit)).await;
+    assert_eq!(webhook.unwrap(), None);
+    host.change_task(&added.id, TaskChange::Enabled(false))
+        .await
+        .unwrap();
+    let edited = tokio::time::timeout(Duration::from_secs(60), async {
+        loop {
+            let task = find(listed.changed().await.expect("the list stays open")).unwrap();
+            if !task.automation.enabled {
+                return task;
+            }
+        }
+    })
+    .await
+    .expect("the open list hears the change");
+    assert_eq!(edited.automation.title, "Weekly digest");
+    assert_eq!(edited.prompt, "Sum up the week.");
+    assert_eq!(edited.automation.schedule, task.automation.schedule);
+    assert_eq!(edited.automation.delivery, Some(Delivery::SteerOrStart));
+    assert_eq!(edited.thread, task.thread);
+
+    host.change_task(&added.id, TaskChange::Delete)
+        .await
+        .unwrap();
+    let gone = host.change_task(&added.id, TaskChange::RunNow).await;
+    assert_eq!(gone.unwrap_err(), "This scheduled task no longer exists.");
+    tell(thread, "reinstruct").await;
+    change_at(host, "news-bot", before + 1).await;
+    let changes = host.agent_changes("news-bot").await.unwrap();
+    let kinds: Vec<_> = changes[before..].iter().map(|change| change.kind).collect();
+    assert_eq!(
+        kinds,
+        [AgentChangeKind::Name, AgentChangeKind::Instructions],
+        "what a person changes on the page is not the agent's change"
+    );
+}
+
+async fn said(thread: &remote::Thread, turns: usize) -> String {
+    tell(thread, "offered").await;
+    let snapshot = wait(thread, completed(turns)).await;
+    snapshot.transcript.last().unwrap().text.clone()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn threads_and_agents_follow_their_capability_set_through_every_change() {
+    let (_dir, repo, home) = fixture();
+    let (service, host) = start_service(&home).await;
+    let project = host.project(&repo).await.unwrap();
+    let begin = async |text: &str, set: SetChoice| {
+        let begun = StartThread {
+            set,
+            ..start(text, Workspace::Checkout, Permissions::FullAccess)
+        };
+        project.start(begun).await.unwrap()
+    };
+    let old = begin("Go", SetChoice::Default).await;
+    wait(&old, completed(1)).await;
+    assert_eq!(old.snapshot().await.unwrap().tools, None);
+    let created = host.agent_create(news_bot(&repo)).await.unwrap();
+    let first = project.open(&created.thread).await.unwrap();
+    wait(&first, completed(1)).await;
+
+    let everyday = || ThreadSet::Id("everyday".to_owned());
+    let hiring = || ThreadSet::Id("hiring".to_owned());
+    let hire = || Some(SetChoice::Id("hiring".to_owned()));
+    let both = |servers| vec![set_of("everyday", servers), set_of("hiring", &["beta"])];
+    apply_sets(&host, "w1", both(&["alpha"])).await;
+    on_set(&old, everyday(), &["alpha"]).await;
+    on_set(&first, everyday(), &["alpha"]).await;
+    let bound = host.agents().await.unwrap()[0].set.clone();
+    assert_eq!(bound.as_deref(), Some("everyday"));
+    assert_eq!(said(&old, 2).await, "offered: alpha");
+
+    let fresh = begin("Go", SetChoice::Default).await;
+    on_set(&fresh, everyday(), &["alpha"]).await;
+    let unknown = begin("Go", SetChoice::Id("gone".to_owned())).await;
+    on_set(&unknown, ThreadSet::None, &[]).await;
+    let copy = project.open(&old.fork(1, None).await.unwrap()).await;
+    on_set(&copy.unwrap(), everyday(), &["alpha"]).await;
+
+    tell(&first, "wait").await;
+    until_running(&first).await;
+    let update = async |set| {
+        let update = host.agent_update("news-bot", None, None, None, None, set);
+        update.await
+    };
+    assert_refused(update(hire()).await, "Tools can change once");
+    let kept = host.agents().await.unwrap()[0].set.clone();
+    assert_eq!(kept.as_deref(), Some("everyday"));
+    apply_sets(&host, "w1", both(&["alpha", "beta"])).await;
+    on_set(&old, everyday(), &["alpha", "beta"]).await;
+    let shown = first.snapshot().await.unwrap().tools.unwrap();
+    assert!(shown.pending, "a working thread waits for its turn's end");
+    assert_eq!(overrides(&first).await, json!({"alpha": true}));
+    first.stop().await.unwrap();
+    on_set(&first, everyday(), &["alpha", "beta"]).await;
+
+    let updated = update(hire()).await.unwrap();
+    assert_eq!(updated.set.as_deref(), Some("hiring"));
+    on_set(&first, hiring(), &["beta"]).await;
+    tell(&first, "fill").await;
+    let next = settle("the agent has its next thread", async || {
+        let agent = host.agents().await.unwrap().remove(0);
+        (agent.generation == 1 && agent.previous.is_none()).then_some(agent)
+    })
+    .await;
+    assert_eq!(next.set.as_deref(), Some("hiring"));
+    let next = project.open(&next.thread).await.unwrap();
+    on_set(&next, hiring(), &["beta"]).await;
+
+    let second = NewAgent {
+        name: Some("scout".to_owned()),
+        set: SetChoice::Id("hiring".to_owned()),
+        ..news_bot(&repo)
+    };
+    let second = host.agent_create(second).await.unwrap();
+    assert_eq!(second.set.as_deref(), Some("hiring"));
+    let second = project.open(&second.thread).await.unwrap();
+    on_set(&second, hiring(), &["beta"]).await;
+
+    let bound = || -> i64 {
+        rusqlite::Connection::open(home.join("meta-harness.sqlite"))
+            .unwrap()
+            .query_row("SELECT count(*) FROM thread_set", [], |row| row.get(0))
+            .unwrap()
+    };
+    let before = bound();
+    let base = "no-such-branch".to_owned();
+    let nowhere = Workspace::NewWorktree { base, branch: None };
+    let lost = StartThread {
+        set: SetChoice::None,
+        ..start("Go", nowhere, Permissions::FullAccess)
+    };
+    assert!(project.start(lost).await.is_err());
+    assert_eq!(bound(), before, "a start that failed leaves no set behind");
+
+    let listed = project.threads().await.unwrap();
+    let delete = async |id: &str| {
+        let thread = listed.iter().find(|listed| listed.id == id).unwrap();
+        project.delete(thread, false).await.unwrap();
+    };
+    delete(fresh.id()).await;
+    assert_eq!(bound(), before - 1, "a deleted thread leaves no set behind");
+    delete(second.id()).await;
+    assert_eq!(bound(), before - 1, "an agent keeps the set of its thread");
+
+    apply_sets(&host, "w1", vec![set_of("everyday", &["alpha"])]).await;
+    on_set(&next, ThreadSet::None, &[]).await;
+    service.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_launch_gives_a_thread_its_earlier_capability_set_back() {
+    let (dir, repo, _) = fixture();
+    let (_service, host) = start_service(dir.path()).await;
+    let sets = vec![set_of("everyday", &["alpha"]), set_of("hiring", &["beta"])];
+    apply_sets(&host, "w1", sets).await;
+    let project = host.project(&repo).await.unwrap();
+    let id = "thread-0123456789abcdef01234567".to_owned();
+    let too_long = "x".repeat(200_000);
+    let failing = |set: &str| StartThread {
+        thread: Some(id.clone()),
+        set: SetChoice::Id(set.to_owned()),
+        ..start(&too_long, Workspace::Checkout, Permissions::FullAccess)
+    };
+    assert!(project.start(failing("hiring")).await.is_err());
+    let thread = project.open(&id).await.unwrap();
+    on_set(&thread, ThreadSet::Id("hiring".to_owned()), &["beta"]).await;
+    assert!(project.start(failing("everyday")).await.is_err());
+    on_set(&thread, ThreadSet::Id("hiring".to_owned()), &["beta"]).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_whose_thread_started_stays_when_what_follows_the_start_fails() {
+    let (dir, repo, _) = fixture();
+    let (_service, host) = start_service(dir.path()).await;
+    let store = rusqlite::Connection::open(dir.path().join("meta-harness.sqlite")).unwrap();
+    store
+        .execute_batch(
+            "CREATE TRIGGER refuse_sources BEFORE INSERT ON thread_start
+             BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+        )
+        .unwrap();
+    let created = host.agent_create(news_bot(&repo)).await.unwrap();
+    store.execute_batch("DROP TRIGGER refuse_sources").unwrap();
+    assert_eq!(host.agents().await.unwrap()[0].id, created.id);
+    assert!(created.memory.join("instructions.md").is_file());
+    let project = host.project(&repo).await.unwrap();
+    let thread = project.open(&created.thread).await.unwrap();
+    wait(&thread, completed(1)).await;
 }

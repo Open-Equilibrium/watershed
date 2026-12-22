@@ -187,7 +187,7 @@ class _KeysActivator extends ShortcutActivator {
   String debugDescribeKeys() => keys.label;
 }
 
-enum Area { app, input, question, diff, page, table, browser }
+enum Area { app, input, question, diff, page, table, browser, terminal, files }
 
 enum Fixed {
   newLine('New line', Area.input, '⇧⏎', [
@@ -251,6 +251,16 @@ enum Fixed {
   browserReload('Refresh', Area.browser, '⌘R', [
     Keys(LogicalKeyboardKey.keyR, meta: true),
   ], repeats: false),
+  findInFile('Find in file', Area.files, '⌘F', [
+    Keys(LogicalKeyboardKey.keyF, meta: true),
+  ], repeats: false),
+  findInTerminal('Find in terminal', Area.terminal, '⌘F', [
+    Keys(LogicalKeyboardKey.keyF, meta: true),
+  ], repeats: false),
+  nextOrPreviousTab('Next or previous tab', Area.app, '⌃⇥ ⌃⇧⇥', [
+    Keys(LogicalKeyboardKey.tab, control: true),
+    Keys(LogicalKeyboardKey.tab, control: true, shift: true),
+  ]),
   switchWorkspace('Switch to a Workspace', Area.app, '⌥⌘1–⌥⌘9', [
     Keys(LogicalKeyboardKey.digit1, meta: true, alt: true),
     Keys(LogicalKeyboardKey.digit2, meta: true, alt: true),
@@ -317,6 +327,60 @@ enum Command {
     Area.app,
     Keys(LogicalKeyboardKey.keyN, meta: true, shift: true),
   ),
+  newTab(
+    'New tab',
+    Area.app,
+    Keys(LogicalKeyboardKey.keyT, meta: true),
+    liquid: true,
+  ),
+  closeTab('Close tab', Area.app, Keys(LogicalKeyboardKey.keyW, meta: true)),
+  reopenTab(
+    'Reopen closed tab',
+    Area.app,
+    Keys(LogicalKeyboardKey.keyT, meta: true, shift: true),
+  ),
+  nextTab(
+    'Next tab',
+    Area.app,
+    Keys(LogicalKeyboardKey.arrowRight, meta: true, alt: true),
+  ),
+  previousTab(
+    'Previous tab',
+    Area.app,
+    Keys(LogicalKeyboardKey.arrowLeft, meta: true, alt: true),
+  ),
+  previousThread(
+    'Previous thread',
+    Area.app,
+    Keys(LogicalKeyboardKey.bracketLeft, meta: true, shift: true),
+  ),
+  nextThread(
+    'Next thread',
+    Area.app,
+    Keys(LogicalKeyboardKey.bracketRight, meta: true, shift: true),
+  ),
+  goBack('Go back', Area.app, Keys(LogicalKeyboardKey.bracketLeft, meta: true)),
+  goForward(
+    'Go forward',
+    Area.app,
+    Keys(LogicalKeyboardKey.bracketRight, meta: true),
+  ),
+  nextRecentThread.unbound('Next recent thread', Area.app),
+  previousRecentThread.unbound('Previous recent thread', Area.app),
+  previousTurn.unbound('Previous turn', Area.app),
+  nextTurn.unbound('Next turn', Area.app),
+  toggleRead.unbound('Mark the thread read or unread', Area.app),
+  nextArea('Focus the next area', Area.app, Keys(LogicalKeyboardKey.f6)),
+  previousArea(
+    'Focus the previous area',
+    Area.app,
+    Keys(LogicalKeyboardKey.f6, shift: true),
+  ),
+  openInEditor(
+    'Open in your editor',
+    Area.app,
+    Keys(LogicalKeyboardKey.keyO, meta: true),
+  ),
   settings('Settings…', Area.app, Keys(LogicalKeyboardKey.comma, meta: true)),
   commandCenter(
     'Command Center',
@@ -362,6 +426,11 @@ enum Command {
     Area.app,
     Keys(LogicalKeyboardKey.keyS, meta: true, shift: true),
   ),
+  copyReference(
+    'Copy thread reference',
+    Area.app,
+    Keys(LogicalKeyboardKey.keyC, meta: true, shift: true),
+  ),
   toggleSidebar(
     'Show or hide the sidebar',
     Area.app,
@@ -373,6 +442,27 @@ enum Command {
     Area.app,
     Keys(LogicalKeyboardKey.keyB, meta: true, alt: true),
     liquid: true,
+  ),
+  splitTerminal(
+    'Split terminal horizontally',
+    Area.terminal,
+    Keys(LogicalKeyboardKey.keyD, meta: true),
+  ),
+  splitTerminalVertically(
+    'Split terminal vertically',
+    Area.terminal,
+    Keys(LogicalKeyboardKey.keyD, meta: true, shift: true),
+  ),
+  newTerminal(
+    'New terminal',
+    Area.terminal,
+    Keys(LogicalKeyboardKey.keyN, meta: true),
+  ),
+  addPanelSurface.unbound('Add panel surface', Area.app),
+  maximizePanel(
+    'Maximize or restore the right panel',
+    Area.app,
+    Keys(LogicalKeyboardKey.keyE, meta: true, alt: true),
   ),
   focusInput(
     'Focus input',
@@ -397,6 +487,36 @@ enum Command {
     Area.app,
     Keys(LogicalKeyboardKey.keyF, meta: true, shift: true),
   ),
+  chooseModel(
+    'Choose the model',
+    Area.app,
+    Keys(LogicalKeyboardKey.keyM, meta: true, shift: true),
+  ),
+  chooseEffort(
+    'Choose the effort',
+    Area.app,
+    Keys(LogicalKeyboardKey.keyE, meta: true, shift: true),
+  ),
+  choosePermissions(
+    'Choose the permissions',
+    Area.app,
+    Keys(LogicalKeyboardKey.keyA, meta: true, shift: true),
+  ),
+  chooseWorkspace(
+    'Choose the checkout or a new worktree',
+    Area.app,
+    Keys(LogicalKeyboardKey.keyX, meta: true, shift: true),
+  ),
+  chooseBranch(
+    'Choose the branch',
+    Area.app,
+    Keys(LogicalKeyboardKey.keyG, meta: true, shift: true),
+  ),
+  chooseHost(
+    'Choose the agent host',
+    Area.app,
+    Keys(LogicalKeyboardKey.keyH, meta: true, shift: true),
+  ),
   dismissNotice(
     'Dismiss a notification',
     Area.app,
@@ -408,7 +528,7 @@ enum Command {
     Keys(LogicalKeyboardKey.enter),
   ),
   queue(
-    'Queue a follow-up',
+    'Queue, or send and move on',
     Area.input,
     Keys(LogicalKeyboardKey.enter, meta: true),
   ),
@@ -416,6 +536,11 @@ enum Command {
     'Send and start a new thread',
     Area.input,
     Keys(LogicalKeyboardKey.enter, meta: true, alt: true),
+  ),
+  stash(
+    'Stash the prompt, or open the stash',
+    Area.input,
+    Keys(LogicalKeyboardKey.keyS, meta: true),
   ),
   steerQueued(
     'Send the queued message now',
@@ -466,10 +591,12 @@ enum Command {
 
   const Command(this.label, this.area, this.keys, {this.liquid = false});
 
+  const Command.unbound(this.label, this.area) : keys = null, liquid = false;
+
   final String label;
   final Area area;
 
-  final Keys keys;
+  final Keys? keys;
 
   final bool liquid;
 }
@@ -488,6 +615,11 @@ const _menuCommands = {
   Command.settings,
   Command.newSession,
   Command.newPage,
+  Command.newTab,
+  Command.closeTab,
+  Command.reopenTab,
+  Command.nextTab,
+  Command.previousTab,
   Command.diff,
   Command.terminal,
   Command.usage,
@@ -520,7 +652,6 @@ final _reserved = <(Area?, Keys, String)>[
   for (final keys in Fixed.switchWorkspace.keys)
     (null, keys, 'switching Workspaces'),
   (null, const Keys(LogicalKeyboardKey.keyQ, meta: true), 'Quit'),
-  (null, const Keys(LogicalKeyboardKey.keyW, meta: true), 'Close'),
   (null, const Keys(LogicalKeyboardKey.keyH, meta: true), 'Hide'),
   (
     null,
@@ -594,15 +725,17 @@ class ShortcutSettings {
 
   static List<Keys> _defaultKeys(Command command, {required bool liquidKey}) =>
       [
-        if (command.liquid && liquidKey)
-          Keys(
-            command.keys.key,
-            liquid: true,
-            alt: command.keys.alt,
-            shift: command.keys.shift,
-            control: command.keys.control,
-          ),
-        command.keys,
+        if (command.keys case final keys?) ...[
+          if (command.liquid && liquidKey)
+            Keys(
+              keys.key,
+              liquid: true,
+              alt: keys.alt,
+              shift: keys.shift,
+              control: keys.control,
+            ),
+          keys,
+        ],
       ];
 
   List<Keys> bindings(Command command) => [
@@ -624,7 +757,8 @@ class ShortcutSettings {
 
   bool changed(Command command) => changes.containsKey(command);
 
-  String defaultLabel(Command command) => _defaults(command).first.label;
+  String defaultLabel(Command command) =>
+      _defaults(command).firstOrNull?.label ?? '';
 
   static bool _runsSame(
     Command command,
@@ -634,6 +768,8 @@ class ShortcutSettings {
   ) =>
       (command.area == other.area && bound == keys) ||
       ((command.area == Area.app || other.area == Area.app) &&
+          command.area != Area.terminal &&
+          other.area != Area.terminal &&
           bound.meta &&
           bound.withoutLiquid == keys.withoutLiquid);
 

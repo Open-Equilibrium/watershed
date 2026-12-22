@@ -49,6 +49,8 @@ pub struct Lineage {
     pub merge_target_title: Option<String>,
     pub merge_ready: bool,
     pub can_merge: bool,
+    #[serde(default)]
+    pub subagents: Vec<super::SubagentRow>,
 }
 
 #[derive(Debug)]
@@ -264,6 +266,7 @@ pub(crate) fn derive(
         }),
         merge_ready: merge_run.is_some(),
         can_merge: merge_target.is_some() && merge_run.is_some(),
+        subagents: super::subagents::rows(projection, shells),
     };
     Derived { lineage, unlisted }
 }
@@ -308,53 +311,73 @@ fn span(
     let mut active = work_active(status);
     let mut started = millis(&record["startedAt"]);
     let mut completed = millis(&record["completedAt"]);
-    if !active && let Some(child) = child {
-        let live = child["activityRunStatus"]
-            .as_str()
-            .or_else(|| (child["status"] == "queued").then_some("queued"));
-        let reference = ["completedAt", "startedAt", "updatedAt"]
-            .iter()
-            .map(|&field| &record[field])
-            .find(|value| !value.is_null())
-            .and_then(millis);
-        if let Some(live) = live {
-            active = work_active(Some(live)) || matches!(live, "preparing" | "starting" | "queued");
-            started = millis(&child["activityRunStartedAt"]);
-            completed = None;
-        } else if millis(&child["latestRunRequestedAt"])
-            .zip(reference)
-            .is_some_and(|(requested, before)| requested > before)
-        {
-            let latest = child["status"].as_str();
-            active =
-                work_active(latest) || matches!(latest, Some("preparing" | "starting" | "queued"));
-            started = millis(&child["latestRunStartedAt"]);
-            completed = millis(&child["latestRunCompletedAt"]);
-        }
+    if !active && let Some(later) = later_run(record, child) {
+        active = work_active(later.status)
+            || matches!(later.status, Some("preparing" | "starting" | "queued"));
+        started = later.started;
+        completed = later.completed;
     }
     if started.is_none() || (!active && completed.is_none()) {
         return (None, None, None);
     }
-    let native = record["origin"] == "provider_native"
-        && record["driver"] == "claudeAgent"
-        && !record["runId"].is_null()
-        && record["nativeTaskRef"]["strength"] == "strong"
-        && !record["nativeTaskRef"]["nativeId"].is_null()
-        && work_active(status);
-    let stop = (active && (record["origin"] == "app_owned" || native))
+    let stop = stoppable(record, active)
         .then(|| str_of(&record["id"]))
         .flatten();
     (started, completed.filter(|_| !active), stop)
 }
 
-fn agent_title(record: &Value) -> String {
+pub(super) fn stoppable(record: &Value, active: bool) -> bool {
+    let native = record["origin"] == "provider_native"
+        && record["driver"] == "claudeAgent"
+        && !record["runId"].is_null()
+        && record["nativeTaskRef"]["strength"] == "strong"
+        && !record["nativeTaskRef"]["nativeId"].is_null()
+        && work_active(record["status"].as_str());
+    let reachable = !record["childThreadId"].is_null() || !record["runId"].is_null();
+    active && (record["origin"] == "app_owned" && reachable || native)
+}
+
+pub(super) struct Later<'a> {
+    pub status: Option<&'a str>,
+    pub started: Option<u64>,
+    pub completed: Option<u64>,
+}
+
+pub(super) fn later_run<'a>(record: &Value, child: Option<&'a Value>) -> Option<Later<'a>> {
+    let child = child?;
+    let live = child["activityRunStatus"]
+        .as_str()
+        .or_else(|| (child["status"] == "queued").then_some("queued"));
+    if live.is_some() {
+        return Some(Later {
+            status: live,
+            started: millis(&child["activityRunStartedAt"]),
+            completed: None,
+        });
+    }
+    let reference = ["completedAt", "startedAt", "updatedAt"]
+        .iter()
+        .map(|&field| &record[field])
+        .find(|value| !value.is_null())
+        .and_then(millis);
+    millis(&child["latestRunRequestedAt"])
+        .zip(reference)
+        .is_some_and(|(requested, before)| requested > before)
+        .then(|| Later {
+            status: child["status"].as_str(),
+            started: millis(&child["latestRunStartedAt"]),
+            completed: millis(&child["latestRunCompletedAt"]),
+        })
+}
+
+pub(super) fn agent_title(record: &Value) -> String {
     match record["title"].as_str() {
         Some(title) => title.to_owned(),
         None => crate::util::truncated(record["prompt"].as_str().unwrap_or_default(), 80, "..."),
     }
 }
 
-fn display_title(title: &str) -> String {
+pub(super) fn display_title(title: &str) -> String {
     let display = match title.get(..9) {
         Some(head) if head.eq_ignore_ascii_case("Subagent:") => title[9..].trim_start(),
         _ => title,
@@ -440,7 +463,7 @@ fn provider_session(projection: &Projection) -> Option<&Value> {
     }
 }
 
-fn status_label(status: Option<&str>) -> &'static str {
+pub(super) fn status_label(status: Option<&str>) -> &'static str {
     match status {
         Some("preparing" | "starting") => "Starting",
         Some("running" | "in_progress") => "Running",
@@ -459,7 +482,7 @@ fn status_label(status: Option<&str>) -> &'static str {
     }
 }
 
-fn work_active(status: Option<&str>) -> bool {
+pub(super) fn work_active(status: Option<&str>) -> bool {
     matches!(status, Some("pending" | "running" | "waiting"))
 }
 
@@ -470,13 +493,13 @@ fn finished(status: Option<&str>) -> bool {
     )
 }
 
-fn status_of(thread: &Value) -> Option<&str> {
+pub(super) fn status_of(thread: &Value) -> Option<&str> {
     thread["activityRunStatus"]
         .as_str()
         .or_else(|| thread["status"].as_str())
 }
 
-fn str_of(value: &Value) -> Option<String> {
+pub(super) fn str_of(value: &Value) -> Option<String> {
     value.as_str().map(str::to_owned)
 }
 
@@ -540,7 +563,11 @@ impl Thread {
             (target, run["id"].clone())
         };
         self.client
-            .dispatch(self.branch_command("thread.merge_back", &target, run))
+            .dispatch(self.branch_command(
+                "thread.merge_back",
+                &target,
+                json!({"type": "run", "runId": run}),
+            ))
             .await
     }
 
@@ -565,6 +592,33 @@ impl Thread {
         Ok(())
     }
 
+    pub async fn restart_session(&self) -> Result<(), String> {
+        self.disconnect().await?;
+        let instance = self.state().projection.thread["providerInstanceId"].clone();
+        self.client
+            .call(
+                "server.refreshProviders",
+                json!({"instanceId": instance, "cwd": self.folder(), "fresh": true}),
+            )
+            .await?;
+        Ok(())
+    }
+
+    async fn stop_descendant(&self, child: &str) -> Result<(), String> {
+        let shown = self
+            .lineage()
+            .await?
+            .subagents
+            .into_iter()
+            .any(|row| row.stop.as_deref() == Some(child));
+        if !shown {
+            return Err("This subagent no longer exists.".to_owned());
+        }
+        self.client
+            .dispatch(json!({"type": "thread.stop", "threadId": child}))
+            .await
+    }
+
     pub async fn stop_subagent(&self, subagent: &str) -> Result<(), String> {
         let record = self
             .state()
@@ -572,8 +626,20 @@ impl Thread {
             .subagents
             .iter()
             .find(|s| s["id"].as_str() == Some(subagent))
-            .cloned()
-            .ok_or_else(|| "This subagent no longer exists.".to_owned())?;
+            .cloned();
+        let Some(record) = record else {
+            return self.stop_descendant(subagent).await;
+        };
+        if !record["workflow"].is_null() {
+            return self
+                .client
+                .call(
+                    "orchestration.stopWorkflow",
+                    json!({"threadId": self.id, "subagentId": subagent}),
+                )
+                .await
+                .map(|_| ());
+        }
         let stop = |run: &Value| {
             json!({
                 "type": "subagent.stop",
@@ -591,7 +657,9 @@ impl Thread {
                     .dispatch(json!({"type": "thread.stop", "threadId": child}))
                     .await
             }
-            _ if record["runId"].is_null() => Ok(()),
+            _ if record["runId"].is_null() => {
+                Err("This subagent can no longer be stopped.".to_owned())
+            }
             _ => self.client.dispatch(stop(&record["runId"])).await,
         }
     }

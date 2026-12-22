@@ -1,15 +1,25 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
+    show Int64List;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/agents_section.dart';
+import 'package:liquid/src/agent/card_automations.dart';
+import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/agent/session_card_settings.dart';
 import 'package:liquid/src/app.dart';
 import 'package:liquid/src/appearance.dart';
 import 'package:liquid/src/diff/diff_settings.dart';
+import 'package:liquid/src/format.dart';
 import 'package:liquid/src/launch.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings_file.dart';
+import 'package:liquid/src/theme/font_probe.dart';
+import 'package:liquid/src/theme/look.dart';
+import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
 import 'package:liquid/src/whiteboard/board_controller.dart';
 import 'package:liquid/src/agent/sidebar.dart';
@@ -65,6 +75,66 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets('Appearance chooses the time format and whether limits show '
+      'what is used, and every clock and limit follows', (tester) async {
+    addTearDown(() {
+      clockIs24Hour = true;
+      usageShownAsUsed = false;
+    });
+    final appearance = AppearanceController();
+    await pumpApp(tester, appearance: appearance);
+    final afternoon = DateTime(2026, 12, 8, 14, 5);
+    expect(formatClock(afternoon), '2:05 PM', reason: 'the OS clock');
+    await appearance.change(
+      appearance.value.copyWith(timeFormat: TimeFormat.hour24),
+    );
+    await tester.pumpAndSettle();
+    expect(formatClock(afternoon), '14:05');
+    await appearance.change(
+      appearance.value.copyWith(
+        timeFormat: TimeFormat.hour12,
+        showUsageConsumed: true,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect((formatClock(afternoon), shownUsage(60)), ('2:05 PM', 40));
+    final kept = Appearance.fromJson(appearance.value.toJson());
+    expect(
+      (kept.timeFormat, kept.showUsageConsumed),
+      (TimeFormat.hour12, true),
+    );
+  });
+
+  test('automations and agents say their times in the chosen time format', () {
+    addTearDown(() => clockIs24Hour = true);
+    final at = DateTime(2026, 12, 8, 14, 5);
+    String once() => scheduleLabel(
+      BridgeSchedule(
+        kind: BridgeScheduleKind.once,
+        runAt: at.toIso8601String(),
+        weekdays: Int64List(0),
+      ),
+    );
+    String daily() => scheduleLabel(
+      BridgeSchedule(
+        kind: BridgeScheduleKind.fixedTime,
+        timeOfDay: '07:30',
+        weekdays: Int64List(0),
+      ),
+    );
+    String next() =>
+        nextRun(at.millisecondsSinceEpoch, DateTime(2026, 12, 8, 9));
+    expect(
+      (next(), once(), daily()),
+      ('14:05', 'Once, Dec 8, 2026, 14:05', 'Daily at 07:30'),
+    );
+    clockIs24Hour = false;
+    expect(
+      (next(), once(), daily()),
+      ('2:05 PM', 'Once, Dec 8, 2026, 2:05 PM', 'Daily at 7:30 AM'),
+    );
+  });
 
   testWidgets('the rail\'s gear opens Settings, where theme and text size '
       'apply at once, and the thread details rows are set', (tester) async {
@@ -151,5 +221,105 @@ void main() {
       ]),
     );
     expect(appearance.value.theme, ThemeChoice.dark, reason: 'still applies');
+  });
+
+  test('the look survives a restart, and unusable values fall back', () {
+    const look = Look(
+      interfaceFont: 'Avenir',
+      separateFonts: true,
+      picks: {LookFont.terminal: (family: 'Monaco', size: 9)},
+      chatWidth: ChatWidth.wide,
+      contrast: 150,
+    );
+    final read = Appearance.fromJson(
+      jsonDecode(jsonEncode(const Appearance(look: look).toJson()))
+          as Map<String, Object?>,
+    ).look;
+    expect(read.toJson(), look.toJson());
+    final broken = Look.fromJson({
+      'contrast': 10,
+      'chatWidth': 'huge',
+      'code': {'family': 'Monaco', 'size': 90},
+    });
+    expect(broken.toJson(), const Look().toJson());
+  });
+
+  test('contrast moves text and borders, and 100% leaves the tokens', () {
+    const light = WsPalette.light;
+    expect(const Look().contrasted(light, dark: false), same(light));
+    final strong = const Look(contrast: 200).contrasted(light, dark: false);
+    expect(strong.textMuted, const Color(0xFF000000));
+    expect(strong.accent, light.accent);
+    final soft = const Look(contrast: 50).contrasted(light, dark: false);
+    expect(
+      soft.text.computeLuminance(),
+      greaterThan(light.text.computeLuminance()),
+    );
+    expect(soft.border.a, closeTo(0.5, 0.01));
+    final dark = const Look(contrast: 200)
+        .contrasted(WsPalette.dark, dark: true);
+    expect(dark.text, const Color(0xFFFFFFFF));
+  });
+
+  testWidgets('Appearance sets contrast, chat width and fonts, and keeps a '
+      'font that is missing or not fixed-width out', (tester) async {
+    final (installed, monospace) = (FontProbe.installed, FontProbe.monospace);
+    FontProbe.installed = (family) => family != 'Nope';
+    FontProbe.monospace = (family) => family == 'Monaco';
+    addTearDown(() {
+      FontProbe.installed = installed;
+      FontProbe.monospace = monospace;
+    });
+    final appearance = AppearanceController();
+    await pumpApp(tester, appearance: appearance);
+    Look look() => appearance.value.look;
+    BuildContext app() => tester.element(find.byType(Sidebar));
+    await tap(tester, find.byTooltip('Settings'));
+
+    await tester.ensureVisible(find.byKey(const Key('contrast')));
+    await tester.drag(find.byKey(const Key('contrast')), const Offset(400, 0));
+    await tester.pumpAndSettle();
+    expect(look().contrast, contrastMax);
+    expect(app().ws.text, const Color(0xFF000000));
+    await tap(tester, find.byTooltip('Reset contrast to default'));
+    expect(look().contrast, contrastDefault);
+
+    await tap(tester, find.text('Wide'));
+    expect(app().look.chatWidth, ChatWidth.wide);
+
+    Future<void> enter(String field, String family) async {
+      final text = find.descendant(
+        of: find.byKey(Key(field)),
+        matching: find.byType(TextField),
+      );
+      await tester.ensureVisible(text);
+      await tester.enterText(text, family);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+    }
+
+    await enter('Interface font family', 'Nope');
+    expectOne(find.text('This font is not installed on this computer.'));
+    expect(look().interfaceFont, isEmpty);
+    await enter('Interface font family', 'Avenir');
+    expect(Theme.of(app()).textTheme.bodyMedium!.fontFamily, 'Avenir');
+
+    await enter('Monospace font family', 'Avenir');
+    expectOne(find.text('Code and terminal need a fixed-width font.'));
+    await enter('Monospace font family', 'Monaco');
+    final size = find.bySemanticsLabel('Monospace font size: 13 px');
+    await tester.ensureVisible(size);
+    await tap(tester, size);
+    await tap(tester, find.text('16 px'));
+    final code = monoStyle(app());
+    expect((code.fontFamily, code.fontSize), ('Monaco', 16));
+    expect(look().terminalFonts.first, 'Monaco');
+
+    final separate = find.byKey(const Key('separate fonts'));
+    await tester.ensureVisible(separate);
+    await tap(tester, separate);
+    expectOne(find.text('Prompt font'));
+    expect(look().terminalFonts, isNot(contains('Monaco')));
+    expect(look().codeFonts.first, 'Monaco');
   });
 }

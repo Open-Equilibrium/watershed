@@ -36,11 +36,12 @@ bool cardFitsBeside(Size canvas) =>
 ({double left, double width}) chatLane(
   double canvasWidth, {
   required bool beside,
+  double widest = WsMetrics.widthReading,
 }) {
   final laneRight = beside
       ? canvasWidth - cardInset - cardWidth - cardClearance
       : canvasWidth - lanePadding;
-  final width = math.min(WsMetrics.widthReading, laneRight - lanePadding);
+  final width = math.min(widest, laneRight - lanePadding);
   final left = math.max(
     lanePadding,
     math.min((canvasWidth - width) / 2, laneRight - width),

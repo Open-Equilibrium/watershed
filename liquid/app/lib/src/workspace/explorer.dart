@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../agent/session_menus.dart';
 import '../agent/side_row.dart';
 import '../controls.dart';
+import '../format.dart' show plural;
 import '../menu.dart';
 import '../rust/api/history.dart';
 import '../rust/api/workspace.dart';
@@ -14,11 +15,13 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../rust/api/source.dart';
 import '../session/session_state.dart';
+import 'agent_review.dart' show ReviewCount;
+import 'open_aside.dart';
 import 'page_delete.dart';
 import 'page_icon.dart';
 import 'repository_add_dialog.dart';
 import 'repository_source_actions.dart';
-import 'source_kind.dart' show sourceIcon;
+import 'source_kind.dart' show sourceIcon, sourceListIcon, sourceListName;
 import 'workspace_general.dart';
 import 'workspace_state.dart';
 
@@ -249,9 +252,12 @@ class _Templates extends StatelessWidget {
               itemCount: templates.length,
               itemBuilder: (context, index) {
                 final (area, template) = templates[index];
+                void open() => state.open.value = OpenPage(area, template.id);
                 return RowMenu(
                   key: ValueKey('template ${template.id}'),
                   actions: [
+                    openInNewTab(context, open),
+                    null,
                     RowAction(
                       'New Page from template',
                       () => unawaited(state.newPageFrom(area, template.id)),
@@ -265,8 +271,7 @@ class _Templates extends StatelessWidget {
                   ],
                   builder: (context, menu, _) => _RowShell(
                     selected: state.open.value?.page == template.id,
-                    onOpen: () =>
-                        state.open.value = OpenPage(area, template.id),
+                    onOpen: open,
                     children: [
                       const SizedBox(width: 12 + WsMetrics.space2),
                       SizedBox(
@@ -331,10 +336,13 @@ class _RowShell extends StatelessWidget {
     );
     return Semantics(
       selected: selected,
-      child: InkWell(
-        onTap: onOpen,
-        customBorder: sideRowShape,
-        child: selected ? SoftStart(child: row) : row,
+      child: OpensRow(
+        onOpen: onOpen,
+        builder: (context, onTap) => InkWell(
+          onTap: onTap,
+          customBorder: sideRowShape,
+          child: selected ? SoftStart(child: row) : row,
+        ),
       ),
     );
   }
@@ -869,6 +877,8 @@ class _PageRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return RowMenu(
       actions: [
+        openInNewTab(context, onOpen),
+        null,
         RowAction('Add a Page inside', onAddInside),
         RowAction('Add a Source inside…', onAddSourceInside),
         RowAction('Rename…', onRename),
@@ -960,29 +970,10 @@ class _PageRow extends StatelessWidget {
                   .where((item) => item.pages.contains(page.id))
                   .length;
               if (count == 0) return const SizedBox.shrink();
-              return Semantics(
+              return ReviewCount(
                 key: ValueKey('review count ${page.id}'),
-                label:
-                    '$count agent ${count == 1 ? 'change' : 'changes'} to review',
-                child: ExcludeSemantics(
-                  child: Container(
-                    constraints: const BoxConstraints(minWidth: 18),
-                    height: 18,
-                    padding: const EdgeInsets.symmetric(horizontal: 5),
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: ws.accent,
-                      borderRadius: BorderRadius.circular(9),
-                    ),
-                    child: Text(
-                      '$count',
-                      style: TextStyle(
-                        fontSize: WsMetrics.fsSmall,
-                        color: ws.onAccent,
-                      ),
-                    ),
-                  ),
-                ),
+                count: count,
+                label: '${plural(count, 'agent change')} to review',
               );
             },
           ),

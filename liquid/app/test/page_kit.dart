@@ -10,6 +10,7 @@ import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/drawing.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/rust/api/section.dart';
+import 'package:liquid/src/notifications/notification_settings.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/shortcuts/shortcut_store.dart';
@@ -223,6 +224,7 @@ class PageKit {
     bool pdfRenderer = false,
     Map<String, String> device = const {},
     LayoutSettingsController? layout,
+    NotificationSettingsController? notifications,
   }) async {
     await tester.binding.setSurfaceSize(const Size(1400, 900));
     if (!pdfRenderer) {
@@ -237,8 +239,10 @@ class PageKit {
     fake = FakeWorkspace()..device.addAll(device);
     before?.call();
     workspace = WorkspaceState(fake);
-    workspace.open.value = await workspace.start(show: session == null);
-    if (session == null) {
+    workspace.open.value = await workspace.start(
+      show: session == null || parts.isNotEmpty,
+    );
+    if (session == null || parts.isNotEmpty) {
       page = workspace.open.value!.page;
       await _add(parts);
       if (!fresh) {
@@ -258,6 +262,7 @@ class PageKit {
                 workspace: workspace,
                 shortcuts: shortcuts,
                 layout: layout,
+                notifications: notifications,
               ),
             ),
     );

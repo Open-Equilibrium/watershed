@@ -26,6 +26,8 @@ pub struct Workspace<S: Store> {
     owner: PersonId,
     pub(crate) docs: HashMap<Document, Loaded>,
     pub(crate) reading_charts: Vec<(PageId, BlockId)>,
+    pub(crate) reading_depth: usize,
+    pub(crate) reading_cut: bool,
     pub(crate) app_runtime: Option<AppRuntimeSource>,
     pub(crate) app_hosts: HashMap<BlockId, Hosted>,
     pub(crate) host_epoch: u64,
@@ -165,6 +167,8 @@ impl<S: Store> Workspace<S> {
             owner,
             docs: HashMap::new(),
             reading_charts: Vec::new(),
+            reading_depth: 0,
+            reading_cut: false,
             app_runtime: None,
             app_hosts: HashMap::new(),
             host_epoch: 0,
@@ -179,7 +183,10 @@ impl<S: Store> Workspace<S> {
             .ok_or_else(|| Error::Document("the Workspace document names no owner".into()))?;
         this.owner = PersonId::new(owner);
         this.migrate_links().ok();
+        this.migrate_sets().ok();
         this.ensure_index().ok();
+        this.drop_hostless_agent_grants().ok();
+        this.deny_hostless_proposals().ok();
         Ok(this)
     }
 

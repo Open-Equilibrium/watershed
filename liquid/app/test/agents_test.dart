@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
     show Int64List;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/format.dart';
 import 'package:liquid/src/agent/agent_chat.dart';
 import 'package:liquid/src/agent/mention_menu.dart';
 import 'package:liquid/src/controls.dart';
@@ -167,6 +168,26 @@ void main() {
     expect(chat.host.calls, contains('open thread-2'));
   });
 
+  testWidgets('a routine run says when it started in the chosen time format', (
+    tester,
+  ) async {
+    clockIs24Hour = false;
+    addTearDown(() => clockIs24Hour = true);
+    await show(
+      tester,
+      transcript: [
+        chatItem(
+          item(11, BridgeItemKind.userMessage, ended: true, routine: 'task-1'),
+          1,
+          'Read the feeds.',
+        ),
+      ],
+    );
+    final started = formatClock(DateTime.fromMillisecondsSinceEpoch(1000));
+    expectOne(find.textContaining('Morning news · '));
+    expectOne(find.textContaining(started));
+  });
+
   testWidgets('a change to the open agent shows at once in the card and the '
       'header, whenever the thread learns its title', (tester) async {
     final chat = await show(
@@ -260,7 +281,7 @@ void main() {
       await tester.enterText(_agentText, 'morning-news');
       await tap(tester, find.text('Rename').last);
       expect(chat.host.calls, contains(update('rename=morning-news')));
-      await tap(tester, find.byKey(const Key('add page icon')));
+      await tap(tester, find.byKey(const Key('agent icon')));
       await pickMoneyIcon(tester);
       expect(chat.host.calls, contains(update('rename=null icon=💰')));
 
@@ -307,10 +328,16 @@ void main() {
       find.byKey(const Key('routine-prompt')),
       'A feed sent: {{body}}',
     );
+    expectOne(find.textContaining('Waits for the current turn to finish'));
+    await tap(tester, find.text('Steer or start'));
+    expectOne(find.textContaining('Steers the current turn when it can'));
     await tap(tester, find.byKey(const Key('routine-add')));
     expect(
       chat.host.calls,
-      contains('agent routine agent-news-bot A feed sent: {{body}} webhook'),
+      contains(
+        'agent routine agent-news-bot A feed sent: {{body}} webhook '
+        'steerOrStart',
+      ),
     );
     expectOne(find.text('http://127.0.0.1:3773/api/hooks/task-9/secret'));
   });
@@ -380,6 +407,7 @@ void main() {
           agent: 'agent-news-bot',
           name: 'news-bot',
           title: 'Morning Desk',
+          icon: '',
           thread: 'thread-7',
           message: 'msg-1',
           text: 'is main green?',

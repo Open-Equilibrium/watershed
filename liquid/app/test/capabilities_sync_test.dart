@@ -6,8 +6,80 @@ import 'package:liquid/src/capabilities/check.dart';
 import 'package:liquid/src/capabilities/sync.dart';
 import 'package:liquid/src/rust/api/capabilities.dart';
 import 'package:liquid/src/rust/api/capabilities_area.dart';
+import 'package:liquid/src/rust/api/capability_sets.dart';
+import 'package:liquid/src/rust/api/handoff.dart';
+import 'package:liquid/src/rust/api/thread_tools.dart';
 
 import 'capabilities_host_fake.dart';
+
+BridgeHostSets _sets({
+  String name = 'Hiring',
+  String? defaultSet,
+  List<String> servers = const ['github'],
+  List<BridgeHostSet> more = const [],
+  List<BridgeToolChoice> tools = const [],
+  List<BridgeSetEntry> catalog = const [
+    BridgeSetEntry(name: 'github', id: 'm1'),
+    BridgeSetEntry(name: 'linear', id: 'm2'),
+  ],
+}) => BridgeHostSets(
+  defaultSet: defaultSet,
+  sets: [
+    BridgeHostSet(
+      id: 's1',
+      name: name,
+      skills: [],
+      servers: servers,
+      tools: tools,
+    ),
+    ...more,
+  ],
+  skills: [],
+  servers: catalog,
+  liquidSkills: const [],
+);
+
+const _review = BridgeHostSet(
+  id: 's2',
+  name: 'Review',
+  skills: [],
+  servers: [],
+  tools: [],
+);
+
+final _theirs = BridgeHostSets(
+  sets: const [
+    BridgeHostSet(
+      id: 't1',
+      name: 'Hiring',
+      skills: [],
+      servers: ['github'],
+      tools: [],
+    ),
+  ],
+  skills: const [],
+  servers: const [],
+  liquidSkills: const [],
+);
+
+List<String> _idsOn(FakeHost host) => [
+  for (final set in host.sets!.sets) set.id,
+];
+
+typedef _Leaving = ({
+  FakeHostLinks links,
+  AgentHostsController hosts,
+  String address,
+});
+
+Future<void> _unfollow(_Leaving at) => at.hosts.follow(at.address, other);
+
+Future<void> _remove(_Leaving at) => at.hosts.remove(
+  at.hosts.value.hosts.firstWhere((host) => host.address == at.address),
+);
+
+Future<void> _goOffline(_Leaving at) async =>
+    at.links.reach(at.address, online: false);
 
 void main() {
   late FakeHostLinks links;
@@ -40,6 +112,12 @@ void main() {
     for (var i = 0; i < 5; i++) {
       await tester.pump();
     }
+  }
+
+  Future<void> edited(WidgetTester tester) async {
+    sync!.edited();
+    await tester.pump(const Duration(milliseconds: 600));
+    await settle(tester);
   }
 
   setUp(() {
@@ -96,6 +174,45 @@ void main() {
     expect(links.applied.where((address) => address == build), isEmpty);
   });
 
+  testWidgets(
+    'a change to a capability set alone goes to the hosts, also while '
+    'an entry is held back, and a host that refuses it says so',
+    (tester) async {
+      model.sets = _sets(name: 'Everyday');
+      final s = start(saved: [saved('Laptop', laptop)]);
+      await s.start();
+      await settle(tester);
+      expect(links.hosts[laptop]!.sets, model.sets);
+
+      model
+        ..sets = _sets()
+        ..reviews = () async => [
+          BridgeCodeReview(code: FakeArea.idOf(github), action: 'a1', line: 1),
+        ];
+      s.edited();
+      await tester.pump(const Duration(seconds: 1));
+      await settle(tester);
+      expect(links.hosts[null]!.sets, model.sets);
+      expect(links.hosts[laptop]!.sets, model.sets);
+
+      links.hosts[laptop]!.setsError = 'Two capability sets share the name.';
+      s.edited();
+      await tester.pump(const Duration(seconds: 1));
+      await settle(tester);
+      final result = hosts.capabilitiesResults.value[laptop]!;
+      expect(result.failed, isTrue);
+      expect(result.message, 'Two capability sets share the name.');
+
+      model.sets = _sets(name: 'Team', defaultSet: 's1');
+      s.edited();
+      await tester.pump(const Duration(seconds: 1));
+      await settle(tester);
+      expect(s.foot.single.name, 'Laptop');
+      expect(s.foot.single.kind, FootKind.failed);
+      expect(s.foot.single.text, 'Can’t write · 2 failed');
+    },
+  );
+
   testWidgets('a host that is offline waits for the change and gets it when '
       'it is back', (tester) async {
     final s = start(saved: [saved('Laptop', laptop)]);
@@ -122,6 +239,72 @@ void main() {
 
     expect(links.hosts[laptop]!.blocks[codeReview], 'Review twice');
     expect(s.resultOf(codeReview).states, isEmpty);
+    expect(s.foot, isEmpty);
+  });
+
+  testWidgets('a capability set change alone waits for an offline host like '
+      'any other change', (tester) async {
+    Future<void> change(BridgeHostSets to) async {
+      model.sets = to;
+      sync!.edited();
+      await tester.pump(const Duration(seconds: 1));
+      await settle(tester);
+    }
+
+    String? result() => hosts.capabilitiesResults.value[laptop]?.text;
+
+    model.sets = _sets();
+    final s = start(saved: [saved('Laptop', laptop)]);
+    await s.start();
+    await settle(tester);
+    links.reach(laptop, online: false);
+    await settle(tester);
+    await change(_sets());
+    expect(result(), 'Capabilities applied 09:10');
+
+    BridgeToolChoice only(List<String> tools) => BridgeToolChoice(
+      server: 'github',
+      mode: BridgeToolMode.selected,
+      tools: [
+        for (final tool in tools) BridgeToolSwitch(name: tool, enabled: true),
+      ],
+    );
+    await change(
+      _sets(
+        tools: [
+          only(['read']),
+        ],
+      ),
+    );
+    expect(result(), '1 change waits');
+    await change(_sets());
+    expect(result(), 'Capabilities applied 09:10');
+
+    await change(_sets(servers: ['github', 'linear']));
+    expect(result(), '1 change waits');
+    expect(s.foot.single.text, 'Offline · 1 change waits');
+
+    const release = BridgeHostSet(
+      id: 's2',
+      name: 'Release',
+      skills: [],
+      servers: [],
+      tools: [],
+    );
+    await change(_sets(servers: [], more: [release], defaultSet: 's2'));
+    expect(result(), '3 changes wait');
+
+    const renamed = [BridgeSetEntry(name: 'gh', id: 'm1')];
+    await change(_sets(servers: ['gh'], catalog: renamed));
+    expect(result(), 'Capabilities applied 09:10');
+    await change(_sets(servers: [], catalog: []));
+    expect(result(), 'Capabilities applied 09:10');
+
+    await change(_sets(servers: []));
+    links.reach(laptop);
+    await settle(tester);
+    expect(links.hosts[laptop]!.sets, model.sets);
+    expect(result(), 'Capabilities applied 09:10');
     expect(s.foot, isEmpty);
   });
 
@@ -323,6 +506,89 @@ void main() {
     );
   });
 
+  group('another agent host at the same address', () {
+    const theirs = '{"command":"theirs"}';
+
+    testWidgets('gets nothing that was still on its way to the first one', (
+      tester,
+    ) async {
+      final stall = links.stallFollow[laptop] = Completer();
+      const byFolder = BridgeFollows(workspace: folder, name: 'Studio North');
+      links.following[laptop] = byFolder;
+      final s = start(saved: [saved('Laptop', laptop, follows: byFolder)]);
+      unawaited(s.start());
+      await settle(tester);
+      links.following[laptop] = other;
+      links.replace(laptop, FakeHost({github: theirs}));
+      links.stallFollow.clear();
+      stall.complete();
+      await settle(tester);
+
+      expect(links.hosts[laptop]!.blocks, {github: theirs});
+      expect(links.following[laptop], other);
+    });
+
+    testWidgets('keeps its own version of a block that was to be overwritten '
+        'on the first one', (tester) async {
+      final s = start(saved: [saved('Laptop', laptop)]);
+      await s.start();
+      await settle(tester);
+      links.hosts[laptop]!.blocks[github] = '{"command":"gh2"}';
+      await s.retry(laptop);
+      expect(s.resultOf(github).differs.single.name, 'Laptop');
+
+      final confirmed = s.overwriter(laptop, github);
+      links.replace(laptop, FakeHost({github: theirs}));
+      await settle(tester);
+      await expectLater(confirmed(), throwsStateError);
+      await s.retry(laptop);
+
+      expect(links.hosts[laptop]!.blocks[github], theirs);
+      final differs = s.resultOf(github).differs.single.state as Differs;
+      expect(hostVersion(differs.report), theirs);
+    });
+
+    testWidgets('keeps its own version when the first one was taken over', (
+      tester,
+    ) async {
+      final s = start(saved: [saved('Laptop', laptop)]);
+      await s.start();
+      await settle(tester);
+      links.hosts[laptop]!.blocks[github] = '{"command":"gh2"}';
+      await s.retry(laptop);
+
+      final stall = model.stallExport = Completer();
+      final taking = s.takeOver(laptop, github);
+      await settle(tester);
+      links.replace(laptop, FakeHost({github: theirs}));
+      stall.complete();
+      await taking;
+      await settle(tester);
+
+      expect(model.config[github], '{"command":"gh2"}');
+      expect(links.hosts[laptop]!.blocks[github], theirs);
+    });
+
+    testWidgets('keeps its own configuration when it answers during the first '
+        'import', (tester) async {
+      model = FakeArea()..stallImport = Completer();
+      final mine = {codeReview: 'Review', github: '{"command":"gh"}'};
+      links.hosts[null] = FakeHost({...mine});
+      links.hosts[laptop] = FakeHost({...mine});
+      final s = start(saved: [saved('Laptop', laptop)]);
+      unawaited(s.start());
+      await settle(tester);
+      expect(model.log, ['import from This Mac']);
+
+      links.replace(laptop, FakeHost({github: theirs}));
+      model.stallImport!.complete();
+      await settle(tester);
+
+      expect(links.hosts[laptop]!.blocks[github], theirs);
+      expect(s.resultOf(github).differs.single.name, 'Laptop');
+    });
+  });
+
   testWidgets('a host still following the Workspace folder is moved to the '
       'Area before it gets the Workspace, and the Area id is kept', (
     tester,
@@ -439,6 +705,7 @@ void main() {
             id: 's1',
             name: 'budget-check',
             description: 'Checks budgets',
+            byName: false,
             files: [
               entry('c1', BridgeCapabilityKind.skillCode, 'scripts/check.py'),
             ],
@@ -449,6 +716,9 @@ void main() {
         ],
         liquidSkills: const [liquidSkill],
         githubLinks: const [],
+        sets: const [],
+        clis: const [],
+        folders: const [],
       ),
     );
 
@@ -472,8 +742,145 @@ void main() {
     expect(items.liquidSkills, [liquidSkill]);
   });
 
+  group('a host that joins with sets this Workspace does not have', () {
+    String? asked(String? address) =>
+        hosts.capabilitiesResults.value[address]?.message;
+
+    testWidgets('gets nothing until the person applies, while other hosts go '
+        'on', (tester) async {
+      links.up.remove(laptop);
+      links.hosts[laptop]!.sets = _sets();
+      final s = start(saved: [saved('Laptop', laptop)]);
+      await s.start();
+      await settle(tester);
+      links.reach(laptop);
+      await settle(tester);
+
+      expect(links.applied, [null]);
+      expect(links.hosts[laptop]!.blocks, isEmpty);
+      final result = hosts.capabilitiesResults.value[laptop]!;
+      expect(result.text, 'Capabilities not applied');
+      expect(result.failed, isFalse);
+      expect(
+        result.message,
+        '1 capability set of Laptop is not taken over. Threads and agents '
+        'that use it lose its tools until you give them a set again.',
+      );
+      expect(s.foot.single.text, 'Not applied · would lose 1 set');
+      expect(s.foot.single.kind, FootKind.asks);
+      expect(s.resultOf(codeReview).waiting.single.name, 'Laptop');
+
+      model.config[codeReview] = 'Newer';
+      s.edited();
+      await tester.pump(const Duration(milliseconds: 600));
+      await settle(tester);
+      expect(links.hosts[null]!.blocks[codeReview], 'Newer');
+      expect(links.applied, [null, null]);
+
+      result.apply!();
+      await settle(tester);
+      expect(links.hosts[laptop]!.blocks[codeReview], 'Newer');
+      expect(asked(laptop), isNull);
+      expect(s.foot, isEmpty);
+      expect(s.resultOf(codeReview).states, isEmpty);
+    });
+
+    testWidgets('asks too when it was switched here from another Workspace '
+        'while Liquid runs, and again for sets that came since', (
+      tester,
+    ) async {
+      final s = start(saved: [saved('Laptop', laptop)]);
+      await s.start();
+      await settle(tester);
+      expect(links.applied, [null, laptop]);
+
+      await hosts.follow(laptop, other);
+      links.hosts[laptop]!.sets = _sets();
+      await settle(tester);
+      expect(s.foot, isEmpty);
+      await hosts.follow(laptop, studio);
+      await settle(tester);
+      expect(asked(laptop), startsWith('1 capability set of Laptop'));
+      expect(links.applied, [null, laptop]);
+
+      links.hosts[laptop]!.sets = _sets(more: const [_review]);
+      hosts.capabilitiesResults.value[laptop]!.apply!();
+      await settle(tester);
+      expect(asked(laptop), startsWith('2 capability sets of Laptop'));
+      expect(links.applied, [null, laptop]);
+    });
+
+    testWidgets('asks when it comes back with sets it did not have', (
+      tester,
+    ) async {
+      final s = start(saved: [saved('Laptop', laptop)]);
+      await s.start();
+      await settle(tester);
+      links.reach(laptop, online: false);
+      links.hosts[laptop]!.sets = _sets();
+      links.reach(laptop);
+      await settle(tester);
+      expect(asked(laptop), startsWith('1 capability set of Laptop'));
+      expect(links.applied, [null, laptop]);
+    });
+
+    testWidgets('is asked about a set whose creation was undone, but not '
+        'about one this Workspace deleted', (tester) async {
+      model
+        ..sets = _sets(more: const [_review])
+        ..deletedSets.add('old');
+      links.up.remove(laptop);
+      links.hosts[laptop]!.sets = _sets(
+        more: const [
+          _review,
+          BridgeHostSet(
+            id: 'old',
+            name: 'Old',
+            skills: [],
+            servers: [],
+            tools: [],
+          ),
+        ],
+      );
+      final s = start(saved: [saved('Laptop', laptop)]);
+      await s.start();
+      await settle(tester);
+      model.sets = _sets();
+      s.edited();
+      await tester.pump(const Duration(milliseconds: 600));
+      await settle(tester);
+      expect(_idsOn(links.hosts[null]!), ['s1']);
+      links.reach(laptop);
+      await settle(tester);
+      expect(asked(laptop), startsWith('1 capability set of Laptop'));
+      expect(_idsOn(links.hosts[laptop]!), ['s1', 's2', 'old']);
+    });
+
+    testWidgets('is asked again when another device undoes the take-over of '
+        'its sets', (tester) async {
+      model = FakeArea();
+      links.hosts[laptop]!.sets = _theirs;
+      final s = start(saved: [saved('Laptop', laptop)]);
+      links.up.remove(null);
+      await s.start();
+      await settle(tester);
+      expect(links.applied, [laptop]);
+      model.config[codeReview] = 'Review';
+      await edited(tester);
+      expect(links.applied, [laptop, laptop]);
+
+      model.sets = null;
+      await edited(tester);
+      expect(asked(laptop), startsWith('1 capability set of Laptop'));
+      expect(_idsOn(links.hosts[laptop]!), ['t1']);
+    });
+  });
+
   group('first open', () {
     final mine = {codeReview: 'Review', github: '{"command":"gh"}'};
+    Future<void> takeOver(String? address) => sync!.firstOpen!.hosts
+        .singleWhere((host) => host.address == address)
+        .takeOver!();
 
     testWidgets('hosts that agree are taken over at once and say so', (
       tester,
@@ -580,6 +987,825 @@ void main() {
         ('Laptop', 0),
         ('Build', 1),
       ]);
+    });
+
+    testWidgets('a host’s sets come over with its configuration, and the '
+        'notice says what is missing in them', (tester) async {
+      model = FakeArea()
+        ..left = const [
+          BridgeSetLeft(name: 'Hiring', entry: 'mail'),
+          BridgeSetLeft(name: 'Odd'),
+        ];
+      final held = _sets(defaultSet: 's1', more: const [_review]);
+      links.hosts[laptop] = FakeHost({...mine})..sets = held;
+      final s = start(saved: [saved('Laptop', laptop)]);
+      links.up.remove(null);
+      await s.start();
+      await settle(tester);
+
+      expect(s.firstOpen, isNull);
+      expect(model.sets, held);
+      expect(links.hosts[laptop]!.sets, held);
+      expect(links.applied, [laptop]);
+      expect(
+        notices.single,
+        'Took over 1 instruction, 1 MCP server and 1 capability set from '
+        'Laptop. Left out of the sets, as Laptop does not have it: mail '
+        '(Hiring). The capability set Odd was not taken over. This Mac is '
+        'compared when it is back.',
+      );
+    });
+
+    testWidgets('a host that holds only sets is taken over like any other, '
+        'once even when a set is left out', (tester) async {
+      model = FakeArea()..left = const [BridgeSetLeft(name: 'Odd')];
+      final held = _sets(more: const [_review]);
+      links.hosts[laptop]!.sets = held;
+      model.refusesSets = true;
+      final s = start(saved: [saved('Laptop', laptop)]);
+      links.up.remove(null);
+      await s.start();
+      await settle(tester);
+
+      expect(s.firstOpen, isNull);
+      expect(model.log, ['import from Laptop']);
+      expect(links.applied, [laptop]);
+      expect(s.foot, isEmpty);
+      expect(
+        notices.single,
+        startsWith('Took over 1 capability set from Laptop.'),
+      );
+    });
+
+    testWidgets('a host with only sets is offered beside one that holds '
+        'something else', (tester) async {
+      model = FakeArea();
+      links.hosts[null] = FakeHost({...mine});
+      links.hosts[laptop]!.sets = _sets();
+      final s = start(saved: [saved('Laptop', laptop)]);
+      await s.start();
+      await settle(tester);
+
+      final page = s.firstOpen!;
+      expect(model.log, isEmpty);
+      expect(links.applied, isEmpty);
+      expect(
+        page.hosts.last.setsWarning,
+        startsWith(
+          '1 capability set of Laptop is taken over only from Laptop.',
+        ),
+      );
+      await page.hosts.first.takeOver!();
+      await settle(tester);
+      expect(links.applied, [null, laptop]);
+    });
+
+    testWidgets('Apply reaches a host that asks while the Workspace is empty, '
+        'and no host asks beside the first-open page', (tester) async {
+      model.sets = _sets();
+      links.hosts[laptop]!.sets = _theirs;
+      final s = start(saved: [saved('Laptop', laptop)]);
+      links.up.remove(null);
+      await s.start();
+      await settle(tester);
+      final result = hosts.capabilitiesResults.value[laptop]!;
+      expect(result.apply, isNotNull);
+      model.config.clear();
+      links.stallCompare[laptop] = Completer();
+      s.edited();
+      await tester.pump(const Duration(milliseconds: 600));
+      await settle(tester);
+      result.apply!();
+      await settle(tester);
+      links.stallCompare.remove(laptop)!.complete();
+      await settle(tester);
+      expect(links.applied, [laptop]);
+
+      links.hosts[null] = FakeHost({...mine})..sets = _sets();
+      links.hosts[laptop] = FakeHost({...mine, deploy: 'x'})..sets = _theirs;
+      links.environments[laptop] = 'env-new';
+      links.reach(null);
+      links.reach(laptop);
+      await settle(tester);
+      expect(s.firstOpen, isNotNull);
+      expect(s.foot, isEmpty);
+    });
+
+    testWidgets('hosts that agree are taken over from the one that has sets', (
+      tester,
+    ) async {
+      model = FakeArea();
+      links.hosts[null] = FakeHost({...mine});
+      links.hosts[laptop] = FakeHost({...mine})..sets = _sets();
+      final s = start(saved: [saved('Laptop', laptop)]);
+      await s.start();
+      await settle(tester);
+      expect(s.firstOpen, isNull);
+      expect(model.log, ['import from Laptop']);
+      expect(_idsOn(links.hosts[null]!), ['s1']);
+    });
+
+    testWidgets('hosts that agree with sets of their own wait for the person, '
+        'and each says that its sets come only with it', (tester) async {
+      model = FakeArea();
+      model.taken = (text) => '$text\n';
+      links.hosts[null] = FakeHost({...mine})..sets = _theirs;
+      links.hosts[laptop] = FakeHost({...mine})
+        ..sets = _sets(more: const [_review]);
+      final s = start(saved: [saved('Laptop', laptop)]);
+      await s.start();
+      await settle(tester);
+
+      final page = s.firstOpen!;
+      expect(model.log, isEmpty);
+      expect(page.differ, isFalse);
+      expect(page.hosts.map((host) => host.setsWarning), [
+        '1 capability set of This Mac is taken over only from This Mac. '
+            'Otherwise threads and agents that use it lose its tools until you '
+            'give them a set again.',
+        '2 capability sets of Laptop are taken over only from Laptop. '
+            'Otherwise threads and agents that use one lose its tools until '
+            'you give them a set again.',
+      ]);
+
+      await page.hosts.last.takeOver!();
+      await settle(tester);
+      expect(s.firstOpen, isNull);
+      expect(_idsOn(links.hosts[null]!), ['s1', 's2']);
+      expect(hosts.capabilitiesResults.value[null]!.apply, isNull);
+      expect(links.hosts[laptop]!.blocks[codeReview], 'Review\n');
+      expect(s.resultOf(codeReview).states, isEmpty);
+    });
+
+    testWidgets('a Workspace that already has sets asks before it takes a '
+        'host over', (tester) async {
+      model = FakeArea()..sets = _sets(name: 'Hiring');
+      links.hosts[laptop] = FakeHost({...mine})..sets = _sets(name: 'Renamed');
+      final s = start(saved: [saved('Laptop', laptop)]);
+      links.up.remove(null);
+      await s.start();
+      await settle(tester);
+      expect(model.log, isEmpty);
+      expect(links.applied, isEmpty);
+      final host = s.firstOpen!.hosts.first;
+      expect(host.setsWarning, isNull);
+      await host.takeOver!();
+      await settle(tester);
+      expect(s.firstOpen, isNull);
+      expect(model.log, ['import from Laptop']);
+    });
+
+    testWidgets('a person who chose a host with only sets is asked about the '
+        'other one, which stays as it is, also after a restart', (
+      tester,
+    ) async {
+      model = FakeArea();
+      links.hosts[null]!.sets = _sets();
+      final other = FakeHost({...mine})..sets = _theirs;
+      links.hosts[laptop] = other;
+      Future<CapabilitiesSync> open() async {
+        final s = start(saved: [saved('Laptop', laptop)]);
+        await s.start();
+        await settle(tester);
+        return s;
+      }
+
+      void untouched() {
+        expect(model.log, ['import from This Mac']);
+        expect(links.applied, isEmpty);
+        expect(links.hosts[null]!.blocks, isEmpty);
+        expect(other.blocks, mine);
+        expect(other.sets, _theirs);
+      }
+
+      var s = await open();
+      final mac = s.firstOpen!.hosts.singleWhere((host) => host.threads);
+      await mac.takeOver!();
+      await settle(tester);
+      untouched();
+      links.reach(laptop, online: false);
+      links.reach(laptop);
+      await settle(tester);
+      untouched();
+
+      s.dispose();
+      s = await open();
+      untouched();
+      final hosts = s.firstOpen!.hosts;
+      expect(hosts.map((host) => (host.name, host.takeOver != null)), [
+        ('Laptop', true),
+        (thisMacName, false),
+      ]);
+      expect(hosts.first.primary, isTrue);
+      expect(hosts.first.setsWarning, isNull);
+      await hosts.first.takeOver!();
+      await settle(tester);
+      expect(s.firstOpen, isNull);
+      expect(model.log.last, 'import from Laptop');
+      expect(model.config.keys, unorderedEquals(mine.keys));
+    });
+
+    for (final restart in [false, true]) {
+      final when = restart ? 'after a restart' : 'in the same session';
+
+      testWidgets('an undone take-over leaves its host asking for its sets '
+          '$when', (tester) async {
+        model = FakeArea();
+        links.hosts[null]!.sets = _sets();
+        links.hosts[laptop] = FakeHost({...mine});
+        final open = [saved('Laptop', laptop)];
+        await start(saved: open).start();
+        await settle(tester);
+        await takeOver(null);
+        await settle(tester);
+        expect(model.sets, isNotNull);
+
+        model.sets = null;
+        if (restart) {
+          sync!.dispose();
+          await start(saved: open).start();
+        }
+        await edited(tester);
+        final mac = sync!.firstOpen!.hosts.singleWhere((host) => host.threads);
+        expect(mac.takeOver, isNotNull);
+        expect(mac.setsWarning, startsWith('1 capability set of This Mac'));
+        expect(links.applied, isEmpty);
+        expect(_idsOn(links.hosts[null]!), ['s1']);
+      });
+
+      testWidgets('sets given up for a take-over are asked about again when '
+          'it is undone and redone $when', (tester) async {
+        model = FakeArea();
+        links.hosts[null] = FakeHost({...mine});
+        links.hosts[laptop]!
+          ..sets = _theirs
+          ..setsError = 'full';
+        final open = [saved('Laptop', laptop)];
+        await start(saved: open).start();
+        await settle(tester);
+        await takeOver(null);
+        await settle(tester);
+        expect(links.applied, [null, laptop]);
+
+        links.hosts[laptop]!.setsError = null;
+        model.config = {};
+        await edited(tester);
+        expect(sync!.firstOpen, isNotNull);
+        model.config = {...mine};
+        if (restart) {
+          sync!.dispose();
+          await start(saved: open).start();
+        }
+        await edited(tester);
+        expect(sync!.firstOpen, isNull);
+        expect(
+          hosts.capabilitiesResults.value[laptop]!.text,
+          'Capabilities not applied',
+        );
+        expect(_idsOn(links.hosts[laptop]!), ['t1']);
+      });
+    }
+
+    testWidgets('a page from before an undo gives up no sets it did not name', (
+      tester,
+    ) async {
+      model = FakeArea();
+      links.hosts[null]!.sets = _sets();
+      links.hosts[laptop] = FakeHost({...mine});
+      await start(saved: [saved('Laptop', laptop)]).start();
+      await settle(tester);
+      await takeOver(null);
+      await settle(tester);
+      expect(
+        sync!.firstOpen!.hosts.map((host) => host.setsWarning),
+        everyElement(isNull),
+      );
+      model.sets = null;
+      await takeOver(laptop);
+      await settle(tester);
+      expect(links.applied, [laptop]);
+      expect(_idsOn(links.hosts[null]!), ['s1']);
+      expect(hosts.capabilitiesResults.value[null]!.apply, isNotNull);
+    });
+
+    Future<void> undoTakeOver(WidgetTester tester) async {
+      model
+        ..config = {}
+        ..sets = null;
+      await edited(tester);
+    }
+
+    void keeps(String? address, Map<CapabilityBlock, Object> blocks) {
+      final held = {...links.hosts[address]!.blocks}
+        ..remove(skill('liquid-apps'));
+      expect(held, blocks);
+    }
+
+    final all = {
+      ...mine,
+      skill('review'): {'SKILL.md': 'Run.'},
+    };
+
+    for (final restart in [false, true]) {
+      final when = restart ? 'after a restart' : 'in the same session';
+
+      testWidgets('undoing an applied take-over leaves the host all it had '
+          'and asks again $when', (tester) async {
+        model = FakeArea();
+        links.hosts[null] = FakeHost({...all})..sets = _sets();
+        await start().start();
+        await settle(tester);
+        expect(links.applied, [null]);
+        final config = {...model.config};
+
+        if (restart) {
+          sync!.dispose();
+          model
+            ..config = {}
+            ..sets = null;
+          await start().start();
+          await settle(tester);
+        } else {
+          await undoTakeOver(tester);
+        }
+        expect(links.applied, [null]);
+        keeps(null, all);
+        expect(_idsOn(links.hosts[null]!), ['s1']);
+        expect(
+          sync!.firstOpen!.hosts.single.summary,
+          contains('1 instruction · 1 skill · 1 MCP server'),
+        );
+
+        model
+          ..config = {...config}
+          ..sets = _sets();
+        await edited(tester);
+        expect(sync!.firstOpen, isNull);
+        keeps(null, all);
+        expect(_idsOn(links.hosts[null]!), ['s1']);
+
+        await undoTakeOver(tester);
+        await takeOver(null);
+        await settle(tester);
+        expect(model.config, config);
+        keeps(null, all);
+      });
+
+      testWidgets('what a person deleted one by one leaves the host, to the '
+          'last one $when', (tester) async {
+        model = FakeArea();
+        links.hosts[null] = FakeHost({...mine});
+        await start().start();
+        await settle(tester);
+        model.config.remove(github);
+        model.removed.add(model.idAt(github));
+        await edited(tester);
+        keeps(null, {codeReview: 'Review'});
+
+        if (restart) sync!.dispose();
+        model.config.clear();
+        model.removed.add(model.idAt(codeReview));
+        if (restart) await start().start();
+        await edited(tester);
+        expect(sync!.firstOpen, isNull);
+        keeps(null, {});
+      });
+    }
+
+    testWidgets('a skill Liquid no longer ships leaves an empty host without '
+        'a question', (tester) async {
+      model = FakeArea();
+      final old = {
+        skill('liquid-old'): {'SKILL.md': 'old'},
+      };
+      links.hosts[null] = FakeHost({...old})
+        ..baseline = {...old}
+        ..sent = const BridgeSent(
+          workspace: area,
+          blocks: [
+            BridgeSentBlock(
+              block: BridgeBlock(
+                kind: BridgeConfigKind.skill,
+                name: 'liquid-old',
+              ),
+            ),
+          ],
+          own: [],
+        );
+      await start().start();
+      await settle(tester);
+      expect(sync!.firstOpen, isNull);
+      keeps(null, {});
+    });
+
+    for (final restart in [false, true]) {
+      testWidgets('what Liquid created leaves every host with its undo'
+          '${restart ? ' after a restart' : ''}', (tester) async {
+        model = FakeArea();
+        links.hosts[laptop] = FakeHost({codeReview: 'Review'});
+        links.up.remove(laptop);
+        final open = [saved('Laptop', laptop)];
+        await start(saved: open).start();
+        await settle(tester);
+        model.config[github] = 'x';
+        await edited(tester);
+        keeps(null, {github: 'x'});
+        if (restart) sync!.dispose();
+        model.config = {};
+        if (restart) await start(saved: open).start();
+        await edited(tester);
+        expect(sync!.firstOpen, isNull);
+        keeps(null, {});
+
+        model.config = {codeReview: 'Review', deploy: 'y'};
+        await edited(tester);
+        links.reach(laptop);
+        await settle(tester);
+        keeps(null, {codeReview: 'Review', deploy: 'y'});
+        keeps(laptop, {codeReview: 'Review', deploy: 'y'});
+        if (restart) sync!.dispose();
+        model.config = {deploy: 'y'};
+        if (restart) await start(saved: open).start();
+        await edited(tester);
+        keeps(null, {deploy: 'y'});
+        keeps(laptop, {codeReview: 'Review', deploy: 'y'});
+        expect(sync!.resultOf(codeReview).differs.single.name, 'Laptop');
+      });
+    }
+
+    for (final refused in [false, true]) {
+      testWidgets('a take-over undone before its host got it back leaves the '
+          'host what it had${refused ? ' when the host refused it' : ''}', (
+        tester,
+      ) async {
+        model = FakeArea({deploy: 'y'});
+        final host = links.hosts[null] = FakeHost({github: 'x'});
+        await start().start();
+        await settle(tester);
+        if (refused) {
+          host.setsError = 'full';
+        } else {
+          model.reviews = () async => [
+            if (model.config.containsKey(github))
+              BridgeCodeReview(code: model.idAt(github), action: 'a1', line: 1),
+          ];
+        }
+        await sync!.takeOver(null, github);
+        await settle(tester);
+        host.setsError = null;
+        model.config.remove(github);
+        await edited(tester);
+        keeps(null, {deploy: 'y', github: 'x'});
+        expect(sync!.resultOf(github).differs, hasLength(1));
+      });
+    }
+
+    testWidgets('a held-back item does not take a name its host had by itself, '
+        'after a write that failed', (tester) async {
+      model = FakeArea({deploy: 'y'});
+      final host = links.hosts[null] = FakeHost({github: 'x'})
+        ..writeError = 'full';
+      await start().start();
+      await settle(tester);
+      await sync!.takeOver(null, github);
+      await settle(tester);
+      model
+        ..create(github, 'z')
+        ..reviews = () async => [
+          BridgeCodeReview(code: model.idAt(github), action: 'a1', line: 1),
+        ];
+      host.writeError = null;
+      await edited(tester);
+      model.reviews = () async => const [];
+      await edited(tester);
+      keeps(null, {deploy: 'y', github: 'x'});
+      expect(sync!.resultOf(github).differs, hasLength(1));
+    });
+
+    for (final undone in [false, true]) {
+      testWidgets('an item ${undone ? 'undone' : 'renamed'} while it is sent '
+          'leaves the host', (tester) async {
+        model = FakeArea({deploy: 'y'});
+        await start().start();
+        await settle(tester);
+        model.create(instruction('Rev'), 'x');
+        links.during = () async {
+          model.config.remove(instruction('Rev'));
+          if (!undone) {
+            model.ids[instruction('Review')] = model.idAt(instruction('Rev'));
+            model.config[instruction('Review')] = 'x';
+          }
+          sync!.edited();
+        };
+        await edited(tester);
+        keeps(null, {deploy: 'y', instruction('Rev'): 'x'});
+        await edited(tester);
+        keeps(null, {deploy: 'y', if (!undone) instruction('Review'): 'x'});
+      });
+    }
+
+    testWidgets('a rename to a name the host uses itself, once undone, does '
+        'not cost the host its item', (tester) async {
+      model = FakeArea({codeReview: 'Review'});
+      links.hosts[null] = FakeHost({github: 'x', deploy: 'y'});
+      await start().start();
+      await settle(tester);
+      await sync!.takeOver(null, github);
+      await settle(tester);
+      final id = model.ids.remove(github)!;
+      for (final (from, to) in [(github, deploy), (deploy, github)]) {
+        model.ids
+          ..remove(from)
+          ..[to] = id;
+        model.config[to] = model.config.remove(from)!;
+        await edited(tester);
+      }
+      model.config.remove(github);
+      await edited(tester);
+      keeps(null, {codeReview: 'Review', github: 'x', deploy: 'y'});
+    });
+
+    testWidgets('what a host holds without a record of who sent it is a '
+        'difference to decide', (tester) async {
+      model = FakeArea({deploy: 'y'});
+      links.hosts[null] = FakeHost({...mine})..baseline = {...mine};
+      await start().start();
+      await settle(tester);
+      keeps(null, {...mine, deploy: 'y'});
+      expect(sync!.hostOnly, hasLength(2));
+      await edited(tester);
+      keeps(null, {...mine, deploy: 'y'});
+    });
+
+    testWidgets('undoing a take-over keeps the source host as it is when the '
+        'other host on the page leaves', (tester) async {
+      model = FakeArea();
+      links.hosts[null] = FakeHost({...mine});
+      links.up.remove(laptop);
+      links.hosts[laptop] = FakeHost({deploy: 'x'});
+      await start(saved: [saved('Laptop', laptop)]).start();
+      await settle(tester);
+      links.reach(laptop);
+      await settle(tester);
+      await undoTakeOver(tester);
+      links.reach(laptop, online: false);
+      await settle(tester);
+      expect(
+        sync!.firstOpen!.hosts
+            .where((host) => host.takeOver != null)
+            .single
+            .name,
+        thisMacName,
+      );
+      keeps(null, mine);
+    });
+
+    testWidgets('an undone take-over beside something newer leaves the host '
+        'what it had, as a difference to decide', (tester) async {
+      model = FakeArea();
+      links.hosts[null] = FakeHost({...all});
+      final s = start();
+      await s.start();
+      await settle(tester);
+      model.config[deploy] = '{"url":"x"}';
+      await edited(tester);
+      final taken = {...all.keys};
+      model.config.removeWhere((block, _) => taken.contains(block));
+      await edited(tester);
+
+      keeps(null, {...all, deploy: '{"url":"x"}'});
+      final differs = s.resultOf(codeReview).differs.single.state as Differs;
+      expect(differs.report.hostText, 'Review');
+      expect(s.hostOnly, hasLength(3));
+      expect(s.resultOf(skill('review')).differs, hasLength(1));
+
+      await s.overwriter(null, codeReview)();
+      await settle(tester);
+      expect(links.hosts[null]!.blocks.containsKey(codeReview), isFalse);
+      expect(s.resultOf(codeReview).differs, isEmpty);
+      await s.takeOver(null, github);
+      await settle(tester);
+      expect(model.config[github], mine[github]);
+      expect(links.hosts[null]!.blocks[github], mine[github]);
+    });
+
+    testWidgets('Apply on a host that asks sends nothing once Capabilities '
+        'are empty', (tester) async {
+      model.sets = _sets();
+      links.hosts[laptop] = FakeHost({...mine})..sets = _theirs;
+      links.up.remove(null);
+      await start(saved: [saved('Laptop', laptop)]).start();
+      await settle(tester);
+      final apply = hosts.capabilitiesResults.value[laptop]!.apply!;
+      model.config = {};
+      sync!.edited();
+      await tester.pump(const Duration(milliseconds: 500));
+      apply();
+      await tester.pump(const Duration(milliseconds: 100));
+      await settle(tester);
+      expect(links.applied, isEmpty);
+      keeps(laptop, mine);
+    });
+
+    testWidgets('a choice stays with the person when every host was away', (
+      tester,
+    ) async {
+      model = FakeArea();
+      links.following[build] = studio;
+      final theirs = {codeReview: 'Theirs'};
+      links.hosts[laptop] = FakeHost({...mine});
+      links.hosts[build] = FakeHost({...theirs});
+      await start(saved: [saved('Laptop', laptop), saved('Build', build)])
+          .start();
+      await settle(tester);
+      expect(sync!.firstOpen, isNotNull);
+      links.up.removeAll([laptop, build]);
+      links.connections.value++;
+      await settle(tester);
+      expect(sync!.firstOpen, isNull);
+
+      links.reach(laptop);
+      await settle(tester);
+      expect(model.log, isEmpty);
+      expect(sync!.firstOpen!.hosts.first.name, 'Laptop');
+      links.reach(build);
+      await settle(tester);
+      expect(model.log, isEmpty);
+      expect(links.applied.toSet(), {null});
+      keeps(laptop, mine);
+      keeps(build, theirs);
+      await takeOver(build);
+      await settle(tester);
+      expect(model.log, ['import from Build']);
+    });
+
+    const leaving = <String, Future<void> Function(_Leaving)>{
+      'follows another Workspace': _unfollow,
+      'is removed': _remove,
+      'goes offline': _goOffline,
+    };
+
+    Future<void> askAbout(WidgetTester tester, List<String> joining) async {
+      model = FakeArea()..sets = _sets();
+      links.following[build] = studio;
+      links.up.removeAll(joining);
+      await start(saved: [saved('Laptop', laptop), saved('Build', build)])
+          .start();
+      await settle(tester);
+      links.applied.clear();
+      for (final address in joining) {
+        links.hosts[address] = FakeHost({...mine, server(address): 'x'});
+        links.reach(address);
+      }
+      await settle(tester);
+      expect(sync!.firstOpen, isNotNull);
+      model.sets = _sets(more: const [_review]);
+      await edited(tester);
+      expect(links.applied, isEmpty);
+    }
+
+    for (final MapEntry(key: how, value: leave) in leaving.entries) {
+      testWidgets('the page closes and the others go on when its undecided '
+          'host $how', (tester) async {
+        await askAbout(tester, [laptop]);
+        final stale = sync!.firstOpen!.hosts.first;
+        expect(stale.name, 'Laptop');
+        await leave((links: links, hosts: hosts, address: laptop));
+        await stale.takeOver!();
+        await settle(tester);
+
+        expect(model.log, isEmpty);
+        expect(sync!.firstOpen, isNull);
+        expect(links.applied, unorderedEquals([null, build]));
+        expect(_idsOn(links.hosts[null]!), ['s1', 's2']);
+        expect(links.hosts[laptop]!.sets, isNull);
+      });
+    }
+
+    testWidgets('two undecided hosts that leave at once close the page', (
+      tester,
+    ) async {
+      await askAbout(tester, [laptop, build]);
+      links.up.removeAll([laptop, build]);
+      links.connections.value++;
+      await settle(tester);
+      expect(sync!.firstOpen, isNull);
+      expect(links.applied, [null]);
+    });
+
+    testWidgets('a host that leaves while the hosts are compared does not '
+        'stay on the page', (tester) async {
+      await askAbout(tester, [laptop]);
+      final stall = links.stallCompare[build] = Completer();
+      await edited(tester);
+      links.reach(laptop, online: false);
+      stall.complete();
+      await settle(tester);
+      expect(sync!.firstOpen, isNull);
+      expect(links.applied, unorderedEquals([null, build]));
+    });
+
+    testWidgets('an undecided host that went offline is asked about again and '
+        'gets nothing before', (tester) async {
+      await askAbout(tester, [laptop]);
+      links.hosts[laptop]!.sets = _theirs;
+      final before = {...links.hosts[laptop]!.blocks};
+      links.reach(laptop, online: false);
+      await settle(tester);
+      links.reach(laptop);
+      await settle(tester);
+      expect(sync!.firstOpen!.hosts.first.name, 'Laptop');
+      expect(links.applied, isNot(contains(laptop)));
+
+      links.reach(laptop, online: false);
+      await settle(tester);
+      model.config[codeReview] = 'Review';
+      await edited(tester);
+      links.reach(laptop);
+      await settle(tester);
+      expect(
+        hosts.capabilitiesResults.value[laptop]!.text,
+        'Capabilities not applied',
+      );
+      expect(links.applied, isNot(contains(laptop)));
+      expect(links.hosts[laptop]!.blocks, before);
+      expect(links.hosts[laptop]!.sets, _theirs);
+    });
+
+    testWidgets('a choice between hosts is not made by one of them leaving', (
+      tester,
+    ) async {
+      model = FakeArea();
+      links.hosts[null] = FakeHost({...mine});
+      links.hosts[laptop] = FakeHost({...mine, deploy: 'x'});
+      await start(saved: [saved('Laptop', laptop)]).start();
+      await settle(tester);
+      links.reach(laptop, online: false);
+      await settle(tester);
+      expect(model.log, isEmpty);
+      expect(
+        sync!.firstOpen!.hosts.map(
+          (host) => (host.name, host.takeOver != null),
+        ),
+        [(thisMacName, true), ('Laptop', false)],
+      );
+    });
+
+    testWidgets('an undecided host at a new address is asked about there', (
+      tester,
+    ) async {
+      const moved = 'ws://laptop.local:3774';
+      await askAbout(tester, [laptop]);
+      links
+        ..hosts[moved] = links.hosts[laptop]!
+        ..environments[moved] = 'env-$laptop'
+        ..following[moved] = studio;
+      hosts.value = hosts.value.without(laptop).added(saved('Laptop', moved));
+      links.up.remove(laptop);
+      await settle(tester);
+      expect(sync!.firstOpen, isNull);
+      expect(links.applied, isNot(contains(laptop)));
+      links.reach(moved);
+      await settle(tester);
+      expect(sync!.firstOpen!.hosts.first.address, moved);
+      expect(links.applied, isNot(contains(moved)));
+    });
+
+    testWidgets('a host that does not tell its sets waits for the person', (
+      tester,
+    ) async {
+      model = FakeArea();
+      links.hosts[laptop] = FakeHost({...mine})..readSetsError = 'no answer';
+      final s = start(saved: [saved('Laptop', laptop)]);
+      links.up.remove(null);
+      await s.start();
+      await settle(tester);
+
+      final page = s.firstOpen!;
+      expect(model.log, isEmpty);
+      expect(
+        page.hosts.first.setsWarning,
+        'Liquid could not read whether Laptop has capability sets. They are '
+        'not taken over. Threads and agents that use one lose its tools until '
+        'you give them a set again.',
+      );
+
+      await page.hosts.first.takeOver!();
+      await settle(tester);
+      final result = hosts.capabilitiesResults.value[laptop]!;
+      expect(result.failed, isTrue);
+      expect(result.message, contains('no answer'));
+      expect(links.applied, isEmpty);
+
+      links.hosts[laptop]!
+        ..readSetsError = null
+        ..sets = _sets();
+      result.retry!();
+      await settle(tester);
+      expect(links.applied, isEmpty);
+      hosts.capabilitiesResults.value[laptop]!.apply!();
+      await settle(tester);
+      expect(links.applied, [laptop]);
     });
 
     testWidgets('a host that comes back to a first open whose import fails '

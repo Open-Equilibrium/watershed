@@ -12,9 +12,11 @@ import 'chat_settings.dart';
 import 'composer.dart';
 import 'handoff_dialog.dart';
 import 'handoff_notice.dart';
+import 'model_stand_in_notice.dart';
 import 'question_card.dart';
+import 'reply_chip.dart';
 
-bool _asksQuestions(BridgeRequest? request) =>
+bool asksQuestions(BridgeRequest? request) =>
     request != null && request.approval == null;
 
 class ActionArea extends StatefulWidget {
@@ -24,6 +26,7 @@ class ActionArea extends StatefulWidget {
     required this.composer,
     this.composerFocus,
     this.chatSettings,
+    this.shown,
   });
 
   final SessionState state;
@@ -31,6 +34,8 @@ class ActionArea extends StatefulWidget {
   final FocusNode? composerFocus;
 
   final ChatSettingsController? chatSettings;
+
+  final bool Function()? shown;
 
   @override
   State<ActionArea> createState() => _ActionAreaState();
@@ -42,13 +47,13 @@ class _ActionAreaState extends State<ActionArea> with Listening {
   @override
   void initState() {
     super.initState();
-    _questioning = _asksQuestions(widget.state.thread.request.value);
+    _questioning = asksQuestions(widget.state.thread.request.value);
     listen(widget.state.thread.request, _changed);
   }
 
   void _changed() {
-    final questioning = _asksQuestions(widget.state.thread.request.value);
-    if (_questioning && !questioning) {
+    final questioning = asksQuestions(widget.state.thread.request.value);
+    if (_questioning && !questioning && (widget.shown?.call() ?? true)) {
       afterBuild(() => widget.composerFocus?.requestFocus());
     }
     _questioning = questioning;
@@ -62,6 +67,12 @@ class _ActionAreaState extends State<ActionArea> with Listening {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _HostReconnecting(state: state),
+        ModelStandInNotice(state: state),
+        ReplyChip(
+          state: state,
+          focus: widget.composerFocus,
+          shown: widget.shown,
+        ),
         Flexible(
           child: ListenableBuilder(
             listenable: Listenable.merge([
@@ -76,20 +87,7 @@ class _ActionAreaState extends State<ActionArea> with Listening {
                   child: HandoffNotice(
                     state: state,
                     handoff: move,
-                    onRetry: () {
-                      final listed = state.thread.listed;
-                      if (listed != null) {
-                        unawaited(
-                          handoffSession(
-                            context,
-                            state,
-                            listed,
-                            nameOf: (address) =>
-                                state.hostLabel?.call(address) ?? 'Agent host',
-                          ),
-                        );
-                      }
-                    },
+                    onRetry: () => unawaited(handoffOpenThread(context, state)),
                   ),
                 );
               }
@@ -108,6 +106,7 @@ class _ActionAreaState extends State<ActionArea> with Listening {
                       controller: widget.composer,
                       focusNode: widget.composerFocus,
                       chatSettings: widget.chatSettings,
+                      shown: widget.shown,
                     );
             },
           ),

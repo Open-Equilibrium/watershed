@@ -7,6 +7,10 @@ extension SessionHandoff on SessionState {
   }
 
   Future<void> openHandoffTarget(BridgeHandoff move) async {
+    if (main case final main?) {
+      main.showThread?.call();
+      return main.openHandoffTarget(move);
+    }
     final threadId = move.threadId;
     if (threadId == null) return;
     final session = ThreadSession._(
@@ -47,12 +51,24 @@ extension ThreadHandoff on ThreadSession {
     'keep the thread here',
   );
 
+  Future<void> declineHandoff(String request) => _state.act(
+    () => _onHost((host, root, id) => host.handoffDecline(root, id, request)),
+    'decline the move',
+  );
+
+  Future<void> declineLink(String request) => _state.act(
+    () => _onHost((host, root, id) => host.linkDecline(root, id, request)),
+    'decline the link',
+  );
+
   Future<void> readHandoff() async {
     final session = _session;
     if (session == null) return;
     try {
       final snapshot = await session.snapshot();
-      if (!_left) handoff.value = snapshot.handoff;
+      if (_left) return;
+      handoff.value = snapshot.handoff;
+      tools.restore(snapshot);
     } on Object catch (_) {}
   }
 }

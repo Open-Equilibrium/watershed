@@ -1,33 +1,40 @@
 use std::collections::BTreeMap;
 
 use liquid_core::{
-    CapabilityEdit, CapabilityRef, CodeReview, InstructionEntry, McpServerEntry, SkillEntry,
-    SkillFile,
+    CapabilityEdit, CapabilityFolder, CapabilityKind, CapabilityRef, CapabilitySet, CliEntry,
+    CodeReview, FolderKind, InstructionEntry, McpServerEntry, SkillEntry, SkillFile,
 };
 use meta_harness_core::{
-    ApplyReport, Block, BlockKind, BlockReport, BlockState, Blocks, Change, Diagnostic, Follows,
-    McpServer, SyntaxCheck, ValueKeys,
+    ApplyReport, Block, BlockKind, BlockReport, BlockState, Blocks, Change, Current, Diagnostic,
+    Follows, McpServer, Sent, SentBlock, SyntaxCheck, ValueKeys,
 };
 
 use super::{Mirror, mirrors, same_fields, same_kinds};
 use crate::api::capabilities::{
     BridgeApplyReport, BridgeBlock, BridgeBlockReport, BridgeBlockState, BridgeCapabilities,
-    BridgeCapabilityText, BridgeCheck, BridgeDiagnostic, BridgeFollows, BridgeSkill,
-    BridgeValueKeys,
+    BridgeCapabilityText, BridgeCheck, BridgeDiagnostic, BridgeFollows, BridgeSent,
+    BridgeSentBlock, BridgeSkill, BridgeValueKeys,
 };
 use crate::api::capabilities_area::{
     BridgeCapabilityEdit, BridgeCapabilityEntry, BridgeCapabilityKind, BridgeCodeReview,
     BridgeSkillEntry,
 };
+use crate::api::capability_sets::{
+    BridgeCapabilityFolder, BridgeCapabilitySet, BridgeCliEntry, BridgeFolderKind,
+};
 use crate::api::handoff::BridgeConfigKind;
 
 same_kinds! {
     BridgeConfigKind = BlockKind { Instruction, Skill, McpServer }
+    BridgeFolderKind = FolderKind { Skill, McpServer, Cli }
+    BridgeConfigKind = CapabilityKind { Instruction, Skill, McpServer }
 }
 
 same_fields! {
     BridgeFollows = Follows { workspace, name }
     BridgeBlock = Block { kind, name }
+    BridgeSent = Sent { workspace, blocks, own }
+    BridgeSentBlock = SentBlock { block, id }
 }
 
 mirrors! {
@@ -44,14 +51,24 @@ mirrors! {
     (edit: CapabilityEdit) -> BridgeCapabilityEdit { actor, at }
     (review: CodeReview) -> BridgeCodeReview { code, action, line }
     (skill: SkillEntry) -> BridgeSkillEntry {
-        id: skill.page.mirror(), name, description, edited, files,
+        id: skill.page.mirror(), name, description, by_name, edited, files, folder,
     }
     (found: InstructionEntry) -> BridgeCapabilityEntry {
         id: found.page.mirror(), kind: BridgeCapabilityKind::Instruction, name, edited,
+        folder: None, skipped_version: None, fixed_version: None,
     }
     (found: McpServerEntry) -> BridgeCapabilityEntry {
         id: found.code.mirror(), kind: BridgeCapabilityKind::McpServer, name, edited,
+        folder, skipped_version, fixed_version: None,
     }
+    (set: CapabilitySet) -> BridgeCapabilitySet {
+        id, name, skill_ids: set.skills.mirror(), server_ids: set.servers.mirror(),
+        tools: set.tools.mirror(), edited,
+    }
+    (cli: CliEntry) -> BridgeCliEntry {
+        id, name, command, description, folder, edited,
+    }
+    (folder: CapabilityFolder) -> BridgeCapabilityFolder { id, kind, name }
 }
 
 impl Mirror<(String, String)> for BridgeCapabilityText {
@@ -71,6 +88,9 @@ impl Mirror<BridgeCapabilityEntry> for SkillFile {
             kind,
             name: self.path,
             edited: self.edited.mirror(),
+            folder: None,
+            skipped_version: None,
+            fixed_version: None,
         }
     }
 }
@@ -99,7 +119,8 @@ fn server_text(server: &McpServer) -> Result<String, String> {
 }
 
 impl BridgeCapabilities {
-    pub(crate) fn of(blocks: Blocks) -> Result<Self, String> {
+    pub(crate) fn of(current: Current) -> Result<Self, String> {
+        let blocks = current.blocks;
         let servers = blocks.mcp_servers.into_iter();
         Ok(Self {
             instructions: blocks.instructions.mirror(),
@@ -110,6 +131,12 @@ impl BridgeCapabilities {
                     Ok(BridgeCapabilityText { name, text })
                 })
                 .collect::<Result<_, String>>()?,
+            sent: current
+                .sets
+                .as_ref()
+                .and_then(|sets| sets.sent.clone())
+                .mirror(),
+            sets: current.sets.mirror(),
         })
     }
 

@@ -13,10 +13,11 @@ pub(crate) fn save_contents(
             "Could not save {name}: the file is too large to save in full, so nothing was saved."
         ));
     }
-    save_in(downloads, name, &file.text)
+    save_in(downloads, name, file.text.as_bytes())
 }
 
-pub(crate) fn save_in(downloads: &Path, name: &str, text: &str) -> Result<PathBuf, String> {
+pub(crate) fn save_in(downloads: &Path, name: &str, bytes: &[u8]) -> Result<PathBuf, String> {
+    let name = name.rsplit(['/', '\\']).next().unwrap_or(name);
     let (stem, extension) = match name.rfind('.') {
         Some(dot) if dot > 0 => name.split_at(dot),
         _ => (name, ""),
@@ -24,7 +25,7 @@ pub(crate) fn save_in(downloads: &Path, name: &str, text: &str) -> Result<PathBu
     let (path, mut file) = first_free(downloads, stem, extension, |path| {
         std::fs::File::create_new(path)
     })?;
-    file.write_all(text.as_bytes())
+    file.write_all(bytes)
         .map_err(|error| format!("could not write {}: {error}", path.display()))?;
     Ok(path)
 }

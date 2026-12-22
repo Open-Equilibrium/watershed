@@ -61,7 +61,9 @@ impl Projection {
                 return false;
             }
             *row = take(row, "item");
-            true
+            row.as_object_mut()
+                .map(|item| item.insert("inherited".to_owned(), true.into()))
+                .is_some()
         });
         projection
     }
@@ -77,11 +79,12 @@ impl Projection {
             }
             "message.updated" => {
                 let update = upsert(&mut self.messages, payload);
-                return Change::Message(
-                    update
-                        .before
-                        .is_none_or(|m| m["text"] != self.messages[update.index]["text"]),
-                );
+                let now = &self.messages[update.index];
+                return Change::Message(update.before.is_none_or(|before| {
+                    ["text", "attachments", "context"]
+                        .iter()
+                        .any(|part| before[*part] != now[*part])
+                }));
             }
             "provider-turn.updated" => {
                 let update = upsert(&mut self.provider_turns, payload);

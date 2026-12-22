@@ -4,11 +4,15 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import 'capability_sets.dart';
 import 'handoff.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+import 'thread_tools.dart';
+
+// These functions are ignored because they are not marked as `pub`: `capabilities_apply_in`, `keep_built_in_threads_without_a_set`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeApplyReport {
   final List<BridgeBlockReport> blocks;
@@ -91,16 +95,24 @@ class BridgeCapabilities {
   final List<BridgeCapabilityText> instructions;
   final List<BridgeSkill> skills;
   final List<BridgeCapabilityText> mcpServers;
+  final BridgeHostSets? sets;
+  final BridgeSent? sent;
 
   const BridgeCapabilities({
     required this.instructions,
     required this.skills,
     required this.mcpServers,
+    this.sets,
+    this.sent,
   });
 
   @override
   int get hashCode =>
-      instructions.hashCode ^ skills.hashCode ^ mcpServers.hashCode;
+      instructions.hashCode ^
+      skills.hashCode ^
+      mcpServers.hashCode ^
+      sets.hashCode ^
+      sent.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -109,7 +121,9 @@ class BridgeCapabilities {
           runtimeType == other.runtimeType &&
           instructions == other.instructions &&
           skills == other.skills &&
-          mcpServers == other.mcpServers;
+          mcpServers == other.mcpServers &&
+          sets == other.sets &&
+          sent == other.sent;
 }
 
 class BridgeCapabilityText {
@@ -194,6 +208,48 @@ class BridgeFollows {
           runtimeType == other.runtimeType &&
           workspace == other.workspace &&
           name == other.name;
+}
+
+class BridgeSent {
+  final String workspace;
+  final List<BridgeSentBlock> blocks;
+  final List<String> own;
+
+  const BridgeSent({
+    required this.workspace,
+    required this.blocks,
+    required this.own,
+  });
+
+  @override
+  int get hashCode => workspace.hashCode ^ blocks.hashCode ^ own.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeSent &&
+          runtimeType == other.runtimeType &&
+          workspace == other.workspace &&
+          blocks == other.blocks &&
+          own == other.own;
+}
+
+class BridgeSentBlock {
+  final BridgeBlock block;
+  final String? id;
+
+  const BridgeSentBlock({required this.block, this.id});
+
+  @override
+  int get hashCode => block.hashCode ^ id.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeSentBlock &&
+          runtimeType == other.runtimeType &&
+          block == other.block &&
+          id == other.id;
 }
 
 class BridgeSkill {

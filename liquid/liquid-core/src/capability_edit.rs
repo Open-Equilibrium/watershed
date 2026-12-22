@@ -2,17 +2,20 @@ use automerge::transaction::Transactable;
 use automerge::{ObjType, ROOT};
 
 use crate::capability::{
-    CAPABILITIES, CAPABILITY, CODES, CapabilityRef, Content, DESCRIPTION, INSTRUCTION, Kind,
-    McpConnects, SKILL,
+    CAPABILITIES, CAPABILITY, CODES, CapabilityRef, Content, DESCRIPTION, FRONT_MATTER,
+    INSTRUCTION, Kind, McpConnects, SKILL,
 };
 use crate::capability_rules::{
-    check_description, check_host_name, check_instruction, check_path, check_skill, check_text,
-    is_page_path, refused,
+    check_description, check_host_name, check_instruction, check_mcp_server, check_path,
+    check_skill, check_text, is_page_path, refused,
 };
+use crate::capability_set::{SETS, leave_sets};
 use crate::model::{self, AREAS, KIND, NAME, PAGES, PARENT, TEXT};
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
-use crate::{AreaId, BlockId, Changed, Created, Document, Error, PageId, Place, mcp_value};
+use crate::{
+    AreaId, BlockId, Changed, Created, Document, Error, PageId, Place, mcp_value, skill_file,
+};
 
 const UNTITLED: &str = "Untitled";
 const MAX_ENTRIES: usize = 256;
@@ -66,6 +69,9 @@ impl<S: Store> Workspace<S> {
             return Err(refused("This Workspace already has its Capabilities."));
         }
         let mut written = self.write_create_area("Capabilities", id)?;
+        for (_, area) in &mut written.new {
+            model::create_maps(area, &[SETS.map])?;
+        }
         let Some(Created::Area(area)) = &written.created else {
             return Err(Error::NotFound);
         };
@@ -93,10 +99,15 @@ impl<S: Store> Workspace<S> {
         &mut self,
         name: &str,
         description: &str,
+        by_name: bool,
         id: Option<&PageId>,
     ) -> Result<Written, Error> {
         check_skill(name)?;
-        self.add_skill(name, description, id)
+        let mut written = self.add_skill(name, description, id)?;
+        if by_name && let Some(Created::Page(page)) = written.created.clone() {
+            written.absorb(self.write_skill_by_name(&page, true)?);
+        }
+        Ok(written)
     }
 
     pub(crate) fn add_skill(
@@ -105,7 +116,7 @@ impl<S: Store> Workspace<S> {
         description: &str,
         id: Option<&PageId>,
     ) -> Result<Written, Error> {
-        check_description(description)?;
+        check_description("skill", description)?;
         let content = self.content()?;
         check_new(&content, Kind::Skill, name)?;
         let fields = [(CAPABILITY, SKILL), (DESCRIPTION, description)];
@@ -174,6 +185,7 @@ impl<S: Store> Workspace<S> {
         connects: McpConnects,
         id: Option<&BlockId>,
     ) -> Result<Written, Error> {
+        check_mcp_server(name)?;
         self.write_new_mcp_server(name, mcp_seed(connects), id)
     }
 
@@ -214,7 +226,7 @@ impl<S: Store> Workspace<S> {
         match held.kind {
             Kind::Instruction => check_instruction(name)?,
             Kind::Skill => check_skill(name)?,
-            Kind::McpServer => check_host_name(name)?,
+            Kind::McpServer => check_mcp_server(name)?,
             Kind::File => {
                 let skill = held.parent.as_ref().ok_or(Error::NotFound)?;
                 if is_page_path(name) != item.page().is_ok() {
@@ -253,6 +265,7 @@ impl<S: Store> Workspace<S> {
                 model::mark_deleted(doc, &entry)?;
             }
         }
+        leave_sets(doc, item.as_str())?;
         let mut written = Written::pages(&content.area);
         if let CapabilityRef::Page(page) = item {
             written.absorb(self.write_delete_page(page)?);
@@ -284,12 +297,26 @@ impl<S: Store> Workspace<S> {
         skill: &PageId,
         description: &str,
     ) -> Result<Written, Error> {
-        check_description(description)?;
-        let content = self.content()?;
-        let held = content.find(&CapabilityRef::Page(skill.clone()));
-        if !held.is_ok_and(|held| held.kind == Kind::Skill) {
-            return Err(Error::WrongKind);
-        }
+        check_description("skill", description)?;
+        self.front_matter_of(skill)?;
         self.write_page_field(skill, DESCRIPTION, description)
+    }
+
+    pub(crate) fn write_skill_by_name(
+        &mut self,
+        skill: &PageId,
+        by_name: bool,
+    ) -> Result<Written, Error> {
+        let front_matter = skill_file::with_by_name(&self.front_matter_of(skill)?, by_name);
+        self.write_page_field(skill, FRONT_MATTER, &front_matter)
+    }
+
+    fn front_matter_of(&mut self, skill: &PageId) -> Result<String, Error> {
+        let mut content = self.content()?.items.into_iter();
+        let skill = CapabilityRef::Page(skill.clone());
+        content
+            .find(|held| held.id == skill && held.kind == Kind::Skill)
+            .map(|held| held.front_matter)
+            .ok_or(Error::WrongKind)
     }
 }

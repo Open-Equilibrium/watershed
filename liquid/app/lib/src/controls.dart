@@ -73,6 +73,7 @@ class _Button extends StatelessWidget {
     this.semanticsLabel,
     this.disabledReason,
     this.weight = WsMetrics.fwMedium,
+    this.focusable = false,
   }) : assert(
          onPressed != null || disabledReason != null,
          'A disabled button says why',
@@ -91,6 +92,7 @@ class _Button extends StatelessWidget {
   final IconData? icon;
 
   final FocusNode? focusNode;
+  final bool focusable;
 
   final String? disabledReason;
 
@@ -106,12 +108,12 @@ class _Button extends StatelessWidget {
       child: _Pressable(
         onTap: onPressed,
         focusNode: focusNode,
-        canRequestFocus: focusNode != null,
+        canRequestFocus: focusable || focusNode != null,
         shape: const StadiumBorder(),
         fill: background == null || enabled ? background : ws.hoverCard,
         child: Container(
           height: WsMetrics.sizeButton,
-          padding: const EdgeInsets.symmetric(horizontal: _buttonPadding),
+          padding: const EdgeInsets.symmetric(horizontal: buttonPadding),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
@@ -349,7 +351,7 @@ class DisabledAction extends StatelessWidget {
 }
 
 const _buttonLabel = TextStyle(fontSize: WsMetrics.fsCompact);
-const _buttonPadding = 10.0;
+const buttonPadding = 10.0;
 
 class PrimaryButton extends StatelessWidget {
   const PrimaryButton({
@@ -360,6 +362,7 @@ class PrimaryButton extends StatelessWidget {
     this.focusNode,
     this.semanticsLabel,
     this.disabledReason,
+    this.focusable = false,
   });
 
   final String label;
@@ -369,6 +372,7 @@ class PrimaryButton extends StatelessWidget {
   final FocusNode? focusNode;
   final String? semanticsLabel;
   final String? disabledReason;
+  final bool focusable;
 
   @override
   Widget build(BuildContext context) => _Button(
@@ -376,6 +380,7 @@ class PrimaryButton extends StatelessWidget {
     shortcut: shortcut,
     onPressed: onPressed,
     focusNode: focusNode,
+    focusable: focusable,
     semanticsLabel: semanticsLabel,
     disabledReason: disabledReason,
     foreground: context.ws.onKey,
@@ -728,6 +733,7 @@ class SecondaryButton extends StatelessWidget {
     this.focusNode,
     this.semanticsLabel,
     this.disabledReason,
+    this.focusable = false,
   });
 
   final String label;
@@ -738,6 +744,7 @@ class SecondaryButton extends StatelessWidget {
   final FocusNode? focusNode;
   final String? semanticsLabel;
   final String? disabledReason;
+  final bool focusable;
 
   @override
   Widget build(BuildContext context) => _Button(
@@ -746,6 +753,7 @@ class SecondaryButton extends StatelessWidget {
     shortcut: shortcut,
     onPressed: onPressed,
     focusNode: focusNode,
+    focusable: focusable,
     semanticsLabel: semanticsLabel,
     disabledReason: disabledReason,
     foreground: color ?? context.ws.textMuted,
@@ -761,6 +769,7 @@ class GhostButton extends StatelessWidget {
     this.shortcut,
     this.focusNode,
     this.on = false,
+    this.focusable = false,
   });
 
   final String label;
@@ -769,6 +778,7 @@ class GhostButton extends StatelessWidget {
   final VoidCallback onPressed;
   final FocusNode? focusNode;
   final bool on;
+  final bool focusable;
 
   @override
   Widget build(BuildContext context) {
@@ -779,6 +789,7 @@ class GhostButton extends StatelessWidget {
       shortcut: shortcut,
       onPressed: onPressed,
       focusNode: focusNode,
+      focusable: focusable,
       foreground: on ? ws.accent : ws.textMuted,
       background: on ? ws.accentSubtle : null,
     );

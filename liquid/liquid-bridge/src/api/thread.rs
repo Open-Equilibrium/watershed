@@ -1,4 +1,6 @@
+use crate::api::attachments::BridgeAttachment;
 use crate::api::events::{BridgeItem, BridgeRequest, BridgeUsage};
+use crate::api::thread_tools::{BridgeInstructionSource, BridgeThreadTools};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeSnapshot {
@@ -7,6 +9,9 @@ pub struct BridgeSnapshot {
     pub transcript: Vec<BridgeTranscriptItem>,
     pub requests: Vec<BridgeRequest>,
     pub handoff: Option<crate::api::handoff::BridgeHandoff>,
+    pub tools: Option<BridgeThreadTools>,
+    pub instructions: Vec<BridgeInstructionSource>,
+    pub activity: crate::api::timeline::BridgeThreadActivity,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,6 +33,28 @@ pub struct BridgeTurn {
     pub added: i64,
     pub removed: i64,
     pub checkpoint: bool,
+    pub retryable: bool,
+    pub queued: Option<BridgeQueuedMessage>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeQueuedSource {
+    User,
+    Routine,
+    Agent,
+    Host,
+    Completion,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeQueuedMessage {
+    pub source: BridgeQueuedSource,
+    pub routine: Option<String>,
+    pub thread: Option<String>,
+    pub environment: Option<String>,
+    pub title: Option<String>,
+    pub files: Vec<BridgeAttachment>,
+    pub has_context: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

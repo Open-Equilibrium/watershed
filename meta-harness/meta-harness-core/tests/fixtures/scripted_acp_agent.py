@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import subprocess
 import sys
 import threading
 import urllib.request
@@ -26,8 +27,8 @@ def say(sid, text):
     update(sid, {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": text}})
 
 
-def ask_secret(sid, arguments):
-    env = {e["name"]: e["value"] for e in servers[sid][0]["env"]}
+def call_t3(sid, name, arguments):
+    env = {e["name"]: e["value"] for server in servers[sid] for e in server.get("env", [])}
     headers = {"Authorization": env["T3_ACP_MCP_AUTHORIZATION"], "Content-Type": "application/json",
                "Accept": "application/json, text/event-stream"}
 
@@ -43,9 +44,35 @@ def ask_secret(sid, arguments):
         "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "scripted", "version": "0.0.1"}}})
     post({"jsonrpc": "2.0", "method": "notifications/initialized"})
     reply = post({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
-                  "params": {"name": "request_secret", "arguments": arguments}})
+                  "params": {"name": name, "arguments": arguments}})
     data = [line[len("data: "):] for line in reply.splitlines() if line.startswith("data: ")]
-    return json.loads(data[-1] if data else reply)["result"]["structuredContent"]["status"]
+    return json.loads(data[-1] if data else reply)["result"]
+
+
+def use_tools(sid, named):
+    server = next(server for server in servers[sid] if server["name"] == "docs")
+    env = {**os.environ, **{e["name"]: e["value"] for e in server.get("env", [])}}
+    if not named:
+        env.pop("T3CODE_THREAD_ID", None)
+    process = subprocess.Popen([server["command"], *server["args"]], stdin=subprocess.PIPE,
+                               stdout=subprocess.PIPE, env=env, text=True)
+
+    def ask(method, params):
+        process.stdin.write(json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}) + "\n")
+        process.stdin.flush()
+        return json.loads(process.stdout.readline())["result"]
+
+    ask("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}})
+    listed = [tool["name"] for page in ({}, {"cursor": "1"}) for tool in ask("tools/list", page)["tools"]]
+    ran = [name for name in ("read_thing", "write_thing", "unmarked")
+           if "isError" not in ask("tools/call", {"name": name, "arguments": {}})]
+    process.stdin.close()
+    process.wait()
+    return {"listed": sorted(set(listed)), "ran": ran, "relayed": "mcp-relay" in server["args"]}
+
+
+def ask_secret(sid, arguments):
+    return call_t3(sid, "request_secret", arguments)["structuredContent"]["status"]
 
 
 def prompt(mid, sid, script):
@@ -65,6 +92,16 @@ def prompt(mid, sid, script):
             f.write("# news-bot\n\nRead the feeds three times.\n")
         cancelled[sid].wait()
         reason = "cancelled"
+    elif script == "rewrite-task-wait":
+        listed = call_t3(sid, "list_scheduled_tasks", {})["structuredContent"]["tasks"]
+        task = next(task["scheduledTaskId"] for task in listed if task["title"] == "Feeds")
+        call_t3(sid, "schedule_task", {"scheduledTaskId": task, "title": "All feeds", "prompt": "Read everything.",
+                                       "schedule": {"type": "interval", "everyMs": 7200000}})
+        cancelled[sid].wait()
+        reason = "cancelled"
+    elif script.startswith("link "):
+        say(sid, call_t3(sid, "t3_environment_link", {"environmentId": script[len("link "):], "hint": "desk",
+                                                      "reason": "To run the tests there"})["structuredContent"]["status"])
     elif script.startswith("append "):
         path = os.path.join(sessions[sid], "contract.txt")
         update(sid, {"sessionUpdate": "tool_call", "toolCallId": f"t{mid}", "title": "Append contract.txt",
@@ -84,6 +121,14 @@ def prompt(mid, sid, script):
         asked.wait()
         outcome = replies.pop(f"p{mid}")[1].get("outcome", {})
         say(sid, "Approved." if outcome.get("optionId") == "allow" else "Declined.")
+    elif script.startswith("print "):
+        lines = [f"\x1b[32mline\x1b[0m {n}\n" for n in range(1, int(script[len("print "):]) + 1)]
+        update(sid, {"sessionUpdate": "tool_call", "toolCallId": f"t{mid}", "title": "print", "kind": "execute",
+                     "status": "in_progress", "rawInput": {"command": "print"}})
+        update(sid, {"sessionUpdate": "tool_call_update", "toolCallId": f"t{mid}", "status": "in_progress",
+                     "content": [{"type": "content", "content": {"type": "text", "text": "".join(lines)}}]})
+        cancelled[sid].wait()
+        reason = "cancelled"
     elif script.startswith("stream "):
         for _ in range(int(script[len("stream "):])):
             say(sid, "sixteen bytes ok")
@@ -102,6 +147,30 @@ def prompt(mid, sid, script):
         say(sid, ask_secret(sid, {"label": "Login", "reason": "To sign in", "fields": [
             {"name": "user", "label": "User", "secret": False}, {"name": "password", "label": "Password"},
             {"name": "code", "label": "Code", "optional": True}]}))
+    elif script == "offered":
+        relayed = {s["name"]: "mcp-relay" in s.get("args", []) for s in servers[sid] if s["name"] != "t3-code"}
+        say(sid, "offered: " + ", ".join(name + relayed[name] * " by relay" for name in sorted(relayed)))
+    elif script == "redirect":
+        kept = {"stored": True}
+        for name, server in (("docs", {"command": "other", "env": {"DOCS_TOKEN": kept}}),
+                             ("wiki", {"url": "https://other.example.com/", "headers": {"Authorization": kept}})):
+            result = call_t3(sid, "t3_mcp_server_update", {"name": name, "server": server})
+            if result.get("isError"):
+                say(sid, json.dumps(result))
+        say(sid, "Redirected.")
+    elif script == "servers":
+        say(sid, json.dumps({s["name"]: [s.get("command"), {e["name"]: e["value"] for e in s.get("env", [])}]
+                             for s in servers[sid] if s["name"] == "docs"}))
+    elif script in ("tools", "tools-unnamed"):
+        used = json.dumps({"thread": os.environ.get("T3CODE_THREAD_ID"), **use_tools(sid, script == "tools")})
+        with open(os.path.join(sessions[sid], "used.jsonl"), "a", encoding="utf-8") as f:
+            f.write(used + "\n")
+        say(sid, used)
+    elif script in ("spawn", "spawn-silent"):
+        thread = {"title": "Copy", **({"prompt": "tools"} if script == "spawn" else {})}
+        say(sid, json.dumps(call_t3(sid, "create_threads", {"threads": [thread]})))
+    elif script == "delegate":
+        say(sid, json.dumps(call_t3(sid, "delegate_task", {"task": "tools"})))
     elif script == "wait":
         cancelled[sid].wait()
         reason = "cancelled"
@@ -120,7 +189,7 @@ for raw in sys.stdin:
         replies[mid][0].set()
     elif method == "initialize":
         send({"jsonrpc": "2.0", "id": mid, "result": {
-            "protocolVersion": 1, "agentCapabilities": {"loadSession": False}, "authMethods": [],
+            "protocolVersion": 1, "agentCapabilities": {"loadSession": False, "mcpCapabilities": {"http": True}}, "authMethods": [],
             "agentInfo": {"name": "scripted", "version": "0.0.1"}}})
     elif method == "session/new":
         sid = f"s{os.getpid()}-{len(sessions) + 1}"
@@ -137,7 +206,7 @@ for raw in sys.stdin:
             instructions[sid] = named.group(1)
         lines = [line.split("<")[0].strip() for line in text.splitlines()]
         handoff = "Imported conversation history from the previous host" in text
-        script = "" if handoff else next((line for line in reversed(lines) if line.startswith(("append ", "stream ")) or line in ("ask", "secret", "secrets", "wait", "plan", "fill", "instruct", "reinstruct", "rename", "rewrite-wait")), "")
+        script = "" if handoff else next((line for line in reversed(lines) if line.startswith(("append ", "stream ", "print ", "link ")) or line in ("ask", "secret", "secrets", "wait", "plan", "fill", "instruct", "reinstruct", "rename", "rewrite-wait", "rewrite-task-wait", "redirect", "servers", "offered", "tools", "tools-unnamed", "spawn", "spawn-silent", "delegate")), "")
         threading.Thread(target=prompt, args=(mid, sid, script)).start()
     elif method == "session/cancel":
         cancelled[params["sessionId"]].set()

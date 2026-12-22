@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::project::{github_repository_of, project_at};
+use super::reaction::Reaction;
 use super::read::{list, names, optional, searched, text, with};
 use super::repository::repository_lookup;
 use super::{Git, ReadProblem};
@@ -44,11 +45,39 @@ pub struct IssueRef {
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct LinkedIssue {
+    pub reference: IssueRef,
+    pub source: String,
+    pub url: String,
+    pub display_key: String,
+    pub title: String,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct IssueScope {
     pub project_id: String,
     pub tracker: String,
     pub host: String,
     pub scope: String,
+}
+
+pub(crate) fn linked_to(thread: &Value) -> Vec<LinkedIssue> {
+    super::pull_request::newest_first(&thread["issues"])
+        .into_iter()
+        .map(|link| LinkedIssue {
+            reference: IssueRef {
+                project_id: text(&link["projectId"]),
+                tracker: text(&link["tracker"]),
+                host: text(&link["host"]),
+                scope: text(&link["scope"]),
+                key: text(&link["key"]),
+            },
+            source: text(&link["source"]),
+            url: text(&link["url"]),
+            display_key: text(&link["displayKey"]),
+            title: text(&link["title"]),
+        })
+        .collect()
 }
 
 impl IssueRef {
@@ -117,21 +146,13 @@ pub struct IssueListing {
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct IssueReaction {
-    pub content: String,
-    pub count: u32,
-    pub actors: Vec<String>,
-    pub mine: bool,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct IssueComment {
     pub id: String,
     pub author: Option<String>,
     pub body: String,
     pub at: String,
     pub internal: bool,
-    pub reactions: Vec<IssueReaction>,
+    pub reactions: Vec<Reaction>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -178,7 +199,7 @@ pub struct IssueAbilities {
 pub struct IssueDetail {
     pub summary: IssueSummary,
     pub body: String,
-    pub reactions: Option<Vec<IssueReaction>>,
+    pub reactions: Option<Vec<Reaction>>,
     pub comments: Vec<IssueComment>,
     pub comments_cursor: Option<String>,
     pub comments_unavailable: bool,

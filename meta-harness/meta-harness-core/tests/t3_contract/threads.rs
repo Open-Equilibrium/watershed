@@ -1,5 +1,8 @@
 use super::*;
-use meta_harness_core::{IssueRef, ItemKind, StepStatus, TaskStep};
+use meta_harness_core::{
+    IssueRef, ItemKind, Outgoing, ProjectScriptConfig, ProjectSettingsPatch, SetupPhase,
+    SetupStageKind, SetupStatus, StepStatus, TaskStep, Undoable,
+};
 
 pub(super) async fn revert_worktree(host: &remote::Host) {
     let (_dir, repo, _) = fixture();
@@ -104,6 +107,104 @@ pub(super) async fn revert_worktree(host: &remote::Host) {
     );
 }
 
+pub(super) async fn setup_and_fresh_session(host: &remote::Host) {
+    let (_dir, repo, _) = fixture();
+    let project = host.project(&repo).await.unwrap();
+    let scripts = Some(vec![ProjectScriptConfig {
+        name: "Install".into(),
+        command: "echo broken; exit 3".into(),
+        icon: "configure".into(),
+        run_on_worktree_create: true,
+        ..Default::default()
+    }]);
+    let patch = ProjectSettingsPatch {
+        scripts,
+        ..Default::default()
+    };
+    host.update_project_settings(&repo.to_string_lossy(), &patch)
+        .await
+        .unwrap();
+    let thread = project
+        .start(start("append one", worktree(), Permissions::FullAccess))
+        .await
+        .unwrap();
+    let ended = |s: &Snapshot| {
+        completed(1)(s)
+            && s.activity
+                .setup
+                .as_ref()
+                .is_some_and(|setup| setup.phase == SetupPhase::Done)
+    };
+    let setup = wait(&thread, ended).await.activity.setup.unwrap();
+    assert!(setup.handed_off, "{setup:?}");
+    assert_eq!(setup.script.unwrap().name, "Install");
+    let script = setup
+        .stages
+        .iter()
+        .find(|stage| stage.kind == SetupStageKind::Script);
+    assert_eq!(script.unwrap().status, SetupStatus::Failed);
+    assert!(!thread.cancel_setup().await.unwrap());
+
+    let fresh = Outgoing {
+        fresh: true,
+        ..Outgoing::default()
+    };
+    thread.send_with("append two", true, fresh).await.unwrap();
+    let snapshot = wait(&thread, completed(2)).await;
+    assert_eq!(snapshot.activity.setup, None);
+    let told: Vec<bool> = snapshot
+        .transcript
+        .iter()
+        .filter(|item| item.kind == ItemKind::UserMessage)
+        .map(|item| item.attached.fresh_session)
+        .collect();
+    assert_eq!(told, [false, true]);
+
+    let compact = Outgoing {
+        compact: true,
+        ..Outgoing::default()
+    };
+    thread
+        .send_with("append three", false, compact)
+        .await
+        .unwrap();
+    let snapshot = wait(&thread, |s| s.turns.len() == 4).await;
+    let prompts: Vec<&str> = snapshot
+        .turns
+        .iter()
+        .map(|turn| turn.prompt.as_str())
+        .collect();
+    assert_eq!(
+        prompts,
+        ["append one", "append two", "/compact", "append three"]
+    );
+
+    let (_dir, repo, _) = fixture();
+    let project = host.project(&repo).await.unwrap();
+    let blocked = repo.join(".git/worktrees");
+    std::fs::write(&blocked, "").unwrap();
+    let stuck = project
+        .start(start("append late", worktree(), Permissions::FullAccess))
+        .await
+        .unwrap();
+    let failed = wait(&stuck, |s| s.turns.iter().any(|turn| turn.retryable)).await;
+    assert!(
+        failed
+            .transcript
+            .iter()
+            .any(|item| item.kind == ItemKind::Error)
+    );
+    std::fs::remove_file(&blocked).unwrap();
+    stuck.retry_setup(failed.turns[0].number).await.unwrap();
+    let done = wait(&stuck, completed(1)).await;
+    assert!(!done.turns[0].retryable);
+    assert!(
+        done.transcript
+            .iter()
+            .all(|item| item.kind != ItemKind::Error)
+    );
+}
+
 pub(super) async fn placement(host: &remote::Host) {
     let (_dir, repo, _) = fixture();
     let project = host.project(&repo).await.unwrap();
@@ -194,6 +295,14 @@ pub(super) async fn placement(host: &remote::Host) {
         linking.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(),
         [id.as_str()]
     );
+    let issues = listed(&project, &id).await.issues;
+    assert_eq!(
+        issues
+            .iter()
+            .map(|linked| (&linked.reference, linked.title.as_str()))
+            .collect::<Vec<_>>(),
+        [(&issue, "Crash on start")]
+    );
     project
         .change(&id, &ThreadChange::UnlinkIssue(issue.clone()))
         .await
@@ -207,6 +316,23 @@ pub(super) async fn placement(host: &remote::Host) {
             .is_empty()
     );
 
+    let url = "https://github.com/owner/repo/pull/8".to_owned();
+    project
+        .change(&id, &ThreadChange::LinkPullRequest { url: url.clone() })
+        .await
+        .unwrap();
+    let links = listed(&project, &id).await.links;
+    assert_eq!(links.len(), 1, "{links:?}");
+    assert_eq!(
+        (links[0].source.as_str(), links[0].pull_request.url.clone()),
+        ("manual", url)
+    );
+    project
+        .change(&id, &ThreadChange::UnlinkPullRequest(links[0].key.clone()))
+        .await
+        .unwrap();
+    assert!(listed(&project, &id).await.links.is_empty());
+
     project
         .change(&id, &ThreadChange::MarkUnread)
         .await
@@ -215,8 +341,28 @@ pub(super) async fn placement(host: &remote::Host) {
     let completed_at = unread.placement.inbox_ms.expect("the run completed");
     assert!(unread.visited_ms.expect("the read mark is set") < completed_at);
 
-    let found = project.search("It crashes").await.unwrap();
+    let found = host.search_threads("It crashes").await.unwrap();
     assert!(found.iter().any(|m| m.thread_id == id), "{found:?}");
+
+    let place = async || {
+        let at = listed(&project, &id).await.placement;
+        (at.pin_order_key, at.active_order_key, at.unsettled_ms)
+    };
+    project.change(&id, &ThreadChange::Pin).await.unwrap();
+    let (before, placed) = (listed(&project, &id).await.placement, place().await);
+    project.change(&id, &ThreadChange::Settle).await.unwrap();
+    assert_ne!(place().await, placed);
+    let action = Undoable::Settle;
+    project
+        .change(&id, &ThreadChange::Undo { action, before })
+        .await
+        .unwrap();
+    assert_eq!(place().await, placed);
+    project
+        .change(&id, &ThreadChange::AutoSettle(false))
+        .await
+        .unwrap();
+    assert!(listed(&project, &id).await.signals.auto_settle_off);
 
     move_once_saved(&project, &id, None).await;
     assert!(
@@ -326,4 +472,88 @@ async fn listed(project: &remote::Project, id: &str) -> ThreadSummary {
         .into_iter()
         .find(|t| t.id == id)
         .unwrap()
+}
+
+pub(super) fn servers(switches: &[(&str, bool)]) -> ToolChanges {
+    ToolChanges {
+        servers: switches
+            .iter()
+            .map(|(name, on)| ((*name).to_owned(), *on))
+            .collect(),
+        ..Default::default()
+    }
+}
+
+pub(super) async fn tools(host: &remote::Host) {
+    let dir = tempdir::Dir::new();
+    let (origin, url) = shared_remote(dir.path());
+    let repo = clone_project(dir.path(), &origin, &url, "repo");
+    std::fs::write(repo.join("AGENTS.md"), "Be brief.\n").unwrap();
+    git(&repo, &["add", "."]);
+    git(&repo, &["commit", "-qm", "rules"]);
+    git(&repo, &["worktree", "add", "-q", "-b", "side", "../side"]);
+    git(&repo, &["push", "-q", "origin", "main:feature"]);
+    let project = host.project(&repo).await.unwrap();
+    let hold = async |held: bool| {
+        let changes = alpha_and_beta().map(|(name, server)| Change::McpServer {
+            name,
+            server: held.then_some(server),
+        });
+        let proposal = host.propose("servers", changes.into()).await.unwrap();
+        host.approve(proposal).await.unwrap();
+    };
+    hold(true).await;
+    let begin = async |text: &str, workspace: Workspace| {
+        let begun = StartThread {
+            set: SetChoice::None,
+            changes: servers(&[("alpha", true), ("beta", false)]),
+            ..start(text, workspace, Permissions::FullAccess)
+        };
+        project.start(begun).await.unwrap()
+    };
+    let path = dir.path().join("side");
+    let branch = "feature".to_owned();
+    for workspace in [
+        worktree(),
+        Workspace::Worktree { path },
+        Workspace::FromOrigin { branch },
+    ] {
+        let place = format!("{workspace:?}");
+        let thread = begin("Go", workspace).await;
+        wait(&thread, completed(1)).await;
+        assert_eq!(overrides(&thread).await, json!({"alpha": true}), "{place}");
+        assert!(thread.worktree().await.unwrap().is_some(), "{place}");
+    }
+
+    let thread = begin("Go", worktree()).await;
+    wait(&thread, completed(1)).await;
+    let folder = thread.worktree().await.unwrap().unwrap();
+    for (text, changed) in [("Be brief.\n", false), ("Be precise.\n", true)] {
+        std::fs::write(folder.join("AGENTS.md"), text).unwrap();
+        let source = InstructionSource {
+            origin: InstructionOrigin::Project,
+            name: "AGENTS.md".to_owned(),
+            changed,
+        };
+        assert_eq!(thread.snapshot().await.unwrap().instructions, [source]);
+    }
+
+    let thread = begin("wait", Workspace::Checkout).await;
+    until_running(&thread).await;
+    let beta = servers(&[("beta", true)]);
+    assert_refused(
+        thread.set_tools(SetChoice::None, beta.clone()).await,
+        "Tools can change once the thread's current work finishes.",
+    );
+    assert_eq!(overrides(&thread).await, json!({"alpha": true}));
+    thread.stop().await.unwrap();
+    settle("the tools change once the turn ended", async || {
+        thread.set_tools(SetChoice::None, beta.clone()).await.ok()
+    })
+    .await;
+    assert_eq!(overrides(&thread).await, json!({"beta": true}));
+    let copy = thread.fork(1, None).await.unwrap();
+    let copy = project.open(&copy).await.unwrap();
+    assert_eq!(overrides(&copy).await, json!({"beta": true}));
+    hold(false).await;
 }

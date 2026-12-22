@@ -3,56 +3,26 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../format.dart';
+import '../controls.dart';
+import '../rust/api/git.dart';
 import '../rust/api/session.dart';
 import '../session/projects.dart';
 import '../session/session_state.dart';
+import '../session/thread_search.dart';
+import '../session/thread_selection.dart';
 import '../theme/icons.dart';
 import '../theme/machine_icon.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'host_pressure.dart';
 import 'side_row.dart';
-import 'custom_snooze_dialog.dart';
 import 'statistics_chart.dart';
-import 'move_thread_dialog.dart';
 import 'session_menus.dart';
-import '../settings/snooze_options.dart';
-import 'thread_list.dart';
+import 'thread_marks.dart';
+import 'thread_menu.dart';
+import 'threads_menu.dart';
+import 'thread_word.dart';
 import 'ticking.dart';
-
-enum _StateWord {
-  none,
-  working,
-  approval,
-  input,
-  settingUp,
-  waiting,
-  failed,
-  done,
-}
-
-_StateWord _stateWord(SessionState state, HostThread listed) {
-  final open = state.isOpenThread(listed);
-  if (open) {
-    final request = state.thread.request.value;
-    if (request?.approval != null) return _StateWord.approval;
-    if (request != null) return _StateWord.input;
-    if (state.thread.status.value == RunStatus.running) {
-      return _StateWord.working;
-    }
-  }
-  return switch (listed.thread.state) {
-    BridgeThreadState.pendingApproval => _StateWord.approval,
-    BridgeThreadState.awaitingInput => _StateWord.input,
-    BridgeThreadState.working => _StateWord.working,
-    BridgeThreadState.connecting => _StateWord.settingUp,
-    BridgeThreadState.waiting => _StateWord.waiting,
-    BridgeThreadState.failed => _StateWord.failed,
-    BridgeThreadState.completed => _StateWord.done,
-    null when listed.thread.running => _StateWord.working,
-    null => _StateWord.none,
-  };
-}
 
 class ThreadCard extends StatelessWidget {
   const ThreadCard({
@@ -63,6 +33,9 @@ class ThreadCard extends StatelessWidget {
     required this.selected,
     required this.onShow,
     this.onMove,
+    this.marked = false,
+    this.excerpt,
+    this.selection,
   });
 
   final SessionState state;
@@ -71,162 +44,59 @@ class ThreadCard extends StatelessWidget {
   final bool selected;
   final VoidCallback? onShow;
   final void Function(HostThread listed)? onMove;
+  final bool marked;
+  final ({BridgeThreadMatch match, List<String> words})? excerpt;
+  final ThreadSelection? selection;
 
   BridgeThreadSummary get thread => listed.thread;
-
-  BridgeThreadPlacement get placement => thread.placement;
-
-  bool get _snoozed => isSnoozed(placement, now);
-
-  void _change(BridgeThreadChange change) =>
-      unawaited(state.changeThread(listed, change));
-
-  void _rename() {
-    if (state.isOpenThread(listed)) {
-      state.thread.renaming.value = true;
-      return;
-    }
-    unawaited(state.openListed(listed, renameOnAttach: true));
-    onShow?.call();
-  }
-
-  Future<void> _customSnooze(BuildContext context) async {
-    final wake = await showCustomSnooze(context, now);
-    if (wake != null) await state.snoozeThread(listed, wake);
-  }
-
-  void _copy(String text) =>
-      unawaited(Clipboard.setData(ClipboardData(text: text)));
-
-  List<RowAction?> _actions(BuildContext context) {
-    final presets = snoozeMenu(
-      state.snoozePresets.value ?? defaultSnoozePresets,
-      now,
-    );
-    final open = state.thread;
-    final waiting =
-        thread.state == BridgeThreadState.pendingApproval ||
-        thread.state == BridgeThreadState.awaitingInput;
-    return [
-      RowAction(
-        placement.pinned ? 'Unpin thread' : 'Pin thread',
-        () => _change(
-          placement.pinned ? BridgeThreadChange.unpin : BridgeThreadChange.pin,
-        ),
-      ),
-      RowAction(
-        placement.settled ? 'Un-settle thread' : 'Settle thread',
-        () => _change(
-          placement.settled
-              ? BridgeThreadChange.unsettle
-              : BridgeThreadChange.settle,
-        ),
-      ),
-      if (_snoozed)
-        RowAction('Wake thread', () => _change(BridgeThreadChange.unsnooze))
-      else if (waiting)
-        const RowAction(
-          'Snooze',
-          _noAction,
-          enabled: false,
-          disabledReason: 'This thread is waiting on you. Respond to the pending request before snoozing it.',
-        )
-      else
-        RowAction.submenu('Snooze', [
-          for (final preset in presets)
-            RowAction(
-              preset.label,
-              () => unawaited(state.snoozeThread(listed, preset.wake)),
-              detail: preset.when.isEmpty ? null : preset.when,
-            ),
-          null,
-          RowAction('Custom…', () => unawaited(_customSnooze(context))),
-        ]),
-      null,
-      RowAction('Rename thread', _rename),
-      RowAction(
-        thread.regeneratingTitle ? 'Regenerating…' : 'Regenerate title',
-        () => _change(BridgeThreadChange.regenerateTitle),
-        enabled: !thread.regeneratingTitle,
-        disabledReason: 'T3 is writing a new title for this thread.',
-      ),
-      if (placement.completedRun && !thread.running)
-        RowAction('Mark unread', () => _change(BridgeThreadChange.markUnread)),
-      RowAction(
-        'Move to project…',
-        () => unawaited(moveThreadToProject(context, state, listed)),
-        enabled: !thread.running,
-        disabledReason: 'Stop the thread before moving it to a project.',
-      ),
-      RowAction('Continue on another agent host…', () => onMove?.call(listed)),
-      null,
-      RowAction.submenu('Copy', [
-        RowAction('Path', () => _copy(thread.worktree ?? listed.root)),
-        if (thread.branch case final branch?)
-          RowAction('Branch', () => _copy(branch)),
-        RowAction('Thread ID', () => _copy(thread.id)),
-      ]),
-      if (selected) ...[
-        null,
-        RowAction('Export record', () => exportSessionRecord(state, open)),
-      ],
-      null,
-      RowAction(
-        thread.archived ? 'Unarchive' : 'Archive thread',
-        () => unawaited(state.archive(listed, archived: !thread.archived)),
-        enabled: !thread.running,
-      ),
-      RowAction(
-        'Delete…',
-        () => unawaited(confirmDeleteSession(context, state, listed)),
-        danger: true,
-      ),
-    ];
-  }
-
-  (String, Color) _label(BuildContext context) {
-    final ws = context.ws;
-    final word = _stateWord(state, listed);
-    return switch (word) {
-      _StateWord.working => (_working(), ws.accent),
-      _StateWord.approval => ('Pending Approval', ws.warning),
-      _StateWord.input => ('Awaiting Input', ws.warning),
-      _StateWord.settingUp => ('Connecting', ws.textMuted),
-      _StateWord.waiting => ('Waiting', ws.textMuted),
-      _StateWord.failed => ('Failed', ws.danger),
-      _StateWord.done => ('Completed', ws.success),
-      _StateWord.none when _snoozed => (
-        snoozeWakeLabel(placement.snoozedUntilMs!, now),
-        ws.textFaint,
-      ),
-      _StateWord.none => (_time(), ws.textFaint),
-    };
-  }
-
-  String _working() {
-    final since = thread.placement.workingSinceMs;
-    return since == null
-        ? 'Working'
-        : 'Working ${formatWorkingDuration(state.clock().millisecondsSinceEpoch - since)}';
-  }
-
-  String _time() {
-    final updated = thread.updatedMs;
-    return updated == null ? '' : formatAgo(updated, now);
-  }
 
   static Widget _soft(bool tide, Widget child) =>
       tide ? SoftStart(child: child) : child;
 
+  void _tapped() {
+    final selection = this.selection;
+    if (selection != null) {
+      final keys = HardwareKeyboard.instance;
+      if (keys.isShiftPressed) return selection.extendTo(listed);
+      if (keys.isMetaPressed && selection.active) {
+        return selection.toggle(listed);
+      }
+      selection.clear();
+    }
+    openCard(state, listed, onShow);
+  }
+
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
+    final chosen = selection?.holds(listed) ?? false;
+    final several = chosen && selection!.threads.length > 1;
     final tide = selected && state.thread.sessionBuiltIn.value;
     final project = state.isNoProject(listed)
         ? 'No project'
         : projectName(listed.root);
+    final threadMenu = ThreadMenu(
+      context: context,
+      state: state,
+      listed: listed,
+      now: now,
+      shown: selected,
+      onShow: onShow,
+      onMove: onMove,
+      onSelect: selection == null || chosen
+          ? null
+          : () => selection!.add(listed),
+    );
     return RowMenu(
-      actions: _actions(context),
+      actions: several
+          ? ThreadsMenu(
+              context: context,
+              state: state,
+              selection: selection!,
+              now: now,
+            ).actions
+          : threadMenu.actions,
+      tools: threadMenu.tools,
       builder: (context, menu, shown) => Tooltip(
         waitDuration: const Duration(milliseconds: 600),
         preferBelow: false,
@@ -234,18 +104,17 @@ class ThreadCard extends StatelessWidget {
         padding: statisticsTipPadding,
         richMessage: _hoverCard(context, project),
         child: Semantics(
-          selected: selected,
+          selected: selected || chosen,
           child: SideTap(
             key: Key('session-${thread.id}'),
-            onTap: () {
-              if (!state.isOpenThread(listed)) {
-                unawaited(state.openListed(listed));
-              }
-              onShow?.call();
-            },
+            onTap: _tapped,
             child: Ink(
               decoration: ShapeDecoration(
-                color: selected && !tide ? ws.hover : null,
+                color: chosen
+                    ? ws.selected
+                    : marked || selected && !tide
+                    ? ws.hover
+                    : null,
                 shape: sideRowShape,
               ),
               child: _soft(
@@ -278,10 +147,15 @@ class ThreadCard extends StatelessWidget {
                                   opacity: shown ? 0 : 1,
                                   child: Ticking(
                                     active:
-                                        _stateWord(state, listed) ==
-                                        _StateWord.working,
+                                        threadWord(state, listed) ==
+                                        ThreadWord.working,
                                     builder: (context) {
-                                      final (text, color) = _label(context);
+                                      final (text, color) = threadWordLabel(
+                                        context,
+                                        state,
+                                        listed,
+                                        now,
+                                      );
                                       return Text(
                                         text,
                                         maxLines: 1,
@@ -312,9 +186,23 @@ class ThreadCard extends StatelessWidget {
                                   : null,
                             ),
                           ),
+                          if (thread.issues case final issues?
+                              when issues.isNotEmpty)
+                            LinkedIssueMark(issues: issues),
                           ?_pullRequestBadge(context),
+                          if (thread.placement.pinned)
+                            _PinMark(
+                              onPressed: () => unawaited(
+                                state.changeThread(
+                                  listed,
+                                  BridgeThreadChange.unpin,
+                                ),
+                              ),
+                            ),
                         ],
                       ),
+                      if (excerpt case final excerpt?)
+                        _Excerpt(match: excerpt.match, words: excerpt.words),
                       Row(
                         spacing: WsMetrics.space2,
                         children: [
@@ -341,6 +229,8 @@ class ThreadCard extends StatelessWidget {
                               ),
                             ),
                           ],
+                          ...workMarks(context, thread.signals),
+                          HostPressureMark(state: state, listed: listed),
                         ],
                       ),
                     ],
@@ -410,12 +300,77 @@ class ThreadCard extends StatelessWidget {
           TextSpan(text: '\n$worktree', style: faint),
         if (thread.pullRequest case final pr?)
           TextSpan(text: '\n${_pullRequestLine(pr)}', style: faint),
+        for (final issue in thread.issues ?? const <BridgeLinkedIssue>[])
+          TextSpan(text: '\n${issueLine(issue)}', style: faint),
+        if (thread.signals.terminals case final count when count > 0)
+          TextSpan(text: '\n${terminalLine(count)}', style: faint),
+        if (threadPressure(state, listed) case final note?)
+          TextSpan(text: '\n$note', style: faint),
       ],
     );
   }
 }
 
-void _noAction() {}
+class _PinMark extends StatelessWidget {
+  const _PinMark({required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    return ChromeButton(
+      label: 'Unpin thread',
+      tooltip: 'Unpin thread',
+      onPressed: onPressed,
+      builder: (context, hovered, focused) => FocusRing(
+        shown: focused,
+        shape: const CircleBorder(),
+        child: Icon(
+          LucideIcons.pin,
+          size: WsMetrics.iconSm,
+          color: hovered || focused ? ws.text : ws.textFaint,
+        ),
+      ),
+    );
+  }
+}
+
+class _Excerpt extends StatelessWidget {
+  const _Excerpt({required this.match, required this.words});
+
+  final BridgeThreadMatch match;
+  final List<String> words;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    final snippet = match.snippet;
+    final strong = smallStyle(ws.text, WsMetrics.fwSemibold);
+    var at = 0;
+    return Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(
+            text: match.fromPerson ? 'You: ' : 'Agent: ',
+            style: smallStyle(match.fromPerson ? ws.accent : ws.success),
+          ),
+          for (final range in wordRanges(snippet, words)) ...[
+            TextSpan(text: snippet.substring(at, range.start)),
+            TextSpan(
+              text: snippet.substring(range.start, at = range.end),
+              style: strong,
+            ),
+          ],
+          TextSpan(text: snippet.substring(at)),
+        ],
+      ),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: smallStyle(ws.textMuted),
+    );
+  }
+}
 
 String _pullRequestLine(BridgeThreadPullRequest pr) => [
   'Pull request #${pr.number}',

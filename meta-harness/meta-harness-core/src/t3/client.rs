@@ -19,6 +19,9 @@ const RETRY_DELAYS: [Duration; 3] = [
     Duration::from_secs(1),
 ];
 
+const PAUSE: Duration = Duration::from_secs(1);
+const PAUSE_MOST: Duration = Duration::from_secs(60);
+
 const FIRST_WAIT: Duration = Duration::from_secs(10);
 
 const LOST_CALL: &str = "T3 closed the connection before it answered; the call was not sent again";
@@ -27,6 +30,22 @@ const LOST_CALL: &str = "T3 closed the connection before it answered; the call w
 pub(crate) enum Failure {
     Refused(String),
     ConnectionLost,
+}
+
+pub(crate) struct Pause(Duration);
+
+impl Default for Pause {
+    fn default() -> Self {
+        Self(PAUSE)
+    }
+}
+
+impl Pause {
+    pub async fn wait(&mut self) {
+        let now = self.0;
+        self.0 = (now * 2).min(PAUSE_MOST);
+        tokio::time::sleep(now).await;
+    }
 }
 
 type Slot = Arc<Mutex<Option<Failure>>>;
@@ -198,6 +217,19 @@ impl Client {
 
     pub async fn stream(&self, tag: &str, payload: Value) -> Result<Subscription, String> {
         self.open_stream(tag, payload, true)
+    }
+
+    pub async fn follow(&self, tag: &str, payload: Value, mut take: impl FnMut(Value)) {
+        let mut pause = Pause::default();
+        loop {
+            if let Ok(mut stream) = self.stream(tag, payload.clone()).await {
+                while let Some(value) = stream.recv().await {
+                    pause = Pause::default();
+                    take(value);
+                }
+            }
+            pause.wait().await;
+        }
     }
 
     pub async fn first(&self, tag: &str) -> Result<Option<Value>, String> {
@@ -403,6 +435,13 @@ fn dispatch(link: &Link, ack: &mpsc::UnboundedSender<Message>, mut frame: Value)
     }
 }
 
+const THREAD_ID_TAKEN: &str = "T3 already has a thread with this id.";
+
+pub(crate) fn thread_id_taken(error: &str, thread: &str) -> bool {
+    error == THREAD_ID_TAKEN
+        || error == format!("Thread {thread} already exists. Use a new thread id.")
+}
+
 fn cause_text(cause: &Value) -> String {
     let causes = cause
         .as_array()
@@ -416,7 +455,10 @@ fn cause_text(cause: &Value) -> String {
                 "error"
             }]
         })
-        .find_map(|reason| reason["message"].as_str().or(reason.as_str()))
+        .find_map(|reason| {
+            let taken = (reason["threadIdTaken"] == true).then_some(THREAD_ID_TAKEN);
+            taken.or(reason["message"].as_str()).or(reason.as_str())
+        })
         .map_or_else(|| cause.to_string(), str::to_owned)
 }
 

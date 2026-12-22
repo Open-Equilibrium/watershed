@@ -148,6 +148,8 @@ fn wait_for(
         if let Some(tree) = tree_of(seen)
             && condition(&tree)
         {
+            let shown = seen.lock().unwrap().len();
+            workspace.confirm_app_view(view, shown as i64);
             return tree;
         }
         assert!(

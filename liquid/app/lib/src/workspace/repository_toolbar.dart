@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../agent/pull_request_checks.dart' show reviewDecisions;
+import '../agent/pull_request_order.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/git.dart';
@@ -193,6 +194,16 @@ class RepositoryToolbar extends StatelessWidget {
                 ),
                 menu: (close) => queryMenu([
                   const MenuHeading('Sorts the loaded rows'),
+                  if (kind == BridgeSourceList.pullRequests)
+                    for (final by in PullRequestSort.values)
+                      if (by != PullRequestSort.updated)
+                        queryChoice(
+                          close,
+                          LucideIcons.arrowUp,
+                          by.label,
+                          () => onSort(by.name),
+                          checked: sort == by.name,
+                        ),
                   queryChoice(
                     close,
                     LucideIcons.clock,

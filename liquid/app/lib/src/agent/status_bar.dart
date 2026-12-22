@@ -337,10 +337,27 @@ class _NoticeListState extends State<_NoticeList> {
                                       WsMetrics.radius,
                                     ),
                                   ),
-                                  child: SelectableText(
-                                    notice.text,
-                                    style: monoStyle(context)
-                                        .copyWith(fontSize: WsMetrics.fsSmall),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    spacing: WsMetrics.space2,
+                                    children: [
+                                      SelectableText(
+                                        notice.text,
+                                        style: monoStyle(
+                                          context,
+                                        ).copyWith(fontSize: WsMetrics.fsSmall),
+                                      ),
+                                      if (notice.open case final open?)
+                                        GhostButton(
+                                          label: notice.openLabel ?? 'Open',
+                                          focusable: true,
+                                          onPressed: () {
+                                            widget.onClose();
+                                            open();
+                                          },
+                                        ),
+                                    ],
                                   ),
                                 ),
                             ],

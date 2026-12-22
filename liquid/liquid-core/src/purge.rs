@@ -218,7 +218,7 @@ impl<S: Store> Workspace<S> {
                 continue;
             };
             let deps = change.deps().to_vec();
-            if patch::touched(&doc.diff(&deps, &[*hash]))
+            if patch::touched(&doc.diff(&deps, [*hash]))
                 .iter()
                 .any(|(_, key)| key == page.as_str())
             {
@@ -242,6 +242,10 @@ impl<S: Store> Workspace<S> {
             self.docs.remove(&document);
         }
         purged
+    }
+
+    pub fn clear_log(&mut self) -> Result<(), Error> {
+        self.store.clear_log()
     }
 
     fn removed_under(&mut self, page: &PageId) -> Result<Vec<SourceId>, Error> {
@@ -403,8 +407,6 @@ impl<S: Store> Workspace<S> {
             Purge::Source(_) => {}
         }
         for source in &sources {
-            self.store.locate(source, None)?;
-            self.store.set_read_through(source, None)?;
             doomed.push(Document::Source(source.clone()));
         }
         for gone in doomed {

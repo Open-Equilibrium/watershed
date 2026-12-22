@@ -104,6 +104,7 @@ fn new_agent(name: &str, mut args: &[&str]) -> Result<NewAgent, String> {
         instructions,
         request: None,
         thread: None,
+        set: Default::default(),
     })
 }
 
@@ -191,6 +192,7 @@ fn routine(mut args: &[&str]) -> Result<NewRoutine, String> {
         }),
         prompt,
         schedule,
+        delivery: Default::default(),
     })
 }
 

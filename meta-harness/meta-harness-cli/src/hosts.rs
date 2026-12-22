@@ -2,8 +2,12 @@ use std::num::IntErrorKind;
 
 use meta_harness_core::{Access, ClientKind, DEFAULT_REMOTE_PORT, remote};
 
-use crate::{USAGE, print};
+use crate::{USAGE, pairing, print};
 
+const ACCESS_LEVELS: &str = "read-only, approval-required, auto-accept-edits, auto or full-access";
+const CODE_ARGUMENT: &str = "meta host add takes no pairing code as an argument, because other \
+     users of this computer can read it there. Run meta host add ADDRESS and enter the code at the \
+     prompt, or pass it on standard input.";
 const PORT_RANGE: &str = "The port must be 1-65535.";
 
 pub async fn remote(host: &remote::Host, args: &[&str]) -> Result<(), String> {
@@ -64,10 +68,13 @@ pub async fn invite(host: &remote::Host, args: &[&str]) -> Result<(), String> {
 
 pub async fn host(host: &remote::Host, args: &[&str]) -> Result<(), String> {
     match args {
-        ["add", address, code, rest @ ..] => {
-            let (name, access) = host
-                .host_add(address, code, access("meta host add", rest)?)
-                .await?;
+        ["add", address, rest @ ..] => {
+            let access = add_access(rest)?;
+            let (name, access) = pairing::interruptible(async {
+                let code = pairing::code().await?;
+                host.host_add(address, &code, access).await
+            })
+            .await?;
             println!("Linked {name} at {} access.", access.as_str());
             Ok(())
         }
@@ -85,6 +92,17 @@ pub async fn host(host: &remote::Host, args: &[&str]) -> Result<(), String> {
             Ok(())
         }
         _ => Err(format!("unknown host command\n{USAGE}")),
+    }
+}
+
+fn add_access(args: &[&str]) -> Result<Option<Access>, String> {
+    match args {
+        [] => Ok(None),
+        ["--access"] => access("meta host add", args),
+        ["--access", level] => Access::parse(level)
+            .map(Some)
+            .ok_or_else(|| format!("That is not an access level: {ACCESS_LEVELS}.")),
+        _ => Err(CODE_ARGUMENT.to_owned()),
     }
 }
 
@@ -106,12 +124,9 @@ pub(crate) fn port(args: &[&str]) -> Result<u16, String> {
 pub(crate) fn access(command: &str, args: &[&str]) -> Result<Option<Access>, String> {
     match args {
         [] => Ok(None),
-        ["--access", text] => Access::parse(text).map(Some).ok_or_else(|| {
-            format!(
-                "{text:?} is not an access level: read-only, approval-required, auto-accept-edits, \
-                 auto or full-access."
-            )
-        }),
+        ["--access", text] => Access::parse(text)
+            .map(Some)
+            .ok_or_else(|| format!("{text:?} is not an access level: {ACCESS_LEVELS}.")),
         _ => Err(format!("{command} takes --access LEVEL")),
     }
 }
@@ -157,7 +172,21 @@ mod tests {
         ] {
             assert_eq!(invite_request(wrong), Err(diagnostic.to_owned()));
         }
-        let unknown = access("meta host add", &["--access", "root"]).unwrap_err();
+        assert_eq!(add_access(&[]), Ok(None));
+        assert_eq!(
+            add_access(&["--access", "read-only"]),
+            Ok(Some(Access::ReadOnly))
+        );
+        for exposed in [
+            &["ABCD-2345"][..],
+            &["ABCD-2345", "--access", "auto"],
+            &["--access", "auto", "ABCD-2345"],
+        ] {
+            assert_eq!(add_access(exposed), Err(CODE_ARGUMENT.to_owned()));
+        }
+        let mistaken = add_access(&["--access", "ABCD-2345"]).unwrap_err();
+        assert!(!mistaken.contains("ABCD-2345"), "{mistaken}");
+        let unknown = access("meta invite", &["--access", "root"]).unwrap_err();
         assert!(
             unknown.starts_with("\"root\" is not an access level"),
             "{unknown}"

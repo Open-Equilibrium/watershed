@@ -1,11 +1,13 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
-import '../rust/api/usage.dart';
+import '../format.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'usage_format.dart';
+import 'usage_merge.dart';
+import 'usage_providers.dart';
 
 const _tickCount = 4;
 const _height = 180.0;
@@ -15,11 +17,6 @@ typedef UsageSeries = ({String provider, String name, Color color});
 
 double slotX(int index, int count, double axis, double plot) =>
     axis + (count < 2 ? plot / 2 : plot * index / (count - 1));
-
-String _hourKey(DateTime at) {
-  final utc = at.toUtc();
-  return DateTime.utc(utc.year, utc.month, utc.day, utc.hour).toIso8601String();
-}
 
 ({double max, List<double> ticks}) niceScale(double peak, int count) {
   if (peak <= 0) return (max: 0, ticks: const [0]);
@@ -48,22 +45,21 @@ class UsageChart extends StatefulWidget {
   const UsageChart({
     super.key,
     required this.heading,
-    required this.points,
+    required this.periods,
     required this.series,
     required this.cost,
     required this.hourly,
-    required this.days,
-    required this.format,
+    required this.slots,
+    required this.reference,
   });
 
-  final int days;
-
   final String heading;
-  final List<BridgeUsagePoint> points;
-  final List<UsageSeries> series;
+  final List<PeriodUsage> periods;
+  final List<String> series;
   final bool cost;
   final bool hourly;
-  final String Function(double value) format;
+  final List<String> slots;
+  final String? reference;
 
   @override
   State<UsageChart> createState() => _UsageChartState();
@@ -72,59 +68,57 @@ class UsageChart extends StatefulWidget {
 class _UsageChartState extends State<UsageChart> {
   int? _hover;
 
-  List<String> get _slots {
-    final now = DateTime.now();
-    if (widget.hourly) {
-      return [
-        for (var ago = 24; ago >= 0; ago--)
-          _hourKey(now.subtract(Duration(hours: ago))),
-      ];
-    }
-    final format = DateFormat('yyyy-MM-dd');
-    return [
-      for (var ago = widget.days - 1; ago >= 0; ago--)
-        format.format(DateTime(now.year, now.month, now.day - ago)),
-    ];
+  String _keyOf(String slot) => widget.hourly
+      ? '${DateTime.tryParse(slot)?.millisecondsSinceEpoch ?? slot}'
+      : slot;
+
+  Map<String, List<double>> get _values {
+    final periods = {
+      for (final period in widget.periods) _keyOf(period.key): period,
+    };
+    return {
+      for (final provider in widget.series)
+        provider: [
+          for (final slot in widget.slots)
+            switch (periods[_keyOf(slot)]?.byProvider[provider]) {
+              final value? =>
+                widget.cost ? value.cost : value.tokens.toDouble(),
+              null => 0,
+            },
+        ],
+    };
   }
 
-  String _keyOf(BridgeUsagePoint point) {
-    if (!widget.hourly) return point.at;
-    final at = DateTime.tryParse(point.at);
-    return at == null ? point.at : _hourKey(at);
-  }
+  String _format(double value) =>
+      widget.cost ? formatUsd(value) : formatTokens(value.round());
 
-  double _value(BridgeUsagePoint point) =>
-      widget.cost ? point.costUsd : point.totalTokens.toDouble();
+  String _label(String slot) => widget.hourly
+      ? formatUsageHour(slot)
+      : formatDayShort(slot).toUpperCase();
 
-  Map<String, List<double>> _values(List<String> slots) => {
-    for (final series in widget.series)
-      series.provider: [
-        for (final slot in slots)
-          widget.points
-              .where((p) => _keyOf(p) == slot && p.provider == series.provider)
-              .fold(0.0, (sum, p) => sum + _value(p)),
-      ],
-  };
-
-  String _label(String slot) {
-    final at = DateTime.tryParse(slot)?.toLocal();
-    if (at == null) return slot;
-    return widget.hourly
-        ? DateFormat('HH:mm').format(at)
-        : DateFormat('MMM d').format(at).toUpperCase();
-  }
+  String _tip(String slot) => widget.hourly
+      ? formatRelativeHour(slot, widget.reference)
+      : formatDayShort(slot);
 
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final slots = _slots;
-    final values = _values(slots);
+    final slots = widget.slots;
+    final values = _values;
+    final drawn = [
+      for (final provider in widget.series)
+        (
+          provider: provider,
+          name: providerName(provider),
+          color: providerColor(context, provider),
+        ),
+    ];
     final peak = values.values.expand((v) => v).fold(0.0, math.max);
     final scale = niceScale(peak, _tickCount);
     final muted = TextStyle(fontSize: WsMetrics.fsCaption, color: ws.textMuted);
     final summary = [
       for (final (index, slot) in slots.indexed)
-        '${_label(slot)}: ${[for (final series in widget.series) '${series.name} ${widget.format(values[series.provider]![index])}'].join(', ')}',
+        '${_label(slot)}: ${[for (final series in drawn) '${series.name} ${_format(values[series.provider]![index])}'].join(', ')}',
     ].join('; ');
     final hover = _hover;
     return Semantics(
@@ -161,7 +155,7 @@ class _UsageChartState extends State<UsageChart> {
                             painter: _ChartPainter(
                               slots: slots.length,
                               series: [
-                                for (final series in widget.series)
+                                for (final series in drawn)
                                   (series.color, values[series.provider]!),
                               ],
                               max: scale.max,
@@ -181,7 +175,7 @@ class _UsageChartState extends State<UsageChart> {
                                 ? _height - 8
                                 : (_height - 8) * (1 - tick / scale.max),
                             child: Text(
-                              widget.format(tick),
+                              _format(tick),
                               textAlign: TextAlign.right,
                               style: muted,
                             ),
@@ -195,12 +189,12 @@ class _UsageChartState extends State<UsageChart> {
                             ),
                             top: 0,
                             child: _Tip(
-                              label: _label(slots[hover]),
+                              label: _tip(slots[hover]),
                               rows: [
-                                for (final series in widget.series)
+                                for (final series in drawn)
                                   (series, values[series.provider]![hover]),
                               ],
-                              format: widget.format,
+                              format: _format,
                             ),
                           ),
                       ],

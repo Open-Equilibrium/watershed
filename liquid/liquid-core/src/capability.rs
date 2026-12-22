@@ -1,11 +1,20 @@
 use automerge::{AutoCommit, ROOT, ReadDoc};
 use serde::{Deserialize, Serialize};
 
+use crate::capability_folder::{
+    CapabilityFolder, CliEntry, FolderKind, clis, folder_in, folders, skipped_version,
+};
+use crate::capability_set::{CapabilitySet, default_set, sets};
 use crate::model::{self, AREAS, KIND, NAME, PAGES, PARENT, TEXT, TITLE};
 use crate::source::SOURCES;
 use crate::store::Store;
 use crate::workspace::Workspace;
-use crate::{Actor, AreaId, BlockId, Document, Error, Mutation, PageId};
+use crate::{
+    Actor, AreaId, BlockId, Document, Error, FolderId, Mutation, Operation, PageId, SetId,
+    skill_file,
+};
+
+const EDITS_READ: usize = 256;
 
 pub(crate) const CODES: &str = "codes";
 pub(crate) const CAPABILITIES: &str = "capabilities";
@@ -75,8 +84,10 @@ pub struct SkillEntry {
     pub page: PageId,
     pub name: String,
     pub description: String,
+    pub by_name: bool,
     pub edited: Option<CapabilityEdit>,
     pub files: Vec<SkillFile>,
+    pub folder: Option<FolderId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -84,6 +95,8 @@ pub struct McpServerEntry {
     pub code: BlockId,
     pub name: String,
     pub edited: Option<CapabilityEdit>,
+    pub folder: Option<FolderId>,
+    pub skipped_version: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -92,6 +105,10 @@ pub struct CapabilityTree {
     pub instructions: Vec<InstructionEntry>,
     pub skills: Vec<SkillEntry>,
     pub mcp_servers: Vec<McpServerEntry>,
+    pub sets: Vec<CapabilitySet>,
+    pub default_set: Option<SetId>,
+    pub clis: Vec<CliEntry>,
+    pub folders: Vec<CapabilityFolder>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -127,6 +144,13 @@ impl Kind {
             _ => name.to_owned(),
         }
     }
+
+    pub(crate) fn shown_name(self, stored: &str) -> &str {
+        match self {
+            Self::McpServer => stored.strip_suffix(".json").unwrap_or(stored),
+            _ => stored,
+        }
+    }
 }
 
 pub(crate) struct Held {
@@ -136,6 +160,8 @@ pub(crate) struct Held {
     pub(crate) kind: Kind,
     pub(crate) description: String,
     pub(crate) front_matter: String,
+    pub(crate) folder: Option<FolderId>,
+    pub(crate) skipped_version: Option<String>,
 }
 
 pub(crate) struct Content {
@@ -185,6 +211,7 @@ impl<S: Store> Workspace<S> {
         let doc = self.doc(&Document::Area(area.clone()))?;
         let pages = model::sorted(doc, PAGES);
         let codes = model::sorted(doc, CODES);
+        let live = folders(doc);
         let mut items = Vec::new();
         for (entry, code) in
             (pages.iter().map(|page| (page, false))).chain(codes.iter().map(|code| (code, true)))
@@ -203,6 +230,16 @@ impl<S: Store> Workspace<S> {
                 kind: Kind::of(&id, entry.get(CAPABILITY), parent.is_some()),
                 description: text(DESCRIPTION),
                 front_matter: text(FRONT_MATTER),
+                folder: folder_in(
+                    &live,
+                    entry,
+                    if code {
+                        FolderKind::McpServer
+                    } else {
+                        FolderKind::Skill
+                    },
+                ),
+                skipped_version: skipped_version(entry),
                 id,
                 parent,
                 name,
@@ -219,11 +256,16 @@ impl<S: Store> Workspace<S> {
         let Some(content) = self.capability_content()? else {
             return Ok(None);
         };
+        let doc = self.doc(&Document::Area(content.area.clone()))?;
         let mut tree = CapabilityTree {
             area: content.area.clone(),
             instructions: Vec::new(),
             skills: Vec::new(),
             mcp_servers: Vec::new(),
+            sets: sets(doc, &content),
+            default_set: default_set(doc),
+            clis: clis(doc),
+            folders: folders(doc),
         };
         for held in content.of_kind(Kind::Instruction) {
             tree.instructions.push(InstructionEntry {
@@ -246,8 +288,10 @@ impl<S: Store> Workspace<S> {
                 page,
                 name: held.name.clone(),
                 description: held.description.clone(),
+                by_name: skill_file::by_name(&held.front_matter),
                 edited: self.edited(&held.id)?,
                 files,
+                folder: held.folder.clone(),
             });
         }
         for held in content.of_kind(Kind::McpServer) {
@@ -255,9 +299,54 @@ impl<S: Store> Workspace<S> {
                 code: held.id.code()?.clone(),
                 name: held.name.clone(),
                 edited: self.edited(&held.id)?,
+                folder: held.folder.clone(),
+                skipped_version: held.skipped_version.clone(),
             });
         }
+        self.date_catalog(&mut tree)?;
         Ok(Some(tree))
+    }
+
+    fn date_catalog(&mut self, tree: &mut CapabilityTree) -> Result<(), Error> {
+        let document = Document::Area(tree.area.clone());
+        for action in self.store.history_of(&[document], None, EDITS_READ)? {
+            let Operation::Mutation(mutation) = &action.operation else {
+                continue;
+            };
+            if let Mutation::TakeOver { sets, .. } = mutation {
+                let taken =
+                    |held: &&mut CapabilitySet| sets.sets.iter().any(|set| set.id == held.id);
+                for held in tree.sets.iter_mut().filter(taken) {
+                    held.edited.get_or_insert(CapabilityEdit {
+                        actor: action.actor.clone(),
+                        at: action.at,
+                    });
+                }
+            }
+            let edited = match mutation {
+                Mutation::CreateSet { id: set, .. }
+                | Mutation::RenameSet { set, .. }
+                | Mutation::SwitchSetEntry { set, .. }
+                | Mutation::SetTools { set, .. } => {
+                    let mut sets = tree.sets.iter_mut();
+                    sets.find(|held| held.id == *set)
+                        .map(|held| &mut held.edited)
+                }
+                Mutation::NewCli { id: cli, .. } | Mutation::EditCli { cli, .. } => {
+                    let mut clis = tree.clis.iter_mut();
+                    clis.find(|held| held.id == *cli)
+                        .map(|held| &mut held.edited)
+                }
+                _ => None,
+            };
+            if let Some(edited) = edited {
+                edited.get_or_insert(CapabilityEdit {
+                    actor: action.actor,
+                    at: action.at,
+                });
+            }
+        }
+        Ok(())
     }
 
     pub fn capability_item(&mut self, id: &str) -> Result<CapabilityRef, Error> {

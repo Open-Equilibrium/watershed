@@ -7,6 +7,8 @@ extension ThreadEvents on ThreadSession {
     _held = null;
     _byId.clear();
     handoff.value = snapshot.handoff;
+    activity.value = snapshot.activity;
+    tools.restore(snapshot);
     for (final BridgeTranscriptItem(:item, :turn, :text)
         in snapshot.transcript) {
       final view = _byId[item.id] = _view(item, turn)..text.value = text;
@@ -24,19 +26,20 @@ extension ThreadEvents on ThreadSession {
     id: item.id,
     kind: item.kind,
     turn: turn,
-    tool: item.tool,
-    target: item.target,
     routine: item.routine,
     messageId: item.messageId,
     warning: item.warning,
     opening: item.opening,
+    freshSession: item.freshSession,
   )..update(item);
 
   void _setTurns(List<BridgeTurn> read) {
     turns.value = read;
     queued.value = [
       for (final turn in read)
-        if (turn.status == BridgeTurnStatus.queued) turn,
+        if (turn.status == BridgeTurnStatus.queued &&
+            turn.queued?.source != BridgeQueuedSource.completion)
+          turn,
     ];
     final ends = {
       for (final turn in read)
@@ -127,6 +130,8 @@ extension ThreadEvents on ThreadSession {
   void _apply(BridgeEvent event) {
     if (event.kind == BridgeEventKind.agentChanged) {
       unawaited(_state.agents.agentChanged());
+      unawaited(tools.read());
+      unawaited(readHandoff());
       unawaited(_readTitle());
       return;
     }
@@ -135,7 +140,7 @@ extension ThreadEvents on ThreadSession {
       unawaited(_reload());
       return;
     }
-    if (event.sequence <= _sequence) return;
+    if (event.sequence <= _sequence && !_newerActivity(event)) return;
     switch (event.kind) {
       case BridgeEventKind.turnStarted ||
           BridgeEventKind.turnsChanged ||
@@ -158,7 +163,7 @@ extension ThreadEvents on ThreadSession {
           view.update(event.item!);
           items.value = [...items.value];
         }
-      case BridgeEventKind.agentChanged:
+      case BridgeEventKind.agentChanged || BridgeEventKind.threadsChanged:
         return;
       case BridgeEventKind.itemCompleted:
         if (event.item!.kind == BridgeItemKind.dynamicToolCall) {
@@ -174,6 +179,8 @@ extension ThreadEvents on ThreadSession {
       case BridgeEventKind.modelRequestCompleted:
         totals.value = totals.value.add(event.usage!);
         unawaited(readStatistics());
+      case BridgeEventKind.activityChanged:
+        activity.value = event.activity ?? idleActivity;
       case BridgeEventKind.threadChanged:
         unawaited(readHandoff());
         unawaited(_readTitle());
@@ -186,6 +193,10 @@ extension ThreadEvents on ThreadSession {
     }
     _status();
   }
+
+  bool _newerActivity(BridgeEvent event) =>
+      event.kind == BridgeEventKind.activityChanged &&
+      (event.activity?.revision ?? 0) > activity.value.revision;
 
   Future<void> _readTurns({required bool ended}) async {
     final session = _session;
@@ -226,6 +237,7 @@ extension ThreadEvents on ThreadSession {
     _held = null;
     for (final event in held) {
       if (event.sequence > after ||
+          _newerActivity(event) ||
           event.kind == BridgeEventKind.agentChanged) {
         _receive(event);
       }

@@ -13,15 +13,22 @@ mod automation;
 mod calculation;
 mod capability;
 mod capability_edit;
+mod capability_folder;
+mod capability_named;
 mod capability_rules;
+mod capability_sent;
+mod capability_set;
+mod capability_taken;
 mod capability_text;
 mod capability_title;
+mod capability_tools;
 mod capability_transfer;
 mod chart;
 mod cli;
 mod cli_page;
 mod cli_table;
 mod connection;
+mod conversation;
 mod database;
 mod database_query;
 mod drawing;
@@ -35,6 +42,7 @@ mod model;
 mod mutation;
 mod order;
 mod patch;
+mod private_text;
 mod proposal;
 mod purge;
 mod repository_link;
@@ -95,9 +103,18 @@ pub use capability::{
     CapabilityEdit, CapabilityRef, CapabilityTree, InstructionEntry, McpConnects, McpServerEntry,
     SkillEntry, SkillFile,
 };
-pub use capability_transfer::CapabilitySet;
+pub use capability_folder::{CapabilityFolder, CliEntry, FolderItem, FolderKind};
+pub use capability_sent::{CapabilityKind, CapabilityName, ForHost, SentCapabilities};
+pub use capability_set::{CapabilitySet, ExportedSet};
+pub use capability_taken::{TakenSet, TakenSets, cut_name, unlike};
+pub use capability_tools::{MAX_TOOLS, ToolChoice};
+pub use capability_transfer::CapabilityExport;
 pub use chart::{
     Chart, ChartKind, ChartPoint, ChartSetup, ChartSource, ChartValue, MAX_CHART_POINTS,
+};
+pub use conversation::{
+    Conversation, ConversationThread, MAX_CONVERSATION_HEIGHT, MAX_CONVERSATION_TEXT,
+    MIN_CONVERSATION_HEIGHT,
 };
 pub use database::{
     Database, Field, MAX_FIELDS, MAX_FILES, MAX_OPTIONS, NumberFormat, NumberStyle, Row,
@@ -115,13 +132,14 @@ pub use formula::{
 };
 pub use history::{Action, Document, Operation, Permission, Purge, RevertKind};
 pub use id::{
-    ActionId, AgentProfileId, AreaId, AutomationId, BlockId, ElementId, FieldId, LineId, OptionId,
-    PageId, ParagraphId, PersonId, ProposalId, RoleId, RowId, SourceId, SourceTabId, TabId, ViewId,
+    ActionId, AgentProfileId, AreaId, AutomationId, BlockId, CliId, ElementId, FieldId, FolderId,
+    LineId, OptionId, PageId, ParagraphId, PersonId, ProposalId, RoleId, RowId, SetId, SourceId,
+    SourceTabId, TabId, ViewId,
 };
 pub use markdown::{
-    Item as MarkdownItem, Line as MarkdownLine, chat_task_markers, copy as markdown_of,
-    images as markdown_images, parse as parse_markdown, paste as pasted_markdown,
-    paste_blocks as pasted_blocks,
+    Item as MarkdownItem, Line as MarkdownLine, chat_blocks, chat_task_markers,
+    copy as markdown_of, images as markdown_images, parse as parse_markdown,
+    paste as pasted_markdown,
 };
 pub use model::{
     Area, BlockKind, Code, GRID_COLUMNS, MAX_TILE_ROWS, PageEntry, TableEntry, Tile, View,
@@ -130,6 +148,7 @@ pub use mutation::{
     Actor, Applied, Cell, Changed, Created, Error, FieldKind, Limit, Mutation, Origin, Place,
     Request, TextStyle,
 };
+pub use private_text::{MAX_PRIVATE_TEXT, PrivateText, PrivateTextStore};
 pub use proposal::Proposal;
 pub use repository_link::{GithubView, github_view};
 pub use review::{

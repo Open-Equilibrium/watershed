@@ -1,13 +1,16 @@
 use meta_harness_core::{
     AddedRoutine, Agent, AgentChange, AgentChangeKind, Attachment, AttachmentKind,
-    BranchNamingMode, Change, ContentMatch, ContentSearch, Difference, Direction, FileContents,
-    HandoffOption, HostProject, HostSettings, HostSettingsPatch, KeepWhen, Listing, Mention,
-    Permissions, ProjectChoice, ProjectFile, ProjectFileStatus, ProjectScriptConfig,
-    ProjectSettings, ProjectSettingsPatch, ProviderLimits, Retention, Schedule, ScheduleKind,
-    SettleAfter, SnoozeDay, SnoozePreset, Span, TokenSplit, UsageLimits, UsageModel, UsagePoint,
-    UsageProvider, UsageReport, WorkflowChoice, WorkflowDefinitions, WorkflowFile, WorkflowInbox,
-    WorkflowProblem, WorkflowQuestion, WorkflowRunDetail, WorkflowRunSummary, WorkflowStepEntry,
-    WorkflowWrite, WorktreeSubmodules, WritingMode, WritingStylePatch,
+    BranchNamingMode, CategoryCost, Change, ContentMatch, ContentSearch, DefaultMergeMethod,
+    Delivery, Difference, Direction, ExternalUsage, FileContents, HandoffOption, HostProject,
+    HostSettings, HostSettingsPatch, KeepWhen, LimitsAccount, Listing, Mention, ModelAlias,
+    ModelFallback, ModelPrice, Permissions, ProjectChoice, ProjectFile, ProjectFileStatus,
+    ProjectScriptConfig, ProjectSettings, ProjectSettingsPatch, ProviderLimits, ResetCreditOption,
+    ResetCreditUse, ResetCredits, Retention, Schedule, ScheduleKind, ScheduledTask, SettleAfter,
+    SnoozeDay, SnoozePreset, Span, TokenSplit, UsageAccessRequest, UsageBucket, UsageLimits,
+    UsagePeriod, UsagePrices, UsageRead, UsageSource, UsageSummary, WorkflowChoice,
+    WorkflowDefinitions, WorkflowFile, WorkflowInbox, WorkflowProblem, WorkflowQuestion,
+    WorkflowRunDetail, WorkflowRunSummary, WorkflowStepEntry, WorkflowWrite, WorktreeSubmodules,
+    WritingMode, WritingStylePatch,
 };
 
 use super::visible::Visible;
@@ -16,7 +19,7 @@ use crate::api::agents::{
     BridgeAddedRoutine, BridgeAgent, BridgeAgentChange, BridgeAgentChangeKind, BridgeMention,
 };
 use crate::api::attachments::{BridgeAttachment, BridgeAttachmentKind};
-use crate::api::details::{BridgeSchedule, BridgeScheduleKind, BridgeUsageLimits};
+use crate::api::details::{BridgeDelivery, BridgeSchedule, BridgeScheduleKind, BridgeUsageLimits};
 use crate::api::files::{
     BridgeContentMatch, BridgeContentSearch, BridgeFileContents, BridgeFileListing, BridgeTextSpan,
 };
@@ -25,18 +28,21 @@ use crate::api::handoff::{
     BridgeProjectChoice,
 };
 use crate::api::host_settings::{
-    BridgeBranchNamingMode, BridgeHostSettings, BridgeHostSettingsPatch, BridgeKeepWhen,
-    BridgeRetention, BridgeSnoozeDay, BridgeSnoozeKind, BridgeSnoozePreset,
+    BridgeBranchNamingMode, BridgeDefaultMergeMethod, BridgeHostSettings, BridgeHostSettingsPatch,
+    BridgeKeepWhen, BridgeRetention, BridgeSnoozeDay, BridgeSnoozeKind, BridgeSnoozePreset,
     BridgeWorktreeSubmodules, BridgeWritingMode,
 };
 use crate::api::project_settings::{
     BridgeProjectAction, BridgeProjectFile, BridgeProjectFileStatus, BridgeProjectSettings,
     BridgeProjectSettingsPatch,
 };
-use crate::api::session::BridgePermissions;
+use crate::api::scheduled_tasks::BridgeScheduledTask;
+use crate::api::session::{BridgeModelFallback, BridgePermissions};
 use crate::api::usage::{
-    BridgeProviderLimits, BridgeTokenSplit, BridgeUsageModel, BridgeUsagePoint,
-    BridgeUsageProvider, BridgeUsageReport,
+    BridgeCategoryCost, BridgeExternalUsage, BridgeLimitsAccount, BridgeModelAlias,
+    BridgeModelPrice, BridgeProviderLimits, BridgeResetCreditOption, BridgeResetCreditUse,
+    BridgeResetCredits, BridgeTokenSplit, BridgeUsageAccessRequest, BridgeUsageBucket,
+    BridgeUsagePeriod, BridgeUsagePrices, BridgeUsageRead, BridgeUsageSource, BridgeUsageSummary,
 };
 use crate::api::workflows::{
     BridgeWorkflowChoice, BridgeWorkflowDefinitions, BridgeWorkflowDetail, BridgeWorkflowFile,
@@ -55,6 +61,7 @@ same_kinds! {
     BridgeDirection = Direction { Add, Replace, Remove }
     BridgeWorktreeSubmodules = WorktreeSubmodules { Inherit, Recursive, TopLevel, Skip }
     BridgeBranchNamingMode = BranchNamingMode { Static, Semantic, Custom }
+    BridgeDefaultMergeMethod = DefaultMergeMethod { LastSelected, Merge, Squash, Rebase }
     BridgeKeepWhen = KeepWhen { AnyLocalFiles, UncommittedChanges, TrackedChanges }
     BridgeSnoozeDay = SnoozeDay {
         Today, Tomorrow, Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday,
@@ -62,9 +69,16 @@ same_kinds! {
     BridgeWritingMode = WritingMode { RepoConventions, ConventionalCommits, Custom }
     BridgeProjectFileStatus = ProjectFileStatus { Missing, Invalid, Valid }
     BridgeScheduleKind = ScheduleKind { Interval, FixedTime, Once, Webhook }
+    BridgeDelivery = Delivery { Queue, SteerOrStart }
+    BridgeUsageRead = UsageRead { Provisional, Complete, Refresh }
 }
 
 same_fields! {
+    BridgeUsagePeriod = UsagePeriod {
+        since_day, until_day, time_zone, since_time, until_time,
+    }
+    BridgeModelPrice = ModelPrice { model, input, output, cache_read, cache_write }
+    BridgeModelAlias = ModelAlias { model, counted_as }
     BridgeProjectAction = ProjectScriptConfig {
         id, name, command, icon, run_on_worktree_create, wait_for_setup, run_on_settle,
         stop_on_settle, preview_url, auto_open_preview,
@@ -72,6 +86,8 @@ same_fields! {
 }
 
 from_mirror! {
+    BridgeModelPrice => ModelPrice,
+    BridgeModelAlias => ModelAlias,
     BridgeAttachmentKind => AttachmentKind,
     BridgeAttachment => Attachment,
     Attachment => BridgeAttachment,
@@ -96,6 +112,7 @@ mirrors! {
         thread,
         threads,
         next_run_ms: fitting(agent.next_run_ms),
+        set_id: agent.set,
     }
     (change: AgentChange) -> BridgeAgentChange {
         id,
@@ -106,14 +123,21 @@ mirrors! {
         after: change.after.text(),
         routine: change
             .routine
-            .and_then(|routine| convert::automations(vec![routine]).pop()),
+            .map(convert::automation),
         undone,
         held,
+    }
+    (task: ScheduledTask) -> BridgeScheduledTask {
+        automation: convert::automation(task.automation),
+        prompt: task.prompt.text(),
+        thread,
+        failure: task.failure.text(),
     }
     (mention: Mention) -> BridgeMention {
         agent,
         name: mention.name.name(),
         title: mention.title.name(),
+        icon,
         thread,
         message,
         text: mention.text.text(),
@@ -122,7 +146,9 @@ mirrors! {
         answer: mention.answer.text(),
     }
     (added: AddedRoutine) -> BridgeAddedRoutine { id, webhook }
-    (attachment: Attachment) -> BridgeAttachment { kind, id, name, mime_type, size_bytes }
+    (attachment: Attachment) -> BridgeAttachment {
+        kind, id, shown: attachment.name.clone().name(), name, mime_type, size_bytes,
+    }
     (attachment: BridgeAttachment) -> Attachment {
         kind, id, name, mime_type,
         size_bytes: u64::try_from(attachment.size_bytes).unwrap_or_default(),
@@ -144,6 +170,11 @@ mirrors! {
     (patch: BridgeProjectSettingsPatch) -> ProjectSettingsPatch {
         scripts: patch.actions.mirror(), auto_pull,
     }
+    (fallback: ModelFallback) -> BridgeModelFallback {
+        choice: convert::model_choice(&fallback.choice),
+        provider: fallback.provider.name(),
+        resets_ms: fitting(fallback.resets_ms),
+    }
     (settings: HostSettings) -> BridgeHostSettings {
         settle_on_merge,
         settle_after_days: match settings.settle_after {
@@ -160,7 +191,8 @@ mirrors! {
         worktrees_directory, worktree_submodules, branch_naming_mode, branch_name_prefix,
         branch_name_instructions, worktree_keep_when, worktree_after, worktree_settled_after,
         worktree_on_delete, worktree_on_merge, worktree_unchanged, worktree_policy_overrides,
-        workflows,
+        workflows, auto_update_providers, merge_method, remove_agent_credits,
+        git_fetch_seconds, continue_after_restarts, keep_awake, suggest_prompts,
     }
     (patch: BridgeHostSettingsPatch) -> HostSettingsPatch {
         settle_on_merge,
@@ -181,26 +213,48 @@ mirrors! {
         worktrees_directory, worktree_submodules, branch_naming_mode, branch_name_prefix,
         branch_name_instructions, worktree_keep_when, worktree_after, worktree_settled_after,
         worktree_on_delete, worktree_on_merge, worktree_unchanged, workflows,
+        auto_update_providers,
+        merge_method, remove_agent_credits, git_fetch_seconds, continue_after_restarts,
+        keep_awake, suggest_prompts,
     }
-    (report: UsageReport) -> BridgeUsageReport {
-        cost_usd, total_tokens, providers, problems: report.problems.text(), sessions, records,
-        unpriced_records, split, cache_savings_usd, points,
-        pricing_source: report.pricing_source.name(),
-        priced_at_ms,
+    (summary: UsageSummary) -> BridgeUsageSummary {
+        read_at_ms, buckets, sources, pricing_source: summary.pricing_source.name(), priced_at_ms,
+        chatgpt_sharing, access_requests, access_problem: summary.access_problem.text(),
+    }
+    (request: UsageAccessRequest) -> BridgeUsageAccessRequest {
+        instance, driver: request.driver.name(), name: request.name.name(),
+    }
+    (bucket: UsageBucket) -> BridgeUsageBucket {
+        day, hour_start, provider: bucket.provider.name(), model: bucket.model.name(),
+        source_path, split, reasoning, cost_usd, cache_savings_usd, category_cost, fast_cost_usd,
+        ultrafast_cost_usd, speed_premium_usd, records, unpriced_records, unpriced_tokens,
     }
     (split: TokenSplit) -> BridgeTokenSplit { uncached, cached, cache_creation, output }
-    (point: UsagePoint) -> BridgeUsagePoint {
-        at, provider: point.provider.name(), cost_usd, total_tokens,
+    (cost: CategoryCost) -> BridgeCategoryCost { input, cache_read, cache_write, output }
+    (source: UsageSource) -> BridgeUsageSource {
+        host_id, provider: source.provider.name(), shown_path: source.home_path.clone().name(),
+        home_path, volume_id, physical_source_id, status, malformed_records, distinct_sessions,
+        message: source.message.name(), refreshing,
     }
-    (provider: UsageProvider) -> BridgeUsageProvider {
-        provider: provider.provider.name(), cost_usd, total_tokens, models, sessions,
-    }
-    (model: UsageModel) -> BridgeUsageModel {
-        model: model.model.name(), cost_usd, total_tokens, unpriced, records, unpriced_records,
-        split,
-    }
+    (prices: UsagePrices) -> BridgeUsagePrices { models, aliases }
+    (used: ResetCreditUse) -> BridgeResetCreditUse { outcome, warning: used.warning.text() }
     (limits: ProviderLimits) -> BridgeProviderLimits {
-        provider: limits.provider.name(), limits,
+        provider: limits.provider.name(), limits, account: Some(limits.account.mirror()),
+    }
+    (account: LimitsAccount) -> BridgeLimitsAccount {
+        instance, driver: account.driver.name(), name: account.name.name(),
+        email: account.email.name(), plan: account.plan.name(), workspace_id, accent_color,
+        credential_fingerprint, checked_at_ms, quiet, zero_spend_cap, external, reset_credits,
+    }
+    (usage: ExternalUsage) -> BridgeExternalUsage {
+        label: usage.label.name(), url, message: usage.message.text(),
+    }
+    (credits: ResetCredits) -> BridgeResetCredits {
+        available, next_expires_at_ms, next_credit_id, options,
+    }
+    (option: ResetCreditOption) -> BridgeResetCreditOption {
+        credit_id, label: option.label.name(), description: option.description.text(), available,
+        expires_at_ms,
     }
     (inbox: WorkflowInbox) -> BridgeWorkflowInbox { runs, questions }
     (detail: WorkflowRunDetail) -> BridgeWorkflowDetail {

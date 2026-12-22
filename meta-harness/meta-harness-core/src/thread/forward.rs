@@ -39,12 +39,27 @@ impl Thread {
                 )?));
             }
             HandoffCancel => ("threadHandoff.cancel", json!({"threadId":id})),
+            HandoffDecline(request) => (
+                "threadHandoff.cancel",
+                json!({"threadId":id,"turnItemId":request}),
+            ),
+            LinkDecline(request) => (
+                "peerLinks.answerRequest",
+                json!({"threadId":id,"turnItemId":request,"answer":{"type":"decline"}}),
+            ),
             HandoffAdopt => ("threadHandoff.adopt", json!({"threadId":id})),
             StopServer { pid, port } => ("preview.stopLocalServer", json!({"pid":pid,"port":port})),
             SetAutomationEnabled { id, enabled } => (
                 "scheduledTasks.setEnabled",
                 json!({"id":id,"enabled":enabled}),
             ),
+            SetAutomationDelivery {
+                id: routine,
+                delivery,
+            } => {
+                self.set_delivery(&routine, delivery).await?;
+                return Ok(Value::Null);
+            }
             RunAutomationNow(id) => ("scheduledTasks.runNow", json!({"id":id})),
             Editors => {
                 return Ok(json!(editor_ids(

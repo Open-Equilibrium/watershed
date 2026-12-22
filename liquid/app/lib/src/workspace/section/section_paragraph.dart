@@ -5,6 +5,7 @@ import 'package:flutter_math_fork/flutter_math.dart';
 import '../../rust/api/section.dart';
 import '../../rust/api/workspace.dart';
 import '../../theme/icons.dart';
+import '../../theme/look.dart';
 import '../../theme/theme.dart';
 import '../../theme/tokens.g.dart';
 import '../inline_math.dart';
@@ -51,6 +52,7 @@ TextStyle markedStyle(
   TextStyle base,
   Map<BridgeMarkKind, BridgeMark> marks,
   WsPalette ws,
+  Look look,
 ) => base.copyWith(
   fontWeight: marks.containsKey(BridgeMarkKind.bold)
       ? WsMetrics.fwSemibold
@@ -66,7 +68,7 @@ TextStyle markedStyle(
       ? ws.accent
       : null,
   fontFamilyFallback: marks.containsKey(BridgeMarkKind.code)
-      ? WsMetrics.fontMono
+      ? look.codeFonts
       : null,
   backgroundColor: marks.containsKey(BridgeMarkKind.code)
       ? ws.subtle
@@ -293,7 +295,10 @@ class ParagraphViewState extends State<ParagraphView> {
           WidgetSpan(
             alignment: PlaceholderAlignment.baseline,
             baseline: TextBaseline.alphabetic,
-            child: Text(value.shown ?? '', style: markedStyle(base, marks, ws)),
+            child: Text(
+              value.shown ?? '',
+              style: markedStyle(base, marks, ws, context.look),
+            ),
           ),
         );
         offset++;
@@ -312,7 +317,7 @@ class ParagraphViewState extends State<ParagraphView> {
       children.add(
         TextSpan(
           text: para.text.substring(offset, end),
-          style: markedStyle(base, marks, ws),
+          style: markedStyle(base, marks, ws, context.look),
           mouseCursor: link == null ? null : SystemMouseCursors.click,
           onEnter: link == null ? null : (_) => _hover(link),
           onExit: link == null ? null : (_) => editor.leaveLink(),

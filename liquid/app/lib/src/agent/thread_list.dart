@@ -1,6 +1,24 @@
 import '../rust/api/session.dart';
 import '../session/session_state.dart';
 
+List<HostThread> visibleThreads(SessionState state) {
+  final sidebar = state.sidebar.value;
+  return [
+    for (final listed in unscopedThreads(state))
+      if (sidebar.shows((address: listed.address, root: listed.root))) listed,
+  ];
+}
+
+List<HostThread> unscopedThreads(SessionState state) {
+  return [
+    for (final listed in state.recent.value)
+      if (!listed.thread.archived &&
+          !listed.thread.signals.child &&
+          !state.agents.ownsThread(listed))
+        listed,
+  ];
+}
+
 enum ThreadSection { pinned, working, active, snoozed, settled }
 
 class ThreadList {

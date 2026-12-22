@@ -5,10 +5,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_item.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/chat_view.dart';
+import 'package:liquid/src/agent/folded_text.dart';
+import 'package:liquid/src/agent/held_list.dart';
 import 'package:liquid/src/agent/html_render_webkit.dart';
+import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/controls.dart';
-import 'package:liquid/src/diff/diff_panel.dart';
-import 'package:liquid/src/format.dart';
+import 'package:liquid/src/diff/diff_view.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
@@ -16,6 +18,8 @@ import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/rust/api/workspace.dart' show BridgeTextStyle;
 import 'package:liquid/src/theme/icons.dart';
+import 'package:liquid/src/theme/look.dart';
+import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 
 import 'chat_kit.dart';
@@ -65,6 +69,7 @@ void main() {
     List<BridgeTranscriptItem> after = const [],
   }) => showChat(
     tester,
+    clock: () => DateTime(2026, 12, 21),
     transcript: [userMessage(1, 'Fix login'), reply(1, 'Done.'), ...after],
     turns: [
       turnOf(
@@ -83,7 +88,7 @@ void main() {
     final chat = await showFinished(tester, files: 1);
     chat.session.revertedPrompt = 'Fix login';
     await chat.hover(find.text('Fix login'));
-    await tap(tester, find.text('Edit from here'));
+    await tap(tester, find.byTooltip('Edit from here'));
     expectOne(find.text('Edit from here?'));
     await tap(tester, find.text('Revert and keep changes'));
     expect(chat.actions, ['revert 1 files=false']);
@@ -95,6 +100,37 @@ void main() {
     expect(chat.actions.last, 'revert 1 files=true');
   });
 
+  testWidgets('a thread opens at its end, or with your last message at the top '
+      'when the setting says so', (tester) async {
+    for (final atLast in [false, true]) {
+      await showChat(
+        tester,
+        size: const Size(1600, 700),
+        chat: ChatSettingsController(ChatSettings(openAtLastMessage: atLast)),
+        transcript: [
+          for (var turn = 1; turn < 6; turn++) ...[
+            userMessage(turn, 'Question $turn'),
+            reply(
+              turn,
+              [for (var i = 0; i < 40; i++) 'Line $i of $turn'].join('\n\n'),
+            ),
+          ],
+        ],
+      );
+      await tester.pumpAndSettle();
+      final list = tester.getRect(find.byType(HeldList));
+      final question = find.text('Question 5').hitTestable();
+      if (atLast) {
+        expectOne(question);
+        final top = tester.getTopLeft(question).dy - list.top;
+        expect(top, inInclusiveRange(0, 60));
+      } else {
+        expectNone(question);
+        expectOne(find.textContaining('Line 39 of 5').hitTestable());
+      }
+    }
+  });
+
   testWidgets('a finished reply offers Copy, Reply and Fork with its time, on '
       'hover unless tool calls follow it; a running one offers none', (
     tester,
@@ -104,19 +140,19 @@ void main() {
         .widget<Opacity>(
           find
               .ancestor(
-                of: find.byTooltip('Copy message'),
+                of: find.byTooltip('Fork from this response'),
                 matching: find.byType(Opacity),
               )
               .first,
         )
         .opacity;
     final chat = await showFinished(tester, endedMs: ended);
-    expectOne(find.text(formatClockMs(ended)));
+    expectOne(find.text('15 Dec 09:41'));
+    expectOne(find.byTooltip('09:41, 15 December 2026'));
     expect(opacity(), 0);
     await chat.hover(find.text('Done.'));
     expect(opacity(), 1);
-    await tap(tester, find.byTooltip('Reply to this response'));
-    expect(chat.draft.text, '> Done.\n\n');
+    expectOne(find.byTooltip('Reply to this response'));
 
     await showFinished(tester, after: [command(13, 1, 'npm test')]);
     expect(opacity(), 1);
@@ -126,7 +162,44 @@ void main() {
       transcript: [userMessage(1, 'Fix login'), reply(1, 'Done.')],
       turns: [runningTurn(1)],
     );
-    expectNone(find.byTooltip('Copy message'));
+    expectNone(find.byTooltip('Fork from this response'));
+  });
+
+  testWidgets('every finished reply and every prompt shows when it was sent, '
+      'with the day once it is not today', (tester) async {
+    final now = DateTime(2026, 12, 21, 12);
+    int at(int day, int hour) =>
+        DateTime(2026, 12, day, hour).millisecondsSinceEpoch;
+    BridgeTranscriptItem said(int id, BridgeItemKind kind, int atMs) =>
+        chatItem(item(id, kind, ended: true, atMs: atMs), 1, 'Said $id');
+    await showChat(
+      tester,
+      clock: () => now,
+      transcript: [
+        said(11, BridgeItemKind.userMessage, at(20, 9)),
+        said(12, BridgeItemKind.assistantMessage, at(21, 8)),
+        said(13, BridgeItemKind.assistantMessage, at(21, 10)),
+      ],
+    );
+    for (final time in ['yesterday at 09:00', '08:00', '10:00']) {
+      expectOne(find.text(time));
+    }
+  });
+
+  testWidgets('a long prompt folds to 176 px and opens in full', (
+    tester,
+  ) async {
+    final long = [for (var n = 0; n < 40; n++) 'Line $n'].join('\n');
+    await showChat(tester, transcript: [userMessage(1, 'Short')]);
+    expectNone(find.text('Show full message'));
+    await showChat(tester, transcript: [userMessage(1, long)]);
+    double height() => tester.getSize(find.byType(FoldedText)).height;
+    final button = tester.getSize(find.byType(FoldedText)).height - 176;
+    expect(button, inInclusiveRange(1, 40));
+    await tap(tester, find.text('Show full message'));
+    expect(height(), greaterThan(352));
+    await tap(tester, find.text('Show less'));
+    expect(height(), 176 + button);
   });
 
   testWidgets('Fork from this response opens the fork at once under the id '
@@ -156,7 +229,7 @@ void main() {
       expectOne(find.text(text));
     }
     await tap(tester, find.text('Open diff'));
-    expectOne(find.byType(DiffPanel));
+    expectOne(find.byType(DiffView));
     await chat.setGit(gitStatusOf(repository: false));
     expectOne(find.text('2 changed files'));
     expectNone(find.text('Open diff'));
@@ -291,7 +364,7 @@ void main() {
     expectOne(find.text('\$ npm test'));
   });
 
-  testWidgets('reasoning reads as Markdown in its tool group: one summary line '
+  testWidgets('reasoning reads as Markdown in its opened tool group: one line '
       'that opens to the whole thought, and none when it is empty', (
     tester,
   ) async {
@@ -305,9 +378,10 @@ void main() {
         command(43, 1, 'npm test'),
       ],
     );
-    expectOne(find.byIcon(LucideIcons.brain));
-    expectOne(find.text('Designing native chart UI Compare the bars.'));
+    expectOne(find.text('Ran 1 command'));
+    expectNone(find.byIcon(LucideIcons.brain));
     await tap(tester, _group);
+    expectOne(find.text('Designing native chart UI Compare the bars.'));
     await tap(tester, find.byIcon(LucideIcons.brain));
     expectOne(
       find.descendant(
@@ -436,5 +510,28 @@ void main() {
     );
     expectOne(find.text('T3 Code'));
     expectOne(find.textContaining('Here is the draft you asked for.'));
+  });
+
+  testWidgets('messages and the composer grow with the chat width', (
+    tester,
+  ) async {
+    final chat = await showFinished(tester);
+    double composer() =>
+        tester.getSize(find.byKey(const Key('composer'))).width;
+    final comfortable = composer();
+    Future<void> widen(ChatWidth width) => tester.pumpWidget(
+      MaterialApp(
+        theme: liquidTheme(Brightness.light, Look(chatWidth: width)),
+        home: Scaffold(body: AgentShell(state: chat.state)),
+      ),
+    );
+    await widen(ChatWidth.wide);
+    await tester.pumpAndSettle();
+    final wide = composer();
+    expect(wide, greaterThan(comfortable));
+    await widen(ChatWidth.full);
+    await tester.pumpAndSettle();
+    expect(composer(), greaterThanOrEqualTo(wide));
+    expect(tester.takeException(), isNull);
   });
 }

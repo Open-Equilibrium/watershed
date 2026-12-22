@@ -1,21 +1,27 @@
 use meta_harness_core::{
-    Attachment, AttachmentKind, Automation, BrowserViewItem, BrowserViewport, Change, Difference,
-    Direction, GitHubRepository, GitHubRepositoryLookup, GitHubStatus, Handoff, HostSettingsPatch,
-    IssueAbilities, IssueCandidates, IssueDetail, IssueReaction, IssueRef, IssueSummary,
-    LocalServer, Retention, ReviewComment, RunStatus, Schedule, ScheduleKind, SettleAfter,
-    SnoozeDay, SnoozePreset, TerminalEvent, ThreadChange, UsageLimits, WorkflowChoice,
-    WorkflowFile, WorkflowProblem, WorkflowQuestion, WorkflowRunSummary,
+    Attachment, AttachmentKind, Automation, BrowserViewItem, BrowserViewport, Change, Delivery,
+    Difference, Direction, GitHubRepository, GitHubRepositoryLookup, GitHubStatus, Handoff,
+    HostNotices, HostPressure, HostSettingsPatch, IssueAbilities, IssueCandidates, IssueDetail,
+    IssueRef, IssueSummary, LabelCandidate, LocalServer, MacMemory, PressureAgent, PressureKind,
+    PressureWarning, PullRequestStack, Reaction, Retention, ReviewComment, ReviewerCandidate,
+    RunStatus, Schedule, ScheduleKind, SettleAfter, SnoozeDay, SnoozePreset, StackHeads,
+    StackLayer, TerminalEvent, ThreadChange, UsageLimits, WorkflowChoice, WorkflowFile,
+    WorkflowProblem, WorkflowQuestion, WorkflowRunSummary,
 };
 
 use crate::api::attachments::{BridgeAttachment, BridgeAttachmentKind};
 use crate::api::browser::{
     BridgeBrowserViewKind, BridgeBrowserViewport, BridgeBrowserViewportKind,
 };
-use crate::api::details::{BridgeRunStatus, BridgeScheduleKind};
+use crate::api::details::{BridgeDelivery, BridgeRunStatus, BridgeScheduleKind};
 use crate::api::events::BridgeChangeStatus;
-use crate::api::git::{BridgeIssueCandidates, BridgeIssueDetail, BridgeIssueRef};
+use crate::api::git::{
+    BridgeIssueCandidates, BridgeIssueDetail, BridgeIssueRef, BridgeLabelCandidates,
+    BridgePullRequestStack, BridgeReviewerCandidates, BridgeStackHead, BridgeStackHeads,
+};
 use crate::api::github::{BridgeGitHubRepositoryLookup, BridgeGitHubStatus};
 use crate::api::handoff::{BridgeHandoffState, handoff_of, unchanged};
+use crate::api::host_notices::{BridgeHostNotices, BridgePressureKind};
 use crate::api::host_settings::{BridgeHostSettingsPatch, BridgeRetention, BridgeSnoozePreset};
 use crate::api::session::{BridgeReviewComment, issue_link, run};
 use crate::api::terminal::{BridgeTerminalEvent, BridgeTerminalKind};
@@ -51,7 +57,7 @@ fn issue() -> IssueSummary {
 
 #[test]
 fn an_issue_shows_hidden_characters_written_out_and_keeps_its_raw_text_for_edits() {
-    let reaction = IssueReaction {
+    let reaction = Reaction {
         content: "heart".into(),
         count: 2,
         actors: vec!["ana".into(), "b\u{202e}o".into()],
@@ -155,8 +161,10 @@ fn names_from_a_host_show_hidden_characters_written_out() {
         next_run_ms: Some(1_000),
         last_run: RunStatus::Failed,
         blocked_by_policy: Some("Off\u{202e} by policy".into()),
+        delivery: Some(Delivery::SteerOrStart),
     }]);
     let routine = &routine[0];
+    assert_eq!(routine.delivery, Some(BridgeDelivery::SteerOrStart));
     let blocked = routine.blocked_by_policy.as_deref();
     assert_eq!(routine.next_run_ms, Some(1_000));
     assert_eq!(routine.last_run, BridgeRunStatus::Failed);
@@ -171,11 +179,17 @@ fn names_from_a_host_show_hidden_characters_written_out() {
         ("Nightly<U+202E>check", Some("Off<U+202E> by policy"))
     );
     assert_eq!(routine.schedule.weekdays, [1, 3]);
-    let limits = convert::usage_limits(UsageLimits {
-        notice: Some("Token\u{202e} expired".into()),
-        windows: Vec::new(),
-    });
-    assert_eq!(limits.notice.as_deref(), Some("Token<U+202E> expired"));
+    for needs_access in [false, true] {
+        let limits = convert::usage_limits(UsageLimits {
+            notice: Some("Token\u{202e} expired".into()),
+            needs_access,
+            windows: Vec::new(),
+        });
+        assert_eq!(
+            (limits.notice.as_deref(), limits.needs_access),
+            (Some("Token<U+202E> expired"), needs_access)
+        );
+    }
 }
 
 #[test]
@@ -275,6 +289,7 @@ fn no_negative_count_reaches_a_host() {
         kind: BridgeAttachmentKind::File,
         id: "att-2".into(),
         name: "notes.txt".into(),
+        shown: "notes.txt".into(),
         mime_type: "text/plain".into(),
         size_bytes: -5,
     });
@@ -472,4 +487,97 @@ fn a_terminal_event_carries_what_its_kind_has_and_leaves_the_rest_empty() {
     assert_eq!(shown(TerminalEvent::Closed), closed);
     let cleared = empty(BridgeTerminalKind::Cleared);
     assert_eq!(shown(TerminalEvent::Cleared), cleared);
+}
+
+#[test]
+fn host_notices_keep_their_numbers_and_show_hidden_characters_written_out() {
+    let notices: BridgeHostNotices = HostNotices {
+        pressure: Some(HostPressure {
+            warnings: vec![PressureWarning {
+                kind: PressureKind::Io,
+                since_ms: Some(5),
+            }],
+            disk_free_bytes: None,
+            mac_memory: Some(MacMemory {
+                agent_bytes: Some(7),
+            }),
+            by_cpu: true,
+            agents: vec![PressureAgent {
+                thread: Some("t1".to_owned()),
+                agent: "Co\u{200b}dex".to_owned(),
+                memory_bytes: 9,
+                cpu_cores: Some(1.5),
+            }],
+        }),
+        updates: Vec::new(),
+    }
+    .mirror();
+    let pressure = notices.pressure.expect("the pressure");
+    assert_eq!(pressure.warnings[0].kind, BridgePressureKind::Io);
+    assert_eq!(pressure.warnings[0].since_ms, Some(5));
+    assert!(pressure.mac_memory);
+    assert_eq!(pressure.mac_agent_bytes, Some(7));
+    assert_eq!(pressure.agents[0].agent, "Co<U+200B>dex");
+    assert_eq!(pressure.agents[0].memory_bytes, 9);
+    assert!(pressure.by_cpu);
+    assert_eq!(pressure.agents[0].cpu_cores, Some(1.5));
+}
+
+#[test]
+fn what_a_pull_request_offers_to_choose_shows_hidden_characters_and_keeps_the_hosts_names() {
+    let people: BridgeReviewerCandidates = Mirror::mirror((
+        vec![ReviewerCandidate {
+            id: "u1".into(),
+            kind: "user".into(),
+            login: "b\u{202e}o".into(),
+            name: Some("Bo\u{200b}".into()),
+            requested: true,
+        }],
+        true,
+    ));
+    let person = &people.candidates[0];
+    assert_eq!(
+        (person.reviewer.id.as_str(), person.requested),
+        ("u1", true)
+    );
+    assert_eq!(person.login, "b<U+202E>o");
+    assert_eq!(person.name.as_deref(), Some("Bo<U+200B>"));
+    let labels: BridgeLabelCandidates = Mirror::mirror((
+        vec![LabelCandidate {
+            name: "bug\u{200b}".into(),
+            color: None,
+            description: Some("Broken\u{202e}".into()),
+            applied: true,
+        }],
+        false,
+    ));
+    let label = &labels.candidates[0];
+    assert_eq!(label.name, "bug\u{200b}", "the name the host knows");
+    assert_eq!(label.shown, "bug<U+200B>");
+    assert_eq!(label.description.as_deref(), Some("Broken<U+202E>"));
+    let stack: BridgePullRequestStack = Mirror::mirror(PullRequestStack {
+        number: 7,
+        base: "ma\u{200b}in".into(),
+        layers: vec![StackLayer {
+            number: 41,
+            title: Some("Fi\u{202e}rst".into()),
+            head: "one".into(),
+            head_sha: Some("aaa".into()),
+            state: "open".into(),
+            draft: false,
+        }],
+    });
+    assert_eq!(stack.base, "ma<U+200B>in");
+    assert_eq!(stack.layers[0].title.as_deref(), Some("Fi<U+202E>rst"));
+    let heads: StackHeads = Mirror::mirror(BridgeStackHeads {
+        number: 7,
+        heads: vec![BridgeStackHead {
+            number: 41,
+            head_sha: "aaa".into(),
+        }],
+    });
+    assert_eq!(
+        (heads.number, heads.heads),
+        (7, vec![(41, "aaa".to_owned())])
+    );
 }

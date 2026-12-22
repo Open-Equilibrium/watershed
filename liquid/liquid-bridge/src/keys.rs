@@ -7,13 +7,17 @@ pub(crate) trait Keys {
     fn delete(&self, name: &str) -> Result<(), String>;
 }
 
-pub(crate) struct Keychain;
+pub(crate) struct Keychain(pub(crate) &'static str);
 
-const SERVICE: &str = "Liquid replica key";
+pub(crate) const REPLICA_KEYS: Keychain = Keychain("Liquid replica key");
+
+pub(crate) const PRIVATE_TEXT_KEYS: Keychain = Keychain("Liquid private text key");
 
 const TOKEN_SERVICE: &str = "Liquid agent host token";
 
 pub(crate) const KEY_NAME_FILE: &str = "replica.keyname";
+
+const CREATING_FILE: &str = "replica.creating";
 
 pub(crate) const DATABASE_FILE: &str = "replica.db";
 
@@ -40,8 +44,9 @@ pub(crate) fn replica_key(
         Some(_) => keys.read(&path).unwrap_or(None),
         None => keys.read(&path)?,
     };
+    let created = !is_creating(dir)?;
     let key = match (stored, filed) {
-        (Some(_), _) | (None, Some(_)) if !has_database => {
+        (Some(_), _) | (None, Some(_)) if !has_database && created => {
             return Err(format!(
                 "the Workspace file {} is missing",
                 dir.join(DATABASE_FILE).display()
@@ -52,6 +57,7 @@ pub(crate) fn replica_key(
             return Err("the replica's key is missing from the keychain".into());
         }
         (None, None) => {
+            write_whole(dir, CREATING_FILE, "")?;
             let mut key = [0u8; 32];
             getrandom::fill(&mut key).map_err(|error| error.to_string())?;
             key
@@ -62,7 +68,7 @@ pub(crate) fn replica_key(
             Some(name) => name,
             None => {
                 let name = random_hex()?;
-                write_key_name(dir, &name)?;
+                write_whole(dir, KEY_NAME_FILE, &name)?;
                 name
             }
         };
@@ -72,6 +78,34 @@ pub(crate) fn replica_key(
         let _ = keys.delete(&path);
     }
     Ok(key)
+}
+
+pub(crate) fn private_text_key(keys: &dyn Keys) -> Result<[u8; 32], String> {
+    const NAME: &str = "private-text";
+    if let Some(key) = keys.read(NAME)? {
+        return Ok(key);
+    }
+    let mut key = [0u8; 32];
+    getrandom::fill(&mut key).map_err(|error| error.to_string())?;
+    keys.write(NAME, &key)?;
+    keys.read(NAME)?
+        .ok_or_else(|| "the keychain did not keep the key".into())
+}
+
+pub(crate) fn is_creating(dir: &Path) -> Result<bool, String> {
+    let path = dir.join(CREATING_FILE);
+    path.try_exists()
+        .map_err(|error| format!("{}: {error}", path.display()))
+}
+
+pub(crate) fn end_creation(dir: &Path) -> Result<(), String> {
+    let path = dir.join(CREATING_FILE);
+    match std::fs::remove_file(&path) {
+        Ok(()) => sync_folder(dir),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error),
+    }
+    .map_err(|error| format!("{}: {error}", path.display()))
 }
 
 pub(crate) fn held_key(dir: &Path, keys: &dyn Keys) -> Result<Option<[u8; 32]>, String> {
@@ -124,25 +158,28 @@ fn read_key_name(dir: &Path) -> Result<Option<String>, String> {
     Ok(Some(name.to_owned()))
 }
 
-fn write_key_name(dir: &Path, name: &str) -> Result<(), String> {
-    let path = dir.join(KEY_NAME_FILE);
-    let temporary = dir.join(format!("{KEY_NAME_FILE}.tmp"));
+fn write_whole(dir: &Path, name: &str, text: &str) -> Result<(), String> {
+    let path = dir.join(name);
+    let temporary = dir.join(format!("{name}.tmp"));
     let _ = std::fs::remove_file(&temporary);
-    let failed =
-        |error: std::io::Error| format!("the replica's key name {}: {error}", path.display());
-    let mut file = std::fs::OpenOptions::new()
+    let written = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(&temporary)
-        .map_err(failed)?;
-    file.write_all(name.as_bytes()).map_err(failed)?;
-    file.sync_all().map_err(failed)?;
-    drop(file);
-    std::fs::rename(&temporary, &path).map_err(failed)?;
-    #[cfg(unix)]
-    std::fs::File::open(dir)
-        .and_then(|folder| folder.sync_all())
-        .map_err(failed)?;
+        .and_then(|mut file| {
+            file.write_all(text.as_bytes())
+                .and_then(|()| file.sync_all())
+        });
+    written
+        .and_then(|()| std::fs::rename(&temporary, &path))
+        .and_then(|()| sync_folder(dir))
+        .map_err(|error| format!("{}: {error}", path.display()))
+}
+
+fn sync_folder(dir: &Path) -> std::io::Result<()> {
+    if cfg!(unix) {
+        std::fs::File::open(dir)?.sync_all()?;
+    }
     Ok(())
 }
 
@@ -166,7 +203,7 @@ impl Keychain {
 
 impl Keys for Keychain {
     fn read(&self, name: &str) -> Result<Option<[u8; 32]>, String> {
-        match Self::entry(SERVICE, name)?.get_secret() {
+        match Self::entry(self.0, name)?.get_secret() {
             Ok(secret) => secret
                 .try_into()
                 .map(Some)
@@ -177,13 +214,13 @@ impl Keys for Keychain {
     }
 
     fn write(&self, name: &str, key: &[u8; 32]) -> Result<(), String> {
-        Self::entry(SERVICE, name)?
+        Self::entry(self.0, name)?
             .set_secret(key)
             .map_err(|error| error.to_string())
     }
 
     fn delete(&self, name: &str) -> Result<(), String> {
-        match Self::entry(SERVICE, name)?.delete_credential() {
+        match Self::entry(self.0, name)?.delete_credential() {
             Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
             Err(error) => Err(error.to_string()),
         }

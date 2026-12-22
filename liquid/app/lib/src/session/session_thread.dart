@@ -23,12 +23,15 @@ class ThreadSession {
   bool draft;
   bool startAttempted = false;
   int _issuePicks = 0;
+  final _retryingSetup = <int>{};
   Future<bool>? _modelChange;
   BridgeModelChoice? _modelInEffect;
   bool newAgent = false;
   bool builtIn = false;
   bool renameOnAttach = false;
   final starting = ValueNotifier(false);
+  final startingSideChat = ValueNotifier(false);
+  final sending = ValueNotifier(0);
   final openFailed = ValueNotifier(false);
   HostBackend? host;
   String? address;
@@ -38,6 +41,7 @@ class ThreadSession {
     comments: _state.composerDrafts.reviewsOf(draftOfThread(key)),
     hideWhitespace: _state.hideWhitespace,
   );
+  late final intent = _state.composerDrafts.intentOf(draftOfThread(key));
   final status = ValueNotifier(RunStatus.idle);
   final items = ValueNotifier<List<ItemView>>(const []);
   final readingChat = ValueNotifier(false);
@@ -62,7 +66,22 @@ class ThreadSession {
   final hostName = ValueNotifier<String?>(null);
   final totals = ValueNotifier(const SessionTotals());
   final handoff = ValueNotifier<BridgeHandoff?>(null);
+  final activity = ValueNotifier(idleActivity);
   final model = ValueNotifier<BridgeModelChoice?>(null);
+  final models = ValueNotifier<List<BridgeModelChoice>?>(null);
+  final _tried = <(String, String), _Tried>{};
+  final fallback = ValueNotifier<ModelStandIn?>(null);
+  var _modelPicked = false;
+
+  BridgeModelChoice? get wantedModel => fallback.value?.wanted ?? model.value;
+
+  void _startWith(BridgeModelChoice? choice) {
+    models.value = null;
+    model.value = choice;
+    fallback.value = null;
+    _modelPicked = false;
+  }
+
   final ValueNotifier<BridgePermissions> permissions;
   String? startAddress;
   String? startEnvironment;
@@ -77,6 +96,7 @@ class ThreadSession {
   late final git = ValueNotifier<GitState>(_gitFor(GitBackend.unanswered()));
   final changes = ValueNotifier<List<BridgeAgentChange>>(const []);
   final mentions = ValueNotifier<List<BridgeMention>>(const []);
+  late final tools = ThreadTools(this);
 
   SessionBackend? _session;
   bool _left = false;
@@ -167,13 +187,7 @@ class ThreadSession {
 
   bool _activate(SessionBackend next, _Opened opened) {
     _session = next;
-    if (opened.mode case final mode?) permissions.value = mode;
-    if (_state.agents.hostedOf(this) case final hosted?) {
-      permissions.value = hosted.agent.permissions;
-    }
-    if (_state._pendingPermissions[key] case final pending?) {
-      permissions.value = pending;
-    }
+    permissions.value = _startingPermissions(opened.mode);
     _state._updateSessionProblem();
     readingChat.value = true;
     lastVisit.value = listed?.thread.visitedMs;
@@ -201,6 +215,7 @@ class ThreadSession {
     unawaited(readChanges());
     unawaited(_follow(next));
     unawaited(_readAgent());
+    unawaited(tools.read());
     unawaited(next.visit().catchError((Object _) {}));
     return true;
   }

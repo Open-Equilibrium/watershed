@@ -182,11 +182,13 @@ async fn live_changes_become_the_agent_events_liquid_shows() {
             {"TurnStarted":{"turn":2}},
             "TurnsChanged",
             {"ItemStarted":{"turn":2,"item":1,"kind":"CommandExecution",
-                "detail":{"Tool":{"name":"bash","target":"npm test"}}}},
+                "detail":{"Tool":{"name":"bash","target":"npm test",
+                    "used":{"action":"Command","program":"npm"}}},"at_ms":1794736920000_u64}},
             {"ContentDelta":{"item":1,"delta":"line one\nline two"}},
             {"ContentDelta":{"item":1,"delta":"\nok"}},
             {"ItemCompleted":{"turn":2,"item":1,"kind":"CommandExecution",
-                "text":"line one\nline two\nok","status":"Completed","duration_ms":3000}},
+                "text":"line one\nline two\nok","status":"Completed","duration_ms":3000,
+                "at_ms":1794736923000_u64}},
             {"ItemStarted":{"turn":2,"item":2,"kind":"AssistantMessage","detail":"None"}},
             {"ContentDelta":{"item":2,"delta":"Hi"}},
             {"ContentDelta":{"item":2,"delta":" there"}},
@@ -218,7 +220,8 @@ async fn approval_opens_once_regardless_of_which_id_arrives_last() {
             follow(projection(json!({"runs":[run("r",2,"running","m")]})), 0).await;
         let (_, mut events) = thread.subscribe();
         let mut item = json!({"id":"ap","runId":"r","type":"approval_request","requestKind":"command","prompt":"ls",
-            "options":[{"decision":"accept","label":"Approve"}]});
+            "options":[{"decision":"accept","label":"Approve"},
+                {"decision":"acceptAlways","label":"Always","scope":"project"}]});
         if !late_id {
             item["requestId"] = json!("q");
         }
@@ -252,7 +255,8 @@ async fn approval_opens_once_regardless_of_which_id_arrives_last() {
         expected.extend([
             json!({"RequestOpened":{"request":{"id":"q","turn":2,"request":{"Approval":{
                 "kind":"command","prompt":"ls","reason":null,
-                "options":[{"decision":"accept","label":"Approve","warning":null}]}}}}}),
+                "options":[{"decision":"accept","label":"Approve","warning":null},
+                    {"decision":"acceptAlways","label":"Always","warning":null,"scope":"project"}]}}}}}),
             json!({"RequestResolved":{"request":"q"}}),
         ]);
         assert_eq!(json!(seen), json!(expected));
@@ -321,7 +325,8 @@ async fn stopped_commands_steers_and_notices_match_their_live_updates() {
     assert_eq!(
         json!(seen),
         json!([
-            {"ItemStarted":{"turn":2,"item":4,"kind":"CommandExecution","detail":{"Tool":{"name":"bash","target":"npm test"}}}},
+            {"ItemStarted":{"turn":2,"item":4,"kind":"CommandExecution","detail":{"Tool":{"name":"bash","target":"npm test",
+                    "used":{"action":"Command","program":"npm"}}}}},
             done(4,"CommandExecution","","Stopped"),
             {"ItemUpdated":{"item":2,"detail":steer(false)}},
             done(2,"UserMessage","Hi","Completed"),
@@ -619,6 +624,21 @@ async fn handoff_commands_stay_on_the_open_thread_and_other_calls_are_refused() 
     ] {
         assert_eq!(fake.payloads(tag), [json!({"threadId":"thread-1"})]);
     }
+    thread.forward(LinkDecline("link".into())).await.unwrap();
+    assert_eq!(
+        fake.payloads("peerLinks.answerRequest"),
+        [json!({"threadId":"thread-1","turnItemId":"link","answer":{"type":"decline"}})]
+    );
+    thread.forward(HandoffDecline("ask".into())).await.unwrap();
+    assert_eq!(
+        fake.payloads("threadHandoff.cancel")[1..],
+        [json!({"threadId":"thread-1","turnItemId":"ask"})]
+    );
+    let _ = thread.handoff_start("b", None, Some("ask")).await;
+    assert_eq!(
+        fake.payloads("threadHandoff.start"),
+        [json!({"threadId":"thread-1","environmentId":"b","turnItemId":"ask"})]
+    );
     assert!(thread.forward(PreviewOpen(1234)).await.is_err());
 }
 
@@ -663,4 +683,36 @@ async fn terminal_commands_stay_in_the_worktree_and_only_close_discards_history(
         expected["terminalId"] = json!("build");
         assert_eq!(fake.payloads(tag), [expected], "{tag}");
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_late_answer_keeps_the_tools_someone_chose_in_t3_meanwhile() {
+    let waiting = std::sync::Mutex::new(Vec::new());
+    let answer = move |tag: &str, command: &Value, id: &str| {
+        let mut waiting = waiting.lock().unwrap();
+        waiting.push(id.to_owned());
+        if tag == COMMAND && command["type"] == "thread.tool-overrides.set" {
+            return Vec::new();
+        }
+        waiting.drain(..).map(|id| ok(&id, json!({}))).collect()
+    };
+    let (fake, thread) = follow_answering(projection(json!({})), 1, answer).await;
+    let own = crate::thread_sets::from_t3(&json!({"mcpServers": {"wiki": true}}));
+    let chosen = json!({"mcpServers": {"mail": true}, "skills": {}});
+    let mut updated = projection(json!({}))["thread"].clone();
+    updated["toolOverrides"] = chosen.clone();
+    let later = async {
+        fake.received(COMMAND, 1).await;
+        fake.push(
+            SUBSCRIBE,
+            vec![event(2, "thread.tool-overrides-updated", updated)],
+        );
+        let shown = || crate::thread_sets::to_t3(&thread.tools()) == chosen;
+        super::until("the tools chosen in T3".to_owned(), shown).await;
+        thread.set_permissions(Permissions::FullAccess).await
+    };
+    let (set, answered) = tokio::join!(thread.set_tools(&own), later);
+    set.unwrap();
+    answered.unwrap();
+    assert_eq!(crate::thread_sets::to_t3(&thread.tools()), chosen);
 }

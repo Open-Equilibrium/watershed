@@ -18,6 +18,15 @@ Future<void> tabTo(WidgetTester tester, Finder target) async {
   fail('Tab never reached $target');
 }
 
+void runIdleTasksDuringAnimations(WidgetTester tester) {
+  final strategy = tester.binding.schedulingStrategy;
+  tester.binding.schedulingStrategy = ({
+    required priority,
+    required scheduler,
+  }) => true;
+  addTearDown(() => tester.binding.schedulingStrategy = strategy);
+}
+
 Future<void> tap(
   WidgetTester tester,
   Finder finder, {
@@ -46,6 +55,26 @@ Future<void> chord(
 Future<void> typeInto(WidgetTester tester, Finder field, String text) async {
   await tester.enterText(field, text);
   await tester.pumpAndSettle();
+}
+
+Future<String?> copied(
+  WidgetTester tester,
+  Future<void> Function() copy,
+) async {
+  String? text;
+  final messenger = tester.binding.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+    if (call.method == 'Clipboard.setData') {
+      text = (call.arguments as Map)['text'] as String?;
+    }
+    return null;
+  });
+  addTearDown(
+    () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+  );
+  await copy();
+  await tester.pumpAndSettle();
+  return text;
 }
 
 Finder inside(Finder outer, Finder inner) =>

@@ -2,11 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../agent/browser_rows.dart';
 import '../agent/chat_settings.dart';
 import '../agent/model_picker.dart' show ModelMenu;
 import '../agent/permissions_menu.dart' show permissionsText;
 import '../controls.dart';
 import '../diff/diff_settings.dart';
+import '../notifications/notification_settings.dart';
 import '../rust/api/session.dart';
 import '../session/session_state.dart';
 import 'host_settings_pane.dart';
@@ -98,6 +100,14 @@ class ChatPane extends StatelessWidget {
               ),
             ),
           ],
+          const SettingsSectionTitle('Composer'),
+          switchSetting(
+            resizeImagesText,
+            value: chat.resizeImages,
+            resetLabel: 'Reset resize image attachments to default',
+            defaultValue: true,
+            onChanged: (on) => settings.change(chat.copyWith(resizeImages: on)),
+          ),
           const SettingsSectionTitle('Follow-ups'),
           _choice(
             followUpBehaviorText,
@@ -111,6 +121,15 @@ class ChatPane extends StatelessWidget {
             onChanged: (followUp) =>
                 settings.change(chat.copyWith(followUp: followUp)),
             inline: true,
+          ),
+          const SettingsSectionTitle('Opening threads'),
+          switchSetting(
+            openAtLastMessageText,
+            value: chat.openAtLastMessage,
+            resetLabel: 'Reset open threads at your last message to default',
+            defaultValue: false,
+            onChanged: (on) =>
+                settings.change(chat.copyWith(openAtLastMessage: on)),
           ),
           const SettingsSectionTitle('Activity'),
           _choice(
@@ -127,14 +146,106 @@ class ChatPane extends StatelessWidget {
             onChanged: (toolCalls) =>
                 settings.change(chat.copyWith(toolCalls: toolCalls)),
           ),
+          const SettingsSectionTitle('Confirmations'),
+          switchSetting(
+            confirmArchiveText,
+            key: const Key('confirm-archive'),
+            value: chat.confirmArchive,
+            resetLabel: 'Reset archive confirmation to default',
+            defaultValue: false,
+            onChanged: (on) =>
+                settings.change(chat.copyWith(confirmArchive: on)),
+          ),
+          switchSetting(
+            confirmDeleteText,
+            value: chat.confirmDelete,
+            resetLabel: 'Reset delete confirmation to default',
+            defaultValue: true,
+            onChanged: (on) =>
+                settings.change(chat.copyWith(confirmDelete: on)),
+          ),
+          switchSetting(
+            confirmTerminalCloseText,
+            value: chat.confirmTerminalClose,
+            resetLabel: 'Reset terminal close confirmation to default',
+            defaultValue: true,
+            onChanged: (on) =>
+                settings.change(chat.copyWith(confirmTerminalClose: on)),
+          ),
           const SettingsSectionTitle('Browser'),
+          ...browserRows(
+            chat.browser,
+            (browser) => settings.change(chat.copyWith(browser: browser)),
+          ),
           switchSetting(
             autoShowFloatingPreviewText,
+            key: const Key('auto-show-preview'),
             value: chat.autoShowFloatingPreview,
             resetLabel: 'Reset auto-show floating preview to default',
             defaultValue: true,
             onChanged: (on) =>
                 settings.change(chat.copyWith(autoShowFloatingPreview: on)),
+          ),
+        ],
+      );
+    },
+  );
+}
+
+class NotificationsSection extends StatefulWidget {
+  const NotificationsSection({super.key, required this.settings});
+
+  final NotificationSettingsController settings;
+
+  @override
+  State<NotificationsSection> createState() => _NotificationsSectionState();
+}
+
+class _NotificationsSectionState extends State<NotificationsSection> {
+  String? _refusal;
+  var _asking = false;
+
+  Future<void> _choose(NotificationMode mode) async {
+    if (_asking) return;
+    _asking = true;
+    setState(() => _refusal = null);
+    final refusal = await widget.settings.choose(mode);
+    _asking = false;
+    if (mounted) setState(() => _refusal = refusal);
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.settings,
+    builder: (context, _) {
+      final settings = widget.settings.value;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SettingsSectionTitle('Notifications'),
+          _choice(
+            switch (_refusal) {
+              null => threadNotificationsText,
+              final refusal => SettingText(
+                threadNotificationsText.title,
+                refusal,
+              ),
+            },
+            value: settings.mode,
+            defaultValue: NotificationMode.off,
+            resetLabel: 'Reset thread notifications to default',
+            options: [
+              for (final mode in NotificationMode.values) (mode, mode.label),
+            ],
+            onChanged: (mode) => unawaited(_choose(mode)),
+          ),
+          switchSetting(
+            inAppNotificationsText,
+            value: settings.inApp,
+            resetLabel: 'Reset in-app notifications to default',
+            defaultValue: false,
+            onChanged: (on) =>
+                widget.settings.change(settings.copyWith(inApp: on)),
           ),
         ],
       );
@@ -191,6 +302,16 @@ class DiffsPane extends StatelessWidget {
   );
 }
 
+const threadNotificationsText = SettingText(
+  'Thread notifications',
+  'System alerts when a thread finishes, fails, or needs input or approval. Applies to this device while Liquid is open.',
+);
+const inAppNotificationsText = SettingText(
+  'In-app notifications',
+  'Show a notice when another thread finishes, fails, or needs input or approval while this app has focus.',
+);
+const notificationsTexts = [threadNotificationsText, inAppNotificationsText];
+
 const followUpBehaviorText = SettingText(
   'Follow-up behavior',
   'Queue follow-ups while the agent runs or steer the current run. The other key does the opposite for one message.',
@@ -221,6 +342,27 @@ const newThreadPermissionsText = SettingText(
   'The permissions new threads start with. Unset uses Full access in a project and Supervised without one.',
 );
 
+const resizeImagesText = SettingText(
+  'Resize image attachments',
+  'Scale attached images to at most 2000px on the longest edge. Turn off to keep original dimensions up to 10 MB; some providers reject oversized images in long threads. Saved on this device.',
+);
+const openAtLastMessageText = SettingText(
+  'Open threads at your last message',
+  'Show your last message at the top with the reply below it, instead of jumping to the end.',
+);
+const confirmArchiveText = SettingText(
+  'Archive confirmation',
+  'Ask before archiving a thread.',
+);
+const confirmDeleteText = SettingText(
+  'Delete confirmation',
+  'Ask before deleting a thread and its chat history. Without it, the thread’s worktree is kept.',
+);
+const confirmTerminalCloseText = SettingText(
+  'Terminal close confirmation',
+  'Ask before closing terminals and stopping their running processes.',
+);
+
 const autoShowFloatingPreviewText = SettingText(
   'Auto-show floating preview',
   'Show the floating preview when an agent opens a browser unless the agent says otherwise.',
@@ -229,8 +371,14 @@ const autoShowFloatingPreviewText = SettingText(
 const chatTexts = [
   newThreadModelText,
   newThreadPermissionsText,
+  resizeImagesText,
   followUpBehaviorText,
+  openAtLastMessageText,
   toolCallsInChatText,
+  confirmArchiveText,
+  confirmDeleteText,
+  confirmTerminalCloseText,
+  ...browserTexts,
   autoShowFloatingPreviewText,
 ];
 

@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
@@ -10,56 +8,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/section/section_links.dart' show pageLink;
 import 'area_state.dart';
-import 'dialogs.dart';
-
-typedef ItemAction = ({
-  IconData icon,
-  String label,
-  bool danger,
-  VoidCallback run,
-});
-
-List<ItemAction?> itemActions(
-  BuildContext context,
-  CapabilitiesState caps,
-  CapabilityItem item,
-) {
-  if (item.liquid != null || item.hostOnly) return const [];
-  final noun = switch (item.kind) {
-    BridgeCapabilityKind.instruction => 'instruction',
-    BridgeCapabilityKind.skill => 'skill',
-    BridgeCapabilityKind.mcpServer => 'MCP server',
-    _ => 'file',
-  };
-  void history() => caps.workspace.history.value = item.page
-      ? (block: null, name: item.name, page: item.id)
-      : (block: item.id, name: item.name, page: null);
-  return [
-    if (item.skill case final skill?
-        when item.kind == BridgeCapabilityKind.skill)
-      (
-        icon: LucideIcons.plus,
-        label: 'Add file…',
-        danger: false,
-        run: () => unawaited(addFileAsked(context, caps, skill)),
-      ),
-    if (item.kind != BridgeCapabilityKind.instruction)
-      (
-        icon: LucideIcons.pencil,
-        label: 'Rename…',
-        danger: false,
-        run: () => unawaited(renameAsked(context, caps, item)),
-      ),
-    (icon: LucideIcons.clock, label: 'History', danger: false, run: history),
-    null,
-    (
-      icon: LucideIcons.trash,
-      label: 'Delete $noun…',
-      danger: true,
-      run: () => unawaited(deleteAsked(context, caps, item)),
-    ),
-  ];
-}
+import 'entry_menus.dart';
 
 List<String> crumbsOf(CapabilityItem item) => [
   'Capabilities',
@@ -75,30 +24,47 @@ List<String> crumbsOf(CapabilityItem item) => [
       BridgeCapabilityKind.mcpServer => 'MCP servers',
       _ => 'Skills',
     },
-  item.fileName,
+  item.title,
 ];
 
+const _everyCrumb = 280.0;
+
 class AreaHeader extends StatelessWidget {
-  const AreaHeader({super.key, required this.caps, required this.item});
+  const AreaHeader({
+    super.key,
+    required this.caps,
+    required this.crumbs,
+    this.ask,
+    this.menu,
+    this.slot,
+  });
+
+  factory AreaHeader.item(
+    BuildContext context,
+    CapabilitiesState caps,
+    CapabilityItem item,
+  ) => AreaHeader(
+    caps: caps,
+    crumbs: crumbsOf(item),
+    ask: !item.ours
+        ? null
+        : item.page
+        ? '[${item.name}]($pageLink${item.id}) '
+        : '`${item.name}` ',
+    menu: itemMenu(context, caps, item),
+    slot: item.page || !item.ours ? null : caps.seams.checkSlot(item.id),
+  );
 
   final CapabilitiesState caps;
-  final CapabilityItem item;
-
-  void _ask() {
-    final link = item.page
-        ? '[${item.name}]($pageLink${item.id}) '
-        : '`${item.name}` ';
-    caps.workspace.askLiquid?.call(link);
-  }
+  final List<String> crumbs;
+  final String? ask;
+  final EntryMenu? menu;
+  final Widget? slot;
 
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final crumbs = crumbsOf(item);
-    final actions = itemActions(context, caps, item);
-    final slot = item.page || item.liquid != null || item.hostOnly
-        ? null
-        : caps.seams.checkSlot(item.id);
+    final askLiquid = caps.workspace.askLiquid;
     return Container(
       key: const Key('capability header'),
       height: WsMetrics.rowHeader,
@@ -114,55 +80,52 @@ class AreaHeader extends StatelessWidget {
         child: Row(
           spacing: WsMetrics.space2,
           children: [
-            for (final (index, crumb) in crumbs.indexed) ...[
-              if (index > 0) Text('›', style: TextStyle(color: ws.textMuted)),
-              if (index == crumbs.length - 1)
-                Flexible(
-                  child: Text(
-                    crumb,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: ws.text,
-                      fontWeight: WsMetrics.fwMedium,
-                    ),
-                  ),
-                )
-              else
-                Text(crumb, style: TextStyle(color: ws.textMuted)),
-            ],
-            const Spacer(),
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, room) => _crumbs(
+                  ws,
+                  room.maxWidth < _everyCrumb ? [crumbs.last] : crumbs,
+                ),
+              ),
+            ),
             ?slot,
-            if (item.liquid == null &&
-                !item.hostOnly &&
-                caps.workspace.askLiquid != null)
+            if (ask case final ask? when askLiquid != null)
               GhostButton(
                 icon: LucideIcons.sparkles,
                 label: 'Ask Tide',
-                onPressed: _ask,
+                onPressed: () => askLiquid(ask),
               ),
-            if (actions.isNotEmpty)
+            if (menu case final menu?)
               MenuButton<VoidCallback>(
                 tooltip: 'More actions',
-                semanticsLabel: '${item.fileName} options',
+                semanticsLabel: '${crumbs.last} options',
                 icon: LucideIcons.ellipsis,
                 onSelected: (run) => run(),
-                entries: (choose) => [
-                  for (final action in actions)
-                    if (action == null)
-                      const MenuDivider()
-                    else
-                      MenuRow(
-                        icon: action.icon,
-                        label: action.label,
-                        danger: action.danger,
-                        onTap: () => choose(action.run),
-                      ),
-                ],
+                entries: menu,
               ),
           ],
         ),
       ),
     );
   }
+
+  Widget _crumbs(WsPalette ws, List<String> shown) => Row(
+    spacing: WsMetrics.space2,
+    children: [
+      for (final (index, crumb) in shown.indexed) ...[
+        if (index > 0) Text('›', style: TextStyle(color: ws.textMuted)),
+        if (index == shown.length - 1)
+          Flexible(
+            child: Text(
+              crumb,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: ws.text, fontWeight: WsMetrics.fwMedium),
+            ),
+          )
+        else
+          Text(crumb, style: TextStyle(color: ws.textMuted)),
+      ],
+    ],
+  );
 }

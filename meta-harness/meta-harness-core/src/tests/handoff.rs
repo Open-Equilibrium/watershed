@@ -11,6 +11,8 @@ fn item(kind: ItemKind, text: String, n: u64) -> ChatItem {
         text,
         status: Some(ItemStatus::Completed),
         duration_ms: None,
+        at_ms: None,
+        attached: Default::default(),
     }
 }
 
@@ -20,6 +22,7 @@ fn a_handoff_names_the_command_file_error_and_plan_it_keeps_and_drops_the_rest()
         detail: ItemDetail::Tool {
             name: "edit".to_owned(),
             target: target.to_owned(),
+            used: None,
         },
         ..item(kind, text.to_owned(), n)
     };

@@ -32,10 +32,21 @@ class Pasted {
 Future<void> Function(String text) writeClipboard = (text) =>
     Clipboard.setData(ClipboardData(text: text));
 
+const _clipboard = MethodChannel('liquid/clipboard');
+
+Future<void> writeRichClipboard({
+  String? text,
+  String? html,
+  Uint8List? image,
+}) => _clipboard.invokeMethod<void>('write', {
+  'text': ?text,
+  'html': ?html,
+  'image': ?image,
+});
+
 Future<Pasted> Function() readClipboard = () async {
   try {
-    final read = await const MethodChannel('liquid/clipboard')
-        .invokeMapMethod<String, Object?>('read');
+    final read = await _clipboard.invokeMapMethod<String, Object?>('read');
     if (read != null) return pastedFrom(read);
   } on MissingPluginException catch (_) {}
   return Pasted(text: (await Clipboard.getData(Clipboard.kTextPlain))?.text);

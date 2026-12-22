@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:math' show min;
 
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../diff/diff_settings.dart';
+import '../format.dart';
 import '../rust/api/git.dart';
 import '../session/backend.dart';
 import '../session/review_drafts.dart';
@@ -11,15 +13,23 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import '../workspace/markdown_view.dart';
+import 'armed_action.dart';
 import 'checkout_pull_request.dart';
 import 'failures.dart';
 import 'page_notice.dart';
 import 'pull_request_actions.dart';
+import 'pull_request_approve.dart';
+import 'pull_request_artifacts.dart';
+import 'pull_request_checkout.dart';
 import 'pull_request_checks.dart';
 import 'pull_request_code.dart';
 import 'pull_request_composer.dart';
+import 'pull_request_edit.dart';
 import 'pull_request_guide.dart';
+import 'pull_request_prompts.dart';
+import 'pull_request_review.dart';
+import 'pull_request_stack.dart';
+import 'pull_request_summary.dart';
 import 'pull_request_timeline.dart';
 import 'session_menus.dart';
 
@@ -67,7 +77,7 @@ typedef _ReadFiles = ({
   DateTime at,
 });
 
-enum _PullRequestTab { summary, guide, timeline, code }
+enum _PullRequestTab { summary, guide, timeline, code, artifacts }
 
 class PullRequestView extends StatefulWidget {
   const PullRequestView({
@@ -98,17 +108,33 @@ class PullRequestView extends StatefulWidget {
 class _PullRequestViewState extends State<PullRequestView> {
   var _tab = _PullRequestTab.code;
   String? _reveal;
-  late Future<_ReadFiles> _files = _readFiles();
-  late Future<_ReadFiles?> _guideFiles = _wholeOf(_files);
+  late Future<_ReadFiles> _whole = _readFiles();
+  late Future<_ReadFiles> _files = _whole;
+  late Future<_ReadFiles?> _guideFiles = _orNull(_whole);
   var _threads = const <BridgeReviewThread>[];
   var _threadReads = 0;
-  late Future<List<BridgeTimelineEvent>> _timeline;
-  var _events = const <BridgeTimelineEvent>[];
+  late Future<BridgePullRequestActivity> _reading;
+  BridgePullRequestActivity? _activity;
+  final _text = TextEditingController();
+  final _title = PullRequestEdit();
+  final _description = PullRequestEdit();
+  final _composer = FocusNode(debugLabel: 'Pull request composer');
+  Timer? _follow;
+  BridgePullRequestDetail? _newer;
+  String? _shownHead;
+  var _stack = const StackRead.of(null);
+  int _stackReads = 0;
   BridgeReviewGuide? _guide;
   Timer? _guidePoll;
   var _guideWatch = 0;
   String? _commit;
   DiffSettingsController? _ownSettings;
+  var _artifactRefreshes = 0;
+  var _artifactsOpened = false;
+
+  BridgePullRequestDetail? get _detail => _newer ?? widget.detail;
+
+  List<BridgeTimelineEvent> get _events => _activity?.events ?? const [];
 
   PullRequestPlace get _place =>
       (environment: widget.environment, url: widget.pr.url);
@@ -119,22 +145,78 @@ class _PullRequestViewState extends State<PullRequestView> {
   @override
   void initState() {
     super.initState();
-    _timeline = _readTimeline()..ignore();
+    _reading = _readActivity()..ignore();
     unawaited(_readThreads());
     unawaited(_readGuide(watch: true));
+    _show(widget.detail);
+    _followHead();
+  }
+
+  @override
+  void didUpdateWidget(PullRequestView old) {
+    super.didUpdateWidget(old);
+    if (identical(old.detail, widget.detail)) return;
+    final first = _detail == null || old.detail == null;
+    _newer = null;
+    _show(widget.detail);
+    if (first) _followHead();
+  }
+
+  void _show(BridgePullRequestDetail? detail) {
+    if (detail == null) return;
+    _shownHead ??= detail.headSha;
+    if (_stackReads == 0 && detail.may.stacks) unawaited(_readStack());
+  }
+
+  Future<void> _readStack() async {
+    final read = ++_stackReads;
+    final held = _stack.stack;
+    _stack = _stack.again();
+    StackRead answer;
+    try {
+      answer = StackRead.of(
+        await widget.git.pullRequestStack(widget.pr.number),
+      );
+    } on Object {
+      answer = StackRead.failed(held);
+    }
+    if (mounted && read == _stackReads) setState(() => _stack = answer);
+  }
+
+  void _followHead() {
+    _follow?.cancel();
+    final detail = _detail;
+    if (widget.project == null || detail?.state != 'open') return;
+    _follow = Timer(pullRequestInterval(detail!.checks), () async {
+      final shown = WidgetsBinding.instance.lifecycleState;
+      if (shown == null || shown == AppLifecycleState.resumed) {
+        try {
+          final newer = await widget.git.pullRequest(widget.pr.number);
+          if (mounted) setState(() => _newer = newer);
+        } on Object {
+          if (!mounted) return;
+        }
+      }
+      if (mounted) _followHead();
+    });
   }
 
   @override
   void dispose() {
     _guidePoll?.cancel();
+    _follow?.cancel();
+    _text.dispose();
+    _title.dispose();
+    _description.dispose();
+    _composer.dispose();
     _ownSettings?.dispose();
     super.dispose();
   }
 
-  Future<List<BridgeTimelineEvent>> _readTimeline() async {
-    final events = await widget.git.pullRequestTimeline(widget.pr.number);
-    if (mounted) setState(() => _events = events);
-    return events;
+  Future<BridgePullRequestActivity> _readActivity() async {
+    final activity = await widget.git.pullRequestActivity(widget.pr.number);
+    if (mounted) setState(() => _activity = activity);
+    return activity;
   }
 
   Future<BridgeReviewGuide?> _readGuide({bool watch = false}) async {
@@ -228,22 +310,71 @@ class _PullRequestViewState extends State<PullRequestView> {
     unawaited(_readThreads());
     unawaited(_readGuide(watch: _guidePoll?.isActive != true));
     setState(() {
-      _files = _readFiles();
-      _guideFiles = _wholeOf(_files);
-      _timeline = _readTimeline()..ignore();
+      _reading = _readActivity()..ignore();
+      _artifactRefreshes++;
     });
+    if (_detail?.may.stacks ?? false) unawaited(_readStack());
     await widget.onRefresh();
   }
 
-  _ReadFiles? _lastFiles;
-  _ReadFiles? _wholeFiles;
-  String? _lastCommit;
+  Future<void> _reload() async {
+    final PullRequestView(:state, :git, :pr) = widget;
+    try {
+      await git.forgetPullRequest(pr.number);
+    } on Object {
+      if (!mounted) return;
+    }
+    final newer = await state.tryRead(
+      git.pullRequest(pr.number),
+      'Could not read this pull request',
+    );
+    if (!mounted) return;
+    if (newer != null) {
+      final files = await state.tryRead(
+        _readFiles(),
+        'Could not load the changed files',
+      );
+      if (!mounted) return;
+      setState(() {
+        _newer = newer;
+        if (files == null) return;
+        _shownHead = newer.headSha;
+        _whole = Future.value(files);
+        _guideFiles = _orNull(_whole);
+        if (_commit == null) _files = _whole;
+      });
+    }
+    await _refresh();
+  }
 
-  Future<_ReadFiles?> _wholeOf(Future<_ReadFiles> read) => _commit == null
-      ? read.then<_ReadFiles?>((files) => files, onError: (Object _) => null)
-      : Future.value(_wholeFiles);
+  static Future<_ReadFiles?> _orNull(Future<_ReadFiles> read) =>
+      read.then<_ReadFiles?>((files) => files, onError: (Object _) => null);
 
-  Future<_ReadFiles> _readFiles() async {
+  Future<void> _resolveConflicts(BridgePullRequestDetail detail) =>
+      fillOrCheckOut(
+        widget.state,
+        widget.git,
+        detail.url,
+        (inThisThread) => resolveConflicts(
+          detail,
+          pullRequestTerms(widget.state, detail.url),
+          inThisThread: inThisThread,
+        ),
+        project: widget.project,
+      );
+
+  Future<bool> _react(String subject, String content, bool reacted) =>
+      reactToPullRequest(
+        widget.state,
+        widget.git,
+        widget.pr.number,
+        subject,
+        content,
+        reacted,
+        _reloadTimeline,
+      );
+
+  Future<_ReadFiles> _readFiles([String? commit]) async {
     final state = widget.state;
     final at = DateTime.now();
     final viewed = widget.git
@@ -257,44 +388,33 @@ class _PullRequestViewState extends State<PullRequestView> {
             return null;
           },
         );
-    final commit = _commit;
-    final BridgePullRequestDiff diff;
-    try {
-      diff = await widget.git.pullRequestFiles(
-        widget.pr.number,
-        commit: commit,
-      );
-    } on Object catch (error) {
-      final last = _lastFiles;
-      if (last == null || _lastCommit != commit) rethrow;
-      if (mounted) {
-        state.failed('Could not load the changed files', error);
-      }
-      return last;
-    }
-    _lastCommit = commit;
-    final read = _lastFiles = (
-      files: diff.files,
-      more: diff.more,
-      viewed: await viewed,
-      at: at,
+    final diff = await widget.git.pullRequestFiles(
+      widget.pr.number,
+      commit: commit,
     );
-    if (commit == null) _wholeFiles = read;
-    return read;
+    return (files: diff.files, more: diff.more, viewed: await viewed, at: at);
   }
 
-  void _reloadTimeline() {
+  Future<void> _reloadTimeline() async {
     if (!mounted) return;
     setState(() {
-      _timeline = _readTimeline()..ignore();
+      _reading = _readActivity()..ignore();
     });
+    await _reading.then<void>((_) {}, onError: (Object _) {});
   }
 
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final detail = widget.detail;
+    final detail = _detail;
     final pr = widget.pr;
+    final head = _shownHead;
+    final newer = detail?.headSha;
+    final unseen =
+        detail?.state == 'open' &&
+        head != null &&
+        newer != null &&
+        newer != head;
     final presentation = pullRequestPresentation(
       detail?.state ?? pr.state,
       detail?.draft ?? pr.draft,
@@ -330,16 +450,28 @@ class _PullRequestViewState extends State<PullRequestView> {
                     ),
                   ),
                   Expanded(
-                    child: Text(
-                      detail?.title ?? pr.title,
-                      style: compactStyle(ws.text, WsMetrics.fwMedium),
+                    child: PullRequestText(
+                      state: widget.state,
+                      edit: _title,
+                      text: detail?.rawTitle ?? detail?.title ?? pr.title,
+                      canEdit: detail?.may.edit ?? false,
+                      fieldLabel: 'Pull request title',
+                      failure: 'The title could not be saved',
+                      write: (title) => widget.git.updatePullRequest(
+                        pr.number,
+                        BridgePullRequestEdit(title: title),
+                      ),
+                      onSaved: widget.onRefresh,
+                      shown: Text(
+                        detail?.title ?? pr.title,
+                        style: compactStyle(ws.text, WsMetrics.fwMedium),
+                      ),
                     ),
                   ),
                   LiquidIconButton(
                     icon: LucideIcons.externalLink,
                     tooltip: 'Open in browser',
-                    onPressed: () =>
-                        unawaited(openInBrowser(widget.state, pr.url)),
+                    onPressed: () => unawaited(openLink(widget.state, pr.url)),
                   ),
                   if (detail case final detail?)
                     PullRequestMoreMenu(
@@ -347,7 +479,11 @@ class _PullRequestViewState extends State<PullRequestView> {
                       git: widget.git,
                       project: widget.project,
                       detail: detail,
+                      head: head,
+                      stacked:
+                          _stack.owns(detail) || _stack.blocks(detail) != null,
                       refresh: _refresh,
+                      onReload: _reload,
                       threads: _threads,
                       timeline: _events,
                       guide: _guide,
@@ -367,7 +503,7 @@ class _PullRequestViewState extends State<PullRequestView> {
                         state: widget.state,
                         git: widget.git,
                         detail: detail,
-                        refresh: _refresh,
+                        refresh: _reload,
                       ),
                     Icon(LucideIcons.arrowLeft, size: 14, color: ws.textMuted),
                     Text(detail.head, style: numbers),
@@ -375,47 +511,67 @@ class _PullRequestViewState extends State<PullRequestView> {
                 ],
               ),
               if (detail case final detail?)
-                Row(
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   spacing: WsMetrics.space2,
+                  runSpacing: WsMetrics.space2,
                   children: [
-                    Text(
-                      '${detail.files} '
-                      '${detail.files == 1 ? 'changed file' : 'changed files'}',
-                      style: muted,
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: WsMetrics.space2,
+                      children: [
+                        Text(
+                          plural(detail.files, 'changed file'),
+                          style: muted,
+                        ),
+                        Text(
+                          '+${detail.added}',
+                          style: numbers.copyWith(
+                            color: detail.added > 0 ? ws.success : ws.textMuted,
+                          ),
+                        ),
+                        Text(
+                          '−${detail.removed}',
+                          style: numbers.copyWith(
+                            color: detail.removed > 0
+                                ? ws.danger
+                                : ws.textMuted,
+                          ),
+                        ),
+                      ],
                     ),
-                    Text(
-                      '+${detail.added}',
-                      style: numbers.copyWith(
-                        color: detail.added > 0 ? ws.success : ws.textMuted,
-                      ),
-                    ),
-                    Text(
-                      '−${detail.removed}',
-                      style: numbers.copyWith(
-                        color: detail.removed > 0 ? ws.danger : ws.textMuted,
-                      ),
-                    ),
-                    const Spacer(),
-                    PullRequestPrimary(
-                      state: widget.state,
-                      git: widget.git,
-                      detail: detail,
-                      refresh: _refresh,
+                    _actions(detail),
+                  ],
+                ),
+              if (unseen)
+                WarningNotice(
+                  'New commits were pushed. A merge or review still applies '
+                  'to ${head.substring(0, min(7, head.length))}.',
+                  actions: [
+                    ActionButton(
+                      label: 'Load new commits',
+                      busy: 'Loading…',
+                      run: (_) => _reload(),
                     ),
                   ],
                 ),
               Segments<_PullRequestTab>(
                 dense: true,
-                options: const [
+                wrap: true,
+                options: [
                   (_PullRequestTab.summary, 'Summary'),
                   (_PullRequestTab.guide, 'Guide'),
                   (_PullRequestTab.timeline, 'Timeline'),
                   (_PullRequestTab.code, 'Code'),
+                  if (detail?.may.artifacts ?? false)
+                    (_PullRequestTab.artifacts, 'Artifacts'),
                 ],
                 selected: _tab,
                 onSelect: (tab) => setState(() {
                   _tab = tab;
                   _reveal = null;
+                  _artifactsOpened |= tab == _PullRequestTab.artifacts;
                 }),
               ),
             ],
@@ -455,13 +611,23 @@ class _PullRequestViewState extends State<PullRequestView> {
                       reveal: _reveal,
                       onCommit: (commit) => setState(() {
                         _commit = commit;
-                        _files = _readFiles();
-                        _guideFiles = _wholeOf(_files);
+                        _files = commit == null ? _whole : _readFiles(commit);
                       }),
                     ),
                   ),
                 ),
-                if (_tab == _PullRequestTab.summary) _summary(detail, muted),
+                if (_tab == _PullRequestTab.summary)
+                  detail == null
+                      ? Text('Loading…', style: muted)
+                      : PullRequestSummary(
+                          state: widget.state,
+                          git: widget.git,
+                          detail: detail,
+                          edit: _description,
+                          activity: _activity,
+                          onChanged: widget.onRefresh,
+                          onReacted: _reloadTimeline,
+                        ),
                 if (_tab == _PullRequestTab.guide)
                   FutureBuilder(
                     future: _guideFiles,
@@ -478,10 +644,28 @@ class _PullRequestViewState extends State<PullRequestView> {
                           )
                         : Text('Loading…', style: muted),
                   ),
+                if (detail case final detail? when _artifactsOpened)
+                  Visibility(
+                    visible: _tab == _PullRequestTab.artifacts,
+                    maintainState: true,
+                    child: PullRequestArtifacts(
+                      state: widget.state,
+                      git: widget.git,
+                      url: detail.url,
+                      number: pr.number,
+                      head: head ?? detail.headSha,
+                      refreshes: _artifactRefreshes,
+                      active: _tab == _PullRequestTab.artifacts,
+                    ),
+                  ),
                 if (_tab == _PullRequestTab.timeline)
                   _Loaded(
-                    future: _timeline,
-                    builder: (events) => PullRequestTimeline(events: events),
+                    future: _reading,
+                    held: _activity,
+                    builder: (activity) => PullRequestTimeline(
+                      events: activity.events,
+                      onReact: detail?.may.react ?? false ? _react : null,
+                    ),
                   ),
               ],
             ),
@@ -492,8 +676,13 @@ class _PullRequestViewState extends State<PullRequestView> {
           git: widget.git,
           number: pr.number,
           place: _place,
+          text: _text,
+          focus: _composer,
+          detail: detail,
+          head: head,
+          refresh: _refresh,
           onSent: () {
-            _reloadTimeline();
+            unawaited(_reloadTimeline());
             unawaited(_readThreads());
           },
         ),
@@ -501,45 +690,77 @@ class _PullRequestViewState extends State<PullRequestView> {
     );
   }
 
-  Widget _summary(BridgePullRequestDetail? detail, TextStyle muted) {
-    if (detail == null) return Text('Loading…', style: muted);
-    return SingleChildScrollView(
-      padding: const EdgeInsets.only(bottom: WsMetrics.space4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: WsMetrics.space3,
-        children: [
-          if (detail.body.trim().isEmpty)
-            Text(
-              'No description provided.',
-              style: muted.copyWith(fontStyle: FontStyle.italic),
-            )
-          else
-            MarkdownView(text: detail.body, chat: true),
-          if (detail.checksState != 'none')
-            Text(
-              rollupLabel(detail.checksState),
-              style: compactStyle(context.ws.text, WsMetrics.fwMedium),
+  Widget _actions(BridgePullRequestDetail detail) {
+    final PullRequestView(:state, :git, :project) = widget;
+    final head = _shownHead ?? detail.headSha;
+    return Wrap(
+      spacing: WsMetrics.space2,
+      runSpacing: WsMetrics.space2,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        if (project case final start?)
+          PullRequestCheckOut(
+            state: state,
+            git: git,
+            url: detail.url,
+            start: start,
+          ),
+        PullRequestStackMenu(
+          state: state,
+          git: git,
+          detail: detail,
+          read: _stack,
+          head: head,
+          refresh: _refresh,
+          onRetry: () => setState(() => unawaited(_readStack())),
+          onOpenLayer: (number) => unawaited(
+            openLink(
+              state,
+              detail.url.replaceFirst(RegExp(r'\d+$'), '$number'),
             ),
-          if (detail.checksSummary.isNotEmpty)
-            Text(detail.checksSummary, style: muted),
-          for (final check in detail.checks)
-            PullRequestCheckRow(state: widget.state, check: check),
-        ],
-      ),
+          ),
+        ),
+        ListenableBuilder(
+          listenable: Listenable.merge([state.reviewDrafts, _text]),
+          builder: (context, _) => PullRequestApprove(
+            state: state,
+            git: git,
+            detail: detail,
+            activity: _activity,
+            head: head,
+            drafting:
+                _text.text.trim().isNotEmpty ||
+                (state.reviewDrafts.value[_place]?.isNotEmpty ?? false),
+            onFinish: _composer.requestFocus,
+            refresh: _refresh,
+          ),
+        ),
+        PullRequestPrimary(
+          state: state,
+          git: git,
+          detail: detail,
+          head: head,
+          stacked: _stack.owns(detail),
+          blocked: _stack.blocks(detail),
+          refresh: _refresh,
+          onResolve: () => _resolveConflicts(detail),
+        ),
+      ],
     );
   }
 }
 
 class _Loaded<T> extends StatelessWidget {
-  const _Loaded({required this.future, required this.builder});
+  const _Loaded({required this.future, required this.builder, this.held});
 
   final Future<T> future;
+  final T? held;
   final Widget Function(T value) builder;
 
   @override
   Widget build(BuildContext context) => FutureBuilder<T>(
     future: future,
+    initialData: held,
     builder: (context, snapshot) {
       if (snapshot.hasData) return builder(snapshot.requireData);
       final muted = smallStyle(context.ws.textMuted);

@@ -11,7 +11,7 @@ use crate::app_view::ViewMsg;
 use crate::channel::Channel;
 use crate::frb_generated::StreamSink;
 use crate::given::given;
-use crate::keys::Keychain;
+use crate::keys::REPLICA_KEYS;
 use crate::message::message;
 use crate::mirror::Mirror;
 use crate::state::Inner;
@@ -21,7 +21,7 @@ use crate::threads;
 use super::automation::BridgeRan;
 use super::workspace::{
     BridgeAnswer, BridgeAppFonts, BridgeAppView, BridgeApplied, BridgeChange, BridgeMutation,
-    BridgeQuery, BridgeResource,
+    BridgeMutationKind, BridgeQuery, BridgeResource,
 };
 
 #[flutter_rust_bridge::frb(opaque)]
@@ -39,7 +39,7 @@ impl LiquidWorkspace {
     pub fn open(dir: String) -> Result<LiquidWorkspace, String> {
         let dir = Path::new(&dir);
         std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
-        let mut workspace = Self::open_with(dir, &Keychain)?;
+        let mut workspace = Self::open_with(dir, &REPLICA_KEYS)?;
         workspace.serve_or_note(liquid_channel::socket_path());
         workspace.point_liq();
         Ok(workspace)
@@ -59,14 +59,17 @@ impl LiquidWorkspace {
     }
 
     pub fn missing_file(dir: String) -> Result<Option<String>, String> {
-        Self::missing_with(Path::new(&dir), &Keychain)
+        Self::missing_with(Path::new(&dir), &REPLICA_KEYS)
     }
 
     pub fn adopt_file(dir: String, file: String) -> Result<(), String> {
-        Self::adopt_with(Path::new(&dir), Path::new(&file), &Keychain)
+        Self::adopt_with(Path::new(&dir), Path::new(&file), &REPLICA_KEYS)
     }
 
     pub fn apply(&self, mutation: BridgeMutation) -> Result<BridgeApplied, String> {
+        if mutation.kind == BridgeMutationKind::LinkRow {
+            return self.link_row(&mutation).map(Mirror::mirror);
+        }
         self.done(mutation.to_core()?).map(Mirror::mirror)
     }
 
@@ -78,7 +81,7 @@ impl LiquidWorkspace {
     ) -> Result<Vec<BridgeRan>, String> {
         let (table, row) = (given(&table, "table")?, given(&row, "row")?);
         let field = given(&field, "field")?;
-        let mut inner = self.state()?;
+        let mut inner = self.writable().map_err(message)?;
         let owner = inner.owner();
         let ran = inner.workspace.press(&owner, &table, &row, &field);
         inner.settle(ran).map(Mirror::mirror).map_err(message)
@@ -86,7 +89,7 @@ impl LiquidWorkspace {
 
     pub fn test(&self, automation: String) -> Result<BridgeRan, String> {
         let automation = given(&automation, "automation")?;
-        let mut inner = self.state()?;
+        let mut inner = self.writable().map_err(message)?;
         let owner = inner.owner();
         let ran = inner.workspace.test(&owner, &automation);
         inner.settle(ran).map(Mirror::mirror).map_err(message)
@@ -108,6 +111,7 @@ impl LiquidWorkspace {
 
     pub fn allow_agent_grant(
         &self,
+        host: String,
         thread: String,
         profile: String,
         role: String,
@@ -117,8 +121,9 @@ impl LiquidWorkspace {
         let registered = self
             .registry
             .as_deref()
-            .and_then(|registry| threads::profile_of(registry, &thread));
+            .and_then(|registry| threads::profile_on(registry, &host, &thread));
         self.done(Mutation::AllowAgentGrant {
+            host,
             thread,
             profile: registered.unwrap_or_else(|| AgentProfileId::new(profile)),
             role: given(&role, "role")?,
@@ -128,12 +133,14 @@ impl LiquidWorkspace {
         .map(acted)
     }
 
-    pub fn deny_agent_grant(&self, thread: String) -> Result<String, String> {
-        self.done(Mutation::DenyAgentGrant { thread }).map(acted)
+    pub fn deny_agent_grant(&self, host: String, thread: String) -> Result<String, String> {
+        self.done(Mutation::DenyAgentGrant { host, thread })
+            .map(acted)
     }
 
-    pub fn revoke_agent_grant(&self, thread: String) -> Result<String, String> {
-        self.done(Mutation::RevokeAgentGrant { thread }).map(acted)
+    pub fn revoke_agent_grant(&self, host: String, thread: String) -> Result<String, String> {
+        self.done(Mutation::RevokeAgentGrant { host, thread })
+            .map(acted)
     }
 
     pub fn remembered(&self, key: String) -> Result<Option<String>, String> {

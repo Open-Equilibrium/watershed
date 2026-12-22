@@ -2,12 +2,13 @@ mod agents;
 mod hosts;
 mod install;
 mod login;
+mod pairing;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use meta_harness_core::{
-    Change, Secret, Service, ServiceConfig, ValueKind, api, default_home, remote, t3_version,
+    Change, Secret, Service, ServiceConfig, ValueKind, api, default_home, relay, remote, t3_version,
 };
 
 const USAGE: &str = "\
@@ -35,8 +36,9 @@ usage: meta <command>
   invite --device | --host [--access LEVEL]
                             print a pairing code for another device or host, valid 5 minutes; a
                             host's LEVEL is the most its agents get here, auto by default
-  host add ADDRESS CODE [--access LEVEL]
-                            link the host at ADDRESS with its pairing code; LEVEL is read-only,
+  host add ADDRESS [--access LEVEL]
+                            link the host at ADDRESS; asks for its pairing code without showing
+                            it, or reads the code from standard input; LEVEL is read-only,
                             approval-required, auto-accept-edits, auto or full-access, and asks
                             for less than the host invited, which is the default
   host list                 print the linked hosts and the clients paired here as JSON
@@ -74,6 +76,9 @@ fn main() -> ExitCode {
     for (name, value) in environment {
         unsafe { std::env::set_var(name, value) }
     }
+    if let [relay::COMMAND, rest @ ..] = &args[..] {
+        relay_tools(rest);
+    }
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
@@ -85,6 +90,19 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+fn relay_tools(args: &[&str]) -> ! {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("the runtime starts");
+    let (agent, out) = (tokio::io::stdin(), tokio::io::stdout());
+    let ended = runtime.block_on(relay::run(args, agent, out, stopped()));
+    if let Err(error) = &ended {
+        eprintln!("meta: {error}");
+    }
+    std::process::exit(i32::from(ended.is_err()))
 }
 
 async fn run(args: &[&str]) -> Result<(), String> {
@@ -132,8 +150,7 @@ fn missing(args: &[&str]) -> Option<&'static str> {
             "meta config mcp needs an MCP server name and a key"
         }
         ["config", "mcp", "set-env" | "set-header", _] => "meta config mcp needs a key",
-        ["host", "add"] => "meta host add needs an address and a pairing code",
-        ["host", "add", _] => "meta host add needs a pairing code",
+        ["host", "add"] => "meta host add needs an address",
         ["host", "remove"] => "meta host remove needs a host name",
         ["host", "revoke"] => "meta host revoke needs a host name",
         ["agent", "create"] => "meta agent create needs an agent name",
@@ -156,8 +173,9 @@ fn status_text(status: &api::Status) -> String {
     );
     if !status.reconciled {
         text.push_str(&format!(
-            "\nThe harness homes are not reconciled with revision {}: approving a change writes \
-             the new revision into them, and is refused while that fails.",
+            "\nThe harness homes or T3's settings are not reconciled with revision {}: \
+             Meta-Harness tries T3 again by itself, and approving a change writes the homes again \
+             and is refused while that fails.",
             status.revision
         ));
     }
@@ -242,6 +260,7 @@ async fn serve(home: PathBuf) -> Result<(), String> {
     let service = Service::start(ServiceConfig {
         home,
         t3: pinned_t3()?,
+        relay: std::env::current_exe().map_err(|e| format!("Could not find this program: {e}"))?,
         acp_agents: Vec::new(),
     })
     .await?;

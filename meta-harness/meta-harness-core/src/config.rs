@@ -10,18 +10,28 @@ macro_rules! for_kinds {
     };
 }
 
+mod by_name;
 mod check;
 pub(crate) mod desired;
 mod homes;
 mod keys;
+pub(crate) mod server_tools;
+pub(crate) mod sets;
+pub(crate) mod tools;
 pub(crate) mod values;
+mod version_order;
+pub(crate) mod versions;
 
 pub(crate) use check::Checker;
 pub use check::{Diagnostic, SyntaxCheck};
 pub use desired::{ApplyReport, Block, BlockKind, BlockReport, BlockState, Follows};
 pub(crate) use homes::{Homes, provider_instances};
+pub use server_tools::{ServerTool, ServerTools, ToolChoice};
+pub use sets::{CapabilitySet, HostSets, Sent, SentBlock, SetChoice, Sets, ToolChanges};
+pub(crate) use tools::{Catalog, Managed};
 pub(crate) use values::HostValues;
 pub use values::{ValueKeys, ValueKind};
+pub use versions::{ServerVersion, Versions, fixed_version};
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
 pub struct Blocks {
@@ -31,6 +41,16 @@ pub struct Blocks {
     pub skills: BTreeMap<String, BTreeMap<String, String>>,
     #[serde(default)]
     pub mcp_servers: BTreeMap<String, McpServer>,
+}
+
+impl Blocks {
+    pub(crate) fn holds(&self, block: &Block) -> bool {
+        match block.kind {
+            BlockKind::Instruction => self.instructions.contains_key(&block.name),
+            BlockKind::Skill => self.skills.contains_key(&block.name),
+            BlockKind::McpServer => self.mcp_servers.contains_key(&block.name),
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -104,6 +124,7 @@ pub struct Current {
     pub blocks: Blocks,
     #[serde(default)]
     pub values: BTreeMap<String, ValueKeys>,
+    pub sets: Option<Sets>,
 }
 
 pub(crate) fn apply(blocks: &mut Blocks, change: Change) {
@@ -244,6 +265,7 @@ fn check_skill(files: &BTreeMap<String, String>) -> Result<(), String> {
     if !files.contains_key("SKILL.md") {
         return Err("A skill needs a SKILL.md.".to_owned());
     }
+    tools::front_name(files).map_or(Ok(()), check_name)?;
     if files.len() > MAX_ENTRIES {
         return Err(format!("A skill holds at most {MAX_ENTRIES} files."));
     }
@@ -373,6 +395,18 @@ pub(crate) fn check_size(blocks: &Blocks) -> Result<(), String> {
         .collect();
     if folded.len() < blocks.skills.len() {
         return Err("Two skills differ only in case, so they would share one folder.".to_owned());
+    }
+    let mut owners = BTreeMap::new();
+    for (folder, files) in &blocks.skills {
+        for name in tools::skill_names(folder, files) {
+            let owner = owners.insert(name.to_ascii_lowercase(), folder);
+            if let Some(other) = owner.filter(|other| *other != folder) {
+                return Err(format!(
+                    "The skills {other} and {folder} share the name {name}, so a capability set \
+                     could not tell them apart."
+                ));
+            }
+        }
     }
     Ok(())
 }

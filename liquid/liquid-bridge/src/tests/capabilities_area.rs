@@ -20,7 +20,8 @@ fn the_area_lists_liquids_skills_locked_and_exports_what_was_written() {
         .collect();
     assert_eq!(locked, ["liquid-apps", "liquid-tables", "liquid-workspace"]);
     assert!(tree.skills.is_empty());
-    let skill = |name: &str| space.capabilities_new_skill(name.into(), "Checks.".into(), None);
+    let skill =
+        |name: &str| space.capabilities_new_skill(name.into(), "Checks.".into(), false, None);
     assert!(skill("liquid-apps").is_err());
 
     let page = space.capabilities_new_instruction(None).unwrap();
@@ -38,6 +39,24 @@ fn the_area_lists_liquids_skills_locked_and_exports_what_was_written() {
         .unwrap();
     let server = space.capabilities_new_mcp_server("github".into(), false, None);
     let server = server.unwrap();
+    let fixed = || {
+        let servers = space.capabilities().unwrap().mcp_servers;
+        servers[0].fixed_version.clone()
+    };
+    assert_eq!(fixed(), None);
+    for (text, version) in [
+        (
+            r#"{"command": "npx", "args": ["demo@1.2.3"], "env": {}}"#,
+            Some("1.2.3"),
+        ),
+        (r#"{"command": "npx", "args": ["demo"], "env": {}}"#, None),
+        ("{ broken", None),
+    ] {
+        space
+            .capabilities_set_code_text(server.clone(), text.into())
+            .unwrap();
+        assert_eq!(fixed().as_deref(), version);
+    }
     let rename = |item: &String, name: &str| space.capabilities_rename(item.clone(), name.into());
     rename(&page, "liquid-apps").unwrap();
     rename(&server, "liquid-tables").unwrap();
@@ -60,6 +79,7 @@ fn the_area_lists_liquids_skills_locked_and_exports_what_was_written() {
         file.name == "SKILL.md" && file.text.contains("Checks budgets.")
     };
     assert!(written.files.iter().any(described));
+    assert_eq!(exported.mcp_servers, [text("liquid-tables", "{ broken")]);
     space.capabilities_delete(server).unwrap();
     assert!(space.capabilities().unwrap().mcp_servers.is_empty());
 }
@@ -89,6 +109,8 @@ fn a_host_version_is_imported_once_and_only_a_differing_one_is_taken_over() {
         instructions: vec![text("Triage", &format!("Read [Open]({link}).\n"))],
         skills: vec![skill("liquid-apps"), skill("notes")],
         mcp_servers: vec![text("github", server)],
+        sets: None,
+        sent: None,
     };
     space.capabilities().unwrap();
     let import = || space.capabilities_import("This Mac".into(), desired.clone());

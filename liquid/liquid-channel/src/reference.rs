@@ -91,7 +91,7 @@ failed: Liquid could not do it; the message says why
 not_running: Liquid is not running; open the Workspace in Liquid
 channel_off: Liquid's channel is off; the message gives the reason
 permission_denied: a sandbox or the file permissions deny liq the channel
-busy: the channel serves too many clients at once; try again
+busy: the channel serves too many clients at once, or Liquid is still connecting to this computer's agent host; try again
 too_large: a request or an answer is over the channel's limit
 bad_request: the channel could not read the request
 forbidden: only the account that runs Liquid may use the channel

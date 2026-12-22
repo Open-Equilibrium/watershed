@@ -2,10 +2,11 @@ use serde_json::Value;
 
 use super::{
     IssueAbilities, IssueComment, IssueDetail, IssueEvent, IssueLinkedPullRequest, IssueListing,
-    IssueReaction, IssueRef, IssueScope, IssueSummary, IssueTracker,
+    IssueRef, IssueScope, IssueSummary, IssueTracker,
 };
 use crate::git::project::projects_of;
-use crate::git::read::{count, cursors, list, names, number, optional, problem_of, strings, text};
+use crate::git::reaction::reactions_of;
+use crate::git::read::{count, cursors, list, names, number, optional, problem_of, text};
 use crate::host::each;
 
 impl IssueScope {
@@ -144,18 +145,6 @@ impl IssueAbilities {
             react: writable && offered["reactions"] == true,
         }
     }
-}
-
-fn reactions_of(value: &Value) -> Vec<IssueReaction> {
-    each(value)
-        .filter(|reaction| count(&reaction["count"]) > 0)
-        .map(|reaction| IssueReaction {
-            content: text(&reaction["content"]),
-            count: count(&reaction["count"]),
-            actors: strings(&reaction["actors"]),
-            mine: reaction["viewerHasReacted"] == true,
-        })
-        .collect()
 }
 
 pub(super) fn project_names(shell: &Value) -> Vec<(String, String)> {

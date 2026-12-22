@@ -1,6 +1,7 @@
 mod agents;
 mod annotation;
 pub mod api;
+mod arrival;
 mod attachments;
 mod composer;
 mod config;
@@ -12,7 +13,9 @@ mod handoff;
 mod host;
 mod host_settings;
 mod hosts;
+mod instruction_sources;
 mod platform;
+pub mod relay;
 pub mod remote;
 mod review;
 mod service;
@@ -21,6 +24,9 @@ mod store;
 mod t3;
 mod thread;
 pub mod thread_placement;
+mod thread_reference;
+mod thread_sets;
+pub mod thread_signals;
 pub mod thread_state;
 mod util;
 mod visible;
@@ -34,28 +40,34 @@ pub use api::RemoteStatus;
 pub use attachments::{Attachment, AttachmentKind};
 pub use composer::Outgoing;
 pub use config::{
-    Action, ApplyReport, Block, BlockKind, BlockReport, BlockState, Blocks, Change, Current,
-    Diagnostic, Difference, Direction, Follows, LogEntry, McpServer, Proposal, Proposed,
-    SyntaxCheck, ValueKeys, ValueKind, diff_blocks,
+    Action, ApplyReport, Block, BlockKind, BlockReport, BlockState, Blocks, CapabilitySet, Change,
+    Current, Diagnostic, Difference, Direction, Follows, HostSets, LogEntry, McpServer, Proposal,
+    Proposed, Sent, SentBlock, ServerTool, ServerTools, ServerVersion, SetChoice, Sets,
+    SyntaxCheck, ToolChanges, ToolChoice, ValueKeys, ValueKind, Versions, diff_blocks,
+    fixed_version,
 };
 pub use context::Context;
 pub use event::{
-    AgentEvent, ApprovalOption, HtmlRender, ItemDetail, ItemId, ItemKind, ItemStatus,
+    AgentEvent, ApprovalOption, Attached, ChatEvent, ChatEventKind, ChatEventState, FileOperation,
+    HandoffRequest, HtmlRender, ItemDetail, ItemId, ItemKind, ItemStatus, MediaSize,
     PendingRequest, Question, Request, RequestId, Secret, SecretField, SecretRequest, StepStatus,
-    TaskStep, TurnId, Usage,
+    TaskStep, ToolAction, ToolUse, TurnId, Usage,
 };
 pub use git::{
-    BranchChanges, BranchPullRequest, BranchPullRequests, ChangedFile, FileEntry, Git, GitAction,
-    GitActionRequest, GitProgress, GitStatus, LineCount, Ref, Refs, RemoteBranch, RemoteBranches,
-    ResolvedPullRequest,
+    ArtifactPage, ChecksState, FileViewed, IssueAbilities, IssueCandidates, IssueComment,
+    IssueDetail, IssueEdit, IssueEvent, IssueLinkedPullRequest, IssueListing, IssueQuery, IssueRef,
+    IssueScope, IssueSummary, IssueThread, IssueTracker, LabelCandidate, LineComment, LinkedIssue,
+    LinkedPullRequest, PullRequestAbilities, PullRequestAction, PullRequestActivity,
+    PullRequestArtifact, PullRequestArtifacts, PullRequestAt, PullRequestCheck, PullRequestDetail,
+    PullRequestDiff, PullRequestEdit, PullRequestFile, PullRequestKey, PullRequestLabel,
+    PullRequestListing, PullRequestQuery, PullRequestStack, PullRequestState, PullRequestSummary,
+    Reaction, ReadProblem, ReviewPosition, ReviewThread, ReviewVerdict, ReviewerCandidate,
+    StackHeads, StackLayer, ThreadComment, ThreadPullRequest, TimelineEvent,
 };
 pub use git::{
-    ChecksState, FileViewed, IssueAbilities, IssueCandidates, IssueComment, IssueDetail, IssueEdit,
-    IssueEvent, IssueLinkedPullRequest, IssueListing, IssueQuery, IssueReaction, IssueRef,
-    IssueScope, IssueSummary, IssueThread, IssueTracker, LineComment, PullRequestAbilities,
-    PullRequestCheck, PullRequestDetail, PullRequestDiff, PullRequestFile, PullRequestListing,
-    PullRequestQuery, PullRequestState, PullRequestSummary, ReadProblem, ReviewPosition,
-    ReviewThread, ReviewVerdict, ThreadComment, ThreadPullRequest, TimelineEvent,
+    BranchChanges, BranchCommit, BranchCommits, BranchPullRequest, BranchPullRequests, ChangedFile,
+    FileEntry, Git, GitAction, GitActionRequest, GitProgress, GitStatus, LineCount, Ref, Refs,
+    RemoteBranch, RemoteBranches, ResolvedPullRequest,
 };
 pub use git::{GitHubRepository, GitHubRepositoryLookup, GitHubStatus};
 pub use git::{
@@ -63,13 +75,28 @@ pub use git::{
     ReviewGuideState,
 };
 pub use handoff::{Handoff, HandoffOption, ProjectChoice};
+pub use host::github_accounts::{
+    AccountCandidate, AccountOverride, AccountProject, AccountRule, AccountRuleKind, BrokenAccount,
+    GitHubAccountHost,
+};
+pub use host::model_fallback::ModelFallback;
+pub use host::notices::{
+    ForceStop, ForceStopEnd, HostNotices, HostPressure, MacMemory, PressureAgent, PressureKind,
+    PressureWarning,
+};
 pub use host::project_settings::{
     ProjectFile, ProjectFileStatus, ProjectScriptConfig, ProjectSettings, ProjectSettingsPatch,
 };
 pub use host::projects::HostProject;
-pub use host::provider_status::{ProviderStatus, ProviderStatusKey};
+pub use host::provider_status::{ProviderProblem, ProviderStatus, ProviderStatusKey};
+pub use host::provider_update::{ProviderUpdate, UpdateState};
+pub use host::scheduled_tasks::{ScheduledTask, TaskChange, TaskEdit};
+pub use host::tool_approvals::ToolApproval;
 pub use host::usage::{
-    ProviderLimits, TokenSplit, UsageModel, UsagePoint, UsageProvider, UsageReport, local_time_zone,
+    CategoryCost, ExternalUsage, LimitsAccount, ModelAlias, ModelPrice, ProviderLimits,
+    ResetCreditOption, ResetCreditUse, ResetCredits, TokenSplit, UsageAccessRequest, UsageAnswer,
+    UsageBucket, UsagePeriod, UsagePriceChange, UsagePrices, UsageRead, UsageSource, UsageSummary,
+    current_period, local_time_zone,
 };
 pub use host::workflows::{
     WorkflowChoice, WorkflowDefinitions, WorkflowFile, WorkflowInbox, WorkflowProblem,
@@ -78,15 +105,16 @@ pub use host::workflows::{
 pub use host::{
     AcpAgent, Catalog, Host, HostConfig, HostThread, Model, ModelChoice, ModelFavorite,
     ModelOption, ModelOptionChoice, OptionValue, Permissions, Project, Provider, ProviderSkill,
-    SlashCommand, StartThread, ThreadChange, ThreadMatch, ThreadSummary, Workspace,
+    SlashCommand, StartThread, ThreadChange, ThreadMatch, ThreadSummary, Undoable, Workspace,
 };
 pub use host_settings::{
-    BranchNamingMode, HostSettings, HostSettingsPatch, KeepWhen, Retention, SettleAfter, SnoozeDay,
-    SnoozePreset, WorktreeSubmodules, WritingMode, WritingStyle, WritingStylePatch,
-    default_snooze_presets,
+    BranchNamingMode, DefaultMergeMethod, HostSettings, HostSettingsPatch, KeepWhen, Retention,
+    SettleAfter, SnoozeDay, SnoozePreset, WorktreeSubmodules, WritingMode, WritingStyle,
+    WritingStylePatch, default_snooze_presets,
 };
 pub use hosts::{Access, ClientInfo, ClientKind, DEFAULT_REMOTE_PORT, HostList, LinkedHostInfo};
-pub use platform::write_atomic;
+pub use instruction_sources::{InstructionOrigin, InstructionSource};
+pub use platform::{owner_only, write_atomic};
 pub use remote::LineageChanges;
 pub use review::ReviewComment;
 pub use service::{CONNECTION_FILE, Service, ServiceConfig, default_home};
@@ -95,19 +123,25 @@ pub use t3::{Watch, t3_version};
 pub(crate) use thread::Thread;
 pub(crate) use thread::files;
 pub use thread::files::{
-    ContentMatch, ContentQuery, ContentSearch, FileAsset, FileContents, Listing, Span,
+    ContentMatch, ContentQuery, ContentSearch, FileAsset, FileContents, Listing, Media, Span,
 };
 pub use thread::{
-    Automation, BrowserAdjust, BrowserViewItem, BrowserViewport, ChatItem, FileShell, Group,
-    HostResources, Lineage, LineageRow, LocalServer, Pace, ProjectScript, Relation,
-    RemoteOpenTarget, Repository, RunStatus, Schedule, ScheduleKind, ServerBrowserTab,
-    ServerBrowserTabState, Snapshot, TerminalEvent, ThreadEvent, Turn, TurnFile, TurnStatus,
-    UsageLimits, UsageWindow,
+    Automation, BackgroundKind, BackgroundTask, BrowserAdjust, BrowserViewItem, BrowserViewport,
+    ChatItem, CommandOutputFrame, CommandOutputKind, CompactFirst, Delivery, FileShell, Group,
+    HostResources, LimitPause, Lineage, LineageRow, LocalServer, Pace, ProjectScript,
+    PromptSuggestion, QueuedMessage, QueuedSource, Relation, RemoteOpenTarget, Repository,
+    RunPhase, RunStatus, Schedule, ScheduleKind, ServerBrowserTab, ServerBrowserTabState,
+    SetupPhase, SetupScript, SetupStage, SetupStageKind, SetupStatus, Snapshot, SubagentAsk,
+    SubagentRow, SubagentState, TerminalEvent, ThreadActivity, ThreadEvent, ThreadFailure, Turn,
+    TurnFile, TurnStatus, UsageLimits, UsageWindow, WorktreeSetup,
 };
 pub use thread_placement::Placement;
+pub use thread_reference::ThreadReference;
+pub use thread_sets::{CarriedTools, ThreadSet, ThreadTools};
+pub use thread_signals::Signals;
 pub use thread_state::ThreadState;
 pub use util::rfc3339_millis;
-pub use visible::{from_visible, visible, visible_lines, visible_name};
+pub use visible::{from_visible, hides, visible, visible_lines, visible_name};
 
 #[cfg(test)]
 mod tests;

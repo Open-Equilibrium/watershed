@@ -37,6 +37,19 @@ pub struct ValueKeys {
     pub headers: BTreeSet<String>,
 }
 
+const LONG: usize = 8;
+const CUT_OFF: usize = 4;
+
+fn has(text: &str, value: &str) -> bool {
+    let inside = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
+    !value.is_empty()
+        && text.match_indices(value).any(|(at, _)| {
+            let (before, after) = (&text[..at], &text[at + value.len()..]);
+            let joined = inside(before.chars().next_back()) || inside(after.chars().next());
+            value.len() >= LONG || !joined
+        })
+}
+
 #[derive(Default, Clone, PartialEq, Eq)]
 pub(crate) struct HostValues(BTreeMap<(String, ValueKind, String), String>);
 
@@ -50,6 +63,32 @@ impl HostValues {
     pub fn insert(&mut self, server: &str, kind: ValueKind, key: &str, value: &str) {
         self.0
             .insert((server.to_owned(), kind, key.to_owned()), value.to_owned());
+    }
+
+    pub fn hide_in(&self, error: String) -> String {
+        if self.repeated_in(&error) {
+            "T3 refused the MCP servers, and its reason repeats a stored value.".to_owned()
+        } else {
+            error
+        }
+    }
+
+    pub fn repeated_in(&self, text: &str) -> bool {
+        if text.is_empty() {
+            return false;
+        }
+        let cut = text.trim_end().strip_suffix('…').map(str::trim_end);
+        let shows = |part: &str| {
+            let quoted = json!(part).to_string();
+            let begun = part.char_indices().skip(CUT_OFF).map(|(at, _)| &part[..at]);
+            has(text, part)
+                || has(text, &quoted[1..quoted.len() - 1])
+                || cut.is_some_and(|cut| begun.into_iter().any(|begun| cut.ends_with(begun)))
+        };
+        self.0.values().any(|value| {
+            let words = value.split_whitespace().filter(|word| word.len() >= LONG);
+            std::iter::once(value.trim()).chain(words).any(shows)
+        })
     }
 
     pub fn keys(&self, blocks: &Blocks) -> BTreeMap<String, ValueKeys> {
@@ -150,6 +189,18 @@ pub(crate) fn set(
 }
 
 pub(crate) fn prune(db: &Connection, blocks: &Blocks) -> Result<(), String> {
+    let before = latest(db)?.mcp_servers;
+    for (server, to) in &blocks.mcp_servers {
+        if let Some(from) = before.get(server)
+            && super::versions::only_the_version_moves(from, to)
+        {
+            db.execute(
+                "UPDATE mcp_value SET target = ?1 WHERE server = ?2 AND target = ?3",
+                params![target(to), server, target(from)],
+            )
+            .map_err(failed)?;
+        }
+    }
     for (server, kind, key) in load(db)?.0.into_keys() {
         if !named(blocks, &server, kind, &key) {
             db.execute(
@@ -175,17 +226,19 @@ fn retarget(db: &Connection, blocks: &Blocks) -> Result<(), String> {
 
 pub(crate) fn bind(db: &Connection) -> Result<(), String> {
     crate::store::add_columns(db, "mcp_value", &[("target", "TEXT")])?;
-    let blocks: Blocks = db
-        .query_row(
-            "SELECT blocks FROM revision ORDER BY number DESC LIMIT 1",
-            [],
-            |row| row.get::<_, String>(0),
-        )
-        .map_err(failed)
-        .and_then(|text| parse(&text))?;
     db.execute("DELETE FROM mcp_value WHERE target IS NULL", [])
         .map_err(failed)?;
-    retarget(db, &blocks)
+    retarget(db, &latest(db)?)
+}
+
+fn latest(db: &Connection) -> Result<Blocks, String> {
+    db.query_row(
+        "SELECT blocks FROM revision ORDER BY number DESC LIMIT 1",
+        [],
+        |row| row.get::<_, String>(0),
+    )
+    .map_err(failed)
+    .and_then(|text| parse(&text))
 }
 
 type Found = BTreeMap<(String, ValueKind, String), (Option<String>, String)>;
@@ -246,9 +299,6 @@ pub(crate) fn migrate(db: &Connection) -> Result<(), String> {
     if revised.is_empty() {
         return Ok(());
     }
-    for (key, value) in proposed {
-        found.entry(key).or_insert(value);
-    }
     db.execute_batch(
         "DROP TRIGGER IF EXISTS revision_no_UPDATE; DROP TRIGGER IF EXISTS proposal_no_UPDATE;",
     )
@@ -259,6 +309,11 @@ pub(crate) fn migrate(db: &Connection) -> Result<(), String> {
             params![text, number],
         )
         .map_err(failed)?;
+    }
+    let blocks = latest(db)?;
+    found.retain(|(server, kind, key), _| named(&blocks, server, *kind, key));
+    for (key, value) in proposed {
+        found.entry(key).or_insert(value);
     }
     for ((server, kind, key), (target, value)) in found {
         db.execute(

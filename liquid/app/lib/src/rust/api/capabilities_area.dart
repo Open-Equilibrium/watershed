@@ -5,9 +5,12 @@
 
 import '../frb_generated.dart';
 import 'capabilities.dart';
+import 'capability_sets.dart';
 import 'history.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
+
+import 'thread_tools.dart';
 
 // These functions are ignored because they are not marked as `pub`: `capabilities_missing`, `created`, `is_skill`, `item`, `liquid_skills`, `new_page`, `not_ours`, `nothing`, `texts`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
@@ -35,17 +38,29 @@ class BridgeCapabilityEntry {
   final BridgeCapabilityKind kind;
   final String name;
   final BridgeCapabilityEdit? edited;
+  final String? folder;
+  final String? skippedVersion;
+  final String? fixedVersion;
 
   const BridgeCapabilityEntry({
     required this.id,
     required this.kind,
     required this.name,
     this.edited,
+    this.folder,
+    this.skippedVersion,
+    this.fixedVersion,
   });
 
   @override
   int get hashCode =>
-      id.hashCode ^ kind.hashCode ^ name.hashCode ^ edited.hashCode;
+      id.hashCode ^
+      kind.hashCode ^
+      name.hashCode ^
+      edited.hashCode ^
+      folder.hashCode ^
+      skippedVersion.hashCode ^
+      fixedVersion.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -55,7 +70,10 @@ class BridgeCapabilityEntry {
           id == other.id &&
           kind == other.kind &&
           name == other.name &&
-          edited == other.edited;
+          edited == other.edited &&
+          folder == other.folder &&
+          skippedVersion == other.skippedVersion &&
+          fixedVersion == other.fixedVersion;
 }
 
 enum BridgeCapabilityKind {
@@ -72,6 +90,10 @@ class BridgeCapabilityTree {
   final List<BridgeSkillEntry> skills;
   final List<BridgeCapabilityEntry> mcpServers;
   final List<BridgeSkill> liquidSkills;
+  final List<BridgeCapabilitySet> sets;
+  final String? defaultSet;
+  final List<BridgeCliEntry> clis;
+  final List<BridgeCapabilityFolder> folders;
   final List<String> githubLinks;
 
   const BridgeCapabilityTree({
@@ -80,6 +102,10 @@ class BridgeCapabilityTree {
     required this.skills,
     required this.mcpServers,
     required this.liquidSkills,
+    required this.sets,
+    this.defaultSet,
+    required this.clis,
+    required this.folders,
     required this.githubLinks,
   });
 
@@ -90,6 +116,10 @@ class BridgeCapabilityTree {
       skills.hashCode ^
       mcpServers.hashCode ^
       liquidSkills.hashCode ^
+      sets.hashCode ^
+      defaultSet.hashCode ^
+      clis.hashCode ^
+      folders.hashCode ^
       githubLinks.hashCode;
 
   @override
@@ -102,6 +132,10 @@ class BridgeCapabilityTree {
           skills == other.skills &&
           mcpServers == other.mcpServers &&
           liquidSkills == other.liquidSkills &&
+          sets == other.sets &&
+          defaultSet == other.defaultSet &&
+          clis == other.clis &&
+          folders == other.folders &&
           githubLinks == other.githubLinks;
 }
 
@@ -133,15 +167,19 @@ class BridgeSkillEntry {
   final String id;
   final String name;
   final String description;
+  final bool byName;
   final BridgeCapabilityEdit? edited;
   final List<BridgeCapabilityEntry> files;
+  final String? folder;
 
   const BridgeSkillEntry({
     required this.id,
     required this.name,
     required this.description,
+    required this.byName,
     this.edited,
     required this.files,
+    this.folder,
   });
 
   @override
@@ -149,8 +187,10 @@ class BridgeSkillEntry {
       id.hashCode ^
       name.hashCode ^
       description.hashCode ^
+      byName.hashCode ^
       edited.hashCode ^
-      files.hashCode;
+      files.hashCode ^
+      folder.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -160,6 +200,8 @@ class BridgeSkillEntry {
           id == other.id &&
           name == other.name &&
           description == other.description &&
+          byName == other.byName &&
           edited == other.edited &&
-          files == other.files;
+          files == other.files &&
+          folder == other.folder;
 }

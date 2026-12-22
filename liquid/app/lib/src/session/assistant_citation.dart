@@ -91,6 +91,15 @@ AssistantCitation? citationOf({
   );
 }
 
+String quotedStart(String text) {
+  if (text.length <= assistantCitationMaxLength) return text;
+  return text.substring(
+    0,
+    assistantCitationMaxLength -
+        (_splitsPair(text, assistantCitationMaxLength) ? 1 : 0),
+  );
+}
+
 String assistantCitationLink(AssistantCitation citation) =>
     '[Assistant quote](${_href(citation)})';
 

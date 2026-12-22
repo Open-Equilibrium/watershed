@@ -7,14 +7,22 @@ import 'package:liquid/src/workspace/markdown_view.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/chat_view.dart';
+import 'package:liquid/src/agent/command_output.dart';
 import 'package:liquid/src/agent/shell.dart';
+import 'package:liquid/src/agent/tabs/sliding_tabs.dart';
 import 'package:liquid/src/controls.dart';
+import 'package:liquid/src/notifications/notification_settings.dart';
+import 'package:liquid/src/rust/api/command_output.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
+import 'package:liquid/src/rust/api/timeline.dart';
+import 'package:liquid/src/session/private_text.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/shortcuts/keymap.dart';
+import 'package:liquid/src/shortcuts/shortcut_store.dart';
 
 import 'fake_backend.dart';
 import 'fake_browser.dart';
@@ -59,6 +67,22 @@ BridgeTranscriptItem thought(int id, String text) =>
 void readPlainMarkdown() {
   SectionMarkdown.read = plainMarkdown;
   ChatMarkdown.read = (text) => plainMarkdown(text, true);
+  StoredCommandOutput.read = (output) => BridgeCommandOutput(
+    text: output,
+    styles: const [],
+    firstLine: 0,
+    truncated: false,
+    running: false,
+  );
+}
+
+void runIdleTasksAtOnce(WidgetTester tester) {
+  final strategy = tester.binding.schedulingStrategy;
+  addTearDown(() => tester.binding.schedulingStrategy = strategy);
+  tester.binding.schedulingStrategy = ({
+    required priority,
+    required scheduler,
+  }) => true;
 }
 
 Future<ChatBench> showChat(
@@ -70,14 +94,22 @@ Future<ChatBench> showChat(
   bool builtIn = false,
   List<BridgeThreadSummary> threads = const [],
   ChatSettingsController? chat,
+  ShortcutSettings? shortcuts,
+  NotificationSettingsController? notifications,
   String root = acmeRoot,
   List<BridgeHostProject> gitProjects = const [acmeGitProject],
   String? open = 'thread-1',
   void Function(FakeAgentHost host)? prepare,
   DateTime Function()? clock,
+  PrivateText? privateText,
 }) async {
   await tester.pumpWidget(const SizedBox());
+  runIdleTasksAtOnce(tester);
   await tester.binding.setSurfaceSize(size);
+  tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+    const MethodChannel('liquid/image'),
+    (_) async => null,
+  );
   final host = FakeAgentHost()
     ..threadList = threads
     ..gitProjectList = gitProjects;
@@ -92,13 +124,17 @@ Future<ChatBench> showChat(
     ..sessionTitle = 'Login work'
     ..isBuiltIn = builtIn;
   prepare?.call(host);
-  final bench = ChatBench(tester, host, SessionState(host, chatSettings: chat));
+  final bench = ChatBench(
+    tester,
+    host,
+    SessionState(host, chatSettings: chat, privateText: privateText),
+  )..shortcuts = shortcuts;
   if (clock != null) bench.state.clock = clock;
   await tester.pump();
   bench.state.chooseStartRoot(root);
   await bench.state.loadStart();
   if (open != null) await bench.state.openThread(open, root: root);
-  await bench.show(chat);
+  await bench.show(chat, notifications);
   return bench;
 }
 
@@ -121,6 +157,7 @@ class ChatBench {
   final FakeAgentHost host;
   final SessionState state;
   final engines = <FakeBrowserEngine>[];
+  ShortcutSettings? shortcuts;
   var _sequence = 0;
 
   FakeSession get session => host.session;
@@ -134,12 +171,20 @@ class ChatBench {
       if (!call.startsWith('changes')) call,
   ];
 
-  Future<void> show([ChatSettingsController? chat]) => pumpApp(
+  Future<void> show([
+    ChatSettingsController? chat,
+    NotificationSettingsController? notifications,
+  ]) => pumpApp(
     tester,
     AgentShell(
       state: state,
       parseDiff: parsePatch,
       chatSettings: chat,
+      shortcuts: switch (shortcuts) {
+        final shortcuts? => ShortcutController.memory(shortcuts),
+        null => null,
+      },
+      notifications: notifications,
       browserEngine: (report) {
         engines.add(FakeBrowserEngine(report));
         return engines.last;
@@ -172,6 +217,14 @@ class ChatBench {
   Future<void> setTurns(List<BridgeTurn> turns) {
     session.turnList = turns;
     return emit(BridgeEventKind.turnsChanged);
+  }
+
+  Future<void> setActivity(BridgeThreadActivity activity) async {
+    session.emit(
+      event(BridgeEventKind.activityChanged, ++_sequence, activity: activity),
+    );
+    await tester.pump();
+    await tester.pump();
   }
 
   Future<void> setGit(BridgeGitStatus status) async {
@@ -217,6 +270,15 @@ class ChatBench {
   Future<void> type(String text) async {
     await tester.enterText(composer, text);
     await tester.pumpAndSettle();
+  }
+
+  static final attach = find.byTooltip('Attach files or a folder');
+
+  Future<void> attachFiles() => attachFilesIn(tester);
+
+  static Future<void> attachFilesIn(WidgetTester tester) async {
+    await tap(tester, attach);
+    await tap(tester, find.text('Files…'));
   }
 
   Future<void> submit([String? text]) async {
@@ -277,12 +339,23 @@ class ChatBench {
   Finder inHeader(String text) =>
       find.descendant(of: header, matching: find.text(text));
 
-  Finder tab(String label) => find.byKey(Key('right panel tab $label'));
+  Finder tab(String label) => find.descendant(
+    of: find.descendant(
+      of: find.byKey(const Key('right panel')),
+      matching: find.byType(SlidingTabs<String>),
+    ),
+    matching: find.text(label),
+  );
+
+  Future<void> togglePanel() => press(LogicalKeyboardKey.keyB, option: true);
 
   Future<void> openPanel(String label) async {
-    await press(LogicalKeyboardKey.keyB, option: true);
-    await tester.ensureVisible(tab(label));
-    await tap(tester, tab(label));
+    final add = find.byKey(const Key('add panel surface'));
+    if (add.evaluate().isEmpty) await togglePanel();
+    final launcher = find.byKey(Key('open $label'));
+    if (launcher.evaluate().isNotEmpty) return tap(tester, launcher);
+    await tap(tester, add);
+    await tap(tester, find.byKey(Key('add $label')));
   }
 
   static final address = find.byKey(const Key('browser address'));
@@ -313,4 +386,33 @@ class ChatBench {
     await tap(tester, find.byKey(const Key('browser annotation attach')));
     await tester.pumpAndSettle();
   }
+}
+
+Future<void> pumpUntil(WidgetTester tester, bool Function() done) async {
+  final waited = Stopwatch()..start();
+  while (!done()) {
+    expect(waited.elapsed, lessThan(const Duration(seconds: 20)));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 5)),
+    );
+    await tester.pump();
+  }
+}
+
+Future<void> nativeDrop(
+  WidgetTester tester,
+  String method,
+  Object? args,
+) async {
+  await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+    'desktop_drop',
+    const StandardMethodCodec().encodeMethodCall(MethodCall(method, args)),
+    (_) {},
+  );
+  await tester.pump();
+}
+
+Future<void> dragFilesTo(WidgetTester tester, Offset at) async {
+  await nativeDrop(tester, 'entered', [at.dx, at.dy]);
+  await nativeDrop(tester, 'updated', [at.dx, at.dy]);
 }

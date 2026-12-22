@@ -6,6 +6,7 @@ import 'appearance.dart';
 import 'settings/client_pages.dart';
 import 'settings/host_pages.dart';
 import 'settings/host_settings_pane.dart';
+import 'settings/look_rows.dart';
 import 'settings/projects_pane.dart';
 import 'settings/providers_pane.dart';
 import 'settings/source_control_pane.dart';
@@ -29,6 +30,7 @@ enum SettingsSection {
   providers('Providers'),
   threads('Threads'),
   roles('Roles'),
+  scheduledTasks('Scheduled tasks'),
   projects('Projects'),
   sourceControl('Source control & issues'),
   worktrees('Worktrees'),
@@ -54,7 +56,12 @@ const _groups = [
   ),
   (
     'Agents',
-    [SettingsSection.providers, SettingsSection.threads, SettingsSection.roles],
+    [
+      SettingsSection.providers,
+      SettingsSection.threads,
+      SettingsSection.roles,
+      SettingsSection.scheduledTasks,
+    ],
   ),
   (
     'Code',
@@ -69,6 +76,12 @@ const _groups = [
 ];
 
 const _settingTexts = {
+  SettingsSection.general: notificationsTexts,
+  SettingsSection.appearance: [
+    ...lookTexts,
+    SettingText(timeFormatTitle, timeFormatNote),
+    SettingText(usageConsumedTitle, usageConsumedNote),
+  ],
   SettingsSection.providers: providersTexts,
   SettingsSection.threads: threadsTexts,
   SettingsSection.sourceControl: sourceControlTexts,
@@ -102,6 +115,7 @@ class SettingsPage extends StatefulWidget {
     this.labs,
     this.archive,
     this.roles,
+    this.scheduledTasks,
   });
 
   final ShortcutController shortcuts;
@@ -129,6 +143,7 @@ class SettingsPage extends StatefulWidget {
   final Widget? labs;
   final Widget? archive;
   final Widget? roles;
+  final Widget? scheduledTasks;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -167,6 +182,8 @@ class _SettingsPageState extends State<SettingsPage> {
       final appearance? => AppearancePane(
         appearance: appearance,
         cardSettings: widget.cardSettings,
+        lookRows: (look, onChanged) =>
+            LookRows(look: look, onChanged: onChanged),
       ),
       null => null,
     },
@@ -174,6 +191,7 @@ class _SettingsPageState extends State<SettingsPage> {
     SettingsSection.providers => widget.providers,
     SettingsSection.threads => widget.threads,
     SettingsSection.roles => widget.roles,
+    SettingsSection.scheduledTasks => widget.scheduledTasks,
     SettingsSection.chat => widget.chat,
     SettingsSection.diffs => widget.diffs,
     SettingsSection.sourceControl => widget.sourceControl,

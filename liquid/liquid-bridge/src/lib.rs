@@ -11,12 +11,14 @@ mod given;
 #[cfg(feature = "test-harness")]
 #[doc(hidden)]
 pub mod harness;
+mod host_sets;
 mod import;
 mod keys;
 mod message;
 mod mirror;
 mod opening;
 mod replica_store;
+mod screen;
 mod state;
 mod stream;
 mod subscriptions;

@@ -1,7 +1,7 @@
 use std::path::Path;
 
 #[cfg(unix)]
-pub(crate) fn owner_only(path: &Path, folder: bool) -> Result<(), String> {
+pub fn owner_only(path: &Path, folder: bool) -> Result<(), String> {
     use std::os::unix::fs::PermissionsExt;
     let mode = if folder { 0o700 } else { 0o600 };
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
@@ -9,7 +9,7 @@ pub(crate) fn owner_only(path: &Path, folder: bool) -> Result<(), String> {
 }
 
 #[cfg(windows)]
-pub(crate) fn owner_only(path: &Path, folder: bool) -> Result<(), String> {
+pub fn owner_only(path: &Path, folder: bool) -> Result<(), String> {
     windows::owner_only(path, folder)
         .map_err(|code| format!("Could not protect {}: Windows error {code}", path.display()))
 }
@@ -29,6 +29,19 @@ fn signal_tree(pid: u32, how: rustix::process::Signal) {
 pub(crate) fn terminate(pid: u32) {
     signal_tree(pid, rustix::process::Signal::TERM);
 }
+
+#[cfg(unix)]
+pub(crate) fn kill_rest(pid: u32) {
+    if let Some(pid) = i32::try_from(pid)
+        .ok()
+        .and_then(rustix::process::Pid::from_raw)
+    {
+        let _ = rustix::process::kill_process_group(pid, rustix::process::Signal::KILL);
+    }
+}
+
+#[cfg(windows)]
+pub(crate) fn kill_rest(_pid: u32) {}
 
 #[cfg(windows)]
 pub(crate) fn terminate(pid: u32) {
@@ -107,6 +120,54 @@ pub(crate) use windows::Tree;
 #[cfg(windows)]
 pub(crate) fn hold_tree(pid: u32) -> Option<Tree> {
     windows::hold_tree(pid)
+}
+
+pub(crate) struct Running {
+    pub pid: Option<u32>,
+    _tree: Option<Tree>,
+}
+
+impl Running {
+    pub(crate) fn of(child: &tokio::process::Child) -> Self {
+        let pid = child.id();
+        Self {
+            pid,
+            _tree: pid.and_then(hold_tree),
+        }
+    }
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        if let Some(pid) = self.pid {
+            kill(pid);
+        }
+    }
+}
+
+#[cfg(unix)]
+pub(crate) fn program(name: &str) -> std::path::PathBuf {
+    name.into()
+}
+
+#[cfg(windows)]
+pub(crate) fn program(name: &str) -> std::path::PathBuf {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let endings = std::env::var("PATHEXT").unwrap_or_else(|_| ".EXE;.CMD;.BAT".to_owned());
+    let given = Path::new(name);
+    if given.extension().is_some() {
+        return given.into();
+    }
+    let bare = given.components().count() == 1;
+    let dirs = std::env::split_paths(&path).filter(|dir| bare && dir.is_absolute());
+    dirs.map(|dir| dir.join(name))
+        .chain((!bare).then(|| given.to_owned()))
+        .flat_map(|base| {
+            let named = |ending: &str| base.with_extension(ending.trim_start_matches('.'));
+            endings.split(';').map(named).collect::<Vec<_>>()
+        })
+        .find(|candidate| candidate.is_file())
+        .unwrap_or_else(|| given.to_owned())
 }
 
 #[cfg(windows)]

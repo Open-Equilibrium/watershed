@@ -34,6 +34,8 @@ fn desired(rules: &str) -> BridgeCapabilities {
             "github",
             "{\"command\": \"gh-mcp\", \"args\": [], \"env\": {\"GITHUB_TOKEN\": null}}",
         )],
+        sets: None,
+        sent: None,
     }
 }
 
@@ -51,7 +53,7 @@ fn a_configuration_is_brought_to_another_host_only_as_it_was_shown() {
     let homes = [Home::new("bring-from"), Home::new("bring-to")];
     let (first, from) = start(&homes[0].0);
     let (second, to) = start(&homes[1].0);
-    from.capabilities_apply(north(), desired("Run the tests."), Vec::new())
+    from.capabilities_apply(north(), desired("Run the tests."), Vec::new(), Vec::new())
         .unwrap();
     edit(&to, "rules", "Rest.");
     edit(&to, "tone", "Be kind.");
@@ -101,7 +103,7 @@ fn a_workspace_applies_its_capabilities_and_sees_what_changed_on_the_host() {
     assert_eq!(host.capabilities_follows().unwrap(), None);
 
     let report = host
-        .capabilities_apply(north(), desired("Run the tests."), Vec::new())
+        .capabilities_apply(north(), desired("Run the tests."), Vec::new(), Vec::new())
         .unwrap();
     assert!(
         report
@@ -144,8 +146,13 @@ fn a_workspace_applies_its_capabilities_and_sees_what_changed_on_the_host() {
         kind: BridgeConfigKind::Instruction,
         name: "rules".to_owned(),
     }];
-    host.capabilities_apply(north(), desired("Run the tests first."), overwrite)
-        .unwrap();
+    host.capabilities_apply(
+        north(),
+        desired("Run the tests first."),
+        overwrite,
+        Vec::new(),
+    )
+    .unwrap();
     assert_eq!(
         run(host.host.config()).unwrap().blocks.instructions["rules"],
         "Run the tests first."
@@ -160,7 +167,7 @@ fn a_workspace_applies_its_capabilities_and_sees_what_changed_on_the_host() {
     for report in [
         host.capabilities_compare("ws-north".to_owned(), leaked.clone())
             .unwrap(),
-        host.capabilities_apply(north(), leaked, Vec::new())
+        host.capabilities_apply(north(), leaked, Vec::new(), Vec::new())
             .unwrap(),
     ] {
         let github = report
@@ -192,7 +199,7 @@ fn a_workspace_applies_its_capabilities_and_sees_what_changed_on_the_host() {
         name: "Home".to_owned(),
     };
     assert!(
-        host.capabilities_apply(other.clone(), desired("x"), Vec::new())
+        host.capabilities_apply(other.clone(), desired("x"), Vec::new(), Vec::new())
             .unwrap_err()
             .contains("Studio North")
     );

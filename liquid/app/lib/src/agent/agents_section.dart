@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../format.dart';
 import '../owned_subtree.dart';
 import '../rust/api/session.dart';
 import '../session/agents_state.dart';
@@ -10,6 +11,7 @@ import '../session/session_state.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/explorer.dart';
+import '../workspace/open_aside.dart';
 import '../workspace/page_icon.dart';
 import 'agent_dialogs.dart';
 import 'session_menus.dart';
@@ -135,8 +137,7 @@ class _AgentRow extends StatelessWidget {
     if (composing) {
       return _Row(
         selected: true,
-        initial: '?',
-        empty: true,
+        leading: const AgentIcon(),
         name: 'New agent',
         trailing: const SizedBox.shrink(),
       );
@@ -149,8 +150,18 @@ class _AgentRow extends StatelessWidget {
     final listed = state.listedThread(agent.thread, hosted.host);
     final label = _label(context, listed?.thread, selected);
     final unread = !selected && _unread(listed?.thread);
+    void open() {
+      if (!state.agents.isOpen(hosted) ||
+          state.thread.session?.id != agent.thread) {
+        unawaited(state.agents.show(hosted));
+      }
+      onShow?.call();
+    }
+
     return RowMenu(
       actions: [
+        openInNewTab(context, open),
+        null,
         RowAction(
           'Continue on another agent host…',
           () => onMove?.call(listed!),
@@ -176,21 +187,14 @@ class _AgentRow extends StatelessWidget {
         selected: selected,
         child: SideTap(
           key: Key('agent-${agent.id}'),
-          onTap: () {
-            if (!state.agents.isOpen(hosted) ||
-                state.thread.session?.id != agent.thread) {
-              unawaited(state.agents.show(hosted));
-            }
-            onShow?.call();
-          },
+          onTap: open,
           child: _Row(
             selected: selected,
-            initial: agent.named
-                ? agent.title.characters.first.toUpperCase()
-                : '?',
-            empty: !agent.named,
+            leading: AgentIcon(
+              title: agent.named ? agent.title : null,
+              icon: agent.named ? agent.icon : '',
+            ),
             name: agent.named ? agent.title : 'New agent',
-            icon: agent.named ? agent.icon : '',
             trailing: Stack(
               alignment: Alignment.centerRight,
               children: [
@@ -224,18 +228,14 @@ class _AgentRow extends StatelessWidget {
 class _Row extends StatelessWidget {
   const _Row({
     required this.selected,
-    required this.initial,
-    required this.empty,
+    required this.leading,
     required this.name,
     required this.trailing,
-    this.icon = '',
   });
 
   final bool selected;
-  final String initial;
-  final bool empty;
+  final Widget leading;
   final String name;
-  final String icon;
   final Widget trailing;
 
   @override
@@ -250,8 +250,11 @@ class _Row extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: sideInset),
       child: Row(
         children: [
-          AgentInitial(initial, empty: empty, icon: icon),
-          const SizedBox(width: sideInset),
+          SizedBox.square(
+            dimension: sideIcon,
+            child: Center(child: leading),
+          ),
+          const SizedBox(width: WsMetrics.space3),
           Expanded(
             child: Text(
               name,
@@ -267,48 +270,46 @@ class _Row extends StatelessWidget {
   }
 }
 
-class AgentInitial extends StatelessWidget {
-  const AgentInitial(
-    this.initial, {
-    super.key,
-    this.empty = false,
-    this.icon = '',
-  });
+class AgentIcon extends StatelessWidget {
+  const AgentIcon({super.key, this.title, this.icon = ''});
 
-  final String initial;
-  final bool empty;
+  final String? title;
   final String icon;
 
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
+    final emoji = icon.isNotEmpty;
     return Container(
-      width: 18,
-      height: 18,
+      width: 20,
+      height: 20,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: empty ? ws.subtle : ws.accent,
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-        border: empty ? Border.all(color: ws.borderStrong) : null,
+        color: emoji ? ws.accentSubtle : ws.accent,
+        shape: BoxShape.circle,
       ),
-      child: icon.isEmpty
-          ? Text(
-              initial,
-              style: smallStyle(
-                empty ? ws.textFaint : ws.onAccent,
-                FontWeight.w600,
+      child: emoji
+          ? PageIcon(icon, size: WsMetrics.fsSmall)
+          : Text(
+              switch (title) {
+                final name? when name.isNotEmpty =>
+                  name.characters.first.toUpperCase(),
+                _ => '?',
+              },
+              style: TextStyle(
+                color: ws.onAccent,
+                fontSize: WsMetrics.fsCaption,
+                fontWeight: WsMetrics.fwSemibold,
+                height: 1,
               ),
-            )
-          : PageIcon(icon, size: WsMetrics.fsSmall),
+            ),
     );
   }
 }
 
 String nextRun(int at, DateTime now) {
   final time = DateTime.fromMillisecondsSinceEpoch(at);
-  final clock =
-      '${time.hour.toString().padLeft(2, '0')}:'
-      '${time.minute.toString().padLeft(2, '0')}';
+  final clock = formatClock(time);
   final today = DateTime(now.year, now.month, now.day);
   final day = DateTime(time.year, time.month, time.day);
   final days = day.difference(today).inDays;
