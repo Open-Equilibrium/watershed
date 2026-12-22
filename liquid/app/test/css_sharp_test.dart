@@ -167,4 +167,11 @@ void main() {
     expect(lineOnly(path), isTrue);
     expect(lineOnly(path..lineTo(9, 9)), isFalse);
   });
+
+  test('a shallow bow is no line', () {
+    final bow = Path()
+      ..addArc(Rect.fromCircle(center: Offset.zero, radius: 36), 0.1, 0.3);
+    expect(lineOnly(bow), isFalse);
+    expect(leaningLines(bow, ink()..strokeWidth = 12), isNull);
+  });
 }

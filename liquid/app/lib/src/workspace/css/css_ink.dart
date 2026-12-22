@@ -103,7 +103,21 @@ final class AppInk {
 
   bool spendMarks(int shapes) => (_marks -= shapes) >= 0;
 
-  Path dashed(Path path, List<double> pattern, [double offset = 0]) {
+  Path dashed(
+    Path path,
+    List<double> pattern, [
+    double offset = 0,
+    double grain = 1,
+  ]) {
+    if (grain != 1 && grain > 0 && grain.isFinite) {
+      final large = dashed(
+        path.transform(Matrix4.diagonal3Values(grain, grain, 1).storage),
+        [for (final dash in pattern) dash * grain],
+        offset * grain,
+      );
+      final back = Matrix4.diagonal3Values(1 / grain, 1 / grain, 1);
+      return large.transform(back.storage);
+    }
     final total = pattern.fold(0.0, (sum, dash) => sum + dash);
     if (total <= 0) return path;
     final made = Path();

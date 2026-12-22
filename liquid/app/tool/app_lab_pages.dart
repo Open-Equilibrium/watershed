@@ -151,9 +151,12 @@ int _apart(List<List<int>?>? want, List<List<int>?>? got) {
   return most;
 }
 
+const _ownPaint = {Control.range, Control.tick, Control.colour};
+
 _Colours _coloursOf(CssViewState view, AppView app) => [
   for (final (tag: _, :box) in shownOf(view.scene, app.tree!))
-    if (box == null || controlOf(box) == Control.range && isNative(box.style))
+    if (box == null ||
+        _ownPaint.contains(controlOf(box)) && isNative(box.style))
       null
     else
       [
