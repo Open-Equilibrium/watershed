@@ -75,6 +75,7 @@ fn text_of<S: Store>(
 }
 
 mod commands;
+mod table_index;
 mod start;
 
 #[derive(Default)]
