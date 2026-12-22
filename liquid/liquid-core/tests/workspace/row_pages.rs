@@ -441,6 +441,11 @@ fn deleting_a_table_or_its_versions_for_good_takes_the_pages_of_the_rows_that_ar
     apply(&mut w, delete).unwrap();
     w.purge(&owner(), &Purge::Table(t.table.clone())).unwrap();
     assert_eq!(kept(&mut w, &stays, &stays_file), (false, false));
+
+    let after = page(&mut w, &t.area, "After");
+    let named = table(&mut w, &after, "Later").0;
+    let mut w = Workspace::open(w.into_store()).unwrap();
+    assert_eq!(w.database(&named).unwrap().unwrap().name, "Later");
 }
 
 #[test]
