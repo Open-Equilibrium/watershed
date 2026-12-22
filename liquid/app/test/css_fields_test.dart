@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/workspace/cell_pickers.dart';
+import 'package:liquid/src/workspace/css/css_area_lines.dart';
 import 'package:liquid/src/workspace/css/css_box.dart' show Box;
 
 import 'css_conformance/live.dart';
@@ -92,6 +93,31 @@ void main() {
     );
     expect(app.box('a').childPlace.dy, -0.5);
     expect(app.box('b').childPlace.dy, 0.5);
+  });
+  testWidgets('lines of a textarea stand on whole dots', variant: mac, (
+    tester,
+  ) async {
+    await apps.open(
+      tester,
+      '<div><textarea defaultValue="X&#10;X&#10;X&#10;X" /></div>',
+      css: 'textarea { font-size: 10px; line-height: 13.3px; height: 80px; }',
+    );
+    final tops = <double>[];
+    final lines = find.byWidgetPredicate(
+      (widget) =>
+          widget is CustomPaint && widget.foregroundPainter is AreaLines,
+    );
+    expect(
+      lines,
+      paints..everything((method, arguments) {
+        if (method == #drawParagraph) {
+          tops.add((arguments[1] as Offset).dy);
+        }
+        return true;
+      }),
+    );
+    final seen = tops.sublist(tops.length - 4);
+    expect([for (final top in seen) top - seen.first], [0, 13, 27, 40]);
   });
   testWidgets('times and weeks step round', variant: mac, (tester) async {
     final app = await apps.open(

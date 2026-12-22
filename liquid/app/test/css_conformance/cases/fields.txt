@@ -311,3 +311,9 @@ input, textarea, select { field-sizing: content; font: 20px Ahem; }
 .a { height: 21px; line-height: 21px; } .b { line-height: 13px; } .c { height: 12px; line-height: 15px; } .d { height: 14px; line-height: 13px; } .e { height: 15px; line-height: 13px; } .f { height: 21px; line-height: 21px; padding: 3px 2px; box-sizing: content-box; }
 ---
 <div className="page"><input className="a" defaultValue="XX X" /><input className="b" defaultValue="XX X" /><input className="c" defaultValue="XX XX" /><input className="d" defaultValue="XX X" /><input className="e" defaultValue="X X" /><input className="f" type="search" defaultValue="X X" /><input className="a" type="number" defaultValue="4" /><input className="d" type="number" defaultValue="4" /></div>
+
+=== areas-with-broken-line-heights paint=1
+.page { padding: 3px; } textarea { font: 10px Ahem; border: 0; padding: 0; margin: 0 0 4.4px; resize: none; display: block; background: #fff; color: #222; width: 60px; height: 100px; overflow: hidden; }
+.a { line-height: 13.3px; } .b { line-height: 1.75; padding: 6px 4px; width: 70px; } .c { line-height: 14.6px; text-align: right; } .d { line-height: 14.6px; text-align: center; letter-spacing: 1px; }
+---
+<div className="page"><textarea className="a" defaultValue="XX X&#10;X XX XXX XX XXXX&#10;&#10;XXX" /><textarea className="b" defaultValue="XX X&#10;X XX&#10;XXX&#10;XXXX&#10;XX" /><textarea className="c" defaultValue="XX X&#10;X XX XX X X" /><textarea className="d" defaultValue="XX X&#10;X XX XXX" /><textarea className="a" placeholder="XX X XXXX X" /></div>

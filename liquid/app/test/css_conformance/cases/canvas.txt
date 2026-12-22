@@ -136,3 +136,12 @@ canvas { display: block; background: #eee; }
 const c = canvas.getContext("2d");
 c.fillRect(canvas.width - 40, canvas.height - 40, 40, 40);
 
+=== baselines paint=2
+canvas { display: block; }
+---
+<div className="page"><canvas width="300" height="110" /></div>
+---
+---
+const c = canvas.getContext("2d");
+c.font = "40px Ahem";
+["top", "hanging", "middle", "ideographic", "bottom"].forEach((line, at) => { c.textBaseline = line; c.fillText("X", 8 + at * 56, 50); });
