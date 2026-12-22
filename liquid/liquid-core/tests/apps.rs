@@ -3,12 +3,13 @@
 mod common;
 
 use std::collections::BTreeMap;
+use std::slice::from_ref;
 
 use common::*;
 use liquid_core::{
-    Actor, AgentProfileId, Allows, AppCall, AutomationSetup, BlockId, Created, Document, Error,
-    FieldKind, Grant, Mutation, Operation, Origin, PageId, Permission, PersonId, Purge, Sensitive,
-    Store, Target, Trigger,
+    ActionId, Actor, AgentProfileId, Allows, AppCall, AutomationSetup, BlockId, ChartSource,
+    ChartValue, Created, Document, Error, FieldKind, Grant, Mutation, Operation, Origin, PageId,
+    Permission, PersonId, Purge, SectionEdit, Sensitive, Store, Target, Template, Trigger,
 };
 use serde_json::{Value, json};
 
@@ -271,6 +272,106 @@ fn a_page_comes_back_without_the_app_that_was_deleted_for_good() {
 fn splice_first(w: &mut Workspace, page: &PageId) {
     let text = w.views(page, 0, 1).unwrap()[0].block.clone();
     apply(w, splice(page, &text, 1, 0, "Always ")).unwrap();
+}
+
+fn add_habit(w: &mut Workspace, page: &PageId, app: &BlockId, name: &str) -> ActionId {
+    let run = w.run_action(page, app, &owner_call(), "addHabit", json!({"name": name}));
+    run.unwrap().applied.unwrap().action
+}
+
+fn delete(w: &mut Workspace, page: &PageId) -> ActionId {
+    let gone = Mutation::DeletePage { page: page.clone() };
+    apply(w, gone).unwrap().action
+}
+
+#[test]
+fn undo_takes_back_a_revert_that_also_buried_an_app() {
+    let (mut w, area, page) = app_workspace();
+    section(&mut w, &page, None, "Drink water");
+    let (app, _) = create_app(&mut w, &page, HABITS);
+    let gone = delete(&mut w, &page);
+    w.purge(&owner(), &Purge::App(app)).unwrap();
+    w.revert(&owner(), from_ref(&gone)).unwrap();
+    for _ in 0..2 {
+        w.undo(&owner()).unwrap().unwrap();
+        assert!(w.pages(&area).unwrap().is_empty());
+        w = Workspace::open(w.into_store()).unwrap();
+        w.redo(&owner()).unwrap().unwrap();
+        assert_eq!(texts(&mut w, &page), [["Drink water"]]);
+        assert!(w.tables().unwrap().is_empty());
+    }
+}
+
+#[test]
+fn creating_an_app_without_tables_can_be_undone() {
+    let (mut w, _, page) = app_workspace();
+    let (app, _) = create_app(&mut w, &page, NO_TABLES);
+    for _ in 0..2 {
+        w.undo(&owner()).unwrap().unwrap();
+        assert!(texts(&mut w, &page).is_empty());
+        w.redo(&owner()).unwrap().unwrap();
+        assert_eq!(texts(&mut w, &page), [["App"]]);
+        w.app(&page, &app).unwrap();
+    }
+}
+
+#[test]
+fn a_version_from_after_an_app_action_comes_back_without_the_app_deleted_for_good() {
+    let (mut w, _, page) = app_workspace();
+    section(&mut w, &page, None, "Drink water");
+    let (app, _) = create_app(&mut w, &page, HABITS);
+    let then = add_habit(&mut w, &page, &app, "Run");
+    let gone = delete(&mut w, &page);
+    w.purge(&owner(), &Purge::App(app)).unwrap();
+    w.revert(&owner(), from_ref(&gone)).unwrap();
+    splice_first(&mut w, &page);
+    let marks = w.version_marks(&page, &then).unwrap();
+    assert_eq!((marks.returning.len(), marks.changing.len()), (0, 1));
+    let mut shown = w.preview(&page, &then).unwrap();
+    assert_eq!(shown.views(&page, 0, 9).unwrap().len(), 1);
+    w.restore(&owner(), &page, &then).unwrap();
+    assert_eq!(texts(&mut w, &page), [["Drink water"]]);
+}
+
+#[test]
+fn an_agents_app_action_waits_for_review_until_what_it_changed_is_gone() {
+    let (mut w, area, page) = app_workspace();
+    let (app, _) = create_app(&mut w, &page, HABITS);
+    let habits = table_id(&mut w, "Habits");
+    let count = chart(
+        &mut w,
+        &page,
+        ChartSource::Table(habits.clone()),
+        ChartValue::Count,
+    );
+    let report = common::page(&mut w, &area, "Report");
+    let (text, _) = section(&mut w, &report, None, "Habits: ");
+    let shows = Mutation::EditSection {
+        page: report.clone(),
+        block: text,
+        edits: vec![SectionEdit::Value {
+            at: 9,
+            formula: format!("SUM({{{page}.{count}}})"),
+        }],
+    };
+    apply(&mut w, shows).unwrap();
+    let scribe = scribe(&mut w, Template::CanManage);
+    let add = json!({"app": app.to_string(), "action": "addHabit", "args": {"name": "Run"}});
+    w.cli(scribe, "app run", add).unwrap();
+    let added = w.to_review().unwrap()[0].action.clone();
+    let touched = |w: &mut Workspace, document: &Document| {
+        let history = w.history(None, 100).unwrap();
+        let action = history.iter().find(|action| action.id == added).unwrap();
+        action.changes.iter().any(|(held, _)| held == document)
+    };
+    let on_report = Document::Page(report.clone());
+    assert!(touched(&mut w, &on_report));
+    w.purge(&owner(), &Purge::Page(report)).unwrap();
+    assert!(!touched(&mut w, &on_report));
+    assert_eq!(w.to_review().unwrap()[0].action, added);
+
+    w.purge(&owner(), &Purge::Table(habits)).unwrap();
+    assert!(w.to_review().unwrap().is_empty());
 }
 
 fn draft_file(w: &mut Workspace, page: &PageId, app: &BlockId, path: &str, text: &str) {

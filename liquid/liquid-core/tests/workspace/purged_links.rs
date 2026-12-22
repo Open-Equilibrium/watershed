@@ -2,7 +2,7 @@ use std::slice::from_ref;
 
 use liquid_core::{
     ActionId, AreaId, BlockId, Cell, ChartSource, ChartValue, Created, Document, Error, FieldKind,
-    LineSetup, LineStyle, Mutation, Operation, Origin, PageId, Purge, Request, SectionEdit,
+    Found, LineSetup, LineStyle, Mutation, Operation, Origin, PageId, Purge, Request, SectionEdit,
     SourceId, Store, Template, Used, ViewId,
 };
 
@@ -66,8 +66,8 @@ fn inline_value(w: &mut Workspace, page: &PageId, (from, chart): (&PageId, &Bloc
         page: page.clone(),
         block,
         edits: vec![SectionEdit::Value {
-            at: 6,
-            formula: format!("{{{from}.{chart}}}"),
+            at: 7,
+            formula: format!("SUM({{{from}.{chart}}})"),
         }],
     };
     apply(w, edit).unwrap();
@@ -283,5 +283,84 @@ fn what_only_the_purged_document_held_leaves_no_action_that_can_be_reverted() {
     let import = history.iter().find(|a| a.id == applied.action).unwrap();
     assert!(matches!(import.operation, Operation::Purged { .. }));
     let mut store = w.into_store();
-    assert_eq!(store.chunks(&Document::Page(page)).unwrap().len(), 1);
+    assert_eq!(store.chunks(&Document::Page(page)).unwrap().len(), 0);
+}
+
+#[test]
+fn a_page_is_deleted_for_good_after_a_source_under_it_was() {
+    let (mut w, area, trip) = private_page("Trip");
+    let folder = Folder::new("source-first");
+    let source = listed(&mut w, &folder, &area, &trip);
+    w.undo(&owner()).unwrap().unwrap();
+    w.redo(&owner()).unwrap().unwrap();
+    let remove = Mutation::RemoveSource {
+        source: source.clone(),
+    };
+    apply(&mut w, remove).unwrap();
+    w.purge(&owner(), &Purge::Source(source)).unwrap();
+    delete(&mut w, &trip);
+    w.purge(&owner(), &Purge::Page(trip.clone())).unwrap();
+    w.undo(&owner()).unwrap();
+}
+
+#[test]
+fn undo_takes_back_a_revert_that_also_refreshed_a_value() {
+    let (mut w, area, costs) = private_page("Costs");
+    let expenses = table_in_area(&mut w, &area, "Expenses");
+    let total = counting(&mut w, &costs, &expenses);
+    let report = page(&mut w, &area, "Report");
+    inline_value(&mut w, &report, (&costs, &total));
+    let value = w.views(&report, 0, 1).unwrap()[0].clone();
+    let remove = Mutation::RemoveView {
+        page: report.clone(),
+        view: value.id,
+    };
+    let removed = apply(&mut w, remove).unwrap().action;
+    let (note, _) = section(&mut w, &report, None, "Note");
+    row(&mut w, &expenses);
+    w.revert(&owner(), &[removed]).unwrap();
+    let both = [vec!["Note".to_string()], vec!["Total 1".to_string()]];
+    let mut shown = texts(&mut w, &report);
+    shown.sort();
+    assert_eq!(shown, both);
+    for _ in 0..2 {
+        w.undo(&owner()).unwrap().unwrap();
+        assert_eq!(texts(&mut w, &report), [["Note"]]);
+        w = Workspace::open(w.into_store()).unwrap();
+        w.redo(&owner()).unwrap().unwrap();
+        let mut shown = texts(&mut w, &report);
+        shown.sort();
+        assert_eq!(shown, both);
+    }
+    apply(&mut w, splice(&report, &note, 5, 0, "s")).unwrap();
+    w.undo(&owner()).unwrap().unwrap();
+}
+
+#[test]
+fn a_page_is_still_found_by_its_text_after_its_versions_were_deleted_for_good() {
+    let (mut w, _, trip) = private_page("Trip");
+    section(&mut w, &trip, None, "Pack shirts");
+    w.purge(&owner(), &Purge::Page(trip.clone())).unwrap();
+    let hits = w.search("shirts", Found::Text, 5).unwrap();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].page.as_ref(), Some(&trip));
+}
+
+#[test]
+fn an_earlier_title_is_gone_from_the_entries_of_a_rename_and_its_undo() {
+    let (mut w, _, trip) = private_page("Secret plan");
+    let rename = |title: &str| Mutation::RenamePage {
+        page: trip.clone(),
+        title: title.into(),
+    };
+    let renamed = apply(&mut w, rename("Open plan")).unwrap().action;
+    let undone = w.undo(&owner()).unwrap().unwrap().action;
+    let last = apply(&mut w, rename("Trip")).unwrap().action;
+    section(&mut w, &trip, None, "Note");
+    w.purge(&owner(), &Purge::Page(trip.clone())).unwrap();
+    for id in [renamed, undone, last] {
+        assert_eq!(w.changes(from_ref(&id)).unwrap(), []);
+    }
+    let shown = format!("{:?}", entries(&mut w));
+    assert!(!shown.contains("Secret plan") && !shown.contains("Open plan"));
 }

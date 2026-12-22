@@ -97,7 +97,7 @@ pub fn settled<'a>(
     };
     let gone = redacted
         .iter()
-        .filter(|action| !matches!(action.operation, Operation::Mutation(_)));
+        .filter(|action| !reviewable(action) || !whole(action));
     gone.map(|action| &action.id).chain(kept)
 }
 
@@ -181,7 +181,9 @@ impl<S: Store> Workspace<S> {
                 if !documents.contains(document) {
                     continue;
                 }
-                let doc = self.doc(document)?;
+                let Some(doc) = self.held(document)? else {
+                    continue;
+                };
                 let (_, paths) = paths(doc, hash);
                 let id = &action.id;
                 let added: HashSet<(&str, &str)> = paths

@@ -3,6 +3,7 @@ use std::collections::{HashMap, HashSet};
 use automerge::{AutoCommit, ChangeHash, ObjType, Prop, ROOT, ReadDoc, Value};
 
 use crate::model::{self, AREAS, BLOCKS, KIND, NAME, PAGES, TABLES, TITLE};
+use crate::revision::content_purged;
 use crate::store::Store;
 use crate::workspace::Workspace;
 use crate::{Action, ActionId, BlockId, Document, Error, PageId, RowId};
@@ -218,7 +219,10 @@ impl<S: Store> Workspace<S> {
         document: &Document,
         hash: &ChangeHash,
     ) -> Result<Vec<(Target, Vec<ChangeHash>)>, Error> {
-        let (deps, paths) = paths(self.doc(document)?, hash);
+        let Some(doc) = self.held(document)? else {
+            return Ok(Vec::new());
+        };
+        let (deps, paths) = paths(doc, hash);
         let mut found: Vec<(Target, Vec<ChangeHash>)> = Vec::new();
         let mut seen: HashSet<Target> = HashSet::new();
         for path in paths {
@@ -235,19 +239,24 @@ impl<S: Store> Workspace<S> {
         let actions = self.actions(ids)?;
         let mut changes: Vec<ObjectChange> = Vec::new();
         let mut position: HashMap<Target, usize> = HashMap::new();
-        for action in actions.iter().rev() {
+        for action in actions
+            .iter()
+            .rev()
+            .filter(|action| !content_purged(action))
+        {
             for (document, hash) in &action.changes {
                 let mut found = self.targets(document, hash)?;
-                if *document == Document::Workspace {
-                    let doc = self.doc(document)?;
-                    found.retain(|(target, _)| {
-                        !matches!(target, Target::Table(table) if model::is_purged(doc, TABLES, table))
-                    });
-                }
+                let Some(doc) = self.held(document)? else {
+                    continue;
+                };
+                found.retain(|(target, _)| match target {
+                    Target::Table(table) => !model::is_purged(doc, TABLES, table),
+                    Target::Page(page) => !model::is_purged(doc, PAGES, page),
+                    _ => true,
+                });
                 let Some((_, deps)) = found.first() else {
                     continue;
                 };
-                let doc = self.doc(document)?;
                 let past = doc.fork_at(deps)?;
                 let now = doc.fork_at([*hash])?;
                 for (target, _) in &found {
