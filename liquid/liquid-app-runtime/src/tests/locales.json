@@ -94,5 +94,53 @@
  [
   "new Date(Date.UTC(2024, 1, 29, 21, 5, 9)).toLocaleString(\"zh-TW\", { dateStyle: \"full\", timeStyle: \"short\", timeZone: \"UTC\" })",
   "2024年2月29日 星期四 晚上9:05"
+ ],
+ [
+  "[\"Zoë\",\"zoe\",\"Äpfel\",\"apfel\",\"Öl\",\"ol\",\"Ağaç\",\"ılık\",\"ilk\",\"csak\",\"cukor\",\"čaj\",\"chata\",\"Жук\",\"ёж\",\"file 10\",\"file 9\",\"File-9\",\"straße\",\"STRASSE\",\"日本\",\"가나\",\"ก\",\"เก\",\"🍎\",\"€5\",\"5\",\"(a)\"].sort(new Intl.Collator(\"en\").compare).join(\" \")",
+  "(a) 🍎 €5 5 Ağaç apfel Äpfel čaj chata csak cukor file 10 file 9 File-9 ilk ılık ol Öl STRASSE straße zoe Zoë ёж Жук ก เก 가나 日本"
+ ],
+ [
+  "[\"Zoë\",\"zoe\",\"Äpfel\",\"apfel\",\"Öl\",\"ol\",\"Ağaç\",\"ılık\",\"ilk\",\"csak\",\"cukor\",\"čaj\",\"chata\",\"Жук\",\"ёж\",\"file 10\",\"file 9\",\"File-9\",\"straße\",\"STRASSE\",\"日本\",\"가나\",\"ก\",\"เก\",\"🍎\",\"€5\",\"5\",\"(a)\"].sort(new Intl.Collator(\"de\").compare).join(\" \")",
+  "(a) 🍎 €5 5 Ağaç apfel Äpfel čaj chata csak cukor file 10 file 9 File-9 ilk ılık ol Öl STRASSE straße zoe Zoë ёж Жук ก เก 가나 日本"
+ ],
+ [
+  "[\"Zoë\",\"zoe\",\"Äpfel\",\"apfel\",\"Öl\",\"ol\",\"Ağaç\",\"ılık\",\"ilk\",\"csak\",\"cukor\",\"čaj\",\"chata\",\"Жук\",\"ёж\",\"file 10\",\"file 9\",\"File-9\",\"straße\",\"STRASSE\",\"日本\",\"가나\",\"ก\",\"เก\",\"🍎\",\"€5\",\"5\",\"(a)\"].sort(new Intl.Collator(\"sv\", { sensitivity: \"base\" }).compare).join(\" \")",
+  "(a) 🍎 €5 5 Ağaç apfel čaj chata csak cukor file 10 file 9 File-9 ilk ılık ol straße STRASSE Zoë zoe Äpfel Öl ёж Жук ก เก 가나 日本"
+ ],
+ [
+  "[\"Zoë\",\"zoe\",\"Äpfel\",\"apfel\",\"Öl\",\"ol\",\"Ağaç\",\"ılık\",\"ilk\",\"csak\",\"cukor\",\"čaj\",\"chata\",\"Жук\",\"ёж\",\"file 10\",\"file 9\",\"File-9\",\"straße\",\"STRASSE\",\"日本\",\"가나\",\"ก\",\"เก\",\"🍎\",\"€5\",\"5\",\"(a)\"].sort(new Intl.Collator(\"tr\").compare).join(\" \")",
+  "(a) 🍎 €5 5 Ağaç apfel Äpfel čaj chata csak cukor file 10 file 9 File-9 ılık ilk ol Öl STRASSE straße zoe Zoë ёж Жук ก เก 가나 日本"
+ ],
+ [
+  "[\"Zoë\",\"zoe\",\"Äpfel\",\"apfel\",\"Öl\",\"ol\",\"Ağaç\",\"ılık\",\"ilk\",\"csak\",\"cukor\",\"čaj\",\"chata\",\"Жук\",\"ёж\",\"file 10\",\"file 9\",\"File-9\",\"straße\",\"STRASSE\",\"日本\",\"가나\",\"ก\",\"เก\",\"🍎\",\"€5\",\"5\",\"(a)\"].sort(new Intl.Collator(\"cs\").compare).join(\" \")",
+  "(a) 🍎 €5 5 Ağaç apfel Äpfel csak cukor čaj file 10 file 9 File-9 chata ilk ılık ol Öl STRASSE straße zoe Zoë ёж Жук ก เก 가나 日本"
+ ],
+ [
+  "[\"Zoë\",\"zoe\",\"Äpfel\",\"apfel\",\"Öl\",\"ol\",\"Ağaç\",\"ılık\",\"ilk\",\"csak\",\"cukor\",\"čaj\",\"chata\",\"Жук\",\"ёж\",\"file 10\",\"file 9\",\"File-9\",\"straße\",\"STRASSE\",\"日本\",\"가나\",\"ก\",\"เก\",\"🍎\",\"€5\",\"5\",\"(a)\"].sort(new Intl.Collator(\"hu\").compare).join(\" \")",
+  "(a) 🍎 €5 5 Ağaç apfel Äpfel čaj chata cukor csak file 10 file 9 File-9 ilk ılık ol Öl STRASSE straße zoe Zoë ёж Жук ก เก 가나 日本"
+ ],
+ [
+  "[\"Zoë\",\"zoe\",\"Äpfel\",\"apfel\",\"Öl\",\"ol\",\"Ağaç\",\"ılık\",\"ilk\",\"csak\",\"cukor\",\"čaj\",\"chata\",\"Жук\",\"ёж\",\"file 10\",\"file 9\",\"File-9\",\"straße\",\"STRASSE\",\"日本\",\"가나\",\"ก\",\"เก\",\"🍎\",\"€5\",\"5\",\"(a)\"].sort(new Intl.Collator(\"ru\").compare).join(\" \")",
+  "(a) 🍎 €5 5 ёж Жук Ağaç apfel Äpfel čaj chata csak cukor file 10 file 9 File-9 ilk ılık ol Öl STRASSE straße zoe Zoë ก เก 가나 日本"
+ ],
+ [
+  "[\"Zoë\",\"zoe\",\"Äpfel\",\"apfel\",\"Öl\",\"ol\",\"Ağaç\",\"ılık\",\"ilk\",\"csak\",\"cukor\",\"čaj\",\"chata\",\"Жук\",\"ёж\",\"file 10\",\"file 9\",\"File-9\",\"straße\",\"STRASSE\",\"日本\",\"가나\",\"ก\",\"เก\",\"🍎\",\"€5\",\"5\",\"(a)\"].sort(new Intl.Collator(\"en\", { numeric: true }).compare).join(\" \")",
+  "(a) 🍎 €5 5 Ağaç apfel Äpfel čaj chata csak cukor file 9 file 10 File-9 ilk ılık ol Öl STRASSE straße zoe Zoë ёж Жук ก เก 가나 日本"
+ ],
+ [
+  "[\"Zoë\",\"zoe\",\"Äpfel\",\"apfel\",\"Öl\",\"ol\",\"Ağaç\",\"ılık\",\"ilk\",\"csak\",\"cukor\",\"čaj\",\"chata\",\"Жук\",\"ёж\",\"file 10\",\"file 9\",\"File-9\",\"straße\",\"STRASSE\",\"日本\",\"가나\",\"ก\",\"เก\",\"🍎\",\"€5\",\"5\",\"(a)\"].sort(new Intl.Collator(\"en-u-kn\", { caseFirst: \"upper\" }).compare).join(\" \")",
+  "(a) 🍎 €5 5 Ağaç apfel Äpfel čaj chata csak cukor file 9 file 10 File-9 ilk ılık ol Öl STRASSE straße zoe Zoë ёж Жук ก เก 가나 日本"
+ ],
+ [
+  "[\"Zoë\",\"zoe\",\"Äpfel\",\"apfel\",\"Öl\",\"ol\",\"Ağaç\",\"ılık\",\"ilk\",\"csak\",\"cukor\",\"čaj\",\"chata\",\"Жук\",\"ёж\",\"file 10\",\"file 9\",\"File-9\",\"straße\",\"STRASSE\",\"日本\",\"가나\",\"ก\",\"เก\",\"🍎\",\"€5\",\"5\",\"(a)\"].sort(new Intl.Collator(\"en\", { ignorePunctuation: true }).compare).join(\" \")",
+  "🍎 €5 5 (a) Ağaç apfel Äpfel čaj chata csak cukor file 10 file 9 File-9 ilk ılık ol Öl STRASSE straße zoe Zoë ёж Жук ก เก 가나 日本"
+ ],
+ [
+  "[\"b\", \"a\", \"C\", \"ä\"].sort((one, other) => one.localeCompare(other)).join(\"\")",
+  "aäbC"
+ ],
+ [
+  "\"\" + \"résumé\".localeCompare(\"Resume\", \"fr\", { sensitivity: \"base\" }) + \"a\".localeCompare(\"b\") + \"b\".localeCompare(\"a\")",
+  "0-11"
  ]
 ]

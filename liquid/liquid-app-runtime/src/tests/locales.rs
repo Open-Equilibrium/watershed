@@ -11,7 +11,7 @@ fn shown(source: &str) -> Value {
 }
 
 #[test]
-fn numbers_and_dates_read_as_in_chromium() {
+fn numbers_dates_and_orders_are_as_in_chromium() {
     let recorded: Vec<(String, String)> = serde_json::from_str(RECORDED).unwrap();
     let samples: Vec<&str> = recorded.iter().map(|(sample, _)| sample.as_str()).collect();
     let expected: Vec<&str> = recorded.iter().map(|(_, text)| text.as_str()).collect();
@@ -41,6 +41,10 @@ fn a_language_or_format_that_apps_lack_says_what_to_write() {
         (
             r#"new Date(0).toLocaleString("en", { timeZoneName: "short" })"#,
             "write it beside the date",
+        ),
+        (
+            r#""日本".localeCompare("東京", "ja")"#,
+            "sort by a reading written beside them",
         ),
         (
             r#"new Intl.RelativeTimeFormat("en")"#,

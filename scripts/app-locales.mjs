@@ -2,11 +2,14 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright";
 import { compare, SAMPLES } from "./app-locales/compare.mjs";
+import { ordered } from "./app-locales/order.mjs";
+import { compareOrder } from "./app-locales/order-check.mjs";
 import { collect, LANGUAGES } from "./app-locales/table.mjs";
 
 const SDK = join(import.meta.dirname, "../liquid/liquid-app-runtime/src");
-const [TABLE, PATTERNS, CODE, RECORDED] = ["sdk/locales.js", "sdk/patterns.js", "sdk/intl.js", "tests/locales.json"].map(name => join(SDK, name));
+const [TABLE, PATTERNS, CODE, ORDER, COLLATE, RECORDED] = ["sdk/locales.js", "sdk/patterns.js", "sdk/intl.js", "sdk/order.js", "sdk/collate.js", "tests/locales.json"].map(name => join(SDK, name));
 const { GUESSES, NO_TEXT } = new Function(`${readFileSync(PATTERNS, "utf8")}; return { GUESSES, NO_TEXT };`)();
+const SLACK = 1e-4;
 const check = process.argv.includes("--check");
 
 function mostly(lists) {
@@ -36,18 +39,31 @@ function written({ languages: whole, digits }) {
 }
 
 const browser = await chromium.launch();
-const page = await (await browser.newContext({ timezoneId: "Europe/Vienna" })).newPage();
-const table = written(await page.evaluate(collect, LANGUAGES));
-const { count, wrong, samples } = await page.evaluate(compare, { code: [table, readFileSync(PATTERNS, "utf8"), readFileSync(CODE, "utf8")].join(""), tags: Object.keys(LANGUAGES), samples: SAMPLES });
+const fresh = async (work, given) => {
+  const context = await browser.newContext({ timezoneId: "Europe/Vienna" });
+  const found = await (await context.newPage()).evaluate(work, given);
+  await context.close();
+  return found;
+};
+const table = written(await fresh(collect, LANGUAGES));
+const order = `const ORDER = ${JSON.stringify(await fresh(ordered), null, 1).replace(/[\p{Cf}\p{Co}]/gu, char => [...Array(char.length).keys()].map(at => `\\u${char.charCodeAt(at).toString(16).padStart(4, "0")}`).join(""))};
+`;
+const code = [table, readFileSync(PATTERNS, "utf8"), readFileSync(CODE, "utf8"), order, readFileSync(COLLATE, "utf8")].join("");
+const sorted = await fresh(compareOrder, { code, tags: Object.keys(LANGUAGES) });
+const { count, wrong, samples } = await fresh(compare, { code, tags: Object.keys(LANGUAGES), samples: SAMPLES });
 await browser.close();
 const recorded = `${JSON.stringify(samples, null, 1)}\n`;
 for (const line of wrong.filter((_, index) => index % Math.ceil(wrong.length / 40) === 0)) console.error(line);
 console.log(`${count} compared, ${wrong.length} differ, table ${Math.round(Buffer.byteLength(table) / 1024)} KB`);
+for (const line of sorted.wrong) console.error(line.join(" "));
+const astray = sorted.wrong.length > SLACK * sorted.count;
+console.log(`${sorted.count} orders compared, ${sorted.wrong.length} differ, table ${Math.round(Buffer.byteLength(order) / 1024)} KB`);
 if (process.argv.includes("--sizes")) console.log(table.split("\n").filter(line => line.startsWith("    ")).reduce((all, line) => ({ ...all, [line.trim().split(":")[0]]: (all[line.trim().split(":")[0]] ?? 0) + line.length }), {}));
 const kept = path => readFileSync(path, "utf8");
-if (check) process.exitCode = wrong.length > 0 || kept(TABLE) !== table || kept(RECORDED) !== recorded ? 1 : 0;
+if (check) process.exitCode = wrong.length > 0 || astray || kept(TABLE) !== table || kept(ORDER) !== order || kept(RECORDED) !== recorded ? 1 : 0;
 else {
   writeFileSync(TABLE, table);
+  writeFileSync(ORDER, order);
   writeFileSync(RECORDED, recorded);
-  process.exitCode = wrong.length > 0 ? 1 : 0;
+  process.exitCode = wrong.length > 0 || astray ? 1 : 0;
 }

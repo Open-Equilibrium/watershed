@@ -1,6 +1,6 @@
 const INSTEAD = {
   language: `Apps know the languages ${Object.keys(LANGUAGES).join(", ")}`,
-  Collator: "sort with (a, b) => a.localeCompare(b)", DisplayNames: "write the names out", ListFormat: 'use join(", ")',
+  DisplayNames: "write the names out", ListFormat: 'use join(", ")',
   PluralRules: "compare the number yourself", RelativeTimeFormat: "write the words out", Segmenter: "use [...text]", DurationFormat: "write the words out",
 };
 const absent = (name, hint) => { throw new Error(`Apps have no ${name}; ${hint}`); };
@@ -242,5 +242,5 @@ method(globalThis, "Intl", {
   NumberFormat: formats("Intl.NumberFormat", numberRules, writtenNumber),
   DateTimeFormat: formats("Intl.DateTimeFormat", (options) => dateRules(options, "any"), writtenDate),
 });
-for (const name of ["Collator", "DisplayNames", "ListFormat", "PluralRules", "RelativeTimeFormat", "Segmenter", "DurationFormat"])
+for (const name of ["DisplayNames", "ListFormat", "PluralRules", "RelativeTimeFormat", "Segmenter", "DurationFormat"])
   method(globalThis.Intl, name, function () { absent(`Intl.${name}`, INSTEAD[name]); });
