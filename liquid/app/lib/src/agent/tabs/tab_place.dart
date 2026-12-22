@@ -17,7 +17,17 @@ sealed class TabPlace {
         null => null,
       };
     }
-    if (text('page') case final page?) return PagePlace(OpenPage(area, page));
+    if (text('page') case final page?) {
+      return PagePlace(switch ((text('table'), text('row'))) {
+        (final table?, final row?) => OpenPage.rowPage(
+          area,
+          page,
+          table: table,
+          row: row,
+        ),
+        _ => OpenPage(area, page),
+      });
+    }
     if (text('table') case final table?) {
       return PagePlace(OpenPage.table(table));
     }
@@ -64,8 +74,13 @@ class PagePlace extends TabPlace {
 
   final OpenPage open;
 
-  PagePlace get again =>
-      open.fresh ? PagePlace(OpenPage(open.area, open.page)) : this;
+  PagePlace get again => switch (open) {
+    OpenPage(fresh: false) => this,
+    OpenPage(rowOf: final table?, :final row?) => PagePlace(
+      OpenPage.rowPage(open.area, open.page, table: table, row: row),
+    ),
+    _ => PagePlace(OpenPage(open.area, open.page)),
+  };
 
   @override
   String get id => switch (open) {
@@ -90,7 +105,12 @@ class PagePlace extends TabPlace {
       'list': ?list?.name,
       if (inside.isNotEmpty) 'inside': inside,
     },
-    OpenPage(:final page, :final area) => {'page': page, 'area': area},
+    OpenPage(:final page, :final area, :final rowOf, :final row) => {
+      'page': page,
+      'area': area,
+      'table': ?rowOf,
+      if (rowOf != null) 'row': ?row,
+    },
   };
 }
 

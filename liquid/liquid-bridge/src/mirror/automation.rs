@@ -17,7 +17,7 @@ mirrors! {
         id, setup, on, attention, last, owner, role,
     }
     (setup: AutomationSetup) -> BridgeAutomationSetup { name, trigger, conditions, steps }
-    (last: LastRun) -> BridgeLastRun { at, set, added, pages, notified }
+    (last: LastRun) -> BridgeLastRun { at, set, added, pages, notified, kept }
     (ran: Ran) -> BridgeRan { automation, name, notices, failure: ran.outcome.err().map(message) }
 }
 
@@ -86,6 +86,7 @@ impl Mirror<BridgeStep> for Step {
             template: None,
             area: None,
             parent: None,
+            row: false,
         };
         match self {
             Self::Set { field, value } => BridgeStep {
@@ -103,7 +104,9 @@ impl Mirror<BridgeStep> for Step {
                 area,
                 parent,
                 title,
+                row,
             } => BridgeStep {
+                row,
                 field: title.mirror(),
                 template: Some(template.mirror()),
                 area: Some(area.mirror()),
@@ -134,6 +137,7 @@ impl BridgeStep {
                 area: given(&self.area, "area")?,
                 parent: given(&self.parent, "parent")?,
                 title: given(&self.field, "title")?,
+                row: self.row,
             },
             BridgeStepKind::Notify => Step::Notify {
                 message: given(&self.message, "message")?,

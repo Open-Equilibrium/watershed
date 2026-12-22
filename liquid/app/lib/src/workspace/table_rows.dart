@@ -23,6 +23,7 @@ class TableRows extends ChangeNotifier {
   TableRows({
     required this.state,
     required this.block,
+    required this.page,
     required this.setup,
     required this.report,
   }) {
@@ -31,6 +32,7 @@ class TableRows extends ChangeNotifier {
 
   final WorkspaceState state;
   final String block;
+  final String? page;
   final RowsSetup Function() setup;
   final void Function(Object error) report;
 
@@ -70,6 +72,7 @@ class TableRows extends ChangeNotifier {
             query(
               BridgeQueryKind.rows,
               block: block,
+              page: page,
               limit: 0,
               filters: filters,
               search: search,
@@ -91,6 +94,7 @@ class TableRows extends ChangeNotifier {
       query(
         BridgeQueryKind.rows,
         block: block,
+        page: page,
         start: start,
         limit: limit,
         sorts: current.sorts,
@@ -104,7 +108,7 @@ class TableRows extends ChangeNotifier {
       _allRows = current.filters.isEmpty && current.search == null
           ? answer.count
           : (await state.read(
-              query(BridgeQueryKind.rows, block: block, limit: 0),
+              query(BridgeQueryKind.rows, block: block, page: page, limit: 0),
             )).count;
     }
     return (answer.count, null, answer.rows);
@@ -122,6 +126,7 @@ class TableRows extends ChangeNotifier {
         query(
           BridgeQueryKind.groups,
           block: block,
+          page: page,
           limit: 0,
           field: grouped.id,
           filters: current.filters,
@@ -140,7 +145,7 @@ class TableRows extends ChangeNotifier {
       _allRows = current.filters.isEmpty && current.search == null
           ? lines.total
           : (await state.read(
-              query(BridgeQueryKind.rows, block: block, limit: 0),
+              query(BridgeQueryKind.rows, block: block, page: page, limit: 0),
             )).count;
     }
     final rows = <BridgeRow>[];
@@ -150,6 +155,7 @@ class TableRows extends ChangeNotifier {
         query(
           BridgeQueryKind.rows,
           block: block,
+          page: page,
           start: part.start,
           limit: part.count,
           sorts: current.sorts,

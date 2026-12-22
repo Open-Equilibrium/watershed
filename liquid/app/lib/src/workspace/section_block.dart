@@ -856,11 +856,15 @@ class SectionBlockState extends State<SectionBlock>
     _valueAt = at;
   }
 
+  Future<void> _openPage(String page) async {
+    if (!await _state.openPageById(page)) {
+      _state.report('This Page is no longer in the Workspace.');
+    }
+  }
+
   void _openLink(String url) {
     if (liquidReference(url) case (:final page, block: _)) {
-      if (!_state.openPageById(page)) {
-        _state.report('This Page is no longer in the Workspace.');
-      }
+      unawaited(_openPage(page));
       return;
     }
     if (sourceReference(url) case (:final source, :final list, :final tab)) {

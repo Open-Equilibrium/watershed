@@ -117,7 +117,7 @@ class CiProductScopeTest(unittest.TestCase):
             self.assertEqual(scope("push", {"before": cli}), (cli, mh))
             self.assertEqual(scope("push", {"before": "0" * 40}), (base, {"tooling"}))
             self.assertEqual(scope("push", {"before": "f" * 40}), (base, {"tooling"}))
-            self.assertEqual(scope("workflow_dispatch", {}), ("", EVERY))
+            self.assertEqual(scope("workflow_dispatch", {}), ("", EVERY - {"macos_app", "installer"}))
             commit("AGENTS.md")
             self.assertEqual(scope("push", {"before": moved}), (moved, set()))
             git("update-ref", "refs/remotes/origin/main", "HEAD")
