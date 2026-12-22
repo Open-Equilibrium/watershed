@@ -28,7 +28,9 @@ pub fn settle(tag: &str, kind: &str, values: &mut Values, decorated: bool, dark:
         return;
     }
     if is_native_only(tag, kind) {
-        values.retain(|name, _| !is_decor(name) && !name.starts_with("padding-"));
+        let padded = kind == "range";
+        let kept = |name: &str| !is_decor(name) && (padded || !name.starts_with("padding-"));
+        values.retain(|name, _| kept(name));
     } else if decorated || shadowed(tag, values) {
         values.insert("appearance", json!("styled"));
         return;

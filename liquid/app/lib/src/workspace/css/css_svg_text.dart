@@ -231,8 +231,14 @@ final class SvgText {
     for (final name in paintOrder(owner.style)) {
       final paint = brush(owner, name, bounds);
       if (paint == null) continue;
+      final plain = paint.shader == null && paint.style == PaintingStyle.fill;
       shaper
-          .shape(shaped.text, owner.style, brush: paint)
+          .shape(
+            shaped.text,
+            owner.style,
+            colour: plain ? paint.color : null,
+            brush: plain ? null : paint,
+          )
           .paint(canvas, Offset(at.dx, level));
     }
   }

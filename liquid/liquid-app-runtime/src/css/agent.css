@@ -91,7 +91,8 @@ meter:-liquid-native::-webkit-meter-even-less-good-value { background: #d83b01; 
 }
 ::-webkit-color-swatch-wrapper { display: flex; width: 100%; height: 100%; padding: 4px 2px; box-sizing: border-box; }
 ::-webkit-color-swatch { flex: 1; border: 1px solid #777777; }
-input[type="checkbox"], input[type="radio"], input[type="range"] { padding: 0; border: 0; background-color: transparent; cursor: default; }
+input[type="checkbox"], input[type="radio"], input[type="range"] { padding: 0; border: 0; cursor: default; }
+input[type="checkbox"], input[type="radio"] { background-color: transparent; }
 input[type="checkbox"], input[type="radio"] { margin: 3px 3px 3px 4px; box-sizing: border-box; }
 input[type="radio"] { margin: 3px 3px 0 5px; }
 input[type="range"] { margin: 2px; color: #101010; }
@@ -112,7 +113,7 @@ input::placeholder, textarea::placeholder { color: #757575; }
 button:disabled { color: rgba(16, 16, 16, 0.3); border-color: rgba(118, 118, 118, 0.3); background-color: rgba(239, 239, 239, 0.3); }
 input:disabled, textarea:disabled { color: #545454; border-color: rgba(118, 118, 118, 0.3); background-color: rgba(239, 239, 239, 0.3); cursor: default; }
 input[type="submit"]:disabled, input[type="reset"]:disabled, input[type="button"]:disabled, input[type="color"]:disabled { color: rgba(16, 16, 16, 0.3); }
-input[type="range"]:disabled { color: #c5c5c5; background-color: transparent; }
+input[type="range"]:disabled { color: #c5c5c5; }
 select:disabled { color: #808080; border-color: rgba(118, 118, 118, 0.3); opacity: 0.7; }
 @media (prefers-color-scheme: dark) {
   fieldset { border-color: #6b6b6b; }

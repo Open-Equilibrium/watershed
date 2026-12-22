@@ -6,6 +6,19 @@ final _pathToken = RegExp(
   r'[a-zA-Z]|[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?',
 );
 
+const _needs = {
+  'M': 2,
+  'L': 2,
+  'H': 1,
+  'V': 1,
+  'C': 6,
+  'S': 4,
+  'Q': 4,
+  'T': 2,
+  'A': 7,
+  'Z': 0,
+};
+
 final class Joint {
   Joint(this.at, [this.arrives]);
 
@@ -66,16 +79,20 @@ Path svgPath(String d, [Joints? joints]) {
   var last = '';
   bool more() =>
       index < tokens.length && !RegExp('^[a-zA-Z]').hasMatch(tokens[index]);
-  double next() => more() ? number(tokens[index++]) : 0;
-  double flag() {
-    if (!more()) return 0;
+  double? read({required bool flag}) {
+    if (!more()) return null;
     final token = tokens[index];
-    if (token.length > 1 && (token[0] == '0' || token[0] == '1')) {
+    if (flag && token.length > 1 && (token[0] == '0' || token[0] == '1')) {
       tokens[index] = token.substring(1);
       return double.parse(token[0]);
     }
-    return next();
+    index++;
+    return number(token);
   }
+
+  final given = <double>[];
+  var at = 0;
+  double next() => given[at++];
 
   while (index < tokens.length) {
     if (!more()) {
@@ -88,6 +105,17 @@ Path svgPath(String d, [Joints? joints]) {
     final by = command == command.toLowerCase();
     final (ox, oy) = by ? (x, y) : (0.0, 0.0);
     final kind = command.toUpperCase();
+    final needs = _needs[kind];
+    if (needs == null || last.isEmpty && kind != 'M') return path;
+    if (kind == 'Z' && more()) command = '';
+    given.clear();
+    at = 0;
+    while (given.length < needs) {
+      final flag = kind == 'A' && (given.length == 3 || given.length == 4);
+      final value = read(flag: flag);
+      if (value == null) return path;
+      given.add(value);
+    }
     switch (kind) {
       case 'M':
         (x, y) = (ox + next(), oy + next());
@@ -134,7 +162,7 @@ Path svgPath(String d, [Joints? joints]) {
         joints?.step([Offset(controlX, controlY), Offset(x, y)]);
       case 'A':
         final (rx, ry, turn) = (next(), next(), next());
-        final (large, sweep) = (flag() != 0, flag() != 0);
+        final (large, sweep) = (next() != 0, next() != 0);
         final from = Offset(x, y);
         (x, y) = (ox + next(), oy + next());
         void arc(Path path) => path.arcToPoint(
@@ -154,8 +182,6 @@ Path svgPath(String d, [Joints? joints]) {
         path.close();
         (x, y) = (startX, startY);
         joints?.close();
-      default:
-        index++;
     }
     last = kind;
   }
