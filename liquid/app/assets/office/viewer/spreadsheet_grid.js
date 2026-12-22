@@ -496,7 +496,8 @@ export function openGrid({ engine, layout, initialCell, initialSelection, focuse
       .call('copy', { sheet, range: clipped }, { signal: controller.signal })
       .then((text) => {
         if (text === undefined) throw new Error('No cells');
-        tell({ type: 'copy', text });
+        if (text.length > 4 * 1024 * 1024) return say('Select fewer cells to copy.');
+        return tell({ type: 'copy', text });
       })
       .catch(() => {
         if (!controller.signal.aborted) say('The selected cells could not be copied.');

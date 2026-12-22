@@ -6,17 +6,25 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+import 'end_page.dart';
 import 'sealed_navigation.dart';
 
 typedef EngineMessage = Map<String, Object?>;
 
 const _channel = 'LiquidPreview';
+const mostToldAtOnce = 16 * 1024 * 1024;
+
+EngineMessage? heard(String said) {
+  if (said.length > mostToldAtOnce) return null;
+  final message = jsonDecode(said) as EngineMessage;
+  return message['type'] == 'oversized' ? null : message;
+}
 
 abstract interface class SealedEngine {
   static SealedEngine Function(
     String document, {
     required ValueChanged<EngineMessage> onMessage,
-    required VoidCallback onGone,
+    required ValueChanged<String> onGone,
   })
   start = _WebKitEngine.new;
 
@@ -65,7 +73,7 @@ Future<String> sealedEngineDocument({
       "const file=document.getElementById('file');file.remove();"
       'const engine=$start({...${_literal(options)},'
       'bytes:${bytes == null ? 'null' : 'fromBase64(file.textContent)'}},'
-      'message=>$_channel.postMessage(JSON.stringify(message)));'
+      'tellWithin($mostToldAtOnce,said=>$_channel.postMessage(said)));'
       '</script></body></html>';
 }
 
@@ -73,7 +81,7 @@ class _WebKitEngine implements SealedEngine {
   _WebKitEngine(
     String document, {
     required ValueChanged<EngineMessage> onMessage,
-    required VoidCallback onGone,
+    required ValueChanged<String> onGone,
   }) {
     _controller
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
@@ -81,7 +89,8 @@ class _WebKitEngine implements SealedEngine {
         _channel,
         onMessageReceived: (message) {
           if (_closed) return;
-          onMessage(jsonDecode(message.message) as EngineMessage);
+          final told = heard(message.message);
+          told == null ? onGone('preview-too-large') : onMessage(told);
         },
       )
       ..setNavigationDelegate(
@@ -102,7 +111,7 @@ class _WebKitEngine implements SealedEngine {
             if (!_closed &&
                 error.errorType ==
                     WebResourceErrorType.webContentProcessTerminated) {
-              onGone();
+              onGone('');
             }
           },
         ),
@@ -131,6 +140,6 @@ class _WebKitEngine implements SealedEngine {
   void close() {
     _closed = true;
     _loaded = false;
-    unawaited(_controller.loadHtmlString(''));
+    unawaited(endPage(_controller));
   }
 }

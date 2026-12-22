@@ -21,11 +21,12 @@ import 'sealed_engine.dart';
 import 'sealed_preview.dart';
 
 const _kinds = ['.zip', '.jar', '.tar', '.gz', '.tgz', '.dmg'];
-const _images = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp'];
 const _textBytes = 1024 * 1024;
 const _openLimit = Duration(seconds: 30);
 const _entryLimit = Duration(seconds: 15);
 const _headBytes = 512;
+const _policy = "img-src blob:; style-src 'unsafe-inline'; ";
+const _style = 'main{padding:12px}img{display:block;max-width:100%}';
 
 bool isArchive(String path) => _kinds.any(path.toLowerCase().endsWith);
 
@@ -46,7 +47,7 @@ class _Entry {
   _Entry(this.at, EngineMessage read)
     : path = read['path']! as String,
       size = (read['size']! as num).toInt(),
-      directory = read['directory']! as bool,
+      directory = read['directory'] == true,
       modified = read['modified'] as String?,
       link = read['link'] as String?;
 
@@ -108,6 +109,7 @@ class _ArchivePreviewState extends State<ArchivePreview> with SealedPreview {
   var _folder = '';
   _Entry? _shown;
   Uint8List? _content;
+  var _picture = false;
   bool? _incorrect;
 
   @override
@@ -139,10 +141,12 @@ class _ArchivePreviewState extends State<ArchivePreview> with SealedPreview {
       _size = size;
       await begin(
         sealedEngineDocument(
-          scripts: ['unpack', 'disk', 'archive'],
+          scripts: ['unpack', 'disk', 'image_size', 'archive'],
           start: 'startArchive',
           options: {'name': baseName(widget.path), 'size': size},
           bytes: bytes,
+          policy: _policy,
+          style: _style,
         ),
         within: _openLimit,
       );
@@ -169,7 +173,11 @@ class _ArchivePreviewState extends State<ArchivePreview> with SealedPreview {
   @override
   void answered(EngineMessage message) {
     if (message['type'] == 'fetch') {
-      within(_entries == null ? _openLimit : _entryLimit);
+      if (_entries == null) {
+        within(_openLimit);
+      } else if (_awaited) {
+        within(_entryLimit);
+      }
       unawaited(
         _fetch(
           (message['id']! as num).toInt(),
@@ -179,7 +187,10 @@ class _ArchivePreviewState extends State<ArchivePreview> with SealedPreview {
       );
       return;
     }
-    if (message['type'] == 'entry' && message['at'] != _shown?.at) return;
+    if (message['type'] == 'entry' &&
+        (!_awaited || message['at'] != _shown!.at)) {
+      return;
+    }
     arrived();
     setState(() {
       switch (message['failed']) {
@@ -189,6 +200,8 @@ class _ArchivePreviewState extends State<ArchivePreview> with SealedPreview {
           _incorrect = true;
         case final String code:
           failure = previewFailure(code);
+        case _ when message['picture'] == true:
+          _picture = true;
         case _ when message['type'] == 'entry':
           _content = base64Decode(message['content']! as String);
         case _:
@@ -201,12 +214,20 @@ class _ArchivePreviewState extends State<ArchivePreview> with SealedPreview {
     });
   }
 
+  bool get _awaited =>
+      _shown != null &&
+      _content == null &&
+      !_picture &&
+      _incorrect == null &&
+      failure == null;
+
   void _show(_Entry entry, {String? password}) {
     final engine = this.engine;
     if (engine == null) return;
     setState(() {
       _shown = entry;
       _content = null;
+      _picture = false;
       _incorrect = null;
       failure = null;
     });
@@ -215,8 +236,9 @@ class _ArchivePreviewState extends State<ArchivePreview> with SealedPreview {
   }
 
   void _back() {
-    widget.find.read(const []);
+    widget.find.clear();
     if (engine != null) arrived();
+    if (_picture) engine?.call('clear', const []);
     setState(() {
       if (_shown == null) {
         final above = _folder.lastIndexOf('/', _folder.length - 2);
@@ -224,6 +246,7 @@ class _ArchivePreviewState extends State<ArchivePreview> with SealedPreview {
       }
       _shown = null;
       _content = null;
+      _picture = false;
       _incorrect = null;
       if (engine != null) failure = null;
     });
@@ -321,11 +344,13 @@ class _ArchivePreviewState extends State<ArchivePreview> with SealedPreview {
             : _show(entries[row.at!]),
       );
     }
+    if (engine case final engine? when _picture) return engine.view(shown.path);
     final content = _content;
     if (content == null) return const Center(child: LoadingRow());
     return _ArchiveFile(
       key: ObjectKey(content),
       path: shown.path,
+      size: shown.size,
       bytes: content,
       find: widget.find,
       wrap: widget.wrap,
@@ -435,29 +460,20 @@ class _ArchiveFile extends StatelessWidget {
   const _ArchiveFile({
     super.key,
     required this.path,
+    required this.size,
     required this.bytes,
     required this.find,
     required this.wrap,
   });
 
   final String path;
+  final int size;
   final Uint8List bytes;
   final FileFind find;
   final bool wrap;
 
   @override
   Widget build(BuildContext context) {
-    if (_images.any(path.toLowerCase().endsWith)) {
-      return SingleChildScrollView(
-        padding: const EdgeInsets.all(WsMetrics.space3),
-        child: Image.memory(
-          bytes,
-          fit: BoxFit.contain,
-          errorBuilder: (context, error, stack) =>
-              const FailedPreview('Could not preview this file.'),
-        ),
-      );
-    }
     final String text;
     try {
       text = startOfText(bytes, _textBytes);
@@ -470,7 +486,7 @@ class _ArchiveFile extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (bytes.length > _textBytes)
+        if (size > _textBytes)
           const PreviewNotice('Preview limited to the first 1 MB.'),
         Expanded(
           child: FileText(

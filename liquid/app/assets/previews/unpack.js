@@ -4,6 +4,7 @@ const MAX_ENTRY_BYTES = 10 * 1024 * 1024;
 const MAX_EXPANDED_BYTES = 50 * 1024 * 1024;
 const MAX_RATIO = 200;
 const MAX_PATH = 1024;
+const MAX_LISTED = 8 * 1024 * 1024;
 const MAX_TAR_METADATA = 64 * 1024;
 const MAX_GZIP_MEMBERS = 4096;
 
@@ -303,6 +304,7 @@ function readZip(bytes, most = MAX_ENTRIES, excess = 'archive-too-many-entries')
     const unicode = zipExtra(extra, 0x7075);
     const name = unicode && unicode.length > 5 && unicode[0] === 1 &&
       viewOf(unicode).getUint32(1, true) === crc32(rawName) ? lossy(unicode.subarray(5)) : zipName(rawName);
+    if (name.length > MAX_PATH) refuse('archive-path-too-long');
     const path = insidePath(name);
     const directory = name.endsWith('/');
     const flags = view.getUint16(at + 8, true);
@@ -351,12 +353,13 @@ function readZipEntry(bytes, entry, password, limit, grown) {
   }
   try {
     let unpacked = content;
-    if (method === 8) unpacked = inflate(content, 0, grown).bytes;
+    if (method === 8) unpacked = inflate(content, 0, Math.min(grown, entry.size)).bytes;
     else if (method !== 0) refuse('archive-entry-compression');
     if (unpacked.length !== entry.size || (checked && crc32(unpacked) !== entry.crc)) refuse('archive-entry-damaged');
     return unpacked;
   } catch (cause) {
-    if (cause.code === 'damaged' || cause.code === 'archive-entry-damaged')
+    const longer = cause.code === 'archive-expanded-too-large' && entry.size < grown;
+    if (cause.code === 'damaged' || cause.code === 'archive-entry-damaged' || (locked && longer))
       refuse(locked && checked ? 'password-incorrect' : 'archive-entry-damaged');
     throw cause;
   }

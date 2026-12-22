@@ -11,7 +11,7 @@ function mediaTime(value) {
   return offset ? Number(offset[1]) * UNIT_SECONDS[offset[2] ?? 's'] : null;
 }
 
-const timePart = (href) => /#(?:.*&)?(t=(?:npt:)?[\d:.]*(?:,[\d:.]+)?)(?:&|$)/.exec(href)?.[1] ?? null;
+const timePart = (href) => /#(?:[^#]*&)?(t=(?:npt:)?[\d:.]*(?:,[\d:.]+)?)(?:&|$)/.exec(href)?.[1] ?? null;
 
 function vttTime(seconds) {
   const ms = Math.round(seconds * 1000);

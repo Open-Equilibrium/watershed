@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+import 'end_page.dart';
 import 'sealed_navigation.dart';
 
 const sealedPageFailure = 'LiquidPageFailure';
@@ -64,7 +65,7 @@ class _SealedPageState extends State<SealedPage> {
 
   @override
   void dispose() {
-    _load('');
+    unawaited(endPage(_controller));
     super.dispose();
   }
 

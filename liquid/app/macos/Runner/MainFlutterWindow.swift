@@ -656,6 +656,9 @@ private func browserCall(
       browserGuard(of: webView)?.start(url)
     }
     result(nil)
+  case "end":
+    endPage(webView)
+    result(nil)
   case "focus":
     focusPage(webView)
     result(nil)

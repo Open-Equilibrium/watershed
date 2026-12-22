@@ -2,7 +2,9 @@ import base64
 import gzip
 import io
 import json
+import os
 import random
+import re
 import struct
 import subprocess
 import tarfile
@@ -12,7 +14,9 @@ import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SCRIPTS = [ROOT / f"liquid/app/assets/previews/{name}.js" for name in ("unpack", "disk", "archive")]
+SCRIPTS = [ROOT / f"liquid/app/assets/previews/{name}.js" for name in ("unpack", "disk", "image_size", "archive")]
+REFUSALS = set(re.findall("'([a-z0-9-]+)':", (ROOT / "liquid/app/lib/src/agent/preview_failure.dart").read_text()))
+REFUSALS |= {"password-required", "password-incorrect"}
 DISK_IMAGE = (ROOT / "tests/fixtures/small.dmg").read_bytes()
 CRYPTO_ZIP = base64.b64decode(
     "UEsDBAoACQAAACmLll3tsXESGAAAAAwAAAAHAAAAaGlkLnR4dCNF9jkP+YhDLxrlRvSIBP52a3NVne2NaVBLBwjtsXESGAAAAAwAAABQSwECHgMKAAkA"
@@ -24,9 +28,20 @@ AES_ZIP = base64.b64decode(
 PROGRAM = """
 import { readFileSync } from 'node:fs';
 import { createContext, runInContext } from 'node:vm';
-const world = createContext({ TextDecoder, TextEncoder, atob, btoa });
+const page = { body: { append() {} }, createElement: () => ({ decode: async () => {}, replaceChildren() {} }) };
+const world = createContext({ TextDecoder, TextEncoder, atob, btoa, document: page, Blob, URL });
 const source = process.argv.slice(1).map((path) => readFileSync(path, 'utf8')).join('\\n');
-runInContext(source + ';globalThis.startArchive = startArchive', world);
+runInContext(source + ';Object.assign(globalThis, { startArchive, listing })', world);
+if (process.env.LISTED) {
+  const [count, length] = JSON.parse(process.env.LISTED);
+  const entries = Array.from({ length: count }, (_, at) => ({ path: `${at}`.padEnd(length), size: 1, directory: false }));
+  try {
+    console.log(world.listing(entries).length);
+  } catch (cause) {
+    console.log(cause.code);
+  }
+  process.exit(0);
+}
 const results = [];
 for (const { name, data, ranged, reads } of JSON.parse(readFileSync(0, 'utf8'))) {
   const file = new Uint8Array(Buffer.from(data, 'base64'));
@@ -69,6 +84,16 @@ def packed(files, method=zipfile.ZIP_DEFLATED):
     return held.getvalue()
 
 
+def renamed(name):
+    extra = b"\1" + struct.pack("<I", zlib.crc32(b"a")) + name.encode()
+    info = zipfile.ZipInfo("a")
+    info.extra = struct.pack("<HH", 0x7075, len(extra)) + extra
+    held = io.BytesIO()
+    with zipfile.ZipFile(held, "w") as archive:
+        archive.writestr(info, b"")
+    return held.getvalue()
+
+
 def tarred(files, kind=tarfile.PAX_FORMAT):
     held = io.BytesIO()
     with tarfile.open(fileobj=held, mode="w", format=kind) as archive:
@@ -84,7 +109,7 @@ def listed(result):
 
 
 def read(result):
-    files = [entry["path"] for entry in result["entries"] if not entry["directory"]]
+    files = [entry["path"] for entry in result["entries"] if not entry.get("directory")]
     return {name: answer.get("failed") or base64.b64decode(answer["content"])
             for name, answer in zip(files, result["contents"], strict=True)}
 
@@ -130,6 +155,7 @@ class ArchivePreview(unittest.TestCase):
             ("archive-too-many-entries", "a.zip", packed([(str(at), b"") for at in range(2_049)])),
             ("archive-too-many-entries", "a.tar", tarred([(str(at), b"") for at in range(2_049)])),
             ("archive-path-too-long", "a.zip", packed([("x" * 1_025, b"")])),
+            ("archive-path-too-long", "a.zip", renamed("x" * 1_025)),
             ("archive-expanded-too-large", "a.tar.gz", gzip.compress(tarred([("zeros", zeros)]))),
             ("archive-expanded-too-large", "a.gz", gzip.compress(zeros)),
             ("zip-unreadable", "a.zip", b"not an archive"),
@@ -142,6 +168,16 @@ class ArchivePreview(unittest.TestCase):
         self.assertEqual(read(big), {"big": "archive-entry-too-large"})
         self.assertEqual(read(ratio), {"ratio": "archive-expanded-too-large"})
         self.assertEqual(read(lied), {"small.txt": "archive-expanded-too-large"})
+
+    def test_the_names_of_a_listing_have_a_total_size(self):
+        for listed, said in (((100_000, 80), "100000"), ((2_049, 4_096), "archive-names-too-long")):
+            done = subprocess.run(["node", "--input-type=module", "-e", PROGRAM, *map(str, SCRIPTS)], check=True, text=True,
+                                  capture_output=True, input="[]", env={**os.environ, "LISTED": json.dumps(listed)})
+            self.assertEqual(done.stdout.strip(), said)
+
+    def test_a_long_text_arrives_only_as_its_start(self):
+        [result] = preview({"name": "a.gz", "data": gzip.compress(random.Random(3).randbytes(2_000_000))})
+        self.assertEqual((result["entries"][0]["size"], len(read(result)["a"])), (2_000_000, 1024 * 1024 + 1))
 
     def test_a_password_opens_an_entry_and_stays_for_the_next(self):
         reads = [[0, None], [0, "wrong"], [0, "secret"], [0, None]]
@@ -177,8 +213,13 @@ class ArchivePreview(unittest.TestCase):
                         damaged[chance.randrange(len(damaged))] = chance.randrange(256)
                 cases.append({"name": name, "data": bytes(damaged)})
         for case, result in zip(cases, preview(*cases), strict=True):
-            failures = [result.get("failed"), *(told.get("failed") for told in result["contents"])]
-            self.assertNotIn("preview-failed", failures, case["name"])
+            for told in (result, *result["contents"]):
+                if "failed" in told:
+                    self.assertIn(told["failed"], REFUSALS, case["name"])
+                elif told is result:
+                    self.assertTrue(told["entries"], case["name"])
+                else:
+                    base64.b64decode(told["content"], validate=True)
 
 
 if __name__ == "__main__":

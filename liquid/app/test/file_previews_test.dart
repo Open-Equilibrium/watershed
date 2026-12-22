@@ -1,9 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/file_find.dart';
 import 'package:liquid/src/agent/sealed_engine.dart';
 import 'package:liquid/src/workspace/section/section_links.dart';
 
@@ -230,6 +231,42 @@ void main() {
       );
     });
 
+    testWidgets('draws its pictures in the page and takes only the start of a '
+        'long text', (tester) async {
+      final page = await opened(tester, [
+        _entry('a.png', size: 9),
+        _entry('long.txt', size: 2000000),
+      ]);
+      expect(page.document, contains('img-src blob:'));
+      await tap(tester, find.text('a.png'));
+      await say(tester, page, {'type': 'entry', 'at': 0, 'picture': true});
+      expectOne(find.text('page of a.png'));
+      expectNone(find.byType(Image));
+      await tap(tester, find.byTooltip('Back to archive'));
+      expect(page.calls.last, 'clear []');
+      await tap(tester, find.text('long.txt'));
+      await say(tester, page, _read(1, utf8.encode('x' * 1048577)));
+      expectOne(find.text('Preview limited to the first 1 MB.'));
+    });
+
+    testWidgets('the person has left is not ended by an entry that still '
+        'loads', (tester) async {
+      final pages = fakePages();
+      final session = FakeSession()..assets['app.dmg'] = assetFile('x' * 600);
+      await openFile(tester, session, 'app.dmg');
+      final page = pages.single;
+      await say(tester, page, _opened([_entry('slow.txt', size: 4)]));
+      await tap(tester, find.text('slow.txt'));
+      await tap(tester, find.byTooltip('Back to archive'));
+      page.tell({'type': 'fetch', 'id': 0, 'offset': 0, 'length': 4});
+      await tester.pump();
+      expect(page.calls.last, startsWith('fetched [0,'));
+      await say(tester, page, _read(0, utf8.encode('late')));
+      await tester.pump(const Duration(seconds: 60));
+      expect(page.closed, isFalse);
+      expectOne(find.text('slow.txt'));
+    });
+
     testWidgets('that is a disk image is read in parts, or whole from a host '
         'that knows no parts', (tester) async {
       final pages = fakePages();
@@ -418,7 +455,7 @@ void main() {
       expect(pages.single.closed, isTrue);
       files.open('gone.epub');
       await tester.pumpAndSettle();
-      pages.last.gone();
+      pages.last.gone('');
       await tester.pumpAndSettle();
       expectOne(
         find.text(
@@ -426,6 +463,78 @@ void main() {
         ),
       );
     });
+  });
+
+  testWidgets('Find opens only over text and never keeps the file before', (
+    tester,
+  ) async {
+    final pages = fakePages();
+    final session = FakeSession()
+      ..files['a.txt'] = 'needle in a file'
+      ..assets['a.zip'] = assetFile('<zip>')
+      ..assets['b.epub'] = assetFile('<book>')
+      ..databases['c.db'] = FakeDatabase({
+        'People': _people(2),
+        'Empty': [
+          ['id'],
+        ],
+      });
+    final focus = FocusNode();
+    addTearDown(focus.dispose);
+    Future<int> found(String text) async {
+      focus.requestFocus();
+      await tester.pump();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.meta);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.meta);
+      await tester.pumpAndSettle();
+      final bar = find.byType(FileFindBar);
+      if (bar.evaluate().isEmpty) return -1;
+      final field = find.descendant(
+        of: bar,
+        matching: find.byType(EditableText),
+      );
+      await tester.enterText(field, text);
+      await tester.pumpAndSettle();
+      final count = find.textContaining(RegExp(r'^\d+/\d+$'));
+      return int.parse(tester.widget<Text>(count).data!.split('/').last);
+    }
+
+    final files = await openFile(tester, session, 'a.txt', focus: focus);
+    expect(await found('needle'), 1);
+    files.open('b.epub');
+    await tester.pumpAndSettle();
+    expect(await found('needle'), -1);
+    files.open('a.zip');
+    await tester.pumpAndSettle();
+    await say(tester, pages.last, _opened([_entry('t.txt', size: 4)]));
+    expect(await found('needle'), -1);
+    await tap(tester, find.text('t.txt'));
+    await say(tester, pages.last, _read(0, utf8.encode('two needle needle')));
+    expect(await found('needle'), 2);
+    files.open('c.db');
+    await tester.pumpAndSettle();
+    expect(await found('Person'), 2);
+    await tap(tester, find.byTooltip('Close find'));
+    await tap(tester, find.text('People (2 rows)'));
+    await tap(tester, find.text('Empty (0 rows)'));
+    expect(await found('Person'), -1);
+  });
+
+  test('a message longer than its limit is never decoded', () {
+    expect(heard('{"type":"page"}'), {'type': 'page'});
+    expect(heard('{"type":"oversized"}'), isNull);
+    expect(heard('[${' ' * mostToldAtOnce}'), isNull);
+  });
+
+  testWidgets('a page that tells too much ends in words', (tester) async {
+    final pages = fakePages();
+    final session = FakeSession()..assets['a.zip'] = assetFile('<zip>');
+    await openFile(tester, session, 'a.zip');
+    pages.single.gone('preview-too-large');
+    await tester.pumpAndSettle();
+    expect(pages.single.closed, isTrue);
+    expectOne(find.text('This file has too much content to preview.'));
   });
 
   test('a file cannot end the script that carries it', () async {

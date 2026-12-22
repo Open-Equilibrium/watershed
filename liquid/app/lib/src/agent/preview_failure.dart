@@ -5,9 +5,13 @@ String previewFailure(String code) =>
     _failures[code] ?? 'Could not preview this file.';
 
 const _failures = {
+  'preview-too-large': 'This file has too much content to preview.',
   'file-load-failed': 'The file could not be loaded. Close it and try again.',
   'archive-too-many-entries': 'This archive contains more than 2,048 entries.',
   'archive-path-too-long': 'An archive path is too long to preview.',
+  'archive-names-too-long':
+      'The names in this archive are too long together to preview.',
+  'picture-unreadable': 'This picture is damaged or too large to preview.',
   'archive-expanded-too-large':
       'The expanded archive exceeds the preview size or compression ratio '
       'limit.',

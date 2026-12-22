@@ -1,5 +1,7 @@
 'use strict';
 const UDIF_TRAILER = 0x6b6f6c79;
+const MAX_SHOWN_TEXT = 1024 * 1024;
+const ARCHIVE_PICTURE = /\.(png|jpe?g|gif|webp|bmp)$/i;
 
 const inMemory = (bytes) => ({
   size: bytes.length,
@@ -10,7 +12,20 @@ const inMemory = (bytes) => ({
 const isDiskImage = (bytes) =>
   bytes.length >= SECTOR && viewOf(bytes).getUint32(bytes.length - SECTOR) === UDIF_TRAILER;
 
+function listing(entries) {
+  let letters = 0;
+  return entries.map(({ path, size, directory, modified, link }) => {
+    letters += path.length + (link?.length ?? 0);
+    if (letters > MAX_LISTED) refuse('archive-names-too-long');
+    return { path, size, ...(directory && { directory }), ...(modified && { modified }), ...(link && { link }) };
+  });
+}
+
 function startArchive({ name, bytes, size }, tell) {
+  const stage = document.createElement('main');
+  document.body.append(stage);
+  let address = null;
+  let turn = 0;
   let entries = [];
   let known;
   let asked = 0;
@@ -19,7 +34,8 @@ function startArchive({ name, bytes, size }, tell) {
     try {
       tell({ ...told, ...(await work()) });
     } catch (cause) {
-      tell({ ...told, failed: cause.code ?? 'preview-failed' });
+      const code = cause.code ?? 'preview-failed';
+      tell({ ...told, failed: code === 'damaged' ? 'archive-entry-damaged' : code });
     }
   };
   const fetch = (offset, length) =>
@@ -34,16 +50,43 @@ function startArchive({ name, bytes, size }, tell) {
       const source = bytes ? inMemory(bytes) : boundedSource(size, fetch);
       ({ volume, entries } = await readDiskImage(source));
     } else entries = readArchive(name, bytes);
-    return { volume, entries: entries.map(({ path, size, directory, modified, link }) => ({ path, size, directory, modified, link })) };
+    return { volume, entries: listing(entries) };
   });
+  const clear = () => {
+    turn++;
+    stage.replaceChildren();
+    if (address) URL.revokeObjectURL(address);
+    address = null;
+  };
+  const draw = async (content) => {
+    const mine = turn;
+    if (!imageSize(content)) refuse('picture-unreadable');
+    const src = URL.createObjectURL(new Blob([content]));
+    const picture = Object.assign(document.createElement('img'), { src, alt: '' });
+    try {
+      await picture.decode();
+    } catch {
+      URL.revokeObjectURL(src);
+      refuse('picture-unreadable');
+    }
+    if (mine !== turn) return URL.revokeObjectURL(src);
+    address = src;
+    return stage.replaceChildren(picture);
+  };
   return {
+    clear,
     read: (at, password) =>
       answer({ type: 'entry', at }, async () => {
+        clear();
         const word = password ?? known;
         try {
           const content = await entries[at].read(word);
           known = word;
-          return { content: toBase64(content) };
+          if (ARCHIVE_PICTURE.test(entries[at].path)) {
+            await draw(content);
+            return { picture: true };
+          }
+          return { content: toBase64(content.subarray(0, MAX_SHOWN_TEXT + 1)) };
         } catch (cause) {
           if (password === null && cause.code === 'password-incorrect') refuse('password-required');
           throw cause;

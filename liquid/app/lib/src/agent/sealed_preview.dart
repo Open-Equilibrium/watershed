@@ -58,7 +58,7 @@ mixin SealedPreview<W extends StatefulWidget> on State<W> {
       onMessage: (message) {
         if (mounted) answered(message);
       },
-      onGone: () => fail(previewFailure('')),
+      onGone: (code) => fail(previewFailure(code)),
     );
     setState(() => engine = started);
   }

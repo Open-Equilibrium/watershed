@@ -6,13 +6,16 @@ const MAX_LOOSE_MARKUP = 2 * 1024 * 1024;
 const MAX_ELEMENTS = 100000;
 const MAX_CHAPTER_ASSETS = 32 * 1024 * 1024;
 const MAX_ASSET_COUNT = 2048;
-const MAX_IMPORT_DEPTH = 5;
+const MAX_STYLE_SHEETS = 256;
+const MAX_STYLE_TEXT = 8 * 1024 * 1024;
 const MAX_TITLE = 120;
 const LINK = 'about:blank#link-';
 const OPS = 'http://www.idpf.org/2007/ops';
 const XLINK = 'http://www.w3.org/1999/xlink';
 const SVG = 'http://www.w3.org/2000/svg';
 const XHTML = 'http://www.w3.org/1999/xhtml';
+const CSS_LINK =
+  /@import\s+(?:url\(\s*)?(?:"([^"]*)"|'([^']*)'|([^\s"')]+))\s*\)?([^;]*);?|url\((?:\s*"([^"]*)"\s*|\s*'([^']*)'\s*|([^"'()]*))\)/gi;
 const IDPF_FONT = 'http://www.idpf.org/2008/embedding';
 const ADOBE_FONT = 'http://ns.adobe.com/pdf/enc#RC';
 const DROPPED = new Set(
@@ -155,7 +158,7 @@ function openBook(bytes, password) {
   const list = (base, href, label) => {
     const place = resolve(base, href);
     const title = shortTitle(label);
-    if (!place || !title) return;
+    if (!place || !title || (place.anchor?.length ?? 0) > MAX_PATH) return;
     const key = `${place.index}:${place.anchor ?? ''}`;
     if (contents.size < MAX_CHAPTERS && !contents.has(key)) contents.set(key, { ...place, title });
     chapters[place.index].title ??= title;
@@ -197,7 +200,19 @@ function openBook(bytes, password) {
     const made = new Map();
     const urls = [];
     let spent = 0;
+    let sheets = 0;
+    let styleText = 0;
 
+    const taken = (target, most) => {
+      const { size } = files.get(target);
+      if (made.size > MAX_ASSET_COUNT || size > Math.min(most, MAX_CHAPTER_ASSETS - spent)) return null;
+      spent += size;
+      try {
+        return load(target, size);
+      } catch {
+        return null;
+      }
+    };
     const stored = (content, type) => {
       const url = URL.createObjectURL(new Blob([content], { type }));
       urls.push(url);
@@ -206,17 +221,11 @@ function openBook(bytes, password) {
     const asset = (target, typeOf) => {
       if (target === null) return null;
       if (made.has(target)) return made.get(target);
-      if (made.size >= MAX_ASSET_COUNT) return null;
       made.set(target, null);
-      let content;
-      try {
-        content = reveal(target, load(target, MAX_CHAPTER_ASSETS - spent));
-      } catch {
-        return null;
-      }
-      const found = typeOf(content, target);
+      const read = taken(target, MAX_CHAPTER_ASSETS);
+      const content = read && reveal(target, read);
+      const found = content && typeOf(content, target);
       if (!found) return null;
-      spent += content.length;
       const url = stored(content, found);
       made.set(target, url);
       return url;
@@ -251,7 +260,10 @@ function openBook(bytes, password) {
       if (target === null) return null;
       const key = `captions:${target}`;
       if (!made.has(key)) {
-        const text = decoded(load(target, MAX_MARKUP));
+        made.set(key, null);
+        const read = taken(target, MAX_MARKUP);
+        if (!read) return null;
+        const text = decoded(read);
         const document = /^\s*WEBVTT/.test(text) ? null : parsedXml(text);
         const captions = document ? captionsOf(document.documentElement) : text;
         made.set(key, /^\s*WEBVTT/.test(captions) ? stored(captions, 'text/vtt') : null);
@@ -276,21 +288,31 @@ function openBook(bytes, password) {
       });
     };
 
-    const css = (text, base, depth = 0) =>
+    const sheet = (target, within = []) => {
+      if (target === null || within.includes(target) || ++sheets > MAX_STYLE_SHEETS) return '';
+      const { size } = files.get(target);
+      if (size > MAX_STYLE_TEXT - styleText) return '';
+      styleText += size;
+      try {
+        return css(decoded(load(target, size)), target, [...within, target]);
+      } catch {
+        return '';
+      }
+    };
+    const linkedPart = (base, written) => {
+      const href = written.replace(/\\(.)/g, '$1');
+      if (href.startsWith('#')) return `url("${href.replaceAll('"', '%22')}")`;
+      const found = embedded(href, 'image|font|application') ??
+        asset(locate(base, href), (content, target) => signed(FONT_TYPES)(content) ?? imageType(content, target));
+      return `url("${found ? found.replaceAll('"', '%22') : 'data:,'}")`;
+    };
+    const css = (text, base, within = null) =>
       text
-        .replace(/\/\*[\s\S]*?\*\//g, ' ')
-        .replace(/@import\s+(?:url\(\s*)?(?:"([^"]*)"|'([^']*)'|([^\s"')]+))\s*\)?([^;]*);?/gi, (_, first, second, third, condition) => {
-          const target = depth < MAX_IMPORT_DEPTH ? locate(base, first ?? second ?? third) : null;
-          if (target === null) return '';
-          const inner = css(decoded(load(target, MAX_MARKUP)), target, depth + 1);
-          return condition.trim() === '' ? inner : `@media ${condition}{${inner}}`;
-        })
-        .replace(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^"')]*))\s*\)/gi, (_, first, second, third) => {
-          const href = (first ?? second ?? third).replace(/\\(.)/g, '$1');
-          if (href.startsWith('#')) return `url("${href.replaceAll('"', '%22')}")`;
-          const found = embedded(href, 'image|font|application') ??
-            asset(locate(base, href), (content, target) => signed(FONT_TYPES)(content) ?? imageType(content, target));
-          return `url("${found ? found.replaceAll('"', '%22') : 'data:,'}")`;
+        .replace(/\/\*[\s\S]*?(?:\*\/|$)/g, ' ')
+        .replace(CSS_LINK, (_, double, single, bare, condition, url, quoted, plain) => {
+          if (condition === undefined) return linkedPart(base, url ?? quoted ?? plain.trim());
+          const inner = within ? sheet(locate(base, double ?? single ?? bare), within) : '';
+          return inner === '' || condition.trim() === '' ? inner : `@media ${condition}{${inner}}`;
         });
 
     const actions = [];
@@ -380,7 +402,7 @@ function openBook(bytes, password) {
       if (linked && (!rel.includes('stylesheet') || rel.includes('alternate'))) continue;
       const from = linked ? locate(path, node.getAttribute('href')) : path;
       if (from === null) continue;
-      styles.push({ media: node.getAttribute('media') ?? '', text: css(linked ? decoded(load(from, MAX_MARKUP)) : node.textContent, from) });
+      styles.push({ media: node.getAttribute('media') ?? '', text: linked ? sheet(from) : css(node.textContent, path, [path]) });
     }
     const drawing = source.documentElement.localName === 'svg' ? source.documentElement : null;
     const body = named(source, 'body')[0];

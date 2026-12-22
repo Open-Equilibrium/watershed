@@ -15,7 +15,7 @@ class FakePage implements SealedEngine {
 
   final String document;
   final ValueChanged<EngineMessage> tell;
-  final VoidCallback gone;
+  final ValueChanged<String> gone;
   final calls = <String>[];
   var closed = false;
 
@@ -54,8 +54,9 @@ Future<void> say(WidgetTester tester, FakePage page, EngineMessage said) async {
 Future<FilesController> openFile(
   WidgetTester tester,
   FakeSession session,
-  String path,
-) async {
+  String path, {
+  FocusNode? focus,
+}) async {
   final files = FilesController()..open(path);
   addTearDown(files.dispose);
   fileExplorer.value = false;
@@ -67,6 +68,7 @@ Future<FilesController> openFile(
         body: FilesPanel(
           session: session,
           files: files,
+          contentFocus: focus,
           onSaved: (_) {},
           onError: (_) {},
         ),

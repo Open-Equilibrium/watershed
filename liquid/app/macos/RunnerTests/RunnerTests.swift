@@ -90,8 +90,8 @@ class RunnerTests: XCTestCase {
           list.push(new Uint8Array(head.buffer), label);
           return head.byteLength + label.length;
         };
-        for (const [name, text] of files) {
-          const body = new TextEncoder().encode(text);
+        for (const [name, content] of files) {
+          const body = typeof content === 'string' ? new TextEncoder().encode(content) : content;
           add(names, name, body, 0x0201, true);
           at += add(parts, name, body, 0x0403, false) + body.length;
           parts.push(body);
@@ -122,7 +122,7 @@ class RunnerTests: XCTestCase {
           'media-type="application/xhtml+xml"/><item id="b" href="b.xhtml" ' +
           'media-type="application/xhtml+xml"/></manifest><spine><itemref idref="a"/>' +
           '<itemref idref="b"/></spine></package>'],
-        ['a.css', `p { color: rgb(1, 2, 3); background: url(${away}c.png) } @import url(${away}d.css);`],
+        ['a.css', `@import url(${away}d.css); @import "${away}e.css"; p { color: rgb(1, 2, 3); background: url(${away}c.png) }`],
         ['a.xhtml', `<html xmlns="http://www.w3.org/1999/xhtml"><head><title>One</title>
           <link rel="stylesheet" href="a.css"/><script>parent.ran = 'head'</` + `script>
           <meta http-equiv="refresh" content="0;url=${away}"/><base href="${away}"/></head>
@@ -157,6 +157,40 @@ class RunnerTests: XCTestCase {
         "1 Tag soupbold", "about:srcdoc", "about:blank#link-0", "about:blank#link-1",
         "about:srcdoc",
       ])
+  }
+
+  func testStyleSheetsThatImportEachOtherAreReadOnceAndWithinABudget() throws {
+    let told = try sealedPage(
+      ["unpack", "image_size", "epub_media", "epub", "reader"],
+      #"""
+      const chapter = (name, head) => [`${name}.xhtml`, `<html xmlns="http://www.w3.org/1999/xhtml">
+        <head><title>${name}</title>${head}</head><body><p id="p">Text</p></body></html>`];
+      const item = (name) => `<item id="${name}" href="${name}.xhtml" media-type="application/xhtml+xml"/>`;
+      const link = (name) => `<link rel="stylesheet" href="${name}.css"/>`;
+      const fan = Array.from({ length: 5 }, (_, at) => [`${at}.css`, `@import "${at + 1}.css";\n`.repeat(12)]);
+      const long = (part) => `<style>${part.repeat(200000)}</style>`;
+      const picture = document.createElement('canvas');
+      const pixel = fromBase64(picture.toDataURL('image/png').split(',')[1]);
+      const bytes = zipped([
+        ['META-INF/container.xml', '<container><rootfile full-path="book.opf"/></container>'],
+        ['book.opf', `<package><manifest>${item('ring')}${item('fan')}</manifest>
+          <spine><itemref idref="ring"/><itemref idref="fan"/></spine></package>`],
+        chapter('ring', link('a')), chapter('fan', link('0') + long('url(') + long('/*') + long('url( ')),
+        ['a.css', '@import "b.css"; p { color: rgb(1, 2, 3) }'], ['p.png', pixel],
+        ['b.css', '@import url(a.css); @import "b.css"; p { font-size: 33px; background: url( p.png ) }'],
+        ...fan, ['5.css', `p { color: red }${' '.repeat(100000)}`],
+      ]);
+      const engine = startReader({ bytes, name: 'Book', look: { dark: false } }, tell);
+      await next();
+      report((await next()).title);
+      const inner = () => document.querySelector('iframe').contentDocument;
+      const { color, fontSize, backgroundImage } = inner().defaultView.getComputedStyle(inner().getElementById('p'));
+      report(`${color} ${fontSize} ${backgroundImage.startsWith('url("blob:')}`);
+      const from = performance.now();
+      engine.show(1, null);
+      report(`${(await next()).title} ${performance.now() - from < 5000}`);
+      """#)
+    XCTAssertEqual(told, ["ring", "rgb(1, 2, 3) 33px true", "fan true", "about:srcdoc", "about:srcdoc"])
   }
 
   func testTheOfficeViewerOpensAWordFileAndReachesNoNetwork() throws {
@@ -224,15 +258,66 @@ class RunnerTests: XCTestCase {
 
   func testAnArchiveOpensInsideTheSealedPage() throws {
     let told = try sealedPage(
-      ["unpack", "disk", "archive"],
+      ["unpack", "disk", "image_size", "archive"],
       #"""
-      const bytes = zipped([['../notes/a.txt', 'one'], ['b.txt', 'two']]);
+      const canvas = Object.assign(document.createElement('canvas'), { width: 30, height: 20 });
+      const picture = fromBase64(canvas.toDataURL('image/png').split(',')[1]);
+      const huge = picture.slice();
+      new DataView(huge.buffer).setUint32(16, 60000);
+      new DataView(huge.buffer).setUint32(20, 60000);
+      const bytes = zipped([['../notes/a.txt', 'one'], ['b.txt', 'two'], ['c.png', picture], ['d.png', huge],
+        ['e.png', picture.slice(0, 40)]]);
       const engine = startArchive({ name: 'a.zip', bytes, size: bytes.length }, tell);
       report((await next()).entries.map(({ path, size }) => `${path} ${size}`).join(', '));
       engine.read(1);
       report(atob((await next()).content));
+      for (const at of [2, 3, 4, 1]) {
+        engine.read(at);
+        const { picture, failed, content } = await next();
+        const shown = document.querySelector('img');
+        report(`${picture ?? failed ?? atob(content)} ${shown?.naturalWidth}x${shown?.naturalHeight}`);
+      }
       """#)
-    XCTAssertEqual(told, ["notes/a.txt 3, b.txt 3", "two"])
+    XCTAssertEqual(
+      told.dropFirst(),
+      [
+        "two", "true 30x20", "picture-unreadable undefinedxundefined",
+        "picture-unreadable undefinedxundefined", "two undefinedxundefined",
+      ])
+    XCTAssertTrue(told.first?.hasPrefix("notes/a.txt 3, b.txt 3, c.png ") ?? false)
+  }
+
+  func testAClosedPreviewEndsAPageThatNeverStops() throws {
+    for script in ["", "for (;;);"] {
+      let webView = WKWebView(frame: .zero)
+      webView.loadHTMLString("<p>Text", baseURL: nil)
+      spin(until: { !webView.isLoading && pageProcessIdentifier(of: webView) != nil })
+      let process = try XCTUnwrap(pageProcessIdentifier(of: webView))
+      webView.evaluateJavaScript("setTimeout(() => { \(script) }); 0")
+      RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+      endPage(webView)
+      spin(until: { kill(process, 0) != 0 })
+      XCTAssertNotEqual(kill(process, 0), 0)
+      XCTAssertNil(pageProcessIdentifier(of: webView))
+    }
+    let early = WKWebView(frame: .zero)
+    early.loadHTMLString("<script>for (;;);</script>", baseURL: nil)
+    endPage(early)
+    RunLoop.main.run(until: Date().addingTimeInterval(3))
+    XCTAssertNil(pageProcessIdentifier(of: early))
+  }
+
+  func testAPageTellsNothingLongerThanItsLimit() throws {
+    let told = try sealedPage(
+      [],
+      #"""
+      const say = tellWithin(20, report);
+      say({ type: 'short' });
+      say({ type: 'much longer than that' });
+      const around = {};
+      say(Object.assign(around, { around }));
+      """#)
+    XCTAssertEqual(told, [#"{"type":"short"}"#, #"{"type":"oversized"}"#, #"{"type":"oversized"}"#])
   }
 
   func testALinkWaitsUntilLiquidListensAndLaterOnesArriveAtOnce() throws {
