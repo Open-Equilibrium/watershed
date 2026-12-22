@@ -654,7 +654,7 @@ fn an_agent_neither_adds_nor_drops_a_table_it_may_not_read() {
     let (tickets, requests) = (desk.tickets.id.clone(), desk.requests.id.clone());
     let dropped = choose(&mut desk, vec![tickets.clone()]);
     assert!(matches!(dropped, Err(Error::Denied { ref table, .. }) if table.is_empty()));
-    desk.choose(&[tickets.clone()]);
+    desk.choose(std::slice::from_ref(&tickets));
     let added = choose(&mut desk, vec![tickets.clone(), requests.clone()]);
     assert!(matches!(added, Err(Error::Denied { ref table, .. }) if table.is_empty()));
     let mut grants = read_only(&[&product, &support]);

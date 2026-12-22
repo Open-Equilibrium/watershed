@@ -83,7 +83,14 @@ fn sheet(w: &mut Workspace<MemoryStore>, page: &PageId, name: &str, rows: usize)
     let Some(Created::Block { block: id, .. }) = apply(w, add) else {
         panic!("a Table")
     };
-    let mut fields = vec![w.database(&id).unwrap().unwrap().fields[0].id.clone()];
+    let mut fields = vec![
+        w.database(&id)
+            .expect("the Table is read")
+            .expect("the Table exists")
+            .fields[0]
+            .id
+            .clone(),
+    ];
     for (name, kind) in [
         ("Status", FieldKind::Select),
         ("Cost", FieldKind::Number),
@@ -233,7 +240,8 @@ fn observe(
 }
 
 fn workspace() -> (Workspace<MemoryStore>, PageId) {
-    let mut w = Workspace::create(PersonId::new("observer"), MemoryStore::default()).unwrap();
+    let mut w = Workspace::create(PersonId::new("observer"), MemoryStore::default())
+        .expect("a new in-memory Workspace opens");
     let area = Mutation::CreateArea {
         id: None,
         name: "Work".into(),
@@ -262,8 +270,12 @@ fn one_table() {
         descending: false,
     };
     let by = table.clone();
-    let rows: Read = Box::new(move |w, query| w.rows(&by, query).unwrap().count);
-    let groups: Read = Box::new(move |w, query| w.groups(&table, query, &status).unwrap().len());
+    let rows: Read = Box::new(move |w, query| w.rows(&by, query).expect("the rows are read").count);
+    let groups: Read = Box::new(move |w, query| {
+        w.groups(&table, query, &status)
+            .expect("the groups are read")
+            .len()
+    });
     observe("one Table", &mut w, &[sheet], &sort, &rows, &groups);
 }
 
@@ -290,7 +302,9 @@ fn joined(shape: &str, sizes: &[usize]) {
         tables: sheets.iter().map(|sheet| sheet.id.clone()).collect(),
     };
     apply(&mut w, choose);
-    let shown = w.joined_tables(&Permission::Owner, &page, &view).unwrap();
+    let shown = w
+        .joined_tables(&Permission::Owner, &page, &view)
+        .expect("the View is read");
     let column = |name: &str| {
         let column = shown
             .columns
@@ -309,12 +323,12 @@ fn joined(shape: &str, sizes: &[usize]) {
         ((page.clone(), view.clone()), (page.clone(), view.clone()));
     let rows: Read = Box::new(move |w, query| {
         w.joined_rows(&Permission::Owner, &at.0, &at.1, query)
-            .unwrap()
+            .expect("the View is read")
             .count
     });
     let groups: Read = Box::new(move |w, query| {
         w.joined_groups(&Permission::Owner, &by.0, &by.1, query, &status)
-            .unwrap()
+            .expect("the View is read")
             .len()
     });
     observe(shape, &mut w, &sheets, &sort, &rows, &groups);
