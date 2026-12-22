@@ -24508,6 +24508,7 @@ impl SseDecode for crate::api::usage::BridgeUsageSource {
         let mut var_hostId = <String>::sse_decode(deserializer);
         let mut var_provider = <String>::sse_decode(deserializer);
         let mut var_homePath = <String>::sse_decode(deserializer);
+        let mut var_shownPath = <String>::sse_decode(deserializer);
         let mut var_volumeId = <String>::sse_decode(deserializer);
         let mut var_physicalSourceId = <Option<String>>::sse_decode(deserializer);
         let mut var_status = <String>::sse_decode(deserializer);
@@ -24519,6 +24520,7 @@ impl SseDecode for crate::api::usage::BridgeUsageSource {
             host_id: var_hostId,
             provider: var_provider,
             home_path: var_homePath,
+            shown_path: var_shownPath,
             volume_id: var_volumeId,
             physical_source_id: var_physicalSourceId,
             status: var_status,
@@ -38883,6 +38885,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::usage::BridgeUsageSource {
             self.host_id.into_into_dart().into_dart(),
             self.provider.into_into_dart().into_dart(),
             self.home_path.into_into_dart().into_dart(),
+            self.shown_path.into_into_dart().into_dart(),
             self.volume_id.into_into_dart().into_dart(),
             self.physical_source_id.into_into_dart().into_dart(),
             self.status.into_into_dart().into_dart(),
@@ -44604,6 +44607,7 @@ impl SseEncode for crate::api::usage::BridgeUsageSource {
         <String>::sse_encode(self.host_id, serializer);
         <String>::sse_encode(self.provider, serializer);
         <String>::sse_encode(self.home_path, serializer);
+        <String>::sse_encode(self.shown_path, serializer);
         <String>::sse_encode(self.volume_id, serializer);
         <Option<String>>::sse_encode(self.physical_source_id, serializer);
         <String>::sse_encode(self.status, serializer);

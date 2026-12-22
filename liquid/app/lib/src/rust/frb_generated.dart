@@ -20575,19 +20575,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeUsageSource dco_decode_bridge_usage_source(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 10)
-      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
+    if (arr.length != 11)
+      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
     return BridgeUsageSource(
       hostId: dco_decode_String(arr[0]),
       provider: dco_decode_String(arr[1]),
       homePath: dco_decode_String(arr[2]),
-      volumeId: dco_decode_String(arr[3]),
-      physicalSourceId: dco_decode_opt_String(arr[4]),
-      status: dco_decode_String(arr[5]),
-      malformedRecords: dco_decode_i_64(arr[6]),
-      distinctSessions: dco_decode_i_64(arr[7]),
-      message: dco_decode_opt_String(arr[8]),
-      refreshing: dco_decode_bool(arr[9]),
+      shownPath: dco_decode_String(arr[3]),
+      volumeId: dco_decode_String(arr[4]),
+      physicalSourceId: dco_decode_opt_String(arr[5]),
+      status: dco_decode_String(arr[6]),
+      malformedRecords: dco_decode_i_64(arr[7]),
+      distinctSessions: dco_decode_i_64(arr[8]),
+      message: dco_decode_opt_String(arr[9]),
+      refreshing: dco_decode_bool(arr[10]),
     );
   }
 
@@ -29319,6 +29320,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_hostId = sse_decode_String(deserializer);
     var var_provider = sse_decode_String(deserializer);
     var var_homePath = sse_decode_String(deserializer);
+    var var_shownPath = sse_decode_String(deserializer);
     var var_volumeId = sse_decode_String(deserializer);
     var var_physicalSourceId = sse_decode_opt_String(deserializer);
     var var_status = sse_decode_String(deserializer);
@@ -29330,6 +29332,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       hostId: var_hostId,
       provider: var_provider,
       homePath: var_homePath,
+      shownPath: var_shownPath,
       volumeId: var_volumeId,
       physicalSourceId: var_physicalSourceId,
       status: var_status,
@@ -38632,6 +38635,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.hostId, serializer);
     sse_encode_String(self.provider, serializer);
     sse_encode_String(self.homePath, serializer);
+    sse_encode_String(self.shownPath, serializer);
     sse_encode_String(self.volumeId, serializer);
     sse_encode_opt_String(self.physicalSourceId, serializer);
     sse_encode_String(self.status, serializer);

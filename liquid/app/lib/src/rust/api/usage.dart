@@ -494,6 +494,7 @@ class BridgeUsageSource {
   final String hostId;
   final String provider;
   final String homePath;
+  final String shownPath;
   final String volumeId;
   final String? physicalSourceId;
   final String status;
@@ -506,6 +507,7 @@ class BridgeUsageSource {
     required this.hostId,
     required this.provider,
     required this.homePath,
+    required this.shownPath,
     required this.volumeId,
     this.physicalSourceId,
     required this.status,
@@ -520,6 +522,7 @@ class BridgeUsageSource {
       hostId.hashCode ^
       provider.hashCode ^
       homePath.hashCode ^
+      shownPath.hashCode ^
       volumeId.hashCode ^
       physicalSourceId.hashCode ^
       status.hashCode ^
@@ -536,6 +539,7 @@ class BridgeUsageSource {
           hostId == other.hostId &&
           provider == other.provider &&
           homePath == other.homePath &&
+          shownPath == other.shownPath &&
           volumeId == other.volumeId &&
           physicalSourceId == other.physicalSourceId &&
           status == other.status &&
