@@ -97,7 +97,7 @@ class _TablePageState extends State<TablePage> with NamedState<TablePage> {
       );
       final shown = <_Shown>[];
       for (final at in answer.shown) {
-        final (area, title) = _pageOf(at.page);
+        final (area, title) = await _pageOf(at.page);
         if (area == null) continue;
         shown.add((
           area: area,
@@ -112,12 +112,13 @@ class _TablePageState extends State<TablePage> with NamedState<TablePage> {
     }
   }
 
-  (String?, String) _pageOf(String page) {
+  Future<(String?, String)> _pageOf(String page) async {
     for (final area in widget.state.areas.value) {
       final found = widget.state.pages(area.id).value.byId(page);
       if (found != null) return (area.id, found.title);
     }
-    return (null, '');
+    final row = await widget.state.rowPages.find(page);
+    return (row?.area, row?.title ?? '');
   }
 
   Future<void> _purge() async {
@@ -128,22 +129,32 @@ class _TablePageState extends State<TablePage> with NamedState<TablePage> {
       action: 'Delete earlier versions',
       text:
           'The Table stays as it is now. Its earlier versions, and the '
-          'rows and values only they still hold, leave this device for '
-          'good. History keeps its entries without their content, and none '
+          'rows, their Pages and the values only they still hold, leave '
+          'this device for good. History keeps its entries without their content, and none '
           'of them can be reverted afterwards.',
     );
     if (!confirmed || !mounted) return;
     await widget.state.purge('the earlier versions', table: widget.table);
   }
 
-  Future<({int rows, List<BridgeDependent> dependents})> _counts() async => (
-    rows: (await widget.state.read(
-      query(BridgeQueryKind.rows, block: widget.table, limit: 0),
-    )).count,
-    dependents: (await widget.state.read(
+  Future<({int rows, int pages, List<BridgeDependent> dependents})>
+  _counts() async {
+    final dependents = await widget.state.read(
       query(BridgeQueryKind.tableDependents, block: widget.table),
-    )).dependents,
-  );
+    );
+    return (
+      rows: (await widget.state.read(
+        query(BridgeQueryKind.rows, block: widget.table, limit: 0),
+      )).count,
+      pages: dependents.count,
+      dependents: dependents.dependents,
+    );
+  }
+
+  String _going(int rows, int pages) => switch (pages) {
+    0 => 'Its ${rowCount(rows)} go with it',
+    _ => 'Its ${rowCount(rows)} go with it, $pages of them with a Page',
+  };
 
   Future<void> _delete() async {
     final title = 'Delete the Table “${titled(_table?.name ?? '')}”?';
@@ -161,8 +172,8 @@ class _TablePageState extends State<TablePage> with NamedState<TablePage> {
           children: [
             Text(
               views == 0
-                  ? 'Its ${rowCount(counts.rows)} go with it.'
-                  : 'Its ${rowCount(counts.rows)} go with it, and so do its '
+                  ? '${_going(counts.rows, counts.pages)}.'
+                  : '${_going(counts.rows, counts.pages)}, and so do its '
                         '$views ${views == 1 ? 'View' : 'Views'} on '
                         '${_list(pages.toList())}.',
               style: DangerDialog.text(context),
@@ -342,10 +353,8 @@ class _TablePageState extends State<TablePage> with NamedState<TablePage> {
                       if (_shown.isNotEmpty) ...[
                         _ShownIn(
                           shown: _shown,
-                          onOpen: (shown) => widget.state.open.value = OpenPage(
-                            shown.area,
-                            shown.page,
-                          ),
+                          onOpen: (shown) =>
+                              unawaited(widget.state.openPageById(shown.page)),
                         ),
                         const SizedBox(height: WsMetrics.space4),
                       ],

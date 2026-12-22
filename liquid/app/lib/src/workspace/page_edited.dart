@@ -19,11 +19,13 @@ class PageEdited extends StatefulWidget {
     super.key,
     required this.views,
     required this.area,
+    this.table,
     required this.agents,
   });
 
   final PageViews views;
   final String area;
+  final String? table;
   final List<HostAgent> agents;
 
   @override
@@ -58,6 +60,14 @@ class _PageEditedState extends State<PageEdited> {
           _changed();
         }, onError: _failed),
       );
+    if (widget.table case final table?) {
+      _subscriptions.add(
+        follow(
+          state.workspace,
+          BridgeResource(kind: BridgeResourceKind.table, block: table),
+        ).skip(1).listen((_) => _changed(), onError: _failed),
+      );
+    }
     unawaited(_read());
   }
 

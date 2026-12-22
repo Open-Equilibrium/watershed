@@ -74,7 +74,9 @@ extension _FakeQueries on FakeWorkspace {
       List<BridgeDependent> dependents = const [],
       List<BridgeAppEntry> apps = const [],
       BridgeApp? app,
+      BridgeRowPage? rowPage,
     }) => BridgeAnswer(
+      rowPage: rowPage,
       apps: apps,
       app: app,
       proposals: proposals,
@@ -142,7 +144,11 @@ extension _FakeQueries on FakeWorkspace {
             : const [],
       ),
       BridgeQueryKind.tableDependents => answer(
-        dependents: dependents[query.block] ?? const [],
+        count: [
+          for (final row in rows[query.block] ?? const <BridgeRow>[])
+            if (rowWritten(row.id)) row,
+        ].length,
+        dependents: dependents[query.row ?? query.block] ?? const [],
       ),
       BridgeQueryKind.blockMarkdown => answer(text: texts[query.block] ?? ''),
       BridgeQueryKind.code => answer(
@@ -214,11 +220,20 @@ extension _FakeQueries on FakeWorkspace {
               BridgeResource(kind: BridgeResourceKind.table, block: token[1]),
         }.toList(),
       ),
+      BridgeQueryKind.rowPage => () {
+        final place = _rowPlace(query);
+        return answer(
+          rowPage: place,
+          text: place == null || !place.written
+              ? null
+              : textsOf(place.page).firstOrNull ?? '',
+        );
+      }(),
       BridgeQueryKind.rows => () {
         final shown = _shownRows(query);
         return answer(
           count: shown.length,
-          rows: window(shown),
+          rows: [for (final row in window(shown)) _withPage(row)],
           totals: [for (final total in query.totals) _total(shown, total)],
         );
       }(),
@@ -343,6 +358,7 @@ extension _FakeQueries on FakeWorkspace {
               found: BridgeFound.text,
               id: view.block,
               page: page,
+              rowPage: _rowPlaceOf(page),
               text: paragraphsOf(view.block).join('\n'),
             ),
       for (final MapEntry(key: table, value: shown) in rows.entries)
@@ -351,6 +367,7 @@ extension _FakeQueries on FakeWorkspace {
             BridgeHit(
               found: BridgeFound.row,
               id: '$table/${row.id}',
+              rowPage: _rowPlaceOf(rowPageOf(row.id)),
               text: _rowText(table, row),
             ),
       for (final MapEntry(key: page, value: shown) in views.entries)
@@ -381,6 +398,67 @@ extension _FakeQueries on FakeWorkspace {
     ].where((text) => text.isNotEmpty).join(', ');
   }
 
+  BridgeRowPage? _rowPlace(BridgeQuery query) =>
+      _rowPlaceOf(query.page ?? rowPageOf(query.row!));
+
+  BridgeRowPage? _rowPlaceOf(String page) {
+    for (final table in tables) {
+      for (final row in rows[table.id] ?? const <BridgeRow>[]) {
+        if (rowPageOf(row.id) != page) continue;
+        views.putIfAbsent(page, () => []);
+        return BridgeRowPage(
+          page: page,
+          area: table.area,
+          table: table.id,
+          row: row.id,
+          title: _titleOfRow(table.id, row.id),
+          written: rowWritten(row.id),
+        );
+      }
+    }
+    return null;
+  }
+
+  String _titleOfRow(String table, String id) {
+    final first = databases[table]?.fields.firstOrNull?.id;
+    return rows[table]!
+            .firstWhere((row) => row.id == id)
+            .cells
+            .where((cell) => cell.field == first)
+            .firstOrNull
+            ?.value
+            .text ??
+        '';
+  }
+
+  BridgeRow _withPage(BridgeRow row) => BridgeRow(
+    id: row.id,
+    cells: [
+      for (final cell in row.cells)
+        cell.value.links.isEmpty
+            ? cell
+            : BridgeFieldCell(
+                field: cell.field,
+                value: BridgeCell(
+                  kind: cell.value.kind,
+                  number: 0,
+                  checked: false,
+                  files: const [],
+                  links: [
+                    for (final link in cell.value.links)
+                      BridgeLinkedRow(
+                        id: link.id,
+                        name: link.name,
+                        page: rowWritten(link.id),
+                      ),
+                  ],
+                ),
+              ),
+    ],
+    computed: row.computed,
+    page: rowWritten(row.id),
+  );
+
   List<BridgeGroup> _groups(BridgeQuery query) {
     final field = databases[query.block]!.fields.firstWhere(
       (field) => field.id == query.field,
@@ -388,6 +466,7 @@ extension _FakeQueries on FakeWorkspace {
     final shown = _shownRows(
       BridgeQuery(
         kind: BridgeQueryKind.rows,
+        page: query.page,
         block: query.block,
         start: 0,
         limit: 0,
@@ -427,7 +506,9 @@ extension _FakeQueries on FakeWorkspace {
           BridgeGroup(
             value: value,
             count: within(value).length,
-            rows: within(value).take(query.limit).toList(),
+            rows: [
+              for (final row in within(value).take(query.limit)) _withPage(row),
+            ],
             totals: [
               for (final total in query.totals) _total(within(value), total),
             ],
@@ -446,6 +527,8 @@ extension _FakeQueries on FakeWorkspace {
           cell?.text != null &&
               cell!.text!.compareTo(value!.text!) >= 0 &&
               cell.text!.compareTo(filter.until!) <= 0,
+        BridgeMatch.thisRow =>
+          cell?.links.any((link) => rowPageOf(link.id) == query.page) ?? false,
         BridgeMatch.empty => cell == null,
         BridgeMatch.notEmpty => cell != null,
         BridgeMatch.contains =>
@@ -489,7 +572,8 @@ extension _FakeQueries on FakeWorkspace {
     );
     final shown = [
       for (final row in rows[query.block] ?? const <BridgeRow>[])
-        if (query.filters.every((filter) => passes(row, filter)) &&
+        if ((query.row == null || row.id == query.row) &&
+            query.filters.every((filter) => passes(row, filter)) &&
             (query.within == null || passes(row, query.within!)) &&
             (search.isEmpty || found(row)))
           row,

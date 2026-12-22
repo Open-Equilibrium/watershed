@@ -139,8 +139,8 @@ class ItemTile extends StatelessWidget {
   void Function(String page)? get _openPage {
     final workspace = this.workspace;
     if (workspace == null) return null;
-    return (page) {
-      if (!workspace.openPageById(page)) {
+    return (page) async {
+      if (!await workspace.openPageById(page)) {
         workspace.report('This Page is no longer in the Workspace.');
       }
     };

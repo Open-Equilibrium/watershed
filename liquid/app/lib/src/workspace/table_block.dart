@@ -32,7 +32,9 @@ import 'lookup.dart';
 import 'media_block.dart';
 import 'page_icon.dart';
 import 'row_menu.dart';
-import 'row_popover.dart';
+import 'link_menu.dart';
+import 'row_delete.dart';
+import 'row_page_mark.dart';
 import 'table_cells.dart';
 import 'table_data.dart';
 import 'table_query.dart';
@@ -94,6 +96,7 @@ class _TableBlockState extends NamedBlockState<TableBlock> implements CellDrop {
   late final _rows = TableRows(
     state: _state,
     block: _block,
+    page: _table.onPage,
     setup: () => _rowsSetup,
     report: _report,
   );
@@ -132,13 +135,10 @@ class _TableBlockState extends NamedBlockState<TableBlock> implements CellDrop {
     addOption: _addOption,
     attach: (sources, progress) => attachAll(_state, sources, progress),
     save: (file) => saveCopy(_state, file),
-    pressed: (event, command) => Keymap.of(context)
-        .bindings(command)
-        .any(
-          (keys) => keys.activator.accepts(event, HardwareKeyboard.instance),
-        ),
+    pressed: (event, command) => Keymap.of(context).pressed(event, command),
     insertBelow: (row) => unawaited(_insertRow(row)),
     removeRow: (row) => unawaited(_removeRow(row)),
+    openRow: _openRow,
     linkMenu: (field, row, done) => LinkMenu(
       key: ValueKey('link menu ${field.id}'),
       data: _data(_database!, _cells.numbers, _cells.days),
@@ -265,7 +265,11 @@ class _TableBlockState extends NamedBlockState<TableBlock> implements CellDrop {
   }
 
   void _lookUpRow() {
-    final row = widget.row;
+    final row =
+        widget.row ??
+        (_shownTab.layout == BridgeLayout.table
+            ? _state.returnsTo(_page, _block)
+            : null);
     if (row == null) return;
     _pendingRow = row;
     afterBuild(_findPendingRow);
@@ -357,6 +361,7 @@ class _TableBlockState extends NamedBlockState<TableBlock> implements CellDrop {
     idAt: (index) async => (await _rows.load(index))?.id,
     insert: _insertRow,
     remove: _removeRow,
+    open: _openRow,
   )..addListener(_menusChanged);
 
   final _linkedFields = <String, List<Suggestion>>{};

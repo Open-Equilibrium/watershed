@@ -563,6 +563,16 @@ enum Command {
     Area.table,
     Keys(LogicalKeyboardKey.enter, shift: true),
   ),
+  openRow(
+    'Open the selected row as a Page',
+    Area.table,
+    Keys(LogicalKeyboardKey.space),
+  ),
+  openRowInNewTab(
+    'Open the row as a Page in a new tab, or from its card',
+    Area.table,
+    Keys(LogicalKeyboardKey.enter, meta: true),
+  ),
   deleteRow(
     'Delete the selected row',
     Area.table,
@@ -742,6 +752,9 @@ class ShortcutSettings {
     for (final keys in changes[command] ?? _defaults(command))
       if (liquidKey || !keys.liquid) keys,
   ];
+
+  bool pressed(KeyEvent event, Command command) => bindings(command)
+      .any((keys) => keys.activator.accepts(event, HardwareKeyboard.instance));
 
   Map<ShortcutActivator, VoidCallback> bind(
     Map<Command, VoidCallback> actions,
