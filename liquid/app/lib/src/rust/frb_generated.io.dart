@@ -1402,6 +1402,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeModelFavorite dco_decode_bridge_model_favorite(dynamic raw);
 
   @protected
+  BridgeModelLabel dco_decode_bridge_model_label(dynamic raw);
+
+  @protected
   BridgeModelOption dco_decode_bridge_model_option(dynamic raw);
 
   @protected
@@ -1516,6 +1519,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeProvider dco_decode_bridge_provider(dynamic raw);
+
+  @protected
+  BridgeProviderLabel dco_decode_bridge_provider_label(dynamic raw);
 
   @protected
   BridgeProviderLimits dco_decode_bridge_provider_limits(dynamic raw);
@@ -2439,6 +2445,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BridgeModelFavorite> dco_decode_list_bridge_model_favorite(dynamic raw);
 
   @protected
+  List<BridgeModelLabel> dco_decode_list_bridge_model_label(dynamic raw);
+
+  @protected
   List<BridgeModelOption> dco_decode_list_bridge_model_option(dynamic raw);
 
   @protected
@@ -2500,6 +2509,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeProvider> dco_decode_list_bridge_provider(dynamic raw);
+
+  @protected
+  List<BridgeProviderLabel> dco_decode_list_bridge_provider_label(dynamic raw);
 
   @protected
   List<BridgeProviderLimits> dco_decode_list_bridge_provider_limits(
@@ -4989,6 +5001,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeModelLabel sse_decode_bridge_model_label(SseDeserializer deserializer);
+
+  @protected
   BridgeModelOption sse_decode_bridge_model_option(
     SseDeserializer deserializer,
   );
@@ -5141,6 +5156,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeProvider sse_decode_bridge_provider(SseDeserializer deserializer);
+
+  @protected
+  BridgeProviderLabel sse_decode_bridge_provider_label(
+    SseDeserializer deserializer,
+  );
 
   @protected
   BridgeProviderLimits sse_decode_bridge_provider_limits(
@@ -6406,6 +6426,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<BridgeModelLabel> sse_decode_list_bridge_model_label(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<BridgeModelOption> sse_decode_list_bridge_model_option(
     SseDeserializer deserializer,
   );
@@ -6495,6 +6520,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeProvider> sse_decode_list_bridge_provider(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BridgeProviderLabel> sse_decode_list_bridge_provider_label(
     SseDeserializer deserializer,
   );
 
@@ -9724,6 +9754,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bridge_model_label(
+    BridgeModelLabel self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_model_option(
     BridgeModelOption self,
     SseSerializer serializer,
@@ -9921,6 +9957,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_provider(
     BridgeProvider self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_provider_label(
+    BridgeProviderLabel self,
     SseSerializer serializer,
   );
 
@@ -11587,6 +11629,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_bridge_model_label(
+    List<BridgeModelLabel> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_bridge_model_option(
     List<BridgeModelOption> self,
     SseSerializer serializer,
@@ -11697,6 +11745,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_provider(
     List<BridgeProvider> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_provider_label(
+    List<BridgeProviderLabel> self,
     SseSerializer serializer,
   );
 

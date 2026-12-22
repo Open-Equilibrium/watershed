@@ -1635,6 +1635,9 @@ class BridgeThreadSummary {
   final List<BridgeLinkedPullRequest>? links;
   final List<BridgeLinkedIssue>? issues;
   final BridgeThreadSignals signals;
+  final String? provider;
+  final String? model;
+  final List<String> earlierProviders;
 
   const BridgeThreadSummary({
     required this.id,
@@ -1652,6 +1655,9 @@ class BridgeThreadSummary {
     this.links,
     this.issues,
     required this.signals,
+    this.provider,
+    this.model,
+    this.earlierProviders = const [],
   });
 
   @override
@@ -1670,7 +1676,10 @@ class BridgeThreadSummary {
       pullRequest.hashCode ^
       links.hashCode ^
       issues.hashCode ^
-      signals.hashCode;
+      signals.hashCode ^
+      provider.hashCode ^
+      model.hashCode ^
+      earlierProviders.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1691,7 +1700,10 @@ class BridgeThreadSummary {
           pullRequest == other.pullRequest &&
           links == other.links &&
           issues == other.issues &&
-          signals == other.signals;
+          signals == other.signals &&
+          provider == other.provider &&
+          model == other.model &&
+          earlierProviders == other.earlierProviders;
 }
 
 enum BridgeThreadUndo { settle, snooze, unpin }

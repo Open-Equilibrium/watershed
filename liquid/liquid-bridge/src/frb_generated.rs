@@ -24437,9 +24437,12 @@ impl SseDecode for crate::api::host_notices::BridgeHostNotices {
             <Option<crate::api::host_notices::BridgeHostPressure>>::sse_decode(deserializer);
         let mut var_updates =
             <Vec<crate::api::host_notices::BridgeProviderUpdate>>::sse_decode(deserializer);
+        let mut var_providers =
+            <Vec<crate::api::host_notices::BridgeProviderLabel>>::sse_decode(deserializer);
         return crate::api::host_notices::BridgeHostNotices {
             pressure: var_pressure,
             updates: var_updates,
+            providers: var_providers,
         };
     }
 }
@@ -25785,6 +25788,18 @@ impl SseDecode for crate::api::session::BridgeModelFavorite {
     }
 }
 
+impl SseDecode for crate::api::host_notices::BridgeModelLabel {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_id = <String>::sse_decode(deserializer);
+        let mut var_name = <String>::sse_decode(deserializer);
+        return crate::api::host_notices::BridgeModelLabel {
+            id: var_id,
+            name: var_name,
+        };
+    }
+}
+
 impl SseDecode for crate::api::session::BridgeModelOption {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -26603,6 +26618,25 @@ impl SseDecode for crate::api::session::BridgeProvider {
             driver: var_driver,
             name: var_name,
             available: var_available,
+            models: var_models,
+        };
+    }
+}
+
+impl SseDecode for crate::api::host_notices::BridgeProviderLabel {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_instance = <String>::sse_decode(deserializer);
+        let mut var_driver = <String>::sse_decode(deserializer);
+        let mut var_name = <String>::sse_decode(deserializer);
+        let mut var_toldApart = <bool>::sse_decode(deserializer);
+        let mut var_models =
+            <Vec<crate::api::host_notices::BridgeModelLabel>>::sse_decode(deserializer);
+        return crate::api::host_notices::BridgeProviderLabel {
+            instance: var_instance,
+            driver: var_driver,
+            name: var_name,
+            told_apart: var_toldApart,
             models: var_models,
         };
     }
@@ -29298,6 +29332,9 @@ impl SseDecode for crate::api::session::BridgeThreadSummary {
         let mut var_issues =
             <Option<Vec<crate::api::git::BridgeLinkedIssue>>>::sse_decode(deserializer);
         let mut var_signals = <crate::api::session::BridgeThreadSignals>::sse_decode(deserializer);
+        let mut var_provider = <Option<String>>::sse_decode(deserializer);
+        let mut var_model = <Option<String>>::sse_decode(deserializer);
+        let mut var_earlierProviders = <Vec<String>>::sse_decode(deserializer);
         return crate::api::session::BridgeThreadSummary {
             id: var_id,
             title: var_title,
@@ -29314,6 +29351,9 @@ impl SseDecode for crate::api::session::BridgeThreadSummary {
             links: var_links,
             issues: var_issues,
             signals: var_signals,
+            provider: var_provider,
+            model: var_model,
+            earlier_providers: var_earlierProviders,
         };
     }
 }
@@ -31533,6 +31573,20 @@ impl SseDecode for Vec<crate::api::session::BridgeModelFavorite> {
     }
 }
 
+impl SseDecode for Vec<crate::api::host_notices::BridgeModelLabel> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::host_notices::BridgeModelLabel>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Vec<crate::api::session::BridgeModelOption> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -31788,6 +31842,20 @@ impl SseDecode for Vec<crate::api::session::BridgeProvider> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<crate::api::session::BridgeProvider>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::host_notices::BridgeProviderLabel> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::host_notices::BridgeProviderLabel>::sse_decode(
                 deserializer,
             ));
         }
@@ -40607,6 +40675,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::host_notices::BridgeHostNotic
         [
             self.pressure.into_into_dart().into_dart(),
             self.updates.into_into_dart().into_dart(),
+            self.providers.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -42270,6 +42339,27 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::session::BridgeModelFavorite>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::host_notices::BridgeModelLabel {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.id.into_into_dart().into_dart(),
+            self.name.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::host_notices::BridgeModelLabel
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::host_notices::BridgeModelLabel>
+    for crate::api::host_notices::BridgeModelLabel
+{
+    fn into_into_dart(self) -> crate::api::host_notices::BridgeModelLabel {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::session::BridgeModelOption {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -43298,6 +43388,30 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::session::BridgeProvider>
     for crate::api::session::BridgeProvider
 {
     fn into_into_dart(self) -> crate::api::session::BridgeProvider {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::host_notices::BridgeProviderLabel {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.instance.into_into_dart().into_dart(),
+            self.driver.into_into_dart().into_dart(),
+            self.name.into_into_dart().into_dart(),
+            self.told_apart.into_into_dart().into_dart(),
+            self.models.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::host_notices::BridgeProviderLabel
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::host_notices::BridgeProviderLabel>
+    for crate::api::host_notices::BridgeProviderLabel
+{
+    fn into_into_dart(self) -> crate::api::host_notices::BridgeProviderLabel {
         self
     }
 }
@@ -46876,6 +46990,9 @@ impl flutter_rust_bridge::IntoDart for crate::api::session::BridgeThreadSummary 
             self.links.into_into_dart().into_dart(),
             self.issues.into_into_dart().into_dart(),
             self.signals.into_into_dart().into_dart(),
+            self.provider.into_into_dart().into_dart(),
+            self.model.into_into_dart().into_dart(),
+            self.earlier_providers.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -50592,6 +50709,10 @@ impl SseEncode for crate::api::host_notices::BridgeHostNotices {
             serializer,
         );
         <Vec<crate::api::host_notices::BridgeProviderUpdate>>::sse_encode(self.updates, serializer);
+        <Vec<crate::api::host_notices::BridgeProviderLabel>>::sse_encode(
+            self.providers,
+            serializer,
+        );
     }
 }
 
@@ -51518,6 +51639,14 @@ impl SseEncode for crate::api::session::BridgeModelFavorite {
     }
 }
 
+impl SseEncode for crate::api::host_notices::BridgeModelLabel {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.id, serializer);
+        <String>::sse_encode(self.name, serializer);
+    }
+}
+
 impl SseEncode for crate::api::session::BridgeModelOption {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -52154,6 +52283,17 @@ impl SseEncode for crate::api::session::BridgeProvider {
         <String>::sse_encode(self.name, serializer);
         <bool>::sse_encode(self.available, serializer);
         <Vec<crate::api::session::BridgeModel>>::sse_encode(self.models, serializer);
+    }
+}
+
+impl SseEncode for crate::api::host_notices::BridgeProviderLabel {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.instance, serializer);
+        <String>::sse_encode(self.driver, serializer);
+        <String>::sse_encode(self.name, serializer);
+        <bool>::sse_encode(self.told_apart, serializer);
+        <Vec<crate::api::host_notices::BridgeModelLabel>>::sse_encode(self.models, serializer);
     }
 }
 
@@ -54156,6 +54296,9 @@ impl SseEncode for crate::api::session::BridgeThreadSummary {
         <Option<Vec<crate::api::git::BridgeLinkedPullRequest>>>::sse_encode(self.links, serializer);
         <Option<Vec<crate::api::git::BridgeLinkedIssue>>>::sse_encode(self.issues, serializer);
         <crate::api::session::BridgeThreadSignals>::sse_encode(self.signals, serializer);
+        <Option<String>>::sse_encode(self.provider, serializer);
+        <Option<String>>::sse_encode(self.model, serializer);
+        <Vec<String>>::sse_encode(self.earlier_providers, serializer);
     }
 }
 
@@ -55770,6 +55913,16 @@ impl SseEncode for Vec<crate::api::session::BridgeModelFavorite> {
     }
 }
 
+impl SseEncode for Vec<crate::api::host_notices::BridgeModelLabel> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::host_notices::BridgeModelLabel>::sse_encode(item, serializer);
+        }
+    }
+}
+
 impl SseEncode for Vec<crate::api::session::BridgeModelOption> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -55956,6 +56109,16 @@ impl SseEncode for Vec<crate::api::session::BridgeProvider> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::session::BridgeProvider>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::host_notices::BridgeProviderLabel> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::host_notices::BridgeProviderLabel>::sse_encode(item, serializer);
         }
     }
 }
