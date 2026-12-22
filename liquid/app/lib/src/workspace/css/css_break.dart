@@ -15,10 +15,8 @@ final _wideStops = '，、。．！？：；）］｝」』】〉》〕〗｠…
     .toSet();
 
 final _nonstarters = 'ゝゞヽヾ々〻゛゜・･〜‼⁇⁈⁉ﾞﾟ'.runes.toSet();
-final _small =
-    'ぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮヵヶーㇰㇱㇲㇳㇴㇵㇶㇷㇸㇹㇺㇻㇼㇽㇾㇿｧｨｩｪｫｬｭｮｯｰ'
-        .runes
-        .toSet();
+final _small = 'ぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮヵヶーㇰㇱㇲㇳㇴㇵㇶㇷㇸㇹㇺㇻㇼㇽㇾㇿｧｨｩｪｫｬｭｮｯｰ'.runes
+    .toSet();
 
 bool isBlank(int char) => char == _space || char == 0x09;
 

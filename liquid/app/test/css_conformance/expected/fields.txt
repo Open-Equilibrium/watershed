@@ -2654,3 +2654,56 @@ div.page 0 0 300 60
 1x -*100
 4x ff0*99 -
 1x -*100
+=== field-sizing-content 40f70b02
+# 400
+div.page 0 0 400 432
+ div 0 0 400 30
+  input 0 2 108 26
+ div 0 30 400 30
+  input 0 32 9 26
+ div 0 60 400 30
+  input 0 62 68 26
+ div 0 90 400 30
+  input 0 92 28 26
+ div 0 120 400 30
+  input.least 0 122 108 26
+ div 0 150 400 35
+  textarea 0 150 146 26
+ div 0 185 400 35
+  textarea 0 185 7 26
+ div 0 220 400 35
+  textarea 0 220 106 26
+ div.narrow 0 255 200 55
+  textarea 0 255 200 46
+ div.line 0 310 200 46
+  textarea 0 310 200 46
+ div.line 0 356 200 46
+  textarea.most 0 356 200 46
+ div 0 402 400 30
+  select 0 405 58 24
+# 400 2x
+div.page 0 0 400 432
+ div 0 0 400 30
+  input 0 2 108 26
+ div 0 30 400 30
+  input 0 32 9 26
+ div 0 60 400 30
+  input 0 62 68 26
+ div 0 90 400 30
+  input 0 92 28 26
+ div 0 120 400 30
+  input.least 0 122 108 26
+ div 0 150 400 35
+  textarea 0 150 146 26
+ div 0 185 400 35
+  textarea 0 185 7 26
+ div 0 220 400 35
+  textarea 0 220 106 26
+ div.narrow 0 255 200 55
+  textarea 0 255 200 46
+ div.line 0 310 200 46
+  textarea 0 310 200 46
+ div.line 0 356 200 46
+  textarea.most 0 356 200 46
+ div 0 402 400 30
+  select 0 405 58 24

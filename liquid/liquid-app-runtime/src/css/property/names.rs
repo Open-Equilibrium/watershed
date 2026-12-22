@@ -228,6 +228,7 @@ pub const KEYWORDS: &[(&str, &str)] = &[
     ),
     ("vector-effect", "none non-scaling-stroke"),
     ("mask-type", "luminance alpha"),
+    ("field-sizing", "fixed content"),
     (
         "transform-box",
         "content-box border-box fill-box stroke-box view-box",

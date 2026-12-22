@@ -1,4 +1,5 @@
 import 'css_control.dart';
+import 'css_fitting.dart';
 import 'css_kinds.dart';
 import 'css_box.dart';
 import 'css_motion.dart';
@@ -75,8 +76,10 @@ bool keepLayout(Box old, Box next) {
     if (a.kit != null && !same(a.kit, b.kit)) return false;
     if (a.style.zoom != b.style.zoom ||
         !same(a.style.layout, b.style.layout) ||
+        controlOf(a) != null && !same(a.style.words, b.style.words) ||
         !same(a.tabled, b.tabled) ||
         a.slides && shareOf(a) != shareOf(b) ||
+        fittedWords(a) != fittedWords(b) ||
         _sizing.any((name) => !same(a.props[name], b.props[name]))) {
       changed = true;
     }

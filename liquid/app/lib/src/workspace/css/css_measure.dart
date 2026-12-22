@@ -6,6 +6,7 @@ import 'css_beside.dart';
 import 'css_box.dart';
 import 'css_columns.dart';
 import 'css_control.dart';
+import 'css_fitting.dart';
 import 'css_flow.dart';
 import 'css_ink.dart';
 import 'css_layout.dart';
@@ -52,7 +53,8 @@ final class BoxMeasure implements LayoutHost {
     List<Band>? around,
   ) {
     if (controlOf(box) case final control?) {
-      final (size, baseline) = controlSize(box, control, shaper);
+      final (usual, baseline) = controlSize(box, control, shaper);
+      final size = fittedSize(box, shaper, knownWidth, width) ?? usual;
       return (
         width: knownWidth >= 0 ? knownWidth : size.width,
         height: size.height,

@@ -38,6 +38,9 @@ const _layoutNames = {
   'aspect-ratio',
   'float',
   'clear',
+  'appearance',
+  'field-sizing',
+  'scrollbar-width',
 };
 
 bool _forLayout(String name) =>
@@ -66,8 +69,14 @@ bool _forWords(String name) =>
       'text-align',
       'text-overflow',
       'line-clamp',
+      'text-indent',
+      'text-align-last',
+      'tab-size',
+      'hyphens',
+      'direction',
       'vertical-align',
     }.contains(name) ||
+    name.startsWith('text-wrap') ||
     name.startsWith('font-');
 
 const _inherited = [

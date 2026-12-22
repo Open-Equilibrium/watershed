@@ -350,8 +350,7 @@ class _UnseenThumb extends SliderComponentShape {
   final double wide;
 
   @override
-  Size getPreferredSize(bool isEnabled, bool isDiscrete) =>
-      Size.square(wide);
+  Size getPreferredSize(bool isEnabled, bool isDiscrete) => Size.square(wide);
 
   @override
   void paint(

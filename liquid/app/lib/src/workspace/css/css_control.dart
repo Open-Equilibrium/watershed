@@ -145,8 +145,11 @@ double textHeight(CssStyle style, TextShaper shaper) =>
           ? const Offset(16, 2) * style.zoom
           : Offset.zero;
       var wide = 0.0;
-      for (final option in optionsOf(box).where((option) => !option.heading)) {
-        final text = '${option.inside ? '    ' : ''}${option.label}';
+      final fits = style.str('field-sizing') == 'content';
+      for (final option in optionsOf(
+        box,
+      ).where((option) => fits ? option.chosen : !option.heading)) {
+        final text = '${option.inside && !fits ? '    ' : ''}${option.label}';
         wide = math.max(wide, shaper.shape(text, style).width);
       }
       final tall = hasLook(style)
