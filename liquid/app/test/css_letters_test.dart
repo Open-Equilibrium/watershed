@@ -1,6 +1,10 @@
 import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/workspace/css/css_fonts.dart';
 import 'package:liquid/src/workspace/css/css_halves.dart';
+import 'package:liquid/src/workspace/css/css_ink.dart';
+import 'package:liquid/src/workspace/css/css_shape.dart';
+import 'package:liquid/src/workspace/css/css_style.dart';
 import 'package:liquid/src/workspace/css/css_symbols.dart';
 
 void main() {
@@ -52,5 +56,29 @@ void main() {
       ],
       [1, 400, 622.2, 844.4],
     );
+  });
+
+  test('standing letters are as tall as the font Chromium takes for them', () {
+    const fonts = CssFonts();
+    double tall(String family, String letter, [String language = '']) =>
+        fonts.tallness([family], letter.runes.first, language);
+    expect(tall('system-ui', '文'), interfaceScale);
+    expect(tall('system-ui', '文', 'ja-JP'), 1);
+    expect(tall('system-ui', '한'), 1);
+    expect(tall('system-ui', '한', 'ko'), koreanTallness);
+    expect(tall('Georgia', '文'), 1);
+  });
+
+  test('wide signs side by side give up their empty half standing, too', () {
+    final shaper = TextShaper(
+      AppInk(fonts: const CssFonts(), images: (_) => null),
+    );
+    final style = CssStyle(const {
+      'font-size': 20,
+      'writing-mode': 'vertical-rl',
+    });
+    double tall(String text) => shaper.shape(text, style).width;
+    expect(tall('漢」「漢'), tall('漢漢漢漢') - 10);
+    expect(tall('漢」漢「'), tall('漢漢漢漢'));
   });
 }

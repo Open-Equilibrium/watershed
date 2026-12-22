@@ -357,6 +357,23 @@ final class CssFonts {
     );
   }
 
+  bool owns(List<Object?> faces, int code) =>
+      _lettered(code) && _covers(pick(faces, code).families.first, code);
+
+  double tallness(List<Object?> faces, int code, String language) {
+    final hangul = isHangul(code);
+    if (code < 0x2e80 && !hangul) return 1;
+    final families = pick(faces, code).families;
+    if (!hangul && families.any(isWide)) return 1;
+    final base = families.first;
+    if (language.startsWith('ko')) return koreanTallness;
+    if (hangul) {
+      return base == system || serifFonts.contains(base) ? 1 : koreanTallness;
+    }
+    final own = language.startsWith('ja') || language.startsWith('zh');
+    return base == system && !own ? interfaceScale : 1;
+  }
+
   bool ranged(List<Object?> faces) => faces.any(
     (entry) =>
         entry is List &&

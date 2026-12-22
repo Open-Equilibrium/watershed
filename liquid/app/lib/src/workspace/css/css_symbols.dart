@@ -1,6 +1,12 @@
 const emojiFont = 'Apple Color Emoji';
 const interfaceFont = 'Hiragino Sans';
 const interfaceScale = 0.9234375;
+const koreanTallness = 1.2;
+
+final _wide = RegExp('^(Hiragino|Yu|PingFang|Songti|Heiti|Kaiti|ST)');
+
+bool isWide(String family) =>
+    family != 'STIX Two Math' && _wide.hasMatch(family);
 
 const serifFonts = {
   'Times',
@@ -18,6 +24,11 @@ const serifFonts = {
   'Rockwell',
   'American Typewriter',
 };
+
+bool isHangul(int code) =>
+    code >= 0x1100 && code < 0x1200 ||
+    code >= 0x3130 && code < 0x3190 ||
+    code >= 0xac00 && code < 0xd7b0;
 
 const _always = {
   'Menlo': '⌨☄☘☠☢☣☦☪☮☸♟♾⚒⚔⚕⚖⚗⚙⚛⚜⚰⚱✉',

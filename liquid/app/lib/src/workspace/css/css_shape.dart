@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/widgets.dart';
 
 import 'css_fonts.dart';
+import 'css_halves.dart';
 import 'css_ink.dart';
 import 'css_limits.dart';
 import 'css_standing.dart';
@@ -397,19 +398,24 @@ final class TextShaper {
     Shaped Function(String text, CssStyle style) lay,
   ) {
     final runs = <StandingRun>[];
+    final halves = halved(text);
     var at = 0.0;
     final upright = style.str('text-orientation') == 'upright';
     for (final (from, to, stands) in standingRuns(text, upright: upright)) {
       final own = text.substring(from, to);
       final shaped = lay(own, stands ? style.upright : style.across);
       final (tall, rise) = stands ? _upright(own, style) : (0.0, 0.0);
-      final wide = stands ? tall + style.tracking : shaped.width;
+      final less = stands && halves.contains(from)
+          ? math.min(tall, style.fontSize) / 2
+          : 0.0;
+      final leads = opensWide(own.codeUnitAt(0));
+      final wide = stands ? tall - less + style.tracking : shaped.width;
       runs.add((
         from: from,
         to: to,
         at: at,
         wide: wide,
-        rise: rise,
+        rise: leads ? rise - less : rise,
         upright: stands,
         shaped: shaped,
       ));
@@ -439,9 +445,15 @@ final class TextShaper {
       (own.ascent * size).roundToDouble(),
       (own.descent * size).roundToDouble(),
     );
-    final packed = ink.fonts.pick(style.faces, code).face != null;
-    if (packed || !standsUp(code) && own != kana) return (up + down, up);
-    return (size, 0.88 * size);
+    final fonts = ink.fonts;
+    final packed = fonts.pick(style.faces, code).face != null;
+    final drawn = fonts.owns(style.faces, code);
+    if (packed || drawn || !standsUp(code) && own != kana) {
+      return (up + down, up);
+    }
+    final tall =
+        size * fonts.tallness(style.faces, code, style.str('font-locale'));
+    return (tall, tall / 2 + 0.38 * size);
   }
 
   Shaped strut(CssStyle style) => shape('x', style);
