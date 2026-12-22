@@ -81,7 +81,8 @@ final class _Words {
           part.rect.bottom,
         );
         var host = pieces[part.piece].host;
-        while (host.tag.startsWith('#') && host.parent != null) {
+        while ((host.tag.startsWith('#') || host.tag == '::first-letter') &&
+            host.parent != null) {
           host = host.parent!;
         }
         _add(lines.putIfAbsent(host, () => []), bounds(text, rect));

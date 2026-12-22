@@ -3,6 +3,7 @@ use super::container::Held;
 use super::counting::Counting;
 use super::elements::{At, Elements};
 use super::font_face::Descriptors;
+use super::letter::out_of_flow;
 use super::media::Screen;
 use super::parts::is_part;
 use super::selector::{Element, Generated};
@@ -89,6 +90,7 @@ pub struct Pass<'s, 't> {
     pub expanded: usize,
     pub at: usize,
     pub containers: Vec<Held>,
+    pub letter: Option<usize>,
     counting: Counting,
     sizes: &'t BTreeMap<u32, (f64, f64)>,
     canvases: Vec<Json>,
@@ -119,6 +121,7 @@ pub fn style(styles: &Styles, root: &Json, around: &Surroundings) -> Result<Json
         expanded: 0,
         at: 0,
         containers: Vec::new(),
+        letter: None,
         counting: Counting::default(),
         sizes: &around.containers,
         canvases: Vec::new(),
@@ -174,6 +177,7 @@ impl Pass<'_, '_> {
             .map(|(name, value)| (name.clone(), value.clone()))
             .collect();
         let held = self.containers.len();
+        let letter = self.heads(index, &computed);
         self.contain(index, &computed);
         let gone = computed
             .values
@@ -203,7 +207,7 @@ impl Pass<'_, '_> {
                 Some(_) => inner.next(),
                 None if shut => continue,
                 None => {
-                    children.push(child.clone());
+                    children.extend(self.lettered(child, &computed)?);
                     continue;
                 }
             };
@@ -222,6 +226,9 @@ impl Pass<'_, '_> {
             children.push(after);
         }
         self.containers.truncate(held);
+        if let Some(letter) = letter {
+            self.letter = letter;
+        }
         self.counting.leave();
         self.counting.hidden -= usize::from(gone);
         let mut made = json!({"type": node.tag, "id": index, "s": computed.id, "props": props, "children": children});
@@ -315,7 +322,7 @@ impl Pass<'_, '_> {
         });
     }
 
-    fn styled(
+    pub fn styled(
         &mut self,
         index: usize,
         generated: Option<Generated>,
@@ -377,10 +384,12 @@ impl Pass<'_, '_> {
         let Some(text) = self.words(&computed) else {
             return Ok(None);
         };
-        let children = if text.is_empty() {
-            json!([])
-        } else {
-            json!([text])
+        let children = match which {
+            _ if text.is_empty() => Vec::new(),
+            Generated::Before | Generated::After if !out_of_flow(&computed) => {
+                self.lettered(&json!(text), &computed)?
+            }
+            _ => vec![json!(text)],
         };
         Ok(Some(
             json!({"type": name, "s": computed.id, "props": {}, "children": children}),

@@ -12,6 +12,7 @@ mod faces;
 mod font_face;
 mod installed;
 mod layers;
+mod letter;
 mod media;
 mod parts;
 mod property;

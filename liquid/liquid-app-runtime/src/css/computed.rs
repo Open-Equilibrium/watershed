@@ -3,6 +3,7 @@ use super::colour::{self, Rgba};
 use super::controls::{is_decor, settle};
 use super::elements::At;
 use super::faces::{Face, Faces, Wish};
+use super::letter;
 use super::property::{
     INHERITED, Props, declare, is_inline_flow, is_shorthand, longhands, mirrored,
 };
@@ -296,6 +297,9 @@ impl Pass<'_, '_> {
         parent: &Computed,
     ) -> Result<Rc<Computed>, AppError> {
         let mut matched = self.matched(index, generated);
+        if generated == Some(Generated::FirstLetter) {
+            matched.retain(|held| letter::takes(&held.declaration.name));
+        }
         let mut text = String::new();
         if generated.is_none() {
             let (attributes, inline) = self.written(index);

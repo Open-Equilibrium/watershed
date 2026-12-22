@@ -1,0 +1,35 @@
+=== letter-basic paint=5
+p { margin: 0 0 8px; }
+p::first-letter { font-size: 40px; color: #c33; font-weight: bold; }
+.b::first-letter { background: #9cf; padding: 0 4px; margin-right: 6px; border: 1px solid #333; }
+---
+<div className="page"><p>Once upon a time there was a word that went on.</p><p className="b">  Twice as many words are here.</p></div>
+
+=== letter-drop-cap paint=5
+p { margin: 0 0 8px; width: 300px; }
+p::first-letter { float: left; font-size: 60px; line-height: 50px; padding-right: 8px; color: #36c; }
+---
+<div className="page"><p>Drop caps stand beside the first lines of a paragraph and the words go around them until they are past it.</p><p>Next one.</p></div>
+
+=== letter-punctuation
+p { margin: 0; }
+p::first-letter { font-size: 40px; }
+---
+<div className="page"><p>“Quoted” words</p><p>(1) first</p><p>- a dash is no mark</p><p>…and so on</p><p>9 lives</p></div>
+
+=== letter-inside
+div::first-letter { font-size: 40px; color: #c33; }
+b { color: #36c; }
+.item { display: inline-block; }
+.item::first-letter { font-size: 30px; }
+.flex { display: flex; }
+.after::before { content: "Now "; }
+---
+<div className="page"><div><b>Bold</b> start</div><section><div><p>In a paragraph</p><p>second</p></div></section>
+<div><span className="item">inline block</span> later</div><div className="flex">No letter here</div><div className="after">after it</div><div><img src="photo.png" width="20" height="20" /> picture first</div></div>
+
+=== letter-list
+li::first-letter { font-size: 32px; }
+.up::first-letter { text-transform: uppercase; position: absolute; display: block; width: 300px; }
+---
+<div className="page"><ul><li>one item</li><li><em>two</em> items</li></ul><p className="up">upper case</p></div>
