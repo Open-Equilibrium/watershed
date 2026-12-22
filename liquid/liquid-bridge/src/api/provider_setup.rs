@@ -1,12 +1,11 @@
-use std::sync::Arc;
-
 use meta_harness_core::{InstanceChange, NewInstance, from_visible};
+use tokio::sync::watch;
 
 use crate::api::session::{AgentHost, RUNTIME, run};
 use crate::frb_generated::StreamSink;
 use crate::mirror::Mirror;
 use crate::state::locked;
-use crate::stream::{Generation, attach_results, follow_watch, reconnect};
+use crate::stream::{attach_results, follow_watch, reconnect};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeSetupNeed {
@@ -121,7 +120,9 @@ impl AgentHost {
         mut deliver: impl FnMut(Result<BridgeProviderSetup, String>) -> bool + Send + 'static,
     ) -> Result<(), String> {
         let host = self.host.clone();
-        let mut ended = self.followed_setup(&instance).replace();
+        let (latest, mut ended) = watch::channel(());
+        locked(&self.provider_setups).insert(instance.clone(), latest);
+        let followed = self.provider_setups.clone();
         RUNTIME.spawn(async move {
             let open = || host.provider_setup(&instance);
             match reconnect(&mut ended, open).await {
@@ -136,17 +137,14 @@ impl AgentHost {
                     }
                 }
             }
+            drop(ended);
+            locked(&followed).retain(|_, latest| latest.receiver_count() > 0);
         });
         Ok(())
     }
 
     pub fn provider_setup_stop(&self, instance: String) {
-        self.followed_setup(&instance).stop();
-    }
-
-    fn followed_setup(&self, instance: &str) -> Arc<Generation> {
-        let mut followed = locked(&self.provider_setups);
-        followed.entry(instance.to_owned()).or_default().clone()
+        locked(&self.provider_setups).remove(&instance);
     }
 
     pub fn install_provider(&self, instance: String) -> Result<(), String> {

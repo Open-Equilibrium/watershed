@@ -20,6 +20,7 @@ use crate::api::session::{
 };
 use crate::api::thread::{BridgeSnapshot, BridgeTurnStatus};
 use crate::api::thread_tools::{BridgeSetChoice, BridgeToolChanges};
+use crate::state::locked;
 
 const STREAM_DEADLINE: Duration = Duration::from_secs(60);
 
@@ -1251,6 +1252,25 @@ fn a_host_keeps_its_settings_favorites_and_models_through_the_bridge() {
     const GONE: &str = "This provider instance is no longer available.";
     assert_eq!(follow("gone").err().as_deref(), Some(GONE));
     assert!(host.install_provider("gone".to_owned()).is_err());
+    host.provider_setup_stop("never followed".to_owned());
+    until(|| locked(&host.provider_setups).is_empty());
+    let watch = || {
+        let (sender, setups) = mpsc::channel();
+        host.provider_setup_with("scripted".to_owned(), move |setup| {
+            sender.send(setup).is_ok()
+        })
+        .expect("the setup is followed");
+        let first = setups.recv_timeout(STREAM_DEADLINE);
+        first.expect("the setup in time").expect("a setup");
+        setups
+    };
+    let ended = Err(mpsc::RecvTimeoutError::Disconnected);
+    let (first, second) = (watch(), watch());
+    assert_eq!(first.recv_timeout(STREAM_DEADLINE).map(drop), ended);
+    assert_eq!(locked(&host.provider_setups).len(), 1);
+    host.provider_setup_stop("scripted".to_owned());
+    assert_eq!(second.recv_timeout(STREAM_DEADLINE).map(drop), ended);
+    assert!(locked(&host.provider_setups).is_empty());
     host.catalog(
         fixture.repo().to_string_lossy().into_owned(),
         "scripted".to_owned(),

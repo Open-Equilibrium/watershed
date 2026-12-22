@@ -54,15 +54,19 @@ fn a_provider_setup_keeps_its_link_and_code_and_shows_hidden_characters() {
     assert_eq!(step.url.as_deref(), Some("https://auth.example/device"));
     assert_eq!(step.code.as_deref(), Some("AB<U+202E>CD"));
 
-    let shown: BridgeProviderSetup = waiting(SignInStep::Browser {
-        id: "step".into(),
-        url: "https://auth.example/".to_owned().into(),
-        consent: true,
-    })
-    .mirror();
-    let step = shown.sign_in.unwrap().step.unwrap();
-    assert!(step.kind == BridgeSignInStepKind::Browser && step.consent);
-    assert_eq!(step.id.as_deref(), Some("step"));
+    for consent in [true, false] {
+        let shown: BridgeProviderSetup = waiting(SignInStep::Browser {
+            id: "step".into(),
+            url: "https://auth.example/".to_owned().into(),
+            consent,
+        })
+        .mirror();
+        let step = shown.sign_in.unwrap().step.unwrap();
+        assert!(step.kind == BridgeSignInStepKind::Browser);
+        assert_eq!(step.consent, consent);
+        assert_eq!(step.id.as_deref(), Some("step"));
+        assert_eq!(step.url.as_deref(), Some("https://auth.example/"));
+    }
 
     for (step, kind) in [
         (SignInStep::Typed, BridgeSignInStepKind::Typed),
