@@ -3,7 +3,6 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
-import '../controls.dart';
 import '../format.dart';
 import '../found_text.dart';
 import '../rust/api/automation.dart' show BridgeAssignedRow;

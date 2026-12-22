@@ -55,7 +55,7 @@ fn tickets_come_as_one_undoable_entry_with_their_automation_off() {
     let fields: Vec<_> = database
         .fields
         .iter()
-        .map(|field| (field.name.as_str(), field.kind.clone()))
+        .map(|field| (field.name.as_str(), field.kind))
         .collect();
     assert_eq!(
         fields,

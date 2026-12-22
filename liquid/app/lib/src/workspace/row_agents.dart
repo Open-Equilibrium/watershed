@@ -370,12 +370,14 @@ class RowAgents extends ChangeNotifier {
 
   Future<void> _begin(BridgeStart start, HostBackend host) async {
     if (start.thread case final sent?) {
+      final bool taken;
       try {
-        if (await _taken(host, sent, start.assignment)) {
-          return _accept(start, sent, start.to.agent?.name ?? start.title);
-        }
+        taken = await _taken(host, sent, start.assignment);
       } on Object {
         return _tryLater();
+      }
+      if (taken) {
+        return _accept(start, sent, start.to.agent?.name ?? start.title);
       }
     }
     final order = await _workspace.workspace.startOrder(start: start.id);
@@ -414,13 +416,13 @@ class RowAgents extends ChangeNotifier {
     try {
       await target.send(order.message);
     } on Object catch (error) {
+      final bool taken;
       try {
-        if (!await _taken(host, target.thread, start.assignment)) {
-          return _refuse(start, '$error');
-        }
+        taken = await _taken(host, target.thread, start.assignment);
       } on Object {
         return _tryLater();
       }
+      if (!taken) return _refuse(start, '$error');
     }
     await _accept(start, target.thread, target.title);
   }

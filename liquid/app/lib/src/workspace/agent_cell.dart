@@ -9,11 +9,9 @@ import '../agent/ticking.dart';
 import '../menu.dart';
 import '../rust/api/automation.dart';
 import '../rust/api/database.dart';
-import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'cell_values.dart';
 import 'row_agents.dart';
 import 'table_cells.dart';
 import 'workspace_state.dart';
@@ -109,7 +107,7 @@ class AgentCell extends StatelessWidget {
     if (agents == null) {
       return switch (worker) {
         null => empty,
-        final worker? => Padding(
+        final worker => Padding(
           padding: gap,
           child: _face(context, worker.agent, '', context.ws.textMuted),
         ),
