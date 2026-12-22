@@ -788,9 +788,8 @@ class ThreadRightPanel extends StatelessWidget {
           diffSettings: diffSettings,
           onOpenDiff: (turn) =>
               unawaited(_inMain(side, () => onOpenDiff(turn))),
-          onRun: (command) => unawaited(
-            _inMain(side, () => unawaited(panels.runCommand(command))),
-          ),
+          onRun: (command) =>
+              unawaited(_inMain(side, () => panels.runCommand(command))),
           onOpenTerminal: (id) =>
               unawaited(_inMain(side, () => panels.openTerminal(id))),
           onClose: () => onClose([tab.id]),
