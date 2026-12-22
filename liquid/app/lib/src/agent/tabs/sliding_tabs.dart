@@ -21,6 +21,7 @@ const _tabShape = RoundedRectangleBorder(
 typedef SlidingTab = ({
   String title,
   bool preview,
+  String? status,
   Widget Function(BuildContext context, bool selected) icon,
 });
 
@@ -351,7 +352,7 @@ class _TabState extends State<_Tab> {
       container: true,
       explicitChildNodes: true,
       selected: selected,
-      label: look.title,
+      label: [look.title, ?look.status].join(', '),
       onTap: widget.onSelect,
       child: Tooltip(
         message: look.title,

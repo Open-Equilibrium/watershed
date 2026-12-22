@@ -2,6 +2,8 @@ part of 'session_state.dart';
 
 const _mentionsTakeNoAttachments =
     'Attachments do not go to another agent yet. Remove them to send.';
+const _mentionsTakeNoThreads =
+    'Side chats do not go to another agent yet. Remove them to send.';
 const _mentionsTakeNoReviews =
     'Diff comments do not go to another agent yet. Remove them to send.';
 const _mentionsTakeNoAnnotations =
@@ -68,8 +70,10 @@ extension SessionActions on SessionState {
   String? _agentRefusal(
     List<BridgeAttachment> attachments,
     List<BridgeReviewComment> reviewComments,
-    List<BridgePreviewAnnotation> previewAnnotations,
-  ) {
+    List<BridgePreviewAnnotation> previewAnnotations, [
+    List<BridgeThreadReference> threads = const [],
+  ]) {
+    if (threads.isNotEmpty) return _mentionsTakeNoThreads;
     if (attachments.isNotEmpty) return _mentionsTakeNoAttachments;
     if (reviewComments.isNotEmpty) return _mentionsTakeNoReviews;
     if (previewAnnotations.isNotEmpty) return _mentionsTakeNoAnnotations;
@@ -443,6 +447,12 @@ extension ThreadActions on ThreadSession {
     await _state.act(() => host.setFavorites(next), 'save the favorite models');
   }
 
+  Future<void> cancelSetup() async {
+    final session = _session;
+    if (session == null) return;
+    await _state.act(session.cancelSetup, 'cancel the worktree setup');
+  }
+
   Future<void> openRelated(String id) async {
     if (_refuses('open the related thread')) return;
     final root = _state.listedThread(id, host)?.root ?? this.root;
@@ -459,7 +469,10 @@ extension ThreadActions on ThreadSession {
     List<BridgeAttachment> attachments = const [],
     List<BridgeReviewComment> reviewComments = const [],
     List<BridgePreviewAnnotation> previewAnnotations = const [],
+    List<BridgeThreadReference> threads = const [],
     List<BridgeRequest> decline = const [],
+    bool fresh = false,
+    bool compact = false,
     void Function()? openFailed,
   }) async {
     sending.value++;
@@ -470,7 +483,10 @@ extension ThreadActions on ThreadSession {
         attachments: attachments,
         reviewComments: reviewComments,
         previewAnnotations: previewAnnotations,
+        threads: threads,
         decline: decline,
+        fresh: fresh,
+        compact: compact,
         openFailed: openFailed,
       );
     } finally {
@@ -484,7 +500,10 @@ extension ThreadActions on ThreadSession {
     required List<BridgeAttachment> attachments,
     required List<BridgeReviewComment> reviewComments,
     required List<BridgePreviewAnnotation> previewAnnotations,
+    required List<BridgeThreadReference> threads,
     required List<BridgeRequest> decline,
+    required bool fresh,
+    required bool compact,
     required void Function()? openFailed,
   }) async {
     final shots = <BridgeAttachment>[];
@@ -498,6 +517,7 @@ extension ThreadActions on ThreadSession {
             attachments,
             reviewComments,
             previewAnnotations,
+            threads,
           );
           if (refusal != null) {
             _state.notify(NoticeLevel.error, refusal);
@@ -529,6 +549,9 @@ extension ThreadActions on ThreadSession {
           attachments: uploaded,
           reviewComments: reviewComments,
           previewAnnotations: previewAnnotations,
+          threads: threads,
+          fresh: fresh,
+          compact: compact,
         );
         return true;
       }
@@ -942,10 +965,7 @@ extension ThreadActions on ThreadSession {
       picks()?.remove(_state);
       return true;
     }
-    final shown = permissions.value;
-    if (shown.index > applied.index && picks()?[_state] != shown) {
-      permissions.value = applied;
-    }
+    permissions.value = _permissionsOver(applied);
     var settled = permissions.value;
     while (settled != applied) {
       final next = settled;

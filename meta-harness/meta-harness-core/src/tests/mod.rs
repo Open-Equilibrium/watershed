@@ -25,6 +25,7 @@ mod instruction_sources;
 mod issue;
 mod lineage;
 mod listener;
+mod notices;
 mod projection;
 mod pull_request;
 #[cfg(unix)]

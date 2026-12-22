@@ -146,7 +146,15 @@ fn an_automation_waits_in_the_queue_or_steers_and_says_that_its_run_is_still_que
 #[tokio::test(flavor = "multi_thread")]
 async fn a_new_delivery_is_saved_with_the_automation_as_it_stands_and_only_on_its_own_thread() {
     let (fake, thread) = follow_answering(projection(json!({})), 1, |tag, _, id| match tag {
-        TASKS => vec![chunk(id, vec![tasks()])],
+        TASKS => {
+            let mut listed = tasks();
+            let mut own = listed["tasks"][1].clone();
+            own["id"] = json!("task-4");
+            own["threadMode"] = json!("new_thread");
+            listed["tasks"][1]["creationSource"] = json!("mcp");
+            listed["tasks"].as_array_mut().unwrap().push(own);
+            vec![chunk(id, vec![listed])]
+        }
         _ => vec![ok(id, json!({"task": {}}))],
     })
     .await;
@@ -161,15 +169,24 @@ async fn a_new_delivery_is_saved_with_the_automation_as_it_stands_and_only_on_it
         "title",
         "prompt",
         "enabled",
+        "schedule",
+        "runtimeMode",
+        "projectId",
+        "threadId",
+        "threadMode",
+        "creationSource",
         "sendMode",
         "requireExisting",
     ]
     .map(|key| saved[key].clone());
     assert_eq!(
         json!(kept),
-        json!(["task-2", "Poll", "poll", false, "auto", true])
+        json!(["task-2", "Poll", "poll", false, {"type": "interval", "everyMs": 300000},
+            "approval-required", "project-1", "thread-1", "continue", "mcp", "auto", true])
     );
-    assert!(thread.forward(deliver("task-3")).await.is_err());
+    for refused in ["task-3", "task-4"] {
+        assert!(thread.forward(deliver(refused)).await.is_err(), "{refused}");
+    }
     assert_eq!(fake.payloads("scheduledTasks.upsert").len(), 1);
 }
 

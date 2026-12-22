@@ -28,6 +28,13 @@ pub struct AccountCandidate {
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct AccountProject {
+    pub root: String,
+    pub repository: String,
+    pub inherited: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct BrokenAccount {
     pub account: String,
     pub error: Option<String>,
@@ -43,6 +50,8 @@ pub struct GitHubAccountHost {
     pub environment_variable: Option<String>,
     pub overrides: Vec<AccountOverride>,
     pub candidates: Vec<AccountCandidate>,
+    #[serde(default)]
+    pub projects: Vec<AccountProject>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -68,6 +77,7 @@ impl Host {
     }
 
     pub async fn set_github_account(&self, rule: &AccountRule) -> Result<(), String> {
+        let _edit = self.account_edits.lock().await;
         let hosts = with_rule(saved_hosts(&self.config().await?), rule)?;
         self.update_settings(json!({"sourceControlHosts": {"github": {"hosts": hosts}}}))
             .await
@@ -109,9 +119,11 @@ pub(crate) fn account_hosts(
         }
     }
     for (host, choice) in saved.as_object().into_iter().flatten() {
-        let ruled =
-            !rules_of(choice, "owners").is_empty() || !rules_of(choice, "repositories").is_empty();
-        if ruled && !hosts.contains(host) {
+        let saved = choice["account"].is_string()
+            || ["owners", "repositories"]
+                .iter()
+                .any(|key| !rules_of(choice, key).is_empty());
+        if saved && !hosts.contains(host) {
             hosts.push(host.clone());
         }
     }
@@ -177,6 +189,16 @@ fn account_host(
             .find_map(|entry| entry["environmentVariable"].as_str().map(str::to_owned)),
         overrides,
         candidates: candidates(host, choice, &logins, projects),
+        projects: each(projects)
+            .filter_map(|project| {
+                let (owner, name) = repository_on(host, project)?;
+                Some(AccountProject {
+                    root: text(&project["workspaceRoot"]),
+                    repository: format!("{owner}/{name}"),
+                    inherited: effective_account(choice, &logins, &owner),
+                })
+            })
+            .collect(),
         active: logins.active,
         logins: logins.selectable,
     }

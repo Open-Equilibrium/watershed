@@ -173,7 +173,7 @@ void main() {
       ('Fix login', findsOneWidget),
       ('Add tests', findsNothing),
     ]) {
-      await bench.choose(title, ['Copy']);
+      await bench.choose(title, ['Copy other']);
       expectOne(find.text('Path'));
       expect(find.text('Branch'), branch);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);

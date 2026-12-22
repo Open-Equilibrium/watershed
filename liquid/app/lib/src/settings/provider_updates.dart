@@ -50,6 +50,16 @@ class _ProviderUpdateLineState extends State<ProviderUpdateLine> {
   }
 
   @override
+  void didUpdateWidget(ProviderUpdateLine oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final before = oldWidget.update;
+    final BridgeProviderUpdate(:state, :finishedMs) = widget.update;
+    if (state != before.state || finishedMs != before.finishedMs) {
+      _problem = null;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     final update = widget.update;

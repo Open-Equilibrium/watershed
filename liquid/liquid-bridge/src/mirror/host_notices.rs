@@ -1,14 +1,14 @@
 use meta_harness_core::{
-    AccountCandidate, AccountOverride, AccountRuleKind, BrokenAccount, GitHubAccountHost,
-    HostNotices, HostPressure, PressureAgent, PressureKind, PressureWarning, ProviderUpdate,
-    ToolApproval, UpdateState,
+    AccountCandidate, AccountOverride, AccountProject, AccountRuleKind, BrokenAccount,
+    GitHubAccountHost, HostNotices, HostPressure, PressureAgent, PressureKind, PressureWarning,
+    ProviderUpdate, ToolApproval, UpdateState,
 };
 
 use super::visible::Visible;
 use super::{fitting, mirrors, same_kinds};
 use crate::api::github_accounts::{
-    BridgeAccountCandidate, BridgeAccountOverride, BridgeAccountRuleKind, BridgeBrokenAccount,
-    BridgeGitHubAccountHost,
+    BridgeAccountCandidate, BridgeAccountOverride, BridgeAccountProject, BridgeAccountRuleKind,
+    BridgeBrokenAccount, BridgeGitHubAccountHost,
 };
 use crate::api::host_notices::{
     BridgeHostNotices, BridgeHostPressure, BridgePressureAgent, BridgePressureKind,
@@ -33,9 +33,11 @@ mirrors! {
     }
     (rule: AccountOverride) -> BridgeAccountOverride { kind, name, account, signed_in }
     (candidate: AccountCandidate) -> BridgeAccountCandidate { kind, name, account }
+    (project: AccountProject) -> BridgeAccountProject { root, repository, inherited }
     (broken: BrokenAccount) -> BridgeBrokenAccount { account, error: broken.error.text() }
     (host: GitHubAccountHost) -> BridgeGitHubAccountHost {
         host, active, default_account, logins, broken, environment_variable, overrides, candidates,
+        projects,
     }
     (warning: PressureWarning) -> BridgePressureWarning {
         kind, since_ms: fitting(warning.since_ms),

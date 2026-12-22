@@ -179,6 +179,7 @@ fn item(
         },
         files: attached.files.mirror(),
         sizes: attached.sizes.mirror(),
+        fresh_session: attached.fresh_session,
         steps,
         routine,
         opening,
@@ -618,6 +619,7 @@ pub(crate) fn thread_summary(thread: ThreadSummary) -> BridgeThreadSummary {
 fn thread_signals(signals: Signals) -> BridgeThreadSignals {
     BridgeThreadSignals {
         child: signals.child,
+        side_chat_of: signals.side_chat_of,
         subagents: signals.subagents,
         terminals: signals.terminals,
         request: signals.request,
@@ -1210,6 +1212,7 @@ fn lineage_row(row: LineageRow) -> BridgeLineageRow {
 pub(crate) fn usage_limits(limits: UsageLimits) -> BridgeUsageLimits {
     BridgeUsageLimits {
         notice: limits.notice.map(|notice| visible(&notice)),
+        needs_access: limits.needs_access,
         windows: limits
             .windows
             .into_iter()

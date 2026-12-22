@@ -68,7 +68,7 @@ class _LinkRequestCardState extends State<LinkRequestCard> {
         if (widget.event.note case final reason?) 'The agent writes: “$reason”',
         if (named != null) 'The host the agent names: “$named”',
       ].join('\n'),
-      body: Padding(
+      below: Padding(
         padding: const EdgeInsets.only(top: WsMetrics.space2),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

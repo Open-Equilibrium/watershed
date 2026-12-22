@@ -7,6 +7,7 @@ import '../rust/api/session.dart';
 import '../session/session_state.dart';
 import '../settings/snooze_options.dart';
 import '../controls.dart';
+import '../links/thread_link.dart';
 import '../menu.dart';
 import '../theme/icons.dart';
 import '../workspace/open_aside.dart';
@@ -178,7 +179,16 @@ class ThreadMenu {
   RowAction get _elsewhere =>
       RowAction('Continue on another agent host…', () => onMove?.call(listed));
 
-  RowAction get _copies => RowAction.submenu('Copy', [
+  RowAction? get _copyLink => switch (threadLinkOf((
+    environment: listed.environment,
+    thread: thread.id,
+    message: null,
+  ))) {
+    final link? => RowAction('Copy link', () => _copy(link)),
+    null => null,
+  };
+
+  RowAction get _copies => RowAction.submenu('Copy other', [
     RowAction('Path', () => _copy(thread.worktree ?? listed.root)),
     if (thread.branch case final branch?)
       RowAction('Branch', () => _copy(branch)),
@@ -222,6 +232,7 @@ class ThreadMenu {
     _elsewhere,
     null,
     if (onSelect case final onSelect?) RowAction('Select', onSelect),
+    ?_copyLink,
     _copies,
     if (shown) ...[null, _export],
     null,
@@ -265,6 +276,7 @@ class ThreadMenu {
         ),
       ]),
       null,
+      ?_copyLink,
       _copies,
       _export,
       if (project != null)

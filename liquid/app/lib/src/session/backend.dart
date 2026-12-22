@@ -376,6 +376,8 @@ class HostBackend {
         root,
         (project) => project.delete(id: id, worktree: worktree),
       );
+  Future<bool> deleteUnused(String root, String id) =>
+      _projects.use(root, (project) => project.deleteUnused(id: id));
   Future<void> archive(String root, String id, {required bool archived}) =>
       _projects.use(
         root,
@@ -464,6 +466,8 @@ class HostBackend {
   Future<List<BridgeProvider>> providers() => _host.providers();
   Future<List<BridgeProviderStatus>> providerStatuses() =>
       _host.providerStatuses();
+  Future<void> refreshProvider(String instance) =>
+      _host.refreshProvider(instance: instance);
   BridgeUsagePeriod usagePeriod(int days) => _host.usagePeriod(days: days);
   Future<BridgeUsageSummary> usage(
     BridgeUsagePeriod period,
@@ -474,6 +478,10 @@ class HostBackend {
   Future<BridgeUsagePrices> usagePrices() => _host.usagePrices();
   Future<void> setUsagePrices(BridgeUsagePriceChanges changes) =>
       _host.setUsagePrices(changes: changes);
+  Future<bool> answerUsageAccess(String instance, {required bool allowed}) =>
+      _host.answerUsageAccess(instance: instance, allowed: allowed);
+  Future<void> changeUsageAccess(String instance, {required bool allowed}) =>
+      _host.changeUsageAccess(instance: instance, allowed: allowed);
   Future<BridgeResetCreditUse> useResetCredit(
     String instance,
     String? creditId,
@@ -600,13 +608,20 @@ class SessionBackend with HeldOpen {
     List<BridgeAttachment> attachments = const [],
     List<BridgeReviewComment> reviewComments = const [],
     List<BridgePreviewAnnotation> previewAnnotations = const [],
+    List<BridgeThreadReference> threads = const [],
+    bool fresh = false,
+    bool compact = false,
   }) => _session.send(
     text: text,
     steer: steer,
     attachments: attachments,
     reviewComments: reviewComments,
     previewAnnotations: previewAnnotations,
+    threads: threads,
+    fresh: fresh,
+    compact: compact,
   );
+  Future<bool> cancelSetup() => _session.cancelSetup();
   Future<void> stop() => _session.stop();
   Future<List<BridgeTurn>> turns() => _session.turns();
   Future<List<BridgeFileChange>> turnChanges(
@@ -630,6 +645,7 @@ class SessionBackend with HeldOpen {
       _session.revert(turn: turn, restoreFiles: restoreFiles);
   Future<void> fork(int turn, String thread) =>
       _session.fork(turn: turn, thread: thread);
+  Future<void> sideChat(String thread) => _session.sideChat(thread: thread);
   Future<void> respond(String request, String decision) =>
       _session.respond(request: request, decision: decision);
   Future<void> answer(String request, List<BridgeQuestionAnswer> answers) =>

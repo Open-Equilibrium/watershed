@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../diff/revert_dialog.dart';
+import '../links/thread_link.dart';
 import '../rust/api/events.dart';
 import '../session/assistant_citation.dart';
 import '../session/session_state.dart';
@@ -66,13 +67,38 @@ class ItemTile extends StatelessWidget {
     );
   }
 
-  void _cite(String selected) {
+  String? get _promptLink {
+    final environment = state.thread.key.environment;
+    final message = item.messageId;
+    return environment == null || message == null
+        ? null
+        : threadLinkOf((
+            environment: environment,
+            thread: state.thread.key.thread,
+            message: message,
+          ));
+  }
+
+  void _cited(String selected, ValueChanged<AssistantCitation> use) {
     final cite = _citation(selected, chatMarkdownPlainText(item.text.value));
     if (cite == null) {
       state.notify(NoticeLevel.info, 'That selection cannot be cited.');
       return;
     }
-    state.addCitation(cite);
+    use(cite);
+  }
+
+  void _cite(String selected) => _cited(selected, state.addCitation);
+
+  ValueChanged<String>? _askAside() {
+    final thread = state.thread;
+    if (thread.sideChatRefusal != null) return null;
+    return (selected) => _cited(
+      selected,
+      (cite) => unawaited(
+        thread.startSideChat(draft: '${assistantCitationLink(cite)} '),
+      ),
+    );
   }
 
   void _reply() {
@@ -180,16 +206,14 @@ class ItemTile extends StatelessWidget {
     );
   }
 
-  Widget _markdown(
-    BuildContext context,
-    String text, {
-    ValueChanged<String>? onCite,
-  }) {
+  Widget _markdown(BuildContext context, String text, {bool cites = false}) {
     final workspace = this.workspace;
     return MarkdownView(
       text: text,
       chat: true,
-      onCite: onCite,
+      onCite: cites ? _cite : null,
+      askAside: cites ? _askAside : null,
+      runnable: item.outcome.value != null,
       picture: (pictures, index) => _picture(context, pictures, index),
       embed: workspace == null
           ? null
@@ -301,14 +325,15 @@ class ItemTile extends StatelessWidget {
                     unawaited(confirmRevert(context, thread, item.turn)),
               ),
               CopyMessage(text),
+              if (_promptLink case final link?) CopyPromptLink(link),
             ],
           ),
           BridgeItemKind.assistantMessage => switch (replyPlace) {
-            null => _markdown(context, text, onCite: _cite),
+            null => _markdown(context, text, cites: true),
             final place => HoverActions(
               end: false,
               alwaysVisible: place.alwaysVisible,
-              message: _markdown(context, text, onCite: _cite),
+              message: _markdown(context, text, cites: true),
               actions: [
                 CopyMessage(text),
                 if (item.outcome.value != null) ...[
@@ -337,7 +362,7 @@ class ItemTile extends StatelessWidget {
           ),
           BridgeItemKind.error => _ErrorRow(text: text),
           BridgeItemKind.taskList => TaskListRow(item: item),
-          BridgeItemKind.proposedPlan => PlanCard(text: text),
+          BridgeItemKind.proposedPlan => PlanCard(text: text, state: state),
           BridgeItemKind.event => EventRow(
             state: state,
             item: item,

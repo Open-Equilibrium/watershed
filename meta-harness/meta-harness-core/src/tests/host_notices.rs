@@ -52,9 +52,6 @@ fn a_provider_update_is_offered_only_when_its_latest_version_works() {
     };
     let updates = provider_updates(&json!([
         provider(json!({})),
-        provider(json!({"enabled": false})),
-        provider(json!({"compatibilityAdvisory": {"latestVersionStatus": "broken"}})),
-        provider(json!({"versionAdvisory": {"status": "current"}})),
         provider(json!({"driver": "claudeAgent", "installedVersion": "2.0.0",
             "versionAdvisory": {"status": "current"},
             "updateState": {"status": "succeeded", "finishedAt": "2026-12-01T00:00:00.000Z",
@@ -79,6 +76,15 @@ fn a_provider_update_is_offered_only_when_its_latest_version_works() {
         ]
     );
     assert!(updates[1].finished_ms.is_some());
+    for excluded in [
+        json!({"enabled": false}),
+        json!({"compatibilityAdvisory": {"latestVersionStatus": "broken"}}),
+        json!({"compatibilityAdvisory": {"latestVersionStatus": "unsupported"}}),
+        json!({"versionAdvisory": {"status": "current"}}),
+    ] {
+        let offered = provider_updates(&json!([provider(excluded.clone())]));
+        assert!(offered.is_empty(), "{excluded}");
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

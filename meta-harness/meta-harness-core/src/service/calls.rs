@@ -71,6 +71,7 @@ pub(super) async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Val
         } => to(thread.open_path(&path, &editor, reveal).await?),
         ThreadCall::ReadAsset(path) => to(thread.read_asset(&path).await?),
         ThreadCall::ReadMedia(media) => to(thread.read_media(&media).await?),
+        ThreadCall::CancelSetup => to(thread.cancel_setup().await?),
         ThreadCall::RecoverFromLimit { resume, snooze } => {
             to(thread.recover_from_limit(resume, snooze).await?)
         }
@@ -85,6 +86,7 @@ pub(super) async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Val
         ThreadCall::StopSubagent(id) => to(thread.stop_subagent(&id).await?),
         ThreadCall::Snapshot
         | ThreadCall::Fork { .. }
+        | ThreadCall::SideChat(_)
         | ThreadCall::SetTools { .. }
         | ThreadCall::HandoffStart { .. } => Err("The service answers this itself.".to_owned()),
         call => thread.forward(call).await,

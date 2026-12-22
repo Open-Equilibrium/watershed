@@ -63,11 +63,12 @@ pub enum ItemDetail {
 pub struct Attached {
     pub files: Vec<crate::Attachment>,
     pub sizes: Vec<MediaSize>,
+    pub fresh_session: bool,
 }
 
 impl Attached {
     pub(crate) fn is_empty(&self) -> bool {
-        self.files.is_empty() && self.sizes.is_empty()
+        self.files.is_empty() && self.sizes.is_empty() && !self.fresh_session
     }
 }
 

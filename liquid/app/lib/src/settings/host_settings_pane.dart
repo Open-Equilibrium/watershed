@@ -55,6 +55,7 @@ BridgeHostSettings applyHostSettingsPatch(
   continueAfterRestarts:
       patch.continueAfterRestarts ?? settings.continueAfterRestarts,
   keepAwake: patch.keepAwake ?? settings.keepAwake,
+  suggestPrompts: patch.suggestPrompts ?? settings.suggestPrompts,
 );
 
 class LiveHost extends InheritedWidget {

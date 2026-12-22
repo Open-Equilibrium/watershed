@@ -179,11 +179,17 @@ fn names_from_a_host_show_hidden_characters_written_out() {
         ("Nightly<U+202E>check", Some("Off<U+202E> by policy"))
     );
     assert_eq!(routine.schedule.weekdays, [1, 3]);
-    let limits = convert::usage_limits(UsageLimits {
-        notice: Some("Token\u{202e} expired".into()),
-        windows: Vec::new(),
-    });
-    assert_eq!(limits.notice.as_deref(), Some("Token<U+202E> expired"));
+    for needs_access in [false, true] {
+        let limits = convert::usage_limits(UsageLimits {
+            notice: Some("Token\u{202e} expired".into()),
+            needs_access,
+            windows: Vec::new(),
+        });
+        assert_eq!(
+            (limits.notice.as_deref(), limits.needs_access),
+            (Some("Token<U+202E> expired"), needs_access)
+        );
+    }
 }
 
 #[test]
@@ -513,6 +519,8 @@ fn host_notices_keep_their_numbers_and_show_hidden_characters_written_out() {
     assert_eq!(pressure.mac_agent_bytes, Some(7));
     assert_eq!(pressure.agents[0].agent, "Co<U+200B>dex");
     assert_eq!(pressure.agents[0].memory_bytes, 9);
+    assert!(pressure.by_cpu);
+    assert_eq!(pressure.agents[0].cpu_cores, Some(1.5));
 }
 
 #[test]

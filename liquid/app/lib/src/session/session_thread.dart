@@ -29,6 +29,7 @@ class ThreadSession {
   bool builtIn = false;
   bool renameOnAttach = false;
   final starting = ValueNotifier(false);
+  final startingSideChat = ValueNotifier(false);
   final sending = ValueNotifier(0);
   final openFailed = ValueNotifier(false);
   HostBackend? host;
@@ -39,6 +40,7 @@ class ThreadSession {
     comments: _state.composerDrafts.reviewsOf(draftOfThread(key)),
     hideWhitespace: _state.hideWhitespace,
   );
+  late final intent = _state.composerDrafts.intentOf(draftOfThread(key));
   final status = ValueNotifier(RunStatus.idle);
   final items = ValueNotifier<List<ItemView>>(const []);
   final readingChat = ValueNotifier(false);

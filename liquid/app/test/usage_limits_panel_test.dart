@@ -200,6 +200,25 @@ void main() {
     expectOne(shows('work@example.com'));
   });
 
+  testWidgets('an account with its own usage page links to it beside its '
+      'limits', (tester) async {
+    await show(
+      tester,
+      limits: [
+        limitsOf(
+          windows: [_window],
+          external: const BridgeExternalUsage(
+            label: 'Claude',
+            url: 'https://example.com/usage',
+          ),
+        ),
+      ],
+    );
+    await send(tester);
+    expectOne(shows('25% left'));
+    expectOne(inPanel(find.text('Manage usage')));
+  });
+
   Future<void> spend(WidgetTester tester) async {
     await tap(tester, inPanel(find.text('Use reset')));
     expectOne(find.text('Use a reset credit?'));

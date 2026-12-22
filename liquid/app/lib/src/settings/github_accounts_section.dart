@@ -19,7 +19,7 @@ class GitHubAccountsSection extends HostPane {
   State<GitHubAccountsSection> createState() => _GitHubAccountsSectionState();
 }
 
-class _GitHubAccountsSectionState extends HostPaneState<GitHubAccountsSection> {
+abstract class _AccountsState<W extends HostPane> extends HostPaneState<W> {
   List<BridgeGitHubAccountHost>? _hosts;
   String? _problem;
   var _busy = false;
@@ -72,6 +72,28 @@ class _GitHubAccountsSectionState extends HostPaneState<GitHubAccountsSection> {
         backend.setGithubAccountOverride(host.host, kind, name, account),
   );
 
+  Widget _picker(
+    String title,
+    String shown,
+    List<(String?, String, bool)> choices,
+    ValueChanged<String?> onChosen,
+  ) => SettingMenu(
+    title: title,
+    shown: shown,
+    disabledReason: _busy ? _waiting : null,
+    entries: (choose) => [
+      for (final (account, name, checked) in choices)
+        MenuRow(
+          label: name,
+          checked: checked,
+          onTap: () => choose(() => onChosen(account)),
+        ),
+    ],
+  );
+}
+
+class _GitHubAccountsSectionState
+    extends _AccountsState<GitHubAccountsSection> {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -181,25 +203,6 @@ class _GitHubAccountsSectionState extends HostPaneState<GitHubAccountsSection> {
     );
   }
 
-  Widget _picker(
-    String title,
-    String shown,
-    List<(String?, String, bool)> choices,
-    ValueChanged<String?> onChosen,
-  ) => SettingMenu(
-    title: title,
-    shown: shown,
-    disabledReason: _busy ? _waiting : null,
-    entries: (choose) => [
-      for (final (account, name, checked) in choices)
-        MenuRow(
-          label: name,
-          checked: checked,
-          onTap: () => choose(() => onChosen(account)),
-        ),
-    ],
-  );
-
   Widget _line(Widget text, Widget control) => Row(
     spacing: WsMetrics.space3,
     children: [
@@ -306,9 +309,112 @@ class _GitHubAccountsSectionState extends HostPaneState<GitHubAccountsSection> {
   }
 }
 
+class ProjectAccounts extends HostPane {
+  const ProjectAccounts({
+    super.key,
+    required super.host,
+    required this.builder,
+  });
+
+  final Widget Function(
+    BuildContext context,
+    Widget? Function(String root) accountOf,
+  )
+  builder;
+
+  @override
+  State<ProjectAccounts> createState() => _ProjectAccountsState();
+}
+
+class _ProjectAccountsState extends _AccountsState<ProjectAccounts> {
+  String? _saved;
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, _rowOf);
+
+  void _choose(
+    BridgeGitHubAccountHost host,
+    BridgeAccountProject project,
+    String? account,
+  ) {
+    _saved = project.root;
+    _saveRule(
+      host,
+      BridgeAccountRuleKind.repository,
+      project.repository,
+      account,
+    );
+  }
+
+  Widget? _rowOf(String root) {
+    for (final host in _hosts ?? const <BridgeGitHubAccountHost>[]) {
+      for (final project in host.projects) {
+        if (project.root == root) return _row(host, project);
+      }
+    }
+    return null;
+  }
+
+  Widget? _row(BridgeGitHubAccountHost host, BridgeAccountProject project) {
+    final BridgeAccountProject(:root, :repository, :inherited) = project;
+    final rule = host.overrides
+        .where(
+          (rule) =>
+              rule.kind == BridgeAccountRuleKind.repository &&
+              rule.name == repository,
+        )
+        .firstOrNull;
+    if (host.logins.length < 2 && rule == null) return null;
+    final stale = rule != null && !rule.signedIn;
+    final chosen = stale ? null : rule?.account;
+    final standard = inherited == null ? 'Default' : 'Default ($inherited)';
+    final variable = host.environmentVariable;
+    final owner = repository.split('/').first;
+    return SettingRow(
+      title: projectAccountText.title,
+      description: variable != null
+          ? '$variable is set on the server, so it overrides this choice until '
+                'it is unset.'
+          : stale
+          ? 'The chosen login is no longer signed in, so the default account '
+                'is used.'
+          : 'The login pull requests in $repository are read and written as. '
+                'Default follows the $owner owner in Source control settings.',
+      control: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: WsMetrics.space3,
+        children: [
+          if (stale)
+            SecondaryButton(
+              label: 'Clear override',
+              onPressed: _busy ? null : () => _choose(host, project, null),
+              disabledReason: _waiting,
+            ),
+          _picker('GitHub account for $repository', chosen ?? standard, [
+            (null, standard, chosen == null),
+            for (final login in host.logins) (login, login, login == chosen),
+          ], (login) => _choose(host, project, login)),
+        ],
+      ),
+      below: switch (_problem) {
+        final problem? when _saved == root => WarningNotice(
+          problem,
+          danger: true,
+        ),
+        _ => null,
+      },
+    );
+  }
+}
+
 const _waiting = 'Wait until the accounts are up to date';
 
 const githubAccountsText = SettingText(
   'GitHub accounts',
   'Choose which gh login each GitHub host uses.',
+);
+
+const projectAccountText = SettingText(
+  'GitHub account',
+  'The login a project’s pull requests are read and written as.',
 );

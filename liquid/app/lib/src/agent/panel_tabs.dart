@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show Axis, IconData;
 
+import '../random_hex.dart';
+import '../terminal/thread_terminal.dart' show terminalNumber;
 import '../theme/icons.dart';
 
 enum PanelKind {
@@ -12,7 +14,8 @@ enum PanelKind {
   diff('Diff', LucideIcons.fileDiff, 'D'),
   pullRequest('Pull request', LucideIcons.gitPullRequest, 'P'),
   linked('Linked items', LucideIcons.link, 'L'),
-  subagents('Subagents', LucideIcons.bot, 'A');
+  subagents('Subagents', LucideIcons.bot, 'A'),
+  sideChat('Side chat', LucideIcons.messagesSquare, 'S');
 
   const PanelKind(this.label, this.icon, this.letter);
 
@@ -78,6 +81,18 @@ final class FilePanelTab extends PanelTab {
 
   @override
   String get id => 'file/$path';
+}
+
+final class ThreadPanelTab extends PanelTab {
+  const ThreadPanelTab(this.thread);
+
+  final String thread;
+
+  @override
+  PanelKind get kind => PanelKind.sideChat;
+
+  @override
+  String get id => 'thread/$thread';
 }
 
 final class TerminalPanelTab extends PanelTab {
@@ -252,12 +267,21 @@ class PanelTabs extends ChangeNotifier {
   String freeTerminal() {
     final taken = {
       for (final tab in _all)
-        if (tab is TerminalPanelTab) ...tab.terminals,
+        if (tab is TerminalPanelTab) ...tab.terminals.map(terminalNumber),
     };
     var number = 1;
-    while (taken.contains('term-$number')) {
+    while (taken.contains('$number')) {
       number++;
     }
     return 'term-$number';
+  }
+
+  String unseenTerminal() {
+    final hex = randomHex(16);
+    final uuid = [
+      for (final (from, to) in [(0, 8), (8, 12), (12, 16), (16, 20), (20, 32)])
+        hex.substring(from, to),
+    ].join('-');
+    return '${freeTerminal()}-$uuid';
   }
 }

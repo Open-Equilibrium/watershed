@@ -1,3 +1,5 @@
+use flutter_rust_bridge::frb;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeToolAction {
     Other,
@@ -120,9 +122,99 @@ pub struct BridgeLimitPause {
     pub items: Vec<i64>,
 }
 
+#[frb]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeThreadActivity {
     pub phase: Option<BridgeRunPhase>,
     pub background: Vec<BridgeBackgroundTask>,
     pub limit: Option<BridgeLimitPause>,
+    pub suggestion: Option<BridgePromptSuggestion>,
+    pub compact_first: Option<BridgeCompactFirst>,
+    pub setup: Option<BridgeWorktreeSetup>,
+    pub failure: Option<BridgeThreadFailure>,
+    #[frb(default = 0)]
+    pub revision: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgePromptSuggestion {
+    pub run: String,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BridgeCompactFirst {
+    pub tokens: i64,
+    pub from_ms: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeThreadFailure {
+    pub message: String,
+    pub detail: Option<String>,
+    pub source: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeSetupPhase {
+    Running,
+    Done,
+    Failed,
+    Cancelled,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeSetupStageKind {
+    CheckProject,
+    Fetch,
+    Checkout,
+    Submodules,
+    Script,
+    Agent,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeSetupStatus {
+    Pending,
+    Running,
+    Done,
+    Skipped,
+    Warning,
+    Failed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeSetupScript {
+    pub name: String,
+    pub command: String,
+    pub terminal: String,
+}
+
+#[frb]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeSetupStage {
+    pub kind: BridgeSetupStageKind,
+    pub status: BridgeSetupStatus,
+    pub started_ms: Option<i64>,
+    pub ended_ms: Option<i64>,
+    pub percent: Option<u32>,
+    pub detail: Option<String>,
+    #[frb(default = "const []")]
+    pub tail: Vec<String>,
+}
+
+#[frb]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeWorktreeSetup {
+    pub phase: BridgeSetupPhase,
+    pub started_ms: Option<i64>,
+    pub ended_ms: Option<i64>,
+    pub branch: Option<String>,
+    pub base: Option<String>,
+    pub worktree: Option<String>,
+    pub script: Option<BridgeSetupScript>,
+    pub stages: Vec<BridgeSetupStage>,
+    pub error: Option<String>,
+    #[frb(default = false)]
+    pub handed_off: bool,
 }

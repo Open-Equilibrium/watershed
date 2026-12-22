@@ -100,6 +100,7 @@ impl Project {
             ProjectCall::OnlyThreadInWorktree(Box::new(thread.clone()));
         delete(thread: &ThreadSummary, worktree: bool) -> () =>
             ProjectCall::Delete { thread: Box::new(thread.clone()), worktree };
+        delete_unused(thread: &str) -> bool => ProjectCall::DeleteUnused(thread.to_owned());
         archive(thread: &str, archived: bool) -> () =>
             ProjectCall::Archive { thread: thread.to_owned(), archived };
         move_thread(thread: &str, root: Option<&str>) -> () =>
@@ -184,6 +185,12 @@ impl Thread {
         started_as(requested.as_deref(), id)
     }
 
+    pub async fn side_chat(&self, thread: Option<String>) -> Result<String, String> {
+        let requested = thread.clone();
+        let id: String = self.call(ThreadCall::SideChat(thread)).await?;
+        started_as(requested.as_deref(), id)
+    }
+
     calls! {
         answer(request: &RequestId, answers: &[(String, Vec<String>)]) -> () =>
             ThreadCall::Answer { request: request.0.clone(), answers: answers.to_vec() };
@@ -223,6 +230,7 @@ impl Thread {
         handoff_decline(request: &str) -> () => ThreadCall::HandoffDecline(request.to_owned());
         link_decline(request: &str) -> () => ThreadCall::LinkDecline(request.to_owned());
         handoff_adopt() -> () => ThreadCall::HandoffAdopt;
+        cancel_setup() -> bool => ThreadCall::CancelSetup;
         send_with(text: &str, steer: bool, outgoing: Outgoing) -> () =>
             ThreadCall::Send { text: text.to_owned(), steer, outgoing };
         diff(from: u64, to: u64, ignore_whitespace: bool) -> String =>

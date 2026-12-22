@@ -9,7 +9,7 @@ import 'details.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `changes`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeCategoryCost {
   final double input;
@@ -325,6 +325,30 @@ class BridgeTokenSplit {
           output == other.output;
 }
 
+class BridgeUsageAccessRequest {
+  final String instance;
+  final String driver;
+  final String? name;
+
+  const BridgeUsageAccessRequest({
+    required this.instance,
+    required this.driver,
+    this.name,
+  });
+
+  @override
+  int get hashCode => instance.hashCode ^ driver.hashCode ^ name.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeUsageAccessRequest &&
+          runtimeType == other.runtimeType &&
+          instance == other.instance &&
+          driver == other.driver &&
+          name == other.name;
+}
+
 class BridgeUsageBucket {
   final String day;
   final String? hourStart;
@@ -556,6 +580,8 @@ class BridgeUsageSummary {
   final String? pricingSource;
   final PlatformInt64? pricedAtMs;
   final bool chatgptSharing;
+  final List<BridgeUsageAccessRequest> accessRequests;
+  final String? accessProblem;
 
   const BridgeUsageSummary({
     required this.readAtMs,
@@ -564,6 +590,8 @@ class BridgeUsageSummary {
     this.pricingSource,
     this.pricedAtMs,
     required this.chatgptSharing,
+    required this.accessRequests,
+    this.accessProblem,
   });
 
   @override
@@ -573,7 +601,9 @@ class BridgeUsageSummary {
       sources.hashCode ^
       pricingSource.hashCode ^
       pricedAtMs.hashCode ^
-      chatgptSharing.hashCode;
+      chatgptSharing.hashCode ^
+      accessRequests.hashCode ^
+      accessProblem.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -585,5 +615,7 @@ class BridgeUsageSummary {
           sources == other.sources &&
           pricingSource == other.pricingSource &&
           pricedAtMs == other.pricedAtMs &&
-          chatgptSharing == other.chatgptSharing;
+          chatgptSharing == other.chatgptSharing &&
+          accessRequests == other.accessRequests &&
+          accessProblem == other.accessProblem;
 }

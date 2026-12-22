@@ -150,6 +150,8 @@ pub struct UsageWindow {
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq)]
 pub struct UsageLimits {
     pub notice: Option<String>,
+    #[serde(default)]
+    pub needs_access: bool,
     pub windows: Vec<UsageWindow>,
 }
 
@@ -182,6 +184,10 @@ pub(crate) fn bound<'a>(list: &'a Value, thread: &'a str) -> impl Iterator<Item 
         .into_iter()
         .flatten()
         .filter(move |t| t["threadId"] == thread)
+}
+
+fn continues(task: &Value) -> bool {
+    matches!(task["threadMode"].as_str(), None | Some("continue"))
 }
 
 pub(crate) fn routine(t: &Value) -> Option<Automation> {
@@ -219,11 +225,9 @@ pub(crate) fn routine(t: &Value) -> Option<Automation> {
             _ => RunStatus::Never,
         },
         blocked_by_policy: t["blockedByPolicy"].as_str().map(str::to_owned),
-        delivery: matches!(t["threadMode"].as_str(), None | Some("continue")).then(|| {
-            match t["sendMode"].as_str() {
-                Some("auto") => Delivery::SteerOrStart,
-                _ => Delivery::Queue,
-            }
+        delivery: continues(t).then(|| match t["sendMode"].as_str() {
+            Some("auto") => Delivery::SteerOrStart,
+            _ => Delivery::Queue,
         }),
     })
 }
@@ -245,6 +249,7 @@ pub(crate) fn usage_limits(config: &Value, instance: &str, now_ms: u64) -> Optio
         .collect();
     Some(UsageLimits {
         notice: notice(limits),
+        needs_access: limits["needsUsageAccess"] == true,
         windows,
     })
 }
@@ -381,13 +386,22 @@ impl Thread {
     }
 
     pub(crate) async fn set_delivery(&self, id: &str, delivery: Delivery) -> Result<(), String> {
-        let tasks = self.routine_tasks().await?;
-        let mut task = tasks
-            .into_iter()
+        let list = self.task_list().await?;
+        let task = bound(&list, &self.id)
             .find(|task| task["id"] == id)
             .ok_or("This thread no longer has that automation.")?;
-        task["sendMode"] = json!(delivery.mode());
-        self.save_routine(&task, true).await.map(|_| ())
+        if !continues(task) {
+            return Err("Only an automation that continues this thread has a delivery.".to_owned());
+        }
+        let mut saved = crate::agents::routine_copy(task);
+        for key in ["threadId", "projectId", "threadMode", "creationSource"] {
+            if let Some(value) = task.get(key) {
+                saved[key] = value.clone();
+            }
+        }
+        saved["sendMode"] = json!(delivery.mode());
+        saved["requireExisting"] = json!(true);
+        self.store_routine(&saved).await.map(|_| ())
     }
 
     pub(crate) async fn remove_routine(&self, id: &str) -> Result<(), String> {
@@ -398,14 +412,16 @@ impl Thread {
     }
 
     pub(crate) async fn routine_tasks(&self) -> Result<Vec<Value>, String> {
-        let list = self
-            .client
-            .first("scheduledTasks.subscribe")
-            .await?
-            .ok_or("T3 sent no routines")?;
-        Ok(bound(&list, &self.id)
+        Ok(bound(&self.task_list().await?, &self.id)
             .map(crate::agents::routine_copy)
             .collect())
+    }
+
+    async fn task_list(&self) -> Result<Value, String> {
+        self.client
+            .first("scheduledTasks.subscribe")
+            .await?
+            .ok_or("T3 sent no routines".to_owned())
     }
 
     pub(crate) async fn remove_sent_routines(&self, sent: &[Value]) -> Result<(), String> {

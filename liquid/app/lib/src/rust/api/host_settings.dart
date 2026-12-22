@@ -46,6 +46,7 @@ class BridgeHostSettings {
   final int gitFetchSeconds;
   final bool continueAfterRestarts;
   final bool keepAwake;
+  final bool suggestPrompts;
 
   const BridgeHostSettings({
     required this.settleOnMerge,
@@ -80,6 +81,7 @@ class BridgeHostSettings {
     required this.gitFetchSeconds,
     required this.continueAfterRestarts,
     required this.keepAwake,
+    this.suggestPrompts = false,
   });
 
   @override
@@ -115,7 +117,8 @@ class BridgeHostSettings {
       removeAgentCredits.hashCode ^
       gitFetchSeconds.hashCode ^
       continueAfterRestarts.hashCode ^
-      keepAwake.hashCode;
+      keepAwake.hashCode ^
+      suggestPrompts.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -153,7 +156,8 @@ class BridgeHostSettings {
           removeAgentCredits == other.removeAgentCredits &&
           gitFetchSeconds == other.gitFetchSeconds &&
           continueAfterRestarts == other.continueAfterRestarts &&
-          keepAwake == other.keepAwake;
+          keepAwake == other.keepAwake &&
+          suggestPrompts == other.suggestPrompts;
 }
 
 class BridgeHostSettingsPatch {
@@ -189,6 +193,7 @@ class BridgeHostSettingsPatch {
   final int? gitFetchSeconds;
   final bool? continueAfterRestarts;
   final bool? keepAwake;
+  final bool? suggestPrompts;
 
   const BridgeHostSettingsPatch({
     this.settleOnMerge,
@@ -223,6 +228,7 @@ class BridgeHostSettingsPatch {
     this.gitFetchSeconds,
     this.continueAfterRestarts,
     this.keepAwake,
+    this.suggestPrompts,
   });
 
   static Future<BridgeHostSettingsPatch> default_() =>
@@ -261,7 +267,8 @@ class BridgeHostSettingsPatch {
       removeAgentCredits.hashCode ^
       gitFetchSeconds.hashCode ^
       continueAfterRestarts.hashCode ^
-      keepAwake.hashCode;
+      keepAwake.hashCode ^
+      suggestPrompts.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -299,7 +306,8 @@ class BridgeHostSettingsPatch {
           removeAgentCredits == other.removeAgentCredits &&
           gitFetchSeconds == other.gitFetchSeconds &&
           continueAfterRestarts == other.continueAfterRestarts &&
-          keepAwake == other.keepAwake;
+          keepAwake == other.keepAwake &&
+          suggestPrompts == other.suggestPrompts;
 }
 
 enum BridgeKeepWhen { anyLocalFiles, uncommittedChanges, trackedChanges }

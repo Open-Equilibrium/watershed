@@ -8,7 +8,7 @@ use crate::hosts::{Access, ClientKind};
 use crate::{
     GitActionRequest, HostSettingsPatch, ModelChoice, ModelFavorite, Outgoing, Permissions,
     ProjectSettingsPatch, PullRequestQuery, ReviewVerdict, Secret, StartThread, ThreadChange,
-    ThreadSummary, UsagePeriod, UsagePriceChange, UsageRead,
+    ThreadSummary, UsageAnswer, UsagePeriod, UsagePriceChange, UsageRead,
 };
 
 pub const CLIENT_HEADER: &str = "meta-harness-client";
@@ -17,7 +17,7 @@ pub const API_HEADER: &str = "meta-harness-api";
 
 pub const PAIRING_HEADER: &str = "meta-harness-pairing";
 
-pub const API_VERSION: u32 = 36;
+pub const API_VERSION: u32 = 40;
 
 pub const UNKNOWN_REQUEST: &str = "Meta-Harness does not understand this request";
 
@@ -161,6 +161,7 @@ pub(crate) enum HostCall {
     },
     ToolApprovals,
     RevokeToolApprovals(Vec<crate::ToolApproval>),
+    RefreshProvider(String),
     Usage {
         period: UsagePeriod,
         #[serde(default)]
@@ -171,6 +172,12 @@ pub(crate) enum HostCall {
     },
     UsagePrices,
     SetUsagePrices(Vec<UsagePriceChange>),
+    SetUsageAccess {
+        instance: String,
+        allowed: bool,
+        #[serde(default)]
+        how: UsageAnswer,
+    },
     UseResetCredit {
         instance: String,
         #[serde(default)]
@@ -275,6 +282,7 @@ pub(crate) enum ProjectCall {
         thread: Box<ThreadSummary>,
         worktree: bool,
     },
+    DeleteUnused(String),
     Archive {
         thread: String,
         archived: bool,
@@ -327,6 +335,7 @@ pub(crate) enum ThreadCall {
         #[serde(default)]
         thread: Option<String>,
     },
+    SideChat(Option<String>),
     SetPermissions(Permissions),
     SetModel(ModelChoice),
     SetTools {
@@ -455,6 +464,7 @@ pub(crate) enum ThreadCall {
     HandoffDecline(String),
     LinkDecline(String),
     HandoffAdopt,
+    CancelSetup,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]

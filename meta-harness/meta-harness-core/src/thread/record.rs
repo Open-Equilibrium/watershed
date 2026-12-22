@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use serde_json::Value;
 
 use super::timeline_event::chat_event;
@@ -126,17 +128,21 @@ pub(super) fn turn_of(projection: &Projection, record: &Value) -> TurnId {
     )
 }
 
-pub(super) fn text_of(item: &Value) -> &str {
+pub(super) fn text_of(item: &Value) -> Cow<'_, str> {
+    let sign_in = &item["mcpSignIn"];
+    if let (Some(server), true) = (sign_in["server"].as_str(), sign_in["requested"] == true) {
+        return Cow::Owned(format!("{server} needs a sign-in in T3 Code"));
+    }
     let text = ["text", "markdown", "output", "aggregatedOutput", "message"]
         .iter()
         .find_map(|key| item[*key].as_str())
         .or_else(|| item["failure"]["message"].as_str())
         .unwrap_or_default();
-    if opening(item).is_some() {
+    Cow::Borrowed(if opening(item).is_some() {
         crate::agents::spoken(text).unwrap_or_default()
     } else {
         text
-    }
+    })
 }
 
 fn opening(item: &Value) -> Option<u64> {
@@ -256,6 +262,7 @@ pub(super) fn attached(item: &Value) -> Attached {
                 })
             })
             .collect(),
+        fresh_session: item["freshContext"] == true,
     }
 }
 

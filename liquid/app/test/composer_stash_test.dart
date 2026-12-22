@@ -4,10 +4,12 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/session/private_text.dart';
 import 'package:liquid/src/session/prompt_stash.dart';
 import 'package:liquid/src/workspace/media_block.dart';
 
 import 'chat_kit.dart';
+import 'fake_private_text.dart';
 import 'focus_kit.dart';
 
 class _SlowFile extends Fake implements File {
@@ -258,5 +260,85 @@ void main() {
     await stash(chat, 'One more');
     expectOne(find.textContaining('The stash holds 100 prompts.'));
     expect(chat.draft.text, 'One more');
+  });
+
+  testWidgets('without the keychain ⌘S says why and leaves the prompt and its '
+      'files in the composer', (tester) async {
+    pickNotes();
+    final store = FakePrivateText();
+    Object? locked = 'the keychain is locked';
+    final chat = await showChat(
+      tester,
+      privateText: PrivateText(
+        () async => locked == null ? store : throw locked,
+      ),
+    );
+    await chat.attachFiles();
+    await stash(chat, 'Plan the release');
+    expectOne(find.textContaining('the keychain is locked'));
+    expect(chat.draft.text, 'Plan the release');
+    expect(attached(chat), ['notes.txt']);
+    expectNone(badge);
+
+    locked = null;
+    store.failures['write'] = 'the disk is full';
+    await stash(chat);
+    expectOne(find.textContaining('the disk is full'));
+    expect(chat.draft.text, 'Plan the release');
+    expect(attached(chat), ['notes.txt']);
+
+    store.failures.clear();
+    await stash(chat);
+    expect(chat.draft.text, isEmpty);
+    expect(store.files, hasLength(1));
+    store.failures['remove'] = 'the disk is away';
+    await stash(chat);
+    expect(chat.draft.text, 'Plan the release');
+    expectOne(find.textContaining('may come back in the stash'));
+  });
+
+  testWidgets('⌘S that waited for the keychain does nothing to a composer that '
+      'changed meanwhile', (tester) async {
+    final keychain = Completer<void>();
+    final old = StashedPrompt(stashedMs: 0, prompt: 'Old');
+    final store = FakePrivateText({'stash-1': old.encode()});
+    final chat = await showChat(
+      tester,
+      privateText: PrivateText(() async {
+        await keychain.future;
+        return store;
+      }),
+    );
+    await stash(chat, 'Plan the release');
+    await chat.submit();
+    expect(chat.draft.text, isEmpty);
+    keychain.complete();
+    await tester.pumpAndSettle();
+    expect(chat.draft.text, isEmpty);
+    expect(store.files.keys, ['stash-1']);
+  });
+
+  testWidgets('a prompt too large with its files, or one more than the stash '
+      'has room for, stays in the composer', (tester) async {
+    final chat = await showChat(tester);
+    final stashed = chat.state.stash;
+    expect(stashed.refusal(PromptStash.mostBytes), isNull);
+    expect(
+      stashed.refusal(PromptStash.mostBytes + 1),
+      contains('up to 100 MB per prompt with its files'),
+    );
+    final large = Uint8List(PromptStash.mostBytes);
+    stashed.value = [
+      for (final name in ['a.zip', 'b.zip'])
+        StashedPrompt(
+          stashedMs: 0,
+          prompt: '',
+          files: [(name: name, image: false, bytes: large)],
+        ),
+    ];
+    await stash(chat, 'One more');
+    expectOne(find.textContaining('The stash holds up to 200 MB.'));
+    expect(chat.draft.text, 'One more');
+    expect(stashed.value, hasLength(2));
   });
 }
