@@ -452,7 +452,11 @@ impl Pass<'_, '_, '_> {
             self.child(root, inputs, None).size.width
         };
         let most = wide(AvailableSpace::MaxContent);
+        let asked = style.size.width;
         let width = match inputs.available_space.width {
+            _ if asked == Dimension::min_content() => wide(AvailableSpace::MinContent),
+            _ if asked == Dimension::max_content() => most,
+            AvailableSpace::Definite(room) if asked.is_stretch() => room,
             AvailableSpace::MaxContent => most,
             AvailableSpace::Definite(room) if most <= room => most,
             AvailableSpace::Definite(room) => wide(AvailableSpace::MinContent).max(room).min(most),

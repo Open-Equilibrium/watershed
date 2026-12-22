@@ -572,3 +572,10 @@ p { margin: 0 0 6px; text-wrap: balance; overflow-wrap: anywhere; line-height: 2
   <p className="v">xx x xxxxxxxx</p><p className="t">xxxxxxxx x xx</p><p className="t">xx x xxxxxxxx</p>
   <p className="v">xxxxxxxx x xx xxx x</p><p className="v">xxxxxxxx x xx xxx x xxxxxxx</p>
 </div>
+
+=== single-letters-cut-from-kerned-words
+@font-face { font-family: Stout; src: url("./liquid-serif-bold.ttf"); }
+.page { width: 300px; font: 40px Stout; text-align: center; }
+.a { display: inline-block; word-break: break-all; width: min-content; background: #def; }
+---
+<div className="page"><span className="a">AVAVA</span> <span className="a">TaTa</span></div>

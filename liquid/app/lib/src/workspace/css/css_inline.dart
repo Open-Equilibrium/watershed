@@ -465,7 +465,7 @@ final class LineBreaker {
       final before = start == 0 ? indent : 0.0;
       final own = rooms?.call(made.length) ?? room;
       final end = _lineEnd(start, own, least: least, before: before);
-      made.add(line(start, end, before));
+      made.add(line(start, end, before, least: least));
       start = end;
     }
     return made;
@@ -495,7 +495,10 @@ final class LineBreaker {
   }) {
     _tight = -1;
     var limit = room;
-    var x = before + (start < _units.length ? _opening(_units[start]) : 0);
+    final opening = least || start >= _units.length
+        ? 0.0
+        : _opening(_units[start]);
+    var x = before + opening;
     var filled = false;
     int? fit;
     var whole = false;
@@ -549,9 +552,10 @@ final class LineBreaker {
     return end;
   }
 
-  Line line(int start, int end, double before) {
+  Line line(int start, int end, double before, {bool least = false}) {
     final units = _units.sublist(start, end);
-    if (units.isNotEmpty) {
+    final opened = units.isNotEmpty && !least;
+    if (opened) {
       final wider = _opening(units.first);
       units.first = units.first._but(width: units.first.width + wider);
     }
@@ -571,13 +575,13 @@ final class LineBreaker {
       if (unit.space > 0) {
         units[at] = piece.style.preserves(0x20) && !back
             ? unit._but(hangs: true)
-            : _trimmed(unit, piece);
+            : _trimmed(unit, piece, opened: opened && at == 0, least: least);
         if (unit.width == 0) {
           alone = false;
           continue;
         }
-      } else if (alone && end < _units.length && !unit.tab) {
-        units[at] = closing(unit);
+      } else if (alone && end < _units.length && !unit.tab && !least) {
+        units[at] = closing(unit, opened: opened && at == 0);
       }
       if (unit.dash > 0 && end < _units.length) {
         units[at] = unit.withDash(shaper.hyphen(piece.style));
@@ -624,13 +628,19 @@ final class LineBreaker {
         shaper.shape('$sign$pinch', style).between(0, 1);
   }
 
-  Unit _trimmed(Unit unit, Piece piece) {
+  Unit _trimmed(
+    Unit unit,
+    Piece piece, {
+    required bool opened,
+    required bool least,
+  }) {
     final solid = unit._but(
       to: unit.to - _blanks(piece.text, unit),
       space: 0,
       kern: 0,
     );
-    return base.raggedEnd && !_marked(piece.host) ? solid : closing(solid);
+    if (least || base.raggedEnd && !_marked(piece.host)) return solid;
+    return closing(solid, opened: opened);
   }
 
   static bool _marked(Box host) {
@@ -646,7 +656,7 @@ final class LineBreaker {
     return false;
   }
 
-  Unit closing(Unit unit) {
+  Unit closing(Unit unit, {bool opened = false}) {
     final Piece(:text, :style, :kind) = pieces[unit.piece];
     if (kind != PieceKind.text || unit.to < 1) return unit;
     if (unit.to >= text.length) {
@@ -654,19 +664,13 @@ final class LineBreaker {
     }
     final last = unit.to - 1;
     if (unit.width == 0 || isBlank(text.codeUnitAt(last))) return unit;
-    final from =
-        unit.from +
-        (unit.to - unit.from > 1 && opensWide(text.codeUnitAt(unit.from))
-            ? 1
-            : 0);
-    final own = text.substring(from, unit.to);
-    final whole = shaper.shape(text, style);
-    return unit._but(
-      width:
-          unit.width +
-          shaper.shape(own, style).between(0, own.length) -
-          whole.between(from, unit.to),
-    );
+    final own = text.substring(unit.from, unit.to);
+    final leads = opened && unit.from > 0 || opensWide(own.codeUnitAt(0));
+    final first = own.characters.first.length;
+    final from = leads && (opened || own.length > 1) ? first : 0;
+    final alone = shaper.shape(own, style).between(from, own.length);
+    final among = shaper.shape(text, style).between(unit.from + from, unit.to);
+    return unit._but(width: unit.width + alone - among);
   }
 
   int _blanks(String text, Unit unit) {

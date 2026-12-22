@@ -280,3 +280,11 @@
   <div /><div /><div /><div /><div /><div /><div /><div /><div /><div /><div /><div />
   <div className="tall"><i /></div>
 </div>
+
+=== boxes-in-lines-as-wide-as-their-content-asks
+.page { width: 120px; font: 10px Ahem; line-height: 12px; }
+.a { width: min-content; } .b { width: max-content; } .c { width: fit-content; } .d { width: stretch; padding: 0 3px; margin: 0 2px; }
+.i > * { display: inline-block; background: #def; } .f > * { float: left; clear: left; background: #fed; }
+.f { overflow: hidden; }
+---
+<div className="page"><div className="i"><p className="a">xx xxx x</p> <p className="b">xx xxx xxxxxx xxxx</p> <p className="c">xx xxxx xxxxxx xx</p> <p className="d">xx x</p></div><div className="f"><p className="a">xx xxx x</p><p className="b">xx xxx xxxxxx xxxx</p><p className="c">xx xxxx xxxxxx xx</p><p className="d">xx x</p></div></div>
