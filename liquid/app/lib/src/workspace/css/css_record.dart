@@ -60,15 +60,16 @@ Record recordOf(
   Slice? slice,
 ]) {
   final ink = content.ink..under = place;
-  final self = _Recorder(content, slice).._back(Offset.zero, box);
-  final flow = _Recorder(content, slice).._whole(Offset.zero, box);
+  final self = _Recorder(content, box, slice).._back(Offset.zero, box);
+  final flow = _Recorder(content, box, slice).._whole(Offset.zero, box);
   return (self: self._ended(), flow: flow._ended(), space: ink.leave());
 }
 
 final class _Recorder {
-  _Recorder(this._content, this._slice);
+  _Recorder(this._content, this._owner, this._slice);
 
   final ContentPainter _content;
+  final Box _owner;
   final Slice? _slice;
   final _entries = <Entry>[];
   final _clips = <BoxClip>[];
@@ -130,7 +131,7 @@ final class _Recorder {
   void _back(Offset at, Box box) => _sliced(box, () => _backed(at, box));
 
   void _backed(Offset at, Box box) {
-    if (box.isText || !box.style.visible) return;
+    if (box.isText || box.flat || !box.style.visible) return;
     if (outlined(box.style)) _outlined.add((box, at, [..._clips]));
     if (_separate(box)) {
       _cut();
@@ -149,13 +150,15 @@ final class _Recorder {
       _entries.add(Live(box, at, [..._clips], front: true));
       return;
     }
-    if (box.isText ||
-        _painted.contains(box.tag) ||
-        box.marked ||
-        box.handle != null) {
+    if (box.isText) {
+      _content.words(_surface, at, box, _owner);
+    } else if (_painted.contains(box.tag) || box.marked || box.handle != null) {
       _content.content(_surface, at, box);
     }
-    if (box.inlines.any((inline) => outlined(inline.style))) {
+    if (box.isText &&
+        box.inlines.any(
+          (inline) => identical(inline.owner, _owner) && outlined(inline.style),
+        )) {
       _outlined.add((box, at, [..._clips]));
     }
   }
@@ -166,23 +169,28 @@ final class _Recorder {
     _front(at, box);
     _inside(at, box, _inline);
     if (box.clips && !box.layered) _content.bars(_surface, at, box);
-    if (box.layered) _outlined.add((box, at, const []));
+    if (box.layered && !box.flat) _outlined.add((box, at, const []));
     for (final (box, at, clips) in _outlined) {
       final canvas = _surface..save();
       for (final (box, at) in clips) {
         canvas.clipRRect(clipShape(box, at));
       }
-      _content.outline(canvas, at, box);
+      _content.outline(canvas, at, box, _owner);
       canvas.restore();
     }
   }
 
   void _inside(Offset at, Box box, void Function(Offset at, Box box) visit) {
-    if (box.children.isEmpty || box.tag == 'svg' || box.tag == 'img') return;
+    final home = box.home;
+    if (home.children.isEmpty || box.tag == 'svg' || box.tag == 'img') return;
     if (box.clips) _push(box, at);
-    final start = at - box.scroll;
-    for (final child in box.children) {
-      if (!child.layered) visit(start + child.pos, child);
+    final start = box.flat
+        ? at + home.global - home.scroll - box.global
+        : at - box.scroll;
+    for (final child in home.children) {
+      if (child.layered) continue;
+      if (!child.isText && !identical(child.owner, _owner)) continue;
+      visit(start + child.pos, child);
     }
     if (box.clips) _pop();
   }

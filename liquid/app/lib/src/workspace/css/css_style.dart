@@ -228,6 +228,26 @@ final class CssStyle {
         ),
       );
 
+  bool houses({required bool fixed}) =>
+      !fixed && positioned || filters.isNotEmpty;
+
+  static const _unmoved = {
+    'transform',
+    'translate',
+    'rotate',
+    'scale',
+    'perspective',
+    'transform-style',
+    'backface-visibility',
+  };
+
+  late final CssStyle flat = map.keys.any(_unmoved.contains)
+      ? CssStyle({
+          for (final MapEntry(:key, :value) in map.entries)
+            if (!_unmoved.contains(key)) key: value,
+        })
+      : this;
+
   bool get floats => !loose && str('float', 'none') != 'none';
 
   late final Json layout = () {

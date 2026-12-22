@@ -4,6 +4,7 @@ import 'css_control.dart';
 import 'css_kinds.dart';
 import 'css_layers.dart';
 import 'css_marker.dart';
+import 'css_spots.dart';
 import 'css_style.dart';
 import 'css_svg_shape.dart';
 import 'css_table.dart';
@@ -276,7 +277,12 @@ final class _Builder implements BoxMaker {
       if (!style.loose) run.end();
       final item = style.display == 'list-item';
       if (!item) {
-        _adopt(box, _element(child));
+        final made = _element(child);
+        if (style.loose && !items) {
+          run.loose(made, box);
+        } else {
+          _adopt(box, made);
+        }
         continue;
       }
       if (child['props'] case {'value': final Object value}) {
@@ -375,11 +381,7 @@ final class _Run {
       return;
     }
     final whole =
-        style.display != 'inline' ||
-        _whole.contains(tag) ||
-        _isKit(tag) ||
-        style.positioned ||
-        style.stacks;
+        style.display != 'inline' || _whole.contains(tag) || _isKit(tag);
     if (whole) {
       final made = builder._element(node)
         ..atomic = true
@@ -388,9 +390,11 @@ final class _Run {
       spaced = false;
       return;
     }
-    final made = Box(tag, node['props']! as Json, style, id: node['id'] as int?)
-      ..sensitive = (node['d'] as int?) ?? 0
-      ..parent = owner;
+    final made =
+        Box(tag, node['props']! as Json, style.flat, id: node['id'] as int?)
+          ..flat = true
+          ..sensitive = (node['d'] as int?) ?? 0
+          ..parent = owner;
     inlines.add(made);
     open.add(made);
     pieces.add(Piece(PieceKind.open, made));
@@ -413,7 +417,7 @@ final class _Run {
   }
 
   bool float(Json node, Box owner) {
-    if (pieces.isEmpty) return false;
+    if (pieces.every((piece) => piece.kind == PieceKind.spot)) return false;
     final made = builder._element(node)
       ..atomic = true
       ..parent = owner;
@@ -422,10 +426,7 @@ final class _Run {
   }
 
   void block(Box made, Box owner) {
-    if (made.base.loose) {
-      builder._adopt(box, made..parent = owner);
-      return;
-    }
+    if (made.base.loose) return loose(made, owner);
     for (final inline in open.reversed) {
       pieces.add(Piece(PieceKind.close, inline, edge: false));
     }
@@ -435,6 +436,20 @@ final class _Run {
     for (final inline in open) {
       pieces.add(Piece(PieceKind.open, inline, edge: false));
     }
+  }
+
+  void loose(Box made, Box owner) {
+    final around = open.reversed
+        .where((up) => up.base.houses(fixed: made.base.position == 'fixed'))
+        .firstOrNull;
+    if (around == null) {
+      builder._adopt(box, made);
+    } else {
+      if (around.held == null) pieces.add(Piece.spot(holdIn(around)));
+      around.held!.children.add(made);
+    }
+    made.parent = owner;
+    pieces.add(Piece.spot(made));
   }
 
   void end() {
@@ -447,7 +462,7 @@ final class _Run {
       ..inlines = held
       ..children = [
         for (final piece in list)
-          if (piece.holds) piece.host,
+          if (piece.holds || piece.host.tag == heldTag) piece.host,
       ];
     builder._adopt(box, made);
   }

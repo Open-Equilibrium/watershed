@@ -29,8 +29,8 @@ final class ContentPainter {
 
   AppInk get ink => measure.ink;
 
-  void outline(Canvas canvas, Offset at, Box box) => box.isText
-      ? _words.outlines(canvas, at, box)
+  void outline(Canvas canvas, Offset at, Box box, Box owner) => box.isText
+      ? _words.outlines(canvas, at, box, owner)
       : paintOutline(canvas, ink, _snapped(at, box, box.rect), box);
 
   Rect _snapped(Offset at, Box box, Rect rect) =>
@@ -81,8 +81,10 @@ final class ContentPainter {
     if (box.style.clipsText) _inkedBackground(canvas, at, box);
   }
 
+  void words(Canvas canvas, Offset at, Box box, Box owner) =>
+      _words.paint(canvas, at, box, owner);
+
   void content(Canvas canvas, Offset at, Box box) {
-    if (box.isText) return _words.paint(canvas, at, box);
     final space = box.contentRect.shift(at);
     switch (box.tag) {
       case 'svg':

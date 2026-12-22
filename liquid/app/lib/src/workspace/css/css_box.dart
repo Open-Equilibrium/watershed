@@ -17,7 +17,7 @@ import 'css_style.dart';
 import 'css_table.dart';
 import 'css_value.dart';
 
-enum PieceKind { text, atomic, float, open, close }
+enum PieceKind { text, atomic, float, open, close, spot }
 
 final class Piece {
   const Piece(this.kind, this.host, {this.text = '', this.edge = true});
@@ -28,6 +28,8 @@ final class Piece {
       edge = true;
 
   const Piece.float(this.host) : kind = PieceKind.float, text = '', edge = true;
+
+  const Piece.spot(this.host) : kind = PieceKind.spot, text = '', edge = false;
 
   final PieceKind kind;
   final Box host;
@@ -118,7 +120,9 @@ final class Box {
           math.max(0, content.height - (size.height - border.bottom)),
         );
 
-  bool get clips => style.clipsX || style.clipsY;
+  bool get clips => !flat && (style.clipsX || style.clipsY);
+
+  Box get home => flat ? anchor!.anchor! : this;
 
   Offset get global {
     var at = pos;
@@ -148,6 +152,9 @@ final class Box {
   bool get marked => style.display == 'list-item';
 
   bool atomic = false;
+
+  bool flat = false;
+  Box? held;
 
   late final bool _item = const {
     'flex',

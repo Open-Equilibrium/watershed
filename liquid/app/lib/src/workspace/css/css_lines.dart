@@ -28,6 +28,17 @@ sealed class Part {
 
   final int piece;
   Rect rect = Rect.zero;
+  Offset _led = Offset.zero;
+
+  double get down => _led.dy;
+
+  void lead(Offset by) {
+    if (by == _led) return;
+    final more = by - _led;
+    _led = by;
+    rect = rect.translate(more.dx, 0);
+    lower(more.dy);
+  }
 
   void lower(double by) => rect = rect.translate(0, by);
 }
@@ -48,6 +59,12 @@ final class BoxPart extends Part {
 
 final class AtomicPart extends Part {
   AtomicPart(super.piece);
+}
+
+final class SpotPart extends Part {
+  SpotPart(super.piece, {required this.fresh});
+
+  final bool fresh;
 }
 
 final class TextPart extends Part {
@@ -137,6 +154,8 @@ final class LinePlacer {
   final _held = <int>[];
   var _groups = <_Group>[];
   var _open = <_Open>[];
+  final _spots = <SpotPart>[];
+  var _filled = false;
   double _x = 0;
   double _y = 0;
 
@@ -246,6 +265,7 @@ final class LinePlacer {
     final strut = shaper.strut(base);
     _open = [_Open(-1, base, strut, 0, root, null)];
     final filled = _fills(line);
+    _filled = false;
     if (filled) {
       final (above, below) = _leading(base, strut);
       root.hold(-above, below);
@@ -264,6 +284,12 @@ final class LinePlacer {
       _leave(state, last: false);
     }
     final baseline = _settle(filled);
+    for (final spot in _spots) {
+      _parts.add(
+        spot..rect = Rect.fromLTRB(spot.rect.left, top, spot.rect.left, _y),
+      );
+    }
+    _spots.clear();
     _rows.add((part: part, top: top, bottom: _y));
     return (baseline, right);
   }
@@ -383,6 +409,7 @@ final class LinePlacer {
 
   void _unit(Unit unit, double spread) {
     final piece = pieces[unit.piece];
+    _filled = _filled || piece.fills;
     switch (piece.kind) {
       case PieceKind.open:
         _enter(unit.piece, first: piece.edge);
@@ -404,6 +431,11 @@ final class LinePlacer {
         _text(unit, piece, spread);
       case PieceKind.float:
         break;
+      case PieceKind.spot:
+        _spots.add(
+          SpotPart(unit.piece, fresh: !_filled)
+            ..rect = Rect.fromLTWH(_x, 0, 0, 0),
+        );
     }
   }
 

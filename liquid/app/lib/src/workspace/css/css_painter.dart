@@ -134,6 +134,7 @@ final class ScenePainter {
       return;
     }
     if (style.blend == null &&
+        !box.flat &&
         box.children.isEmpty &&
         box.drawing == null &&
         box.bitmap == null &&

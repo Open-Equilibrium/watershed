@@ -10,6 +10,7 @@ import 'css_kinds.dart';
 import 'css_layers.dart';
 import 'css_layout_native.dart';
 import 'css_replaced.dart';
+import 'css_spots.dart';
 import 'css_value.dart';
 
 final class BoxLayout {
@@ -127,7 +128,12 @@ final class BoxLayout {
       if (index > 0) {
         box
           ..anchor = boxes[f(0).toInt()]
-          ..pos = Offset(f(1), f(2));
+          ..pos =
+              Offset(f(1), f(2)) +
+              ledBy(
+                box.style.loose ? null : box.parent,
+                box.anchor!.contentRect.size,
+              );
       }
       box
         ..size = Size(f(3), f(4))

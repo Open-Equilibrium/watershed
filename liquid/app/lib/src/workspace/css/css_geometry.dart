@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart' show PointerEvent;
 import 'package:vector_math/vector_math_64.dart' show Matrix4;
 
 import 'css_box.dart';
+import 'css_lines.dart';
 import 'css_space.dart';
 import 'css_value.dart';
 
@@ -117,6 +118,14 @@ Rect placed(Box root, Box box, Rect rect) {
   final columns = identical(strip, root) ? null : strip?.columns;
   if (columns == null || identical(strip, box)) {
     return MatrixUtils.transformRect(placeOf(root, box), rect);
+  }
+  if (box.flat && rect == box.rect) {
+    final (text, pieces) = (box.anchor!, box.anchor!.pieces!);
+    return [
+      for (final part in text.lines!.parts.whereType<BoxPart>())
+        if (identical(pieces[part.piece].host, box))
+          placed(root, text, part.rect),
+    ].reduce((a, b) => a.expandToInclude(b));
   }
   final inner = MatrixUtils.transformRect(placeOf(strip!, box), rect);
   final (first, last) = columns.span(strip, box);

@@ -23,7 +23,12 @@ final class TextInk {
 
   AppInk get ink => shaper.ink;
 
-  void paint(Canvas canvas, Offset at, Box text) {
+  bool _within(Box text, Part part, Box owner) => identical(
+    (part.piece < 0 ? text.parent! : text.pieces![part.piece].host).owner,
+    owner,
+  );
+
+  void paint(Canvas canvas, Offset at, Box text, Box owner) {
     final lines = text.lines;
     if (lines == null) return;
     final pieces = text.pieces!;
@@ -31,10 +36,11 @@ final class TextInk {
     final open = Map<Box, BoxPart>.identity();
     final fragments = _fragments(text);
     for (final part in lines.parts) {
+      if (part is BoxPart) open[pieces[part.piece].host] = part;
+      if (!_within(text, part, owner)) continue;
       switch (part) {
         case BoxPart():
           final box = pieces[part.piece].host;
-          open[box] = part;
           if (!box.style.visible) continue;
           if (box.style.clipsText) _inked(canvas, at, text, box, part);
           if (fragments[box] case final all?) {
@@ -47,15 +53,16 @@ final class TextInk {
           _ruled(canvas, at, text, part, rules, open, through: false);
           _words(canvas, at + _level(text, part), part, pieces, host.style);
           _ruled(canvas, at, text, part, rules, open, through: true);
-        case AtomicPart():
+        case AtomicPart() || SpotPart():
           break;
       }
     }
   }
 
-  void outlines(Canvas canvas, Offset at, Box text) {
+  void outlines(Canvas canvas, Offset at, Box text, Box owner) {
     final pieces = text.pieces!;
     for (final MapEntry(key: box, value: parts) in _fragments(text).entries) {
+      if (!identical(box.owner, owner)) continue;
       for (final part in parts) {
         assert(identical(pieces[part.piece].host, box), 'a part of its box');
         paintOutline(canvas, ink, _snapped(at, text, part.rect), box);
@@ -278,7 +285,10 @@ final class TextInk {
       final style = box.style;
       final font = shaper.strut(style);
       final baseline = inline
-          ? open[box]?.baseline ?? part.baseline
+          ? switch (open[box]) {
+              final start? => start.baseline - start.down + part.down,
+              null => part.baseline,
+            }
           : part.around;
       final given = style.map['text-decoration-thickness'];
       final size = style.fontSize;

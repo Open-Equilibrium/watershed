@@ -137,9 +137,13 @@ final class Scene extends ChangeNotifier {
         }
       }
       if (deep && !box.shape && !same(before.layout, next.layout)) {
-        box.layout?.restyle(box);
-        _unsettle(box);
-        relayout = true;
+        if (box.flat) {
+          _unword(box.anchor!);
+        } else {
+          box.layout?.restyle(box);
+          _unsettle(box);
+          relayout = true;
+        }
       }
       if (deep && !box.shape && !same(before.words, next.words)) _reword(box);
     }

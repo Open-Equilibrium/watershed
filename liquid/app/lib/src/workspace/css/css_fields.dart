@@ -345,12 +345,16 @@ class _Tick extends StatelessWidget {
 const _unseen = Color(0x00000000);
 
 class _UnseenThumb extends SliderComponentShape {
-  const _UnseenThumb(this.wide);
+  const _UnseenThumb(this.box);
 
-  final double wide;
+  final Box box;
 
   @override
-  Size getPreferredSize(bool isEnabled, bool isDiscrete) => Size.square(wide);
+  Size getPreferredSize(bool isEnabled, bool isDiscrete) =>
+      switch (box.inside(thumbTag)) {
+        final thumb? => Size.square(thumb.size.width / box.style.zoom),
+        null => const Size.square(16),
+      };
 
   @override
   void paint(
@@ -380,7 +384,6 @@ class _Range extends StatelessWidget {
     final least = number(box.props['min']);
     final most = number(box.props['max'], 100);
     final step = number(box.props['step'], 1);
-    final thumb = box.inside(thumbTag)?.size.width ?? 16 * box.style.zoom;
     String text(double value) =>
         value == value.roundToDouble() ? '${value.round()}' : '$value';
     return SliderTheme(
@@ -395,7 +398,7 @@ class _Range extends StatelessWidget {
         thumbColor: _unseen,
         disabledThumbColor: _unseen,
         overlayShape: const RoundSliderOverlayShape(overlayRadius: 0),
-        thumbShape: _UnseenThumb(thumb / box.style.zoom),
+        thumbShape: _UnseenThumb(box),
       ),
       child: Slider(
         focusNode: input.focusOf(box),

@@ -15,6 +15,7 @@ import 'css_lines.dart';
 import 'css_marker.dart';
 import 'css_replaced.dart';
 import 'css_shape.dart';
+import 'css_spots.dart';
 import 'css_value.dart';
 
 final class BoxMeasure implements LayoutHost {
@@ -80,7 +81,7 @@ final class BoxMeasure implements LayoutHost {
         : width == minContent
         ? flow.narrowest
         : width >= 0
-        ? math.min(flow.widest, width)
+        ? math.max(flow.narrowest, math.min(flow.widest, width))
         : flow.widest;
     if (around != null) flow.around = around;
     final lines = flow.at(made);
@@ -110,6 +111,7 @@ final class BoxMeasure implements LayoutHost {
     final around = _Around(this, width, flow.basis);
     final pieces = box.pieces!;
     final bounds = Map<Box, Rect>.identity();
+    lead(box, Size(width, flow.basis));
     for (final part in lines.parts) {
       switch (part) {
         case AtomicPart(:final rect):
@@ -120,8 +122,12 @@ final class BoxMeasure implements LayoutHost {
             ..pos = rect.topLeft;
         case BoxPart(:final rect):
           final inner = pieces[part.piece].host;
-          bounds[inner] = bounds[inner]?.expandToInclude(rect) ?? rect;
-        case TextPart():
+          bounds[inner] = switch (bounds[inner]) {
+            final held? => held.expandToInclude(rect),
+            null when pieces[part.piece].edge => rect,
+            null => continued(inner, box, rect),
+          };
+        case TextPart() || SpotPart():
           break;
       }
     }
@@ -134,6 +140,8 @@ final class BoxMeasure implements LayoutHost {
         ..border = border
         ..padding = padding;
     }
+    placeHeld(box, this);
+    placeSpots(box);
     box.content = Size(math.max(width, lines.width), lines.height);
   }
 
