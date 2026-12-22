@@ -1,6 +1,6 @@
 use meta_harness_core::{NewAgent, NewRoutine, Permissions, from_visible};
 
-use crate::api::details::{BridgeAutomation, BridgeSchedule};
+use crate::api::details::{BridgeAutomation, BridgeDelivery, BridgeSchedule};
 use crate::api::session::{AgentHost, BridgeModelChoice, BridgePermissions, run};
 use crate::api::thread_tools::BridgeSetChoice;
 use crate::convert;
@@ -167,6 +167,7 @@ impl AgentHost {
         title: String,
         prompt: String,
         schedule: BridgeSchedule,
+        delivery: BridgeDelivery,
     ) -> Result<BridgeAddedRoutine, String> {
         run(self.host.agent_routine_add(
             &name,
@@ -174,6 +175,7 @@ impl AgentHost {
                 title,
                 prompt,
                 schedule: schedule.to_core()?,
+                delivery: delivery.mirror(),
             },
         ))
         .map(Mirror::mirror)

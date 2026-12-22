@@ -40,6 +40,7 @@ pub(super) fn pending(projection: &Projection, item: &Value) -> Option<PendingRe
                 decision: decision.to_owned(),
                 label: label.to_owned(),
                 warning: None,
+                scope: None,
             })
             .collect()
         } else {

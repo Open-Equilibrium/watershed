@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/rust/api/host_notices.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/timeline.dart';
 
@@ -68,6 +69,28 @@ void main() {
     await tester.pumpAndSettle();
     expectNone(signedOut);
     expect(chat.host.refreshedProviders, [_status(null).instance]);
+  });
+
+  testWidgets('a problem of the thread’s provider goes once an update on the '
+      'host mended it', (tester) async {
+    final chat = await show(tester);
+    expectOne(signedOut);
+    chat.host.providerStatusList = [_status(null)];
+    chat.host.noticeNews.add(
+      const BridgeHostNotices(
+        updates: [
+          BridgeProviderUpdate(
+            instance: 'claudeAgent',
+            name: 'Claude',
+            driver: 'claudeAgent',
+            canUpdate: false,
+            state: BridgeUpdateState.succeeded,
+          ),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+    expectNone(signedOut);
   });
 
   testWidgets('a dismissed provider problem stays away in other threads until '

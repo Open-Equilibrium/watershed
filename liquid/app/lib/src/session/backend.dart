@@ -12,12 +12,15 @@ import '../rust/api/events.dart';
 import '../rust/api/files.dart';
 import '../rust/api/git.dart';
 import '../rust/api/github.dart';
+import '../rust/api/github_accounts.dart';
 import '../rust/api/handoff.dart' as handoff;
+import '../rust/api/host_notices.dart';
 import '../rust/api/project_settings.dart';
 import '../rust/api/session.dart';
 import '../rust/api/terminal.dart';
 import '../rust/api/thread.dart';
 import '../rust/api/thread_tools.dart';
+import '../rust/api/tool_approvals.dart';
 import '../rust/api/usage.dart';
 import '../rust/api/workflows.dart';
 import 'live.dart';
@@ -208,11 +211,13 @@ class HostBackend {
     String title,
     String prompt,
     BridgeSchedule schedule,
+    BridgeDelivery delivery,
   ) => _host.agentRoutineAdd(
     name: name,
     title: title,
     prompt: prompt,
     schedule: schedule,
+    delivery: delivery,
   );
   Future<String> agentMention(
     String root,
@@ -228,6 +233,35 @@ class HostBackend {
 
   Stream<BridgeEvent> threadChanges() =>
       stopOnCancel(_host.threadChanges(), _host.threadChangesStop);
+
+  Stream<BridgeHostNotices> notices() =>
+      stopOnCancel(_host.notices(), _host.noticesStop);
+
+  Future<void> updateProvider(String instance) =>
+      _host.updateProvider(instance: instance);
+
+  Future<List<BridgeToolApproval>> toolApprovals() => _host.toolApprovals();
+
+  Future<void> revokeToolApprovals(List<BridgeToolApproval> approvals) =>
+      _host.revokeToolApprovals(approvals: approvals);
+
+  Future<List<BridgeGitHubAccountHost>> githubAccounts() =>
+      _host.githubAccounts();
+
+  Future<void> setGithubDefaultAccount(String host, String? account) =>
+      _host.setGithubDefaultAccount(host: host, account: account);
+
+  Future<void> setGithubAccountOverride(
+    String host,
+    BridgeAccountRuleKind kind,
+    String name,
+    String? account,
+  ) => _host.setGithubAccountOverride(
+    host: host,
+    kind: kind,
+    name: name,
+    account: account,
+  );
 
   Future<List<BridgeThreadMatch>> searchThreads(String query) =>
       _host.searchThreads(query: query);
@@ -666,6 +700,8 @@ class SessionBackend with HeldOpen {
   );
   Future<void> setAutomationEnabled(String id, {required bool enabled}) =>
       _session.setAutomationEnabled(id: id, enabled: enabled);
+  Future<void> setAutomationDelivery(String id, BridgeDelivery delivery) =>
+      _session.setAutomationDelivery(id: id, delivery: delivery);
   Future<void> runAutomationNow(String id) => _session.runAutomationNow(id: id);
   Future<void> visit() => _session.visit();
   Future<BridgeLineage> lineage() => _session.lineageSubscribe();

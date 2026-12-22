@@ -14,7 +14,9 @@ import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/files.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/github.dart';
+import 'package:liquid/src/rust/api/github_accounts.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
+import 'package:liquid/src/rust/api/host_notices.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/rust/api/project_settings.dart';
 import 'package:liquid/src/rust/api/section.dart';
@@ -23,6 +25,7 @@ import 'package:liquid/src/rust/api/terminal.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/rust/api/thread_tools.dart';
 import 'package:liquid/src/rust/api/timeline.dart';
+import 'package:liquid/src/rust/api/tool_approvals.dart';
 import 'package:liquid/src/rust/api/usage.dart';
 import 'package:liquid/src/rust/api/workflows.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
@@ -769,6 +772,60 @@ class FakeAgentHost with CallHooks implements HostBackend {
   @override
   Stream<BridgeEvent> threadChanges() => threadNews.stream;
 
+  final noticeNews = StreamController<BridgeHostNotices>.broadcast(sync: true);
+
+  @override
+  Stream<BridgeHostNotices> notices() => noticeNews.stream;
+
+  @override
+  Future<void> updateProvider(String instance) async {
+    calls.add('update provider $instance');
+    await hook('updateProvider');
+  }
+
+  List<BridgeToolApproval> toolApprovalList = [];
+
+  @override
+  Future<List<BridgeToolApproval>> toolApprovals() async {
+    await hook('toolApprovals');
+    return [...toolApprovalList];
+  }
+
+  @override
+  Future<void> revokeToolApprovals(List<BridgeToolApproval> approvals) async {
+    calls.add('revoke ${approvals.map((one) => one.tool).join(', ')}');
+    await hook('revokeToolApprovals');
+    toolApprovalList = [
+      for (final one in toolApprovalList)
+        if (!approvals.contains(one)) one,
+    ];
+  }
+
+  List<BridgeGitHubAccountHost> accountHosts = [];
+
+  @override
+  Future<List<BridgeGitHubAccountHost>> githubAccounts() async {
+    await hook('githubAccounts');
+    return accountHosts;
+  }
+
+  @override
+  Future<void> setGithubDefaultAccount(String host, String? account) async {
+    calls.add('github account $host $account');
+    await hook('setGithubAccount');
+  }
+
+  @override
+  Future<void> setGithubAccountOverride(
+    String host,
+    BridgeAccountRuleKind kind,
+    String name,
+    String? account,
+  ) async {
+    calls.add('github account $host ${kind.name} $name $account');
+    await hook('setGithubAccount');
+  }
+
   void announceThreads(List<BridgeThreadSummary> threads) {
     threadList = threads;
     threadNews.add(event(BridgeEventKind.threadsChanged, 0));
@@ -993,8 +1050,12 @@ class FakeAgentHost with CallHooks implements HostBackend {
     String title,
     String prompt,
     BridgeSchedule schedule,
+    BridgeDelivery delivery,
   ) async {
-    calls.add('agent routine $name $title ${schedule.kind.name}');
+    calls.add(
+      'agent routine $name $title ${schedule.kind.name}'
+      '${delivery == BridgeDelivery.queue ? '' : ' ${delivery.name}'}',
+    );
     return BridgeAddedRoutine(
       id: 'task-9',
       webhook: schedule.kind == BridgeScheduleKind.webhook
@@ -1497,6 +1558,12 @@ class FakeSession with CallHooks, HeldOpen implements SessionBackend {
   @override
   Future<void> setAutomationEnabled(String id, {required bool enabled}) async =>
       calls.add('automation $id enabled=$enabled');
+
+  @override
+  Future<void> setAutomationDelivery(
+    String id,
+    BridgeDelivery delivery,
+  ) async => calls.add('automation $id delivery=${delivery.name}');
 
   @override
   Future<void> runAutomationNow(String id) async =>
@@ -3174,4 +3241,50 @@ BridgeServerBrowserTab browserTabOf(
   viewport: viewport,
   colorScheme: colorScheme,
   zoomFactor: zoomFactor,
+);
+
+BridgeToolApproval toolApprovalOf(
+  String tool, {
+  String project = 'acme-api',
+  String provider = 'Codex',
+}) => BridgeToolApproval(
+  projectId: 'project-$project',
+  instance: 'codex',
+  server: 't3-code',
+  tool: tool,
+  project: project,
+  provider: provider,
+);
+
+BridgeGitHubAccountHost accountHostOf({
+  String host = 'github.com',
+  String? active = 'work',
+  String? defaultAccount,
+  List<String> logins = const ['work', 'home'],
+  List<BridgeBrokenAccount> broken = const [],
+  String? environmentVariable,
+  List<BridgeAccountOverride> overrides = const [],
+  List<BridgeAccountCandidate> candidates = const [
+    BridgeAccountCandidate(
+      kind: BridgeAccountRuleKind.owner,
+      name: 'acme',
+      account: 'home',
+    ),
+    BridgeAccountCandidate(
+      kind: BridgeAccountRuleKind.repository,
+      name: 'acme/api',
+      account: 'home',
+    ),
+  ],
+  List<BridgeAccountProject> projects = const [],
+}) => BridgeGitHubAccountHost(
+  projects: projects,
+  host: host,
+  active: active,
+  defaultAccount: defaultAccount,
+  logins: logins,
+  broken: broken,
+  environmentVariable: environmentVariable,
+  overrides: overrides,
+  candidates: candidates,
 );

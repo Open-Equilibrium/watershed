@@ -29,6 +29,8 @@ pub struct BridgeHostSettings {
     pub worktree_unchanged: bool,
     pub worktree_policy_overrides: bool,
     pub workflows: bool,
+    #[frb(default = false)]
+    pub auto_update_providers: bool,
     pub merge_method: BridgeDefaultMergeMethod,
     pub remove_agent_credits: bool,
     pub git_fetch_seconds: u32,
@@ -136,6 +138,7 @@ pub struct BridgeHostSettingsPatch {
     pub worktree_on_merge: Option<bool>,
     pub worktree_unchanged: Option<bool>,
     pub workflows: Option<bool>,
+    pub auto_update_providers: Option<bool>,
     pub merge_method: Option<BridgeDefaultMergeMethod>,
     pub remove_agent_credits: Option<bool>,
     pub git_fetch_seconds: Option<u32>,

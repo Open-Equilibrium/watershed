@@ -125,6 +125,12 @@ pub(super) async fn chat(host: &remote::Host) {
         .agent_routine_add(&key, every_hour("Morning", "reinstruct"))
         .await
         .unwrap();
+    thread
+        .set_automation_delivery(&routine.id, Delivery::SteerOrStart)
+        .await
+        .unwrap();
+    let steering = thread.automations().await.unwrap().current();
+    assert_eq!(steering[0].delivery, Some(Delivery::SteerOrStart));
     host.agent_undo(&key, changes[1].id).await.unwrap();
     assert_eq!(host.agent_instructions(&key).await.unwrap(), "");
     assert!(host.agent_undo(&key, changes[1].id).await.is_err());
