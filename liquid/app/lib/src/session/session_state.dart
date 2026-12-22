@@ -384,6 +384,8 @@ class SessionState {
   final _pending = <ThreadKey, List<BridgePreviewAnnotation>>{};
   final _sending = <ThreadKey, Object>{};
   final _shots = Expando<Uint8List>();
+  Uint8List? screenshotOf(BridgePreviewAnnotation annotation) =>
+      _shots[annotation];
 
   final scrollChatTo = ValueNotifier<int?>(null);
   final findAsked = ValueNotifier<FindAsked?>(null);

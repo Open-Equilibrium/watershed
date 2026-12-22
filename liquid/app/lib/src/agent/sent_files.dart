@@ -62,7 +62,7 @@ class _SentFilesState extends State<SentFiles> {
       spacing: WsMetrics.space1,
       children: [
         if (pictures.length == 1)
-          _picture(pictures, 0, height: _pictureHeight)
+          SentPicture(widget.state, pictures, 0, height: _pictureHeight)
         else if (pictures.isNotEmpty)
           Wrap(
             alignment: WrapAlignment.end,
@@ -70,7 +70,8 @@ class _SentFilesState extends State<SentFiles> {
             runSpacing: WsMetrics.space1,
             children: [
               for (var index = 0; index < pictures.length; index++)
-                _picture(
+                SentPicture(
+                  widget.state,
                   pictures,
                   index,
                   width: _tile.width,
@@ -90,15 +91,29 @@ class _SentFilesState extends State<SentFiles> {
       ],
     );
   }
+}
 
-  Widget _picture(
-    List<BridgeAttachment> pictures,
-    int index, {
-    double? width,
-    double? height,
-    BoxFit fit = BoxFit.contain,
-  }) {
-    final thread = widget.state.thread;
+class SentPicture extends StatelessWidget {
+  const SentPicture(
+    this.state,
+    this.pictures,
+    this.index, {
+    super.key,
+    this.width,
+    this.height,
+    this.fit = BoxFit.contain,
+  });
+
+  final SessionState state;
+  final List<BridgeAttachment> pictures;
+  final int index;
+  final double? width;
+  final double? height;
+  final BoxFit fit;
+
+  @override
+  Widget build(BuildContext context) {
+    final thread = state.thread;
     final session = thread.session;
     HostPicture picture(SessionBackend session, BridgeAttachment file) =>
         HostPicture(

@@ -1392,7 +1392,16 @@ class FakeSession with CallHooks, HeldOpen implements SessionBackend {
   }
 
   @override
-  Future<void> cancelQueued(int turn) async => calls.add('cancel $turn');
+  Future<void> cancelQueued(int turn) async {
+    calls.add('cancel $turn');
+    await hook('cancelQueued');
+  }
+
+  @override
+  Future<void> moveQueued(int turn, int? before) async {
+    calls.add('move $turn before $before');
+    await hook('moveQueued');
+  }
 
   @override
   Future<String> title() async {
@@ -2805,6 +2814,7 @@ BridgeTurn turnOf(
   int removed = 0,
   bool checkpoint = true,
   bool retryable = false,
+  BridgeQueuedMessage? queued,
   int? startedMs,
   int? endedMs,
 }) => BridgeTurn(
@@ -2818,6 +2828,7 @@ BridgeTurn turnOf(
   removed: removed,
   checkpoint: checkpoint,
   retryable: retryable,
+  queued: queued,
 );
 
 BridgeRequest approvalOf(

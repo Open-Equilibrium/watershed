@@ -5,6 +5,9 @@ import 'package:flutter/foundation.dart';
 
 import '../random_hex.dart';
 import '../rust/api/private_text.dart';
+import '../rust/api/session.dart';
+import 'assistant_citation.dart';
+import 'draft_context.dart';
 
 typedef StashedFile = ({String name, bool image, Uint8List bytes});
 
@@ -13,16 +16,31 @@ class StashedPrompt {
     required this.stashedMs,
     required this.prompt,
     this.files = const [],
+    this.reply,
+    this.reviews = const [],
+    this.annotations = const [],
   });
 
   final int stashedMs;
   final String prompt;
   final List<StashedFile> files;
+  final AssistantCitation? reply;
+  final List<BridgeReviewComment> reviews;
+  final List<PageAnnotation> annotations;
 
-  late final int bytes = files.fold(
+  Iterable<Uint8List> get _contents => [
+    for (final file in files) file.bytes,
+    for (final entry in annotations) ?entry.screenshot,
+  ];
+
+  late final int bytes = _contents.fold(
     utf8.encode(prompt).length,
-    (sum, file) => sum + file.bytes.length,
+    (sum, bytes) => sum + bytes.length,
   );
+
+  int get images =>
+      files.where((file) => file.image).length +
+      annotations.where((entry) => entry.screenshot != null).length;
 
   Uint8List encode() {
     final head = utf8.encode(
@@ -33,14 +51,20 @@ class StashedPrompt {
           for (final file in files)
             {'name': file.name, 'image': file.image, 'size': file.bytes.length},
         ],
+        if (reply case final reply?) 'reply': assistantCitationLink(reply),
+        if (reviews.isNotEmpty)
+          'reviews': reviews.map(reviewCommentJson).toList(),
+        if (annotations.isNotEmpty)
+          'annotations': [
+            for (final (:annotation, :screenshot) in annotations)
+              {...pageAnnotationJson(annotation), 'size': screenshot?.length},
+          ],
       }),
     );
     final text = BytesBuilder(copy: false)
       ..add(Uint8List(4)..buffer.asByteData().setUint32(0, head.length))
       ..add(head);
-    for (final file in files) {
-      text.add(file.bytes);
-    }
+    _contents.forEach(text.add);
     return text.takeBytes();
   }
 
@@ -66,11 +90,33 @@ class StashedPrompt {
             return null;
           }
         }
+        final annotations = <PageAnnotation>[];
+        for (final json in _list(head['annotations'])) {
+          final annotation = pageAnnotationOf(json);
+          if (annotation == null || json is! Map) return null;
+          final size = json['size'];
+          annotations.add((
+            annotation: annotation,
+            screenshot: size is int
+                ? Uint8List.sublistView(text, at, at += size)
+                : null,
+          ));
+        }
         if (at != text.length) return null;
         return StashedPrompt(
           stashedMs: stashedMs,
           prompt: prompt,
           files: files,
+          reply: switch (head['reply']) {
+            final String link => assistantCitationsIn(
+              link,
+            ).firstOrNull?.citation,
+            _ => null,
+          },
+          reviews: [
+            for (final json in _list(head['reviews'])) ?reviewCommentOf(json),
+          ],
+          annotations: annotations,
         );
       }
     } on FormatException catch (_) {
@@ -78,6 +124,8 @@ class StashedPrompt {
     return null;
   }
 }
+
+List<Object?> _list(Object? json) => json is List<Object?> ? json : const [];
 
 class PromptStash extends ValueNotifier<List<StashedPrompt>> {
   PromptStash([this._store]) : super(const []);

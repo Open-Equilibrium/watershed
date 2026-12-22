@@ -407,10 +407,12 @@ class _ComposerState extends State<Composer> with Listening {
     final annotations = widget.state.annotations.value;
     final issued = _thread.issue.value != null;
     if ((typed.isEmpty &&
-            files.isEmpty &&
-            reviews.isEmpty &&
-            annotations.isEmpty &&
-            !issued) ||
+            (_editing == null
+                ? files.isEmpty &&
+                      reviews.isEmpty &&
+                      annotations.isEmpty &&
+                      !issued
+                : !_holdsFiles(_editing))) ||
         !_attachmentsCanSend()) {
       return false;
     }
@@ -457,6 +459,8 @@ class _ComposerState extends State<Composer> with Listening {
       openFailed: openFailed,
     );
   }
+
+  bool _holdsFiles(BridgeTurn? turn) => turn?.queued?.files.isNotEmpty ?? false;
 
   void _keepReviews(
     ThreadSession thread,
@@ -533,9 +537,16 @@ class _ComposerState extends State<Composer> with Listening {
     if (first != null) unawaited(_thread.sendQueuedNow(first));
   }
 
+  Future<void> _stashEdited(BridgeTurn turn) async {
+    final stashed = await _stash.stashQueued(turn);
+    if (stashed && mounted && _editing?.number == turn.number) {
+      setState(() => _editing = null);
+    }
+  }
+
   void _edit(BridgeTurn turn) {
     setState(() => _editing = turn);
-    replaceDraft(widget.controller, textAtEnd(turn.prompt));
+    replaceDraft(widget.controller, textAtEnd(queuedPrompt(turn)));
     widget.focusNode?.requestFocus();
   }
 
@@ -605,10 +616,12 @@ class _ComposerState extends State<Composer> with Listening {
                 (_thread.starting.value || !_thread.draft);
             final sendable =
                 (controller.text.trim().isNotEmpty ||
-                    _attachments.ready.isNotEmpty ||
-                    _thread.diff.comments.value.isNotEmpty ||
-                    state.annotations.value.isNotEmpty ||
-                    _thread.issue.value != null) &&
+                    (_editing == null
+                        ? _attachments.ready.isNotEmpty ||
+                              _thread.diff.comments.value.isNotEmpty ||
+                              state.annotations.value.isNotEmpty ||
+                              _thread.issue.value != null
+                        : _holdsFiles(_editing))) &&
                 _attachments.canSend &&
                 !attaching;
             final submitting = !sendable && _submitting > 0;
@@ -641,7 +654,7 @@ class _ComposerState extends State<Composer> with Listening {
                   Padding(
                     padding: const EdgeInsets.only(bottom: WsMetrics.space2),
                     child: ComposerQueue(
-                      thread: _thread,
+                      state: state,
                       turns: queued,
                       editing: editing,
                       onEdit: _edit,
@@ -699,9 +712,11 @@ class _ComposerState extends State<Composer> with Listening {
                           bindings: keys.bind({
                             Command.send: () => _send(steer: _steers),
                             Command.queue: _queue,
-                            Command.stash: () {
-                              if (_editing == null) unawaited(_stash.stash());
-                            },
+                            Command.stash: () => unawaited(
+                              editing == null
+                                  ? _stash.stash()
+                                  : _stashEdited(editing),
+                            ),
                             Command.steerQueued: _sendQueuedNow,
                             Command.sendInNewThread: () =>
                                 unawaited(_sendAndMoveOn(newThread: true)),

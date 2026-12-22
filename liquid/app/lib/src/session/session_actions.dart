@@ -808,6 +808,11 @@ extension ThreadActions on ThreadSession {
     'remove the queued message',
   );
 
+  Future<void> moveQueued(BridgeTurn turn, BridgeTurn? before) => _state.act(
+    () => _open.moveQueued(turn.number, before?.number),
+    'move the queued message',
+  );
+
   Future<bool> respond(BridgeRequest request, String decision) => _state.act(
     () => _asking(request).respond(request.id, decision),
     'answer',
