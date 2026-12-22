@@ -106,6 +106,13 @@ async fn github_accounts(host: &remote::Host) {
     let github = hosts.iter().find(|known| known.host == "github.com");
     let saved = &github.unwrap().overrides[0];
     assert_eq!((&*saved.name, &*saved.account), ("acme", "work"));
+    for on in [false, true] {
+        host.set_github_host("github.com", on).await.unwrap();
+        let hosts = host.github_accounts().await.unwrap();
+        let github = hosts.iter().find(|known| known.host == "github.com");
+        assert_eq!(github.unwrap().off, !on);
+        assert_eq!(github.unwrap().overrides.len(), 1);
+    }
     host.set_github_account(&rule(None)).await.unwrap();
     let hosts = host.github_accounts().await.unwrap();
     assert!(hosts.iter().all(|known| known.overrides.is_empty()));

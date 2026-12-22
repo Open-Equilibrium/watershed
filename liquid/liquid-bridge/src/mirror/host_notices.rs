@@ -39,7 +39,7 @@ mirrors! {
     (broken: BrokenAccount) -> BridgeBrokenAccount { account, error: broken.error.text() }
     (host: GitHubAccountHost) -> BridgeGitHubAccountHost {
         host, active, default_account, logins, broken, environment_variable, overrides, candidates,
-        projects,
+        projects, off,
     }
     (stop: ForceStop) -> BridgeForceStop { end, shared_with }
     (warning: PressureWarning) -> BridgePressureWarning {

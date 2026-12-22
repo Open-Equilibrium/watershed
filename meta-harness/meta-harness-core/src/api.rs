@@ -198,6 +198,10 @@ pub(crate) enum HostCall {
     GitHubStatus,
     GitHubAccounts,
     SetGitHubAccount(crate::AccountRule),
+    SetGitHubHost {
+        host: String,
+        on: bool,
+    },
     LookupRepository {
         repository: String,
     },

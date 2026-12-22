@@ -55,6 +55,8 @@ impl Host {
         github_accounts() -> Vec<GitHubAccountHost> => Call::Host(HostCall::GitHubAccounts);
         set_github_account(rule: &AccountRule) -> () =>
             Call::Host(HostCall::SetGitHubAccount(rule.clone()));
+        set_github_host(host: &str, on: bool) -> () =>
+            Call::Host(HostCall::SetGitHubHost { host: host.to_owned(), on });
         lookup_repository(repository: &str) -> GitHubRepositoryLookup =>
             Call::Host(HostCall::LookupRepository { repository: repository.to_owned() });
         add_project(root: &str) -> HostProject =>
