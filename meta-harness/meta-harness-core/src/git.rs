@@ -32,7 +32,10 @@ pub use review_guide::{
     GuideAttention, GuideExcerpt, GuideFile, GuideNote, GuideRun, GuideStop, ReviewGuide,
     ReviewGuideState,
 };
-pub use status::{BranchChanges, BranchPullRequest, ChangedFile, GitStatus, LineCount};
+pub use status::{
+    BranchChanges, BranchCommit, BranchCommits, BranchPullRequest, ChangedFile, GitStatus,
+    LineCount,
+};
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct FileEntry {

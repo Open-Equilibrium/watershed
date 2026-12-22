@@ -107,6 +107,46 @@ pub struct BridgeLineage {
     pub merge_target_title: Option<String>,
     pub merge_ready: bool,
     pub can_merge: bool,
+    pub subagents: Vec<BridgeSubagent>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeSubagentState {
+    Queued,
+    Running,
+    Waiting,
+    Done,
+    Failed,
+    Stopped,
+    Idle,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeSubagentAsk {
+    Approval,
+    Input,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeSubagent {
+    pub key: String,
+    pub depth: i64,
+    pub thread_id: Option<String>,
+    pub title: String,
+    pub state: BridgeSubagentState,
+    pub ask: Option<BridgeSubagentAsk>,
+    pub children: i64,
+    pub workflow: bool,
+    pub phase: Option<String>,
+    pub cached: bool,
+    pub place: Option<String>,
+    pub model: Option<String>,
+    pub branch: Option<String>,
+    pub detail: Option<String>,
+    pub started_ms: Option<i64>,
+    pub ended_ms: Option<i64>,
+    pub updated_ms: Option<i64>,
+    pub stop: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

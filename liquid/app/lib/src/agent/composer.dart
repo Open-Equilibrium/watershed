@@ -30,7 +30,7 @@ import 'composer_commands.dart';
 import 'composer_intake.dart';
 import 'composer_queue.dart';
 import 'composer_stash.dart';
-import 'files_panel.dart';
+import 'file_tree.dart';
 import 'issue_picker.dart';
 import 'mention_menu.dart';
 import 'mention_offers.dart';

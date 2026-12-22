@@ -11,7 +11,7 @@ import '../theme/icons.dart';
 import '../workspace/media_block.dart';
 import '../workspace/paste.dart';
 import '../workspace/workspace_state.dart' show SourcePlatform;
-import 'files_panel.dart';
+import 'file_tree.dart';
 
 class ComposerIntake {
   const ComposerIntake(

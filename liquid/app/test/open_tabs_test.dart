@@ -118,6 +118,60 @@ void main() {
     expect(titles(), ['Notes', 'Fix login']);
   });
 
+  testWidgets(
+    'back and forward go through what was shown in the tab, Pages and '
+    'threads alike, and pass by what is gone',
+    (tester) async {
+      await start(tester);
+      final plan = await page(tester, 'Plan');
+      final notes = await page(tester, 'Notes');
+      await open(tester, plan);
+      expect(tabs.canGo(-1), isTrue, reason: 'the Page shown first');
+      await open(tester, notes);
+      await openThread(tester, 'thread-1');
+      await openThread(tester, 'thread-2');
+
+      Future<void> go(int by, String expected) async {
+        tabs.go(by);
+        await tester.pumpAndSettle();
+        expect(bar(), '[$expected]');
+      }
+
+      await go(-1, 'Fix login');
+      await go(-1, 'Notes');
+      await go(1, 'Fix login');
+      await go(-1, 'Notes');
+      await go(-1, 'Plan');
+      await go(1, 'Notes');
+      expect(tabs.canGo(1), isTrue);
+      await open(tester, plan);
+      expect(tabs.canGo(1), isFalse, reason: 'something else was opened');
+
+      await workspace.deletePage(area, notes);
+      await tester.pumpAndSettle();
+      await go(-1, 'Untitled');
+    },
+  );
+
+  testWidgets('each tab goes back on its own, and what another tab holds is '
+      'shown there', (tester) async {
+    await start(tester);
+    final plan = await page(tester, 'Plan');
+    final notes = await page(tester, 'Notes');
+    final ideas = await page(tester, 'Ideas');
+    await open(tester, plan);
+    await open(tester, notes);
+    await aside(tester, ideas);
+    expect(tabs.canGo(-1), isFalse);
+    await aside(tester, plan);
+    tabs.select(tabs.all.first);
+    await tester.pumpAndSettle();
+    expect(bar(), '[Notes], Ideas, Plan');
+    tabs.go(-1);
+    await tester.pumpAndSettle();
+    expect(bar(), 'Notes, Ideas, [Plan]');
+  });
+
   testWidgets('a new Page opens in its own tab beside the current one', (
     tester,
   ) async {

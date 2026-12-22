@@ -17,7 +17,7 @@ pub const API_HEADER: &str = "meta-harness-api";
 
 pub const PAIRING_HEADER: &str = "meta-harness-pairing";
 
-pub const API_VERSION: u32 = 34;
+pub const API_VERSION: u32 = 35;
 
 pub const UNKNOWN_REQUEST: &str = "Meta-Harness does not understand this request";
 
@@ -412,6 +412,7 @@ pub(crate) enum ThreadCall {
     },
     RunAutomationNow(String),
     Visit,
+    RestartSession,
     UsageLimits,
     Editors,
     OpenInEditor(String),
@@ -435,7 +436,15 @@ pub(crate) enum ThreadCall {
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Checkout {
     Project(String),
-    Thread { root: String, id: String },
+    Thread {
+        root: String,
+        id: String,
+    },
+    Repository {
+        root: String,
+        id: String,
+        repository: String,
+    },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -463,6 +472,8 @@ pub(crate) enum GitCall {
     Pull,
     BranchDiff(bool, Option<String>),
     UncommittedDiff(bool),
+    BranchCommits(Option<String>),
+    CommitDiff(bool, String),
     ResolvePullRequest(String),
     CheckOutPullRequest {
         reference: String,

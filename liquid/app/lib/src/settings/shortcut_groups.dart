@@ -56,8 +56,18 @@ const List<ShortcutGroup> leftGroups = [
       ShortcutEntry(Command.nextTab),
       ShortcutEntry(Command.previousTab),
       ShortcutEntry.fixed(Fixed.nextOrPreviousTab),
+      ShortcutEntry(Command.goBack),
+      ShortcutEntry(Command.goForward),
+      ShortcutEntry(Command.nextArea),
+      ShortcutEntry(Command.previousArea),
       ShortcutEntry(Command.previousThread),
       ShortcutEntry(Command.nextThread),
+      ShortcutEntry(Command.nextRecentThread),
+      ShortcutEntry(Command.previousRecentThread),
+      ShortcutEntry(Command.previousTurn),
+      ShortcutEntry(Command.nextTurn),
+      ShortcutEntry(Command.toggleRead),
+      ShortcutEntry(Command.openInEditor),
       ShortcutEntry(Command.settings),
       ShortcutEntry(Command.commandCenter),
       ShortcutEntry(Command.diff),
@@ -66,6 +76,8 @@ const List<ShortcutGroup> leftGroups = [
       ShortcutEntry(Command.sessionDetails),
       ShortcutEntry(Command.toggleSidebar),
       ShortcutEntry(Command.rightPanel),
+      ShortcutEntry(Command.maximizePanel),
+      ShortcutEntry(Command.addPanelSurface),
       ShortcutEntry(Command.focusInput),
       ShortcutEntry(Command.findInThread),
       ShortcutEntry.fixed(Fixed.switchWorkspace),
@@ -117,6 +129,17 @@ const List<ShortcutGroup> leftGroups = [
 ];
 
 const List<ShortcutGroup> rightGroups = [
+  (
+    'Terminal',
+    null,
+    [
+      ShortcutEntry(Command.splitTerminal),
+      ShortcutEntry(Command.splitTerminalVertically),
+      ShortcutEntry(Command.newTerminal),
+      ShortcutEntry.fixed(Fixed.findInTerminal),
+    ],
+  ),
+  ('Files', null, [ShortcutEntry.fixed(Fixed.findInFile)]),
   (
     'Agent questions',
     null,

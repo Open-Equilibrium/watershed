@@ -19,6 +19,8 @@ class OpenTab {
   TabLabel label;
   bool seen;
   ScrollPlace? scroll;
+  List<OpenTab> back = [];
+  List<OpenTab> forward = [];
 
   Map<String, Object?> get kept => {...place.kept, ...label.kept};
 }
@@ -46,6 +48,7 @@ class OpenTabs extends ChangeNotifier {
   }
 
   static const _reopenable = 20;
+  static const _remembered = 50;
 
   final SessionState? session;
   final WorkspaceState? workspace;
@@ -76,6 +79,12 @@ class OpenTabs extends ChangeNotifier {
   bool get showsThread => selected.place is ThreadPlace && !_waiting;
 
   bool get canReopen => _closed.isNotEmpty;
+
+  bool canGo(int by) => _visited(by).any((visited) => !_gone(visited));
+
+  List<OpenTab> _visited(int by) => by < 0 ? selected.back : selected.forward;
+
+  bool _gone(OpenTab tab) => tab.seen && _present(tab.place) == false;
 
   void _restore() {
     final kept = workspace?.keptTabs;
@@ -177,6 +186,8 @@ class OpenTabs extends ChangeNotifier {
     _label();
     final shown = [
       _waiting,
+      canGo(-1),
+      canGo(1),
       selected,
       for (final tab in _tabs) ...[tab, tab.place.id, tab.label],
     ];
@@ -221,8 +232,48 @@ class OpenTabs extends ChangeNotifier {
       onLeave?.call();
       _tabs.insert(++_at, OpenTab(place));
     } else {
-      _tabs[_at] = OpenTab(place);
+      final next = OpenTab(place)..back = left.back;
+      if (!passing) {
+        onLeave?.call();
+        _remember(next.back, left);
+      }
+      _tabs[_at] = next;
     }
+  }
+
+  void _remember(List<OpenTab> visited, OpenTab left) {
+    left
+      ..back = []
+      ..forward = [];
+    visited.add(left);
+    if (visited.length > _remembered) visited.removeAt(0);
+  }
+
+  void go(int by) {
+    _flush();
+    final left = selected;
+    final visited = _visited(by);
+    while (visited.isNotEmpty) {
+      final next = visited.removeLast();
+      if (_gone(next)) continue;
+      final open = _tabs
+          .where((tab) => tab.place.id == next.place.id)
+          .firstOrNull;
+      if (open != null) {
+        if (identical(open, left)) continue;
+        return select(open);
+      }
+      onLeave?.call();
+      next
+        ..back = left.back
+        ..forward = left.forward;
+      if (left.place is! NewPlace) {
+        _remember(by < 0 ? next.forward : next.back, left);
+      }
+      _tabs[_at] = next;
+      return _apply();
+    }
+    _touch();
   }
 
   void _remove(OpenTab tab) {
@@ -370,7 +421,10 @@ class OpenTabs extends ChangeNotifier {
   void _threadMoved(ThreadMove move) {
     final to = move.to;
     if (to == null) return;
-    for (final tab in [..._tabs, for (final (tab, _) in _closed) tab]) {
+    final known = [..._tabs, for (final (tab, _) in _closed) tab];
+    for (final tab in [
+      for (final tab in known) ...[tab, ...tab.back, ...tab.forward],
+    ]) {
       if (tab.place case final ThreadPlace place when place.key == move.from) {
         tab.place = place.at(to);
       }
@@ -479,7 +533,7 @@ class OpenTabs extends ChangeNotifier {
     _flush();
     while (_closed.isNotEmpty) {
       final (tab, at) = _closed.removeLast();
-      if (_present(tab.place) == false && tab.seen) continue;
+      if (_gone(tab)) continue;
       if (_tabs.any((open) => open.place.id == tab.place.id)) continue;
       return _add(tab, at);
     }

@@ -358,6 +358,7 @@ class SessionState {
   final scrollChatTo = ValueNotifier<int?>(null);
   final findAsked = ValueNotifier<FindAsked?>(null);
   final scrollChatToEnd = ValueNotifier<int>(0);
+  final stepChat = ValueNotifier<int?>(null);
 
   late final ValueNotifier<List<HostThread>> recent =
       main?.recent ?? ValueNotifier(const []);

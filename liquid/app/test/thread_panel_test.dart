@@ -9,7 +9,7 @@ import 'package:liquid/src/agent/files_panel.dart';
 import 'package:liquid/src/agent/issues_page.dart';
 import 'package:liquid/src/agent/pull_request_tab.dart';
 import 'package:liquid/src/agent/usage_page.dart';
-import 'package:liquid/src/diff/diff_panel.dart';
+import 'package:liquid/src/diff/diff_view.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/terminal.dart';
 import 'package:liquid/src/session/session_state.dart';
@@ -119,34 +119,26 @@ void main() {
     expectOne(find.text('Add a feature'));
   });
 
-  testWidgets('outside Git the panel has no Diff or Pull request tab and an '
-      'open Diff shows Files; back in Git they join after Files without '
-      'moving the other tabs', (tester) async {
+  testWidgets('outside Git a Diff tab leaves the panel and comes back with '
+      'Git, and the launcher does not offer it', (tester) async {
     final chat = await showChat(tester);
-    Future<void> togglePanel() =>
-        chat.press(LogicalKeyboardKey.keyB, option: true);
+    await chat.openPanel('Files');
     await chat.press(LogicalKeyboardKey.keyD);
-    expectOne(find.byType(DiffPanel));
+    expectOne(find.byType(DiffView));
     await chat.setGit(_noGit);
-    expectNone(find.byType(DiffPanel));
+    expectNone(chat.tab('Diff'));
     expectOne(find.byType(FilesPanel));
-    await togglePanel();
-    expectNone(find.byType(FilesPanel));
-    await togglePanel();
-    expectOne(find.byType(FilesPanel));
-    for (final label in ['Diff', 'Pull request']) {
-      expectNone(chat.tab(label));
-    }
     await chat.press(LogicalKeyboardKey.keyD);
-    expectNone(find.byType(DiffPanel));
-
-    double left(String label) => tester.getTopLeft(chat.tab(label)).dx;
-    const kept = ['Browser', 'Terminal', 'Files'];
-    final before = [...kept.map(left)];
+    expectNone(find.byType(DiffView));
     await chat.setGit(gitStatusOf());
-    expect([...kept.map(left)], before);
-    expect(left('Diff'), greaterThan(left('Files')));
-    expect(left('Pull request'), greaterThan(left('Diff')));
+    expectOne(find.byType(DiffView));
+
+    await tap(tester, find.bySemanticsLabel('Close Diff'));
+    await tap(tester, find.bySemanticsLabel('Close Files'));
+    await chat.setGit(_noGit);
+    await chat.togglePanel();
+    await tap(tester, find.byKey(const Key('open Diff')));
+    expectNone(find.byType(DiffView));
   });
 
   testWidgets('opening a side page closes the one shown before it, and Close '
@@ -167,8 +159,9 @@ void main() {
     expectOne(find.byType(ChatView));
   });
 
-  testWidgets('the Terminal tab follows the open thread: after a switch its '
-      'terminals and their input belong to the new thread', (tester) async {
+  testWidgets('each thread has its own panel: a new thread has none open, its '
+      'terminals and their input are its own, and coming back attaches the '
+      'first thread’s terminal again', (tester) async {
     final chat = await showTwoThreads(tester);
     final first = chat.session;
     await chat.openPanel('Terminal');
@@ -176,7 +169,8 @@ void main() {
 
     final second = FakeSession(id: 'thread-2');
     await chat.pick('Add tests', second);
-    await tap(tester, find.byKey(const Key('new terminal')));
+    expectNone(find.byKey(const Key('right panel')));
+    await chat.openPanel('Terminal');
     expect(second.calls, contains('terminal open term-1 80x24'));
     second.emitTerminal(
       'term-1',
@@ -199,5 +193,11 @@ void main() {
       hasLength(1),
     );
     expect(first.calls, isNot(contains(startsWith('terminal write'))));
+    await chat.pick('Fix login', first);
+    expectOne(find.byType(TerminalView));
+    expect(
+      first.calls.where((call) => call == 'terminal open term-1 80x24'),
+      hasLength(greaterThan(1)),
+    );
   });
 }

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -82,6 +83,7 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
 
   final _find = ChatFind();
 
+  ({int item, double offset})? _stepped;
   Timer? _refind;
   ItemView? _growing;
 
@@ -197,6 +199,7 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
     super.initState();
     listen(widget.state.scrollChatTo, _scrollRequested);
     listen(widget.state.scrollChatToEnd, _scrollToEnd);
+    listen(widget.state.stepChat, _stepRequested);
     listen(widget.state.thread.items, _itemsChanged);
     listen(widget.state.thread.items, _findAsked);
     listen(widget.state.findAsked, _findAsked);
@@ -246,6 +249,54 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
     if (turn == null) return;
     widget.state.scrollChatTo.value = null;
     unawaited(_scrollToTurn(turn));
+  }
+
+  void _stepRequested() {
+    final by = widget.state.stepChat.value;
+    if (by == null) return;
+    widget.state.stepChat.value = null;
+    final prompt = _promptBeside(by);
+    if (prompt == null) {
+      if (by > 0) _scrollToEnd();
+      return;
+    }
+    unawaited(_stepTo(prompt));
+  }
+
+  Future<void> _stepTo(ItemView prompt) async {
+    await _scrollTo((item) => item.id == prompt.id);
+    if (!mounted || !_scroll.hasClients) return;
+    _stepped = (item: prompt.id, offset: _scroll.offset);
+  }
+
+  ItemView? _promptBeside(int by) {
+    final items = widget.state.thread.items.value;
+    final prompts = [
+      for (final item in items)
+        if (item.kind == BridgeItemKind.userMessage) item,
+    ];
+    final stepped = _stepped;
+    if (stepped != null &&
+        _scroll.hasClients &&
+        _scroll.offset == stepped.offset) {
+      final at = prompts.indexWhere((item) => item.id == stepped.item);
+      if (at >= 0) return prompts.elementAtOrNull(math.max(at + by, 0));
+    }
+    final view = context.findRenderObject();
+    if (view is! RenderBox) return null;
+    final middle = view.size.height / 2;
+    final first = _firstShown(items);
+    bool above(ItemView item) {
+      final row = _itemKeys[item.id]?.currentContext?.findRenderObject();
+      return row is RenderBox && row.attached
+          ? row.localToGlobal(Offset(0, row.size.height), ancestor: view).dy <
+                middle
+          : items.indexOf(item) < first;
+    }
+
+    return by < 0
+        ? prompts.where(above).lastOrNull ?? prompts.firstOrNull
+        : prompts.where((item) => !above(item)).firstOrNull;
   }
 
   Future<void> _scrollToTurn(int turn) =>
