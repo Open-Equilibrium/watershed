@@ -12,7 +12,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'thread_tools.dart';
 
-// These functions are ignored because they are not marked as `pub`: `capabilities_missing`, `created`, `is_skill`, `item`, `liquid_skills`, `new_page`, `not_ours`, `nothing`, `texts`
+// These functions are ignored because they are not marked as `pub`: `capabilities_missing`, `created`, `host_skills`, `is_skill`, `item`, `liquid_skills`, `new_page`, `not_ours`, `nothing`, `texts`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeCapabilityEdit {
@@ -95,6 +95,7 @@ class BridgeCapabilityTree {
   final List<BridgeCliEntry> clis;
   final List<BridgeCapabilityFolder> folders;
   final List<String> githubLinks;
+  final bool started;
 
   const BridgeCapabilityTree({
     required this.area,
@@ -107,6 +108,7 @@ class BridgeCapabilityTree {
     required this.clis,
     required this.folders,
     required this.githubLinks,
+    required this.started,
   });
 
   @override
@@ -120,7 +122,8 @@ class BridgeCapabilityTree {
       defaultSet.hashCode ^
       clis.hashCode ^
       folders.hashCode ^
-      githubLinks.hashCode;
+      githubLinks.hashCode ^
+      started.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -136,7 +139,8 @@ class BridgeCapabilityTree {
           defaultSet == other.defaultSet &&
           clis == other.clis &&
           folders == other.folders &&
-          githubLinks == other.githubLinks;
+          githubLinks == other.githubLinks &&
+          started == other.started;
 }
 
 class BridgeCodeReview {
