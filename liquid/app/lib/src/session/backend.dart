@@ -356,9 +356,20 @@ class HostBackend {
   Future<List<BridgeProvider>> providers() => _host.providers();
   Future<List<BridgeProviderStatus>> providerStatuses() =>
       _host.providerStatuses();
-  Future<BridgeUsageReport> usage(int days) => _host.usage(days: days);
+  BridgeUsagePeriod usagePeriod(int days) => _host.usagePeriod(days: days);
+  Future<BridgeUsageSummary> usage(
+    BridgeUsagePeriod period,
+    BridgeUsageRead how,
+  ) => _host.usage(period: period, how: how);
   Future<List<BridgeProviderLimits>> usageLimits({required bool fresh}) =>
       _host.usageLimitsOfHost(fresh: fresh);
+  Future<BridgeUsagePrices> usagePrices() => _host.usagePrices();
+  Future<void> setUsagePrices(BridgeUsagePriceChanges changes) =>
+      _host.setUsagePrices(changes: changes);
+  Future<BridgeResetCreditUse> useResetCredit(
+    String instance,
+    String? creditId,
+  ) => _host.useResetCredit(instance: instance, creditId: creditId);
   Future<BridgeWorkflowInbox> workflowRuns() => _host.workflowRuns();
   Future<BridgeWorkflowDetail> workflowRun(String runId) =>
       _host.workflowRun(runId: runId);

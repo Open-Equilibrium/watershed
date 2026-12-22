@@ -15,7 +15,6 @@ Follow ADR-0350 for Liquid's agent surface.
 - **Browser.** For screen recording, choose between WebKit snapshots and ScreenCaptureKit with macOS Screen Recording permission. Server tabs need downloads, file choosers, popups, sign-in dialogs, load failure pages, keyboard selection, floating preview on panel close and moves between hosts.
 - **Voice and files.** Add T3's microphone and speech models to composer and annotation editor. Resolve [Office previews](docs/decisions/open-decisions.html#d-123).
 - **Workflows.** Live updates, a feed with references and linked threads, Needs you shortcuts, external edit warning and remaining Labs settings.
-- **Usage.** Environment/provider filters, Day/Hour table, model dialog, type/speed shares, custom model prices, reset credits, ChatGPT shared usage, partial-scan notice and remembered tab/window.
 - **Sidebar.** Supply issue, subagent, terminal, provider and Woke badges plus model and handoff hover details through Meta-Harness. Add linked issues and PRs in the right panel, Guest Request and Plan Ready labels, multi-select, Turn into project, Filter by project, Find in thread, New thread on a branch, Auto-settle and thread groups (0.1.16 beta).
 - **Chat.** Provider setup banners need installation, authentication and setup fields through service and bridge. Expand Tool calls with rows and show Worked for. HTML renders need links, images and `htmlPreviewWidth`. Defer Markdown Mermaid while HTML renders suffice and merman requires unmaintained fonts.
 

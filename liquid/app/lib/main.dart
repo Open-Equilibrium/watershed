@@ -8,6 +8,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_io.dart'
 
 import 'src/agent/issue_views.dart';
 import 'src/agent/layout_settings.dart';
+import 'src/agent/usage_preferences.dart';
 import 'src/browser/browser_capture.dart';
 import 'src/browser/browser_history.dart';
 import 'src/whiteboard/board_controller.dart';
@@ -94,6 +95,15 @@ Future<void> main() async {
   issueViews
     ..restore(issueViewsSaved.value)
     ..saveTo = issueViewsSaved.change;
+  final usageFile = SettingsFile(File('$settings/usage.json'));
+  final usageSaved = SavedSettings<Map<String, Object?>>(
+    await usageFile.load() ?? const {},
+    usageFile.save,
+    'the Usage page choices',
+  );
+  usagePreferences
+    ..restore(usageSaved.value)
+    ..saveTo = usageSaved.change;
   final movedRowsFile = SettingsFile(File('$settings/moved_rows.json'));
   final movedRowsSaved = SavedSettings<Map<String, Object?>>(
     await movedRowsFile.load() ?? const {},
@@ -157,6 +167,7 @@ Future<void> main() async {
       otherSettings: [
         inks,
         issueViewsSaved,
+        usageSaved,
         browserSaved,
         draftsSaved,
         movedRowsSaved,

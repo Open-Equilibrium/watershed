@@ -3,6 +3,7 @@ import 'dart:collection';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:intl/intl.dart';
 import 'package:liquid/src/rust/api/agents.dart';
 import 'package:liquid/src/rust/api/browser.dart';
 import 'package:liquid/src/rust/api/capabilities.dart';
@@ -27,6 +28,8 @@ import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/backend.dart';
 import 'package:liquid/src/settings/host_settings_pane.dart';
 import 'package:liquid/src/settings/snooze_options.dart';
+
+import 'usage_kit.dart';
 
 const fakeEnvironment = 'env-fake';
 const acmeRoot = '/work/acme-api';
@@ -473,7 +476,41 @@ class FakeAgentHost with CallHooks implements HostBackend {
   Future<List<BridgeProviderStatus>> providerStatuses() async =>
       providerStatusList;
 
-  BridgeUsageReport usageReport = usageReportOf();
+  BridgeUsageSummary usageSummary = summaryOf();
+  BridgeUsageSummary? usageFollowUp;
+  BridgeUsagePrices prices = const BridgeUsagePrices(models: [], aliases: []);
+  final priceChanges = <BridgeUsagePriceChanges>[];
+  BridgeResetCreditUse resetCreditUse = const BridgeResetCreditUse(
+    outcome: 'reset',
+  );
+
+  @override
+  BridgeUsagePeriod usagePeriod(int days) => usagePeriodOf(days);
+
+  @override
+  Future<BridgeUsagePrices> usagePrices() async {
+    calls.add('prices');
+    await hook('usagePrices');
+    return prices;
+  }
+
+  @override
+  Future<void> setUsagePrices(BridgeUsagePriceChanges changes) async {
+    calls.add('set prices');
+    await hook('setUsagePrices');
+    priceChanges.add(changes);
+  }
+
+  @override
+  Future<BridgeResetCreditUse> useResetCredit(
+    String instance,
+    String? creditId,
+  ) async {
+    calls.add('use reset $instance $creditId');
+    await hook('useResetCredit');
+    return resetCreditUse;
+  }
+
   List<BridgeProviderLimits> limitsList = [];
 
   @override
@@ -563,10 +600,15 @@ class FakeAgentHost with CallHooks implements HostBackend {
   }
 
   @override
-  Future<BridgeUsageReport> usage(int days) async {
-    calls.add('usage $days');
+  Future<BridgeUsageSummary> usage(
+    BridgeUsagePeriod period,
+    BridgeUsageRead how,
+  ) async {
+    calls.add('usage ${daysOf(period)} ${how.name}');
     await hook('usage');
-    return usageReport;
+    return how == BridgeUsageRead.provisional
+        ? usageSummary
+        : usageFollowUp ?? usageSummary;
   }
 
   @override
@@ -2652,36 +2694,30 @@ String impliedActiveKey(int ms) {
   return '0${digits.join()}n';
 }
 
-const noSplit = BridgeTokenSplit(
-  uncached: 0,
-  cached: 0,
-  cacheCreation: 0,
-  output: 0,
-);
+BridgeUsagePeriod usagePeriodOf(int days) {
+  final now = DateTime.now();
+  String day(DateTime at) => DateFormat('yyyy-MM-dd', 'en_US').format(at);
+  final until = now.toUtc();
+  final since = until.subtract(const Duration(hours: 24));
+  return BridgeUsagePeriod(
+    sinceDay: day(
+      days <= 1
+          ? since.toLocal()
+          : DateTime(now.year, now.month, now.day - (days - 1)),
+    ),
+    untilDay: day(now),
+    timeZone: 'Europe/Vienna',
+    sinceTime: days <= 1 ? since.toIso8601String() : null,
+    untilTime: days <= 1 ? until.toIso8601String() : null,
+  );
+}
 
-BridgeUsageReport usageReportOf({
-  double cost = 0,
-  int tokens = 0,
-  List<BridgeUsageProvider> providers = const [],
-  List<String> problems = const [],
-  int sessions = 0,
-  int records = 0,
-  int unpricedRecords = 0,
-  BridgeTokenSplit split = noSplit,
-  double cacheSavings = 0,
-  List<BridgeUsagePoint> points = const [],
-}) => BridgeUsageReport(
-  costUsd: cost,
-  totalTokens: tokens,
-  providers: providers,
-  problems: problems,
-  sessions: sessions,
-  records: records,
-  unpricedRecords: unpricedRecords,
-  split: split,
-  cacheSavingsUsd: cacheSavings,
-  points: points,
-);
+int daysOf(BridgeUsagePeriod period) => period.sinceTime != null
+    ? 1
+    : DateTime.parse('${period.untilDay}T00:00:00Z')
+              .difference(DateTime.parse('${period.sinceDay}T00:00:00Z'))
+              .inDays +
+          1;
 
 BridgeServerBrowserTab browserTabOf(
   String tab, {

@@ -2,99 +2,71 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
-import 'package:liquid/src/agent/fill_bar.dart';
 import 'package:liquid/src/agent/usage_page.dart';
+import 'package:liquid/src/agent/usage_preferences.dart';
+import 'package:liquid/src/format.dart';
+import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/usage.dart';
 import 'package:liquid/src/session/session_state.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'usage_kit.dart';
 
-BridgeUsageModel modelOf(
-  String model, {
-  required double cost,
-  required int tokens,
-  bool unpriced = false,
-}) => BridgeUsageModel(
-  model: model,
-  costUsd: cost,
-  totalTokens: tokens,
-  unpriced: unpriced,
-  records: 1,
-  unpricedRecords: unpriced ? 1 : 0,
-  split: noSplit,
-);
+String _day(int ago) => DateFormat(
+  'yyyy-MM-dd',
+  'en_US',
+).format(DateTime.now().subtract(Duration(days: ago)));
 
-BridgeUsageProvider providerOf(
-  String provider, {
-  required double cost,
-  required int tokens,
-  int sessions = 1,
-  List<BridgeUsageModel> models = const [],
-}) => BridgeUsageProvider(
-  provider: provider,
-  costUsd: cost,
-  totalTokens: tokens,
-  models: models,
-  sessions: sessions,
-);
-
-final _twoProviders = usageReportOf(
-  cost: 2,
-  tokens: 142,
-  sessions: 5,
-  records: 7,
-  unpricedRecords: 2,
-  cacheSavings: 0.25,
-  split: const BridgeTokenSplit(
-    uncached: 10,
-    cached: 20,
-    cacheCreation: 5,
-    output: 107,
-  ),
-  providers: [
-    providerOf(
-      'codex',
-      cost: 0,
-      tokens: 7,
-      models: [modelOf('gpt', cost: 0, tokens: 7, unpriced: true)],
-    ),
-    providerOf(
-      'claude',
-      cost: 2,
-      tokens: 135,
-      sessions: 4,
-      models: [modelOf('opus', cost: 2, tokens: 135)],
+BridgeUsageSummary _twoProviders({bool refreshing = false}) => summaryOf(
+  sources: [
+    sourceOf(sessions: 4, refreshing: refreshing),
+    sourceOf(provider: 'codex', path: '/home/.codex'),
+  ],
+  buckets: [
+    bucketOf(day: _day(1), output: 135, cost: 2, saved: 0.25, records: 5),
+    bucketOf(
+      day: _day(0),
+      provider: 'codex',
+      model: 'gpt',
+      output: 7,
+      records: 2,
+      unpriced: 2,
+      unpricedTokens: 7,
     ),
   ],
-  points: const [
-    BridgeUsagePoint(
-      at: '2026-12-07',
-      provider: 'claude',
-      costUsd: 1.5,
-      totalTokens: 100,
-    ),
-    BridgeUsagePoint(
-      at: '2026-12-08',
-      provider: 'claude',
-      costUsd: 0.5,
-      totalTokens: 35,
-    ),
-  ],
+);
+
+BridgeUsageWindow _window({int resetsIn = 90 * 60000}) => BridgeUsageWindow(
+  id: 'five_hour',
+  kind: 'session',
+  label: '5-hour',
+  usedPercent: 40,
+  remainingPercent: 60,
+  durationMins: 300,
+  windowEndMs: DateTime.now().millisecondsSinceEpoch + resetsIn + 30000,
 );
 
 void main() {
+  setUp(() => usagePreferences.restore(null));
+
+  late SessionState state;
+
   Future<FakeAgentHost> pumpPage(
     WidgetTester tester, {
-    BridgeUsageReport? report,
+    BridgeUsageSummary? summary,
+    BridgeUsageSummary? followUp,
     List<BridgeProviderLimits> limits = const [],
     Map<String, Object> failures = const {},
+    BridgeUsagePrices? prices,
   }) async {
     final host = FakeAgentHost()..limitsList = limits;
     host.failures.addAll(failures);
-    if (report != null) host.usageReport = report;
-    final state = SessionState(host);
+    if (summary != null) host.usageSummary = summary;
+    host.usageFollowUp = followUp;
+    if (prices != null) host.prices = prices;
+    state = SessionState(host);
     addTearDown(state.dispose);
     await pumpApp(
       tester,
@@ -112,67 +84,40 @@ void main() {
   ) async {
     final host = await pumpPage(
       tester,
-      limits: const [
-        BridgeProviderLimits(
-          provider: 'Claude',
-          limits: BridgeUsageLimits(
-            windows: [
-              BridgeUsageWindow(
-                label: '5-hour',
-                remainingPercent: 60,
-                resetsAtMs: null,
-                pace: BridgePace.under,
-                windowLeftPercent: 40,
-              ),
-            ],
-          ),
-        ),
-        BridgeProviderLimits(
-          provider: 'Cursor',
-          limits: BridgeUsageLimits(
-            notice: 'This account has no subscription limits.',
-            windows: [],
-          ),
+      limits: [
+        limitsOf(windows: [_window()]),
+        limitsOf(
+          driver: 'cursor',
+          instance: 'Cursor',
+          notice: 'This account has no subscription limits.',
         ),
       ],
     );
     expect(host.calls, ['limits false']);
-    expectOne(find.text('Claude'));
+    expectOne(find.text('Claude Code'));
     expectOne(find.text('5-hour'));
-    expectOne(find.text('60% left'));
-    final row = tester.getCenter(find.text('5-hour')).dy;
-    expect(tester.getCenter(find.byType(FillBar)).dy, closeTo(row, 1));
-    expect(tester.getCenter(find.text('60% left')).dy, closeTo(row, 1));
-    expectOne(find.text('This account has no subscription limits.'));
+    expectOne(find.text('60%'));
+    expectOne(find.text('left'));
+    expectOne(find.text('↻ 1h 30m'));
+    expectOne(find.text('Cursor: This account has no subscription limits.'));
     expectNone(find.text('30 days'));
     await tap(tester, find.byTooltip('Refresh limits'));
     expect(host.calls.last, 'limits true');
   });
 
-  testWidgets('a window names its reset while it lies ahead, and not once it '
-      'has passed', (tester) async {
-    BridgeUsageWindow window(String label, int resetsAtMs) => BridgeUsageWindow(
-      label: label,
-      remainingPercent: 60,
-      resetsAtMs: resetsAtMs,
-    );
-    final now = DateTime.now().millisecondsSinceEpoch;
+  testWidgets('a window whose reset has passed says so, and Show usage '
+      'consumed counts up', (tester) async {
+    usageShownAsUsed = true;
+    addTearDown(() => usageShownAsUsed = false);
     await pumpPage(
       tester,
       limits: [
-        BridgeProviderLimits(
-          provider: 'Claude',
-          limits: BridgeUsageLimits(
-            windows: [
-              window('5-hour', now - 60000),
-              window('Weekly', now + 90 * 60000),
-            ],
-          ),
-        ),
+        limitsOf(windows: [_window(resetsIn: -60000)]),
       ],
     );
-    expectOne(find.textContaining('resets in 1h'));
-    expectNone(find.textContaining('resets in -'));
+    expectOne(find.text('40%'));
+    expectOne(find.text('used'));
+    expectOne(find.text('resets now'));
   });
 
   testWidgets('a failed limits read says why it failed', (tester) async {
@@ -184,95 +129,148 @@ void main() {
     expectOne(find.textContaining('the agent host did not answer'));
   });
 
-  testWidgets('each provider shows its own reason under its name', (
-    tester,
-  ) async {
-    await pumpPage(
-      tester,
-      limits: const [
-        BridgeProviderLimits(
-          provider: 'Claude',
-          limits: BridgeUsageLimits(
-            notice: 'Claude Code could not read its limits.',
-            windows: [],
-          ),
-        ),
-        BridgeProviderLimits(
-          provider: 'Codex',
-          limits: BridgeUsageLimits(
-            windows: [BridgeUsageWindow(label: 'Weekly', remainingPercent: 80)],
-          ),
-        ),
-        BridgeProviderLimits(
-          provider: 'Antigravity',
-          limits: BridgeUsageLimits(
-            notice: "Allow usage access to show this agent's limits.",
-            windows: [],
-          ),
-        ),
-      ],
-    );
-    final claude = tester.getTopLeft(find.text('Claude')).dy;
-    final codex = tester.getTopLeft(find.text('Codex')).dy;
-    final antigravity = tester.getTopLeft(find.text('Antigravity')).dy;
-    expect(
-      tester.getTopLeft(find.text('Claude Code could not read its limits.')).dy,
-      allOf(greaterThan(claude), lessThan(codex)),
-    );
-    expect(
-      tester
-          .getTopLeft(
-            find.text("Allow usage access to show this agent's limits."),
-          )
-          .dy,
-      greaterThan(antigravity),
-    );
-  });
-
   testWidgets('a host whose providers report no limits says so', (
     tester,
   ) async {
     await pumpPage(tester);
     expectOne(
-      find.text('No provider on this agent host reports subscription limits.'),
+      find.text(
+        'No provider on the selected agent hosts reports subscription limits.',
+      ),
     );
   });
 
-  testWidgets(
-    'Cost ranks each provider with T3\'s colours and sub-line, the daily '
-    'chart, totals and the model breakdown, and asks again per window',
-    (tester) async {
-      final host = await pumpPage(tester, report: _twoProviders);
-      await tap(tester, find.text('Cost'));
-      expect(host.calls.last, 'usage 30');
-      expect(
-        tester.getTopLeft(find.text('Claude Code')).dy,
-        lessThan(tester.getTopLeft(find.text('Codex')).dy),
+  testWidgets('a reset credit is spent only after T3\'s confirmation, once, '
+      'and the limits are read again', (tester) async {
+    final host = await pumpPage(
+      tester,
+      limits: [
+        limitsOf(windows: [_window()], credits: creditsOf(available: 2)),
+      ],
+    );
+    final segment = find.bySemanticsLabel(RegExp('2 reset credits banked'));
+    await tap(tester, segment);
+    await tap(tester, find.text('Use reset'));
+    expectOne(find.text('Use a reset credit?'));
+    await key(tester, LogicalKeyboardKey.enter);
+    await tap(tester, find.text('Cancel'));
+    expect(host.calls, ['limits false']);
+    await tap(tester, segment);
+    await tap(tester, find.text('Use reset'));
+    await tap(tester, find.text('Use credit'));
+    expect(host.calls.skip(1), ['use reset claude null', 'limits true']);
+    expectOne(find.textContaining('Reset applied.'));
+  });
+
+  testWidgets('a reset credit confirmed for one agent host is never spent on '
+      'another that took its address', (tester) async {
+    final host = await pumpPage(
+      tester,
+      limits: [
+        limitsOf(windows: [_window()], credits: creditsOf(available: 2)),
+      ],
+    );
+    await tap(tester, find.bySemanticsLabel(RegExp('2 reset credits banked')));
+    await tap(tester, find.text('Use reset'));
+    final other = FakeAgentHost()..environment = 'env-other';
+    await state.addHost(null, other);
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Use credit'));
+    expect(
+      [...host.calls, ...other.calls].where((call) => call.startsWith('use ')),
+      isEmpty,
+    );
+  });
+
+  testWidgets('Cost ranks each provider, draws the daily chart, totals and the '
+      'model breakdown, and asks again per window', (tester) async {
+    final host = await pumpPage(tester, summary: _twoProviders());
+    await tap(tester, find.text('Cost'));
+    expect(host.calls.last, 'usage 30 provisional');
+    expect(
+      tester.getTopLeft(find.text('Claude Code')).dy,
+      lessThan(tester.getTopLeft(find.text('Codex')).dy),
+    );
+    expectOne(find.text('5 sessions · API estimate'));
+    expectOne(
+      find.byTooltip(
+        'API estimate excludes '
+        '${(200 / 7).toStringAsFixed(1)}% unpriced records.',
+      ),
+    );
+    expectOne(find.text('Daily cost'));
+    expectOne(find.bySemanticsLabel(RegExp('^Daily cost by provider')));
+    for (final label in [
+      'Processed tokens',
+      'Cached input',
+      'Uncached input',
+      'Output',
+      'Cache savings',
+    ]) {
+      expectOne(find.text(label));
+    }
+    expectOne(find.text('Unpriced'));
+    await tap(tester, find.text('7 days'));
+    expect(host.calls.last, 'usage 7 provisional');
+    await tap(tester, find.text('Tokens').first);
+    expectOne(find.text('Daily processed tokens'));
+    await key(tester, LogicalKeyboardKey.keyC);
+    expectOne(find.text('Daily cost'));
+    await tap(tester, find.text('Day'));
+    expectOne(find.text('Total'));
+  });
+
+  testWidgets('a partial scan shows first and the complete one replaces it', (
+    tester,
+  ) async {
+    final host = await pumpPage(
+      tester,
+      summary: _twoProviders(refreshing: true),
+      followUp: _twoProviders(),
+    );
+    await tap(tester, find.text('Cost'));
+    expect(host.calls.sublist(1), [
+      'usage 30 provisional',
+      'usage 30 complete',
+    ]);
+  });
+
+  testWidgets('a host that connects while Usage is open is read and added '
+      'to the totals', (tester) async {
+    await pumpPage(tester, summary: _twoProviders());
+    await tap(tester, find.text('Cost'));
+    final studio = FakeAgentHost()
+      ..usageSummary = summaryOf(
+        sources: [sourceOf(machine: 'studio', sessions: 3)],
+        buckets: [bucketOf(day: _day(0), output: 9, cost: 1)],
       );
-      expectOne(find.text('5 sessions · API estimate'));
-      expectOne(find.byTooltip('API estimate excludes 2 unpriced records.'));
-      expectOne(find.text('Daily cost'));
-      expectOne(find.bySemanticsLabel(RegExp('^Daily cost by provider')));
-      expectOne(find.text('100% of cost · 135 tokens'));
-      for (final label in [
-        'Processed tokens',
-        'Cached input',
-        'Uncached input',
-        'Output',
-        'Cache savings',
-      ]) {
-        expectOne(find.text(label));
-      }
-      expect(find.text('Unpriced'), findsNWidgets(2));
-      await tap(tester, find.text('7 days'));
-      expect(host.calls.last, 'usage 7');
-      await tap(tester, find.text('Tokens').first);
-      expectOne(find.text('Daily processed tokens'));
-      await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
-      await tester.pumpAndSettle();
-      expectOne(find.text('Daily cost'));
-    },
-  );
+    await state.addHost('studio', studio);
+    await tester.pumpAndSettle();
+    expect(studio.calls, ['usage 30 provisional']);
+    expectOne(find.text('8 sessions · API estimate'));
+  });
+
+  testWidgets('a hidden provider leaves the totals, and the choices are there '
+      'when Usage opens again', (tester) async {
+    await pumpPage(tester, summary: _twoProviders());
+    await tap(tester, find.text('Cost'));
+    await tap(tester, find.text('7 days'));
+    await tap(tester, find.text('All providers'));
+    await tap(
+      tester,
+      find.descendant(
+        of: find.byType(Menu),
+        matching: find.text('Claude Code'),
+      ),
+    );
+    await key(tester, LogicalKeyboardKey.escape);
+    expectOne(find.text('1 session · API estimate'));
+    await tester.pumpWidget(const SizedBox.shrink());
+    final host = await pumpPage(tester, summary: _twoProviders());
+    expect(host.calls, ['usage 7 provisional']);
+    expectOne(find.text('1 session · API estimate'));
+    expectOne(find.text('7 providers'));
+  });
 
   testWidgets('a window without usage says so, and a failed read says why', (
     tester,
@@ -282,63 +280,82 @@ void main() {
     expectOne(find.text('No activity in this window.'));
     host.failures['usage'] = StateError('the transcripts are locked');
     await tap(tester, find.text('90 days'));
-    expect(host.calls.last, 'usage 90');
+    expect(host.calls.last, 'usage 90 provisional');
     expectOne(find.textContaining('Could not read usage.'));
   });
 
-  for (final (window, interval, separators, cost) in [
-    ('7 days', 'Daily', 6, r'$0.00'),
-    ('Past 24h', 'Hourly', 24, r'$1.00'),
-  ]) {
-    testWidgets(
-      '$window includes idle periods and the oldest $interval bucket',
-      (tester) async {
-        final now = DateTime.now();
-        final oldest = now.toUtc().subtract(const Duration(hours: 24));
-        final dates = interval == 'Daily'
-            ? [
-                for (final ago in [6, 0])
-                  DateFormat('yyyy-MM-dd')
-                      .format(now.subtract(Duration(days: ago))),
-              ]
-            : [
-                DateTime.utc(
-                  oldest.year,
-                  oldest.month,
-                  oldest.day,
-                  oldest.hour,
-                ).toIso8601String(),
-              ];
-        final total = dates.length.toDouble();
-        await pumpPage(
-          tester,
-          report: usageReportOf(
-            cost: total,
-            tokens: dates.length * 5,
-            providers: [
-              providerOf('claude', cost: total, tokens: dates.length * 5),
-            ],
-            points: [
-              for (final at in dates)
-                BridgeUsagePoint(
-                  at: at,
-                  provider: 'claude',
-                  costUsd: 1,
-                  totalTokens: 5,
-                ),
-            ],
-          ),
-        );
-        await tap(tester, find.text('Cost'));
-        await tap(tester, find.text(window));
-        final label = tester
-            .getSemantics(
-              find.bySemanticsLabel(RegExp('^$interval cost by provider')),
-            )
-            .label;
-        expect(';'.allMatches(label).length, separators, reason: label);
-        expect(label, contains('Claude Code $cost'));
-      },
+  testWidgets('a model opens with its figures, and an unpriced one takes a '
+      'price that is saved to the host and read again', (tester) async {
+    final host = await pumpPage(tester, summary: _twoProviders());
+    await tap(tester, find.text('Cost'));
+    await tap(tester, find.text('gpt'));
+    expectOne(find.text('7 tokens have no known price'));
+    await tap(tester, find.text('Set price'));
+    expectOne(find.text('Custom model prices'));
+    expectOne(find.text('Changes apply to This Mac'));
+    await typeInto(tester, find.byKey(const Key('Input price for gpt')), '1,5');
+    expectOne(find.text('Output is required on This Mac.'));
+    await typeInto(tester, find.byKey(const Key('Output price for gpt')), '6');
+    await tap(tester, find.text('Save changes'));
+    final sent = host.priceChanges.single.prices.single;
+    expect((sent.model, sent.input, sent.output), ('gpt', 1.5, 6));
+    expectOne(find.text('Saved'));
+    await tap(tester, find.text('Close').last);
+    expect(host.calls.last, 'usage 30 refresh');
+  });
+
+  testWidgets('a price that was not saved stays staged and can be retried', (
+    tester,
+  ) async {
+    final host = await pumpPage(
+      tester,
+      summary: _twoProviders(),
+      prices: const BridgeUsagePrices(
+        models: [BridgeModelPrice(model: 'opus', input: 1, output: 2)],
+        aliases: [],
+      ),
     );
+    await tap(tester, find.text('Cost'));
+    await tap(tester, find.text('All agent hosts'));
+    await tap(tester, find.text('Model prices'));
+    host.failures['setUsagePrices'] = StateError('read only');
+    await tap(tester, find.byTooltip('Reset to automatic'));
+    expectOne(find.text('Automatic pricing after saving'));
+    await tap(tester, find.text('Save changes'));
+    expectOne(find.textContaining('Not saved · '));
+    host.failures.remove('setUsagePrices');
+    await tap(tester, find.text('Retry failed saves'));
+    expect(host.priceChanges.single.removedPrices, ['opus']);
+    expectOne(find.text('Saved'));
+  });
+
+  for (final (window, interval, separators) in [
+    ('7 days', 'Daily', 6),
+    ('Past 24h', 'Hourly', 23),
+  ]) {
+    testWidgets('$window includes its idle periods', (tester) async {
+      final recent = DateTime.now().toUtc().subtract(const Duration(hours: 2));
+      await pumpPage(
+        tester,
+        summary: summaryOf(
+          buckets: [
+            bucketOf(
+              day: _day(0),
+              hourStart: interval == 'Daily' ? null : recent.toIso8601String(),
+              output: 5,
+              cost: 1,
+            ),
+          ],
+        ),
+      );
+      await tap(tester, find.text('Cost'));
+      await tap(tester, find.text(window));
+      final label = tester
+          .getSemantics(
+            find.bySemanticsLabel(RegExp('^$interval cost by provider')),
+          )
+          .label;
+      expect(';'.allMatches(label).length, separators, reason: label);
+    });
   }
 }
