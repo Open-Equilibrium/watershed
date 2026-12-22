@@ -14,6 +14,8 @@ class FakeBrowserEngine implements BrowserEngine {
   final String profile;
   final BrowserReport report;
   final loads = <Uri>[];
+  final byPerson = <bool>[];
+  BrowserReach reach;
   var commits = true;
   Uri? _shown;
   Uri? _drawn;
@@ -52,8 +54,12 @@ class FakeBrowserEngine implements BrowserEngine {
   Widget get view => const SizedBox.expand(key: Key('browser view'));
 
   @override
-  Future<void> load(Uri url) async {
+  Future<void> limit(BrowserReach reach) async => this.reach = reach;
+
+  @override
+  Future<void> load(Uri url, {required bool person}) async {
     loads.add(_shown = url);
+    byPerson.add(person);
     if (!commits) return;
     scheduleMicrotask(() => navigated(BrowserStatus(url: url, loading: true)));
   }
@@ -204,16 +210,29 @@ class FakeBrowserEngine implements BrowserEngine {
   void navigated(BrowserStatus status) {
     _shown = status.url ?? _shown;
     _drawn = status.url ?? _drawn;
-    report(status);
+    report(_limited(status));
   }
 
-  void finished(BrowserStatus status) => report(status, finished: true);
+  BrowserStatus _limited(BrowserStatus status) => BrowserStatus(
+    url: status.url,
+    wished: status.wished,
+    loading: status.loading,
+    canGoBack: status.canGoBack,
+    canGoForward: status.canGoForward,
+    title: status.title,
+    failure: status.failure,
+    reach: reach,
+  );
+
+  void finished(BrowserStatus status) =>
+      report(_limited(status), finished: true);
 
   void failed(Uri url, {required int code, String description = ''}) => report(
     BrowserStatus(
       url: _drawn,
       wished: url,
       failure: browserFailureOf(code, description),
+      reach: reach,
     ),
     finished: true,
   );

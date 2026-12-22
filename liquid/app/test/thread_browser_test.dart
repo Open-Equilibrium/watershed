@@ -476,7 +476,7 @@ void main() {
     expectNone(mark);
     await tap(tester, find.byTooltip('Close floating preview'));
     expectOne(mark);
-    dialog.end();
+    dialog.answer(accept: false);
     await tester.pumpAndSettle();
     expectNone(mark);
     expectNone(label);
@@ -576,6 +576,7 @@ void main() {
     await tap(tester, chat.tab('localhost:9200'), buttons: kSecondaryButton);
     await tap(tester, find.text('Duplicate'));
     expect(chat.engines.last.loads, isEmpty);
+    expect(chat.engines.last.reach, (port: 3000));
     expect(relays(), hasLength(2));
     await tap(tester, find.text('Open'));
     expect(relays().last, 'preview open 9200');

@@ -61,7 +61,6 @@ class _CardState extends State<_Card> {
   final _focus = FocusNode(debugLabel: 'page dialog');
   final _field = FocusNode(debugLabel: 'page dialog answer');
   late final _text = TextEditingController(text: widget.dialog.filled);
-  var _silence = false;
 
   BrowserDialog get _dialog => widget.dialog;
 
@@ -70,6 +69,7 @@ class _CardState extends State<_Card> {
   @override
   void initState() {
     super.initState();
+    _text.addListener(() => _dialog.filled = _text.text);
     if (!_dialog.focused) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -92,9 +92,11 @@ class _CardState extends State<_Card> {
 
   void _answer({required bool accept}) {
     final focused = _focus.hasFocus;
-    _dialog.answer((accept: accept, text: _text.text, silence: _silence));
+    _dialog.answer(accept: accept);
     if (focused) unawaited(widget.page.focus());
   }
+
+  void _silence(bool on) => setState(() => _dialog.silence = on);
 
   KeyEventResult _key(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
@@ -138,23 +140,26 @@ class _CardState extends State<_Card> {
               focusNode: _field,
             ),
           if (_dialog.again)
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => setState(() => _silence = !_silence),
-              child: Row(
-                spacing: WsMetrics.space2,
-                children: [
-                  Checkbox(
-                    value: _silence,
-                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    visualDensity: const VisualDensity(
-                      horizontal: VisualDensity.minimumDensity,
-                      vertical: VisualDensity.minimumDensity,
+            MergeSemantics(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                excludeFromSemantics: true,
+                onTap: () => _silence(!_dialog.silence),
+                child: Row(
+                  spacing: WsMetrics.space2,
+                  children: [
+                    Checkbox(
+                      value: _dialog.silence,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      visualDensity: const VisualDensity(
+                        horizontal: VisualDensity.minimumDensity,
+                        vertical: VisualDensity.minimumDensity,
+                      ),
+                      onChanged: (on) => _silence(on ?? false),
                     ),
-                    onChanged: (on) => setState(() => _silence = on ?? false),
-                  ),
-                  const Expanded(child: Text(_silenceLabel)),
-                ],
+                    const Expanded(child: Text(_silenceLabel)),
+                  ],
+                ),
               ),
             ),
         ],

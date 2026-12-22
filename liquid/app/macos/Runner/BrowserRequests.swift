@@ -93,13 +93,22 @@ enum LoopbackReach: Equatable {
   case any
   case only(Int?)
 
+  init(_ told: Any?) {
+    self = (told as? [String: Any]).map { .only($0["port"] as? Int) } ?? .any
+  }
+
+  var arguments: [String: Any]? {
+    guard case .only(let port) = self else { return nil }
+    return port.map { ["port": $0] } ?? [:]
+  }
+
   func allows(_ url: URL) -> Bool {
     guard case .only(let port) = self, isLoopback(url) else { return true }
     return portOf(url) == port
   }
 }
 
-private func portOf(_ url: URL) -> Int {
+func portOf(_ url: URL) -> Int {
   url.port ?? (url.scheme?.lowercased() == "https" ? 443 : 80)
 }
 
@@ -251,19 +260,31 @@ final class BrowserDownloads {
 
 let browserDownloads = BrowserDownloads()
 
+struct HeldNavigation {
+  let main: Bool
+  let url: URL?
+  var navigation: AnyObject?
+  var answer: (WKNavigationActionPolicy) -> Void = { _ in }
+}
+
+private func mainNavigation(of action: WKNavigationAction) -> AnyObject? {
+  let navigation = Selector(("_mainFrameNavigation"))
+  guard action.responds(to: navigation) else { return nil }
+  return action.value(forKey: "_mainFrameNavigation") as AnyObject?
+}
+
 final class BrowserGuard: NSObject, WKUIDelegate, WKNavigationDelegate {
   let press = PersonPress()
   let dialogs = PageDialogs()
-  private var leaves = false
+  private var pressed: (navigation: AnyObject?, leaves: Bool) = (nil, false)
   private weak var view: BrowserView?
   private let report: (BrowserRequest) -> Void
   private var monitor: Any?
   private var asked: [(url: URL?, main: Bool, frame: PageFrame?, resumable: Bool)] = []
   private var explained = false
   private var first: URL?
-  private var held: [(main: Bool, url: URL?, answer: (WKNavigationActionPolicy) -> Void)]?
+  private var held: [HeldNavigation]?
   private var refused = false
-  var reach = LoopbackReach.any
 
   init(report: @escaping (BrowserRequest) -> Void) { self.report = report }
 
@@ -293,12 +314,9 @@ final class BrowserGuard: NSObject, WKUIDelegate, WKNavigationDelegate {
     return content.hitTest(at)?.isDescendant(of: view) ?? false
   }
 
-  func personLeaves() {
-    dialogs.end()
-    leaves = true
+  func leaves(by navigation: AnyObject?) -> Bool {
+    pressed.leaves && pressed.navigation === navigation
   }
-
-  func stays() { leaves = false }
 
   var holds: Bool { held != nil }
 
@@ -312,25 +330,23 @@ final class BrowserGuard: NSObject, WKUIDelegate, WKNavigationDelegate {
     held = nil
     let last = waiting.lastIndex { $0.main }
     for (index, each) in waiting.enumerated() {
-      let now = allowed && (!each.main || index == last && reaches(each.url))
+      let now = allowed && (!each.main || index == last) && reaches(each)
       each.answer(now ? .allow : .cancel)
     }
   }
 
-  func letGo(to url: URL) -> Bool {
-    let own = isLoopback(url)
-    if own && reach != .any { reach = .only(portOf(url)) }
-    guard let held, let first, (held.last { $0.main }.map { $0.url } ?? first) == url else {
-      letGo(false)
-      if !own && reach != .any { reach = .only(nil) }
-      return false
-    }
-    letGo()
-    return true
+  func heldNavigation(to url: URL) -> HeldNavigation? {
+    guard let held, let first else { return nil }
+    let last = held.last { $0.main } ?? HeldNavigation(main: true, url: first)
+    return last.url == url ? last : nil
   }
 
-  private func reaches(_ url: URL?) -> Bool {
-    guard let url, !reach.allows(url) else { return true }
+  private func reaches(_ asked: HeldNavigation) -> Bool {
+    guard let url = asked.url, let records = view?.records else { return true }
+    let reach =
+      asked.main
+      ? records.reach(of: asked.navigation, to: url) : records.reach
+    if reach.allows(url) { return true }
     if !refused {
       refused = true
       report(.loopback(url))
@@ -360,11 +376,9 @@ final class BrowserGuard: NSObject, WKUIDelegate, WKNavigationDelegate {
   func webView(_ webView: WKWebView, didCommit committed: WKNavigation!) {
     press.end()
     dialogs.end()
-    if leaves { dialogs.forgive() }
-    leaves = false
     explained = false
     refused = false
-    view?.committed()
+    view?.committed(committed)
   }
 
   func webViewDidClose(_ webView: WKWebView) { view?.tell(.closed) }
@@ -373,7 +387,9 @@ final class BrowserGuard: NSObject, WKUIDelegate, WKNavigationDelegate {
     view?.started(started)
   }
 
-  func webView(_ webView: WKWebView, didFinish finished: WKNavigation!) { view?.finished() }
+  func webView(_ webView: WKWebView, didFinish finished: WKNavigation!) {
+    view?.finished(finished)
+  }
 
   func webView(_ webView: WKWebView, didFail failed: WKNavigation!, withError error: Error) {
     view?.failed(error, of: failed)
@@ -383,6 +399,9 @@ final class BrowserGuard: NSObject, WKUIDelegate, WKNavigationDelegate {
     _ webView: WKWebView, didFailProvisionalNavigation failed: WKNavigation!,
     withError error: Error
   ) { view?.failed(error, of: failed) }
+
+  @objc(_webView:navigation:didSameDocumentNavigation:)
+  func webView(_ webView: WKWebView, moved navigation: WKNavigation?, how: Int) { view?.moved() }
 
   func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { view?.crashed() }
 
@@ -410,7 +429,7 @@ final class BrowserGuard: NSObject, WKUIDelegate, WKNavigationDelegate {
     panel.canChooseFiles = true
     panel.canChooseDirectories = parameters.allowsDirectories
     panel.allowsMultipleSelection = parameters.allowsMultipleSelection
-    let host = frontCut(frame.securityOrigin.host) { $0.count <= hostInPrompt }
+    let host = shortHost(frame.securityOrigin.host) { $0.count <= hostInPrompt }
     panel.message = "Choose what \(host) gets."
     let answer: (NSApplication.ModalResponse) -> Void = { response in
       completionHandler(response == .OK ? panel.urls : nil)
@@ -436,11 +455,16 @@ final class BrowserGuard: NSObject, WKUIDelegate, WKNavigationDelegate {
     guard mayShow(request.url, inFrame: navigationAction.targetFrame.map { !$0.isMainFrame } ?? false)
     else { return decisionHandler(.cancel) }
     asked = asked.suffix(mostAsked - 1) + [(request.url, main, source, canRepeat(request))]
-    if main, press.counts(for: source), request.url?.host != view?.url?.host { leaves = true }
+    let asks = HeldNavigation(
+      main: main, url: request.url, navigation: mainNavigation(of: navigationAction),
+      answer: decisionHandler)
+    if main, asks.navigation == nil || pressed.navigation !== asks.navigation {
+      pressed = (asks.navigation, press.counts(for: source))
+    }
     if held != nil {
-      held?.append((main, request.url, decisionHandler))
+      held?.append(asks)
     } else {
-      decisionHandler(!main || reaches(request.url) ? .allow : .cancel)
+      decisionHandler(navigationAction.targetFrame == nil || reaches(asks) ? .allow : .cancel)
     }
   }
 

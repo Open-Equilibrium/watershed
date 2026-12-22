@@ -37,7 +37,7 @@ void main() {
     page = BrowserPage((report, _) => engine = FakeBrowserEngine(report));
     annotated = [];
     page.annotations.listen(annotated.add);
-    await page.load(Uri.parse('https://example.com/docs'));
+    await page.load(Uri.parse('https://example.com/docs'), person: true);
   });
 
   tearDown(() => page.dispose());

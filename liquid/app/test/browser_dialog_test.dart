@@ -114,7 +114,12 @@ void main() {
     await tester.pumpAndSettle();
     await typeInto(tester, field, 'Grace');
     await tap(tester, find.text('OK'));
-    expect(answers.last, (accept: true, text: 'Grace', silence: false));
+    expect(answers.last, (
+      accept: true,
+      text: 'Grace',
+      silence: false,
+      taken: false,
+    ));
   });
 
   testWidgets('a dialog takes the keyboard only from its own page', (
@@ -141,7 +146,12 @@ void main() {
     ask(BrowserDialogKind.prompt, filled: 'Ada', focused: true);
     await tester.pumpAndSettle();
     await key(tester, LogicalKeyboardKey.enter);
-    expect(answers.last, (accept: true, text: 'Ada', silence: false));
+    expect(answers.last, (
+      accept: true,
+      text: 'Ada',
+      silence: false,
+      taken: false,
+    ));
 
     ask(BrowserDialogKind.confirm, focused: true);
     await tester.pumpAndSettle();
@@ -159,10 +169,56 @@ void main() {
     await show(tester);
     ask(BrowserDialogKind.alert, again: true);
     await tester.pumpAndSettle();
+    final silence = find.bySemanticsLabel('Don’t let this page ask again');
+    expect(
+      tester.getSemantics(silence),
+      isSemantics(
+        label: 'Don’t let this page ask again',
+        hasCheckedState: true,
+        isChecked: false,
+        hasTapAction: true,
+        hasEnabledState: true,
+        isEnabled: true,
+        isFocusable: true,
+        hasFocusAction: true,
+      ),
+    );
     await tap(tester, find.text('Don’t let this page ask again'));
     expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, isTrue);
     await tap(tester, find.text('OK'));
     expect(answers.single.silence, isTrue);
+  });
+
+  testWidgets('a dialog that moves keeps what was typed and chosen', (
+    tester,
+  ) async {
+    await show(tester);
+    final moved = ask(BrowserDialogKind.prompt, filled: 'Ada', again: true);
+    await tester.pumpAndSettle();
+    await typeInto(tester, field, 'Grace');
+    await tap(tester, find.text('Don’t let this page ask again'));
+    moved.answer(accept: false, taken: true);
+    await tester.pumpAndSettle();
+    expectNone(field);
+    expect(answers.single, (
+      accept: false,
+      text: 'Grace',
+      silence: true,
+      taken: true,
+    ));
+    engine.ask(
+      BrowserDialog(
+        kind: BrowserDialogKind.prompt,
+        host: 'shop.dev',
+        text: 'Name',
+        filled: 'Grace',
+        again: true,
+        silence: true,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(field).controller!.text, 'Grace');
+    expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, isTrue);
   });
 
   testWidgets('a long dialog keeps its answers in reach and the end of its '

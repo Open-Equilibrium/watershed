@@ -16,12 +16,13 @@ final class BrowserViews {
   private var windows: [Int64: BrowserPopupWindow] = [:]
   private var popups: Int64 = 0
   private var sheets: [Int64: DialogSheet] = [:]
+  private var dialogWindows: [Int64: NSWindow] = [:]
   private var placing: Set<Int64> = []
   private var left: Set<Int64> = []
   private let profiles = BrowserProfiles()
   private let send: (String, [String: Any], ((Any?) -> Void)?) -> Void
   private lazy var separates = SeparatePreviews { [weak self] id in
-    self?.views[id]?.guardian.dialogs.move()
+    self?.moveDialog(of: id)
     self?.send("separateClosed", ["id": id], nil)
   }
 
@@ -58,12 +59,13 @@ final class BrowserViews {
         return answer(
           .failure(BrowserFault(code: "address", message: "The address is not a web page.")))
       }
-      view.show(url)
-    case "reload": view.go { view.reload() }
-    case "reloadFromOrigin": view.go { view.reloadFromOrigin() }
+      view.show(url, by: args["person"] as? Bool == true ? .person : .page)
+    case "limit": view.limit(LoopbackReach(args["reach"]))
+    case "reload": view.renew { view.reload() }
+    case "reloadFromOrigin": view.renew { view.reloadFromOrigin() }
     case "stop": view.stop()
-    case "back": view.go { view.goBack() }
-    case "forward": view.go { view.goForward() }
+    case "back": view.go(to: view.backForwardList.backItem)
+    case "forward": view.go(to: view.backForwardList.forwardItem)
     case "zoom": view.zoom = CGFloat(args["factor"] as? Double ?? 1)
     case "layout": view.layoutWidth = (args["width"] as? Double).map { CGFloat($0) }
     case "focus": focusPage(view)
@@ -87,11 +89,11 @@ final class BrowserViews {
     case "clear": return clear(view.configuration.websiteDataStore, args["what"], answer)
     case "separate":
       guard args["open"] as? Bool == true else {
-        view.guardian.dialogs.move { separates.close(id) }
+        moveDialog(of: id, from: separates.shown[id]?.panel) { separates.close(id) }
         break
       }
       return separates.open(view, id: id, title: args["title"] as? String) { failure in
-        if failure == nil { view.guardian.dialogs.move() }
+        if failure == nil { self.moveDialog(of: id) }
         answer(
           failure.map { .failure(BrowserFault(code: "separate", message: $0)) } ?? .success(nil))
       }
@@ -133,15 +135,33 @@ final class BrowserViews {
   }
 
   private func show(_ dialog: BrowserDialog, of id: Int64, give: @escaping PageDialogs.Give) {
-    if placing.contains(id) || views[id]?.guardian.holds != false { return give(DialogAnswer()) }
-    if let window = windows[id]?.window ?? separates.shown[id]?.panel {
+    guard let view = views[id], !placing.contains(id), !view.guardian.holds else {
+      return give(DialogAnswer())
+    }
+    let window = ownWindow(of: id)
+    dialogWindows[id] = window
+    if let window {
       sheets[id] = DialogSheet(dialog, on: window) { [weak self] in
         self?.sheets[id] = nil
+        self?.dialogWindows[id] = nil
         give($0)
       }
     } else {
+      if dialog.focused { giveKeyboardUp(view) }
       send("dialog", dialog.arguments(id: id)) { give(DialogAnswer($0)) }
     }
+  }
+
+  private func ownWindow(of id: Int64) -> NSWindow? {
+    windows[id]?.window ?? separates.shown[id]?.panel
+  }
+
+  private func moveDialog(
+    of id: Int64, from leaving: NSWindow? = nil, _ page: () -> Void = {}
+  ) {
+    let moves = leaving != nil || ownWindow(of: id) !== dialogWindows[id]
+    guard moves, let dialogs = views[id]?.guardian.dialogs else { return page() }
+    dialogs.move(page)
   }
 
   private func hideDialog(of id: Int64) {
@@ -164,7 +184,7 @@ final class BrowserViews {
       let gone = self.left.remove(id) != nil
       guard self.views[id] === view else { return }
       let answer = answer as? [String: Any] ?? [:]
-      if answer["remote"] as? Bool == true { view.guardian.reach = .only(answer["relay"] as? Int) }
+      if answer["remote"] as? Bool == true { view.limit(.only(answer["relay"] as? Int)) }
       switch answer["place"] as? String {
       case "tab" where gone: self.send("closed", ["id": id], nil)
       case "window" where gone: self.left(id, opener: opener)
@@ -193,6 +213,7 @@ final class BrowserViews {
     guard let view = views.removeValue(forKey: id) else { return }
     view.guardian.letGo(false)
     view.stop()
+    dialogWindows[id] = nil
     windows.values.filter { $0.opener == id }.forEach { $0.window.close() }
   }
 
@@ -213,4 +234,10 @@ final class BrowserViews {
     case .closed: if id < 0 { send("closed", ["id": id], nil) }
     }
   }
+}
+
+func giveKeyboardUp(_ view: NSView) {
+  var above = view.superview
+  while let host = above, !host.acceptsFirstResponder { above = host.superview }
+  if let above { view.window?.makeFirstResponder(above) }
 }

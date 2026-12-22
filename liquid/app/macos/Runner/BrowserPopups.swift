@@ -40,23 +40,21 @@ func popupTitle(_ address: String?, width: CGFloat = .infinity) -> String {
   guard let address, let url = URL(string: address), isWeb(url),
     let place = hostName(scheme: url.scheme, host: url.host, port: url.port ?? 0)
   else { return blankPage }
-  let scheme = place.hasPrefix(plainScheme) ? plainScheme : ""
-  return scheme
-    + frontCut(String(place.dropFirst(scheme.count))) {
-      titleWidth(scheme + $0) <= width
-    }
+  return shortHost(place) { titleWidth($0) <= width }
+}
+
+func shortHost(_ name: String, fits: (String) -> Bool) -> String {
+  let scheme = name.hasPrefix(plainScheme) ? plainScheme : ""
+  let host = String(name.dropFirst(scheme.count))
+  if fits(name) { return name }
+  var end = host.dropFirst()
+  while !end.isEmpty && !fits("\(scheme)…\(end)") { end.removeFirst() }
+  return "\(scheme)…\(end)"
 }
 
 func hostName(scheme: String?, host: String?, port: Int) -> String? {
   guard let host, !host.isEmpty else { return nil }
   return (scheme?.lowercased() == "https" ? "" : plainScheme) + host + (port == 0 ? "" : ":\(port)")
-}
-
-func frontCut(_ text: String, fits: (String) -> Bool) -> String {
-  if fits(text) { return text }
-  var end = text.dropFirst()
-  while !end.isEmpty && !fits("…\(end)") { end.removeFirst() }
-  return "…\(end)"
 }
 
 private final class PopupPanel: NSWindow {

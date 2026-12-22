@@ -113,14 +113,21 @@ class WebKitBrowserEngine implements BrowserEngine {
   );
 
   @override
-  Future<void> load(Uri url) async {
+  Future<void> load(Uri url, {required bool person}) async {
     if (_ready case final ready?) await ready;
     await _call<void>('load', {
       'url': switch (_opened) {
         final opened? when Uri.parse(opened) == url => opened,
         _ => '$url',
       },
+      'person': person,
     });
+  }
+
+  @override
+  Future<void> limit(BrowserReach reach) async {
+    if (_ready case final ready?) await ready;
+    await _call<void>('limit', {'reach': reachToJson(reach)});
   }
 
   @override
@@ -167,6 +174,7 @@ class WebKitBrowserEngine implements BrowserEngine {
       'text': final String text,
       'filled': final String filled,
       'again': final bool again,
+      'silence': final bool silence,
       'focused': final bool focused,
     }) {
       final dialog = _dialog = BrowserDialog(
@@ -175,6 +183,7 @@ class WebKitBrowserEngine implements BrowserEngine {
         text: text,
         filled: filled,
         again: again,
+        silence: silence,
         focused: focused,
       );
       _requests.add(dialog);
@@ -183,6 +192,7 @@ class WebKitBrowserEngine implements BrowserEngine {
         'accept': answer.accept,
         'text': answer.text,
         'silence': answer.silence,
+        'taken': answer.taken,
       };
     }
     return null;
@@ -341,7 +351,7 @@ class WebKitBrowserEngine implements BrowserEngine {
         case 'dialog':
           return engine._answerOf(told);
         case 'dialogEnded':
-          engine._dialog?.end();
+          engine._dialog?.answer(accept: false, taken: true);
         case 'windowClosed':
           engine.windows--;
         case 'closed':
@@ -376,6 +386,7 @@ class WebKitBrowserEngine implements BrowserEngine {
             ? title
             : null,
         failure: _failure,
+        reach: reachFromJson(told['reach']),
       ),
       finished: finished,
     );
@@ -384,7 +395,7 @@ class WebKitBrowserEngine implements BrowserEngine {
   @override
   void dispose() {
     _engines.remove(_id);
-    _dialog?.end();
+    _dialog?.answer(accept: false);
     _call<void>('close').ignore();
     unawaited(_requests.close());
     unawaited(_pageMessages.close());

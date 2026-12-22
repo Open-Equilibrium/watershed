@@ -79,6 +79,7 @@ void main() {
     await tester.ensureVisible(find.text('Reload'));
     await tap(tester, find.text('Reload'));
     expect(engine.loads, [url]);
+    expect(engine.byPerson, [true]);
   });
 
   testWidgets('the floating preview moves by its handle and resizes no '

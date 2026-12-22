@@ -695,7 +695,11 @@ class RightPanels extends ChangeNotifier implements SideChats {
     if (from.target case final url?) {
       copy
         ..setViewport(from.viewport)
-        ..openWhenShown(url, mayRelay: from.mayRelay(url));
+        ..openWhenShown(
+          url,
+          mayRelay: from.mayRelay(url),
+          reach: from.status.reach,
+        );
     }
     _open(BrowserPanelTab(next));
   }

@@ -80,6 +80,7 @@ Map<String, Object?> _savedPage(BrowserPages pages, String page) {
     if (memo?.viewport case final size?) 'viewport': viewportToJson(size),
     'appearance': ?memo?.appearance.name,
     'profile': ?memo?.profile,
+    'reach': ?reachToJson(memo?.reach),
   };
 }
 
@@ -112,6 +113,7 @@ PanelTab? _tabOf(
               BrowserAppearance.values.asNameMap()[json['appearance']] ??
               BrowserAppearance.system,
           profile: profile,
+          reach: reachFromJson(json['reach']),
         ));
       }
       return BrowserPanelTab(page);

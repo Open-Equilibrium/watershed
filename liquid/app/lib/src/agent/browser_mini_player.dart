@@ -353,7 +353,7 @@ class _FloatingPage extends StatelessWidget {
               child: BrowserUnreachable(
                 url: url,
                 failure: failure,
-                onReload: () => unawaited(page.load(url)),
+                onReload: () => unawaited(page.load(url, person: true)),
               ),
             ),
           if (page.offers.isNotEmpty)

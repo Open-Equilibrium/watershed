@@ -64,6 +64,19 @@ void main() {
     return bench;
   }
 
+  Future<ChatBench> far(WidgetTester tester) async {
+    final chat = await start(tester);
+    await chat.state.addHost(
+      'build-box',
+      FakeAgentHost()
+        ..environment = 'env-box'
+        ..threadList = [threadOf('far', title: 'far')],
+    );
+    await chat.state.openThread('far', address: 'build-box', root: acmeRoot);
+    await tester.pumpAndSettle();
+    return chat;
+  }
+
   String written() => [
     for (final MapEntry(:key, :value) in store.files.entries)
       if (key == _name) utf8.decode(value),
@@ -166,36 +179,42 @@ void main() {
 
   testWidgets('a tab on an agent host’s port comes back with its address and '
       'connects only on Open', (tester) async {
-    Future<ChatBench> far() async {
-      final chat = await start(tester);
-      await chat.state.addHost(
-        'build-box',
-        FakeAgentHost()
-          ..environment = 'env-box'
-          ..threadList = [threadOf('far', title: 'far')],
-      );
-      await chat.state.openThread('far', address: 'build-box', root: acmeRoot);
-      await tester.pumpAndSettle();
-      return chat;
-    }
-
     List<String> relays(ChatBench chat) => [
       for (final call in (chat.state.thread.session! as FakeSession).calls)
         if (call.startsWith('preview open')) call,
     ];
 
-    final before = await far();
+    final before = await far(tester);
     await before.openPanel('Browser');
     await before.browseTo('localhost:3000');
     expect(relays(before), ['preview open 3000']);
 
-    final chat = await far();
+    final chat = await far(tester);
     expect(chat.addressText, contains('localhost:3000'));
     expect(relays(chat), isEmpty);
     expect(chat.engines.single.loads, isEmpty);
     await tap(tester, find.text('Open'));
     expect(relays(chat), ['preview open 3000']);
     expect(chat.engines.single.loads, hasLength(1));
+  });
+
+  testWidgets('a tab that a page of an agent host opened stays limited after '
+      'a restart', (tester) async {
+    final before = await far(tester);
+    await before.openPanel('Browser');
+    await before.browseTo('a.dev');
+    before.engines.single.popup('https://b.dev/');
+    await tester.pumpAndSettle();
+    before.engines.last
+      ..reach = (port: null)
+      ..navigated(BrowserStatus(url: Uri.parse('https://b.dev/')));
+    await tester.pumpAndSettle();
+
+    final chat = await far(tester);
+    expect(chat.engines.single.loads, [Uri.parse('https://b.dev/')]);
+    expect(chat.engines.single.reach, (port: null));
+    await tap(tester, chat.tab('a.dev'));
+    expect(chat.engines.last.reach, isNull);
   });
 
   testWidgets('each thread gets back its own tabs, and a hidden panel stays '

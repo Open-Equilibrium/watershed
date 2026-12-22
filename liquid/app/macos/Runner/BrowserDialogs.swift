@@ -18,12 +18,13 @@ struct BrowserDialog: Equatable {
   let text: String
   var filled = ""
   var again = false
+  var silence = false
   var focused = false
 
   func arguments(id: Int64) -> [String: Any] {
     [
       "id": id, "kind": kind.rawValue, "host": host, "text": text, "filled": filled,
-      "again": again, "focused": focused,
+      "again": again, "silence": silence, "focused": focused,
     ]
   }
 }
@@ -32,6 +33,7 @@ struct DialogAnswer: Equatable {
   var accept = false
   var text = ""
   var silence = false
+  var taken = false
 }
 
 extension DialogAnswer {
@@ -39,7 +41,7 @@ extension DialogAnswer {
     let reply = reply as? [String: Any] ?? [:]
     self.init(
       accept: reply["accept"] as? Bool ?? false, text: reply["text"] as? String ?? "",
-      silence: reply["silence"] as? Bool ?? false)
+      silence: reply["silence"] as? Bool ?? false, taken: reply["taken"] as? Bool ?? false)
   }
 }
 
@@ -58,18 +60,21 @@ private func isHidden(_ scalar: Unicode.Scalar, after last: Unicode.Scalar?) -> 
 
 func shownText(_ text: String) -> String {
   var shown = String.UnicodeScalarView()
-  var lines = 1
+  var lines = 0
   var last: Unicode.Scalar?
-  for (index, scalar) in text.unicodeScalars.enumerated() {
-    if index >= longestText || lines > mostLines { return String(shown) + "…" }
-    if scalar == "\n" { lines += 1 }
-    if scalar == "\r" || scalar == "\t" {
-      shown.append(" ")
-    } else if scalar != "\n" && isHidden(scalar, after: last) {
-      shown.append(contentsOf: "<U+\(String(format: "%04X", scalar.value))>".unicodeScalars)
-    } else {
-      shown.append(scalar)
+  for scalar in text.unicodeScalars {
+    var piece = String(scalar)
+    if scalar == "\n" {
+      lines += 1
+    } else if scalar == "\r" || scalar == "\t" {
+      piece = " "
+    } else if isHidden(scalar, after: last) {
+      piece = "<U+\(String(format: "%04X", scalar.value))>"
     }
+    if lines > mostLines || shown.count + piece.unicodeScalars.count > longestText {
+      return String(shown) + "…"
+    }
+    shown.append(contentsOf: piece.unicodeScalars)
     last = scalar
   }
   return String(shown)
@@ -82,6 +87,8 @@ final class PageDialogs {
   var hide: (() -> Void)?
   private var open: (dialog: BrowserDialog, answer: Give)?
   private var turn = 0
+  private var moving = false
+  private var taken = false
   private var asked = 0
   private var silent = false
 
@@ -99,16 +106,19 @@ final class PageDialogs {
   }
 
   func move(_ page: () -> Void = {}) {
-    turn += 1
-    if open != nil { hide?() }
+    guard open != nil else { return page() }
+    moving = true
+    hide?()
     page()
-    present()
+    moving = false
+    if taken { present() }
   }
 
   func end() {
-    guard open != nil else { return }
+    guard let open else { return }
+    self.open = nil
     hide?()
-    give(DialogAnswer(), turn: turn)
+    open.answer(DialogAnswer())
   }
 
   func forgive() {
@@ -118,6 +128,7 @@ final class PageDialogs {
 
   private func present() {
     guard let open else { return }
+    taken = false
     turn += 1
     let now = turn
     guard let show else { return give(DialogAnswer(), turn: now) }
@@ -126,6 +137,13 @@ final class PageDialogs {
 
   private func give(_ given: DialogAnswer, turn: Int) {
     guard turn == self.turn, let open else { return }
+    if given.taken {
+      if open.dialog.kind == .prompt { self.open?.dialog.filled = given.text }
+      self.open?.dialog.silence = given.silence
+      taken = true
+      if !moving { present() }
+      return
+    }
     self.open = nil
     if given.silence { silent = true }
     open.answer(given)
@@ -137,11 +155,13 @@ final class DialogSheet {
   private let field: NSTextField?
   private weak var window: NSWindow?
   private var waiting: NSObjectProtocol?
+  private let give: PageDialogs.Give
 
   init(_ dialog: BrowserDialog, on window: NSWindow, give: @escaping PageDialogs.Give) {
     self.window = window
+    self.give = give
     field = dialog.kind == .prompt ? NSTextField(string: dialog.filled) : nil
-    alert.messageText = frontCut(dialog.host) { $0.count <= longestTitle }
+    alert.messageText = shortHost(dialog.host) { $0.count <= longestTitle }
     alert.informativeText = dialog.text
     alert.addButton(withTitle: dialog.kind == .leave ? "Leave" : "OK")
     if dialog.kind != .alert {
@@ -150,6 +170,7 @@ final class DialogSheet {
     }
     alert.showsSuppressionButton = dialog.again
     alert.suppressionButton?.title = silenceLabel
+    alert.suppressionButton?.state = dialog.silence ? .on : .off
     if let field {
       field.frame = NSRect(x: 0, y: 0, width: 230, height: 24)
       field.cell?.isScrollable = true
@@ -157,21 +178,31 @@ final class DialogSheet {
       alert.window.initialFirstResponder = field
     }
     if window.isKeyWindow {
-      present(give)
+      present()
     } else {
       waiting = NotificationCenter.default.addObserver(
         forName: NSWindow.didBecomeKeyNotification, object: window, queue: nil
-      ) { [weak self] _ in self?.present(give) }
+      ) { [weak self] _ in self?.present() }
     }
   }
 
   deinit { forget() }
 
   func end() {
-    forget()
-    if let window, alert.window.sheetParent === window {
+    if waiting != nil {
+      forget()
+      give(answer(.abort))
+    } else if let window, alert.window.sheetParent === window {
       window.endSheet(alert.window, returnCode: .abort)
+    } else {
+      give(answer(.abort))
     }
+  }
+
+  private func answer(_ response: NSApplication.ModalResponse) -> DialogAnswer {
+    DialogAnswer(
+      accept: response == .alertFirstButtonReturn, text: field?.stringValue ?? "",
+      silence: alert.suppressionButton?.state == .on, taken: response == .abort)
   }
 
   private func forget() {
@@ -179,15 +210,10 @@ final class DialogSheet {
     waiting = nil
   }
 
-  private func present(_ give: @escaping PageDialogs.Give) {
+  private func present() {
     forget()
     guard let window else { return }
-    alert.beginSheetModal(for: window) { [alert, field] response in
-      give(
-        DialogAnswer(
-          accept: response == .alertFirstButtonReturn, text: field?.stringValue ?? "",
-          silence: alert.suppressionButton?.state == .on))
-    }
+    alert.beginSheetModal(for: window) { self.give(self.answer($0)) }
   }
 }
 

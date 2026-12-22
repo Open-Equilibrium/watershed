@@ -24,7 +24,7 @@ void main() {
   test('the ninth page shown disposes the least recently shown one, which '
       'keeps its address and zoom for when it is shown again', () async {
     final first = pages.pageOf('t0');
-    await first.load(Uri.parse('https://example.com/0'));
+    await first.load(Uri.parse('https://example.com/0'), person: true);
     await first.zoomIn();
     for (var i = 1; i < browserLivePages; i++) {
       pages.pageOf('t$i');
@@ -75,7 +75,7 @@ void main() {
     'discarding a thread disposes its page and forgets its address',
     () async {
       final first = pages.pageOf('t0');
-      await first.load(Uri.parse('https://example.com/0'));
+      await first.load(Uri.parse('https://example.com/0'), person: true);
       pages.discard('t0');
       expect(engines.first.disposed, isTrue);
       expect(pages.pageOf('t0').status.url, isNull);
@@ -123,7 +123,7 @@ void main() {
     final first = pages.pageOf('t0');
     expect(first.zoom, 1.5);
     expect(first.viewport?.width, 800);
-    await first.load(Uri.parse('https://example.com/0'));
+    await first.load(Uri.parse('https://example.com/0'), person: true);
     engines.single.report(
       BrowserStatus(url: Uri.parse('https://example.com/0')),
       finished: true,

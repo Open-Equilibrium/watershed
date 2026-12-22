@@ -782,6 +782,7 @@ void main() {
       viewport: null,
       appearance: BrowserAppearance.system,
       profile: 'default',
+      reach: null,
     ));
     await showTab(tester, revived, remote: true, relay: relay);
     final again = FakeSession();
@@ -849,6 +850,56 @@ void main() {
     expect((engine.hardReloads, engine.loads.length), (1, loads));
   });
 
+  testWidgets('a hard reload of a page that failed loads it instead of the '
+      'page still drawn', (tester) async {
+    final relay = FakeSession();
+    await show(tester, remote: true, relay: relay);
+    await typeAddress(tester, 'example.com');
+    engine.commits = false;
+    final app = Uri.parse('http://localhost:3000');
+    await typeAddress(tester, 'localhost:3000');
+    engine.failed(app, code: -1004);
+    await tester.pumpAndSettle();
+    await choose(tester, 'Hard reload');
+    expect((engine.hardReloads, engine.loads.length), (0, 3));
+    expect(engine.loads.last, app);
+    engine.navigated(BrowserStatus(url: app));
+    engine.failed(app, code: -1004);
+    await tester.pumpAndSettle();
+    await choose(tester, 'Hard reload');
+    expect((engine.hardReloads, engine.loads.length), (0, 4));
+    expect(engine.byPerson, everyElement(isTrue));
+  });
+
+  testWidgets('only an address the person opened is loaded as the person’s, '
+      'also when its relay comes back before it shows', (tester) async {
+    await show(tester, remote: true, relay: FakeSession());
+    engine.commits = false;
+    await typeAddress(tester, 'example.com');
+    engine.navigated(BrowserStatus(url: Uri.parse('https://example.com/')));
+    await typeAddress(tester, 'localhost:3000');
+    expect(engine.byPerson, [true, true]);
+    final app = Uri.parse('http://localhost:3000');
+    engine.navigated(
+      BrowserStatus(url: Uri.parse('https://example.com/'), wished: app),
+    );
+    await tester.pumpAndSettle();
+    await showTab(tester, page, remote: true, relay: FakeSession());
+    expect(engine.byPerson, [true, true, true]);
+    engine.navigated(BrowserStatus(url: app));
+    await tester.pumpAndSettle();
+    await showTab(tester, page, remote: true, relay: FakeSession());
+    expect(engine.byPerson, [true, true, true, false]);
+    page.openWhenShown(Uri.parse('https://a.dev'), mayRelay: false);
+    await tester.pumpAndSettle();
+    expect(engine.byPerson.last, isFalse);
+    engine.failed(Uri.parse('https://a.dev/'), code: -1004);
+    await tester.pumpAndSettle();
+    engine.postFromPage('reload');
+    await tester.pumpAndSettle();
+    expect((engine.byPerson.last, engine.loads.length), (true, 6));
+  });
+
   testWidgets('a tab keeps its port until the person opens another address, '
       'and a hard reload opens only the address it was pressed on', (
     tester,
@@ -898,6 +949,7 @@ void main() {
       viewport: null,
       appearance: BrowserAppearance.system,
       profile: 'default',
+      reach: null,
     ));
     await showTab(tester, revived, remote: true, relay: relay);
     await tap(tester, find.text('Open'));
@@ -989,6 +1041,7 @@ void main() {
       viewport: null,
       appearance: BrowserAppearance.system,
       profile: 'default',
+      reach: null,
     ));
     await showTab(tester, revived);
     expect(engine.loads, [Uri.parse('https://example.com')]);
@@ -1679,7 +1732,7 @@ void main() {
     'path, and a failed capture says so',
     (tester) async {
       await show(tester);
-      await page.load(Uri.parse('https://example.com/docs'));
+      await page.load(Uri.parse('https://example.com/docs'), person: true);
       await tester.pumpAndSettle();
       final copied = recordClipboard(tester);
       await tap(tester, find.byTooltip('Capture screenshot'));
@@ -1704,7 +1757,7 @@ void main() {
   testWidgets('Appearance sets the page to System, Light or Dark and keeps it '
       'for a parked page', (tester) async {
     await show(tester);
-    await page.load(Uri.parse('https://example.com/docs'));
+    await page.load(Uri.parse('https://example.com/docs'), person: true);
     await tester.pumpAndSettle();
     await tap(tester, find.byTooltip('More'));
     await tap(tester, find.text('Appearance'));
@@ -1723,7 +1776,7 @@ void main() {
   ) async {
     floats = 0;
     await show(tester);
-    await page.load(Uri.parse('https://example.com/docs'));
+    await page.load(Uri.parse('https://example.com/docs'), person: true);
     await tester.pumpAndSettle();
     await tap(tester, find.byTooltip('Float preview over chat'));
     expect(floats, 1);
@@ -1734,7 +1787,7 @@ void main() {
   ) async {
     floats = 0;
     await show(tester, remote: true, relay: FakeSession());
-    await page.load(Uri.parse('http://localhost:5173/'));
+    await page.load(Uri.parse('http://localhost:5173/'), person: true);
     await tester.pumpAndSettle();
     await tap(tester, find.byKey(const Key('browser float')));
     expect(floats, 0);
@@ -1745,7 +1798,7 @@ void main() {
   ) async {
     await show(tester);
     await showTab(tester, page);
-    await page.load(Uri.parse('https://example.com/docs'));
+    await page.load(Uri.parse('https://example.com/docs'), person: true);
     await tester.pumpAndSettle();
     await tap(tester, find.byTooltip('Capture screenshot'));
     expectOne(find.text('Screenshot saved'));
@@ -1759,14 +1812,14 @@ void main() {
       'notice to the other page and lets that one be captured', (tester) async {
     await show(tester);
     await showTab(tester, page);
-    await page.load(Uri.parse('https://example.com/docs'));
+    await page.load(Uri.parse('https://example.com/docs'), person: true);
     await tester.pumpAndSettle();
     final capturing = engine.snapshotGate = Completer<void>();
     await tester.tap(find.byTooltip('Capture screenshot'));
     await tester.pump();
     final other = newPage();
     addTearDown(other.dispose);
-    await other.load(Uri.parse('https://example.com/other'));
+    await other.load(Uri.parse('https://example.com/other'), person: true);
     await showTab(tester, other);
     capturing.complete();
     await tester.pumpAndSettle();
@@ -1793,7 +1846,7 @@ void main() {
         (report, _) => otherEngine = FakeBrowserEngine(report),
       );
       addTearDown(other.dispose);
-      await other.load(Uri.parse('https://example.com/other'));
+      await other.load(Uri.parse('https://example.com/other'), person: true);
       await showTab(
         tester,
         replace ? other : page,

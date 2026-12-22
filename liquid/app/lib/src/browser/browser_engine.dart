@@ -44,6 +44,17 @@ double zoomStep(double zoom, int by) {
   )];
 }
 
+typedef BrowserReach = ({int? port})?;
+
+Map<String, Object?>? reachToJson(BrowserReach reach) =>
+    reach == null ? null : {'port': ?reach.port};
+
+BrowserReach reachFromJson(Object? told) => switch (told) {
+  {'port': final int port} => (port: port),
+  Map() => (port: null),
+  _ => null,
+};
+
 class BrowserStatus {
   const BrowserStatus({
     this.url,
@@ -53,6 +64,7 @@ class BrowserStatus {
     this.canGoForward = false,
     this.title,
     this.failure,
+    this.reach,
   });
 
   final Uri? url;
@@ -62,6 +74,7 @@ class BrowserStatus {
   final bool canGoForward;
   final String? title;
   final BrowserFailure? failure;
+  final BrowserReach reach;
 
   Uri? get address => wished ?? url;
 
@@ -71,6 +84,7 @@ class BrowserStatus {
     canGoBack: canGoBack,
     canGoForward: canGoForward,
     title: title,
+    reach: reach,
   );
 }
 
@@ -132,6 +146,7 @@ typedef BrowserMemo = ({
   DeviceViewport? viewport,
   BrowserAppearance appearance,
   String profile,
+  BrowserReach reach,
 });
 
 enum BrowserAppearance {
@@ -188,7 +203,12 @@ class BrowserLeft extends BrowserRequest {
 
 enum BrowserDialogKind { alert, confirm, prompt, leave }
 
-typedef BrowserDialogAnswer = ({bool accept, String text, bool silence});
+typedef BrowserDialogAnswer = ({
+  bool accept,
+  String text,
+  bool silence,
+  bool taken,
+});
 
 class BrowserDialog extends BrowserRequest {
   BrowserDialog({
@@ -197,24 +217,30 @@ class BrowserDialog extends BrowserRequest {
     required this.text,
     this.filled = '',
     this.again = false,
+    this.silence = false,
     this.focused = false,
   });
 
   final BrowserDialogKind kind;
   final String host;
   final String text;
-  final String filled;
+  String filled;
   final bool again;
+  bool silence;
   final bool focused;
   final _answer = Completer<BrowserDialogAnswer>.sync();
 
   Future<BrowserDialogAnswer> get answered => _answer.future;
 
-  void answer(BrowserDialogAnswer answer) {
-    if (!_answer.isCompleted) _answer.complete(answer);
+  void answer({required bool accept, bool taken = false}) {
+    if (_answer.isCompleted) return;
+    _answer.complete((
+      accept: accept,
+      text: filled,
+      silence: silence,
+      taken: taken,
+    ));
   }
-
-  void end() => answer((accept: false, text: '', silence: false));
 }
 
 class BrowserOffer extends BrowserRequest {
@@ -260,7 +286,9 @@ abstract interface class BrowserEngine {
 
   Future<void> focus();
 
-  Future<void> load(Uri url);
+  Future<void> load(Uri url, {required bool person});
+
+  Future<void> limit(BrowserReach reach);
 
   Future<void> reload();
 
@@ -346,7 +374,6 @@ class BrowserPage extends ChangeNotifier {
   BrowserPickSelection? _selection;
   Uri? _unloaded;
   int? _relayPort;
-  var _askedByPage = false;
   var _disposed = false;
 
   BrowserStatus get status => _status;
@@ -378,7 +405,7 @@ class BrowserPage extends ChangeNotifier {
   BrowserDialog? get dialog => _dialog;
 
   void _ask(BrowserDialog dialog) {
-    _dialog?.end();
+    _dialog?.answer(accept: false);
     _dialog = dialog;
     unawaited(
       dialog.answered.then((_) {
@@ -424,11 +451,18 @@ class BrowserPage extends ChangeNotifier {
     viewport: _viewport,
     appearance: _appearance,
     profile: profile,
+    reach: _status.reach,
   );
 
   BrowserAppearance get appearance => _appearance;
 
   Uri? get unloadedUrl => _unloaded;
+
+  bool get opening =>
+      _unloaded == null &&
+      _status.url != null &&
+      _status.wished != null &&
+      _status.failure == null;
 
   Uri? get target => _unloaded ?? _status.address;
 
@@ -450,8 +484,11 @@ class BrowserPage extends ChangeNotifier {
       url != null && browserIsLoopback(url) ? url.port : null;
 
   void openFor(BrowserPopup popup, BrowserPage opener) {
-    _askedByPage = true;
-    _status = BrowserStatus(url: Uri.parse('about:blank'), wished: popup.url);
+    _status = BrowserStatus(
+      url: Uri.parse('about:blank'),
+      wished: popup.url,
+      reach: popup.remote ? (port: popup.relayPort) : null,
+    );
     _unloaded = popup.url;
     _relayPort = opener._relayPort;
     notifyListeners();
@@ -459,13 +496,12 @@ class BrowserPage extends ChangeNotifier {
 
   void wish(Uri url) {
     if (_disposed) return;
-    _askedByPage = false;
     _status = _status.wishing(url);
     notifyListeners();
   }
 
-  void openWhenShown(Uri url, {required bool mayRelay}) {
-    _status = BrowserStatus(wished: url);
+  void openWhenShown(Uri url, {required bool mayRelay, BrowserReach reach}) {
+    _limit(url, reach);
     _unloaded = url;
     _relayPort = mayRelay ? _loopbackPort(url) : null;
     notifyListeners();
@@ -477,8 +513,15 @@ class BrowserPage extends ChangeNotifier {
     if (memo.appearance != BrowserAppearance.system) {
       unawaited(setAppearance(memo.appearance));
     }
-    _status = BrowserStatus(wished: memo.url);
+    _limit(memo.url, memo.reach);
     _unloaded = memo.url;
+  }
+
+  void _limit(Uri? wished, BrowserReach reach) {
+    _status = BrowserStatus(wished: wished, reach: reach);
+    if (reach != null) {
+      unawaited(_call('open the page', () => _engine.limit(reach)));
+    }
   }
 
   Stream<String> get failures => _failures.stream;
@@ -496,20 +539,19 @@ class BrowserPage extends ChangeNotifier {
 
   Widget get view => _engine.view;
 
-  Future<void> load(Uri url) {
+  Future<void> load(Uri url, {required bool person}) {
     _unloaded = null;
-    final wished = _askedByPage ? null : url;
-    _askedByPage = false;
     _report(
       BrowserStatus(
         url: _status.url,
-        wished: wished,
+        wished: person || _status.url == null ? url : null,
         loading: true,
         canGoBack: _status.canGoBack,
         canGoForward: _status.canGoForward,
+        reach: _status.reach,
       ),
     );
-    return _call('load the page', () => _engine.load(url));
+    return _call('load the page', () => _engine.load(url, person: person));
   }
 
   Future<void> reload() => _call('reload the page', _engine.reload);
@@ -766,6 +808,7 @@ class BrowserPage extends ChangeNotifier {
       canGoForward: status.canGoForward,
       title: status.title,
       failure: status.failure,
+      reach: status.reach,
     );
     notifyListeners();
     if (finished) {
@@ -792,7 +835,7 @@ class BrowserPage extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    _dialog?.end();
+    _dialog?.answer(accept: false);
     if (_separate) {
       unawaited(_engine.separate(open: false).catchError((Object _) {}));
     }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/browser/browser_engine.dart';
@@ -133,6 +135,7 @@ void main() {
       'text': 'Name',
       'filled': 'Ada',
       'again': true,
+      'silence': false,
       'focused': true,
     };
     final dialogs = <BrowserDialog>[];
@@ -145,17 +148,27 @@ void main() {
       (kind, host, text, filled, again, focused),
       (BrowserDialogKind.prompt, 'a.dev', 'Name', 'Ada', true, true),
     );
-    dialogs.single.answer((accept: true, text: 'Grace', silence: true));
-    expect(await first, {'accept': true, 'text': 'Grace', 'silence': true});
-    const refused = {'accept': false, 'text': '', 'silence': false};
-    final second = native('dialog', asked);
+    dialogs.single
+      ..filled = 'Grace'
+      ..silence = true
+      ..answer(accept: true);
+    Map<String, Object?> answer(
+      bool accept,
+      String text,
+      bool silence,
+      bool taken,
+    ) => {'accept': accept, 'text': text, 'silence': silence, 'taken': taken};
+    expect(await first, answer(true, 'Grace', true, false));
+    final second = native('dialog', {...asked, 'silence': true});
     await pumpEventQueue();
+    expect(dialogs.last.silence, isTrue);
+    dialogs.last.filled = 'Gra';
     await native('dialogEnded', {});
-    expect(await second, refused);
+    expect(await second, answer(false, 'Gra', true, true));
     final third = native('dialog', asked);
     await pumpEventQueue();
     engine.dispose();
-    expect(await third, refused);
+    expect(await third, answer(false, 'Ada', false, false));
   });
 
   test('a page another page opened keeps its own view, loads the address it '
@@ -169,14 +182,43 @@ void main() {
     calls.clear();
     await native('popup', {'view': -7, 'url': url, 'window': false});
     expect(calls, isEmpty);
-    await opened.load(Uri.parse(url));
-    expect(calls.single.arguments, {'id': -7, 'url': url});
+    await opened.load(Uri.parse(url), person: true);
+    expect(calls.single.arguments, {'id': -7, 'url': url, 'person': true});
     final asks = <BrowserRequest>[];
     opened.requests.listen(asks.add);
     id = -7;
     await native('closed', {});
     expect(asks.single, isA<BrowserLeft>());
     opened.dispose();
+  });
+
+  test('a view tells how far its page reaches and is told so before it '
+      'loads', () async {
+    calls.clear();
+    unawaited(engine.limit((port: null)));
+    unawaited(engine.limit((port: 5173)));
+    await engine.load(Uri.parse('https://a.dev/'), person: false);
+    expect(calls.map((call) => (call.arguments as Map)..remove('id')), [
+      {'reach': <String, Object?>{}},
+      {
+        'reach': {'port': 5173},
+      },
+      {'url': 'https://a.dev/', 'person': false},
+    ]);
+    await status(url: 'https://a.dev/');
+    expect(told.last.$1.reach, isNull);
+    await status(
+      url: 'https://a.dev/',
+      failure: {'reach': <String, Object?>{}},
+    );
+    expect(told.last.$1.reach, (port: null));
+    await status(
+      url: 'https://a.dev/',
+      failure: {
+        'reach': {'port': 80},
+      },
+    );
+    expect(told.last.$1.reach, (port: 80));
   });
 
   test('a refused loopback address reaches the page’s tab', () async {
@@ -203,7 +245,7 @@ void main() {
     });
     final refused = WebKitBrowserEngine((_, {finished = false}) {}, 'gone');
     await expectLater(
-      refused.load(Uri.parse('https://a.dev/')),
+      refused.load(Uri.parse('https://a.dev/'), person: true),
       throwsA(isA<PlatformException>()),
     );
     expect(calls.map((call) => call.method), isNot(contains('load')));

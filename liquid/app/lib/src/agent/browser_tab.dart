@@ -166,13 +166,13 @@ class _BrowserTabState extends State<BrowserTab> {
   Future<void> _openRelay(
     SessionBackend relay,
     Uri address, {
+    required bool person,
     bool pastCache = false,
   }) async {
     final page = widget.page;
-    if (page.unloadedUrl == null && page.status.url != address) {
-      page.wish(address);
-    }
-    final shown = page.unloadedUrl == null && page.status.failure == null;
+    final shown = page.unloadedUrl == null && page.status.url == address;
+    final renews = pastCache && shown && page.status.failure == null;
+    if (person && page.unloadedUrl == null && !shown) page.wish(address);
     try {
       await relay.previewOpen(address.port);
     } catch (error) {
@@ -188,7 +188,7 @@ class _BrowserTabState extends State<BrowserTab> {
     }
     if (!identical(_relayed, relay)) _closeRelay();
     _relayed = relay;
-    await (pastCache && shown ? page.hardReload() : page.load(address));
+    await (renews ? page.hardReload() : page.load(address, person: person));
   }
 
   Uri? _handedOver;
@@ -249,7 +249,7 @@ class _BrowserTabState extends State<BrowserTab> {
     if (url == null || !_mayLoad(url)) return;
     if (_viaRelay(url) && widget.relay == null) return;
     if (widget.page.unloadedUrl != null || (relayChanged && _viaRelay(url))) {
-      _load(url);
+      _load(url, person: widget.page.opening);
     }
   }
 
@@ -260,14 +260,16 @@ class _BrowserTabState extends State<BrowserTab> {
       return;
     }
     widget.page.allowRelay(relayed ? address : null);
-    _load(address);
+    _load(address, person: true);
   }
 
-  void _load(Uri address) {
+  void _load(Uri address, {required bool person}) {
     if (_viaRelay(address)) {
-      if (widget.relay case final relay?) unawaited(_openRelay(relay, address));
+      if (widget.relay case final relay?) {
+        unawaited(_openRelay(relay, address, person: person));
+      }
     } else {
-      unawaited(widget.page.load(address));
+      unawaited(widget.page.load(address, person: person));
     }
   }
 
@@ -348,9 +350,9 @@ class _BrowserTabState extends State<BrowserTab> {
       final relay = widget.relay;
       if (relay == null) return widget.onError(_noSession);
       widget.page.allowRelay(url);
-      unawaited(_openRelay(relay, url, pastCache: true));
+      unawaited(_openRelay(relay, url, person: true, pastCache: true));
     } else if (_mustLoad) {
-      _load(url);
+      _load(url, person: true);
     } else {
       unawaited(widget.page.hardReload());
     }
@@ -448,7 +450,7 @@ class _BrowserTabState extends State<BrowserTab> {
   void _reload() {
     final url = widget.page.target;
     if (url != null && _mayLoad(url) && (_viaRelay(url) || _mustLoad)) {
-      _load(url);
+      _load(url, person: true);
     } else if (widget.page.unloadedUrl == null) {
       unawaited(widget.page.reload());
     }
