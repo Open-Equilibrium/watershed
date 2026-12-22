@@ -7,7 +7,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/app_view.dart';
 import 'package:liquid/src/workspace/css/css_assets.dart';
+import 'package:liquid/src/workspace/css/css_fonts.dart';
 import 'package:liquid/src/workspace/css/css_limits.dart';
+import 'package:liquid/src/workspace/css/css_style.dart';
+import 'package:liquid/src/workspace/css/css_symbols.dart';
 
 import 'css_kit.dart';
 
@@ -52,6 +55,35 @@ extension on CssKit {
 }
 
 void main() {
+  test('letters of other scripts are spaced as their system font is', () {
+    final spaces = {
+      for (final letter in ['ж', 'א', 'ა', 'क', 'ক', 'ಕ', 'ب', 'ก', '水'])
+        letter: tracksOf(letter.runes.first),
+    };
+    expect(spaces, {
+      for (final letter in ['ж', 'א', 'ა']) letter: '',
+      for (final letter in ['क', 'ক', 'ಕ']) letter: indian,
+      for (final letter in ['ب', 'ก', '水']) letter: null,
+    });
+    final fonts = CssFonts();
+    expect(fonts.track(indian, 17), closeTo(0.02 - 0.038, 1e-6));
+    expect(fonts.track(indian, 60), closeTo(-0.01 - 0.038, 1e-6));
+  });
+
+  test('a letter and its vowel sign keep one space between them', () {
+    final style = CssStyle(const {
+      'font-faces': ['system-ui'],
+      'font-size': 17,
+    });
+    final fonts = CssFonts();
+    final words = 'कम पूरी'.runes.toSet();
+    final parts = style.spans('कम पूरी', fonts, strangers: words).toList();
+    expect([for (final (text, _) in parts) text].join(), 'कम पूरी');
+    final spaces = {for (final (text, own) in parts) text: own.letterSpacing};
+    expect(spaces['क'], closeTo(-0.018 * 17, 1e-3));
+    expect(spaces['ू'], 0);
+  });
+
   testWidgets('text shows in the next family until its font is checked', (
     tester,
   ) async {

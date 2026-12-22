@@ -144,3 +144,22 @@ html { font-size: 10px; }
   <div className="c" />
   <div className="d" />
 </div>
+
+=== digit-widths-by-weight
+.page { font-size: 40px; }
+.page > div { height: 10px; width: 4ch; }
+.a { font-family: "Avenir Next"; font-weight: 700; }
+.b { font-family: "Avenir Next"; font-weight: 300; }
+.c { font-family: "Gill Sans"; font-weight: 800; }
+.d { font-family: Georgia, serif; font-weight: 600; }
+.e { font-family: Seravek; font-weight: 200; }
+.f { font-family: system-ui; font-weight: 800; }
+.g { font-family: "Avenir Next"; font-weight: 500; }
+---
+<div className="page"><div className="a" /><div className="b" /><div className="c" /><div className="d" /><div className="e" /><div className="f" /><div className="g" /></div>
+
+=== html-and-body-sizes
+html { font-size: 20px; } body { font-size: 12px; }
+.a { width: 5rem; height: 1rem; } .b { width: 5em; height: 1em; }
+---
+<div className="page"><div className="a" /><div className="b" /></div>
