@@ -157,7 +157,7 @@ double _contrast(Color a, Color b) {
   final dark = isDark(box.style);
   final (own, other) = dark ? (_dark, _light) : (_light, _dark);
   final accent = colourOf(box.style.map['accent-color']);
-  if (accent == null) return (own, null);
+  if (accent == null || box.host.disabled) return (own, null);
   final contrast = _contrast(accent, under(own).first);
   final turns =
       contrast < _leastContrast &&

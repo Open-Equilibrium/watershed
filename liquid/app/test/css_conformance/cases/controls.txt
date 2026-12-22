@@ -548,3 +548,13 @@ input[type="checkbox"], input[type="radio"] { width: 13px; }
 .page { padding: 5.3px 4.6px; } input { width: 17.6px; height: 17.6px; margin: 3.2px; } .b { width: 14px; height: 14px; } .c { width: 20.7px; height: 20.7px; } .r { display: flex; }
 ---
 <div className="page"><div className="r"><input type="checkbox" checked={true} /><input type="checkbox" /><input type="radio" checked={true} /><input type="radio" /></div><div className="r"><input className="b" type="checkbox" checked={true} /><input className="b" type="checkbox" /><input className="c" type="checkbox" checked={true} /><input className="c" type="radio" checked={true} /></div></div>
+
+=== locked-controls-keep-their-dark-look widths=300 paint=1 
+main { color-scheme: dark; accent-color: #3457c9; background: #222; padding: 10px; } input, progress { display: block; margin: 6px; }
+---
+<main><input type="range" disabled={true} defaultValue="30" /><input type="checkbox" disabled={true} defaultChecked={true} /><input type="checkbox" disabled={true} /><input type="radio" disabled={true} defaultChecked={true} /><input type="range" defaultValue="30" /><input type="checkbox" /><input type="checkbox" defaultChecked={true} /><input type="radio" /><progress value="0.3" /></main>
+
+=== locked-controls-with-a-bright-accent widths=300 paint=1
+main { color-scheme: light; accent-color: #ffe08a; background: #fff; padding: 10px; } input, progress { display: block; margin: 6px; }
+---
+<main><input type="range" disabled={true} defaultValue="30" /><input type="checkbox" disabled={true} defaultChecked={true} /><input type="checkbox" disabled={true} /><input type="radio" disabled={true} defaultChecked={true} /><input type="range" defaultValue="30" /><input type="checkbox" /><input type="checkbox" defaultChecked={true} /><input type="radio" /><progress value="0.3" /></main>

@@ -314,3 +314,8 @@ i { width: 40px; height: 34px; border-radius: 6px; border: 3px dashed #336699; b
 .page { padding: 12px; } .g { display: grid; margin-bottom: 12px; } i { height: 16px; background: #fc6; outline: 3px solid red; outline-offset: 2px; } .c { overflow: hidden; } u { display: block; height: 6px; outline: 2px solid blue; } b { display: inline-block; width: 30px; height: 14px; background: #9cf; outline: 4px solid green; } p { margin: 0; height: 12px; background: #cfc; outline: 4px solid #909; } s { float: left; width: 20px; height: 20px; background: #ccc; outline: 4px solid #0aa; } .k { position: relative; }
 ---
 <div className="page"><div className="g"><i><u></u></i><i className="c"><u></u></i><i className="k"></i><i></i></div><b></b><b></b><p></p><p></p><s></s><s></s></div>
+
+=== a-dashed-frame-without-room widths=300 paint=1
+main { position: relative; height: 70px; } i { position: absolute; top: 4px; width: 0; height: 56px; border: 2px dashed #000; } .a { left: 10px; } .b { left: 30px; border-radius: 6px; } .c { left: 50px; border-width: 1.5px; border-radius: 6px; } .d { left: 70px; width: 1px; border-radius: 4px; } .e { left: 90px; width: 80px; height: 0; } .f { left: 190px; width: 80px; height: 0; border-radius: 6px; }
+---
+<main><i className="a" /><i className="b" /><i className="c" /><i className="d" /><i className="e" /><i className="f" /></main>

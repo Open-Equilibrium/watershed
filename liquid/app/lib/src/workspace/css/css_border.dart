@@ -53,6 +53,17 @@ void _drawFrame(
   final inner = insetShape(shape, insets);
   final alike = colours.toSet().length == 1 && lines.toSet().length == 1;
   final rounded = !_square(shape);
+  final shut =
+      shape.width <= insets.horizontal || shape.height <= insets.vertical;
+  if (rounded && shut && whole == null && lines.any(_broken.contains)) {
+    canvas
+      ..save()
+      ..clipRRect(shape.inflate(over));
+    final plain = RRect.fromRectAndRadius(shape.outerRect, Radius.zero);
+    _drawFrame(canvas, ink, plain, widths, colours, lines);
+    canvas.restore();
+    return;
+  }
   if (alike) {
     if (colours.first.a == 0) return;
     switch (lines.first) {
@@ -259,6 +270,8 @@ void _drawDeep(
   final below = shaded(outer: false);
   _drawFrame(canvas, ink, inner, rest, below, flat, whole: whole);
 }
+
+const _broken = {'dotted', 'dashed'};
 
 void _stroked(
   Canvas canvas,
