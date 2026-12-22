@@ -5,7 +5,7 @@ typedef _Tried = ({String thread, List<Object?> sent});
 extension MultiModelSend on ThreadSession {
   void chooseModels(List<BridgeModelChoice>? next) {
     models.value = next;
-    if (next == null || next.first == model.value) return;
+    if (next == null) return;
     model.value = next.first;
     fallback.value = null;
     _modelPicked = true;

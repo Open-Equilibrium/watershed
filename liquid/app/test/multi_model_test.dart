@@ -17,6 +17,12 @@ const _opus = Key('model claudeAgent claude-opus-5-5');
 const _sonnet = Key('model claudeAgent claude-sonnet-5-5');
 const _codex = Key('model codex gpt-6');
 const _ownWorktrees = 'Each model starts in its own worktree.';
+const _gpt = BridgeModelChoice(
+  instance: 'codex',
+  model: 'gpt-6',
+  optionIds: [],
+  values: [],
+);
 
 void main() {
   late FakeAgentHost host;
@@ -223,6 +229,32 @@ void main() {
     await chat.submit('Fix the logout');
     expect(starts().last, startOf('Fix the logout', 'claude-opus-5-5'));
     expect(host.startThreads.last, isNot(unknown));
+  });
+
+  testWidgets('no model of several gives way to a fallback', (tester) async {
+    final chat = await show(tester);
+    final thread = chat.state.thread;
+    BridgeModelFallback? standIn(BridgeModelChoice wanted) =>
+        wanted.model == 'claude-opus-5-5'
+        ? BridgeModelFallback(choice: _gpt, provider: 'Claude')
+        : null;
+    await choose(tester, [_sonnet]);
+    host.fallbackFor = standIn;
+    await chat.state.loadStart();
+    await tester.pumpAndSettle();
+    expect(thread.model.value!.model, 'claude-opus-5-5');
+    expectNone(find.text('Using GPT-6'));
+
+    final fresh = await show(tester);
+    host.fallbackFor = standIn;
+    await fresh.state.loadStart();
+    await tester.pumpAndSettle();
+    expectOne(find.text('Using GPT-6'));
+    await tap(tester, chip('GPT-6'));
+    await tap(tester, find.byTooltip('Claude'));
+    await shiftTap(tester, _sonnet);
+    expectOne(chip('GPT-6, Claude Sonnet 5.5'));
+    expectNone(find.text('Using GPT-6'));
   });
 
   testWidgets('nothing starts while one provider is unavailable or the '
