@@ -377,3 +377,12 @@
 .row i { display: block; flex: 1; aspect-ratio: 3 / 2; }
 ---
 <div className="page"><div className="grid"><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /></div><div className="row"><i /><i /><i /><i /><i /><i /><i /></div><p>after</p></div>
+
+=== ratio-inside-padding
+.grid { display: grid; grid-template-columns: 100px 200px; gap: 4px; font: 10px Ahem; } .grid > * { aspect-ratio: 3 / 2; padding: 6px 12px 3px; border: 1px solid #000; background: #fc9; } .page .own { box-sizing: border-box; } .wide { grid-column: 1 / -1; display: grid; grid-template-rows: 1fr 1fr; } .wide i { background: #393; } .held { max-height: 40px; } .set { width: 60px; }
+---
+<div className="page"><div className="grid">
+  <div>a</div><div className="own">b</div>
+  <div className="wide"><i /><i /></div>
+  <div className="held">c</div><div className="set">d</div>
+</div></div>

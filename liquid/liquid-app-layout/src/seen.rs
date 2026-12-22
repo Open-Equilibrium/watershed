@@ -1,6 +1,7 @@
 use crate::length::number;
 use serde_json::{Map, Value};
 use taffy::prelude::*;
+use taffy::style::{BoxSizing, ExpandedLengthPercentageAuto};
 
 pub struct Seen {
     pub block: Style,
@@ -30,14 +31,26 @@ pub fn seen(style: &Style, given: &Map<String, Value>, ratio: Option<f32>) -> Op
             flex: shaped(unsized_box),
         }));
     }
-    if ratio.is_some() {
+    if let Some(share) = ratio {
         let mut placed = shaped(unsized_box);
         if style.size.width == free && style.size.height != free {
             placed.size.width = Dimension::max_content();
         }
+        let mut celled = placed.clone();
+        if unsized_box && style.box_sizing == BoxSizing::ContentBox {
+            celled.size.height = Dimension::max_content();
+            celled.aspect_ratio = None;
+            for limit in [&mut celled.min_size, &mut celled.max_size] {
+                if limit.width.is_auto()
+                    && let ExpandedLengthPercentageAuto::Length(height) = limit.height.expand()
+                {
+                    limit.width = LengthPercentageAuto::length(height * share);
+                }
+            }
+        }
         return Some(Box::new(Seen {
-            block: placed.clone(),
-            grid: placed,
+            block: placed,
+            grid: celled,
             loose: shaped(true),
             flex: shaped(unsized_box),
         }));
