@@ -129,3 +129,118 @@ fn describing_a_table_reads_only_the_pages_that_show_it() {
     let (_, answer) = reads(&mut workspace, &narrow, "table read", named);
     assert_eq!(answer["views"], json!([]));
 }
+
+#[test]
+fn reading_a_page_by_its_id_reads_neither_other_areas_nor_tables() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let (area, page) = new_page(&mut workspace);
+    let (secret, hidden) = new_page(&mut workspace);
+    for _ in 0..10 {
+        let (_, page) = new_page(&mut workspace);
+        table_on(&mut workspace, &page, "Costs");
+    }
+    let deleted = page_in(&mut workspace, &secret, "Gone");
+    let remove = Mutation::DeletePage {
+        page: deleted.clone(),
+    };
+    apply(&mut workspace, remove).unwrap();
+    let scribe = agent(&mut workspace, Template::CanManage.id());
+    let read = |workspace: &mut Workspace<Flaky>, page: &PageId| {
+        let named = json!({"page": page.to_string()});
+        let (read, answer) = reads(workspace, &scribe, "page read", named);
+        assert_eq!(answer["page"], json!(page.to_string()));
+        read
+    };
+    assert_eq!(read(&mut workspace, &page), 3);
+    assert_eq!(read(&mut workspace, &hidden), 4);
+
+    let narrow = role(&mut workspace, vec![Target::Area(area.clone())]);
+    let set = Mutation::SetAgentRole {
+        agent: AgentProfileId::new("scribe"),
+        role: narrow,
+    };
+    apply(&mut workspace, set).unwrap();
+    assert_eq!(read(&mut workspace, &page), 3);
+    let unknown = PageId::new().unwrap();
+    let refusals = [&hidden, &deleted, &unknown].map(|page| {
+        let args = json!({"page": page.to_string()});
+        let failure = workspace
+            .cli(scribe.clone(), "page read", args)
+            .unwrap_err();
+        let message = failure.error.replace(page.as_str(), "it");
+        (failure.code, message)
+    });
+    assert_eq!(refusals[0].0, "not_found");
+    assert_eq!(refusals[0], refusals[1]);
+    assert_eq!(refusals[0], refusals[2]);
+    let under = [&hidden, &deleted, &unknown].map(|page| {
+        let args = json!({"title": "New", "under": page.to_string()});
+        let failure = workspace.cli(scribe.clone(), "page new", args).unwrap_err();
+        (failure.code, failure.error.replace(page.as_str(), "it"))
+    });
+    assert_eq!(under[0], under[1]);
+    assert_eq!(under[0], under[2]);
+}
+
+#[test]
+fn listing_pages_asks_for_each_right_as_reading_one_page_does() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let mut areas = Vec::new();
+    let mut pages = Vec::new();
+    for _ in 0..3 {
+        let (area, page) = new_page(&mut workspace);
+        for title in ["Lisbon", "Porto"] {
+            pages.push(page_in(&mut workspace, &area, title));
+        }
+        pages.push(page);
+        areas.push(area);
+    }
+    for page in [&pages[0], &pages[4]] {
+        let protect = Mutation::ProtectPage {
+            page: page.clone(),
+            roles: Vec::new(),
+        };
+        apply(&mut workspace, protect).unwrap();
+    }
+    let grants = [
+        vec![Target::Workspace],
+        vec![Target::Area(areas[1].clone())],
+        vec![
+            Target::Area(areas[0].clone()),
+            Target::Page(pages[4].clone()),
+        ],
+        vec![
+            Target::Page(pages[0].clone()),
+            Target::Page(pages[7].clone()),
+        ],
+        Vec::new(),
+    ];
+    let mut roles: Vec<RoleId> = grants
+        .into_iter()
+        .map(|targets| role(&mut workspace, targets))
+        .collect();
+    roles.push(Template::CanManage.id());
+    let mut permissions: Vec<Permission> = roles.iter().cloned().map(Permission::Role).collect();
+    permissions.push(Permission::Owner);
+    for role in &roles {
+        for grant_role in &roles {
+            for area in [None, Some(areas[1].clone())] {
+                permissions.push(Permission::Agent {
+                    role: role.clone(),
+                    grant_role: grant_role.clone(),
+                    area,
+                });
+            }
+        }
+    }
+    for permission in permissions {
+        for area in &areas {
+            let reads = workspace.reads_pages(&permission, area).unwrap();
+            for page in workspace.pages(area).unwrap() {
+                let scope = crate::role::Scope::Page(page.id.clone());
+                let one = workspace.permission_allows(&permission, &scope).unwrap();
+                assert_eq!(reads(&page), one.read, "{permission:?} {}", page.title);
+            }
+        }
+    }
+}

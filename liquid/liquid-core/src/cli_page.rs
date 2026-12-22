@@ -15,14 +15,14 @@ impl<S: Store> Workspace<S> {
     fn readable_pages(
         &mut self,
         call: &Call,
+        wanted: impl Fn(&PageEntry) -> bool,
     ) -> Result<Vec<(AreaId, PageEntry)>, Failure> {
         let mut found = Vec::new();
         for area in self.areas()? {
-            for page in self.pages(&area.id)? {
-                if self.may_read(call, &Scope::Page(page.id.clone()))? {
-                    found.push((area.id.clone(), page));
-                }
-            }
+            let reads = self.reads_pages(call.permission, &area.id)?;
+            let pages = self.pages(&area.id)?.into_iter();
+            let read = pages.filter(|page| wanted(page) && reads(page));
+            found.extend(read.map(|page| (area.id.clone(), page)));
         }
         Ok(found)
     }
@@ -39,7 +39,7 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn pages_listed(&mut self, call: &Call) -> Answer {
-        let pages = self.readable_pages(call)?.into_iter();
+        let pages = self.readable_pages(call, |_| true)?.into_iter();
         let listed = pages.map(|(area, page)| {
             json!({
                 "id": page.id.to_string(),
@@ -52,25 +52,30 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn page_id(&mut self, call: &Call, given: &str) -> Result<PageId, Failure> {
-        let pages = self.readable_pages(call)?.into_iter();
-        let found = pages.map(|(_, page)| (page.id, page.title)).collect();
-        pick(given, "Page", found)
+        if let Some(page) = PageId::parse(given)
+            && self.any_page(&page).is_some()
+            && self.readable_page(call, &page)?
+        {
+            return Ok(page);
+        }
+        let named = self.readable_pages(call, |page| page.title == given)?;
+        let found = named.into_iter().map(|(_, page)| (page.id, page.title));
+        pick(given, "Page", found.collect())
     }
 
     pub(crate) fn any_page_id(&mut self, call: &Call, given: &str) -> Result<PageId, Failure> {
-        match self.row_page_id(call, given)? {
+        if let Some(page) = PageId::parse(given)
+            && self.readable_page(call, &page)?
+        {
+            return Ok(page);
+        }
+        match self.page_of_row(call, given)? {
             Some(page) => Ok(page),
             None => self.page_id(call, given),
         }
     }
 
-    fn row_page_id(&mut self, call: &Call, given: &str) -> Result<Option<PageId>, Failure> {
-        if let Some(page) = PageId::parse(given)
-            && self.live_row_page(&page)?.is_some()
-        {
-            let readable = self.may_read(call, &Scope::Page(page.clone()))?;
-            return Ok(readable.then_some(page));
-        }
+    fn page_of_row(&mut self, call: &Call, given: &str) -> Result<Option<PageId>, Failure> {
         let Some(row) = RowId::parse(given) else {
             return Ok(None);
         };
