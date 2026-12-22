@@ -24,6 +24,7 @@ import 'worker.dart';
 const _tall = 3000.0;
 const _screen = 600.0;
 const _key = Key('page');
+const _patience = Duration(seconds: 30);
 
 Map<String, String> filesOf(Case item) {
   final whole = '${item.css}${item.view}';
@@ -91,6 +92,8 @@ final class CasePage {
   final _workspace = CssWorkspace();
   String? refusal;
   TestGesture? _mouse;
+  int _sent = 1;
+  int _arrived = 0;
   late final _app = AppView(
     _workspace,
     page: 'p',
@@ -119,7 +122,7 @@ final class CasePage {
       fonts: [for (final name in names) rebuilt[name]!],
     );
     _workspace.answer = (handler, value) async =>
-        _arrive(await worker.render('dispatch', [handler, value]));
+        _arrive(await _asked(worker.render('dispatch', [handler, value])));
     _app.open();
     tester.view
       ..devicePixelRatio = scale
@@ -167,7 +170,13 @@ final class CasePage {
     _app.dispose();
   }
 
+  Future<Answer> _asked(Future<Answer> answer) {
+    _sent++;
+    return answer;
+  }
+
   void _arrive(Answer answer) {
+    _arrived++;
     if (answer['status'] != 'value') {
       refusal = jsonEncode(answer);
       return;
@@ -180,10 +189,13 @@ final class CasePage {
   }
 
   Future<void> rest() async {
-    for (var turn = 0; turn < 60; turn++) {
+    final waited = Stopwatch()..start();
+    var (turn, still) = (0, 0);
+    while (waited.elapsed < _patience) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 8)),
       );
+      final arrived = _arrived;
       await tester.pump();
       refusal ??= _app.error;
       if (refusal != null) return;
@@ -191,7 +203,9 @@ final class CasePage {
           _state.scene.root != null &&
           !_state.scene.relayout &&
           !_state.loading;
-      if (turn > 2 && worker.idle && drawn) return;
+      final quiet = drawn && _sent == _arrived && arrived == _arrived;
+      still = quiet ? still + 1 : 0;
+      if (++turn > 3 && still > 1) return;
     }
     refusal = 'the App never came to rest';
   }
