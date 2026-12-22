@@ -346,6 +346,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<void> restore({required String page, required String to});
 
+  Future<void> retryStart({required String start});
+
   Future<BridgeReverted> revert({required List<String> actions});
 
   Future<BridgeReviewMarks> reviewMarks({required String page});
