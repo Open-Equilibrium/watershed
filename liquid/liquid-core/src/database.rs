@@ -146,22 +146,33 @@ impl Index {
         let entry = entry(doc, block)?;
         let kinds = kinds(doc, &entry)?;
         let rows_map = map(doc, &entry, ROWS)?;
+        let mut placed: HashMap<&RowId, Indexed> = HashMap::new();
+        let mut from = self.rows.len();
         for row in rows {
-            let stored = model::child(doc, &rows_map, row.as_str())
-                .and_then(|stored| model::entry_of(doc, row.as_str(), &stored));
-            let Some(stored) = stored else {
-                self.remove(row);
-                continue;
-            };
-            let read = Indexed::read(doc, &rows_map, &stored, &kinds);
-            match self.positions.get(row) {
-                Some(&at) if self.rows[at].sort == read.sort => self.rows[at] = read,
-                _ => {
-                    self.remove(row);
-                    self.place(read);
+            let read = model::child(doc, &rows_map, row.as_str())
+                .and_then(|stored| model::entry_of(doc, row.as_str(), &stored))
+                .map(|stored| Indexed::read(doc, &rows_map, &stored, &kinds));
+            match (self.positions.get(row), read) {
+                (Some(&at), Some(read)) if self.rows[at].sort == read.sort => self.rows[at] = read,
+                (_, read) => {
+                    if let Some(at) = self.positions.remove(row) {
+                        from = from.min(at);
+                    }
+                    if let Some(read) = read {
+                        placed.insert(row, read);
+                    }
                 }
             }
         }
+        let mut tail = self.rows.split_off(from);
+        tail.retain(|row| self.positions.contains_key(&row.id));
+        self.rows.append(&mut tail);
+        for row in placed.values() {
+            from = from.min(self.spot(&row.sort, &row.id));
+        }
+        self.rows.extend(placed.into_values());
+        self.rows[from..].sort_by(|one, other| (&one.sort, &one.id).cmp(&(&other.sort, &other.id)));
+        self.reposition(from);
         Ok(())
     }
 
@@ -193,11 +204,14 @@ impl Index {
     }
 
     fn place(&mut self, placed: Indexed) {
-        let index = self
-            .rows
-            .partition_point(|row| (&row.sort, &row.id) < (&placed.sort, &placed.id));
+        let index = self.spot(&placed.sort, &placed.id);
         self.rows.insert(index, placed);
         self.reposition(index);
+    }
+
+    fn spot(&self, sort: &str, id: &RowId) -> usize {
+        self.rows
+            .partition_point(|row| (row.sort.as_str(), &row.id) < (sort, id))
     }
 
     fn move_to(&mut self, row: &RowId, place: Place<&RowId>) -> Result<String, Error> {
@@ -210,9 +224,7 @@ impl Index {
                 return Err(error);
             }
         };
-        let index = self
-            .rows
-            .partition_point(|row| (&row.sort, &row.id) < (&sort, &moved.id));
+        let index = self.spot(&sort, &moved.id);
         self.rows.insert(
             index,
             Indexed {

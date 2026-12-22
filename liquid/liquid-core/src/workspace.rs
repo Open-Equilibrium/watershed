@@ -256,25 +256,36 @@ impl<S: Store> Workspace<S> {
     }
 
     pub fn retain_loaded(&mut self, mut keep: impl FnMut(&Document) -> bool) {
-        let (mut kept, others): (HashSet<Document>, HashSet<Document>) =
-            self.docs.keys().cloned().partition(|document| {
-                matches!(document, Document::Workspace | Document::Area(_)) || keep(document)
-            });
+        let mut kept: HashSet<BlockId> = HashSet::new();
+        let mut others: Vec<BlockId> = Vec::new();
+        self.docs.retain(|document, _| {
+            let keeps =
+                matches!(document, Document::Workspace | Document::Area(_)) || keep(document);
+            match document {
+                Document::Table(table) if keeps => kept.insert(table.clone()),
+                Document::Table(table) => {
+                    others.push(table.clone());
+                    return true;
+                }
+                _ => false,
+            };
+            keeps
+        });
         if let Some(workspace) = self.docs.get(&Document::Workspace) {
-            let linked: Vec<Document> = others
-                .into_iter()
-                .filter(|document| {
-                    kept.iter().any(|known| match (known, document) {
-                        (Document::Table(known), Document::Table(table)) => {
-                            link_index::are_linked(&workspace.doc, known, table)
-                        }
-                        _ => false,
-                    })
-                })
+            let linking: HashSet<BlockId> = kept
+                .iter()
+                .flat_map(|table| link_index::linkers(&workspace.doc, table))
                 .collect();
-            kept.extend(linked);
+            others.retain(|table| {
+                !linking.contains(table)
+                    && !link_index::linkers(&workspace.doc, table)
+                        .iter()
+                        .any(|linker| kept.contains(linker))
+            });
         }
-        self.docs.retain(|document, _| kept.contains(document));
+        for table in others {
+            self.docs.remove(&Document::Table(table));
+        }
     }
 
     pub(crate) fn page(&mut self, page: &PageId) -> Result<(&mut AutoCommit, &mut Order), Error> {
