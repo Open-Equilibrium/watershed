@@ -6,7 +6,7 @@ use crate::app::OWNING_APP;
 use crate::connection::{self, Connection};
 use crate::model;
 use crate::order::Order;
-use crate::revision::{HISTORY_BATCH, SAVE_POINT_GAP_MS, Version};
+use crate::revision::{HISTORY_BATCH, RowPage, SAVE_POINT_GAP_MS, Version};
 use crate::store::Store;
 use crate::workspace::Workspace;
 use crate::{
@@ -128,7 +128,14 @@ impl<S: Store> Workspace<S> {
         let (documents, own) = self.page_history(page)?;
         let shown = Document::Page(page.clone());
         let mut versions = Vec::new();
-        let by_row = self.row_of(page)?.is_some();
+        let row = match (&own, self.row_of(page)?) {
+            (None, Some((table, row))) => Some(RowPage {
+                table,
+                row,
+                text: vec![shown.clone()],
+            }),
+            _ => None,
+        };
         let mut written = 0;
         let mut newer: Option<Action> = None;
         let mut before: Option<ActionId> = None;
@@ -165,7 +172,12 @@ impl<S: Store> Workspace<S> {
                 }
                 let changes = action.changes.iter().map(|(document, _)| document);
                 let heads = action.heads.iter().map(|(document, _)| document);
-                if by_row || changes.chain(heads).any(|document| *document == shown) {
+                let mut begun =
+                    own.is_some() || changes.chain(heads).any(|document| *document == shown);
+                if let Some(row) = row.as_ref().filter(|_| !begun) {
+                    begun = self.concerns_row_page(&action, row)?;
+                }
+                if begun {
                     written = versions.len();
                 }
                 let stops = matches!(

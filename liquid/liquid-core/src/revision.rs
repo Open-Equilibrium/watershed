@@ -64,7 +64,7 @@ pub struct Version {
 pub(crate) struct RowPage {
     pub(crate) table: BlockId,
     pub(crate) row: RowId,
-    text: Vec<Document>,
+    pub(crate) text: Vec<Document>,
 }
 
 fn typing(action: &Action) -> Option<&BlockId> {

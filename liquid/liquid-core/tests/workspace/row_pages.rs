@@ -927,3 +927,28 @@ fn reading_across_tables_leaves_nothing_loaded() {
     w.table_dependents(&costs).unwrap();
     assert!(w.is_table_loaded(&t.table));
 }
+
+#[test]
+fn the_versions_of_a_row_page_that_shows_its_own_table_begin_with_the_row() {
+    let (mut w, area, _) = private_page("Ticket board");
+    let table = table_in_area(&mut w, &area, "Tickets");
+    let scribe = scribe(&mut w, Template::CanEdit);
+    let add = Mutation::AddRow {
+        block: table.clone(),
+        place: Place::Last,
+        cells: Vec::new(),
+    };
+    let added = w.apply(Request {
+        actor: scribe,
+        origin: Origin::Cli,
+        mutation: add,
+    });
+    let added = added.unwrap();
+    let Some(liquid_core::Created::Row(bug)) = added.created else {
+        panic!("a row")
+    };
+    let page = w.row_page(&table, &bug).unwrap();
+    table_view(&mut w, &page, &table);
+    let versions = w.versions(&page).unwrap();
+    assert_eq!(versions.last().unwrap().after, added.action);
+}
