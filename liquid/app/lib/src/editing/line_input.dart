@@ -5,23 +5,24 @@ import 'package:flutter/widgets.dart';
 
 import 'lines.dart';
 
+typedef _Part = ({TextEditingValue value, int from});
+
 class LineInput with TextInputClient {
-  LineInput({
-    required this.read,
-    required this.write,
-    required this.lines,
-    required this.closed,
-  });
+  static const _remembered = 8;
+  static const _small = 16;
+
+  LineInput({required this.read, required this.write, required this.closed});
 
   final TextEditingValue Function() read;
   final void Function(TextEditingValue value, TextChange? change) write;
-  final Lines Function() lines;
   final VoidCallback closed;
 
   int? window;
   TextInputConnection? _connection;
-  var _sent = TextEditingValue.empty;
-  var _from = 0;
+  final _known = <_Part>[(value: TextEditingValue.empty, from: 0)];
+
+  TextEditingValue get _sent => _known.last.value;
+  int get _from => _known.last.from;
 
   bool get open => _connection?.attached ?? false;
 
@@ -30,10 +31,9 @@ class LineInput with TextInputClient {
 
   void attach(TextInputConfiguration configuration) {
     if (open) return;
-    _sent = _windowed(read());
-    _connection = TextInput.attach(this, configuration)
-      ..setEditingState(_sent)
-      ..show();
+    _connection = TextInput.attach(this, configuration);
+    restart();
+    _connection!.show();
   }
 
   void configure(TextInputConfiguration configuration) {
@@ -47,20 +47,30 @@ class LineInput with TextInputClient {
 
   void restart() {
     if (!open) return;
-    _sent = _windowed(read());
-    _connection!.setEditingState(_sent);
+    final part = _windowed(read());
+    _known.clear();
+    _send(part);
   }
 
   void sync() {
     if (!open) return;
     final value = read();
-    final kept = _composing && value.composing.isValid
-        ? _shown(value, _from, _from + _sent.text.length)
-        : null;
-    final next = kept ?? _windowed(value);
-    if (next == _sent) return;
-    _sent = next;
-    _connection!.setEditingState(next);
+    final part = _composing && value.composing.isValid
+        ? _part(value, _from, _from + _sent.text.length)
+        : _windowed(value);
+    part.value == _sent ? _keep(part) : _send(part);
+  }
+
+  void _send(_Part part) {
+    _keep(part);
+    _connection!.setEditingState(part.value);
+  }
+
+  void _keep(_Part part) {
+    if (_known.lastOrNull == part) return;
+    if (window == null) _known.clear();
+    _known.add(part);
+    if (_known.length > _remembered) _known.removeAt(0);
   }
 
   void place({
@@ -76,137 +86,157 @@ class LineInput with TextInputClient {
       ..setComposingRect(composing);
   }
 
-  TextEditingValue _windowed(TextEditingValue value) {
-    final text = value.text;
+  _Part _windowed(TextEditingValue value) {
+    final length = value.text.length;
     final window = this.window;
-    if (window == null || text.length <= window) {
-      _from = 0;
-      return _shown(value, 0, text.length);
-    }
+    if (window == null || length <= window) return _part(value, 0, length);
     final caret = value.selection.isValid ? value.selection.extentOffset : 0;
     final margin = window ~/ 4;
-    final to = _from + _sent.text.length;
-    if (_from <= text.length &&
-        to <= text.length &&
-        _sent.text.isNotEmpty &&
-        to - _from <= window * 2 &&
-        (_from == 0 || caret - _from >= margin) &&
-        (to == text.length || to - caret >= margin)) {
-      return _shown(value, _from, to);
+    final from = _from;
+    final to = from + _sent.text.length;
+    if (_sent.text.isNotEmpty &&
+        to <= length &&
+        to - from <= window * 2 &&
+        (from == 0 || caret - from >= margin) &&
+        (to == length || to - caret >= margin)) {
+      return _part(value, from, to);
     }
-    _from = _edge(text, max(0, caret - window ~/ 2));
-    return _shown(
-      value,
-      _from,
-      _edge(text, min(text.length, caret + window ~/ 2)),
-    );
+    return _part(value, caret - window ~/ 2, caret + window ~/ 2);
   }
 
-  int _edge(String text, int at) {
-    if (at <= 0 || at >= text.length) return at;
-    final lines = this.lines();
-    final line = lines.lineAt(at);
-    final start = lines.startOf(line);
-    if (at - start < window! ~/ 4) return start;
-    final boundary = CharacterBoundary(
-      text.substring(start, min(lines.endOf(line), at + 64)),
-    );
-    return start + (boundary.getLeadingTextBoundaryAt(at - start) ?? 0);
-  }
-
-  TextEditingValue _shown(TextEditingValue value, int from, int to) {
+  _Part _part(TextEditingValue value, int from, int to) {
     final TextEditingValue(:text, :selection, :composing) = value;
-    to = min(to, text.length);
+    from = _around(text, from).stringBeforeLength;
+    final last = _around(text, to);
+    to = last.stringBeforeLength + last.current.length;
     int within(int at) => at.clamp(from, to) - from;
-    return TextEditingValue(
-      text: from == 0 && to == text.length ? text : text.substring(from, to),
-      selection: selection.isValid
-          ? selection.copyWith(
-              baseOffset: within(selection.baseOffset),
-              extentOffset: within(selection.extentOffset),
-            )
-          : selection,
-      composing:
-          composing.isValid && composing.start >= from && composing.end <= to
-          ? TextRange(start: composing.start - from, end: composing.end - from)
-          : TextRange.empty,
+    return (
+      from: from,
+      value: TextEditingValue(
+        text: text.substring(from, to),
+        selection: selection.isValid
+            ? selection.copyWith(
+                baseOffset: within(selection.baseOffset),
+                extentOffset: within(selection.extentOffset),
+              )
+            : selection,
+        composing:
+            composing.isValid && composing.start >= from && composing.end <= to
+            ? TextRange(
+                start: composing.start - from,
+                end: composing.end - from,
+              )
+            : TextRange.empty,
+      ),
     );
   }
+
+  static CharacterRange _around(String text, int at) =>
+      CharacterRange.at(text, at.clamp(0, text.length));
 
   @override
   void updateEditingValue(TextEditingValue value) {
-    final sent = _sent;
-    if (value == sent) return;
+    if (value == _sent) return;
     final now = read();
-    if (value.text == sent.text) {
-      _sent = value;
-      write(
-        now.copyWith(
-          selection: value.selection == sent.selection
-              ? now.selection
-              : _moved(value.selection),
-          composing: _range(value.composing),
-        ),
-        null,
-      );
-      return sync();
-    }
-    final change = _change(now, sent, value);
-    if (now.selection.isValid && change.start < _from) _from = change.start;
-    _sent = value;
+    final (:part, :change) = _understood(now, value);
+    if (part == null) return _send(_windowed(now));
+    final late = part != _known.last;
+    final from = change != null && now.selection.isValid
+        ? min(part.from, change.start)
+        : part.from;
+    _keep((value: value, from: from));
     write(
       TextEditingValue(
-        text: now.text.replaceRange(
-          change.start,
-          change.start + change.removed.length,
-          change.inserted,
-        ),
-        selection: _moved(value.selection),
-        composing: _range(value.composing),
+        text: change == null
+            ? now.text
+            : now.text.replaceRange(
+                change.start,
+                change.start + change.removed.length,
+                change.inserted,
+              ),
+        selection: change == null && value.selection == part.value.selection
+            ? now.selection
+            : _moved(value.selection, from),
+        composing: _range(value.composing, from),
       ),
       change,
     );
-    sync();
+    if (!open) return;
+    late && _sent == value ? _send(_windowed(read())) : sync();
   }
 
-  TextChange _change(
+  ({_Part? part, TextChange? change}) _understood(
     TextEditingValue now,
-    TextEditingValue sent,
     TextEditingValue value,
   ) {
-    final selected = sent.selection;
-    final text = value.text;
-    if (selected.isValid && !now.selection.isCollapsed) {
-      final before = sent.text.substring(0, selected.start);
-      final after = sent.text.substring(selected.end);
-      if (text.length >= before.length + after.length &&
-          text.startsWith(before) &&
-          text.endsWith(after)) {
-        final TextSelection(:start, :end) = now.selection;
-        return (
-          start: start,
-          removed: now.text.substring(start, end),
-          inserted: text.substring(before.length, text.length - after.length),
-        );
+    final last = _known.last;
+    if (value.text == last.value.text) return (part: last, change: null);
+    if (_overSelection(now, value) case final change?) {
+      return (part: last, change: change);
+    }
+    var part = last;
+    var change = _between(last, value);
+    if (_size(change) > _small) {
+      for (final other in _known.reversed.skip(1)) {
+        if (!now.text.startsWith(other.value.text, other.from)) continue;
+        final found = _between(other, value);
+        if (_size(found) < _size(change)) (part, change) = (other, found);
+      }
+      final composed = _range(part.value.composing, part.from);
+      final end = change.start + change.removed.length;
+      if (window case final window?
+          when now.text.length > window &&
+              change.removed.length > window ~/ 2 &&
+              (change.start < composed.start || end > composed.end)) {
+        return (part: null, change: null);
       }
     }
-    final change = changeBetween(sent.text, text, value.selection.extentOffset);
+    return (part: part, change: _size(change) == 0 ? null : change);
+  }
+
+  static int _size(TextChange change) =>
+      change.removed.length + change.inserted.length;
+
+  TextChange _between(_Part part, TextEditingValue value) {
+    final change = changeBetween(
+      part.value.text,
+      value.text,
+      value.selection.extentOffset,
+    );
     return (
-      start: _from + change.start,
+      start: part.from + change.start,
       removed: change.removed,
       inserted: change.inserted,
     );
   }
 
-  TextSelection _moved(TextSelection selection) => selection.isValid
+  TextChange? _overSelection(TextEditingValue now, TextEditingValue value) {
+    final TextEditingValue(text: sent, selection: selected) = _sent;
+    if (!selected.isValid || now.selection.isCollapsed) return null;
+    final before = selected.start;
+    final after = sent.length - selected.end;
+    final text = value.text;
+    if (text.length < before + after ||
+        !text.startsWith(sent.substring(0, before)) ||
+        !text.endsWith(sent.substring(selected.end))) {
+      return null;
+    }
+    return (
+      start: now.selection.start,
+      removed: now.selection.textInside(now.text),
+      inserted: text.substring(before, text.length - after),
+    );
+  }
+
+  TextSelection _moved(TextSelection selection, int from) => selection.isValid
       ? selection.copyWith(
-          baseOffset: selection.baseOffset + _from,
-          extentOffset: selection.extentOffset + _from,
+          baseOffset: selection.baseOffset + from,
+          extentOffset: selection.extentOffset + from,
         )
       : selection;
 
-  TextRange _range(TextRange range) => range.isValid
-      ? TextRange(start: range.start + _from, end: range.end + _from)
+  TextRange _range(TextRange range, int from) => range.isValid
+      ? TextRange(start: range.start + from, end: range.end + from)
       : TextRange.empty;
 
   @override

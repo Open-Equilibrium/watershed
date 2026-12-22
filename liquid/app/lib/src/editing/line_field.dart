@@ -184,7 +184,6 @@ class LineFieldState extends State<LineField>
     _input = LineInput(
       read: () => _value,
       write: _typed,
-      lines: () => _lines,
       closed: () => widget.focusNode.unfocus(),
     );
     _begin();
@@ -302,6 +301,8 @@ class LineFieldState extends State<LineField>
       _splice(splice);
       if (!_inHistory) history.record(change, before, now);
       widget.onLines?.call(_lines, splice);
+    } else if (!now.composing.isValid || now.composing.isCollapsed) {
+      history.endComposition();
     }
     if (now.text != before.text || now.selection != before.selection) {
       _goal = null;
@@ -382,7 +383,10 @@ class LineFieldState extends State<LineField>
   }
 
   void _typed(TextEditingValue next, TextChange? change) {
-    if (widget.readOnly) next = _value.copyWith(selection: next.selection);
+    if (widget.readOnly) {
+      if (change != null) return;
+      next = _value.copyWith(selection: next.selection);
+    }
     _write(next, change, SelectionChangedCause.keyboard);
   }
 
