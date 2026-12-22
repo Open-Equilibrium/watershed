@@ -19,7 +19,7 @@ Follow ADR-0350 for Liquid's agent surface.
 - **Sidebar.** Supply provider badges plus model and handoff hover details through Meta-Harness. Add Copy link once the maintainer decides what the link opens.
 - **Host pressure.** Move and Force stop for an agent in the notice.
 - **GitHub accounts.** Turning a GitHub host off and hiding login names.
-- **Chat.** Sound and video. Provider setup banners need installation, authentication and setup fields through service and bridge. Tools other than commands need their output through `orchestration.getTurnItem`, which T3 omits from the thread stream. HTML renders need links, images and `htmlPreviewWidth`. Defer Markdown Mermaid while HTML renders suffice and merman requires unmaintained fonts.
+- **Chat.** Provider setup banners need installation, authentication and setup fields through service and bridge. Tools other than commands need their output through `orchestration.getTurnItem`, which T3 omits from the thread stream. HTML renders need links, images and `htmlPreviewWidth`. Defer Markdown Mermaid while HTML renders suffice and merman requires unmaintained fonts.
 
 ## Review follow-ups
 
