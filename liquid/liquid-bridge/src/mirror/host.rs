@@ -1,15 +1,15 @@
 use meta_harness_core::{
     AddedRoutine, Agent, AgentChange, AgentChangeKind, Attachment, AttachmentKind,
-    BranchNamingMode, CategoryCost, Change, ContentMatch, ContentSearch, Difference, Direction,
-    ExternalUsage, FileContents, HandoffOption, HostProject, HostSettings, HostSettingsPatch,
-    KeepWhen, LimitsAccount, Listing, Mention, ModelAlias, ModelPrice, Permissions, ProjectChoice,
-    ProjectFile, ProjectFileStatus, ProjectScriptConfig, ProjectSettings, ProjectSettingsPatch,
-    ProviderLimits, ResetCreditOption, ResetCreditUse, ResetCredits, Retention, Schedule,
-    ScheduleKind, SettleAfter, SnoozeDay, SnoozePreset, Span, TokenSplit, UsageBucket, UsageLimits,
-    UsagePeriod, UsagePrices, UsageRead, UsageSource, UsageSummary, WorkflowChoice,
-    WorkflowDefinitions, WorkflowFile, WorkflowInbox, WorkflowProblem, WorkflowQuestion,
-    WorkflowRunDetail, WorkflowRunSummary, WorkflowStepEntry, WorkflowWrite, WorktreeSubmodules,
-    WritingMode, WritingStylePatch,
+    BranchNamingMode, CategoryCost, Change, ContentMatch, ContentSearch, Delivery, Difference,
+    Direction, ExternalUsage, FileContents, HandoffOption, HostProject, HostSettings,
+    HostSettingsPatch, KeepWhen, LimitsAccount, Listing, Mention, ModelAlias, ModelPrice,
+    Permissions, ProjectChoice, ProjectFile, ProjectFileStatus, ProjectScriptConfig,
+    ProjectSettings, ProjectSettingsPatch, ProviderLimits, ResetCreditOption, ResetCreditUse,
+    ResetCredits, Retention, Schedule, ScheduleKind, SettleAfter, SnoozeDay, SnoozePreset, Span,
+    TokenSplit, UsageBucket, UsageLimits, UsagePeriod, UsagePrices, UsageRead, UsageSource,
+    UsageSummary, WorkflowChoice, WorkflowDefinitions, WorkflowFile, WorkflowInbox,
+    WorkflowProblem, WorkflowQuestion, WorkflowRunDetail, WorkflowRunSummary, WorkflowStepEntry,
+    WorkflowWrite, WorktreeSubmodules, WritingMode, WritingStylePatch,
 };
 
 use super::visible::Visible;
@@ -18,7 +18,7 @@ use crate::api::agents::{
     BridgeAddedRoutine, BridgeAgent, BridgeAgentChange, BridgeAgentChangeKind, BridgeMention,
 };
 use crate::api::attachments::{BridgeAttachment, BridgeAttachmentKind};
-use crate::api::details::{BridgeSchedule, BridgeScheduleKind, BridgeUsageLimits};
+use crate::api::details::{BridgeDelivery, BridgeSchedule, BridgeScheduleKind, BridgeUsageLimits};
 use crate::api::files::{
     BridgeContentMatch, BridgeContentSearch, BridgeFileContents, BridgeFileListing, BridgeTextSpan,
 };
@@ -66,6 +66,7 @@ same_kinds! {
     BridgeWritingMode = WritingMode { RepoConventions, ConventionalCommits, Custom }
     BridgeProjectFileStatus = ProjectFileStatus { Missing, Invalid, Valid }
     BridgeScheduleKind = ScheduleKind { Interval, FixedTime, Once, Webhook }
+    BridgeDelivery = Delivery { Queue, SteerOrStart }
     BridgeUsageRead = UsageRead { Provisional, Complete, Refresh }
 }
 
@@ -176,7 +177,7 @@ mirrors! {
         worktrees_directory, worktree_submodules, branch_naming_mode, branch_name_prefix,
         branch_name_instructions, worktree_keep_when, worktree_after, worktree_settled_after,
         worktree_on_delete, worktree_on_merge, worktree_unchanged, worktree_policy_overrides,
-        workflows,
+        workflows, auto_update_providers,
     }
     (patch: BridgeHostSettingsPatch) -> HostSettingsPatch {
         settle_on_merge,
@@ -197,6 +198,7 @@ mirrors! {
         worktrees_directory, worktree_submodules, branch_naming_mode, branch_name_prefix,
         branch_name_instructions, worktree_keep_when, worktree_after, worktree_settled_after,
         worktree_on_delete, worktree_on_merge, worktree_unchanged, workflows,
+        auto_update_providers,
     }
     (summary: UsageSummary) -> BridgeUsageSummary {
         read_at_ms, buckets, sources, pricing_source: summary.pricing_source.name(), priced_at_ms,
