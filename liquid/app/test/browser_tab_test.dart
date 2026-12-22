@@ -751,13 +751,12 @@ void main() {
     expect(engine.loads, hasLength(4));
   });
 
-  testWidgets('a revived Browser page opens its loopback address through its '
-      'thread relay, and its own localhost is not reached first', (
+  testWidgets('a revived Browser page shows its loopback address and opens '
+      'its thread relay only on Open, before its own localhost is reached', (
     tester,
   ) async {
     await show(tester);
-    final opening = Completer<void>();
-    final relay = FakeSession()..gates['preview open'] = opening;
+    final relay = FakeSession();
     final revived = BrowserPage((report) => engine = FakeBrowserEngine(report));
     revived.restore((
       url: Uri.parse('http://localhost:3000'),
@@ -767,10 +766,118 @@ void main() {
       muted: false,
     ));
     await showTab(tester, revived, remote: true, relay: relay);
+    final again = FakeSession();
+    await showTab(tester, revived, remote: true, relay: again);
+    engine.postFromPage('reload');
+    await tester.pumpAndSettle();
+    expect([...relay.calls, ...again.calls], isEmpty);
+    expect(engine.loads, isEmpty);
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('browser address')))
+          .controller!
+          .text,
+      'http://localhost:3000',
+    );
+    expectOne(find.textContaining('localhost:3000 runs on'));
+
+    final opening = again.gates['preview open'] = Completer<void>();
+    await tap(tester, find.text('Open'));
     expect(engine.loads, isEmpty);
     opening.complete();
     await tester.pumpAndSettle();
-    expect(relay.calls, ['preview open 3000']);
+    expect(again.calls, ['preview open 3000']);
+    expect(engine.loads, [Uri.parse('http://localhost:3000')]);
+    expectNone(find.text('Open'));
+  });
+
+  testWidgets('a page that moves itself to another port of the agent host '
+      'opens no relay on a reconnect or its own reload, and Refresh does', (
+    tester,
+  ) async {
+    await show(tester, remote: true, relay: FakeSession());
+    await typeAddress(tester, 'localhost:3000');
+    engine.navigated(
+      BrowserStatus(url: Uri.parse('http://localhost:9200/_shutdown')),
+    );
+    await tester.pumpAndSettle();
+    final relay = FakeSession();
+    await showTab(tester, page, remote: true, relay: relay);
+    engine.postFromPage('reload');
+    await tester.pumpAndSettle();
+    expect(relay.calls, isEmpty);
+    expect(engine.loads, [Uri.parse('http://localhost:3000')]);
+
+    await tap(tester, find.byKey(const Key('browser refresh')));
+    expect(relay.calls, ['preview open 9200']);
+    expect(engine.loads.last, Uri.parse('http://localhost:9200/_shutdown'));
+  });
+
+  testWidgets('a tab keeps its port until the person opens another address, '
+      'and a hard reload opens only the address it was pressed on', (
+    tester,
+  ) async {
+    await show(tester, remote: true, relay: FakeSession());
+    await typeAddress(tester, 'localhost:3000');
+    await typeAddress(tester, 'example.com');
+    engine.navigated(BrowserStatus(url: Uri.parse('http://localhost:3000')));
+    await tester.pumpAndSettle();
+    final relay = FakeSession();
+    await showTab(tester, page, remote: true, relay: relay);
+    expect(relay.calls, isEmpty);
+
+    await typeAddress(tester, 'example.com');
+    final clearing = engine.cacheGate = Completer<void>();
+    await choose(tester, 'Hard reload');
+    engine.navigated(BrowserStatus(url: Uri.parse('http://localhost:9200')));
+    clearing.complete();
+    await tester.pumpAndSettle();
+    expect(relay.calls, isEmpty);
+    await choose(tester, 'Hard reload');
+    expect(relay.calls, ['preview open 9200']);
+  });
+
+  testWidgets('a link to a port of a web page does not allow that port of the '
+      'agent host', (tester) async {
+    await show(tester, remote: true, relay: FakeSession());
+    page.openWhenShown(Uri.parse('https://a.dev:9200'), mayRelay: true);
+    await tester.pumpAndSettle();
+    engine.navigated(BrowserStatus(url: Uri.parse('http://localhost:9200')));
+    await tester.pumpAndSettle();
+    final relay = FakeSession();
+    await showTab(tester, page, remote: true, relay: relay);
+    expect(relay.calls, isEmpty);
+  });
+
+  testWidgets('a relay that does not open leaves Open to press again', (
+    tester,
+  ) async {
+    await show(tester);
+    final relay = FakeSession()
+      ..failures['preview open'] = 'Port 3000 is taken';
+    final revived = BrowserPage((report) => engine = FakeBrowserEngine(report));
+    revived.restore((
+      url: Uri.parse('http://localhost:3000'),
+      zoom: 1.0,
+      viewport: null,
+      appearance: BrowserAppearance.system,
+      muted: false,
+    ));
+    await showTab(tester, revived, remote: true, relay: relay);
+    await tap(tester, find.text('Open'));
+    expect(errors.single, contains('Port 3000 is taken'));
+    expect(engine.loads, isEmpty);
+    await tap(tester, find.text('Open'));
+    expect(engine.loads, [Uri.parse('http://localhost:3000')]);
+  });
+
+  testWidgets('a localhost page of this computer opens no relay when its tab '
+      'passes to an agent host', (tester) async {
+    await show(tester);
+    await typeAddress(tester, 'localhost:3000');
+    final relay = FakeSession();
+    await showTab(tester, page, remote: true, relay: relay);
+    expect(relay.calls, isEmpty);
     expect(engine.loads, [Uri.parse('http://localhost:3000')]);
   });
 
@@ -780,7 +887,7 @@ void main() {
     await show(tester, remote: true, relay: relay);
     final opening = Completer<void>();
     relay.gates['preview open'] = opening;
-    page.openWhenShown(Uri.parse('http://localhost:3000'));
+    page.openWhenShown(Uri.parse('http://localhost:3000'), mayRelay: true);
     await tester.pump();
     page.setViewport((
       width: 800,

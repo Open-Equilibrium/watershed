@@ -169,6 +169,7 @@ class _BrowserTabState extends State<BrowserTab> {
     try {
       await relay.previewOpen(address.port);
     } catch (error) {
+      if (page.unloadedUrl != null) page.allowRelay(null);
       widget.onError('Could not open $address: $error');
       return;
     }
@@ -208,26 +209,35 @@ class _BrowserTabState extends State<BrowserTab> {
 
   bool _viaRelay(Uri address) => widget.remote && browserIsLoopback(address);
 
+  bool _mayLoad(Uri address) =>
+      !_viaRelay(address) || widget.page.mayRelay(address);
+
   void _resume({required bool relayChanged}) {
     _handedOver = widget.page.unloadedUrl;
     final url = _status.url;
-    if (url == null || (_viaRelay(url) && widget.relay == null)) return;
+    if (url == null || !_mayLoad(url)) return;
+    if (_viaRelay(url) && widget.relay == null) return;
     if (widget.page.unloadedUrl != null || (relayChanged && _viaRelay(url))) {
-      _open(url);
+      _load(url);
     }
   }
 
   void _open(Uri address) {
-    if (!_viaRelay(address)) {
-      unawaited(widget.page.load(address));
-      return;
-    }
-    final relay = widget.relay;
-    if (relay == null) {
+    final relayed = _viaRelay(address);
+    if (relayed && widget.relay == null) {
       widget.onError(_noSession);
       return;
     }
-    unawaited(_openRelay(relay, address));
+    widget.page.allowRelay(relayed ? address : null);
+    _load(address);
+  }
+
+  void _load(Uri address) {
+    if (_viaRelay(address)) {
+      if (widget.relay case final relay?) unawaited(_openRelay(relay, address));
+    } else {
+      unawaited(widget.page.load(address));
+    }
   }
 
   void _openFind() {
@@ -286,7 +296,7 @@ class _BrowserTabState extends State<BrowserTab> {
       case BrowserShortcut.find:
         _openFind();
       case BrowserShortcut.reload:
-        if (_status.url != null) _refresh();
+        if (_status.url != null) _reload();
       case BrowserShortcut.address:
         _focusAddress();
     }
@@ -302,13 +312,15 @@ class _BrowserTabState extends State<BrowserTab> {
 
   Future<void> _hardReload() async {
     final BrowserTab(:page, :relay) = widget;
+    final url = _status.url;
+    if (url != null && relay != null && _viaRelay(url)) page.allowRelay(url);
     await page.clearCache();
     if (!mounted ||
         !identical(page, widget.page) ||
         !identical(relay, widget.relay)) {
       return;
     }
-    _refresh();
+    _reload();
   }
 
   String? _captured;
@@ -386,6 +398,17 @@ class _BrowserTabState extends State<BrowserTab> {
       return;
     }
     unawaited(widget.page.reload());
+  }
+
+  void _reload() {
+    final url = _status.url;
+    if (url != null &&
+        _mayLoad(url) &&
+        (_viaRelay(url) || _status.failure != null)) {
+      _load(url);
+    } else if (widget.page.unloadedUrl == null) {
+      unawaited(widget.page.reload());
+    }
   }
 
   KeyEventResult _key(FocusNode node, KeyEvent event) {
@@ -592,6 +615,12 @@ class _BrowserTabState extends State<BrowserTab> {
                     )
                   else
                     _page(viewport),
+                  if (url != null &&
+                      widget.page.unloadedUrl != null &&
+                      !_mayLoad(url))
+                    Positioned.fill(
+                      child: BrowserWaiting(url: url, onOpen: () => _open(url)),
+                    ),
                   if (url != null && failure != null && !loading)
                     Positioned.fill(
                       child: BrowserUnreachable(

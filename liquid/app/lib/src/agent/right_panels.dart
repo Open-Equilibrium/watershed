@@ -585,6 +585,7 @@ class RightPanels extends ChangeNotifier implements SideChats {
           BrowserAppearance.system,
       muted: false,
     ));
+    _browsers.pageOf(page).allowRelay(url);
     if (_floatingServer.value?.tab == id) _floatingServer.value = null;
     _open(BrowserPanelTab(page));
     unawaited(servers.close(id, failure: serverMoveFailed));
@@ -597,7 +598,7 @@ class RightPanels extends ChangeNotifier implements SideChats {
       return false;
     }
     final page = '${_pagesMade++}';
-    _browsers.pageOf(page).openWhenShown(url);
+    _browsers.pageOf(page).openWhenShown(url, mayRelay: true);
     _open(BrowserPanelTab(page));
     return true;
   }
@@ -623,7 +624,8 @@ class RightPanels extends ChangeNotifier implements SideChats {
         .firstOrNull;
     if (panel == null) return;
     final shown = identical(panel, _threads[state.thread.key]);
-    final asking = _browsers.pageOf(from).status.url;
+    final opener = _browsers.pageOf(from);
+    final asking = opener.status.url;
     if (browserIsLoopback(url) &&
         !(shown && state.thread.address == null) &&
         !(asking != null && browserIsLoopback(asking))) {
@@ -640,7 +642,7 @@ class RightPanels extends ChangeNotifier implements SideChats {
     }
     final page = '${_pagesMade++}';
     _popups.add(page);
-    _browsers.pageOf(page).openWhenShown(url);
+    _browsers.pageOf(page).openWhenShown(url, mayRelay: opener.mayRelay(url));
     final tab = BrowserPanelTab(page);
     shown ? _open(tab) : panel.tabs.open(tab);
   }
@@ -722,6 +724,7 @@ class RightPanels extends ChangeNotifier implements SideChats {
         appearance: from.appearance,
         muted: false,
       ));
+      if (from.mayRelay(url)) _browsers.pageOf(next).allowRelay(url);
     }
     _open(BrowserPanelTab(next));
   }

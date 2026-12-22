@@ -104,6 +104,27 @@ TextSpan _strong(WsPalette ws, String text) => TextSpan(
   style: TextStyle(color: ws.text, fontWeight: WsMetrics.fwSemibold),
 );
 
+class BrowserWaiting extends StatelessWidget {
+  const BrowserWaiting({super.key, required this.url, required this.onOpen});
+
+  final Uri url;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) => _FailurePage(
+    icon: LucideIcons.globe,
+    title: 'Open this page?',
+    text: [
+      _strong(context.ws, _hostOf(url)),
+      const TextSpan(
+        text:
+            ' runs on the agent host. Liquid connects to it when you open it.',
+      ),
+    ],
+    actions: [PrimaryButton(label: 'Open', onPressed: onOpen)],
+  );
+}
+
 class BrowserFileNotShown extends StatelessWidget {
   const BrowserFileNotShown({
     super.key,
@@ -139,6 +160,7 @@ class BrowserFileNotShown extends StatelessWidget {
 
 class _FailurePage extends StatelessWidget {
   const _FailurePage({
+    this.icon = LucideIcons.globeOff,
     required this.title,
     required this.text,
     this.body = const [],
@@ -146,6 +168,7 @@ class _FailurePage extends StatelessWidget {
     required this.actions,
   });
 
+  final IconData icon;
   final String title;
   final List<TextSpan> text;
   final List<Widget> body;
@@ -168,7 +191,7 @@ class _FailurePage extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(LucideIcons.globeOff, size: 48, color: ws.textFaint),
+                Icon(icon, size: 48, color: ws.textFaint),
                 const SizedBox(height: WsMetrics.space7),
                 Text(
                   title,

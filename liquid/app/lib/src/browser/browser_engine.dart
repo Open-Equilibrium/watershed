@@ -7,6 +7,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import '../rust/api/session.dart';
+import 'browser_address.dart';
 import 'browser_failure.dart';
 import 'browser_pick.dart';
 import 'browser_viewport.dart';
@@ -273,6 +274,7 @@ class BrowserPage extends ChangeNotifier {
   var _shots = 0;
   BrowserPickSelection? _selection;
   Uri? _unloaded;
+  int? _relayPort;
   var _disposed = false;
 
   BrowserStatus get status => _status;
@@ -356,9 +358,21 @@ class BrowserPage extends ChangeNotifier {
 
   Uri? get unloadedUrl => _unloaded;
 
-  void openWhenShown(Uri url) {
+  bool mayRelay(Uri url) => _relayPort == url.port;
+
+  void allowRelay(Uri? url) {
+    if (_disposed) return;
+    _relayPort = _loopbackPort(url);
+    notifyListeners();
+  }
+
+  static int? _loopbackPort(Uri? url) =>
+      url != null && browserIsLoopback(url) ? url.port : null;
+
+  void openWhenShown(Uri url, {required bool mayRelay}) {
     _status = BrowserStatus(url: url);
     _unloaded = url;
+    _relayPort = mayRelay ? _loopbackPort(url) : null;
     notifyListeners();
   }
 
