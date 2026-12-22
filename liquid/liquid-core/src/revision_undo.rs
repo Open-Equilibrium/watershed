@@ -276,7 +276,8 @@ impl<S: Store> Workspace<S> {
         before: HashSet<(crate::Found, String)>,
         parts: &Parts,
     ) -> Result<Applied, Error> {
-        let (mut changed, index) = self.reindex(documents, before, parts)?;
+        let (mut changed, mut index) = self.reindex(documents, before, parts)?;
+        self.refresh_shown_values(&mut touched, &mut changed, &mut index)?;
         changed.push(crate::Changed::Reviews);
         touched.sort_by_key(Document::key);
         touched.dedup();

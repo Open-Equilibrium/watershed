@@ -10,7 +10,7 @@ use crate::section::{self, ValueRun};
 use crate::store::{Store, Write};
 use crate::workspace::{Workspace, Written};
 use crate::workspace_index::unindexed;
-use crate::{BlockId, BlockKind, Changed, Document, Error, Found, PageId};
+use crate::{BlockId, BlockKind, Changed, Document, Error, Found, IndexWrite, PageId};
 
 pub(crate) const REGISTRY: &str = "section-values";
 const EMPTY: &str = "–";
@@ -351,5 +351,21 @@ impl<S: Store> Workspace<S> {
             touched.push(Document::Workspace);
         }
         Ok(changed_out)
+    }
+
+    pub(crate) fn refresh_shown_values(
+        &mut self,
+        touched: &mut Vec<Document>,
+        changed: &mut Vec<Changed>,
+        index: &mut Vec<IndexWrite>,
+    ) -> Result<(), Error> {
+        let more = self.refresh_section_values(touched, Some(changed))?;
+        for block in &more {
+            if let Changed::Block(page, block) = block {
+                index.extend(self.block_entries(page, block)?);
+            }
+        }
+        changed.extend(more);
+        Ok(())
     }
 }

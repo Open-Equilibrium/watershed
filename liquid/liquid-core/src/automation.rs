@@ -12,9 +12,9 @@ use crate::role::Scope;
 use crate::store::Store;
 use crate::workspace::Written;
 use crate::{
-    Action, ActionId, Actor, AreaId, AutomationId, BlockId, Cell, Changed, Document, Error,
-    FieldId, FieldKind, Filter, Match, Mutation, Operation, OptionId, Origin, PageId, Permission,
-    Place, RowId, Value, Workspace, database,
+    Action, ActionId, Actor, AreaId, AutomationId, BlockId, Cell, Changed, Created, Document,
+    Error, FieldId, FieldKind, Filter, Match, Mutation, Operation, OptionId, Origin, PageId,
+    Permission, Place, RowId, Value, Workspace, database,
 };
 
 const AUTOMATIONS: &str = "automations";
@@ -819,7 +819,7 @@ impl<S: Store> Workspace<S> {
             .cells(row)
             .cloned()
             .unwrap_or_default();
-        let mut writes = Vec::new();
+        let mut made: Vec<(Mutation, Written)> = Vec::new();
         let role = Permission::Role(automation.role.clone());
         for step in &automation.setup.steps {
             match step {
@@ -828,11 +828,19 @@ impl<S: Store> Workspace<S> {
                     last.set += 1;
                     touched.push(Document::Table(table.clone()));
                     changed.push(Changed::Table(table.clone()));
+                    let set = Mutation::SetCell {
+                        block: table.clone(),
+                        row: row.clone(),
+                        field: field.clone(),
+                        value: value.clone(),
+                    };
+                    made.push((set, Written::default()));
                 }
                 Step::AddRow { table: to, cells } => {
                     self.table_doc(to)?;
                     let (doc, index) = self.database_index(to)?;
                     let added = database::add_row(doc, index, to, Place::Last)?;
+                    let mut filled = Vec::with_capacity(cells.len());
                     for (field, input) in cells {
                         let value = match input {
                             CellInput::Value(value) => value,
@@ -841,10 +849,21 @@ impl<S: Store> Workspace<S> {
                             }
                         };
                         self.write_set_cell(to, &added, field, value)?;
+                        filled.push((field.clone(), value.clone()));
                     }
                     last.added += 1;
                     touched.push(Document::Table(to.clone()));
                     changed.push(Changed::Table(to.clone()));
+                    let add = Mutation::AddRow {
+                        block: to.clone(),
+                        place: Place::Last,
+                        cells: filled,
+                    };
+                    let written = Written {
+                        created: Some(Created::Row(added)),
+                        ..Written::default()
+                    };
+                    made.push((add, written));
                 }
                 Step::CreatePage {
                     template,
@@ -861,16 +880,16 @@ impl<S: Store> Workspace<S> {
                             });
                     let written =
                         self.create_page_from(area, parent.as_ref(), template, title, None)?;
-                    let made = Mutation::CreatePageFrom {
+                    let create = Mutation::CreatePageFrom {
                         id: None,
                         area: area.clone(),
                         parent: parent.clone(),
                         template: template.clone(),
                     };
-                    writes.extend(self.index_writes(&made, &written, None)?);
                     last.pages += 1;
-                    touched.extend(written.touched);
-                    changed.extend(written.changed);
+                    touched.extend(written.touched.iter().cloned());
+                    changed.extend(written.changed.iter().cloned());
+                    made.push((create, written));
                 }
                 Step::Notify { message } => {
                     notices.push(self.render(&role, &table, row, message)?);
@@ -878,6 +897,11 @@ impl<S: Store> Workspace<S> {
                 }
             }
         }
+        let mut writes = Vec::new();
+        for (mutation, written) in &made {
+            writes.extend(self.index_writes(mutation, written, None)?);
+        }
+        self.refresh_shown_values(&mut touched, changed, &mut writes)?;
         let doc = self.doc(&Document::Workspace)?;
         let entry = entry(doc, &automation.id)?;
         doc.put(&entry, LAST, encode(&last)?)?;

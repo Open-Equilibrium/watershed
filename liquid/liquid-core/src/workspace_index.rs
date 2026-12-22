@@ -204,6 +204,9 @@ impl<S: Store> Workspace<S> {
         page: &PageId,
         block: &BlockId,
     ) -> Result<Vec<IndexWrite>, Error> {
+        if self.area_of(page).is_err() {
+            return Ok(Vec::new());
+        }
         let mut writes = self.text_writes(page, block)?;
         writes.push(self.media_entry(page, block)?);
         Ok(writes)

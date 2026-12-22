@@ -299,7 +299,7 @@ impl<S: Store> Workspace<S> {
         let Pending {
             mut touched,
             mut changed,
-            index,
+            mut index,
             fired,
             ..
         } = pending;
@@ -313,12 +313,9 @@ impl<S: Store> Workspace<S> {
         if unchanged {
             return Ok(None);
         }
-        match self.refresh_section_values(&mut touched, Some(changed.as_slice())) {
-            Ok(more) => changed.extend(more),
-            Err(error) => {
-                self.rollback();
-                return Err(error);
-            }
+        if let Err(error) = self.refresh_shown_values(&mut touched, &mut changed, &mut index) {
+            self.rollback();
+            return Err(error);
         }
         touched.sort_by_key(Document::key);
         touched.dedup();

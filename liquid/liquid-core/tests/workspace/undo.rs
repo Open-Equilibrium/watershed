@@ -1,12 +1,81 @@
 use std::collections::{BTreeMap, HashSet};
 
 use liquid_core::{
-    ActionId, Actor, BlockId, BlockKind, Cell, FieldKind, Mutation, Operation, Origin, PageId,
-    Request, SectionEdit, Template, TextMark, TextStyle, ViewId,
+    ActionId, Actor, BlockId, BlockKind, Cell, Changed, FieldKind, Found, Mutation, Operation,
+    Origin, PageId, Request, SectionEdit, Template, TextMark, TextStyle, ViewId,
 };
 
 use super::texts;
 use crate::common::*;
+
+#[test]
+fn a_value_in_a_section_shows_the_sum_after_an_undo_beside_an_agent() {
+    let (mut workspace, _, page) = private_page("Trip");
+    let (table, _) = table(&mut workspace, &page, "Costs");
+    let amount = field(&mut workspace, &table, "Amount", FieldKind::Number);
+    let rows = [row(&mut workspace, &table), row(&mut workspace, &table)];
+    let (block, view) = section(&mut workspace, &page, None, "Spent: ");
+    let agent = scribe(&mut workspace, Template::CanManage);
+    let edit = Mutation::EditSection {
+        page: page.clone(),
+        block: block.clone(),
+        edits: vec![SectionEdit::Value {
+            at: 8,
+            formula: format!("SUM({{{table}.{amount}}})"),
+        }],
+    };
+    apply(&mut workspace, edit).unwrap();
+    set_cell(
+        &mut workspace,
+        &table,
+        &rows[0],
+        &amount,
+        Cell::Number(100.0),
+    );
+    set_cell(
+        &mut workspace,
+        &table,
+        &rows[0],
+        &amount,
+        Cell::Number(300.0),
+    );
+    let request = Request {
+        actor: agent,
+        origin: Origin::Cli,
+        mutation: Mutation::SetCell {
+            block: table.clone(),
+            row: rows[1].clone(),
+            field: amount.clone(),
+            value: Cell::Number(7.0),
+        },
+    };
+    workspace.apply(request).unwrap();
+    let shows = |workspace: &mut Workspace, spent: &str| {
+        let shown = paragraphs(workspace, &page, &block).unwrap();
+        assert_eq!(shown, [format!("Spent: {spent}")]);
+        let hits = workspace.search(spent, Found::Text, 10).unwrap();
+        assert_eq!(hits.len(), 1, "{spent} is found");
+    };
+    shows(&mut workspace, "307");
+    let undone = workspace.undo(&owner()).unwrap().unwrap();
+    shows(&mut workspace, "107");
+    let changed = Changed::Block(page.clone(), block.clone());
+    assert!(undone.changed.contains(&changed));
+    workspace.redo(&owner()).unwrap().unwrap();
+    shows(&mut workspace, "307");
+    let remove = Mutation::RemoveView {
+        page: page.clone(),
+        view,
+    };
+    apply(&mut workspace, remove).unwrap();
+    workspace.undo(&owner()).unwrap().unwrap();
+    set_cell(&mut workspace, &table, &rows[1], &amount, Cell::Number(8.0));
+    shows(&mut workspace, "308");
+    apply(&mut workspace, Mutation::DeletePage { page: page.clone() }).unwrap();
+    set_cell(&mut workspace, &table, &rows[1], &amount, Cell::Number(9.0));
+    let hits = workspace.search("309", Found::Text, 10).unwrap();
+    assert!(hits.is_empty(), "a deleted Page is not found");
+}
 
 struct Steps(u64);
 
