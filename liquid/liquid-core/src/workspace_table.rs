@@ -68,6 +68,10 @@ pub(crate) fn table_changed(table: &BlockId, created: Option<Created>) -> Writte
 }
 
 impl<S: Store> Workspace<S> {
+    pub fn table_dependents(&mut self, table: &BlockId) -> Result<Vec<Dependent>, Error> {
+        self.scanning(|w| w.dependents_of(table))
+    }
+
     fn pages_besides(&mut self, table: &BlockId) -> Result<Vec<PageId>, Error> {
         let mut pages = Vec::new();
         for area in self.all_areas()? {
@@ -75,7 +79,8 @@ impl<S: Store> Workspace<S> {
         }
         for shown in self.tables()? {
             if shown.id != *table {
-                pages.extend(self.written_row_pages(&shown.id)?);
+                let document = Document::Table(shown.id.clone());
+                pages.extend(self.visiting(document, |w| w.written_row_pages(&shown.id))?);
             }
         }
         Ok(pages)
@@ -84,11 +89,8 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn joined_views(&mut self, table: &BlockId) -> Result<Vec<(PageId, ViewId)>, Error> {
         let mut found = Vec::new();
         for page in self.pages_besides(table)? {
-            let loaded = self.is_loaded(&page);
-            let views = self.views(&page, 0, usize::MAX)?;
-            if !loaded {
-                self.close_page(&page);
-            }
+            let document = Document::Page(page.clone());
+            let views = self.visiting(document, |w| w.views(&page, 0, usize::MAX))?;
             let over = views.into_iter().filter(|view| {
                 view.joined
                     .as_ref()
@@ -99,42 +101,14 @@ impl<S: Store> Workspace<S> {
         Ok(found)
     }
 
-    pub fn table_dependents(&mut self, table: &BlockId) -> Result<Vec<Dependent>, Error> {
+    fn dependents_of(&mut self, table: &BlockId) -> Result<Vec<Dependent>, Error> {
         if self.table_name(table)?.is_none() {
             return Err(Error::NotFound);
         }
         let mut found = Vec::new();
         for page in self.pages_besides(table)? {
-            let loaded = self.is_loaded(&page);
-            for view in self.views(&page, 0, usize::MAX)? {
-                let doc = self.page_doc(&page)?;
-                match view.kind {
-                    BlockKind::Chart
-                        if matches!(
-                            chart::stored(doc, &view.block).and_then(|setup| setup.source),
-                            Some(ChartSource::Table(ref source)) if source == table
-                        ) =>
-                    {
-                        found.push(Dependent::Chart(view.title));
-                    }
-                    BlockKind::Calculation
-                        if calculation::formulas(doc, &view.block)
-                            .iter()
-                            .any(|formula| reads(formula, table)) =>
-                    {
-                        found.push(Dependent::Calculation(view.title));
-                    }
-                    BlockKind::Database
-                        if view.joined.is_some() && view.tables().contains(table) =>
-                    {
-                        found.push(Dependent::View(view.title));
-                    }
-                    _ => {}
-                }
-            }
-            if !loaded {
-                self.close_page(&page);
-            }
+            let document = Document::Page(page.clone());
+            found.extend(self.visiting(document, |w| w.dependents_on(&page, table))?);
         }
         for automation in self.automations()? {
             if !automation.setup.tables().any(|used| used == table) {
@@ -146,6 +120,35 @@ impl<S: Store> Workspace<S> {
             } else {
                 Dependent::WorkspaceAutomation(name)
             });
+        }
+        Ok(found)
+    }
+
+    fn dependents_on(&mut self, page: &PageId, table: &BlockId) -> Result<Vec<Dependent>, Error> {
+        let mut found = Vec::new();
+        for view in self.views(page, 0, usize::MAX)? {
+            let doc = self.page_doc(page)?;
+            match view.kind {
+                BlockKind::Chart
+                    if matches!(
+                        chart::stored(doc, &view.block).and_then(|setup| setup.source),
+                        Some(ChartSource::Table(ref source)) if source == table
+                    ) =>
+                {
+                    found.push(Dependent::Chart(view.title));
+                }
+                BlockKind::Calculation
+                    if calculation::formulas(doc, &view.block)
+                        .iter()
+                        .any(|formula| reads(formula, table)) =>
+                {
+                    found.push(Dependent::Calculation(view.title));
+                }
+                BlockKind::Database if view.joined.is_some() && view.tables().contains(table) => {
+                    found.push(Dependent::View(view.title));
+                }
+                _ => {}
+            }
         }
         Ok(found)
     }
@@ -440,8 +443,19 @@ impl<S: Store> Workspace<S> {
         field: &FieldId,
         value: &Cell,
     ) -> Result<Written, Error> {
-        let sized;
-        let value = match value {
+        let value = self.held_cell(block, field, value)?;
+        let (doc, index) = self.table_index(block)?;
+        database::set_cell(doc, index, block, row, field, &value)?;
+        Ok(table_changed(block, None))
+    }
+
+    pub(crate) fn held_cell(
+        &mut self,
+        block: &BlockId,
+        field: &FieldId,
+        value: &Cell,
+    ) -> Result<Cell, Error> {
+        match value {
             Cell::Files(files) => {
                 let mut checked = Vec::with_capacity(files.len().min(crate::MAX_FILES + 1));
                 for file in files.iter().take(crate::MAX_FILES + 1) {
@@ -454,21 +468,18 @@ impl<S: Store> Workspace<S> {
                         ..file.clone()
                     });
                 }
-                sized = Cell::Files(checked);
-                &sized
+                return Ok(Cell::Files(checked));
             }
-            value => value,
-        };
-        if let Cell::Links(rows) = value {
-            let target = self.link_target(block, field)?.ok_or(Error::WrongKind)?;
-            let doc = self.table_doc(&target)?;
-            for linked in rows {
-                database::row_exists(doc, &target, linked)?;
+            Cell::Links(rows) => {
+                let target = self.link_target(block, field)?.ok_or(Error::WrongKind)?;
+                let doc = self.table_doc(&target)?;
+                for linked in rows {
+                    database::row_exists(doc, &target, linked)?;
+                }
             }
+            _ => {}
         }
-        let (doc, index) = self.table_index(block)?;
-        database::set_cell(doc, index, block, row, field, value)?;
-        Ok(table_changed(block, None))
+        Ok(value.clone())
     }
 
     fn link_target(&mut self, block: &BlockId, field: &FieldId) -> Result<Option<BlockId>, Error> {

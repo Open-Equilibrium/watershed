@@ -1090,7 +1090,22 @@ impl Mutation {
             | Self::OrderValues { page, .. }
             | Self::AddColumn { page, .. }
             | Self::AddViewRow { page, .. }
-            | Self::MoveViewRow { page, .. } => Some(page),
+            | Self::MoveViewRow { page, .. }
+            | Self::CreateApp { page, .. }
+            | Self::AddAppView { page, .. }
+            | Self::SetAppDraftFile { page, .. }
+            | Self::RemoveAppDraftFile { page, .. }
+            | Self::SetAppDraftConnection { page, .. }
+            | Self::RemoveAppDraftConnection { page, .. }
+            | Self::SetAppDraftCheck { page, .. }
+            | Self::SetAppDraftSummary { page, .. }
+            | Self::DiscardAppDraft { page, .. }
+            | Self::ApplyAppDraft { page, .. }
+            | Self::RestoreAppVersion { page, .. }
+            | Self::BindAppConnection { page, .. }
+            | Self::UnbindAppConnection { page, .. }
+            | Self::ProtectPage { page, .. }
+            | Self::UnprotectPage { page } => Some(page),
             _ => None,
         }
     }

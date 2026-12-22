@@ -79,9 +79,18 @@ pub(crate) fn scope_of(mutation: &Mutation) -> Option<Scope> {
         | Mutation::SetFirstCell { block: table, .. }
         | Mutation::ProtectTable { table, .. }
         | Mutation::UnprotectTable { table } => Scope::Table(table.clone()),
-        Mutation::AddAppView { page, .. }
-        | Mutation::ProtectPage { page, .. }
-        | Mutation::UnprotectPage { page } => Scope::Page(page.clone()),
+        Mutation::CreateApp { .. }
+        | Mutation::SetAppDraftFile { .. }
+        | Mutation::RemoveAppDraftFile { .. }
+        | Mutation::SetAppDraftConnection { .. }
+        | Mutation::RemoveAppDraftConnection { .. }
+        | Mutation::SetAppDraftCheck { .. }
+        | Mutation::SetAppDraftSummary { .. }
+        | Mutation::DiscardAppDraft { .. }
+        | Mutation::ApplyAppDraft { .. }
+        | Mutation::RestoreAppVersion { .. }
+        | Mutation::BindAppConnection { .. }
+        | Mutation::UnbindAppConnection { .. } => return None,
         _ => return mutation.page().cloned().map(Scope::Page),
     })
 }
@@ -559,25 +568,21 @@ impl<S: Store> Workspace<S> {
         mutation: &Mutation,
     ) -> Result<Gate, Error> {
         let Some(scope) = self.scope_of(mutation)? else {
-            let gate = self.app_gate(permission, mutation)?;
+            let mut gate = self.app_gate(permission, mutation)?;
+            if let Some(page) = mutation.page()
+                && self.row_of(page)?.is_some()
+                && self.scope_gate(permission, &Scope::Page(page.clone()))? == Gate::Propose
+            {
+                gate = Gate::Propose;
+            }
             self.check_derived_reads(permission, mutation)?;
             return Ok(gate);
         };
-        let through = mutation.writes_through_view().iter().cloned();
-        let mut apply = true;
-        for scope in std::iter::once(scope).chain(through.map(Scope::Table)) {
-            let allows = self.permission_allows(permission, &scope)?;
-            if !allows.apply && !allows.propose {
-                return Err(Error::Denied {
-                    capability: Capability::Apply,
-                    table: if allows.read {
-                        self.scope_name(&scope)?
-                    } else {
-                        String::new()
-                    },
-                });
+        let mut gate = self.scope_gate(permission, &scope)?;
+        for table in mutation.writes_through_view() {
+            if self.scope_gate(permission, &Scope::Table(table.clone()))? == Gate::Propose {
+                gate = Gate::Propose;
             }
-            apply &= allows.apply;
         }
         if let Some(copied) = copied_scope(mutation)
             && !self.permission_allows(permission, &copied)?.read
@@ -589,10 +594,24 @@ impl<S: Store> Workspace<S> {
             Some(kind) => self.sensitive_in(permission, kind)?,
             None => false,
         };
-        Ok(if apply && !sensitive {
-            Gate::Apply
-        } else {
-            Gate::Propose
+        Ok(if sensitive { Gate::Propose } else { gate })
+    }
+
+    fn scope_gate(&mut self, permission: &Permission, scope: &Scope) -> Result<Gate, Error> {
+        let allows = self.permission_allows(permission, scope)?;
+        if allows.apply {
+            return Ok(Gate::Apply);
+        }
+        if allows.propose {
+            return Ok(Gate::Propose);
+        }
+        Err(Error::Denied {
+            capability: Capability::Apply,
+            table: if allows.read {
+                self.scope_name(scope)?
+            } else {
+                String::new()
+            },
         })
     }
 
@@ -630,6 +649,9 @@ impl<S: Store> Workspace<S> {
                 let area = self.area_of(page)?;
                 self.permission_allows(permission, &Scope::Area(area))?
                     .apply
+                    && self
+                        .permission_allows(permission, &Scope::Page(page.clone()))?
+                        .apply
             }
             Mutation::DiscardAppDraft { block, .. } => {
                 let area = self.app_area(block)?;

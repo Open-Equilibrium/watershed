@@ -186,12 +186,15 @@ impl AutomationSetup {
                     });
                     used |= cells.len() != before;
                 }
-                Step::CreatePage { title, .. } => {
+                Step::CreatePage {
+                    title, row: false, ..
+                } => {
                     if removing_field && title.as_ref() == Some(field) {
                         *title = None;
                         used = true;
                     }
                 }
+                Step::CreatePage { row: true, .. } => {}
                 Step::Notify { message } => {
                     used |= removing_field && tokens(message).any(|token| token == field.as_str());
                 }

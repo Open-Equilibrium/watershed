@@ -68,11 +68,10 @@ impl<'a> Asked<'a> {
     }
 
     fn row_place(&self, workspace: &mut Workspace<Replica>) -> Result<Option<RowPlace>, Unread> {
-        let page = match self.row()? {
-            Some(row) => workspace.row_page(&self.block()?, &row)?,
-            None => self.page()?,
-        };
-        Ok(workspace.row_place(&page)?)
+        Ok(match self.row()? {
+            Some(row) => workspace.place_of_row(&self.block()?, &row)?,
+            None => workspace.row_place(&self.page()?)?,
+        })
     }
 
     fn view(&self) -> Result<Option<ViewId>, String> {
@@ -345,8 +344,8 @@ impl<'a> Asked<'a> {
 }
 
 fn hit_place(workspace: &mut Workspace<Replica>, hit: &Hit) -> Result<Option<RowPlace>, Error> {
-    let page = match (&hit.page, hit.found) {
-        (Some(page), Found::Text | Found::Media) => page.clone(),
+    match (&hit.page, hit.found) {
+        (Some(page), Found::Text | Found::Media) => workspace.row_place(page),
         (_, Found::Row) => {
             let Some((table, row)) = hit.id.split_once('/') else {
                 return Ok(None);
@@ -354,11 +353,10 @@ fn hit_place(workspace: &mut Workspace<Replica>, hit: &Hit) -> Result<Option<Row
             let (Some(table), Some(row)) = (BlockId::parse(table), RowId::parse(row)) else {
                 return Ok(None);
             };
-            workspace.row_page(&table, &row)?
+            workspace.place_of_row(&table, &row)
         }
-        _ => return Ok(None),
-    };
-    workspace.row_place(&page)
+        _ => Ok(None),
+    }
 }
 
 struct Unread(String);

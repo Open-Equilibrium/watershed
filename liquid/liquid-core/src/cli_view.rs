@@ -10,7 +10,9 @@ use crate::role::Scope;
 use crate::row_json::{cell_json, value_json};
 use crate::row_page::id_of;
 use crate::store::Store;
-use crate::{BlockKind, FieldId, JoinedColumn, JoinedRow, PageId, TabSetup, ViewId, Workspace};
+use crate::{
+    BlockKind, Document, FieldId, JoinedColumn, JoinedRow, PageId, TabSetup, ViewId, Workspace,
+};
 
 fn column_named<'a>(plan: &'a Plan, name: &str) -> Result<&'a JoinedColumn, Failure> {
     let columns = &plan.shown.columns;
@@ -133,13 +135,10 @@ impl<S: Store> Workspace<S> {
             }
         }
         for page in pages {
-            let loaded = self.is_loaded(&page);
-            let found = self.view(&page, &view)?;
+            let shown = Document::Page(page.clone());
+            let found = self.visiting(shown, |w| w.view(&page, &view))?;
             if found.is_some_and(|found| found.kind == BlockKind::Database) {
                 return Ok((page, view));
-            }
-            if !loaded {
-                self.close_page(&page);
             }
         }
         Err(missing("View"))

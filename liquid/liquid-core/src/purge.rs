@@ -29,54 +29,48 @@ fn kind(operation: &Operation) -> String {
     }
 }
 
-#[derive(Clone, Copy)]
-enum Mention<'a> {
-    Anywhere(&'a str),
-    Page(&'a str),
+#[derive(Default)]
+struct Marks<'a> {
+    anywhere: Vec<&'a str>,
+    pages: HashSet<&'a str>,
 }
 
-impl<'a> Mention<'a> {
-    fn id(self) -> &'a str {
-        match self {
-            Self::Anywhere(id) | Self::Page(id) => id,
-        }
-    }
-}
-
-fn mentions(operation: &Operation, mention: Mention) -> bool {
-    match operation {
-        Operation::Mutation(mutation) => match mention {
-            Mention::Anywhere(id) => {
-                serde_json::to_string(mutation).is_ok_and(|text| text.contains(id))
+impl Marks<'_> {
+    fn named_by(&self, operation: &Operation) -> bool {
+        match operation {
+            Operation::Mutation(mutation) => {
+                let Ok(value) = serde_json::to_value(mutation) else {
+                    return false;
+                };
+                let text = value.to_string();
+                self.anywhere.iter().any(|id| text.contains(id))
+                    || value
+                        .as_object()
+                        .and_then(|fields| fields.values().next())
+                        .and_then(|fields| fields.get("page"))
+                        .and_then(|page| page.as_str())
+                        .is_some_and(|page| self.pages.contains(page))
             }
-            Mention::Page(id) => serde_json::to_value(mutation).is_ok_and(|value| {
-                value
-                    .as_object()
-                    .and_then(|fields| fields.values().next())
-                    .and_then(|fields| fields.get("page"))
-                    .and_then(|page| page.as_str())
-                    == Some(id)
-            }),
-        },
-        Operation::Proposed { targets, .. } | Operation::Denied { targets, .. } => {
-            targets.iter().any(|target| target == mention.id())
+            Operation::Proposed { targets, .. } | Operation::Denied { targets, .. } => targets
+                .iter()
+                .map(String::as_str)
+                .any(|target| self.anywhere.contains(&target) || self.pages.contains(target)),
+            _ => false,
         }
-        _ => false,
     }
 }
 
 fn redacted(
     mut action: Action,
-    gone: &[Document],
-    marks: &[Mention],
+    gone: &HashSet<Document>,
+    marks: &Marks,
     created: bool,
 ) -> Option<Action> {
     let touches = action
         .changes
         .iter()
         .any(|(document, _)| gone.contains(document));
-    let names = marks.iter().any(|mark| mentions(&action.operation, *mark));
-    if !touches && !names && !created {
+    if !touches && !created && !marks.named_by(&action.operation) {
         return None;
     }
     action
@@ -155,7 +149,7 @@ impl<S: Store> Workspace<S> {
     }
 
     pub fn forget_unused(&mut self, attachments: Vec<AttachmentId>) -> Result<(), Error> {
-        for write in self.forgotten(attachments.into_iter().collect(), &[])? {
+        for write in self.forgotten(attachments.into_iter().collect(), &HashSet::new())? {
             if let Write::Forget { attachment } = write {
                 self.store.forget(&attachment)?;
             }
@@ -166,7 +160,7 @@ impl<S: Store> Workspace<S> {
     fn forgotten(
         &mut self,
         candidates: HashSet<AttachmentId>,
-        gone: &[Document],
+        gone: &HashSet<Document>,
     ) -> Result<Vec<Write>, Error> {
         let mut unused = candidates;
         if unused.is_empty() {
@@ -189,13 +183,13 @@ impl<S: Store> Workspace<S> {
             if gone.contains(&document) {
                 continue;
             }
-            let doc = match self.doc(&document) {
-                Ok(doc) => doc,
-                Err(Error::NotFound) => continue,
+            let used = self.visiting(document.clone(), |w| {
+                Ok(attachments(w.doc(&document)?, Some(&unused)))
+            });
+            match used {
+                Ok(used) => unused.retain(|attachment| !used.contains(attachment)),
+                Err(Error::NotFound) => {}
                 Err(error) => return Err(error),
-            };
-            for used in attachments(doc, Some(&unused)) {
-                unused.remove(&used);
             }
         }
         Ok(unused
@@ -356,52 +350,50 @@ impl<S: Store> Workspace<S> {
         }) {
             row_pages.extend(self.pages_of_gone_rows(table)?);
         }
-        let mut gone = vec![document.clone()];
-        gone.extend(row_pages.iter().cloned().map(Document::Page));
-        gone.extend(owned.iter().map(|table| Document::Table(table.clone())));
-        gone.extend(
-            sources
-                .iter()
-                .map(|source| Document::Source(source.clone())),
-        );
+        let mut under: Vec<Document> = owned.iter().cloned().map(Document::Table).collect();
+        under.extend(row_pages.iter().cloned().map(Document::Page));
         let mut candidates = attachments(self.doc(&document)?, None);
-        for kept in owned
-            .iter()
-            .cloned()
-            .map(Document::Table)
-            .chain(row_pages.iter().cloned().map(Document::Page))
-        {
-            candidates.extend(attachments(self.doc(&kept)?, None));
+        for kept in &under {
+            let held = self.visiting(kept.clone(), |w| {
+                Ok::<_, Error>(attachments(w.doc(kept)?, None))
+            })?;
+            candidates.extend(held);
         }
+        under.extend(sources.iter().cloned().map(Document::Source));
+        let mut gone: HashSet<Document> = under.iter().cloned().collect();
+        gone.insert(document.clone());
         let mut recorded = Recorded::default();
         let vanished = match target {
             Purge::Page(page) => self.area_of(page).is_err(),
             _ => removed,
         };
         let mut marks = match target {
-            Purge::Table(table) if removed => vec![Mention::Anywhere(table.as_str())],
-            Purge::App(app) => std::iter::once(app.as_str())
-                .chain(owned.iter().map(BlockId::as_str))
-                .map(Mention::Anywhere)
-                .collect(),
-            Purge::Table(_) | Purge::Source(_) => Vec::new(),
-            Purge::Page(page) => vec![Mention::Page(page.as_str())],
+            Purge::Table(table) if removed => Marks {
+                anywhere: vec![table.as_str()],
+                ..Marks::default()
+            },
+            Purge::App(app) => Marks {
+                anywhere: std::iter::once(app.as_str())
+                    .chain(owned.iter().map(BlockId::as_str))
+                    .collect(),
+                ..Marks::default()
+            },
+            Purge::Table(_) | Purge::Source(_) => Marks::default(),
+            Purge::Page(page) => Marks {
+                pages: HashSet::from([page.as_str()]),
+                ..Marks::default()
+            },
         };
-        marks.extend(
-            sources
-                .iter()
-                .map(|source| Mention::Anywhere(source.as_str())),
-        );
-        let ids: Vec<&str> = marks.iter().map(|mark| mark.id()).collect();
+        marks.anywhere.extend(sources.iter().map(SourceId::as_str));
+        let ids: Vec<&str> = marks.anywhere.iter().chain(&marks.pages).copied().collect();
         let mut proposals = vanished && self.forget_about(&ids)?;
         let own: Vec<&str> = row_pages.iter().map(PageId::as_str).collect();
         proposals |= !own.is_empty() && self.forget_about(&own)?;
-        marks.extend(row_pages.iter().map(|page| Mention::Page(page.as_str())));
+        marks.pages.extend(own);
         let scanned = match target {
             Purge::Table(_) if !removed => {
-                let mut scanned = gone.clone();
-                scanned.push(Document::Workspace);
-                Some(scanned)
+                let both = [document.clone(), Document::Workspace];
+                Some(both.into_iter().chain(under.iter().cloned()).collect())
             }
             Purge::Page(page) if sources.is_empty() => {
                 let mut scanned = vec![document.clone()];
@@ -409,17 +401,15 @@ impl<S: Store> Workspace<S> {
                 scanned.push(Document::Workspace);
                 Some(scanned)
             }
-            _ => None,
+            _ => None::<Vec<Document>>,
         };
         let mut rebuilt = Vec::new();
         let mut touched = Vec::new();
-        let mut doomed = Vec::new();
         match target {
             Purge::Page(_) => rebuilt.push(document.clone()),
             Purge::Table(table) if removed => {
                 blank_name(self.doc(&Document::Workspace)?, TABLES, table.as_str())?;
                 touched.push(Document::Workspace);
-                doomed.push(document.clone());
             }
             Purge::Table(_) => rebuilt.push(document.clone()),
             Purge::App(app) => {
@@ -429,25 +419,17 @@ impl<S: Store> Workspace<S> {
                     blank_name(doc, TABLES, table.as_str())?;
                 }
                 touched.push(Document::Workspace);
-                doomed.extend(gone.iter().cloned());
             }
             Purge::Source(_) => {}
         }
-        for source in &sources {
-            doomed.push(Document::Source(source.clone()));
-        }
-        for page in &row_pages {
-            let page = Document::Page(page.clone());
-            if !doomed.contains(&page) {
-                doomed.push(page);
-            }
-        }
-        for gone in doomed {
+        let doomed = gone.iter().filter(|kept| removed || **kept != document);
+        let doomed: HashSet<Document> = doomed.cloned().collect();
+        for gone in &doomed {
             recorded.writes.push(Write::Remove {
                 document: gone.clone(),
             });
             recorded.dropped.push(gone.clone());
-            self.docs.remove(&gone);
+            self.docs.remove(gone);
         }
         for kept in rebuilt {
             let mut fresh = model::document(&self.device);
@@ -491,12 +473,7 @@ impl<S: Store> Workspace<S> {
         }
         let reviewed = redact.iter().any(|action| crate::by_agent(&action.actor));
         recorded.redact = redact;
-        let skipped: Vec<Document> = gone
-            .iter()
-            .filter(|kept| removed || **kept != document)
-            .cloned()
-            .collect();
-        let forgotten = self.forgotten(candidates, &skipped)?;
+        let forgotten = self.forgotten(candidates, &doomed)?;
         recorded.writes.extend(forgotten);
         let mut changed = Vec::new();
         if reviewed {

@@ -17,6 +17,10 @@ struct Epics {
     page: String,
 }
 
+fn reliable() -> BridgeCell {
+    written(BridgeCellKind::Text, "Reliable exports")
+}
+
 fn epics(name: &str) -> Epics {
     let space = Space::new(name);
     let (epics, tickets) = (space.table("Epics"), space.table("Tickets"));
@@ -26,8 +30,7 @@ fn epics(name: &str) -> Epics {
     let to = mutation!(SetFieldLink, block = &tickets, field = &epic, link = &epics);
     space.make(to);
     let exports = space.row(&epics);
-    let title = written(BridgeCellKind::Text, "Reliable exports");
-    space.fill(&epics, &exports, &name, title);
+    space.fill(&epics, &exports, &name, reliable());
     let place = space.find(query!(RowPage, block = &epics, row = &exports));
     let page = place.row_page.unwrap().page;
     Epics {
@@ -57,16 +60,20 @@ fn a_row_names_its_page_and_shows_that_it_is_written() {
     let ordinary = e.space.find(query!(RowPage, page = &e.space.page));
     assert_eq!(ordinary.row_page, None);
 
-    let linking = e.space.row(&e.tickets);
-    let link = BridgeCell {
+    let link = |epic: &str| BridgeCell {
         links: vec![BridgeLinkedRow {
-            id: e.exports.clone(),
+            id: epic.into(),
             name: String::new(),
             page: false,
         }],
         ..cell(BridgeCellKind::Links)
     };
-    e.space.fill(&e.tickets, &linking, &e.epic, link);
+    let linking = e.space.row(&e.tickets);
+    let billing = e.space.row(&e.epics);
+    let elsewhere = e.space.row(&e.tickets);
+    for (ticket, epic) in [(&linking, &e.exports), (&elsewhere, &billing)] {
+        e.space.fill(&e.tickets, ticket, &e.epic, link(epic));
+    }
     e.space.row(&e.tickets);
     let text = "Customers cannot open the file";
     e.space
@@ -134,8 +141,29 @@ fn an_earlier_version_of_a_row_page_returns_its_text_or_its_fields() {
     e.space
         .make(mutation!(AddSection, page = &e.page, text = "Second"));
     assert_eq!(version(), differ(true, true));
+    let text = || {
+        let export = e.space.export_markdown(e.page.clone(), false);
+        export.unwrap().files.remove(0).text
+    };
+    let before = text();
     e.space.restore_fields(e.page.clone(), to.clone()).unwrap();
     assert_eq!(version(), differ(true, false));
+    let row = query!(Rows, block = &e.epics, row = &e.exports);
+    let cells = e.space.find(row).rows.remove(0).cells;
+    assert_eq!(cells[0].value, reliable());
+    assert_eq!(text(), before.replace("# Exports", "# Reliable exports"));
+}
+
+#[test]
+fn a_row_that_is_gone_has_no_page_and_is_no_error() {
+    let e = epics("row-gone");
+    let remove = mutation!(RemoveRow, block = &e.epics, row = &e.exports);
+    e.space.make(remove);
+    let by_row = query!(RowPage, block = &e.epics, row = &e.exports);
+    let by_page = query!(RowPage, page = &e.page);
+    for query in [by_row, by_page] {
+        assert_eq!(e.space.find(query).row_page, None);
+    }
 }
 
 #[test]

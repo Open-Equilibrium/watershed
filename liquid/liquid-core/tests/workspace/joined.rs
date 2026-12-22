@@ -1,8 +1,8 @@
 use liquid_core::{
     Action, Actor, AreaId, BlockId, Cell, ColumnMember, Created, Error, FieldId, FieldKind,
     FieldTotal, Filter, Grant, JoinedColumn, JoinedGroup, JoinedRows, JoinedTables, Layout, Match,
-    Mutation, OptionId, Origin, PageId, Permission, Request, RowId, RowQuery, Sensitive, Sort,
-    TabSetup, Target, Total, ViewId,
+    Mutation, OptionId, Origin, PageId, Permission, Place, Request, RowId, RowQuery, Sensitive,
+    Sort, TabSetup, Target, Total, ViewId,
 };
 use serde_json::{Value, json};
 
@@ -89,6 +89,20 @@ impl Sheet {
     }
 }
 
+fn everything(w: &mut Workspace, page: &PageId, table: &BlockId) -> ViewId {
+    let add = Mutation::AddTableView {
+        page: page.clone(),
+        after: None,
+        table: table.clone(),
+        title: "Everything".into(),
+        tabs: vec![TabSetup::of(Layout::Board)],
+    };
+    match created(w, add) {
+        Created::Block { view, .. } => view,
+        other => panic!("a View, not {other:?}"),
+    }
+}
+
 fn read_only(areas: &[&AreaId]) -> Vec<Grant> {
     areas
         .iter()
@@ -136,16 +150,7 @@ impl Desk {
             &customer,
             Cell::Text("Acme".into()),
         );
-        let add = Mutation::AddTableView {
-            page: page.clone(),
-            after: None,
-            table: tickets.id.clone(),
-            title: "Everything".into(),
-            tabs: vec![TabSetup::of(Layout::Board)],
-        };
-        let Created::Block { view, .. } = created(&mut w, add) else {
-            panic!("a View")
-        };
+        let view = everything(&mut w, &page, &tickets.id);
         let mut desk = Self {
             w,
             page,
@@ -157,6 +162,12 @@ impl Desk {
         };
         desk.choose(&[desk.tickets.id.clone(), desk.requests.id.clone()]);
         desk
+    }
+
+    fn on_row_page(&mut self, table: &BlockId, row: &RowId) {
+        self.page = self.w.row_page(table, row).unwrap();
+        self.view = everything(&mut self.w, &self.page, &self.tickets.id);
+        self.choose(&[self.tickets.id.clone(), self.requests.id.clone()]);
     }
 
     pub(crate) fn choose(&mut self, tables: &[BlockId]) {
@@ -353,7 +364,14 @@ fn everything_read(desk: &mut Desk, actor: &Actor, reader: &Permission) -> Strin
 
 #[test]
 fn a_closed_table_shows_in_no_answer_and_changing_it_changes_none() {
+    keeps_requests_closed(Desk::new());
     let mut desk = Desk::new();
+    let (tickets, login) = (desk.tickets.id.clone(), desk.tickets.rows[0].clone());
+    desk.on_row_page(&tickets, &login);
+    keeps_requests_closed(desk);
+}
+
+fn keeps_requests_closed(mut desk: Desk) {
     let product = desk.product.clone();
     let (actor, reader) = desk.scribe(&[&product]);
     let before = everything_read(&mut desk, &actor, &reader);
@@ -466,6 +484,83 @@ fn a_closed_page_answers_no_view_of_it() {
         .liq(&actor, "table read", json!({"table": "Tickets"}))
         .unwrap();
     assert_eq!(read["views"], json!([]));
+}
+
+#[test]
+fn a_view_on_a_rows_page_is_as_closed_as_the_rows_table() {
+    let mut desk = Desk::new();
+    let (requests, printer) = (desk.requests.id.clone(), desk.requests.rows[0].clone());
+    desk.on_row_page(&requests, &printer);
+    let product = desk.product.clone();
+    let (actor, reader) = desk.scribe(&[&product]);
+    let (page, view) = (desk.page.clone(), desk.view.clone());
+    let status = desk.tickets.status.clone();
+    let w = &mut desk.w;
+    let both = [desk.tickets.id.clone(), requests];
+    let answers = [
+        w.joined_tables(&reader, &page, &view).map(|_| ()),
+        w.joined_choice(&reader, &page, &view, &both).map(|_| ()),
+        w.joined_rows(&reader, &page, &view, &all()).map(|_| ()),
+        w.joined_groups(&reader, &page, &view, &all(), &status)
+            .map(|_| ()),
+    ];
+    for answer in answers {
+        clean(&format!("{:?}", answer.unwrap_err()));
+    }
+    let refused = desk
+        .liq(&actor, "view rows", json!({"view": view.to_string()}))
+        .unwrap_err();
+    assert!(refused.contains("not_found"), "{refused}");
+    let read = desk
+        .liq(&actor, "table read", json!({"table": "Tickets"}))
+        .unwrap();
+    let listed = read["views"].as_array().unwrap();
+    assert!(
+        listed
+            .iter()
+            .all(|known| known["id"] != json!(view.to_string()))
+    );
+}
+
+#[test]
+fn a_view_on_a_rows_page_changes_no_table_its_writer_may_only_read() {
+    let mut desk = Desk::new();
+    let (tickets, login) = (desk.tickets.id.clone(), desk.tickets.rows[0].clone());
+    desk.on_row_page(&tickets, &login);
+    let (product, support) = (desk.product.clone(), desk.support.clone());
+    let write = |area: &AreaId| Grant {
+        target: Target::Area(area.clone()),
+        allows: EDIT,
+    };
+    let mut grants = read_only(&[&support]);
+    grants.push(write(&product));
+    let role = role(&mut desk.w, grants, vec![]);
+    allow_role(&mut desk.w, role);
+    let profile = liquid_core::AgentProfileId::new("scribe");
+    let actor = desk
+        .w
+        .agent_actor("desk", "t", Some(&profile), &mut vec![])
+        .unwrap();
+    let (page, view) = (desk.page.clone(), desk.view.clone());
+    let mut add = |block: BlockId| {
+        let mutation = Mutation::AddViewRow {
+            page: page.clone(),
+            view: view.clone(),
+            block,
+            place: Place::Last,
+            cells: vec![],
+        };
+        desk.w.apply(Request {
+            actor: actor.clone(),
+            origin: Origin::Ui,
+            mutation,
+        })
+    };
+    assert!(matches!(
+        add(desk.requests.id.clone()),
+        Err(Error::Denied { .. })
+    ));
+    add(tickets).unwrap();
 }
 
 #[test]

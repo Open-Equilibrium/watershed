@@ -115,6 +115,18 @@ impl<S: Store> Workspace<S> {
         }))
     }
 
+    pub fn place_of_row(
+        &mut self,
+        table: &BlockId,
+        row: &RowId,
+    ) -> Result<Option<RowPlace>, Error> {
+        match self.row_page(table, row) {
+            Ok(page) => self.row_place(&page),
+            Err(Error::NotFound) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
     pub fn page_excerpt(&mut self, page: &PageId) -> Result<Option<String>, Error> {
         let (doc, order) = self.page(page)?;
         Ok(order
@@ -189,19 +201,27 @@ impl<S: Store> Workspace<S> {
     }
 
     fn row_named(&mut self, page: &PageId) -> Result<Option<(BlockId, RowId)>, Error> {
+        let mut unread = None;
         for table in self.tables()? {
-            let Ok((_, index)) = self.table_index(&table.id) else {
-                continue;
-            };
-            if let Some((row, _)) = index
-                .entries()
-                .find(|(row, _)| id_of(&table.id, row) == *page)
-            {
-                let row = row.clone();
-                return Ok(Some((table.id, row)));
+            let found = self.visiting(Document::Table(table.id.clone()), |w| {
+                let (_, index) = w.table_index(&table.id)?;
+                let mut rows = index.entries().map(|(row, _)| row);
+                Ok(rows.find(|row| id_of(&table.id, row) == *page).cloned())
+            });
+            match found {
+                Ok(Some(row)) => return Ok(Some((table.id, row))),
+                Ok(None) | Err(Error::NotFound) => {}
+                Err(error) => unread = Some(error),
             }
         }
-        Ok(None)
+        unread.map_or(Ok(None), Err)
+    }
+
+    pub(crate) fn live_row_page(&mut self, page: &PageId) -> Result<Option<BlockId>, Error> {
+        match self.table_of_row_page(page) {
+            Err(Error::NotFound) => Ok(None),
+            found => found,
+        }
     }
 
     pub(crate) fn row_title(&mut self, table: &BlockId, row: &RowId) -> Result<String, Error> {

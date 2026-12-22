@@ -174,6 +174,16 @@ impl Index {
         Some(&self.rows[*self.positions.get(row)?].cells)
     }
 
+    pub(crate) fn named(&self, rows: &[RowId]) -> Vec<&Indexed> {
+        let mut at: Vec<usize> = rows
+            .iter()
+            .filter_map(|row| self.positions.get(row).copied())
+            .collect();
+        at.sort_unstable();
+        at.dedup();
+        at.into_iter().map(|at| &self.rows[at]).collect()
+    }
+
     pub(crate) fn written_rows(&self) -> impl Iterator<Item = &RowId> {
         self.rows
             .iter()

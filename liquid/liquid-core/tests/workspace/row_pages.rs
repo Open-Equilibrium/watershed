@@ -1,7 +1,8 @@
 use liquid_core::{
-    AreaId, BlockId, Cell, ChartKind, ChartSetup, ChartSource, ChartValue, Dependent, Document,
-    EntryQuery, Error, FieldId, FieldKind, Filter, Found, Match, MemoryStore, Mutation, PageId,
-    Purge, RowId, RowPlace, Store, Write,
+    ActionId, AgentProfileId, AreaId, BlockId, Cell, ChartKind, ChartSetup, ChartSource,
+    ChartValue, Dependent, Document, EntryQuery, Error, FieldId, FieldKind, Filter, Found, Grant,
+    Match, MemoryStore, Mutation, Origin, PageId, Place, Purge, Request, RowId, RowPlace,
+    RowVersion, Store, Target, Template, Write,
 };
 
 use super::entries;
@@ -426,7 +427,9 @@ fn deleting_a_table_or_its_versions_for_good_takes_the_pages_of_the_rows_that_ar
     let mut w = Workspace::open(t.w.into_store()).unwrap();
     w.purge(&owner(), &Purge::Page(t.board.clone())).unwrap();
     assert_eq!(kept(&mut w, &goes, &goes_file), (true, true));
+    let then = latest(&mut w);
     w.purge(&owner(), &Purge::Table(t.table.clone())).unwrap();
+    assert!(!w.row_version(&stays, &then).unwrap().fields);
     assert_eq!(kept(&mut w, &goes, &goes_file), (false, false));
     assert_eq!(kept(&mut w, &stays, &stays_file), (true, true));
     let listed = format!("{:?}", w.history(None, 100).unwrap());
@@ -685,4 +688,237 @@ fn a_row_tells_where_its_page_is_and_what_else_reads_it() {
     };
     apply(&mut t.w, remove).unwrap();
     assert_eq!(t.w.row_place(&page).unwrap(), None);
+}
+
+fn names(w: &mut Workspace, table: &BlockId) -> Vec<Cell> {
+    let rows = w.rows(table, &all()).unwrap().rows;
+    rows.into_iter().map(|row| row.cells[0].1.clone()).collect()
+}
+
+fn text_cell(text: &str) -> Cell {
+    Cell::Text(text.into())
+}
+
+fn latest(w: &mut Workspace) -> ActionId {
+    w.history(None, 1).unwrap()[0].id.clone()
+}
+
+#[test]
+fn restoring_the_text_of_a_row_page_leaves_every_table_it_shows_alone() {
+    let mut t = tickets();
+    let other = row(&mut t.w, &t.table);
+    set_cell(&mut t.w, &t.table, &other, &t.name, text_cell("Other"));
+    let tasks = table_in_area(&mut t.w, &t.area, "Tasks");
+    let title = t.w.database(&tasks).unwrap().unwrap().fields[0].id.clone();
+    let task = row(&mut t.w, &tasks);
+    let page = t.w.row_page(&t.table, &t.row).unwrap();
+    for shown in [&t.table, &tasks] {
+        table_view(&mut t.w, &page, shown);
+    }
+    let (text, _) = section(&mut t.w, &page, None, "Steps");
+    let then = latest(&mut t.w);
+    apply(&mut t.w, splice(&page, &text, 5, 0, " to see it")).unwrap();
+    set_cell(&mut t.w, &t.table, &t.row, &t.name, text_cell("Renamed"));
+    set_cell(&mut t.w, &t.table, &other, &t.name, text_cell("Also"));
+    set_cell(&mut t.w, &tasks, &task, &title, text_cell("Call"));
+    t.w.restore(&owner(), &page, &then).unwrap();
+    let left = t.w.row_version(&page, &then).unwrap();
+    let differ = RowVersion {
+        text: false,
+        fields: true,
+    };
+    assert_eq!(left, differ);
+    let both = [text_cell("Renamed"), text_cell("Also")];
+    assert_eq!(names(&mut t.w, &t.table), both);
+    assert_eq!(names(&mut t.w, &tasks), [text_cell("Call")]);
+}
+
+#[test]
+fn a_version_from_before_a_page_or_its_row_existed_restores_nothing() {
+    let mut t = tickets();
+    let before = latest(&mut t.w);
+    let added = row(&mut t.w, &t.table);
+    set_cell(&mut t.w, &t.table, &added, &t.name, text_cell("Late"));
+    let own = t.w.row_page(&t.table, &added).unwrap();
+    section(&mut t.w, &own, None, "Steps");
+    let ordinary = page(&mut t.w, &t.area, "Later");
+    table_view(&mut t.w, &ordinary, &t.table);
+    let now = latest(&mut t.w);
+    let nothing = RowVersion {
+        text: false,
+        fields: false,
+    };
+    assert_eq!(t.w.row_version(&own, &before).unwrap(), nothing);
+    let refused = [
+        t.w.restore_fields(&owner(), &own, &before),
+        t.w.restore(&owner(), &own, &before),
+        t.w.restore(&owner(), &ordinary, &before),
+    ];
+    for refused in refused {
+        assert_eq!(refused, Err(Error::NotFound));
+    }
+    assert_eq!(latest(&mut t.w), now);
+    let kept = [text_cell("CSV export breaks"), text_cell("Late")];
+    assert_eq!(names(&mut t.w, &t.table), kept);
+    assert_eq!(texts(&mut t.w, &own), [["Steps"]]);
+}
+
+#[test]
+fn a_link_to_a_deleted_row_does_not_keep_the_other_fields_from_coming_back() {
+    let mut t = tickets();
+    let epics = table_in_area(&mut t.w, &t.area, "Epics");
+    let link = field(&mut t.w, &t.table, "Epic", FieldKind::Link);
+    let to = Mutation::SetFieldLink {
+        block: t.table.clone(),
+        field: link.clone(),
+        table: Some(epics.clone()),
+    };
+    apply(&mut t.w, to).unwrap();
+    let [billing, export] = [(); 2].map(|()| row(&mut t.w, &epics));
+    let to_row = |row: &RowId| Cell::Links(vec![row.clone()]);
+    set_cell(&mut t.w, &t.table, &t.row, &link, to_row(&billing));
+    let then = latest(&mut t.w);
+    set_cell(&mut t.w, &t.table, &t.row, &t.name, text_cell("Renamed"));
+    set_cell(&mut t.w, &t.table, &t.row, &link, to_row(&export));
+    let remove = Mutation::RemoveRow {
+        block: epics,
+        row: billing,
+    };
+    apply(&mut t.w, remove).unwrap();
+    let page = t.w.row_page(&t.table, &t.row).unwrap();
+    t.w.restore_fields(&owner(), &page, &then).unwrap();
+    let cells = t.w.rows(&t.table, &all()).unwrap().rows.remove(0).cells;
+    let value = |field: &FieldId| cells.iter().find(|(id, _)| id == field).unwrap().1.clone();
+    assert_eq!(value(&t.name), text_cell("CSV export breaks"));
+    assert_eq!(value(&link), to_row(&export));
+    assert!(!t.w.row_version(&page, &then).unwrap().fields);
+}
+
+#[test]
+fn review_marks_of_a_row_page_are_about_its_own_row() {
+    let mut t = tickets();
+    let [other, gone] = [(); 2].map(|()| row(&mut t.w, &t.table));
+    let on_area = Grant {
+        target: Target::Area(t.area.clone()),
+        allows: EDIT,
+    };
+    let role = role(&mut t.w, vec![on_area], Vec::new());
+    allow_role(&mut t.w, role);
+    let profile = AgentProfileId::new("scribe");
+    let scribe =
+        t.w.agent_actor("desk", "t", Some(&profile), &mut vec![])
+            .unwrap();
+    let page = t.w.row_page(&t.table, &t.row).unwrap();
+    let set = |row: &RowId| Mutation::SetCell {
+        block: t.table.clone(),
+        row: row.clone(),
+        field: t.name.clone(),
+        value: text_cell("By the agent"),
+    };
+    let changes = [
+        set(&t.row),
+        set(&other),
+        Mutation::AddRow {
+            block: t.table.clone(),
+            place: Place::Last,
+            cells: Vec::new(),
+        },
+        Mutation::RemoveRow {
+            block: t.table.clone(),
+            row: gone,
+        },
+    ];
+    for mutation in changes {
+        let request = Request {
+            actor: scribe.clone(),
+            origin: Origin::Cli,
+            mutation,
+        };
+        t.w.apply(request).unwrap();
+    }
+    let marks = t.w.review_marks(&page).unwrap();
+    let rows: Vec<&RowId> = marks.cells.iter().map(|(_, row, _, _)| row).collect();
+    assert_eq!(rows, [&t.row]);
+    assert!(marks.rows.is_empty() && marks.removed.is_empty());
+    table_view(&mut t.w, &page, &t.table);
+    let marks = t.w.review_marks(&page).unwrap();
+    let counts = (marks.cells.len(), marks.rows.len(), marks.removed.len());
+    assert_eq!(counts, (2, 1, 1));
+}
+
+#[test]
+fn exported_files_and_folders_never_share_a_name_and_links_name_their_page() {
+    let mut t = tickets();
+    let table = Mutation::RenameDatabase {
+        block: t.table.clone(),
+        name: "Tasks.md".into(),
+    };
+    apply(&mut t.w, table).unwrap();
+    let under = Mutation::CreatePage {
+        id: None,
+        area: t.area.clone(),
+        parent: Some(t.board.clone()),
+        title: "Tasks".into(),
+    };
+    created(&mut t.w, under);
+    let second = row(&mut t.w, &t.table);
+    set_cell(&mut t.w, &t.table, &second, &t.name, text_cell("Login"));
+    let page = t.w.row_page(&t.table, &t.row).unwrap();
+    let login = t.w.row_page(&t.table, &second).unwrap();
+    section(&mut t.w, &login, None, "Steps");
+    let (_, view) = section(&mut t.w, &page, None, "");
+    let paste = Mutation::PasteMarkdown {
+        id: None,
+        page: page.clone(),
+        view,
+        at: 0,
+        text: format!("see [it](liquid://page/{login})"),
+    };
+    apply(&mut t.w, paste).unwrap();
+    let all = t.w.export_markdown(&t.board, true).unwrap();
+    let paths: Vec<&str> = all.files.iter().map(|file| file.path.as_str()).collect();
+    let expected = [
+        "Ticket board.md",
+        "Ticket board/Tasks.md",
+        "Ticket board/Tasks.md 2/CSV export breaks.md",
+        "Ticket board/Tasks.md 2/Login.md",
+    ];
+    assert_eq!(paths, expected);
+    let linked = "# CSV export breaks\n\nsee [it](Login.md)\n\n---\n";
+    assert_eq!(all.files[2].text, linked);
+    let alone = t.w.export_markdown(&page, false).unwrap();
+    assert_eq!(alone.files[0].text, linked);
+}
+
+#[test]
+fn reading_across_tables_leaves_nothing_loaded() {
+    let mut t = tickets();
+    let page = t.w.row_page(&t.table, &t.row).unwrap();
+    section(&mut t.w, &page, None, "Steps");
+    let costs = table_in_area(&mut t.w, &t.area, "Costs");
+    let scribe = scribe(&mut t.w, Template::CanManage);
+    let mut w = Workspace::open(t.w.into_store()).unwrap();
+    let nothing = |w: &Workspace| {
+        [&page, &t.board].iter().all(|page| !w.is_loaded(page)) && !w.is_table_loaded(&t.table)
+    };
+    w.table_dependents(&costs).unwrap();
+    assert!(nothing(&w));
+    w.export_markdown(&t.board, true).unwrap();
+    assert!(nothing(&w));
+    w.cli(
+        scribe.clone(),
+        "table read",
+        serde_json::json!({"table": "Tickets"}),
+    )
+    .unwrap();
+    assert!(nothing(&w));
+    assert!(
+        w.row_of(&PageId::parse(&"0".repeat(32)).unwrap())
+            .unwrap()
+            .is_none()
+    );
+    assert!(nothing(&w));
+    w.rows(&t.table, &all()).unwrap();
+    w.table_dependents(&costs).unwrap();
+    assert!(w.is_table_loaded(&t.table));
 }

@@ -642,15 +642,15 @@ class WorkspaceState {
   final _recentRows = <String, RowOf>{};
 
   Future<void> findRecentRows() async {
-    try {
-      for (final page in recent.value) {
-        if (_recentRows[page] case (:final table, :final row)
-            when rowPages[page] == null && !rowPages.gone(page)) {
-          await rowPages.of(table, row);
+    for (final page in recent.value) {
+      if (_recentRows[page] case (:final table, :final row)
+          when rowPages[page] == null && !rowPages.gone(page)) {
+        try {
+          await rowPages.of(table, row, page: page);
+        } on Object catch (error) {
+          readFailed(error);
         }
       }
-    } on Object catch (error) {
-      readFailed(error);
     }
   }
 

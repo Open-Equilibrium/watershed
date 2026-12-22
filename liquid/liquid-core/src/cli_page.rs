@@ -5,8 +5,8 @@ use crate::cli::{Answer, Call, answer, pick};
 use crate::role::Scope;
 use crate::store::Store;
 use crate::{
-    AreaId, BlockId, CapabilityRef, Created, Error, Mutation, PageEntry, PageId, Repository, RowId,
-    SourceKind, Workspace, database, github_view, source_link,
+    AreaId, BlockId, CapabilityRef, Created, Document, Error, Mutation, PageEntry, PageId,
+    Repository, RowId, SourceKind, Workspace, github_view, source_link,
 };
 
 const PRIVATE_AREA: &str = "Private";
@@ -55,7 +55,7 @@ impl<S: Store> Workspace<S> {
 
     fn row_page_id(&mut self, call: &Call, given: &str) -> Result<Option<PageId>, Failure> {
         if let Some(page) = PageId::parse(given)
-            && self.table_of_row_page(&page).ok().flatten().is_some()
+            && self.live_row_page(&page)?.is_some()
         {
             let readable = self.may_read(call, &Scope::Page(page.clone()))?;
             return Ok(readable.then_some(page));
@@ -65,9 +65,10 @@ impl<S: Store> Workspace<S> {
         };
         let mut found = Vec::new();
         for table in self.readable_tables(call)? {
-            if database::row_exists(self.table_doc(&table.id)?, &table.id, &row).is_ok() {
-                found.push((self.row_page(&table.id, &row)?, given.to_owned()));
-            }
+            let place = self.visiting(Document::Table(table.id.clone()), |w| {
+                w.place_of_row(&table.id, &row)
+            })?;
+            found.extend(place.map(|place| (place.page, given.to_owned())));
         }
         if found.is_empty() {
             return Ok(None);
