@@ -176,11 +176,9 @@ fn holds(folder: &Path, files: &BTreeMap<String, String>) -> bool {
                 continue;
             }
             let parts = path.strip_prefix(folder).unwrap_or(&path).iter();
-            let name: Vec<_> = parts.map(|part| part.to_string_lossy()).collect();
-            if !files
-                .get(&name.join("/"))
-                .is_some_and(|text| holds_text(&path, text))
-            {
+            let name: Option<Vec<&str>> = parts.map(|part| part.to_str()).collect();
+            let wanted = name.and_then(|name| files.get(&name.join("/")));
+            if !wanted.is_some_and(|text| holds_text(&path, text)) {
                 return false;
             }
             found += 1;
@@ -190,7 +188,8 @@ fn holds(folder: &Path, files: &BTreeMap<String, String>) -> bool {
 }
 
 fn holds_text(path: &Path, text: &str) -> bool {
-    std::fs::symlink_metadata(path).is_ok_and(|meta| meta.is_file())
+    std::fs::symlink_metadata(path)
+        .is_ok_and(|meta| meta.is_file() && meta.len() == text.len() as u64)
         && std::fs::read(path).is_ok_and(|held| held == text.as_bytes())
 }
 

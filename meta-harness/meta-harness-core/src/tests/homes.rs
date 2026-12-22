@@ -265,7 +265,9 @@ fn an_edit_writes_only_the_skill_it_changes_and_mends_what_was_changed_by_hand()
     let edited = wanted.skills.get_mut("second").unwrap();
     edited.insert("notes/a.md".to_owned(), "b".to_owned());
     let changed = rewritten(&wanted);
-    assert!(!changed.is_empty());
+    for home in [&homes.claude, &homes.codex] {
+        assert_eq!(read(&home.join("skills/second/notes/a.md")), "b");
+    }
     for path in &changed {
         assert!(
             path.starts_with("claude/skills/second") || path.starts_with("codex/skills/second")
@@ -285,6 +287,26 @@ fn an_edit_writes_only_the_skill_it_changes_and_mends_what_was_changed_by_hand()
     wanted.skills.remove("third");
     assert_eq!(rewritten(&wanted).len(), 2);
     assert!(!homes.claude.join("skills/third").exists());
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_file_whose_name_is_no_text_does_not_stand_for_the_one_it_resembles() {
+    use std::os::unix::ffi::OsStrExt;
+    let dir = Dir::new();
+    let homes = Homes::under(&dir.join("meta"));
+    let name = "a\u{fffd}.md";
+    let wanted = skill(
+        "ship",
+        &[("SKILL.md", "---\nname: ship\n---\n"), (name, "a")],
+    );
+    write(&homes, &wanted, &dir);
+    let folder = homes.claude.join("skills/ship");
+    let odd = folder.join(std::ffi::OsStr::from_bytes(b"a\xff.md"));
+    std::fs::rename(folder.join(name), &odd).unwrap();
+    write(&homes, &wanted, &dir);
+    assert_eq!(read(&folder.join(name)), "a");
+    assert!(!odd.exists());
 }
 
 #[test]
