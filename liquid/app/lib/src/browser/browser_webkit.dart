@@ -292,6 +292,15 @@ class WebKitBrowserEngine implements BrowserEngine {
   Future<void> appearance(BrowserAppearance appearance) => _native
       .invokeMethod<void>('appearance', {'id': _id, 'scheme': appearance.name});
 
+  final _audible = StreamController<bool>.broadcast();
+
+  @override
+  Stream<bool> get audible => _audible.stream;
+
+  @override
+  Future<void> mute({required bool on}) =>
+      _native.invokeMethod<void>('mute', {'id': _id, 'on': on});
+
   @override
   Future<Uint8List> snapshot([Rect? crop]) async {
     final png = await _native.invokeMethod<Uint8List>('snapshot', {
@@ -332,6 +341,15 @@ class WebKitBrowserEngine implements BrowserEngine {
     if (call.method == 'request' && call.arguments is Map) {
       return _asked(call.arguments as Map<Object?, Object?>);
     }
+    if (call.method == 'audible') {
+      if (call.arguments case {'id': final int id, 'on': final bool on}) {
+        final engine = _engines[id]?.target;
+        if (engine != null && !engine._audible.isClosed) {
+          engine._audible.add(on);
+        }
+      }
+      return;
+    }
     if (call.method != 'separateClosed') return;
     if (call.arguments case {'id': final int id}) {
       _separated.remove(id)?._separateClosed.add(null);
@@ -346,6 +364,7 @@ class WebKitBrowserEngine implements BrowserEngine {
     unawaited(_pageMessages.close());
     unawaited(_pickMessages.close());
     unawaited(_separateClosed.close());
+    unawaited(_audible.close());
   }
 
   static Map<String, String> _css(BrowserPickPalette palette) => {

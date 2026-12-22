@@ -98,6 +98,7 @@ PanelTab? _tabOf(
           appearance:
               BrowserAppearance.values.asNameMap()[json['appearance']] ??
               BrowserAppearance.system,
+          muted: false,
         ));
       }
       return BrowserPanelTab(page);

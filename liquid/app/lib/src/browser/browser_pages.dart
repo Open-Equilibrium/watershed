@@ -18,6 +18,7 @@ class BrowserPages extends ChangeNotifier {
   final BrowserDefaults Function()? _defaults;
   final void Function(String page, BrowserRequest request)? _onRequest;
   final _titles = <String, String>{};
+  final _audible = <String>{};
   final _live = <String, BrowserPage>{};
   final _memos = <String, BrowserMemo>{};
   final BrowserHistories _histories;
@@ -31,6 +32,7 @@ class BrowserPages extends ChangeNotifier {
       final oldest = _live.keys.first;
       final evicted = _live.remove(oldest)!;
       _memos[oldest] = evicted.memo;
+      _audible.remove(oldest);
       evicted.dispose();
     }
     return page;
@@ -42,6 +44,10 @@ class BrowserPages extends ChangeNotifier {
     _memos[page] = memo;
     _titles[page] = _titleOf(null, memo.url);
   }
+
+  bool audible(String page) => _audible.contains(page);
+
+  bool muted(String page) => _memos[page]?.muted ?? false;
 
   String titleOf(String page) => _titles[page] ?? 'Browser';
 
@@ -56,6 +62,7 @@ class BrowserPages extends ChangeNotifier {
     _live.remove(thread)?.dispose();
     _memos.remove(thread);
     _titles.remove(thread);
+    _audible.remove(thread);
   }
 
   @override
@@ -82,9 +89,14 @@ class BrowserPages extends ChangeNotifier {
     page.addListener(() {
       final title = _titleOf(page.status.title, page.status.url);
       final memo = page.memo;
-      if (_titles[thread] == title && _memos[thread] == memo) return;
+      if (_titles[thread] == title &&
+          _memos[thread] == memo &&
+          _audible.contains(thread) == page.audible) {
+        return;
+      }
       _titles[thread] = title;
       _memos[thread] = memo;
+      page.audible ? _audible.add(thread) : _audible.remove(thread);
       notifyListeners();
     });
     return page;

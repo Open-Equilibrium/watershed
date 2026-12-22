@@ -117,6 +117,7 @@ typedef BrowserMemo = ({
   double zoom,
   DeviceViewport? viewport,
   BrowserAppearance appearance,
+  bool muted,
 });
 
 enum BrowserAppearance {
@@ -218,6 +219,10 @@ abstract interface class BrowserEngine {
 
   Future<void> appearance(BrowserAppearance appearance);
 
+  Future<void> mute({required bool on});
+
+  Stream<bool> get audible;
+
   Future<Uint8List> snapshot([Rect? crop]);
 
   Stream<String> get pickMessages;
@@ -247,6 +252,7 @@ class BrowserPage extends ChangeNotifier {
   late final BrowserEngine _engine;
   late final StreamSubscription<String> _picks;
   late final StreamSubscription<void> _separateClosed;
+  late final StreamSubscription<bool> _sounds;
   late final StreamSubscription<BrowserRequest> _asked;
   final _requests = StreamController<BrowserRequest>.broadcast(sync: true);
   final _offers = <BrowserOffer>[];
@@ -259,6 +265,8 @@ class BrowserPage extends ChangeNotifier {
   BrowserFind? _found;
   DeviceViewport? _viewport;
   var _appearance = BrowserAppearance.system;
+  var _muted = false;
+  var _audible = false;
   var _picking = false;
   var _capturingPick = false;
   var _pickRun = 0;
@@ -321,9 +329,30 @@ class BrowserPage extends ChangeNotifier {
     zoom: _zoom,
     viewport: _viewport,
     appearance: _appearance,
+    muted: _muted,
   );
 
   BrowserAppearance get appearance => _appearance;
+
+  bool get muted => _muted;
+
+  bool get audible => _audible;
+
+  void _sounded(bool audible) {
+    if (_disposed || audible == _audible) return;
+    _audible = audible;
+    notifyListeners();
+  }
+
+  Future<void> setMuted(bool muted) async {
+    if (_disposed || muted == _muted) return;
+    _muted = muted;
+    notifyListeners();
+    await _call(
+      muted ? 'mute the tab' : 'unmute the tab',
+      () => _engine.mute(on: muted),
+    );
+  }
 
   Uri? get unloadedUrl => _unloaded;
 
@@ -339,6 +368,7 @@ class BrowserPage extends ChangeNotifier {
     if (memo.appearance != _appearance) {
       unawaited(setAppearance(memo.appearance));
     }
+    if (memo.muted) unawaited(setMuted(true));
     _status = BrowserStatus(url: memo.url);
     _unloaded = memo.url;
   }
@@ -632,6 +662,7 @@ class BrowserPage extends ChangeNotifier {
     }
     unawaited(_separateClosed.cancel());
     unawaited(_asked.cancel());
+    unawaited(_sounds.cancel());
     unawaited(_requests.close());
     unawaited(_picks.cancel());
     unawaited(_annotations.close());

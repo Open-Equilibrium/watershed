@@ -417,3 +417,45 @@ func focusPage(_ webView: WKWebView, tries: Int = 50) {
     if let webView { focusPage(webView, tries: tries - 1) }
   }
 }
+
+private let audibleKey = "_isPlayingAudio"
+private let muteAudio: UInt = 1
+private var listenerKey = 0
+
+func mutePage(_ webView: WKWebView, _ on: Bool) -> Bool {
+  let mute = Selector(("_setPageMuted:"))
+  guard webView.responds(to: mute), let method = webView.method(for: mute) else { return false }
+  typealias Mute = @convention(c) (AnyObject, Selector, UInt) -> Void
+  unsafeBitCast(method, to: Mute.self)(webView, mute, on ? muteAudio : 0)
+  return true
+}
+
+func listenToPage(_ webView: WKWebView, report: @escaping (Bool) -> Void) {
+  guard webView.responds(to: Selector((audibleKey))),
+    objc_getAssociatedObject(webView, &listenerKey) == nil
+  else { return }
+  objc_setAssociatedObject(
+    webView, &listenerKey, PageListener(webView, report: report),
+    .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+}
+
+private final class PageListener: NSObject {
+  private let report: (Bool) -> Void
+  private unowned(unsafe) let webView: WKWebView
+
+  init(_ webView: WKWebView, report: @escaping (Bool) -> Void) {
+    self.webView = webView
+    self.report = report
+    super.init()
+    webView.addObserver(self, forKeyPath: audibleKey, options: [.new], context: nil)
+  }
+
+  override func observeValue(
+    forKeyPath keyPath: String?, of object: Any?, change: [NSKeyValueChangeKey: Any]?,
+    context: UnsafeMutableRawPointer?
+  ) {
+    report(change?[.newKey] as? Bool ?? false)
+  }
+
+  deinit { webView.removeObserver(self, forKeyPath: audibleKey) }
+}

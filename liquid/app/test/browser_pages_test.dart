@@ -140,18 +140,18 @@ void main() {
   test('a muted page stays muted when it is shown again', () async {
     final first = pages.pageOf('t0');
     await first.load(Uri.parse('https://example.com/0'));
-    engines.single.report(
-      BrowserStatus(url: Uri.parse('https://example.com/0')),
-      finished: true,
-    );
-    expect(engines.single.zooms, [1.5]);
-    first.setViewport(null);
-    await first.resetZoom();
+    engines.single.sound(on: true);
+    await pumpEventQueue();
+    expect(pages.audible('t0'), isTrue);
+    await first.setMuted(true);
+    expect(engines.single.mutes, [true]);
+    expect(pages.muted('t0'), isTrue);
 
     for (var i = 1; i <= browserLivePages; i++) {
       pages.pageOf('t$i');
     }
-    expect(pages.pageOf('t0').zoom, 1);
-    expect(pages.pageOf('t0').viewport, isNull);
+    expect((pages.audible('t0'), pages.muted('t0')), (false, true));
+    expect(pages.pageOf('t0').muted, isTrue);
+    expect(engines.last.mutes, [true]);
   });
 }

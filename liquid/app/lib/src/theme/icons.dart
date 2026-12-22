@@ -189,4 +189,6 @@ abstract final class LucideIcons {
   static const squareTerminal = IconData(0xe20a, fontFamily: _family);
   static const files = IconData(0xe0cf, fontFamily: _family);
   static const panelRight = IconData(0xe431, fontFamily: _family);
+  static const volume2 = IconData(0xe1ab, fontFamily: _family);
+  static const volumeOff = IconData(0xe626, fontFamily: _family);
 }

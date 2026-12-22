@@ -706,6 +706,11 @@ class RightPanels extends ChangeNotifier implements SideChats {
     takeFocus();
   }
 
+  void _toggleMute(String id) {
+    final page = _browsers.pageOf(id);
+    unawaited(page.setMuted(!page.muted));
+  }
+
   void duplicate(String page) {
     final from = _browsers.pageOf(page);
     final next = '${_pagesMade++}';
@@ -946,6 +951,13 @@ class ThreadRightPanel extends StatelessWidget {
     status: tab is ThreadPanelTab
         ? sideChatStatus(panels._listedSide(tab.thread))
         : null,
+    sound: switch (tab) {
+      BrowserPanelTab(:final page) when panels._browsers.audible(page) => (
+        muted: panels._browsers.muted(page),
+        toggle: () => panels._toggleMute(page),
+      ),
+      _ => null,
+    },
     icon: (context, selected) {
       final color = selected ? context.ws.textMuted : context.ws.textFaint;
       return switch (tab) {
@@ -984,6 +996,10 @@ class ThreadRightPanel extends StatelessWidget {
           MenuRow(
             label: 'Duplicate',
             onTap: () => choose(() => panels.duplicate(page)),
+          ),
+          MenuRow(
+            label: panels._browsers.muted(page) ? 'Unmute tab' : 'Mute tab',
+            onTap: () => choose(() => panels._toggleMute(page)),
           ),
         ],
         ThreadPanelTab(:final thread, :final subagent) => [

@@ -657,6 +657,9 @@ private func browserCall(
     guardBrowser(webView) { request in
       browserChannel?.invokeMethod("request", arguments: request.arguments(id: id))
     }
+    listenToPage(webView) { on in
+      browserChannel?.invokeMethod("audible", arguments: ["id": id, "on": on])
+    }
     result(nil)
   case "download":
     if let address = args["url"] as? String, let url = URL(string: address) {
@@ -671,6 +674,12 @@ private func browserCall(
     case "light": webView.appearance = NSAppearance(named: .aqua)
     case "dark": webView.appearance = NSAppearance(named: .darkAqua)
     default: webView.appearance = nil
+    }
+    result(nil)
+  case "mute":
+    guard mutePage(webView, args["on"] as? Bool == true) else {
+      return result(
+        FlutterError(code: "mute", message: "This macOS cannot mute a page.", details: nil))
     }
     result(nil)
   case "separate":

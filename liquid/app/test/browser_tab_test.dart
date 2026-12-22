@@ -764,6 +764,7 @@ void main() {
       zoom: 1.0,
       viewport: null,
       appearance: BrowserAppearance.system,
+      muted: false,
     ));
     await showTab(tester, revived, remote: true, relay: relay);
     expect(engine.loads, isEmpty);
@@ -804,6 +805,7 @@ void main() {
       zoom: 1.0,
       viewport: null,
       appearance: BrowserAppearance.system,
+      muted: false,
     ));
     await showTab(tester, revived);
     expect(engine.loads, [Uri.parse('https://example.com')]);

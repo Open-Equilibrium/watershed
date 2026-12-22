@@ -111,6 +111,7 @@ class TabStrip extends StatelessWidget {
       title: tab.label.title,
       preview: false,
       status: null,
+      sound: null,
       icon: (context, selected) => _icon(context, tab.label, selected),
     ),
     onSelect: onSelect,
