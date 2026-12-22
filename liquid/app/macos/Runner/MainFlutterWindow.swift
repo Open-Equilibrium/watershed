@@ -29,6 +29,9 @@ class MainFlutterWindow: NSWindow {
       name: "liquid/pdf", binaryMessenger: flutterViewController.engine.binaryMessenger)
     pdfChannel?.setMethodCallHandler(pdfPages)
     FlutterMethodChannel(
+      name: "liquid/image", binaryMessenger: flutterViewController.engine.binaryMessenger
+    ).setMethodCallHandler(imageCall)
+    FlutterMethodChannel(
       name: "liquid/open", binaryMessenger: flutterViewController.engine.binaryMessenger
     ).setMethodCallHandler(openFilesOrFolders)
     FlutterMethodChannel(

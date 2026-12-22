@@ -1,5 +1,7 @@
 import Cocoa
 import FlutterMacOS
+import ImageIO
+import UniformTypeIdentifiers
 import WebKit
 import XCTest
 
@@ -96,5 +98,67 @@ class RunnerTests: XCTestCase {
     wait(for: [answered], timeout: 2)
     XCTAssertNil(previews.shown[1])
     XCTAssertNil(webView.superview)
+  }
+
+  private func picture(_ width: Int, _ height: Int, as type: UTType, noise: Bool = false) -> Data {
+    var generator = SystemRandomNumberGenerator()
+    var pixels = [UInt8](repeating: 0, count: width * height * 4)
+    if noise {
+      for index in pixels.indices { pixels[index] = UInt8.random(in: 0...255, using: &generator) }
+    }
+    let context = CGContext(
+      data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+      space: CGColorSpace(name: CGColorSpace.sRGB)!,
+      bitmapInfo: (noise ? CGImageAlphaInfo.noneSkipLast : .premultipliedLast).rawValue)!
+    let encoded = NSMutableData()
+    let destination = CGImageDestinationCreateWithData(
+      encoded, type.identifier as CFString, 1, nil)!
+    CGImageDestinationAddImage(destination, context.makeImage()!, nil)
+    CGImageDestinationFinalize(destination)
+    return encoded as Data
+  }
+
+  private func size(of data: Data) -> [Int] {
+    let image = CGImageSourceCreateWithData(data as CFData, nil)
+      .flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }
+    return [image?.width ?? 0, image?.height ?? 0]
+  }
+
+  func testLargeImagesAreFittedAndSmallOnesKept() throws {
+    let limit = 10 * 1024 * 1024
+    for type in [UTType.png, .jpeg] {
+      let large = picture(3000, 1500, as: type)
+      let fitted = try XCTUnwrap(
+        try fitImage(large, resize: true, maxEdge: 2000, maxBytes: limit))
+      XCTAssertEqual(fitted.type, type)
+      XCTAssertEqual(size(of: fitted.data), [2000, 1000])
+      XCTAssertNil(try fitImage(large, resize: false, maxEdge: 2000, maxBytes: limit))
+      XCTAssertNil(
+        try fitImage(
+          picture(800, 400, as: type), resize: true, maxEdge: 2000, maxBytes: limit))
+    }
+  }
+
+  func testAnImageOverTheByteLimitIsRecompressedOrRefused() throws {
+    let noisy = picture(1200, 1200, as: .png, noise: true)
+    let fitted = try XCTUnwrap(
+      try fitImage(noisy, resize: false, maxEdge: 2000, maxBytes: 1_500_000))
+    XCTAssertEqual(fitted.type, .jpeg)
+    XCTAssertLessThanOrEqual(fitted.data.count, 1_500_000)
+    XCTAssertThrowsError(try fitImage(noisy, resize: true, maxEdge: 2000, maxBytes: 100)) {
+      XCTAssertEqual($0 as? ImageFitFailure, .tooLarge)
+    }
+    XCTAssertThrowsError(
+      try fitImage(Data([1, 2, 3]), resize: true, maxEdge: 2000, maxBytes: 100)
+    ) { XCTAssertEqual($0 as? ImageFitFailure, .unreadable) }
+  }
+
+  func testHeicPhotosBecomeJpeg() throws {
+    let photo = picture(2400, 1200, as: .heic)
+    try XCTSkipIf(photo.isEmpty, "This Mac cannot write HEIC")
+    let fitted = try XCTUnwrap(
+      try fitImage(photo, resize: true, maxEdge: 2000, maxBytes: 10 * 1024 * 1024))
+    XCTAssertEqual(fitted.type, .jpeg)
+    XCTAssertEqual(size(of: fitted.data), [2000, 1000])
   }
 }

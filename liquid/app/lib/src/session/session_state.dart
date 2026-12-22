@@ -175,6 +175,7 @@ class SessionState {
   late final ComposerDrafts composerDrafts = ComposerDrafts(
     upload: uploadAttachment,
     discard: discardAttachment,
+    resizeImages: () => chatSettings?.value.resizeImages ?? true,
     start: draftOfThread(thread.key),
     beside: main?.composerDrafts,
   );

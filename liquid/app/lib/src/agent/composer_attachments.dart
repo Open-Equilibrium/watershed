@@ -5,11 +5,14 @@ import 'package:flutter/foundation.dart';
 
 import '../rust/api/attachments.dart';
 import '../workspace/media_block.dart';
+import 'image_fit.dart';
 
 const _maxFiles = 100;
 const _maxImageBytes = 10 * 1024 * 1024;
 const _maxFileBytes = 50 * 1024 * 1024;
 const _maxImageTotalBytes = 80 * 1024 * 1024;
+const _maxImageSourceBytes = 50 * 1024 * 1024;
+final _heic = RegExp(r'\.hei[cf]$', caseSensitive: false);
 const _imageTypes = {'image/gif', 'image/jpeg', 'image/png', 'image/webp'};
 
 const attachmentOnlyPrompt =
@@ -76,7 +79,15 @@ typedef AttachmentDiscard = Future<void> Function(
 );
 
 class ComposerAttachments extends ChangeNotifier {
-  ComposerAttachments({required this.upload, required this.discard});
+  ComposerAttachments({
+    required this.upload,
+    required this.discard,
+    this.fit = fitImage,
+    this.resizeImages,
+  });
+
+  final ImageFit fit;
+  final ValueGetter<bool>? resizeImages;
 
   final AttachmentUpload upload;
   final AttachmentDiscard discard;
@@ -135,19 +146,56 @@ class ComposerAttachments extends ChangeNotifier {
   ) async {
     final refused = <String>[];
     for (final source in await sources) {
-      final reason = _refusal(_items, source.name, source.size);
+      final fits = _fits(source);
+      var reason = _refusal(_items, source.name, fits ? 1 : source.size);
       if (reason != null) {
         refused.add(reason);
         continue;
       }
-      final bytes = source.bytes ?? await File(source.path!).readAsBytes();
-      final item = _itemOf(source.name, bytes, environment);
+      var name = source.name;
+      var bytes = source.bytes ?? await File(source.path!).readAsBytes();
+      if (fits) {
+        try {
+          (name, bytes) = await _fitted(name, bytes);
+          reason = _refusal(_items, name, bytes.length);
+        } on ImageRefused catch (error) {
+          reason = switch (error.reason) {
+            ImageRefusal.unreadable => _unreadable(name),
+            ImageRefusal.tooLarge => _tooLarge(name, _maxImageBytes),
+          };
+        }
+        if (reason != null) {
+          refused.add(reason);
+          continue;
+        }
+      }
+      final item = _itemOf(name, bytes, environment);
       if (item.kind == BridgeAttachmentKind.file && source.path != null) {
         _paths[item.key] = source.path!;
       }
       _take(item, bytes);
     }
     return refused;
+  }
+
+  static bool _fits(MediaSource source) =>
+      source.size > 0 &&
+      source.size <= _maxImageSourceBytes &&
+      (_kindOf(source.name) == BridgeAttachmentKind.image ||
+          _heic.hasMatch(source.name));
+
+  Future<(String, Uint8List)> _fitted(String name, Uint8List bytes) async {
+    final fitted = await fit(
+      bytes,
+      resize: resizeImages?.call() ?? true,
+      maxBytes: _maxImageBytes,
+    );
+    if (fitted == null) return (name, bytes);
+    if (!fitted.jpeg || _mimeTypeOf(name) == 'image/jpeg') {
+      return (name, fitted.bytes);
+    }
+    final dot = name.lastIndexOf('.');
+    return ('${dot > 0 ? name.substring(0, dot) : name}.jpg', fitted.bytes);
   }
 
   List<String> addAllOrNone(
@@ -326,6 +374,12 @@ class ComposerAttachments extends ChangeNotifier {
     }
   }
 
+  static String _unreadable(String name) =>
+      "'$name' is empty or could not be read.";
+
+  static String _tooLarge(String name, int limit) =>
+      "'$name' exceeds the ${limit ~/ (1024 * 1024)} MB attachment limit.";
+
   static String? _refusal(
     List<ComposerAttachment> held,
     String name,
@@ -335,12 +389,12 @@ class ComposerAttachments extends ChangeNotifier {
     if (held.length >= _maxFiles) {
       return 'You can attach up to $_maxFiles files per message.';
     }
-    if (size == 0) return "'$name' is empty or could not be read.";
+    if (size == 0) return _unreadable(name);
     final limit = kind == BridgeAttachmentKind.image
         ? _maxImageBytes
         : _maxFileBytes;
     if (size > limit) {
-      return "'$name' exceeds the ${limit ~/ (1024 * 1024)} MB attachment limit.";
+      return _tooLarge(name, limit);
     }
     if (kind == BridgeAttachmentKind.image) {
       final images = held.where((i) => i.kind == BridgeAttachmentKind.image);
