@@ -199,6 +199,9 @@ class SessionState {
     agents.composing.value ? newAgentDraft : draftOfThread(thread.key),
   );
 
+  late final ValueNotifier<Set<String>> dismissedProblems =
+      main?.dismissedProblems ?? ValueNotifier(const {});
+
   late final AgentHostSet _agents =
       main?._agents ?? AgentHostSet(_agentsAnnounced, _rereadThreads);
 
