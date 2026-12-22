@@ -80,11 +80,13 @@ impl Projection {
             "message.updated" => {
                 let update = upsert(&mut self.messages, payload);
                 let now = &self.messages[update.index];
-                return Change::Message(update.before.is_none_or(|before| {
-                    ["text", "attachments", "context"]
-                        .iter()
-                        .any(|part| before[*part] != now[*part])
-                }));
+                let changes_a_prompt = now["role"] != "assistant"
+                    && update.before.is_none_or(|before| {
+                        ["text", "attachments", "context"]
+                            .iter()
+                            .any(|part| before[*part] != now[*part])
+                    });
+                return Change::Message(changes_a_prompt);
             }
             "provider-turn.updated" => {
                 let update = upsert(&mut self.provider_turns, payload);

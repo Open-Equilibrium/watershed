@@ -214,6 +214,36 @@ async fn live_changes_become_the_agent_events_liquid_shows() {
 }
 
 #[tokio::test]
+async fn only_a_prompt_and_no_streamed_reply_tells_that_turns_changed() {
+    let (fake, thread) = follow(
+        projection(json!({"runs": [run("r1", 1, "running", "m1")]})),
+        0,
+    )
+    .await;
+    let (_, mut events) = thread.subscribe();
+    let message =
+        |id: &str, role: &str, text: String| json!({"id": id, "role": role, "text": text});
+    let mut pieces: Vec<Value> = (1..=50)
+        .map(|n| {
+            event(
+                n,
+                "message.updated",
+                message("a1", "assistant", "word ".repeat(n as usize)),
+            )
+        })
+        .collect();
+    pieces.push(event(
+        51,
+        "message.updated",
+        message("m1", "user", "go".to_owned()),
+    ));
+    fake.push(SUBSCRIBE, pieces);
+    let seen = until_sequence(&fake, &mut events, 52).await;
+    assert_eq!(seen, [AgentEvent::TurnsChanged]);
+    assert_eq!(thread.turns()[0].prompt, "go");
+}
+
+#[tokio::test]
 async fn approval_opens_once_regardless_of_which_id_arrives_last() {
     for late_id in [false, true] {
         let (fake, thread) =
