@@ -154,11 +154,11 @@ The [Workspace core](liquid/liquid-core/src/mutation.rs) enforces these rules on
 
 ### Private texts
 
-Liquid keeps stashed prompts with their files, recent searches and unsent line comments as private texts: one file each in `private-text` of its settings folder. AES-256-GCM (AWS-LC) seals each with a fresh random nonce per write and its name as associated data; the 256-bit key is an entry of its own in the OS keystore.
+Liquid keeps stashed prompts with their files, recent searches, unsent line comments and each thread's open panel tabs (web and file addresses, never page or terminal contents) as private texts: one file each in `private-text` of its settings folder. AES-256-GCM (AWS-LC) seals each with a fresh random nonce per write and its name as associated data; the 256-bit key is an entry of its own in the OS keystore.
 
 - **Protects** content on the disk, in backups and from other accounts, and detects a changed, foreign or swapped file. Liquid shows none of such a file, renames it to `….unreadable-<n>`, says so and starts that text empty. Writes replace a file whole. Only the owner may open folder and files, on Windows by the access list Meta-Harness sets on its own data too.
 - **Does not protect** against programs of the same account ([account risk](#accepted-account-risk)): they can delete a file or put back an older one unnoticed, and read the texts in Liquid's memory. Names, sizes, number and times of the files stay visible. Deleting a file does not erase it from backups or the drive, the earlier plaintext comments included. Losing the key loses the texts.
-- **Without the keystore** Liquid writes no private text and never falls back to plaintext. ⌘S refuses and leaves the composer as it is; searches and comments stay in memory, and notices say that the comments last only until Liquid quits and that cleared searches may come back.
+- **Without the keystore** Liquid writes no private text and never falls back to plaintext. ⌘S refuses and leaves the composer as it is; searches, comments and panel tabs stay in memory, and notices say that the comments last only until Liquid quits and that cleared searches may come back.
 - **Limits.** 100 prompts, 100 MB per prompt with its files and 200 MB together; at a limit ⌘S refuses and drops nothing. Unsent line comments take 4 MB together; beyond that the last saved copy stays, without those sent or discarded since, and a notice says that the newest last only until Liquid quits. One Liquid session at a time holds the folder.
 
 ### Accepted account risk
