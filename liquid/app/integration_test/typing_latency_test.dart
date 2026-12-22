@@ -27,6 +27,7 @@ void main() {
 
   testWidgets('typing in a long Page', (tester) async {
     preventAppNap();
+    tester.testTextInput.register();
     final stem = RustLib.kDefaultExternalLibraryLoaderConfig.stem;
     await RustLib.init(
       externalLibrary: ExternalLibrary.open(
@@ -36,8 +37,8 @@ void main() {
     final dir = Directory.systemTemp.createTempSync('liquid-typing-');
     final workspace = await LiquidWorkspace.open(dir: dir.path);
     final state = WorkspaceState(workspace);
-    await state.start();
-    final open = state.open.value!;
+    final open = (await state.start())!;
+    state.open.value = open;
     String? after;
     for (var index = 0; index < blocks; index++) {
       final added = await state.apply(
@@ -63,6 +64,9 @@ void main() {
     await tester.tap(field);
     await tester.pumpAndSettle();
     final editor = tester.state<SectionEditorState>(field);
+    editor.focus.requestFocus();
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.hasAnyClients, isTrue);
     var typed = editor.model.paras.single.text;
     expect(typed, startsWith('Paragraph 0 '));
 
