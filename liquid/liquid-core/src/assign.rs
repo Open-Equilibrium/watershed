@@ -474,6 +474,12 @@ impl<S: Store> Workspace<S> {
         self.keep_start(&kept)
     }
 
+    pub fn retry_start(&mut self, id: &str) -> Result<(), Error> {
+        let mut kept = self.kept_start(id)?.ok_or(Error::NotFound)?;
+        kept.state = StartState::Asked;
+        self.keep_start(&kept)
+    }
+
     pub fn accept_start(
         &mut self,
         id: &str,

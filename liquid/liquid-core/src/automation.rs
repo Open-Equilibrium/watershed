@@ -1054,6 +1054,16 @@ impl<S: Store> Workspace<S> {
                             None,
                         )?;
                         changed.push(Changed::Workspace);
+                    } else if worker.agent.is_none()
+                        && self.granted(&worker.host, &worker.thread)?
+                    {
+                        self.write_agent_grant_state(
+                            &worker.host,
+                            &worker.thread,
+                            crate::GrantState::Revoked,
+                        )?;
+                        self.end_unlive_checks();
+                        changed.push(Changed::Workspace);
                     }
                     last.assigned += 1;
                 }

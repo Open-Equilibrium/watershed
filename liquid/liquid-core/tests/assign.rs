@@ -240,6 +240,20 @@ fn a_refused_start_writes_nothing_and_a_second_press_keeps_the_thread_to_look_up
 }
 
 #[test]
+fn a_refused_start_is_asked_for_again_without_the_trigger() {
+    let mut t = Tickets::on();
+    let start = t.started("t1");
+    t.w.refuse_start(&start, "no such folder").unwrap();
+    t.w.retry_start(&start).unwrap();
+    let again = t.w.starts().unwrap().remove(0);
+    assert_eq!(
+        (again.state, again.thread.as_deref()),
+        (StartState::Asked, Some("t1"))
+    );
+    assert!(t.w.retry_start("gone").is_err());
+}
+
+#[test]
 fn an_order_names_the_threads_row_again_even_after_undo() {
     let mut t = Tickets::on();
     t.press();
@@ -366,6 +380,25 @@ fn a_thread_on_another_host_or_of_a_persistent_agent_gets_no_grant() {
         .unwrap();
     assert_eq!(t.worker().unwrap().agent.unwrap().name, "Builder");
     assert!(t.w.agent_grants().unwrap().is_empty());
+}
+
+#[test]
+fn a_thread_that_goes_on_under_a_step_without_access_loses_its_grant() {
+    let mut t = Tickets::on();
+    t.accepted("t1");
+    assert!(t.agent_adds_a_row("t1"));
+    let mut setup = t.stored().setup;
+    let Step::Assign(assign) = &mut setup.steps[0] else {
+        panic!("the step")
+    };
+    let Assignee::Thread(thread) = &mut assign.to else {
+        panic!("a new thread")
+    };
+    thread.access = None;
+    t.change(setup);
+    t.accepted("t1");
+    assert_eq!(t.w.agent_grants().unwrap()[0].state, GrantState::Revoked);
+    assert!(!t.agent_adds_a_row("t1"));
 }
 
 #[test]

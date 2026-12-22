@@ -196,6 +196,10 @@ impl LiquidWorkspace {
         self.change_start(|workspace| workspace.refuse_start(&start, &reason))
     }
 
+    pub fn retry_start(&self, start: String) -> Result<(), String> {
+        self.change_start(|workspace| workspace.retry_start(&start))
+    }
+
     pub fn drop_start(&self, start: String) -> Result<(), String> {
         self.change_start(|workspace| workspace.drop_start(&start))
     }
