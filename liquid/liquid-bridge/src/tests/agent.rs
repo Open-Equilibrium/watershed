@@ -108,6 +108,8 @@ fn send(session: &AgentSession, prompt: &str) {
             Vec::new(),
             Vec::new(),
             Vec::new(),
+            false,
+            false,
         )
         .expect("sent");
 }
@@ -117,6 +119,14 @@ fn turn_ended(event: &BridgeEvent) -> bool {
         event.kind,
         BridgeEventKind::TurnCompleted | BridgeEventKind::TurnAborted
     )
+}
+
+fn follows(snapshot: &BridgeSnapshot, event: &BridgeEvent) -> bool {
+    event.sequence > snapshot.sequence
+        || event
+            .activity
+            .as_ref()
+            .is_some_and(|activity| activity.revision > snapshot.activity.revision)
 }
 
 fn follow_until(
@@ -132,7 +142,7 @@ fn follow_until(
     while !done(session, &snapshot, &events) {
         let event =
             next_before(&receiver, deadline).expect("the session goes on before its deadline");
-        assert!(event.sequence > snapshot.sequence || event.kind == BridgeEventKind::FellBehind);
+        assert!(event.kind == BridgeEventKind::FellBehind || follows(&snapshot, &event));
         events.push(event);
         session.confirm_applied(i64::try_from(events.len()).expect("count"));
     }
@@ -451,7 +461,7 @@ fn an_event_stream_takes_the_subscription_it_names() {
         .recv_timeout(Duration::from_secs(60))
         .expect("the first subscription's events");
     assert!(
-        first.snapshot.sequence < event.sequence && event.sequence <= second.snapshot.sequence,
+        follows(&first.snapshot, &event) && !follows(&second.snapshot, &event),
         "{event:?} is not between the snapshots"
     );
     assert!(
@@ -676,6 +686,8 @@ fn the_details_card_reads_and_acts_on_a_session_through_the_bridge() {
         Vec::new(),
         Vec::new(),
         Vec::new(),
+        false,
+        false,
     )
     .expect("sent");
     until(|| {
@@ -727,6 +739,8 @@ fn a_side_chat_hangs_on_its_thread_and_goes_only_while_nothing_was_asked_in_it()
         Vec::new(),
         Vec::new(),
         Vec::new(),
+        false,
+        false,
     )
     .expect("sent");
     assert!(!project.delete_unused(asked.clone()).expect("closed"));
@@ -749,6 +763,8 @@ fn a_side_chat_hangs_on_its_thread_and_goes_only_while_nothing_was_asked_in_it()
                 thread: asked,
                 title: "Side chat".to_owned(),
             }],
+            false,
+            false,
         )
         .expect("a message with the side chat added");
     until(|| {
@@ -870,6 +886,8 @@ fn queued_behind_a_running_turn(project: &AgentProject, prompt: &str) -> AgentSe
             Vec::new(),
             Vec::new(),
             Vec::new(),
+            false,
+            false,
         )
         .expect("queued");
     until(|| {
@@ -1062,14 +1080,14 @@ fn git_switches_commits_pulls_pushes_and_initializes_through_the_bridge() {
     assert!(git.resolve_pull_request("#1".to_owned()).is_err());
     assert!(git.check_out_pull_request("#1".to_owned(), false).is_err());
     assert!(git.pull_request_files(1, None).is_err());
-    assert!(git.pull_request_timeline(1).is_err());
+    assert!(git.pull_request_activity(1).is_err());
     for verdict in [
         BridgeReviewVerdict::Comment,
         BridgeReviewVerdict::Approve,
         BridgeReviewVerdict::RequestChanges,
     ] {
         assert!(
-            git.submit_pull_request_review(1, verdict, "Hi".to_owned(), Vec::new())
+            git.submit_pull_request_review(1, verdict, "Hi".to_owned(), Vec::new(), None)
                 .is_err()
         );
     }
@@ -1252,8 +1270,15 @@ fn a_host_keeps_its_settings_favorites_and_models_through_the_bridge() {
         .expect("writer model saved");
     assert_eq!(
         host.source_control_writer_model().expect("writer model"),
-        Some(choice)
+        Some(choice.clone())
     );
+    host.set_fallback_model(Some(choice.clone()))
+        .expect("fallback model saved");
+    assert_eq!(
+        host.fallback_model().expect("fallback model"),
+        Some(choice.clone())
+    );
+    assert_eq!(host.model_fallback(choice).expect("no limit"), None);
     host.set_source_control_writer_model(None)
         .expect("writer model cleared");
     assert_eq!(
@@ -1311,6 +1336,14 @@ fn a_session_reads_searches_attaches_and_drives_a_terminal_through_the_bridge() 
         Ok(BridgeEventKind::ThreadsChanged)
     );
     host.thread_changes_stop();
+
+    let (sender, noticed) = std::sync::mpsc::channel();
+    host.notices_with(move |notices| sender.send(notices).is_ok())
+        .expect("the notices open");
+    noticed
+        .recv_timeout(Duration::from_secs(20))
+        .expect("the host tells its notices at once");
+    host.notices_stop();
 
     let matches = host
         .search_threads("append".to_owned())

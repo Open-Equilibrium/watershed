@@ -5,6 +5,7 @@ import '../agent/composer_attachments.dart';
 import '../rust/api/session.dart';
 import '../text.dart';
 import 'assistant_citation.dart';
+import 'send_intent.dart';
 
 typedef TakenDraft = ({DraftKey key, String text, AssistantCitation? reply});
 
@@ -29,7 +30,7 @@ class _KeptDrafts {
   final files = <DraftKey, ComposerAttachments>{};
   final reviews = <DraftKey, ValueNotifier<List<BridgeReviewComment>>>{};
   final replies = <DraftKey, AssistantCitation>{};
-  final threads = <DraftKey, ValueNotifier<List<BridgeThreadReference>>>{};
+  final intents = <DraftKey, SendIntent>{};
   final dropped = <DraftKey>{};
   final live = <ComposerDrafts>{};
 }
@@ -38,6 +39,7 @@ class ComposerDrafts extends ChangeNotifier {
   ComposerDrafts({
     required this.upload,
     required this.discard,
+    this.resizeImages,
     DraftKey start = const (environment: null, thread: null, newAgent: false),
     ComposerDrafts? beside,
   }) : _key = start,
@@ -48,6 +50,7 @@ class ComposerDrafts extends ChangeNotifier {
 
   final AttachmentUpload upload;
   final AttachmentDiscard discard;
+  final ValueGetter<bool>? resizeImages;
   TextEditingController Function(TextEditingValue value) _create =
       TextEditingController.fromValue;
   var _composer = TextEditingController();
@@ -103,8 +106,8 @@ class ComposerDrafts extends ChangeNotifier {
   ValueNotifier<List<BridgeReviewComment>> reviewsOf(DraftKey key) =>
       _reviews.putIfAbsent(key, () => ValueNotifier(const []));
 
-  ValueNotifier<List<BridgeThreadReference>> threadsOf(DraftKey key) =>
-      _kept.threads.putIfAbsent(key, () => ValueNotifier(const []));
+  SendIntent intentOf(DraftKey key) =>
+      _kept.intents.putIfAbsent(key, SendIntent.new);
 
   AssistantCitation? get reply => _replies[_key];
 
@@ -209,8 +212,11 @@ class ComposerDrafts extends ChangeNotifier {
     notifyListeners();
   }
 
-  ComposerAttachments _newFiles() =>
-      ComposerAttachments(upload: upload, discard: discard);
+  ComposerAttachments _newFiles() => ComposerAttachments(
+    upload: upload,
+    discard: discard,
+    resizeImages: resizeImages,
+  );
 
   void _keepFiles(DraftKey target, ComposerAttachments files) {
     if (files.idle || _dropped.contains(target)) {
@@ -226,12 +232,15 @@ class ComposerDrafts extends ChangeNotifier {
     _storedFiles.remove(key)?.clear();
     _reviews.remove(key);
     _replies.remove(key);
-    _kept.threads.remove(key);
+    _kept.intents.remove(key);
   }
 
   void rekey(DraftKey from, DraftKey to) {
     if (from == to) return;
     if (_replies.remove(from) case final reply?) _replies[to] = reply;
+    if (_kept.intents.remove(from) case final intent?) {
+      _kept.intents[to] = intent;
+    }
     if (_reviews.remove(from) case final reviews?) _reviews[to] = reviews;
     if (_key == from) {
       _stored.remove(to);

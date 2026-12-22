@@ -207,12 +207,14 @@ abstract class ThreadBeside extends ChangeNotifier {
     sync();
   }
 
-  Future<void> openInMain() async {
+  Future<bool> openInMain() async {
     final listed = this.listed;
-    if (listed == null) return;
+    if (listed == null) return false;
     main.showThread?.call();
-    if (main.isOpenThread(listed)) return;
-    await main.openListed(listed, inMain: true);
+    if (!main.isOpenThread(listed)) {
+      await main.openListed(listed, inMain: true);
+    }
+    return main.isOpenThread(listed);
   }
 
   @protected

@@ -192,6 +192,7 @@ fn routine(mut args: &[&str]) -> Result<NewRoutine, String> {
         }),
         prompt,
         schedule,
+        delivery: Default::default(),
     })
 }
 

@@ -21,6 +21,7 @@ import 'package:liquid/src/rust/api/files.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/session/backend.dart';
 import 'package:liquid/src/theme/theme.dart';
+import 'package:liquid/src/theme/tokens.g.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 import 'package:liquid/src/workspace/pdf_pages.dart';
 
@@ -546,6 +547,39 @@ void main() {
     files.open('long.dart', line: 120);
     await tester.pumpAndSettle();
     expect(position().pixels, greaterThan(0));
+  });
+
+  testWidgets('with larger text a file opens at the line asked for, and its '
+      'rows are as tall as their text', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final text = [for (var i = 1; i <= 200; i++) 'line $i'].join('\n');
+    for (final readOnly in [false, true]) {
+      final session = FakeSession()..files['long.dart'] = text;
+      if (readOnly) session.readOnlyFiles.add('long.dart');
+      final files = FilesController();
+      await _pump(tester, session, files);
+      files.open('long.dart', line: 120);
+      await tester.pumpAndSettle();
+      final position = tester
+          .stateList<ScrollableState>(
+            find.descendant(
+              of: find.byType(FilesPanel),
+              matching: find.byType(Scrollable),
+            ),
+          )
+          .map((scrollable) => scrollable.position)
+          .firstWhere(
+            (position) =>
+                position.axis == Axis.vertical && position.maxScrollExtent > 0,
+          );
+      final row = 2 * WsMetrics.lhMono;
+      expect(position.pixels, moreOrLessEquals(119 * row, epsilon: 1));
+      expect(
+        position.maxScrollExtent + position.viewportDimension,
+        greaterThanOrEqualTo(200 * row),
+      );
+    }
   });
 
   testWidgets('a save queued behind one that found a change on disk is '

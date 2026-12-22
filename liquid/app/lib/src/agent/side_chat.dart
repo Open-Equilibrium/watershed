@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../after_build.dart';
 import '../controls.dart';
+import '../diff/diff_settings.dart';
 import '../listening.dart';
 import '../owned_subtree.dart';
 import '../rust/api/conversation.dart';
@@ -96,7 +97,10 @@ class SideChatPane extends StatefulWidget {
     required this.side,
     required this.composerFocus,
     required this.takesFocus,
+    required this.diffSettings,
     required this.onOpenDiff,
+    required this.onRun,
+    required this.onOpenTerminal,
     required this.onClose,
     this.cards,
     this.chatSettings,
@@ -106,7 +110,10 @@ class SideChatPane extends StatefulWidget {
   final SideChat side;
   final FocusNode composerFocus;
   final ValueGetter<bool> takesFocus;
+  final DiffSettingsController diffSettings;
   final ValueChanged<int> onOpenDiff;
+  final ValueChanged<String> onRun;
+  final ValueChanged<String> onOpenTerminal;
   final VoidCallback onClose;
   final AgentCards? cards;
   final ChatSettingsController? chatSettings;
@@ -152,7 +159,7 @@ class _SideChatPaneState extends State<SideChatPane> with Listening {
   }
 
   void _addToChat() {
-    final added = _side.main.thread.addedThreads;
+    final added = _side.main.thread.intent.threads;
     final at = _side.conversation;
     added.value = [
       for (final thread in added.value)
@@ -269,7 +276,10 @@ class _SideChatPaneState extends State<SideChatPane> with Listening {
         composerFocus: widget.composerFocus,
         finding: _finding,
         shown: () => _focus.hasFocus,
+        diffSettings: widget.diffSettings,
         onOpenDiff: widget.onOpenDiff,
+        onRun: widget.onRun,
+        onOpenTerminal: widget.onOpenTerminal,
         cards: widget.cards,
         chatSettings: widget.chatSettings,
         openCode: widget.openCode,

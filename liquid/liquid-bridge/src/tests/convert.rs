@@ -1,12 +1,14 @@
 use meta_harness_core::{
     AgentEvent, ApprovalOption, Attached, Attachment, AttachmentKind, BranchChanges,
-    BranchPullRequest, ChangedFile, ChatEvent, ChatEventKind, Context, FileAsset, FileOperation,
-    GitStatus, GuideAttention, GuideExcerpt, GuideFile, GuideNote, GuideRun, GuideStop, HtmlRender,
-    ItemDetail, ItemId, ItemKind, ItemStatus, LineCount, ModelChoice, ModelUsage, OptionValue,
-    PendingRequest, PullRequestCheck, PullRequestDetail, PullRequestFile, PullRequestSummary,
-    Question, Request, RequestId, ReviewGuide, ReviewGuideState, ReviewPosition, ReviewThread,
-    SecretField, SecretRequest, Statistics, StepStatus, TaskStep, ThreadComment, ThreadEvent,
-    TimelineEvent, ToolAction, ToolCalls, ToolUse, TurnId, TurnStatistics, Usage,
+    BranchPullRequest, ChangedFile, ChatEvent, ChatEventKind, CompactFirst, Context, FileAsset,
+    FileOperation, GitStatus, GuideAttention, GuideExcerpt, GuideFile, GuideNote, GuideRun,
+    GuideStop, HtmlRender, ItemDetail, ItemId, ItemKind, ItemStatus, LineCount, ModelChoice,
+    ModelUsage, OptionValue, PendingRequest, PromptSuggestion, PullRequestCheck, PullRequestDetail,
+    PullRequestFile, PullRequestLabel, PullRequestSummary, Question, Reaction, Request, RequestId,
+    ReviewGuide, ReviewGuideState, ReviewPosition, ReviewThread, SecretField, SecretRequest,
+    SetupPhase, SetupScript, SetupStage, SetupStageKind, SetupStatus, Statistics, StepStatus,
+    TaskStep, ThreadActivity, ThreadComment, ThreadEvent, ThreadFailure, TimelineEvent, ToolAction,
+    ToolCalls, ToolUse, TurnId, TurnStatistics, Usage, WorktreeSetup,
 };
 
 use crate::api::events::{
@@ -16,9 +18,9 @@ use crate::api::events::{
 };
 use crate::api::files::BridgeFileAsset;
 use crate::api::git::{
-    BridgeBranchPullRequest, BridgeGitStatus, BridgeGuideExcerpt, BridgeGuideRun, BridgeLineSide,
-    BridgePullRequestCheck, BridgePullRequestFile, BridgePullRequestSummary, BridgeReviewPosition,
-    BridgeTimelineEvent,
+    BridgeBranchPullRequest, BridgeGitStatus, BridgeGuideExcerpt, BridgeGuideRun, BridgeLineCount,
+    BridgeLineSide, BridgePullRequestCheck, BridgePullRequestFile, BridgePullRequestSummary,
+    BridgeReaction, BridgeReviewPosition, BridgeTimelineEvent,
 };
 use crate::api::session::BridgeSecretValue;
 use crate::api::thread::{BridgeContext, BridgeModelUsage, BridgeToolCalls, BridgeTurnStatistics};
@@ -157,11 +159,20 @@ fn approvals_and_questions_write_out_the_hidden_characters_the_chat_shows() {
             kind: "command".to_owned(),
             prompt: "rm\u{202E}x\nls".to_owned(),
             reason: Some("why\u{2066}".to_owned()),
-            options: vec![ApprovalOption {
-                decision: "accept".to_owned(),
-                label: "Allow\u{200B}".to_owned(),
-                warning: Some("careful\u{202E}\nnow".to_owned()),
-            }],
+            options: vec![
+                ApprovalOption {
+                    decision: "accept".to_owned(),
+                    label: "Allow\u{200B}".to_owned(),
+                    warning: Some("careful\u{202E}\nnow".to_owned()),
+                    scope: Some("project".to_owned()),
+                },
+                ApprovalOption {
+                    decision: "acceptForSession".to_owned(),
+                    label: "Always allow".to_owned(),
+                    warning: None,
+                    scope: None,
+                },
+            ],
         },
     });
     let approval = request.approval.expect("the approval");
@@ -170,6 +181,8 @@ fn approvals_and_questions_write_out_the_hidden_characters_the_chat_shows() {
         "a prompt keeps its line breaks"
     );
     assert_eq!(approval.reason.as_deref(), Some("why<U+2066>"));
+    assert!(approval.options[0].for_project);
+    assert!(!approval.options[1].for_project);
     assert_eq!(approval.options[0].label, "Allow<U+200B>");
     assert_eq!(
         approval.options[0].warning.as_deref(),
@@ -478,6 +491,13 @@ fn a_pull_request_file_and_timeline_event_cross_with_hidden_characters_written_o
         author: Some("octo\u{200b}".to_owned()),
         text: "Looks\u{202e} good".to_owned(),
         state: Some("APPROVED".to_owned()),
+        id: Some("r1".to_owned()),
+        reactions: vec![Reaction {
+            content: "heart".to_owned(),
+            count: 1,
+            actors: vec!["an\u{200b}n".to_owned()],
+            mine: false,
+        }],
     });
     assert_eq!(
         event,
@@ -488,6 +508,13 @@ fn a_pull_request_file_and_timeline_event_cross_with_hidden_characters_written_o
             author: Some("octo<U+200B>".to_owned()),
             text: "Looks<U+202E> good".to_owned(),
             state: Some("APPROVED".to_owned()),
+            id: Some("r1".to_owned()),
+            reactions: Some(vec![BridgeReaction {
+                content: "heart".to_owned(),
+                count: 1,
+                actors: vec!["an<U+200B>n".to_owned()],
+                mine: false,
+            }]),
         }
     );
 }
@@ -512,6 +539,12 @@ fn a_pull_request_list_entry_crosses_with_its_author_and_branches_with_hidden_ch
         created: "2026-11-15T10:00:00.000Z".to_owned(),
         labels: vec!["bug\u{202e}".to_owned()],
         review_requested: true,
+        conflicting: true,
+        authored: false,
+        lines: Some(LineCount {
+            added: 3,
+            removed: 1,
+        }),
     });
     assert_eq!(
         summary,
@@ -532,6 +565,12 @@ fn a_pull_request_list_entry_crosses_with_its_author_and_branches_with_hidden_ch
             created: Some("2026-11-15T10:00:00.000Z".to_owned()),
             labels: Some(vec!["bug<U+202E>".to_owned()]),
             review_requested: Some(true),
+            conflicting: Some(true),
+            authored: Some(false),
+            lines: Some(BridgeLineCount {
+                added: 3,
+                removed: 1,
+            }),
         }
     );
 }
@@ -564,15 +603,47 @@ fn a_pull_request_crosses_with_its_checks_action_and_prompts_with_hidden_charact
         action: Some("fix".to_owned()),
         merge_method: "merge".to_owned(),
         merge_methods: vec!["merge".to_owned(), "squash".to_owned()],
+        default_merge_method: Some("squash".to_owned()),
         auto_merge: Some(false),
         auto_merge_method: None,
         head_sha: Some("abc1234".to_owned()),
         abilities: meta_harness_core::PullRequestAbilities {
             edit_comment: true,
+            edit: false,
+            label: Some(false),
+            verdicts: vec!["approve".to_owned()],
+            workflow_approvals: 2,
             ..Default::default()
         },
+        author: Some("octo\u{200b}".to_owned()),
+        viewer: Some("ann".to_owned()),
+        reviewers: vec!["b\u{202e}o".to_owned()],
+        labels: vec![PullRequestLabel {
+            name: "bug\u{200b}".to_owned(),
+            color: Some("d73a4a".to_owned()),
+        }],
+        review_decision: Some("approved".to_owned()),
     });
+    let can = detail.can.expect("the abilities cross");
+    assert_eq!(
+        (
+            can.edit,
+            can.label,
+            can.request_reviewers,
+            can.workflow_approvals
+        ),
+        (false, Some(false), None, 2)
+    );
+    assert_eq!(can.verdicts, ["approve"]);
+    assert_eq!(detail.raw_title.as_deref(), Some("Add\u{200b}it"));
+    assert_eq!(detail.raw_body.as_deref(), Some("Adds\u{202e}it.\n"));
+    assert_eq!(detail.author.as_deref(), Some("octo<U+200B>"));
+    assert_eq!(detail.viewer.as_deref(), Some("ann"));
+    assert_eq!(detail.reviewers.unwrap(), ["b<U+202E>o"]);
+    assert_eq!(detail.labels.unwrap()[0].name, "bug<U+200B>");
+    assert_eq!(detail.review_decision.as_deref(), Some("approved"));
     assert_eq!(detail.merge_methods, ["merge", "squash"]);
+    assert_eq!(detail.default_merge_method.as_deref(), Some("squash"));
     assert_eq!(
         (
             detail.auto_merge,
@@ -623,6 +694,7 @@ fn a_review_thread_crosses_with_hidden_characters_written_out_and_keeps_its_host
             body: "Fix\u{202e} this".to_owned(),
             at: "2026-12-01T10:00:00.000Z".to_owned(),
             can_edit: true,
+            reactions: Vec::new(),
         }],
         comment_count: 1,
         more: None,
@@ -887,11 +959,13 @@ fn a_step_an_event_and_a_declined_end_cross_with_what_they_did() {
                     size_bytes: 1,
                 }],
                 sizes: Vec::new(),
+                fresh_session: true,
             },
         },
     )
     .item
     .expect("the declined item");
+    assert!(declined.fresh_session);
     let file = declined.files[0].clone();
     assert_eq!(
         (&*file.name, &*file.shown),
@@ -963,4 +1037,66 @@ fn a_model_choice_keeps_which_options_are_switched_on_or_off() {
     let shown = convert::model_choice(&choice);
     assert_eq!(shown.values, ["true", "false"]);
     assert_eq!(convert::to_model_choice(shown).unwrap(), choice);
+}
+
+#[test]
+fn what_a_thread_waits_on_or_failed_with_crosses_with_its_hidden_characters_shown() {
+    let activity = ThreadActivity {
+        suggestion: Some(PromptSuggestion {
+            run: "r".to_owned(),
+            text: "Run\nit\u{202E}".to_owned(),
+        }),
+        compact_first: Some(CompactFirst {
+            tokens: 210_000,
+            from_ms: 5,
+        }),
+        setup: Some(WorktreeSetup {
+            phase: SetupPhase::Failed,
+            started_ms: Some(1),
+            ended_ms: Some(2),
+            branch: Some("t3/a\u{200B}".to_owned()),
+            base: Some("main".to_owned()),
+            worktree: None,
+            script: Some(SetupScript {
+                name: "Install".to_owned(),
+                command: "npm ci".to_owned(),
+                terminal: "setup-1".to_owned(),
+            }),
+            stages: vec![SetupStage {
+                kind: SetupStageKind::Script,
+                status: SetupStatus::Failed,
+                started_ms: Some(1),
+                ended_ms: None,
+                percent: Some(40),
+                detail: None,
+                tail: vec!["no\u{202E}".to_owned()],
+            }],
+            error: Some("Exit 1".to_owned()),
+            handed_off: true,
+        }),
+        failure: Some(ThreadFailure {
+            message: "No credit\u{202E}".to_owned(),
+            detail: None,
+            source: "e@1".to_owned(),
+        }),
+        revision: 3,
+        ..ThreadActivity::default()
+    };
+    let shown = sequenced(
+        1,
+        AgentEvent::ActivityChanged {
+            activity: Box::new(activity),
+        },
+    )
+    .activity
+    .expect("the activity");
+    assert_eq!(shown.revision, 3);
+    assert_eq!(shown.suggestion.unwrap().text, "Run\nit<U+202E>");
+    assert_eq!(shown.compact_first.unwrap().from_ms, 5);
+    assert_eq!(shown.failure.unwrap().message, "No credit<U+202E>");
+    let setup = shown.setup.unwrap();
+    assert_eq!(setup.branch.as_deref(), Some("t3/a<U+200B>"));
+    assert_eq!(setup.script.unwrap().terminal, "setup-1");
+    assert_eq!(setup.stages[0].tail, ["no<U+202E>"]);
+    assert!(setup.handed_off);
 }

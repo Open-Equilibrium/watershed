@@ -41,6 +41,7 @@ class ThreadsMenu {
   }
 
   Future<void> _delete(List<HostThread> threads) async {
+    if (!asksBeforeDelete(state)) return _run(state.deleteThreads(threads));
     final confirmed = await showOwnedDialog<bool>(
       context: context,
       builder: (context) => DangerDialog(

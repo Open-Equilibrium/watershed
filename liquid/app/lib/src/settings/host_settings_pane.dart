@@ -47,6 +47,15 @@ BridgeHostSettings applyHostSettingsPatch(
   worktreeUnchanged: patch.worktreeUnchanged ?? settings.worktreeUnchanged,
   worktreePolicyOverrides: settings.worktreePolicyOverrides,
   workflows: patch.workflows ?? settings.workflows,
+  autoUpdateProviders:
+      patch.autoUpdateProviders ?? settings.autoUpdateProviders,
+  mergeMethod: patch.mergeMethod ?? settings.mergeMethod,
+  removeAgentCredits: patch.removeAgentCredits ?? settings.removeAgentCredits,
+  gitFetchSeconds: patch.gitFetchSeconds ?? settings.gitFetchSeconds,
+  continueAfterRestarts:
+      patch.continueAfterRestarts ?? settings.continueAfterRestarts,
+  keepAwake: patch.keepAwake ?? settings.keepAwake,
+  suggestPrompts: patch.suggestPrompts ?? settings.suggestPrompts,
 );
 
 class LiveHost extends InheritedWidget {

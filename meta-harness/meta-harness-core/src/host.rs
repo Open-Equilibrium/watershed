@@ -6,9 +6,14 @@ use futures_util::FutureExt;
 use serde_json::{Value, json};
 
 mod attachments;
+pub(crate) mod github_accounts;
+pub(crate) mod model_fallback;
+pub(crate) mod notices;
 pub(crate) mod project_settings;
 pub(crate) mod projects;
 pub(crate) mod provider_status;
+pub(crate) mod provider_update;
+pub(crate) mod tool_approvals;
 pub(crate) mod usage;
 pub(crate) mod workflows;
 
@@ -40,6 +45,7 @@ pub struct Host {
     server: tokio::sync::Mutex<Server>,
     pub(crate) client: Client,
     origin: String,
+    account_edits: tokio::sync::Mutex<()>,
 }
 
 pub(crate) fn each(value: &Value) -> impl Iterator<Item = &Value> {
@@ -57,6 +63,7 @@ impl Host {
             origin: server.origin.clone(),
             server: tokio::sync::Mutex::new(server),
             client,
+            account_edits: tokio::sync::Mutex::default(),
         })
     }
 
@@ -522,10 +529,8 @@ pub struct HostThread {
     pub thread: ThreadSummary,
 }
 
-const TERMINALS: &str = "subscribeTerminalMetadata";
+pub(crate) const TERMINALS: &str = "subscribeTerminalMetadata";
 const CHANGES_SETTLE: Duration = Duration::from_millis(500);
-const TERMINALS_RETRY: Duration = Duration::from_secs(1);
-const TERMINALS_RETRY_MOST: Duration = Duration::from_secs(60);
 
 fn undo_commands(thread: &str, action: Undoable, before: &Placement, now: u64) -> Vec<Value> {
     let mut pin = json!({"type": "thread.pin", "threadId": thread});
@@ -585,6 +590,8 @@ pub(crate) fn thread_summary(t: &Value, children: Option<Asks>) -> ThreadSummary
         placement: thread_placement::of(t, children),
         regenerating_title: !t["titleRegeneration"].is_null(),
         pull_request: crate::git::pull_request::of_thread(t),
+        links: crate::git::pull_request::links_of(t),
+        issues: crate::git::issue::linked_to(t),
         signals: thread_signals::of(t),
     }
 }
@@ -698,25 +705,11 @@ pub(crate) async fn thread_changes(client: &Client) -> Result<crate::Watch<()>, 
         };
         tokio::select! {
             () = follow_shells => {}
-            () = follow_terminals(&client, &changed) => {}
+            () = client.follow(TERMINALS, json!({}), |_| changed.notify_one()) => {}
             () = tell => {}
         }
     });
     Ok(crate::Watch::of(latest, task))
-}
-
-async fn follow_terminals(client: &Client, changed: &tokio::sync::Notify) {
-    let mut pause = TERMINALS_RETRY;
-    loop {
-        if let Ok(mut terminals) = client.stream(TERMINALS, json!({})).await {
-            while terminals.recv().await.is_some() {
-                pause = TERMINALS_RETRY;
-                changed.notify_one();
-            }
-        }
-        tokio::time::sleep(pause).await;
-        pause = (pause * 2).min(TERMINALS_RETRY_MOST);
-    }
 }
 
 fn threads_of(snapshot: &Value) -> Vec<HostThread> {
@@ -765,6 +758,10 @@ pub struct ThreadSummary {
     #[serde(default)]
     pub pull_request: Option<crate::ThreadPullRequest>,
     #[serde(default)]
+    pub links: Vec<crate::LinkedPullRequest>,
+    #[serde(default)]
+    pub issues: Vec<crate::LinkedIssue>,
+    #[serde(default)]
     pub signals: Signals,
 }
 
@@ -804,6 +801,10 @@ pub enum ThreadChange {
         title: String,
     },
     UnlinkIssue(crate::IssueRef),
+    LinkPullRequest {
+        url: String,
+    },
+    UnlinkPullRequest(crate::PullRequestKey),
     Undo {
         action: Undoable,
         before: Placement,
@@ -1231,6 +1232,22 @@ impl Project {
             ThreadChange::UnlinkIssue(reference) => {
                 let mut command = reference.link_fields();
                 command["type"] = json!("thread.issue.unlink");
+                command["threadId"] = json!(thread);
+                command
+            }
+            ThreadChange::LinkPullRequest { url } => {
+                let mut command = crate::PullRequestKey::of_url(url)
+                    .ok_or("This is not the address of a pull request.")?
+                    .link_fields();
+                command["type"] = json!("thread.pull-request.link");
+                command["threadId"] = json!(thread);
+                command["url"] = json!(url.trim());
+                command["source"] = json!("manual");
+                command
+            }
+            ThreadChange::UnlinkPullRequest(key) => {
+                let mut command = key.link_fields();
+                command["type"] = json!("thread.pull-request.unlink");
                 command["threadId"] = json!(thread);
                 command
             }

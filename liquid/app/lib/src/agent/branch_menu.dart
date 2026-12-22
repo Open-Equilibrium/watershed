@@ -18,6 +18,7 @@ import 'checkout_pull_request.dart';
 import 'confirm_action.dart';
 import 'failures.dart';
 import 'session_card_rows.dart';
+import 'pull_request_lookup.dart';
 
 class BranchRow extends StatefulWidget {
   const BranchRow({super.key, required this.state});

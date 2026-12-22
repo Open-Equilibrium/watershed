@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flterm/flterm.dart' show TerminalView;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../shortcuts/keymap.dart';
@@ -229,6 +230,12 @@ class _Pane extends StatefulWidget {
 }
 
 class _PaneState extends State<_Pane> {
+  final _around = FocusNode(
+    debugLabel: 'around terminal',
+    canRequestFocus: false,
+    skipTraversal: true,
+  );
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -243,12 +250,25 @@ class _PaneState extends State<_Pane> {
     _follow(shown: Visibility.of(context));
   }
 
-  void _follow({required bool shown}) =>
-      shown ? unawaited(widget.terminal.attach()) : widget.terminal.detach();
+  void _follow({required bool shown}) {
+    widget.terminal.focus.onKeyEvent = _shortcutsFirst;
+    shown ? unawaited(widget.terminal.attach()) : widget.terminal.detach();
+  }
+
+  KeyEventResult _shortcutsFirst(FocusNode node, KeyEvent event) {
+    if (!HardwareKeyboard.instance.isMetaPressed) return KeyEventResult.ignored;
+    for (final above in node.ancestors) {
+      if (above.parent == _around) continue;
+      final result = above.onKeyEvent?.call(above, event);
+      if (result != null && result != KeyEventResult.ignored) return result;
+    }
+    return KeyEventResult.ignored;
+  }
 
   @override
   void dispose() {
     widget.terminal.detach();
+    _around.dispose();
     super.dispose();
   }
 
@@ -263,10 +283,13 @@ class _PaneState extends State<_Pane> {
       child: Stack(
         children: [
           Positioned.fill(
-            child: TerminalView(
-              controller: terminal.controller,
-              focusNode: terminal.focus,
-              theme: liquidTerminalTheme(context.ws),
+            child: Focus(
+              focusNode: _around,
+              child: TerminalView(
+                controller: terminal.controller,
+                focusNode: terminal.focus,
+                theme: liquidTerminalTheme(context.ws, context.look),
+              ),
             ),
           ),
           Positioned(

@@ -32,6 +32,7 @@ pub struct BridgeProjectScript {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeRunStatus {
     Never,
+    Queued,
     Running,
     Succeeded,
     Failed,
@@ -63,6 +64,13 @@ pub struct BridgeAutomation {
     pub next_run_ms: Option<i64>,
     pub last_run: BridgeRunStatus,
     pub blocked_by_policy: Option<String>,
+    pub delivery: Option<BridgeDelivery>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeDelivery {
+    Queue,
+    SteerOrStart,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/session/session_state.dart';
 
@@ -13,9 +14,13 @@ Finder _card(String id) => find.byKey(Key('session-$id'));
 void main() {
   late FakeAgentHost box;
 
-  Future<ChatBench> showThreads(WidgetTester tester) async {
+  Future<ChatBench> showThreads(
+    WidgetTester tester, {
+    ChatSettings settings = const ChatSettings(),
+  }) async {
     final bench = await showChat(
       tester,
+      chat: ChatSettingsController(settings),
       open: null,
       size: const Size(1200, 900),
       threads: [
@@ -133,5 +138,20 @@ void main() {
     expect(bench.host.calls, contains('open three'));
     await bench.openMenu('Thread far');
     expectOne(find.text('Settle thread'));
+  });
+
+  testWidgets('with the delete confirmation off, several threads are deleted '
+      'at once', (tester) async {
+    final bench = await showThreads(
+      tester,
+      settings: const ChatSettings(confirmDelete: false),
+    );
+    await clickWith(tester, shift, 'one');
+    await clickWith(tester, command, 'two');
+    await bench.choose('Thread one', ['Delete (2)']);
+    expect(
+      bench.host.calls,
+      containsAll(['delete one worktree=false', 'delete two worktree=false']),
+    );
   });
 }

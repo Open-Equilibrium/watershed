@@ -9,6 +9,7 @@ import '../theme/icons.dart';
 import '../theme/text_figures.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'github_accounts_section.dart';
 import 'host_settings_pane.dart';
 
 const _actionIcons = [
@@ -58,15 +59,24 @@ class _ProjectsPaneState extends HostPaneState<ProjectsPane> {
         ] else if (projects.isEmpty)
           Text('No projects yet', style: TextStyle(color: context.ws.textMuted))
         else
-          for (final project in projects)
-            Padding(
-              padding: const EdgeInsets.only(bottom: WsMetrics.space6),
-              child: _ProjectSettings(
-                key: ValueKey(project.root),
-                host: widget.host,
-                project: project,
-              ),
+          ProjectAccounts(
+            host: widget.host,
+            builder: (context, accountOf) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final project in projects)
+                  Padding(
+                    key: ValueKey(project.root),
+                    padding: const EdgeInsets.only(bottom: WsMetrics.space6),
+                    child: _ProjectSettings(
+                      host: widget.host,
+                      project: project,
+                      account: accountOf(project.root),
+                    ),
+                  ),
+              ],
             ),
+          ),
         if (_problem case final problem?) WarningNotice(problem, danger: true),
       ],
     );
@@ -75,10 +85,12 @@ class _ProjectsPaneState extends HostPaneState<ProjectsPane> {
 
 class _ProjectSettings extends HostPane {
   const _ProjectSettings({
-    super.key,
     required super.host,
     required this.project,
+    required this.account,
   });
+
+  final Widget? account;
 
   final BridgeHostProject project;
 
@@ -200,6 +212,7 @@ class _ProjectSettingsState
             onChanged: (on) =>
                 _save(settings, BridgeProjectSettingsPatch(autoPull: on)),
           ),
+          ?widget.account,
         ],
         if (problem case final message?) WarningNotice(message, danger: true),
       ],
@@ -415,4 +428,9 @@ const automaticallyPullText = SettingText(
   "Keeps this project's default branch current when the checkout has no local changes or commits.",
 );
 
-const projectsTexts = [actionsText, t3JsonIsInvalidText, automaticallyPullText];
+const projectsTexts = [
+  actionsText,
+  t3JsonIsInvalidText,
+  automaticallyPullText,
+  projectAccountText,
+];

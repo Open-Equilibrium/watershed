@@ -7,17 +7,20 @@ import 'package:flutter/services.dart';
 import '../browser/browser_pick.dart';
 import '../controls.dart';
 import '../diff/review_comments.dart';
+import '../format.dart';
 import '../listening.dart';
 import '../menu.dart';
 import '../rust/api/events.dart';
 import '../rust/api/session.dart';
 import '../rust/api/thread.dart';
+import '../rust/api/timeline.dart';
 import '../session/assistant_citation.dart';
 import '../session/composer_drafts.dart';
 import '../session/session_state.dart';
 import '../shortcuts/keymap.dart';
 import '../text.dart';
 import '../theme/glass.dart';
+import '../theme/look.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'approval_card.dart';
@@ -33,6 +36,7 @@ import 'file_tree.dart';
 import 'issue_picker.dart';
 import 'mention_menu.dart';
 import 'mention_offers.dart';
+import 'next_send.dart';
 import 'next_thread.dart';
 import 'primary_action.dart';
 import 'prompt_history.dart';
@@ -40,6 +44,8 @@ import 'start_page.dart';
 import 'usage_limits_panel.dart';
 
 const double actionAreaHeight = 150;
+
+const _narrowComposer = 480.0;
 
 const double composerFieldMaxHeight = 208;
 
@@ -78,10 +84,12 @@ class _ComposerState extends State<Composer> with Listening {
   var _submitting = 0;
   final _menus = ComposerMenus();
   late final _usage = UsageLimitsPanel(widget.state);
+  late final _next = NextSend(widget.state);
   late final _mentions = MentionOffers(
     widget.state,
     onModel: () => _menus.model.currentState?.show(),
     usage: _usage,
+    next: _next,
     plainDraft: () => _plainDraft,
   );
   late final _stash = ComposerStash(widget.state, write: _mentions.write);
@@ -114,7 +122,7 @@ class _ComposerState extends State<Composer> with Listening {
       _attachments.idle &&
       _thread.diff.comments.value.isEmpty &&
       widget.state.annotations.value.isEmpty &&
-      _thread.addedThreads.value.isEmpty &&
+      _thread.intent.threads.value.isEmpty &&
       widget.state.composerDrafts.reply == null;
 
   void _rebuild() => setState(() {});
@@ -207,6 +215,7 @@ class _ComposerState extends State<Composer> with Listening {
     _stash.dispose();
     super.dispose();
     _usage.dispose();
+    _next.dispose();
   }
 
   KeyEventResult _keyEvent(FocusNode node, KeyEvent event) {
@@ -226,6 +235,42 @@ class _ComposerState extends State<Composer> with Listening {
     return KeyEventResult.handled;
   }
 
+  BridgePromptSuggestion? get _suggestion =>
+      _plainDraft && !widget.state.agents.composing.value
+      ? _next.suggestion
+      : null;
+
+  void _useSuggestion() {
+    final suggestion = _suggestion;
+    if (suggestion == null || widget.controller.text.isNotEmpty) return;
+    _mentions.write(textAtEnd(suggestion.text));
+    widget.focusNode?.requestFocus();
+  }
+
+  bool _suggested(KeyEvent event) {
+    final suggestion = _suggestion;
+    final keyboard = HardwareKeyboard.instance;
+    if (event is! KeyDownEvent ||
+        suggestion == null ||
+        widget.controller.text.isNotEmpty ||
+        keyboard.isShiftPressed ||
+        keyboard.isAltPressed ||
+        keyboard.isMetaPressed ||
+        keyboard.isControlPressed) {
+      return false;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.escape) {
+      _next.intent.dismissSuggestion(suggestion.run);
+      return true;
+    }
+    if (event.logicalKey != LogicalKeyboardKey.tab &&
+        event.logicalKey != LogicalKeyboardKey.arrowRight) {
+      return false;
+    }
+    _useSuggestion();
+    return true;
+  }
+
   bool _recall(KeyEvent event) {
     final back = event.logicalKey == LogicalKeyboardKey.arrowUp;
     final keyboard = HardwareKeyboard.instance;
@@ -239,7 +284,7 @@ class _ComposerState extends State<Composer> with Listening {
         _editing != null ||
         _thread.diff.comments.value.isNotEmpty ||
         widget.state.annotations.value.isNotEmpty ||
-        _thread.addedThreads.value.isNotEmpty ||
+        _thread.intent.threads.value.isNotEmpty ||
         !caretOnEdgeLine(widget.focusNode, first: back)) {
       return false;
     }
@@ -341,7 +386,7 @@ class _ComposerState extends State<Composer> with Listening {
         _attachments.idle &&
         _thread.diff.comments.value.isEmpty &&
         widget.state.annotations.value.isEmpty &&
-        _thread.addedThreads.value.isEmpty) {
+        _thread.intent.threads.value.isEmpty) {
       _sendQueuedNow();
       return;
     }
@@ -357,6 +402,11 @@ class _ComposerState extends State<Composer> with Listening {
       if (!mounted || drafts.composer.text.trim() != typed) return false;
       if (opened == UsageOpen.opened) drafts.replace('');
       if (opened != UsageOpen.notOffered) return false;
+    }
+    if (_plainDraft && _next.offersClear && isClearCommand(typed)) {
+      drafts.replace('');
+      _next.intent.startFresh();
+      return false;
     }
     final aside = asidePrompt(typed);
     if (aside != null && _editing != null) {
@@ -374,7 +424,7 @@ class _ComposerState extends State<Composer> with Listening {
     final files = _attachments.ready;
     final reviews = _thread.diff.comments.value;
     final annotations = widget.state.annotations.value;
-    final threads = _thread.addedThreads.value;
+    final threads = _thread.intent.threads.value;
     final issued = _thread.issue.value != null;
     if ((typed.isEmpty &&
             files.isEmpty &&
@@ -403,6 +453,10 @@ class _ComposerState extends State<Composer> with Listening {
     final prompt = said.isEmpty && !issued ? attachmentOnlyPrompt : said;
     final text = editing == null ? drafts.withReply(prompt) : prompt;
     final from = _attachments;
+    final mention = widget.state.agents.isMention(_thread, text);
+    final here = aside == null && !mention;
+    final fresh = here && _next.startsFresh;
+    final compact = here && editing == null && _next.compacts(typed);
     final taken = drafts.takeSent(withReply: editing == null);
     if (target != null) setState(() => _editing = null);
     if (editing != null) {
@@ -422,7 +476,9 @@ class _ComposerState extends State<Composer> with Listening {
         threads: threads,
       ),
       aside: aside != null,
-      steer: steer,
+      steer: steer && !fresh,
+      fresh: fresh,
+      compact: compact,
       decline: _waitingApprovals,
       taken: taken,
       from: from,
@@ -449,6 +505,8 @@ class _ComposerState extends State<Composer> with Listening {
     SideMessage message, {
     required bool aside,
     required bool steer,
+    required bool fresh,
+    required bool compact,
     List<BridgeRequest> decline = const [],
     required TakenDraft taken,
     required ComposerAttachments from,
@@ -462,9 +520,12 @@ class _ComposerState extends State<Composer> with Listening {
       :threads,
     ) = message;
     final typedIn = taken.key == draftOfThread(owner.key);
+    final keptHistory = owner.intent.keepHistory;
+    if (fresh) owner.intent.keepSession();
+    if (!aside) owner.intent.keepHistory = false;
     final restoreAnnotations = owner.takeAnnotations(previewAnnotations);
     _keepReviews(owner, owner.diff.comments.value, sent: reviewComments);
-    owner.addedThreads.value = const [];
+    owner.intent.threads.value = const [];
     from.hold(attachments);
     setState(() => _submitting++);
     final sent = aside
@@ -477,6 +538,8 @@ class _ComposerState extends State<Composer> with Listening {
             previewAnnotations: previewAnnotations,
             threads: threads,
             decline: decline,
+            fresh: fresh,
+            compact: compact,
             openFailed: openFailed,
           );
     _submitting--;
@@ -486,9 +549,9 @@ class _ComposerState extends State<Composer> with Listening {
       if (!aside) _usage.clearFor(owner);
       return !aside;
     }
-    owner.addedThreads.value = [
+    owner.intent.threads.value = [
       ...threads,
-      for (final added in owner.addedThreads.value)
+      for (final added in owner.intent.threads.value)
         if (!threads.any((thread) => thread.thread == added.thread)) added,
     ];
     if (reviewComments.isNotEmpty) {
@@ -498,6 +561,8 @@ class _ComposerState extends State<Composer> with Listening {
       ];
     }
     restoreAnnotations();
+    if (fresh) owner.intent.startFresh();
+    if (keptHistory) owner.intent.keepHistory = true;
     widget.state.composerDrafts.giveBack(
       taken,
       typedIn ? draftOfThread(owner.key) : taken.key,
@@ -522,7 +587,8 @@ class _ComposerState extends State<Composer> with Listening {
     final state = widget.state;
     final controller = widget.controller;
     final keys = Keymap.of(context);
-    Widget card(bool tide) => DragTarget<FileMention>(
+    final font = context.look.used(LookFont.prompt);
+    Widget card(bool tide, {required bool narrow}) => DragTarget<FileMention>(
       onWillAcceptWithDetails: (_) => !state.agents.earlier,
       onAcceptWithDetails: (details) {
         final text = withMention(controller.text, details.data.text);
@@ -547,7 +613,7 @@ class _ComposerState extends State<Composer> with Listening {
             _thread.request,
             state.agents.open,
             state.annotations,
-            _thread.addedThreads,
+            _thread.intent.threads,
             _thread.diff.comments,
             _thread.starting,
             _thread.openFailed,
@@ -555,6 +621,7 @@ class _ComposerState extends State<Composer> with Listening {
             state.startRoot,
             controller,
             _attachments,
+            _next,
           ]),
           builder: (context, _) {
             if (state.agents.earlier) {
@@ -584,7 +651,7 @@ class _ComposerState extends State<Composer> with Listening {
                     _attachments.ready.isNotEmpty ||
                     _thread.diff.comments.value.isNotEmpty ||
                     state.annotations.value.isNotEmpty ||
-                    _thread.addedThreads.value.isNotEmpty ||
+                    _thread.intent.threads.value.isNotEmpty ||
                     _thread.issue.value != null) &&
                 _attachments.canSend &&
                 !attaching;
@@ -609,6 +676,8 @@ class _ComposerState extends State<Composer> with Listening {
             final editing = queued
                 .where((turn) => turn.number == _editing?.number)
                 .firstOrNull;
+            final suggestion = controller.text.isEmpty ? _suggestion : null;
+            final cold = editing == null ? _next.coldTokens : null;
             return Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -628,6 +697,7 @@ class _ComposerState extends State<Composer> with Listening {
                     padding: const EdgeInsets.only(bottom: WsMetrics.space2),
                     child: ApprovalRow(
                       key: ValueKey(pending.id),
+                      state: widget.state,
                       thread: _thread,
                       request: pending,
                       approval: approval,
@@ -664,13 +734,13 @@ class _ComposerState extends State<Composer> with Listening {
                                   onRemove: _thread.removeAnnotation,
                                 ),
                                 _Chips(
-                                  items: _thread.addedThreads,
+                                  items: _thread.intent.threads,
                                   label: (thread) => thread.title,
                                   removeTooltip: 'Remove side chat',
                                   onRemove: (thread) =>
-                                      _thread.addedThreads.value = [
+                                      _thread.intent.threads.value = [
                                         for (final added
-                                            in _thread.addedThreads.value)
+                                            in _thread.intent.threads.value)
                                           if (!identical(added, thread)) added,
                                       ],
                                 ),
@@ -706,6 +776,7 @@ class _ComposerState extends State<Composer> with Listening {
                                 _stash.key(event) == KeyEventResult.handled ||
                                     _mentions.key(event) ==
                                         KeyEventResult.handled ||
+                                    _suggested(event) ||
                                     _recall(event)
                                 ? KeyEventResult.handled
                                 : event is KeyRepeatEvent &&
@@ -724,48 +795,65 @@ class _ComposerState extends State<Composer> with Listening {
                                           )
                                 ? KeyEventResult.handled
                                 : KeyEventResult.ignored,
-                            child: AnchoredMenu(
-                              controller: _mentions.menu,
-                              height: MentionMenu.heightFor(_mentions.choices),
-                              menu: (context) => MentionMenu(
-                                choices: _mentions.choices,
-                                chosen: _mentions.chosen,
-                                onChoose: _mentions.take,
-                                onHover: _mentions.choose,
-                              ),
-                              child: composingField(
-                                controller,
-                                ConstrainedBox(
-                                  constraints: const BoxConstraints(
-                                    maxHeight: composerFieldMaxHeight,
-                                  ),
-                                  child: TextField(
-                                    key: const Key('composer'),
-                                    controller: controller,
-                                    focusNode: widget.focusNode,
-                                    minLines: 2,
-                                    maxLines: null,
-                                    style: TextStyle(
-                                      fontSize: WsMetrics.fsUi,
-                                      height:
-                                          WsMetrics.lhComposer / WsMetrics.fsUi,
-                                      color: ws.text,
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(
+                                  child: AnchoredMenu(
+                                    controller: _mentions.menu,
+                                    height: MentionMenu.heightFor(
+                                      _mentions.choices,
                                     ),
-                                    decoration: InputDecoration.collapsed(
-                                      hintText: approving
-                                          ? 'Send a message to decline and redirect the agent'
-                                          : state.agents.composing.value
-                                          ? 'Describe the agent’s job…'
-                                          : tide
-                                          ? 'Ask Tide. @ mention, / commands'
-                                          : 'Ask anything. @ files, \$ skills, / commands',
-                                      hintStyle: TextStyle(
-                                        color: ws.textPlaceholder,
+                                    menu: (context) => MentionMenu(
+                                      choices: _mentions.choices,
+                                      chosen: _mentions.chosen,
+                                      onChoose: _mentions.take,
+                                      onHover: _mentions.choose,
+                                    ),
+                                    child: composingField(
+                                      controller,
+                                      ConstrainedBox(
+                                        constraints: const BoxConstraints(
+                                          maxHeight: composerFieldMaxHeight,
+                                        ),
+                                        child: TextField(
+                                          key: const Key('composer'),
+                                          controller: controller,
+                                          focusNode: widget.focusNode,
+                                          minLines: 2,
+                                          maxLines: null,
+                                          style: TextStyle(
+                                            fontFamily: font.family.isEmpty
+                                                ? null
+                                                : font.family,
+                                            fontSize: font.size,
+                                            height:
+                                                WsMetrics.lhComposer /
+                                                WsMetrics.fsUi,
+                                            color: ws.text,
+                                          ),
+                                          decoration: InputDecoration.collapsed(
+                                            hintText: approving
+                                                ? 'Send a message to decline and redirect the agent'
+                                                : state.agents.composing.value
+                                                ? 'Describe the agent’s job…'
+                                                : suggestion != null
+                                                ? suggestion.text
+                                                : tide
+                                                ? 'Ask Tide. @ mention, / commands'
+                                                : 'Ask anything. @ files, \$ skills, / commands',
+                                            hintStyle: TextStyle(
+                                              color: ws.textPlaceholder,
+                                            ),
+                                          ),
+                                        ),
                                       ),
                                     ),
                                   ),
                                 ),
-                              ),
+                                if (suggestion != null)
+                                  SuggestionHint(onUse: _useSuggestion),
+                              ],
                             ),
                           ),
                         ),
@@ -781,6 +869,14 @@ class _ComposerState extends State<Composer> with Listening {
                       child: ComposerChips(state: state, menus: _menus),
                     ),
                     const SizedBox(width: WsMetrics.space3),
+                    if (cold != null) ...[
+                      CompactToggle(
+                        intent: _next.intent,
+                        tokens: cold,
+                        narrow: narrow,
+                      ),
+                      const SizedBox(width: WsMetrics.space2),
+                    ],
                     PrimaryAction(
                       key: _primary,
                       thread: _thread,
@@ -796,6 +892,10 @@ class _ComposerState extends State<Composer> with Listening {
                       sending: _thread.starting.value || submitting,
                       steerFirst: steerFirst,
                       blocked: blocked,
+                      compacts: cold != null && _next.compacts(controller.text)
+                          ? 'Summarize ${formatTokens(cold)} tokens of history, '
+                                'then send'
+                          : null,
                       onSend: _send,
                       onStop: () => unawaited(_thread.stop()),
                     ),
@@ -830,10 +930,14 @@ class _ComposerState extends State<Composer> with Listening {
             panel: _usage,
             room: space.maxHeight - actionAreaHeight,
           ),
+          FreshSessionBanner(next: _next),
           Flexible(
             child: ValueListenableBuilder(
               valueListenable: _thread.sessionBuiltIn,
-              builder: (context, opened, _) => card(opened || _thread.builtIn),
+              builder: (context, opened, _) => card(
+                opened || _thread.builtIn,
+                narrow: space.maxWidth < _narrowComposer,
+              ),
             ),
           ),
           ListenableBuilder(

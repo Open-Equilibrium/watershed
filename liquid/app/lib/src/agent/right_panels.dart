@@ -12,7 +12,6 @@ import '../diff/diff_model.dart';
 import '../diff/diff_view.dart';
 import '../diff/diff_settings.dart';
 import '../rust/api/conversation.dart';
-import '../rust/api/details.dart';
 import '../menu.dart';
 import '../session/backend.dart';
 import '../session/projects.dart';
@@ -23,11 +22,13 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'agent_cards.dart';
+import '../workspace/section/section_links.dart' show Links;
 import 'browser_mini_player.dart';
 import 'browser_tab.dart';
 import 'chat_settings.dart';
 import 'files_panel.dart';
 import 'git_actions.dart';
+import 'linked_items.dart';
 import 'panel_tabs.dart';
 import 'pull_request_tab.dart';
 import 'right_panel.dart';
@@ -79,7 +80,13 @@ class RightPanels extends ChangeNotifier implements SideChats {
     required BrowserEngineFactory engine,
     required this.chatSettings,
     required this.onShowThread,
-  }) : _browsers = BrowserPages(engine, histories: browserHistories) {
+    required this.showsThread,
+  }) : _browsers = BrowserPages(
+         engine,
+         histories: browserHistories,
+         defaults: () => chatSettings.value.browser,
+       ) {
+    Links.inApp = _openLink;
     state.current.addListener(_threadChanged);
     _browsers.addListener(notifyListeners);
     _moves = state.threadMoves.listen(_threadMoved);
@@ -89,6 +96,7 @@ class RightPanels extends ChangeNotifier implements SideChats {
   final SessionState state;
   final ChatSettingsController chatSettings;
   final VoidCallback onShowThread;
+  final bool Function() showsThread;
   final BrowserPages _browsers;
   final _threads = <ThreadKey, _ThreadPanel>{};
   var _pagesMade = 0;
@@ -337,6 +345,18 @@ class RightPanels extends ChangeNotifier implements SideChats {
     unawaited(servers.close(id, failure: serverMoveFailed));
   }
 
+  bool _openLink(Uri url) {
+    if (!chatSettings.value.browser.openLinksInApp ||
+        !showsThread() ||
+        state.thread.session == null) {
+      return false;
+    }
+    final page = '${_pagesMade++}';
+    _browsers.pageOf(page).openWhenShown(url);
+    _open(BrowserPanelTab(page));
+    return true;
+  }
+
   void _open(PanelTab tab) {
     onShowThread();
     if (tab is BrowserPanelTab && _floating.value?.page == tab.page) {
@@ -451,16 +471,36 @@ class RightPanels extends ChangeNotifier implements SideChats {
     }
   }
 
-  void runScript(BridgeProjectScript script) {
-    final open = terminals;
-    if (open == null) return;
-    final id = tabs.freeTerminal();
+  Future<void> runCommand(String command) async {
+    final session = state.thread.session;
+    if (session == null) return;
+    final List<String> held;
+    try {
+      held = await session.terminals();
+    } on Object catch (error) {
+      return _fail('The command did not run: $error');
+    }
+    if (!identical(state.thread.session, session)) {
+      return _fail('The command did not run: its thread was closed.');
+    }
+    final id = tabs.freeTerminal(held);
     _open(TerminalPanelTab.of(id));
-    open.of(id).type(' ${script.command}\r');
+    terminals?.of(id).type('$command\r');
+  }
+
+  void openTerminal(String id) {
+    if (terminals == null) return;
+    final held = tabs.all
+        .whereType<TerminalPanelTab>()
+        .where((tab) => tab.terminals.contains(id))
+        .firstOrNull;
+    if (held != null) tabs.update(held.activate(id));
+    _open(held ?? TerminalPanelTab.of(id));
   }
 
   @override
   void dispose() {
+    if (Links.inApp == _openLink) Links.inApp = null;
     state.current.removeListener(_threadChanged);
     unawaited(_moves.cancel());
     _servers.dispose();
@@ -515,6 +555,7 @@ class ThreadRightPanel extends StatelessWidget {
     builder: (git) => ListenableBuilder(
       listenable: Listenable.merge([
         panels,
+        panels.chatSettings,
         panels.state.thread.lineage,
         panels.state.thread.turns,
         panels.state.recent,
@@ -575,6 +616,7 @@ class ThreadRightPanel extends StatelessWidget {
         git && pullRequest ? null : 'No pull request on this branch yet.',
         "This thread's branch has no pull request yet.",
       ),
+      offer(PanelKind.linked, null, null),
       offer(
         PanelKind.subagents,
         panels.state.thread.lineage.value?.subagents.isNotEmpty ?? false
@@ -669,9 +711,8 @@ class ThreadRightPanel extends StatelessWidget {
     }
   }
 
-  Future<void> _openSideDiff(SideChat side, int turn) async {
-    await side.openInMain();
-    onOpenDiff(turn);
+  Future<void> _inMain(SideChat side, VoidCallback then) async {
+    if (await side.openInMain()) then();
   }
 
   Widget _panel(PanelTab tab) {
@@ -684,6 +725,7 @@ class ThreadRightPanel extends StatelessWidget {
         return BrowserTab(
           key: ValueKey(page),
           page: panels._browsers.pageOf(page),
+          defaults: panels.chatSettings.value.browser,
           remote: thread.address != null,
           relay: session,
           history: panels._browsers.historyOf(
@@ -752,7 +794,14 @@ class ThreadRightPanel extends StatelessWidget {
           side: side,
           composerFocus: panels.sideComposer,
           takesFocus: () => panels._sideTakesFocus(id),
-          onOpenDiff: (turn) => unawaited(_openSideDiff(side, turn)),
+          diffSettings: diffSettings,
+          onOpenDiff: (turn) =>
+              unawaited(_inMain(side, () => onOpenDiff(turn))),
+          onRun: (command) => unawaited(
+            _inMain(side, () => unawaited(panels.runCommand(command))),
+          ),
+          onOpenTerminal: (id) =>
+              unawaited(_inMain(side, () => panels.openTerminal(id))),
           onClose: () => onClose([tab.id]),
           cards: cards,
           chatSettings: panels.chatSettings,
@@ -763,6 +812,7 @@ class ThreadRightPanel extends StatelessWidget {
         if (session == null || server == null) return nothing;
         return ServerBrowserTab(
           key: ValueKey(server.tab),
+          defaults: panels.chatSettings.value.browser,
           session: session,
           tab: server,
           onMoveHere: () => panels._moveHere(server.tab),
@@ -771,6 +821,8 @@ class ThreadRightPanel extends StatelessWidget {
         );
       case SinglePanelTab(kind: PanelKind.pullRequest):
         return PullRequestTab(state: state, diffSettings: diffSettings);
+      case SinglePanelTab(kind: PanelKind.linked):
+        return LinkedItemsTab(key: ValueKey(thread.key), state: state);
       case SinglePanelTab(kind: PanelKind.diff):
         return DiffView(
           state: state,

@@ -200,6 +200,7 @@ class ItemTile extends StatelessWidget {
       chat: true,
       onCite: cites ? _cite : null,
       askAside: cites ? _askAside : null,
+      runnable: item.outcome.value != null,
       picture: (pictures, index) => _picture(context, pictures, index),
       embed: workspace == null
           ? null
@@ -273,8 +274,8 @@ class ItemTile extends StatelessWidget {
                       bottom: text.trim().isEmpty ? 0 : WsMetrics.space1,
                     ),
                     child: ConstrainedBox(
-                      constraints: const BoxConstraints(
-                        maxWidth: readingWidth * 0.8,
+                      constraints: BoxConstraints(
+                        maxWidth: context.look.chatWidth.bubble,
                       ),
                       child: SentFiles(
                         state: state,
@@ -286,8 +287,8 @@ class ItemTile extends StatelessWidget {
                   Align(
                     alignment: Alignment.centerRight,
                     child: Container(
-                      constraints: const BoxConstraints(
-                        maxWidth: readingWidth * 0.8,
+                      constraints: BoxConstraints(
+                        maxWidth: context.look.chatWidth.bubble,
                       ),
                       padding: const EdgeInsets.symmetric(
                         horizontal: WsMetrics.space5,
@@ -347,7 +348,7 @@ class ItemTile extends StatelessWidget {
           ),
           BridgeItemKind.error => _ErrorRow(text: text),
           BridgeItemKind.taskList => TaskListRow(item: item),
-          BridgeItemKind.proposedPlan => PlanCard(text: text),
+          BridgeItemKind.proposedPlan => PlanCard(text: text, state: state),
           BridgeItemKind.event => EventRow(
             item: item,
             onOpenThread: (id) => unawaited(thread.openRelated(id)),

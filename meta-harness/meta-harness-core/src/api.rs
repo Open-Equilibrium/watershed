@@ -17,7 +17,7 @@ pub const API_HEADER: &str = "meta-harness-api";
 
 pub const PAIRING_HEADER: &str = "meta-harness-pairing";
 
-pub const API_VERSION: u32 = 35;
+pub const API_VERSION: u32 = 38;
 
 pub const UNKNOWN_REQUEST: &str = "Meta-Harness does not understand this request";
 
@@ -134,6 +134,9 @@ pub(crate) enum HostCall {
     SetTextGenerationModel(ModelChoice),
     SourceControlWriterModel,
     SetSourceControlWriterModel(Option<ModelChoice>),
+    FallbackModel,
+    SetFallbackModel(Option<ModelChoice>),
+    ModelFallback(ModelChoice),
     Favorites,
     SetFavorites(Vec<ModelFavorite>),
     HostSettings,
@@ -146,6 +149,10 @@ pub(crate) enum HostCall {
         patch: ProjectSettingsPatch,
     },
     ProviderStatuses,
+    UpdateProvider(String),
+    ToolApprovals,
+    RevokeToolApprovals(Vec<crate::ToolApproval>),
+    RefreshProvider(String),
     Usage {
         period: UsagePeriod,
         #[serde(default)]
@@ -188,6 +195,8 @@ pub(crate) enum HostCall {
     Projects,
     GitProjects,
     GitHubStatus,
+    GitHubAccounts,
+    SetGitHubAccount(crate::AccountRule),
     LookupRepository {
         repository: String,
     },
@@ -253,9 +262,9 @@ pub(crate) enum ProjectCall {
     Threads,
     Start(StartThread),
     Open(String),
-    OnlyThreadInWorktree(ThreadSummary),
+    OnlyThreadInWorktree(Box<ThreadSummary>),
     Delete {
-        thread: ThreadSummary,
+        thread: Box<ThreadSummary>,
         worktree: bool,
     },
     DeleteUnused(String),
@@ -346,6 +355,7 @@ pub(crate) enum ThreadCall {
         pid: u32,
         port: u16,
     },
+    Terminals,
     TerminalOpen {
         terminal: String,
         cols: u16,
@@ -412,6 +422,10 @@ pub(crate) enum ThreadCall {
         id: String,
         enabled: bool,
     },
+    SetAutomationDelivery {
+        id: String,
+        delivery: crate::Delivery,
+    },
     RunAutomationNow(String),
     Visit,
     RestartSession,
@@ -432,6 +446,7 @@ pub(crate) enum ThreadCall {
     },
     HandoffCancel,
     HandoffAdopt,
+    CancelSetup,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -490,22 +505,50 @@ pub(crate) enum GitCall {
     PullRequest(u64),
     RunPullRequestAction {
         number: u64,
-        action: String,
-        merge_method: Option<String>,
-        update_method: Option<String>,
-        expected_head_sha: Option<String>,
+        #[serde(flatten)]
+        action: crate::PullRequestAction,
     },
+    PullRequestSizes(Vec<crate::PullRequestAt>),
+    ForgetPullRequest(u64),
+    UpdatePullRequest {
+        number: u64,
+        edit: crate::PullRequestEdit,
+    },
+    ReactToPullRequest {
+        number: u64,
+        subject: Option<String>,
+        content: String,
+        reacted: bool,
+    },
+    ReviewerCandidates {
+        number: u64,
+        query: Option<String>,
+    },
+    RequestReviewers {
+        number: u64,
+        reviewers: Vec<(String, String)>,
+        requested: bool,
+    },
+    LabelCandidates(u64),
+    SetPullRequestLabels {
+        number: u64,
+        labels: Vec<String>,
+        applied: bool,
+    },
+    PullRequestStack(u64),
     PullRequestWorktree(String),
     PullRequestFiles {
         number: u64,
         commit: Option<String>,
     },
-    PullRequestTimeline(u64),
+    PullRequestActivity(u64),
     SubmitReview {
         number: u64,
         verdict: ReviewVerdict,
         body: String,
         comments: Vec<crate::LineComment>,
+        #[serde(default)]
+        expected_head_sha: Option<String>,
     },
     PullRequestThreads(u64),
     PullRequestThreadComments {
@@ -635,6 +678,7 @@ pub(crate) enum Stream {
     },
     AgentAnnouncements,
     ThreadChanges,
+    HostNotices,
     Servers {
         root: String,
         id: String,

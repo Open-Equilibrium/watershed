@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../after_build.dart';
 import '../controls.dart';
+import '../height_handle.dart';
 import '../listening.dart';
 import '../menu.dart';
 import '../rust/api/workspace.dart';
@@ -253,13 +254,26 @@ class _ConversationBlockState extends State<ConversationBlock>
           composerFocus: _composer,
           finding: _finding,
           shown: () => _tile.hasFocus,
+          diffSettings: conversations.diffSettings,
           onOpenDiff: (turn) => unawaited(_openDiff(turn)),
+          onRun: (command) => unawaited(_run(command)),
+          onOpenTerminal: (id) => unawaited(_openTerminal(id)),
           cards: conversations.cards,
           chatSettings: conversations.chatSettings,
           openCode: conversations.openCode,
         ),
       ),
     );
+  }
+
+  Future<void> _run(String command) async {
+    final onRun = widget.conversations.onRun;
+    if (await _held.openInMain()) onRun(command);
+  }
+
+  Future<void> _openTerminal(String id) async {
+    final onTerminal = widget.conversations.onTerminal;
+    if (await _held.openInMain()) onTerminal(id);
   }
 
   Future<void> _openDiff(int turn) async {
@@ -376,47 +390,16 @@ class _ConversationBlockState extends State<ConversationBlock>
           ),
   );
 
-  Widget _handle() {
-    final ws = context.ws;
-    return Semantics(
-      container: true,
-      slider: true,
-      label: 'Conversation height',
-      value: '${_height.round()}',
-      increasedValue:
-          '${(_height + _heightStep).clamp(minConversationHeight, maxConversationHeight).round()}',
-      decreasedValue:
-          '${(_height - _heightStep).clamp(minConversationHeight, maxConversationHeight).round()}',
-      onIncrease: () => _resize(_height + _heightStep),
-      onDecrease: () => _resize(_height - _heightStep),
-      child: MouseRegion(
-        cursor: SystemMouseCursors.resizeUpDown,
-        child: GestureDetector(
-          key: const Key('conversation height'),
-          behavior: HitTestBehavior.opaque,
-          excludeFromSemantics: true,
-          onVerticalDragUpdate: (details) => setState(
-            () => _dragged = (_height + details.delta.dy).clamp(
-              minConversationHeight,
-              maxConversationHeight,
-            ),
-          ),
-          onVerticalDragEnd: (_) => _resize(_height),
-          onVerticalDragCancel: () => setState(() => _dragged = null),
-          child: SizedBox(
-            height: WsMetrics.space3,
-            child: Center(
-              child: Container(
-                width: 32,
-                height: 3,
-                decoration: roundedBox(ws.borderStrong),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget _handle() => HeightHandle(
+    key: const Key('conversation height'),
+    label: 'Conversation height',
+    height: _height,
+    min: minConversationHeight,
+    max: maxConversationHeight,
+    step: _heightStep,
+    onDrag: (height) => setState(() => _dragged = height),
+    onResize: _resize,
+  );
 
   @override
   Widget build(BuildContext context) {

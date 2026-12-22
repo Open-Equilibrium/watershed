@@ -15,6 +15,7 @@ import 'package:liquid/src/agent/rail.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/workspace/document_find.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
+import 'package:liquid/src/diff/diff_settings.dart';
 import 'package:liquid/src/rust/api/files.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/rust/api/timeline.dart';
@@ -328,12 +329,16 @@ void main() {
       tester.getRect(find.byType(ChatView)).topCenter + const Offset(0, 80),
     );
     expectOne(find.text('Drop files to attach'));
-    await tester.runAsync(() async {
-      await nativeDrop(tester, 'performOperation', [file.path]);
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-    });
+    await tester.runAsync(
+      () => nativeDrop(tester, 'performOperation', [file.path]),
+    );
+    final dropped = find.descendant(
+      of: tiles,
+      matching: find.text('notes.txt'),
+    );
+    await pumpUntil(tester, () => dropped.evaluate().isNotEmpty);
     await tester.pumpAndSettle();
-    expectOne(find.descendant(of: tiles, matching: find.text('notes.txt')));
+    expectOne(dropped);
   });
 
   testWidgets('⌘⇧M in a conversation opens its own models and keeps the Page', (
@@ -726,6 +731,61 @@ void main() {
     expect(find.text('Line 0 of thread-1'), findsOneWidget);
   });
 
+  testWidgets(
+    'a command in a conversation runs in the terminal of its thread',
+    (tester) async {
+      final kit = _Kit(tester);
+      kit.on('thread-2', title: 'Add tests');
+      final login = kit.on('thread-1', title: 'Fix login');
+      login.current = snapshotOf(
+        transcript: [
+          chatItem(
+            item(10, BridgeItemKind.assistantMessage, ended: true),
+            1,
+            '```sh\nnpm test\n```',
+          ),
+        ],
+      );
+      await kit.show([conversationAt('thread-1', 'Fix login')]);
+      await tap(tester, find.byTooltip('Run in terminal'));
+      expect(kit.session.thread.key.thread, 'thread-1');
+      expect(login.calls, contains(startsWith('terminal open term-1')));
+    },
+  );
+
+  testWidgets(
+    'the terminal of a worktree setup opens in the thread that owns it',
+    (tester) async {
+      final kit = _Kit(tester);
+      kit.on('thread-2', title: 'Add tests');
+      final login = kit.on('thread-1', title: 'Fix login');
+      login.current = snapshotOf(
+        transcript: [userMessage(1, 'Fix the login')],
+        activity: const BridgeThreadActivity(
+          background: [],
+          setup: BridgeWorktreeSetup(
+            phase: BridgeSetupPhase.failed,
+            script: BridgeSetupScript(
+              name: 'Install',
+              command: 'npm ci',
+              terminal: 'setup-install',
+            ),
+            stages: [
+              BridgeSetupStage(
+                kind: BridgeSetupStageKind.script,
+                status: BridgeSetupStatus.failed,
+              ),
+            ],
+          ),
+        ),
+      );
+      await kit.show([conversationAt('thread-1', 'Fix login')]);
+      await tap(tester, find.text('Open terminal'));
+      expect(kit.session.thread.key.thread, 'thread-1');
+      expect(login.calls, contains(startsWith('terminal open setup-install')));
+    },
+  );
+
   testWidgets('a conversation opened in Messages leaves the Page in its tab', (
     tester,
   ) async {
@@ -784,9 +844,12 @@ void main() {
               views: views,
               view: view,
               conversations: ConversationBlocks(
+                onTerminal: (_) {},
                 main: kit.session,
                 onDiff: (_) {},
                 onHosts: () {},
+                onRun: (_) {},
+                diffSettings: DiffSettingsController(),
               ),
             ),
           ),

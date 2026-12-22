@@ -6,6 +6,7 @@ import 'controls.dart';
 import 'format.dart';
 import 'menu.dart';
 import 'settings_file.dart';
+import 'theme/look.dart';
 import 'theme/theme.dart';
 import 'theme/tokens.g.dart';
 
@@ -43,6 +44,7 @@ class Appearance {
   const Appearance({
     this.theme = ThemeChoice.system,
     this.textSize = TextSize.standard,
+    this.look = const Look(),
     this.timeFormat = TimeFormat.system,
     this.showUsageConsumed = false,
   });
@@ -51,6 +53,7 @@ class Appearance {
     theme: ThemeChoice.values.asNameMap()[json['theme']] ?? ThemeChoice.system,
     textSize:
         TextSize.values.asNameMap()[json['textSize']] ?? TextSize.standard,
+    look: Look.fromJson(json['look']),
     timeFormat:
         TimeFormat.values.asNameMap()[json['timeFormat']] ?? TimeFormat.system,
     showUsageConsumed: json['showUsageConsumed'] == true,
@@ -58,6 +61,7 @@ class Appearance {
 
   final ThemeChoice theme;
   final TextSize textSize;
+  final Look look;
   final TimeFormat timeFormat;
   final bool showUsageConsumed;
 
@@ -66,16 +70,19 @@ class Appearance {
     TextSize? textSize,
     TimeFormat? timeFormat,
     bool? showUsageConsumed,
+    Look? look,
   }) => Appearance(
     theme: theme ?? this.theme,
     textSize: textSize ?? this.textSize,
     timeFormat: timeFormat ?? this.timeFormat,
     showUsageConsumed: showUsageConsumed ?? this.showUsageConsumed,
+    look: look ?? this.look,
   );
 
   Map<String, Object?> toJson() => {
     'theme': theme.name,
     'textSize': textSize.name,
+    'look': look.toJson(),
     'timeFormat': timeFormat.name,
     'showUsageConsumed': showUsageConsumed,
   };
@@ -192,11 +199,14 @@ class AppearancePane extends StatelessWidget {
     super.key,
     required this.appearance,
     this.cardSettings,
+    this.lookRows,
   });
 
   final AppearanceController appearance;
 
   final SessionCardSettingsController? cardSettings;
+
+  final Widget Function(Look look, ValueChanged<Look> onChanged)? lookRows;
 
   void _change(Appearance Function(Appearance appearance) change) =>
       appearance.change(change(appearance.value));
@@ -303,6 +313,10 @@ class AppearancePane extends StatelessWidget {
                 _ThreadDetailsMenu(settings: cards),
                 note: 'Choose what the thread details card shows. You can also right-click the card.',
               ),
+            ?lookRows?.call(
+              chosen.look,
+              (look) => _change((it) => it.copyWith(look: look)),
+            ),
           ],
         ),
       ),

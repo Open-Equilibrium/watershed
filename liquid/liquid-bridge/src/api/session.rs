@@ -9,21 +9,22 @@ use meta_harness_core::{
     Attachment, Automation, LineageChanges, LocalServer, ModelFavorite, Outgoing,
     PreviewAnnotation, PreviewElement, PreviewRect, PreviewStyleChange, ProviderStatusKey,
     ReviewComment, StartThread, ThreadChange, ThreadEvent, ThreadReference, ThreadSummary,
-    TurnStatus, Watch, Workspace, default_home, visible, visible_name,
+    TurnStatus, Watch, Workspace, default_home, visible, visible_lines, visible_name,
 };
 use tokio::runtime::{Runtime, RuntimeFlavor};
 
 use crate::api::agents::{bridge_permissions, permissions_of};
 use crate::api::attachments::{BridgeAttachment, BridgeAttachmentKind};
 use crate::api::details::{
-    BridgeAutomation, BridgeHostResources, BridgeLineage, BridgeLocalServer, BridgeProjectScript,
-    BridgeRepository, BridgeUsageLimits,
+    BridgeAutomation, BridgeDelivery, BridgeHostResources, BridgeLineage, BridgeLocalServer,
+    BridgeProjectScript, BridgeRepository, BridgeUsageLimits,
 };
 use crate::api::events::{BridgeEvent, BridgeEventKind, BridgeFileChange};
 use crate::api::files::{
     BridgeContentSearch, BridgeFileAsset, BridgeFileContents, BridgeFileListing,
 };
 use crate::api::git::GitCheckout;
+use crate::api::host_notices::BridgeProviderUpdate;
 use crate::api::host_settings::{BridgeHostSettings, BridgeHostSettingsPatch};
 use crate::api::record::{README, THREAD_FILE, download_dir, record_name, write_folder};
 use crate::api::terminal::{BridgeTerminalEvent, grid};
@@ -202,6 +203,15 @@ pub struct BridgeProviderStatus {
     pub headline: String,
     pub detail: Option<String>,
     pub version: Option<String>,
+    pub update: Option<BridgeProviderUpdate>,
+    pub problem: Option<BridgeProviderProblem>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeProviderProblem {
+    pub title: String,
+    pub message: String,
+    pub warning: bool,
 }
 
 #[flutter_rust_bridge::frb]
@@ -243,6 +253,13 @@ pub struct BridgeModelChoice {
     pub values: Vec<String>,
     #[frb(default = "const []")]
     pub toggle_ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeModelFallback {
+    pub choice: BridgeModelChoice,
+    pub provider: String,
+    pub resets_ms: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -297,6 +314,8 @@ pub struct BridgeThreadSummary {
     pub placement: BridgeThreadPlacement,
     pub regenerating_title: bool,
     pub pull_request: Option<BridgeThreadPullRequest>,
+    pub links: Option<Vec<crate::api::git::BridgeLinkedPullRequest>>,
+    pub issues: Option<Vec<crate::api::git::BridgeLinkedIssue>>,
     pub signals: BridgeThreadSignals,
 }
 
@@ -306,7 +325,6 @@ pub struct BridgeThreadSignals {
     pub side_chat_of: Option<String>,
     pub subagents: u32,
     pub terminals: u32,
-    pub issues: Vec<BridgeLinkedIssue>,
     pub request: Option<String>,
     pub run: Option<String>,
     pub failed_run: bool,
@@ -314,13 +332,6 @@ pub struct BridgeThreadSignals {
     pub quiet: bool,
     pub background_wake: bool,
     pub auto_settle_off: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeLinkedIssue {
-    pub display_key: String,
-    pub title: String,
-    pub url: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -454,6 +465,7 @@ pub struct AgentHost {
     pub(crate) local: bool,
     announcements: stream::Generation,
     thread_changes: stream::Generation,
+    pub(crate) notices: stream::Generation,
 }
 
 impl AgentHost {
@@ -469,6 +481,7 @@ impl AgentHost {
             local: true,
             announcements: stream::Generation::default(),
             thread_changes: stream::Generation::default(),
+            notices: stream::Generation::default(),
         })
     }
 
@@ -486,6 +499,7 @@ impl AgentHost {
             local: false,
             announcements: stream::Generation::default(),
             thread_changes: stream::Generation::default(),
+            notices: stream::Generation::default(),
         })
     }
 
@@ -600,8 +614,18 @@ impl AgentHost {
                 headline: status.headline,
                 detail: status.detail,
                 version: status.version,
+                update: status.update.mirror(),
+                problem: status.problem.map(|problem| BridgeProviderProblem {
+                    title: visible_name(&problem.title),
+                    message: visible_lines(&problem.message),
+                    warning: problem.warning,
+                }),
             })
             .collect())
+    }
+
+    pub fn refresh_provider(&self, instance: String) -> Result<(), String> {
+        run(self.host.refresh_provider(&instance))
     }
 
     pub fn environment_name(&self) -> Result<String, String> {
@@ -631,6 +655,23 @@ impl AgentHost {
 
     pub fn source_control_writer_model(&self) -> Result<Option<BridgeModelChoice>, String> {
         Ok(run(self.host.source_control_writer_model())?.map(|m| convert::model_choice(&m)))
+    }
+
+    pub fn fallback_model(&self) -> Result<Option<BridgeModelChoice>, String> {
+        Ok(run(self.host.fallback_model())?.map(|m| convert::model_choice(&m)))
+    }
+
+    pub fn set_fallback_model(&self, choice: Option<BridgeModelChoice>) -> Result<(), String> {
+        let choice = choice.map(convert::to_model_choice).transpose()?;
+        run(self.host.set_fallback_model(choice.as_ref()))
+    }
+
+    pub fn model_fallback(
+        &self,
+        wanted: BridgeModelChoice,
+    ) -> Result<Option<BridgeModelFallback>, String> {
+        let wanted = convert::to_model_choice(wanted)?;
+        Ok(run(self.host.model_fallback(&wanted))?.map(Mirror::mirror))
     }
 
     pub fn set_source_control_writer_model(
@@ -765,7 +806,7 @@ fn outgoing_of(
             .into_iter()
             .map(PreviewAnnotation::from)
             .collect(),
-        threads: Vec::new(),
+        ..Outgoing::default()
     }
 }
 
@@ -933,6 +974,21 @@ impl AgentProject {
         reference: crate::api::git::BridgeIssueRef,
     ) -> Result<(), String> {
         let change = ThreadChange::UnlinkIssue(crate::api::git::core_ref(reference));
+        run(self.project.change(&id, &change))
+    }
+
+    pub fn link_pull_request(&self, id: String, url: String) -> Result<(), String> {
+        let url = meta_harness_core::from_visible(&url);
+        let change = ThreadChange::LinkPullRequest { url };
+        run(self.project.change(&id, &change))
+    }
+
+    pub fn unlink_pull_request(
+        &self,
+        id: String,
+        key: crate::api::git::BridgePullRequestKey,
+    ) -> Result<(), String> {
+        let change = ThreadChange::UnlinkPullRequest(crate::mirror::Mirror::mirror(key));
         run(self.project.change(&id, &change))
     }
 
@@ -1209,6 +1265,7 @@ impl AgentSession {
         snapshot
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn send(
         &self,
         text: String,
@@ -1217,6 +1274,8 @@ impl AgentSession {
         review_comments: Vec<BridgeReviewComment>,
         preview_annotations: Vec<BridgePreviewAnnotation>,
         threads: Vec<BridgeThreadReference>,
+        fresh: bool,
+        compact: bool,
     ) -> Result<(), String> {
         let outgoing = Outgoing {
             threads: threads
@@ -1227,9 +1286,15 @@ impl AgentSession {
                     title: thread.title,
                 })
                 .collect(),
+            fresh,
+            compact,
             ..outgoing_of(attachments, review_comments, preview_annotations)
         };
         run(self.thread.send_with(&text, steer, outgoing))
+    }
+
+    pub fn cancel_setup(&self) -> Result<bool, String> {
+        run(self.thread.cancel_setup())
     }
 
     pub fn stop(&self) -> Result<(), String> {
@@ -1502,6 +1567,14 @@ impl AgentSession {
         run(self.thread.set_automation_enabled(&id, enabled))
     }
 
+    pub fn set_automation_delivery(
+        &self,
+        id: String,
+        delivery: BridgeDelivery,
+    ) -> Result<(), String> {
+        run(self.thread.set_automation_delivery(&id, delivery.mirror()))
+    }
+
     pub fn run_automation_now(&self, id: String) -> Result<(), String> {
         run(self.thread.run_automation_now(&id))
     }
@@ -1611,6 +1684,10 @@ impl AgentSession {
 
     pub fn open_in_editor(&self, editor: String) -> Result<(), String> {
         run(self.thread.open_in_editor(&editor))
+    }
+
+    pub fn terminals(&self) -> Result<Vec<String>, String> {
+        run(self.thread.terminals())
     }
 
     pub fn terminal_open(&self, terminal: String, cols: i64, rows: i64) -> Result<(), String> {

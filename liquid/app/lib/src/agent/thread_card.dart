@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
+import '../rust/api/git.dart';
 import '../rust/api/session.dart';
 import '../session/projects.dart';
 import '../session/session_state.dart';
@@ -13,6 +14,7 @@ import '../theme/icons.dart';
 import '../theme/machine_icon.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'host_pressure.dart';
 import 'side_row.dart';
 import 'statistics_chart.dart';
 import 'session_menus.dart';
@@ -184,8 +186,9 @@ class ThreadCard extends StatelessWidget {
                                   : null,
                             ),
                           ),
-                          if (thread.signals.issues.isNotEmpty)
-                            LinkedIssueMark(issues: thread.signals.issues),
+                          if (thread.issues case final issues?
+                              when issues.isNotEmpty)
+                            LinkedIssueMark(issues: issues),
                           ?_pullRequestBadge(context),
                           if (thread.placement.pinned)
                             _PinMark(
@@ -227,6 +230,7 @@ class ThreadCard extends StatelessWidget {
                             ),
                           ],
                           ...workMarks(context, thread.signals),
+                          HostPressureMark(state: state, listed: listed),
                         ],
                       ),
                     ],
@@ -296,10 +300,12 @@ class ThreadCard extends StatelessWidget {
           TextSpan(text: '\n$worktree', style: faint),
         if (thread.pullRequest case final pr?)
           TextSpan(text: '\n${_pullRequestLine(pr)}', style: faint),
-        for (final issue in thread.signals.issues)
+        for (final issue in thread.issues ?? const <BridgeLinkedIssue>[])
           TextSpan(text: '\n${issueLine(issue)}', style: faint),
         if (thread.signals.terminals case final count when count > 0)
           TextSpan(text: '\n${terminalLine(count)}', style: faint),
+        if (threadPressure(state, listed) case final note?)
+          TextSpan(text: '\n$note', style: faint),
       ],
     );
   }

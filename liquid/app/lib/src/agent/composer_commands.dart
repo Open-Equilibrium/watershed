@@ -15,6 +15,13 @@ final _aside = RegExp(
 
 String? asidePrompt(String typed) =>
     _aside.firstMatch(typed.trim())?.group(1)?.trim();
+const clearCommand = 'clear';
+
+bool isClearCommand(String typed) =>
+    typed.trim().toLowerCase() == '/$clearCommand';
+
+bool isCompactCommand(String typed) =>
+    RegExp(r'^/compact(\s|$)', caseSensitive: false).hasMatch(typed.trim());
 
 const usageLimitsCommand = 'usage-limits';
 

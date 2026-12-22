@@ -6,6 +6,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/chat_view.dart';
 import 'package:liquid/src/agent/files_panel.dart';
 import 'package:liquid/src/agent/tabs/sliding_tabs.dart';
@@ -118,6 +119,41 @@ void main() {
     await tap(tester, chat.composer);
     await chat.press(LogicalKeyboardKey.keyW);
     expectNone(find.byType(ChatView));
+  });
+
+  testWidgets('with the confirmation off a terminal closes at once', (
+    tester,
+  ) async {
+    final chat = await showChat(
+      tester,
+      chat: ChatSettingsController(
+        const ChatSettings(confirmTerminalClose: false),
+      ),
+    );
+    await chat.openPanel('Terminal');
+    await tap(tester, find.byTooltip('Close Terminal'));
+    expect(chat.session.calls, contains('terminal close term-1'));
+    expectNone(find.byType(TerminalView));
+  });
+
+  testWidgets('⌘ keys reach Liquid from a program that reads every key', (
+    tester,
+  ) async {
+    final chat = await showChat(tester);
+    await chat.openPanel('Terminal');
+    chat.session.emitTerminal(
+      'term-1',
+      const BridgeTerminalEvent(
+        kind: BridgeTerminalKind.output,
+        text: '\x1b[>1u',
+        status: '',
+        hasRunningSubprocess: true,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await chat.press(LogicalKeyboardKey.keyW);
+    expectOne(find.text('Close terminal "Terminal 1"?'));
+    expect(chat.session.calls, isNot(contains(startsWith('terminal write'))));
   });
 
   testWidgets('a terminal of a thread that is not connected stays, and the '

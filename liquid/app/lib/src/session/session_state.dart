@@ -16,6 +16,7 @@ import '../rust/api/git.dart';
 import '../rust/api/github.dart';
 import '../rust/api/handoff.dart';
 import 'host_link.dart';
+import 'host_notices.dart';
 import '../rust/api/session.dart';
 import '../rust/api/source.dart';
 import '../rust/api/thread.dart';
@@ -93,6 +94,19 @@ class Notice {
   final VoidCallback? undo;
   final VoidCallback? open;
   final String? openLabel;
+}
+
+@immutable
+class ModelStandIn {
+  const ModelStandIn({
+    required this.wanted,
+    required this.provider,
+    this.resetsMs,
+  });
+
+  final BridgeModelChoice wanted;
+  final String provider;
+  final int? resetsMs;
 }
 
 const noticeLimit = 50;
@@ -194,6 +208,7 @@ class SessionState {
   late final ComposerDrafts composerDrafts = ComposerDrafts(
     upload: uploadAttachment,
     discard: discardAttachment,
+    resizeImages: () => chatSettings?.value.resizeImages ?? true,
     start: draftOfThread(thread.key),
     beside: main?.composerDrafts,
   );
@@ -201,6 +216,9 @@ class SessionState {
   void _syncDraftKey() => composerDrafts.moveTo(
     agents.composing.value ? newAgentDraft : draftOfThread(thread.key),
   );
+
+  late final ValueNotifier<Set<String>> dismissedProblems =
+      main?.dismissedProblems ?? ValueNotifier(const {});
 
   late final AgentHostSet _agents =
       main?._agents ?? AgentHostSet(_agentsAnnounced, _rereadThreads);
@@ -248,6 +266,8 @@ class SessionState {
 
   ValueNotifier<Map<String?, String>> get hostProblems => _agents.problems;
 
+  HostNotices get hostNotices => _agents.notices;
+
   final sessionProblem = ValueNotifier<String?>(null);
 
   bool Function(String? address)? onHostLost;
@@ -294,9 +314,13 @@ class SessionState {
     if (choice != _modelSetting) {
       _modelSetting = choice;
       if (thread.draft) {
-        thread.model.value =
-            _offeredDefault(thread.providers.value) ??
-            _firstModel(thread.providers.value);
+        thread._startWith(
+          _offeredDefault(thread.providers.value) ??
+              _firstModel(thread.providers.value),
+        );
+        if (thread.viewHost case final host?) {
+          unawaited(_standIn(thread, host));
+        }
       }
     }
   }

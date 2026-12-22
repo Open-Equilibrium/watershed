@@ -34,6 +34,7 @@ BridgeAutomation taskOf({
   BridgeRunStatus lastRun = BridgeRunStatus.never,
   int? nextRunMs,
   BridgeSchedule? schedule,
+  BridgeDelivery? delivery,
 }) => BridgeAutomation(
   id: id,
   title: title,
@@ -41,6 +42,7 @@ BridgeAutomation taskOf({
   enabled: true,
   nextRunMs: nextRunMs,
   lastRun: lastRun,
+  delivery: delivery,
 );
 
 void main() {
@@ -66,6 +68,34 @@ void main() {
     await tester.tap(find.byType(Switch));
     await tester.pumpAndSettle();
     expect(session.calls, contains('automation a1 enabled=false'));
+  });
+
+  testWidgets('a task says it is queued and how its message is delivered', (
+    tester,
+  ) async {
+    final session = FakeSession()
+      ..automationList = [
+        taskOf(lastRun: BridgeRunStatus.queued, delivery: BridgeDelivery.queue),
+        taskOf(id: 'a2', title: 'Set up by T3'),
+      ];
+    await pumpCard(tester, session: session);
+    expect(find.text('Queued'), findsOneWidget);
+    await tester.tap(find.byTooltip('Delivery'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'Waits for the current turn to finish, then starts a new turn.',
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Queue'));
+    await tester.pumpAndSettle();
+    expect(session.calls.where((call) => call.contains('delivery')), isEmpty);
+    await tester.tap(find.byTooltip('Delivery'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Steer or start'));
+    await tester.pumpAndSettle();
+    expect(session.calls, contains('automation a1 delivery=steerOrStart'));
   });
 
   testWidgets('a long automation list that shrinks regains full density', (

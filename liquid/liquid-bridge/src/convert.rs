@@ -30,10 +30,9 @@ use crate::api::git::{
     BridgeReviewThread, BridgeThreadComment, BridgeTimelineEvent,
 };
 use crate::api::session::{
-    BridgeChecksState, BridgeLinkedIssue, BridgeModel, BridgeModelChoice, BridgeModelOption,
-    BridgeProvider, BridgePullRequestState, BridgeThreadChange, BridgeThreadPlacement,
-    BridgeThreadPullRequest, BridgeThreadSignals, BridgeThreadState, BridgeThreadSummary,
-    BridgeThreadUndo,
+    BridgeChecksState, BridgeModel, BridgeModelChoice, BridgeModelOption, BridgeProvider,
+    BridgePullRequestState, BridgeThreadChange, BridgeThreadPlacement, BridgeThreadPullRequest,
+    BridgeThreadSignals, BridgeThreadState, BridgeThreadSummary, BridgeThreadUndo,
 };
 use crate::api::thread::{
     BridgeContext, BridgeModelUsage, BridgeSnapshot, BridgeStatistics, BridgeToolCalls,
@@ -180,6 +179,7 @@ fn item(
         },
         files: attached.files.mirror(),
         sizes: attached.sizes.mirror(),
+        fresh_session: attached.fresh_session,
         steps,
         routine,
         opening,
@@ -237,6 +237,7 @@ pub(crate) fn request(pending: PendingRequest) -> BridgeRequest {
                 options: options
                     .into_iter()
                     .map(|o| BridgeApprovalOption {
+                        for_project: o.for_project(),
                         decision: o.decision,
                         label: visible_name(&o.label),
                         warning: o.warning.map(|warning| visible(&warning)),
@@ -602,6 +603,8 @@ pub(crate) fn thread_summary(thread: ThreadSummary) -> BridgeThreadSummary {
         placement: placement(thread.placement),
         regenerating_title: thread.regenerating_title,
         pull_request: thread.pull_request.map(thread_pull_request),
+        links: Some(thread.links.mirror()),
+        issues: Some(thread.issues.mirror()),
         signals: thread_signals(thread.signals),
     }
 }
@@ -612,15 +615,6 @@ fn thread_signals(signals: Signals) -> BridgeThreadSignals {
         side_chat_of: signals.side_chat_of,
         subagents: signals.subagents,
         terminals: signals.terminals,
-        issues: signals
-            .issues
-            .into_iter()
-            .map(|issue| BridgeLinkedIssue {
-                display_key: visible_name(&issue.display_key),
-                title: visible_name(&issue.title),
-                url: issue.url,
-            })
-            .collect(),
         request: signals.request,
         run: signals.run,
         failed_run: signals.failed_run,
@@ -781,12 +775,21 @@ pub(crate) fn git_status(status: GitStatus) -> BridgeGitStatus {
 }
 
 pub(crate) fn pull_request_detail(detail: PullRequestDetail) -> BridgePullRequestDetail {
+    let can = detail.abilities.clone().mirror();
     let fix_prompt = visible(&detail.fix_prompt());
     let resolve_prompt = visible(&detail.resolve_prompt());
     BridgePullRequestDetail {
         number: int(detail.number),
         title: visible_name(&detail.title),
         body: visible_lines(&detail.body),
+        raw_title: Some(detail.title),
+        raw_body: Some(detail.body),
+        author: detail.author.as_deref().map(visible_name),
+        viewer: detail.viewer.as_deref().map(visible_name),
+        reviewers: Some(detail.reviewers.iter().map(|r| visible_name(r)).collect()),
+        labels: Some(detail.labels.mirror()),
+        review_decision: detail.review_decision,
+        can: Some(can),
         url: detail.url,
         state: detail.state,
         draft: detail.draft,
@@ -802,6 +805,7 @@ pub(crate) fn pull_request_detail(detail: PullRequestDetail) -> BridgePullReques
         action: detail.action,
         merge_method: detail.merge_method,
         merge_methods: detail.merge_methods,
+        default_merge_method: detail.default_merge_method,
         auto_merge: detail.auto_merge,
         auto_merge_method: detail.auto_merge_method,
         head_sha: detail.head_sha,
@@ -826,6 +830,7 @@ pub(crate) fn thread_comment(comment: ThreadComment) -> BridgeThreadComment {
         body: visible_lines(&comment.body),
         at: comment.at,
         can_edit: comment.can_edit,
+        reactions: Some(comment.reactions.mirror()),
     }
 }
 
@@ -954,6 +959,8 @@ pub(crate) fn timeline_event(event: TimelineEvent) -> BridgeTimelineEvent {
         author: event.author.map(|author| visible_name(&author)),
         text: visible(&event.text),
         state: event.state,
+        id: event.id,
+        reactions: Some(event.reactions.mirror()),
     }
 }
 
@@ -981,6 +988,9 @@ pub(crate) fn pull_request_summary(summary: PullRequestSummary) -> BridgePullReq
                 .collect(),
         ),
         review_requested: Some(summary.review_requested),
+        conflicting: Some(summary.conflicting),
+        authored: Some(summary.authored),
+        lines: summary.lines.mirror(),
     }
 }
 
@@ -1105,11 +1115,13 @@ pub(crate) fn automations(tasks: Vec<Automation>) -> Vec<BridgeAutomation> {
             next_run_ms: task.next_run_ms.map(int),
             last_run: match task.last_run {
                 RunStatus::Never => BridgeRunStatus::Never,
+                RunStatus::Queued => BridgeRunStatus::Queued,
                 RunStatus::Running => BridgeRunStatus::Running,
                 RunStatus::Succeeded => BridgeRunStatus::Succeeded,
                 RunStatus::Failed => BridgeRunStatus::Failed,
             },
             blocked_by_policy: task.blocked_by_policy.map(|reason| visible(&reason)),
+            delivery: task.delivery.mirror(),
         })
         .collect()
 }

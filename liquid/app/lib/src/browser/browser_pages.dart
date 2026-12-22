@@ -1,15 +1,17 @@
 import 'package:flutter/foundation.dart';
 
+import 'browser_defaults.dart';
 import 'browser_engine.dart';
 import 'browser_history.dart';
 
 const browserLivePages = 8;
 
 class BrowserPages extends ChangeNotifier {
-  BrowserPages(this._create, {BrowserHistories? histories})
+  BrowserPages(this._create, {BrowserHistories? histories, this._defaults})
     : _histories = histories ?? BrowserHistories();
 
   final BrowserEngineFactory _create;
+  final BrowserDefaults Function()? _defaults;
   final _titles = <String, String>{};
   final _live = <String, BrowserPage>{};
   final _parked = <String, BrowserMemo>{};
@@ -55,8 +57,13 @@ class BrowserPages extends ChangeNotifier {
   }
 
   BrowserPage _revive(String thread) {
-    final page = BrowserPage(_create);
     final memo = _parked.remove(thread);
+    final defaults = _defaults?.call() ?? const BrowserDefaults();
+    final page = BrowserPage(
+      _create,
+      zoom: defaults.zoom,
+      viewport: defaults.viewport,
+    );
     if (memo != null) page.restore(memo);
     page.addListener(() {
       final title = _titleOf(page.status.title, page.status.url);

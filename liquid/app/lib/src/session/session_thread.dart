@@ -40,7 +40,7 @@ class ThreadSession {
     comments: _state.composerDrafts.reviewsOf(draftOfThread(key)),
     hideWhitespace: _state.hideWhitespace,
   );
-  late final addedThreads = _state.composerDrafts.threadsOf(draftOfThread(key));
+  late final intent = _state.composerDrafts.intentOf(draftOfThread(key));
   final status = ValueNotifier(RunStatus.idle);
   final items = ValueNotifier<List<ItemView>>(const []);
   final readingChat = ValueNotifier(false);
@@ -67,6 +67,17 @@ class ThreadSession {
   final handoff = ValueNotifier<BridgeHandoff?>(null);
   final activity = ValueNotifier(idleActivity);
   final model = ValueNotifier<BridgeModelChoice?>(null);
+  final fallback = ValueNotifier<ModelStandIn?>(null);
+  var _modelPicked = false;
+
+  BridgeModelChoice? get wantedModel => fallback.value?.wanted ?? model.value;
+
+  void _startWith(BridgeModelChoice? choice) {
+    model.value = choice;
+    fallback.value = null;
+    _modelPicked = false;
+  }
+
   final ValueNotifier<BridgePermissions> permissions;
   String? startAddress;
   String? startEnvironment;

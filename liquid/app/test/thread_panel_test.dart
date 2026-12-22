@@ -162,6 +162,7 @@ void main() {
   testWidgets('each thread has its own panel: a new thread has none open, its '
       'terminals and their input are its own, and coming back attaches the '
       'first thread’s terminal again', (tester) async {
+    runIdleTasksDuringAnimations(tester);
     final chat = await showTwoThreads(tester);
     final first = chat.session;
     await chat.openPanel('Terminal');

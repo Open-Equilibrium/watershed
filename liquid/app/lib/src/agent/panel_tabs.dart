@@ -11,6 +11,7 @@ enum PanelKind {
   files('Files', LucideIcons.files, 'F'),
   diff('Diff', LucideIcons.fileDiff, 'D'),
   pullRequest('Pull request', LucideIcons.gitPullRequest, 'P'),
+  linked('Linked items', LucideIcons.link, 'L'),
   subagents('Subagents', LucideIcons.bot, 'A'),
   sideChat('Side chat', LucideIcons.messagesSquare, 'S');
 
@@ -261,8 +262,9 @@ class PanelTabs extends ChangeNotifier {
     _set(all: all, active: next?.id, shown: _shown && next != null);
   }
 
-  String freeTerminal() {
+  String freeTerminal([Iterable<String> held = const []]) {
     final taken = {
+      ...held,
       for (final tab in _all)
         if (tab is TerminalPanelTab) ...tab.terminals,
     };

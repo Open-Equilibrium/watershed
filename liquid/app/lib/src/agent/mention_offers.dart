@@ -10,6 +10,7 @@ import 'citation_text.dart';
 import 'composer_commands.dart';
 import 'composer_trigger.dart';
 import 'mention_menu.dart';
+import 'next_send.dart';
 import 'usage_limits_panel.dart';
 
 const _model = 'model';
@@ -21,12 +22,14 @@ class MentionOffers extends ChangeNotifier {
     this.state, {
     required this.onModel,
     required this.usage,
+    required this.next,
     required this.plainDraft,
   });
 
   final SessionState state;
   final VoidCallback onModel;
   final UsageLimitsPanel usage;
+  final NextSend next;
   final ValueGetter<bool> plainDraft;
   final menu = OverlayPortalController();
   var choices = const <MentionChoice>[];
@@ -115,7 +118,9 @@ class MentionOffers extends ChangeNotifier {
         ..._builtIn(wanted, first: first),
         if (first)
           for (final found in _found)
-            if (!usage.offered || found.name != usageLimitsCommand) found,
+            if (!(usage.offered && found.name == usageLimitsCommand) &&
+                !(next.offersClear && found.name == clearCommand))
+              found,
         if (first && usage.offered && usageLimitsCommand.contains(wanted))
           (
             name: usageLimitsCommand,
@@ -161,6 +166,11 @@ class MentionOffers extends ChangeNotifier {
           first &&
               state.thread.requests.value.isEmpty &&
               latestReplyTurn(state.thread) != null,
+        ),
+        (
+          clearCommand,
+          'Start a fresh session; earlier messages stay visible',
+          first && next.offersClear,
         ),
       ])
         if (offered && name.contains(wanted))
@@ -234,6 +244,9 @@ class MentionOffers extends ChangeNotifier {
       forkLatest(state, clear: () => put(''));
     } else if (choice.name == sideCommand || choice.name == byTheWayCommand) {
       put('/${choice.name} ');
+    } else if (choice.name == clearCommand) {
+      put('');
+      next.intent.startFresh();
     } else if (choice.name == usageLimitsCommand) {
       if (plainDraft()) {
         put('');

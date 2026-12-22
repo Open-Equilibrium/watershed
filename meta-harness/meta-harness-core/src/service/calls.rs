@@ -71,6 +71,8 @@ pub(super) async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Val
         } => to(thread.open_path(&path, &editor, reveal).await?),
         ThreadCall::ReadAsset(path) => to(thread.read_asset(&path).await?),
         ThreadCall::ReadMedia(media) => to(thread.read_media(&media).await?),
+        ThreadCall::Terminals => to(thread.terminals().await?),
+        ThreadCall::CancelSetup => to(thread.cancel_setup().await?),
         ThreadCall::RecoverFromLimit { resume, snooze } => {
             to(thread.recover_from_limit(resume, snooze).await?)
         }
@@ -127,32 +129,57 @@ pub(super) async fn git_call(git: &crate::Git, call: GitCall) -> Result<Value, S
         } => to(git.publish(&provider, &repository, public).await?),
         GitCall::PullRequests(query) => to(git.pull_requests(&query).await?),
         GitCall::PullRequest(number) => to(git.pull_request(number).await?),
-        GitCall::RunPullRequestAction {
+        GitCall::RunPullRequestAction { number, action } => {
+            to(git.run_pull_request_action(number, &action).await?)
+        }
+        GitCall::PullRequestSizes(pulls) => to(git.pull_request_sizes(&pulls).await?),
+        GitCall::ForgetPullRequest(number) => to(git.forget_pull_request(number).await?),
+        GitCall::UpdatePullRequest { number, edit } => {
+            to(git.update_pull_request(number, &edit).await?)
+        }
+        GitCall::ReactToPullRequest {
             number,
-            action,
-            merge_method,
-            update_method,
-            expected_head_sha,
+            subject,
+            content,
+            reacted,
         } => to(git
-            .run_pull_request_action(
-                number,
-                &action,
-                merge_method.as_deref(),
-                update_method.as_deref(),
-                expected_head_sha.as_deref(),
-            )
+            .react_to_pull_request(number, subject.as_deref(), &content, reacted)
             .await?),
+        GitCall::ReviewerCandidates { number, query } => {
+            to(git.reviewer_candidates(number, query.as_deref()).await?)
+        }
+        GitCall::RequestReviewers {
+            number,
+            reviewers,
+            requested,
+        } => to(git.request_reviewers(number, &reviewers, requested).await?),
+        GitCall::LabelCandidates(number) => to(git.label_candidates(number).await?),
+        GitCall::SetPullRequestLabels {
+            number,
+            labels,
+            applied,
+        } => to(git
+            .set_pull_request_labels(number, &labels, applied)
+            .await?),
+        GitCall::PullRequestStack(number) => to(git.pull_request_stack(number).await?),
         GitCall::PullRequestFiles { number, commit } => {
             to(git.pull_request_files(number, commit.as_deref()).await?)
         }
-        GitCall::PullRequestTimeline(number) => to(git.pull_request_timeline(number).await?),
+        GitCall::PullRequestActivity(number) => to(git.pull_request_activity(number).await?),
         GitCall::SubmitReview {
             number,
             verdict,
             body,
             comments,
+            expected_head_sha,
         } => to(git
-            .submit_review(number, verdict, &body, comments.as_slice())
+            .submit_review(
+                number,
+                verdict,
+                &body,
+                comments.as_slice(),
+                expected_head_sha.as_deref(),
+            )
             .await?),
         GitCall::PullRequestThreads(number) => to(git.pull_request_threads(number).await?),
         GitCall::PullRequestThreadComments {

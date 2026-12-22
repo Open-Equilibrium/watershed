@@ -106,9 +106,9 @@ extension SessionActions on SessionState {
         environmentOf(at) ??
         (at == before.$1 ? before.$2 : null);
     if (before != (at, draft.startEnvironment) && draft.draft) {
-      draft.model.value = null;
+      draft._startWith(null);
     } else if (_offeredDefault(draft.providers.value) case final choice?) {
-      draft.model.value = choice;
+      draft._startWith(choice);
     }
     draft.base.value = null;
     draft.worktree.value = null;
@@ -447,6 +447,12 @@ extension ThreadActions on ThreadSession {
     await _state.act(() => host.setFavorites(next), 'save the favorite models');
   }
 
+  Future<void> cancelSetup() async {
+    final session = _session;
+    if (session == null) return;
+    await _state.act(session.cancelSetup, 'cancel the worktree setup');
+  }
+
   Future<void> openRelated(String id) async {
     if (_refuses('open the related thread')) return;
     final root = _state.listedThread(id, host)?.root ?? this.root;
@@ -465,6 +471,8 @@ extension ThreadActions on ThreadSession {
     List<BridgePreviewAnnotation> previewAnnotations = const [],
     List<BridgeThreadReference> threads = const [],
     List<BridgeRequest> decline = const [],
+    bool fresh = false,
+    bool compact = false,
     void Function()? openFailed,
   }) async {
     sending.value++;
@@ -477,6 +485,8 @@ extension ThreadActions on ThreadSession {
         previewAnnotations: previewAnnotations,
         threads: threads,
         decline: decline,
+        fresh: fresh,
+        compact: compact,
         openFailed: openFailed,
       );
     } finally {
@@ -492,6 +502,8 @@ extension ThreadActions on ThreadSession {
     required List<BridgePreviewAnnotation> previewAnnotations,
     required List<BridgeThreadReference> threads,
     required List<BridgeRequest> decline,
+    required bool fresh,
+    required bool compact,
     required void Function()? openFailed,
   }) async {
     final shots = <BridgeAttachment>[];
@@ -538,6 +550,8 @@ extension ThreadActions on ThreadSession {
           reviewComments: reviewComments,
           previewAnnotations: previewAnnotations,
           threads: threads,
+          fresh: fresh,
+          compact: compact,
         );
         return true;
       }
@@ -868,12 +882,16 @@ extension ThreadActions on ThreadSession {
   Future<void> setModel(BridgeModelChoice next) async {
     final session = _session;
     if (session == null) {
-      if (!_refuses('apply the model selection')) model.value = next;
+      if (!_refuses('apply the model selection')) {
+        _startWith(next);
+        _modelPicked = true;
+      }
       return;
     }
     final before = _modelChange;
     if (before == null) _modelInEffect = model.value;
     model.value = next;
+    fallback.value = null;
     final change = _applyModel(session, next, before);
     _modelChange = change;
     await change;
@@ -1022,6 +1040,12 @@ extension ThreadActions on ThreadSession {
     () => _open.setAutomationEnabled(id, enabled: enabled),
     'update automation',
   );
+
+  Future<void> setAutomationDelivery(String id, BridgeDelivery delivery) =>
+      _state.act(
+        () => _open.setAutomationDelivery(id, delivery),
+        'change the delivery',
+      );
 
   Future<void> runAutomation(String id) =>
       _state.act(() => _open.runAutomationNow(id), 'run automation');

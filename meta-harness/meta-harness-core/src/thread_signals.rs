@@ -14,7 +14,6 @@ pub struct Signals {
     pub side_chat_of: Option<String>,
     pub subagents: u32,
     pub terminals: u32,
-    pub issues: Vec<LinkedIssue>,
     pub request: Option<String>,
     pub run: Option<String>,
     pub failed_run: bool,
@@ -22,14 +21,6 @@ pub struct Signals {
     pub quiet: bool,
     pub background_wake: bool,
     pub auto_settle_off: bool,
-}
-
-#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct LinkedIssue {
-    pub display_key: String,
-    pub title: String,
-    pub url: String,
 }
 
 pub(crate) fn child(thread: &Value) -> bool {
@@ -76,13 +67,6 @@ pub(crate) fn of(thread: &Value) -> Signals {
             )
             .unwrap_or(u32::MAX),
         terminals: 0,
-        issues: each(&thread["issues"])
-            .map(|issue| LinkedIssue {
-                display_key: text(&issue["displayKey"]),
-                title: text(&issue["title"]),
-                url: text(&issue["url"]),
-            })
-            .collect(),
         request: own
             .then(|| {
                 thread["pendingRuntimeRequest"]["id"]

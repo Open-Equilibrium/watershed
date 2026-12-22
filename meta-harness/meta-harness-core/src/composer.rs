@@ -16,6 +16,8 @@ pub struct Outgoing {
     pub review_comments: Vec<ReviewComment>,
     pub preview_annotations: Vec<PreviewAnnotation>,
     pub threads: Vec<ThreadReference>,
+    pub fresh: bool,
+    pub compact: bool,
 }
 
 pub(crate) fn message(text: &str, outgoing: &Outgoing) -> Result<(String, Option<Value>), String> {
@@ -24,6 +26,7 @@ pub(crate) fn message(text: &str, outgoing: &Outgoing) -> Result<(String, Option
         preview_annotations: annotations,
         attachments,
         threads,
+        ..
     } = outgoing;
     let too_many = || format!("A message carries at most {RECORDS_MAX} context records.");
     if comments.len() + annotations.len() + threads.len() > RECORDS_MAX {

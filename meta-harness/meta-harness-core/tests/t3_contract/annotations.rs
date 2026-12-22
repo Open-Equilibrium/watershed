@@ -84,6 +84,7 @@ pub(super) async fn stored_records(host: &remote::Host, home: &Path) {
                     thread: thread.id().to_owned(),
                     title: "Side chat".into(),
                 }],
+                ..Outgoing::default()
             },
         )
         .await

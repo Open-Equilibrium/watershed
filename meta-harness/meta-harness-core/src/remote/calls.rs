@@ -11,11 +11,12 @@ use crate::hosts::{Access, ClientKind, HostList};
 use base64::Engine as _;
 
 use crate::{
-    Attachment, AttachmentKind, GitHubRepositoryLookup, GitHubStatus, HostProject, HostSettings,
-    HostSettingsPatch, HostThread, ModelChoice, ModelFavorite, ProjectSettings,
-    ProjectSettingsPatch, Provider, ProviderLimits, ProviderStatus, ResetCreditUse, ThreadMatch,
-    ToolChanges, UsagePeriod, UsagePriceChange, UsagePrices, UsageRead, UsageSummary,
-    WorkflowDefinitions, WorkflowInbox, WorkflowRunDetail, WorkflowWrite,
+    AccountRule, Attachment, AttachmentKind, GitHubAccountHost, GitHubRepositoryLookup,
+    GitHubStatus, HostProject, HostSettings, HostSettingsPatch, HostThread, ModelChoice,
+    ModelFallback, ModelFavorite, ProjectSettings, ProjectSettingsPatch, Provider, ProviderLimits,
+    ProviderStatus, ResetCreditUse, ThreadMatch, ToolApproval, ToolChanges, UsagePeriod,
+    UsagePriceChange, UsagePrices, UsageRead, UsageSummary, WorkflowDefinitions, WorkflowInbox,
+    WorkflowRunDetail, WorkflowWrite,
 };
 
 use super::Host;
@@ -27,6 +28,10 @@ impl Host {
 
     pub async fn thread_changes(&self) -> Result<crate::remote::Stream<()>, String> {
         self.items(api::Stream::ThreadChanges).await
+    }
+
+    pub async fn notices(&self) -> Result<crate::Watch<crate::HostNotices>, String> {
+        self.watch(api::Stream::HostNotices).await
     }
 
     calls! {
@@ -47,6 +52,9 @@ impl Host {
         projects() -> Vec<HostProject> => Call::Host(HostCall::Projects);
         git_projects() -> Vec<HostProject> => Call::Host(HostCall::GitProjects);
         github_status() -> GitHubStatus => Call::Host(HostCall::GitHubStatus);
+        github_accounts() -> Vec<GitHubAccountHost> => Call::Host(HostCall::GitHubAccounts);
+        set_github_account(rule: &AccountRule) -> () =>
+            Call::Host(HostCall::SetGitHubAccount(rule.clone()));
         lookup_repository(repository: &str) -> GitHubRepositoryLookup =>
             Call::Host(HostCall::LookupRepository { repository: repository.to_owned() });
         add_project(root: &str) -> HostProject =>
@@ -65,6 +73,11 @@ impl Host {
             Call::Host(HostCall::SourceControlWriterModel);
         set_source_control_writer_model(choice: Option<&ModelChoice>) -> () =>
             Call::Host(HostCall::SetSourceControlWriterModel(choice.cloned()));
+        fallback_model() -> Option<ModelChoice> => Call::Host(HostCall::FallbackModel);
+        set_fallback_model(choice: Option<&ModelChoice>) -> () =>
+            Call::Host(HostCall::SetFallbackModel(choice.cloned()));
+        model_fallback(wanted: &ModelChoice) -> Option<ModelFallback> =>
+            Call::Host(HostCall::ModelFallback(wanted.clone()));
         favorites() -> Vec<ModelFavorite> => Call::Host(HostCall::Favorites);
         catalog(cwd: &str, instance: &str, set: SetChoice, changes: ToolChanges) -> crate::Catalog =>
             Call::Host(HostCall::Catalog {
@@ -83,6 +96,13 @@ impl Host {
                 patch: patch.clone(),
             });
         provider_statuses() -> Vec<ProviderStatus> => Call::Host(HostCall::ProviderStatuses);
+        update_provider(instance: &str) -> () =>
+            Call::Host(HostCall::UpdateProvider(instance.to_owned()));
+        tool_approvals() -> Vec<ToolApproval> => Call::Host(HostCall::ToolApprovals);
+        revoke_tool_approvals(approvals: &[ToolApproval]) -> () =>
+            Call::Host(HostCall::RevokeToolApprovals(approvals.to_vec()));
+        refresh_provider(instance: &str) -> () =>
+            Call::Host(HostCall::RefreshProvider(instance.to_owned()));
         usage(period: &UsagePeriod, how: UsageRead) -> UsageSummary =>
             Call::Host(HostCall::Usage { period: period.clone(), how });
         usage_limits(fresh: bool) -> Vec<ProviderLimits> =>

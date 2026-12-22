@@ -12,12 +12,15 @@ import '../rust/api/events.dart';
 import '../rust/api/files.dart';
 import '../rust/api/git.dart';
 import '../rust/api/github.dart';
+import '../rust/api/github_accounts.dart';
 import '../rust/api/handoff.dart' as handoff;
+import '../rust/api/host_notices.dart';
 import '../rust/api/project_settings.dart';
 import '../rust/api/session.dart';
 import '../rust/api/terminal.dart';
 import '../rust/api/thread.dart';
 import '../rust/api/thread_tools.dart';
+import '../rust/api/tool_approvals.dart';
 import '../rust/api/usage.dart';
 import '../rust/api/workflows.dart';
 import 'live.dart';
@@ -208,11 +211,13 @@ class HostBackend {
     String title,
     String prompt,
     BridgeSchedule schedule,
+    BridgeDelivery delivery,
   ) => _host.agentRoutineAdd(
     name: name,
     title: title,
     prompt: prompt,
     schedule: schedule,
+    delivery: delivery,
   );
   Future<String> agentMention(
     String root,
@@ -228,6 +233,35 @@ class HostBackend {
 
   Stream<BridgeEvent> threadChanges() =>
       stopOnCancel(_host.threadChanges(), _host.threadChangesStop);
+
+  Stream<BridgeHostNotices> notices() =>
+      stopOnCancel(_host.notices(), _host.noticesStop);
+
+  Future<void> updateProvider(String instance) =>
+      _host.updateProvider(instance: instance);
+
+  Future<List<BridgeToolApproval>> toolApprovals() => _host.toolApprovals();
+
+  Future<void> revokeToolApprovals(List<BridgeToolApproval> approvals) =>
+      _host.revokeToolApprovals(approvals: approvals);
+
+  Future<List<BridgeGitHubAccountHost>> githubAccounts() =>
+      _host.githubAccounts();
+
+  Future<void> setGithubDefaultAccount(String host, String? account) =>
+      _host.setGithubDefaultAccount(host: host, account: account);
+
+  Future<void> setGithubAccountOverride(
+    String host,
+    BridgeAccountRuleKind kind,
+    String name,
+    String? account,
+  ) => _host.setGithubAccountOverride(
+    host: host,
+    kind: kind,
+    name: name,
+    account: account,
+  );
 
   Future<List<BridgeThreadMatch>> searchThreads(String query) =>
       _host.searchThreads(query: query);
@@ -355,6 +389,16 @@ class HostBackend {
         root,
         (project) => project.unlinkIssue(id: id, reference: reference),
       );
+  Future<void> linkPullRequest(String root, String id, String url) => _projects
+      .use(root, (project) => project.linkPullRequest(id: id, url: url));
+  Future<void> unlinkPullRequest(
+    String root,
+    String id,
+    BridgePullRequestKey key,
+  ) => _projects.use(
+    root,
+    (project) => project.unlinkPullRequest(id: id, key: key),
+  );
   Future<void> changeThread(
     String root,
     String id,
@@ -387,6 +431,8 @@ class HostBackend {
   Future<List<BridgeProvider>> providers() => _host.providers();
   Future<List<BridgeProviderStatus>> providerStatuses() =>
       _host.providerStatuses();
+  Future<void> refreshProvider(String instance) =>
+      _host.refreshProvider(instance: instance);
   BridgeUsagePeriod usagePeriod(int days) => _host.usagePeriod(days: days);
   Future<BridgeUsageSummary> usage(
     BridgeUsagePeriod period,
@@ -431,6 +477,11 @@ class HostBackend {
       _host.textGenerationModel();
   Future<void> setTextGenerationModel(BridgeModelChoice model) =>
       _host.setTextGenerationModel(choice: model);
+  Future<BridgeModelChoice?> fallbackModel() => _host.fallbackModel();
+  Future<void> setFallbackModel(BridgeModelChoice? model) =>
+      _host.setFallbackModel(choice: model);
+  Future<BridgeModelFallback?> modelFallback(BridgeModelChoice wanted) =>
+      _host.modelFallback(wanted: wanted);
   Future<BridgeModelChoice?> sourceControlWriterModel() =>
       _host.sourceControlWriterModel();
   Future<void> setSourceControlWriterModel(BridgeModelChoice? model) =>
@@ -517,6 +568,8 @@ class SessionBackend with HeldOpen {
     List<BridgeReviewComment> reviewComments = const [],
     List<BridgePreviewAnnotation> previewAnnotations = const [],
     List<BridgeThreadReference> threads = const [],
+    bool fresh = false,
+    bool compact = false,
   }) => _session.send(
     text: text,
     steer: steer,
@@ -524,7 +577,10 @@ class SessionBackend with HeldOpen {
     reviewComments: reviewComments,
     previewAnnotations: previewAnnotations,
     threads: threads,
+    fresh: fresh,
+    compact: compact,
   );
+  Future<bool> cancelSetup() => _session.cancelSetup();
   Future<void> stop() => _session.stop();
   Future<List<BridgeTurn>> turns() => _session.turns();
   Future<List<BridgeFileChange>> turnChanges(
@@ -649,6 +705,8 @@ class SessionBackend with HeldOpen {
   );
   Future<void> setAutomationEnabled(String id, {required bool enabled}) =>
       _session.setAutomationEnabled(id: id, enabled: enabled);
+  Future<void> setAutomationDelivery(String id, BridgeDelivery delivery) =>
+      _session.setAutomationDelivery(id: id, delivery: delivery);
   Future<void> runAutomationNow(String id) => _session.runAutomationNow(id: id);
   Future<void> visit() => _session.visit();
   Future<BridgeLineage> lineage() => _session.lineageSubscribe();
@@ -665,6 +723,8 @@ class SessionBackend with HeldOpen {
   Future<void> openInEditor(String editor) =>
       _session.openInEditor(editor: editor);
   Future<BridgeHostResources> hostResources() => _session.hostResources();
+
+  Future<List<String>> terminals() => _session.terminals();
 
   Future<void> terminalOpen(
     String terminal, {
@@ -903,12 +963,14 @@ class GitBackend {
     String? mergeMethod,
     String? updateMethod,
     String? expectedHeadSha,
+    BridgeStackHeads? stack,
   }) async => (await _git).runPullRequestAction(
     number: number,
     action: action,
     mergeMethod: mergeMethod,
     updateMethod: updateMethod,
     expectedHeadSha: expectedHeadSha,
+    stack: stack,
   );
   Future<BridgePullRequestDiff> pullRequestFiles(
     int number, {
@@ -927,18 +989,66 @@ class GitBackend {
       (await _git).reviewGuide(number: number);
   Future<void> generateReviewGuide(int number) async =>
       (await _git).generateReviewGuide(number: number);
-  Future<List<BridgeTimelineEvent>> pullRequestTimeline(int number) async =>
-      (await _git).pullRequestTimeline(number: number);
+  Future<BridgePullRequestActivity> pullRequestActivity(int number) async =>
+      (await _git).pullRequestActivity(number: number);
+  Future<List<BridgeLineCount?>> pullRequestSizes(
+    List<BridgePullRequestAt> pulls,
+  ) async => (await _git).pullRequestSizes(pulls: pulls);
+  Future<void> forgetPullRequest(int number) async =>
+      (await _git).forgetPullRequest(number: number);
+  Future<BridgePullRequestStack?> pullRequestStack(int number) async =>
+      (await _git).pullRequestStack(number: number);
+  Future<void> updatePullRequest(
+    int number,
+    BridgePullRequestEdit edit,
+  ) async => (await _git).updatePullRequest(number: number, edit: edit);
+  Future<void> reactToPullRequest(
+    int number, {
+    String? subject,
+    required String content,
+    required bool reacted,
+  }) async => (await _git).reactToPullRequest(
+    number: number,
+    subject: subject,
+    content: content,
+    reacted: reacted,
+  );
+  Future<BridgeReviewerCandidates> reviewerCandidates(
+    int number, {
+    String? query,
+  }) async => (await _git).reviewerCandidates(number: number, query: query);
+  Future<void> requestReviewers(
+    int number,
+    List<BridgeReviewer> reviewers, {
+    required bool requested,
+  }) async => (await _git).requestReviewers(
+    number: number,
+    reviewers: reviewers,
+    requested: requested,
+  );
+  Future<BridgeLabelCandidates> labelCandidates(int number) async =>
+      (await _git).labelCandidates(number: number);
+  Future<void> setPullRequestLabels(
+    int number,
+    List<String> labels, {
+    required bool applied,
+  }) async => (await _git).setPullRequestLabels(
+    number: number,
+    labels: labels,
+    applied: applied,
+  );
   Future<void> submitPullRequestReview(
     int number,
     BridgeReviewVerdict verdict,
     String body, {
     List<BridgeLineComment> comments = const [],
+    String? expectedHeadSha,
   }) async => (await _git).submitPullRequestReview(
     number: number,
     verdict: verdict,
     body: body,
     comments: comments,
+    expectedHeadSha: expectedHeadSha,
   );
   Future<List<BridgeReviewThread>> pullRequestThreads(int number) async =>
       (await _git).pullRequestThreads(number: number);

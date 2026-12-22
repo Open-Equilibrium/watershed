@@ -28,6 +28,7 @@ List<RepositoryColumn> columnsOf(BridgeSourceList list) => switch (list) {
   BridgeSourceList.pullRequests => [
     _column('title', 'Title', 0, sortable: true),
     _column('number', '#', 64, sortable: true),
+    _column('status', 'Status', 160),
     _column('author', 'Author', 120, sortable: true),
     _column('review', 'Review', 150),
     _column('checks', 'Checks', 120),
@@ -103,7 +104,7 @@ Widget repositoryCell(
     spacing: WsMetrics.space1,
     children: [
       Icon(icon, size: WsMetrics.iconSm, color: color),
-      text(label, compactStyle(color)),
+      Flexible(child: text(label, compactStyle(color))),
     ],
   );
   final faint = ws.textFaint;
@@ -123,6 +124,13 @@ Widget repositoryCell(
     ),
     (PullRequestRow pr, 'number') => text('#${pr.summary.number}'),
     (PullRequestRow pr, 'author') => text(pr.summary.author ?? '—'),
+    (PullRequestRow pr, 'status') => switch (pullRequestStatus(
+      pr.summary,
+      ws,
+    )) {
+      final status? => glyph(status.icon, status.tone, status.label),
+      null => text('—'),
+    },
     (PullRequestRow pr, 'review') => switch ((
       pr.summary.reviewDecision,
       reviewDecisionLabel(pr.summary.reviewDecision),

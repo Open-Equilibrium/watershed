@@ -4,7 +4,7 @@
 use base64::Engine as _;
 use meta_harness_core::{
     Access, Agent, AgentCarry, AgentChange, AgentChangeKind, Blocks, CONNECTION_FILE,
-    CapabilitySet, CarriedFile, Change, ClientKind, Follows, GitAction, GitActionRequest,
+    CapabilitySet, CarriedFile, Change, ClientKind, Delivery, Follows, GitAction, GitActionRequest,
     GitProgress, Host, HostConfig, InstructionOrigin, InstructionSource, ItemDetail, McpServer,
     NewAgent, NewRoutine, Permissions, PullRequestQuery, ReviewVerdict, Schedule, ScheduleKind,
     Secret, Service, ServiceConfig, SetChoice, Sets, Snapshot, StartThread, ThreadChange,
@@ -51,6 +51,7 @@ async fn a_host_serves_independent_projects_then_applies_shared_changes_and_rest
         Box::pin(threads::placement(&host)),
         Box::pin(threads::move_project(&host)),
         Box::pin(threads::tools(&host)),
+        Box::pin(threads::setup_and_fresh_session(&host)),
         Box::pin(files::checkout_and_terminal(&host, home)),
         Box::pin(annotations::stored_records(&host, home)),
         Box::pin(secrets::answer_and_decline(&host)),
