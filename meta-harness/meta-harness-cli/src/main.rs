@@ -72,7 +72,9 @@ usage: meta <command>
   sessions send THREAD MESSAGE [--steer]
                             send a message as the next turn, or into the running one
   sessions answer THREAD REQUEST ANSWER...
-                            answer an approval, or each question of a request
+                            answer an approval, or each question of a request; several options as
+                            \"A,B\" or '[\"A\",\"B\"]'; send and answer exit 3 when the thread does not
+                            show it, so look before you try again
   sessions stop THREAD      stop a thread, with what it has running
   schedule list             print the scheduled tasks of this host
   schedule add AGENT (--every 30m|2h|1d | --at HH:MM [--days mon,fri] | --once ISO | --webhook)
@@ -113,8 +115,8 @@ fn main() -> ExitCode {
     match runtime.block_on(run(&args)) {
         Ok(code) => code,
         Err(error) => {
-            eprintln!("meta: {error}");
-            ExitCode::FAILURE
+            eprintln!("meta: {}", error.text);
+            ExitCode::from(error.code)
         }
     }
 }
@@ -132,27 +134,28 @@ fn relay_tools(args: &[&str]) -> ! {
     std::process::exit(i32::from(ended.is_err()))
 }
 
-async fn run(args: &[&str]) -> Result<ExitCode, String> {
+async fn run(args: &[&str]) -> Result<ExitCode, sessions::Refused> {
     if matches!(args, [] | ["help" | "--help" | "-h"]) {
         println!("{USAGE}");
         return Ok(ExitCode::SUCCESS);
     }
     if let ["install", rest @ ..] = args {
-        return install::install_download(rest).map(|()| ExitCode::SUCCESS);
+        install::install_download(rest)?;
+        return Ok(ExitCode::SUCCESS);
     }
     if let Some(message) = missing(args) {
-        return Err(message.to_owned());
+        return Err(message.to_owned().into());
     }
     let home = default_home()?;
     let mut out = std::io::stdout();
     match args {
         ["run", rest @ ..] => {
             let host = guard::person(&home).await?;
-            return runs::run(&host, rest, &mut out).await.map(Into::into);
+            return Ok(runs::run(&host, rest, &mut out).await?.into());
         }
         ["attach", rest @ ..] => {
             let host = guard::person(&home).await?;
-            return runs::attach(&host, rest, &mut out).await.map(Into::into);
+            return Ok(runs::attach(&host, rest, &mut out).await?.into());
         }
         ["sessions", rest @ ..] => {
             say(&sessions::sessions(&guard::person(&home).await?, rest).await?)
@@ -180,8 +183,8 @@ async fn run(args: &[&str]) -> Result<ExitCode, String> {
         ["service", "uninstall"] => install::remove_login_service(),
         ["uninstall"] => install::uninstall(),
         _ => Err(format!("unknown command \"{}\"\n{USAGE}", args.join(" "))),
-    }
-    .map(|()| ExitCode::SUCCESS)
+    }?;
+    Ok(ExitCode::SUCCESS)
 }
 
 fn missing(args: &[&str]) -> Option<&'static str> {

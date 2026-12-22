@@ -15,6 +15,20 @@ const LOOKS: usize = 100;
 const LOOK: Duration = Duration::from_millis(100);
 const LONGEST_MESSAGE: u64 = 1024 * 1024;
 
+const UNCONFIRMED: u8 = 3;
+
+#[derive(Debug)]
+pub(crate) struct Refused {
+    pub text: String,
+    pub code: u8,
+}
+
+impl From<String> for Refused {
+    fn from(text: String) -> Self {
+        Self { text, code: 1 }
+    }
+}
+
 pub(crate) fn message(text: &str, input: impl std::io::Read) -> Result<String, String> {
     use std::io::Read as _;
     let text = if text == "-" {
@@ -36,8 +50,8 @@ pub(crate) fn message(text: &str, input: impl std::io::Read) -> Result<String, S
     Ok(text)
 }
 
-pub(crate) async fn sessions(host: &remote::Host, args: &[&str]) -> Result<String, String> {
-    match args {
+pub(crate) async fn sessions(host: &remote::Host, args: &[&str]) -> Result<String, Refused> {
+    let told = match args {
         ["list", rest @ ..] => list(host, rest).await,
         ["show", rest @ ..] => show(host, rest).await,
         ["send", rest @ ..] => {
@@ -46,21 +60,27 @@ pub(crate) async fn sessions(host: &remote::Host, args: &[&str]) -> Result<Strin
             let text = message(text, std::io::stdin().lock())?;
             let (_, thread) = open(host, id).await?;
             let before = heard(&thread.snapshot().await?);
-            thread
-                .send_with(&text, given.is("--steer"), Outgoing::default())
-                .await?;
-            until(&thread, |now| heard(now) != before).await?;
+            let sent = thread.send_with(&text, given.is("--steer"), Outgoing::default());
+            let shown = async || Ok(heard(&thread.snapshot().await?) != before);
+            confirmed(id, sent.await, shown, LOOK).await?;
             told(&given, id, "Sent.")
         }
         ["answer", rest @ ..] => {
             let given = given("meta sessions answer", rest, &[], &["--json"])?;
             let [id, request, answers @ ..] = &given.words[..] else {
-                return Err("meta sessions answer needs a thread, a request and an answer".into());
+                return Err(
+                    "meta sessions answer needs a thread, a request and an answer"
+                        .to_owned()
+                        .into(),
+                );
             };
             let (_, thread) = open(host, id).await?;
-            answer(&thread, request, answers).await?;
-            let open = |now: &Snapshot| now.requests.iter().any(|open| open.id.0 == *request);
-            until(&thread, |now| !open(now)).await?;
+            let answered = answer(&thread, request, answers).await;
+            let closed = async || {
+                let open = thread.snapshot().await?.requests;
+                Ok(!open.iter().any(|open| open.id.0 == *request))
+            };
+            confirmed(id, answered, closed, LOOK).await?;
             told(&given, id, "Answered.")
         }
         ["stop", rest @ ..] => {
@@ -71,7 +91,8 @@ pub(crate) async fn sessions(host: &remote::Host, args: &[&str]) -> Result<Strin
             told(&given, id, "Stopped.")
         }
         _ => Err(format!("unknown sessions command\n{USAGE}")),
-    }
+    };
+    told.map_err(Into::into)
 }
 
 fn heard(snapshot: &Snapshot) -> (usize, usize) {
@@ -80,14 +101,35 @@ fn heard(snapshot: &Snapshot) -> (usize, usize) {
     (snapshot.turns.len(), messages.count())
 }
 
-async fn until(thread: &remote::Thread, shown: impl Fn(&Snapshot) -> bool) -> Result<(), String> {
+async fn confirmed(
+    thread: &str,
+    done: Result<(), String>,
+    shown: impl AsyncFn() -> Result<bool, String>,
+    pace: Duration,
+) -> Result<(), Refused> {
+    let mut lost = None;
+    match done {
+        Err(error) if error.contains("closed the connection") => lost = Some(error),
+        done => done?,
+    }
     for _ in 0..LOOKS {
-        if shown(&thread.snapshot().await?) {
+        if lost.is_some() {
             break;
         }
-        tokio::time::sleep(LOOK).await;
+        match shown().await {
+            Ok(true) => return Ok(()),
+            Ok(false) => tokio::time::sleep(pace).await,
+            Err(error) => lost = Some(error),
+        }
     }
-    Ok(())
+    let why = lost.unwrap_or_else(|| "The thread does not show it yet".to_owned());
+    Err(Refused {
+        text: format!(
+            "{why}; it may have arrived. Look with meta sessions show {thread} before you try \
+             again."
+        ),
+        code: UNCONFIRMED,
+    })
 }
 
 fn told(given: &Given<'_>, thread: &str, text: &str) -> Result<String, String> {
@@ -491,6 +533,41 @@ mod tests {
         question.custom = true;
         assert_eq!(chosen(&question, "Blue,Pink").unwrap(), ["Blue,Pink"]);
         assert!(chosen(&question, " ").is_err());
+        assert_eq!(
+            chosen(&question, "Red, warm,Blue").unwrap(),
+            ["Red, warm", "Blue"]
+        );
+        assert_eq!(
+            chosen(&question, "[\"Blue\",\"Pink, pale\"]").unwrap(),
+            ["Blue", "Pink, pale"]
+        );
+        question
+            .options
+            .push(("Blue,Green".to_owned(), String::new()));
+        let error = chosen(&question, "Blue,Green").unwrap_err();
+        assert!(error.contains("JSON"), "{error}");
+    }
+
+    #[tokio::test]
+    async fn what_a_thread_never_shows_is_unconfirmed_and_a_refusal_is_not() {
+        let now = Duration::ZERO;
+        let gone = || "Meta-Harness closed the connection".to_owned();
+        let seen = confirmed("t", Ok(()), async || Ok(true), now).await;
+        assert!(seen.is_ok());
+        for unsure in [
+            confirmed("t", Ok(()), async || Ok(false), now).await,
+            confirmed("t", Ok(()), async || Err("No thread.".to_owned()), now).await,
+            confirmed("t", Err(gone()), async || Ok(false), now).await,
+        ] {
+            let unsure = unsure.unwrap_err();
+            assert_eq!(unsure.code, 3);
+            assert!(unsure.text.contains("meta sessions show t"), "{unsure:?}");
+        }
+        let cut = "T3 closed the connection before it answered; the call was not sent again";
+        let cut = confirmed("t", Err(cut.to_owned()), async || Ok(true), now).await;
+        assert_eq!(cut.unwrap_err().code, 3);
+        let refused = confirmed("t", Err("No.".to_owned()), async || Ok(true), now).await;
+        assert_eq!(refused.unwrap_err().code, 1);
     }
 
     #[test]

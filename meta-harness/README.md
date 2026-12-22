@@ -30,7 +30,7 @@ Use [isolated tests](../TESTING.md#development-toolchain) with `-p meta-harness-
 
 ## Without Liquid
 
-`meta run` starts a thread in this folder's project and follows it. Its exit code is 0 when the thread is done, 1 when it failed or was stopped and 2 when it waits for an answer, as in T3's own CLI. `--json` prints one object with the thread, its reply and its open requests.
+`meta run` starts a thread in this folder's project and follows it. Its exit code is 0 when the thread is done, 1 when it failed or was stopped and 2 when it waits for an answer, as in T3's own CLI. `--json` prints one object with the thread, its reply and its open requests. `meta sessions send` and `answer` exit 3 when the thread does not show the message or answer: look with `meta sessions show THREAD` before you try again.
 
 ```sh
 meta run "Fix the failing test" --model codex/gpt-6.1 --worktree main

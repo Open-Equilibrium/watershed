@@ -367,7 +367,7 @@ async fn a_script_starts_reads_answers_steers_and_stops_threads() {
     );
     let request = asks["requests"][0]["request"].as_str().unwrap();
     let refused = sessions(&host, &["answer", secret, request, "tok_1"]).await;
-    assert!(refused.unwrap_err().contains("enter it in Liquid"));
+    assert!(refused.unwrap_err().text.contains("enter it in Liquid"));
 
     let used = metrics(&host, &["--days", "7", "--json"]).await.unwrap();
     let used: Value = serde_json::from_str(&used).unwrap();
