@@ -213,6 +213,7 @@ class _LineFieldView extends StatelessWidget {
         notificationPredicate: (notification) =>
             notification.metrics.axis == Axis.horizontal,
         child: Scrollable(
+          key: field._scrollableAcross,
           controller: field._across,
           axisDirection: AxisDirection.right,
           viewportBuilder: (context, offset) =>

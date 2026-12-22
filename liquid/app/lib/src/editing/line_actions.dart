@@ -379,7 +379,7 @@ extension LineFieldEditing on LineFieldState {
         at.offset <= selection.end) {
       return;
     }
-    final word = wordAt(at.offset);
+    final word = wordAt(at);
     select(
       TextSelection(baseOffset: word.start, extentOffset: word.end),
       SelectionChangedCause.tap,
@@ -402,9 +402,9 @@ extension LineFieldEditing on LineFieldState {
     );
   }
 
-  TextRange _unitAt(int offset) {
-    if (_dragTaps == 2) return wordAt(offset);
-    final line = _lines.lineAt(offset);
+  TextRange _unitAt(TextPosition at) {
+    if (_dragTaps == 2) return wordAt(at);
+    final line = _lines.lineAt(at.offset);
     return TextRange(
       start: _lines.startOf(line) + _mapOf(line).snapped(0, forward: true),
       end: min(_lines.endOf(line) + 1, _value.text.length),
@@ -419,7 +419,7 @@ extension LineFieldEditing on LineFieldState {
     _dragTaps = taps;
     final at = _positionAt(details.globalPosition);
     if (at == null) return;
-    final unit = _unitAt(at.offset);
+    final unit = _unitAt(at);
     select(
       TextSelection(baseOffset: unit.start, extentOffset: unit.end),
       SelectionChangedCause.doubleTap,
@@ -435,13 +435,25 @@ extension LineFieldEditing on LineFieldState {
       }
     }
     _dragFrom = _value.selection;
-    if (_scrollable.currentState case final scrollable?) {
-      _edgeScroller = EdgeDraggingAutoScroller(
-        scrollable,
-        velocityScalar: 50,
-        onScrollViewScrolled: _dragOn,
-      );
+    _edgeDown = _edgeOf(_scrollable.currentState);
+    _edgeAcross = _edgeOf(_scrollableAcross.currentState);
+    _edgeAround = _edgeOf(Scrollable.maybeOf(context, axis: Axis.vertical));
+  }
+
+  EdgeDraggingAutoScroller? _edgeOf(ScrollableState? scrollable) =>
+      scrollable == null
+      ? null
+      : EdgeDraggingAutoScroller(
+          scrollable,
+          velocityScalar: 50,
+          onScrollViewScrolled: _dragOn,
+        );
+
+  void _stopEdges() {
+    for (final edge in [_edgeDown, _edgeAcross, _edgeAround]) {
+      edge?.stopAutoScroll();
     }
+    _edgeDown = _edgeAcross = _edgeAround = null;
   }
 
   void _dragUpdate(TapDragUpdateDetails details) {
@@ -451,11 +463,18 @@ extension LineFieldEditing on LineFieldState {
 
   void _dragOn() {
     final to = _dragged;
-    if (to == null || !mounted) return;
+    final box = _box;
+    if (to == null || box == null || !mounted) return;
     _dragTo(to);
-    _edgeScroller?.startAutoScrollIfNecessary(
-      Rect.fromCenter(center: to, width: 1, height: 1),
-    );
+    final around = box.localToGlobal(Offset.zero) & box.size;
+    final beside = around.left + _textLeft - to.dx;
+    void scroll(EdgeDraggingAutoScroller? edge, double x, double y) =>
+        edge?.startAutoScrollIfNecessary(
+          Rect.fromCenter(center: Offset(x, y), width: 1, height: 1),
+        );
+    scroll(_edgeDown, to.dx, to.dy);
+    scroll(_edgeAcross, beside > 0 ? around.left - beside : to.dx, to.dy);
+    scroll(_edgeAround, to.dx, clampDouble(to.dy, around.top, around.bottom));
   }
 
   void _dragTo(Offset to) {
@@ -473,7 +492,7 @@ extension LineFieldEditing on LineFieldState {
         SelectionChangedCause.drag,
       );
     }
-    final unit = _unitAt(at.offset);
+    final unit = _unitAt(at);
     select(
       at.offset < from.start
           ? TextSelection(baseOffset: from.end, extentOffset: unit.start)
@@ -486,8 +505,7 @@ extension LineFieldEditing on LineFieldState {
   }
 
   void _dragEnd() {
-    _edgeScroller?.stopAutoScroll();
-    _edgeScroller = null;
+    _stopEdges();
     _dragged = null;
     _dragFrom = null;
   }

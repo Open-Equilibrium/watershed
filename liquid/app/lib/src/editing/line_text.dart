@@ -135,6 +135,15 @@ class RenderLineText extends RenderProxyBox {
 
   RenderParagraph get paragraph => child! as RenderParagraph;
 
+  var _laid = false;
+  bool get laid => _laid;
+
+  @override
+  void markNeedsLayout() {
+    _laid = false;
+    super.markNeedsLayout();
+  }
+
   Offset get shift =>
       _wrap ? Offset.zero : Offset(-(host.sideways?.pixels ?? 0), 0);
 
@@ -170,6 +179,7 @@ class RenderLineText extends RenderProxyBox {
         paragraph.size.height,
       ),
     );
+    _laid = true;
     host.laidOut(this);
   }
 
@@ -216,9 +226,16 @@ class RenderLineText extends RenderProxyBox {
     return TextPosition(offset: map.toColumn(at.offset), affinity: at.affinity);
   }
 
-  TextRange wordAt(int column) {
+  TextRange wordAt(int column, TextAffinity affinity) {
     final word = paragraph.getWordBoundary(
-      TextPosition(offset: map.toDrawn(column)),
+      TextPosition(
+        offset: map.toDrawn(column),
+        affinity: column == 0
+            ? TextAffinity.downstream
+            : column == map.text.length
+            ? TextAffinity.upstream
+            : affinity,
+      ),
     );
     return TextRange(
       start: map.toColumn(word.start),

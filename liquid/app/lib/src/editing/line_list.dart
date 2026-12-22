@@ -23,6 +23,10 @@ class LineList extends SliverMultiBoxAdaptorWidget {
     heights: heights,
     resized: resized,
   );
+
+  @override
+  void updateRenderObject(BuildContext context, RenderLineList renderObject) =>
+      renderObject.refresh();
 }
 
 class RenderLineList extends RenderSliverMultiBoxAdaptor {
@@ -35,6 +39,11 @@ class RenderLineList extends RenderSliverMultiBoxAdaptor {
   final LineHeights heights;
   final ValueChanged<double> resized;
   double? _width;
+  var _resets = -1;
+
+  void refresh() {
+    if (_resets != heights.resets) markNeedsLayout();
+  }
 
   void _place(RenderBox child, int line) =>
       (child.parentData! as SliverMultiBoxAdaptorParentData).layoutOffset =
@@ -47,6 +56,7 @@ class RenderLineList extends RenderSliverMultiBoxAdaptor {
       _width = constraints.crossAxisExtent;
       resized(constraints.crossAxisExtent);
     }
+    _resets = heights.resets;
     childManager
       ..didStartLayout()
       ..setDidUnderflow(false);
