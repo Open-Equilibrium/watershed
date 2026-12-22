@@ -1,14 +1,18 @@
 use liquid_core::{
-    Attention, Automation, AutomationSetup, CellInput, FieldId, LastRun, Ran, Step, Trigger,
+    Access, Assign, AssignedRow, Assignee, Attention, Automation, AutomationSetup, CellInput,
+    FieldId, LastRun, ModelPick, NamedAgent, NewThread, Order, Ran, Start, StartState, Step,
+    ThreadPermissions, Trigger, Worker,
 };
 
 use super::database::filters;
-use super::{Mirror, mirrors};
+use super::{Mirror, mirrors, same_fields, same_kinds};
 use crate::api::automation::{
-    BridgeAttention, BridgeAttentionKind, BridgeAutomationSetup, BridgeLastRun, BridgeRan,
-    BridgeStep, BridgeStepCell, BridgeStepKind, BridgeTrigger, BridgeTriggerKind,
+    BridgeAssign, BridgeAssignedRow, BridgeAttention, BridgeAttentionKind, BridgeAutomationSetup,
+    BridgeLastRun, BridgeNamedAgent, BridgeNewThread, BridgeOrder, BridgeRan, BridgeStart,
+    BridgeStep, BridgeStepCell, BridgeStepKind, BridgeTrigger, BridgeTriggerKind, BridgeWorker,
     BridgeWorkspaceAutomation,
 };
+use crate::api::session::{BridgeModelChoice, BridgePermissions};
 use crate::given::{each, given, needed};
 use crate::message::message;
 
@@ -17,8 +21,133 @@ mirrors! {
         id, setup, on, attention, last, owner, role,
     }
     (setup: AutomationSetup) -> BridgeAutomationSetup { name, trigger, conditions, steps }
-    (last: LastRun) -> BridgeLastRun { at, set, added, pages, notified }
-    (ran: Ran) -> BridgeRan { automation, name, notices, failure: ran.outcome.err().map(message) }
+    (last: LastRun) -> BridgeLastRun { at, set, added, pages, notified, assigned }
+    (ran: Ran) -> BridgeRan {
+        automation,
+        name,
+        notices,
+        action: ran.outcome.clone().ok().flatten().mirror(),
+        failure: ran.outcome.err().map(message),
+    }
+    (worker: Worker) -> BridgeWorker {
+        host, host_name, thread, title, agent, assignment: worker.message,
+    }
+    (order: Order) -> BridgeOrder { title, message, previous, stale }
+    (row: AssignedRow) -> BridgeAssignedRow { table, row, automation, at }
+    (start: Start) -> BridgeStart {
+        id,
+        automation,
+        name,
+        table,
+        row,
+        title,
+        to,
+        thread,
+        assignment: start.message,
+        refused: match start.state {
+            StartState::Asked => None,
+            StartState::Refused(reason) => Some(reason),
+        },
+    }
+}
+
+same_fields! {
+    BridgeNamedAgent = NamedAgent { id, name }
+}
+
+same_kinds! {
+    BridgePermissions = ThreadPermissions { Supervised, AutoAcceptEdits, Auto, FullAccess }
+}
+
+impl Mirror<BridgeWorker> for Box<Worker> {
+    fn mirror(self) -> BridgeWorker {
+        (*self).mirror()
+    }
+}
+
+impl Mirror<BridgeAssign> for Assign {
+    fn mirror(self) -> BridgeAssign {
+        let (agent, thread) = match self.to {
+            Assignee::Agent(agent) => (Some(agent.mirror()), None),
+            Assignee::Thread(thread) => (None, Some((*thread).mirror())),
+        };
+        BridgeAssign {
+            host: self.host,
+            host_name: self.host_name,
+            agent,
+            thread,
+            task: self.task,
+        }
+    }
+}
+
+impl Mirror<BridgeNewThread> for NewThread {
+    fn mirror(self) -> BridgeNewThread {
+        let (role, area) = match self.access {
+            Some(Access { role, area }) => (Some(role.mirror()), area.mirror()),
+            None => (None, None),
+        };
+        let (option_ids, values) = self.model.options.into_iter().unzip();
+        BridgeNewThread {
+            root: self.root,
+            project: self.project,
+            model: BridgeModelChoice {
+                instance: self.model.instance,
+                model: self.model.model,
+                option_ids,
+                values,
+                toggle_ids: self.model.toggles,
+            },
+            permissions: self.permissions.mirror(),
+            role,
+            area,
+        }
+    }
+}
+
+impl BridgeAssign {
+    fn to_core(&self) -> Result<Assign, String> {
+        let to = match (&self.agent, &self.thread) {
+            (Some(agent), None) => Assignee::Agent(agent.clone().mirror()),
+            (None, Some(thread)) => Assignee::Thread(Box::new(thread.to_core()?)),
+            _ => return Err("the step names no agent".into()),
+        };
+        Ok(Assign {
+            host: self.host.clone(),
+            host_name: self.host_name.clone(),
+            to,
+            task: self.task.clone(),
+            field: None,
+        })
+    }
+}
+
+impl BridgeNewThread {
+    fn to_core(&self) -> Result<NewThread, String> {
+        let model = self.model.clone();
+        if model.option_ids.len() != model.values.len() {
+            return Err("the model's options do not match their values".into());
+        }
+        let access = match given::<Option<_>>(&self.role, "role")? {
+            Some(role) => Some(Access {
+                role,
+                area: given(&self.area, "area")?,
+            }),
+            None => None,
+        };
+        Ok(NewThread {
+            root: self.root.clone(),
+            project: self.project.clone(),
+            model: ModelPick {
+                instance: model.instance,
+                model: model.model,
+                options: model.option_ids.into_iter().zip(model.values).collect(),
+                toggles: model.toggle_ids,
+            },
+            permissions: self.permissions.mirror(),
+            access,
+        })
+    }
 }
 
 impl Mirror<BridgeTrigger> for Trigger {
@@ -86,6 +215,7 @@ impl Mirror<BridgeStep> for Step {
             template: None,
             area: None,
             parent: None,
+            assign: None,
         };
         match self {
             Self::Set { field, value } => BridgeStep {
@@ -114,6 +244,10 @@ impl Mirror<BridgeStep> for Step {
                 message: Some(message),
                 ..empty(BridgeStepKind::Notify)
             },
+            Self::Assign(assign) => BridgeStep {
+                assign: Some((*assign).mirror()),
+                ..empty(BridgeStepKind::Assign)
+            },
         }
     }
 }
@@ -138,6 +272,9 @@ impl BridgeStep {
             BridgeStepKind::Notify => Step::Notify {
                 message: given(&self.message, "message")?,
             },
+            BridgeStepKind::Assign => {
+                Step::Assign(Box::new(needed(&self.assign, "assign")?.to_core()?))
+            }
         })
     }
 }

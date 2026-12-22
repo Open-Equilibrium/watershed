@@ -2,12 +2,14 @@ use liquid_core::{Attention, Dependent};
 
 use super::space::{Space, all_of, cell, mutation, number, query, written};
 use crate::api::automation::{
-    BridgeAttention, BridgeAttentionKind, BridgeAutomationSetup, BridgeStep, BridgeStepCell,
-    BridgeStepKind, BridgeTrigger, BridgeTriggerKind, BridgeWorkspaceAutomation,
+    BridgeAssign, BridgeAttention, BridgeAttentionKind, BridgeAutomationSetup, BridgeNewThread,
+    BridgeStep, BridgeStepCell, BridgeStepKind, BridgeTrigger, BridgeTriggerKind,
+    BridgeWorkspaceAutomation,
 };
 use crate::api::database::{
     BridgeCell, BridgeCellKind, BridgeFieldKind, BridgeFilter, BridgeLinkedRow, BridgeMatch,
 };
+use crate::api::session::{BridgeModelChoice, BridgePermissions};
 use crate::api::workspace::{BridgeDependent, BridgeDependentKind, BridgeResourceKind};
 use crate::mirror::Mirror;
 
@@ -22,6 +24,7 @@ pub(super) fn step(kind: BridgeStepKind) -> BridgeStep {
         template: None,
         area: None,
         parent: None,
+        assign: None,
     }
 }
 
@@ -245,4 +248,86 @@ fn an_automation_problem_names_the_lost_table_template_or_option() {
     assert_eq!(option.kind, BridgeAttentionKind::OptionRemoved);
     assert_eq!(option.field.as_deref(), Some("Status"));
     assert_eq!(option.option.as_deref(), Some("Done"));
+}
+
+#[test]
+fn a_row_is_assigned_once_the_host_took_it() {
+    let space = Space::new("assign");
+    let table = space.table("Tickets");
+    let button = space.field(&table, "Assign", BridgeFieldKind::Button);
+    let row = space.row(&table);
+    let to = BridgeAssign {
+        host: "studio".into(),
+        host_name: "studio".into(),
+        agent: None,
+        thread: Some(BridgeNewThread {
+            root: "/work/shop".into(),
+            project: "shop".into(),
+            model: BridgeModelChoice {
+                instance: "codex".into(),
+                model: "gpt".into(),
+                option_ids: vec!["effort".into()],
+                values: vec!["high".into()],
+                toggle_ids: vec!["fast".into()],
+            },
+            permissions: BridgePermissions::Supervised,
+            role: Some(liquid_core::Template::CanEdit.id().to_string()),
+            area: Some(space.area.clone()),
+        }),
+        task: "Fix the ticket".into(),
+    };
+    let assign = BridgeStep {
+        assign: Some(to.clone()),
+        ..step(BridgeStepKind::Assign)
+    };
+    let setup = when(
+        BridgeTriggerKind::Clicked,
+        &table,
+        Some(&button),
+        vec![assign],
+    );
+    let create = mutation!(CreateAutomation, automation_setup = setup.clone());
+    let automation = space.make(create).automation.unwrap();
+    let listed = space.find(query!(Automations)).automations.remove(0);
+    assert_eq!((listed.on, listed.setup), (false, setup));
+    space.make(mutation!(
+        SetAutomationOn,
+        automation = &automation,
+        on = true
+    ));
+    let starts = space.hear(9, all_of(BridgeResourceKind::Starts));
+    let before = starts.lock().unwrap().len();
+    space
+        .press(table.clone(), row.clone(), button.clone())
+        .unwrap();
+    assert_eq!(starts.lock().unwrap().len(), before + 1);
+    let start = space.starts().unwrap().remove(0);
+    assert_eq!(
+        (&start.row, &start.thread, &start.refused),
+        (&row, &None, &None)
+    );
+    let order = space.start_order(start.id.clone()).unwrap();
+    assert_eq!((order.stale, order.previous), (None, None));
+    assert!(order.message.ends_with("Task\nFix the ticket"));
+    space
+        .refuse_start(start.id.clone(), "no such folder".into())
+        .unwrap();
+    let refused = space.starts().unwrap().remove(0).refused;
+    assert_eq!(refused.as_deref(), Some("no such folder"));
+    space
+        .press(table.clone(), row.clone(), button.clone())
+        .unwrap();
+    space
+        .send_start(start.id.clone(), "thread-7".into())
+        .unwrap();
+    let ran = space
+        .accept_start(start.id.clone(), "Login fails".into())
+        .unwrap();
+    assert_eq!((ran.failure, ran.action.is_some()), (None, true));
+    assert!(space.starts().unwrap().is_empty());
+    let found = space.row_of_thread("studio".into(), "thread-7".into());
+    assert_eq!(found.unwrap().unwrap().row, row);
+    let last = space.find(query!(Automations)).automations.remove(0).last;
+    assert_eq!(last.unwrap().assigned, 1);
+    assert!(space.accept_start(start.id, String::new()).is_err());
 }

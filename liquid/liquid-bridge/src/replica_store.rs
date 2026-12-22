@@ -113,6 +113,10 @@ impl Store for Replica {
         each!(self, store => store.remembered(key))
     }
 
+    fn remembered_under(&mut self, prefix: &str) -> Result<Vec<(String, String)>, Error> {
+        each!(self, store => store.remembered_under(prefix))
+    }
+
     fn remember(&mut self, key: &str, value: Option<&str>, most: usize) -> Result<(), Error> {
         each!(self, store => store.remember(key, value, most))
     }

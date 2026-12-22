@@ -60,6 +60,7 @@ pub struct BridgeEntry {
     pub at: i64,
     pub actor: BridgeActor,
     pub approver: Option<BridgeActor>,
+    pub quiet: bool,
     pub origin: BridgeOrigin,
     pub allowed_by: String,
     pub title: String,

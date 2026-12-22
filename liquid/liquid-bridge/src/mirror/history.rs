@@ -125,6 +125,7 @@ impl BridgeEntry {
             at: entry.at,
             actor: entry.actor.mirror(),
             approver: entry.approver.mirror(),
+            quiet: entry.quiet,
             origin: entry.origin.mirror(),
             allowed_by: match &entry.permission {
                 Permission::Owner => "Can manage".into(),

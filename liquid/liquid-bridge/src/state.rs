@@ -165,6 +165,16 @@ impl LiquidWorkspace {
         inner.settle(outcome)
     }
 
+    pub(crate) fn change_start(
+        &self,
+        change: impl FnOnce(&mut Workspace<Replica>) -> Result<(), Error>,
+    ) -> Result<(), String> {
+        let mut inner = self.writable().map_err(message)?;
+        change(&mut inner.workspace).map_err(message)?;
+        inner.notify(&[Changed::Starts]);
+        Ok(())
+    }
+
     pub(crate) fn change_maybe(
         &self,
         change: impl FnOnce(&mut Workspace<Replica>, &Actor) -> Result<Option<Applied>, Error>,

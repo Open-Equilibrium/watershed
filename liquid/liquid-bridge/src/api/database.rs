@@ -1,3 +1,4 @@
+use super::automation::BridgeWorker;
 use super::calculation::BridgeValueKind;
 use super::media::BridgeMedia;
 
@@ -12,6 +13,7 @@ pub enum BridgeFieldKind {
     Formula,
     Button,
     Link,
+    Agent,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -24,6 +26,7 @@ pub enum BridgeCellKind {
     Checkbox,
     Files,
     Links,
+    Agent,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,6 +43,7 @@ pub struct BridgeCell {
     pub checked: bool,
     pub files: Vec<BridgeMedia>,
     pub links: Vec<BridgeLinkedRow>,
+    pub worker: Option<BridgeWorker>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

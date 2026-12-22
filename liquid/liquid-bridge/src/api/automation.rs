@@ -1,4 +1,10 @@
 use super::database::{BridgeCell, BridgeFilter};
+use super::replica::LiquidWorkspace;
+use super::session::{BridgeModelChoice, BridgePermissions};
+use crate::given::given;
+use crate::message::message;
+use crate::mirror::Mirror;
+use crate::threads;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeTriggerKind {
@@ -20,6 +26,7 @@ pub enum BridgeStepKind {
     AddRow,
     CreatePage,
     Notify,
+    Assign,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -27,6 +34,77 @@ pub struct BridgeStepCell {
     pub field: String,
     pub value: Option<BridgeCell>,
     pub from: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeNamedAgent {
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeNewThread {
+    pub root: String,
+    pub project: String,
+    pub model: BridgeModelChoice,
+    pub permissions: BridgePermissions,
+    pub role: Option<String>,
+    pub area: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeAssign {
+    pub host: String,
+    pub host_name: String,
+    pub agent: Option<BridgeNamedAgent>,
+    pub thread: Option<BridgeNewThread>,
+    pub task: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeWorker {
+    pub host: String,
+    pub host_name: String,
+    pub thread: String,
+    pub title: String,
+    pub agent: Option<BridgeNamedAgent>,
+    pub assignment: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeStart {
+    pub id: String,
+    pub automation: String,
+    pub name: String,
+    pub table: String,
+    pub row: String,
+    pub title: String,
+    pub to: BridgeAssign,
+    pub thread: Option<String>,
+    pub assignment: String,
+    pub refused: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeOrder {
+    pub title: String,
+    pub message: String,
+    pub previous: Option<BridgeWorker>,
+    pub stale: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeAssignedRow {
+    pub table: String,
+    pub row: String,
+    pub automation: String,
+    pub at: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeTestMessage {
+    pub title: String,
+    pub message: String,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -40,6 +118,7 @@ pub struct BridgeStep {
     pub template: Option<String>,
     pub area: Option<String>,
     pub parent: Option<String>,
+    pub assign: Option<BridgeAssign>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -67,6 +146,7 @@ pub struct BridgeAttention {
     pub page: Option<String>,
 }
 
+#[flutter_rust_bridge::frb]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeLastRun {
     pub at: i64,
@@ -74,6 +154,8 @@ pub struct BridgeLastRun {
     pub added: i64,
     pub pages: i64,
     pub notified: i64,
+    #[frb(default = 0)]
+    pub assigned: i64,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -92,5 +174,71 @@ pub struct BridgeRan {
     pub automation: String,
     pub name: String,
     pub notices: Vec<String>,
+    pub action: Option<String>,
     pub failure: Option<String>,
+}
+
+impl LiquidWorkspace {
+    pub fn starts(&self) -> Result<Vec<BridgeStart>, String> {
+        self.ask(|workspace| workspace.starts()).map(Mirror::mirror)
+    }
+
+    pub fn start_order(&self, start: String) -> Result<BridgeOrder, String> {
+        self.ask(|workspace| workspace.start_order(&start))
+            .map(Mirror::mirror)
+    }
+
+    pub fn send_start(&self, start: String, thread: String) -> Result<(), String> {
+        self.change_start(|workspace| workspace.send_start(&start, &thread))
+    }
+
+    pub fn refuse_start(&self, start: String, reason: String) -> Result<(), String> {
+        self.change_start(|workspace| workspace.refuse_start(&start, &reason))
+    }
+
+    pub fn drop_start(&self, start: String) -> Result<(), String> {
+        self.change_start(|workspace| workspace.drop_start(&start))
+    }
+
+    pub fn accept_start(&self, start: String, title: String) -> Result<BridgeRan, String> {
+        let mut inner = self.writable().map_err(message)?;
+        let starts = inner.workspace.starts().map_err(message)?;
+        let known = starts.into_iter().find(|known| known.id == start);
+        let known = known.ok_or("the start is gone")?;
+        let local = threads::host().is_some_and(|host| host == known.to.host);
+        let profile = local.then(|| {
+            let folder = self.registry.as_deref();
+            let thread = known.thread.as_deref().unwrap_or_default();
+            folder
+                .and_then(|folder| threads::profile_on(folder, &known.to.host, thread))
+                .unwrap_or_else(|| liquid_core::AgentProfileId::new(liquid_core::OTHER_AGENTS))
+        });
+        let ran = inner
+            .workspace
+            .accept_start(&start, &title, profile.as_ref());
+        inner.settle(ran).map(Mirror::mirror).map_err(message)
+    }
+
+    pub fn test_without_agent(&self, automation: String) -> Result<BridgeRan, String> {
+        let automation = given(&automation, "automation")?;
+        let mut inner = self.writable().map_err(message)?;
+        let owner = inner.owner();
+        let ran = inner.workspace.test_without_agent(&owner, &automation);
+        inner.settle(ran).map(Mirror::mirror).map_err(message)
+    }
+
+    pub fn test_message(&self, automation: String) -> Result<BridgeTestMessage, String> {
+        let automation = given(&automation, "automation")?;
+        let (title, message) = self.ask(|workspace| workspace.test_message(&automation))?;
+        Ok(BridgeTestMessage { title, message })
+    }
+
+    pub fn row_of_thread(
+        &self,
+        host: String,
+        thread: String,
+    ) -> Result<Option<BridgeAssignedRow>, String> {
+        self.ask(|workspace| workspace.row_of_thread(&host, &thread))
+            .map(Mirror::mirror)
+    }
 }
