@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_view.dart';
 import 'package:liquid/src/agent/conversation_block.dart';
@@ -11,12 +13,19 @@ import 'package:liquid/src/agent/conversation_blocks.dart';
 import 'package:liquid/src/agent/held_list.dart';
 import 'package:liquid/src/agent/rail.dart';
 import 'package:liquid/src/agent/shell.dart';
+import 'package:liquid/src/agent/host_picture.dart';
+import 'package:liquid/src/workspace/document_find.dart';
+import 'package:liquid/src/workspace/markdown_view.dart';
+import 'package:liquid/src/rust/api/files.dart';
+import 'package:liquid/src/rust/api/markdown.dart';
+import 'package:liquid/src/rust/api/timeline.dart';
 import 'package:liquid/src/agent/tabs/tab_strip.dart';
 import 'package:liquid/src/capabilities/area_state.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/conversation.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/session.dart';
+import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/theme.dart';
@@ -41,6 +50,15 @@ BridgeConversationThread conversationAt(
   thread: thread,
   title: title,
 );
+
+BridgePasted _pasted(BridgePastedKind kind, String text, {String? source}) =>
+    BridgePasted(
+      kind: kind,
+      paragraph: plainMarkdown('x', true).first.paragraph,
+      language: '',
+      text: text,
+      source: source,
+    );
 
 class _SlowHost extends FakeAgentHost {
   var listings = 0;
@@ -90,8 +108,10 @@ class _Kit {
     bool connected = true,
     String? text,
     bool capabilities = false,
+    List<BridgePasted> Function(String text)? read,
   }) async {
     readPlainMarkdown();
+    if (read != null) ChatMarkdown.read = read;
     await tester.binding.setSurfaceSize(const Size(1400, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     session = SessionState(connected ? host : null)..chooseStartRoot(acmeRoot);
@@ -795,4 +815,155 @@ void main() {
       );
     },
   );
+
+  testWidgets('a limit, background work and pictures in a conversation belong '
+      'to its own thread', (tester) async {
+    final kit = _Kit(tester);
+    final login = kit.on('thread-1', title: 'Fix login', messages: 1);
+    final tests = kit.on('thread-2', title: 'Add tests');
+    tests
+      ..media['out/plan.png'] = BridgeFileAsset(
+        mimeType: 'image/png',
+        bytes: base64Decode(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+        ),
+      )
+      ..current = snapshotOf(
+        transcript: [reply(1, 'Done')],
+        turns: [turnOf(1, status: BridgeTurnStatus.running)],
+        activity: BridgeThreadActivity(
+          background: const [
+            BridgeBackgroundTask(
+              id: 'watch',
+              kind: BridgeBackgroundKind.command,
+              label: 'npm run watch',
+              awaited: false,
+              needsYou: false,
+            ),
+          ],
+          limit: BridgeLimitPause(
+            resetMs: DateTime(2100).millisecondsSinceEpoch,
+            schedulable: true,
+            snoozed: false,
+            items: Int64List(0),
+          ),
+        ),
+      );
+    await kit.show(
+      [
+        conversationAt('thread-1', 'Fix login'),
+        conversationAt('thread-2', 'Add tests'),
+      ],
+      read: (text) => text == 'Done'
+          ? [_pasted(BridgePastedKind.image, 'Plan', source: 'out/plan.png')]
+          : plainMarkdown(text, true),
+    );
+    await tester.ensureVisible(tiles.last);
+    await tester.pumpAndSettle();
+    final own = tiles.last;
+    Finder inOwn(Finder finder) => find.descendant(of: own, matching: finder);
+    expectOne(find.textContaining('npm run watch'));
+    expectOne(inOwn(find.textContaining('npm run watch')));
+    await tap(tester, inOwn(find.text('Resume at reset')));
+    expect(tests.calls, contains('recover resume=true snooze=null'));
+    expectOne(inOwn(find.byType(PictureView)));
+    expect(tests.calls, contains('media out/plan.png'));
+    expect(
+      login.calls.where(
+        (call) => call.startsWith('recover') || call.startsWith('media'),
+      ),
+      isEmpty,
+    );
+  });
+
+  testWidgets('⌘F finds in the conversation that has the focus', (
+    tester,
+  ) async {
+    final kit = _Kit(tester);
+    kit.on('thread-1', title: 'Fix login', messages: 2);
+    kit.on('thread-2', title: 'Add tests', messages: 3);
+    await kit.show([
+      conversationAt('thread-1', 'Fix login'),
+      conversationAt('thread-2', 'Add tests'),
+    ]);
+    await chord(tester, LogicalKeyboardKey.meta, LogicalKeyboardKey.keyF);
+    expectNone(find.byType(DocumentFind));
+
+    await tap(tester, composerIn(tiles.first));
+    await chord(tester, LogicalKeyboardKey.meta, LogicalKeyboardKey.keyF);
+    expectOne(find.byType(DocumentFind));
+    expectOne(
+      find.descendant(of: tiles.first, matching: find.byType(DocumentFind)),
+    );
+    await tester.enterText(
+      find.byKey(const Key('document find field')),
+      'line',
+    );
+    await tester.pumpAndSettle();
+    expectOne(find.text('1/2'));
+    expect(kit.workspace.open.value?.page, kit.page);
+
+    await key(tester, LogicalKeyboardKey.escape);
+    expectNone(find.byType(DocumentFind));
+  });
+
+  testWidgets('a reply chosen in one of two views of a thread shows in both, '
+      'keeps the focus where it was chosen and is sent once', (tester) async {
+    final kit = _Kit(tester);
+    final login = kit.on('thread-1', title: 'Fix login')
+      ..current = snapshotOf(
+        turns: [turnOf(1)],
+        transcript: [
+          chatItem(
+            item(
+              12,
+              BridgeItemKind.assistantMessage,
+              ended: true,
+              messageId: 'msg-12',
+            ),
+            1,
+            'Use the cache.',
+          ),
+        ],
+      );
+    await kit.show([
+      conversationAt('thread-1', 'Fix login'),
+      conversationAt('thread-1', 'Fix login'),
+    ]);
+    final first = tiles.first;
+    bool typingIn(Finder tile) =>
+        tester.widget<TextField>(composerIn(tile)).focusNode!.hasPrimaryFocus;
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(
+      location: tester.getCenter(
+        find.descendant(
+          of: first,
+          matching: find.text('Use the cache.', findRichText: true),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tap(
+      tester,
+      find.descendant(
+        of: first,
+        matching: find.byTooltip('Reply to this response'),
+      ),
+    );
+    expect(find.text('Replying to'), findsNWidgets(2));
+    expect((typingIn(first), typingIn(tiles.last)), (true, false));
+
+    await tester.enterText(composerIn(first), 'Why?');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    final sent = login.calls.where((call) => call.startsWith('send '));
+    expect(sent.single, allOf(contains('msg-12'), endsWith('Why?')));
+    expectNone(find.text('Replying to'));
+
+    await tester.enterText(composerIn(tiles.last), 'And then?');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(login.calls, contains('send And then?'));
+  });
 }

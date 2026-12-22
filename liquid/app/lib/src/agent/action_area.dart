@@ -66,7 +66,11 @@ class _ActionAreaState extends State<ActionArea> with Listening {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _HostReconnecting(state: state),
-        ReplyChip(state: state, focus: widget.composerFocus),
+        ReplyChip(
+          state: state,
+          focus: widget.composerFocus,
+          shown: widget.shown,
+        ),
         Flexible(
           child: ListenableBuilder(
             listenable: Listenable.merge([

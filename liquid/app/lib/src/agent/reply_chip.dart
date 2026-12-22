@@ -11,10 +11,11 @@ import '../theme/tokens.g.dart';
 import 'citation_text.dart';
 
 class ReplyChip extends StatefulWidget {
-  const ReplyChip({super.key, required this.state, this.focus});
+  const ReplyChip({super.key, required this.state, this.focus, this.shown});
 
   final SessionState state;
   final FocusNode? focus;
+  final bool Function()? shown;
 
   @override
   State<ReplyChip> createState() => _ReplyChipState();
@@ -34,7 +35,9 @@ class _ReplyChipState extends State<ReplyChip> with Listening {
     final drafts = widget.state.composerDrafts;
     final (reply, key) = (drafts.reply, drafts.key);
     if (identical(reply, _reply) && key == _key) return;
-    if (reply != null && key == _key) widget.focus?.requestFocus();
+    if (reply != null && key == _key && (widget.shown?.call() ?? true)) {
+      widget.focus?.requestFocus();
+    }
     setState(() {
       _reply = reply;
       _key = key;

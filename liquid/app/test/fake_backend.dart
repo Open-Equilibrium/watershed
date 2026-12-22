@@ -1021,6 +1021,7 @@ class FakeSession with CallHooks implements SessionBackend {
     transcript: current.transcript,
     requests: current.requests,
     handoff: handoff ?? current.handoff,
+    activity: current.activity,
     tools: tools,
     instructions: instructionSources,
   );
