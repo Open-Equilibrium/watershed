@@ -75,10 +75,7 @@ void main() {
   ) async {
     final session = FakeSession()
       ..automationList = [
-        taskOf(
-          lastRun: BridgeRunStatus.queued,
-          delivery: BridgeDelivery.queue,
-        ),
+        taskOf(lastRun: BridgeRunStatus.queued, delivery: BridgeDelivery.queue),
         taskOf(id: 'a2', title: 'Set up by T3'),
       ];
     await pumpCard(tester, session: session);
