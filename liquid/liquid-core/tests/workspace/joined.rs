@@ -641,6 +641,27 @@ fn fields_and_values_of_one_name_join_and_the_first_field_is_the_title() {
 }
 
 #[test]
+fn a_choice_of_tables_tells_what_it_joins_before_it_is_saved() {
+    let mut desk = Desk::new();
+    let both = [desk.tickets.id.clone(), desk.requests.id.clone()];
+    desk.choose(&both[..1]);
+    let before = desk.tables(&Permission::Owner);
+    let (page, view) = (desk.page.clone(), desk.view.clone());
+    let told = desk
+        .w
+        .joined_choice(&Permission::Owner, &page, &view, &both)
+        .unwrap();
+    assert_eq!(desk.tables(&Permission::Owner), before);
+    let product = desk.product.clone();
+    let (_, reader) = desk.scribe(&[&product]);
+    let less = desk.w.joined_choice(&reader, &page, &view, &both).unwrap();
+    assert!(less.incomplete);
+    clean(&format!("{less:#?}"));
+    desk.choose(&both);
+    assert_eq!(desk.tables(&Permission::Owner), told);
+}
+
+#[test]
 fn a_rename_leaves_joined_fields_and_values_together() {
     let mut desk = Desk::new();
     let requests = desk.requests.id.clone();

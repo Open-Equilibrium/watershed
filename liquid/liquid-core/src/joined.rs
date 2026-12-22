@@ -323,7 +323,9 @@ fn put(
     Ok(())
 }
 
-fn stored(joined: &Joined) -> Result<[(&'static str, HashMap<String, String>); 6], Error> {
+type Entries = HashMap<String, String>;
+
+fn stored(joined: &Joined) -> Result<[(&'static str, Entries); 6], Error> {
     fn encoded<K: ToString, V: Serialize>(
         map: &HashMap<K, V>,
     ) -> Result<HashMap<String, String>, Error> {

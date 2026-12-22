@@ -13,7 +13,7 @@ use crate::workspace_table::table_changed;
 use crate::{
     BlockId, Cell, Changed, ColumnMember, Created, Document, Error, FieldId, FieldKind, Filter,
     JoinedColumn, JoinedTables, MAX_VIEW_TABLES, Match, Mutation, OptionId, PageId, Permission,
-    Place, RowId, RowQuery, TabSetup, ViewId, ViewRow, Workspace,
+    Place, RowId, RowQuery, TabSetup, View, ViewId, ViewRow, Workspace,
 };
 
 impl<S: Store> Workspace<S> {
@@ -87,16 +87,12 @@ impl<S: Store> Workspace<S> {
         if shown.tables() == chosen {
             return Err(Error::NoChange);
         }
-        let mut after = match (&shown.joined, chosen.len()) {
+        match (&shown.joined, chosen.len()) {
             (None, 1) => return self.write_set_view_table(page, view, &first),
             (Some(_), 1) => return self.write_view_of_one(page, view, &first),
-            (Some(joined), _) => (**joined).clone(),
-            (None, _) => {
-                let doc = self.table_doc(&shown.block)?;
-                beginning(&shown.block, &database::live(doc, &shown.block)?)
-            }
-        };
-        after.tables = chosen;
+            _ => {}
+        }
+        let after = self.chosen(&shown, &chosen)?;
         let mut written = Written::views(page);
         if !after.tables.contains(&shown.block) {
             self.write_view_head(page, view, &shown.block, &first, &mut written)?;
@@ -105,6 +101,18 @@ impl<S: Store> Workspace<S> {
         self.put_joined(page, view, after)?;
         self.settle_joined(page, view)?;
         Ok(written)
+    }
+
+    pub(crate) fn chosen(&mut self, shown: &View, tables: &[BlockId]) -> Result<Joined, Error> {
+        let mut joined = match &shown.joined {
+            Some(joined) => (**joined).clone(),
+            None => {
+                let doc = self.table_doc(&shown.block)?;
+                beginning(&shown.block, &database::live(doc, &shown.block)?)
+            }
+        };
+        joined.tables = tables.to_vec();
+        Ok(joined)
     }
 
     pub(crate) fn write_view_head(

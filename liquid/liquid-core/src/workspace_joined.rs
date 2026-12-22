@@ -10,7 +10,8 @@ use crate::role::Scope;
 use crate::store::Store;
 use crate::{
     BlockId, BlockKind, Cell, Error, FieldId, FieldTotal, JoinedGroup, JoinedRow, JoinedRows,
-    JoinedTables, PageId, Permission, Row, RowId, RowQuery, Total, Used, Value, ViewId, Workspace,
+    JoinedTables, PageId, Permission, Row, RowId, RowQuery, Total, Used, Value, View, ViewId,
+    Workspace,
 };
 
 type Pick = (usize, usize);
@@ -23,6 +24,22 @@ impl<S: Store> Workspace<S> {
         view: &ViewId,
     ) -> Result<JoinedTables, Error> {
         Ok(self.joined_plan(reader, page, view)?.shown.clone())
+    }
+
+    pub fn joined_choice(
+        &mut self,
+        reader: &Permission,
+        page: &PageId,
+        view: &ViewId,
+        tables: &[BlockId],
+    ) -> Result<JoinedTables, Error> {
+        let shown = self.readable_view(reader, page, view)?;
+        let stored = self.chosen(&shown, tables)?;
+        let (members, incomplete) = self.members(reader, tables)?;
+        Ok(match members.as_slice() {
+            [table] if !incomplete => joined::single(table),
+            _ => joined::resolve(&stored, &members, incomplete),
+        })
     }
 
     pub fn joined_rows(
@@ -126,40 +143,8 @@ impl<S: Store> Workspace<S> {
         page: &PageId,
         view: &ViewId,
     ) -> Result<Arc<Plan>, Error> {
-        if !self
-            .permission_allows(reader, &Scope::Page(page.clone()))?
-            .read
-        {
-            return Err(unreadable());
-        }
-        let shown = self.view(page, view)?.ok_or(Error::NotFound)?;
-        if shown.kind != BlockKind::Database {
-            return Err(Error::WrongKind);
-        }
-        let mut incomplete = false;
-        let mut members = Vec::new();
-        for table in shown.tables().to_vec() {
-            let Some(name) = self.table_name(&table)? else {
-                continue;
-            };
-            if !self
-                .permission_allows(reader, &Scope::Table(table.clone()))?
-                .read
-            {
-                incomplete = true;
-                continue;
-            }
-            let Some(database) = self.table_setup(&table)? else {
-                continue;
-            };
-            let hidden = self.hidden_fields(reader, &table, &database, &[])?;
-            members.push(Member {
-                id: table,
-                name,
-                database,
-                hidden,
-            });
-        }
+        let shown = self.readable_view(reader, page, view)?;
+        let (members, incomplete) = self.members(reader, shown.tables())?;
         let from = Sources {
             title: shown.title,
             stored: shown.joined,
@@ -171,6 +156,57 @@ impl<S: Store> Workspace<S> {
             Some(plan) => plan.clone(),
             None => Arc::new(Plan::new(from)),
         })
+    }
+
+    fn readable_view(
+        &mut self,
+        reader: &Permission,
+        page: &PageId,
+        view: &ViewId,
+    ) -> Result<View, Error> {
+        if !self
+            .permission_allows(reader, &Scope::Page(page.clone()))?
+            .read
+        {
+            return Err(unreadable());
+        }
+        let shown = self.view(page, view)?.ok_or(Error::NotFound)?;
+        if shown.kind != BlockKind::Database {
+            return Err(Error::WrongKind);
+        }
+        Ok(shown)
+    }
+
+    fn members(
+        &mut self,
+        reader: &Permission,
+        tables: &[BlockId],
+    ) -> Result<(Vec<Member>, bool), Error> {
+        let mut incomplete = false;
+        let mut members = Vec::new();
+        for table in tables {
+            let Some(name) = self.table_name(table)? else {
+                continue;
+            };
+            if !self
+                .permission_allows(reader, &Scope::Table(table.clone()))?
+                .read
+            {
+                incomplete = true;
+                continue;
+            }
+            let Some(database) = self.table_setup(table)? else {
+                continue;
+            };
+            let hidden = self.hidden_fields(reader, table, &database, &[])?;
+            members.push(Member {
+                id: table.clone(),
+                name,
+                database,
+                hidden,
+            });
+        }
+        Ok((members, incomplete))
     }
 
     fn held_answer(
