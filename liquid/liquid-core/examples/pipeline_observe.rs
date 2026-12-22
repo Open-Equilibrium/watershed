@@ -1,8 +1,9 @@
 use std::time::{Duration, Instant};
 
 use liquid_core::{
-    Actor, Cell, Created, FieldKind, Filter, MarkdownFile, Match, MemoryStore, Mutation, Origin,
-    PageId, PersonId, Place, Request, RowQuery, SectionEdit, Sort, Tile, Workspace,
+    Actor, BlockId, Cell, Created, FieldId, FieldKind, Filter, MarkdownFile, Match, MemoryStore,
+    Mutation, Origin, PageId, PersonId, Place, Request, RowQuery, SectionEdit, Sort, Tile,
+    Workspace,
 };
 
 const KEYSTROKES: usize = 10_000;
@@ -121,6 +122,7 @@ fn import() {
 
 const OPENED_ROWS: usize = 10_000;
 const OPENINGS: usize = 21;
+const WRITTEN_PAGES: usize = 1_000;
 
 fn open_table() {
     let mut workspace = Workspace::create(PersonId::new("observer"), MemoryStore::default())
@@ -159,38 +161,79 @@ fn open_table() {
             .apply(request(add))
             .expect("the fixture creates a row");
     }
-    let query = RowQuery {
+    let mut workspace = observe_openings(workspace, &block, &fields[1].id, "");
+    let mut rows = Vec::new();
+    for start in (0..WRITTEN_PAGES).step_by(100) {
+        let window = workspace
+            .rows(&block, &window(start))
+            .expect("the Table reads");
+        rows.extend(window.rows);
+    }
+    for row in rows {
+        let page = workspace.row_page(&block, &row.id).expect("the row exists");
+        let add = Mutation::AddSection {
+            id: None,
+            page: page.clone(),
+            after: None,
+            text: "Steps to see it".into(),
+        };
+        workspace
+            .apply(request(add))
+            .expect("the fixture writes a row Page");
+        workspace.close_page(&page);
+    }
+    let with_pages = format!(", {WRITTEN_PAGES} of them with a Page");
+    observe_openings(workspace, &block, &fields[1].id, &with_pages);
+}
+
+fn window(start: usize) -> RowQuery {
+    RowQuery {
         unit: liquid_core::GroupUnit::default(),
         sorts: Vec::new(),
         filters: Vec::new(),
         within: None,
-        start: 0,
+        start,
         limit: 100,
         search: None,
         totals: Vec::new(),
-    };
+    }
+}
+
+fn observe_openings(
+    mut workspace: Workspace<MemoryStore>,
+    block: &BlockId,
+    group: &FieldId,
+    pages: &str,
+) -> Workspace<MemoryStore> {
+    let query = window(0);
     let (mut cold, mut warm, mut board) = (Vec::new(), Vec::new(), Vec::new());
     for _ in 0..OPENINGS {
         workspace = Workspace::open(workspace.into_store()).expect("the Workspace opens");
         let start = Instant::now();
-        let window = workspace.rows(&block, &query).expect("the Table reads");
+        let shown = workspace.rows(block, &query).expect("the Table reads");
         cold.push(start.elapsed());
-        assert_eq!((window.count, window.rows.len()), (OPENED_ROWS, 100));
+        assert_eq!((shown.count, shown.rows.len()), (OPENED_ROWS, 100));
         let start = Instant::now();
-        workspace.rows(&block, &query).expect("the Table reads");
+        workspace.rows(block, &query).expect("the Table reads");
         warm.push(start.elapsed());
         let start = Instant::now();
         workspace
-            .groups(&block, &query, &fields[1].id)
+            .groups(block, &query, group)
             .expect("the Board reads");
         board.push(start.elapsed());
+        for row in shown.rows {
+            assert_eq!(row.page, !pages.is_empty());
+            let page = workspace.row_page(block, &row.id).expect("the row exists");
+            assert!(!workspace.is_loaded(&page), "a Table loads no row Page");
+        }
     }
     summary(
-        &format!("opening a Table of {OPENED_ROWS} rows, first 100"),
+        &format!("opening a Table of {OPENED_ROWS} rows{pages}, first 100"),
         cold,
     );
     summary("the same window again", warm);
     summary("its Board, first 100 of each group", board);
+    workspace
 }
 
 fn main() {
