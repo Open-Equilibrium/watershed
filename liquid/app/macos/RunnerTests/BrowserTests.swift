@@ -125,10 +125,10 @@ final class BrowserTests: XCTestCase {
       XCTAssertEqual(asks(read, try shown(3, home)) as? String, "|")
       XCTAssertEqual(asks(read, try shown(4, "incognito")) as? String, "|")
 
-      XCTAssertNil(done("clearProfile", ["profile": home, "what": "all"], in: views))
+      XCTAssertNil(done("clearProfile", ["profile": home], in: views))
       XCTAssertEqual(asks(read, try shown(5, work)) as? String, "who=ada|ada")
       XCTAssertNotNil(done("deleteProfile", ["profile": work], in: views))
-      XCTAssertNil(done("clearProfile", ["profile": work, "what": "sites"], in: views))
+      XCTAssertNil(done("clearProfile", ["profile": work], in: views))
       XCTAssertEqual(asks(read, try shown(6, work)) as? String, "|")
       for id in Int64(1)...6 { views.call("close", ["id": id]) { _ in } }
     }
@@ -160,10 +160,22 @@ final class BrowserTests: XCTestCase {
     let views = BrowserViews { _, _, _ in }
     for profile in ["", "Default", "work", "00000000-0000-0000-0000-000000000000"] {
       XCTAssertNil(open(1, profile, in: views), profile)
-      XCTAssertNotNil(done("clearProfile", ["profile": profile, "what": "all"], in: views))
+      XCTAssertNotNil(done("clearProfile", ["profile": profile], in: views))
       XCTAssertNotNil(done("deleteProfile", ["profile": profile], in: views))
     }
     XCTAssertNotNil(done("open", ["id": Int64(1)], in: views))
+  }
+
+  func testClearingLeavesNoKindOfStorageOut() throws {
+    let every = WKWebsiteDataStore.allWebsiteDataTypes()
+    XCTAssertEqual(browserData("all"), every)
+    let cookies = try XCTUnwrap(browserData("cookies"))
+    let cache = try XCTUnwrap(browserData("cache"))
+    XCTAssertTrue(every.isSubset(of: cookies.union(cache)))
+    XCTAssertTrue(cookies.contains(WKWebsiteDataTypeFileSystem))
+    XCTAssertTrue(cookies.contains(WKWebsiteDataTypeWebSQLDatabases))
+    XCTAssertFalse(cookies.contains(WKWebsiteDataTypeDiskCache))
+    XCTAssertNil(browserData("sites"))
   }
 
   func testThePageCannotReachLiquidsChannels() throws {

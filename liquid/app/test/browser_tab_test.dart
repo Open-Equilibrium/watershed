@@ -384,8 +384,18 @@ void main() {
       ),
     );
     history
-      ..visit(Uri.parse('https://example.com/docs'), 'Docs', DateTime.now())
-      ..visit(Uri.parse('https://example.com/'), null, DateTime.now());
+      ..visit(
+        Uri.parse('https://example.com/docs'),
+        'Docs',
+        DateTime.now(),
+        profile: 'default',
+      )
+      ..visit(
+        Uri.parse('https://example.com/'),
+        null,
+        DateTime.now(),
+        profile: 'default',
+      );
     servers.value = const [
       BridgeLocalServer(
         host: 'localhost',
@@ -416,11 +426,11 @@ void main() {
     final docs = Uri.parse('https://example.com/docs');
     engine.finished(BrowserStatus(url: docs, title: 'Docs'));
     await tester.pumpAndSettle();
-    expect(history.recent.single.url, docs);
-    expect(history.recent.single.title, 'Docs');
+    expect(history.recent('default').single.url, docs);
+    expect(history.recent('default').single.title, 'Docs');
     engine.finished(BrowserStatus(url: Uri.parse('about:blank')));
     await tester.pumpAndSettle();
-    expect(history.recent.single.url, docs);
+    expect(history.recent('default').single.url, docs);
   });
 
   testWidgets(

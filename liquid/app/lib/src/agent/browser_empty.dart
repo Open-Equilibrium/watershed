@@ -15,11 +15,13 @@ class BrowserEmpty extends StatelessWidget {
   const BrowserEmpty({
     super.key,
     required this.history,
+    required this.profile,
     required this.servers,
     required this.onOpen,
   });
 
   final BrowserHistory history;
+  final String profile;
   final ValueListenable<List<BridgeLocalServer>> servers;
   final ValueChanged<Uri> onOpen;
 
@@ -27,7 +29,7 @@ class BrowserEmpty extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([history, servers]),
     builder: (context, _) {
-      final recent = history.recent;
+      final recent = history.recent(profile);
       final live = servers.value;
       if (recent.isEmpty && live.isEmpty) {
         return const TitledNotice(
@@ -64,7 +66,7 @@ class BrowserEmpty extends StatelessWidget {
                           onOpen: () => onOpen(visit.url),
                           removeTooltip:
                               'Remove ${_label(visit.url)} from history',
-                          onRemove: () => history.remove(visit.url),
+                          onRemove: () => history.remove(visit),
                         ),
                     ],
                   ),

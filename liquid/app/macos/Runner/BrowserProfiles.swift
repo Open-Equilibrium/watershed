@@ -1,10 +1,5 @@
 import WebKit
 
-private let signIns: Set<String> = [
-  WKWebsiteDataTypeCookies, WKWebsiteDataTypeLocalStorage, WKWebsiteDataTypeSessionStorage,
-  WKWebsiteDataTypeIndexedDBDatabases, WKWebsiteDataTypeServiceWorkerRegistrations,
-  WKWebsiteDataTypeFetchCache,
-]
 private let caches: Set<String> = [
   WKWebsiteDataTypeMemoryCache, WKWebsiteDataTypeDiskCache,
   WKWebsiteDataTypeOfflineWebApplicationCache, WKWebsiteDataTypeFetchCache,
@@ -12,9 +7,10 @@ private let caches: Set<String> = [
 
 func browserData(_ what: String?) -> Set<String>? {
   switch what {
-  case "cookies": signIns
+  case "cookies":
+    WKWebsiteDataStore.allWebsiteDataTypes().subtracting(caches)
+      .union([WKWebsiteDataTypeFetchCache])
   case "cache": caches
-  case "sites": signIns.union(caches)
   case "all": WKWebsiteDataStore.allWebsiteDataTypes()
   default: nil
   }

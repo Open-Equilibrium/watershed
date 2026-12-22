@@ -206,11 +206,17 @@ class _BrowserTabState extends State<BrowserTab> {
     final url = status.url;
     if (url != null &&
         !widget.page.incognito &&
+        widget.defaults.profiles.has(widget.page.profile) &&
         status.wished == null &&
         !status.loading &&
         status.failure == null &&
         (url.isScheme('http') || url.isScheme('https'))) {
-      widget.history.visit(url, status.title, DateTime.now());
+      widget.history.visit(
+        url,
+        status.title,
+        DateTime.now(),
+        profile: widget.page.profile,
+      );
     }
     setState(() {});
   }
@@ -651,6 +657,7 @@ class _BrowserTabState extends State<BrowserTab> {
                   if (url == null)
                     BrowserEmpty(
                       history: widget.history,
+                      profile: widget.page.profile,
                       servers: widget.servers,
                       onOpen: _open,
                     )

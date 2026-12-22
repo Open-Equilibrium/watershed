@@ -124,7 +124,9 @@ void main() {
     'a page another page opened never wishes for an address itself',
     () async {
       late FakeBrowserEngine shown;
-      final opened = BrowserPage((report, _) => shown = FakeBrowserEngine(report));
+      final opened = BrowserPage(
+        (report, _) => shown = FakeBrowserEngine(report),
+      );
       addTearDown(opened.dispose);
       shown.commits = false;
       opened.openFor(engine.popup('https://bank.dev/'), page);

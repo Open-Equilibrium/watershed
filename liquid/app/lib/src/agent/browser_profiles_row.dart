@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../browser/browser_history.dart';
 import '../browser/browser_profiles.dart';
 import '../controls.dart';
 import '../menu.dart';
@@ -45,7 +46,7 @@ class BrowserProfilesRow extends StatelessWidget {
     );
     if (confirmed != true) return;
     try {
-      await BrowserProfileData.clearSites(id);
+      await BrowserProfileData.clear(id);
       tell(NoticeLevel.info, 'Cleared $name’s cookies and cache');
     } on PlatformException {
       tell(NoticeLevel.error, 'Could not clear $name’s data');
@@ -214,7 +215,7 @@ class _RemoveDialogState extends State<_RemoveDialog> {
       _failed = false;
     });
     try {
-      await BrowserProfileData.clearAll(id);
+      await BrowserProfileData.clear(id);
     } on PlatformException {
       if (!mounted) return;
       setState(() {
@@ -224,6 +225,7 @@ class _RemoveDialogState extends State<_RemoveDialog> {
       return;
     }
     settings.changeBrowserProfiles((profiles) => profiles.without(id));
+    browserHistories.forget(id);
     if (mounted) Navigator.of(context).pop();
     await BrowserProfileData.delete(id);
   }
@@ -242,7 +244,7 @@ class _RemoveDialogState extends State<_RemoveDialog> {
     ],
     children: [
       Text(
-        'Its cookies and logins are deleted. Tabs already open in this '
+        'Its cookies, logins and recent pages are deleted. Tabs already open in this '
         'profile stay open until you close them.',
         style: DangerDialog.text(context),
       ),

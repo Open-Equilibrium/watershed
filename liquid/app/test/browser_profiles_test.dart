@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/browser/browser_defaults.dart';
+import 'package:liquid/src/browser/browser_history.dart';
 import 'package:liquid/src/browser/browser_profiles.dart';
 import 'package:liquid/src/settings/client_pages.dart';
 
@@ -148,7 +149,18 @@ void main() {
     expectOne(find.text('Profile data could not be deleted. Try again.'));
     expect(names(profiles()), contains('Work'));
     refused = {'deleteProfile'};
+    final history = browserHistories.of('p');
+    for (final profile in [_work, 'default']) {
+      history.visit(
+        Uri.parse('https://a.dev/'),
+        null,
+        DateTime(2026),
+        profile: profile,
+      );
+    }
     await tap(tester, find.text('Remove profile'));
+    expect(history.recent(_work), isEmpty);
+    expect(history.recent('default'), hasLength(1));
     expectNone(find.text('Remove “Work”?'));
     expect(names(profiles()), isNot(contains('Work')));
     expect(profiles().start, 'default');

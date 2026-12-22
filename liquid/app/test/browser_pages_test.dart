@@ -88,13 +88,23 @@ void main() {
     final history = pages.historyOf('host|/a');
     final at = DateTime(2026);
     for (var index = 0; index < browserHistoryMax + 1; index++) {
-      history.visit(Uri.parse('https://example.com/$index'), null, at);
+      history.visit(
+        Uri.parse('https://example.com/$index'),
+        null,
+        at,
+        profile: 'default',
+      );
     }
-    history.visit(Uri.parse('https://example.com/3'), 'Three', at);
-    expect(history.recent, hasLength(browserRecentShown));
-    expect(history.recent.first.title, 'Three');
+    history.visit(
+      Uri.parse('https://example.com/3'),
+      'Three',
+      at,
+      profile: 'default',
+    );
+    expect(history.recent('default'), hasLength(browserRecentShown));
+    expect(history.recent('default').first.title, 'Three');
     expect(history.length, browserHistoryMax);
-    expect(pages.historyOf('host|/b').recent, isEmpty);
+    expect(pages.historyOf('host|/b').recent('default'), isEmpty);
     expect(pages.historyOf('host|/a'), same(history));
   });
 

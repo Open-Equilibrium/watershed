@@ -150,12 +150,8 @@ class BrowserProfiles {
 abstract final class BrowserProfileData {
   static const _native = MethodChannel('liquid/browser');
 
-  static Future<void> clearSites(String profile) => _clear(profile, 'sites');
-
-  static Future<void> clearAll(String profile) => _clear(profile, 'all');
-
-  static Future<void> _clear(String profile, String what) =>
-      _native.invokeMethod('clearProfile', {'profile': profile, 'what': what});
+  static Future<void> clear(String profile) =>
+      _native.invokeMethod('clearProfile', {'profile': profile});
 
   static Future<bool> delete(String profile) async {
     try {

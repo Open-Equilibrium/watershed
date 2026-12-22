@@ -31,7 +31,7 @@ final class BrowserViews {
     let profile = args["profile"] as? String
     switch method {
     case "hasProfiles": return answer(.success(BrowserProfiles.supported))
-    case "clearProfile": return clear(profiles.store(profile), args["what"], answer)
+    case "clearProfile": return clear(profiles.store(profile), "all", answer)
     case "deleteProfile":
       return profiles.delete(profile) { failure in
         answer(failure.map { .failure(BrowserFault(code: "profile", message: $0)) } ?? .success(nil))
