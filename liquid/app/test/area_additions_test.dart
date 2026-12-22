@@ -288,9 +288,13 @@ void main() {
       'once, which its hover shows', (tester) async {
     await show(tester);
     final name = kit.fake.areas.single.name;
+    Color? arrow() =>
+        tester.widget<Icon>(inside(fold(name), find.byType(Icon))).color;
+    expect(arrow(), tester.element(heading).ws.textMuted);
     await tester.tap(named(name));
     await tester.pump(kDoubleTapTimeout);
     await tester.pumpAndSettle();
+    expect(arrow(), tester.element(heading).ws.text);
     expectOne(inSidebar('Trip'));
     expect(
       FocusManager.instance.primaryFocus!.debugLabel,

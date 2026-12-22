@@ -320,7 +320,7 @@ class _AreaHeadingState extends State<AreaHeading> {
         child: Icon(
           widget.folded ? LucideIcons.chevronRight : LucideIcons.chevronDown,
           size: 11,
-          color: ws.textMuted,
+          color: _focused ? ws.text : ws.textMuted,
         ),
       ),
     ),
