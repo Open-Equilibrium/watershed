@@ -32,7 +32,11 @@ pub(crate) async fn schedule(host: &remote::Host, args: &[&str]) -> Result<Strin
         }
         ["edit", rest @ ..] => {
             let given = edited("meta schedule edit", rest)?;
-            let edit = TaskChange::Edit(edit(&given)?);
+            let now = match (given.one("--at")?, given.one("--days")?) {
+                (Some(_), None) | (None, Some(_)) => Some(planned_now(host, &given).await?),
+                _ => None,
+            };
+            let edit = TaskChange::Edit(edit(&given, now.as_ref())?);
             change(host, &given, edit, "Changed").await
         }
         ["pause", rest @ ..] => {
@@ -57,6 +61,16 @@ pub(crate) async fn schedule(host: &remote::Host, args: &[&str]) -> Result<Strin
 
 fn edited<'a>(command: &'static str, args: &[&'a str]) -> Result<Given<'a>, String> {
     given(command, args, &EDITED, &["--webhook", "--json"])
+}
+
+async fn planned_now(host: &remote::Host, given: &Given<'_>) -> Result<Schedule, String> {
+    let [id] = given.words("needs the ID of a scheduled task")?;
+    let tasks = host.watch_scheduled_tasks().await?.current();
+    let task = tasks.iter().find(|task| task.automation.id == id);
+    task.map(|task| task.automation.schedule.clone())
+        .ok_or_else(|| {
+            format!("This host has no scheduled task {id:?}; meta schedule list prints them.")
+        })
 }
 
 async fn change(
@@ -172,7 +186,7 @@ pub(crate) fn span(ms: u64) -> String {
 }
 
 fn routine(given: &Given<'_>) -> Result<NewRoutine, String> {
-    let edit = edit(given)?;
+    let edit = edit(given, None)?;
     let prompt = edit
         .prompt
         .ok_or("meta schedule add needs a non-empty --prompt TEXT")?;
@@ -189,7 +203,7 @@ fn routine(given: &Given<'_>) -> Result<NewRoutine, String> {
     })
 }
 
-fn edit(given: &Given<'_>) -> Result<TaskEdit, String> {
+fn edit(given: &Given<'_>, now: Option<&Schedule>) -> Result<TaskEdit, String> {
     let filled = |flag: &str| match given.one(flag)? {
         Some(text) if text.trim().is_empty() => Err(format!("{flag} is empty.")),
         text => Ok(text.map(str::to_owned)),
@@ -197,7 +211,7 @@ fn edit(given: &Given<'_>) -> Result<TaskEdit, String> {
     let edit = TaskEdit {
         title: filled("--title")?,
         prompt: filled("--prompt")?,
-        schedule: planned(given)?,
+        schedule: planned(given, now)?,
         delivery: given.one("--delivery")?.map(delivery).transpose()?,
     };
     if edit == TaskEdit::default() {
@@ -206,7 +220,7 @@ fn edit(given: &Given<'_>) -> Result<TaskEdit, String> {
     Ok(edit)
 }
 
-fn planned(given: &Given<'_>) -> Result<Option<Schedule>, String> {
+fn planned(given: &Given<'_>, now: Option<&Schedule>) -> Result<Option<Schedule>, String> {
     let mut found = Vec::new();
     if let Some(every) = given.one("--every")? {
         found.push(Schedule {
@@ -214,15 +228,21 @@ fn planned(given: &Given<'_>) -> Result<Option<Schedule>, String> {
             ..blank(ScheduleKind::Interval)
         });
     }
-    if let Some(time) = given.one("--at")? {
-        time_of_day(time)?;
-        found.push(Schedule {
-            time_of_day: Some(time.to_owned()),
-            weekdays: given.one("--days")?.map_or(Ok(Vec::new()), weekdays)?,
-            ..blank(ScheduleKind::FixedTime)
-        });
-    } else if given.one("--days")?.is_some() {
-        return Err("--days goes only with --at".to_owned());
+    let (time, days) = (given.one("--at")?, given.one("--days")?);
+    if time.is_some() || days.is_some() {
+        time.map(time_of_day).transpose()?;
+        let mut planned = now
+            .filter(|now| now.kind == ScheduleKind::FixedTime)
+            .cloned()
+            .unwrap_or_else(|| blank(ScheduleKind::FixedTime));
+        planned.time_of_day = time.map(str::to_owned).or(planned.time_of_day);
+        if planned.time_of_day.is_none() {
+            return Err("--days goes only with --at".to_owned());
+        }
+        if let Some(days) = days {
+            planned.weekdays = weekdays(days)?;
+        }
+        found.push(planned);
     }
     if let Some(at) = given.one("--once")? {
         future_instant(at)?;
@@ -359,7 +379,7 @@ mod tests {
     }
     #[test]
     fn an_edit_touches_only_what_it_names() {
-        let read = |args: &[&str]| edit(&edited("meta schedule edit", args)?);
+        let read = |args: &[&str]| edit(&edited("meta schedule edit", args)?, None);
         let title = Some("Feeds".to_owned());
         let edit = TaskEdit {
             title: title.clone(),

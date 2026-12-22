@@ -79,7 +79,8 @@ usage: meta <command>
         --prompt TEXT [--title TEXT] [--delivery queue|steer]
                             wake a persistent agent on a schedule or webhook; --once takes a date
                             and time with an offset, such as 2026-12-01T07:30:00+01:00
-  schedule edit TASK        change what the options of add name, and nothing else
+  schedule edit TASK        change what the options of add name, and nothing else; --at keeps the
+                            days and --days the time
   schedule pause | resume | run | remove TASK
                             run starts it now
   metrics [--days N]        print the tokens, cost and limits of the last 30 or N days

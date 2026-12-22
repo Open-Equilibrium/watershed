@@ -164,6 +164,24 @@ async fn the_host_and_agent_commands_reach_the_service_and_report_its_refusals()
     assert_eq!(listed[0]["prompt"], "Check.");
     let text = schedule(&host, &["list"]).await.unwrap();
     assert!(text.contains("every 2h, paused  Hourly  (bot)"), "{text}");
+    let days = async |flags: &[&str]| {
+        schedule(&host, &[&["edit", id], flags].concat())
+            .await
+            .unwrap();
+        let planned = &tasks().await[0]["schedule"];
+        (planned["time_of_day"].clone(), planned["weekdays"].clone())
+    };
+    let refused = schedule(&host, &["edit", id, "--days", "mon"]).await;
+    assert!(refused.unwrap_err().contains("--at"));
+    assert_eq!(
+        days(&["--at", "07:30", "--days", "mon,fri"]).await,
+        (json!("07:30"), json!([1, 5]))
+    );
+    assert_eq!(
+        days(&["--at", "08:00"]).await,
+        (json!("08:00"), json!([1, 5]))
+    );
+    assert_eq!(days(&["--days", "tue"]).await, (json!("08:00"), json!([2])));
     schedule(&host, &["resume", id]).await.unwrap();
     schedule(&host, &["remove", id]).await.unwrap();
     assert_eq!(tasks().await, json!([]));
