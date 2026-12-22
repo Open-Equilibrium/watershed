@@ -20,14 +20,14 @@ class TestPlanSteps extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    if (plan.failure case final failure?) {
-      return WarningNotice('This run would stop and change nothing: $failure.');
-    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: WsMetrics.space2,
       children: [
+        if (plan.failure case final failure?)
+          WarningNotice('This run would stop and change nothing: $failure.'),
         for (final (index, step) in plan.steps.indexed)
+          if (plan.failure == null || step.skipped != null)
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: WsMetrics.space3,

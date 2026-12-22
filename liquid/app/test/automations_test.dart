@@ -746,11 +746,18 @@ void main() {
 
     kit.fake.testPlanValue = const BridgeTestPlan(
       title: 'Groceries',
-      steps: [BridgePlannedStep(what: 'show a notification')],
-      failure: 'the condition of step 1 uses a field that was deleted',
+      steps: [
+        BridgePlannedStep(
+          what: 'show a notification',
+          skipped: 'only if “Amount” is not empty',
+        ),
+        BridgePlannedStep(what: 'set “Paid”'),
+      ],
+      failure: 'the condition of step 2 uses a field that was deleted',
     );
     await tap(tester, find.text('Test'));
     expectOne(find.textContaining('uses a field that was deleted'));
+    expectOne(find.text('Skipped'));
     expectNone(find.text('Runs'));
     await tap(tester, find.text('Run'));
     expect(kit.fake.tested, ['a1']);
