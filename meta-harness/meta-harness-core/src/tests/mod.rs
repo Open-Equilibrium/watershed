@@ -27,6 +27,7 @@ mod issue;
 mod limit_sources;
 mod lineage;
 mod linked;
+mod linked_model;
 mod listener;
 mod notices;
 mod projection;

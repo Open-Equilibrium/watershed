@@ -5,18 +5,19 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 use super::fake_t3::{Fake, chunk, fail, ok};
+use super::linked_model::Shown;
 use super::thread::{SUBSCRIBE, attach, event, projection, run};
 use super::within;
 use crate::event::AgentEvent;
 use crate::thread::Thread;
-use crate::thread::linked::LinkedThreadFrames;
+use crate::thread::linked::{LIMITS, Limits, LinkedThreadFrames};
 use crate::{
     CommandOutputKind, EarlierTurns, ItemId, LinkedThreadFrame, LinkedThreadProblem,
     LinkedThreadView,
 };
 
-const LINKED: &str = "peerLinks.subscribeThread";
-const HISTORY: &str = "peerLinks.threadHistoryPage";
+pub(super) const LINKED: &str = "peerLinks.subscribeThread";
+pub(super) const HISTORY: &str = "peerLinks.threadHistoryPage";
 const ITEM: &str = "peerLinks.threadItem";
 
 fn said(id: &str, ordinal: u64, text: &str) -> Value {
@@ -38,7 +39,7 @@ fn window(sequence: u64, items: Vec<Value>, cursor: Option<&str>) -> Value {
         "hasMoreHistory": cursor.is_some(), "historyCursor": cursor, "latestLocalTurnOrdinal": 9})
 }
 
-fn row(visibility: &str, item: Value) -> Value {
+pub(super) fn row(visibility: &str, item: Value) -> Value {
     json!({"visibility": visibility, "position": 0, "sourceThreadId": "there",
         "sourceItemId": item["id"], "item": item})
 }
@@ -54,7 +55,7 @@ fn unreachable() -> Value {
 
 type Answer = Vec<tokio_tungstenite::tungstenite::Message>;
 
-async fn parent(
+pub(super) async fn parent(
     answer: impl Fn(&str, &Value, &str) -> Option<Answer> + Send + 'static,
 ) -> (Fake, Thread) {
     let here = projection(json!({"subagents": [{"id": "s", "status": "running",
@@ -71,11 +72,14 @@ async fn parent(
 
 fn open(thread: &Thread, through: Option<&str>) -> LinkedThreadFrames {
     thread
-        .linked_thread_retrying(
+        .linked_thread_within(
             "studio",
             "there",
             through.map(str::to_owned),
-            Duration::from_millis(50),
+            Limits {
+                retry: Duration::from_millis(50),
+                ..LIMITS
+            },
         )
         .unwrap()
 }
@@ -110,6 +114,14 @@ async fn view(frames: &mut LinkedThreadFrames) -> LinkedThreadView {
     .await
 }
 
+async fn loaded(frames: &mut LinkedThreadFrames) -> LinkedThreadView {
+    find(frames, "all that is on its way", |frame| match frame {
+        LinkedThreadFrame::View(view) if view.earlier != EarlierTurns::Loading => Some(*view),
+        _ => None,
+    })
+    .await
+}
+
 async fn told(frames: &mut LinkedThreadFrames, wanted: LinkedThreadFrame) {
     let what = format!("{wanted:?}");
     find(frames, &what, |frame| (frame == wanted).then_some(())).await;
@@ -117,7 +129,7 @@ async fn told(frames: &mut LinkedThreadFrames, wanted: LinkedThreadFrame) {
 
 async fn earlier(thread: &Thread, frames: &mut LinkedThreadFrames) -> LinkedThreadView {
     thread.linked_thread_earlier("studio", "there").unwrap();
-    view(frames).await
+    loaded(frames).await
 }
 
 fn texts(view: &LinkedThreadView) -> Vec<&str> {
@@ -303,7 +315,7 @@ async fn earlier_turns_load_up_to_a_prompt_and_come_back_after_a_new_window() {
         next(&mut frames).await,
         LinkedThreadFrame::Earlier(EarlierTurns::Loading)
     );
-    let second = view(&mut frames).await;
+    let second = loaded(&mut frames).await;
     assert_eq!(texts(&second), ["two", "three", "four"]);
     assert_eq!(second.earlier, EarlierTurns::More);
     assert_eq!(second.oldest.as_deref(), Some("b"));
@@ -331,8 +343,11 @@ async fn earlier_turns_load_up_to_a_prompt_and_come_back_after_a_new_window() {
         (texts(&again), again.earlier),
         (vec!["four"], EarlierTurns::Loading)
     );
-    let failed = view(&mut frames).await;
-    assert_eq!(failed.earlier, EarlierTurns::Failed);
+    told(
+        &mut frames,
+        LinkedThreadFrame::Earlier(EarlierTurns::Failed),
+    )
+    .await;
     let asked = fake.payloads(HISTORY).len();
     let _late = open(&thread, Some("b"));
     fake.received(HISTORY, asked + 1).await;
@@ -340,7 +355,7 @@ async fn earlier_turns_load_up_to_a_prompt_and_come_back_after_a_new_window() {
     let (_other, thread) = parent(pages).await;
     let mut frames = open(&thread, Some("a"));
     assert_eq!(view(&mut frames).await.earlier, EarlierTurns::Loading);
-    let whole = view(&mut frames).await;
+    let whole = loaded(&mut frames).await;
     assert_eq!(texts(&whole), ["one", "two", "three", "four"]);
     assert_eq!(whole.earlier, EarlierTurns::None);
 }
@@ -367,8 +382,8 @@ async fn turns_loaded_before_come_back_when_a_new_window_replaces_the_old() {
     .await;
     let mut frames = open(&thread, None);
     view(&mut frames).await;
-    let loaded = earlier(&thread, &mut frames).await;
-    assert_eq!(texts(&loaded), ["two", "three", "four"]);
+    let asked = earlier(&thread, &mut frames).await;
+    assert_eq!(texts(&asked), ["two", "three", "four"]);
 
     sequence.store(8, Ordering::SeqCst);
     let items = vec![said("d", 8, "four"), said("e", 9, "five")];
@@ -378,7 +393,7 @@ async fn turns_loaded_before_come_back_when_a_new_window_replaces_the_old() {
         (texts(&read), read.earlier),
         (vec!["four", "five"], EarlierTurns::Loading)
     );
-    let back = view(&mut frames).await;
+    let back = loaded(&mut frames).await;
     assert_eq!(texts(&back), ["two", "three", "four", "five"]);
     assert_eq!(back.earlier, EarlierTurns::More);
 
@@ -422,52 +437,18 @@ fn settled(id: &str, ordinal: u64, text: &str) -> Value {
     item
 }
 
-async fn reaches(fake: &Fake, frames: &mut LinkedThreadFrames, sequence: u64) {
+async fn reaches(fake: &Fake, frames: &mut LinkedThreadFrames, shown: &mut Shown, sequence: u64) {
     let title = format!("At {sequence}");
     let renamed = json!({"id": "there", "title": title});
     fake.push(LINKED, vec![event(sequence, "thread.updated", renamed)]);
-    told(frames, LinkedThreadFrame::Title(title)).await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_page_takes_the_newer_updates_that_came_while_it_was_read_without_being_read_again() {
-    let (fake, _thread, mut frames, asked) = waiting().await;
-    let update =
-        |sequence, id, text: &str| event(sequence, "turn-item.updated", settled(id, 3, text));
-    fake.push(LINKED, vec![update(6, "y", "before the page")]);
-    for sequence in 8..500 {
-        fake.push(LINKED, vec![update(sequence, "z", &sequence.to_string())]);
+    while shown.title != title {
+        shown.take(next(frames).await);
     }
-    fake.push(
-        LINKED,
-        vec![event(
-            500,
-            "turn-item.updated",
-            settled("new", 4, "started since"),
-        )],
-    );
-    reaches(&fake, &mut frames, 501).await;
-    let rows = vec![
-        row("local", settled("y", 2, "in the page")),
-        row("local", settled("z", 3, "old")),
-    ];
-    let mut read = page(rows, None);
-    read["snapshotSequence"] = json!(7);
-    fake.answer(asked, read);
-    let read = view(&mut frames).await;
-    assert_eq!(
-        (texts(&read), read.earlier),
-        (
-            vec!["in the page", "499", "started since", "now"],
-            EarlierTurns::None
-        )
-    );
-    assert_eq!(fake.payloads(HISTORY).len(), 1);
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn updates_that_do_not_fit_beside_a_page_fail_it_and_it_can_be_asked_for_again() {
-    let (fake, thread, mut frames, asked) = waiting().await;
+    let (fake, thread, mut frames, cancelled) = waiting().await;
     let text = "x".repeat(MIB);
     for at in 0..9 {
         let item = settled(&format!("z{at}"), 3, &text);
@@ -478,23 +459,21 @@ async fn updates_that_do_not_fit_beside_a_page_fail_it_and_it_can_be_asked_for_a
         LinkedThreadFrame::Earlier(EarlierTurns::Failed),
     )
     .await;
-    reaches(&fake, &mut frames, 20).await;
-    let rows = || vec![row("local", asked_first())];
-    fake.answer(asked, page(rows(), None));
+    reaches(&fake, &mut frames, &mut Shown::default(), 20).await;
     thread.linked_thread_earlier("studio", "there").unwrap();
     fake.received(HISTORY, 2).await;
-    let mut now = page(rows(), None);
-    now["snapshotSequence"] = json!(20);
-    fake.answer(fake.request_id(HISTORY), now);
+    let answer = |text: &str| {
+        let mut now = page(vec![row("local", asked("first", 1, text))], None);
+        now["snapshotSequence"] = json!(20);
+        now
+    };
+    fake.answer(cancelled, answer("From before"));
+    fake.answer(fake.request_id(HISTORY), answer("Go"));
     let read = view(&mut frames).await;
     assert_eq!(
         (texts(&read), read.earlier),
         (vec!["Go", "now"], EarlierTurns::None)
     );
-}
-
-fn asked_first() -> Value {
-    asked("first", 1, "Go")
 }
 
 async fn long(items: impl Fn(u64) -> Vec<Value> + Send + 'static) -> (Fake, Thread) {
@@ -522,7 +501,7 @@ async fn earlier_turns_stop_at_what_the_host_keeps_of_a_thread() {
     let (fake, thread) = long(prompt).await;
     let mut frames = open(&thread, Some("gone"));
     assert_eq!(view(&mut frames).await.earlier, EarlierTurns::Loading);
-    let read = view(&mut frames).await;
+    let read = loaded(&mut frames).await;
     assert_eq!(
         (read.snapshot.transcript.len(), read.earlier),
         (17, EarlierTurns::Full)
@@ -584,6 +563,8 @@ async fn a_thread_that_grows_past_what_the_host_keeps_loses_its_oldest_turns_in_
     .await;
     let mut frames = open(&thread, None);
     let first = view(&mut frames).await;
+    let mut shown = Shown::default();
+    shown.take(LinkedThreadFrame::View(Box::new(first.clone())));
     assert_eq!(first.snapshot.requests.len(), 1);
     let make = first.snapshot.transcript.last().unwrap().id;
     for at in 0..10 {
@@ -592,24 +573,7 @@ async fn a_thread_that_grows_past_what_the_host_keeps_loses_its_oldest_turns_in_
     let mut ended = command("make", 9_001);
     ended["status"] = json!("completed");
     fake.push(LINKED, vec![event(16, "turn-item.updated", ended)]);
-    let mut shown = view(&mut frames).await;
-    fake.push(
-        LINKED,
-        vec![event(17, "turn-item.updated", said("last", 10_100, "end"))],
-    );
-    find(&mut frames, "the last reply", |frame| match frame {
-        LinkedThreadFrame::View(view) => {
-            shown = *view;
-            None
-        }
-        LinkedThreadFrame::Event(change) => {
-            matches!(change.event, AgentEvent::ItemCompleted { ref text, .. } if text == "end")
-                .then_some(())
-        }
-        _ => None,
-    })
-    .await;
-    assert_eq!(shown.earlier, EarlierTurns::Full);
+    reaches(&fake, &mut frames, &mut shown, 17).await;
     assert!(
         thread
             .linked_command_output("studio", "there", make)
@@ -618,12 +582,10 @@ async fn a_thread_that_grows_past_what_the_host_keeps_loses_its_oldest_turns_in_
     );
 
     let late = view(&mut open(&thread, None)).await;
-    let ids = |view: &LinkedThreadView| -> Vec<_> {
-        let transcript = &view.snapshot.transcript;
-        transcript.iter().map(|item| item.id).collect()
-    };
-    assert!(ids(&late).starts_with(&ids(&shown)));
-    assert!(!ids(&late).contains(&make));
+    let mut fresh = Shown::default();
+    fresh.take(LinkedThreadFrame::View(Box::new(late.clone())));
+    assert_eq!(shown, fresh);
+    assert!(late.snapshot.transcript.iter().all(|item| item.id != make));
     assert_eq!(late.snapshot.requests.len(), 1);
     assert_eq!(late.earlier, EarlierTurns::Full);
     let texts = texts(&late);
@@ -635,7 +597,6 @@ async fn a_thread_that_grows_past_what_the_host_keeps_loses_its_oldest_turns_in_
     assert!((4..8).contains(&kept.len()), "{kept:?}");
     let newest: Vec<u64> = (10 - kept.len() as u64..10).collect();
     assert_eq!(kept, newest);
-    assert_eq!(texts.last(), Some(&"end"));
 }
 
 #[tokio::test(flavor = "multi_thread")]

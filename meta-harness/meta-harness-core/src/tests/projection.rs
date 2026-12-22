@@ -4,6 +4,11 @@ use serde_json::{Value, json};
 
 use crate::t3::Projection;
 
+fn turn_back(projection: &mut Projection, mut page: Value) {
+    let older = projection.older(&mut page, 7);
+    projection.prepend(older);
+}
+
 #[test]
 fn a_malformed_inherited_row_is_dropped_and_the_others_stay() {
     let row = |item| json!({"visibility": "inherited", "item": item});
@@ -22,14 +27,17 @@ fn an_earlier_page_fills_what_a_live_update_of_a_subagent_left_out() {
     let mut projection = Projection::default();
     projection.apply(json!({"type": "subagent.updated", "payload": {
         "id": "s1", "prompt": "", "promptOmitted": true, "result": "Now", "progress": "2"}}));
-    projection.prepend(&mut json!({"subagents": [
-        {"id": "s0", "prompt": "Before"},
-        {"id": "s1", "prompt": "P", "result": "Then", "progress": "1"},
-    ]}));
+    turn_back(
+        &mut projection,
+        json!({"subagents": [
+            {"id": "s0", "prompt": "Before"},
+            {"id": "s1", "prompt": "P", "result": "Then", "progress": "1"},
+        ]}),
+    );
     assert_eq!(
         projection.subagents,
         [
-            json!({"id": "s0", "prompt": "Before"}),
+            json!({"id": "s0", "prompt": "Before", "readAt": 7}),
             json!({"id": "s1", "prompt": "P", "result": "Now", "progress": "2"}),
         ]
     );
@@ -40,9 +48,15 @@ fn a_body_stays_marked_as_left_out_until_a_page_brings_it() {
     let mut projection = Projection::default();
     let left_out = json!({"id": "s1", "result": null, "resultOmitted": true});
     projection.apply(json!({"type": "subagent.updated", "payload": left_out}));
-    projection.prepend(&mut json!({"subagents": [{"id": "s1", "result": null}]}));
+    turn_back(
+        &mut projection,
+        json!({"subagents": [{"id": "s1", "result": null}]}),
+    );
     assert_eq!(projection.subagents, [left_out]);
-    projection.prepend(&mut json!({"subagents": [{"id": "s1", "result": "Done"}]}));
+    turn_back(
+        &mut projection,
+        json!({"subagents": [{"id": "s1", "result": "Done"}]}),
+    );
     assert_eq!(
         projection.subagents,
         [json!({"id": "s1", "result": "Done"})]
@@ -97,7 +111,8 @@ fn the_newest_items_stay_with_the_records_they_name_and_what_must_stay() {
         "messages": [{"id": "gone"}, {"id": "same"}, {"id": "queued"}],
         "subagents": [{"id": "same", "prompt": long}, {"id": "gone"}],
     }));
-    let edge = projection.keep_newest(3, 3_500, &HashSet::from(["open".to_owned()]));
+    let open = HashSet::from(["open".to_owned()]);
+    let edge = projection.keep_newest(3, 3_500, &open);
     let ids = |list: &[Value]| -> Vec<String> {
         list.iter()
             .map(|it| it["id"].as_str().unwrap().to_owned())
@@ -107,6 +122,8 @@ fn the_newest_items_stay_with_the_records_they_name_and_what_must_stay() {
     assert_eq!(ids(&projection.turn_items), ["open", "one", "two"]);
     assert_eq!(ids(&projection.messages), ["queued"]);
     assert_eq!(ids(&projection.subagents), ["same"]);
+    projection.keep_newest(1, 3_500, &open);
+    assert_eq!(ids(&projection.turn_items), ["open", "two"]);
 }
 
 #[test]

@@ -44,6 +44,8 @@ pub(crate) enum Change {
     Other,
 }
 
+const READ_AT: &str = "readAt";
+
 fn take(value: &mut Value, key: &str) -> Value {
     value.get_mut(key).map(Value::take).unwrap_or_default()
 }
@@ -60,7 +62,15 @@ impl Projection {
         projection
     }
 
-    pub fn prepend(&mut self, page: &mut Value) {
+    pub fn items(&self) -> impl Iterator<Item = &Value> {
+        self.inherited.iter().chain(&self.turn_items)
+    }
+
+    pub fn read_at(&mut self, event: &str, id: &Value) -> Option<u64> {
+        find(self.list(event)?, id)?[READ_AT].as_u64()
+    }
+
+    pub fn older(&mut self, page: &mut Value, sequence: u64) -> Self {
         let mut list = |key: &str| match take(page, key) {
             Value::Array(records) => records,
             _ => Vec::new(),
@@ -71,21 +81,48 @@ impl Projection {
         for row in &mut own {
             *row = take(row, "item");
         }
-        before(&mut self.turn_items, own);
-        before(&mut self.inherited, inherited(other));
-        before(&mut self.messages, list("messages"));
-        let mut subagents = list("subagents");
+        let mut older = Self {
+            turn_items: own,
+            inherited: inherited(other),
+            messages: list("messages"),
+            subagents: list("subagents"),
+            ..Self::default()
+        };
         let mut held: HashMap<String, &mut Value> = self
             .subagents
             .iter_mut()
             .filter_map(|held| Some((held["id"].as_str()?.to_owned(), held)))
             .collect();
-        for older in &mut subagents {
+        for older in &mut older.subagents {
             if let Some(held) = older["id"].as_str().and_then(|id| held.get_mut(id)) {
                 keep_omitted(held, older);
             }
         }
-        before(&mut self.subagents, subagents);
+        for (older, held) in older.paged().into_iter().zip(self.paged()) {
+            let held: HashSet<&str> = held.iter().filter_map(|held| held["id"].as_str()).collect();
+            older.retain_mut(|record| {
+                if let Some(fields) = record.as_object_mut() {
+                    fields.insert(READ_AT.to_owned(), sequence.into());
+                }
+                record["id"].as_str().is_none_or(|id| !held.contains(id))
+            });
+        }
+        older
+    }
+
+    fn paged(&mut self) -> [&mut Vec<Value>; 4] {
+        [
+            &mut self.turn_items,
+            &mut self.inherited,
+            &mut self.messages,
+            &mut self.subagents,
+        ]
+    }
+
+    pub fn prepend(&mut self, mut older: Self) {
+        for (list, older) in self.paged().into_iter().zip(older.paged()) {
+            list.splice(0..0, older.drain(..));
+        }
         self.arrange();
     }
 
@@ -158,6 +195,7 @@ impl Projection {
         open: &HashSet<String>,
     ) -> Option<u64> {
         let is_open = |item: &Value| item["id"].as_str().is_some_and(|id| open.contains(id));
+        let named_size = |item: &Value| size(item) + item["id"].as_str().map_or(0, str::len);
         let queued = self
             .runs
             .iter()
@@ -166,9 +204,9 @@ impl Projection {
         let mut messages = Named::new(&self.messages);
         let mut subagents = Named::new(&self.subagents);
         let mut weight: usize = queued.map(|id| messages.keep(id)).sum();
-        let all: Vec<&Value> = self.inherited.iter().chain(&self.turn_items).collect();
+        let all: Vec<&Value> = self.items().collect();
         for item in all.iter().filter(|item| is_open(item)) {
-            weight += size(item)
+            weight += named_size(item)
                 + messages.keep(&item["messageId"])
                 + subagents.keep(&item["subagentId"]);
         }
@@ -176,11 +214,11 @@ impl Projection {
         let mut cut = all.len();
         for (index, item) in all.iter().enumerate().rev() {
             if !is_open(item) {
-                let more = size(item)
+                let more = named_size(item)
                     + messages.missing(&item["messageId"])
                     + subagents.missing(&item["subagentId"]);
                 let newest = cut == all.len();
-                if !newest && (count == items || weight + more > bytes) {
+                if !newest && (count >= items || weight + more > bytes) {
                     break;
                 }
                 weight += more;
@@ -327,12 +365,6 @@ fn inherited(mut rows: Vec<Value>) -> Vec<Value> {
             .is_some()
     });
     rows
-}
-
-fn before(list: &mut Vec<Value>, mut older: Vec<Value>) {
-    let held: HashSet<&str> = list.iter().filter_map(|held| held["id"].as_str()).collect();
-    older.retain(|record| record["id"].as_str().is_none_or(|id| !held.contains(id)));
-    list.splice(0..0, older);
 }
 
 fn keep_omitted(agent: &mut Value, before: &mut Value) {

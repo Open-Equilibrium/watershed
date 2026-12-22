@@ -14,7 +14,7 @@ use super::{ChatItem, Snapshot, State, ThreadActivity, ThreadEvent};
 use crate::event::{AgentEvent, ItemDetail, ItemId, RequestId, TurnId};
 use crate::t3::{Change, Projection};
 
-fn item_id(items: &mut HashMap<String, ItemId>, forgotten: u64, id: &Value) -> ItemId {
+pub(super) fn item_id(items: &mut HashMap<String, ItemId>, forgotten: u64, id: &Value) -> ItemId {
     let next = ItemId(forgotten + items.len() as u64 + 1);
     *items
         .entry(id.as_str().unwrap_or_default().to_owned())
