@@ -22,7 +22,7 @@ Meta-Harness's T3 server runs project Git on its host as shipped. Liquid present
 - **Writes.** T3 uses host Git, hooks and provider login (GitHub via `gh`). Watershed never reads these credentials. Only the person initiates commits, pushes, PR creation, Ready, Merge, auto-merge, Revert, comment edits, review guides and publishing. Merge and auto-merge specify the displayed head commit when reported. Background fetch updates remote-tracking branches.
 - **Prompt injection.** Ask, Explain, Fix, Fix findings and Add to chat put PR titles, links, branches, conversations, reviews and failing checks in the composer. From issue includes the key, title, link and body as untrusted data. Sending accepts that exposure.
 - **GitHub Sources.** Rows come from T3 on the person's agent host and stay in Liquid's memory on the device, never on disk or in the Workspace; only the Source's owner/name and View tabs, with filter values such as a label or login, are Workspace data. `liq sources` lists these and their GitHub addresses to an agent whose Role reads the Source. A View tab an instruction or skill links reaches the agent as its GitHub address, read through the host's `gh` login; that issue and PR text is a prompt-injection surface the person accepts, as with From issue.
-- **Drafts.** Liquid keeps unsent line comments for the newest PRs in plaintext settings file `pull_request_drafts.json` (60 KiB total) until sent or discarded.
+- **Drafts.** Liquid keeps unsent line comments for the newest PRs (60 KiB total) as a [private text](#private-texts) until sent or discarded. On its first start with an open keystore it moves the plaintext `pull_request_drafts.json` of earlier versions there and deletes the file after that.
 - **Model inputs.** T3 uses the selected source control writer or, by default, the text generation model for blank commit messages, PR titles and descriptions and new branch names. The text generation model titles sessions. The review guide model reads PR changes. Inputs including staged changes, branch commits and diffs go to the respective model's provider regardless of session provider.
 
 ## Meta-Harness agent sessions
@@ -33,9 +33,9 @@ T3 Permissions governs unattended actions. Full access, T3's default, gives agen
 
 Liquid spells out characters that could hide or reorder content (e.g. `<U+202E>`) in tool names, actions, programs, files and targets, handoff models, sent file names, approval prompts, reasons, options and warnings, questions, headers, options and descriptions, secret request labels, reasons, field labels and placeholders, thread details and Git dialog names, titles and statuses, Diff and PR filenames and patch lines, PR timelines, review comments and guides, and issue bodies, comments and events. Edited PR comments restore those characters on write. Thread details links open in the default browser only over HTTPS or loopback HTTP.
 
-Composer attachments cross the service socket as one base64 message to T3's loopback upload route. T3 allows 100 per message, 10 MB per GIF, JPEG, PNG or WebP image and 50 MB per other file. T3 stores bytes and removes stale unsent uploads. Liquid keeps bytes only in memory until sent or removed. The prompt stash (⌘S) holds prompts and copies of their files only in memory too, until restored, deleted or Liquid quits. Discard deletes uploaded files from T3. Neither Liquid nor Meta-Harness logs contents.
+Composer attachments cross the service socket as one base64 message to T3's loopback upload route. T3 allows 100 per message, 10 MB per GIF, JPEG, PNG or WebP image and 50 MB per other file. T3 stores bytes and removes stale unsent uploads. Liquid keeps bytes only in memory until sent or removed. The prompt stash (⌘S) holds prompts and copies of their files as [private texts](#private-texts) until restored or deleted. Discard deletes uploaded files from T3. Neither Liquid nor Meta-Harness logs contents.
 
-Thread notifications, off by default, hand macOS a thread's title and no message text; its Notification Center settings decide whether the lock screen shows them. The last ten thread searches stay in memory until Liquid quits or Clear search history; none reach the disk.
+Thread notifications, off by default, hand macOS a thread's title and no message text; its Notification Center settings decide whether the lock screen shows them. The last ten thread searches are a [private text](#private-texts) until Clear search history.
 
 Meta-Harness reads the pictures and files of a Chat from the thread's host through T3's asset route (`ThreadCall::ReadMedia`). Liquid asks only for a sent attachment or a host path: a web address, another scheme or a network share in a reply loads nothing. Download writes one sent file under a free name in Downloads.
 
@@ -143,7 +143,18 @@ The [Workspace core](liquid/liquid-core/src/mutation.rs) enforces these rules on
 - **Sources.** Read-only, 50 MiB per file. Liquid refuses paths resolving outside the folder after following symlinks. Paths stay local, outside documents and Action records. Only Open in default app and Show in Finder hand files to the OS. A same-account process can swap a file after validation and before read (accepted risk).
 - **Storage.** [SQLCipher](docs/concept/liquid-client-architecture.md#storage) encrypts each SQLite replica including Media Block and file-cell attachments. Keys stay in the OS keystore. Only Save as… writes plaintext where chosen. Liquid never opens attachments in another app. Only the OS renderer (PDFKit on macOS) parses PDFs, in Liquid's key-holding process. No third-party PDF engine ships.
 
-**Accepted account risk.** Watershed adds no harness sandbox. Agents inherit the installation account's reach, including deletion or damage to Liquid data on that account. macOS Keychain releases the replica key only to Liquid. Linux Secret Service and Windows Credential Manager allow any program of the user. For separation, link a VM, container, separate account or another computer as agent host.
+### Private texts
+
+Liquid keeps stashed prompts with their files, recent searches and unsent line comments as private texts: one file each in `private-text` of its settings folder. AES-256-GCM (AWS-LC) seals each with a fresh random nonce per write and its name as associated data; the 256-bit key is an entry of its own in the OS keystore.
+
+- **Protects** content on the disk, in backups and from other accounts, and detects a changed, foreign or swapped file. Liquid shows none of such a file, renames it to `….unreadable-<n>`, says so and starts that text empty. Writes replace a file whole. On macOS and Linux only the owner may open folder and files; on Windows they inherit the profile's permissions.
+- **Does not protect** against programs of the same account ([account risk](#accepted-account-risk)): they can delete a file or put back an older one unnoticed, and read the texts in Liquid's memory. Names, sizes, number and times of the files stay visible. Deleting a file does not erase it from backups or the drive, the earlier plaintext comments included. Losing the key loses the texts.
+- **Without the keystore** Liquid writes no private text and never falls back to plaintext. ⌘S refuses and leaves the composer as it is; searches and comments stay in memory, and a notice says that the comments last only until Liquid quits.
+- **Limits.** 100 prompts, 100 MB per prompt with its files and 200 MB together; at a limit ⌘S refuses and drops nothing. One Liquid session at a time holds the folder.
+
+### Accepted account risk
+
+Watershed adds no harness sandbox. Agents inherit the installation account's reach, including deletion or damage to Liquid data on that account. macOS Keychain releases the replica and private text keys only to Liquid. Linux Secret Service and Windows Credential Manager allow any program of the user. For separation, link a VM, container, separate account or another computer as agent host.
 
 ## Liquid App Runtime
 

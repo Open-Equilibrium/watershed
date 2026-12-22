@@ -20,7 +20,6 @@ repository = "https://github.com/Open-Equilibrium/watershed"
 publish = false
 
 [workspace.dependencies]
-# Encryption of Liquid's private texts, at the version rustls already locks.
 aws-lc-rs = { version = "=1.19.0", default-features = false, features = ["alloc", "aws-lc-sys"] }
 automerge = { version = "=0.12.0", default-features = false }
 # Attachment bytes in Meta-Harness's JSON socket messages, at the version tungstenite already locks.
