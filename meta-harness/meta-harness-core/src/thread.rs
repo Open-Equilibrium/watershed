@@ -10,7 +10,7 @@ use crate::event::{
     AgentEvent, Attached, ItemDetail, ItemId, ItemKind, ItemStatus, PendingRequest, TurnId,
 };
 use crate::handoff::Handoff;
-use crate::t3::{Client, Projection, fresh_id};
+use crate::t3::{Client, Projection, Subscription, fresh_id};
 use crate::{Attachment, Outgoing};
 
 mod activity;
@@ -170,14 +170,16 @@ pub struct Thread {
     _follower: Arc<Follower>,
 }
 
+async fn subscribe(client: &Client, thread: &str, deltas: bool) -> Result<Subscription, String> {
+    let asked = json!({
+        "threadId": thread, "requestCompletionMarker": true, "acceptTextDeltas": deltas,
+    });
+    client.stream("orchestration.subscribeThread", asked).await
+}
+
 impl Thread {
     pub(crate) async fn follow(client: Client, id: String, root: String) -> Result<Self, String> {
-        let mut stream = client
-            .stream(
-                "orchestration.subscribeThread",
-                json!({"threadId": id, "requestCompletionMarker": true}),
-            )
-            .await?;
+        let mut stream = subscribe(&client, &id, true).await?;
         let mut first = loop {
             let message = stream.recv().await.ok_or("T3 ended the thread's stream")?;
             if message["kind"] == "snapshot" {
@@ -197,14 +199,18 @@ impl Thread {
         }));
         let around = notices::attend(client.clone(), id.clone(), state.clone());
         let applied = state.clone();
+        let (again, thread) = (client.clone(), id.clone());
         let follower = tokio::spawn(async move {
             while let Some(mut message) = stream.recv().await {
-                let mut state = crate::util::lock(&applied);
                 if message["kind"] == "snapshot" {
+                    let mut state = crate::util::lock(&applied);
                     restore(&mut state, &mut message);
                     state.lineage.send_replace(());
-                } else {
-                    apply(&mut state, &mut message);
+                } else if !apply(&mut crate::util::lock(&applied), &mut message) {
+                    match subscribe(&again, &thread, false).await {
+                        Ok(whole) => stream = whole,
+                        Err(_) => break,
+                    }
                 }
             }
             let mut state = crate::util::lock(&applied);

@@ -38,7 +38,12 @@ impl Host {
             host: self.clone(),
             root: text_path(root)?,
         };
-        project.threads().await?;
+        match project.call(ProjectCall::Find).await {
+            Err(error) if error.starts_with(api::UNKNOWN_REQUEST) => {
+                project.threads().await?;
+            }
+            found => found?,
+        }
         Ok(project)
     }
 

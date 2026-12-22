@@ -258,8 +258,8 @@ async fn the_page_lists_a_project_with_its_filters_and_loads_more_by_cursor() {
     assert_eq!(gone.unwrap().pull_requests, []);
     assert_eq!(
         fake.payloads(SHELL).len(),
-        3,
-        "each list reads T3's projects once"
+        1,
+        "the lists share one read of T3's projects"
     );
     assert_eq!(
         fake.payloads(LIST),

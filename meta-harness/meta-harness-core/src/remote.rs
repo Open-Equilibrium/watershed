@@ -27,7 +27,7 @@ macro_rules! calls {
 
 mod calls;
 mod handles;
-mod preview;
+pub(crate) mod preview;
 
 pub use handles::{Git, Project, Thread};
 pub use preview::Preview;
@@ -159,6 +159,7 @@ struct Inner {
     client: String,
     link: tokio::sync::Mutex<Option<Arc<Link>>>,
     next: AtomicU64,
+    threads: tokio::sync::Mutex<crate::thread_list::ThreadList>,
 }
 
 #[derive(Clone)]
@@ -193,6 +194,7 @@ impl Host {
                 client: client.to_owned(),
                 link: tokio::sync::Mutex::default(),
                 next: AtomicU64::new(1),
+                threads: tokio::sync::Mutex::default(),
             }),
         };
         host.link().await?;

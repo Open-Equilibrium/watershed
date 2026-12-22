@@ -279,6 +279,11 @@ fn kind_of(thread: &Value) -> Kind {
     }
 }
 
+fn root_of(thread: &Value) -> &Value {
+    let root = &thread["lineage"]["rootThreadId"];
+    if root.is_null() { &thread["id"] } else { root }
+}
+
 fn parent_of(thread: &Value) -> Option<&str> {
     if thread["forkedFrom"]["type"] == "run" {
         thread["forkedFrom"]["threadId"].as_str()
@@ -535,18 +540,28 @@ impl Thread {
 
     pub async fn lineage_changes(&self) -> Result<crate::Watch<()>, String> {
         let mut updates = self.state().lineage.subscribe();
-        let mut shells = self
-            .client
-            .stream("orchestration.subscribeShell", json!({}))
-            .await?;
+        let root = root_of(&self.state().projection.thread).clone();
+        let client = self.client.clone();
         let (wake, latest) = watch::channel(());
         let task = tokio::spawn(async move {
-            loop {
-                tokio::select! {
-                    item = shells.recv() => if item.is_none() { break; },
-                    changed = updates.changed() => if changed.is_err() { break; },
+            let mut known = None;
+            let shells = client.follow_shell(|shell| {
+                let threads = crate::host::each(&shell["snapshot"]["threads"]);
+                let family = threads.filter(|thread| *root_of(thread) == root);
+                let family: Vec<Value> = family.cloned().collect();
+                if known.as_ref() != Some(&family) {
+                    known = Some(family);
+                    wake.send_replace(());
                 }
-                wake.send_replace(());
+            });
+            let own = async {
+                while updates.changed().await.is_ok() {
+                    wake.send_replace(());
+                }
+            };
+            tokio::select! {
+                () = shells => {}
+                () = own => {}
             }
         });
         Ok(crate::Watch::of(latest, task))

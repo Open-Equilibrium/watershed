@@ -30,16 +30,32 @@ pub(super) fn restore(state: &mut State, snapshot: &mut Value) {
     state.around.weigh(&state.projection);
 }
 
-pub(super) fn apply(state: &mut State, message: &mut Value) {
-    if message["kind"] != "event" {
-        return;
+pub(super) fn apply(state: &mut State, message: &mut Value) -> bool {
+    let delta = message["kind"] == "text-delta";
+    if !delta && message["kind"] != "event" {
+        return true;
     }
     let sequence = message["sequence"].as_u64().unwrap_or_default();
     if sequence <= state.sequence {
-        return;
+        return true;
     }
+    let events = if delta {
+        let Some(events) = state.projection.written_out(message) else {
+            return false;
+        };
+        events
+    } else {
+        vec![message["event"].take()]
+    };
     state.sequence = sequence;
-    let change = state.projection.apply(message["event"].take());
+    for event in events {
+        take_in(state, event);
+    }
+    true
+}
+
+fn take_in(state: &mut State, event: Value) {
+    let change = state.projection.apply(event);
     if matches!(change, Change::Thread) {
         state.metadata += 1;
     }

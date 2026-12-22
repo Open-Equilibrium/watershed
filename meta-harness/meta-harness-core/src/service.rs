@@ -334,6 +334,7 @@ async fn serve(
                 caller,
                 projects: Mutex::default(),
                 threads: Mutex::default(),
+                told: Mutex::default(),
                 previews: preview::Previews::default(),
                 viewers: browser::Viewers::default(),
             });
@@ -557,6 +558,7 @@ struct Session {
     caller: Caller,
     projects: Mutex<HashMap<String, Project>>,
     threads: Mutex<Vec<(String, Thread)>>,
+    told: Mutex<crate::thread_list::ThreadList>,
     previews: preview::Previews,
     viewers: browser::Viewers,
 }
@@ -642,7 +644,7 @@ impl Session {
         }
         let root = self
             .host()
-            .threads()
+            .listed()
             .await?
             .into_iter()
             .find(|listed| listed.thread.id == id)
@@ -763,6 +765,10 @@ impl Session {
                 to(host.lookup_repository(&repository).await?)
             }
             HostCall::Threads => to(host.threads().await?),
+            HostCall::ThreadsSince(since) => {
+                let mut told = self.told.lock().await;
+                to(told.news(host.threads().await?, since.as_deref()))
+            }
             HostCall::SearchThreads { query } => to(host.search_threads(&query).await?),
             HostCall::CloneProject { remote_url, path } => {
                 to(host.clone_project(&remote_url, &path).await?)
@@ -866,6 +872,7 @@ impl Session {
         let project = self.project(root).await?;
         match call {
             ProjectCall::Threads => to(project.threads().await?),
+            ProjectCall::Find => to(()),
             ProjectCall::Start(start) => {
                 let (id, thread) = sets::start(&self.shared, &project, start).await?;
                 if let Some(thread) = thread {

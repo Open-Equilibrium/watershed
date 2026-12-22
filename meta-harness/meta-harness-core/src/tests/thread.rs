@@ -248,6 +248,157 @@ async fn live_changes_become_the_agent_events_liquid_shows() {
 }
 
 #[tokio::test]
+async fn only_a_prompt_and_no_streamed_reply_tells_that_turns_changed() {
+    let (fake, thread) = follow(
+        projection(json!({"runs": [run("r1", 1, "running", "m1")]})),
+        0,
+    )
+    .await;
+    let (_, mut events) = thread.subscribe();
+    let message =
+        |id: &str, role: &str, text: String| json!({"id": id, "role": role, "text": text});
+    let mut pieces: Vec<Value> = (1..=50)
+        .map(|n| {
+            event(
+                n,
+                "message.updated",
+                message("a1", "assistant", "word ".repeat(n as usize)),
+            )
+        })
+        .collect();
+    pieces.push(event(
+        51,
+        "message.updated",
+        message("m1", "user", "go".to_owned()),
+    ));
+    fake.push(SUBSCRIBE, pieces);
+    let seen = until_sequence(&fake, &mut events, 52).await;
+    assert_eq!(seen, [AgentEvent::TurnsChanged]);
+    assert_eq!(thread.turns()[0].prompt, "go");
+}
+
+fn delta(sequence: u64, target: &str, id: &str, offset: usize, chunk: &str) -> Value {
+    json!({"kind": "text-delta", "sequence": sequence, "target": target, "id": id,
+        "offset": offset, "chunk": chunk, "occurredAt": "2026-11-15T10:00:05.000Z"})
+}
+
+fn with(mut delta: Value, more: Value) -> Value {
+    for (key, value) in more.as_object().into_iter().flatten() {
+        delta[key] = value.clone();
+    }
+    delta
+}
+
+fn written(id: &str, kind: &str, text: &str) -> Value {
+    let field = if kind == "proposed_plan" {
+        "markdown"
+    } else {
+        "text"
+    };
+    json!({"id": id, "runId": "r", "type": kind, "status": "running", "streaming": true,
+        field: text, "startedAt": "2026-11-15T10:00:00.000Z", "completedAt": null})
+}
+
+#[tokio::test]
+async fn text_deltas_say_the_same_as_the_whole_texts_they_stand_for() {
+    let start = projection(json!({
+        "runs": [run("r", 1, "running", "m")],
+        "messages": [{"id": "a", "role": "assistant", "text": "Grüß 👋", "streaming": true}],
+        "turnItems": [written("a1", "assistant_message", "Grüß 👋"),
+            written("t", "reasoning", "Hm"), written("p", "proposed_plan", "1. Read")],
+    }));
+    let done = |kind, id, text| {
+        with(
+            written(id, kind, text),
+            json!({"status": "completed", "streaming": false,
+                "completedAt": "2026-11-15T10:00:05.000Z"}),
+        )
+    };
+    let whole = vec![
+        event(
+            1,
+            "turn-item.updated",
+            written("a1", "assistant_message", "Grüß 👋 Welt"),
+        ),
+        event(2, "turn-item.updated", written("t", "reasoning", "Hm, so")),
+        event(
+            3,
+            "turn-item.updated",
+            written("p", "proposed_plan", "1. Read\n2. Write"),
+        ),
+        event(4, "turn-item.updated", done("reasoning", "t", "Hm, so")),
+        event(
+            5,
+            "turn-item.updated",
+            done("assistant_message", "a1", "Grüß 👋 Welt!"),
+        ),
+    ];
+    let deltas = vec![
+        with(
+            delta(1, "message", "a", 7, " Welt"),
+            json!({"mirrorItemId": "a1"}),
+        ),
+        delta(2, "turn-item", "t", 2, ", so"),
+        with(
+            delta(3, "plan", "plan-1", 7, "\n2. Write"),
+            json!({"mirrorItemId": "p"}),
+        ),
+        with(delta(4, "turn-item", "t", 6, ""), json!({"done": true})),
+        with(
+            delta(5, "message", "a", 12, "!"),
+            json!({"mirrorItemId": "a1", "done": true}),
+        ),
+    ];
+    let mut told = Vec::new();
+    for sent in [whole, deltas] {
+        let (fake, thread) = follow(start.clone(), 0).await;
+        assert_eq!(fake.payloads(SUBSCRIBE)[0]["acceptTextDeltas"], true);
+        let (_, mut events) = thread.subscribe();
+        fake.push(SUBSCRIBE, sent);
+        let seen = until_sequence(&fake, &mut events, 6).await;
+        told.push((json!(seen), json!(thread.snapshot())));
+    }
+    assert_eq!(told[0].0.as_array().map(Vec::len), Some(6));
+    assert_eq!(told[0], told[1]);
+}
+
+#[tokio::test]
+async fn a_delta_that_does_not_fit_the_text_reads_the_thread_again_without_deltas() {
+    let texts = std::sync::atomic::AtomicUsize::new(0);
+    let fake = Fake::start(move |tag, _, id| match tag {
+        SUBSCRIBE => {
+            let read = texts.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let text = ["Hi", "Hi there, all"][read.min(1)];
+            let projection = projection(json!({"runs": [run("r", 1, "running", "m")],
+                "turnItems": [written("a1", "assistant_message", text)]}));
+            let sequence = read * 5;
+            vec![chunk(
+                id,
+                vec![json!({"kind": "snapshot", "snapshotSequence": sequence,
+                "projection": projection})],
+            )]
+        }
+        _ => vec![ok(id, json!({}))],
+    })
+    .await;
+    let thread = attach(&fake).await;
+    let (_, mut events) = thread.subscribe();
+    fake.push(SUBSCRIBE, vec![delta(5, "turn-item", "a1", 9, " all")]);
+    assert!(
+        within("the end of the old events", events.recv())
+            .await
+            .is_none()
+    );
+    assert_eq!(thread.snapshot().transcript[0].text, "Hi there, all");
+    let asked: Vec<Value> = fake
+        .payloads(SUBSCRIBE)
+        .iter()
+        .map(|payload| payload["acceptTextDeltas"].clone())
+        .collect();
+    assert_eq!(asked, [true, false]);
+}
+
+#[tokio::test]
 async fn approval_opens_once_regardless_of_which_id_arrives_last() {
     for late_id in [false, true] {
         let (fake, thread) =
