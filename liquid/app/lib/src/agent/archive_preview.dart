@@ -37,6 +37,7 @@ class ArchiveRow {
 
   final String name;
   final bool directory;
+  late final _sorted = name.toLowerCase();
   int size = 0;
   int? at;
   String? modified;
@@ -59,24 +60,33 @@ class _Entry {
   final String? link;
 }
 
-final _digits = RegExp(r'\d+|\D+');
+int _after(String text, int at, {required int most}) {
+  while (at < text.length && (text.codeUnitAt(at) ^ 0x30) <= most) {
+    at++;
+  }
+  return at;
+}
 
-int compareNames(String a, String b) {
-  final left = _digits.allMatches(a.toLowerCase()).map((part) => part[0]!);
-  final right = _digits.allMatches(b.toLowerCase()).map((part) => part[0]!);
-  final others = right.iterator;
-  for (final part in left) {
-    if (!others.moveNext()) return 1;
-    final (mine, other) = (
-      BigInt.tryParse(part),
-      BigInt.tryParse(others.current),
-    );
-    final order = mine != null && other != null
-        ? mine.compareTo(other)
-        : part.compareTo(others.current);
+int compareNames(String left, String right) {
+  var at = 0, beside = 0;
+  while (at < left.length && beside < right.length) {
+    final end = _after(left, at, most: 9);
+    final endBeside = _after(right, beside, most: 9);
+    if (end > at && endBeside > beside) {
+      at = _after(left, at, most: 0);
+      beside = _after(right, beside, most: 0);
+      final longer = (end - at) - (endBeside - beside);
+      if (longer != 0) return longer;
+      for (; at < end; at++, beside++) {
+        final order = left.codeUnitAt(at) - right.codeUnitAt(beside);
+        if (order != 0) return order;
+      }
+      continue;
+    }
+    final order = left.codeUnitAt(at++) - right.codeUnitAt(beside++);
     if (order != 0) return order;
   }
-  return others.moveNext() ? -1 : a.compareTo(b);
+  return (left.length - at) - (right.length - beside);
 }
 
 String _date(String? modified) {
@@ -106,6 +116,7 @@ class _ArchivePreviewState extends State<ArchivePreview> with SealedPreview {
   int? _size;
   List<_Entry>? _entries;
   String? _volume;
+  final _listed = <String, List<ArchiveRow>>{};
   var _folder = '';
   _Entry? _shown;
   Uint8List? _content;
@@ -271,11 +282,11 @@ class _ArchivePreviewState extends State<ArchivePreview> with SealedPreview {
         ..modified = entry.modified
         ..link = entry.link;
     }
-    return rows.values.toList()..sort(
-      (a, b) => a.directory != b.directory
-          ? (a.directory ? -1 : 1)
-          : compareNames(a.name, b.name),
-    );
+    return rows.values.toList()..sort((a, b) {
+      if (a.directory != b.directory) return a.directory ? -1 : 1;
+      final order = compareNames(a._sorted, b._sorted);
+      return order == 0 ? a.name.compareTo(b.name) : order;
+    });
   }
 
   @override
@@ -335,7 +346,7 @@ class _ArchivePreviewState extends State<ArchivePreview> with SealedPreview {
     }
     if (failure case final failure?) return FailedPreview(failure);
     if (shown == null) {
-      final rows = _rows(entries);
+      final rows = _listed[_folder] ??= _rows(entries);
       return _ArchiveFolder(
         key: PageStorageKey('${widget.path}:$_folder'),
         rows: rows,

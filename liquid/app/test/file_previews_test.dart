@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/archive_preview.dart';
 import 'package:liquid/src/agent/file_find.dart';
 import 'package:liquid/src/agent/sealed_engine.dart';
 import 'package:liquid/src/workspace/section/section_links.dart';
@@ -519,6 +520,13 @@ void main() {
     await tap(tester, find.text('People (2 rows)'));
     await tap(tester, find.text('Empty (0 rows)'));
     expect(await found('Person'), -1);
+  });
+
+  test('names sort by their numbers', () {
+    final names = ['b', 'a10', 'a9', 'a09b', 'a1b10', 'a1b2', 'a', 'a1.txt'];
+    expect(names..sort(compareNames), [
+      'a', 'a1.txt', 'a1b2', 'a1b10', 'a9', 'a09b', 'a10', 'b', //
+    ]);
   });
 
   test('a message longer than its limit is never decoded', () {
