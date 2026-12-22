@@ -1,7 +1,11 @@
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/workspace/css/css_box.dart';
+import 'package:liquid/src/workspace/css/css_control.dart';
+import 'package:liquid/src/workspace/css/css_native.dart';
 import 'package:liquid/src/workspace/css/css_sharp.dart';
+import 'package:liquid/src/workspace/css/css_style.dart';
 
 Future<List<int>> _alphas(void Function(Canvas canvas) draw, int wide) async {
   final recorder = PictureRecorder();
@@ -70,5 +74,30 @@ void main() {
       ..lineTo(4, 0)
       ..lineTo(2, 0);
     expect(straightLine(bent, ink()..strokeWidth = 1), isNull);
+  });
+
+  test('a half ticked box shows a dash', () async {
+    Future<Set<int>> white(int row, {bool half = true}) async {
+      final box = Box('input', {
+        'type': 'checkbox',
+        if (half) 'half': true else 'checked': true,
+      }, CssStyle(const {'appearance': 'auto'}));
+      final recorder = PictureRecorder();
+      NativePainter(
+        Canvas(recorder),
+        box,
+        const Rect.fromLTWH(0, 0, 32, 32),
+      ).paint(Control.tick);
+      final image = await recorder.endRecording().toImage(32, 32);
+      final data = (await image.toByteData())!;
+      return {
+        for (var x = 0; x < 32; x++)
+          if (data.getUint8((row * 32 + x) * 4) > 250) x,
+      };
+    }
+
+    expect(await white(16), {for (var x = 6; x < 26; x++) x});
+    expect(await white(10), isEmpty);
+    expect(await white(10, half: false), isNotEmpty);
   });
 }

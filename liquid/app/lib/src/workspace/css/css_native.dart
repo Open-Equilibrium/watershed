@@ -256,7 +256,8 @@ final class NativePainter {
   void _check(_Palette own) {
     final square = _square;
     const corner = Radius.circular(2);
-    if (box.props['checked'] != true) {
+    final half = box.props['half'] == true;
+    if (!half && box.props['checked'] != true) {
       final shape = RRect.fromRectAndRadius(square.deflate(0.5), corner);
       _fill(own.field[_state], (paint) => canvas.drawRRect(shape, paint));
       canvas.drawRRect(shape, _pen(own.tickLine[_state]));
@@ -269,6 +270,20 @@ final class NativePainter {
       (paint) =>
           canvas.drawRRect(RRect.fromRectAndRadius(square, corner), paint),
     );
+    if (half) {
+      final (across, down) = (square.width * 3 / 16, square.width * 27 / 64);
+      final dash = Rect.fromLTRB(
+        square.left + across,
+        square.top + down,
+        square.right - across,
+        square.bottom - down,
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(dash, corner).scaleRadii(),
+        Paint()..color = off ? theme.markOff : theme.mark,
+      );
+      return;
+    }
     final step = square.width * 0.2;
     canvas.drawPath(
       Path()

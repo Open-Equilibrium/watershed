@@ -356,7 +356,13 @@ final class _Run {
       spaced = text.endsWith(' ') || text.endsWith('\n');
     }
     text = style.cased(text);
-    pieces.add(Piece(PieceKind.text, host, text: text));
+    if (pieces.lastOrNull
+        case Piece(kind: PieceKind.text, text: final before, host: final last)
+        when identical(last, host)) {
+      pieces.last = Piece(PieceKind.text, host, text: '$before$text');
+    } else {
+      pieces.add(Piece(PieceKind.text, host, text: text));
+    }
   }
 
   void marker() {

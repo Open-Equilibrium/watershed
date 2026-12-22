@@ -39,4 +39,16 @@ void main() {
     expect(at(sunk.topLeft + const Offset(5, -90)), isNot('low'));
     expect(at(app.rect(app.box('box')).center), 'box');
   });
+
+  testWidgets('words written in parts are set as one', (tester) async {
+    final app = await apps.open(
+      tester,
+      '<p className="p">{12}:{30} <b>a</b>{"b"}</p>',
+    );
+    final pieces = app.box('p').children.single.pieces!;
+    expect(
+      [for (final piece in pieces) piece.text].where((text) => text != ''),
+      ['12:30 ', 'a', 'b'],
+    );
+  });
 }

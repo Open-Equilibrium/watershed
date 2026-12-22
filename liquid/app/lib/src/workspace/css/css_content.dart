@@ -50,6 +50,9 @@ final class ContentPainter {
         ..save()
         ..clipRect(area);
       paintBackground(canvas, whole, part.style.shape(whole), part, ink);
+      if (part.tabled?['row'] == true) {
+        drawInsetShadows(canvas, part, part.style.shape(whole));
+      }
       canvas.restore();
     });
   }
