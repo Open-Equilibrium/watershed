@@ -7,6 +7,7 @@ import 'package:liquid/src/capabilities/sync.dart';
 import 'package:liquid/src/rust/api/capabilities.dart';
 import 'package:liquid/src/rust/api/capabilities_area.dart';
 import 'package:liquid/src/rust/api/capability_sets.dart';
+import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/thread_tools.dart';
 
 import 'capabilities_host_fake.dart';
@@ -1249,7 +1250,6 @@ void main() {
     });
 
     Future<void> undoTakeOver(WidgetTester tester) async {
-      model.undone.addAll(model.config.keys);
       model
         ..config = {}
         ..sets = null;
@@ -1281,7 +1281,6 @@ void main() {
 
         if (restart) {
           sync!.dispose();
-          model.undone.addAll(config.keys);
           model
             ..config = {}
             ..sets = null;
@@ -1299,7 +1298,6 @@ void main() {
         );
 
         model
-          ..undone.clear()
           ..config = {...config}
           ..sets = _sets();
         await edited(tester);
@@ -1343,16 +1341,69 @@ void main() {
       };
       links.hosts[null] = FakeHost({...old})
         ..baseline = {...old}
-        ..sets = const BridgeHostSets(
-          sets: [],
-          skills: [],
-          servers: [],
-          liquidSkills: ['liquid-old'],
+        ..sent = const BridgeSent(
+          workspace: area,
+          blocks: [
+            BridgeSentBlock(
+              block: BridgeBlock(
+                kind: BridgeConfigKind.skill,
+                name: 'liquid-old',
+              ),
+              own: false,
+            ),
+          ],
         );
       await start().start();
       await settle(tester);
       expect(sync!.firstOpen, isNull);
       keeps(null, {});
+    });
+
+    for (final restart in [false, true]) {
+      testWidgets('what Liquid created leaves every host with its undo'
+          '${restart ? ' after a restart' : ''}', (tester) async {
+        model = FakeArea();
+        links.hosts[laptop] = FakeHost({codeReview: 'Review'});
+        links.up.remove(laptop);
+        final open = [saved('Laptop', laptop)];
+        await start(saved: open).start();
+        await settle(tester);
+        model.config[github] = 'x';
+        await edited(tester);
+        keeps(null, {github: 'x'});
+        if (restart) sync!.dispose();
+        model.config = {};
+        if (restart) await start(saved: open).start();
+        await edited(tester);
+        expect(sync!.firstOpen, isNull);
+        keeps(null, {});
+
+        model.config = {codeReview: 'Review', deploy: 'y'};
+        await edited(tester);
+        links.reach(laptop);
+        await settle(tester);
+        keeps(null, {codeReview: 'Review', deploy: 'y'});
+        keeps(laptop, {codeReview: 'Review', deploy: 'y'});
+        if (restart) sync!.dispose();
+        model.config = {deploy: 'y'};
+        if (restart) await start(saved: open).start();
+        await edited(tester);
+        keeps(null, {deploy: 'y'});
+        keeps(laptop, {codeReview: 'Review', deploy: 'y'});
+        expect(sync!.resultOf(codeReview).differs.single.name, 'Laptop');
+      });
+    }
+
+    testWidgets('what a host holds without a record of who sent it is a '
+        'difference to decide', (tester) async {
+      model = FakeArea({deploy: 'y'});
+      links.hosts[null] = FakeHost({...mine})..baseline = {...mine};
+      await start().start();
+      await settle(tester);
+      keeps(null, {...mine, deploy: 'y'});
+      expect(sync!.hostOnly, hasLength(2));
+      await edited(tester);
+      keeps(null, {...mine, deploy: 'y'});
     });
 
     testWidgets('undoing a take-over keeps the source host as it is when the '
@@ -1389,7 +1440,6 @@ void main() {
       await edited(tester);
       final taken = {...all.keys};
       model.config.removeWhere((block, _) => taken.contains(block));
-      model.undone.addAll(taken);
       await edited(tester);
 
       keeps(null, {...all, deploy: '{"url":"x"}'});

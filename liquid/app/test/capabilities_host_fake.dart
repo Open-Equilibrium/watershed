@@ -40,6 +40,7 @@ class FakeHost {
   Map<CapabilityBlock, Object> blocks;
   Map<CapabilityBlock, Object> baseline = {};
   BridgeHostSets? sets;
+  BridgeSent? sent;
   String? setsError;
   String? readSetsError;
   String? writeError;
@@ -190,7 +191,9 @@ class FakeHostLinks implements AgentHostLinks {
     await stall?.future;
     following[address] = follows;
     if (host.setsError case final error?) throw error;
-    host.sets = desired.sets;
+    host
+      ..sets = desired.sets
+      ..sent = desired.sent;
     return host.plan(versionsOf(desired), {
       for (final block in overwrite) (kind: block.kind, name: block.name),
     }, write: true);
@@ -212,7 +215,10 @@ class FakeHostLinks implements AgentHostLinks {
   Future<BridgeCapabilities> current(
     String? address, {
     String? environment,
-  }) async => capabilitiesOf(_on(address, environment).blocks);
+  }) async {
+    final host = _on(address, environment);
+    return capabilitiesOf(host.blocks, sent: host.sent);
+  }
 
   BridgeCheck Function(String text) answer = (_) =>
       const BridgeCheck(checked: true, diagnostics: []);
@@ -319,7 +325,6 @@ class FakeArea implements CapabilitiesModel {
   BridgeHostSets? sets;
   final deletedSets = <String>{};
   final removed = <CapabilityBlock>{};
-  final undone = <CapabilityBlock>{};
   List<BridgeSetLeft> left = const [];
   bool refusesSets = false;
   final log = <String>[];
@@ -388,8 +393,43 @@ class FakeArea implements CapabilitiesModel {
       log.isEmpty && config.isEmpty && sets == null;
 
   @override
-  Future<GoneBlocks> gone() async =>
-      (removed: {...removed}, undone: {...undone});
+  Future<ForHost> forHost({
+    required Set<CapabilityBlock> held,
+    required BridgeSent? sent,
+    required Set<CapabilityBlock> sending,
+  }) async {
+    final before = {
+      if (sent != null && sent.workspace == area)
+        for (final entry in sent.blocks)
+          (kind: entry.block.kind, name: entry.block.name): entry,
+    };
+    bool undone(BridgeSentBlock entry) =>
+        entry.id != null &&
+        ![...config.keys, ...removed].any((block) => idOf(block) == entry.id);
+    final keep = {
+      for (final block in held.difference(sending))
+        if (before[block] case final entry
+            when entry == null || entry.own && undone(entry))
+          block,
+    };
+    return (
+      keep: keep,
+      sent: BridgeSent(
+        workspace: area,
+        blocks: [
+          for (final block in keep) ?before[block],
+          for (final block in sending)
+            BridgeSentBlock(
+              block: BridgeBlock(kind: block.kind, name: block.name),
+              id: config.containsKey(block) ? idOf(block) : null,
+              own:
+                  config.containsKey(block) &&
+                  (before[block]?.own ?? held.contains(block)),
+            ),
+        ],
+      ),
+    );
+  }
 
   @override
   Future<Set<String>> unknownSets(Set<String> ids) async => ids.difference({

@@ -20,10 +20,7 @@ export 'sync_report.dart';
 const answerWithin = Duration(seconds: 10);
 const _settle = Duration(milliseconds: 500);
 
-typedef GoneBlocks = ({
-  Set<CapabilityBlock> removed,
-  Set<CapabilityBlock> undone,
-});
+typedef ForHost = ({Set<CapabilityBlock> keep, BridgeSent sent});
 
 abstract interface class CapabilitiesModel {
   Future<AreaItems> items({bool fresh = false});
@@ -36,7 +33,11 @@ abstract interface class CapabilitiesModel {
 
   Future<bool> untouched();
 
-  Future<GoneBlocks> gone();
+  Future<ForHost> forHost({
+    required Set<CapabilityBlock> held,
+    required BridgeSent? sent,
+    required Set<CapabilityBlock> sending,
+  });
 
   Future<Set<String>> unknownSets(Set<String> ids);
 
@@ -99,12 +100,26 @@ class LiquidCapabilities implements CapabilitiesModel {
   Future<bool> untouched() => workspace.capabilitiesUntouched();
 
   @override
-  Future<GoneBlocks> gone() async {
-    final gone = await workspace.capabilitiesGone();
-    Set<CapabilityBlock> blocks(List<BridgeBlock> blocks) => {
-      for (final block in blocks) (kind: block.kind, name: block.name),
-    };
-    return (removed: blocks(gone.removed), undone: blocks(gone.undone));
+  Future<ForHost> forHost({
+    required Set<CapabilityBlock> held,
+    required BridgeSent? sent,
+    required Set<CapabilityBlock> sending,
+  }) async {
+    List<BridgeBlock> blocks(Set<CapabilityBlock> blocks) => [
+      for (final block in blocks)
+        BridgeBlock(kind: block.kind, name: block.name),
+    ];
+    final plan = await workspace.capabilitiesForHost(
+      held: blocks(held),
+      sent: sent,
+      sending: blocks(sending),
+    );
+    return (
+      keep: {
+        for (final block in plan.keep) (kind: block.kind, name: block.name),
+      },
+      sent: plan.sent,
+    );
   }
 
   @override
@@ -553,17 +568,26 @@ class CapabilitiesSync extends ChangeNotifier {
         brought = ids.difference(host.lost);
       }
       final send = {...await _forHost(address, host, held, desired)};
-      final undone = (await model.gone()).undone.difference({
-        ...send.keys,
-        ...held,
-        ...overwrite,
-      });
-      final left = await _versionsOn(address, environment, undone);
+      final wanted = {...send.keys, ...desired.keys};
+      final current = await hosts.links.current(
+        address,
+        environment: environment,
+      );
+      final now = versionsOf(current)
+        ..removeWhere(
+          (block, _) => overwrite.contains(block) && !wanted.contains(block),
+        );
+      final plan = await model.forHost(
+        held: {...now.keys},
+        sent: current.sent,
+        sending: wanted,
+      );
+      final left = {for (final block in plan.keep) block: ?now[block]};
       send.addAll(left);
       final report = await hosts.links.apply(
         address,
         follows,
-        capabilitiesOf(send, sets: sets),
+        capabilitiesOf(send, sets: sets, sent: plan.sent),
         [
           for (final block in overwrite)
             BridgeBlock(kind: block.kind, name: block.name),
@@ -633,18 +657,6 @@ class CapabilitiesSync extends ChangeNotifier {
     } else {
       host.appliedAt = _clock();
     }
-  }
-
-  Future<Map<CapabilityBlock, Object>> _versionsOn(
-    String? address,
-    String? environment,
-    Set<CapabilityBlock> blocks,
-  ) async {
-    if (blocks.isEmpty) return const {};
-    final current = versionsOf(
-      await hosts.links.current(address, environment: environment),
-    );
-    return {for (final block in blocks) block: ?current[block]};
   }
 
   BridgeBlockReport _differing(CapabilityBlock block, Object version) =>
@@ -968,21 +980,19 @@ class CapabilitiesSync extends ChangeNotifier {
         } on Object {
           lost[address] = null;
         }
-        final undone =
-            {
-              for (final entry in report.blocks)
-                if (entry.state == BridgeBlockState.pending &&
-                    !_desired.containsKey(blockOf(entry)))
-                  blockOf(entry),
-            }.difference({
-              ...(await model.gone()).removed,
-              for (final name
-                  in sets[address]?.liquidSkills ?? const <String>[])
-                (kind: BridgeConfigKind.skill, name: name),
-            });
+        final current = await hosts.links.current(
+          address,
+          environment: environment,
+        );
+        final now = versionsOf(current);
+        final plan = await model.forHost(
+          held: {...now.keys},
+          sent: current.sent,
+          sending: {..._desired.keys},
+        );
         held[address] = {
           ...configOf(report, items),
-          ...await _versionsOn(address, environment, undone),
+          for (final block in plan.keep) block: ?now[block],
         };
       } on Object catch (error) {
         host

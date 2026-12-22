@@ -225,6 +225,7 @@ Map<CapabilityBlock, Object> versionsOf(BridgeCapabilities capabilities) => {
 BridgeCapabilities capabilitiesOf(
   Map<CapabilityBlock, Object> versions, {
   BridgeHostSets? sets,
+  BridgeSent? sent,
 }) {
   List<BridgeCapabilityText> texts(BridgeConfigKind kind) => [
     for (final MapEntry(:key, :value) in versions.entries)
@@ -246,6 +247,7 @@ BridgeCapabilities capabilitiesOf(
     ],
     mcpServers: texts(BridgeConfigKind.mcpServer),
     sets: sets,
+    sent: sent,
   );
 }
 
