@@ -41,6 +41,13 @@ pub struct BridgeSent {
     pub workspace: String,
     pub blocks: Vec<BridgeSentBlock>,
     pub own: Vec<String>,
+    pub taken: Vec<BridgeTakenBlock>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeTakenBlock {
+    pub take_over: String,
+    pub block: BridgeBlock,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -1,12 +1,16 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use automerge::ROOT;
+use automerge::transaction::Transactable;
+use automerge::{ROOT, ReadDoc};
 
-use crate::capability::CODES;
+use crate::capability::{CODES, CapabilityRef, Content, Kind};
 use crate::model::{self, PAGES};
 use crate::store::Store;
 use crate::workspace::Workspace;
-use crate::{Document, Error};
+use crate::{ActionId, BlockId, Document, Error, PageId};
+
+const TAKE_OVER: &str = "take-over/";
+const WITHIN: char = '/';
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum CapabilityKind {
@@ -21,6 +25,7 @@ pub type CapabilityName = (CapabilityKind, String);
 pub struct SentCapabilities {
     pub items: BTreeMap<CapabilityName, Option<String>>,
     pub own: BTreeSet<String>,
+    pub taken: BTreeMap<String, CapabilityName>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -29,16 +34,80 @@ pub struct ForHost {
     pub sent: SentCapabilities,
 }
 
+fn name_of(kind: Kind, stored: &str) -> Option<CapabilityName> {
+    let shown = match kind {
+        Kind::Instruction => CapabilityKind::Instruction,
+        Kind::Skill => CapabilityKind::Skill,
+        Kind::McpServer => CapabilityKind::McpServer,
+        Kind::File => return None,
+    };
+    Some((shown, kind.shown_name(stored).to_owned()))
+}
+
 impl<S: Store> Workspace<S> {
+    pub(crate) fn stamp_take_overs(
+        &mut self,
+        items: &[String],
+        action: &ActionId,
+    ) -> Result<(), Error> {
+        if items.is_empty() {
+            return Ok(());
+        }
+        let (doc, _) = self.catalog_doc()?;
+        for item in items {
+            doc.put(ROOT, format!("{TAKE_OVER}{action}{WITHIN}{item}"), true)?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn take_overs(
+        &mut self,
+        content: &Content,
+    ) -> Result<BTreeMap<String, CapabilityName>, Error> {
+        let doc = self.doc(&Document::Area(content.area.clone()))?;
+        let within = TAKE_OVER.to_owned()..=format!("{TAKE_OVER}{}", char::MAX);
+        let kept: Vec<String> = doc
+            .map_range(ROOT, within)
+            .map(|entry| entry.key[TAKE_OVER.len()..].to_owned())
+            .collect();
+        let mut found = BTreeMap::new();
+        for take_over in kept {
+            let Some((_, item)) = take_over.split_once(WITHIN) else {
+                continue;
+            };
+            let live = content.items.iter().find(|held| held.id.as_str() == item);
+            let name = match live {
+                Some(held) => name_of(held.kind, &held.name),
+                None => self.deleted_name(content, item),
+            };
+            found.extend(name.map(|name| (take_over, name)));
+        }
+        Ok(found)
+    }
+
+    fn deleted_name(&mut self, content: &Content, item: &str) -> Option<CapabilityName> {
+        let page = CapabilityRef::Page(PageId::stored(item));
+        let code = CapabilityRef::Code(BlockId::stored(item));
+        let (kind, stored) = [page, code]
+            .iter()
+            .find_map(|item| self.capability_label(item))?;
+        let mut items = content.items.iter();
+        let reused = items.any(|held| held.kind == kind && held.name == stored);
+        name_of(kind, &stored).filter(|_| !reused)
+    }
+
     pub fn capabilities_for_host(
         &mut self,
         held: &BTreeSet<CapabilityName>,
         sent: &SentCapabilities,
-        sending: &BTreeMap<CapabilityName, Option<String>>,
+        sending: &SentCapabilities,
+        overwritten: &BTreeSet<CapabilityName>,
     ) -> Result<ForHost, Error> {
         let area = self.content()?.area;
         let doc = self.doc(&Document::Area(area))?;
-        let read: BTreeSet<&str> = sending.values().flatten().map(String::as_str).collect();
+        let read: BTreeSet<&str> = (sending.items.values().flatten())
+            .map(String::as_str)
+            .collect();
         let gone = |id: &str| {
             !read.contains(id)
                 && [PAGES, CODES].into_iter().all(|map| {
@@ -51,19 +120,32 @@ impl<S: Store> Workspace<S> {
             (before.as_deref()).is_some_and(|id| sent.own.contains(id) && gone(id))
         };
         let mut plan = ForHost::default();
-        plan.sent.items.clone_from(sending);
+        plan.sent.items.clone_from(&sending.items);
         plan.sent.own = (sent.own.iter()).filter(|id| !gone(id)).cloned().collect();
         for name in held {
             let before = sent.items.get(name);
             if !before.is_none_or(undone) {
                 continue;
             }
-            let id = sending.get(name);
+            let id = sending.items.get(name);
             plan.sent.own.extend(id.cloned().flatten());
             if id.is_none() || before.is_some() {
                 plan.leave.insert(name.clone());
             }
         }
+        for (take_over, name) in &sent.taken {
+            let stamp = format!("{TAKE_OVER}{take_over}");
+            if sending.taken.contains_key(take_over) || doc.get(ROOT, stamp)?.is_some() {
+                plan.sent.taken.insert(take_over.clone(), name.clone());
+            } else {
+                plan.leave.insert(name.clone());
+            }
+        }
+        plan.sent.taken.extend(sending.taken.clone());
+        plan.sent
+            .taken
+            .retain(|_, name| !overwritten.contains(name));
+        plan.leave.retain(|name| !overwritten.contains(name));
         Ok(plan)
     }
 }

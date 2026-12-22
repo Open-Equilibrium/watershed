@@ -64,6 +64,7 @@ pub(crate) struct Plan {
     pub target: Blocks,
     pub baseline: Blocks,
     pub verdicts: Vec<(Block, Verdict)>,
+    pub own: BTreeSet<Block>,
 }
 
 impl Plan {
@@ -104,6 +105,7 @@ pub(crate) fn plan(
         target: host.clone(),
         baseline: baseline.clone(),
         verdicts: Vec::new(),
+        own: BTreeSet::new(),
     };
     let overwrite: BTreeSet<&Block> = overwrite.iter().collect();
     let leave: BTreeSet<&Block> = leave.iter().collect();
@@ -114,7 +116,7 @@ pub(crate) fn plan(
                 [&host.$field, &baseline.$field, &desired.$field],
                 [&overwrite, &leave],
                 [&mut plan.target.$field, &mut plan.baseline.$field],
-                &mut plan.verdicts,
+                (&mut plan.verdicts, &mut plan.own),
                 |name, $value| Change::$kind { name, $value },
             )
         };
@@ -128,7 +130,7 @@ fn plan_map<T: Clone + PartialEq>(
     [host, baseline, desired]: [&BTreeMap<String, T>; 3],
     [overwrite, leave]: [&BTreeSet<&Block>; 2],
     [target, next]: [&mut BTreeMap<String, T>; 2],
-    verdicts: &mut Vec<(Block, Verdict)>,
+    (verdicts, own): (&mut Vec<(Block, Verdict)>, &mut BTreeSet<Block>),
     change: impl Fn(String, Option<T>) -> Change,
 ) {
     fn set<T: Clone>(map: &mut BTreeMap<String, T>, name: &str, value: Option<&T>) {
@@ -157,10 +159,13 @@ fn plan_map<T: Clone + PartialEq>(
             Verdict::Take
         } else {
             if leave.contains(&block) {
-                next.remove(name);
+                set(next, name, d.filter(|_| h.is_none()));
             }
             Verdict::Keep(change(name.clone(), h.cloned()))
         };
+        if h != b && !matches!(verdict, Verdict::Keep(_)) {
+            own.insert(block.clone());
+        }
         if h.is_some() || d.is_some() {
             verdicts.push((block, verdict));
         }

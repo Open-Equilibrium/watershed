@@ -35,12 +35,20 @@ pub struct Sent {
     pub workspace: String,
     pub blocks: Vec<SentBlock>,
     pub own: Vec<String>,
+    #[serde(default)]
+    pub taken: Vec<TakenBlock>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct SentBlock {
     pub block: Block,
     pub id: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct TakenBlock {
+    pub take_over: String,
+    pub block: Block,
 }
 
 impl Sent {
@@ -53,6 +61,12 @@ impl Sent {
         let differing: Vec<String> = differing.filter_map(|sent| sent.id.clone()).collect();
         let had = |id: &String| before.is_some_and(|before| before.own.contains(id));
         self.own.retain(|id| had(id) || !differing.contains(id));
+        let had = |take_over: &String| {
+            let mut taken = before.iter().flat_map(|before| &before.taken);
+            taken.any(|had| had.take_over == *take_over)
+        };
+        self.taken
+            .retain(|taken| had(&taken.take_over) || plan.own.contains(&taken.block));
         self.blocks
             .retain(|sent| plan.target.holds(&sent.block) && !kept(&sent.block));
         self

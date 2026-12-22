@@ -1,15 +1,16 @@
 use std::collections::BTreeSet;
 
+use meta_harness_core::Change;
+
 use super::capability_sets::only;
 use super::space::{Space, every_entry};
 use super::t3::{Home, start, stop};
 use crate::api::capabilities::{
-    BridgeBlock, BridgeBlockReport, BridgeBlockState, BridgeCapabilities, BridgeFollows,
-    BridgeSentBlock,
+    BridgeBlock, BridgeBlockReport, BridgeBlockState, BridgeCapabilities, BridgeFollows, BridgeSent,
 };
 use crate::api::handoff::BridgeConfigKind;
 use crate::api::replica::LiquidWorkspace;
-use crate::api::session::AgentHost;
+use crate::api::session::{AgentHost, run};
 
 const MAIL: &str = "{\"command\": \"mail-mcp\", \"args\": [], \"env\": {}}";
 
@@ -37,8 +38,8 @@ fn blocks(held: &BridgeCapabilities) -> Vec<BridgeBlock> {
     instructions.chain(skills).chain(servers).collect()
 }
 
-fn reads(desired: &BridgeCapabilities) -> Vec<BridgeSentBlock> {
-    desired.sent.clone().unwrap().blocks
+fn reads(desired: &BridgeCapabilities) -> BridgeSent {
+    desired.sent.clone().unwrap()
 }
 
 fn list<const N: usize>(names: [&str; N]) -> BTreeSet<String> {
@@ -89,6 +90,16 @@ impl Host {
         names(&self.host.capabilities_current().unwrap())
     }
 
+    fn remove(&self, name: &str) {
+        let removed = Change::McpServer {
+            name: name.into(),
+            server: None,
+        };
+        let host = &self.host.host;
+        let number = run(host.propose("Edited on the host", vec![removed])).unwrap();
+        run(host.approve(number)).unwrap();
+    }
+
     fn text(&self, name: &str) -> String {
         let held = self.host.capabilities_current().unwrap().mcp_servers;
         held.into_iter()
@@ -109,7 +120,7 @@ impl Host {
         let current = self.host.capabilities_current().unwrap();
         let wanted = names(&desired);
         let plan = space
-            .capabilities_for_host(blocks(&current), current.sent, reads(&desired))
+            .capabilities_for_host(blocks(&current), current.sent, reads(&desired), Vec::new())
             .unwrap();
         let kept = plan.leave.iter().map(|block| block.name.clone()).collect();
         desired.sent = Some(plan.sent);
@@ -329,7 +340,12 @@ fn undoing_a_deletion_and_then_the_take_over_leaves_the_item_on_its_host() {
     assert!(!space.revert(last.collect()).unwrap().conflict);
     let current = laptop.host.capabilities_current().unwrap();
     let plan = space
-        .capabilities_for_host(blocks(&current), current.sent.clone(), reads(&read_before))
+        .capabilities_for_host(
+            blocks(&current),
+            current.sent.clone(),
+            reads(&read_before),
+            Vec::new(),
+        )
         .unwrap();
     assert_eq!(Some(plan.sent), current.sent);
     laptop.sync(&space);
@@ -406,4 +422,98 @@ fn what_changes_while_it_is_sent_leaves_the_host_or_stays_as_if_it_had_been_sent
     assert_eq!(kept, list(["github"]));
     assert_eq!(laptop.held(), list(["github", "Review"]));
     stop(laptop.service);
+}
+
+fn set_text(space: &LiquidWorkspace, name: &str, text: &str) {
+    let code = server(space, name);
+    space.capabilities_set_code_text(code, text.into()).unwrap();
+}
+
+fn differing(host: &Host, space: &LiquidWorkspace, name: &str) -> BridgeBlockReport {
+    let compared = host.host.capabilities_compare(
+        space.capabilities().unwrap().area,
+        space.capabilities_export().unwrap(),
+    );
+    let mut blocks = compared.unwrap().blocks.into_iter();
+    let found = blocks.find(|block| block.name == name).unwrap();
+    assert_eq!(found.state, BridgeBlockState::Differs);
+    found
+}
+
+#[test]
+fn undoing_the_take_over_of_a_differing_item_leaves_the_hosts_own_text_until_a_choice() {
+    let space = Space::new("sent-differs");
+    let laptop = Host::holding("sent-differs", add_other, "github");
+    let mac = Host::new("sent-differs-mac");
+    let own = laptop.text("github");
+    add(&space, "github");
+    for host in [&laptop, &mac] {
+        host.sync(&space);
+    }
+    let older = mac.text("github");
+    assert_ne!(own, older);
+    let take = |name: &str| {
+        let found = differing(&laptop, &space, "github");
+        space.capabilities_take_over(name.into(), found).unwrap();
+    };
+    let both = || {
+        for host in [&laptop, &mac] {
+            host.sync(&space);
+        }
+        (laptop.text("github"), mac.text("github"))
+    };
+    take("Laptop");
+    assert_eq!(both(), (own.clone(), own.clone()));
+    assert!(space.undo().unwrap());
+    for _ in 0..2 {
+        assert_eq!(both(), (own.clone(), older.clone()));
+        differing(&laptop, &space, "github");
+    }
+
+    take("Laptop");
+    both();
+    set_text(&space, "github", "{\"command\": \"newer\"}");
+    let (newer, _) = both();
+    assert!(newer.contains("newer"));
+    assert!(space.undo().unwrap());
+    assert_eq!(both(), (own.clone(), own.clone()));
+    assert!(space.undo().unwrap());
+    assert_eq!(both(), (own, older));
+    stop(laptop.service);
+    stop(mac.service);
+}
+
+#[test]
+fn undoing_the_take_over_of_a_deletion_leaves_the_item_missing_where_it_was_deleted() {
+    let space = Space::new("sent-missing");
+    let laptop = Host::new("sent-missing");
+    let mac = Host::new("sent-missing-mac");
+    add(&space, "github");
+    add(&space, "notes");
+    let sync = || {
+        for host in [&laptop, &mac] {
+            host.sync(&space);
+        }
+        (laptop.held(), mac.held())
+    };
+    sync();
+    laptop.remove("github");
+    let found = differing(&laptop, &space, "github");
+    assert_eq!(found.host_text, None);
+    space
+        .capabilities_take_over("Laptop".into(), found)
+        .unwrap();
+    assert_eq!(sync(), (list(["notes"]), list(["notes"])));
+    let late = Host::new("sent-missing-late");
+    late.sync(&space);
+    assert!(space.undo().unwrap());
+    for _ in 0..2 {
+        assert_eq!(sync(), (list(["notes"]), list(["github", "notes"])));
+        differing(&laptop, &space, "github");
+    }
+    late.sync(&space);
+    assert_eq!(late.held(), list(["github", "notes"]));
+    stop(laptop.service);
+    stop(mac.service);
+    stop(late.service);
 }

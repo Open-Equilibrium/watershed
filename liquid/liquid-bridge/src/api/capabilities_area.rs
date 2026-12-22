@@ -17,6 +17,7 @@ use super::replica::LiquidWorkspace;
 use super::skills::{is_ours, liq_path, skills};
 use crate::given::{given, known};
 use crate::host_sets::{host_sets, left_out, taken_sets};
+use crate::message::message;
 use crate::mirror::Mirror;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -304,7 +305,7 @@ impl LiquidWorkspace {
         &self,
         host: String,
         block: BridgeBlockReport,
-    ) -> Result<(), String> {
+    ) -> Result<Option<String>, String> {
         if block.state != BridgeBlockState::Differs {
             return Err("Only a host version that differs can be taken over.".into());
         }
@@ -329,7 +330,15 @@ impl LiquidWorkspace {
             mcp_servers,
             sets: TakenSets::default(),
         };
-        self.ensure(take)
+        let action = match self.mutate(take) {
+            Ok(applied) => applied.action,
+            Err(Error::NoChange) => return Ok(None),
+            Err(error) => return Err(message(error)),
+        };
+        let taken = self.ask(|workspace| Ok(workspace.export_capabilities()?.taken))?;
+        Ok(taken
+            .into_keys()
+            .find(|take_over| take_over.starts_with(action.as_str())))
     }
 
     pub fn capabilities_import(
