@@ -65,6 +65,7 @@ impl Store {
         crate::agents::migrate(&tx)?;
         crate::hosts::migrate(&tx)?;
         crate::thread_sets::migrate(&tx)?;
+        desired::migrate(&tx)?;
         let version: i64 = tx
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .map_err(failed)?;
@@ -273,13 +274,13 @@ impl Store {
         desired::follow(&tx, workspace)?;
         desired::set_baseline(&tx, &workspace.workspace, &plan.baseline)?;
         if let Some(sets) = sets {
-            let before = sets::load(&tx)?;
-            if let Some(before) = &before {
-                crate::thread_sets::follow_names(&tx, before, sets, &plan.target)?;
+            if let Some(before) = sets::load(&tx)? {
+                crate::thread_sets::follow_names(&tx, &before, sets, &plan.target)?;
             }
-            let before = before.and_then(|before| before.sent);
+            let before = desired::sent(&tx, &workspace.workspace)?;
             let sent = sets.sent.clone();
             let sent = sent.map(|sent| sent.taken(&plan, before.as_ref()));
+            desired::set_sent(&tx, &workspace.workspace, sent.as_ref())?;
             sets::save(
                 &tx,
                 &Sets {
@@ -441,8 +442,19 @@ fn record(
         revision,
         blocks: blocks.clone(),
         values: values::load(tx)?.keys(blocks),
-        sets: sets::load(tx)?,
+        sets: followed_sets(tx)?,
     })
+}
+
+fn followed_sets(db: &Connection) -> Result<Option<Sets>, String> {
+    let (sets, follows) = (sets::load(db)?, desired::follows(db)?);
+    let (Some(sets), Some(follows)) = (&sets, follows) else {
+        return Ok(sets);
+    };
+    Ok(Some(Sets {
+        sent: desired::sent(db, &follows.workspace)?,
+        ..sets.clone()
+    }))
 }
 
 fn current(db: &Connection) -> Result<Current, String> {
@@ -457,7 +469,7 @@ fn current(db: &Connection) -> Result<Current, String> {
     Ok(Current {
         revision: count(revision),
         values: values::load(db)?.keys(&blocks),
-        sets: sets::load(db)?,
+        sets: followed_sets(db)?,
         blocks,
     })
 }

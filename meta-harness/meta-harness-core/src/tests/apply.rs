@@ -219,6 +219,55 @@ fn a_host_records_only_take_overs_of_what_it_had_or_lacked_by_itself() {
 }
 
 #[test]
+fn a_host_keeps_what_each_workspace_sent_until_it_follows_that_one_again() {
+    let fixture = Fixture::new();
+    let store = &fixture.store;
+    let rule = Block {
+        kind: BlockKind::Instruction,
+        name: "rules".to_owned(),
+    };
+    let south = Follows {
+        workspace: "w2".to_owned(),
+        name: "South".to_owned(),
+    };
+    let sent = |store: &crate::store::Store| store.current().unwrap().sets.unwrap().sent;
+    let apply = |follows: &Follows, taken: &[&str]| {
+        let taken = taken.iter().map(|take_over| TakenBlock {
+            take_over: (*take_over).to_owned(),
+            block: rule.clone(),
+        });
+        let record = Sent {
+            workspace: follows.workspace.clone(),
+            blocks: Vec::new(),
+            own: Vec::new(),
+            taken: taken.collect(),
+        };
+        let sets = Sets {
+            sent: Some(record.clone()),
+            ..Sets::default()
+        };
+        store.follow(follows).unwrap();
+        let applied = store.apply(follows, &rules("own"), Some(&sets), [&[], &[]], ok);
+        applied.unwrap();
+        assert_eq!(sent(store), Some(record.clone()));
+        record
+    };
+    let own = Change::Instruction {
+        name: "rules".to_owned(),
+        text: Some("own".to_owned()),
+    };
+    approve(store, vec![own]);
+    let north_sent = apply(&north(), &["t1"]);
+    store.follow(&south).unwrap();
+    assert_eq!(sent(store), None);
+    let south_sent = apply(&south, &["t2"]);
+    for (follows, record) in [(north(), north_sent), (south, south_sent)] {
+        store.follow(&follows).unwrap();
+        assert_eq!(sent(&fixture.reopen()), Some(record));
+    }
+}
+
+#[test]
 fn an_mcp_value_is_dropped_when_the_workspace_changes_its_servers_target() {
     let url = |url: &str| McpServer::Url {
         url: url.to_owned(),

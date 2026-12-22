@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
-use super::{Blocks, Change, MAX_ENTRIES, MAX_SUMMARY, ValueKeys, check_text, json};
+use super::{Blocks, Change, MAX_ENTRIES, MAX_SUMMARY, Sent, ValueKeys, check_text, json};
 use crate::store::failed;
 
 pub(crate) const SCHEMA: &str = "
@@ -11,6 +11,15 @@ CREATE TABLE IF NOT EXISTS follows (
     only INTEGER PRIMARY KEY CHECK (only = 0), workspace TEXT NOT NULL, name TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS baseline (workspace TEXT PRIMARY KEY, blocks TEXT NOT NULL);
 ";
+
+pub(crate) fn migrate(db: &Connection) -> Result<(), String> {
+    let added = crate::store::add_columns(db, "baseline", &[("sent", "TEXT")])?;
+    let last = super::sets::load(db)?.and_then(|sets| sets.sent);
+    match last.filter(|_| !added.is_empty()) {
+        Some(sent) => set_sent(db, &sent.workspace, Some(&sent)),
+        None => Ok(()),
+    }
+}
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct Follows {
@@ -240,8 +249,37 @@ pub(crate) fn set_baseline(
     blocks: &Blocks,
 ) -> Result<(), String> {
     db.execute(
-        "INSERT OR REPLACE INTO baseline (workspace, blocks) VALUES (?1, ?2)",
+        "INSERT INTO baseline (workspace, blocks) VALUES (?1, ?2)
+         ON CONFLICT (workspace) DO UPDATE SET blocks = excluded.blocks",
         params![workspace, json(blocks)],
+    )
+    .map(drop)
+    .map_err(failed)
+}
+
+pub(crate) fn sent(db: &Connection, workspace: &str) -> Result<Option<Sent>, String> {
+    db.query_row(
+        "SELECT sent FROM baseline WHERE workspace = ?1",
+        [workspace],
+        |row| row.get::<_, Option<String>>(0),
+    )
+    .optional()
+    .map_err(failed)?
+    .flatten()
+    .map(|text| {
+        serde_json::from_str(&text).map_err(|e| format!("The Meta-Harness store is damaged: {e}"))
+    })
+    .transpose()
+}
+
+pub(crate) fn set_sent(
+    db: &Connection,
+    workspace: &str,
+    sent: Option<&Sent>,
+) -> Result<(), String> {
+    db.execute(
+        "UPDATE baseline SET sent = ?2 WHERE workspace = ?1",
+        params![workspace, sent.map(json)],
     )
     .map(drop)
     .map_err(failed)

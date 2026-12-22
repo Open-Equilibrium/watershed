@@ -75,12 +75,17 @@ impl Host {
         host
     }
 
-    fn send(&self, workspace: &str, desired: BridgeCapabilities, leave: Vec<BridgeBlock>) {
+    fn follow(&self, workspace: &str) -> BridgeFollows {
         let follows = BridgeFollows {
             workspace: workspace.into(),
             name: workspace.into(),
         };
         self.host.capabilities_follow(follows.clone()).unwrap();
+        follows
+    }
+
+    fn send(&self, workspace: &str, desired: BridgeCapabilities, leave: Vec<BridgeBlock>) {
+        let follows = self.follow(workspace);
         self.host
             .capabilities_apply_in(&self.home.0, follows, desired, [Vec::new(), leave])
             .unwrap();
@@ -117,6 +122,7 @@ impl Host {
         space: &LiquidWorkspace,
         mut desired: BridgeCapabilities,
     ) -> BTreeSet<String> {
+        self.follow(&space.capabilities().unwrap().area);
         let current = self.host.capabilities_current().unwrap();
         let wanted = names(&desired);
         let plan = space
@@ -516,4 +522,43 @@ fn undoing_the_take_over_of_a_deletion_leaves_the_item_missing_where_it_was_dele
     stop(laptop.service);
     stop(mac.service);
     stop(late.service);
+}
+
+#[test]
+fn a_host_back_from_another_workspace_keeps_its_own_text_when_a_take_over_is_undone() {
+    let space = Space::new("sent-back");
+    let other = Space::new("sent-back-other");
+    let laptop = Host::holding("sent-back", add_other, "github");
+    let own = laptop.text("github");
+    add(&space, "github");
+    add(&space, "notes");
+    add(&other, "mail");
+    laptop.sync(&space);
+    let away = || {
+        laptop.sync(&other);
+        assert_eq!(laptop.held(), list(["github", "mail", "notes"]));
+        assert_eq!(laptop.text("github"), own);
+    };
+    for undone_while_away in [true, false] {
+        let found = differing(&laptop, &space, "github");
+        space
+            .capabilities_take_over("Laptop".into(), found)
+            .unwrap();
+        laptop.sync(&space);
+        away();
+        if !undone_while_away {
+            laptop.sync(&space);
+        }
+        assert!(space.undo().unwrap());
+        for _ in 0..2 {
+            laptop.sync(&space);
+            assert_eq!(laptop.text("github"), own);
+            differing(&laptop, &space, "github");
+        }
+    }
+    away();
+    space.capabilities_delete(server(&space, "notes")).unwrap();
+    laptop.sync(&space);
+    assert_eq!(laptop.held(), list(["github", "mail"]));
+    stop(laptop.service);
 }
