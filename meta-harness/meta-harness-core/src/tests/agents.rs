@@ -111,6 +111,46 @@ fn routine_changes_are_found_by_what_the_person_sees() {
 }
 
 #[test]
+fn a_routine_deleted_with_its_thread_returns_unless_its_time_or_its_address_is_gone() {
+    let task = |enabled: bool, schedule: serde_json::Value| serde_json::json!({"enabled": enabled, "schedule": schedule});
+    let once = serde_json::json!({"type": "once", "runAt": "1970-01-01T00:00:10.000Z"});
+    let returns = |enabled, schedule: &serde_json::Value, now_ms| {
+        agents::can_return(&task(enabled, schedule.clone()), now_ms)
+    };
+    assert!(returns(true, &once, 9_999));
+    assert!(!returns(true, &once, 10_000));
+    assert!(returns(false, &once, 10_000));
+    assert!(returns(
+        true,
+        &serde_json::json!({"type": "interval", "everyMs": 1}),
+        0
+    ));
+    assert!(!returns(true, &serde_json::json!({"type": "webhook"}), 0));
+}
+
+#[test]
+fn a_named_agent_is_asked_its_first_request_only_in_its_first_thread() {
+    let home = Dir::new();
+    let store = Store::open(&home.join("meta-harness.sqlite")).unwrap();
+    let new = NewAgent {
+        request: Some("Collect the first feeds.".to_owned()),
+        ..new_agent(Permissions::Auto)
+    };
+    let agent = agents::create(&store.db(), &home, &new, "thread-1").unwrap();
+    let asked = |generation, named| {
+        let agent = crate::Agent {
+            generation,
+            named,
+            ..agent.clone()
+        };
+        agents::opening(&agent, "", None).contains("Collect the first feeds.")
+    };
+    assert!(asked(0, true));
+    assert!(!asked(1, true));
+    assert!(asked(1, false), "its job is known only from the request");
+}
+
+#[test]
 fn an_adopted_routine_keeps_only_its_own_fields_and_at_most_the_link_s_access() {
     let carried = |mode: &str| {
         serde_json::json!({"id": "foreign", "threadId": "other", "projectId": "other",

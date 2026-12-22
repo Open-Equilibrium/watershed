@@ -9,6 +9,7 @@ use tokio::task::JoinHandle;
 use super::{Shared, sets, to};
 use crate::agents::{self, Agent, AgentChangeKind, Snapshot};
 use crate::api::AgentsCall;
+use crate::handoff::Handoff;
 use crate::thread::TurnStatus;
 use crate::{
     AgentEvent, Permissions, SetChoice, StartThread, Thread, Workspace, arrival, handoff,
@@ -355,6 +356,7 @@ async fn send_mention(
     }]});
     let sent = format!("Mentioned in [{label}](t3-context://v1/thread/{context_id}): {text}");
     target.post_with_context(&message, &sent, context).await?;
+    let agent = named(shared, &agent.id)?;
     agents::add_mention(&shared.store.db(), &agent, thread, &message, text)?;
     to(message)
 }
@@ -606,12 +608,55 @@ async fn existing(shared: &Shared, root: &str, id: &str) -> Result<Option<Thread
 
 async fn current(shared: &Shared, agent: &Agent) -> Result<Thread, String> {
     let project = shared.host.project(Path::new(&agent.root)).await?;
-    let thread = match existing(shared, &agent.root, &agent.thread).await? {
-        Some(thread) if !thread.unused() => thread,
-        left => open_agent(shared, &project, agent, left)
-            .await?
-            .ok_or_else(|| format!("{}'s thread started and is followed later.", agent.title))?,
+    let left = match existing(shared, &agent.root, &agent.thread).await? {
+        Some(thread) if !thread.unused() => {
+            return settled(shared, &project, agent, thread).await;
+        }
+        left => left,
     };
+    let (agent, started) = match open_agent(shared, &project, agent, left).await {
+        Err(error) if crate::t3::thread_id_taken(&error, &agent.thread) => {
+            let next = after_deletion(shared, agent, error).await?;
+            let started = open_agent(shared, &project, &next, None).await?;
+            (next, started)
+        }
+        started => (agent.clone(), started?),
+    };
+    let thread = started
+        .ok_or_else(|| format!("{}'s thread started and is followed later.", agent.title))?;
+    settled(shared, &project, &agent, thread).await
+}
+
+async fn after_deletion(shared: &Shared, agent: &Agent, taken: String) -> Result<Agent, String> {
+    if crate::host::thread_exists(&shared.host.client, &agent.thread).await? {
+        return Err(taken);
+    }
+    let failed = agents::mark_of(&shared.store.db(), &agent.id, agents::Mark::MoveFailed)?;
+    if let Some(deleted) = shared.agents.followed(&agent.id, &agent.thread)
+        && let Some(departed @ Handoff::Departed { .. }) = deleted.snapshot().handoff
+        && let Some(host) = super::carry::moving(Some(&departed), failed)
+    {
+        return Err(format!("{} is moving to {host}.", agent.title));
+    }
+    advance(shared, &agent.id, &agent.thread)?;
+    thread_sets::forget(&shared.store.db(), &agent.thread)?;
+    named(shared, &agent.id)
+}
+
+fn advance(shared: &Shared, agent: &str, thread: &str) -> Result<(), String> {
+    let next = crate::t3::fresh_id("thread");
+    thread_sets::copy(&shared.store.db(), thread, &next)?;
+    agents::advance(&shared.store.db(), agent, &next)?;
+    announce(shared);
+    Ok(())
+}
+
+async fn settled(
+    shared: &Shared,
+    project: &crate::Project,
+    agent: &Agent,
+    thread: Thread,
+) -> Result<Thread, String> {
     if let Some(previous) = &agent.previous {
         if project.is_listed(previous).await? {
             project
@@ -619,6 +664,8 @@ async fn current(shared: &Shared, agent: &Agent) -> Result<Thread, String> {
                 .await?
                 .rebind_routines(&thread)
                 .await?;
+        } else {
+            return_routines(shared, agent, previous, &thread).await?;
         }
         agents::settle(&shared.store.db(), &agent.id)?;
     }
@@ -626,6 +673,46 @@ async fn current(shared: &Shared, agent: &Agent) -> Result<Thread, String> {
         introduce(shared, agent, &thread).await?;
     }
     Ok(thread)
+}
+
+async fn return_routines(
+    shared: &Shared,
+    agent: &Agent,
+    previous: &str,
+    thread: &Thread,
+) -> Result<(), String> {
+    let mut seen = agents::seen(&shared.store.db(), &agent.id)?;
+    if seen.fresh {
+        return Ok(());
+    }
+    let list = shared.host.scheduled_tasks().await?;
+    let (returning, lost): (Vec<_>, Vec<_>) = std::mem::take(&mut seen.routines)
+        .into_iter()
+        .partition(|task| {
+            match crate::host::each(&list["tasks"]).find(|there| there["id"] == task["id"]) {
+                Some(there) => there["threadId"] == previous || there["threadId"] == thread.id(),
+                None => agents::can_return(task, crate::store::now_ms()),
+            }
+        });
+    for task in &returning {
+        seen.routines.push(thread.save_routine(task, false).await?);
+    }
+    for task in lost {
+        let removed = (
+            AgentChangeKind::RoutineRemoved,
+            Some(task.to_string()),
+            None,
+        );
+        agents::record(
+            &shared.store.db(),
+            &agent.id,
+            thread.id(),
+            None,
+            false,
+            removed,
+        )?;
+    }
+    agents::set_seen(&shared.store.db(), &agent.id, &seen)
 }
 
 async fn introduce(shared: &Shared, agent: &Agent, thread: &Thread) -> Result<(), String> {
@@ -685,6 +772,9 @@ async fn notice(
     turn: Option<u64>,
 ) -> Result<(), String> {
     let now = snapshot(agent, thread).await?;
+    if !thread.exists().await? {
+        return Ok(());
+    }
     let seen = agents::seen(&shared.store.db(), &agent.id)?;
     if seen.fresh {
         return agents::set_seen(&shared.store.db(), &agent.id, &now);
@@ -844,6 +934,7 @@ async fn follow(shared: &Shared, id: &str) -> Result<(), String> {
         let mut ended = None;
         while !full
             && ended.is_none()
+            && !thread.deleted()
             && let Some(event) = events.recv().await
         {
             match event.event {
@@ -855,6 +946,9 @@ async fn follow(shared: &Shared, id: &str) -> Result<(), String> {
             }
         }
         drop(events);
+        if thread.deleted() {
+            continue;
+        }
         if let Some(turn) = ended {
             let _serial = shared.agents.serial.lock().await;
             let agent = agents::get(&shared.store.db(), &shared.home, id)?;
@@ -868,10 +962,7 @@ async fn follow(shared: &Shared, id: &str) -> Result<(), String> {
             if agents::get(&shared.store.db(), &shared.home, id)?
                 .is_some_and(|agent| agent.thread == thread.id())
             {
-                let next = crate::t3::fresh_id("thread");
-                thread_sets::copy(&shared.store.db(), thread.id(), &next)?;
-                agents::advance(&shared.store.db(), id, &next)?;
-                announce(shared);
+                advance(shared, id, thread.id())?;
             }
         } else if ended.is_none() && thread.ended() {
             return Err("its thread stopped updating".to_owned());

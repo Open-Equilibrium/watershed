@@ -92,7 +92,7 @@ async fn moved_from_a(link: &Hosts, repo_a: &Path, repo_b: &Path) -> String {
     depart(link, &thread).await
 }
 
-async fn depart(link: &Hosts, thread: &remote::Thread) -> String {
+pub(super) async fn depart(link: &Hosts, thread: &remote::Thread) -> String {
     let environment = link.b.1.environment_id().await.unwrap();
     thread.handoff_start(&environment, None).await.unwrap();
     departed(&wait(thread, |s| departed(s).is_some()).await).unwrap()
@@ -700,7 +700,7 @@ async fn a_restart_resumes_a_move_whose_carry_failed_even_when_another_agent_can
     assert_eq!(remaining, ["broken-bot"]);
 }
 
-async fn departing_bot(dir: &Path) -> (Hosts, remote::Thread) {
+pub(super) async fn departing_bot(dir: &Path) -> (Hosts, remote::Thread) {
     let (repo_a, repo_b, link) = linked_repos(dir).await;
     let created = link.a.1.agent_create(news_bot(&repo_a)).await.unwrap();
     let thread = link
@@ -737,7 +737,7 @@ async fn adopted_while_the_source_keeps_its_agent(dir: &Path) -> (Hosts, String)
     (link, id)
 }
 
-fn store(dir: &Path, side: &str) -> rusqlite::Connection {
+pub(super) fn store(dir: &Path, side: &str) -> rusqlite::Connection {
     rusqlite::Connection::open(dir.join(side).join("meta-harness.sqlite")).unwrap()
 }
 
@@ -751,7 +751,7 @@ fn move_failed(dir: &Path, name: &str) -> Option<String> {
         .unwrap()
 }
 
-async fn moved_once(a: &remote::Host, b: &remote::Host, id: &str) {
+pub(super) async fn moved_once(a: &remote::Host, b: &remote::Host, id: &str) {
     settle("the agent leaves the source", async || {
         a.agents().await.ok().filter(Vec::is_empty)
     })

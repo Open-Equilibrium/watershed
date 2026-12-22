@@ -544,6 +544,22 @@ async fn find_thread(client: &Client, id: &str) -> Result<Option<HostThread>, St
         .find(|listed| listed.thread.id == id))
 }
 
+pub(crate) async fn thread_exists(client: &Client, id: &str) -> Result<bool, String> {
+    let found = client
+        .call(
+            "orchestration.getThreadLinkMetadata",
+            json!({"threadIds": [id]}),
+        )
+        .await?;
+    let Some(thread) = found.get(id) else {
+        return Ok(false);
+    };
+    let snapshot = shell_snapshot(client).await?;
+    let mut projects = each(&snapshot["snapshot"]["projects"]);
+    Ok(thread["projectId"].is_null()
+        || projects.any(|p| p["id"] == thread["projectId"] && p["deletedAt"].is_null()))
+}
+
 async fn listed_threads(client: &Client) -> Result<Vec<HostThread>, String> {
     Ok(threads_of(&shell_snapshot(client).await?))
 }

@@ -353,7 +353,10 @@ pub(super) async fn pack_agent(
     let agent = crate::agents::of_thread(&shared.store.db(), &shared.home, thread.id())?;
     match agent {
         Some(agent) => {
-            let routines = thread.routine_tasks().await?;
+            let mut routines = thread.routine_tasks().await?;
+            if !thread.exists().await? {
+                routines = crate::agents::seen(&shared.store.db(), &agent.id)?.routines;
+            }
             Ok(Some(
                 agents::blocking(move || crate::agents::pack(&agent, routines)).await?,
             ))

@@ -23,6 +23,7 @@ use common::*;
 
 mod agents;
 mod annotations;
+mod deleted;
 mod files;
 mod git;
 mod handoff;

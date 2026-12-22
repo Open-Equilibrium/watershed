@@ -452,7 +452,7 @@ pub(super) async fn counted(shared: &Shared) -> Result<BTreeMap<String, u64>, St
 
 pub(super) fn forget(shared: &Shared, thread: &str) -> Result<(), String> {
     instruction_sources::forget(&shared.store.db(), thread)?;
-    thread_sets::forget(&shared.store.db(), thread)
+    thread_sets::drop_removed(&shared.store.db(), thread)
 }
 
 fn set_missing(turn: u64) -> ChatItem {

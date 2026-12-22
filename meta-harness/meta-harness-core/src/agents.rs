@@ -884,6 +884,17 @@ fn compared(task: &Value) -> Vec<&Value> {
     COMPARED_KEYS.iter().map(|key| &task[*key]).collect()
 }
 
+pub(crate) fn can_return(task: &Value, now_ms: u64) -> bool {
+    let schedule = &task["schedule"];
+    let run_at = schedule["runAt"].as_str();
+    let run_at = run_at.and_then(crate::util::rfc3339_millis);
+    match schedule["type"].as_str() {
+        Some("webhook") => false,
+        Some("once") => task["enabled"] != true || run_at.is_some_and(|at| at > sql(now_ms)),
+        _ => true,
+    }
+}
+
 pub(crate) fn same_routine(left: &Value, right: &Value) -> bool {
     compared(left) == compared(right)
 }
@@ -1075,7 +1086,9 @@ pub(crate) fn opening(agent: &Agent, instructions: &str, handoff: Option<&str>) 
     if let Some(handoff) = handoff {
         text.push_str("\n\n");
         text.push_str(handoff);
-    } else if let Some(request) = &agent.request {
+    } else if let Some(request) = &agent.request
+        && (agent.generation == 0 || !agent.named)
+    {
         text.push_str(PERSON_WRITES);
         text.push_str(request);
     }
