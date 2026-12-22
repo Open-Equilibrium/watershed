@@ -63,6 +63,7 @@ class RepositoryListPage extends StatefulWidget {
 
 const _rowHeight = 34.0;
 const _menuWidth = 32.0;
+const _titleRoom = 240.0;
 const _narrowColumns = {'title', 'number'};
 
 BridgeSourceTabSetup _setup(
@@ -448,14 +449,26 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
 
   List<RepositoryColumn> get _columns => columnsOf(_kind);
 
-  List<RepositoryColumn> _shownColumns({required bool narrow}) => [
-    for (final column in _columns)
-      if (!_hidden.contains(column.id) &&
-          (!narrow ||
-              _narrowColumns.contains(column.id) ||
-              column.id == (_sort ?? 'updated')))
-        column,
-  ];
+  List<RepositoryColumn> _shownColumns(double width) {
+    bool kept(RepositoryColumn column) =>
+        _narrowColumns.contains(column.id) || column.id == (_sort ?? 'updated');
+    final shown = [
+      for (final column in _columns)
+        if (!_hidden.contains(column.id) && (_peek == null || kept(column)))
+          column,
+    ];
+    var room = width - 2 * WsMetrics.space4 - _menuWidth - _titleRoom;
+    for (final column in shown) {
+      room -= column.width;
+    }
+    for (final column in shown.reversed.toList()) {
+      if (room >= 0) break;
+      if (_narrowColumns.contains(column.id)) continue;
+      shown.remove(column);
+      room += column.width;
+    }
+    return shown;
+  }
 
   List<RepositoryRow> _visible(RepositoryList list) {
     final sort = _sort;
@@ -963,9 +976,19 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     WsPalette ws,
     BridgeSourceRepository repository,
     RepositoryList list,
+  ) => LayoutBuilder(
+    builder: (context, box) =>
+        _table(context, ws, repository, list, _shownColumns(box.maxWidth)),
+  );
+
+  Widget _table(
+    BuildContext context,
+    WsPalette ws,
+    BridgeSourceRepository repository,
+    RepositoryList list,
+    List<RepositoryColumn> columns,
   ) {
     final rows = _visible(list);
-    final columns = _shownColumns(narrow: _peek != null);
     final now = DateTime.now();
     final header = Container(
       height: 30,
