@@ -176,6 +176,23 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<void> ask(WidgetTester tester, String thread) async {
+    kit.fake
+      ..agentGrants = [
+        BridgeAgentGrant(
+          thread: thread,
+          profile: 'agent-scribe',
+          state: BridgeGrantState.requested,
+        ),
+      ]
+      ..announce(const BridgeResource(kind: BridgeResourceKind.workspace));
+    await tester.pumpAndSettle();
+    expect(
+      session.notice.value?.text,
+      'The agent wants to work in your Workspace',
+    );
+  }
+
   bool library(WidgetTester tester) =>
       tester.widget<Rail>(find.byType(Rail)).selected == RailItem.library;
 
@@ -345,38 +362,66 @@ void main() {
     await press(tester, LogicalKeyboardKey.keyT);
     expect(bar(tester), ['Plan', 'Fix login', '[New tab]']);
 
-    const asks = 'The agent wants to work in your Workspace';
-    Future<void> ask(String thread) async {
-      kit.fake
-        ..agentGrants = [
-          BridgeAgentGrant(
-            thread: thread,
-            profile: 'agent-scribe',
-            state: BridgeGrantState.requested,
-          ),
-        ]
-        ..announce(const BridgeResource(kind: BridgeResourceKind.workspace));
-      await tester.pumpAndSettle();
-    }
-
-    await ask('thread-1');
-    expect(session.notice.value?.text, asks);
+    await ask(tester, 'thread-1');
     session.notice.value!.open!();
     await tester.pumpAndSettle();
     expect(bar(tester), ['Plan', '[Fix login]']);
     expectOne(find.byType(ChatView));
 
     await press(tester, LogicalKeyboardKey.keyT);
-    await ask('thread-2');
+    await ask(tester, 'thread-2');
     session.notice.value!.open!();
     await tester.pumpAndSettle();
     expect(bar(tester), ['Plan', 'Fix login', '[Add tests]']);
 
     final told = session.notices.value.length;
-    await ask('thread-1');
+    await ask(tester, 'thread-1');
     expect(session.notices.value, hasLength(told + 1));
-    await ask('thread-2');
+    await ask(tester, 'thread-2');
     expect(session.notices.value, hasLength(told + 1));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets('Open on a notice finds the thread behind an unsent draft and on '
+      'another agent host', (tester) async {
+    await show(tester);
+    final there = FakeAgentHost()
+      ..environment = 'env-remote'
+      ..threadList = [threadOf('thread-9', title: 'Tune cache')]
+      ..sessions['thread-9'] = (FakeSession()..sessionTitle = 'Tune cache');
+    await session.addHost('remote', there);
+    await tester.pumpAndSettle();
+    Future<void> openFromNewTab(String thread) async {
+      await press(tester, LogicalKeyboardKey.keyT);
+      await ask(tester, thread);
+      session.notice.value!.open!();
+      await tester.pumpAndSettle();
+    }
+
+    expect(session.thread.draft, isTrue);
+    await openFromNewTab('thread-1');
+    expect(bar(tester), contains('[Fix login]'));
+    expect(session.thread.session, isNotNull);
+    await openFromNewTab('thread-9');
+    expect(bar(tester), contains('[Tune cache]'));
+    expect(session.thread.key, (environment: 'env-remote', thread: 'thread-9'));
+    expect(session.thread.session, isNotNull);
+    await openFromNewTab('thread-2');
+    expect(bar(tester), contains('[Add tests]'));
+    expect(session.thread.session, isNotNull);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets('Open on a notice whose thread is unknown leaves the shown tab', (
+    tester,
+  ) async {
+    await show(tester);
+    await press(tester, LogicalKeyboardKey.keyT);
+    final shown = bar(tester);
+    expect(shown, contains('[New tab]'));
+    await ask(tester, 'thread-gone');
+    session.notice.value!.open!();
+    await tester.pumpAndSettle();
+    expect(session.notice.value?.text, contains('its folder is unknown'));
+    expect(bar(tester), shown);
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
   testWidgets('an agent opens in a new tab from its menu', (tester) async {

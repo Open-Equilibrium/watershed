@@ -150,18 +150,27 @@ class AgentCards {
   bool _visible(String thread) =>
       state.thread.session?.id == thread && showsThread();
 
+  HostThread? _listed(String thread) =>
+      state.listedThread(thread, state.thread.host) ??
+      state.recent.value
+          .where((listed) => listed.thread.id == thread)
+          .firstOrNull;
+
   void _notify(String thread, String text) {
     final hosted = _hostedOf(thread);
     state.notify(
       NoticeLevel.info,
       text,
       open: () {
-        state.revealThread?.call();
-        unawaited(
-          hosted == null
-              ? state.thread.openRelated(thread)
-              : state.agents.show(hosted, thread),
-        );
+        final listed = hosted == null ? _listed(thread) : null;
+        if (hosted != null || listed != null || state.thread.root != null) {
+          state.revealThread?.call();
+        }
+        unawaited(switch ((hosted, listed)) {
+          (final hosted?, _) => state.agents.show(hosted, thread),
+          (_, final listed?) => state.openListed(listed),
+          _ => state.thread.openRelated(thread),
+        });
       },
     );
   }
