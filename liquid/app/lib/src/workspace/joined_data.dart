@@ -234,6 +234,44 @@ class JoinedData extends TableData {
     on: on,
   );
 
+  Future<String?> addEverywhere(
+    String name,
+    BridgeFieldKind kind, [
+    List<String> options = const [],
+  ]) async {
+    final tables = [for (final table in joined.tables) table.id];
+    final added = await write(
+      changeView(
+        BridgeMutationKind.addColumn,
+        tables: tables,
+        text: name,
+        fieldKind: kind,
+      ),
+    );
+    final told = await read(
+      query(BridgeQueryKind.joinedTables, page: views.page, view: view),
+    );
+    final made = BridgeColumnMember(table: tables.last, field: added.field!);
+    final column = told.joined?.columns
+        .where((column) => column.members.contains(made))
+        .firstOrNull;
+    for (final BridgeColumnMember(:table, :field)
+        in column?.members ?? const <BridgeColumnMember>[]) {
+      for (final (color, name) in options.indexed) {
+        await write(
+          mutation(
+            BridgeMutationKind.addOption,
+            block: table,
+            field: field,
+            text: name,
+            color: color,
+          ),
+        );
+      }
+    }
+    return column?.field.id;
+  }
+
   Future<BridgeApplied> addField(String table, BridgeField column) => write(
     changeView(
       BridgeMutationKind.addColumn,

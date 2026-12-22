@@ -462,7 +462,9 @@ class _BoardLayoutState extends CardLayoutState<BoardLayout> {
     if (widget.group == null) {
       return missingField(
         'A Board groups its rows by a Select field.',
-        'Add a select field',
+        joined == null
+            ? 'Add a select field'
+            : 'Add a select field to all Tables',
         widget.onAddGroup,
       );
     }

@@ -85,7 +85,10 @@ typedef _Offer = ({BridgeTable table, String? area});
 class _TablesDialogState extends State<_TablesDialog> {
   final _search = TextEditingController();
   late final _focus = FocusNode(debugLabel: 'Search Tables', onKeyEvent: _key);
-  late final _chosen = [...widget.now];
+  late final _chosen = [
+    for (final table in widget.now)
+      if (_state.tables.value.byId(table) != null) table,
+  ];
   final _counts = <String, int?>{};
   BridgeJoinedTables? _told;
   int _asked = 0;

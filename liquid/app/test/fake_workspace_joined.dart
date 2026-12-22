@@ -13,6 +13,15 @@ class _Joined {
 
 String _plain(String name) => name.trim().toLowerCase();
 
+extension JoinedFakes on FakeWorkspace {
+  void nameDeletedTable(String page, String table) {
+    closed.add(table);
+    final view = views[page]!.first;
+    views[page]!.first = _withView(view, tables: [...view.tables, table]);
+    _viewsChanged(page);
+  }
+}
+
 extension _FakeJoined on FakeWorkspace {
   BridgeApplied? _joinedMutation(BridgeMutation mutation) {
     if (mutation.kind == BridgeMutationKind.setViewTables) {
@@ -64,6 +73,7 @@ extension _FakeJoined on FakeWorkspace {
         joined.values[mutation.column!] = mutation.values;
       case BridgeMutationKind.addColumn:
         String? made;
+        var column = mutation.column;
         for (final table in mutation.tables) {
           made = _id();
           _setFields(table, [
@@ -76,7 +86,7 @@ extension _FakeJoined on FakeWorkspace {
               formula: '',
             ),
           ]);
-          final column = mutation.column ?? '${mutation.tables.first}/$made';
+          column ??= '${mutation.tables.first}/$made';
           joined.fields[(table, made)] = column;
           joined.shown[column] = true;
           _changed(_tableResource(table));
@@ -351,6 +361,20 @@ extension _FakeJoined on FakeWorkspace {
                 .value,
           )
         : cell;
+    _mixed
+      ..clear()
+      ..addAll([
+        for (final column in told.columns)
+          if ({
+                for (final member in column.members)
+                  ?databases[member.table]!.fields
+                      .firstWhere((field) => field.id == member.field)
+                      .format
+                      ?.currency,
+              }.length >
+              1)
+            column.field.id,
+      ]);
     databases[view.id] = BridgeDatabase(
       name: '',
       fields: [for (final column in told.columns) column.field],
@@ -397,6 +421,7 @@ extension _FakeJoined on FakeWorkspace {
         told,
       );
     } finally {
+      _mixed.clear();
       databases.remove(view.id);
       rows.remove(view.id);
     }

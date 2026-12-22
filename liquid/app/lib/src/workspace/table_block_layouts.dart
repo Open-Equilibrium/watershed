@@ -13,8 +13,12 @@ extension _TableBlockLayouts on _TableBlockState {
 
   Future<void> _addDateField() async {
     try {
-      final added = await _addFieldWrite('Date', BridgeFieldKind.date);
-      _setDate(added.field);
+      final joined = _joinedNow;
+      _setDate(
+        joined == null
+            ? (await _addFieldWrite('Date', BridgeFieldKind.date)).field
+            : await joined.addEverywhere('Date', BridgeFieldKind.date),
+      );
     } on Object {
       return;
     }
@@ -93,13 +97,15 @@ extension _TableBlockLayouts on _TableBlockState {
       : _joinedOf(_joined!, numbers, days);
 
   Future<void> _addGroupField() async {
+    const values = ['Not started', 'In progress', 'Done'];
     try {
+      if (_joinedNow case final joined?) {
+        return _setGroup(
+          await joined.addEverywhere('Status', BridgeFieldKind.select, values),
+        );
+      }
       final added = await _addFieldWrite('Status', BridgeFieldKind.select);
-      for (final (color, name) in [
-        'Not started',
-        'In progress',
-        'Done',
-      ].indexed) {
+      for (final (color, name) in values.indexed) {
         await _table.write(
           _table.change(
             BridgeMutationKind.addOption,

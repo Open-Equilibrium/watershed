@@ -10,6 +10,15 @@ extension _FakeQueries on FakeWorkspace {
         number: 0,
       );
     }
+    const counts = {BridgeTotal.count, BridgeTotal.empty, BridgeTotal.filled};
+    if (_mixed.contains(total.field) && !counts.contains(total.total)) {
+      return BridgeComputed(
+        field: total.field,
+        value: '',
+        kind: BridgeValueKind.blank,
+        number: 0,
+      );
+    }
     final cells = [
       for (final row in rows)
         row.cells.where((cell) => cell.field == total.field).firstOrNull?.value,

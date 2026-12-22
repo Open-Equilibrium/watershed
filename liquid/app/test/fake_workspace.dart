@@ -113,6 +113,7 @@ class FakeWorkspace implements LiquidWorkspace {
   final tables = <BridgeTable>[];
   final closed = <String>{};
   final _joined = <String, _Joined>{};
+  final _mixed = <String>{};
   final whiteboards = <String, BridgeDrawing>{};
   final calculations = <String, List<BridgeLine>>{};
   final conversations = <String, BridgeConversation>{};

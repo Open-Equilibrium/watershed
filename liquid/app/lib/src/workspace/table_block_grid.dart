@@ -136,7 +136,9 @@ extension _TableBlockGrid on _TableBlockState {
         ),
         TextSpan(
           text: switch (value) {
-            null when _mixesCurrencies(field, total) => 'Several currencies',
+            null || BridgeComputed(kind: BridgeValueKind.blank)
+                when _mixesCurrencies(field, total) =>
+              'Several currencies',
             null => '',
             BridgeComputed(kind: BridgeValueKind.number) => fieldNumberText(
               field.format,

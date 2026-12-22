@@ -414,7 +414,7 @@ class _CalendarLayoutState extends CardLayoutState<CalendarLayout> {
     if (widget.date == null) {
       return missingField(
         'A Calendar places its rows on the days of a Date field.',
-        'Add a date field',
+        joined == null ? 'Add a date field' : 'Add a date field to all Tables',
         widget.onAddDate,
       );
     }
