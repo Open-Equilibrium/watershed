@@ -13,6 +13,7 @@ import '../theme/theme.dart';
 import '../theme/tumbled.dart';
 import '../theme/tokens.g.dart';
 import '../session/session_state.dart';
+import '../session/thread_search.dart';
 import '../shortcuts/keymap.dart';
 import 'block_insert.dart';
 import 'lookup.dart';
@@ -71,11 +72,14 @@ class _Item {
 typedef CommandAction = ({
   Object icon,
   String label,
+  String? keys,
   String? disabled,
+  bool searched,
   Future<void> Function() run,
 });
 
 typedef CommandThread = ({
+  HostThread listed,
   String title,
   String project,
   Future<void> Function() open,
@@ -95,6 +99,16 @@ typedef CommandOpen = ({
 });
 
 List<CommandOpen> _noOpens() => const [];
+
+typedef CommandFind = ({
+  String group,
+  Object icon,
+  String label,
+  String? detail,
+  Future<void> Function() run,
+});
+
+List<CommandFind> _noFinds(String _) => const [];
 
 typedef AskAgent = ({
   String name,
@@ -116,6 +130,7 @@ class CommandCenter extends StatefulWidget {
     this.threads = _noThreads,
     this.actions = _noActions,
     this.opens = _noOpens,
+    this.finds = _noFinds,
     this.reads,
   });
 
@@ -130,6 +145,7 @@ class CommandCenter extends StatefulWidget {
   final List<CommandThread> Function() threads;
   final List<CommandAction> Function() actions;
   final List<CommandOpen> Function() opens;
+  final List<CommandFind> Function(String typed) finds;
 
   @override
   State<CommandCenter> createState() => _CommandCenterState();
@@ -148,6 +164,7 @@ class _CommandCenterState extends State<CommandCenter> {
   int _chosen = 0;
   Timer? _settle;
   int _searches = 0;
+  MessageSearch? _messages;
 
   WorkspaceState get _state => widget.state;
 
@@ -155,12 +172,16 @@ class _CommandCenterState extends State<CommandCenter> {
   void initState() {
     super.initState();
     _text.addListener(_typed);
+    if (widget.sessions case final sessions?) {
+      _messages = MessageSearch(sessions)..addListener(_messagesFound);
+    }
     afterBuild(_focus.requestFocus);
   }
 
   @override
   void dispose() {
     _settle?.cancel();
+    _messages?.dispose();
     _text.dispose();
     _focus.dispose();
     if (_before case final before?
@@ -170,9 +191,12 @@ class _CommandCenterState extends State<CommandCenter> {
     super.dispose();
   }
 
+  void _messagesFound() => setState(() {});
+
   void _typed() {
     setState(() => _chosen = 0);
     final typed = _text.text;
+    _messages?.search(_searchable(typed) ? typed : '');
     _settle?.cancel();
     if (!_searchable(typed)) return;
     _settle = Timer(const Duration(milliseconds: 120), () => _search(typed));
@@ -273,13 +297,15 @@ class _CommandCenterState extends State<CommandCenter> {
     final views = _state.currentPage.value;
     return [
       for (final action in widget.actions())
-        _Item(
-          group: 'Do',
-          icon: action.icon,
-          label: action.label,
-          run: action.run,
-          disabled: action.disabled,
-        ),
+        if (!action.searched || filter.isNotEmpty)
+          _Item(
+            group: 'Do',
+            icon: action.icon,
+            label: action.label,
+            keys: action.keys,
+            run: action.run,
+            disabled: action.disabled,
+          ),
       if (views != null)
         _Item(
           group: 'This Page',
@@ -506,6 +532,27 @@ class _CommandCenterState extends State<CommandCenter> {
         ),
   ];
 
+  List<_Item> _inMessages(String needle) {
+    final threads = {
+      for (final thread in widget.threads())
+        if (!thread.title.toLowerCase().contains(needle)) thread.listed: thread,
+    };
+    return [
+      for (final found
+          in _messages?.among(threads.keys) ?? const <MessageMatch>[])
+        _Item(
+          group: 'In messages',
+          icon: LucideIcons.messagesSquare,
+          label: found.listed.thread.title,
+          detail: found.match.snippet,
+          run: () async {
+            _messages?.open(found);
+            await threads[found.listed]!.open();
+          },
+        ),
+    ];
+  }
+
   List<_Item> _mentions(String needle) => [
     for (final agent in widget.agents)
       if ([
@@ -577,7 +624,18 @@ class _CommandCenterState extends State<CommandCenter> {
       final tables = {for (final table in _state.tables.value) table.id: table};
       final needle = typed.trim().toLowerCase();
       final opened = {for (final open in widget.opens()) ?open.id};
+      final finds = widget.finds(typed);
       return [
+        for (final find in finds)
+          _Item(
+            group: find.group,
+            icon: find.icon,
+            label: find.label,
+            detail: find.detail,
+            keys: null,
+            run: find.run,
+          ),
+        if (finds.isNotEmpty) ..._asks(typed.trim()).take(1),
         ..._opens(needle),
         for (final found
             in _found.$1 == typed ? _found.$2 : const <RepositoryFind>[])
@@ -682,6 +740,7 @@ class _CommandCenterState extends State<CommandCenter> {
               ),
             },
         ..._threads(needle),
+        ..._inMessages(needle),
       ];
     }
     return [

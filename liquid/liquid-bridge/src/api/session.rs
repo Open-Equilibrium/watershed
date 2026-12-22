@@ -8,29 +8,32 @@ use meta_harness_core::remote::{Host, Preview, Project, Stream, Thread};
 use meta_harness_core::{
     Attachment, Automation, LineageChanges, LocalServer, ModelFavorite, Outgoing,
     PreviewAnnotation, PreviewElement, PreviewRect, PreviewStyleChange, ProviderStatusKey,
-    ReviewComment, StartThread, ThreadChange, ThreadEvent, ThreadSummary, TurnStatus, Watch,
-    Workspace, default_home, visible_name,
+    ReviewComment, StartThread, ThreadChange, ThreadEvent, ThreadReference, ThreadSummary,
+    TurnStatus, Watch, Workspace, default_home, visible, visible_lines, visible_name,
 };
 use tokio::runtime::{Runtime, RuntimeFlavor};
 
 use crate::api::agents::{bridge_permissions, permissions_of};
 use crate::api::attachments::{BridgeAttachment, BridgeAttachmentKind};
 use crate::api::details::{
-    BridgeAutomation, BridgeHostResources, BridgeLineage, BridgeLocalServer, BridgeProjectScript,
-    BridgeRepository, BridgeUsageLimits,
+    BridgeAutomation, BridgeDelivery, BridgeHostResources, BridgeLineage, BridgeLocalServer,
+    BridgeProjectScript, BridgeRepository, BridgeUsageLimits,
 };
 use crate::api::events::{BridgeEvent, BridgeEventKind, BridgeFileChange};
 use crate::api::files::{
     BridgeContentSearch, BridgeFileAsset, BridgeFileContents, BridgeFileListing,
 };
 use crate::api::git::GitCheckout;
+use crate::api::host_notices::BridgeProviderUpdate;
 use crate::api::host_settings::{BridgeHostSettings, BridgeHostSettingsPatch};
 use crate::api::record::{README, THREAD_FILE, download_dir, record_name, write_folder};
 use crate::api::terminal::{BridgeTerminalEvent, grid};
 use crate::api::thread::{BridgeContext, BridgeSnapshot, BridgeStatistics, BridgeTurn};
+use crate::api::thread_tools::{BridgeSetChoice, BridgeToolChanges};
 use crate::convert;
 use crate::frb_generated::StreamSink;
 use crate::keys::{DeviceTokens, Tokens};
+use crate::mirror::Mirror;
 use crate::stream::{self, attach, attach_results, next_item, until_ended};
 use crate::threads;
 use liquid_core::LIQUID_AI;
@@ -64,6 +67,13 @@ impl From<BridgeReviewComment> for ReviewComment {
             fence_language: comment.fence_language,
         }
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeThreadReference {
+    pub environment: String,
+    pub thread: String,
+    pub title: String,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -169,6 +179,7 @@ pub(crate) static RUNTIME: LazyLock<Runtime> = LazyLock::new(|| {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeProvider {
     pub instance: String,
+    pub driver: String,
     pub name: String,
     pub available: bool,
     pub models: Vec<BridgeModel>,
@@ -192,6 +203,17 @@ pub struct BridgeProviderStatus {
     pub headline: String,
     pub detail: Option<String>,
     pub version: Option<String>,
+    pub driver: String,
+    pub usage_access: Option<bool>,
+    pub update: Option<BridgeProviderUpdate>,
+    pub problem: Option<BridgeProviderProblem>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeProviderProblem {
+    pub title: String,
+    pub message: String,
+    pub warning: bool,
 }
 
 #[flutter_rust_bridge::frb]
@@ -233,6 +255,13 @@ pub struct BridgeModelChoice {
     pub values: Vec<String>,
     #[frb(default = "const []")]
     pub toggle_ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeModelFallback {
+    pub choice: BridgeModelChoice,
+    pub provider: String,
+    pub resets_ms: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -287,6 +316,24 @@ pub struct BridgeThreadSummary {
     pub placement: BridgeThreadPlacement,
     pub regenerating_title: bool,
     pub pull_request: Option<BridgeThreadPullRequest>,
+    pub links: Option<Vec<crate::api::git::BridgeLinkedPullRequest>>,
+    pub issues: Option<Vec<crate::api::git::BridgeLinkedIssue>>,
+    pub signals: BridgeThreadSignals,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BridgeThreadSignals {
+    pub child: bool,
+    pub side_chat_of: Option<String>,
+    pub subagents: u32,
+    pub terminals: u32,
+    pub request: Option<String>,
+    pub run: Option<String>,
+    pub failed_run: bool,
+    pub finished_ms: Option<i64>,
+    pub quiet: bool,
+    pub background_wake: bool,
+    pub auto_settle_off: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -327,6 +374,10 @@ pub struct BridgeThreadPlacement {
     pub raised_hand: bool,
     pub completed_run: bool,
     pub active_order_key: String,
+    pub ordered: bool,
+    pub unsettled_ms: Option<i64>,
+    pub snoozed_ms: Option<i64>,
+    pub raised_ms: Option<i64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -338,22 +389,37 @@ pub enum BridgeThreadChange {
     Unsnooze,
     MarkUnread,
     RegenerateTitle,
+    AutoSettle,
+    NeverAutoSettle,
+    TurnIntoProject,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeThreadUndo {
+    Settle,
+    Snooze,
+    Unpin,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeThreadMatch {
     pub thread_id: String,
     pub snippet: String,
+    pub from_person: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeThreadState {
     PendingApproval,
     AwaitingInput,
-    Working,
+    NeedsYou,
+    SettingUp,
     Connecting,
+    Working,
     Waiting,
+    Limited,
     Failed,
+    PlanReady,
     Completed,
 }
 
@@ -392,11 +458,17 @@ pub(crate) fn run<T: Send>(future: impl Future<Output = T> + Send) -> T {
     }
 }
 
+type Opener =
+    fn(Host) -> std::pin::Pin<Box<dyn Future<Output = Result<Stream<()>, String>> + Send>>;
+
 #[flutter_rust_bridge::frb(opaque)]
 pub struct AgentHost {
     pub(crate) host: Host,
     pub(crate) local: bool,
     announcements: stream::Generation,
+    thread_changes: stream::Generation,
+    pub(crate) notices: stream::Generation,
+    pub(crate) scheduled_tasks: stream::Generation,
 }
 
 impl AgentHost {
@@ -411,6 +483,9 @@ impl AgentHost {
             host,
             local: true,
             announcements: stream::Generation::default(),
+            thread_changes: stream::Generation::default(),
+            notices: stream::Generation::default(),
+            scheduled_tasks: stream::Generation::default(),
         })
     }
 
@@ -427,6 +502,9 @@ impl AgentHost {
             host,
             local: false,
             announcements: stream::Generation::default(),
+            thread_changes: stream::Generation::default(),
+            notices: stream::Generation::default(),
+            scheduled_tasks: stream::Generation::default(),
         })
     }
 
@@ -443,31 +521,74 @@ impl AgentHost {
         &self,
         mut deliver: impl FnMut(BridgeEvent) -> bool + Send + 'static,
     ) -> Result<(), String> {
+        let open: Opener = |host| Box::pin(async move { host.agent_announcements().await });
+        self.repeat(&self.announcements, open, move || {
+            deliver(convert::event(BridgeEventKind::AgentChanged, 0))
+        });
+        Ok(())
+    }
+
+    pub fn thread_changes(&self, sink: StreamSink<BridgeEvent>) -> Result<(), String> {
+        attach(sink, |deliver| self.thread_changes_with(deliver))
+    }
+
+    #[flutter_rust_bridge::frb(ignore)]
+    pub fn thread_changes_with(
+        &self,
+        mut deliver: impl FnMut(BridgeEvent) -> bool + Send + 'static,
+    ) -> Result<(), String> {
+        let open: Opener = |host| Box::pin(async move { host.thread_changes().await });
+        self.repeat(&self.thread_changes, open, move || {
+            deliver(convert::event(BridgeEventKind::ThreadsChanged, 0))
+        });
+        Ok(())
+    }
+
+    fn repeat(
+        &self,
+        generation: &stream::Generation,
+        open: Opener,
+        mut deliver: impl FnMut() -> bool + Send + 'static,
+    ) {
         let host = self.host.clone();
-        let mut ended = self.announcements.replace();
+        let mut ended = generation.replace();
         RUNTIME.spawn(async move {
-            let Some(Ok(mut announcements)) =
-                stream::reconnect(&mut ended, || host.agent_announcements()).await
+            let Some(Ok(mut signals)) = stream::reconnect(&mut ended, || open(host.clone())).await
             else {
                 return;
             };
             loop {
-                match stream::until_ended(&mut ended, announcements.recv()).await {
+                match stream::until_ended(&mut ended, signals.recv()).await {
                     None => return,
                     Some(Ok(Some(()))) => {}
                     Some(Ok(None) | Err(_)) => {
-                        match stream::reconnect(&mut ended, || host.agent_announcements()).await {
-                            Some(Ok(reopened)) => announcements = reopened,
+                        match stream::reconnect(&mut ended, || open(host.clone())).await {
+                            Some(Ok(reopened)) => signals = reopened,
                             _ => return,
                         }
                     }
                 }
-                if !deliver(convert::event(BridgeEventKind::AgentChanged, 0)) {
+                if !deliver() {
                     return;
                 }
             }
         });
-        Ok(())
+    }
+
+    pub fn thread_changes_stop(&self) {
+        self.thread_changes.stop();
+    }
+
+    pub fn search_threads(&self, query: String) -> Result<Vec<BridgeThreadMatch>, String> {
+        let found = run(self.host.search_threads(&query))?;
+        Ok(found
+            .into_iter()
+            .map(|found| BridgeThreadMatch {
+                thread_id: found.thread_id,
+                snippet: visible(&found.snippet),
+                from_person: found.from_person,
+            })
+            .collect())
     }
 
     pub fn agent_announcements_stop(&self) {
@@ -498,8 +619,20 @@ impl AgentHost {
                 headline: status.headline,
                 detail: status.detail,
                 version: status.version,
+                driver: status.driver,
+                usage_access: status.usage_access,
+                update: status.update.mirror(),
+                problem: status.problem.map(|problem| BridgeProviderProblem {
+                    title: visible_name(&problem.title),
+                    message: visible_lines(&problem.message),
+                    warning: problem.warning,
+                }),
             })
             .collect())
+    }
+
+    pub fn refresh_provider(&self, instance: String) -> Result<(), String> {
+        run(self.host.refresh_provider(&instance))
     }
 
     pub fn environment_name(&self) -> Result<String, String> {
@@ -531,6 +664,24 @@ impl AgentHost {
         Ok(run(self.host.source_control_writer_model())?.map(|m| convert::model_choice(&m)))
     }
 
+    pub fn fallback_model(&self) -> Result<Option<BridgeModelChoice>, String> {
+        Ok(run(self.host.fallback_model())?.map(|m| convert::model_choice(&m)))
+    }
+
+    pub fn set_fallback_model(&self, choice: Option<BridgeModelChoice>) -> Result<(), String> {
+        let choice = choice.map(convert::to_model_choice).transpose()?;
+        run(self.host.set_fallback_model(choice.as_ref()))
+    }
+
+    pub fn model_fallback(
+        &self,
+        wanted: BridgeModelChoice,
+        root: Option<String>,
+    ) -> Result<Option<BridgeModelFallback>, String> {
+        let wanted = convert::to_model_choice(wanted)?;
+        Ok(run(self.host.model_fallback(&wanted, root.as_deref()))?.map(Mirror::mirror))
+    }
+
     pub fn set_source_control_writer_model(
         &self,
         choice: Option<BridgeModelChoice>,
@@ -555,8 +706,16 @@ impl AgentHost {
             .collect())
     }
 
-    pub fn catalog(&self, cwd: String, instance: String) -> Result<BridgeCatalog, String> {
-        let catalog = run(self.host.catalog(&cwd, &instance))?;
+    pub fn catalog(
+        &self,
+        cwd: String,
+        instance: String,
+        choice: BridgeSetChoice,
+        changes: BridgeToolChanges,
+    ) -> Result<BridgeCatalog, String> {
+        let catalog = run(self
+            .host
+            .catalog(&cwd, &instance, choice.to_core()?, changes.mirror()))?;
         Ok(BridgeCatalog {
             commands: catalog
                 .commands
@@ -599,15 +758,18 @@ impl AgentHost {
     pub fn threads(&self) -> Result<Vec<BridgeHostThread>, String> {
         let at = threads::now_ms();
         let listed = run(self.host.threads())?;
-        if self.local {
-            threads::observe(
+        if self.local
+            && let Some(host) = threads::host()
+        {
+            threads::observe(threads::Listing {
                 at,
-                listed
+                host,
+                live: listed
                     .iter()
                     .filter(|listed| !listed.thread.archived)
                     .map(|listed| listed.thread.id.clone())
                     .collect(),
-            );
+            });
         }
         Ok(listed
             .into_iter()
@@ -641,6 +803,7 @@ fn outgoing_of(
     attachments: Vec<BridgeAttachment>,
     review_comments: Vec<BridgeReviewComment>,
     preview_annotations: Vec<BridgePreviewAnnotation>,
+    threads: Vec<BridgeThreadReference>,
 ) -> Outgoing {
     Outgoing {
         attachments: attachments.into_iter().map(Attachment::from).collect(),
@@ -652,6 +815,15 @@ fn outgoing_of(
             .into_iter()
             .map(PreviewAnnotation::from)
             .collect(),
+        threads: threads
+            .into_iter()
+            .map(|thread| ThreadReference {
+                environment: thread.environment,
+                thread: thread.thread,
+                title: thread.title,
+            })
+            .collect(),
+        ..Outgoing::default()
     }
 }
 
@@ -670,6 +842,9 @@ impl AgentProject {
         attachments: Vec<BridgeAttachment>,
         review_comments: Vec<BridgeReviewComment>,
         preview_annotations: Vec<BridgePreviewAnnotation>,
+        threads: Vec<BridgeThreadReference>,
+        choice: BridgeSetChoice,
+        changes: BridgeToolChanges,
     ) -> Result<AgentSession, String> {
         let thread = run(self.project.start(StartThread {
             text,
@@ -683,7 +858,9 @@ impl AgentProject {
             message_id: None,
             thread: Some(thread),
             title,
-            outgoing: outgoing_of(attachments, review_comments, preview_annotations),
+            set: choice.to_core()?,
+            changes: changes.mirror(),
+            outgoing: outgoing_of(attachments, review_comments, preview_annotations, threads),
         }))?;
         Ok(AgentSession::new(thread, self.root.clone()))
     }
@@ -700,6 +877,7 @@ impl AgentProject {
         attachments: Vec<BridgeAttachment>,
         review_comments: Vec<BridgeReviewComment>,
         preview_annotations: Vec<BridgePreviewAnnotation>,
+        threads: Vec<BridgeThreadReference>,
     ) -> Result<AgentSession, String> {
         self.start_built_in_in(
             &threads::folder()?,
@@ -712,6 +890,7 @@ impl AgentProject {
             attachments,
             review_comments,
             preview_annotations,
+            threads,
         )
     }
 
@@ -728,6 +907,7 @@ impl AgentProject {
         attachments: Vec<BridgeAttachment>,
         review_comments: Vec<BridgeReviewComment>,
         preview_annotations: Vec<BridgePreviewAnnotation>,
+        threads: Vec<BridgeThreadReference>,
     ) -> Result<AgentSession, String> {
         threads::remember(folder, &thread, LIQUID_AI)?;
         self.start(
@@ -742,6 +922,9 @@ impl AgentProject {
             attachments,
             review_comments,
             preview_annotations,
+            threads,
+            BridgeSetChoice::no_set(),
+            BridgeToolChanges::default(),
         )
         .inspect_err(|_| {
             let _ = threads::forget_thread(folder, &thread);
@@ -774,6 +957,10 @@ impl AgentProject {
             let summary = self.summary(&id).await?;
             self.project.delete(&summary, worktree).await
         })
+    }
+
+    pub fn delete_unused(&self, id: String) -> Result<bool, String> {
+        run(self.project.delete_unused(&id))
     }
 
     pub fn archive(&self, id: String, archived: bool) -> Result<(), String> {
@@ -812,6 +999,21 @@ impl AgentProject {
         run(self.project.change(&id, &change))
     }
 
+    pub fn link_pull_request(&self, id: String, url: String) -> Result<(), String> {
+        let url = meta_harness_core::from_visible(&url);
+        let change = ThreadChange::LinkPullRequest { url };
+        run(self.project.change(&id, &change))
+    }
+
+    pub fn unlink_pull_request(
+        &self,
+        id: String,
+        key: crate::api::git::BridgePullRequestKey,
+    ) -> Result<(), String> {
+        let change = ThreadChange::UnlinkPullRequest(crate::mirror::Mirror::mirror(key));
+        run(self.project.change(&id, &change))
+    }
+
     pub fn reorder_thread(
         &self,
         id: String,
@@ -836,15 +1038,15 @@ impl AgentProject {
         run(self.project.change(&id, &ThreadChange::Snooze { until_ms }))
     }
 
-    pub fn search_threads(&self, query: String) -> Result<Vec<BridgeThreadMatch>, String> {
-        let found = run(self.project.search(&query))?;
-        Ok(found
-            .into_iter()
-            .map(|found| BridgeThreadMatch {
-                thread_id: found.thread_id,
-                snippet: found.snippet,
-            })
-            .collect())
+    pub fn undo_thread(
+        &self,
+        id: String,
+        action: BridgeThreadUndo,
+        before: BridgeThreadPlacement,
+    ) -> Result<(), String> {
+        run(self
+            .project
+            .change(&id, &convert::thread_undo(action, before)))
     }
 
     pub fn git(&self) -> GitCheckout {
@@ -896,6 +1098,11 @@ pub struct BridgeSubscription {
 
 const UNSTREAMED: usize = 4;
 
+#[flutter_rust_bridge::frb(sync)]
+pub fn call_unanswered(error: String) -> bool {
+    meta_harness_core::remote::may_pass(&error)
+}
+
 #[flutter_rust_bridge::frb(opaque)]
 pub struct AgentSession {
     pub(crate) thread: Thread,
@@ -909,6 +1116,7 @@ pub struct AgentSession {
     servers_generation: stream::Generation,
     automations_generation: stream::Generation,
     terminal_generations: Mutex<HashMap<String, stream::Generation>>,
+    pub(crate) command_outputs: Mutex<HashMap<i64, stream::Generation>>,
     lineage: Mutex<Option<LineageChanges>>,
     events_generation: stream::Generation,
     lineage_generation: stream::Generation,
@@ -941,6 +1149,7 @@ impl AgentSession {
             servers_generation: stream::Generation::default(),
             automations_generation: stream::Generation::default(),
             terminal_generations: Mutex::default(),
+            command_outputs: Mutex::default(),
             lineage: Mutex::default(),
             events_generation: stream::Generation::default(),
             lineage_generation: stream::Generation::default(),
@@ -1085,6 +1294,7 @@ impl AgentSession {
         snapshot
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn send(
         &self,
         text: String,
@@ -1092,12 +1302,29 @@ impl AgentSession {
         attachments: Vec<BridgeAttachment>,
         review_comments: Vec<BridgeReviewComment>,
         preview_annotations: Vec<BridgePreviewAnnotation>,
+        threads: Vec<BridgeThreadReference>,
+        fresh: bool,
+        compact: bool,
     ) -> Result<(), String> {
-        run(self.thread.send_with(
-            &text,
-            steer,
-            outgoing_of(attachments, review_comments, preview_annotations),
-        ))
+        let outgoing = Outgoing {
+            fresh,
+            compact,
+            ..outgoing_of(attachments, review_comments, preview_annotations, threads)
+        };
+        run(self.thread.send_with(&text, steer, outgoing))
+    }
+
+    pub fn cancel_setup(&self) -> Result<bool, String> {
+        run(self.thread.cancel_setup())
+    }
+
+    pub fn retry_setup(&self, turn: i64) -> Result<(), String> {
+        run(self.thread.retry_setup(u64::try_from(turn).unwrap_or(0)))
+    }
+
+    pub fn move_queued(&self, turn: i64, before: Option<i64>) -> Result<(), String> {
+        let number = |turn: i64| u64::try_from(turn).unwrap_or(0);
+        run(self.thread.move_queued(number(turn), before.map(number)))
     }
 
     pub fn stop(&self) -> Result<(), String> {
@@ -1156,6 +1383,10 @@ impl AgentSession {
     pub fn fork(&self, turn: i64, thread: String) -> Result<(), String> {
         let turn = u64::try_from(turn).map_err(|_| "Turns start at 1.".to_owned())?;
         run(self.thread.fork(turn, Some(thread))).map(drop)
+    }
+
+    pub fn side_chat(&self, thread: String) -> Result<(), String> {
+        run(self.thread.side_chat(Some(thread))).map(drop)
     }
 
     pub fn respond(&self, request: String, decision: String) -> Result<(), String> {
@@ -1257,6 +1488,10 @@ impl AgentSession {
 
     pub fn git(&self) -> GitCheckout {
         GitCheckout::new(self.thread.git())
+    }
+
+    pub fn repository_git(&self, repository: String) -> GitCheckout {
+        GitCheckout::new(self.thread.repository_git(&repository))
     }
 
     pub fn set_branch(&self, branch: String, worktree: Option<String>) -> Result<(), String> {
@@ -1362,12 +1597,24 @@ impl AgentSession {
         run(self.thread.set_automation_enabled(&id, enabled))
     }
 
+    pub fn set_automation_delivery(
+        &self,
+        id: String,
+        delivery: BridgeDelivery,
+    ) -> Result<(), String> {
+        run(self.thread.set_automation_delivery(&id, delivery.mirror()))
+    }
+
     pub fn run_automation_now(&self, id: String) -> Result<(), String> {
         run(self.thread.run_automation_now(&id))
     }
 
     pub fn visit(&self) -> Result<(), String> {
         run(self.thread.visit())
+    }
+
+    pub fn restart_session(&self) -> Result<(), String> {
+        run(self.thread.restart_session())
     }
 
     pub fn lineage_subscribe(&self) -> Result<BridgeLineage, String> {
@@ -1575,6 +1822,54 @@ impl AgentSession {
 
     pub fn files_asset(&self, path: String) -> Result<BridgeFileAsset, String> {
         run(self.thread.read_asset(&path)).map(crate::convert::file_asset)
+    }
+
+    pub fn attachment_media(
+        &self,
+        id: String,
+        name: String,
+        mime_type: String,
+    ) -> Result<BridgeFileAsset, String> {
+        run(self
+            .thread
+            .read_media(meta_harness_core::Media::Attachment {
+                id,
+                name,
+                mime_type,
+            }))
+        .map(crate::convert::file_asset)
+    }
+
+    pub fn attachment_save(
+        &self,
+        id: String,
+        name: String,
+        mime_type: String,
+    ) -> Result<String, String> {
+        let file = self.attachment_media(id, name.clone(), mime_type)?;
+        let downloads = download_dir().ok_or("No Downloads folder was found.")?;
+        crate::api::files::save_in(&downloads, &name, &file.bytes)
+            .map(|saved| visible_name(&saved.to_string_lossy()))
+    }
+
+    pub fn file_media(&self, path: String) -> Result<BridgeFileAsset, String> {
+        run(self.thread.read_media(meta_harness_core::Media::File(path)))
+            .map(crate::convert::file_asset)
+    }
+
+    pub fn file_media_save(&self, path: String) -> Result<String, String> {
+        let file = self.file_media(path.clone())?;
+        let downloads = download_dir().ok_or("No Downloads folder was found.")?;
+        crate::api::files::save_in(&downloads, &path, &file.bytes)
+            .map(|saved| visible_name(&saved.to_string_lossy()))
+    }
+
+    pub fn recover_from_limit(
+        &self,
+        resume: Option<bool>,
+        snooze: Option<bool>,
+    ) -> Result<(), String> {
+        run(self.thread.recover_from_limit(resume, snooze))
     }
 
     pub fn files_save(&self, path: String) -> Result<String, String> {

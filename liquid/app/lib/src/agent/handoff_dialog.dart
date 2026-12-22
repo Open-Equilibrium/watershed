@@ -7,17 +7,35 @@ import '../controls.dart';
 import '../format.dart';
 import '../owned_subtree.dart';
 import '../rust/api/handoff.dart';
+import '../rust/api/timeline.dart';
 import '../session/handoff_model.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
+Future<void> handoffOpenThread(
+  BuildContext context,
+  SessionState state, {
+  BridgeHandoffRequest? request,
+}) async {
+  final listed = state.thread.listed;
+  if (listed == null) return;
+  await handoffSession(
+    context,
+    state,
+    listed,
+    nameOf: (address) => state.hostLabel?.call(address) ?? 'Agent host',
+    request: request,
+  );
+}
+
 Future<void> handoffSession(
   BuildContext context,
   SessionState state,
   HostThread listed, {
   required String Function(String? address) nameOf,
+  BridgeHandoffRequest? request,
 }) async {
   final model = HandoffModel(
     source: listed.host,
@@ -25,6 +43,7 @@ Future<void> handoffSession(
     threadId: listed.thread.id,
     sourceName: nameOf(listed.address),
     targetHost: state.targetHost,
+    request: request,
   );
   unawaited(model.load());
   await showOwnedDialog<void>(

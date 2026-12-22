@@ -61,6 +61,8 @@ fn app_runtime() -> Result<AppRuntime, Error> {
     })
 }
 
+pub const AGENT_HOST: &str = "desk";
+
 pub struct Host {
     workspace: LiquidWorkspace,
     folder: PathBuf,
@@ -71,6 +73,7 @@ impl Host {
         let socket = liquid_channel::socket_path_in(home);
         let mut workspace = LiquidWorkspace::open_at(dir, &Scratch, app_runtime)?;
         workspace.serve(&socket)?;
+        threads::set_host(AGENT_HOST.into());
         Ok(Self {
             workspace,
             folder: threads::folder_of(&socket),

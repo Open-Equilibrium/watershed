@@ -8,6 +8,7 @@ import '../menu.dart';
 import '../owned_subtree.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
+import '../workspace/section/section_links.dart' show Links;
 
 class RowAction {
   const RowAction(
@@ -18,6 +19,7 @@ class RowAction {
     this.disabledReason,
     this.detail,
     this.checked = false,
+    this.icon,
   }) : children = null;
 
   const RowAction.submenu(this.label, List<RowAction?> this.children)
@@ -26,9 +28,11 @@ class RowAction {
       enabled = true,
       disabledReason = null,
       detail = null,
-      checked = false;
+      checked = false,
+      icon = null;
 
   final String label;
+  final IconData? icon;
   final VoidCallback onSelected;
   final bool danger;
 
@@ -45,10 +49,41 @@ class RowAction {
 
 void _noAction() {}
 
+List<MenuEntry> menuEntries(
+  List<RowAction?> actions,
+  ValueChanged<RowAction> choose,
+) => [
+  for (final action in actions)
+    if (action == null)
+      const MenuDivider()
+    else if (action.children case final children?)
+      MenuRow.submenu(
+        label: action.label,
+        submenu: menuEntries(children, choose),
+      )
+    else
+      MenuRow(
+        label: action.label,
+        icon: action.icon,
+        danger: action.danger,
+        detail: action.detail,
+        checked: action.checked,
+        disabledReason: action.disabledReason,
+        onTap: action.enabled ? () => choose(action) : null,
+      ),
+];
+
 class RowMenu extends StatefulWidget {
-  const RowMenu({super.key, required this.actions, required this.builder});
+  const RowMenu({
+    super.key,
+    required this.actions,
+    this.tools = const [],
+    required this.builder,
+  });
 
   final List<RowAction?> actions;
+
+  final List<Widget> tools;
 
   final Widget Function(BuildContext context, Widget menu, bool shown) builder;
 
@@ -60,30 +95,8 @@ class _RowMenuState extends State<RowMenu> {
   bool _hovered = false;
   bool _focused = false;
 
-  List<MenuEntry> _entries(ValueChanged<RowAction> choose) => [
-    for (final action in widget.actions)
-      if (action == null)
-        const MenuDivider()
-      else if (action.children case final children?)
-        MenuRow.submenu(
-          label: action.label,
-          submenu: [
-            for (final child in children)
-              if (child == null) const MenuDivider() else _row(child, choose),
-          ],
-        )
-      else
-        _row(action, choose),
-  ];
-
-  MenuRow _row(RowAction action, ValueChanged<RowAction> choose) => MenuRow(
-    label: action.label,
-    danger: action.danger,
-    detail: action.detail,
-    checked: action.checked,
-    disabledReason: action.disabledReason,
-    onTap: action.enabled ? () => choose(action) : null,
-  );
+  List<MenuEntry> _entries(ValueChanged<RowAction> choose) =>
+      menuEntries(widget.actions, choose);
 
   Future<void> _open(Offset at) async {
     final chosen = await showContextMenu<RowAction>(context, at, _entries);
@@ -109,21 +122,58 @@ class _RowMenuState extends State<RowMenu> {
     child: Focus(
       canRequestFocus: false,
       onFocusChange: (focused) => setState(() => _focused = focused),
-      child: MenuButton<RowAction>(
-        icon: LucideIcons.ellipsis,
-        tooltip: 'More actions',
-        entries: _entries,
-        onSelected: (action) => action.onSelected(),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ...widget.tools,
+          MenuButton<RowAction>(
+            icon: LucideIcons.ellipsis,
+            tooltip: 'More actions',
+            entries: _entries,
+            onSelected: (action) => action.onSelected(),
+          ),
+        ],
       ),
     ),
   );
 }
+
+Future<void> confirmArchiveSession(
+  BuildContext context,
+  SessionState state,
+  HostThread listed,
+) async {
+  if (state.chatSettings?.value.confirmArchive ?? false) {
+    final confirmed = await showOwnedDialog<bool>(
+      context: context,
+      builder: (context) => ActionDialog(
+        title: 'Archive thread “${listed.thread.title}”?',
+        actions: [
+          PrimaryButton(
+            label: 'Archive thread',
+            onPressed: () => Navigator.of(context).pop(true),
+          ),
+        ],
+        children: const [],
+      ),
+    );
+    if (confirmed != true) return;
+  }
+  await state.archive(listed, archived: true);
+}
+
+bool asksBeforeDelete(SessionState state) =>
+    state.chatSettings?.value.confirmDelete ?? true;
 
 Future<void> confirmDeleteSession(
   BuildContext context,
   SessionState state,
   HostThread listed,
 ) async {
+  if (!asksBeforeDelete(state)) {
+    await state.delete(listed, worktree: false);
+    return;
+  }
   final deleteWorktree = await showOwnedDialog<bool>(
     context: context,
     builder: (context) => _DeleteThreadDialog(state: state, listed: listed),
@@ -241,6 +291,10 @@ Future<void> openInBrowser(SessionState state, String url) async {
     return;
   }
   await _openWithSystem(state, url);
+}
+
+Future<void> openLink(SessionState state, String url) async {
+  if (!Links.openedInApp(url)) await openInBrowser(state, url);
 }
 
 bool _isLoopbackHttp(String url) {

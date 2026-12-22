@@ -8,7 +8,9 @@ import 'automation.dart';
 import 'calculation.dart';
 import 'capabilities.dart';
 import 'capabilities_area.dart';
+import 'capability_sets.dart';
 import 'chart.dart';
+import 'conversation.dart';
 import 'database.dart';
 import 'drawing.dart';
 import 'handoff.dart';
@@ -21,6 +23,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'role.dart';
 import 'section.dart';
 import 'source.dart';
+import 'thread_tools.dart';
 import 'workspace.dart';
 
 // These functions are ignored because they are not marked as `pub`: `acted`, `app_at`
@@ -58,6 +61,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
       );
 
   Future<String> allowAgentGrant({
+    required String host,
     required String thread,
     required String profile,
     required String role,
@@ -100,11 +104,47 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<void> capabilitiesDelete({required String item});
 
+  Future<void> capabilitiesDeleteCli({required String cli});
+
+  Future<void> capabilitiesDeleteFolder({required String folder});
+
+  Future<void> capabilitiesDeleteSet({required String setId});
+
+  Future<void> capabilitiesEditCli({
+    required String cli,
+    required String name,
+    required String command,
+    required String description,
+  });
+
   Future<BridgeCapabilities> capabilitiesExport();
 
-  Future<void> capabilitiesImport({
+  Future<BridgeForHost> capabilitiesForHost({
+    required List<BridgeBlock> held,
+    BridgeSent? sent,
+    required List<BridgeSentBlock> sending,
+  });
+
+  Future<List<BridgeSetLeft>> capabilitiesImport({
     required String host,
     required BridgeCapabilities desired,
+  });
+
+  Future<void> capabilitiesMoveToFolder({
+    required String item,
+    required BridgeFolderKind kind,
+    String? folder,
+  });
+
+  Future<String> capabilitiesNewCli({
+    required String name,
+    required String command,
+    required String description,
+  });
+
+  Future<String> capabilitiesNewFolder({
+    required BridgeFolderKind kind,
+    required String name,
   });
 
   Future<String> capabilitiesNewInstruction({String? id});
@@ -115,28 +155,68 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     String? id,
   });
 
+  Future<String> capabilitiesNewSet({required String name});
+
   Future<String> capabilitiesNewSkill({
     required String name,
     required String description,
+    required bool byName,
     String? id,
   });
 
   Future<void> capabilitiesRename({required String item, required String name});
+
+  Future<void> capabilitiesRenameFolder({
+    required String folder,
+    required String name,
+  });
+
+  Future<void> capabilitiesRenameSet({
+    required String setId,
+    required String name,
+  });
+
+  Future<void> capabilitiesSetByName({
+    required String skill,
+    required bool byName,
+  });
 
   Future<void> capabilitiesSetCodeText({
     required String code,
     required String text,
   });
 
+  Future<void> capabilitiesSetDefaultSet({String? setId});
+
   Future<void> capabilitiesSetDescription({
     required String skill,
     required String description,
+  });
+
+  Future<void> capabilitiesSetTools({
+    required String setId,
+    required BridgeToolChoice choice,
+  });
+
+  Future<void> capabilitiesSkipVersion({
+    required String server,
+    required String version,
+  });
+
+  Future<void> capabilitiesSwitchInSet({
+    required String setId,
+    required String item,
+    required bool enabled,
   });
 
   Future<void> capabilitiesTakeOver({
     required String host,
     required BridgeBlockReport block,
   });
+
+  Future<List<String>> capabilitiesUnknownSets({required List<String> setIds});
+
+  Future<bool> capabilitiesUntouched();
 
   Future<void> changeRepository({
     required String sourceId,
@@ -161,7 +241,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<String> deny({required String proposal});
 
-  Future<String> denyAgentGrant({required String thread});
+  Future<String> denyAgentGrant({required String host, required String thread});
 
   Future<List<BridgeObjectChange>> entryChanges({
     required List<String> actions,
@@ -230,7 +310,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<LiquidWorkspace> preview({required String page, required String to});
 
-  Future<void> purge({
+  Future<String?> purge({
     String? page,
     String? table,
     String? source,
@@ -270,7 +350,10 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<BridgeReviewMarks> reviewMarks({required String page});
 
-  Future<String> revokeAgentGrant({required String thread});
+  Future<String> revokeAgentGrant({
+    required String host,
+    required String thread,
+  });
 
   Future<String> runAppAction({
     required String page,

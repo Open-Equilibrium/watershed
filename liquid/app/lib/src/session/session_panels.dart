@@ -11,29 +11,41 @@ extension ThreadPanels on ThreadSession {
     bool isLatest() => !_left && diffRequest == diff.requests;
     final session = _session;
     if (session == null && !draft) return;
+    diff.reading.value = true;
     try {
       final scope = diff.scope.value;
-      if (scope is UncommittedChanges || scope is BranchChanges) {
-        final checkout = git.value.backend;
-        final files = scope is BranchChanges
-            ? await checkout.branchChanges(
-                hideWhitespace: diff.hideWhitespace.value,
-                baseRef: diff.baseRef.value,
-              )
-            : await checkout.uncommittedChanges(
-                hideWhitespace: diff.hideWhitespace.value,
-              );
+      final hideWhitespace = diff.hideWhitespace.value;
+      final checkout = _diffGit;
+      final repository = diff.repository.value;
+      final ofGit = switch (scope) {
+        BranchChanges() => await checkout.branchChanges(
+          hideWhitespace: hideWhitespace,
+          baseRef: diff.baseRef.value,
+        ),
+        UncommittedChanges() => await checkout.uncommittedChanges(
+          hideWhitespace: hideWhitespace,
+        ),
+        OneCommit(:final sha) => await checkout.commitFiles(
+          sha,
+          hideWhitespace: hideWhitespace,
+        ),
+        LatestTurn() || OneTurn() || AllTurns() => null,
+      };
+      if (ofGit != null) {
         if (!isLatest()) return;
+        diff.shownGit = checkout;
+        diff.shownRepository = repository;
         diff.shownScope.value = scope;
         diff.shown.value = null;
         diff.changesProblem.value = null;
-        diff.changed.value = files;
+        diff.changed.value = ofGit;
         return;
       }
       final read = session == null
           ? const <BridgeTurn>[]
           : await session.turns();
       if (!isLatest()) return;
+      diff.shownRepository = null;
       _setTurns(read);
       final pair = compared(read, scope);
       if (pair == null || session == null) {
@@ -63,28 +75,81 @@ extension ThreadPanels on ThreadSession {
         text: 'Could not show the changes: $error',
       );
       diff.changed.value = null;
+    } finally {
+      if (isLatest()) diff.reading.value = false;
+    }
+  }
+
+  GitBackend get _diffGit {
+    final repository = diff.repository.value;
+    final session = _session;
+    if (repository == null || session == null) return git.value.backend;
+    return session.repositoryGit(repository.repositoryPath);
+  }
+
+  Future<void> selectRepository(BridgeRepository? repository) {
+    if (repository?.repositoryPath == diff.repository.value?.repositoryPath) {
+      return Future.value();
+    }
+    diff.repository.value = repository;
+    diff.baseRef.value = null;
+    diff.commits.value = null;
+    if (diff.scope.value is OneCommit) diff.scope.value = const BranchChanges();
+    return readChanges();
+  }
+
+  Future<List<BridgeRef>> diffRefs(String query) async =>
+      (await _diffGit.refs(query)).refs;
+
+  Future<BridgeSourceRepository?> _projectRemote() async {
+    final projects = await host?.gitProjects() ?? const <BridgeHostProject>[];
+    final own = projects.where((project) => project.root == root).firstOrNull;
+    return githubRemoteOf(own?.remoteUrl);
+  }
+
+  Future<void> readCommits() async {
+    final repository = diff.repository.value;
+    final base = diff.baseRef.value;
+    bool isLatest() =>
+        !_left &&
+        repository == diff.repository.value &&
+        base == diff.baseRef.value;
+    diff.commitsProblem.value = null;
+    try {
+      final read = await _diffGit.branchCommits(base);
+      final remote = repository == null ? await _projectRemote() : null;
+      if (!isLatest()) return;
+      diff.commits.value = read;
+      diff.commitsAt.value = remote == null
+          ? null
+          : 'https://github.com/${remote.owner}/${remote.name}/commit/';
+    } on Object catch (error) {
+      if (isLatest()) diff.commitsProblem.value = 'Could not load: $error';
     }
   }
 
   Future<void> selectBaseRef(String? ref) {
     diff.baseRef.value = ref;
+    diff.commits.value = null;
     return readChanges();
   }
 
   Future<String> patch(String path) {
     final scope = diff.shownScope.value;
-    if (scope is BranchChanges) {
-      return git.value.backend.branchPatch(
-        path,
-        hideWhitespace: diff.hideWhitespace.value,
-        baseRef: diff.baseRef.value,
-      );
-    }
-    if (scope is UncommittedChanges) {
-      return git.value.backend.uncommittedPatch(
-        path,
-        hideWhitespace: diff.hideWhitespace.value,
-      );
+    final hideWhitespace = diff.hideWhitespace.value;
+    final checkout = diff.shownGit ?? git.value.backend;
+    switch (scope) {
+      case BranchChanges():
+        return checkout.branchPatch(
+          path,
+          hideWhitespace: hideWhitespace,
+          baseRef: diff.baseRef.value,
+        );
+      case UncommittedChanges():
+        return checkout.uncommittedPatch(path, hideWhitespace: hideWhitespace);
+      case OneCommit(:final sha):
+        return checkout.commitPatch(sha, path, hideWhitespace: hideWhitespace);
+      case LatestTurn() || OneTurn() || AllTurns():
     }
     final pair = diff.shown.value;
     final session = _session;

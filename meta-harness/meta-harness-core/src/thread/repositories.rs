@@ -122,6 +122,15 @@ fn script(value: &Value) -> Option<ProjectScript> {
 }
 
 impl Thread {
+    pub fn repository_git(&self, repository: &str) -> Result<crate::Git, String> {
+        let folder = self.folder();
+        changed(&self.state().projection, &folder)
+            .into_iter()
+            .find(|scope| scope.repository_path == repository)
+            .map(|scope| crate::Git::new(self.client.clone(), scope.cwd, None))
+            .ok_or_else(|| "This thread has not changed that repository.".to_owned())
+    }
+
     pub async fn repositories(&self) -> Result<Vec<Repository>, String> {
         let folder = self.folder();
         let scopes = changed(&self.state().projection, &folder);

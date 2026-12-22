@@ -213,9 +213,7 @@ class CardChoice<T> extends StatelessWidget {
       trigger: (open) => CardRow(
         onTap: open,
         children: [
-          Flexible(
-            child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
-          ),
+          Text(label),
           Expanded(
             child: Row(
               mainAxisAlignment: MainAxisAlignment.end,

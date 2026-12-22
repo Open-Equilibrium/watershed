@@ -121,6 +121,45 @@ void main() {
       await expectLater(links.follows(studio), throwsA(isA<AgentHostsError>()));
     });
 
+    test('what was meant for one agent host never reaches another one at its '
+        'address', () async {
+      final now = FakeAgentHost()..environment = 'env-new';
+      final (:launch, :links) = windowFor(environment, answers: {studio: now});
+      await links.connect(studio);
+      const north = BridgeFollows(workspace: 'area', name: 'North');
+      const desired = BridgeCapabilities(
+        instructions: [],
+        skills: [],
+        mcpServers: [],
+      );
+      expect(links.environmentOf(studio), 'env-new');
+      now.calls.clear();
+
+      for (final send in <Future<Object?> Function()>[
+        () => links.follow(studio, north, environment: 'env-old'),
+        () =>
+            links.apply(studio, north, desired, [], [], environment: 'env-old'),
+        () => links.compare(studio, 'area', desired, environment: 'env-old'),
+        () => links.current(studio, environment: 'env-old'),
+        () => links.follows(studio, environment: 'env-old'),
+        () => links.versions(studio, environment: 'env-old'),
+        () => links.setVersionCheck(studio, on: false, environment: 'env-old'),
+        () => links.fixVersion(studio, '{}', environment: 'env-old'),
+        () => links.setThreads(studio, environment: 'env-old'),
+        () => links.sets(studio, environment: 'env-old'),
+        () => links.check(
+          studio,
+          'mail.json',
+          '{}',
+          mcpServer: true,
+          environment: 'env-old',
+        ),
+      ]) {
+        await expectLater(send(), throwsStateError);
+      }
+      expect(now.calls, isEmpty);
+    });
+
     test('remembered projects are written to projects.json and listed after LIQUID_PROJECT', () async {
       final folder = Directory.systemTemp.createTempSync('liquid-projects');
       addTearDown(() => folder.deleteSync(recursive: true));

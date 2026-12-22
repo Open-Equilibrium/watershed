@@ -8,6 +8,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
 import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/calculation.dart';
 import 'package:liquid/src/rust/api/chart.dart';
+import 'package:liquid/src/rust/api/conversation.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/history.dart';
 import 'package:liquid/src/rust/api/media.dart';
@@ -110,6 +111,7 @@ class FakeWorkspace implements LiquidWorkspace {
   final tables = <BridgeTable>[];
   final whiteboards = <String, BridgeDrawing>{};
   final calculations = <String, List<BridgeLine>>{};
+  final conversations = <String, BridgeConversation>{};
   final charts = <String, BridgeChartSetup>{};
   final chartPoints = <String, List<BridgeChartPoint>>{};
   final chartReaders = <String, List<BridgeResource>>{};
@@ -269,6 +271,7 @@ class FakeWorkspace implements LiquidWorkspace {
   }
 
   void _setGrant(
+    String host,
     String thread,
     BridgeGrantState state, {
     String? role,
@@ -277,8 +280,9 @@ class FakeWorkspace implements LiquidWorkspace {
   }) {
     agentGrants = [
       for (final grant in agentGrants)
-        if (grant.thread == thread)
+        if (grant.host == host && grant.thread == thread)
           BridgeAgentGrant(
+            host: host,
             thread: thread,
             profile: grant.profile,
             role: role ?? grant.role,
@@ -294,6 +298,7 @@ class FakeWorkspace implements LiquidWorkspace {
 
   @override
   Future<String> allowAgentGrant({
+    required String host,
     required String thread,
     required String profile,
     required String role,
@@ -307,6 +312,7 @@ class FakeWorkspace implements LiquidWorkspace {
       expires: expires,
     ));
     _setGrant(
+      host,
       thread,
       BridgeGrantState.allowed,
       role: role,
@@ -317,16 +323,22 @@ class FakeWorkspace implements LiquidWorkspace {
   }
 
   @override
-  Future<String> denyAgentGrant({required String thread}) async {
+  Future<String> denyAgentGrant({
+    required String host,
+    required String thread,
+  }) async {
     grantDenied.add(thread);
-    _setGrant(thread, BridgeGrantState.denied);
+    _setGrant(host, thread, BridgeGrantState.denied);
     return 'denied';
   }
 
   @override
-  Future<String> revokeAgentGrant({required String thread}) async {
+  Future<String> revokeAgentGrant({
+    required String host,
+    required String thread,
+  }) async {
     grantRevoked.add(thread);
-    _setGrant(thread, BridgeGrantState.revoked);
+    _setGrant(host, thread, BridgeGrantState.revoked);
     return 'revoked';
   }
 
@@ -447,13 +459,18 @@ class FakeWorkspace implements LiquidWorkspace {
 
   final purged = <(String?, String?, String?)>[];
 
+  String? heldByLog;
+
   @override
-  Future<void> purge({
+  Future<String?> purge({
     String? app,
     String? page,
     String? table,
     String? source,
-  }) async => purged.add((page, table, source));
+  }) async {
+    purged.add((page, table, source));
+    return heldByLog;
+  }
 
   final marksAt = <String, BridgeVersionMarks>{};
 

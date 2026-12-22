@@ -14,9 +14,11 @@ use crate::api::host_settings::BridgeHostSettingsPatch;
 use crate::api::project_settings::{BridgeProjectAction, BridgeProjectSettingsPatch};
 use crate::api::session::{
     AgentHost, AgentProject, AgentSession, BridgeModelFavorite, BridgePermissions,
-    BridgePreviewAnnotation, BridgeReviewComment, BridgeThreadChange, BridgeThreadSummary,
+    BridgePreviewAnnotation, BridgeReviewComment, BridgeThreadChange, BridgeThreadReference,
+    BridgeThreadSummary,
 };
 use crate::api::thread::{BridgeSnapshot, BridgeTurnStatus};
+use crate::api::thread_tools::{BridgeSetChoice, BridgeToolChanges};
 
 const STREAM_DEADLINE: Duration = Duration::from_secs(60);
 
@@ -91,13 +93,25 @@ fn begin(project: &AgentProject, prompt: &str) -> AgentSession {
             Vec::new(),
             Vec::new(),
             Vec::new(),
+            Vec::new(),
+            BridgeSetChoice::no_set(),
+            BridgeToolChanges::default(),
         )
         .expect("session starts")
 }
 
 fn send(session: &AgentSession, prompt: &str) {
     session
-        .send(prompt.to_owned(), false, Vec::new(), Vec::new(), Vec::new())
+        .send(
+            prompt.to_owned(),
+            false,
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            false,
+            false,
+        )
         .expect("sent");
 }
 
@@ -106,6 +120,14 @@ fn turn_ended(event: &BridgeEvent) -> bool {
         event.kind,
         BridgeEventKind::TurnCompleted | BridgeEventKind::TurnAborted
     )
+}
+
+fn follows(snapshot: &BridgeSnapshot, event: &BridgeEvent) -> bool {
+    event.sequence > snapshot.sequence
+        || event
+            .activity
+            .as_ref()
+            .is_some_and(|activity| activity.revision > snapshot.activity.revision)
 }
 
 fn follow_until(
@@ -121,7 +143,7 @@ fn follow_until(
     while !done(session, &snapshot, &events) {
         let event =
             next_before(&receiver, deadline).expect("the session goes on before its deadline");
-        assert!(event.sequence > snapshot.sequence || event.kind == BridgeEventKind::FellBehind);
+        assert!(event.kind == BridgeEventKind::FellBehind || follows(&snapshot, &event));
         events.push(event);
         session.confirm_applied(i64::try_from(events.len()).expect("count"));
     }
@@ -212,6 +234,7 @@ fn a_session_starts_under_its_given_id_branch_and_title_and_only_a_built_in_one_
             Vec::new(),
             Vec::new(),
             Vec::new(),
+            Vec::new(),
         )
     };
     let blocked = fixture.0.0.join("blocked");
@@ -237,6 +260,9 @@ fn a_session_starts_under_its_given_id_branch_and_title_and_only_a_built_in_one_
             Vec::new(),
             Vec::new(),
             Vec::new(),
+            Vec::new(),
+            BridgeSetChoice::no_set(),
+            BridgeToolChanges::default(),
         )
         .expect("session starts");
     assert_eq!(ordinary.id(), given);
@@ -267,6 +293,7 @@ fn an_agent_whose_registry_write_fails_is_removed_and_a_retry_creates_one_named_
             BridgePermissions::FullAccess,
             "hello".to_owned(),
             None,
+            BridgeSetChoice::no_set(),
         )
     };
     assert!(start(&blocked).is_err());
@@ -277,6 +304,7 @@ fn an_agent_whose_registry_write_fails_is_removed_and_a_retry_creates_one_named_
         .agent_update(
             created.name,
             Some("Plan<U+200B>x".to_owned()),
+            None,
             None,
             None,
             None,
@@ -436,7 +464,7 @@ fn an_event_stream_takes_the_subscription_it_names() {
         .recv_timeout(Duration::from_secs(60))
         .expect("the first subscription's events");
     assert!(
-        first.snapshot.sequence < event.sequence && event.sequence <= second.snapshot.sequence,
+        follows(&first.snapshot, &event) && !follows(&second.snapshot, &event),
         "{event:?} is not between the snapshots"
     );
     assert!(
@@ -502,6 +530,9 @@ fn a_project_starts_finds_opens_archives_and_deletes_its_sessions() {
             Vec::new(),
             Vec::new(),
             Vec::new(),
+            Vec::new(),
+            BridgeSetChoice::no_set(),
+            BridgeToolChanges::default(),
         )
         .expect("session starts in the existing worktree");
     follow_turns(&second, 1);
@@ -537,6 +568,9 @@ fn a_project_starts_finds_opens_archives_and_deletes_its_sessions() {
             Vec::new(),
             Vec::new(),
             Vec::new(),
+            Vec::new(),
+            BridgeSetChoice::no_set(),
+            BridgeToolChanges::default(),
         )
         .expect("session starts in the project folder");
     follow_turns(&checkout, 1);
@@ -594,6 +628,13 @@ fn a_draft_start_carries_its_annotations_and_diff_comments_into_the_first_messag
             Vec::new(),
             vec![comment],
             vec![annotation],
+            vec![BridgeThreadReference {
+                environment: "env-1".to_owned(),
+                thread: "thread-2".to_owned(),
+                title: "Side chat".to_owned(),
+            }],
+            BridgeSetChoice::no_set(),
+            BridgeToolChanges::default(),
         )
         .expect("session starts");
     follow_turns(&session, 1);
@@ -618,7 +659,7 @@ fn a_draft_start_carries_its_annotations_and_diff_comments_into_the_first_messag
         .expect("T3 stores the first message");
     let records = message["context"]["records"].as_array().expect("records");
     let kinds: Vec<&str> = records.iter().filter_map(|r| r["kind"].as_str()).collect();
-    assert_eq!(kinds, ["review-comment", "preview-annotation"]);
+    assert_eq!(kinds, ["review-comment", "preview-annotation", "thread"]);
     assert_eq!(records[1]["comment"], "Make this larger.");
     stop(service);
 }
@@ -654,6 +695,9 @@ fn the_details_card_reads_and_acts_on_a_session_through_the_bridge() {
         Vec::new(),
         Vec::new(),
         Vec::new(),
+        Vec::new(),
+        false,
+        false,
     )
     .expect("sent");
     until(|| {
@@ -671,6 +715,75 @@ fn the_details_card_reads_and_acts_on_a_session_through_the_bridge() {
     let lineage = fork.lineage_subscribe().expect("the fork's lineage");
     assert!(lineage.can_merge && lineage.rows.iter().any(|row| row.merge_target));
     fork.merge_back().expect("merged back");
+    stop(service);
+}
+
+#[test]
+fn a_side_chat_hangs_on_its_thread_and_goes_only_while_nothing_was_asked_in_it() {
+    let fixture = Fixture::new();
+    let (service, host) = host(&fixture);
+    let project = project_at(&host, &fixture.repo());
+    let session = begin(&project, "append first");
+    follow_turns(&session, 1);
+    let parent = session.id();
+    let side_chat_of = |id: &str| {
+        listed_in(&host, &fixture.repo())
+            .into_iter()
+            .find(|thread| thread.id == id)
+            .map(|thread| thread.signals.side_chat_of)
+    };
+
+    let unused = fresh_thread();
+    session.side_chat(unused.clone()).expect("a side chat");
+    until(|| side_chat_of(&unused) == Some(Some(parent.clone())));
+    assert!(project.delete_unused(unused.clone()).expect("closed"));
+    until(|| side_chat_of(&unused).is_none());
+
+    let asked = fresh_thread();
+    session.side_chat(asked.clone()).expect("a side chat");
+    let side = project.open(asked.clone()).expect("opened");
+    side.send(
+        "append aside".to_owned(),
+        false,
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        false,
+        false,
+    )
+    .expect("sent");
+    assert!(!project.delete_unused(asked.clone()).expect("closed"));
+    assert!(side_chat_of(&asked).is_some());
+    until(|| {
+        side.turns()
+            .expect("the turns")
+            .iter()
+            .any(|t| t.prompt == "append aside" && t.status == BridgeTurnStatus::Completed)
+    });
+    session
+        .send(
+            "append after".to_owned(),
+            false,
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            vec![BridgeThreadReference {
+                environment: host.environment_id().expect("the environment"),
+                thread: asked,
+                title: "Side chat".to_owned(),
+            }],
+            false,
+            false,
+        )
+        .expect("a message with the side chat added");
+    until(|| {
+        session
+            .turns()
+            .expect("the turns")
+            .iter()
+            .any(|t| t.prompt.contains("append after") && t.status == BridgeTurnStatus::Completed)
+    });
     stop(service);
 }
 
@@ -776,7 +889,16 @@ fn follows_end_when_replaced_stopped_or_their_session_or_checkout_drops() {
 fn queued_behind_a_running_turn(project: &AgentProject, prompt: &str) -> AgentSession {
     let session = begin(project, "wait");
     session
-        .send(prompt.to_owned(), false, Vec::new(), Vec::new(), Vec::new())
+        .send(
+            prompt.to_owned(),
+            false,
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            false,
+            false,
+        )
         .expect("queued");
     until(|| {
         session
@@ -846,6 +968,9 @@ fn a_session_queues_edits_cancels_and_stops_turns_through_the_bridge() {
             Vec::new(),
             Vec::new(),
             Vec::new(),
+            Vec::new(),
+            BridgeSetChoice::no_set(),
+            BridgeToolChanges::default(),
         )
         .expect("session starts");
     follow(&asked, |s| {
@@ -966,14 +1091,14 @@ fn git_switches_commits_pulls_pushes_and_initializes_through_the_bridge() {
     assert!(git.resolve_pull_request("#1".to_owned()).is_err());
     assert!(git.check_out_pull_request("#1".to_owned(), false).is_err());
     assert!(git.pull_request_files(1, None).is_err());
-    assert!(git.pull_request_timeline(1).is_err());
+    assert!(git.pull_request_activity(1).is_err());
     for verdict in [
         BridgeReviewVerdict::Comment,
         BridgeReviewVerdict::Approve,
         BridgeReviewVerdict::RequestChanges,
     ] {
         assert!(
-            git.submit_pull_request_review(1, verdict, "Hi".to_owned(), Vec::new())
+            git.submit_pull_request_review(1, verdict, "Hi".to_owned(), Vec::new(), None)
                 .is_err()
         );
     }
@@ -1058,7 +1183,7 @@ fn a_thread_has_no_machine_to_move_to_until_one_is_linked() {
     assert!(thread.snapshot().expect("the snapshot").handoff.is_none());
     assert!(
         thread
-            .handoff_start("no-such-machine".to_owned(), None)
+            .handoff_start("no-such-machine".to_owned(), None, None)
             .is_err(),
         "a move to a machine that is not linked is refused"
     );
@@ -1087,10 +1212,21 @@ fn a_preview_opens_its_port_on_this_computer_and_refuses_a_busy_or_zero_one() {
         .preview_close()
         .expect("closing no preview is nothing");
 
-    drop(busy);
-    thread
-        .preview_open(port)
-        .expect("the port opens once it is free");
+    let mut freed = Some(busy);
+    let port = (0..10)
+        .find_map(|_| {
+            let held = freed
+                .take()
+                .unwrap_or_else(|| std::net::TcpListener::bind("127.0.0.1:0").expect("a port"));
+            let port = i64::from(held.local_addr().expect("its address").port());
+            drop(held);
+            match thread.preview_open(port) {
+                Ok(()) => Some(port),
+                Err(taken) if taken.contains("not free") => None,
+                Err(error) => panic!("the port opens once it is free: {error}"),
+            }
+        })
+        .expect("a port that another program did not take at once");
     thread
         .preview_open(port)
         .expect("the same port reopens in place");
@@ -1113,6 +1249,8 @@ fn a_host_keeps_its_settings_favorites_and_models_through_the_bridge() {
     host.catalog(
         fixture.repo().to_string_lossy().into_owned(),
         "scripted".to_owned(),
+        BridgeSetChoice::no_set(),
+        BridgeToolChanges::default(),
     )
     .expect("the provider's catalog");
 
@@ -1143,8 +1281,15 @@ fn a_host_keeps_its_settings_favorites_and_models_through_the_bridge() {
         .expect("writer model saved");
     assert_eq!(
         host.source_control_writer_model().expect("writer model"),
-        Some(choice)
+        Some(choice.clone())
     );
+    host.set_fallback_model(Some(choice.clone()))
+        .expect("fallback model saved");
+    assert_eq!(
+        host.fallback_model().expect("fallback model"),
+        Some(choice.clone())
+    );
+    assert_eq!(host.model_fallback(choice, None).expect("no limit"), None);
     host.set_source_control_writer_model(None)
         .expect("writer model cleared");
     assert_eq!(
@@ -1191,7 +1336,27 @@ fn a_session_reads_searches_attaches_and_drives_a_terminal_through_the_bridge() 
     host.discard_attachment(attachment.id)
         .expect("the attachment is discarded");
 
-    let matches = project
+    let (sender, changed) = std::sync::mpsc::channel();
+    host.thread_changes_with(move |event| sender.send(event.kind).is_ok())
+        .expect("the thread changes open");
+    project
+        .change_thread(thread.id(), BridgeThreadChange::Pin)
+        .expect("the thread is pinned");
+    assert_eq!(
+        changed.recv_timeout(Duration::from_secs(20)),
+        Ok(BridgeEventKind::ThreadsChanged)
+    );
+    host.thread_changes_stop();
+
+    let (sender, noticed) = std::sync::mpsc::channel();
+    host.notices_with(move |notices| sender.send(notices).is_ok())
+        .expect("the notices open");
+    noticed
+        .recv_timeout(Duration::from_secs(20))
+        .expect("the host tells its notices at once");
+    host.notices_stop();
+
+    let matches = host
         .search_threads("append".to_owned())
         .expect("the search");
     assert!(matches.iter().any(|found| found.thread_id == thread.id()));

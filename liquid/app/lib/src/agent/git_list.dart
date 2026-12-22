@@ -13,7 +13,9 @@ import 'page_notice.dart';
 
 String activityTime(String at) {
   final time = DateTime.tryParse(at)?.toLocal();
-  return time == null ? at : DateFormat('MMM d, HH:mm').format(time);
+  return time == null
+      ? at
+      : '${DateFormat('MMM d').format(time)}, ${formatClock(time)}';
 }
 
 abstract class GitListState<W extends StatefulWidget> extends State<W> {
@@ -150,7 +152,7 @@ class GitSummaryRow extends StatelessWidget {
   final List<String> metadata;
   final String updated;
   final Icon? icon;
-  final Icon? check;
+  final Widget? check;
 
   @override
   Widget build(BuildContext context) {

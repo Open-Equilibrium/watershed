@@ -177,6 +177,20 @@ fn copied_text_comes_back_as_markdown_and_pasted_text_as_its_kinds() {
     assert!(ours.iter().all(|item| item.kind != BridgePastedKind::Table));
     assert_eq!(chat_markdown_tasks("- [ ] a\n- [x] b".into()).len(), 2);
 
+    let pictures = chat_markdown("Before ![A plan](/tmp/plan.png) after\n\n![](a.png)".into());
+    let shown: Vec<_> = pictures
+        .iter()
+        .map(|item| (item.kind, &*item.text, item.source.as_deref()))
+        .collect();
+    let line = (BridgePastedKind::Paragraph, "", None);
+    let around = [0, 2].map(|at: usize| &*pictures[at].paragraph.runs[0].text);
+    assert_eq!(around, ["Before ", " after"]);
+    let picture = |alt, source| (BridgePastedKind::Image, alt, Some(source));
+    let plan = picture("A plan", "/tmp/plan.png");
+    assert_eq!(shown, [line, plan, line, picture("", "a.png")]);
+    let ours = pasted_markdown("![A plan](/tmp/plan.png)".into(), true);
+    assert_eq!(ours[0].paragraph.runs[0].text, "![A plan](/tmp/plan.png)");
+
     let run = |text: &str, marks| BridgeRun {
         text: text.into(),
         marks,

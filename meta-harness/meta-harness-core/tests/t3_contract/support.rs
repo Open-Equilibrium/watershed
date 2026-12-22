@@ -61,7 +61,19 @@ pub(crate) fn news_bot(root: &Path) -> NewAgent {
         instructions: "Keep the news page current.".to_owned(),
         request: None,
         thread: None,
+        set: Default::default(),
     }
+}
+
+pub(crate) async fn rename(host: &remote::Host, title: &str) -> Result<Agent, String> {
+    let title = Some(title.to_owned());
+    host.agent_update("news-bot", title, None, None, None, None)
+        .await
+}
+
+pub(crate) async fn tell(thread: &remote::Thread, text: &str) {
+    let sent = thread.send_with(text, false, Default::default());
+    sent.await.unwrap();
 }
 
 pub(crate) fn completed(n: usize) -> impl Fn(&Snapshot) -> bool {
@@ -85,6 +97,7 @@ pub(crate) fn every_hour(title: &str, prompt: &str) -> NewRoutine {
             weekdays: Vec::new(),
             run_at: None,
         },
+        delivery: Delivery::Queue,
     }
 }
 
@@ -254,4 +267,117 @@ pub(crate) async fn announced(stream: &mut remote::Stream<()>) {
             .unwrap(),
         Some(())
     );
+}
+
+pub(crate) fn set_of(id: &str, servers: &[&str]) -> CapabilitySet {
+    CapabilitySet {
+        id: id.to_owned(),
+        name: id.to_owned(),
+        skills: Default::default(),
+        servers: servers.iter().map(|name| (*name).to_owned()).collect(),
+        tools: Default::default(),
+    }
+}
+
+pub(crate) fn alpha_and_beta() -> [(String, McpServer); 2] {
+    ["alpha", "beta"].map(|name| {
+        let server = McpServer::Command {
+            command: "/bin/cat".to_owned(),
+            args: Vec::new(),
+            env: Default::default(),
+        };
+        (name.to_owned(), server)
+    })
+}
+
+pub(crate) async fn apply_sets(host: &remote::Host, workspace: &str, sets: Vec<CapabilitySet>) {
+    let blocks = Blocks {
+        mcp_servers: alpha_and_beta().into(),
+        ..Default::default()
+    };
+    let follows = Follows {
+        workspace: workspace.to_owned(),
+        name: workspace.to_owned(),
+    };
+    let sets = Sets {
+        default: sets.first().map(|set| set.id.clone()),
+        sets,
+        ..Sets::default()
+    };
+    host.apply(follows, blocks, Some(sets), Vec::new(), Vec::new())
+        .await
+        .unwrap();
+}
+
+pub(crate) async fn on_set(thread: &remote::Thread, set: ThreadSet, servers: &[&str]) {
+    let wanted = ThreadTools {
+        set,
+        changes: Default::default(),
+        pending: false,
+    };
+    settle(&format!("{wanted:?}"), async || {
+        let shown = thread.snapshot().await.unwrap().tools;
+        (shown.as_ref() == Some(&wanted)).then_some(())
+    })
+    .await;
+    let on: serde_json::Map<_, _> = servers
+        .iter()
+        .map(|name| ((*name).to_owned(), json!(true)))
+        .collect();
+    assert_eq!(overrides(thread).await, json!(on), "{wanted:?}");
+}
+
+pub(crate) async fn overrides(thread: &remote::Thread) -> serde_json::Value {
+    let record = thread.record().await.unwrap();
+    let servers = record["thread"]["toolOverrides"]["mcpServers"].as_object();
+    json!(servers.cloned().unwrap_or_default())
+}
+
+pub(crate) async fn t3_call(
+    home: &Path,
+    tag: &str,
+    payload: serde_json::Value,
+) -> serde_json::Value {
+    use futures_util::{SinkExt, StreamExt};
+    use tokio_tungstenite::tungstenite::Message;
+    let runtime = json_file(&home.join("t3/userdata/server-runtime.json"));
+    let origin = runtime["origin"].as_str().unwrap();
+    let issued = Command::new(t3())
+        .args(["auth", "session", "issue", "--ttl", "5m", "--token-only"])
+        .env("T3CODE_HOME", home.join("t3"))
+        .env("T3CODE_TELEMETRY_ENABLED", "false")
+        .output()
+        .unwrap();
+    let token = String::from_utf8(issued.stdout).unwrap();
+    let url = format!(
+        "{}/ws?orchestrationProtocol=2",
+        origin.replacen("http", "ws", 1)
+    );
+    let request = upgrade(&url, token.trim(), &[]);
+    let (mut socket, _) = tokio_tungstenite::connect_async(request).await.unwrap();
+    let call = json!({"_tag": "Request", "id": "1", "tag": tag, "payload": payload, "headers": []});
+    socket
+        .send(Message::Text(call.to_string().into()))
+        .await
+        .unwrap();
+    loop {
+        let Message::Text(text) = socket.next().await.unwrap().unwrap() else {
+            continue;
+        };
+        let received: serde_json::Value = serde_json::from_str(&text).unwrap();
+        let frames = received.as_array().cloned().unwrap_or(vec![received]);
+        let Some(frame) = frames.iter().find(|frame| frame["requestId"] == "1") else {
+            continue;
+        };
+        if frame["_tag"] == "Chunk" {
+            return frame["values"][0].clone();
+        }
+        assert_eq!(frame["exit"]["_tag"], "Success", "{tag}: {frame}");
+        return frame["exit"]["value"].clone();
+    }
+}
+
+pub(crate) async fn t3_tasks(home: &Path) -> Vec<serde_json::Value> {
+    let list = t3_call(home, "scheduledTasks.subscribe", json!({})).await;
+    list["tasks"].as_array().unwrap().clone()
 }

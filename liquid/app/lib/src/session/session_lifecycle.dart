@@ -24,29 +24,69 @@ extension SessionLifecycle on SessionState {
     return next;
   }
 
+  List<UnsentDraft> get unsentDrafts => [
+    for (final draft in _drafts.reversed)
+      if (!draft.newAgent && !draft.starting.value)
+        if (composerDrafts.previewOf(draftOfThread(draft.key))
+            case final preview?)
+          if (_scoped(draft)) (draft: draft, preview: preview),
+  ];
+
+  bool _scoped(ThreadSession draft) {
+    final root = draft.startRoot.value;
+    return root == null
+        ? sidebar.value.projects.isEmpty
+        : sidebar.value.shows((address: draft.startAddress, root: root));
+  }
+
+  void discardDraft(ThreadSession draft) {
+    final content = composerDrafts.take(draftOfThread(draft.key));
+    threadUndo.offer(
+      Undoable.discard,
+      draft,
+      () async =>
+          _drafts.contains(draft) &&
+              composerDrafts.restore(draftOfThread(draft.key), content)
+          ? null
+          : 'The draft has new content.',
+      kept: content.files.clear,
+    );
+  }
+
   void markStarted(ThreadSession started) {
     started.draft = false;
     _drafts.remove(started);
   }
 
-  void _rekeyDraft(ThreadSession draft, String? environment) {
+  void rekeyDraft(ThreadSession draft, String? environment, {String? thread}) {
     final from = draft.key;
-    draft.key = (environment: environment, thread: from.thread);
+    draft.key = (environment: environment, thread: thread ?? from.thread);
     if (draft.key == from) return;
     composerDrafts.rekey(draftOfThread(from), draftOfThread(draft.key));
     _moveKept(from, draft.key);
-    open.value = thread.key;
+    open.value = this.thread.key;
   }
 
-  void newSession({
+  ThreadSession newSession({
     bool builtIn = false,
     bool agent = false,
     ({String? address, String? root})? start,
     String? environment,
+    ThreadSession? from,
   }) {
+    if (main case final main?) {
+      main.showThread?.call();
+      return main.newSession(
+        builtIn: builtIn,
+        agent: agent,
+        start: start,
+        environment: environment,
+        from: from ?? thread,
+      );
+    }
     agents.composing.value = false;
-    final previous = thread;
-    final source = _startDraft;
+    final previous = from ?? thread;
+    final source = previous.draft ? previous : _startDraft;
     final chosen = start?.root;
     final root = start == null
         ? source.startRoot.value
@@ -71,7 +111,7 @@ extension SessionLifecycle on SessionState {
       _adopt(unsent);
     } else {
       final left = !previous.draft;
-      final carried = previous.model.value;
+      final carried = previous.wantedModel;
       final kept = previous.permissions.value;
       final next = _newDraft(
         address: address,
@@ -85,17 +125,33 @@ extension SessionLifecycle on SessionState {
       next.permissions.value = left || start != null
           ? defaultPermissionsFor(root)
           : kept;
-      final from = left ? previous.address : source.startHostAddress;
-      if (from != next.startHostAddress) {
-        next.model.value = null;
+      final before = left ? previous.address : source.startHostAddress;
+      if (before != next.startHostAddress) {
+        next._startWith(null);
       } else if (_offeredDefault(source.providers.value) case final choice?) {
-        next.model.value = choice;
+        next._startWith(choice);
       } else {
-        next.model.value = carried;
+        next._startWith(carried);
       }
     }
     _showStartCheckout();
     unawaited(loadStart());
+    return thread;
+  }
+
+  void openDraft(ThreadSession draft) {
+    if (!_drafts.contains(draft)) return;
+    agents.composing.value = false;
+    _adopt(draft);
+    _showStartCheckout();
+    unawaited(loadStart());
+  }
+
+  void newThreadOnBranch(HostThread listed) {
+    newSession(start: (address: listed.address, root: listed.root))
+      ..worktree.value = listed.thread.worktree
+      ..newWorktree.value = false
+      ..base.value = listed.thread.branch;
   }
 
   ThreadSession? _unsentDraft(
@@ -116,6 +172,18 @@ extension SessionLifecycle on SessionState {
     return null;
   }
 
+  bool showDraft(ThreadKey key) {
+    final draft = _drafts.where((draft) => draft.key == key).firstOrNull;
+    if (draft == null) return false;
+    agents.composing.value = false;
+    _adopt(draft);
+    if (!draft.starting.value) {
+      _showStartCheckout();
+      unawaited(loadStart());
+    }
+    return true;
+  }
+
   Future<bool> openThread(
     String id, {
     String? address,
@@ -123,7 +191,25 @@ extension SessionLifecycle on SessionState {
     String draft = '',
     bool renameOnAttach = false,
     HostBackend? host,
+    bool inMain = false,
   }) async {
+    if (main case final main?) {
+      main.showThread?.call();
+      if (main.thread.session != null &&
+          main.open.value.thread == id &&
+          identical(main.thread.host, host)) {
+        return true;
+      }
+      return main.openThread(
+        id,
+        address: address,
+        root: root,
+        draft: draft,
+        renameOnAttach: renameOnAttach,
+        host: host,
+        inMain: inMain,
+      );
+    }
     agents.composing.value = false;
     final ThreadKey key;
     final HostBackend on;
@@ -134,6 +220,10 @@ extension SessionLifecycle on SessionState {
     } on Object catch (error) {
       notify(NoticeLevel.error, '$openFailure: $error');
       return false;
+    }
+    if (!inMain && _openBeside(_listedAt(key))) {
+      if (draft.isNotEmpty) composerDrafts.merge(draftOfThread(key), draft);
+      return true;
     }
     final session = _select(key, on, address: address, root: root);
     session.renameOnAttach = renameOnAttach;
@@ -188,31 +278,58 @@ extension SessionLifecycle on SessionState {
     _updateSessionProblem();
   }
 
-  Future<bool> openListed(HostThread listed, {bool renameOnAttach = false}) =>
-      openThread(
-        listed.thread.id,
-        host: listed.host,
-        address: listed.address,
-        root: listed.root,
-        renameOnAttach: renameOnAttach,
-      );
+  Future<bool> openListed(
+    HostThread listed, {
+    bool renameOnAttach = false,
+    bool inMain = false,
+  }) => openThread(
+    listed.thread.id,
+    host: listed.host,
+    address: listed.address,
+    root: listed.root,
+    renameOnAttach: renameOnAttach,
+    inMain: inMain,
+  );
 
   bool isOpenThread(HostThread listed) {
     final key = open.value;
     return key.thread == listed.thread.id &&
-        key.environment == _agents.environmentAt(listed.host);
+        key.environment == listed.environment;
   }
+
+  ThreadKey keyOf(HostThread listed) => _keyOn(listed.host, listed.thread.id);
+
+  void findInThread(HostThread listed, String text, FoundNear? near) =>
+      findAsked.value = (
+        thread: (environment: listed.environment, thread: listed.thread.id),
+        text: text,
+        near: near,
+      );
 
   bool isNoProject(HostThread listed) => isNoProjectRoot(listed.root);
 
   bool isNoProjectRoot(String root) =>
       (folders?.holds(root) ?? false) || ThreadFolders.isNoProjectFolder(root);
 
+  Future<bool> place(HostThread listed) => _load(
+    _select(
+      _keyOn(listed.host, listed.thread.id),
+      listed.host,
+      address: listed.address,
+      root: listed.root,
+    ),
+  );
+
   Future<void> openSource(String id, {required String environment}) async {
+    if (main case final main?) {
+      main.showThread?.call();
+      return main.openSource(id, environment: environment);
+    }
     final current = thread;
     if (current.key.thread == id && current.key.environment == environment) {
       return;
     }
+    if (_openBeside(_listedAt((environment: environment, thread: id)))) return;
     final hosts = [
       for (final address in _agents.connected)
         if (environmentOf(address) == environment) address,

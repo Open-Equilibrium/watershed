@@ -541,10 +541,16 @@ impl<S: Store> Workspace<S> {
                 Mutation::AddMediaBlock { page: on, .. }
                 | Mutation::AddWhiteboardBlock { page: on, .. }
                 | Mutation::AddCalculationBlock { page: on, .. }
-                | Mutation::AddChartBlock { page: on, .. } => {
+                | Mutation::AddChartBlock { page: on, .. }
+                | Mutation::AddConversationBlock { page: on, .. } => {
                     format!("Added a Block to {}", page(on))
                 }
+                Mutation::FollowConversationTitle { page: on, .. } => {
+                    format!("Followed a conversation's title on {}", page(on))
+                }
                 Mutation::SetChart { page: on, .. }
+                | Mutation::SetConversation { page: on, .. }
+                | Mutation::SetConversationHeight { page: on, .. }
                 | Mutation::AddLine { page: on, .. }
                 | Mutation::SetLine { page: on, .. }
                 | Mutation::RemoveLine { page: on, .. }
@@ -678,11 +684,22 @@ impl<S: Store> Workspace<S> {
                 | Mutation::DeleteCapability { .. }
                 | Mutation::SetCodeText { .. }
                 | Mutation::SetSkillDescription { .. }
-                | Mutation::TakeOver { .. } => {
-                    let label = crate::capability_title::item_of(mutation)
-                        .and_then(|item| self.capability_label(&item));
-                    crate::capability_title::title(label, mutation)
-                }
+                | Mutation::SetSkillByName { .. }
+                | Mutation::CreateSet { .. }
+                | Mutation::RenameSet { .. }
+                | Mutation::DeleteSet { .. }
+                | Mutation::SwitchSetEntry { .. }
+                | Mutation::SetTools { .. }
+                | Mutation::SetDefaultSet { .. }
+                | Mutation::NewCli { .. }
+                | Mutation::EditCli { .. }
+                | Mutation::DeleteCli { .. }
+                | Mutation::NewFolder { .. }
+                | Mutation::RenameFolder { .. }
+                | Mutation::DeleteFolder { .. }
+                | Mutation::MoveToFolder { .. }
+                | Mutation::SkipVersion { .. }
+                | Mutation::TakeOver { .. } => self.capability_title(mutation),
             },
         }
     }
@@ -791,7 +808,10 @@ impl<S: Store> Workspace<S> {
                 Document::Page(page) => {
                     for view in self.views(page, 0, usize::MAX)? {
                         match view.kind {
-                            BlockKind::Section | BlockKind::Code | BlockKind::Math => {
+                            BlockKind::Section
+                            | BlockKind::Code
+                            | BlockKind::Math
+                            | BlockKind::Conversation => {
                                 ids.push((crate::Found::Text, view.block.to_string()));
                             }
                             BlockKind::Media => {

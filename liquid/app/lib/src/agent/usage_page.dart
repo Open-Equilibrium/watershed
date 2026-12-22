@@ -1,57 +1,49 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:intl/intl.dart';
 
 import '../controls.dart';
-import '../format.dart';
-import '../rust/api/usage.dart';
+import '../listening.dart';
+import '../menu.dart';
+import '../session/backend.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
-import '../theme/text_figures.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'failures.dart';
 import 'page_notice.dart';
-import 'segment_bar.dart';
-import 'usage_chart.dart';
+import 'usage_access.dart';
+import 'usage_credits.dart';
+import 'usage_data.dart';
+import 'usage_format.dart';
+import 'usage_limits.dart';
 import 'usage_limits_view.dart';
+import 'usage_merge.dart';
+import 'usage_model_dialog.dart';
+import 'usage_overview.dart';
+import 'usage_preferences.dart';
+import 'usage_price_dialog.dart';
+import 'usage_providers.dart';
 
-const _providerNames = {
-  'claude': 'Claude Code',
-  'codex': 'Codex',
-  'grok': 'Grok',
-  'cursor': 'Grok Build',
-  'opencode': 'OpenCode',
-  'antigravity': 'Antigravity',
-  'pi': 'Pi',
-  'muse': 'Muse Code',
+const _windowLabels = {
+  1: 'Past 24h',
+  7: '7 days',
+  30: '30 days',
+  90: '90 days',
 };
 
-const _windows = [
-  (1, 'Past 24h', LogicalKeyboardKey.digit1),
-  (7, '7 days', LogicalKeyboardKey.digit2),
-  (30, '30 days', LogicalKeyboardKey.digit3),
-  (90, '90 days', LogicalKeyboardKey.digit4),
-];
-
-const _providerColors = {
-  'claude': Color(0xFFD97757),
-  'cursor': Color(0xFF8B8B8B),
-  'opencode': Color(0xFF5B9BBD),
-  'antigravity': Color(0xFF8C7BD1),
-  'pi': Color(0xFF4D9F8A),
-  'muse': Color(0xFF0866FF),
+const _windowKeys = {
+  1: LogicalKeyboardKey.digit1,
+  7: LogicalKeyboardKey.digit2,
+  30: LogicalKeyboardKey.digit3,
+  90: LogicalKeyboardKey.digit4,
 };
 
-Color providerColor(BuildContext context, String provider) =>
-    _providerColors[provider] ??
-    (provider == 'grok'
-        ? Color.lerp(context.ws.text, context.ws.card, 0.28)!
-        : context.ws.text);
-
-String providerName(String provider) => _providerNames[provider] ?? provider;
-
-enum _Metric { cost, tokens, limits }
+const _metricKeys = {
+  UsageMetric.cost: LogicalKeyboardKey.keyC,
+  UsageMetric.tokens: LogicalKeyboardKey.keyT,
+  UsageMetric.limits: LogicalKeyboardKey.keyL,
+};
 
 class UsagePage extends StatefulWidget {
   const UsagePage({super.key, required this.state, required this.onClose});
@@ -63,16 +55,47 @@ class UsagePage extends StatefulWidget {
   State<UsagePage> createState() => _UsagePageState();
 }
 
-class _UsagePageState extends State<UsagePage> {
-  _Metric _metric = _Metric.limits;
-  int _days = 30;
+class _UsagePageState extends State<UsagePage> with Listening {
   final _focus = FocusNode(debugLabel: 'usage page');
-  Future<BridgeUsageReport?>? _report;
-  late Future<List<BridgeProviderLimits>?> _limits = _readLimits(fresh: false);
+  late final _data = UsageData(widget.state);
+  late final _credits = CreditUses.of(widget.state);
+  late final StreamSubscription<UsageAccessChange> _access;
+  CreditRead? _taken;
+  Set<String?>? _selected;
+  int? _shownDays;
+  var _reachable = <HostBackend>{};
+
+  UsagePagePreferences get _preferences => usagePreferences.value;
+
+  bool get _onLimits => _preferences.metric == UsageMetric.limits;
+
+  List<String?> get _hosts => [
+    for (final host in _data.hosts)
+      if (_selected?.contains(host) ?? true) host,
+  ];
+
+  Set<HostBackend> get _connected => {
+    for (final host in _data.hosts) ?widget.state.hostOf(host),
+  };
+
+  void _hostsChanged() {
+    final connected = _connected;
+    final joined = connected.difference(_reachable).isNotEmpty;
+    _reachable = connected;
+    if (joined) _load();
+  }
 
   @override
   void initState() {
     super.initState();
+    _reachable = _connected;
+    listen(widget.state.hostProblems, _hostsChanged);
+    _taken = _credits.read;
+    listen(_credits, _takeRead);
+    _access = widget.state.usageAccessChanges.listen(
+      (change) => _accessAnswered([change]),
+    );
+    _load();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _focus.requestFocus();
     });
@@ -80,75 +103,67 @@ class _UsagePageState extends State<UsagePage> {
 
   @override
   void dispose() {
+    unawaited(_access.cancel());
+    _credits.forgetAnswered();
     _focus.dispose();
+    _data.dispose();
     super.dispose();
   }
 
-  Future<List<BridgeProviderLimits>?> _readLimits({required bool fresh}) {
-    final host = widget.state.startHost;
-    if (host == null) return Future.value(null);
-    return host.usageLimits(fresh: fresh);
-  }
-
-  void _refresh() => setState(() {
-    if (_metric == _Metric.limits) {
-      _limits = _readLimits(fresh: true);
-    } else {
-      _report = _read();
+  void _takeRead() {
+    if (_credits.read case final read? when !identical(read, _taken)) {
+      _taken = read;
+      _data.take(read);
     }
-  });
-
-  Future<BridgeUsageReport?> _read() {
-    final host = widget.state.startHost;
-    if (host == null) return Future.value(null);
-    return widget.state.tryRead(host.usage(_days), 'Could not read usage');
   }
 
-  void _chooseWindow(int days) {
-    if (days == _days) return;
+  void _load({bool refresh = false, bool missing = false}) {
+    if (_onLimits) {
+      unawaited(_data.loadLimits(_hosts, fresh: refresh));
+      if (refresh) return;
+    }
+    unawaited(
+      _data.load(_preferences.days, refresh: refresh, missing: missing),
+    );
+  }
+
+  void _accessAnswered(Iterable<UsageAccessChange> saved) {
+    if (!mounted) return;
+    _data.accessAnswered(saved);
+    unawaited(_data.load(_preferences.days));
+    unawaited(_data.loadLimits(_hosts, fresh: true));
+  }
+
+  void _change({UsageMetric? metric, int? days, Set<String>? hidden}) {
+    final before = (_onLimits, _preferences.days);
     setState(() {
-      _days = days;
-      _report = _read();
+      unawaited(
+        usagePreferences.change(metric: metric, days: days, hidden: hidden),
+      );
     });
+    if (before != (_onLimits, _preferences.days)) {
+      _load(missing: before.$2 == _preferences.days);
+    }
   }
 
-  void _chooseMetric(_Metric metric) => setState(() {
-    _metric = metric;
-    if (metric != _Metric.limits) _report ??= _read();
-  });
-
-  String get _windowLabel {
-    final now = DateTime.now();
-    final format = DateFormat('MMM d');
-    if (_days <= 1) {
-      final hours = DateFormat('MMM d, HH:mm');
-      return '${hours.format(now.subtract(const Duration(days: 1)))} to '
-          '${hours.format(now)}';
-    }
-    final from = DateTime(now.year, now.month, now.day - (_days - 1));
-    return '${format.format(from)} to ${format.format(now)}';
+  void _select(Set<String?>? hosts) {
+    setState(() => _selected = hosts);
+    if (_onLimits) _load(missing: true);
   }
 
   KeyEventResult _key(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
-    final key = event.logicalKey;
-    if (key == LogicalKeyboardKey.keyC) {
-      _chooseMetric(_Metric.cost);
-      return KeyEventResult.handled;
-    }
-    if (key == LogicalKeyboardKey.keyT) {
-      _chooseMetric(_Metric.tokens);
-      return KeyEventResult.handled;
-    }
-    if (key == LogicalKeyboardKey.keyL) {
-      _chooseMetric(_Metric.limits);
-      return KeyEventResult.handled;
+    for (final MapEntry(:key, :value) in _metricKeys.entries) {
+      if (event.logicalKey == value) {
+        _change(metric: key);
+        return KeyEventResult.handled;
+      }
     }
     final keyboard = HardwareKeyboard.instance;
-    if (keyboard.isMetaPressed && keyboard.isShiftPressed) {
-      for (final (days, _, digit) in _windows) {
-        if (key == digit) {
-          _chooseWindow(days);
+    if (!_onLimits && keyboard.isMetaPressed && keyboard.isShiftPressed) {
+      for (final MapEntry(:key, :value) in _windowKeys.entries) {
+        if (event.logicalKey == value) {
+          _change(days: key);
           return KeyEventResult.handled;
         }
       }
@@ -157,416 +172,396 @@ class _UsagePageState extends State<UsagePage> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    return Focus(
-      focusNode: _focus,
-      onKeyEvent: _key,
-      child: ColoredBox(
-        color: ws.card,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(
-              height: 38,
-              padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space4),
-              decoration: ruledBox(ws),
-              child: Row(
-                children: [
-                  Text(
-                    'Usage',
-                    style: TextStyle(
-                      fontWeight: WsMetrics.fwMedium,
-                      color: ws.text,
-                    ),
-                  ),
-                  if (_metric != _Metric.limits) ...[
-                    const SizedBox(width: WsMetrics.space3),
-                    Text(_windowLabel, style: smallStyle(ws.textMuted)),
-                  ],
-                  const Spacer(),
-                  LiquidIconButton(
-                    icon: LucideIcons.refreshCw,
-                    tooltip: _metric == _Metric.limits
-                        ? 'Refresh limits'
-                        : 'Refresh usage',
-                    onPressed: _refresh,
-                  ),
-                  LiquidIconButton(
-                    icon: LucideIcons.x,
-                    tooltip: 'Close',
-                    onPressed: widget.onClose,
-                  ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(WsMetrics.space4),
-              child: Wrap(
-                spacing: WsMetrics.space2,
-                runSpacing: WsMetrics.space2,
-                children: [
-                  Segments<_Metric>(
-                    options: const [
-                      (_Metric.cost, 'Cost'),
-                      (_Metric.tokens, 'Tokens'),
-                      (_Metric.limits, 'Limits'),
-                    ],
-                    selected: _metric,
-                    onSelect: _chooseMetric,
-                  ),
-                  if (_metric != _Metric.limits)
-                    Segments<int>(
-                      options: [
-                        for (final (days, label, _) in _windows) (days, label),
-                      ],
-                      selected: _days,
-                      onSelect: _chooseWindow,
-                    ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: _metric == _Metric.limits
-                  ? FutureBuilder<List<BridgeProviderLimits>?>(
-                      future: _limits,
-                      builder: (context, snapshot) {
-                        if (snapshot.hasError) {
-                          return PageNotice(
-                            'Could not read limits. ${snapshot.error}',
-                          );
-                        }
-                        if (snapshot.connectionState != ConnectionState.done) {
-                          return const PageNotice('Loading…');
-                        }
-                        final limits = snapshot.data;
-                        if (limits == null) {
-                          return const PageNotice(
-                            'No agent host to read limits from.',
-                          );
-                        }
-                        return UsageLimitsView(providers: limits);
-                      },
-                    )
-                  : FutureBuilder<BridgeUsageReport?>(
-                      future: _report,
-                      builder: _body,
-                    ),
-            ),
-          ],
-        ),
+  Widget build(BuildContext context) => Focus(
+    focusNode: _focus,
+    onKeyEvent: _key,
+    child: ColoredBox(
+      color: context.ws.card,
+      child: ListenableBuilder(
+        listenable: Listenable.merge([
+          _data,
+          _credits,
+          widget.state.hostProblems,
+        ]),
+        builder: _page,
       ),
+    ),
+  );
+
+  Widget _page(BuildContext context, Widget? _) {
+    final ws = context.ws;
+    final hosts = _hosts;
+    final days = _preferences.days;
+    if (_data.answered(hosts, days)) _shownDays = days;
+    final shownDays = _data.answered(hosts, days) ? days : _shownDays ?? days;
+    final merged = mergeUsage(
+      _data.summaries(hosts, shownDays),
+      hidden: _preferences.hidden,
+    );
+    final period = _data.period(shownDays);
+    final busy = _onLimits
+        ? _data.loadingLimits
+        : hosts.any((host) => _data.loading(host, days));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          height: 38,
+          padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space4),
+          decoration: ruledBox(ws),
+          child: Row(
+            spacing: WsMetrics.space2,
+            children: [
+              Text(
+                'Usage',
+                style: TextStyle(
+                  fontWeight: WsMetrics.fwMedium,
+                  color: ws.text,
+                ),
+              ),
+              Text('/', style: smallStyle(ws.textFaint)),
+              Flexible(child: _hostFilter(context, merged, shownDays)),
+              Text('/', style: smallStyle(ws.textFaint)),
+              Flexible(child: _providerFilter(context)),
+              Expanded(
+                child: _onLimits || period == null
+                    ? const SizedBox.shrink()
+                    : Text(
+                        period.sinceTime != null && period.untilTime != null
+                            ? '${formatUsageMoment(period.sinceTime!)} to '
+                                  '${formatUsageMoment(period.untilTime!)}'
+                            : '${formatDayShort(period.sinceDay)} to '
+                                  '${formatDayShort(period.untilDay)}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: smallStyle(ws.textMuted),
+                      ),
+              ),
+              LiquidIconButton(
+                icon: LucideIcons.refreshCw,
+                tooltip: _onLimits ? 'Refresh limits' : 'Refresh usage',
+                onPressed: busy ? null : () => _load(refresh: true),
+                disabledReason: busy ? 'Reading…' : null,
+              ),
+              LiquidIconButton(
+                icon: LucideIcons.x,
+                tooltip: 'Close',
+                onPressed: widget.onClose,
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.all(WsMetrics.space4),
+          child: Wrap(
+            spacing: WsMetrics.space2,
+            runSpacing: WsMetrics.space2,
+            children: [
+              Segments<UsageMetric>(
+                options: const [
+                  (UsageMetric.cost, 'Cost'),
+                  (UsageMetric.tokens, 'Tokens'),
+                  (UsageMetric.limits, 'Limits'),
+                ],
+                selected: _preferences.metric,
+                onSelect: (metric) => _change(metric: metric),
+              ),
+              if (!_onLimits)
+                Segments<int>(
+                  options: [
+                    for (final MapEntry(:key, :value) in _windowLabels.entries)
+                      (key, value),
+                  ],
+                  selected: days,
+                  onSelect: (days) => _change(days: days),
+                ),
+            ],
+          ),
+        ),
+        Expanded(child: _body(context, hosts, merged, shownDays)),
+      ],
     );
   }
 
   Widget _body(
     BuildContext context,
-    AsyncSnapshot<BridgeUsageReport?> snapshot,
+    List<String?> hosts,
+    MergedUsage merged,
+    int days,
   ) {
-    if (snapshot.connectionState != ConnectionState.done) {
-      return const PageNotice('Loading…');
-    }
-    final report = snapshot.data;
-    if (report == null) {
+    final kind = _onLimits ? 'limits' : 'usage';
+    if (hosts.isEmpty) {
       return PageNotice(
-        widget.state.startHost == null
-            ? 'No agent host to read usage from.'
-            : 'Could not read usage.',
+        _data.hosts.isEmpty
+            ? 'Connect an agent host to see $kind.'
+            : 'Select an agent host to see $kind.',
       );
     }
-    final ranked = _ranked(report);
-    if (ranked.isEmpty) return const PageNotice('No activity in this window.');
-    final ws = context.ws;
-    final cost = _metric == _Metric.cost;
-    final muted = smallStyle(ws.textMuted);
-    final hourly = _days <= 1;
-    final heading = cost
-        ? (hourly ? 'Hourly cost' : 'Daily cost')
-        : (hourly ? 'Hourly processed tokens' : 'Daily processed tokens');
-    final split = report.split;
-    final sectionTitle = compactStyle(ws.text, WsMetrics.fwMedium);
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(
-        WsMetrics.space4,
-        0,
-        WsMetrics.space4,
-        WsMetrics.space4,
-      ),
-      children: [
-        Text(
-          cost ? _usd.format(report.costUsd) : formatTokens(report.totalTokens),
-          style: TextStyle(
-            fontSize: WsMetrics.fsDisplay,
-            fontWeight: WsMetrics.fwSemibold,
-            color: ws.text,
-          ),
-        ),
-        Row(
-          spacing: WsMetrics.space2,
-          children: [
-            Text(
-              '${plural(report.sessions, 'session')} · API estimate',
-              style: muted,
-            ),
-            if (report.unpricedRecords > 0)
-              Tooltip(
-                message:
-                    'API estimate excludes ${report.unpricedRecords} unpriced '
-                    'records.',
-                child: Icon(LucideIcons.info, size: 14, color: ws.textMuted),
-              ),
-          ],
-        ),
-        if (report.pricingSource case final source?)
-          Text(
-            report.pricedAtMs == null
-                ? 'Prices from $source'
-                : 'Prices from $source · ${DateFormat('MMM d').format(DateTime.fromMillisecondsSinceEpoch(report.pricedAtMs!))}',
-            style: muted,
-          ),
-        const SizedBox(height: WsMetrics.space4),
-        Text(heading, style: sectionTitle),
-        const SizedBox(height: WsMetrics.space2),
-        UsageChart(
-          heading: heading,
-          points: report.points,
-          series: [
-            for (final provider in ranked)
-              (
-                provider: provider.provider,
-                name: providerName(provider.provider),
-                color: providerColor(context, provider.provider),
-              ),
-          ],
-          cost: cost,
-          hourly: hourly,
-          days: _days,
-          format: (value) =>
-              cost ? _usd.format(value) : formatTokens(value.round()),
-        ),
-        for (final provider in ranked)
-          _ProviderRow(
-            provider: provider,
-            metric: _metric,
-            share: _share(provider, report),
-            color: providerColor(context, provider.provider),
-          ),
-        const SizedBox(height: WsMetrics.space5),
-        Text('Totals', style: sectionTitle),
-        for (final (label, value) in [
-          ('Processed tokens', formatTokens(report.totalTokens)),
-          ('Cached input', formatTokens(split.cached)),
-          (
-            'Uncached input',
-            formatTokens(split.uncached + split.cacheCreation),
-          ),
-          ('Output', formatTokens(split.output)),
-          ('Cache savings', _usd.format(report.cacheSavingsUsd)),
-        ])
-          Padding(
-            padding: const EdgeInsets.only(top: WsMetrics.space1),
-            child: Row(
-              children: [
-                Expanded(child: Text(label, style: muted)),
-                Text(value, style: TextStyle(color: ws.text)),
-              ],
-            ),
-          ),
-        const SizedBox(height: WsMetrics.space5),
-        Text('Breakdown', style: sectionTitle),
-        _ModelTable(
-          rows: [
-            for (final provider in ranked)
-              for (final model in provider.models) (provider, model),
-          ],
-          cost: cost,
-          total: _total(report),
-        ),
-        for (final problem in report.problems)
-          Padding(
-            padding: const EdgeInsets.only(top: WsMetrics.space2),
-            child: Text(problem, style: muted),
-          ),
-      ],
-    );
-  }
-
-  List<BridgeUsageProvider> _ranked(BridgeUsageReport report) {
-    final active = report.providers
-        .where((provider) => provider.totalTokens > 0 || provider.costUsd > 0)
-        .toList();
-    active.sort((left, right) => _value(right).compareTo(_value(left)));
-    return active;
-  }
-
-  num _value(BridgeUsageProvider provider) =>
-      _metric == _Metric.cost ? provider.costUsd : provider.totalTokens;
-
-  double _total(BridgeUsageReport report) =>
-      _metric == _Metric.cost ? report.costUsd : report.totalTokens.toDouble();
-
-  double _share(BridgeUsageProvider provider, BridgeUsageReport report) {
-    final total = _total(report);
-    return total == 0 ? 0 : _value(provider) / total;
-  }
-}
-
-final _usd = NumberFormat.currency(symbol: r'$', decimalDigits: 2);
-
-class _ProviderRow extends StatelessWidget {
-  const _ProviderRow({
-    required this.provider,
-    required this.metric,
-    required this.share,
-    required this.color,
-  });
-
-  final BridgeUsageProvider provider;
-  final _Metric metric;
-  final double share;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    final cost = metric == _Metric.cost;
-    final unpriced =
-        provider.models.isNotEmpty &&
-        provider.models.every((model) => model.unpriced);
-    final value = cost
-        ? (unpriced ? 'Unpriced' : _usd.format(provider.costUsd))
-        : formatTokens(provider.totalTokens);
-    final detail = cost
-        ? '${formatPercent(share)} of cost · '
-              '${formatTokens(provider.totalTokens)} tokens'
-        : '${formatPercent(share)} of tokens · '
-              '${_usd.format(provider.costUsd)}';
-    final permille = (share * 1000).round().clamp(0, 1000);
-    final small = smallStyle(ws.textMuted);
-    return Padding(
-      padding: const EdgeInsets.only(top: WsMetrics.space4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: WsMetrics.space1,
-        children: [
-          Row(
-            spacing: WsMetrics.space2,
-            children: [
-              Container(
-                width: 8,
-                height: 8,
-                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-              ),
-              Text(
-                providerName(provider.provider),
-                style: compactStyle(ws.text, WsMetrics.fwMedium),
-              ),
-              Expanded(
-                child: Text(plural(provider.sessions, 'session'), style: small),
-              ),
-              Text(value, style: compactStyle(ws.text).tabular),
-            ],
-          ),
-          Text(detail, style: small),
-          SegmentBar(
-            segments: [
-              BarSegment(permille, color),
-              BarSegment(1000 - permille, ws.subtle),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ModelTable extends StatelessWidget {
-  const _ModelTable({
-    required this.rows,
-    required this.cost,
-    required this.total,
-  });
-
-  final List<(BridgeUsageProvider, BridgeUsageModel)> rows;
-  final bool cost;
-  final double total;
-
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    final head = smallStyle(ws.textMuted);
-    final cell = smallStyle(ws.text).tabular;
-    double value(BridgeUsageModel model) =>
-        cost ? model.costUsd : model.totalTokens.toDouble();
-    final sorted = [...rows]
-      ..sort((a, b) => value(b.$2).compareTo(value(a.$2)));
-    Widget row(List<Widget> cells) => Padding(
-      padding: const EdgeInsets.only(top: WsMetrics.space1),
-      child: Row(
-        spacing: WsMetrics.space2,
-        children: [
-          SizedBox(width: 24, child: cells[0]),
-          Expanded(child: cells[1]),
-          SizedBox(
-            width: 72,
-            child: Align(alignment: Alignment.centerRight, child: cells[2]),
-          ),
-          SizedBox(
-            width: 56,
-            child: Align(alignment: Alignment.centerRight, child: cells[3]),
-          ),
-          SizedBox(
-            width: 64,
-            child: Align(alignment: Alignment.centerRight, child: cells[4]),
-          ),
-        ],
-      ),
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        row([
-          Text('#', style: head),
-          Text('Model', style: head),
-          Text('Cost', style: head),
-          Text('Share', style: head),
-          Text('Tokens', style: head),
+    final prompts = _data.accessPrompts(hosts);
+    if (prompts.isNotEmpty) {
+      return UsageAccessQuestion(
+        state: widget.state,
+        prompts: prompts,
+        onSaved: (saved) => _accessAnswered(saved.map(usageAccessChange)),
+      );
+    }
+    String named(String? host, String error) =>
+        hosts.length > 1 ? '${_data.label(host)}: $error' : error;
+    if (_onLimits) {
+      final limits = _data.limits(hosts);
+      final failures = [
+        for (final host in hosts)
+          if (_data.limitError(host) case final error?)
+            named(host, 'Could not read limits. $error'),
+        ..._data.accessProblems(hosts),
+      ];
+      if (limits.isEmpty) {
+        return _data.limitsAnswered(hosts)
+            ? PageNotice(failures.join('\n'), align: TextAlign.center)
+            : const PageNotice('Loading…');
+      }
+      return UsageLimitsView(
+        hosts: _visible(limits),
+        failures: failures,
+        now: _data.limitsReadAt == 0
+            ? DateTime.now().millisecondsSinceEpoch
+            : _data.limitsReadAt,
+        credits: _credits,
+      );
+    }
+    final period = _data.period(days);
+    if (period == null || !_data.answered(hosts, days)) {
+      return const PageNotice('Loading…');
+    }
+    if (_data.summaries(hosts, days).isEmpty) {
+      return PageNotice(
+        [
+          for (final host in hosts)
+            named(host, 'Could not read usage. ${_data.error(host, days)}'),
+        ].join('\n'),
+        align: TextAlign.center,
+      );
+    }
+    final summaries = _data.summaries(hosts, days);
+    final hidden = _preferences.hidden;
+    return UsageOverview(
+      merged: merged,
+      period: period,
+      metric: _preferences.metric,
+      dimmed:
+          days != _preferences.days ||
+          hosts.any((host) => _data.loading(host, days)),
+      sourceMessages: [
+        ..._data.accessProblems(hosts),
+        ...usageSourceMessages([
+          for (final host in summaries)
+            for (final source in host.summary.sources)
+              if (!hidden.contains(source.provider)) source,
         ]),
-        for (final (index, (provider, model)) in sorted.indexed)
-          row([
-            Text('${index + 1}', style: head),
-            Row(
-              spacing: WsMetrics.space2,
-              children: [
-                Container(
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    color: providerColor(context, provider.provider),
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                Expanded(
-                  child: Text(
-                    model.model,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: cell.mono,
-                  ),
-                ),
-              ],
-            ),
-            Text(
-              model.unpriced ? 'Unpriced' : _usd.format(model.costUsd),
-              style: cell,
-            ),
-            Text(
-              formatPercent(total == 0 ? 0 : value(model) / total),
-              style: head,
-            ),
-            Text(formatTokens(model.totalTokens), style: cell),
-          ]),
       ],
+      pricing: summaries
+          .map((host) => host.summary)
+          .where((summary) => summary.pricingSource != null)
+          .firstOrNull,
+      chatgptSharing:
+          !hidden.contains('codex') &&
+          summaries.any((host) => host.summary.chatgptSharing),
+      onModel: (model) => unawaited(_openModel(model, days)),
+    );
+  }
+
+  List<HostLimits> _visible(List<HostLimits> hosts) => [
+    for (final host in hosts)
+      (
+        host: host.host,
+        environment: host.environment,
+        label: host.label,
+        limits: [
+          for (final entry in host.limits)
+            if (!_preferences.hidden.contains(
+              providerOfDriver(entry.account?.driver ?? ''),
+            ))
+              entry,
+        ],
+      ),
+  ];
+
+  Future<void> _openModel(ModelUsage model, int days) async {
+    final period = _data.period(days);
+    if (period == null) return;
+    final price = await showUsageModel(
+      context,
+      model: model,
+      metric: _preferences.metric,
+      period: period,
+      usage: mergeUsage(
+        _data.summaries(_hosts, days),
+        keep: (bucket) =>
+            bucket.provider == model.provider && bucket.model == model.model,
+      ),
+      share: model.costUnknown
+          ? null
+          : mergeUsage(
+              _data.summaries(_hosts, days),
+              hidden: _preferences.hidden,
+            ).costShare(model),
+    );
+    if (price && mounted) await _openPrices(model.model);
+  }
+
+  Future<void> _openPrices([String? model]) async {
+    final changed = await showUsagePrices(
+      context,
+      data: _data,
+      selected: _selected,
+      days: _preferences.days,
+      model: model,
+    );
+    if (changed && mounted) {
+      unawaited(_data.load(_preferences.days, refresh: true));
+    }
+  }
+
+  Widget _trigger(String label, VoidCallback? open) => GhostButton(
+    label: label,
+    icon: LucideIcons.chevronDown,
+    onPressed: open ?? () {},
+    focusable: true,
+  );
+
+  Widget _hostFilter(BuildContext context, MergedUsage merged, int days) {
+    final ws = context.ws;
+    final hosts = _data.hosts;
+    final selected = _hosts;
+    final label = _selected == null
+        ? 'All agent hosts'
+        : selected.length == 1
+        ? _data.label(selected.single)
+        : '${selected.length} agent hosts';
+    final failed =
+        !_onLimits && selected.any((host) => _data.error(host, days) != null);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: WsMetrics.space1,
+      children: [
+        Flexible(
+          child: MenuButton<void>(
+            listenable: _data,
+            width: 280,
+            trigger: (open) => _trigger(label, open),
+            entries: (_) => _hostEntries(hosts, merged, days),
+          ),
+        ),
+        if (failed)
+          Tooltip(
+            message: 'Some agent hosts could not report usage',
+            child: Icon(
+              LucideIcons.triangleAlert,
+              size: WsMetrics.iconSm,
+              color: ws.warning,
+            ),
+          ),
+      ],
+    );
+  }
+
+  List<MenuEntry> _hostEntries(
+    List<String?> hosts,
+    MergedUsage merged,
+    int days,
+  ) {
+    final selected = _hosts.toSet();
+    String status(String? host) => switch (_data.scan(host, days)) {
+      UsageScan.unavailable => 'Unavailable',
+      UsageScan.scanning => 'Scanning…',
+      UsageScan.refreshing => 'Refreshing…',
+      UsageScan.updating => _updating(host, days),
+      UsageScan.ready => 'Ready',
+    };
+    final problems = [
+      if (!_onLimits)
+        for (final host in selected)
+          if (_data.error(host, days) case final error?)
+            '${_data.label(host)}: $error',
+      if (!_onLimits && merged.duplicateSources.isNotEmpty)
+        'Counted once across agent hosts sharing a transcript directory: '
+            '${merged.duplicateSources.join(', ')}',
+    ];
+    return [
+      MenuRow(
+        label: 'All agent hosts',
+        checked: _selected == null,
+        onTap: () => _select(_selected == null ? {} : null),
+      ),
+      for (final host in hosts)
+        MenuRow(
+          label: _data.label(host),
+          detail: _onLimits ? null : status(host),
+          checked: selected.contains(host),
+          onTap: () {
+            final next = {...selected};
+            if (!next.remove(host)) next.add(host);
+            _select(next.length == hosts.length ? null : next);
+          },
+        ),
+      if (!_onLimits &&
+          selected.any((host) => _data.scan(host, days) == UsageScan.scanning))
+        const MenuHeading(
+          'Totals are partial while selected agent hosts scan.',
+        ),
+      for (final problem in problems) MenuRow(label: problem, wrap: true),
+      const MenuDivider(),
+      MenuRow(label: 'Model prices', onTap: () => unawaited(_openPrices())),
+    ];
+  }
+
+  String _updating(String? host, int days) {
+    final providers = {
+      for (final source in _data.summary(host, days)?.sources ?? const [])
+        if (source.refreshing) source.provider,
+    };
+    return providers.length == 1
+        ? 'Updating ${providerName(providers.single)}…'
+        : 'Updating ${providers.length} providers…';
+  }
+
+  Widget _providerFilter(BuildContext context) {
+    final hidden = _preferences.hidden;
+    final shown = [
+      for (final provider in usageProviders.keys)
+        if (!hidden.contains(provider)) provider,
+    ];
+    final label = hidden.isEmpty
+        ? 'All providers'
+        : shown.isEmpty
+        ? 'No providers'
+        : shown.length == 1
+        ? providerName(shown.single)
+        : '${shown.length} providers';
+    return MenuButton<void>(
+      listenable: _data,
+      trigger: (open) => _trigger(label, open),
+      entries: (_) {
+        final hidden = _preferences.hidden;
+        return [
+          MenuRow(
+            label: 'All providers',
+            checked: hidden.isEmpty,
+            onTap: () =>
+                _change(hidden: hidden.isEmpty ? {...usageProviders.keys} : {}),
+          ),
+          for (final provider in usageProviders.keys)
+            MenuRow(
+              label: providerName(provider),
+              checked: !hidden.contains(provider),
+              onTap: () {
+                final next = {...hidden};
+                if (!next.remove(provider)) next.add(provider);
+                _change(hidden: next);
+              },
+            ),
+        ];
+      },
     );
   }
 }

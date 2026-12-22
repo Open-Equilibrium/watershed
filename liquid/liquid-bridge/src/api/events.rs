@@ -1,3 +1,8 @@
+use flutter_rust_bridge::frb;
+
+use crate::api::attachments::BridgeAttachment;
+use crate::api::timeline::{BridgeChatEvent, BridgeMediaSize, BridgeThreadActivity, BridgeToolUse};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeEventKind {
     TurnStarted,
@@ -5,7 +10,9 @@ pub enum BridgeEventKind {
     TurnAborted,
     TurnsChanged,
     ThreadChanged,
+    ActivityChanged,
     AgentChanged,
+    ThreadsChanged,
     RolledBack,
     ItemStarted,
     ContentDelta,
@@ -27,6 +34,7 @@ pub struct BridgeEvent {
     pub usage: Option<BridgeUsage>,
     pub request: Option<BridgeRequest>,
     pub request_id: Option<String>,
+    pub activity: Option<BridgeThreadActivity>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,8 +50,10 @@ pub enum BridgeItemKind {
     ProposedPlan,
     ApprovalRequest,
     SystemNotice,
+    Event,
 }
 
+#[frb]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeItem {
     pub id: i64,
@@ -53,9 +63,17 @@ pub struct BridgeItem {
     pub ended: bool,
     pub failed: bool,
     pub stopped: bool,
+    pub declined: bool,
     pub request_id: Option<String>,
     pub message_id: Option<String>,
     pub duration_ms: Option<i64>,
+    pub at_ms: Option<i64>,
+    pub used: Option<BridgeToolUse>,
+    pub event: Option<BridgeChatEvent>,
+    pub files: Vec<BridgeAttachment>,
+    pub sizes: Vec<BridgeMediaSize>,
+    #[frb(default = false)]
+    pub fresh_session: bool,
     pub steps: Vec<BridgeTaskStep>,
     pub routine: Option<String>,
     pub opening: BridgeOpening,
@@ -149,11 +167,14 @@ pub struct BridgeApproval {
     pub options: Vec<BridgeApprovalOption>,
 }
 
+#[flutter_rust_bridge::frb]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeApprovalOption {
     pub decision: String,
     pub label: String,
     pub warning: Option<String>,
+    #[frb(default = false)]
+    pub for_project: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -1,21 +1,31 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
+use futures_util::FutureExt;
 use serde_json::{Value, json};
 
 mod attachments;
+pub(crate) mod github_accounts;
+pub(crate) mod model_fallback;
+pub(crate) mod notices;
 pub(crate) mod project_settings;
 pub(crate) mod projects;
 pub(crate) mod provider_status;
+pub(crate) mod provider_update;
+pub(crate) mod scheduled_tasks;
+pub(crate) mod tool_approvals;
 pub(crate) mod usage;
 pub(crate) mod workflows;
 
+use crate::ToolChanges;
 use crate::git::text;
 use crate::host_settings::{HostSettings, HostSettingsPatch};
 use crate::t3::{Client, Server};
 use crate::thread::Thread;
 use crate::thread_placement::{self, Placement};
-use crate::thread_state::{self, ThreadState};
+use crate::thread_signals::{self, Signals};
+use crate::thread_state::{self, Asks, ThreadState};
 
 #[derive(Debug, Clone)]
 pub struct HostConfig {
@@ -36,6 +46,7 @@ pub struct Host {
     server: tokio::sync::Mutex<Server>,
     pub(crate) client: Client,
     origin: String,
+    account_edits: tokio::sync::Mutex<()>,
 }
 
 pub(crate) fn each(value: &Value) -> impl Iterator<Item = &Value> {
@@ -53,6 +64,7 @@ impl Host {
             origin: server.origin.clone(),
             server: tokio::sync::Mutex::new(server),
             client,
+            account_edits: tokio::sync::Mutex::default(),
         })
     }
 
@@ -111,14 +123,56 @@ impl Host {
     }
 
     pub async fn threads(&self) -> Result<Vec<HostThread>, String> {
-        listed_threads(&self.client).await
+        threads_with_terminals(&self.client).await
     }
 
-    pub async fn catalog(&self, cwd: &str, instance: &str) -> Result<Catalog, String> {
+    pub async fn thread_changes(&self) -> Result<crate::Watch<()>, String> {
+        thread_changes(&self.client).await
+    }
+
+    pub async fn search_threads(&self, query: &str) -> Result<Vec<ThreadMatch>, String> {
+        let found = self
+            .client
+            .call(
+                "orchestration.searchThreads",
+                json!({"query": query.trim(), "limit": 50}),
+            )
+            .await?;
+        Ok(each(&found["matches"])
+            .filter_map(|found| {
+                Some(ThreadMatch {
+                    thread_id: found["threadId"].as_str()?.to_owned(),
+                    snippet: found["snippet"].as_str().unwrap_or_default().to_owned(),
+                    from_person: found["source"] == "user",
+                })
+            })
+            .collect())
+    }
+
+    pub(crate) async fn leaving(&self) -> Result<HashMap<String, String>, String> {
+        let snapshot = shell_snapshot(&self.client).await?;
+        let threads = each(&snapshot["snapshot"]["threads"]);
+        let leaving: HashSet<&str> = threads
+            .filter(|thread| !thread["handoff"].is_null())
+            .filter_map(|thread| thread["id"].as_str())
+            .collect();
+        let listed = threads_of(&snapshot).into_iter();
+        Ok(listed
+            .filter(|listed| leaving.contains(listed.thread.id.as_str()))
+            .map(|listed| (listed.thread.id, listed.root))
+            .collect())
+    }
+
+    pub(crate) async fn catalog(
+        &self,
+        cwd: &str,
+        instance: &str,
+        tools: &ToolChanges,
+    ) -> Result<Catalog, String> {
         self.client
             .call("server.refreshProviders", json!({"cwd": cwd}))
             .await?;
-        Ok(catalog_of(&self.config().await?, cwd, instance))
+        Ok(catalog_of(&self.config().await?, cwd, instance, tools))
     }
 
     pub async fn providers(&self) -> Result<Vec<Provider>, String> {
@@ -250,6 +304,7 @@ impl Drop for Host {
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct Provider {
     pub instance: String,
+    pub driver: String,
     pub name: String,
     pub available: bool,
     pub models: Vec<Model>,
@@ -260,6 +315,7 @@ pub fn providers_of(config: &Value) -> Vec<Provider> {
         .filter(|p| p["enabled"].as_bool().unwrap_or(true))
         .map(|p| Provider {
             instance: text(&p["instanceId"]),
+            driver: text(&p["driver"]),
             name: p["displayName"]
                 .as_str()
                 .map_or_else(|| text(&p["instanceId"]), str::to_owned),
@@ -390,22 +446,38 @@ pub struct Catalog {
     pub skills: Vec<ProviderSkill>,
 }
 
-pub fn catalog_of(config: &Value, cwd: &str, instance: &str) -> Catalog {
+pub(crate) fn catalog_of(
+    config: &Value,
+    cwd: &str,
+    instance: &str,
+    tools: &ToolChanges,
+) -> Catalog {
     let Some(snapshot) = each(&config["providers"])
         .find(|p| p["instanceId"] == instance)
         .and_then(|p| each(&p["workspaceSnapshots"]).find(|s| s["cwd"] == cwd))
     else {
         return Catalog::default();
     };
+    let on: HashSet<String> = tools
+        .skills
+        .keys()
+        .map(|name| name.to_lowercase())
+        .collect();
+    let off: HashSet<String> = each(&config["settings"]["disabledSkills"])
+        .map(|name| text(name).to_lowercase())
+        .filter(|name| !on.contains(name))
+        .collect();
+    let offered = |entry: &&Value| !off.contains(&text(&entry["name"]).to_lowercase());
     Catalog {
         commands: each(&snapshot["slashCommands"])
+            .filter(offered)
             .map(|c| SlashCommand {
                 name: text(&c["name"]),
                 description: text(&c["description"]),
             })
             .collect(),
         skills: each(&snapshot["skills"])
-            .filter(|s| s["enabled"] == true)
+            .filter(|s| s["enabled"] == true && offered(s))
             .map(|s| ProviderSkill {
                 name: text(&s["name"]),
                 description: text(&s["description"]),
@@ -458,9 +530,54 @@ pub struct HostThread {
     pub thread: ThreadSummary,
 }
 
+pub(crate) const TERMINALS: &str = "subscribeTerminalMetadata";
+const CHANGES_SETTLE: Duration = Duration::from_millis(500);
+
+fn undo_commands(thread: &str, action: Undoable, before: &Placement, now: u64) -> Vec<Value> {
+    let mut pin = json!({"type": "thread.pin", "threadId": thread});
+    if let Some(key) = &before.pin_order_key {
+        pin["orderKey"] = json!(key);
+    }
+    let snooze = before
+        .snoozed_until_ms
+        .filter(|until| *until > now && !before.raised_hand)
+        .map(|until| {
+            json!({
+                "type": "thread.snooze",
+                "threadId": thread,
+                "snoozedUntil": crate::t3::iso(until),
+            })
+        });
+    match action {
+        Undoable::Snooze => vec![snooze.unwrap_or_else(
+            || json!({"type": "thread.unsnooze", "threadId": thread, "reason": "user"}),
+        )],
+        Undoable::Unpin => std::iter::once(pin).chain(snooze).collect(),
+        Undoable::Settle => {
+            let active = before.ordered.then(|| {
+                json!({
+                    "type": "thread.active.reorder",
+                    "threadId": thread,
+                    "orderKey": before.active_order_key,
+                })
+            });
+            std::iter::once(json!({
+                "type": "thread.unsettle",
+                "threadId": thread,
+                "reason": "user",
+                "restoreUnsettledAt": before.unsettled_ms.map(crate::t3::iso),
+            }))
+            .chain(active)
+            .chain(before.pinned.then_some(pin))
+            .chain(snooze)
+            .collect()
+        }
+    }
+}
+
 const NO_ROOM: &str = "There is no room to place this thread there.";
 
-pub(crate) fn thread_summary(t: &Value) -> ThreadSummary {
+pub(crate) fn thread_summary(t: &Value, children: Option<Asks>) -> ThreadSummary {
     ThreadSummary {
         id: text(&t["id"]),
         title: text(&t["title"]),
@@ -470,10 +587,13 @@ pub(crate) fn thread_summary(t: &Value) -> ThreadSummary {
         running: !t["activeRunId"].is_null(),
         archived: !t["archivedAt"].is_null(),
         visited_ms: crate::t3::millis(&t["lastVisitedAt"]),
-        state: thread_state::of(t),
-        placement: thread_placement::of(t),
+        state: thread_state::of(t, children),
+        placement: thread_placement::of(t, children),
         regenerating_title: !t["titleRegeneration"].is_null(),
         pull_request: crate::git::pull_request::of_thread(t),
+        links: crate::git::pull_request::links_of(t),
+        issues: crate::git::issue::linked_to(t),
+        signals: thread_signals::of(t),
     }
 }
 
@@ -484,39 +604,133 @@ pub(crate) async fn pick_thread_id(
     let Some(id) = requested else {
         return Ok(crate::t3::fresh_id("thread"));
     };
+    match find_thread(client, id).await? {
+        Some(_) => Err(exists(id)),
+        None => Ok(id.to_owned()),
+    }
+}
+
+fn exists(id: &str) -> String {
+    format!("Thread {id} already exists.")
+}
+
+async fn find_thread(client: &Client, id: &str) -> Result<Option<HostThread>, String> {
     if !crate::t3::is_id("thread", id) {
         return Err(format!(
             "{id} is not a thread id (thread-<24 lowercase hex digits>)."
         ));
     }
-    if listed_threads(client)
+    Ok(listed_threads(client)
         .await?
-        .iter()
-        .any(|listed| listed.thread.id == id)
-    {
-        return Err(format!("Thread {id} already exists."));
+        .into_iter()
+        .find(|listed| listed.thread.id == id))
+}
+
+pub(crate) async fn delete_unused(client: &Client, thread: &str) -> Result<bool, String> {
+    client
+        .dispatch(json!({"type": "thread.delete", "threadId": thread, "onlyIfUnused": true}))
+        .await?;
+    Ok(!thread_exists(client, thread).await?)
+}
+
+pub(crate) async fn thread_exists(client: &Client, id: &str) -> Result<bool, String> {
+    Ok(existing_threads(client, &[id]).await?.contains(id))
+}
+
+pub(crate) async fn existing_threads(
+    client: &Client,
+    ids: &[&str],
+) -> Result<HashSet<String>, String> {
+    if ids.is_empty() {
+        return Ok(HashSet::new());
     }
-    Ok(id.to_owned())
+    let input = json!({"threadIds": ids});
+    let found = client
+        .call("orchestration.getThreadLinkMetadata", input)
+        .await?;
+    let found = ids.iter().filter_map(|id| Some((*id, found.get(*id)?)));
+    let found: Vec<_> = found.collect();
+    if found.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let snapshot = shell_snapshot(client).await?;
+    let projects: HashSet<&str> = each(&snapshot["snapshot"]["projects"])
+        .filter(|p| p["deletedAt"].is_null())
+        .filter_map(|p| p["id"].as_str())
+        .collect();
+    Ok(found
+        .into_iter()
+        .filter(|(_, thread)| {
+            let project = &thread["projectId"];
+            project.is_null() || project.as_str().is_some_and(|id| projects.contains(id))
+        })
+        .map(|(id, _)| id.to_owned())
+        .collect())
 }
 
 async fn listed_threads(client: &Client) -> Result<Vec<HostThread>, String> {
-    let snapshot = shell_snapshot(client).await?;
+    Ok(threads_of(&shell_snapshot(client).await?))
+}
+
+pub(crate) async fn threads_with_terminals(client: &Client) -> Result<Vec<HostThread>, String> {
+    let (threads, terminals) = tokio::join!(listed_threads(client), client.first(TERMINALS));
+    let running = thread_signals::running_terminals(terminals.ok().flatten().as_ref());
+    let mut threads = threads?;
+    for listed in &mut threads {
+        listed.thread.signals.terminals =
+            running.get(&listed.thread.id).copied().unwrap_or_default();
+    }
+    Ok(threads)
+}
+
+pub(crate) async fn thread_changes(client: &Client) -> Result<crate::Watch<()>, String> {
+    let mut shells = client
+        .stream("orchestration.subscribeShell", json!({}))
+        .await?;
+    let client = client.clone();
+    let (wake, latest) = tokio::sync::watch::channel(());
+    let task = tokio::spawn(async move {
+        let changed = tokio::sync::Notify::new();
+        let follow_shells = async {
+            while shells.recv().await.is_some() {
+                changed.notify_one();
+            }
+        };
+        let tell = async {
+            loop {
+                changed.notified().await;
+                tokio::time::sleep(CHANGES_SETTLE).await;
+                let _ = changed.notified().now_or_never();
+                wake.send_replace(());
+            }
+        };
+        tokio::select! {
+            () = follow_shells => {}
+            () = client.follow(TERMINALS, json!({}), |_| changed.notify_one()) => {}
+            () = tell => {}
+        }
+    });
+    Ok(crate::Watch::of(latest, task))
+}
+
+fn threads_of(snapshot: &Value) -> Vec<HostThread> {
     let roots: HashMap<&str, &str> = each(&snapshot["snapshot"]["projects"])
         .filter(|p| p["deletedAt"].is_null())
         .filter_map(|p| Some((p["id"].as_str()?, p["workspaceRoot"].as_str()?)))
         .collect();
+    let asked = thread_signals::asks_of_children(&snapshot["snapshot"]["threads"]);
     let mut threads: Vec<HostThread> = each(&snapshot["snapshot"]["threads"])
         .filter(|t| t["deletedAt"].is_null())
         .filter_map(|t| {
             let root = roots.get(t["projectId"].as_str()?)?;
             Some(HostThread {
                 root: (*root).to_owned(),
-                thread: thread_summary(t),
+                thread: thread_summary(t, t["id"].as_str().and_then(|id| asked.get(id).copied())),
             })
         })
         .collect();
     threads.sort_by_key(|listed| std::cmp::Reverse(listed.thread.updated_ms));
-    Ok(threads)
+    threads
 }
 
 pub(crate) async fn shell_snapshot(client: &Client) -> Result<Value, String> {
@@ -544,6 +758,20 @@ pub struct ThreadSummary {
     pub regenerating_title: bool,
     #[serde(default)]
     pub pull_request: Option<crate::ThreadPullRequest>,
+    #[serde(default)]
+    pub links: Vec<crate::LinkedPullRequest>,
+    #[serde(default)]
+    pub issues: Vec<crate::LinkedIssue>,
+    #[serde(default)]
+    pub signals: Signals,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Undoable {
+    Settle,
+    Snooze,
+    Unpin,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -574,12 +802,24 @@ pub enum ThreadChange {
         title: String,
     },
     UnlinkIssue(crate::IssueRef),
+    LinkPullRequest {
+        url: String,
+    },
+    UnlinkPullRequest(crate::PullRequestKey),
+    Undo {
+        action: Undoable,
+        before: Placement,
+    },
+    AutoSettle(bool),
+    TurnIntoProject,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct ThreadMatch {
     pub thread_id: String,
     pub snippet: String,
+    #[serde(default)]
+    pub from_person: bool,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -641,6 +881,10 @@ pub struct StartThread {
     pub thread: Option<String>,
     #[serde(default)]
     pub title: Option<String>,
+    #[serde(default)]
+    pub set: crate::SetChoice,
+    #[serde(default)]
+    pub changes: crate::ToolChanges,
     #[serde(flatten)]
     pub outgoing: crate::Outgoing,
 }
@@ -698,22 +942,100 @@ async fn worktree_users(client: &Client, path: &Path) -> Result<Option<Vec<Strin
 
 #[derive(Clone)]
 pub struct Project {
-    client: Client,
-    id: String,
-    root: String,
+    pub(crate) client: Client,
+    pub(crate) id: String,
+    pub(crate) root: String,
 }
 
 impl Project {
     pub async fn start(&self, start: StartThread) -> Result<Thread, String> {
-        let thread = pick_thread_id(&self.client, start.thread.as_deref()).await?;
-        self.launch_as(thread, start).await
+        let (thread, left) = self.place(start.thread.as_deref()).await?;
+        self.launch_as(thread, left, start, &ToolChanges::default())
+            .await
+    }
+
+    pub(crate) async fn place(
+        &self,
+        requested: Option<&str>,
+    ) -> Result<(String, Option<Thread>), String> {
+        let Some(id) = requested else {
+            return Ok((crate::t3::fresh_id("thread"), None));
+        };
+        match find_thread(&self.client, id).await? {
+            None => Ok((id.to_owned(), None)),
+            Some(listed) if listed.root != self.root => Err(exists(id)),
+            Some(_) => {
+                let left = self.open(id).await?;
+                if left.unused() {
+                    Ok((id.to_owned(), Some(left)))
+                } else {
+                    Err(exists(id))
+                }
+            }
+        }
+    }
+
+    async fn prepare(
+        &self,
+        thread: &str,
+        left: Option<Thread>,
+        title: &str,
+        start: &StartThread,
+        tools: &ToolChanges,
+    ) -> Result<bool, String> {
+        if let Some(left) = left {
+            left.set_title(title).await?;
+            left.set_model(&start.model).await?;
+            left.set_permissions(start.permissions).await?;
+            crate::thread_sets::push(&self.client, thread, tools).await?;
+            return Ok(true);
+        }
+        if tools.is_empty() {
+            return Ok(false);
+        }
+        self.client
+            .dispatch(json!({
+                "type": "thread.create",
+                "threadId": thread,
+                "projectId": self.id,
+                "title": title,
+                "modelSelection": start.model.to_t3(),
+                "runtimeMode": start.permissions.mode(),
+                "interactionMode": "default",
+                "branch": null,
+                "worktreePath": null,
+                "createdBy": "user",
+                "creationSource": "web",
+                "toolOverrides": crate::thread_sets::to_t3(tools),
+            }))
+            .await?;
+        Ok(true)
     }
 
     pub(crate) async fn launch_as(
         &self,
         thread: String,
+        left: Option<Thread>,
         start: StartThread,
+        tools: &ToolChanges,
     ) -> Result<Thread, String> {
+        self.launch(&thread, left, start, tools).await?;
+        self.open_started(&thread).await
+    }
+
+    pub(crate) async fn open_started(&self, thread: &str) -> Result<Thread, String> {
+        self.open(thread).await.map_err(|error| {
+            format!("The thread {thread} started, but could not be followed: {error}")
+        })
+    }
+
+    pub(crate) async fn launch(
+        &self,
+        thread: &str,
+        left: Option<Thread>,
+        start: StartThread,
+        tools: &ToolChanges,
+    ) -> Result<(), String> {
         let title = start
             .title
             .clone()
@@ -738,11 +1060,13 @@ impl Project {
                 "startFromOrigin": true,
             }),
         };
+        let created = self.prepare(thread, left, &title, &start, tools).await?;
         self.client
             .command(
                 "orchestration.launchThread",
                 json!({
                     "threadId": thread,
+                    "reuseExistingThread": created,
                     "projectId": self.id,
                     "title": title,
                     "modelSelection": start.model.to_t3(),
@@ -752,8 +1076,8 @@ impl Project {
                     "initialMessage": initial_message(&start, &text, context),
                 }),
             )
-            .await?;
-        self.open(&thread).await
+            .await
+            .map(|_| ())
     }
 
     pub fn git(&self) -> crate::Git {
@@ -775,6 +1099,10 @@ impl Project {
 
     pub async fn delete(&self, thread: &ThreadSummary, worktree: bool) -> Result<(), String> {
         delete_thread(&self.client, &self.root, thread, worktree).await
+    }
+
+    pub async fn delete_unused(&self, thread: &str) -> Result<bool, String> {
+        delete_unused(&self.client, thread).await
     }
 
     pub async fn archive(&self, thread: &str, archived: bool) -> Result<(), String> {
@@ -886,32 +1214,46 @@ impl Project {
                 command["source"] = json!("manual");
                 command
             }
+            ThreadChange::Undo { action, before } => {
+                for command in undo_commands(thread, *action, before, crate::store::now_ms()) {
+                    self.client.dispatch(command).await?;
+                }
+                return Ok(());
+            }
+            ThreadChange::AutoSettle(enabled) => {
+                json!({"type": "thread.auto-settle.set", "threadId": thread, "enabled": enabled})
+            }
+            ThreadChange::TurnIntoProject => {
+                return self
+                    .client
+                    .call("projects.createFromThread", json!({"threadId": thread}))
+                    .await
+                    .map(|_| ());
+            }
             ThreadChange::UnlinkIssue(reference) => {
                 let mut command = reference.link_fields();
                 command["type"] = json!("thread.issue.unlink");
                 command["threadId"] = json!(thread);
                 command
             }
+            ThreadChange::LinkPullRequest { url } => {
+                let mut command = crate::PullRequestKey::of_url(url)
+                    .ok_or("This is not the address of a pull request.")?
+                    .link_fields();
+                command["type"] = json!("thread.pull-request.link");
+                command["threadId"] = json!(thread);
+                command["url"] = json!(url.trim());
+                command["source"] = json!("manual");
+                command
+            }
+            ThreadChange::UnlinkPullRequest(key) => {
+                let mut command = key.link_fields();
+                command["type"] = json!("thread.pull-request.unlink");
+                command["threadId"] = json!(thread);
+                command
+            }
         };
         self.client.dispatch(command).await
-    }
-
-    pub async fn search(&self, query: &str) -> Result<Vec<ThreadMatch>, String> {
-        let found = self
-            .client
-            .call(
-                "orchestration.searchThreads",
-                json!({"query": query.trim(), "limit": 50}),
-            )
-            .await?;
-        Ok(each(&found["matches"])
-            .filter_map(|found| {
-                Some(ThreadMatch {
-                    thread_id: found["threadId"].as_str()?.to_owned(),
-                    snippet: found["snippet"].as_str().unwrap_or_default().to_owned(),
-                })
-            })
-            .collect())
     }
 
     pub async fn open(&self, id: &str) -> Result<Thread, String> {
@@ -969,4 +1311,40 @@ fn initial_message(start: &StartThread, text: &str, context: Option<Value>) -> V
         message["context"] = context;
     }
     message
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn undo_puts_a_thread_back_where_it_was() {
+        const WAKE: u64 = 1_796_126_400_000;
+        let kinds = |action, before: &Placement| -> Vec<String> {
+            undo_commands("t", action, before, WAKE - 1)
+                .iter()
+                .map(|command| text(&command["type"]))
+                .collect()
+        };
+        let plain = Placement::default();
+        assert_eq!(kinds(Undoable::Settle, &plain), ["thread.unsettle"]);
+        assert_eq!(kinds(Undoable::Snooze, &plain), ["thread.unsnooze"]);
+        assert_eq!(kinds(Undoable::Unpin, &plain), ["thread.pin"]);
+        let placed = Placement {
+            pinned: true,
+            pin_order_key: Some("h".to_owned()),
+            ordered: true,
+            active_order_key: "k".to_owned(),
+            unsettled_ms: Some(WAKE),
+            snoozed_until_ms: Some(WAKE),
+            ..Placement::default()
+        };
+        let commands = undo_commands("t", Undoable::Settle, &placed, WAKE - 1);
+        assert_eq!(commands[0]["restoreUnsettledAt"], crate::t3::iso(WAKE));
+        assert_eq!(commands[1]["orderKey"], "k");
+        assert_eq!(commands[2]["orderKey"], "h");
+        assert_eq!(commands[3]["snoozedUntil"], crate::t3::iso(WAKE));
+        assert_eq!(kinds(Undoable::Snooze, &placed), ["thread.snooze"]);
+        assert_eq!(undo_commands("t", Undoable::Unpin, &placed, WAKE).len(), 1);
+    }
 }

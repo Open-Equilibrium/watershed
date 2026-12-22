@@ -2,7 +2,9 @@ import 'package:flutter/foundation.dart';
 
 import '../format.dart';
 import '../rust/api/capabilities.dart';
+import '../rust/api/capability_sets.dart';
 import '../rust/api/handoff.dart';
+import '../rust/api/thread_tools.dart';
 
 typedef CapabilityBlock = ({BridgeConfigKind kind, String name});
 
@@ -44,10 +46,11 @@ sealed class ItemOnHost {
 }
 
 class Waiting extends ItemOnHost {
-  const Waiting({required this.since, required this.offline});
+  const Waiting({this.since, this.offline = false, this.asks = false});
 
   final DateTime? since;
   final bool offline;
+  final bool asks;
 }
 
 class Failed extends ItemOnHost {
@@ -83,7 +86,7 @@ class HostResult {
   List<HostState> get waiting => _of<Waiting>();
 }
 
-enum FootKind { none, offline, failed }
+enum FootKind { none, offline, asks, failed }
 
 @immutable
 class FootRow {
@@ -113,6 +116,7 @@ class FirstOpenHost {
     this.differs,
     this.differsFrom,
     this.offlineSince,
+    this.setsWarning,
     this.takeOver,
   });
 
@@ -124,6 +128,7 @@ class FirstOpenHost {
   final int? differs;
   final String? differsFrom;
   final DateTime? offlineSince;
+  final String? setsWarning;
   final Future<void> Function()? takeOver;
 
   String get summary {
@@ -150,6 +155,60 @@ class FirstOpen {
   final String area;
   final List<String> followers;
   final List<FirstOpenHost> hosts;
+
+  bool get differ => hosts.any((host) => (host.differs ?? 0) > 0);
+}
+
+String _lose(int? count) =>
+    'threads and agents that use ${count == 1 ? 'it' : 'one'} lose its tools '
+    'until you give them a set again.';
+
+String setsWarning(String host, int? count) => [
+  if (count == null)
+    'Liquid could not read whether $host has capability sets. They are'
+  else
+    '${plural(count, 'capability set')} of $host ${count == 1 ? 'is' : 'are'}',
+  'not taken over. T${_lose(count).substring(1)}',
+].join(' ');
+
+String setsOnlyFrom(String host, int count) =>
+    '${plural(count, 'capability set')} of $host ${count == 1 ? 'is' : 'are'} '
+    'taken over only from $host. Otherwise ${_lose(count)}';
+
+String takenText(
+  Map<CapabilityBlock, Object> config,
+  BridgeHostSets? sets,
+  List<BridgeSetLeft> left,
+) {
+  final counts = countsOf(config);
+  final refused = left.where((left) => left.entry == null).length;
+  final taken = (sets?.sets.length ?? 0) - refused;
+  final parts = [
+    if (counts.instructions > 0) plural(counts.instructions, 'instruction'),
+    if (counts.skills > 0) plural(counts.skills, 'skill'),
+    if (counts.mcpServers > 0) plural(counts.mcpServers, 'MCP server'),
+    if (taken > 0) plural(taken, 'capability set'),
+  ];
+  return parts.isEmpty ? 'nothing' : listed(parts);
+}
+
+List<String> leftText(List<BridgeSetLeft> left, String host) {
+  final entries = [
+    for (final BridgeSetLeft(:name, :entry) in left)
+      if (entry != null) '$entry ($name)',
+  ];
+  final sets = [
+    for (final BridgeSetLeft(:name, :entry) in left)
+      if (entry == null) name,
+  ];
+  final it = entries.length == 1 ? 'it' : 'them';
+  return [
+    if (entries.isNotEmpty)
+      'Left out of the sets, as $host does not have $it: ${listed(entries)}.',
+    if (sets.isNotEmpty)
+      'The capability ${sets.length == 1 ? 'set' : 'sets'} ${listed(sets)} '
+          '${sets.length == 1 ? 'was' : 'were'} not taken over.',
+  ];
 }
 
 Map<CapabilityBlock, Object> versionsOf(BridgeCapabilities capabilities) => {
@@ -163,7 +222,11 @@ Map<CapabilityBlock, Object> versionsOf(BridgeCapabilities capabilities) => {
     (kind: BridgeConfigKind.mcpServer, name: item.name): item.text,
 };
 
-BridgeCapabilities capabilitiesOf(Map<CapabilityBlock, Object> versions) {
+BridgeCapabilities capabilitiesOf(
+  Map<CapabilityBlock, Object> versions, {
+  BridgeHostSets? sets,
+  BridgeSent? sent,
+}) {
   List<BridgeCapabilityText> texts(BridgeConfigKind kind) => [
     for (final MapEntry(:key, :value) in versions.entries)
       if (key.kind == kind && value is String)
@@ -183,6 +246,8 @@ BridgeCapabilities capabilitiesOf(Map<CapabilityBlock, Object> versions) {
           ),
     ],
     mcpServers: texts(BridgeConfigKind.mcpServer),
+    sets: sets,
+    sent: sent,
   );
 }
 
@@ -268,15 +333,6 @@ List<String> countParts(ConfigCounts counts) => [
   plural(counts.skills, 'skill'),
   plural(counts.mcpServers, 'MCP server'),
 ];
-
-String countsText(ConfigCounts counts) {
-  final parts = [
-    if (counts.instructions > 0) plural(counts.instructions, 'instruction'),
-    if (counts.skills > 0) plural(counts.skills, 'skill'),
-    if (counts.mcpServers > 0) plural(counts.mcpServers, 'MCP server'),
-  ];
-  return parts.isEmpty ? 'nothing' : listed(parts);
-}
 
 String listed(List<String> names) => switch (names) {
   [] => '',

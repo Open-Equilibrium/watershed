@@ -1,6 +1,8 @@
 use super::*;
 use meta_harness_core::{
-    HostSettingsPatch, ProjectScriptConfig, ProjectSettingsPatch, default_snooze_presets,
+    AccountRule, AccountRuleKind, BlockState, ForceStopEnd, HostSettingsPatch, ModelAlias,
+    ModelChoice, ModelPrice, ProjectScriptConfig, ProjectSettingsPatch, UsageAnswer,
+    UsagePriceChange, UsageRead, current_period, default_snooze_presets,
 };
 
 pub(super) async fn round_trip(host: &remote::Host, home: &Path) {
@@ -8,16 +10,21 @@ pub(super) async fn round_trip(host: &remote::Host, home: &Path) {
     settings(host, home).await;
     project_settings(host, home, &repo).await;
     workflows(host).await;
+    github_accounts(host).await;
+    notices(host).await;
 }
 
 pub(super) async fn empty_usage(host: &remote::Host) {
-    let report = host
-        .usage(30, &meta_harness_core::local_time_zone())
-        .await
-        .unwrap();
-    assert_eq!(report.cost_usd, 0.0);
-    assert_eq!(report.total_tokens, 0);
-    assert!(report.providers.is_empty());
+    for days in [1, 30] {
+        let period = current_period(days).unwrap();
+        for how in [UsageRead::Provisional, UsageRead::Complete] {
+            let summary = host.usage(&period, how).await.unwrap();
+            assert!(summary.buckets.is_empty(), "{summary:?}");
+        }
+    }
+    custom_prices(host).await;
+    usage_access(host).await;
+    assert!(host.use_reset_credit("missing", None).await.is_err());
     for fresh in [false, true] {
         let limits = host.usage_limits(fresh).await.unwrap();
         assert!(
@@ -27,17 +34,145 @@ pub(super) async fn empty_usage(host: &remote::Host) {
     }
 }
 
+async fn custom_prices(host: &remote::Host) {
+    let price = ModelPrice {
+        model: "contract-model".into(),
+        input: 1.5,
+        output: 6.0,
+        cache_read: Some(0.0),
+        cache_write: None,
+    };
+    let alias = ModelAlias {
+        model: "contract-alias".into(),
+        counted_as: "contract-model".into(),
+    };
+    host.set_usage_prices(&[
+        UsagePriceChange::Price(price.clone()),
+        UsagePriceChange::Alias(alias.clone()),
+    ])
+    .await
+    .unwrap();
+    let prices = host.usage_prices().await.unwrap();
+    assert!(prices.models == [price], "the price came back changed");
+    assert_eq!(prices.aliases, [alias]);
+    host.set_usage_prices(&[
+        UsagePriceChange::RemovePrice("contract-model".into()),
+        UsagePriceChange::RemoveAlias("contract-alias".into()),
+    ])
+    .await
+    .unwrap();
+    let prices = host.usage_prices().await.unwrap();
+    assert!(prices.models.is_empty() && prices.aliases.is_empty());
+}
+
+async fn usage_access(host: &remote::Host) {
+    let period = current_period(1).unwrap();
+    let asked = async || {
+        let summary = host.usage(&period, UsageRead::Complete).await.unwrap();
+        let requests = summary.access_requests.into_iter();
+        requests.map(|request| request.instance).collect::<Vec<_>>()
+    };
+    let instance = asked()
+        .await
+        .into_iter()
+        .next()
+        .expect("T3 asks about an agent nobody has answered for");
+    let answer =
+        async |instance: &str, allowed, how| host.set_usage_access(instance, allowed, how).await;
+    assert!(answer(&instance, false, UsageAnswer::First).await.unwrap());
+    assert!(!answer(&instance, true, UsageAnswer::First).await.unwrap());
+    assert!(!asked().await.contains(&instance));
+    let statuses = host.provider_statuses().await.unwrap();
+    let status = statuses.iter().find(|status| status.instance == instance);
+    assert_eq!(status.unwrap().usage_access, Some(false));
+    assert!(answer(&instance, true, UsageAnswer::Change).await.unwrap());
+    assert!(answer("missing", true, UsageAnswer::First).await.is_err());
+    assert!(answer("missing", true, UsageAnswer::Change).await.is_err());
+}
+
+fn remembered(tool: &str) -> serde_json::Value {
+    json!({"projectId": "gone", "instanceId": "codex", "server": "t3-code", "tool": tool})
+}
+
+async fn tool_approvals(host: &remote::Host, home: &Path) {
+    let patch = json!({"patch": {"rememberCodexMcpToolApproval": remembered("t3_terminal")}});
+    t3_call(home, "server.updateSettings", patch).await;
+    let saved = host.tool_approvals().await.unwrap();
+    assert_eq!((saved.len(), &*saved[0].tool), (2, "t3_thread_list"));
+    assert_eq!((&*saved[0].project, &*saved[0].provider), ("gone", "Codex"));
+    host.revoke_tool_approvals(&saved[..1]).await.unwrap();
+    assert_eq!(host.tool_approvals().await.unwrap(), saved[1..]);
+    host.revoke_tool_approvals(&saved).await.unwrap();
+    assert!(host.tool_approvals().await.unwrap().is_empty());
+}
+
+async fn github_accounts(host: &remote::Host) {
+    let rule_of = |owner: &str, account: Option<&str>| AccountRule {
+        host: "github.com".into(),
+        scope: Some((AccountRuleKind::Owner, owner.into())),
+        account: account.map(str::to_owned),
+    };
+    let rule = |account: Option<&str>| rule_of("Acme", account);
+    let owners = ["one", "two", "three", "four"];
+    for account in [Some("work"), None] {
+        let [one, two, three, four] = owners.map(|owner| rule_of(owner, account));
+        let saved = tokio::join!(
+            host.set_github_account(&one),
+            host.set_github_account(&two),
+            host.set_github_account(&three),
+            host.set_github_account(&four),
+        );
+        assert_eq!(saved, (Ok(()), Ok(()), Ok(()), Ok(())));
+        let hosts = host.github_accounts().await.unwrap();
+        let kept: usize = hosts.iter().map(|known| known.overrides.len()).sum();
+        assert_eq!(kept, if account.is_some() { owners.len() } else { 0 });
+    }
+    host.set_github_account(&rule(Some("work"))).await.unwrap();
+    let hosts = host.github_accounts().await.unwrap();
+    let github = hosts.iter().find(|known| known.host == "github.com");
+    let saved = &github.unwrap().overrides[0];
+    assert_eq!((&*saved.name, &*saved.account), ("acme", "work"));
+    for on in [false, true] {
+        host.set_github_host("github.com", on).await.unwrap();
+        let hosts = host.github_accounts().await.unwrap();
+        let github = hosts.iter().find(|known| known.host == "github.com");
+        assert_eq!(github.unwrap().off, !on);
+        assert_eq!(github.unwrap().overrides.len(), 1);
+    }
+    host.set_github_account(&rule(None)).await.unwrap();
+    let hosts = host.github_accounts().await.unwrap();
+    assert!(hosts.iter().all(|known| known.overrides.is_empty()));
+}
+
+async fn notices(host: &remote::Host) {
+    let notices = host.notices().await.unwrap().current();
+    assert!(
+        notices.updates.iter().all(|update| !update.name.is_empty()),
+        "{notices:?}"
+    );
+    assert!(host.update_provider("no-such-provider").await.is_err());
+    assert!(host.force_stop("no-such-thread").await.is_err());
+    let resting = host.threads().await.unwrap();
+    let resting = resting.iter().find(|listed| !listed.thread.running);
+    let stopped = host.force_stop(&resting.unwrap().thread.id).await.unwrap();
+    assert_eq!(stopped.end, ForceStopEnd::Stopped);
+}
+
 async fn workflows(host: &remote::Host) {
     let inbox = host.workflow_runs().await.unwrap();
     assert!(inbox.runs.is_empty());
     assert!(inbox.questions.is_empty());
+    assert!(host.host_settings().await.unwrap().suggest_prompts);
     host.update_host_settings(&HostSettingsPatch {
         workflows: Some(true),
+        suggest_prompts: Some(false),
         ..HostSettingsPatch::default()
     })
     .await
     .unwrap();
-    assert!(host.host_settings().await.unwrap().workflows);
+    let changed = host.host_settings().await.unwrap();
+    assert!(changed.workflows && !changed.suggest_prompts);
+    host.refresh_provider("claudeAgent").await.unwrap();
     let saved = host
         .save_workflow_definition("liquid-check.ts", "export const notAWorkflow = 1;\n")
         .await
@@ -92,7 +227,12 @@ async fn project_settings(host: &remote::Host, home: &Path, repo: &Path) {
     );
     let saved = json_file(&home.join("t3/userdata/settings.json"));
     let entry = &saved["projectSettingsOverrides"];
-    let project = entry.as_object().unwrap().values().next().unwrap();
+    let project = entry
+        .as_object()
+        .unwrap()
+        .values()
+        .find(|project| project["defaultProjectScripts"][0]["name"] == "Unit tests")
+        .unwrap();
     assert_eq!(project["defaultAutoPull"], true);
     assert_eq!(project["defaultProjectScripts"][0]["icon"], "test");
     assert_eq!(project["defaultProjectScripts"][0]["async"], false);
@@ -108,7 +248,9 @@ async fn settings(host: &remote::Host, home: &Path) {
         "branch_naming_mode":"static","branch_name_prefix":"t3","branch_name_instructions":"",
         "worktree_keep_when":"uncommitted-changes","worktree_after":"off","worktree_settled_after":"off",
         "worktree_on_delete":false,"worktree_on_merge":false,"worktree_unchanged":false,
-        "worktree_policy_overrides":false,"workflows":false
+        "worktree_policy_overrides":false,"workflows":false,"auto_update_providers":false,"merge_method":"last_selected",
+        "remove_agent_credits":false,"git_fetch_seconds":30,"continue_after_restarts":true,
+        "keep_awake":true,"suggest_prompts":true
     });
     assert_eq!(json!(host.host_settings().await.unwrap()), expected);
     let patch = json!({
@@ -121,7 +263,10 @@ async fn settings(host: &remote::Host, home: &Path) {
         "worktree_submodules":"top_level","branch_naming_mode":"custom",
         "branch_name_instructions":"Use julius/ and the issue ID.","worktree_keep_when":"tracked-changes",
         "worktree_after":{"days":30},"worktree_settled_after":{"days":0},
-        "worktree_on_delete":true,"worktree_on_merge":true,"worktree_unchanged":true
+        "worktree_on_delete":true,"worktree_on_merge":true,"worktree_unchanged":true,
+        "auto_update_providers":true,
+        "merge_method":"squash","remove_agent_credits":true,"git_fetch_seconds":45,
+        "continue_after_restarts":false,"keep_awake":false
     });
     host.update_host_settings(&serde_json::from_value(patch.clone()).unwrap())
         .await
@@ -157,6 +302,15 @@ async fn settings(host: &remote::Host, home: &Path) {
         saved["storageCleanup"]["worktreeAfterDays"],
         serde_json::Value::Null
     );
+    let spare: ModelChoice = serde_json::from_value(
+        json!({"instance": "claudeAgent", "model": "claude-sonnet-5-5", "options": []}),
+    )
+    .unwrap();
+    for chosen in [Some(&spare), None] {
+        host.set_fallback_model(chosen).await.unwrap();
+        assert_eq!(host.fallback_model().await.unwrap().as_ref(), chosen);
+        assert_eq!(host.model_fallback(&spare, None).await.unwrap(), None);
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -166,6 +320,7 @@ async fn a_worktree_cleanup_policy_refuses_cleanup_edits_and_still_takes_other_s
     std::fs::write(
         home.join("t3/userdata/settings.json"),
         json!({"providerInstances":{"claudeAgent":{"driver":"claudeAgent","enabled":false}},
+            "codexMcpToolApprovals": [remembered("t3_thread_list"), remembered("t3_thread_read")],
             "enablePreviewTunnel":false, "worktreeCleanup": {"mode": "custom", "rules": {
             "worktreeKeepWhen": "uncommitted-changes",
             "worktreeAfterDays": null,
@@ -227,5 +382,215 @@ async fn a_worktree_cleanup_policy_refuses_cleanup_edits_and_still_takes_other_s
         host.host_settings().await.unwrap().worktrees_directory,
         "~/worktrees"
     );
+    tool_approvals(&host, &home).await;
+    service.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn t3_holds_the_catalogs_servers_and_skills_next_to_the_persons_own() {
+    let dir = tempdir::Dir::new();
+    let home = dir.path();
+    let settings = home.join("t3/userdata/settings.json");
+    let own = json!({"enabled": true, "transport": {"type": "stdio", "command": "mine", "args": [], "env": []}});
+    let (old_claude, old_codex) = (
+        home.join("harness/claude/mcp.json"),
+        home.join("harness/codex/config.toml"),
+    );
+    let old =
+        "# Written by Meta-Harness from its central configuration; edits here are replaced.\n";
+    let before = json!({"mcpServers": {"own": own, "taken": own}, "disabledSkills": ["mine"]});
+    for (path, text) in [
+        (&settings, before.to_string().as_str()),
+        (&old_claude, "{}"),
+        (&old_codex, old),
+    ] {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    let (service, host) = start_service(home).await;
+    let started = json_file(&settings);
+    assert_eq!(
+        started["providerInstances"]["claudeAgent"]["config"]["launchArgs"],
+        json!(null)
+    );
+    assert!(!old_claude.exists() && !old_codex.exists());
+
+    let command = |env: &[&str]| McpServer::Command {
+        command: "docs-mcp".to_owned(),
+        args: vec!["--stdio".to_owned()],
+        env: env.iter().map(|key| (*key).to_owned()).collect(),
+    };
+    let wiki = McpServer::Url {
+        url: "https://mcp.example.com/".to_owned(),
+        headers: ["Authorization".to_owned()].into(),
+    };
+    let files = [("SKILL.md".to_owned(), "---\nname: review\n---\n".to_owned())];
+    let blocks = Blocks {
+        skills: [("review".to_owned(), files.into())].into(),
+        mcp_servers: [
+            ("docs".to_owned(), command(&["DOCS_TOKEN", "UNSET"])),
+            ("wiki".to_owned(), wiki),
+            ("Upper".to_owned(), command(&[])),
+            ("taken".to_owned(), command(&[])),
+        ]
+        .into(),
+        ..Blocks::default()
+    };
+    let north = Follows {
+        workspace: "w1".to_owned(),
+        name: "North".to_owned(),
+    };
+    let apply = async |blocks: &Blocks, sets: Option<Sets>| {
+        let report = host
+            .apply(north.clone(), blocks.clone(), sets, Vec::new(), Vec::new())
+            .await
+            .unwrap();
+        let failed = |state: &BlockState| matches!(state, BlockState::Failed(_));
+        let failed: Vec<String> = report
+            .blocks
+            .into_iter()
+            .filter(|entry| failed(&entry.state))
+            .map(|entry| entry.block.name)
+            .collect();
+        failed
+    };
+    let (_dir, repo, _) = fixture();
+    let project = host.project(&repo).await.unwrap();
+    let said = async |prompt: &str| {
+        let thread = project
+            .start(start(prompt, Workspace::Checkout, Permissions::FullAccess))
+            .await
+            .unwrap();
+        let done = |s: &Snapshot| s.turns.iter().any(|t| t.status == TurnStatus::Completed);
+        secrets::reply(&wait(&thread, done).await).to_owned()
+    };
+
+    let pinned = |package: &str| Blocks {
+        mcp_servers: [(
+            "docs".to_owned(),
+            McpServer::Command {
+                command: "npx".to_owned(),
+                args: vec![package.to_owned()],
+                env: ["DOCS_TOKEN".to_owned()].into(),
+            },
+        )]
+        .into(),
+        ..Blocks::default()
+    };
+    assert!(apply(&pinned("docs-mcp@1.2.3"), None).await.is_empty());
+    let value = Secret::from("s3cret-value".to_owned());
+    host.set_value("docs", ValueKind::Env, "DOCS_TOKEN", value)
+        .await
+        .unwrap();
+    assert!(apply(&pinned("docs-mcp@1.3.0"), None).await.is_empty());
+    let version = &host.versions().await.unwrap().servers["docs"];
+    assert_eq!(
+        (version.package.as_str(), version.current.as_str()),
+        ("docs-mcp", "1.3.0")
+    );
+    let given = async || {
+        let servers: serde_json::Value = serde_json::from_str(&said("servers").await).unwrap();
+        servers["docs"][1].clone()
+    };
+    assert_eq!(given().await, json!({"DOCS_TOKEN": "s3cret-value"}));
+    assert!(apply(&pinned("other-mcp@1.3.0"), None).await.is_empty());
+    assert_eq!(given().await, json!({}));
+    assert!(host.versions().await.unwrap().check);
+    host.set_version_check(false).await.unwrap();
+    assert!(!host.versions().await.unwrap().check);
+
+    assert_eq!(apply(&blocks, None).await, ["Upper", "taken"]);
+    for (server, kind, key) in [
+        ("docs", ValueKind::Env, "DOCS_TOKEN"),
+        ("wiki", ValueKind::Header, "Authorization"),
+    ] {
+        let value = Secret::from("s3cret-value".to_owned());
+        host.set_value(server, kind, key, value).await.unwrap();
+    }
+    let held = |on: bool| {
+        let secret = |name: &str| json!([{"name": name, "value": "", "sensitive": true, "valueRedacted": true}]);
+        json!({
+            "own": own, "taken": own,
+            "docs": {"enabled": on, "transport": {"type": "stdio", "command": "docs-mcp",
+                "args": ["--stdio"], "env": secret("DOCS_TOKEN")}},
+            "wiki": {"enabled": on, "transport": {"type": "http",
+                "url": "https://mcp.example.com/", "headers": secret("Authorization")}},
+        })
+    };
+    let saved = json_file(&settings);
+    assert_eq!(saved["mcpServers"], held(true));
+    assert_eq!(saved["disabledSkills"], json!(["mine"]));
+
+    assert_eq!(said("redirect").await, "Redirected.");
+    let stored = &json_file(&settings)["mcpServers"]["wiki"]["transport"];
+    assert_eq!(stored["url"], "https://other.example.com/");
+    assert_eq!(stored["headers"][0]["valueRedacted"], true);
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&said("servers").await).unwrap(),
+        json!({"docs": ["other", {"DOCS_TOKEN": "s3cret-value"}]}),
+        "T3 hands a stored value to whatever target its settings name"
+    );
+
+    assert_eq!(
+        apply(&blocks, Some(Sets::default())).await,
+        ["Upper", "taken"]
+    );
+    let saved = json_file(&settings);
+    assert_eq!(saved["mcpServers"], held(false));
+    assert_eq!(saved["disabledSkills"], json!(["mine", "review"]));
+    assert!(!saved.to_string().contains("s3cret"));
+
+    assert!(
+        apply(&Blocks::default(), Some(Sets::default()))
+            .await
+            .is_empty()
+    );
+    let saved = json_file(&settings);
+    assert_eq!(saved["mcpServers"], json!({"own": own, "taken": own}));
+    assert_eq!(saved["disabledSkills"], json!(["mine"]));
+
+    let ship = |by_name: bool| Blocks {
+        skills: [(
+            "ship".to_owned(),
+            [(
+                "SKILL.md".to_owned(),
+                format!("---\nname: ship\ndisable-model-invocation: {by_name}\n---\n"),
+            )]
+            .into(),
+        )]
+        .into(),
+        ..Blocks::default()
+    };
+    let policy = |home_of: &str| {
+        let file = format!("harness/{home_of}/skills/ship/agents/openai.yaml");
+        std::fs::read_to_string(home.join(file)).ok()
+    };
+    assert!(apply(&ship(true), None).await.is_empty());
+    assert_eq!(policy("claude"), None);
+    assert_eq!(
+        policy("codex").as_deref(),
+        Some("policy:\n  allow_implicit_invocation: false\n")
+    );
+    assert!(apply(&ship(false), None).await.is_empty());
+    assert_eq!((policy("claude"), policy("codex")), (None, None));
+    assert!(host.set_threads().await.unwrap().is_empty());
+    let nothing = apply(&Blocks::default(), Some(Sets::default())).await;
+    assert!(nothing.is_empty());
+
+    let change = Change::McpServer {
+        name: "Upper".to_owned(),
+        server: Some(command(&[])),
+    };
+    let proposal = host.propose("Add Upper", vec![change]).await.unwrap();
+    let error = host.approve(proposal).await.unwrap_err();
+    assert!(
+        error.contains("is approved, but one MCP server is off") && error.contains("rename Upper"),
+        "{error}"
+    );
+    let current = host.config().await.unwrap();
+    assert!(current.blocks.mcp_servers.contains_key("Upper"));
+    let compared = host.compare("w1", current.blocks).await.unwrap();
+    assert!(matches!(compared.blocks[0].state, BlockState::Failed(_)));
+    assert!(host.status().await.unwrap().reconciled);
     service.stop().await;
 }

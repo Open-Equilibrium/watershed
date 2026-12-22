@@ -9,15 +9,18 @@ import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/agent_hosts/agent_hosts.dart';
 import 'package:liquid/src/app.dart';
 import 'package:liquid/src/controls.dart';
+import 'package:liquid/src/entry_switch.dart';
 import 'package:liquid/src/launch.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/capabilities.dart';
 import 'package:liquid/src/rust/api/github.dart';
 import 'package:liquid/src/rust/api/hosts.dart';
+import 'package:liquid/src/rust/api/thread_tools.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/shortcuts/keymap.dart';
 import 'package:liquid/src/shortcuts/shortcut_store.dart';
 import 'package:liquid/src/theme/icons.dart';
+import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/workspaces.dart';
 
 import 'fake_backend.dart';
@@ -95,17 +98,84 @@ class FakeLinks implements AgentHostLinks {
   final List<(String?, BridgeFollows)> followed;
 
   @override
-  Future<BridgeFollows?> follows(String? address) async {
+  Future<BridgeFollows?> follows(String? address, {String? environment}) async {
     final reported = hostFollows[address];
     await reading?.call();
     return reported;
   }
 
   @override
-  Future<void> follow(String? address, BridgeFollows follows) async {
+  String? environmentOf(String? address) => environments[address];
+
+  final environments = <String?, String>{};
+
+  void _reached(String? address, String? environment) {
+    if (environment != null && environment != environmentOf(address)) {
+      throw StateError('another host');
+    }
+  }
+
+  @override
+  Future<void> follow(
+    String? address,
+    BridgeFollows follows, {
+    String? environment,
+  }) async {
+    _reached(address, environment);
     followed.add((address, follows));
     hostFollows[address] = follows;
   }
+
+  final versionChecks = <String?, bool>{};
+  Object? versionCheckError;
+
+  @override
+  Future<List<BridgeServerTools>> serverTools(
+    String? address, {
+    String? environment,
+  }) async => const [];
+
+  @override
+  Future<BridgeServerTools> lookUpTools(
+    String? address,
+    String server, {
+    String? environment,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<BridgeVersions> versions(
+    String? address, {
+    String? environment,
+  }) async => BridgeVersions(
+    check: versionChecks[address] ?? (throw StateError('no answer')),
+    servers: const [],
+  );
+
+  @override
+  Future<void> setVersionCheck(
+    String? address, {
+    required bool on,
+    String? environment,
+  }) async {
+    _reached(address, environment);
+    if (versionCheckError case final error?) throw error;
+    versionChecks[address] = on;
+  }
+
+  @override
+  Future<List<String>> fixVersion(
+    String? address,
+    String server, {
+    String? environment,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<BridgeFollowedSets> sets(String? address, {String? environment}) =>
+      throw UnimplementedError();
+
+  @override
+  Future<Map<String, int>> setThreads(String? address, {String? environment}) =>
+      throw UnimplementedError();
 
   final Future<String?> Function(String? address)? starting;
 
@@ -128,14 +198,17 @@ class FakeLinks implements AgentHostLinks {
     BridgeFollows follows,
     BridgeCapabilities desired,
     List<BridgeBlock> overwrite,
-  ) async => const BridgeApplyReport(blocks: [], values: []);
+    List<BridgeBlock> leave, {
+    String? environment,
+  }) async => const BridgeApplyReport(blocks: [], values: []);
 
   @override
   Future<BridgeApplyReport> compare(
     String? address,
     String workspace,
-    BridgeCapabilities desired,
-  ) async => const BridgeApplyReport(blocks: [], values: []);
+    BridgeCapabilities desired, {
+    String? environment,
+  }) async => const BridgeApplyReport(blocks: [], values: []);
 
   @override
   Future<BridgeGitHubStatus> githubStatus(String? address) async =>
@@ -145,7 +218,10 @@ class FakeLinks implements AgentHostLinks {
       );
 
   @override
-  Future<BridgeCapabilities> current(String? address) async =>
+  Future<BridgeCapabilities> current(
+    String? address, {
+    String? environment,
+  }) async =>
       const BridgeCapabilities(instructions: [], skills: [], mcpServers: []);
 
   @override
@@ -154,6 +230,7 @@ class FakeLinks implements AgentHostLinks {
     String file,
     String text, {
     required bool mcpServer,
+    String? environment,
   }) => throw UnimplementedError();
 
   @override
@@ -618,6 +695,98 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('each connected host has its own switch for the daily version '
+      'check, and one it refuses goes back', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final hosts = controller(settings: const AgentHostsSettings([mini]));
+    final links = hosts.links as FakeLinks
+      ..versionChecks.addAll({null: true, remote: false});
+    await show(tester, hosts);
+    Matcher on(bool on) =>
+        isSemantics(hasToggledState: true, isToggled: on, isEnabled: true);
+    Finder check(String host) =>
+        find.bySemanticsLabel('Check for new versions on $host');
+
+    expectOne(
+      find.textContaining(
+        'It sends only the package names, to the registry this host uses.',
+      ),
+    );
+    expect(tester.getSemantics(check('This Mac')), on(true));
+    expect(tester.getSemantics(check('Studio mini')), on(false));
+    await tap(tester, check('Studio mini'));
+    expect(links.versionChecks, {null: true, remote: true});
+    expect(tester.getSemantics(check('Studio mini')), on(true));
+
+    links.versionCheckError = StateError('locked');
+    await tap(tester, check('This Mac'));
+    expect(tester.getSemantics(check('This Mac')), on(true));
+    expectOne(
+      find.textContaining(
+        'Liquid did not change the version check on This Mac',
+      ),
+    );
+
+    bridge.reaches[remote] = BridgeReach.offline;
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getSemantics(check('Studio mini')),
+      isSemantics(isToggled: true, isEnabled: false),
+    );
+    semantics.dispose();
+  });
+
+  testWidgets('two hosts that report one name each keep their own switch for '
+      'the version check', (tester) async {
+    const twin = 'http://192.168.1.21:7350';
+    final hosts = controller(
+      settings: const AgentHostsSettings([
+        mini,
+        SavedAgentHost(name: 'Studio mini', address: twin, client: 'client-2'),
+      ]),
+    );
+    final links = hosts.links as FakeLinks
+      ..versionChecks.addAll({remote: true, twin: true});
+    bridge.reaches[twin] = BridgeReach.connected;
+    await show(tester, hosts);
+    await tap(tester, find.byKey(const Key('version check $twin')));
+    expect(links.versionChecks, containsPair(remote, true));
+    expect(links.versionChecks, containsPair(twin, false));
+  });
+
+  testWidgets('a change meant for one host never reaches the host that '
+      'replaced it, whose own switch is read', (tester) async {
+    final hosts = controller(settings: const AgentHostsSettings([mini]));
+    final links = hosts.links as FakeLinks
+      ..versionChecks.addAll({null: true, remote: true})
+      ..environments[remote] = 'env-old';
+    await show(tester, hosts);
+    EntrySwitch check() => tester.widget<EntrySwitch>(
+      find.byKey(const Key('version check $remote')),
+    );
+    await tap(tester, follows(remote));
+    await tap(tester, inMenu('Studio North'));
+
+    links
+      ..environments[remote] = 'env-new'
+      ..versionChecks[remote] = true;
+    await tap(
+      tester,
+      find.widgetWithText(PrimaryButton, 'Follow Studio North'),
+    );
+    expect(followed, isEmpty);
+    await tap(tester, find.byWidget(check()));
+    expect(links.versionChecks[remote], isTrue);
+
+    links.versionChecks[remote] = false;
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pumpAndSettle();
+    expect(check().on, isFalse);
+    await tap(tester, find.byWidget(check()));
+    expect(links.versionChecks[remote], isTrue);
+  });
+
   testWidgets('a row shows the Capabilities result it is given, with the '
       'host’s message and Retry', (tester) async {
     final hosts = controller(settings: const AgentHostsSettings([mini]));
@@ -639,6 +808,28 @@ void main() {
     expectOne(find.text('permission denied (os error 13)'));
     await tap(tester, find.widgetWithText(SecondaryButton, 'Retry'));
     expect(retried, 1);
+  });
+
+  testWidgets('a host whose sets would be lost says so in warning and gets the '
+      'Capabilities on Apply', (tester) async {
+    final hosts = controller(settings: const AgentHostsSettings([mini]));
+    var applied = 0;
+    await show(tester, hosts);
+    hosts.capabilitiesResults.value = {
+      remote: CapabilitiesResult(
+        'Capabilities not applied',
+        message: '2 capability sets are not taken over.',
+        apply: () => applied++,
+      ),
+    };
+    await tester.pumpAndSettle();
+
+    final warning = find.text('2 capability sets are not taken over.');
+    final color = tester.element(warning).ws.warning;
+    expect(tester.widget<Text>(warning).style!.color, color);
+    expectNone(find.widgetWithText(SecondaryButton, 'Retry'));
+    await tap(tester, find.widgetWithText(SecondaryButton, 'Apply'));
+    expect(applied, 1);
   });
 
   test('a paired host that follows no Workspace follows the one it was paired '
@@ -672,6 +863,18 @@ void main() {
 
     expect(followed, [(remote, studio), (null, hiring)]);
     expect(hosts.followsOf(null), hiring);
+  });
+
+  test('a host that replaces another one while that is read is not made to '
+      'follow its Workspace', () async {
+    late final FakeLinks links;
+    reading = () async => links.environments[remote] = 'env-new';
+    final hosts = controller(settings: const AgentHostsSettings([mini]));
+    links = hosts.links as FakeLinks..environments[remote] = 'env-old';
+    hostFollows.clear();
+
+    await expectLater(hosts.refreshFollows(remote), throwsStateError);
+    expect(followed, isEmpty);
   });
 
   test('a Workspace chosen while the host is being read is not replaced by '

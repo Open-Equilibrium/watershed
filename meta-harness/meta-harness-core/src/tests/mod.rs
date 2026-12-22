@@ -1,36 +1,54 @@
 mod account;
+mod activity;
 mod agents;
 mod apply;
+mod arrival;
 mod attachments;
 mod capabilities;
 mod carry;
 mod check;
 mod client;
+mod command_output;
 mod composer;
 mod config;
 mod details;
 mod fake_t3;
 mod git;
+mod github_accounts;
 mod handoff;
 mod homes;
 mod host;
+mod host_notices;
 mod host_settings;
 mod hosts;
 mod html_render;
+mod instruction_sources;
 mod issue;
 mod lineage;
 mod listener;
+mod notices;
 mod projection;
 mod pull_request;
+mod queue;
+#[cfg(unix)]
+mod relay;
 mod remote;
 mod repositories;
 mod repository;
+mod scheduled_tasks;
 mod secrets;
+mod setup_retry;
 mod statistics;
 mod t3_server;
 mod thread;
+mod thread_sets;
+mod timeline;
 mod timeouts;
+mod tool_approvals;
+mod tools;
 mod usage;
+#[cfg(unix)]
+mod versions;
 mod visible;
 mod workflows;
 
@@ -92,6 +110,15 @@ pub(super) fn put(path: impl AsRef<Path>, text: impl AsRef<[u8]>) {
 
 pub(super) fn read(path: &Path) -> String {
     std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
+#[cfg(unix)]
+pub(super) fn ended(pid: &str) -> bool {
+    let shown = std::process::Command::new("ps")
+        .args(["-o", "stat=", "-p", pid])
+        .output();
+    let state = String::from_utf8(shown.unwrap().stdout).unwrap();
+    state.trim().is_empty() || state.starts_with('Z')
 }
 
 #[cfg(unix)]

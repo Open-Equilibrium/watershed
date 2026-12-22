@@ -4,12 +4,26 @@ import 'dart:convert';
 import 'package:flterm/flterm.dart' show TerminalController;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/widgets.dart' show FocusNode;
 
 import '../rust/api/terminal.dart';
 import '../session/backend.dart';
 
+String? terminalNumber(String id) =>
+    RegExp(r'^term(?:inal)?-(\d+)').firstMatch(id)?.group(1);
+
+String terminalLabel(String id) {
+  final number = terminalNumber(id);
+  return number == null ? id : 'Terminal $number';
+}
+
 class ThreadTerminal {
-  ThreadTerminal(this.id, this._session, {required this.onError}) {
+  ThreadTerminal(
+    this.id,
+    this._session, {
+    required this.onError,
+    required this.onExit,
+  }) {
     controller
       ..onOutput = _typed
       ..onResize = (cols, rows) => unawaited(resize(cols, rows));
@@ -18,32 +32,61 @@ class ThreadTerminal {
   final String id;
   final SessionBackend _session;
   final ValueChanged<String> onError;
+  final VoidCallback onExit;
   final TerminalController controller = TerminalController();
+  final focus = FocusNode(debugLabel: 'terminal');
+  final finding = ValueNotifier(false);
 
-  static const _cols = 80;
-  static const _rows = 24;
+  void find(String query) {
+    controller.search.search(query);
+    if (query.isNotEmpty) controller.search.next();
+  }
+
+  void stepFind(int by) =>
+      by > 0 ? controller.search.previous() : controller.search.next();
+
+  void closeFind() {
+    finding.value = false;
+    controller.search.clear();
+    focus.requestFocus();
+  }
+
+  String get findLabel {
+    final search = controller.search;
+    if (search.query == null) return '';
+    final selected = search.selectedIndex;
+    final total = search.totalMatches;
+    return '${selected == null ? 0 : total - selected}/$total';
+  }
+
+  var _cols = 80;
+  var _rows = 24;
 
   StreamSubscription<BridgeTerminalEvent>? _events;
   final _pending = <Uint8List>[];
   bool _shown = false;
+  bool _opened = false;
+  bool _attached = false;
+  bool _closed = false;
   bool _disposed = false;
 
-  String get label {
-    final number = RegExp(r'^term(?:inal)?-(\d+)').firstMatch(id)?.group(1);
-    return number == null ? id : 'Terminal $number';
-  }
+  String get label => terminalLabel(id);
 
-  Future<void> open() async {
-    try {
-      await _session.terminalOpen(id, cols: _cols, rows: _rows);
-    } on Object catch (error) {
-      onError('$label did not open: $error');
-      return;
+  Future<void> attach() async {
+    if (_attached) return;
+    _attached = true;
+    if (!_opened) {
+      try {
+        await _session.terminalOpen(id, cols: _cols, rows: _rows);
+      } on Object catch (error) {
+        _attached = false;
+        onError('$label did not open: $error');
+        return;
+      }
+      _opened = true;
+      if (_closed) return _stop();
     }
-    if (_disposed) {
-      await _stop();
-      return;
-    }
+    if (!_attached || _disposed || _events != null) return;
     _events = _session
         .terminalEvents(id, cols: _cols, rows: _rows)
         .listen(
@@ -53,6 +96,9 @@ class ThreadTerminal {
   }
 
   Future<void> resize(int cols, int rows) async {
+    _cols = cols;
+    _rows = rows;
+    if (!_attached) return;
     try {
       await _session.terminalResize(id, cols: cols, rows: rows);
     } on Object catch (error) {
@@ -60,7 +106,14 @@ class ThreadTerminal {
     }
   }
 
+  void detach() {
+    _attached = false;
+    unawaited(_events?.cancel());
+    _events = null;
+  }
+
   Future<void> close() async {
+    _closed = true;
     dispose();
     await _stop();
   }
@@ -75,9 +128,14 @@ class ThreadTerminal {
 
   void dispose() {
     _disposed = true;
-    unawaited(_events?.cancel());
-    _events = null;
-    SchedulerBinding.instance.addPostFrameCallback((_) => controller.dispose());
+    detach();
+    SchedulerBinding.instance
+      ..addPostFrameCallback((_) {
+        controller.dispose();
+        focus.dispose();
+        finding.dispose();
+      })
+      ..scheduleFrame();
   }
 
   void _show(BridgeTerminalEvent event) {
@@ -91,9 +149,10 @@ class ThreadTerminal {
         controller.clear();
       case BridgeTerminalKind.error:
         onError('$label failed: ${event.text}');
-      case BridgeTerminalKind.exited ||
-          BridgeTerminalKind.closed ||
-          BridgeTerminalKind.activity:
+      case BridgeTerminalKind.exited:
+        onExit();
+        return;
+      case BridgeTerminalKind.closed || BridgeTerminalKind.activity:
         break;
     }
     final printed =

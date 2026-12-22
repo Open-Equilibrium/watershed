@@ -84,6 +84,17 @@ Future<String?> defaultRef(GitBackend git) async => (await git.refs(
   limit: 200,
 )).refs.where((ref) => ref.default_).firstOrNull?.name;
 
+Duration pullRequestInterval(List<BridgePullRequestCheck> checks) => Duration(
+  seconds:
+      checks.isEmpty ||
+          checks.any(
+            (check) =>
+                check.status == 'pending' || check.status == 'action-required',
+          )
+      ? 45
+      : 60,
+);
+
 class GitState {
   GitState(this._git, {required this.onError}) {
     _watch = _git.watch().listen((next) {
@@ -144,16 +155,8 @@ class GitState {
   void _schedulePullRequest() {
     _pullTimer?.cancel();
     if (_followed?.state != 'open') return;
-    final checks =
-        pullRequest.value?.checks ?? const <BridgePullRequestCheck>[];
-    final waiting =
-        checks.isEmpty ||
-        checks.any(
-          (check) =>
-              check.status == 'pending' || check.status == 'action-required',
-        );
     _pullTimer = Timer(
-      Duration(seconds: waiting ? 45 : 60),
+      pullRequestInterval(pullRequest.value?.checks ?? const []),
       () => unawaited(readPullRequest()),
     );
   }

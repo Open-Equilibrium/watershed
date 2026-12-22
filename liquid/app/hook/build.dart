@@ -4,6 +4,7 @@ import 'package:flutter_rust_bridge_hooks/flutter_rust_bridge_hooks.dart';
 import 'package:logging/logging.dart';
 
 const bridgeInputs = [
+  '../../.cargo/config.toml',
   '../../Cargo.lock',
   '../../Cargo.toml',
   '../liquid-app-layout/Cargo.toml',

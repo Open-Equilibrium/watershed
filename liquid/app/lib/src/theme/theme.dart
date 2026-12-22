@@ -1,15 +1,18 @@
 import 'package:flutter/material.dart';
 
+import 'look.dart';
 import 'tokens.g.dart';
 
 @immutable
 class WsTheme extends ThemeExtension<WsTheme> {
-  const WsTheme(this.palette);
+  const WsTheme(this.palette, [this.look = const Look()]);
 
   final WsPalette palette;
+  final Look look;
 
   @override
-  WsTheme copyWith({WsPalette? palette}) => WsTheme(palette ?? this.palette);
+  WsTheme copyWith({WsPalette? palette, Look? look}) =>
+      WsTheme(palette ?? this.palette, look ?? this.look);
 
   @override
   WsTheme lerp(WsTheme? other, double t) => t < 0.5 ? this : (other ?? this);
@@ -17,12 +20,16 @@ class WsTheme extends ThemeExtension<WsTheme> {
 
 extension WsThemeContext on BuildContext {
   WsPalette get ws => Theme.of(this).extension<WsTheme>()!.palette;
+
+  Look get look => Theme.of(this).extension<WsTheme>()!.look;
 }
 
-ThemeData liquidTheme(Brightness brightness) {
-  final palette = brightness == Brightness.dark
-      ? WsPalette.dark
-      : WsPalette.light;
+ThemeData liquidTheme(Brightness brightness, [Look look = const Look()]) {
+  final dark = brightness == Brightness.dark;
+  final palette = look.contrasted(
+    dark ? WsPalette.dark : WsPalette.light,
+    dark: dark,
+  );
   TextStyle style(
     double size,
     double lineHeight,
@@ -36,6 +43,7 @@ ThemeData liquidTheme(Brightness brightness) {
   );
   return ThemeData(
     brightness: brightness,
+    fontFamily: look.interfaceFont.isEmpty ? null : look.interfaceFont,
     scaffoldBackgroundColor: palette.card,
     colorScheme: ColorScheme.fromSeed(
       seedColor: palette.accent,
@@ -148,7 +156,7 @@ ThemeData liquidTheme(Brightness brightness) {
         palette.text,
       ),
     ),
-    extensions: [WsTheme(palette)],
+    extensions: [WsTheme(palette, look)],
   );
 }
 
@@ -179,21 +187,28 @@ BoxDecoration ruledBox(WsPalette ws, [Color? fill]) => BoxDecoration(
 TextStyle smallStyle(Color color, [FontWeight? weight]) =>
     TextStyle(fontSize: WsMetrics.fsSmall, fontWeight: weight, color: color);
 
+TextStyle captionStyle(
+  Color color, {
+  double line = WsMetrics.lhSmall,
+  FontWeight? weight,
+}) => smallStyle(color, weight).copyWith(height: line / WsMetrics.fsSmall);
+
 TextStyle compactStyle(Color color, [FontWeight? weight]) =>
     TextStyle(fontSize: WsMetrics.fsCompact, fontWeight: weight, color: color);
 
 TextStyle uiStyle(Color color, [FontWeight? weight]) =>
     TextStyle(fontSize: WsMetrics.fsUi, fontWeight: weight, color: color);
 
-TextStyle monoStyle(BuildContext context, {Color? color}) => TextStyle(
-  fontFamily: 'Menlo',
-  fontFamilyFallback: WsMetrics.fontMono,
-  fontSize: WsMetrics.fsMono,
-  height: WsMetrics.lhMono / WsMetrics.fsMono,
-  color: color ?? context.ws.text,
-);
+TextStyle monoStyle(BuildContext context, {Color? color}) {
+  final fonts = context.look.codeFonts;
+  return TextStyle(
+    fontFamily: fonts.first,
+    fontFamilyFallback: fonts,
+    fontSize: context.look.used(LookFont.code).size,
+    height: WsMetrics.lhMono / WsMetrics.fsMono,
+    color: color ?? context.ws.text,
+  );
+}
 
-TextStyle codeStyle(BuildContext context) => monoStyle(context).copyWith(
-  fontSize: WsMetrics.fsCode,
-  height: WsMetrics.lhCode / WsMetrics.fsCode,
-);
+TextStyle codeStyle(BuildContext context) =>
+    monoStyle(context).copyWith(height: WsMetrics.lhCode / WsMetrics.fsCode);

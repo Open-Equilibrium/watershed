@@ -64,9 +64,27 @@ pub struct HostResources {
     pub disk_total_bytes: Option<u64>,
 }
 
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Delivery {
+    #[default]
+    Queue,
+    SteerOrStart,
+}
+
+impl Delivery {
+    pub(crate) fn mode(self) -> &'static str {
+        match self {
+            Self::Queue => "queue",
+            Self::SteerOrStart => "auto",
+        }
+    }
+}
+
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RunStatus {
     Never,
+    Queued,
     Running,
     Succeeded,
     Failed,
@@ -99,6 +117,8 @@ pub struct Automation {
     pub next_run_ms: Option<u64>,
     pub last_run: RunStatus,
     pub blocked_by_policy: Option<String>,
+    #[serde(default)]
+    pub delivery: Option<Delivery>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
@@ -108,8 +128,18 @@ pub enum Pace {
     Under,
 }
 
-#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq)]
 pub struct UsageWindow {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub kind: String,
+    #[serde(default)]
+    pub used_percent: f64,
+    #[serde(default)]
+    pub duration_mins: Option<u64>,
+    #[serde(default)]
+    pub window_end_ms: Option<u64>,
     pub label: String,
     pub remaining_percent: i64,
     pub resets_at_ms: Option<u64>,
@@ -117,9 +147,11 @@ pub struct UsageWindow {
     pub window_left_percent: Option<i64>,
 }
 
-#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq)]
 pub struct UsageLimits {
     pub notice: Option<String>,
+    #[serde(default)]
+    pub needs_access: bool,
     pub windows: Vec<UsageWindow>,
 }
 
@@ -146,12 +178,16 @@ pub(crate) fn automations(list: &Value, thread: &str) -> Vec<Automation> {
     bound(list, thread).filter_map(routine).collect()
 }
 
-fn bound<'a>(list: &'a Value, thread: &'a str) -> impl Iterator<Item = &'a Value> {
+pub(crate) fn bound<'a>(list: &'a Value, thread: &'a str) -> impl Iterator<Item = &'a Value> {
     list["tasks"]
         .as_array()
         .into_iter()
         .flatten()
         .filter(move |t| t["threadId"] == thread)
+}
+
+fn continues(task: &Value) -> bool {
+    matches!(task["threadMode"].as_str(), None | Some("continue"))
 }
 
 pub(crate) fn routine(t: &Value) -> Option<Automation> {
@@ -181,12 +217,18 @@ pub(crate) fn routine(t: &Value) -> Option<Automation> {
         enabled: t["enabled"].as_bool().unwrap_or_default(),
         next_run_ms: millis(&t["nextRunAt"]),
         last_run: match t["lastRunStatus"].as_str() {
+            Some("succeeded") if t["lastRunQueued"] == true => RunStatus::Queued,
+            Some("succeeded") if t["lastRunInProgress"] == true => RunStatus::Running,
             Some("running") => RunStatus::Running,
             Some("succeeded") => RunStatus::Succeeded,
             Some("failed") => RunStatus::Failed,
             _ => RunStatus::Never,
         },
         blocked_by_policy: t["blockedByPolicy"].as_str().map(str::to_owned),
+        delivery: continues(t).then(|| match t["sendMode"].as_str() {
+            Some("auto") => Delivery::SteerOrStart,
+            _ => Delivery::Queue,
+        }),
     })
 }
 
@@ -207,6 +249,7 @@ pub(crate) fn usage_limits(config: &Value, instance: &str, now_ms: u64) -> Optio
         .collect();
     Some(UsageLimits {
         notice: notice(limits),
+        needs_access: limits["needsUsageAccess"] == true,
         windows,
     })
 }
@@ -242,6 +285,11 @@ fn usage_window(window: &Value, now_ms: u64) -> Option<UsageWindow> {
             (at.saturating_sub(now_ms) as f64 / (minutes as f64 * 60_000.0)).min(1.0)
         });
     Some(UsageWindow {
+        id: window["id"].as_str().unwrap_or_default().to_owned(),
+        kind: window["kind"].as_str().unwrap_or_default().to_owned(),
+        used_percent: used,
+        duration_mins: window["windowDurationMins"].as_u64(),
+        window_end_ms: resets_at,
         label: window["label"].as_str()?.to_owned(),
         remaining_percent: (100.0 - used).round() as i64,
         resets_at_ms: resets_at.filter(|at| *at > now_ms),
@@ -260,7 +308,13 @@ fn pace(gap: f64) -> Pace {
     }
 }
 
-fn schedule_json(schedule: &Schedule) -> Value {
+pub(crate) fn webhook(task: &Value) -> Option<String> {
+    let endpoint = &task["webhook"];
+    let address = endpoint["url"].as_str().or(endpoint["path"].as_str());
+    address.map(str::to_owned)
+}
+
+pub(crate) fn schedule_json(schedule: &Schedule) -> Value {
     match schedule.kind {
         ScheduleKind::Interval => json!({"type": "interval", "everyMs": schedule.every_ms}),
         ScheduleKind::FixedTime if schedule.weekdays.is_empty() => {
@@ -313,6 +367,7 @@ impl Thread {
                     "projectId": project,
                     "threadId": self.id,
                     "threadMode": "continue",
+                    "sendMode": routine.delivery.mode(),
                     "workspaceStrategy": {"type": "root"},
                     "modelSelection": agent.model.to_t3(),
                     "runtimeMode": agent.permissions.mode(),
@@ -326,11 +381,27 @@ impl Thread {
                 .as_str()
                 .ok_or("T3 saved the routine without an id")?
                 .to_owned(),
-            webhook: task["webhook"]["url"]
-                .as_str()
-                .or_else(|| task["webhook"]["path"].as_str())
-                .map(str::to_owned),
+            webhook: webhook(task),
         })
+    }
+
+    pub(crate) async fn set_delivery(&self, id: &str, delivery: Delivery) -> Result<(), String> {
+        let list = self.task_list().await?;
+        let task = bound(&list, &self.id)
+            .find(|task| task["id"] == id)
+            .ok_or("This thread no longer has that automation.")?;
+        if !continues(task) {
+            return Err("Only an automation that continues this thread has a delivery.".to_owned());
+        }
+        let mut saved = crate::agents::routine_copy(task);
+        for key in ["threadId", "projectId", "threadMode", "creationSource"] {
+            if let Some(value) = task.get(key) {
+                saved[key] = value.clone();
+            }
+        }
+        saved["sendMode"] = json!(delivery.mode());
+        saved["requireExisting"] = json!(true);
+        self.store_routine(&saved).await.map(|_| ())
     }
 
     pub(crate) async fn remove_routine(&self, id: &str) -> Result<(), String> {
@@ -341,26 +412,57 @@ impl Thread {
     }
 
     pub(crate) async fn routine_tasks(&self) -> Result<Vec<Value>, String> {
-        let list = self
-            .client
-            .first("scheduledTasks.subscribe")
-            .await?
-            .ok_or("T3 sent no routines")?;
-        Ok(bound(&list, &self.id)
+        Ok(bound(&self.task_list().await?, &self.id)
             .map(crate::agents::routine_copy)
             .collect())
     }
 
+    async fn task_list(&self) -> Result<Value, String> {
+        self.client
+            .first("scheduledTasks.subscribe")
+            .await?
+            .ok_or("T3 sent no routines".to_owned())
+    }
+
+    pub(crate) async fn remove_sent_routines(&self, sent: &[Value]) -> Result<(), String> {
+        for routine in self.routine_tasks().await? {
+            if sent.contains(&routine) {
+                self.remove_routine(routine["id"].as_str().unwrap_or_default())
+                    .await?;
+            } else {
+                eprintln!(
+                    "meta: the routine {} of the moved thread {} was changed after it was sent \
+                     and stays on this host",
+                    routine["title"], self.id
+                );
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) async fn save_routine(&self, copy: &Value, existing: bool) -> Result<Value, String> {
+        let mut task = self.bind_routine(copy);
+        if existing {
+            task["requireExisting"] = json!(true);
+        }
+        let saved = self.store_routine(&task).await?;
+        Ok(crate::agents::routine_copy(&saved))
+    }
+
+    pub(crate) fn bind_routine(&self, copy: &Value) -> Value {
         let mut task = copy.clone();
         task["threadId"] = json!(self.id);
         task["projectId"] = self.state().projection.thread["projectId"].clone();
         task["threadMode"] = json!("continue");
-        if existing {
-            task["requireExisting"] = json!(true);
-        }
-        let answer = self.client.call("scheduledTasks.upsert", task).await?;
-        Ok(crate::agents::routine_copy(&answer["task"]))
+        task
+    }
+
+    pub(crate) async fn store_routine(&self, task: &Value) -> Result<Value, String> {
+        let answer = self
+            .client
+            .call("scheduledTasks.upsert", task.clone())
+            .await?;
+        Ok(answer["task"].clone())
     }
 
     pub(crate) async fn rebind_routines(&self, to: &Thread) -> Result<(), String> {

@@ -238,6 +238,7 @@ fn an_agent_thread_asks_and_the_person_allows_denies_or_revokes_it() {
     let space = Space::new("grant-bridge");
     let profile = AgentProfileId::new("scribe");
     let asked = |thread: &str| BridgeAgentGrant {
+        host: "desk".into(),
         thread: thread.into(),
         profile: "scribe".into(),
         role: None,
@@ -247,7 +248,7 @@ fn an_agent_thread_asks_and_the_person_allows_denies_or_revokes_it() {
     };
     for thread in ["thread-b", "thread-a"] {
         let refused = space
-            .with_core(|core| core.agent_actor(thread, Some(&profile), &mut Vec::new()))
+            .with_core(|core| core.agent_actor("desk", thread, Some(&profile), &mut Vec::new()))
             .unwrap();
         assert_eq!(refused.unwrap_err().code, "no_grant");
     }
@@ -257,9 +258,18 @@ fn an_agent_thread_asks_and_the_person_allows_denies_or_revokes_it() {
     let (thread, area) = ("thread-b".to_owned(), Some(space.area.clone()));
     let allow = (edit.clone(), area.clone(), Some(9_000));
     space
-        .allow_agent_grant(thread.clone(), "scribe".into(), allow.0, allow.1, allow.2)
+        .allow_agent_grant(
+            "desk".into(),
+            thread.clone(),
+            "scribe".into(),
+            allow.0,
+            allow.1,
+            allow.2,
+        )
         .unwrap();
-    space.deny_agent_grant("thread-a".into()).unwrap();
+    space
+        .deny_agent_grant("desk".into(), "thread-a".into())
+        .unwrap();
     let denied = BridgeAgentGrant {
         state: BridgeGrantState::Denied,
         ..asked("thread-a")
@@ -272,7 +282,7 @@ fn an_agent_thread_asks_and_the_person_allows_denies_or_revokes_it() {
         ..asked("thread-b")
     };
     assert_eq!(grants(), [denied, allowed]);
-    space.revoke_agent_grant(thread).unwrap();
+    space.revoke_agent_grant("desk".into(), thread).unwrap();
     assert_eq!(grants()[1].state, BridgeGrantState::Revoked);
 }
 

@@ -1,9 +1,13 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/session_card_settings.dart';
+import 'package:liquid/src/entry_switch.dart';
+import 'package:liquid/src/format.dart';
 import 'package:liquid/src/rust/api/details.dart';
 
 import 'card_harness.dart';
 import 'fake_backend.dart';
+import 'focus_kit.dart';
 
 BridgeUsageWindow windowOf(String label, int remaining) =>
     BridgeUsageWindow(label: label, remainingPercent: remaining);
@@ -15,7 +19,10 @@ void main() {
     await pumpCard(
       tester,
       session: FakeSession()
-        ..limits = BridgeUsageLimits(windows: [windowOf('5-hour', 42)]),
+        ..limits = BridgeUsageLimits(
+          needsAccess: false,
+          windows: [windowOf('5-hour', 42)],
+        ),
     );
     expect(find.text('5-hour'), findsNothing);
 
@@ -23,6 +30,7 @@ void main() {
       tester,
       session: FakeSession()
         ..limits = BridgeUsageLimits(
+          needsAccess: false,
           windows: [windowOf('weekly', 15), windowOf('daily', 5)],
         ),
       settings: usageShown,
@@ -33,6 +41,7 @@ void main() {
       tester,
       session: FakeSession()
         ..limits = const BridgeUsageLimits(
+          needsAccess: false,
           notice: 'This account has no subscription limits.',
           windows: [],
         ),
@@ -40,5 +49,61 @@ void main() {
     );
     expect(find.text('Limits'), findsOneWidget);
     expect(find.text('Unavailable'), findsOneWidget);
+  });
+
+  testWidgets('the card shows what is used when Appearance asks for it', (
+    tester,
+  ) async {
+    usageShownAsUsed = true;
+    addTearDown(() => usageShownAsUsed = false);
+    await pumpCard(
+      tester,
+      session: FakeSession()
+        ..limits = BridgeUsageLimits(
+          needsAccess: false,
+          windows: [windowOf('5-hour', 42)],
+        ),
+      settings: usageShown,
+    );
+    expect(find.text('58%'), findsOneWidget);
+    expect(find.text('42%'), findsNothing);
+  });
+
+  testWidgets('Set up in a thread asks for that agent alone, and closing the '
+      'question answers nothing', (tester) async {
+    final session = FakeSession()
+      ..chosen = choiceOf('claude-opus-5-5')
+      ..limits = const BridgeUsageLimits(
+        notice: "Allow usage access to show this agent's limits.",
+        needsAccess: true,
+        windows: [],
+      );
+    final state = await pumpCard(
+      tester,
+      session: session,
+      settings: usageShown,
+    );
+    final host = state.hostOf(null)! as FakeAgentHost;
+    List<String> answers() => [
+      for (final call in host.calls)
+        if (call.startsWith('access ')) call,
+    ];
+    expectNone(find.text('Unavailable'));
+    await tap(tester, find.text('Set up'));
+    expectOne(find.text('Show agent usage?'));
+    expect(find.byType(EntrySwitch), findsOneWidget);
+    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, LogicalKeyboardKey.escape);
+    expectNone(find.text('Show agent usage?'));
+    expect(answers(), isEmpty);
+    await tap(tester, find.text('Set up'));
+    session.limits = BridgeUsageLimits(
+      needsAccess: false,
+      windows: [windowOf('5-hour', 42)],
+    );
+    await tap(tester, find.text('Allow'));
+    expect(answers(), ['access claudeAgent true']);
+    expectNone(find.text('Show agent usage?'));
+    expectOne(find.text('5-hour'));
   });
 }

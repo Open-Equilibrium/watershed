@@ -21,6 +21,7 @@ import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/theme.dart';
 
 import '../test/fake_backend.dart';
+import 'measuring.dart';
 
 const turns = 150;
 const wheelEvents = 400;
@@ -39,18 +40,6 @@ String forecast(int turn) =>
     '</style></head><body><h2>Forecast $turn</h2>'
     '${[for (var day = 0; day < 10; day++) '<div class="day"><span>Day $day</span><span>${12 + day}°</span><div class="bar" style="width:${40 + day * 5}%"></div></div>'].join()}'
     '</body></html>';
-
-double percentile(List<double> sorted, double share) =>
-    sorted[((sorted.length - 1) * share).round()];
-
-Map<String, double> spread(List<double> values) {
-  final sorted = [...values]..sort();
-  return {
-    'p50': percentile(sorted, 0.5),
-    'p95': percentile(sorted, 0.95),
-    'max': sorted.last,
-  };
-}
 
 const answer = '''
 ## Result for step %
@@ -198,6 +187,7 @@ void main() {
   final reports = <String, Object>{};
 
   setUpAll(() async {
+    preventAppNap();
     final stem = RustLib.kDefaultExternalLibraryLoaderConfig.stem;
     await RustLib.init(
       externalLibrary: ExternalLibrary.open(
@@ -305,6 +295,7 @@ void main() {
         'stream_events': sent,
         'farthest_px': farthest,
         'event_to_frame_built_ms': spread(toBuilt),
+        'vsync_to_build_ms': frameStarts(timings),
         'build_ms': spread(build),
         'raster_ms': spread(raster),
         'row_drift_px': {

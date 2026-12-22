@@ -14,6 +14,8 @@ pub enum Actor {
     Agent {
         profile: AgentProfileId,
         for_person: PersonId,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        host: String,
         thread: String,
     },
     App {
@@ -480,6 +482,29 @@ pub enum Mutation {
         block: BlockId,
         setup: crate::ChartSetup,
     },
+    AddConversationBlock {
+        page: PageId,
+        after: Option<ViewId>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<ViewId>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        conversation: Option<crate::ConversationThread>,
+    },
+    SetConversation {
+        page: PageId,
+        block: BlockId,
+        conversation: crate::ConversationThread,
+    },
+    FollowConversationTitle {
+        page: PageId,
+        block: BlockId,
+        title: String,
+    },
+    SetConversationHeight {
+        page: PageId,
+        block: BlockId,
+        height: u16,
+    },
     AddLine {
         page: PageId,
         block: BlockId,
@@ -782,10 +807,14 @@ pub enum Mutation {
         source: crate::SourceId,
     },
     RequestAgentGrant {
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        host: String,
         thread: String,
         profile: AgentProfileId,
     },
     AllowAgentGrant {
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        host: String,
         thread: String,
         profile: AgentProfileId,
         role: crate::RoleId,
@@ -793,9 +822,13 @@ pub enum Mutation {
         expires: Option<i64>,
     },
     DenyAgentGrant {
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        host: String,
         thread: String,
     },
     RevokeAgentGrant {
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        host: String,
         thread: String,
     },
     CreateCapabilities {
@@ -809,6 +842,8 @@ pub enum Mutation {
     NewSkill {
         name: String,
         description: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        by_name: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         id: Option<PageId>,
     },
@@ -841,11 +876,75 @@ pub enum Mutation {
         skill: PageId,
         description: String,
     },
+    SetSkillByName {
+        skill: PageId,
+        by_name: bool,
+    },
+    CreateSet {
+        name: String,
+        id: crate::SetId,
+    },
+    RenameSet {
+        set: crate::SetId,
+        name: String,
+    },
+    DeleteSet {
+        set: crate::SetId,
+    },
+    SwitchSetEntry {
+        set: crate::SetId,
+        entry: crate::CapabilityRef,
+        on: bool,
+    },
+    SetTools {
+        set: crate::SetId,
+        server: crate::BlockId,
+        tools: crate::ToolChoice,
+    },
+    SetDefaultSet {
+        set: Option<crate::SetId>,
+    },
+    NewCli {
+        name: String,
+        command: String,
+        description: String,
+        id: crate::CliId,
+    },
+    EditCli {
+        cli: crate::CliId,
+        name: String,
+        command: String,
+        description: String,
+    },
+    DeleteCli {
+        cli: crate::CliId,
+    },
+    NewFolder {
+        kind: crate::FolderKind,
+        name: String,
+    },
+    RenameFolder {
+        folder: crate::FolderId,
+        name: String,
+    },
+    DeleteFolder {
+        folder: crate::FolderId,
+    },
+    MoveToFolder {
+        item: crate::FolderItem,
+        folder: Option<crate::FolderId>,
+    },
+    SkipVersion {
+        server: BlockId,
+        version: String,
+    },
     TakeOver {
         host: String,
         instructions: BTreeMap<String, Option<String>>,
         skills: BTreeMap<String, Option<BTreeMap<String, String>>>,
         mcp_servers: BTreeMap<String, Option<String>>,
+        #[serde(default)]
+        sets: crate::TakenSets,
     },
 }
 
@@ -906,6 +1005,10 @@ impl Mutation {
             | Self::AddCalculationBlock { page, .. }
             | Self::AddChartBlock { page, .. }
             | Self::SetChart { page, .. }
+            | Self::AddConversationBlock { page, .. }
+            | Self::SetConversation { page, .. }
+            | Self::FollowConversationTitle { page, .. }
+            | Self::SetConversationHeight { page, .. }
             | Self::AddLine { page, .. }
             | Self::SetLine { page, .. }
             | Self::RemoveLine { page, .. }
@@ -976,6 +1079,7 @@ impl Mutation {
                 instructions,
                 skills,
                 mcp_servers,
+                sets,
             } => Self::TakeOver {
                 host,
                 instructions: unread_items(instructions),
@@ -984,6 +1088,7 @@ impl Mutation {
                     .map(|(name, files)| (name, files.map(unread)))
                     .collect(),
                 mcp_servers: unread_items(mcp_servers),
+                sets: sets.named(),
             },
             other => other,
         }
@@ -1016,6 +1121,9 @@ pub enum Created {
     SourceTab(crate::SourceTabId),
     Proposal(crate::ProposalId),
     Code(BlockId),
+    Set(crate::SetId),
+    Cli(crate::CliId),
+    Folder(crate::FolderId),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -37,35 +37,12 @@ class _OpenInEditorRowState extends State<OpenInEditorRow> {
   }
 
   Future<void> _read() async {
-    final state = widget.state;
-    final session = state.thread.session;
-    if (session == null) return;
-    final address = state.thread.address;
-    try {
-      final links = await EditorLinks.read(
-        session,
-        local: address == null,
-        computer: state.hostOf(null),
-        place: address == null ? null : state.hostLabel?.call(address),
-      );
-      if (mounted) setState(() => _links = links);
-    } on Object catch (error) {
-      state.notify(NoticeLevel.warning, 'Could not list the editors: $error');
-    }
+    final links = await threadEditors(widget.state);
+    if (mounted && links != null) setState(() => _links = links);
   }
 
-  Future<void> _open(String editor) async {
-    final links = _links;
-    if (links == null) return;
-    try {
-      widget.state.notify(NoticeLevel.info, await links.open(editor));
-    } on Object catch (error) {
-      widget.state.notify(
-        NoticeLevel.error,
-        'Could not open the folder in ${editorName(editor)}: $error',
-      );
-    }
-  }
+  Future<void> _open(String editor) async =>
+      _links?.openWith(widget.state, editor);
 
   void _choose(String editor) {
     unawaited(widget.settings.change(widget.settings.value.withEditor(editor)));
@@ -75,8 +52,7 @@ class _OpenInEditorRowState extends State<OpenInEditorRow> {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final saved = widget.settings.value.editor;
-    final preferred = _editors.contains(saved) ? saved : _editors.firstOrNull;
+    final preferred = _links?.preferred(widget.settings.value.editor);
     return Row(
       children: [
         Expanded(

@@ -18,6 +18,7 @@ pub(super) fn new_agent(permissions: Permissions) -> NewAgent {
         instructions: "Keep the news page current.".to_owned(),
         request: None,
         thread: None,
+        set: Default::default(),
     }
 }
 
@@ -26,6 +27,10 @@ fn file(path: &str, text: &str) -> CarriedFile {
         path: path.to_owned(),
         bytes: base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(text),
     }
+}
+
+fn unpack(folder: &std::path::Path, files: &[CarriedFile]) -> Result<(), String> {
+    agents::unpack(folder, files, |_| Ok(()))
 }
 
 fn text(path: std::path::PathBuf) -> String {
@@ -110,6 +115,77 @@ fn routine_changes_are_found_by_what_the_person_sees() {
 }
 
 #[test]
+fn a_routine_deleted_with_its_thread_returns_unless_its_time_or_its_address_is_gone() {
+    let task = |enabled: bool, schedule: serde_json::Value| serde_json::json!({"enabled": enabled, "schedule": schedule});
+    let once = serde_json::json!({"type": "once", "runAt": "1970-01-01T00:00:10.000Z"});
+    let returns = |enabled, schedule: &serde_json::Value, now_ms| {
+        agents::can_return(&task(enabled, schedule.clone()), now_ms)
+    };
+    assert!(returns(true, &once, 9_999));
+    assert!(!returns(true, &once, 10_000));
+    assert!(returns(false, &once, 10_000));
+    assert!(returns(
+        true,
+        &serde_json::json!({"type": "interval", "everyMs": 1}),
+        0
+    ));
+    assert!(!returns(true, &serde_json::json!({"type": "webhook"}), 0));
+}
+
+#[test]
+fn a_routine_whose_last_state_is_not_known_or_not_the_person_s_returns_paused() {
+    let task = |id: &str, title: &str, enabled: bool| serde_json::json!({"id": id, "title": title, "enabled": enabled});
+    let seen = agents::Snapshot {
+        routines: vec![
+            task("a", "A", true),
+            task("b", "B", true),
+            task("c", "C", false),
+        ],
+        ..Default::default()
+    };
+    let listed = vec![task("a", "A", true), task("b", "Changed", true)];
+    assert_eq!(
+        agents::last_state(&seen, Some(&listed)),
+        [
+            (task("a", "A", true), false),
+            (task("b", "Changed", false), true)
+        ],
+        "a change made during an unfinished turn"
+    );
+    assert_eq!(
+        agents::last_state(&seen, None),
+        [
+            (task("a", "A", false), true),
+            (task("b", "B", false), true),
+            (task("c", "C", false), false)
+        ],
+        "T3 was not followed until the deletion"
+    );
+}
+
+#[test]
+fn a_named_agent_is_asked_its_first_request_only_in_its_first_thread() {
+    let home = Dir::new();
+    let store = Store::open(&home.join("meta-harness.sqlite")).unwrap();
+    let new = NewAgent {
+        request: Some("Collect the first feeds.".to_owned()),
+        ..new_agent(Permissions::Auto)
+    };
+    let agent = agents::create(&store.db(), &home, &new, "thread-1").unwrap();
+    let asked = |generation, named| {
+        let agent = crate::Agent {
+            generation,
+            named,
+            ..agent.clone()
+        };
+        agents::opening(&agent, "", None).contains("Collect the first feeds.")
+    };
+    assert!(asked(0, true));
+    assert!(!asked(1, true));
+    assert!(asked(1, false), "its job is known only from the request");
+}
+
+#[test]
 fn an_adopted_routine_keeps_only_its_own_fields_and_at_most_the_link_s_access() {
     let carried = |mode: &str| {
         serde_json::json!({"id": "foreign", "threadId": "other", "projectId": "other",
@@ -180,26 +256,33 @@ fn a_carry_moves_memory_whole_and_refuses_unsafe_paths_and_sizes() {
     let aside = target.with_extension("replaced");
     std::fs::create_dir_all(&aside).unwrap();
     std::fs::write(aside.join("notes.md"), "kept").unwrap();
-    let mut unsafe_paths = vec!["../escape.md", "/etc/passwd", ""];
+    let mut unsafe_paths = vec![
+        "../escape.md",
+        "/etc/passwd",
+        "",
+        "days//notes.md",
+        "days/./notes.md",
+        "days/",
+    ];
     if cfg!(windows) {
         unsafe_paths.extend(["days\\notes.md", "notes.md:stream"]);
     }
     for path in unsafe_paths {
-        let refused = agents::unpack(&target, &[file("notes.md", "new"), file(path, "x")]);
+        let refused = unpack(&target, &[file("notes.md", "new"), file(path, "x")]);
         assert!(refused.is_err(), "{path:?}");
         assert_eq!(text(target.join("notes.md")), "kept");
     }
     let twice = [file("a.md", "1"), file("a.md", "2")];
-    assert!(agents::unpack(&target, &twice).is_err());
+    assert!(unpack(&target, &twice).is_err());
     std::fs::write(home.join("probe"), "").unwrap();
     let aliased = [file("a.md", "1"), file("A.md", "2")];
-    let refused = agents::unpack(&home.join("aliased"), &aliased).is_err();
+    let refused = unpack(&home.join("aliased"), &aliased).is_err();
     assert_eq!(refused, home.join("PROBE").exists());
     let two = [file("a.md", "0123456789"), file("b.md", "0123456789")];
     assert!(agents::stage(&home.join("fits"), &two, 20).is_ok());
     assert!(agents::stage(&home.join("over"), &two, 19).is_err());
 
-    agents::unpack(&target, &carry.files).unwrap();
+    unpack(&target, &carry.files).unwrap();
     assert_eq!(text(target.join("days/raw.md")), "raw");
     assert!(!target.join("notes.md").exists());
     assert_private(&target.join("days/raw.md"));
@@ -211,10 +294,10 @@ fn a_replacement_that_cannot_be_made_durable_leaves_the_previous_memory_active()
     use std::os::unix::fs::PermissionsExt;
     let home = Dir::new();
     let folder = home.join("arrived");
-    agents::unpack(&folder, &[file("notes.md", "old")]).unwrap();
+    unpack(&folder, &[file("notes.md", "old")]).unwrap();
     let mode = |mode| std::fs::set_permissions(&*home, std::fs::Permissions::from_mode(mode));
     mode(0o300).unwrap();
-    let outcome = agents::unpack(&folder, &[file("notes.md", "new")]);
+    let outcome = unpack(&folder, &[file("notes.md", "new")]);
     mode(0o700).unwrap();
     assert!(outcome.is_err());
     assert_eq!(text(folder.join("notes.md")), "old");
@@ -378,4 +461,88 @@ async fn an_agent_never_records_narrower_access_than_its_thread_or_routines_keep
             assert!(names_before || error.contains(after.mode()), "{error}");
         }
     }
+}
+
+#[test]
+fn what_was_sent_before_is_known_before_it_is_replaced_or_nothing_is_written() {
+    let home = Dir::new();
+    let store = Store::open(&home.join("meta-harness.sqlite")).unwrap();
+    let new = new_agent(Permissions::Auto);
+    let id = agents::create(&store.db(), &home, &new, "thread-1")
+        .unwrap()
+        .id;
+    let mark = || agents::mark_of(&store.db(), &id, agents::Mark::Sent).unwrap();
+    let note = |handoff: &str| {
+        let sent = agents::Sent {
+            handoff: handoff.to_owned(),
+            ..Default::default()
+        };
+        agents::note_sent(&store.db(), &id, sent)
+    };
+    assert_eq!(note("first").unwrap(), None);
+    let first = mark();
+    assert_eq!(note("second").unwrap(), first);
+    let unreadable = Some("not a record");
+    agents::set_mark(&store.db(), &id, agents::Mark::Sent, unreadable).unwrap();
+    assert!(note("third").is_err());
+    assert_eq!(mark().as_deref(), unreadable);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_routine_added_or_changed_after_it_was_sent_stays_on_the_host_the_agent_left() {
+    use super::fake_t3::{chunk, ok};
+    use super::thread::{follow_answering, projection};
+    let task = |id: &str, prompt: &str| serde_json::json!({"id": id, "title": id, "prompt": prompt, "threadId": "thread-1"});
+    let copy = |id: &str, prompt: &str| agents::routine_copy(&task(id, prompt));
+    let home = Dir::new();
+    let store = Store::open(&home.join("meta-harness.sqlite")).unwrap();
+    let new = new_agent(Permissions::Auto);
+    let id = agents::create(&store.db(), &home, &new, "thread-1")
+        .unwrap()
+        .id;
+    let sent = || agents::sent(&store.db(), &id).unwrap().unwrap();
+    let note = |handoff: &str, routines: &[serde_json::Value]| {
+        let sent = agents::Sent {
+            handoff: handoff.to_owned(),
+            routines: routines.to_vec(),
+            ..Default::default()
+        };
+        agents::note_sent(&store.db(), &id, sent).unwrap()
+    };
+    assert_eq!(note("earlier", &[copy("other", "poll")]), None);
+    assert_eq!(sent().handoff, "earlier");
+    note("move", &[copy("kept", "poll"), copy("edited", "poll")]);
+    let next = [
+        copy("kept", "poll"),
+        copy("edited", "new"),
+        copy("added", "poll"),
+    ];
+    note("move", &next);
+    let sent = sent();
+    assert_eq!(sent.handoff, "move");
+    assert_eq!(sent.routines, [copy("kept", "poll")]);
+    for id in ["kept", "edited", "added"] {
+        assert!(sent.ids.contains(&serde_json::json!(id)), "{id}");
+    }
+    assert!(!sent.ids.contains(&serde_json::json!("other")));
+
+    let tasks = [
+        task("kept", "poll"),
+        task("edited", "new"),
+        task("added", "poll"),
+    ];
+    let (fake, thread) = follow_answering(
+        projection(serde_json::json!({})),
+        1,
+        move |tag, _, id| match tag {
+            "scheduledTasks.subscribe" => {
+                vec![chunk(id, vec![serde_json::json!({"tasks": tasks})])]
+            }
+            _ => vec![ok(id, serde_json::json!({}))],
+        },
+    )
+    .await;
+    thread.remove_sent_routines(&sent.routines).await.unwrap();
+    let removed = fake.payloads("scheduledTasks.delete");
+    assert_eq!(removed, [serde_json::json!({"id": "kept"})]);
 }

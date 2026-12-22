@@ -6,34 +6,50 @@ use serde_json::{Value, json};
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 
-use crate::event::{AgentEvent, ItemDetail, ItemId, ItemKind, ItemStatus, PendingRequest, TurnId};
+use crate::event::{
+    AgentEvent, Attached, ItemDetail, ItemId, ItemKind, ItemStatus, PendingRequest, TurnId,
+};
 use crate::handoff::Handoff;
 use crate::t3::{Client, Projection, fresh_id};
 use crate::{Attachment, Outgoing};
 
+mod activity;
+mod command_output;
 pub(crate) mod details;
 pub(crate) mod files;
 mod forward;
 pub(crate) mod lineage;
+mod notices;
+mod queue;
 pub(crate) mod record;
 pub(crate) mod repositories;
 mod requests;
+mod setup;
 mod stream;
+mod subagents;
 mod terminal;
+mod timeline_event;
+mod tool_use;
 
+pub use activity::{BackgroundKind, BackgroundTask, LimitPause, RunPhase, ThreadActivity};
+pub use command_output::{CommandOutputFrame, CommandOutputKind};
 pub use details::{
-    Automation, FileShell, HostResources, LocalServer, Pace, RemoteOpenTarget, RunStatus, Schedule,
-    ScheduleKind, UsageLimits, UsageWindow,
+    Automation, Delivery, FileShell, HostResources, LocalServer, Pace, RemoteOpenTarget, RunStatus,
+    Schedule, ScheduleKind, UsageLimits, UsageWindow,
 };
 pub(crate) use details::{editor_ids, routine};
 pub use lineage::{Group, Lineage, LineageRow, Relation};
+pub use notices::{CompactFirst, PromptSuggestion, ThreadFailure};
 pub use preview::{
     BrowserAdjust, BrowserViewItem, BrowserViewport, ServerBrowserTab, ServerBrowserTabState,
 };
+pub use queue::{QueuedMessage, QueuedSource};
 use record::{active, checkpoints, predecessor, run_id, turns};
 pub(crate) use record::{describe, duration, failed, usage_of};
 pub use repositories::{ProjectScript, Repository};
+pub use setup::{SetupPhase, SetupScript, SetupStage, SetupStageKind, SetupStatus, WorktreeSetup};
 use stream::{apply, restore, snapshot};
+pub use subagents::{SubagentAsk, SubagentRow, SubagentState};
 pub use terminal::TerminalEvent;
 mod preview;
 
@@ -76,6 +92,10 @@ pub struct Turn {
     pub added: u32,
     pub removed: u32,
     pub checkpoint: bool,
+    #[serde(default)]
+    pub retryable: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub queued: Option<QueuedMessage>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -87,6 +107,10 @@ pub struct ChatItem {
     pub text: String,
     pub status: Option<ItemStatus>,
     pub duration_ms: Option<u64>,
+    #[serde(default)]
+    pub at_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Attached::is_empty")]
+    pub attached: Attached,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -96,6 +120,11 @@ pub struct Snapshot {
     pub transcript: Vec<ChatItem>,
     pub requests: Vec<PendingRequest>,
     pub handoff: Option<Handoff>,
+    pub tools: Option<crate::ThreadTools>,
+    #[serde(default)]
+    pub instructions: Vec<crate::InstructionSource>,
+    #[serde(default)]
+    pub activity: ThreadActivity,
 }
 
 struct State {
@@ -106,14 +135,30 @@ struct State {
     ended: bool,
     metadata: u64,
     lineage: watch::Sender<()>,
+    activity: ThreadActivity,
+    around: notices::Around,
 }
 
-struct Follower(JoinHandle<()>);
+struct Follower([JoinHandle<()>; 2]);
 
 impl Drop for Follower {
     fn drop(&mut self) {
-        self.0.abort();
+        self.0.iter().for_each(JoinHandle::abort);
     }
+}
+
+#[derive(Clone, Copy)]
+enum Dispatch {
+    Auto { steer: bool },
+    Queued,
+    Fresh,
+    Compaction,
+}
+
+fn compacts(text: &str) -> bool {
+    text.split(char::is_whitespace)
+        .next()
+        .is_some_and(|command| command.eq_ignore_ascii_case("/compact"))
 }
 
 #[derive(Clone)]
@@ -147,7 +192,10 @@ impl Thread {
             ended: false,
             metadata: 0,
             lineage: watch::Sender::new(()),
+            activity: ThreadActivity::default(),
+            around: notices::Around::default(),
         }));
+        let around = notices::attend(client.clone(), id.clone(), state.clone());
         let applied = state.clone();
         let follower = tokio::spawn(async move {
             while let Some(mut message) = stream.recv().await {
@@ -168,7 +216,7 @@ impl Thread {
             id,
             root,
             state,
-            _follower: Arc::new(Follower(follower)),
+            _follower: Arc::new(Follower([follower, around])),
         })
     }
 
@@ -266,10 +314,14 @@ impl Thread {
         &self,
         environment_id: &str,
         project_id: Option<&str>,
+        request: Option<&str>,
     ) -> Result<Handoff, String> {
         let mut payload = json!({"threadId": self.id, "environmentId": environment_id});
         if let Some(project) = project_id {
             payload["projectId"] = json!(project);
+        }
+        if let Some(request) = request {
+            payload["turnItemId"] = json!(request);
         }
         decode(self.client.call("threadHandoff.start", payload).await?)
     }
@@ -281,36 +333,83 @@ impl Thread {
         outgoing: Outgoing,
     ) -> Result<(), String> {
         let (text, context) = crate::composer::message(text, &outgoing)?;
+        let mut compacting = false;
+        let dispatch = if outgoing.fresh {
+            Dispatch::Fresh
+        } else if outgoing.compact && !compacts(&text) {
+            compacting = self.compact_once().await?;
+            Dispatch::Queued
+        } else {
+            Dispatch::Auto { steer }
+        };
         self.post(
             &fresh_id("msg"),
             &text,
-            steer,
+            dispatch,
             &outgoing.attachments,
             context,
         )
         .await
+        .map_err(|error| {
+            if compacting {
+                format!("The history is being compacted, but the message was not sent. {error}")
+            } else {
+                error
+            }
+        })
+    }
+
+    async fn compact_once(&self) -> Result<bool, String> {
+        {
+            let state = &mut *self.state();
+            if !state.around.take_compaction(&state.projection) {
+                return Ok(false);
+            }
+            stream::refresh(state);
+        }
+        let posted = self
+            .post(
+                &fresh_id("msg"),
+                "/compact",
+                Dispatch::Compaction,
+                &[],
+                None,
+            )
+            .await;
+        if posted.is_err() {
+            let mut state = self.state();
+            state.around.return_compaction();
+            stream::refresh(&mut state);
+        }
+        posted.map(|()| true)
     }
 
     pub(crate) async fn send_once(&self, id: &str, text: &str, steer: bool) -> Result<(), String> {
         if self.state().projection.prompts().contains_key(id) {
             return Ok(());
         }
-        self.post(id, text, steer, &[], None).await
+        self.post(id, text, Dispatch::Auto { steer }, &[], None)
+            .await
     }
 
     async fn post(
         &self,
         id: &str,
         text: &str,
-        steer: bool,
+        dispatch: Dispatch,
         attachments: &[Attachment],
         context: Option<Value>,
     ) -> Result<(), String> {
         let running = self.state().projection.runs.iter().any(active);
-        let (mode, intent) = match (running, steer) {
-            (true, false) => (json!({"type": "queue_after_active"}), None),
-            (true, true) => (json!({"type": "start_immediately"}), Some("steer")),
-            (false, _) => (json!({"type": "start_immediately"}), Some("auto")),
+        let queued = match dispatch {
+            Dispatch::Queued => true,
+            Dispatch::Auto { steer: true } | Dispatch::Compaction => false,
+            Dispatch::Auto { steer: false } | Dispatch::Fresh => running,
+        };
+        let (mode, intent) = match (queued, running) {
+            (true, _) => (json!({"type": "queue_after_active"}), None),
+            (false, true) => (json!({"type": "start_immediately"}), Some("steer")),
+            (false, false) => (json!({"type": "start_immediately"}), Some("auto")),
         };
         let mut command = json!({
             "type": "message.dispatch",
@@ -327,6 +426,11 @@ impl Thread {
         if let Some(context) = context {
             command["context"] = context;
         }
+        match dispatch {
+            Dispatch::Fresh => command["freshContext"] = json!(true),
+            Dispatch::Compaction => command["idleCompaction"] = json!("onReturn"),
+            Dispatch::Auto { .. } | Dispatch::Queued => {}
+        }
         self.dispatch(command).await
     }
 
@@ -336,7 +440,14 @@ impl Thread {
         text: &str,
         context: Value,
     ) -> Result<(), String> {
-        self.post(id, text, false, &[], Some(context)).await
+        self.post(
+            id,
+            text,
+            Dispatch::Auto { steer: false },
+            &[],
+            Some(context),
+        )
+        .await
     }
 
     pub(crate) fn reply_to(&self, message: &str) -> Option<(bool, String)> {
@@ -442,10 +553,10 @@ impl Thread {
         json!(self.state().projection)
     }
 
-    fn branch_command(&self, kind: &str, target: &str, run: Value) -> Value {
+    fn branch_command(&self, kind: &str, target: &str, point: Value) -> Value {
         json!({"type":kind, "createdBy":"user","creationSource":"web",
             "sourceThreadId": self.id,"targetThreadId": target,
-            "sourcePoint":{"type":"run","runId":run}})
+            "sourcePoint":point})
     }
 
     pub async fn fork(&self, turn: u64, thread: Option<String>) -> Result<String, String> {
@@ -460,9 +571,29 @@ impl Thread {
                     .to_owned(),
             )
         };
+        let point = json!({"type": "run", "runId": run});
+        self.branch_off(thread, &format!("{title} fork"), point, false)
+            .await
+    }
+
+    pub async fn side_chat(&self, thread: Option<String>) -> Result<String, String> {
+        let point = json!({"type": "latest_stable"});
+        self.branch_off(thread, "Side chat", point, true).await
+    }
+
+    async fn branch_off(
+        &self,
+        thread: Option<String>,
+        title: &str,
+        point: Value,
+        side_chat: bool,
+    ) -> Result<String, String> {
         let target = crate::host::pick_thread_id(&self.client, thread.as_deref()).await?;
-        let mut command = self.branch_command("thread.fork", &target, run);
-        command["title"] = json!(format!("{title} fork"));
+        let mut command = self.branch_command("thread.fork", &target, point);
+        command["title"] = json!(title);
+        if side_chat {
+            command["sideChat"] = json!(true);
+        }
         self.client.dispatch(command).await?;
         Ok(target)
     }
@@ -477,6 +608,34 @@ impl Thread {
             json!({"type": "thread.model-selection.set", "modelSelection": model.to_t3()}),
         )
         .await
+    }
+
+    pub(crate) async fn set_tools(&self, tools: &crate::ToolChanges) -> Result<u64, String> {
+        let held = |state: &State| state.projection.thread["toolOverrides"].clone();
+        let before = held(&self.state());
+        let sequence = crate::thread_sets::push(&self.client, &self.id, tools).await?;
+        let mut state = self.state();
+        if held(&state) == before {
+            state.projection.thread["toolOverrides"] = crate::thread_sets::to_t3(tools);
+        }
+        Ok(sequence)
+    }
+
+    pub(crate) fn tools(&self) -> crate::ToolChanges {
+        crate::thread_sets::from_t3(&self.state().projection.thread["toolOverrides"])
+    }
+
+    pub(crate) fn deleted(&self) -> bool {
+        !self.state().projection.thread["deletedAt"].is_null()
+    }
+
+    pub(crate) async fn exists(&self) -> Result<bool, String> {
+        crate::host::thread_exists(&self.client, &self.id).await
+    }
+
+    pub(crate) fn unused(&self) -> bool {
+        let state = self.state();
+        state.projection.runs.is_empty() && state.projection.messages.is_empty()
     }
 
     pub fn permissions(&self) -> Option<crate::Permissions> {

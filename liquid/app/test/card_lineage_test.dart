@@ -42,6 +42,7 @@ BridgeLineage lineageWith(
   mergeTargetTitle: mergeTargetTitle,
   mergeReady: mergeReady,
   canMerge: canMerge,
+  subagents: const [],
 );
 
 void main() {

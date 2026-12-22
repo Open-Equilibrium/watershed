@@ -32,6 +32,7 @@ pub struct BridgeProjectScript {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeRunStatus {
     Never,
+    Queued,
     Running,
     Succeeded,
     Failed,
@@ -63,6 +64,13 @@ pub struct BridgeAutomation {
     pub next_run_ms: Option<i64>,
     pub last_run: BridgeRunStatus,
     pub blocked_by_policy: Option<String>,
+    pub delivery: Option<BridgeDelivery>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeDelivery {
+    Queue,
+    SteerOrStart,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -107,6 +115,46 @@ pub struct BridgeLineage {
     pub merge_target_title: Option<String>,
     pub merge_ready: bool,
     pub can_merge: bool,
+    pub subagents: Vec<BridgeSubagent>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeSubagentState {
+    Queued,
+    Running,
+    Waiting,
+    Done,
+    Failed,
+    Stopped,
+    Idle,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeSubagentAsk {
+    Approval,
+    Input,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeSubagent {
+    pub key: String,
+    pub depth: i64,
+    pub thread_id: Option<String>,
+    pub title: String,
+    pub state: BridgeSubagentState,
+    pub ask: Option<BridgeSubagentAsk>,
+    pub children: i64,
+    pub workflow: bool,
+    pub phase: Option<String>,
+    pub cached: bool,
+    pub place: Option<String>,
+    pub model: Option<String>,
+    pub branch: Option<String>,
+    pub detail: Option<String>,
+    pub started_ms: Option<i64>,
+    pub ended_ms: Option<i64>,
+    pub updated_ms: Option<i64>,
+    pub stop: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -116,8 +164,17 @@ pub enum BridgePace {
     Under,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[flutter_rust_bridge::frb]
+#[derive(Debug, Clone, PartialEq)]
 pub struct BridgeUsageWindow {
+    #[frb(default = "")]
+    pub id: String,
+    #[frb(default = "")]
+    pub kind: String,
+    #[frb(default = 0)]
+    pub used_percent: f64,
+    pub duration_mins: Option<i64>,
+    pub window_end_ms: Option<i64>,
     pub label: String,
     pub remaining_percent: i64,
     pub resets_at_ms: Option<i64>,
@@ -125,9 +182,10 @@ pub struct BridgeUsageWindow {
     pub window_left_percent: Option<i64>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct BridgeUsageLimits {
     pub notice: Option<String>,
+    pub needs_access: bool,
     pub windows: Vec<BridgeUsageWindow>,
 }
 

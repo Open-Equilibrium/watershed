@@ -55,6 +55,7 @@ void main() {
       press(tester, key, holding: LogicalKeyboardKey.metaLeft);
 
   Future<void> tapText(WidgetTester tester, String text) async {
+    await tester.ensureVisible(find.text(text));
     await tester.tap(find.text(text));
     await tester.pumpAndSettle();
   }
@@ -73,7 +74,11 @@ void main() {
 
   Future<void> recordDiff(WidgetTester tester) async {
     await openSettings(tester);
-    await record(tester, '⌘D', LogicalKeyboardKey.keyE);
+    final diff = find.text('⌘D').first;
+    await tester.ensureVisible(diff);
+    await tester.tap(diff);
+    await tester.pumpAndSettle();
+    await pressMeta(tester, LogicalKeyboardKey.keyE);
   }
 
   testWidgets('keys another action in the area ask first', (tester) async {
@@ -88,7 +93,6 @@ void main() {
     expect(shortcuts.value.bindings(Command.focusInput), [metaN]);
     expect(shortcuts.value.bindings(Command.newSession), isEmpty);
 
-    await tester.ensureVisible(find.text('Reset all to defaults'));
     await tapText(tester, 'Reset all to defaults');
     expect(shortcuts.value, ShortcutSettings.standard());
   });

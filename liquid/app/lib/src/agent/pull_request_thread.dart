@@ -17,6 +17,8 @@ import 'failures.dart';
 import 'git_list.dart';
 import 'pull_request_actions.dart';
 import 'pull_request_prompts.dart';
+import 'pull_request_review.dart';
+import 'reactions.dart';
 
 const commentMaxLength = 65536;
 
@@ -196,6 +198,22 @@ class _PullRequestThreadViewState extends State<PullRequestThreadView> {
     }, 'Could not reply');
   }
 
+  Future<bool> _react(
+    BridgeThreadComment comment,
+    String content,
+    bool reacted,
+  ) => reactToPullRequest(
+    widget.state,
+    _git,
+    widget.number,
+    comment.id,
+    content,
+    reacted,
+    () async {
+      if (mounted) widget.onChanged();
+    },
+  );
+
   Future<void> _resolve() => _run(() async {
     await _git.resolvePullRequestThread(
       widget.number,
@@ -260,7 +278,11 @@ class _PullRequestThreadViewState extends State<PullRequestThreadView> {
                           icon: LucideIcons.wrench,
                           label: _preparing
                               ? 'Preparing...'
-                              : (fixesHere(widget.state, widget.project)
+                              : (fixesIn(
+                                      widget.state.thread,
+                                      widget.state,
+                                      widget.project,
+                                    )
                                     ? 'Fix'
                                     : 'Fix in a thread'),
                           onPressed: () => unawaited(_fix(detail)),
@@ -289,6 +311,9 @@ class _PullRequestThreadViewState extends State<PullRequestThreadView> {
                   comment: comment,
                   onEdit: canEdit && comment.canEdit
                       ? () => _startEdit(comment)
+                      : null,
+                  onReact: (detail?.may.react ?? false)
+                      ? (content, reacted) => _react(comment, content, reacted)
                       : null,
                 ),
             if (_cursor != null)
@@ -338,10 +363,15 @@ class _PullRequestThreadViewState extends State<PullRequestThreadView> {
 }
 
 class _Comment extends StatelessWidget {
-  const _Comment({required this.comment, required this.onEdit});
+  const _Comment({
+    required this.comment,
+    required this.onEdit,
+    required this.onReact,
+  });
 
   final BridgeThreadComment comment;
   final VoidCallback? onEdit;
+  final Future<bool> Function(String content, bool reacted)? onReact;
 
   @override
   Widget build(BuildContext context) {
@@ -365,6 +395,12 @@ class _Comment extends StatelessWidget {
                 onPressed: edit,
               ),
           ],
+        ),
+        ReactionBar(
+          key: ValueKey(comment.id),
+          reactions: comment.reactions ?? const [],
+          canReact: onReact != null,
+          onReact: onReact ?? (_, _) async => false,
         ),
       ],
     );

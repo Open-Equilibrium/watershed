@@ -2,7 +2,7 @@ use std::time::{Duration, Instant};
 
 use super::t3::{Home, scripted, start, stop, until};
 use crate::api::browser::{BridgeBrowserViewport, BridgeBrowserViewportKind};
-use crate::api::details::{BridgeSchedule, BridgeScheduleKind};
+use crate::api::details::{BridgeDelivery, BridgeSchedule, BridgeScheduleKind};
 use crate::api::git::{
     BridgeIssueQuery, BridgeIssueRef, BridgePullRequestFilter, BridgeViewedChange,
 };
@@ -11,6 +11,8 @@ use crate::api::session::{
     BridgeSecretValue,
 };
 use crate::api::thread::{BridgeTurn, BridgeTurnStatus};
+use crate::api::thread_tools::{BridgeSetChoice, BridgeToolChanges};
+use crate::api::usage::BridgeUsageRead;
 
 const THREAD: &str = "thread-0000000000000000000000a1";
 
@@ -27,6 +29,7 @@ fn a_persistent_agent_keeps_its_instructions_routines_and_mentions_until_removed
         full,
         "hello".into(),
         None,
+        BridgeSetChoice::no_set(),
     );
     let agent = agent.unwrap();
     let name = || agent.name.clone();
@@ -45,7 +48,13 @@ fn a_persistent_agent_keeps_its_instructions_routines_and_mentions_until_removed
             weekdays: vec![weekday],
             run_at: None,
         };
-        host.agent_routine_add(name(), "Nightly".into(), "check".into(), schedule)
+        host.agent_routine_add(
+            name(),
+            "Nightly".into(),
+            "check".into(),
+            schedule,
+            BridgeDelivery::Queue,
+        )
     };
     assert_eq!(add(-1).unwrap_err(), "A weekday is 0 to 6.");
     let routine = add(1).unwrap();
@@ -86,7 +95,7 @@ fn what_a_host_refuses_or_leaves_out_reaches_liquid_with_its_reason() {
     };
     let review = |body: &str| {
         let verdict = crate::api::git::BridgeReviewVerdict::Approve;
-        git.submit_pull_request_review(1, verdict, body.into(), Vec::new())
+        git.submit_pull_request_review(1, verdict, body.into(), Vec::new(), None)
     };
     let viewed = BridgeViewedChange {
         key: "a.txt".into(),
@@ -96,7 +105,7 @@ fn what_a_host_refuses_or_leaves_out_reaches_liquid_with_its_reason() {
         git.pull_requests(filter).err(),
         git.pull_request(1).err(),
         git.pull_request_files(1, None).err(),
-        git.pull_request_timeline(1).err(),
+        git.pull_request_activity(1).err(),
         git.pull_request_threads(1).err(),
         git.pull_request_viewed(1).err(),
         git.review_guide(1).err(),
@@ -110,7 +119,7 @@ fn what_a_host_refuses_or_leaves_out_reaches_liquid_with_its_reason() {
         git.update_pull_request_comment(1, "c".into(), "No.".into())
             .err(),
         git.comment_on_pull_request(1, "Good.".into()).err(),
-        git.run_pull_request_action(1, "merge".into(), None, None, None)
+        git.run_pull_request_action(1, "merge".into(), None, None, None, None)
             .err(),
     ] {
         assert_eq!(refused.as_deref(), Some(unknown));
@@ -145,7 +154,10 @@ fn what_a_host_refuses_or_leaves_out_reaches_liquid_with_its_reason() {
     let answer = host.answer_workflow(run(), "ship".into(), "yes".into(), None);
     off(&answer.unwrap_err());
     assert!(host.workflow_runs().unwrap().runs.is_empty());
-    assert_eq!(host.usage(7).unwrap().sessions, 0);
+    let period = host.usage_period(7).unwrap();
+    let usage = host.usage(period, BridgeUsageRead::Complete).unwrap();
+    assert!(usage.buckets.is_empty());
+    assert!(host.usage_prices().unwrap().models.is_empty());
     stop(service);
 }
 
@@ -163,6 +175,9 @@ fn started(home: &Home, host: &AgentHost) -> (AgentProject, AgentSession) {
         Vec::new(),
         Vec::new(),
         Vec::new(),
+        Vec::new(),
+        BridgeSetChoice::no_set(),
+        BridgeToolChanges::default(),
     );
     let session = session.unwrap();
     let ended = |turn: &BridgeTurn| turn.status == BridgeTurnStatus::Completed;
@@ -217,6 +232,10 @@ fn a_session_reaches_its_files_browser_and_place_and_refuses_what_is_not_its_own
     assert_eq!(session.stop_server(1, 70_000), Err(no_port));
     assert!(session.run_automation_now("none".into()).is_err());
     assert!(session.set_automation_enabled("none".into(), true).is_err());
+    assert_eq!(
+        session.set_automation_delivery("none".into(), BridgeDelivery::SteerOrStart),
+        Err("This thread no longer has that automation.".to_owned())
+    );
 
     assert_eq!(session.browser_tabs_subscribe(), Ok(vec![]));
     let wide = BridgeBrowserViewport {

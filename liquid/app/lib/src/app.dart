@@ -12,6 +12,7 @@ import 'capabilities/area_state.dart';
 import 'capabilities/connected.dart';
 import 'diff/diff_settings.dart';
 import 'launch.dart';
+import 'notifications/notification_settings.dart';
 import 'settings_file.dart';
 import 'settings_page.dart';
 import 'shortcuts/shortcut_store.dart';
@@ -30,6 +31,7 @@ class LiquidApp extends StatefulWidget {
     this.shortcuts,
     this.diffSettings,
     this.chatSettings,
+    this.notifications,
     this.cardSettings,
     this.layout,
     this.otherSettings = const [],
@@ -50,6 +52,7 @@ class LiquidApp extends StatefulWidget {
   final DiffSettingsController? diffSettings;
 
   final ChatSettingsController? chatSettings;
+  final NotificationSettingsController? notifications;
   final SessionCardSettingsController? cardSettings;
   final LayoutSettingsController? layout;
   final List<SavedSettings<Object?>> otherSettings;
@@ -81,8 +84,8 @@ class _LiquidAppState extends State<LiquidApp> {
         builder: (context, current, _) => MaterialApp(
           title: 'Liquid',
           debugShowCheckedModeBanner: false,
-          theme: liquidTheme(Brightness.light),
-          darkTheme: liquidTheme(Brightness.dark),
+          theme: liquidTheme(Brightness.light, chosen.look),
+          darkTheme: liquidTheme(Brightness.dark, chosen.look),
           themeMode: chosen.theme.mode,
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
           supportedLocales: [
@@ -95,10 +98,12 @@ class _LiquidAppState extends State<LiquidApp> {
                   ?.where((locale) => _languages.contains(locale.languageCode))
                   .firstOrNull ??
               const Locale('en'),
-          builder: (context, child) =>
-              UiScale(scale: chosen.textSize.scale, child: child!),
+          builder: (context, child) => DisplayFormats(
+            appearance: chosen,
+            child: UiScale(scale: chosen.textSize.scale, child: child!),
+          ),
           home: ListenableBuilder(
-            listenable: widget.workspaces ?? const Quiet(),
+            listenable: Listenable.merge([widget.workspaces]),
             builder: (context, _) => widget.workspaces?.switching ?? false
                 ? const SizedBox.shrink()
                 : _WorkspaceCapabilities(
@@ -124,6 +129,7 @@ class _LiquidAppState extends State<LiquidApp> {
                       shortcuts: widget.shortcuts,
                       diffSettings: widget.diffSettings,
                       chatSettings: widget.chatSettings,
+                      notifications: widget.notifications,
                       cardSettings: widget.cardSettings,
                       layout: widget.layout,
                       otherSettings: widget.otherSettings,

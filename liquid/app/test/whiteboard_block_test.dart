@@ -94,8 +94,13 @@ void main() {
     await focus(tester);
   }
 
-  Future<void> decoded(WidgetTester tester) async {
-    await tester.runAsync(pumpEventQueue);
+  Future<void> decoded(WidgetTester tester, {bool Function()? until}) async {
+    await tester.runAsync(() async {
+      await pumpEventQueue();
+      for (var wait = 0; until?.call() == false && wait < 200; wait++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    });
     await tester.pumpAndSettle();
   }
 
@@ -197,8 +202,12 @@ void main() {
       await showFocused(tester);
       final board = kit.boardOf(tester);
       unawaited(board.pasteFiles(const Offset(100, 100)));
-      await tester.pump();
-      await decoded(tester);
+      for (var wait = 0; stored().isEmpty && wait < 200; wait++) {
+        await tester.pump();
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+      }
       await tester.pumpAndSettle();
       final pasted = stored().single;
       expect(kit.fake.attachments[pasted.media!.attachment], image);
@@ -387,6 +396,19 @@ void main() {
     }
   });
 
+  testWidgets('⌘A selects everything on the board, ⌘⇧A is the app’s', (
+    tester,
+  ) async {
+    await showFocused(tester);
+    await key(tester, LogicalKeyboardKey.keyP);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await chord(tester, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.keyA);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    expect(boardTools.tool, BoardTool.pen);
+    await chord(tester, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.keyA);
+    expect(boardTools.tool, BoardTool.lasso);
+  });
+
   testWidgets('a letter typed into a text box picks no tool', (tester) async {
     await showFocused(tester);
     await key(tester, LogicalKeyboardKey.keyT);
@@ -459,7 +481,7 @@ void main() {
       const Offset(60, 64),
     ]);
     await tap(tester, find.byKey(const Key('whiteboard convert to text')));
-    await decoded(tester);
+    await decoded(tester, until: () => recognized.isNotEmpty);
 
     expect(recognized, hasLength(1));
     expect(recognized.single.take(4), [137, 80, 78, 71], reason: 'a PNG');

@@ -23,6 +23,7 @@ import 'pending_setup.dart';
 import 'roles.dart' show RunsAs;
 import 'table_view_parts.dart' show MoreMenu;
 import 'workspace_state.dart';
+import '../format.dart';
 
 part 'automation_cells.dart';
 part 'automation_sentence.dart';

@@ -587,106 +587,183 @@ class ReviewBar extends StatelessWidget {
       final names = {for (final step in steps) review.nameOf(step.actor)};
       final count = steps.length;
       final actions = [for (final step in steps) step.action];
-      Widget rule() => SizedBox(
-        height: WsMetrics.space5,
-        child: VerticalDivider(width: WsMetrics.space3, color: ws.border),
-      );
-      return FloatingPanel(
-        key: const Key('review bar'),
+      return ReviewFrame(
+        title: names.length == 1 ? names.single : 'Agents',
+        what: shown.title,
+        at: index + 1,
+        count: count,
         rim: GlassRim.tide,
-        padding: const EdgeInsetsDirectional.fromSTEB(
-          WsMetrics.space4,
-          WsMetrics.space2,
-          WsMetrics.space2,
-          WsMetrics.space2,
+        color: ws.tide,
+        steps: [
+          if (onPage) ...[
+            LiquidIconButton(
+              key: const Key('review previous'),
+              icon: LucideIcons.arrowUp,
+              tooltip: 'Previous change',
+              onPressed: count > 1 ? () => review.step(-1) : null,
+              disabledReason: 'This is the only change',
+            ),
+            LiquidIconButton(
+              key: const Key('review next'),
+              icon: LucideIcons.arrowDown,
+              tooltip: 'Next change',
+              onPressed: count > 1 ? () => review.step(1) : null,
+              disabledReason: 'This is the only change',
+            ),
+          ],
+        ],
+        keepFocus: keepFocus,
+        revert: () => unawaited(
+          revert?.call(shown.action) ??
+              review.state.revertChanges([shown.action]),
         ),
-        child: DefaultTextStyle.merge(
-          style: TextStyle(
-            fontSize: WsMetrics.fsCompact,
-            height: WsMetrics.lhCompact / WsMetrics.fsCompact,
-            color: ws.textMuted,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            spacing: 2,
-            children: [
-              Text(
-                names.length == 1 ? names.single : 'Agents',
-                style: TextStyle(
-                  color: ws.text,
-                  fontWeight: WsMetrics.fwSemibold,
-                ),
-              ),
-              Tooltip(
-                message: shown.title,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: WsMetrics.space2,
-                  ),
-                  child: Text.rich(
-                    TextSpan(
-                      children: [
-                        TextSpan(
-                          text: '${index + 1}',
-                          style: TextStyle(
-                            color: ws.tide,
-                            fontWeight: WsMetrics.fwBold,
-                          ),
-                        ),
-                        TextSpan(text: ' of $count'),
-                      ],
-                    ),
-                    style: const TextStyle(
-                      fontFeatures: [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ),
-              ),
-              if (onPage) ...[
-                rule(),
-                LiquidIconButton(
-                  key: const Key('review previous'),
-                  icon: LucideIcons.arrowUp,
-                  tooltip: 'Previous change',
-                  onPressed: count > 1 ? () => review.step(-1) : null,
-                  disabledReason: 'This is the only change',
-                ),
-                LiquidIconButton(
-                  key: const Key('review next'),
-                  icon: LucideIcons.arrowDown,
-                  tooltip: 'Next change',
-                  onPressed: count > 1 ? () => review.step(1) : null,
-                  disabledReason: 'This is the only change',
-                ),
-              ],
-              rule(),
-              GhostButton(
-                key: const Key('review revert'),
-                icon: LucideIcons.undo2,
-                label: 'Revert',
-                onPressed: () => unawaited(
-                  revert?.call(shown.action) ??
-                      review.state.revertChanges([shown.action]),
-                ),
-              ),
-              PrimaryButton(
-                key: const Key('review keep'),
-                label: 'Keep',
-                focusNode: keepFocus,
-                onPressed: () => unawaited(
-                  keep?.call(shown.action) ?? review.state.keep([shown.action]),
-                ),
-              ),
-              if (onPage)
-                GhostButton(
-                  key: const Key('review keep all'),
-                  label: 'Keep all on Page',
-                  onPressed: () => unawaited(review.state.keep(actions)),
-                ),
-            ],
-          ),
+        keep: () => unawaited(
+          keep?.call(shown.action) ?? review.state.keep([shown.action]),
         ),
+        more: onPage
+            ? GhostButton(
+                key: const Key('review keep all'),
+                label: 'Keep all on Page',
+                onPressed: () => unawaited(review.state.keep(actions)),
+              )
+            : null,
       );
     },
   );
+}
+
+class ReviewFrame extends StatelessWidget {
+  const ReviewFrame({
+    super.key,
+    required this.title,
+    required this.what,
+    required this.at,
+    required this.count,
+    required this.revert,
+    required this.keep,
+    this.rim = GlassRim.neutral,
+    this.color,
+    this.steps = const [],
+    this.keepFocus,
+    this.more,
+  });
+
+  final String title;
+  final String what;
+  final int at;
+  final int count;
+  final VoidCallback revert;
+  final VoidCallback keep;
+  final GlassRim rim;
+  final Color? color;
+  final List<Widget> steps;
+  final FocusNode? keepFocus;
+  final Widget? more;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    Widget rule() => SizedBox(
+      height: WsMetrics.space5,
+      child: VerticalDivider(width: WsMetrics.space3, color: ws.border),
+    );
+    return FloatingPanel(
+      key: const Key('review bar'),
+      rim: rim,
+      padding: const EdgeInsetsDirectional.fromSTEB(
+        WsMetrics.space4,
+        WsMetrics.space2,
+        WsMetrics.space2,
+        WsMetrics.space2,
+      ),
+      child: DefaultTextStyle.merge(
+        style: TextStyle(
+          fontSize: WsMetrics.fsCompact,
+          height: WsMetrics.lhCompact / WsMetrics.fsCompact,
+          color: ws.textMuted,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 2,
+          children: [
+            Text(
+              title,
+              style: TextStyle(
+                color: ws.text,
+                fontWeight: WsMetrics.fwSemibold,
+              ),
+            ),
+            Tooltip(
+              message: what,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: WsMetrics.space2,
+                ),
+                child: Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: '$at',
+                        style: TextStyle(
+                          color: color ?? ws.text,
+                          fontWeight: WsMetrics.fwBold,
+                        ),
+                      ),
+                      TextSpan(text: ' of $count'),
+                    ],
+                  ),
+                  style: const TextStyle(
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+            ),
+            if (steps.isNotEmpty) ...[rule(), ...steps],
+            rule(),
+            GhostButton(
+              key: const Key('review revert'),
+              icon: LucideIcons.undo2,
+              label: 'Revert',
+              onPressed: revert,
+            ),
+            PrimaryButton(
+              key: const Key('review keep'),
+              label: 'Keep',
+              focusNode: keepFocus,
+              onPressed: keep,
+            ),
+            ?more,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class ReviewCount extends StatelessWidget {
+  const ReviewCount({super.key, required this.count, required this.label});
+
+  final int count;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    return Semantics(
+      label: label,
+      child: ExcludeSemantics(
+        child: Container(
+          constraints: const BoxConstraints(minWidth: 18),
+          height: 18,
+          padding: const EdgeInsets.symmetric(horizontal: 5),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: ws.accent,
+            borderRadius: BorderRadius.circular(9),
+          ),
+          child: Text('$count', style: smallStyle(ws.onAccent)),
+        ),
+      ),
+    );
+  }
 }

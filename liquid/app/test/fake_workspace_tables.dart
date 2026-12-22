@@ -208,6 +208,42 @@ extension _FakeTables on FakeWorkspace {
         table[at] = _withCell(table[at], mutation.field!, cell);
         _changed(_tableResource(mutation.block));
         return _done();
+      case BridgeMutationKind.linkRow:
+        final table = rows[mutation.block]!;
+        final at = table.indexWhere((row) => row.id == mutation.row);
+        if (at < 0) throw 'not found';
+        final others = [
+          for (final cell in table[at].cells)
+            if (cell.field == mutation.field)
+              for (final link in cell.value.links)
+                if (link.id != mutation.link) link,
+        ];
+        final field = databases[mutation.block]!.fields.firstWhere(
+          (field) => field.id == mutation.field,
+        );
+        final name = rows[field.link]!
+            .firstWhere((row) => row.id == mutation.link)
+            .cells
+            .firstOrNull
+            ?.value
+            .text;
+        table[at] = _withCell(
+          table[at],
+          mutation.field!,
+          BridgeCell(
+            kind: BridgeCellKind.links,
+            number: 0,
+            checked: false,
+            files: const [],
+            links: [
+              ...others,
+              if (mutation.on_)
+                BridgeLinkedRow(id: mutation.link!, name: name ?? ''),
+            ],
+          ),
+        );
+        _changed(_tableResource(mutation.block));
+        return _done();
       case BridgeMutationKind.setOption:
         final database = databases[mutation.block]!;
         _setFields(mutation.block, [

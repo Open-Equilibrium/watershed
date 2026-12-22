@@ -8,7 +8,7 @@ use crate::cli::{Answer, Call, answer, missing, pick, usage};
 use crate::role::Scope;
 use crate::store::Store;
 use crate::workspace::Workspace;
-use crate::{Actor, AppCall, AppEntry, Created, Mutation, Origin};
+use crate::{Actor, AppCall, AppEntry, Created, Mutation, Origin, agent_grant};
 
 const ENTRY: &str = "app.ts";
 const UI: &str = "ui.tsx";
@@ -44,9 +44,9 @@ export default function Items() {
 }
 "#;
 
-fn thread_of(actor: &Actor) -> Result<&str, Failure> {
+fn thread_of(actor: &Actor) -> Result<String, Failure> {
     match actor {
-        Actor::Agent { thread, .. } => Ok(thread),
+        Actor::Agent { host, thread, .. } => Ok(agent_grant::key(host, thread)),
         _ => Err(Failure::new("not_allowed", "Liquid does not allow that.")),
     }
 }
@@ -234,7 +234,7 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn app_check(&mut self, call: &mut Call) -> Answer {
-        let thread = thread_of(call.actor)?.to_owned();
+        let thread = thread_of(call.actor)?;
         let AppEntry {
             page, id: block, ..
         } = self.app_pick(call)?;
@@ -276,7 +276,7 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn app_press(&mut self, call: &Call) -> Answer {
-        let thread = thread_of(call.actor)?.to_owned();
+        let thread = thread_of(call.actor)?;
         let block = self.app_pick(call)?.id;
         let element = call.required("element")?;
         let handler: u64 = element

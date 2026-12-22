@@ -7,6 +7,8 @@ import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
+import 'package:liquid/src/rust/api/thread_tools.dart';
+import 'package:liquid/src/session/backend.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/session/thread_folders.dart';
 import 'package:liquid/src/session/turn_scope.dart';
@@ -51,6 +53,45 @@ class _SlowCancel extends FakeSession {
 }
 
 void main() {
+  test('the provider catalog follows the set and changes of the open thread, '
+      'and Tide has no set', () async {
+    const mailOff = BridgeToolChanges(
+      skills: [],
+      servers: [BridgeToolSwitch(name: 'mail', enabled: false)],
+    );
+    BridgeThreadTools tools(BridgeThreadSetKind kind, {String? setId}) =>
+        BridgeThreadTools(
+          kind: kind,
+          setId: setId,
+          changes: mailOff,
+          pending: false,
+        );
+    Future<(BridgeSetChoice, BridgeToolChanges)> asked(
+      BridgeThreadTools? tools, {
+      bool builtIn = false,
+    }) async {
+      final host = FakeAgentHost();
+      host.session
+        ..tools = tools
+        ..chosen = choiceOf('claude-opus-5-5')
+        ..isBuiltIn = builtIn;
+      final state = SessionState(host);
+      addTearDown(state.dispose);
+      await pumpEventQueue();
+      await state.openThread('thread-1', root: acmeRoot);
+      await state.thread.providerCatalog();
+      return host.catalogTools.single;
+    }
+
+    expect(await asked(tools(BridgeThreadSetKind.oneSet, setId: 's1')), (
+      const BridgeSetChoice(kind: BridgeSetChoiceKind.oneSet, id: 's1'),
+      mailOff,
+    ));
+    expect(await asked(tools(BridgeThreadSetKind.custom)), (noSet, mailOff));
+    expect(await asked(null), (defaultSet, noToolChanges));
+    expect(await asked(null, builtIn: true), (noSet, noToolChanges));
+  });
+
   TestWidgetsFlutterBinding.ensureInitialized();
   late FakeSession session;
   late FakeAgentHost project;
@@ -262,11 +303,37 @@ void main() {
         final id = await openDraft();
         await failStart();
         if (recorded) project.threadList = [threadOf(id)];
+        session.turnList = [if (recorded) turnOf(1)];
         expect(await state.thread.send(_prompt), !recorded);
         expect(project.startThreads, [id, if (!recorded) id]);
         expect(state.open.value.thread, id);
         expect(state.thread.session, isNotNull);
       }
+    });
+
+    test('whose start was refused after the host listed it launches again in '
+        'the chosen worktree, and under a new id in another project', () async {
+      final id = await openDraft();
+      state.thread
+        ..newWorktree.value = true
+        ..base.value = 'main';
+      project.threadList = [threadOf(id)];
+      for (var refused = 0; refused < 2; refused++) {
+        project.sessions[id] = FakeSession(id: id);
+        project.failures['start'] = StateError('the host is busy');
+        expect(await state.thread.send(_prompt), isFalse);
+        expect(state.notice.value?.text, contains('the host is busy'));
+      }
+      expect(project.startThreads, [id, id]);
+      expect(project.calls.last, contains('base=main'));
+
+      state.chooseStartRoot('/work/beta-web');
+      await pumpEventQueue();
+      project.sessions[id] = FakeSession(id: id);
+      expect(await state.thread.send(_prompt), isTrue);
+      expect(project.startRoots, [acmeRoot, acmeRoot, '/work/beta-web']);
+      expect(project.startThreads.last, isNot(id));
+      expect(state.open.value.thread, project.startThreads.last);
     });
 
     test(
@@ -552,6 +619,7 @@ void main() {
       bool available = true,
     }) => BridgeProvider(
       instance: instance,
+      driver: instance,
       name: instance,
       available: available,
       models: [modelOf(model, model)],
@@ -596,6 +664,90 @@ void main() {
       expect(thread.model.value, _opus);
       composer.newSession();
       expect(composer.thread.model.value, _opus);
+    });
+
+    test('start with the fallback model while the wanted one is out of usage, '
+        'until another is picked or the limit resets', () async {
+      final spare = choiceOf('claude-sonnet');
+      project
+        ..providerList = [
+          providerOf(
+            models: [
+              modelOf('claude-opus-5-5', 'Claude Opus 5.5'),
+              modelOf('claude-sonnet', 'Claude Sonnet'),
+            ],
+          ),
+        ]
+        ..fallbackFor = (wanted, _) => wanted.model == 'claude-opus-5-5'
+            ? BridgeModelFallback(choice: spare, provider: 'Claude')
+            : null;
+      final (composer, _) = await composerWith(const ChatSettings());
+      expect(composer.thread.model.value, spare);
+      expect(composer.thread.fallback.value?.provider, 'Claude');
+      expect(composer.thread.fallback.value?.wanted.model, 'claude-opus-5-5');
+
+      composer.newSession();
+      await pumpEventQueue();
+      expect(composer.thread.model.value, spare);
+      expect(composer.thread.fallback.value, isNotNull);
+
+      await composer.openThread('thread-1', root: acmeRoot);
+      composer.thread.fallback.value = ModelStandIn(
+        wanted: choiceOf('claude-opus-5-5'),
+        provider: 'Claude',
+      );
+      await composer.thread.setModel(_opus);
+      expect(composer.thread.fallback.value, isNull);
+      expect(composer.thread.wantedModel, _opus);
+      composer.newSession();
+      await pumpEventQueue();
+
+      final limited = project.fallbackFor;
+      project.fallbackFor = null;
+      await composer.loadStart();
+      expect(composer.thread.model.value?.model, 'claude-opus-5-5');
+      expect(composer.thread.fallback.value, isNull);
+
+      project.fallbackFor = limited;
+      await composer.thread.setModel(_opus);
+      await composer.loadStart();
+      expect(composer.thread.model.value, _opus);
+      expect(composer.thread.fallback.value, isNull);
+    });
+
+    test('keep the wanted model in a project that switched the fallback off, '
+        'also when the answer for the project before comes late', () async {
+      final late = Completer<void>();
+      project
+        ..providerList = [
+          providerOf(
+            models: [
+              modelOf('claude-opus-5-5', 'Claude Opus 5.5'),
+              modelOf('claude-sonnet', 'Claude Sonnet'),
+            ],
+          ),
+        ]
+        ..fallbackFor = (_, root) => root == acmeRoot
+            ? null
+            : BridgeModelFallback(
+                choice: choiceOf('claude-sonnet'),
+                provider: 'Claude',
+              );
+      final (composer, _) = await composerWith(const ChatSettings());
+      composer.chooseStartRoot(null);
+      await pumpEventQueue();
+      expect(composer.thread.fallback.value, isNotNull);
+
+      project.gates['modelFallback'] = late;
+      unawaited(composer.loadStart());
+      await pumpEventQueue();
+      project.gates.remove('modelFallback');
+      composer.chooseStartRoot(acmeRoot);
+      await pumpEventQueue();
+      late.complete();
+      await pumpEventQueue();
+      expect(composer.thread.model.value?.model, 'claude-opus-5-5');
+      expect(composer.thread.fallback.value, isNull);
     });
 
     test(

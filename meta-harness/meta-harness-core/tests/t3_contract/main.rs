@@ -3,11 +3,13 @@
 
 use base64::Engine as _;
 use meta_harness_core::{
-    Access, AgentCarry, AgentChange, AgentChangeKind, CONNECTION_FILE, CarriedFile, Change,
-    ClientKind, GitAction, GitActionRequest, GitProgress, Host, HostConfig, ItemDetail, McpServer,
-    NewAgent, NewRoutine, Permissions, PullRequestQuery, ReviewVerdict, Schedule, ScheduleKind,
-    Secret, Service, ServiceConfig, Snapshot, ThreadChange, ThreadSummary, TurnStatus, ValueKind,
-    Workspace, remote, t3_version,
+    Access, Agent, AgentCarry, AgentChange, AgentChangeKind, Blocks, CONNECTION_FILE,
+    CapabilitySet, CarriedFile, Change, ChatEventKind, ClientKind, Delivery, Follows, GitAction,
+    GitActionRequest, GitProgress, Host, HostConfig, InstructionOrigin, InstructionSource,
+    ItemDetail, McpServer, NewAgent, NewRoutine, Permissions, PullRequestQuery, ReviewVerdict,
+    Schedule, ScheduleKind, ScheduledTask, Secret, Service, ServiceConfig, SetChoice, Sets,
+    Snapshot, StartThread, TaskChange, TaskEdit, ThreadChange, ThreadSet, ThreadSummary,
+    ThreadTools, ToolChanges, TurnStatus, ValueKind, Workspace, remote, t3_version,
 };
 use serde_json::json;
 use std::path::{Path, PathBuf};
@@ -21,12 +23,14 @@ use common::*;
 
 mod agents;
 mod annotations;
+mod deleted;
 mod files;
 mod git;
 mod handoff;
 mod issues;
 mod links;
 mod preview;
+mod queue;
 mod remote_access;
 mod secrets;
 mod service;
@@ -47,12 +51,15 @@ async fn a_host_serves_independent_projects_then_applies_shared_changes_and_rest
         Box::pin(threads::revert_worktree(&host)),
         Box::pin(threads::placement(&host)),
         Box::pin(threads::move_project(&host)),
-        Box::pin(files::checkout_and_terminal(&host)),
+        Box::pin(threads::tools(&host)),
+        Box::pin(threads::setup_and_fresh_session(&host)),
+        Box::pin(files::checkout_and_terminal(&host, home)),
         Box::pin(annotations::stored_records(&host, home)),
         Box::pin(secrets::answer_and_decline(&host)),
         Box::pin(git::project_operations(&host)),
         Box::pin(git::initial_branches(&host)),
         Box::pin(preview::relay(&host)),
+        Box::pin(queue::queued_messages(&host)),
     );
     agents::changes(&host).await;
     agents::chat(&host).await;

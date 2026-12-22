@@ -40,6 +40,7 @@ pub(super) fn pending(projection: &Projection, item: &Value) -> Option<PendingRe
                 decision: decision.to_owned(),
                 label: label.to_owned(),
                 warning: None,
+                scope: None,
             })
             .collect()
         } else {
@@ -168,7 +169,7 @@ impl Thread {
             .ok_or("This secret request no longer exists.")?;
         let values: Vec<(&str, &str)> = values
             .iter()
-            .map(|(name, value)| (name.as_str(), value.trimmed()))
+            .map(|(name, value)| (name.as_str(), value.trim()))
             .filter(|(_, value)| !value.is_empty())
             .collect();
         let missing = fields

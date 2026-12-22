@@ -65,11 +65,64 @@ String formatPercent(double fraction) =>
 String formatShare(int part, int whole) =>
     whole == 0 ? '0%' : '${(part * 100 / whole).round()}%';
 
-String formatClock(DateTime at) =>
-    '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}';
+bool clockIs24Hour = true;
+
+bool usageShownAsUsed = false;
+
+int shownUsage(int remaining) => usageShownAsUsed ? 100 - remaining : remaining;
+
+String get shownUsageWord => usageShownAsUsed ? 'used' : 'left';
+
+String formatClock(DateTime at) {
+  final minute = at.minute.toString().padLeft(2, '0');
+  if (clockIs24Hour) return '${at.hour.toString().padLeft(2, '0')}:$minute';
+  return '${_hour12(at)}:$minute ${_period(at)}';
+}
+
+String formatHour(DateTime at) => clockIs24Hour
+    ? '${at.hour.toString().padLeft(2, '0')}:00'
+    : '${_hour12(at)} ${_period(at)}';
+
+int _hour12(DateTime at) => at.hour % 12 == 0 ? 12 : at.hour % 12;
+
+String _period(DateTime at) => at.hour < 12 ? 'AM' : 'PM';
 
 String formatClockMs(int ms) =>
     formatClock(DateTime.fromMillisecondsSinceEpoch(ms));
+
+const monthNames = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
+String shortMonth(DateTime at) => monthNames[at.month - 1].substring(0, 3);
+
+int _dayOf(DateTime at) =>
+    DateTime.utc(at.year, at.month, at.day).millisecondsSinceEpoch ~/ 86400000;
+
+String formatDayAware(DateTime at, DateTime now) {
+  final time = formatClock(at);
+  final year = at.year == now.year ? '' : ' ${at.year}';
+  return switch (_dayOf(at) - _dayOf(now)) {
+    0 => time,
+    -1 => 'yesterday at $time',
+    1 => 'tomorrow at $time',
+    _ => '${at.day} ${shortMonth(at)}$year $time',
+  };
+}
+
+String formatFullTime(DateTime at) =>
+    '${formatClock(at)}, ${at.day} ${monthNames[at.month - 1]} ${at.year}';
 
 String? formatUntil(int? atMs) {
   if (atMs == null) return null;
@@ -94,3 +147,6 @@ String formatAgo(int ms, DateTime now) {
 
 String plural(int count, String noun, [String? nouns]) =>
     '$count ${count == 1 ? noun : nouns ?? '${noun}s'}';
+
+String capitalized(String text) =>
+    '${text[0].toUpperCase()}${text.substring(1)}';

@@ -44,10 +44,11 @@ class RepositoryActions {
         icon: LucideIcons.messagesSquare,
         onTap: () => choose(
           () => unawaited(
-            _pullRequest(summary.number, (checkout, detail) async {
+            _pullRequest(summary.number, (checkout, detail, from) async {
               askIn(
                 state,
                 askPullRequest(detail, pullRequestTerms(state, detail.url)),
+                from: from,
               );
             }),
           ),
@@ -58,10 +59,11 @@ class RepositoryActions {
         icon: LucideIcons.sparkles,
         onTap: () => choose(
           () => unawaited(
-            _pullRequest(summary.number, (checkout, detail) async {
+            _pullRequest(summary.number, (checkout, detail, from) async {
               askIn(
                 state,
                 explainPullRequest(detail, pullRequestTerms(state, detail.url)),
+                from: from,
               );
             }),
           ),
@@ -75,12 +77,12 @@ class RepositoryActions {
             ? null
             : () => choose(
                 () => unawaited(
-                  _pullRequest(summary.number, (checkout, detail) async {
+                  _pullRequest(summary.number, (checkout, detail, from) async {
                     final git = checkout.git;
                     final threads = await git.pullRequestThreads(
                       summary.number,
                     );
-                    final timeline = await git.pullRequestTimeline(
+                    final activity = await git.pullRequestActivity(
                       summary.number,
                     );
                     await fillOrCheckOut(
@@ -91,10 +93,11 @@ class RepositoryActions {
                         detail,
                         pullRequestTerms(state, detail.url),
                         threads,
-                        timeline,
+                        activity.events,
                         inThisThread: inThisThread,
                       ),
-                      project: (address: checkout.address, root: checkout.root),
+                      project: placeOf(checkout),
+                      from: from,
                     );
                   }),
                 ),
@@ -172,11 +175,13 @@ class RepositoryActions {
     Future<void> Function(
       RepositoryCheckout checkout,
       BridgePullRequestDetail detail,
+      ThreadSession from,
     )
     run,
   ) => _guard('read the pull request', () async {
+    final from = state.thread;
     final checkout = await _checkout();
-    await run(checkout, await checkout.git.pullRequest(number));
+    await run(checkout, await checkout.git.pullRequest(number), from);
   });
 
   Future<void> _checkOut(BuildContext context, BridgePullRequestSummary pr) =>
@@ -188,7 +193,7 @@ class RepositoryActions {
           state,
           null,
           git: checkout.git,
-          start: (address: reads.addressOf(environment), root: checkout.root),
+          start: placeOf(checkout),
           reference: pr.url,
         );
       });
@@ -196,18 +201,14 @@ class RepositoryActions {
   Future<void> _startFromIssue(BridgeIssueSummary issue) =>
       _guard('start the thread', () async {
         final checkout = await _checkout();
-        state.newSession(
-          start: (address: reads.addressOf(environment), root: checkout.root),
-        );
+        startSession(state, placeOf(checkout));
         await state.thread.pickIssue(issue);
       });
 
   Future<void> _startOnBranch(BridgeRemoteBranch branch) =>
       _guard('start the thread', () async {
         final checkout = await _checkout();
-        state.newSession(
-          start: (address: reads.addressOf(environment), root: checkout.root),
-        );
+        startSession(state, placeOf(checkout));
         state.thread.newWorktree.value = true;
         state.thread.base.value = '${branch.remote}/${branch.name}';
       });

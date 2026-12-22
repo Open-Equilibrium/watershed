@@ -8,8 +8,10 @@ class TitleBar extends StatelessWidget {
 
   static const _window = MethodChannel('liquid/window');
 
-  void _call(String method) =>
+  static void _call(String method) =>
       unawaited(_window.invokeMethod<void>(method).catchError((Object _) {}));
+
+  static void closeWindow() => _call('close');
 
   @override
   Widget build(BuildContext context) => GestureDetector(

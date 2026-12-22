@@ -739,6 +739,7 @@ class SectionEditorState extends State<SectionEditor>
                 [BridgeRun(text: line, marks: [])],
               ),
           ],
+          BridgePastedKind.image => const [],
           BridgePastedKind.math => [
             for (final line in [r'$$', ...item.text.split('\n'), r'$$'])
               (
@@ -951,15 +952,15 @@ class SectionEditorState extends State<SectionEditor>
     final key = event.logicalKey;
     if (meta && !keys.isAltPressed) {
       switch (key) {
-        case LogicalKeyboardKey.keyA:
+        case LogicalKeyboardKey.keyA when !shift:
           selectAll();
-        case LogicalKeyboardKey.keyB:
+        case LogicalKeyboardKey.keyB when !shift:
           toggle(BridgeMarkKind.bold);
         case LogicalKeyboardKey.keyI:
           toggle(BridgeMarkKind.italic);
-        case LogicalKeyboardKey.keyE:
+        case LogicalKeyboardKey.keyE when !shift:
           toggle(BridgeMarkKind.code);
-        case LogicalKeyboardKey.keyK when !keys.isShiftPressed:
+        case LogicalKeyboardKey.keyK when !shift:
           final (a, b) = ordered;
           final linked =
               linkAt(caret) != null ||
@@ -971,7 +972,7 @@ class SectionEditorState extends State<SectionEditor>
           clearMarks();
         case LogicalKeyboardKey.keyC:
           _copy();
-        case LogicalKeyboardKey.keyX:
+        case LogicalKeyboardKey.keyX when !shift:
           _copy(cut: true);
         case LogicalKeyboardKey.keyV:
           _pastePlain();

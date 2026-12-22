@@ -4,9 +4,10 @@ use serde_json::{Value, json};
 
 use super::fake_t3::{Fake, chunk, ok};
 use super::git::{Reply, SHELL, checkout, extended, shell};
-use crate::git::pull_request::{files_of, read_diff, timeline_of};
+use crate::git::pull_request::{PullRequestKey, files_of, links_of, read_diff, timeline_of};
 use crate::git::{
-    Git, LineComment, PullRequestDetail, PullRequestQuery, ReviewPosition, ReviewVerdict,
+    ArtifactPage, Git, LineComment, LineCount, PullRequestAction, PullRequestAt, PullRequestDetail,
+    PullRequestEdit, PullRequestQuery, ReviewPosition, ReviewVerdict, StackHeads,
 };
 
 const LIST: &str = "pullRequests.list";
@@ -37,14 +38,47 @@ fn checks(checks: &[(&str, &str)]) -> Value {
 }
 
 async fn read(pull: Value, checks: Value) -> (Fake, PullRequestDetail) {
+    read_with(pull, checks, json!({})).await
+}
+
+async fn read_with(pull: Value, checks: Value, settings: Value) -> (Fake, PullRequestDetail) {
     let (fake, git) = checkout(vec![
         (SHELL, shell()),
+        (
+            "server.getConfig",
+            Reply::Value(json!({"settings": settings})),
+        ),
         ("pullRequests.detail", Reply::Value(pull)),
         ("pullRequests.checks", Reply::Value(checks)),
     ])
     .await;
     let read = git.pull_request(42).await.unwrap();
     (fake, read)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pull_request_names_the_merge_method_its_project_starts_with() {
+    let own = |method: Value| json!({"project-1": {"pullRequestMergeMethod": method}});
+    for (settings, method) in [
+        (json!({"pullRequestMergeMethod": null}), None),
+        (json!({"pullRequestMergeMethod": "squash"}), Some("squash")),
+        (
+            json!({"pullRequestMergeMethod": "squash", "projectSettingsOverrides": own(json!("rebase"))}),
+            Some("rebase"),
+        ),
+        (
+            json!({"pullRequestMergeMethod": "squash", "projectSettingsOverrides": own(Value::Null)}),
+            None,
+        ),
+        (
+            json!({"pullRequestMergeMethod": "squash", "projectSettingsOverrides":
+                {"project-2": {"pullRequestMergeMethod": "rebase"}}}),
+            Some("squash"),
+        ),
+    ] {
+        let (_fake, pull) = read_with(detail(json!({})), checks(&[]), settings).await;
+        assert_eq!(pull.default_merge_method.as_deref(), method);
+    }
 }
 
 fn named(fields: Value) -> Value {
@@ -58,6 +92,13 @@ async fn the_card_reads_the_pull_request_its_checks_and_what_the_viewer_may_do()
     let build = json!({"name": "build", "status": "failure", "description": "exit 1", "url": "ci"});
     listed["checks"][0] = build.clone();
     let (fake, pull) = read(detail(json!({})), listed).await;
+    let can = json!({"actions": ["merge", "ready"], "edit_comment": true, "update_methods": [],
+        "behind_by": null, "viewed_files": "host", "inline_comment": true,
+        "range_comment": false, "reply": true, "resolve": true, "edit": false,
+        "maintainer_edits": null, "label": null, "request_reviewers": null,
+        "search_reviewers": false, "react": false, "comment": false, "verdicts": [],
+        "approval_advisory": false, "artifacts": false, "workflow_approvals": 0, "stacks": false,
+        "stack_actions": false, "stack_auto_merge": false, "stack_rebase": false});
     let expected = json!({
         "number": 42, "title": "Add it", "body": "Adds it.\n", "url": URL, "state": "open",
         "draft": false, "base": "main", "head": "feature", "conflicting": false, "files": 3,
@@ -66,10 +107,9 @@ async fn the_card_reads_the_pull_request_its_checks_and_what_the_viewer_may_do()
             {"name": "lint", "status": "success", "description": null, "url": null}],
         "checks_state": "failing", "checks_summary": "1 of 2 failing", "action": "fix",
         "merge_method": "merge", "merge_methods": ["merge", "squash"], "auto_merge": false,
-        "auto_merge_method": null, "head_sha": "abc1234",
-        "abilities": {"actions": ["merge", "ready"], "edit_comment": true, "update_methods": [],
-            "behind_by": null, "viewed_files": "host", "inline_comment": true,
-            "range_comment": false, "reply": true, "resolve": true},
+        "auto_merge_method": null, "default_merge_method": null, "head_sha": "abc1234",
+        "abilities": can,
+        "author": null, "viewer": null, "reviewers": [], "labels": [], "review_decision": null,
     });
     assert_eq!(json!(pull), expected);
     assert_eq!(
@@ -202,7 +242,8 @@ async fn the_page_lists_a_project_with_its_filters_and_loads_more_by_cursor() {
                 "draft": false, "base": "main", "head": "feature", "author": "octo",
                 "updated": "2026-11-16", "checks_state": "failing", "review_decision": "approved",
                 "project": "/repo", "repository": "owner/repo", "created": "2026-11-15",
-                "labels": ["bug"], "review_requested": true}]})
+                "labels": ["bug"], "review_requested": true, "conflicting": false,
+                "authored": false, "lines": null}]})
     );
     let more = PullRequestQuery {
         cursors: listed.next_cursors,
@@ -313,7 +354,7 @@ async fn more_projects_than_one_query_takes_are_listed_once_across_batches_by_re
         .iter()
         .map(|pull| pull.number)
         .collect();
-    assert_eq!(numbers, (51..101).rev().collect::<Vec<_>>());
+    assert_eq!(numbers, (0..101).rev().collect::<Vec<_>>());
     assert_eq!(
         listed.problems,
         ["100: No token.", "1: No token."],
@@ -388,8 +429,10 @@ async fn a_diff_is_read_page_by_page_and_says_when_pages_were_left_unread() {
 fn the_timeline_lists_comments_reviews_and_commits_in_the_order_they_happened() {
     let events = timeline_of(&json!({
         "comments": [
-            {"kind": "issue-comment", "author": {"login": "ann"}, "body": "Looks good",
-                "createdAt": "2026-12-03"},
+            {"id": "c1", "kind": "issue-comment", "author": {"login": "ann"},
+                "body": "Looks good", "createdAt": "2026-12-03", "reactions": [
+                {"content": "heart", "count": 2, "actors": ["bo"], "viewerHasReacted": true},
+                {"content": "eyes", "count": 0, "actors": [], "viewerHasReacted": false}]},
             {"kind": "review", "author": {"login": "bo"}, "body": "", "createdAt": "2026-12-02",
                 "reviewState": "APPROVED"}],
         "commits": [{"oid": "abc", "messageHeadline": "Fix", "committedDate": "2026-12-01",
@@ -399,11 +442,12 @@ fn the_timeline_lists_comments_reviews_and_commits_in_the_order_they_happened() 
         json!(events),
         json!([
             {"oid": "abc", "at": "2026-12-01", "kind": "commit", "author": "ann", "text": "Fix",
-                "state": null},
+                "state": null, "id": null, "reactions": []},
             {"oid": null, "at": "2026-12-02", "kind": "review", "author": "bo", "text": "",
-                "state": "APPROVED"},
+                "state": "APPROVED", "id": null, "reactions": []},
             {"oid": null, "at": "2026-12-03", "kind": "comment", "author": "ann",
-                "text": "Looks good", "state": null}])
+                "text": "Looks good", "state": null, "id": "c1", "reactions": [
+                {"content": "heart", "count": 2, "actors": ["bo"], "mine": true}]}])
     );
 }
 
@@ -442,7 +486,9 @@ async fn each_pull_request_command_names_its_pull_request_and_sends_only_what_wa
             "pullRequests.runAction",
             vec![
                 json!({"action": "merge", "mergeMethod": "squash", "expectedHeadSha": "abc1234"}),
-                json!({"action": "update-branch", "updateMethod": "rebase"}),
+                json!({"action": "update-branch", "updateMethod": "rebase", "stackNumber": 7,
+                    "expectedStackHeads": [{"number": 41, "headSha": "aaa"},
+                        {"number": 42, "headSha": "bbb"}]}),
             ],
         ),
         (
@@ -466,14 +512,38 @@ async fn each_pull_request_command_names_its_pull_request_and_sends_only_what_wa
         ("pullRequests.comment", vec![json!({"body": "Thanks"})]),
         ("pullRequests.generateReviewGuide", vec![json!({})]),
         (
-            "pullRequests.submitReview",
+            "pullRequests.update",
             vec![
-                json!({"verdict": "request-changes", "body": "Two things", "comments": [
+                json!({"title": "Add them", "body": ""}),
+                json!({"maintainerCanModify": false}),
+            ],
+        ),
+        (
+            "pullRequests.setReaction",
+            vec![
+                json!({"content": "heart", "reacted": true}),
+                json!({"subjectId": "c1", "content": "eyes", "reacted": false}),
+            ],
+        ),
+        (
+            "pullRequests.requestReviewers",
+            vec![json!({"reviewers": [{"id": "u1", "kind": "user"}], "requested": true})],
+        ),
+        (
+            "pullRequests.setLabels",
+            vec![
+                json!({"labels": vec!["bug"; 25], "applied": false}),
+                json!({"labels": ["bug"], "applied": false}),
+            ],
+        ),
+        (
+            "pullRequests.submitReview",
+            vec![json!({"verdict": "request-changes", "body": "Two things",
+                "expectedHeadSha": "abc1234", "comments": [
                 {"path": "a.rs", "position": {"kind": "added", "newLine": 4}, "body": "Look",
                     "startPosition": {"kind": "context", "oldLine": 1, "newLine": 2,
                         "side": "right"}},
-                {"path": "a.rs", "position": {"kind": "deleted", "oldLine": 9}, "body": "Look"}]}),
-            ],
+                {"path": "a.rs", "position": {"kind": "deleted", "oldLine": 9}, "body": "Look"}]})],
         ),
     ];
     let mut answers = vec![(SHELL, shell())];
@@ -483,12 +553,43 @@ async fn each_pull_request_command_names_its_pull_request_and_sends_only_what_wa
             .map(|(tag, _)| (*tag, Reply::Value(Value::Null))),
     );
     let (fake, git) = checkout(answers).await;
-    let act =
-        |action, merge, update, head| git.run_pull_request_action(42, action, merge, update, head);
-    act("merge", Some("squash"), None, Some("abc1234"))
+    let merge = PullRequestAction {
+        action: "merge".to_owned(),
+        merge_method: Some("squash".to_owned()),
+        expected_head_sha: Some("abc1234".to_owned()),
+        ..PullRequestAction::default()
+    };
+    git.run_pull_request_action(42, &merge).await.unwrap();
+    let rebase = PullRequestAction {
+        action: "update-branch".to_owned(),
+        update_method: Some("rebase".to_owned()),
+        stack: Some(StackHeads {
+            number: 7,
+            heads: vec![(41, "aaa".to_owned()), (42, "bbb".to_owned())],
+        }),
+        ..PullRequestAction::default()
+    };
+    git.run_pull_request_action(42, &rebase).await.unwrap();
+    let words = PullRequestEdit {
+        title: Some("Add them".to_owned()),
+        body: Some(String::new()),
+        maintainer_edits: None,
+    };
+    git.update_pull_request(42, &words).await.unwrap();
+    let closed = PullRequestEdit {
+        maintainer_edits: Some(false),
+        ..PullRequestEdit::default()
+    };
+    git.update_pull_request(42, &closed).await.unwrap();
+    git.react_to_pull_request(42, None, "heart", true)
         .await
         .unwrap();
-    act("update-branch", None, Some("rebase"), None)
+    git.react_to_pull_request(42, Some("c1"), "eyes", false)
+        .await
+        .unwrap();
+    let asked = [("u1".to_owned(), "user".to_owned())];
+    git.request_reviewers(42, &asked, true).await.unwrap();
+    git.set_pull_request_labels(42, &vec!["bug".to_owned(); 26], false)
         .await
         .unwrap();
     let marks = vec![("a.rs".to_owned(), false), ("b.rs".to_owned(), true)];
@@ -514,7 +615,7 @@ async fn each_pull_request_command_names_its_pull_request_and_sends_only_what_wa
         comment(ReviewPosition::Deleted { old_line: 9 }, None),
     ];
     let verdict = ReviewVerdict::RequestChanges;
-    git.submit_review(42, verdict, "Two things", &comments)
+    git.submit_review(42, verdict, "Two things", &comments, Some("abc1234"))
         .await
         .unwrap();
     for (tag, sent) in expected {
@@ -558,7 +659,7 @@ async fn the_review_is_read_with_its_threads_viewed_files_and_guide() {
     };
     let shown = |id: &str| {
         json!({"id": id, "author": "ann", "body": "Why?", "at": "2026-12-01",
-            "can_edit": id == "c1"})
+            "can_edit": id == "c1", "reactions": []})
     };
     let thread = json!({"id": "t1", "path": "a.rs", "line": 7, "side": "right",
         "isResolved": false, "isOutdated": true, "comments": [comment("c1"), comment("c2")],
@@ -618,5 +719,350 @@ async fn the_review_is_read_with_its_threads_viewed_files_and_guide() {
             .await
             .unwrap_err()
             .contains("cannot read")
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_listed_pull_request_says_whose_it_is_whether_it_conflicts_and_how_large_it_is() {
+    let own = json!({"host": "github.com", "mergeability": "conflicting",
+        "author": {"login": "Octo"}, "additions": 5, "deletions": 1});
+    let read_as = json!({"host": "github.com", "viewer": "ann", "state": "closed",
+        "mergeability": "conflicting"});
+    let result = json!({"viewers": {"github.com": "octo"},
+        "entries": [entry(1, own), entry(2, read_as), entry(3, json!({"author": null}))]});
+    let (_fake, git) = checkout(vec![(SHELL, shell()), (LIST, Reply::Value(result))]).await;
+    let listed = git.pull_requests(&query(&[])).await.unwrap().pull_requests;
+    let read: Vec<_> = listed
+        .iter()
+        .map(|pull| (pull.authored, pull.conflicting, pull.lines))
+        .collect();
+    let lines = LineCount {
+        added: 5,
+        removed: 1,
+    };
+    assert_eq!(
+        read,
+        [
+            (true, true, Some(lines)),
+            (false, false, None),
+            (false, false, None)
+        ]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn sizes_are_asked_for_known_projects_and_answered_in_the_order_asked() {
+    const STATS: &str = "pullRequests.listStats";
+    let stat = json!({"projectId": "project-1", "repository": "owner/repo", "number": 2,
+        "additions": 9, "deletions": 4});
+    let (fake, git) = checkout(vec![
+        (SHELL, shell()),
+        (STATS, Reply::Value(json!({"stats": [stat]}))),
+    ])
+    .await;
+    let at = |project: &str, number| PullRequestAt {
+        project: project.to_owned(),
+        repository: "owner/repo".to_owned(),
+        number,
+    };
+    let sizes = git
+        .pull_request_sizes(&[at("/gone", 2), at("/repo", 1), at("/repo", 2)])
+        .await;
+    let lines = LineCount {
+        added: 9,
+        removed: 4,
+    };
+    assert_eq!(sizes.unwrap(), [None, None, Some(lines)]);
+    let asked =
+        |number| json!({"projectId": "project-1", "repository": "owner/repo", "number": number});
+    assert_eq!(
+        fake.payloads(STATS),
+        [json!({"refs": [asked(1), asked(2)]})]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_the_viewer_may_change_needs_both_the_host_and_their_permission() {
+    let offered = json!({"actions": ["approve-workflows"], "mergeMethods": [], "comment": true,
+        "reactions": true, "labels": true, "stacks": true, "stackActions": true,
+        "stackAutoMerge": true, "artifacts": true, "edit": {"changeRequest": true, "maintainerEdits": true},
+        "reviewers": {"request": true, "listCandidates": true, "searchCandidates": true},
+        "review": {"verdicts": ["comment", "approve", "request-changes"]}});
+    let granted = json!({"actions": ["approve-workflows"], "comment": true, "labels": false,
+        "requestReviewers": true, "maintainerEdits": true, "stackRebase": true,
+        "verdicts": ["comment", "approve"], "approvalAdvisory": true});
+    let pull = detail(
+        json!({"capabilities": offered, "viewerPermissions": granted,
+        "author": {"login": "Ann"}, "viewer": "ann", "maintainerCanModify": false,
+        "workflowApprovalsRequired": 1, "reviewDecision": "review-required",
+        "reviewers": [{"login": "bo"}], "labels": [{"name": "bug", "color": "d73a4a"}]}),
+    );
+    let waiting = extended(checks(&[]), json!({"workflowApprovalsRequired": 2}));
+    let (_fake, read_open) = read(pull.clone(), waiting.clone()).await;
+    let can = json!(read_open.abilities);
+    for (name, expected) in [
+        ("edit", json!(true)),
+        ("maintainer_edits", json!(false)),
+        ("label", json!(false)),
+        ("request_reviewers", json!(true)),
+        ("search_reviewers", json!(true)),
+        ("react", json!(true)),
+        ("comment", json!(true)),
+        ("verdicts", json!(["comment", "approve"])),
+        ("approval_advisory", json!(true)),
+        ("workflow_approvals", json!(2)),
+        ("stacks", json!(true)),
+        ("stack_actions", json!(true)),
+        ("stack_auto_merge", json!(true)),
+        ("stack_rebase", json!(true)),
+        ("artifacts", json!(true)),
+    ] {
+        assert_eq!(can[name], expected, "{name}");
+    }
+    assert_eq!(
+        json!([
+            read_open.author,
+            read_open.viewer,
+            read_open.reviewers,
+            read_open.labels,
+            read_open.review_decision
+        ]),
+        json!(["Ann", "ann", ["bo"], [{"name": "bug", "color": "d73a4a"}], "review-required"])
+    );
+
+    for (pulled, checked, approvals) in [(20, 10, 1), (10, 20, 2)] {
+        let (_fake, read_aged) = read(
+            extended(pull.clone(), json!({"observedAt": pulled})),
+            extended(waiting.clone(), json!({"observedAt": checked})),
+        )
+        .await;
+        assert_eq!(read_aged.abilities.workflow_approvals, approvals);
+    }
+
+    let closed = extended(waiting, json!({"state": "closed"}));
+    let (_fake, read_closed) = read(pull.clone(), closed).await;
+    let can = read_closed.abilities;
+    assert_eq!((can.workflow_approvals, can.maintainer_edits), (0, None));
+
+    let others = extended(pull, json!({"viewer": "bo"}));
+    let (_fake, read_others) = read(others.clone(), checks(&[])).await;
+    assert!(!read_others.abilities.edit);
+    let granted = json!({"viewerPermissions": {"actions": [], "editChangeRequest": true}});
+    let (_fake, read_granted) = read(extended(others, granted), checks(&[])).await;
+    assert!(read_granted.abilities.edit);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_people_labels_activity_and_stack_of_a_pull_request_are_read() {
+    let people = json!({"truncated": true, "candidates": [{"id": "t1", "kind": "team",
+        "login": "core", "name": "Core", "avatarUrl": null, "isRequested": true}]});
+    let labels = json!({"truncated": false, "candidates": [{"name": "bug", "color": "d73a4a",
+        "description": null, "isApplied": true}]});
+    let activity = json!({"commentsTruncated": true, "commits": [], "comments": [],
+        "reactions": [{"content": "rocket", "count": 1, "actors": [], "viewerHasReacted": true}]});
+    let stack = json!({"id": "s", "number": 7, "url": "u", "base": "main", "layers": [
+        {"number": 41, "title": "First", "isDraft": false, "headSha": "aaa",
+            "headBranch": "one", "state": "merged"},
+        {"number": 42, "headBranch": "two", "state": "open"}]});
+    let (fake, git) = checkout(vec![
+        (SHELL, shell()),
+        ("pullRequests.reviewerCandidates", Reply::Value(people)),
+        ("pullRequests.labelCandidates", Reply::Value(labels)),
+        ("pullRequests.activity", Reply::Value(activity)),
+        ("pullRequests.stack", Reply::Value(stack)),
+        ("pullRequests.stack", Reply::Value(Value::Null)),
+        ("pullRequests.invalidate", Reply::Value(Value::Null)),
+    ])
+    .await;
+    assert_eq!(
+        json!(git.reviewer_candidates(42, Some(" co ")).await.unwrap()),
+        json!([[{"id": "t1", "kind": "team", "login": "core", "name": "Core", "requested": true}],
+            true])
+    );
+    assert_eq!(
+        fake.payloads("pullRequests.reviewerCandidates"),
+        [named(json!({"query": "co"}))]
+    );
+    assert_eq!(
+        json!(git.label_candidates(42).await.unwrap()),
+        json!([[{"name": "bug", "color": "d73a4a", "description": null, "applied": true}], false])
+    );
+    assert_eq!(
+        json!(git.pull_request_activity(42).await.unwrap()),
+        json!({"events": [], "truncated": true,
+            "reactions": [{"content": "rocket", "count": 1, "actors": [], "mine": true}]})
+    );
+    assert_eq!(
+        json!(git.pull_request_stack(42).await.unwrap()),
+        json!({"number": 7, "base": "main", "layers": [
+            {"number": 41, "title": "First", "head": "one", "head_sha": "aaa",
+                "state": "merged", "draft": false},
+            {"number": 42, "title": null, "head": "two", "head_sha": null, "state": "open",
+                "draft": false}]})
+    );
+    assert_eq!(git.pull_request_stack(42).await.unwrap(), None);
+    git.forget_pull_request(42).await.unwrap();
+    assert_eq!(
+        fake.payloads("pullRequests.invalidate"),
+        [json!({"reference": named(json!({}))})]
+    );
+}
+
+#[test]
+fn a_pull_request_is_known_by_the_address_its_host_gives_it() {
+    for (url, key) in [
+        (
+            "https://GitHub.com/owner/repo/pull/42/files?w=1",
+            Some(("github.com", "owner/repo", 42)),
+        ),
+        (
+            "https://gitlab.example/a/b/c/-/merge_requests/7#note",
+            Some(("gitlab.example", "a/b/c", 7)),
+        ),
+        (
+            "https://codeberg.org/owner/pull/pulls/3",
+            Some(("codeberg.org", "owner/pull", 3)),
+        ),
+        (
+            "https://gitlab.example/a/pull/42/repo/-/merge_requests/7",
+            Some(("gitlab.example", "a/pull/42/repo", 7)),
+        ),
+        (
+            "https://gitlab.example/a/b/pull/42/-/merge_requests/7/pulls/new",
+            Some(("gitlab.example", "a/b/pull/42", 7)),
+        ),
+        ("https://github.com/owner/repo/issues/42", None),
+        ("https://github.com/owner/repo/pull/new", None),
+        ("https://github.com/pull/42", None),
+        ("#42", None),
+    ] {
+        let read = PullRequestKey::of_url(url);
+        let read = read
+            .as_ref()
+            .map(|key| (key.host.as_str(), key.repository.as_str(), key.number));
+        assert_eq!(read, key, "{url}");
+    }
+}
+
+#[test]
+fn a_thread_lists_its_pull_requests_newest_first_without_the_dismissed_ones() {
+    let link = |number: u64, source: &str, linked: &str, snapshot: Value| {
+        json!({"host": "github.com", "repository": "owner/repo", "number": number,
+            "url": URL, "source": source, "linkedAt": linked, "snapshot": snapshot,
+            "stack": null})
+    };
+    let snapshot = json!({"state": "open", "title": "Add it", "headBranch": "two",
+        "baseBranch": "one", "isDraft": true, "updatedAt": "2026-12-02", "syncedAt": "2026-12-03",
+        "author": {"login": "ann"}, "additions": 3, "deletions": 0, "checksState": "passing"});
+    let thread = json!({"pullRequests": [
+        link(1, "manual", "2026-12-01T00:00:00Z", Value::Null),
+        link(2, "stack-dismissed", "2026-12-04T00:00:00Z", Value::Null),
+        link(3, "agent", "2026-12-02T00:00:00Z", snapshot)]});
+    let links = links_of(&thread);
+    let shown: Vec<_> = links
+        .iter()
+        .map(|link| (link.key.number, link.source.as_str(), link.read))
+        .collect();
+    assert_eq!(shown, [(3, "agent", true), (1, "manual", false)]);
+    let pull = &links[0].pull_request;
+    assert_eq!(
+        (
+            pull.title.as_str(),
+            pull.base.as_str(),
+            pull.draft,
+            pull.lines.is_some()
+        ),
+        ("Add it", "one", true, true)
+    );
+    assert_eq!(links[1].pull_request.number, 1);
+}
+
+#[test]
+fn a_thread_lists_its_linked_issues_newest_first() {
+    let link = |key: &str, source: &str, linked: &str| {
+        json!({"tracker": "github", "host": "github.com", "scope": "owner/repo", "key": key,
+            "projectId": "project-1", "url": URL, "source": source, "linkedAt": linked,
+            "displayKey": format!("#{key}"), "title": format!("Issue {key}")})
+    };
+    let thread = json!({"issues": [
+        link("1", "manual", "2026-12-01T00:00:00Z"),
+        link("2", "agent", "2026-12-02T00:00:00Z")]});
+    let listed = crate::host::thread_summary(&thread, None).issues;
+    let shown: Vec<_> = listed
+        .iter()
+        .map(|issue| {
+            (
+                issue.reference.key.as_str(),
+                issue.display_key.as_str(),
+                issue.title.as_str(),
+                issue.source.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            ("2", "#2", "Issue 2", "agent"),
+            ("1", "#1", "Issue 1", "manual")
+        ]
+    );
+    assert_eq!(listed[0].reference.project_id, "project-1");
+    assert_eq!(listed[0].url, URL);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn artifacts_are_read_page_by_page_for_the_head_shown() {
+    const ARTIFACTS: &str = "pullRequests.artifacts";
+    let item = |number: u64, extra: Value| {
+        extended(
+            json!({"number": number, "name": "Report", "author": "ann", "commitSha": "abc",
+                "markdown": null}),
+            extra,
+        )
+    };
+    let page = json!({"hasNextPage": true, "items": [
+        item(1, json!({"markdown": "# Passed"})),
+        item(2, json!({"htmlUpdatedAt": "2026-12-22T08:00:00Z", "author": null})),
+        item(3, json!({"markdown": "x".repeat(65_537)})),
+    ]});
+    let html = |html: Value| Reply::Value(json!({"items": [], "hasNextPage": false, "html": html}));
+    let (fake, git) = checkout(vec![
+        (SHELL, shell()),
+        (ARTIFACTS, Reply::Value(page)),
+        (ARTIFACTS, html(json!("<b>Fine</b>"))),
+        (ARTIFACTS, html(json!("x".repeat(2 * 1024 * 1024 + 1)))),
+        (ARTIFACTS, html(Value::Null)),
+    ])
+    .await;
+    let at = |head: Option<&str>| ArtifactPage {
+        number: 42,
+        head: head.map(str::to_owned),
+        page: 2,
+    };
+    let read = git.pull_request_artifacts(&at(Some("abc"))).await.unwrap();
+    let named_as = |number: u64, markdown: Value, html: Value, author: Value| {
+        json!({"number": number, "name": "Report", "author": author, "commit": "abc",
+            "markdown": markdown, "html_updated": html})
+    };
+    assert_eq!(
+        json!(read),
+        json!({"more": true, "items": [
+            named_as(1, json!("# Passed"), Value::Null, json!("ann")),
+            named_as(2, Value::Null, json!("2026-12-22T08:00:00Z"), Value::Null),
+            named_as(3, Value::Null, Value::Null, json!("ann")),
+        ]})
+    );
+    let mut pages = Vec::new();
+    for _ in 0..3 {
+        let read = git.pull_request_artifact_html(&at(None), 2, "today").await;
+        pages.push(read.unwrap());
+    }
+    assert_eq!(pages, [Some("<b>Fine</b>".to_owned()), None, None]);
+    assert_eq!(
+        fake.payloads(ARTIFACTS)[..2],
+        [
+            named(json!({"page": 2, "headSha": "abc"})),
+            named(json!({"page": 2, "html": {"number": 2, "updatedAt": "today"}})),
+        ]
     );
 }
