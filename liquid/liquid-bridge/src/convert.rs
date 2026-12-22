@@ -4,16 +4,17 @@ use meta_harness_core::{
     LocalServer, ModelChoice, OptionValue, Pace, PendingRequest, Placement, ProjectScript,
     Provider, PullRequestCheck, PullRequestDetail, PullRequestFile, PullRequestState,
     PullRequestSummary, Question, Relation, Repository, Request, ReviewGuideState, ReviewThread,
-    RunStatus, ScheduleKind, Snapshot, Statistics, StepStatus, ThreadChange, ThreadComment,
-    ThreadEvent, ThreadPullRequest, ThreadState, ThreadSummary, TimelineEvent, Turn, TurnStatus,
-    Usage, UsageLimits, visible, visible_lines, visible_name,
+    RunStatus, ScheduleKind, Snapshot, Statistics, StepStatus, SubagentAsk, SubagentRow,
+    SubagentState, ThreadChange, ThreadComment, ThreadEvent, ThreadPullRequest, ThreadState,
+    ThreadSummary, TimelineEvent, Turn, TurnStatus, Usage, UsageLimits, visible, visible_lines,
+    visible_name,
 };
 
 use crate::api::details::{
     BridgeAutomation, BridgeHostResources, BridgeLineage, BridgeLineageGroup,
     BridgeLineageRelation, BridgeLineageRow, BridgeLocalServer, BridgePace, BridgeProjectScript,
-    BridgeRepository, BridgeRunStatus, BridgeSchedule, BridgeScheduleKind, BridgeUsageLimits,
-    BridgeUsageWindow,
+    BridgeRepository, BridgeRunStatus, BridgeSchedule, BridgeScheduleKind, BridgeSubagent,
+    BridgeSubagentAsk, BridgeSubagentState, BridgeUsageLimits, BridgeUsageWindow,
 };
 use crate::api::events::{
     BridgeApproval, BridgeApprovalOption, BridgeChangeStatus, BridgeEvent, BridgeEventKind,
@@ -1054,6 +1055,41 @@ pub(crate) fn lineage(lineage: Lineage) -> BridgeLineage {
         merge_target_title: lineage.merge_target_title.map(|title| visible_name(&title)),
         merge_ready: lineage.merge_ready,
         can_merge: lineage.can_merge,
+        subagents: lineage.subagents.into_iter().map(subagent).collect(),
+    }
+}
+
+fn subagent(row: SubagentRow) -> BridgeSubagent {
+    BridgeSubagent {
+        key: row.key,
+        depth: int(row.depth),
+        thread_id: row.thread,
+        title: visible_name(&row.title),
+        state: match row.state {
+            SubagentState::Queued => BridgeSubagentState::Queued,
+            SubagentState::Running => BridgeSubagentState::Running,
+            SubagentState::Waiting => BridgeSubagentState::Waiting,
+            SubagentState::Done => BridgeSubagentState::Done,
+            SubagentState::Failed => BridgeSubagentState::Failed,
+            SubagentState::Stopped => BridgeSubagentState::Stopped,
+            SubagentState::Idle => BridgeSubagentState::Idle,
+        },
+        ask: row.ask.map(|ask| match ask {
+            SubagentAsk::Approval => BridgeSubagentAsk::Approval,
+            SubagentAsk::Input => BridgeSubagentAsk::Input,
+        }),
+        children: int(row.children),
+        workflow: row.workflow,
+        phase: row.phase.map(|phase| visible_name(&phase)),
+        cached: row.cached,
+        place: row.place.map(|place| visible_name(&place)),
+        model: row.model.map(|model| visible_name(&model)),
+        branch: row.branch.map(|branch| visible_name(&branch)),
+        detail: row.detail.map(|detail| visible_name(&detail)),
+        started_ms: row.started_ms.map(int),
+        ended_ms: row.ended_ms.map(int),
+        updated_ms: row.updated_ms.map(int),
+        stop: row.stop,
     }
 }
 

@@ -513,6 +513,19 @@ pub struct BridgeRef {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeBranchCommit {
+    pub sha: String,
+    pub subject: String,
+    pub committed_ms: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeBranchCommits {
+    pub commits: Vec<BridgeBranchCommit>,
+    pub truncated: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeRefs {
     pub refs: Vec<BridgeRef>,
     pub next: Option<i64>,
@@ -715,6 +728,29 @@ impl GitCheckout {
         base_ref: Option<String>,
     ) -> Result<String, String> {
         let diff = run(self.git.branch_diff(hide_whitespace, base_ref.as_deref()))?;
+        Ok(file_patch(&diff, &path))
+    }
+
+    pub fn branch_commits(&self, base_ref: Option<String>) -> Result<BridgeBranchCommits, String> {
+        run(self.git.branch_commits(base_ref.as_deref())).map(Mirror::mirror)
+    }
+
+    pub fn commit_files(
+        &self,
+        commit: String,
+        hide_whitespace: bool,
+    ) -> Result<Vec<BridgeFileChange>, String> {
+        let diff = run(self.git.commit_diff(hide_whitespace, &commit))?;
+        Ok(changed_files(&diff))
+    }
+
+    pub fn commit_patch(
+        &self,
+        commit: String,
+        path: String,
+        hide_whitespace: bool,
+    ) -> Result<String, String> {
+        let diff = run(self.git.commit_diff(hide_whitespace, &commit))?;
         Ok(file_patch(&diff, &path))
     }
 

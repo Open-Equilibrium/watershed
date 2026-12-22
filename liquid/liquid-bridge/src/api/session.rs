@@ -1279,6 +1279,10 @@ impl AgentSession {
         GitCheckout::new(self.thread.git())
     }
 
+    pub fn repository_git(&self, repository: String) -> GitCheckout {
+        GitCheckout::new(self.thread.repository_git(&repository))
+    }
+
     pub fn set_branch(&self, branch: String, worktree: Option<String>) -> Result<(), String> {
         run(self
             .thread
@@ -1388,6 +1392,10 @@ impl AgentSession {
 
     pub fn visit(&self) -> Result<(), String> {
         run(self.thread.visit())
+    }
+
+    pub fn restart_session(&self) -> Result<(), String> {
+        run(self.thread.restart_session())
     }
 
     pub fn lineage_subscribe(&self) -> Result<BridgeLineage, String> {
