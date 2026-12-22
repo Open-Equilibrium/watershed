@@ -11,6 +11,8 @@ use crate::api::session::AgentHost;
 
 const MAIL: &str = "{\"command\": \"mail-mcp\", \"args\": [], \"env\": {}}";
 
+const OTHER: &str = "{\"command\": \"other-mcp\", \"args\": [], \"env\": {}}";
+
 fn names(desired: &BridgeCapabilities) -> BTreeSet<String> {
     let texts = desired.instructions.iter().chain(&desired.mcp_servers);
     let skills = desired.skills.iter().map(|skill| &skill.name);
@@ -58,23 +60,35 @@ impl Host {
         let host = Self::new(name);
         let before = Space::new(&format!("{name}-before"));
         add(&before, item);
-        host.send("ws-before", before.capabilities_export().unwrap());
+        host.send(
+            "ws-before",
+            before.capabilities_export().unwrap(),
+            Vec::new(),
+        );
         host
     }
 
-    fn send(&self, workspace: &str, desired: BridgeCapabilities) {
+    fn send(&self, workspace: &str, desired: BridgeCapabilities, leave: Vec<BridgeBlock>) {
         let follows = BridgeFollows {
             workspace: workspace.into(),
             name: workspace.into(),
         };
         self.host.capabilities_follow(follows.clone()).unwrap();
         self.host
-            .capabilities_apply_in(&self.home.0, follows, desired, Vec::new())
+            .capabilities_apply_in(&self.home.0, follows, desired, [Vec::new(), leave])
             .unwrap();
     }
 
     fn held(&self) -> BTreeSet<String> {
         names(&self.host.capabilities_current().unwrap())
+    }
+
+    fn text(&self, name: &str) -> String {
+        let held = self.host.capabilities_current().unwrap().mcp_servers;
+        held.into_iter()
+            .find(|held| held.name == name)
+            .unwrap()
+            .text
     }
 
     fn sync(&self, space: &LiquidWorkspace) -> BTreeSet<String> {
@@ -84,20 +98,11 @@ impl Host {
         let plan = space
             .capabilities_for_host(blocks(&current), current.sent, blocks(&desired))
             .unwrap();
-        let kept: BTreeSet<String> = plan.keep.into_iter().map(|block| block.name).collect();
+        let kept = plan.leave.iter().map(|block| block.name.clone()).collect();
         desired.sent = Some(plan.sent);
-        if wanted.is_empty() && !kept.is_empty() {
-            return kept;
+        if !wanted.is_empty() || plan.leave.is_empty() {
+            self.send(&space.capabilities().unwrap().area, desired, plan.leave);
         }
-        let texts = current.mcp_servers.into_iter();
-        desired
-            .mcp_servers
-            .extend(texts.filter(|text| kept.contains(&text.name)));
-        let texts = current.instructions.into_iter();
-        desired
-            .instructions
-            .extend(texts.filter(|text| kept.contains(&text.name)));
-        self.send(&space.capabilities().unwrap().area, desired);
         kept
     }
 
@@ -237,10 +242,87 @@ fn a_host_without_a_record_loses_nothing_that_is_no_longer_wanted() {
     add(&space, "mail");
     let mut desired = space.capabilities_export().unwrap();
     desired.sets = None;
-    host.send(&space.capabilities().unwrap().area, desired);
+    host.send(&space.capabilities().unwrap().area, desired, Vec::new());
     space.capabilities_delete(old).unwrap();
     assert_eq!(host.sync(&space), list(["notes"]));
     assert_eq!(host.sync(&space), list(["notes"]));
     assert_eq!(host.held(), list(["mail", "notes"]));
     stop(host.service);
+}
+
+fn add_other(space: &LiquidWorkspace, name: &str) -> String {
+    let server = add(space, name);
+    space
+        .capabilities_set_code_text(server.clone(), OTHER.into())
+        .unwrap();
+    server
+}
+
+#[test]
+fn an_item_only_a_host_has_is_never_replaced_by_a_later_one_of_its_name() {
+    let space = Space::new("sent-later");
+    let laptop = Host::holding("sent-later", add, "mail");
+    let build = Host::holding("sent-later-build", add_other, "mail");
+    let own = build.text("mail");
+    add(&space, "notes");
+    for host in [&laptop, &build, &laptop, &build] {
+        assert_eq!(host.sync(&space), list(["mail"]));
+    }
+    let mail = BridgeBlockReport {
+        kind: BridgeConfigKind::McpServer,
+        name: "mail".into(),
+        state: BridgeBlockState::Differs,
+        error: None,
+        host_text: Some(laptop.text("mail")),
+        host_files: None,
+    };
+    space.capabilities_take_over("Laptop".into(), mail).unwrap();
+    for host in [&laptop, &build, &build] {
+        host.sync(&space);
+        assert_eq!(host.held(), list(["mail", "notes"]));
+    }
+    assert_eq!(build.text("mail"), own);
+
+    space.undo().unwrap();
+    add_other(&space, "mail");
+    let taken = laptop.text("mail");
+    laptop.sync(&space);
+    assert_eq!(laptop.text("mail"), taken);
+    stop(laptop.service);
+    stop(build.service);
+}
+
+#[test]
+fn undoing_a_deletion_and_then_the_take_over_leaves_the_item_on_its_host() {
+    let space = Space::new("sent-restored");
+    let laptop = Host::holding("sent-restored", add, "github");
+    let mac = Host::new("sent-restored-mac");
+    laptop.take_over(&space);
+    laptop.sync(&space);
+    mac.sync(&space);
+    space.capabilities_delete(server(&space, "github")).unwrap();
+    for host in [&laptop, &mac] {
+        host.sync(&space);
+        assert_eq!(host.held(), list([]));
+    }
+    assert!(space.undo().unwrap());
+    for host in [&laptop, &mac] {
+        host.sync(&space);
+        assert_eq!(host.held(), list(["github"]));
+    }
+    let entries = space.entries(every_entry());
+    let last = entries.into_iter().take(3).flat_map(|entry| entry.actions);
+    let read_before = space.capabilities_export().unwrap();
+    assert!(!space.revert(last.collect()).unwrap().conflict);
+    let current = laptop.host.capabilities_current().unwrap();
+    let plan = space
+        .capabilities_for_host(blocks(&current), current.sent.clone(), blocks(&read_before))
+        .unwrap();
+    assert_eq!(Some(plan.sent), current.sent);
+    laptop.sync(&space);
+    mac.sync(&space);
+    assert_eq!(laptop.held(), list(["github"]));
+    assert_eq!(mac.held(), list([]));
+    stop(laptop.service);
+    stop(mac.service);
 }

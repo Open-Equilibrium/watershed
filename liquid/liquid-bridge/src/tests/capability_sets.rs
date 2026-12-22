@@ -129,7 +129,7 @@ impl Shared {
 
     fn apply(&self, host: &AgentHost) -> BridgeHostSets {
         let desired = self.space.capabilities_export().unwrap();
-        host.capabilities_apply_in(&self.home.0, north(), desired, Vec::new())
+        host.capabilities_apply_in(&self.home.0, north(), desired, [Vec::new(), Vec::new()])
             .unwrap();
         let held = host.capabilities_sets().unwrap();
         assert_eq!(held.workspace, Some(north().workspace));
@@ -359,8 +359,13 @@ fn a_new_workspace_that_takes_a_host_over_leaves_its_threads_and_agents_their_to
     host.capabilities_follow(south.clone()).unwrap();
     let apply = || {
         let desired = new.capabilities_export().unwrap();
-        host.capabilities_apply_in(&shared.home.0, south.clone(), desired, Vec::new())
-            .unwrap();
+        host.capabilities_apply_in(
+            &shared.home.0,
+            south.clone(),
+            desired,
+            [Vec::new(), Vec::new()],
+        )
+        .unwrap();
         let held = host.capabilities_sets().unwrap();
         assert_eq!(held.workspace.as_deref(), Some("ws-south"));
         held.sets.unwrap()

@@ -33,8 +33,8 @@ same_kinds! {
 same_fields! {
     BridgeFollows = Follows { workspace, name }
     BridgeBlock = Block { kind, name }
-    BridgeSent = Sent { workspace, blocks }
-    BridgeSentBlock = SentBlock { block, id, own }
+    BridgeSent = Sent { workspace, blocks, own }
+    BridgeSentBlock = SentBlock { block, id }
 }
 
 mirrors! {

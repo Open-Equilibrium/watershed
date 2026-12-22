@@ -41,6 +41,16 @@ pub struct Blocks {
     pub mcp_servers: BTreeMap<String, McpServer>,
 }
 
+impl Blocks {
+    pub(crate) fn holds(&self, block: &Block) -> bool {
+        match block.kind {
+            BlockKind::Instruction => self.instructions.contains_key(&block.name),
+            BlockKind::Skill => self.skills.contains_key(&block.name),
+            BlockKind::McpServer => self.mcp_servers.contains_key(&block.name),
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[serde(try_from = "keys::McpObject", into = "keys::McpFile")]
 pub enum McpServer {

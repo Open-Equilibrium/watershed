@@ -23,28 +23,19 @@ impl CapabilityKind {
             Self::McpServer => Kind::McpServer,
         }
     }
-
-    fn map(self) -> &'static str {
-        match self {
-            Self::Instruction | Self::Skill => PAGES,
-            Self::McpServer => CODES,
-        }
-    }
 }
 
 pub type CapabilityName = (CapabilityKind, String);
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct SentCapability {
-    pub id: Option<String>,
-    pub own: bool,
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SentCapabilities {
+    pub items: BTreeMap<CapabilityName, Option<String>>,
+    pub own: BTreeSet<String>,
 }
-
-pub type SentCapabilities = BTreeMap<CapabilityName, SentCapability>;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ForHost {
-    pub keep: BTreeSet<CapabilityName>,
+    pub leave: BTreeSet<CapabilityName>,
     pub sent: SentCapabilities,
 }
 
@@ -57,34 +48,43 @@ impl<S: Store> Workspace<S> {
     ) -> Result<ForHost, Error> {
         let content = self.content()?;
         let doc = self.doc(&Document::Area(content.area.clone()))?;
-        let undone = |kind: CapabilityKind, id: &str| {
-            model::child(doc, &ROOT, kind.map())
-                .and_then(|items| model::child(doc, &items, id))
-                .is_none()
+        let gone = |id: &str| {
+            [PAGES, CODES].into_iter().all(|map| {
+                model::child(doc, &ROOT, map)
+                    .and_then(|items| model::child(doc, &items, id))
+                    .is_none()
+            })
+        };
+        let undone = |before: &Option<String>| {
+            (before.as_deref()).is_some_and(|id| sent.own.contains(id) && gone(id))
         };
         let mut plan = ForHost::default();
-        for name in held.difference(sending) {
-            let before = sent.get(name);
-            let removed = before.is_some_and(|before| {
-                !before.own || !(before.id.as_deref()).is_some_and(|id| undone(name.0, id))
-            });
-            if !removed {
-                plan.keep.insert(name.clone());
-                plan.sent
-                    .extend(before.map(|before| (name.clone(), before.clone())));
+        plan.sent.own = (sent.own.iter()).filter(|id| !gone(id)).cloned().collect();
+        for name in held.union(sending) {
+            let before = sent.items.get(name);
+            let left = held.contains(name) && before.is_none_or(undone);
+            if !sending.contains(name) {
+                if left {
+                    plan.leave.insert(name.clone());
+                }
+                continue;
             }
-        }
-        for name in sending {
-            let id = (content.named(name.0.kind(), &name.1)).map(|item| item.as_str().to_owned());
-            let own = id.is_some()
-                && match sent.get(name) {
-                    Some(before) => before.own,
-                    None if held.contains(name) => true,
-                    None => (sent.iter()).any(|((kind, _), before)| {
-                        *kind == name.0 && before.id == id && before.own
-                    }),
-                };
-            plan.sent.insert(name.clone(), SentCapability { id, own });
+            let Some(id) = content.named(name.0.kind(), &name.1) else {
+                if let Some(before) = before {
+                    plan.sent.items.insert(name.clone(), before.clone());
+                    plan.sent
+                        .own
+                        .extend(before.clone().filter(|id| sent.own.contains(id)));
+                }
+                continue;
+            };
+            if left {
+                plan.sent.own.insert(id.as_str().to_owned());
+                if before.is_some() {
+                    plan.leave.insert(name.clone());
+                }
+            }
+            (plan.sent.items).insert(name.clone(), Some(id.as_str().to_owned()));
         }
         Ok(plan)
     }

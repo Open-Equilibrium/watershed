@@ -1,5 +1,6 @@
 use liquid_core::{
-    CapabilityName, CapabilityRef, CliId, FolderItem, Mutation, SentCapability, SetId,
+    CapabilityKind, CapabilityName, CapabilityRef, CliId, FolderItem, Mutation, SentCapabilities,
+    SetId,
 };
 
 use super::capabilities::{BridgeBlock, BridgeSent, BridgeSentBlock};
@@ -50,7 +51,7 @@ pub struct BridgeSetLeft {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeForHost {
-    pub keep: Vec<BridgeBlock>,
+    pub leave: Vec<BridgeBlock>,
     pub sent: BridgeSent,
 }
 
@@ -77,27 +78,31 @@ impl LiquidWorkspace {
         sending: Vec<BridgeBlock>,
     ) -> Result<BridgeForHost, String> {
         let workspace = self.capabilities()?.area;
-        let sent = sent
-            .filter(|sent| sent.workspace == workspace)
-            .into_iter()
-            .flat_map(|sent| sent.blocks)
-            .map(|BridgeSentBlock { block, id, own }| (named(block), SentCapability { id, own }))
-            .collect();
+        let sent = sent.filter(|sent| sent.workspace == workspace);
+        let sent = sent.map_or_else(SentCapabilities::default, |sent| SentCapabilities {
+            items: (sent.blocks.into_iter())
+                .map(|sent| (named(sent.block), sent.id))
+                .collect(),
+            own: sent.own.into_iter().collect(),
+        });
         let held = held.into_iter().map(named).collect();
         let sending = sending.into_iter().map(named).collect();
-        let plan = self.ask(|space| space.capabilities_for_host(&held, &sent, &sending))?;
-        let sent = plan.sent.into_iter();
+        let mut plan = self.ask(|space| space.capabilities_for_host(&held, &sent, &sending))?;
+        let shipped = super::skills::names().map(|name| (CapabilityKind::Skill, name.to_owned()));
+        let shipped = shipped.filter(|name| sending.contains(name));
+        plan.sent.items.extend(shipped.map(|name| (name, None)));
+        let items = plan.sent.items.into_iter();
         Ok(BridgeForHost {
-            keep: plan.keep.into_iter().map(block).collect(),
+            leave: plan.leave.into_iter().map(block).collect(),
             sent: BridgeSent {
                 workspace,
-                blocks: sent
-                    .map(|(name, SentCapability { id, own })| BridgeSentBlock {
+                blocks: items
+                    .map(|(name, id)| BridgeSentBlock {
                         block: block(name),
                         id,
-                        own,
                     })
                     .collect(),
+                own: plan.sent.own.into_iter().collect(),
             },
         })
     }
