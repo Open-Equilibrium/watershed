@@ -1,8 +1,14 @@
 mod agents;
+mod args;
+mod guard;
 mod hosts;
 mod install;
 mod login;
+mod metrics;
 mod pairing;
+mod runs;
+mod schedule;
+mod sessions;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -24,11 +30,12 @@ usage: meta <command>
   config revert REVISION    propose going back to an earlier revision
   config pending            list the proposals that wait for a decision
   config approve NUMBER     approve a proposal; new harness sessions use the new revision
-  config reject NUMBER      reject a proposal
+  config reject NUMBER      reject a proposal; approve and reject are not for agents
   config log                print the append-only configuration log
   config mcp set-env SERVER KEY | set-header SERVER KEY
                             set this host's value for an MCP server's variable or header from
-                            standard input; values stay on this host and never show
+                            standard input; values stay on this host and never show; not for
+                            agents
   remote on [--port N]      listen for other hosts and devices on the Tailscale addresses
                             (port 3774 by default); it stays on across restarts
   remote off                stop listening there
@@ -52,19 +59,42 @@ usage: meta <command>
                             auto-accept-edits, auto or full-access
   agent list                print the persistent agents as JSON
   agent remove NAME         remove an agent and its routines; its memory folder stays
-  agent routines NAME       print the agent's routines as JSON
-  agent routine add NAME (--every 30m|2h|1d | --at HH:MM [--days mon,fri] | --once ISO
-        | --webhook) --prompt TEXT [--title TEXT]
-                            wake the agent on a schedule or webhook; --once takes a date and
-                            time with an offset, such as 2026-12-01T07:30:00+01:00
-  agent routine remove NAME ID
-                            remove one of the agent's routines
+  run MESSAGE --model INSTANCE/MODEL [--option ID=VALUE] [--permissions MODE]
+        [--project PATH] [--worktree BASE [--branch NAME]] [--title TEXT] [--detach]
+                            start a thread in this folder's project and follow it: replies go to
+                            standard output, the rest to standard error; exits 0 when it is done,
+                            1 when it fails or is stopped and 2 when it waits for you; Ctrl-C and
+                            --detach leave it running; MESSAGE - reads standard input
+  attach THREAD             follow a thread from its latest turn on, with the exits of run
+  sessions list [--project PATH]
+                            print the threads of this host and what each one waits for
+  sessions show THREAD [--messages N]
+                            print a thread's state, its open requests and latest messages
+  sessions send THREAD MESSAGE [--steer]
+                            send a message as the next turn, or into the running one
+  sessions answer THREAD REQUEST ANSWER...
+                            answer an approval, or each question of a request; several options as
+                            \"A,B\" or '[\"A\",\"B\"]'; send and answer exit 3 when the thread does not
+                            show it, so look before you try again
+  sessions stop THREAD      stop a thread, with what it has running
+  schedule list             print the scheduled tasks of this host
+  schedule add AGENT (--every 30m|2h|1d | --at HH:MM [--days mon,fri] | --once ISO | --webhook)
+        --prompt TEXT [--title TEXT] [--delivery queue|steer]
+                            wake a persistent agent on a schedule or webhook; --once takes a date
+                            and time with an offset, such as 2026-12-01T07:30:00+01:00
+  schedule edit TASK        change what the options of add name, and nothing else; --at keeps the
+                            days and --days the time
+  schedule pause | resume | run | remove TASK
+                            run starts it now
+  metrics [--days N]        print the tokens, cost and limits of the last 30 or N days
   install [--prefix PATH] [--no-service]
                             on Windows: install this download and start the login service
   service install           start the login service, also after each login and crash
   service uninstall         stop and remove the login service
   uninstall                 remove the login service and this installation; data stays
 
+run, attach, sessions, schedule and metrics take --json for scripts and refuse to run inside an
+agent's session or a thread's terminal.
 Meta-Harness keeps its data in META_HARNESS_HOME, else ~/.meta-harness.";
 
 const CLIENT: &str = "meta";
@@ -84,10 +114,10 @@ fn main() -> ExitCode {
         .build()
         .expect("the runtime starts");
     match runtime.block_on(run(&args)) {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(code) => code,
         Err(error) => {
-            eprintln!("meta: {error}");
-            ExitCode::FAILURE
+            eprintln!("meta: {}", error.text);
+            ExitCode::from(error.code)
         }
     }
 }
@@ -105,19 +135,36 @@ fn relay_tools(args: &[&str]) -> ! {
     std::process::exit(i32::from(ended.is_err()))
 }
 
-async fn run(args: &[&str]) -> Result<(), String> {
+async fn run(args: &[&str]) -> Result<ExitCode, sessions::Refused> {
     if matches!(args, [] | ["help" | "--help" | "-h"]) {
         println!("{USAGE}");
-        return Ok(());
+        return Ok(ExitCode::SUCCESS);
     }
     if let ["install", rest @ ..] = args {
-        return install::install_download(rest);
+        install::install_download(rest)?;
+        return Ok(ExitCode::SUCCESS);
     }
     if let Some(message) = missing(args) {
-        return Err(message.to_owned());
+        return Err(message.to_owned().into());
     }
     let home = default_home()?;
+    let mut out = std::io::stdout();
     match args {
+        ["run", rest @ ..] => {
+            let host = guard::person(&home).await?;
+            return Ok(runs::run(&host, rest, &mut out).await?.into());
+        }
+        ["attach", rest @ ..] => {
+            let host = guard::person(&home).await?;
+            return Ok(runs::attach(&host, rest, &mut out).await?.into());
+        }
+        ["sessions", rest @ ..] => {
+            say(&sessions::sessions(&guard::person(&home).await?, rest).await?)
+        }
+        ["schedule", rest @ ..] => {
+            say(&schedule::schedule(&guard::person(&home).await?, rest).await?)
+        }
+        ["metrics", rest @ ..] => say(&metrics::metrics(&guard::person(&home).await?, rest).await?),
         ["serve"] => serve(home).await,
         ["serve", "--home", folder, "--log", log] => {
             log_to(Path::new(log))?;
@@ -128,6 +175,9 @@ async fn run(args: &[&str]) -> Result<(), String> {
             println!("{}", status_text(&status));
             Ok(())
         }
+        ["config", "approve" | "reject", ..] | ["config", "mcp", "set-env" | "set-header", ..] => {
+            config(&guard::person(&home).await?, &args[1..]).await
+        }
         ["config", rest @ ..] => config(&connect(&home).await?, rest).await,
         ["remote", rest @ ..] => hosts::remote(&connect(&home).await?, rest).await,
         ["invite", rest @ ..] => hosts::invite(&connect(&home).await?, rest).await,
@@ -137,7 +187,8 @@ async fn run(args: &[&str]) -> Result<(), String> {
         ["service", "uninstall"] => install::remove_login_service(),
         ["uninstall"] => install::uninstall(),
         _ => Err(format!("unknown command \"{}\"\n{USAGE}", args.join(" "))),
-    }
+    }?;
+    Ok(ExitCode::SUCCESS)
 }
 
 fn missing(args: &[&str]) -> Option<&'static str> {
@@ -155,12 +206,6 @@ fn missing(args: &[&str]) -> Option<&'static str> {
         ["host", "revoke"] => "meta host revoke needs a host name",
         ["agent", "create"] => "meta agent create needs an agent name",
         ["agent", "remove"] => "meta agent remove needs an agent name",
-        ["agent", "routines"] => "meta agent routines needs an agent name",
-        ["agent", "routine", "add"] => "meta agent routine add needs an agent name",
-        ["agent", "routine", "remove"] => {
-            "meta agent routine remove needs an agent name and a routine ID"
-        }
-        ["agent", "routine", "remove", _] => "meta agent routine remove needs a routine ID",
         ["service"] => "meta service needs install or uninstall",
         _ => return None,
     })
@@ -186,10 +231,20 @@ async fn connect(home: &Path) -> Result<remote::Host, String> {
     remote::Host::connect(home, CLIENT).await
 }
 
-fn print(value: &impl serde::Serialize) -> Result<(), String> {
-    let text = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
+fn pretty(value: &impl serde::Serialize) -> Result<String, String> {
+    serde_json::to_string_pretty(value).map_err(|e| e.to_string())
+}
+
+fn say(text: &str) -> Result<(), String> {
+    if text.is_empty() {
+        return Ok(());
+    }
     println!("{text}");
     Ok(())
+}
+
+fn print(value: &impl serde::Serialize) -> Result<(), String> {
+    say(&pretty(value)?)
 }
 
 fn number(text: &str) -> Result<u64, String> {

@@ -90,6 +90,10 @@ pub fn split_environment<'a>(args: &[&'a str]) -> (Vec<(&'a str, &'a str)>, Vec<
                 environment.push((name, value));
                 index += 2;
             }
+            _ if args[index] == "--" => {
+                rest.extend(&args[index..]);
+                break;
+            }
             _ => {
                 rest.push(args[index]);
                 index += 1;

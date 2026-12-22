@@ -28,6 +28,18 @@ t3="$(node scripts/install-t3.mjs "$PWD/target/t3")" &&
 
 Use [isolated tests](../TESTING.md#development-toolchain) with `-p meta-harness-core --test t3_contract` for the scripted ACP contract. Build release binaries separately with `cargo build --release --locked -p meta-harness-cli` to avoid linking Liquid's SQLCipher and OpenSSL. [Packaging](../scripts/package-meta-harness.mjs) takes that binary and the installed T3 folder.
 
+## Without Liquid
+
+`meta run` starts a thread in this folder's project and follows it. Its exit code is 0 when the thread is done, 1 when it failed or was stopped and 2 when it waits for an answer, as in T3's own CLI. `--json` prints one object with the thread, its reply and its open requests. `meta sessions send` and `answer` exit 3 when the thread does not show the message or answer: look with `meta sessions show THREAD` before you try again.
+
+```sh
+meta run "Fix the failing test" --model codex/gpt-6.1 --worktree main
+meta sessions answer THREAD REQUEST accept   # printed after exit code 2
+meta attach THREAD
+```
+
+Leave out `--model` to see which models this host offers. Permissions start at `approval-required`. [Agents cannot use these commands](../SECURITY.md#meta-harness-service-and-configuration), nor `meta config approve`, `reject` and `mcp`.
+
 ## Remote access and host links
 
 Update both hosts together for matching API versions. T3 publishes peer links over [Tailscale Serve](meta-harness-core/src/t3/server.rs) HTTPS. Without Tailscale, T3 serves only on loopback. See [trust and revocation](../SECURITY.md#meta-harness-service-and-configuration).
