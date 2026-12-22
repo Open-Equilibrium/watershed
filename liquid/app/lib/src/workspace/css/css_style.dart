@@ -437,7 +437,7 @@ final class CssStyle {
       code,
       emoji: emoji,
     );
-    final fontSize = fonts.cast(
+    final fontSize = CssFonts.cast(
       small ? (this.fontSize * smallCap).roundToDouble() : this.fontSize,
     );
     final size = fontSize / zoom;

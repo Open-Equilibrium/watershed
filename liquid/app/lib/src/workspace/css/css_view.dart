@@ -164,9 +164,7 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
           name: hexOf(colour),
       },
     };
-    scene
-      ..still = media.disableAnimations
-      ..screen = media.devicePixelRatio;
+    scene.still = media.disableAnimations;
     if (_width > 0) _restyle();
   }
 
