@@ -899,26 +899,37 @@ async fn answer_lost(
         .await
         .unwrap();
     let ((mut from_a, mut to_a), (mut from_b, mut to_b)) = (here.into_split(), there.into_split());
-    let back = tokio::spawn(async move { tokio::io::copy(&mut from_b, &mut to_a).await });
-    let forth = async {
-        let (mut buffer, mut sent) = (vec![0; 64 * 1024], 0);
+    let pass = async {
+        let (mut up, mut down, mut sent) = (vec![0; 64 * 1024], vec![0; 64 * 1024], 0);
         loop {
-            let read = from_a.read(&mut buffer).await.unwrap();
-            sent += read;
-            if sent > LARGE / 2 {
-                back.abort();
-                if !arrives {
-                    return;
+            tokio::select! {
+                read = from_a.read(&mut up) => {
+                    let read = read.unwrap();
+                    assert!(read > 0, "the source hung up after {sent} bytes");
+                    sent += read;
+                    if sent > LARGE / 2 && !arrives {
+                        return;
+                    }
+                    to_b.write_all(&up[..read]).await.unwrap();
+                }
+                read = from_b.read(&mut down) => {
+                    let answer = &down[..read.unwrap()];
+                    assert!(!answer.is_empty(), "the destination hung up");
+                    if sent > LARGE / 2 {
+                        let answer = String::from_utf8_lossy(answer);
+                        assert!(!answer.contains("error"), "{answer}");
+                    } else {
+                        to_a.write_all(answer).await.unwrap();
+                    }
                 }
             }
-            to_b.write_all(&buffer[..read]).await.unwrap();
         }
     };
     let adopted = settle("the destination adopts the agent", async || {
         (!b.agents().await.unwrap().is_empty()).then_some(())
     });
     tokio::select! {
-        () = forth => {}
+        () = pass => {}
         () = adopted => {}
     }
 }
