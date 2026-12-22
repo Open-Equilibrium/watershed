@@ -119,9 +119,86 @@ fn import() {
     );
 }
 
+const OPENED_ROWS: usize = 10_000;
+const OPENINGS: usize = 21;
+
+fn open_table() {
+    let mut workspace = Workspace::create(PersonId::new("observer"), MemoryStore::default())
+        .expect("a new in-memory Workspace opens");
+    let page = page(&mut workspace);
+    let add = Mutation::AddDatabaseBlock {
+        id: None,
+        page,
+        after: None,
+        name: "Tickets".into(),
+        layout: liquid_core::Layout::Board,
+    };
+    let Some(Created::Block { block, .. }) = workspace
+        .apply(request(add))
+        .expect("the fixture creates a Table")
+        .created
+    else {
+        panic!("a Table")
+    };
+    let fields = workspace
+        .database(&block)
+        .expect("the Table reads")
+        .expect("the Table exists")
+        .fields;
+    for i in 0..OPENED_ROWS {
+        let option = fields[1].options[i % 3].id.clone();
+        let add = Mutation::AddRow {
+            block: block.clone(),
+            place: Place::Last,
+            cells: vec![
+                (fields[0].id.clone(), Cell::Text(format!("Ticket {i}"))),
+                (fields[1].id.clone(), Cell::Select(option)),
+            ],
+        };
+        workspace
+            .apply(request(add))
+            .expect("the fixture creates a row");
+    }
+    let query = RowQuery {
+        unit: liquid_core::GroupUnit::default(),
+        sorts: Vec::new(),
+        filters: Vec::new(),
+        within: None,
+        start: 0,
+        limit: 100,
+        search: None,
+        totals: Vec::new(),
+    };
+    let (mut cold, mut warm, mut board) = (Vec::new(), Vec::new(), Vec::new());
+    for _ in 0..OPENINGS {
+        workspace = Workspace::open(workspace.into_store()).expect("the Workspace opens");
+        let start = Instant::now();
+        let window = workspace.rows(&block, &query).expect("the Table reads");
+        cold.push(start.elapsed());
+        assert_eq!((window.count, window.rows.len()), (OPENED_ROWS, 100));
+        let start = Instant::now();
+        workspace.rows(&block, &query).expect("the Table reads");
+        warm.push(start.elapsed());
+        let start = Instant::now();
+        workspace
+            .groups(&block, &query, &fields[1].id)
+            .expect("the Board reads");
+        board.push(start.elapsed());
+    }
+    summary(
+        &format!("opening a Table of {OPENED_ROWS} rows, first 100"),
+        cold,
+    );
+    summary("the same window again", warm);
+    summary("its Board, first 100 of each group", board);
+}
+
 fn main() {
     if std::env::args().any(|arg| arg == "--markdown") {
         return import();
+    }
+    if std::env::args().any(|arg| arg == "--table") {
+        return open_table();
     }
     let mut workspace = Workspace::create(PersonId::new("observer"), MemoryStore::default())
         .expect("a new in-memory Workspace opens");
