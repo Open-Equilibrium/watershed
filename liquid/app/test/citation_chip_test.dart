@@ -53,13 +53,8 @@ void main() {
     final chat = await cite(tester);
     expectOne(find.text('Use the cache'));
     expectOne(chat.inComposer(find.byIcon(LucideIcons.quote)));
-    expect(
-      tester
-          .state<EditableTextState>(chat.inComposer(find.byType(EditableText)))
-          .renderEditable
-          .text!
-          .toPlainText(),
-      isNot(contains('t3-citation')),
+    expectNone(
+      chat.inComposer(find.textContaining('t3-citation', findRichText: true)),
     );
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
     await tester.pumpAndSettle();

@@ -27,6 +27,7 @@ class ActionArea extends StatefulWidget {
     this.composerFocus,
     this.chatSettings,
     this.shown,
+    this.openFile,
   });
 
   final SessionState state;
@@ -36,6 +37,8 @@ class ActionArea extends StatefulWidget {
   final ChatSettingsController? chatSettings;
 
   final bool Function()? shown;
+
+  final ValueChanged<String>? openFile;
 
   @override
   State<ActionArea> createState() => _ActionAreaState();
@@ -120,6 +123,7 @@ class _ActionAreaState extends State<ActionArea> with Listening {
                       focusNode: widget.composerFocus,
                       chatSettings: widget.chatSettings,
                       shown: widget.shown,
+                      openFile: widget.openFile,
                     );
             },
           ),

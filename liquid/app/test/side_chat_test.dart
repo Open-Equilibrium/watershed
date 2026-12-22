@@ -32,12 +32,10 @@ final _mainComposer = find.byElementPredicate(
 );
 
 String _text(WidgetTester tester, Finder composer) =>
-    tester.widget<TextField>(composer).controller!.text;
+    textIn(tester, composer).controller.text;
 
-bool _focused(WidgetTester tester, Finder composer) => tester
-    .widget<EditableText>(inside(composer, find.byType(EditableText)))
-    .focusNode
-    .hasFocus;
+bool _focused(WidgetTester tester, Finder composer) =>
+    textIn(tester, composer).focus.hasFocus;
 
 String? _shownTab(WidgetTester tester) {
   if (_panel.evaluate().isEmpty) return null;

@@ -415,7 +415,7 @@ void main() {
       reason: 'the composer chip',
     );
 
-    await tester.enterText(find.byKey(const Key('composer')), 'Please fix it');
+    await writeIn(tester, find.byKey(const Key('composer')), 'Please fix it');
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Submit message'));
     await tester.pumpAndSettle();
@@ -468,7 +468,7 @@ void main() {
 
     final sending = project.session.gates['send'] = Completer<void>();
     project.session.sendError = StateError('offline');
-    await tester.enterText(find.byKey(const Key('composer')), 'Fix it');
+    await writeIn(tester, find.byKey(const Key('composer')), 'Fix it');
     await tester.pumpAndSettle();
     await tap(tester, find.byTooltip('Submit message'));
     expectNone(chip);

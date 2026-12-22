@@ -199,7 +199,7 @@ void main() {
     gate.complete();
     await tester.pumpAndSettle();
     expect(host.session.calls.where((call) => call.startsWith('send')), []);
-    expectOne(find.text('Go on'));
+    expectOne(find.text('Go on', findRichText: true));
     expectOne(find.textContaining(_refusal));
     expectOne(inPicker('Hiring'));
   });
@@ -414,10 +414,7 @@ void main() {
     expectOne(find.text('About review-pr'));
     await key(tester, LogicalKeyboardKey.tab);
     expect(
-      tester
-          .widget<TextField>(find.byKey(const Key('composer')))
-          .controller!
-          .text,
+      textIn(tester, find.byKey(const Key('composer'))).controller.text,
       r'$budget-check ',
     );
   });

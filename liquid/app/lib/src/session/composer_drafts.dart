@@ -2,11 +2,14 @@ import 'package:flutter/widgets.dart';
 
 import '../agent/citation_text.dart';
 import '../agent/composer_attachments.dart';
+import '../editing/line_history.dart';
 import '../rust/api/session.dart';
 import '../text.dart';
 import 'assistant_citation.dart';
 import 'pasted_keys.dart';
 import 'send_intent.dart';
+
+const _historiesKept = 20;
 
 typedef TakenDraft = ({DraftKey key, String text, AssistantCitation? reply});
 
@@ -68,12 +71,24 @@ class ComposerDrafts extends ChangeNotifier {
   DraftKey _key;
   DraftPreview? _arrived;
   late var _files = _newFiles();
+  final _histories = <DraftKey, LineHistory>{};
 
   TextEditingController get composer => _composer;
 
   ComposerAttachments get attachments => _files;
 
   DraftKey get key => _key;
+
+  LineHistory get history {
+    final history =
+        _histories.remove(_key) ??
+        LineHistory(together: const Duration(seconds: 1), byKind: true);
+    _histories[_key] = history;
+    if (_histories.length > _historiesKept) {
+      _histories.remove(_histories.keys.first)!.dispose();
+    }
+    return history;
+  }
 
   bool get idle => _composer.text.isEmpty && _files.idle && keys.isEmpty;
 
@@ -97,6 +112,9 @@ class ComposerDrafts extends ChangeNotifier {
     _leave();
     _kept.live.remove(this);
     _composer.removeListener(_mirror);
+    for (final history in _histories.values) {
+      history.dispose();
+    }
     final composer = _composer;
     WidgetsBinding.instance.addPostFrameCallback((_) => composer.dispose());
   }
@@ -312,6 +330,10 @@ class ComposerDrafts extends ChangeNotifier {
 
   void rekey(DraftKey from, DraftKey to) {
     if (from == to) return;
+    if (_histories.remove(from) case final history?) {
+      _histories.remove(to)?.dispose();
+      _histories[to] = history;
+    }
     if (_replies.remove(from) case final reply?) _replies[to] = reply;
     if (_kept.intents.remove(from) case final intent?) {
       _kept.intents[to] = intent;

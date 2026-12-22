@@ -172,7 +172,7 @@ Finder toolSwitch(String name, {bool? server}) => find.byKey(
 );
 
 Future<void> typeInComposer(WidgetTester tester, String text) async {
-  await tester.enterText(find.byKey(const Key('composer')), text);
+  await writeIn(tester, find.byKey(const Key('composer')), text);
   await tester.pumpAndSettle();
 }
 

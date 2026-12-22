@@ -5,12 +5,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../menu.dart';
+import '../rust/api/session.dart';
 import '../session/session_state.dart';
 import 'citation_text.dart';
 import 'composer_commands.dart';
 import 'composer_trigger.dart';
 import 'mention_menu.dart';
 import 'next_send.dart';
+import 'rich_text/prompt_chips.dart';
 import 'usage_limits_panel.dart';
 
 const _model = 'model';
@@ -38,8 +40,11 @@ class MentionOffers extends ChangeNotifier {
   String? _foundFor;
   ComposerTrigger? _trigger;
   ComposerTrigger? _dismissed;
+  var skills = const <String, String>{};
+  Object? _skillsOf;
   var _seen = '';
   var _lookups = 0;
+  var _disposed = false;
 
   TextEditingController get _draft => state.composerDrafts.composer;
 
@@ -61,7 +66,31 @@ class MentionOffers extends ChangeNotifier {
     replaceDraft(_draft, value);
   }
 
+  void learnSkills() {
+    final from = (state.thread, state.thread.model.value?.instance);
+    if (_skillsOf == from || !namesSkill(_draft.text)) return;
+    _skillsOf = from;
+    unawaited(_learnSkills(from));
+  }
+
+  Future<void> _learnSkills(Object from) async {
+    BridgeCatalog? catalog;
+    try {
+      catalog = await state.thread.providerCatalog();
+    } on Object {
+      catalog = null;
+    }
+    if (_disposed || from != _skillsOf) return;
+    if (catalog == null) _skillsOf = null;
+    skills = {
+      for (final skill in catalog?.skills ?? const <BridgeProviderSkill>[])
+        skill.name: skill.description,
+    };
+    notifyListeners();
+  }
+
   void forgetCatalog() {
+    _skillsOf = null;
     if (_foundFor?.startsWith('@') != true) _foundFor = null;
   }
 
@@ -73,6 +102,7 @@ class MentionOffers extends ChangeNotifier {
   @override
   void dispose() {
     _lookups++;
+    _disposed = true;
     super.dispose();
   }
 
@@ -88,6 +118,7 @@ class MentionOffers extends ChangeNotifier {
   }
 
   void offer() {
+    learnSkills();
     final value = _draft.value;
     _follow(value);
     final trigger = state.thread.session == null ? null : _trigger;

@@ -18,6 +18,7 @@ class ChatSettings {
     this.newThreadPermissions,
     this.lastMergeMethod,
     this.openAtLastMessage = false,
+    this.richTextComposer = true,
     this.resizeImages = true,
     this.confirmArchive = false,
     this.confirmDelete = true,
@@ -39,6 +40,7 @@ class ChatSettings {
       _ => null,
     },
     openAtLastMessage: json['openAtLastMessage'] == true,
+    richTextComposer: json['richTextComposer'] != false,
     resizeImages: json['resizeImages'] != false,
     confirmArchive: json['confirmArchive'] == true,
     confirmDelete: json['confirmDelete'] != false,
@@ -60,6 +62,8 @@ class ChatSettings {
 
   final bool openAtLastMessage;
 
+  final bool richTextComposer;
+
   final bool resizeImages;
 
   final bool confirmArchive;
@@ -78,6 +82,7 @@ class ChatSettings {
     ValueGetter<BridgePermissions?>? newThreadPermissions,
     String? lastMergeMethod,
     bool? openAtLastMessage,
+    bool? richTextComposer,
     bool? resizeImages,
     bool? confirmArchive,
     bool? confirmDelete,
@@ -96,6 +101,7 @@ class ChatSettings {
         : newThreadPermissions(),
     lastMergeMethod: lastMergeMethod ?? this.lastMergeMethod,
     openAtLastMessage: openAtLastMessage ?? this.openAtLastMessage,
+    richTextComposer: richTextComposer ?? this.richTextComposer,
     resizeImages: resizeImages ?? this.resizeImages,
     confirmArchive: confirmArchive ?? this.confirmArchive,
     confirmDelete: confirmDelete ?? this.confirmDelete,
@@ -112,6 +118,7 @@ class ChatSettings {
       'newThreadPermissions': mode.name,
     'lastMergeMethod': ?lastMergeMethod,
     'openAtLastMessage': openAtLastMessage,
+    'richTextComposer': richTextComposer,
     'resizeImages': resizeImages,
     'confirmArchive': confirmArchive,
     'confirmDelete': confirmDelete,

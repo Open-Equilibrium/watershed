@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/editing/line_field.dart';
 import 'package:liquid/src/theme/theme.dart';
 
 Future<void> undo(WidgetTester tester) =>
@@ -52,8 +53,40 @@ Future<void> chord(
   await tester.pumpAndSettle();
 }
 
+Finder _lineFieldIn(Finder field) =>
+    find.descendant(of: field, matching: find.byType(LineField));
+
+({TextEditingController controller, FocusNode focus, String? hint}) textIn(
+  WidgetTester tester,
+  Finder field,
+) {
+  final lines = _lineFieldIn(field);
+  if (lines.evaluate().isNotEmpty) {
+    final LineField(:controller, :focusNode, :hint) = tester.widget(lines);
+    return (controller: controller, focus: focusNode, hint: hint);
+  }
+  final editable = tester.widget<EditableText>(
+    find.descendant(of: field, matching: find.byType(EditableText)),
+  );
+  return (
+    controller: editable.controller,
+    focus: editable.focusNode,
+    hint: tester.widget<TextField>(field).decoration?.hintText,
+  );
+}
+
+Future<void> writeIn(WidgetTester tester, Finder field, String text) async {
+  if (_lineFieldIn(field).evaluate().isEmpty) {
+    return tester.enterText(field, text);
+  }
+  textIn(tester, field).focus.requestFocus();
+  await tester.pump();
+  tester.testTextInput.enterText(text);
+  await tester.idle();
+}
+
 Future<void> typeInto(WidgetTester tester, Finder field, String text) async {
-  await tester.enterText(field, text);
+  await writeIn(tester, field, text);
   await tester.pumpAndSettle();
 }
 
