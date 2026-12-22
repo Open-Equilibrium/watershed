@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../after_build.dart';
+import '../editing/line_field.dart' show textFieldFocused;
 import '../rust/api/drawing.dart';
 import '../theme/theme.dart';
 import 'board.dart';
@@ -482,7 +483,7 @@ class BoardSurfaceState extends State<BoardSurface> {
       }
       return KeyEventResult.ignored;
     }
-    if (editingText()) return KeyEventResult.ignored;
+    if (textFieldFocused) return KeyEventResult.ignored;
     if (event.logicalKey == LogicalKeyboardKey.space) {
       return KeyEventResult.handled;
     }
@@ -688,8 +689,3 @@ class BoardSurfaceState extends State<BoardSurface> {
     );
   }
 }
-
-bool editingText() =>
-    FocusManager.instance.primaryFocus?.context
-        ?.findAncestorWidgetOfExactType<EditableText>() !=
-    null;
