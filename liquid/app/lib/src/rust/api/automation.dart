@@ -161,6 +161,7 @@ class BridgeLastRun {
   final PlatformInt64 notified;
   final PlatformInt64 assigned;
   final PlatformInt64 skipped;
+  final String? stopped;
 
   const BridgeLastRun({
     required this.at,
@@ -170,6 +171,7 @@ class BridgeLastRun {
     required this.notified,
     this.assigned = 0,
     this.skipped = 0,
+    this.stopped,
   });
 
   @override
@@ -180,7 +182,8 @@ class BridgeLastRun {
       pages.hashCode ^
       notified.hashCode ^
       assigned.hashCode ^
-      skipped.hashCode;
+      skipped.hashCode ^
+      stopped.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -193,7 +196,8 @@ class BridgeLastRun {
           pages == other.pages &&
           notified == other.notified &&
           assigned == other.assigned &&
-          skipped == other.skipped;
+          skipped == other.skipped &&
+          stopped == other.stopped;
 }
 
 class BridgeNamedAgent {

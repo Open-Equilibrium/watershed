@@ -51,6 +51,7 @@ class BridgeEntry {
   final bool toReview;
   final BridgeActor? keptBy;
   final List<BridgeSkippedStep> skipped;
+  final String? stopped;
 
   const BridgeEntry({
     required this.actions,
@@ -71,6 +72,7 @@ class BridgeEntry {
     required this.toReview,
     this.keptBy,
     this.skipped = const [],
+    this.stopped,
   });
 
   @override
@@ -92,7 +94,8 @@ class BridgeEntry {
       deletedSource.hashCode ^
       toReview.hashCode ^
       keptBy.hashCode ^
-      skipped.hashCode;
+      skipped.hashCode ^
+      stopped.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -116,7 +119,8 @@ class BridgeEntry {
           deletedSource == other.deletedSource &&
           toReview == other.toReview &&
           keptBy == other.keptBy &&
-          skipped == other.skipped;
+          skipped == other.skipped &&
+          stopped == other.stopped;
 }
 
 class BridgeEntryQuery {

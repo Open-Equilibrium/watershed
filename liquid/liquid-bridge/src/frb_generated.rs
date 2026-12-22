@@ -24215,6 +24215,7 @@ impl SseDecode for crate::api::history::BridgeEntry {
         let mut var_keptBy = <Option<crate::api::history::BridgeActor>>::sse_decode(deserializer);
         let mut var_skipped =
             <Vec<crate::api::history::BridgeSkippedStep>>::sse_decode(deserializer);
+        let mut var_stopped = <Option<String>>::sse_decode(deserializer);
         return crate::api::history::BridgeEntry {
             actions: var_actions,
             at: var_at,
@@ -24234,6 +24235,7 @@ impl SseDecode for crate::api::history::BridgeEntry {
             to_review: var_toReview,
             kept_by: var_keptBy,
             skipped: var_skipped,
+            stopped: var_stopped,
         };
     }
 }
@@ -25913,6 +25915,7 @@ impl SseDecode for crate::api::automation::BridgeLastRun {
         let mut var_notified = <i64>::sse_decode(deserializer);
         let mut var_assigned = <i64>::sse_decode(deserializer);
         let mut var_skipped = <i64>::sse_decode(deserializer);
+        let mut var_stopped = <Option<String>>::sse_decode(deserializer);
         return crate::api::automation::BridgeLastRun {
             at: var_at,
             set: var_set_,
@@ -25921,6 +25924,7 @@ impl SseDecode for crate::api::automation::BridgeLastRun {
             notified: var_notified,
             assigned: var_assigned,
             skipped: var_skipped,
+            stopped: var_stopped,
         };
     }
 }
@@ -40440,6 +40444,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::history::BridgeEntry {
             self.to_review.into_into_dart().into_dart(),
             self.kept_by.into_into_dart().into_dart(),
             self.skipped.into_into_dart().into_dart(),
+            self.stopped.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -42593,6 +42598,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::automation::BridgeLastRun {
             self.notified.into_into_dart().into_dart(),
             self.assigned.into_into_dart().into_dart(),
             self.skipped.into_into_dart().into_dart(),
+            self.stopped.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -51251,6 +51257,7 @@ impl SseEncode for crate::api::history::BridgeEntry {
         <bool>::sse_encode(self.to_review, serializer);
         <Option<crate::api::history::BridgeActor>>::sse_encode(self.kept_by, serializer);
         <Vec<crate::api::history::BridgeSkippedStep>>::sse_encode(self.skipped, serializer);
+        <Option<String>>::sse_encode(self.stopped, serializer);
     }
 }
 
@@ -52475,6 +52482,7 @@ impl SseEncode for crate::api::automation::BridgeLastRun {
         <i64>::sse_encode(self.notified, serializer);
         <i64>::sse_encode(self.assigned, serializer);
         <i64>::sse_encode(self.skipped, serializer);
+        <Option<String>>::sse_encode(self.stopped, serializer);
     }
 }
 
