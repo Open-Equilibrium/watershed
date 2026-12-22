@@ -78,6 +78,7 @@ async function main() {
         rust: env.RUST_HASH, native: env.NATIVE_HASH });
     }
   }
+  if (env.GITHUB_EVENT_NAME === "workflow_dispatch") scope = { ...scope, macos_app: false, installer: false };
   const outputs = { base: sha, ...scope };
   outputs.product = JOBS.some((job) => outputs[job]);
   appendFileSync(
