@@ -7,6 +7,8 @@ use crate::screen::{Color, Pen, Screen};
 use crate::state::locked;
 use crate::stream::{Items, attach_results, follow_items};
 
+const STORED: usize = 128 * 1024;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeOutputStyle {
     pub start: i64,
@@ -61,6 +63,23 @@ impl Output {
             running: frame.running,
         }
     }
+}
+
+#[flutter_rust_bridge::frb(sync)]
+pub fn stored_output(text: String) -> BridgeCommandOutput {
+    let text = text.trim_end();
+    let from = text.ceil_char_boundary(text.len().saturating_sub(STORED));
+    let line = if from == 0 {
+        0
+    } else {
+        text[from..].find('\n').map_or(from, |at| from + at + 1)
+    };
+    Output::new().take(&CommandOutputFrame {
+        kind: CommandOutputKind::Replace,
+        text: text[line..].to_owned(),
+        truncated: from > 0,
+        running: false,
+    })
 }
 
 fn style(start: usize, pen: Pen) -> BridgeOutputStyle {

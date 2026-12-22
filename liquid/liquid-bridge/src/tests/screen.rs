@@ -238,3 +238,25 @@ fn of_too_many_colors_the_newest_stay() {
     assert!(shown.styles.len() <= 2001);
     assert_eq!(shown.styles.last().map(|(at, _)| *at), Some(2999));
 }
+
+#[test]
+fn output_stored_with_its_item_reads_as_it_did_live() {
+    use crate::api::command_output::{Output, stored_output};
+    use meta_harness_core::{CommandOutputFrame, CommandOutputKind};
+
+    let raw = "10%\r\u{1b}[31mdeleted\u{1b}[0m \u{202e}txt.a\u{200b}\n";
+    let stored = stored_output(raw.to_owned());
+    assert_eq!(stored.text, "deleted <U+202E>txt.a<U+200B>");
+    let live = Output::new().take(&CommandOutputFrame {
+        kind: CommandOutputKind::Replace,
+        text: raw.to_owned(),
+        truncated: false,
+        running: false,
+    });
+    assert_eq!(live.text.trim_end(), stored.text);
+    assert_eq!((live.styles, live.running), (stored.styles, stored.running));
+
+    let long = stored_output(format!("first\n{}last", "é line\n".repeat(100_000)));
+    assert!(long.truncated && long.text.encode_utf16().count() <= 64 * 1024);
+    assert!(long.text.starts_with("é line\n") && long.text.ends_with("last"));
+}
