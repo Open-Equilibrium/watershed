@@ -244,11 +244,11 @@ extension SessionLifecycle on SessionState {
   bool isOpenThread(HostThread listed) {
     final key = open.value;
     return key.thread == listed.thread.id &&
-        key.environment == _agents.environmentAt(listed.host);
+        key.environment == listed.environment;
   }
 
   void findInThread(HostThread listed, String text) => findAsked.value = (
-    thread: _keyOn(listed.host, listed.thread.id),
+    thread: (environment: listed.environment, thread: listed.thread.id),
     text: text,
   );
 

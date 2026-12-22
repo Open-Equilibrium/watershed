@@ -143,4 +143,33 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Plan the week'), findsNothing);
   });
+
+  testWidgets('a lost agent host keeps its open thread open and its persistent '
+      'agents\' threads out of the list', (tester) async {
+    final bench = await showChat(
+      tester,
+      open: 'idle',
+      size: const Size(1200, 900),
+      threads: [
+        threadOf('idle', title: 'Plan the week'),
+        threadOf('news', title: 'Daily news'),
+      ],
+      prepare: (host) => host.agentList = [agentOf('news-bot', thread: 'news')],
+    );
+    await bench.state.agents.load();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('session-news')), findsNothing);
+
+    bench.state.failHost(null, 'offline');
+    await bench.state.agents.load();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('session-news')), findsNothing);
+    final idle = bench.state.recent.value.singleWhere(
+      (listed) => listed.thread.id == 'idle',
+    );
+    expect(bench.state.isOpenThread(idle), isTrue);
+    final notices = bench.state.notices.value.length;
+    await tap(tester, find.byKey(const Key('session-idle')));
+    expect(bench.state.notices.value, hasLength(notices));
+  });
 }

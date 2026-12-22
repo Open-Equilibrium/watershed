@@ -95,6 +95,7 @@ class HostThread {
   const HostThread({
     required this.host,
     required this.address,
+    required this.environment,
     required this.root,
     required this.thread,
     this.machine,
@@ -102,6 +103,7 @@ class HostThread {
 
   final HostBackend host;
   final String? address;
+  final String environment;
   final String root;
   final BridgeThreadSummary thread;
 
@@ -297,9 +299,9 @@ class SessionState {
   final scrollChatToEnd = ValueNotifier<int>(0);
 
   final recent = ValueNotifier<List<HostThread>>(const []);
+  final recentSearches = RecentSearches();
   final _moves = StreamController<ThreadMove>.broadcast(sync: true);
   Stream<ThreadMove> get threadMoves => _moves.stream;
-  final recentSearches = RecentSearches();
   final snoozePresets = ValueNotifier<List<BridgeSnoozePreset>?>(null);
 
   int _listings = 0;

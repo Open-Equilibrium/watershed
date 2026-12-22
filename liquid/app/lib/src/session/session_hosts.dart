@@ -205,14 +205,15 @@ extension SessionHosts on SessionState {
     final host = _agents[address];
     if (host == null) return;
     final read = ++_threadReads;
-    final threads = await _listSessions(address, host);
+    final environment = _agents.environmentOf(address)!;
+    final threads = await _listSessions(address, host, environment);
     if (!identical(_agents[address], host) ||
         read < (_threadLists[address]?.read ?? 0)) {
       return;
     }
     _threadLists[address] = (
       read: read,
-      environment: _agents.environmentOf(address),
+      environment: environment,
       threads: threads,
     );
   }
@@ -220,6 +221,7 @@ extension SessionHosts on SessionState {
   Future<List<HostThread>> _listSessions(
     String? address,
     HostBackend host,
+    String environment,
   ) async {
     if (!_agents.hasName(address)) {
       try {
@@ -232,6 +234,7 @@ extension SessionHosts on SessionState {
           HostThread(
             host: host,
             address: address,
+            environment: environment,
             root: listed.root,
             thread: listed.thread,
             machine: _agents.machineOf(address),

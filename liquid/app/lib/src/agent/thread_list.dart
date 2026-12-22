@@ -10,12 +10,11 @@ List<HostThread> visibleThreads(SessionState state) {
 }
 
 List<HostThread> unscopedThreads(SessionState state) {
-  final agentThreads = state.agents.threads;
   return [
     for (final listed in state.recent.value)
       if (!listed.thread.archived &&
           !listed.thread.signals.child &&
-          !agentThreads.contains((listed.host, listed.thread.id)))
+          !state.agents.ownsThread(listed))
         listed,
   ];
 }
