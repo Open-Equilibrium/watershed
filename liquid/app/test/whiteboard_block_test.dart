@@ -16,6 +16,7 @@ import 'package:liquid/src/whiteboard/ink_geometry.dart';
 import 'package:liquid/src/whiteboard/ink_text.dart';
 
 import 'package:liquid/src/workspace/paste.dart';
+import 'package:liquid/src/workspace/whiteboard_block.dart';
 
 import 'focus_kit.dart';
 import 'page_kit.dart';
@@ -499,7 +500,7 @@ void main() {
     'a stylus stroke on a blank Page starts a Whiteboard that keeps it',
     (tester) async {
       await kit.show(tester, const []);
-      final start = tester.getCenter(find.text('Type to write.'));
+      final start = tester.getCenter(find.byType(BlankLineInk));
       final pen = await tester.startGesture(
         start,
         kind: PointerDeviceKind.stylus,
@@ -525,7 +526,7 @@ void main() {
     await kit.show(tester, const []);
     kit.fake.gate = Completer<void>();
     kit.fake.gatedKinds = {BridgeMutationKind.addWhiteboardBlock};
-    final start = tester.getCenter(find.text('Type to write.'));
+    final start = tester.getCenter(find.byType(BlankLineInk));
     final pen = await tester.startGesture(
       start,
       kind: PointerDeviceKind.stylus,

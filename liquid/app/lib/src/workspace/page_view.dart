@@ -729,33 +729,43 @@ class _WorkspacePageState extends State<WorkspacePage> {
     ]),
     builder: (context, _) {
       final choices = _blank
-          ? StartChoices(
-              key: _choices,
-              state: widget.state,
-              area: widget.open.area,
-              parent: _parent,
-              page: widget.open.page,
-              sessions: widget.sessions,
-              onLeave: _titleFocus.requestFocus,
+          ? FocusTraversalOrder(
+              order: const NumericFocusOrder(1),
+              child: StartChoices(
+                key: _choices,
+                state: widget.state,
+                area: widget.open.area,
+                parent: _parent,
+                page: widget.open.page,
+                sessions: widget.sessions,
+                onLeave: _titleFocus.requestFocus,
+              ),
             )
           : null;
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (!_inFirstLine) ?choices,
-          Focus(
-            key: const ValueKey('first line focus'),
-            canRequestFocus: false,
-            skipTraversal: true,
-            includeSemantics: false,
-            onFocusChange: (inside) => setState(() => _inFirstLine = inside),
-            child: BlankLineInk(
-              views: _views,
-              child: _line(offers: choices != null),
+      return FocusTraversalGroup(
+        policy: OrderedTraversalPolicy(),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (!_inFirstLine) ?choices,
+            FocusTraversalOrder(
+              key: const ValueKey('first line focus'),
+              order: const NumericFocusOrder(2),
+              child: Focus(
+                canRequestFocus: false,
+                skipTraversal: true,
+                includeSemantics: false,
+                onFocusChange: (inside) =>
+                    setState(() => _inFirstLine = inside),
+                child: BlankLineInk(
+                  views: _views,
+                  child: _line(offers: choices != null),
+                ),
+              ),
             ),
-          ),
-          if (_inFirstLine) ?choices,
-        ],
+            if (_inFirstLine) ?choices,
+          ],
+        ),
       );
     },
   );

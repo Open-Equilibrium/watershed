@@ -34,10 +34,9 @@ void main() {
       inside(find.byType(Sidebar), find.text(text));
   bool inTitle(WidgetTester tester) =>
       tester.widget<TextField>(title).focusNode!.hasFocus;
-  bool onChoice(String label) => inside(
-    find.widgetWithText(Focus, label),
-    find.byType(Focus),
-  ).evaluate().contains(FocusManager.instance.primaryFocus?.context);
+  bool onChoice(String label) =>
+      Focus.of(inside(choices, find.text(label)).evaluate().single)
+          .hasPrimaryFocus;
   String status(WidgetTester tester) =>
       tester.widget<Text>(find.byKey(const Key('status'))).data!;
 
@@ -128,6 +127,18 @@ void main() {
     expect(inTitle(tester), isTrue);
     await key(tester, LogicalKeyboardKey.tab);
     expect(onChoice('Import Markdown…'), isTrue);
+    await key(tester, LogicalKeyboardKey.tab);
+    expect(FocusManager.instance.primaryFocus!.debugLabel, 'Section');
+    await chord(tester, LogicalKeyboardKey.shift, LogicalKeyboardKey.tab);
+    expect(onChoice('Import Markdown…'), isTrue);
+    await key(tester, LogicalKeyboardKey.tab);
+    await key(tester, LogicalKeyboardKey.tab);
+    expect(
+      FocusManager.instance.primaryFocus!.debugLabel,
+      isNot(anyOf('Section', startsWith('Start with'))),
+    );
+    await tap(tester, title);
+    await key(tester, LogicalKeyboardKey.tab);
     await chord(tester, LogicalKeyboardKey.shift, LogicalKeyboardKey.tab);
     expect(inTitle(tester), isTrue);
 
