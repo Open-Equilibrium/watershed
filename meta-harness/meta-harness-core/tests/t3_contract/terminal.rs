@@ -60,12 +60,14 @@ pub(super) async fn command_output(thread: &remote::Thread) {
         .id;
     let mut output = thread.command_output(command).await.unwrap();
     let mut shown = None;
+    let mut stopped = false;
     tokio::time::timeout(Duration::from_secs(60), async {
         while let Some(frame) = output.recv().await.unwrap() {
             assert!(frame.text.len() <= 1024 * 1024, "{}", frame.text.len());
-            if frame.running && frame.text.contains("line\u{1b}[0m 50000") && shown.is_none() {
+            if frame.running && frame.text.contains("line\u{1b}[0m 50000") && !stopped {
                 assert_eq!(frame.kind, CommandOutputKind::Replace);
                 thread.stop().await.unwrap();
+                stopped = true;
             }
             shown = Some(frame);
         }
