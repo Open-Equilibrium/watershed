@@ -285,6 +285,15 @@ a{color:var(--ws-accent);text-decoration:none}
 
 .prose.f{color:var(--ws-text-placeholder)}
 .q:first-of-type{border-top:0}
+.ph0{color:var(--ws-text-faint)}
+.start{display:flex;gap:4px;margin:10px 0 0 -8px}
+.start>span{height:28px;padding:0 8px;border-radius:6px;display:inline-flex;align-items:center;gap:6px;font-size:14px;line-height:20px;color:var(--ws-text-faint)}
+.start .lu{font-size:14px}
+.start .foc{box-shadow:0 0 0 2px var(--ws-focus);color:var(--ws-text)}
+.cap{margin:24px 0 8px;max-width:1000px;color:var(--ws-text-muted)}.cap b{color:var(--ws-text);font-weight:600}
+.edit{flex:1;height:22px;margin:-2px 0 -2px -5px;padding:0 4px;border-radius:4px;background:var(--ws-card);box-shadow:0 0 0 2px var(--ws-focus);color:var(--ws-text);line-height:22px}
+.edit span{background:var(--ws-accent-subtle)}
+.hot{outline:1px dashed var(--ws-border-strong);outline-offset:-1px;border-radius:6px;height:32px;display:flex;align-items:center;padding:0 8px;gap:6px}
 
 </style>
 </head>
@@ -292,12 +301,12 @@ a{color:var(--ws-accent);text-decoration:none}
 <main class="doc">
 <div class="top"><div>
 <h1>Templates that bring their own Tables</h1>
-<p class="sub">Mockup, not approved yet. Today a template is a Page: a new Page from it shows <b>the same</b> Tables, and Automations stay behind. Here a template can bring <b>its own</b> Tables, Relations, Views and Automations, so a ticket board, a CRM or a content calendar is a Page anyone can change, save and use again. Only what changes is shown. Rules: <a href="../guidelines.md">design guidelines</a>, <a href="../../../GLOSSARY.md">glossary</a>. The rows and the agent step are in <a href="liquid-rows-and-agents.html">Rows and agents</a>.</p>
+<p class="sub">Approved mockup, except section 1, which is new and waits for approval. Today a template is a Page: a new Page from it shows <b>the same</b> Tables, and Automations stay behind. Here a template can bring <b>its own</b> Tables, Relations, Views and Automations, so a ticket board, a CRM or a content calendar is a Page anyone can change, save and use again. Only what changes is shown. Rules: <a href="../guidelines.md">design guidelines</a>, <a href="../../../GLOSSARY.md">glossary</a>. The rows and the agent step are in <a href="liquid-rows-and-agents.html">Rows and agents</a>.</p>
 </div><span class="seg" role="group" aria-label="Theme" id="theme"><button data-v="light">Light</button><button data-v="dark">Dark</button><button data-v="system">System</button></span></div>
 <ol class="toc" id="toc"></ol>
 
-<section><h2>Where you find them</h2>
-<p class="sub">The + of an Area lists New Page and one entry, <b>From template…</b>, instead of every template by name. The Templates section lists yours and the ones Liquid brings, alike. “From Liquid” stands only in the picker, where it tells yours and theirs apart.</p>
+<section><h2>Adding to an Area</h2>
+<p class="sub">+ on an Area opens an empty Page at once, with the cursor in its title. No menu. Under the title stand four quiet choices. <b>Nothing is stored</b> before the first character or a choice, so closing the tab leaves nothing behind.</p>
 <div id="f-new"></div></section>
 
 <section><h2>What a template brings</h2>
@@ -339,7 +348,8 @@ a{color:var(--ws-accent);text-decoration:none}
 <li><b>An Automation comes along</b> if every Table it uses is copied. The dialog names the ones that stay behind.</li>
 <li><b>Never in a template:</b> agent hosts, projects, models, agents, access, custom Roles, connections, secrets, threads, reviews, protection and History.</li>
 <li><b>Name taken?</b> The new Table is called “Tickets 2”. Existing Tables are never reused by name.</li>
-<li><b>Existing templates</b> keep showing the same Tables, as they do today.</li>
+<li><b>Existing templates</b> keep showing the same Tables. Their line says so, and “Change…” asks per Table, as saving does.</li>
+<li><b>Assign while its Automation is off</b> opens “Set up…”. The click never looks as if an agent had started.</li>
 <li><b>Left out:</b> update notices for changed templates, sharing templates between Workspaces, a gallery, and templates as files to send. The format is ready for the last two.</li>
 </ol></section>
 
@@ -388,9 +398,36 @@ const side=(sel,extra='')=>`<div class="sh">Product<span style="display:flex;gap
 <span class="sp"></span>${nav('zap','Automations')}${nav('clock','History')}`;
 const head=t=>`<div class="mh" style="padding:18px 0 4px">${t}</div>`;
 const ent=(i,l,k='')=>`<div class="mi" style="padding:0 12px">${ic(i,'m')}<span class="el">${l}</span>${k?`<span class="r">${k}</span>`:''}</div>`;
-const newTab=`<div style="width:360px;margin:64px auto 0">${ent('file','New Page','⌘N')}${ent('messagesSquare','New thread','⌥⌘N')}${ent('search','Search…','⌘K')}<div style="padding:0 12px">${head('Start from a template')}</div>${ent('file','Content calendar')}${ent('file','CRM')}${ent('file','Ticket board')}</div>`;
-put('f-new',win({h:560,side:side(''),tabs:[['plus','New tab',1]],body:newTab,over:`<div class="glass menu" style="left:276px;top:84px;width:240px">${mi('file','New Page','⌘N')}${mi('layoutGrid','From template…','',1)}<div class="mr"></div>${mi('folder','Add Source',ic('chevronRight','s14'))}${mi('pencil','Rename area…')}${mi('fileText','Import Markdown…')}</div><div class="tip" style="left:556px;top:438px;white-space:normal;width:288px">A new tab in a Workspace without Pages. With Pages it lists Recent Pages here, as today.</div>`})
-+`<div class="stage" style="margin-top:20px"><div class="glass" style="width:640px;padding:6px"><div class="mi" style="height:40px;font-size:16px">${ic('search','m')}<span>ticket<span class="caret"></span></span></div><div class="mr" style="margin:2px 0 6px"></div>${mi('layoutGrid','New Page from “Ticket board”…','Template',1)}${mi('file','Ticket board','Templates')}</div></div>`);
+const start=(foc='')=>`<div class="start" role="toolbar" aria-label="Start with">${[['layoutGrid','From template…'],['table','Table'],['folder','Add Source'],['fileText','Import Markdown…']].map(([i,l])=>`<span class="${foc==l?'foc':''}">${ic(i)}${l}${l=='Add Source'?ic('chevronDown','s12'):''}</span>`).join('')}</div>`;
+const caret=h=>`<span class="caret" style="height:${h}px;vertical-align:-5px"></span>`;
+const blank=(crumb,inner)=>`${ph(`Product <span>›</span> ${ic('file','s14')}<b>${crumb}</b>`,' ')}<div class="col">${inner}</div>`;
+const areaHead=(name,plus='')=>`<div class="sh">${name}<span class="ib ${plus}" style="width:22px;height:22px;margin:-2px -3px;border-radius:6px">${ic('plus','s14')}</span></div>`;
+const lib=(head,pages='',sel='')=>side('X').replace(/<div class="sh">Product.*?<\/div>/,head+pages);
+const named=`Product ${ic('chevronDown','s12')}<span class="sp"></span>`;
+const newTab=`<div style="width:460px;margin:36px auto 0">${ent('file','New Page','⌘N')}${ent('messagesSquare','New thread','⌥⌘N')}${ent('search','Search…','⌘K')}<div style="padding:0 12px">${head('Start in Product with')}<div style="margin-top:-8px">${start()}</div></div><div style="padding:0 12px">${head('Recent Pages')}</div>${ent('file','Roadmap 2027')}${ent('file','Release notes')}</div>`;
+put('f-new',`<div class="cap"><b>Just opened.</b> The choices are part of the empty Page. Typing just writes. The sidebar shows no row yet.</div>`
++win({h:480,side:lib(areaHead(named,'h')),tabs:[['file','New Page',1]],body:blank('New Page',`<div class="title">${caret(30)}<span class="ph0">Untitled</span></div>${start()}`)})
++`<div class="cap"><b>First character typed.</b> The choices are gone, the Page is stored, and its row appears in the Area. Delete every character and the empty Page shows them again.</div>`
++win({h:480,side:lib(areaHead(named),nav('file','L',1)),tabs:[['file','L',1]],body:blank('L',`<div class="title">L${caret(30)}</div>`).replace('<span class="end"> </span>',`<span class="end">${ic('ellipsis')}${ic('clock')}<span style="display:flex;gap:6px;align-items:center">${ic('layoutGrid')}Arrange</span></span>`)})
++`<div class="cap"><b>Renaming the Area.</b> The name becomes a field in its place, all of it selected. ⏎ or a click elsewhere keeps it, esc brings the old name back. The Pages below stay where they are.</div>`
++win({h:480,side:lib(`<div class="sh"><span class="edit"><span>Product</span></span></div>`,'').replace(nav('file','Release notes'),nav('file','Release notes',1)),tabs:[['file','Release notes',1]],body:blank('Release notes',`<div class="title">Release notes</div><div class="edited">Edited today at 09:12</div><div class="prose">What changed in each version, newest first.</div>`)})
++`<div class="cap"><b>Three places on the heading, three meanings.</b> A click that folds at once and a double-click that must not fold cannot share one spot: Liquid would have to wait for a second click, or fold and unfold. So the name is for naming, and the rest folds without any delay.</div>`
++`<div class="stage" style="justify-content:flex-start;gap:40px;align-items:flex-start"><div style="width:520px"><div style="display:flex;gap:4px;font-size:12px;font-weight:600;color:var(--ws-text-muted)"><span class="hot">Product</span><span class="hot" style="flex:1">${ic('chevronDown','s12')}</span><span class="hot">${ic('plus','s14')}</span></div>
+<table class="t tight c" style="margin-top:10px;white-space:normal"><colgroup><col style="width:150px"><col></colgroup><tr><td class="sb">Name</td><td>Click selects the heading. Double-click renames.</td></tr><tr><td class="sb">Arrow and free space</td><td>Click folds or unfolds, at once.</td></tr><tr><td class="sb">+</td><td>Opens an empty Page.</td></tr><tr><td class="sb">Right-click anywhere</td><td>The menu beside this.</td></tr><tr><td class="sb">Keyboard</td><td>⏎ folds, F2 renames, ⇧F10 opens the menu, Tab goes on to +.</td></tr></table></div>
+<div class="glass" style="width:248px;padding:6px">${mi('file','New Page','⌘N')}${mi('layoutGrid','From template…')}${mi('folder','Add Source',ic('chevronRight','s14'))}${mi('fileText','Import Markdown…')}<div class="mr"></div>${mi('pencil','Rename','F2',1)}</div></div>`
++`<div class="cap"><b>The New tab page</b> shows the same row, one part of the app and not a second list. It names the Area it adds to.</div>`
++win({h:480,side:lib(areaHead(named)),tabs:[['plus','New tab',1]],body:newTab})
++`<table class="t" style="margin-top:24px"><colgroup><col style="width:200px"><col></colgroup><tr><th>Choice</th><th>What becomes of this tab</th></tr>${[
+['From template…','The picker of section 2 opens. The template you choose fills this Page.'],
+['Table','The Page is stored with a new Table in it. The cursor stays in the title.'],
+['Add Source','A file, a folder or a GitHub repository. The tab turns into that Source, which stands beside Pages in the Area, not inside one.'],
+['Import Markdown…','The first file fills this tab, more files become Pages below it in the list. You can also drop files on the Area or on this empty Page.'],
+['You cancel one of them','You are back on the empty Page, cursor in the title.'],
+['Keyboard','Tab goes from the title into the row, ← → move, ⏎ chooses, esc returns to the title. ⏎ in the title starts the text.'],
+['Screen reader','“New Page in Product. Title, text field.” Then a toolbar “Start with” with four buttons.'],
+['+ on a Page’s row, ⌘N','The same empty Page: inside that Page, or in the Area you are in.'],
+].map(r=>`<tr><td class="sb">${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</table>`
++`<div class="cap"><b>In the Command Center</b> each template is found by name.</div><div class="stage"><div class="glass" style="width:640px;padding:6px"><div class="mi" style="height:40px;font-size:16px">${ic('search','m')}<span>ticket<span class="caret"></span></span></div><div class="mr" style="margin:2px 0 6px"></div>${mi('layoutGrid','New Page from “Ticket board”…','Template',1)}${mi('file','Ticket board','Templates')}</div></div>`);
 
 const row=(i,a,b)=>`<div style="display:flex;gap:8px;min-height:26px;align-items:flex-start">${ic(i,'f')}<div style="white-space:normal"><span class="med">${a}</span> <span class="m">${b}</span></div></div>`;
 const mini=(cols)=>`<div class="board" style="--bh:138px" aria-hidden="true">${cols.map(([s,c])=>`<div class="bc" style="width:134px"><div class="bh">${st(s)}</div>${c.map(t=>`<div class="bcard"><span class="el" style="max-width:100%">${t}</span></div>`).join('')}</div>`).join('')}</div>`;
@@ -429,7 +466,7 @@ put('f-save',`<div class="stage"><div class="glass dlg" style="--dw:800px"><div 
 <div class="box"><div><b class="sb">2 Automations come along, switched off:</b> Assign a ticket, Close old tickets</div><div><b class="sb">1 stays here:</b> Tell the customer. <span class="m">It uses Customers, which is not copied.</span></div><div class="m" style="margin-top:4px">Agents, projects, access and connections are asked for again in each new Page.</div></div>
 <div class="act">${btnp('Cancel')}${btnp('Save as template','pri')}</div></div></div></div>`);
 
-put('f-edit',win({h:560,side:side('tpl'),tabs:[['file','Ticket board',1]],body:board(`Templates <span>›</span> ${ic('file','s14')}<b>Ticket board</b>`,line('layoutGrid','This is a template. What you change here is in every new Page made from it.',btnp('New Page from template','o'))),over:`<div class="glass menu" style="left:276px;top:372px;width:264px">${mi('layoutGrid','New Page from template')}${mi('file','Open')}${mi('file','Duplicate')}<div class="mr"></div>${mi('x','Delete template')}</div>`}));
+put('f-edit',win({h:560,side:side('tpl'),tabs:[['file','Ticket board',1]],body:board(`Templates <span>›</span> ${ic('file','s14')}<b>Ticket board</b>`,line('layoutGrid','This is a template. What you change here is in every new Page made from it.',btnp('New Page from template','o'))),over:`<div class="glass menu" style="left:276px;top:372px;width:264px">${mi('layoutGrid','New Page from template')}${mi('file','Open')}${mi('file','Duplicate')}<div class="mr"></div>${mi('x','Delete template')}</div>`})+`<div class="stage card" style="margin-top:20px"><div style="width:1000px"><div class="sm m sb" style="margin-bottom:6px">A template made before this change</div>${line('layoutGrid','This is a template. Pages made from it show the same Table: Customers.',btnp('Change…')+btnp('New Page from template','o'))}</div></div>`);
 
 const SH=[
 ['You make a Page from it','The Page and its Tables are yours at once. The template itself stays untouched.'],
