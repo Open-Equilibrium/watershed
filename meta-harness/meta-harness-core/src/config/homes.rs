@@ -45,15 +45,12 @@ impl Homes {
         Ok(())
     }
 
-    pub(super) fn unwrite(&self, home: &Path) -> Result<(), String> {
+    pub(super) fn unwrite(&self, harness: Harness, home: &Path) -> Result<(), String> {
         if !home.join(MANAGED).exists() {
             return Ok(());
         }
         write_skills(home, &BTreeMap::new())?;
-        for harness in [Harness::Claude, Harness::Codex] {
-            remove(&home.join(harness.instructions()))?;
-        }
-        let _ = std::fs::remove_dir(home.join("skills"));
+        remove(&home.join(harness.instructions()))?;
         remove(&home.join(MANAGED))
     }
 

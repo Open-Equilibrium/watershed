@@ -772,8 +772,11 @@ async fn a_removed_instance_leaves_nothing_its_harness_wrote_beside_the_threads(
     let claude = [
         "history.jsonl",
         ".claude.json",
+        ".claude.json.backup",
         ".claude.json.backup.1797961932290",
         "backups/.claude.json.backup.1",
+        "plugins/store/cc-plugin-agents-md_builtin-b049b47b3618.json",
+        "plugins/store/cc-plugin-agents-md_builtin-b049b47b3618.json.tmp.491256dd",
         "sessions/4711.json",
         "shell-snapshots/one.sh",
         "statsig/one",
@@ -784,10 +787,10 @@ async fn a_removed_instance_leaves_nothing_its_harness_wrote_beside_the_threads(
     ];
     let wrote = || {
         for name in codex {
-            put(work.join(name), "a prompt");
+            put(work.join(name), "{}");
         }
         for name in claude {
-            put(mine.join(name), "a prompt");
+            put(mine.join(name), "{}");
         }
     };
     wrote();
@@ -828,18 +831,215 @@ async fn a_removed_instance_leaves_nothing_its_harness_wrote_beside_the_threads(
 
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
-async fn a_cache_the_person_linked_elsewhere_loses_only_its_link() {
+async fn a_sweep_follows_no_link_out_of_the_home_and_names_it() {
     let host = Host::new(accounts).await;
     assert_eq!(host.push().await, None);
-    let mine = host.managed("claude-mine");
-    put(host.own("elsewhere/one.json"), "the person's");
-    std::os::unix::fs::symlink(host.own("elsewhere"), mine.join("cache")).unwrap();
-    std::fs::create_dir(mine.join("plugins")).unwrap();
-    std::os::unix::fs::symlink(host.own("elsewhere"), mine.join("plugins/store")).unwrap();
+    let (work, mine) = (host.managed("codex-work"), host.managed("claude-mine"));
+    let person = host.own("elsewhere");
+    let files = [
+        ".system/one/SKILL.md",
+        "store/cc-plugin-a_builtin-b049.json",
+        ".claude.json.backup.1",
+        "one.json",
+    ];
+    for file in files {
+        put(person.join(file), "{}");
+    }
+    let lead = |link: PathBuf| {
+        let _ = std::fs::remove_dir(&link);
+        std::os::unix::fs::symlink(&person, link).unwrap();
+    };
+    host.drop_entry("work");
     host.drop_entry("mine");
+    for name in ["skills", "cache", "state_5.sqlite"] {
+        std::fs::remove_dir_all(work.join(name)).ok();
+        lead(work.join(name));
+    }
+    for name in ["plugins", "backups", "debug", "history.jsonl"] {
+        lead(mine.join(name));
+    }
+    std::fs::remove_file(work.join(".meta-harness-skills.json")).ok();
     assert_eq!(host.push().await, None);
-    assert!(!mine.exists());
-    assert_eq!(read(&host.own("elsewhere/one.json")), "the person's");
+    for file in files {
+        assert_eq!(read(&person.join(file)), "{}", "{file}");
+    }
+    let told = host.homes.left_by("work").unwrap();
+    assert!(
+        told.contains("still holds cache, skills, state_5.sqlite."),
+        "{told}"
+    );
+    let told = host.homes.left_by("mine").unwrap();
+    let holds = "still holds backups, debug, history.jsonl, plugins.";
+    assert!(told.contains(holds), "{told}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn claude_state_with_a_sign_in_or_servers_stays_with_its_backups() {
+    let host = Host::new(accounts).await;
+    let mine = host.managed("claude-mine");
+    let account = json!({"oauthAccount": {"emailAddress": "a@b.c"}, "userID": "1",
+        "customApiKeyResponses": {"approved": ["end"]}, "mcpServers": {},
+        "projects": {"/p": {"history": [{"display": "a prompt"}], "mcpServers": {}}}});
+    let server = json!({"docs": {"command": "private-command"}});
+    let state = mine.join(".claude.json");
+    let backup = mine.join("backups/.claude.json.backup.7");
+    host.drop_entry("mine");
+    for (now, before, stays) in [
+        (account.to_string(), account.to_string(), false),
+        (
+            json!({"primaryApiKey": "private-key"}).to_string(),
+            account.to_string(),
+            true,
+        ),
+        (
+            account.to_string(),
+            json!({"primaryApiKey": "private-key"}).to_string(),
+            true,
+        ),
+        (
+            json!({"mcpServers": server}).to_string(),
+            account.to_string(),
+            true,
+        ),
+        (
+            json!({"projects": {"/p": {"mcpServers": server}}}).to_string(),
+            account.to_string(),
+            true,
+        ),
+        (
+            json!({"new": [{"refreshToken": "private-token"}]}).to_string(),
+            account.to_string(),
+            true,
+        ),
+        (
+            "{\"primaryApiKey\": \"private-".to_owned(),
+            account.to_string(),
+            true,
+        ),
+    ] {
+        put(&state, &now);
+        put(&backup, &before);
+        assert_eq!(host.push().await, None);
+        assert_eq!((state.exists(), backup.exists()), (stays, stays), "{now}");
+        let told = host.homes.left_by("mine");
+        assert_eq!(told.is_some(), stays, "{told:?}");
+        if let Some(told) = told {
+            assert!(
+                told.contains("still holds .claude.json, backups."),
+                "{told}"
+            );
+            assert!(!told.contains("private"), "{told}");
+        }
+    }
+    put(&state, "{}");
+    put(&backup, "{}");
+    let unknown = [
+        ".claude.json.notes",
+        ".claude.json.backup.mine",
+        ".claude.json.personal/one",
+        ".claude.json.backup.8/one",
+        "backups/notes.md",
+        "plugins/installed_plugins.json",
+        "plugins/store/mine.json",
+        "jobs/one.json",
+    ];
+    for name in unknown {
+        put(mine.join(name), "{}");
+    }
+    assert_eq!(host.push().await, None);
+    assert!(!state.exists() && !backup.exists());
+    assert!(unknown.iter().all(|name| mine.join(name).is_file()));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_home_another_provider_may_still_use_is_not_swept_and_says_why() {
+    let host = Host::new(accounts).await;
+    host.take(&blocks("Test first."));
+    assert_eq!(host.push().await, None);
+    let work = host.managed("codex-work");
+    put(work.join("history.jsonl"), "a prompt");
+    host.drop_entry("work");
+    let untouched = || {
+        read(&work.join("history.jsonl")) == "a prompt"
+            && read(&work.join("AGENTS.md")) == "Test first.\n"
+            && std::fs::symlink_metadata(work.join("auth.json")).is_ok()
+    };
+    let hidden = json!([{"name": "CODEX_HOME", "value": "", "sensitive": true,
+        "valueRedacted": true}]);
+    host.set("other", json!({"driver": "codex", "environment": hidden}));
+    assert!(host.push().await.unwrap().contains("CODEX_HOME"));
+    assert!(untouched());
+    let told = host.homes.left_by("work").unwrap();
+    assert!(
+        told.contains("keeps CODEX_HOME of the provider other secret"),
+        "{told}"
+    );
+
+    let named = json!([{"name": "MY_CODEX", "value": work.join("deeper"), "sensitive": false}]);
+    host.set("other", json!({"driver": "cursor", "environment": named}));
+    assert_eq!(host.push().await, None);
+    assert!(untouched());
+    let told = host.homes.left_by("work").unwrap();
+    assert!(
+        told.contains("because the provider other uses it"),
+        "{told}"
+    );
+
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&work, host.own("mine")).unwrap();
+        host.set(
+            "other",
+            json!({"driver": "cursor", "config": {"homePath": "~/mine"}}),
+        );
+        assert_eq!(host.push().await, None);
+        assert!(untouched());
+        std::fs::remove_file(host.own("mine")).unwrap();
+    }
+
+    let key = json!([{"name": "OPENAI_API_KEY", "value": "", "sensitive": true,
+        "valueRedacted": true}]);
+    host.set("other", json!({"driver": "cursor", "environment": key}));
+    assert_eq!(host.push().await, None);
+    assert!(!work.exists());
+    assert_eq!(host.homes.left_by("work"), None);
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_folder_that_cannot_be_cleared_stops_no_other_and_is_told() {
+    use std::os::unix::fs::PermissionsExt;
+    let host = Host::new(accounts).await;
+    host.take(&blocks("Test first."));
+    assert_eq!(host.push().await, None);
+    let (work, mine) = (host.managed("codex-work"), host.managed("claude-mine"));
+    let (old, shut) = (host.managed("claude-a"), host.managed("claude-b"));
+    put(old.join(".meta-harness-skills.json"), "damaged");
+    put(old.join("history.jsonl"), "a prompt");
+    put(shut.join("notes.md"), "the person's");
+    let mode = |mode| std::fs::set_permissions(&shut, PermissionsExt::from_mode(mode)).unwrap();
+    mode(0o300);
+    host.drop_entry("work");
+    host.drop_entry("mine");
+    let told = host.homes.left_by("work").unwrap();
+    assert!(told.contains("is not cleared yet"), "{told}");
+    assert_eq!(host.push().await, None);
+    assert!(!work.exists() && !mine.exists() && !old.join("history.jsonl").exists());
+    let told = host.homes.left_by("a").unwrap();
+    assert!(
+        told.contains("still holds .meta-harness-skills.json."),
+        "{told}"
+    );
+    assert!(
+        told.contains("It is not cleared yet, so Meta-Harness tries again."),
+        "{told}"
+    );
+    let told = host.homes.left_by("b").unwrap();
+    assert!(told.contains("Could not read"), "{told}");
+    mode(0o700);
+    assert_eq!(host.push().await, None);
+    let told = host.homes.left_by("b").unwrap();
+    assert!(told.contains("still holds notes.md."), "{told}");
 }
 
 #[cfg(unix)]

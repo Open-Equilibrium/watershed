@@ -13,6 +13,7 @@ use super::homes::{
 };
 use crate::store::{self, Store};
 use crate::util::lock;
+use crate::visible::visible_name;
 
 pub(crate) const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS instance_home (
@@ -45,6 +46,8 @@ const CLAUDE_UNUSED: [&str; 7] = [
     "rules",
     "skills",
 ];
+
+const UNCLEARED: &str = "is not cleared yet, so Meta-Harness tries again.";
 
 const CLAUDE_KEEPS_THREADS: &str = "{\"cleanupPeriodDays\": 36500}\n";
 
@@ -97,6 +100,21 @@ impl Harness {
             Self::Claude => "CLAUDE.md",
             Self::Codex => "AGENTS.md",
         }
+    }
+
+    fn threads(self) -> &'static [&'static str] {
+        match self {
+            Self::Claude => &CLAUDE_THREADS,
+            Self::Codex => &CODEX_THREADS,
+        }
+    }
+
+    fn of_folder(folder: &Path) -> Option<Self> {
+        let name = folder.file_name()?.to_string_lossy();
+        [Self::Claude, Self::Codex].into_iter().find(|harness| {
+            let rest = name.strip_prefix(harness.name());
+            rest.is_some_and(|rest| rest.starts_with('-'))
+        })
     }
 
     fn home_variable(self) -> &'static str {
@@ -309,97 +327,137 @@ impl Homes {
     }
 
     pub fn tidy(&self, person: &Person, instances: &Map<String, Value>) -> Result<(), String> {
-        let mut used = Vec::new();
+        let (mut own, mut hidden) = (Vec::new(), None);
+        let mut named = vec![
+            (person.own(Harness::Codex).0, "codex"),
+            (person.own(Harness::Claude).0, "claudeAgent"),
+        ];
+        let mut failures = Vec::new();
         for (instance, entry) in instances {
             if let Some(harness) = Harness::added(instance, entry) {
                 let managed = self.folder(instance, harness);
                 if entry["config"]["setupMode"] == "managed"
                     && entry["config"]["homePath"] == json!(managed)
                 {
-                    unlink_old(&self.shadows.join(instance).join("shadow"), &managed)?;
+                    let shadow = self.shadows.join(instance).join("shadow");
+                    failures.extend(unlink_old(&shadow, &managed).err());
                 }
-                used.push(person.path(&text(&managed)));
+                own.push(person.path(&text(&managed)));
             }
-            let variables = entry["environment"].as_array().into_iter().flatten();
-            let named = [
+            let variables = || entry["environment"].as_array().into_iter().flatten();
+            hidden = hidden.or_else(|| {
+                let name = variables().find_map(hidden_folder)?;
+                Some((instance, name))
+            });
+            let paths = [
                 &entry["config"]["homePath"],
                 &entry["config"]["shadowHomePath"],
             ];
-            let named = named.into_iter().chain(variables.map(|v| &v["value"]));
-            used.extend(named.filter_map(filled).map(|named| person.path(named)));
+            let paths = paths.into_iter().chain(variables().map(|v| &v["value"]));
+            let paths = paths.filter_map(filled).map(|path| person.path(path));
+            named.extend(paths.map(|path| (path, instance.as_str())));
         }
         real_folder(&self.instances)?;
         let mut left = BTreeMap::new();
         let folders =
-            std::fs::read_dir(&self.instances).map_err(|e| failed(&self.instances, &e))?;
+            std::fs::read_dir(&self.instances).map_err(|e| unread(&self.instances, &e))?;
         for folder in folders {
-            let path = folder.map_err(|e| failed(&self.instances, &e))?.path();
+            let path = match folder {
+                Ok(folder) => folder.path(),
+                Err(error) => {
+                    failures.push(unread(&self.instances, &error));
+                    continue;
+                }
+            };
             let place = person.path(&text(&path));
-            if used.iter().any(|used| used.starts_with(&place)) {
+            if own.iter().any(|own| own.starts_with(&place)) || !(is_link(&path) || path.is_dir()) {
                 continue;
             }
-            let names = self.clear(&path)?;
-            if !names.is_empty() {
-                left.insert(path, names.join(", "));
+            let real = std::fs::canonicalize(&path)
+                .ok()
+                .filter(|_| !is_link(&path));
+            let user = named.iter().find(|(named, _)| {
+                let leads = |real| std::fs::canonicalize(named).is_ok_and(|n| n.starts_with(real));
+                named.starts_with(&place) || real.as_ref().is_some_and(leads)
+            });
+            let why = match (user, hidden) {
+                (Some((_, user)), _) => Some(format!(
+                    "stays as it is, because the provider {user} uses it."
+                )),
+                (None, Some((user, name))) => Some(format!(
+                    "stays as it is: T3 keeps {name} of the provider {user} secret, so \
+                     Meta-Harness cannot tell whether that provider uses this folder."
+                )),
+                (None, None) => self.clear(&path),
+            };
+            if let Some(why) = why {
+                left.insert(path, why);
             }
         }
         let mut known = lock(&self.left);
-        for (home, names) in &left {
-            if known.get(home) != Some(names) {
-                eprintln!("meta: {}", still_holds(home, names));
+        for (home, why) in &left {
+            if known.get(home) != Some(why) {
+                eprintln!("meta: {} {why}", home.display());
             }
         }
         *known = left;
-        Ok(())
+        if failures.is_empty() {
+            return Ok(());
+        }
+        Err(failures.join(" "))
     }
 
     pub fn left_by(&self, instance: &str) -> Option<String> {
         let left = lock(&self.left);
-        [Harness::Claude, Harness::Codex]
-            .map(|harness| self.folder(instance, harness))
-            .iter()
-            .find_map(|home| Some(still_holds(home, left.get(home)?)))
+        let homes = [Harness::Claude, Harness::Codex].map(|harness| self.folder(instance, harness));
+        homes.iter().find_map(|home| {
+            std::fs::symlink_metadata(home).ok()?;
+            let why = left.get(home).map_or(UNCLEARED, String::as_str);
+            Some(format!("{} {why}", home.display()))
+        })
     }
 
-    fn clear(&self, home: &Path) -> Result<Vec<String>, String> {
+    fn clear(&self, home: &Path) -> Option<String> {
         if is_link(home) {
-            remove_link(home)?;
-            return Ok(Vec::new());
+            let error = remove_link(home).err()?;
+            return Some(format!("{UNCLEARED} {error}"));
         }
-        for name in CODEX_THREADS
-            .iter()
-            .chain(&CLAUDE_THREADS)
-            .chain(&CODEX_LOGIN)
-        {
+        let Some(harness) = Harness::of_folder(home) else {
+            return Some("is not from Meta-Harness, so it stays.".to_owned());
+        };
+        let mut failures = Vec::new();
+        let logins: &[&str] = match harness {
+            Harness::Claude => &[],
+            Harness::Codex => &CODEX_LOGIN,
+        };
+        for name in harness.threads().iter().chain(logins) {
             let path = home.join(name);
             if is_link(&path) {
-                remove_link(&path)?;
+                failures.extend(remove_link(&path).err());
             } else if crate::platform::hard_linked(&path) {
-                remove(&path)?;
-            } else {
-                let _ = std::fs::remove_dir(&path);
+                failures.extend(remove(&path).err());
             }
         }
         let settings = home.join("settings.json");
         if std::fs::read_to_string(&settings).is_ok_and(|text| text == CLAUDE_KEEPS_THREADS) {
-            remove(&settings)?;
+            failures.extend(remove(&settings).err());
         }
-        let folder = home.file_name().unwrap_or_default().to_string_lossy();
-        for harness in [Harness::Claude, Harness::Codex] {
-            let of_harness = folder.strip_prefix(harness.name());
-            if of_harness.is_some_and(|rest| rest.starts_with('-')) {
-                remove_by_products(harness, home);
-            }
-        }
-        self.unwrite(home)?;
-        let _ = std::fs::remove_dir(home.join("skills"));
-        let _ = std::fs::remove_dir(home);
-        let held = std::fs::read_dir(home).into_iter().flatten().flatten();
-        let mut names: Vec<String> = held
-            .map(|entry| entry.file_name().to_string_lossy().into_owned())
-            .collect();
-        names.sort();
-        Ok(names)
+        remove_by_products(harness, home);
+        failures.extend(self.unwrite(harness, home).err());
+        let held = remove_empty(home).unwrap_or_else(|error| {
+            failures.push(unread(home, &error));
+            Vec::new()
+        });
+        let holds = (!held.is_empty()).then(|| {
+            format!(
+                "still holds {}. Meta-Harness deletes no threads, sign-ins, MCP servers or files \
+                 it does not know, so delete them yourself once you no longer need them.",
+                held.join(", ")
+            )
+        });
+        let again = (!failures.is_empty()).then(|| format!("{UNCLEARED} {}", failures.join(" ")));
+        let why: Vec<String> = holds.into_iter().chain(again).collect();
+        (!why.is_empty()).then(|| why.join(" It "))
     }
 
     fn home_of(
@@ -502,11 +560,7 @@ impl Homes {
 
     fn link_own(&self, home: &InstanceHome) -> Result<(), String> {
         let managed = self.folder(&home.instance, home.harness);
-        let threads: &[&str] = match home.harness {
-            Harness::Claude => &CLAUDE_THREADS,
-            Harness::Codex => &CODEX_THREADS,
-        };
-        for name in threads {
+        for name in home.harness.threads() {
             link_folder(&managed.join(name), &home.home.join(name))?;
         }
         if home.harness == Harness::Codex {
@@ -644,12 +698,37 @@ fn unlink_old(shadow: &Path, managed: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn still_holds(home: &Path, names: &str) -> String {
-    format!(
-        "{} still holds {names}. Meta-Harness deletes no threads, logins or files it does not \
-         know, so delete them yourself once you no longer need them.",
-        home.display()
-    )
+fn hidden_folder(variable: &Value) -> Option<&str> {
+    let name = variable["name"].as_str()?;
+    let hidden = variable["valueRedacted"] == true || !variable["value"].is_string();
+    let upper = name.to_ascii_uppercase();
+    let folder = ["HOME", "DIR", "PATH", "FOLDER"]
+        .iter()
+        .any(|word| upper.contains(word));
+    (hidden && folder).then_some(name)
+}
+
+fn remove_empty(home: &Path) -> std::io::Result<Vec<String>> {
+    let entries = |folder: &Path| match std::fs::read_dir(folder) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        entries => entries?.collect::<std::io::Result<Vec<_>>>(),
+    };
+    for entry in entries(home)? {
+        if entry.file_type()?.is_dir() {
+            let _ = std::fs::remove_dir(entry.path());
+        }
+    }
+    let _ = std::fs::remove_dir(home);
+    let mut names: Vec<String> = entries(home)?
+        .iter()
+        .map(|entry| visible_name(&entry.file_name().to_string_lossy()))
+        .collect();
+    names.sort();
+    Ok(names)
+}
+
+fn unread(folder: &Path, error: &std::io::Error) -> String {
+    format!("Could not read {}: {error}", folder.display())
 }
 
 fn text(path: &Path) -> String {
