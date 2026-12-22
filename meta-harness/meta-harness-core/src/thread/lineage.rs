@@ -1,5 +1,5 @@
 use std::cmp::Reverse;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use serde_json::{Value, json};
 use tokio::sync::watch;
@@ -284,6 +284,27 @@ fn root_of(thread: &Value) -> &Value {
     if root.is_null() { &thread["id"] } else { root }
 }
 
+fn related<'a>(projection: &Projection, threads: impl Iterator<Item = &'a Value>) -> Vec<Value> {
+    let root = root_of(&projection.thread);
+    let transfers = projection.context_transfers.iter();
+    let named: HashSet<&str> = transfers
+        .flat_map(|transfer| [&transfer["sourceThreadId"], &transfer["targetThreadId"]])
+        .chain(
+            projection
+                .subagents
+                .iter()
+                .map(|agent| &agent["childThreadId"]),
+        )
+        .filter_map(Value::as_str)
+        .chain(parent_of(&projection.thread))
+        .collect();
+    let named = |thread: &Value| thread["id"].as_str().is_some_and(|id| named.contains(id));
+    threads
+        .filter(|thread| root_of(thread) == root || named(thread))
+        .cloned()
+        .collect()
+}
+
 fn parent_of(thread: &Value) -> Option<&str> {
     if thread["forkedFrom"]["type"] == "run" {
         thread["forkedFrom"]["threadId"].as_str()
@@ -539,18 +560,21 @@ impl Thread {
     }
 
     pub async fn lineage_changes(&self) -> Result<crate::Watch<()>, String> {
+        self.client.open()?;
         let mut updates = self.state().lineage.subscribe();
-        let root = root_of(&self.state().projection.thread).clone();
+        let state = std::sync::Arc::downgrade(&self.state);
         let client = self.client.clone();
         let (wake, latest) = watch::channel(());
         let task = tokio::spawn(async move {
             let mut known = None;
             let shells = client.follow_shell(|shell| {
+                let Some(state) = state.upgrade() else {
+                    return;
+                };
                 let threads = crate::host::each(&shell["snapshot"]["threads"]);
-                let family = threads.filter(|thread| *root_of(thread) == root);
-                let family: Vec<Value> = family.cloned().collect();
-                if known.as_ref() != Some(&family) {
-                    known = Some(family);
+                let related = related(&crate::util::lock(&state).projection, threads);
+                if known.as_ref() != Some(&related) {
+                    known = Some(related);
                     wake.send_replace(());
                 }
             });

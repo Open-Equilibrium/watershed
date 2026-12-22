@@ -75,6 +75,7 @@ async fn a_read_after_an_own_write_shows_it_before_t3_tells_it() {
     let client = fake.client().await;
     let mut changes = thread_changes(&client).await.unwrap();
     assert_eq!(titles(&client).await, ["old"]);
+    within("the first news", changes.changed()).await.unwrap();
     for (reads, title) in [(2, "first"), (3, "second")] {
         *there.lock().unwrap() = vec![thread("a", title)];
         client
@@ -85,35 +86,84 @@ async fn a_read_after_an_own_write_shows_it_before_t3_tells_it() {
             assert_eq!(titles(&client).await, [title]);
         }
         assert_eq!(fake.payloads(SHELL).len(), reads);
+        within("the news for others", changes.changed())
+            .await
+            .unwrap();
     }
-    within("the news for others", changes.changed()).await;
     fake.push(SHELL, vec![updated(thread("a", "live"))]);
     shows(&client, &["live"]).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_write_that_ends_while_the_shell_is_read_makes_the_next_read_fresh() {
-    let version = Arc::new(AtomicU64::new(0));
-    let read = version.clone();
+    let asked = AtomicU64::new(0);
     let fake = Fake::start(move |tag, _, id| match tag {
-        SHELL => {
-            let title = read.load(Ordering::SeqCst).to_string();
-            vec![chunk(id, vec![snapshot(&[thread("a", &title)])])]
-        }
-        "threads.moveWorkspace" => {
-            read.fetch_add(1, Ordering::SeqCst);
-            vec![ok(id, json!({}))]
-        }
+        SHELL if asked.fetch_add(1, Ordering::SeqCst) == 0 => vec![],
+        SHELL => vec![chunk(id, vec![snapshot(&[thread("a", "new")])])],
         _ => vec![ok(id, json!({}))],
     })
     .await;
     let client = fake.client().await;
-    for round in 1..=20 {
-        let write = client.call("threads.moveWorkspace", json!({}));
-        let (written, _) = tokio::join!(write, shell_snapshot(&client));
-        written.unwrap();
-        assert_eq!(titles(&client).await, [round.to_string()]);
-    }
+    let write = async {
+        fake.received(SHELL, 1).await;
+        let moved = client.call("threads.moveWorkspace", json!({})).await;
+        moved.unwrap();
+        fake.push(SHELL, vec![snapshot(&[thread("a", "old")])]);
+    };
+    let (_, seen) = tokio::join!(write, titles(&client));
+    assert_eq!(seen, ["old"]);
+    assert_eq!(titles(&client).await, ["new"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn news_that_make_no_sense_change_nothing_and_later_ones_still_arrive() {
+    let (fake, _) = listing(vec![thread("a", "a")]).await;
+    let client = fake.client().await;
+    assert_eq!(titles(&client).await, ["a"]);
+    let odd = [json!(5), json!("text"), json!(null), json!([1])];
+    let within_fields = odd.iter().flat_map(|odd| {
+        ["snapshot", "project", "thread", "projectId", "threadId"].map(|key| json!({ key: odd }))
+    });
+    let mut news: Vec<Value> = within_fields.chain(odd.iter().cloned()).collect();
+    news.push(json!({"snapshot": {"projects": 5}, "resolvedRepositoryIdentityRoots": []}));
+    news.push(updated(thread("b", "b")));
+    fake.push(SHELL, news);
+    shows(&client, &["a", "b"]).await;
+    assert_eq!(fake.payloads(SHELL).len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_shell_that_ends_after_each_snapshot_is_asked_for_again_slowly_and_told_once() {
+    let fake = Fake::start(move |tag, _, id| match tag {
+        SHELL => vec![
+            chunk(id, vec![snapshot(&[thread("a", "a")])]),
+            ok(id, json!({})),
+        ],
+        _ => vec![],
+    })
+    .await;
+    let client = fake.client().await;
+    let told = Arc::new(AtomicU64::new(0));
+    let (follower, count) = (client.clone(), told.clone());
+    tokio::spawn(async move {
+        let count = |_: &Value| {
+            count.fetch_add(1, Ordering::SeqCst);
+        };
+        follower.follow_shell(count).await;
+    });
+    fake.received(SHELL, 2).await;
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    assert_eq!(fake.payloads(SHELL).len(), 2);
+    assert_eq!(told.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_client_that_is_closed_follows_no_threads() {
+    let (fake, _) = listing(vec![]).await;
+    let client = fake.client().await;
+    client.close();
+    let refused = thread_changes(&client).await.err();
+    assert_eq!(refused.as_deref(), Some("T3 closed the connection"));
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -690,6 +690,7 @@ pub(crate) async fn threads_with_terminals(client: &Client) -> Result<Vec<HostTh
 }
 
 pub(crate) async fn thread_changes(client: &Client) -> Result<crate::Watch<()>, String> {
+    client.open()?;
     let client = client.clone();
     let (wake, latest) = tokio::sync::watch::channel(());
     let task = tokio::spawn(async move {

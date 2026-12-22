@@ -21,10 +21,11 @@ const RETRY_DELAYS: [Duration; 3] = [
 ];
 
 const PAUSE: Duration = Duration::from_secs(1);
-const PAUSE_MOST: Duration = Duration::from_secs(60);
+pub(super) const PAUSE_MOST: Duration = Duration::from_secs(60);
 
 pub(super) const FIRST_WAIT: Duration = Duration::from_secs(10);
 
+const CLOSED: &str = "T3 closed the connection";
 const LOST_CALL: &str = "T3 closed the connection before it answered; the call was not sent again";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -185,7 +186,7 @@ impl Client {
     fn request(&self, id: &str, frame: Message, waiter: Waiter) -> Result<(), String> {
         let mut state = lock(&self.link);
         if state.closed {
-            return Err("T3 closed the connection".to_owned());
+            return Err(CLOSED.to_owned());
         }
         let Some(out) = &state.out else {
             return Err("T3 is reconnecting; try again".to_owned());
@@ -271,6 +272,13 @@ impl Client {
 
     pub(super) fn closed(&self) -> bool {
         lock(&self.link).closed
+    }
+
+    pub fn open(&self) -> Result<(), String> {
+        if self.closed() {
+            return Err(CLOSED.to_owned());
+        }
+        Ok(())
     }
 
     pub(super) fn streams(&self, id: &str) -> bool {

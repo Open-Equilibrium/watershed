@@ -506,15 +506,16 @@ async fn a_host_tells_each_change_of_its_threads_and_terminals_also_after_one_st
     .await;
     let client = fake.client().await;
     let mut changes = crate::host::thread_changes(&client).await.unwrap();
+    fake.received(SHELL, 1).await;
+    fake.received(TERMINALS, 2).await;
+    let quiet = std::time::Duration::from_secs(1);
+    while tokio::time::timeout(quiet, changes.changed()).await.is_ok() {}
     let mut told = async |by: &str| {
         tokio::time::timeout(std::time::Duration::from_secs(5), changes.changed())
             .await
             .unwrap_or_else(|_| panic!("no change was told after {by}"))
             .unwrap();
     };
-    told("the first terminals").await;
-    fake.received(SHELL, 1).await;
-    fake.received(TERMINALS, 2).await;
     for tag in [SHELL, TERMINALS] {
         fake.push(tag, vec![json!({"sequence": 2})]);
         told(tag).await;

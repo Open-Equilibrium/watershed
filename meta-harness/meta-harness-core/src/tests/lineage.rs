@@ -270,8 +270,10 @@ async fn lineage_watches_wake_for_their_own_family_only_and_share_one_stream() {
         shell("thread-1", "root", "Own".to_owned()),
         shell("sibling", "root", "Sibling".to_owned()),
         shell("other", "other", "Other".to_owned()),
+        shell("partner", "elsewhere", "Partner".to_owned()),
     ]);
-    let own = json!({"thread": {"id": "thread-1", "lineage": {"rootThreadId": "root"}}});
+    let own = json!({"thread": {"id": "thread-1", "lineage": {"rootThreadId": "root"}},
+        "contextTransfers": [{"sourceThreadId": "partner", "targetThreadId": "thread-1"}]});
     let fake = Fake::start(move |tag, _, id| match tag {
         SHELL => vec![chunk(id, vec![json!({"snapshot": {"threads": threads}})])],
         "orchestration.subscribeThread" => {
@@ -301,14 +303,24 @@ async fn lineage_watches_wake_for_their_own_family_only_and_share_one_stream() {
         }
     })
     .await;
-    let quiet = tokio::time::timeout(Duration::from_millis(100), first.changed()).await;
+    let woken = async {
+        tokio::select! {
+            _ = first.changed() => {}
+            _ = second.changed() => {}
+        }
+    };
+    let quiet = tokio::time::timeout(Duration::from_millis(100), woken).await;
     assert!(quiet.is_err(), "another family's change wakes nobody");
-    fake.push(
-        SHELL,
-        vec![updated(shell("sibling", "root", "New".to_owned()))],
-    );
-    for changes in [&mut first, &mut second] {
-        within("the sibling", changes.changed()).await.unwrap();
+    for related in [
+        shell("sibling", "root", "New".to_owned()),
+        shell("partner", "elsewhere", "Renamed".to_owned()),
+    ] {
+        fake.push(SHELL, vec![updated(related)]);
+        for changes in [&mut first, &mut second] {
+            within("the related thread", changes.changed())
+                .await
+                .unwrap();
+        }
     }
     fake.push(
         "orchestration.subscribeThread",
