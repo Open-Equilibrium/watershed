@@ -22,6 +22,7 @@ import 'host_settings.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'project_settings.dart';
+import 'scheduled_tasks.dart';
 import 'terminal.dart';
 import 'thread.dart';
 import 'thread_tools.dart';
@@ -173,9 +174,16 @@ abstract class AgentHost implements RustOpaqueInterface {
       .api
       .crateApiSessionAgentHostConnectRemote(address: address);
 
+  Future<void> deleteScheduledTask({required String id});
+
   Future<BridgeWorkflowWrite> deleteWorkflowDefinition({required String name});
 
   Future<void> discardAttachment({required String id});
+
+  Future<String?> editScheduledTask({
+    required String id,
+    required BridgeTaskEdit edit,
+  });
 
   Future<List<String>> editors();
 
@@ -228,10 +236,16 @@ abstract class AgentHost implements RustOpaqueInterface {
     required List<BridgeToolApproval> approvals,
   });
 
+  Future<void> runScheduledTask({required String id});
+
   Future<BridgeWorkflowWrite> saveWorkflowDefinition({
     required String name,
     required String source,
   });
+
+  Stream<List<BridgeScheduledTask>> scheduledTasks();
+
+  Future<void> scheduledTasksStop();
 
   Future<List<BridgeThreadMatch>> searchThreads({required String query});
 
@@ -247,6 +261,16 @@ abstract class AgentHost implements RustOpaqueInterface {
   });
 
   Future<void> setGithubDefaultAccount({required String host, String? account});
+
+  Future<void> setScheduledTaskDelivery({
+    required String id,
+    required BridgeDelivery delivery,
+  });
+
+  Future<void> setScheduledTaskEnabled({
+    required String id,
+    required bool enabled,
+  });
 
   Future<void> setSourceControlWriterModel({BridgeModelChoice? choice});
 

@@ -31,6 +31,7 @@ import 'api/media.dart';
 import 'api/project_settings.dart';
 import 'api/replica.dart';
 import 'api/role.dart';
+import 'api/scheduled_tasks.dart';
 import 'api/section.dart';
 import 'api/session.dart';
 import 'api/source.dart';
@@ -253,6 +254,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   RustStreamSink<List<BridgeLocalServer>>
   dco_decode_StreamSink_list_bridge_local_server_Sse(dynamic raw);
+
+  @protected
+  RustStreamSink<List<BridgeScheduledTask>>
+  dco_decode_StreamSink_list_bridge_scheduled_task_Sse(dynamic raw);
 
   @protected
   RustStreamSink<List<BridgeServerBrowserTab>>
@@ -582,6 +587,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeSubagentAsk dco_decode_box_autoadd_bridge_subagent_ask(dynamic raw);
+
+  @protected
+  BridgeTaskEdit dco_decode_box_autoadd_bridge_task_edit(dynamic raw);
 
   @protected
   BridgeTemplate dco_decode_box_autoadd_bridge_template(dynamic raw);
@@ -1653,6 +1661,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeScheduleKind dco_decode_bridge_schedule_kind(dynamic raw);
 
   @protected
+  BridgeScheduledTask dco_decode_bridge_scheduled_task(dynamic raw);
+
+  @protected
   BridgeSecretField dco_decode_bridge_secret_field(dynamic raw);
 
   @protected
@@ -1812,6 +1823,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeTargetKind dco_decode_bridge_target_kind(dynamic raw);
+
+  @protected
+  BridgeTaskEdit dco_decode_bridge_task_edit(dynamic raw);
 
   @protected
   BridgeTaskStep dco_decode_bridge_task_step(dynamic raw);
@@ -2497,6 +2511,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeRun> dco_decode_list_bridge_run(dynamic raw);
+
+  @protected
+  List<BridgeScheduledTask> dco_decode_list_bridge_scheduled_task(dynamic raw);
 
   @protected
   List<BridgeSecretField> dco_decode_list_bridge_secret_field(dynamic raw);
@@ -3310,6 +3327,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  RustStreamSink<List<BridgeScheduledTask>>
+  sse_decode_StreamSink_list_bridge_scheduled_task_Sse(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   RustStreamSink<List<BridgeServerBrowserTab>>
   sse_decode_StreamSink_list_bridge_server_browser_tab_Sse(
     SseDeserializer deserializer,
@@ -3761,6 +3784,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeSubagentAsk sse_decode_box_autoadd_bridge_subagent_ask(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeTaskEdit sse_decode_box_autoadd_bridge_task_edit(
     SseDeserializer deserializer,
   );
 
@@ -5162,6 +5190,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeScheduledTask sse_decode_bridge_scheduled_task(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeSecretField sse_decode_bridge_secret_field(
     SseDeserializer deserializer,
   );
@@ -5357,6 +5390,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeTargetKind sse_decode_bridge_target_kind(SseDeserializer deserializer);
+
+  @protected
+  BridgeTaskEdit sse_decode_bridge_task_edit(SseDeserializer deserializer);
 
   @protected
   BridgeTaskStep sse_decode_bridge_task_step(SseDeserializer deserializer);
@@ -6310,6 +6346,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeRun> sse_decode_list_bridge_run(SseDeserializer deserializer);
+
+  @protected
+  List<BridgeScheduledTask> sse_decode_list_bridge_scheduled_task(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<BridgeSecretField> sse_decode_list_bridge_secret_field(
@@ -7358,6 +7399,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_StreamSink_list_bridge_scheduled_task_Sse(
+    RustStreamSink<List<BridgeScheduledTask>> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_StreamSink_list_bridge_server_browser_tab_Sse(
     RustStreamSink<List<BridgeServerBrowserTab>> self,
     SseSerializer serializer,
@@ -7921,6 +7968,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_bridge_subagent_ask(
     BridgeSubagentAsk self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_bridge_task_edit(
+    BridgeTaskEdit self,
     SseSerializer serializer,
   );
 
@@ -9794,6 +9847,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bridge_scheduled_task(
+    BridgeScheduledTask self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_secret_field(
     BridgeSecretField self,
     SseSerializer serializer,
@@ -10075,6 +10134,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_target_kind(
     BridgeTargetKind self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_task_edit(
+    BridgeTaskEdit self,
     SseSerializer serializer,
   );
 
@@ -11296,6 +11361,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_run(
     List<BridgeRun> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_scheduled_task(
+    List<BridgeScheduledTask> self,
     SseSerializer serializer,
   );
 
