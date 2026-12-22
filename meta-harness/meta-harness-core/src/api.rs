@@ -409,6 +409,15 @@ pub(crate) enum ThreadCall {
         connection: String,
         message: serde_json::Value,
     },
+    BrowserDownload {
+        tab: String,
+        id: String,
+    },
+    BrowserUpload {
+        tab: String,
+        chooser: String,
+        files: Vec<crate::BrowserFile>,
+    },
     ListFiles(Option<String>),
     ReadFile(String),
     WriteFile {

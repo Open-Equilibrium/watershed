@@ -125,9 +125,10 @@ pub use thread::files::{
     ContentMatch, ContentQuery, ContentSearch, FileAsset, FileContents, Listing, Media, Span,
 };
 pub use thread::{
-    Automation, BackgroundKind, BackgroundTask, BrowserAdjust, BrowserViewItem, BrowserViewport,
-    ChatItem, CompactFirst, Delivery, FileShell, Group, HostResources, LimitPause, Lineage,
-    LineageRow, LocalServer, Pace, ProjectScript, PromptSuggestion, Relation, RemoteOpenTarget,
+    Automation, BackgroundKind, BackgroundTask, BrowserAdjust, BrowserDownload, BrowserFile,
+    BrowserViewItem, BrowserViewport, ChatItem, CompactFirst, Delivery, FileShell, Group,
+    HostResources, LimitPause, Lineage, LineageRow, LocalServer, MAX_BROWSER_FILE_BYTES,
+    MAX_BROWSER_FILES, Pace, ProjectScript, PromptSuggestion, Relation, RemoteOpenTarget,
     Repository, RunPhase, RunStatus, Schedule, ScheduleKind, ServerBrowserTab,
     ServerBrowserTabState, SetupPhase, SetupScript, SetupStage, SetupStageKind, SetupStatus,
     Snapshot, SubagentAsk, SubagentRow, SubagentState, TerminalEvent, ThreadActivity, ThreadEvent,

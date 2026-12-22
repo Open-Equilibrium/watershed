@@ -53,6 +53,12 @@ pub(super) async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Val
         ThreadCall::BrowserOpen { url, viewport } => to(thread
             .browser_open(url.as_deref(), viewport.as_ref())
             .await?),
+        ThreadCall::BrowserDownload { tab, id } => to(thread.browser_download(&tab, &id).await?),
+        ThreadCall::BrowserUpload {
+            tab,
+            chooser,
+            files,
+        } => to(thread.browser_upload(&tab, &chooser, &files).await?),
         ThreadCall::PreviewOpen(_)
         | ThreadCall::PreviewWrite { .. }
         | ThreadCall::PreviewClose

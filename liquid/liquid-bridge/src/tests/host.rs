@@ -272,6 +272,10 @@ fn a_browser_view_takes_a_size_t3_can_hold_and_passes_frames_and_its_close_code(
     let pointer = serde_json::json!({"type": "pointer", "x": 4});
     let message = view_item(BrowserViewItem::Message(pointer.clone())).unwrap();
     assert_eq!(message.message, pointer.to_string());
+    let download =
+        serde_json::json!({"type": "download", "id": "d1", "fileName": "a\u{202e}b.pdf"});
+    let message = view_item(BrowserViewItem::Message(download)).unwrap();
+    assert!(message.message.contains("a<U+202E>b.pdf"));
     let closed = BrowserViewItem::Closed {
         code: 4404,
         reason: "gone".into(),

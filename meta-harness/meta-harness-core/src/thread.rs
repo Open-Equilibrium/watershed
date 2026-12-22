@@ -14,6 +14,7 @@ use crate::t3::{Client, Projection, fresh_id};
 use crate::{Attachment, Outgoing};
 
 mod activity;
+mod browser_files;
 pub(crate) mod details;
 pub(crate) mod files;
 mod forward;
@@ -30,6 +31,8 @@ mod timeline_event;
 mod tool_use;
 
 pub use activity::{BackgroundKind, BackgroundTask, LimitPause, RunPhase, ThreadActivity};
+pub(crate) use browser_files::Form;
+pub use browser_files::{BrowserDownload, BrowserFile, MAX_BROWSER_FILE_BYTES, MAX_BROWSER_FILES};
 pub use details::{
     Automation, Delivery, FileShell, HostResources, LocalServer, Pace, RemoteOpenTarget, RunStatus,
     Schedule, ScheduleKind, UsageLimits, UsageWindow,

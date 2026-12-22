@@ -1,5 +1,7 @@
-use std::io::Write;
+use std::io::Read;
 use std::path::{Path, PathBuf};
+
+use meta_harness_core::visible_name;
 
 use crate::api::git::BridgePathEntry;
 
@@ -16,17 +18,85 @@ pub(crate) fn save_contents(
     save_in(downloads, name, file.text.as_bytes())
 }
 
-pub(crate) fn save_in(downloads: &Path, name: &str, bytes: &[u8]) -> Result<PathBuf, String> {
-    let name = name.rsplit(['/', '\\']).next().unwrap_or(name);
-    let (stem, extension) = match name.rfind('.') {
+const DOWNLOAD_NAME_BYTES: usize = 200;
+const DOWNLOAD_EXTENSION_BYTES: usize = 32;
+
+fn last_part(name: &str) -> &str {
+    name.rsplit(['/', '\\']).next().unwrap_or(name)
+}
+
+fn split_name(name: &str) -> (&str, &str) {
+    match name.rfind('.') {
         Some(dot) if dot > 0 => name.split_at(dot),
         _ => (name, ""),
+    }
+}
+
+pub(crate) fn download_name(name: &str) -> String {
+    let edge = |c: char| c == '.' || c.is_whitespace();
+    let name = visible_name(last_part(name).trim_matches(edge)).replace(':', "-");
+    let (stem, extension) = match split_name(&name) {
+        (_, extension) if extension.len() > DOWNLOAD_EXTENSION_BYTES => (&*name, ""),
+        parts => parts,
     };
+    let stem = &stem[..stem.floor_char_boundary(DOWNLOAD_NAME_BYTES - extension.len())];
+    if stem.is_empty() {
+        return "download".to_owned();
+    }
+    format!("{stem}{extension}")
+}
+
+pub(crate) fn save_download(
+    downloads: &Path,
+    name: &str,
+    contents: impl Read,
+) -> Result<PathBuf, String> {
+    write_new(downloads, &download_name(name), contents, mark_from_outside)
+}
+
+#[cfg(target_os = "macos")]
+fn mark_from_outside(file: &std::fs::File) -> std::io::Result<()> {
+    use rustix::fs::{XattrFlags, fsetxattr};
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs());
+    let mark = format!("0081;{now:08x};Liquid;");
+    match fsetxattr(
+        file,
+        "com.apple.quarantine",
+        mark.as_bytes(),
+        XattrFlags::empty(),
+    ) {
+        Err(rustix::io::Errno::NOTSUP) => Ok(()),
+        marked => Ok(marked?),
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn mark_from_outside(_: &std::fs::File) -> std::io::Result<()> {
+    Ok(())
+}
+
+pub(crate) fn save_in(downloads: &Path, name: &str, bytes: &[u8]) -> Result<PathBuf, String> {
+    write_new(downloads, last_part(name), bytes, |_| Ok(()))
+}
+
+fn write_new(
+    downloads: &Path,
+    name: &str,
+    mut contents: impl Read,
+    prepare: impl Fn(&std::fs::File) -> std::io::Result<()>,
+) -> Result<PathBuf, String> {
+    let (stem, extension) = split_name(name);
     let (path, mut file) = first_free(downloads, stem, extension, |path| {
         std::fs::File::create_new(path)
     })?;
-    file.write_all(bytes)
-        .map_err(|error| format!("could not write {}: {error}", path.display()))?;
+    prepare(&file)
+        .and_then(|()| std::io::copy(&mut contents, &mut file))
+        .map_err(|error| {
+            let _ = std::fs::remove_file(&path);
+            format!("could not write {}: {error}", path.display())
+        })?;
     Ok(path)
 }
 

@@ -251,6 +251,11 @@ fn a_session_reaches_its_files_browser_and_place_and_refuses_what_is_not_its_own
     let closed = "This server browser view is closed.".to_owned();
     assert_eq!(input("{}"), Err(closed));
 
+    let missing = session.browser_download_save("t".into(), "d".into(), "a.txt".into());
+    assert!(missing.is_err());
+    let nobody = session.browser_upload("t".into(), "c".into(), Vec::new());
+    assert!(nobody.is_err());
+
     let reorder = |pinned| project.reorder_thread(THREAD.into(), pinned, None, None);
     assert!(reorder(true).unwrap_err().contains("is not pinned"));
     reorder(false).unwrap();
