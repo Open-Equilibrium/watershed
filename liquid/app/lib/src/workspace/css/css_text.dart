@@ -263,7 +263,7 @@ final class TextInk {
         colour: colour,
         stroked: stroked,
       );
-      final from = at + Offset(part.rect.left, part.baseline);
+      final from = at + Offset(part.rect.left + part.before, part.baseline);
       shaped.paint(canvas, from, thrown);
     }
 
@@ -286,7 +286,7 @@ final class TextInk {
       spread: part.spread,
       rtl: part.rtl,
     );
-    final from = part.rect.left - shaped.lead;
+    final from = part.rect.left + part.before - shaped.lead;
     final (reach, y) = (style.fontSize * 2, part.baseline);
     final found = <Rect>[];
     for (final (:left, :right, :upright) in shaped.glyphs(words)) {

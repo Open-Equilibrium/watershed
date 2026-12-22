@@ -33,6 +33,8 @@ final class Unit {
     this.back = false,
     this.hangs = false,
     this.torn = false,
+    this.lead = 0,
+    this.gaps,
   });
 
   Unit _but({
@@ -67,6 +69,27 @@ final class Unit {
     torn: torn || this.torn,
   );
 
+  Unit piecemeal(
+    int from,
+    int to,
+    double width, {
+    required bool last,
+    required int lead,
+    required int gaps,
+  }) => Unit(
+    piece,
+    from: from,
+    to: to,
+    width: width,
+    space: last ? space : 0,
+    ends: ends,
+    sign: last ? sign : '',
+    level: level,
+    hangs: last && hangs,
+    lead: lead,
+    gaps: gaps,
+  );
+
   Unit withDash(String sign) => _but(width: width + dash, dash: 0, sign: sign);
 
   Unit kerned(double kern) => space > 0
@@ -92,6 +115,8 @@ final class Unit {
   final bool back;
   final bool hangs;
   final bool torn;
+  final int lead;
+  final int? gaps;
 }
 
 typedef Sizes = double Function(int piece);

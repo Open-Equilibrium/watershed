@@ -8,6 +8,7 @@ import 'css_caps.dart';
 import 'css_case.dart';
 import 'css_fonts.dart';
 import 'css_halves.dart';
+import 'css_justify.dart';
 import 'css_path.dart';
 import 'css_symbols.dart';
 import 'css_transform.dart';
@@ -441,6 +442,7 @@ final class CssStyle {
     bool emoji = false,
     bool strange = false,
     bool small = false,
+    bool wide = false,
     (double, double) drift = (0, 0),
   }) {
     final (:families, :face, :wish, :scale) = fonts.pick(
@@ -498,8 +500,9 @@ final class CssStyle {
           : FontStyle.normal,
       height: height,
       leadingDistribution: TextLeadingDistribution.even,
-      letterSpacing: tracking + track * fontSize,
-      wordSpacing: resolve(map['word-spacing'], this.fontSize) + spread,
+      letterSpacing: tracking + track * fontSize + (wide ? spread : 0),
+      wordSpacing:
+          resolve(map['word-spacing'], this.fontSize) + (wide ? 0 : spread),
       textBaseline: TextBaseline.alphabetic,
       locale: locale,
       fontFeatures: [
@@ -597,6 +600,7 @@ final class CssStyle {
     required Set<int> strangers,
   }) sync* {
     final cursive = strangers.any(isCursive);
+    final wide = spread != 0 && stretches(text);
     final bare = strangers.any(isDanda) && leadsWithDanda(text);
     TextStyle at(int code, bool emoji, {bool small = false}) => this.text(
       fonts,
@@ -608,6 +612,7 @@ final class CssStyle {
       emoji: emoji,
       strange: strangers.contains(code),
       small: small,
+      wide: wide,
       drift: drift,
     );
     final caps = this.caps;
