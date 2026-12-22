@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use meta_harness_core::{
@@ -138,16 +138,24 @@ pub fn browser_download_name(name: String) -> String {
 }
 
 pub fn browser_keep_download(file: String, name: String) -> Result<String, String> {
-    let received = std::fs::File::open(&file)
-        .map_err(|error| format!("could not read the download: {error}"))?;
-    let kept = keep(&name, received);
-    let _ = std::fs::remove_file(&file);
-    kept
+    keep_file(&downloads()?, &file, &name)
 }
 
-fn keep(name: &str, contents: impl Read) -> Result<String, String> {
-    let downloads = download_dir().ok_or("No Downloads folder was found.")?;
-    save_download(&downloads, name, contents).map(|saved| visible_name(&saved.to_string_lossy()))
+fn downloads() -> Result<PathBuf, String> {
+    download_dir().ok_or_else(|| "No Downloads folder was found.".to_owned())
+}
+
+pub(crate) fn keep_file(downloads: &Path, file: &str, name: &str) -> Result<String, String> {
+    let received = std::fs::File::open(file)
+        .map_err(|error| format!("could not read the download: {error}"))?;
+    let kept = keep(downloads, name, received)
+        .map_err(|error| format!("{error}. The download is still at {file}"))?;
+    let _ = std::fs::remove_file(file);
+    Ok(kept)
+}
+
+fn keep(downloads: &Path, name: &str, contents: impl Read) -> Result<String, String> {
+    save_download(downloads, name, contents).map(|saved| visible_name(&saved.to_string_lossy()))
 }
 
 impl AgentSession {
@@ -231,8 +239,18 @@ impl AgentSession {
         id: String,
         name: String,
     ) -> Result<String, String> {
-        let file = run(self.thread.browser_download(&tab, &id))?;
-        keep(&name, file.bytes.as_slice())
+        self.browser_download_save_in(&downloads()?, &tab, &id, &name)
+    }
+
+    pub(crate) fn browser_download_save_in(
+        &self,
+        downloads: &Path,
+        tab: &str,
+        id: &str,
+        name: &str,
+    ) -> Result<String, String> {
+        let file = run(self.thread.browser_download(tab, id))?;
+        keep(downloads, name, file.bytes.as_slice())
     }
 
     pub fn browser_upload(

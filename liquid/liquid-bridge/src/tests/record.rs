@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use super::workspace::Folder;
-use crate::api::browser::{BridgeBrowserUpload, uploads};
+use crate::api::browser::{BridgeBrowserUpload, keep_file, uploads};
 use crate::api::files::{BridgeFileContents, download_name, save_contents, save_download, save_in};
 use crate::api::record::{download_dir_in, record_name, write_folder};
 
@@ -114,6 +114,44 @@ fn a_download_never_replaces_a_file_and_says_that_it_came_from_outside() {
         let mode = std::fs::metadata(&saved).unwrap().permissions().mode();
         assert_eq!(mode & 0o111, 0);
     }
+}
+
+#[test]
+fn a_download_that_breaks_off_removes_only_what_it_wrote() {
+    struct Broken(std::path::PathBuf);
+    impl std::io::Read for Broken {
+        fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+            let names = std::fs::read_dir(self.0.parent().unwrap()).unwrap();
+            let unfinished = |name: &std::ffi::OsStr| name.to_string_lossy().ends_with(".partial");
+            assert!(
+                names
+                    .map(|entry| entry.unwrap().file_name())
+                    .all(|name| unfinished(&name))
+            );
+            std::fs::write(&self.0, "mine").unwrap();
+            Err(std::io::Error::other("the line broke"))
+        }
+    }
+    let downloads = downloads("broken");
+    let path = downloads.0.join("a.txt");
+    let failed = save_download(&downloads.0, "a.txt", Broken(path.clone())).unwrap_err();
+    assert!(failed.contains("the line broke"), "{failed}");
+    assert_eq!(std::fs::read(&path).unwrap(), b"mine");
+    assert_eq!(std::fs::read_dir(&downloads.0).unwrap().count(), 1);
+}
+
+#[test]
+fn a_received_file_is_removed_only_once_it_is_saved() {
+    let folder = downloads("received");
+    let received = folder.0.join("received");
+    std::fs::write(&received, "one").unwrap();
+    let file = received.to_string_lossy().into_owned();
+    let failed = keep_file(&folder.0.join("missing"), &file, "a.txt").unwrap_err();
+    assert!(failed.contains(&file), "{failed}");
+    assert_eq!(std::fs::read(&received).unwrap(), b"one");
+    let saved = keep_file(&folder.0, &file, "a.txt").unwrap();
+    assert_eq!(std::fs::read(saved).unwrap(), b"one");
+    assert!(!received.exists());
 }
 
 #[test]

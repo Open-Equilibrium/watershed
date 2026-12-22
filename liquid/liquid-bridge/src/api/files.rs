@@ -88,16 +88,32 @@ fn write_new(
     prepare: impl Fn(&std::fs::File) -> std::io::Result<()>,
 ) -> Result<PathBuf, String> {
     let (stem, extension) = split_name(name);
-    let (path, mut file) = first_free(downloads, stem, extension, |path| {
-        std::fs::File::create_new(path)
-    })?;
-    prepare(&file)
+    let mut random = [0; 8];
+    getrandom::fill(&mut random).map_err(|error| error.to_string())?;
+    let unfinished = downloads.join(format!(".{:x}.partial", u64::from_ne_bytes(random)));
+    let mut file = std::fs::File::create_new(&unfinished)
+        .map_err(|error| format!("could not create {}: {error}", unfinished.display()))?;
+    let saved = prepare(&file)
         .and_then(|()| std::io::copy(&mut contents, &mut file))
-        .map_err(|error| {
-            let _ = std::fs::remove_file(&path);
-            format!("could not write {}: {error}", path.display())
-        })?;
-    Ok(path)
+        .map_err(|error| format!("could not write {name}: {error}"))
+        .and_then(|_| {
+            first_free(downloads, stem, extension, |path| {
+                publish(&unfinished, path)
+            })
+        });
+    let _ = std::fs::remove_file(&unfinished);
+    saved.map(|(path, ())| path)
+}
+
+fn publish(unfinished: &Path, path: &Path) -> std::io::Result<()> {
+    use std::io::ErrorKind::{PermissionDenied, Unsupported};
+    match std::fs::hard_link(unfinished, path) {
+        Err(error) if matches!(error.kind(), PermissionDenied | Unsupported) => {
+            std::fs::File::create_new(path)?;
+            std::fs::rename(unfinished, path)
+        }
+        linked => linked,
+    }
 }
 
 pub(crate) fn first_free<T>(
