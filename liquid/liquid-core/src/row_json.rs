@@ -15,16 +15,20 @@ pub(crate) fn row_fields(
             withheld.push(field.name.clone());
             Value::Null
         } else {
-            match row.computed(&field.id) {
-                Some(value) => value_json(value),
-                None => row
-                    .cell(&field.id)
-                    .map_or(Value::Null, |cell| cell_json(field, cell)),
-            }
+            field_json(field, row)
         };
         fields.insert(field.name.clone(), value);
     }
     (fields, withheld)
+}
+
+pub(crate) fn field_json(field: &Field, row: &Row) -> Value {
+    match row.computed(&field.id) {
+        Some(value) => value_json(value),
+        None => row
+            .cell(&field.id)
+            .map_or(Value::Null, |cell| cell_json(field, cell)),
+    }
 }
 
 fn cell_json(field: &Field, cell: &Cell) -> Value {
@@ -49,7 +53,7 @@ fn cell_json(field: &Field, cell: &Cell) -> Value {
     }
 }
 
-fn value_json(value: &crate::Value) -> Value {
+pub(crate) fn value_json(value: &crate::Value) -> Value {
     match value {
         crate::Value::Blank => Value::Null,
         crate::Value::Number(number) => json!(number),

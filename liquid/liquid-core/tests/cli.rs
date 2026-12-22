@@ -347,3 +347,58 @@ fn many_rows_change_in_one_action_that_undoes_as_one_or_not_at_all() {
     w.revert(&owner(), &[gone]).unwrap();
     assert_eq!(w.rows(&table, &all()).unwrap().count, 100);
 }
+
+#[test]
+fn a_table_shows_only_the_fields_an_agent_asks_for_and_names_its_linked_rows() {
+    let (mut w, area, _) = private_page("Trip");
+    let epics = table_in_area(&mut w, &area, "Epics");
+    let epic = row(&mut w, &epics);
+    let title = w.database(&epics).unwrap().unwrap().fields[0].id.clone();
+    set_cell(&mut w, &epics, &epic, &title, Cell::Text("Exports".into()));
+    let table = table_in_area(&mut w, &area, "Tickets");
+    let name = w.database(&table).unwrap().unwrap().fields[0].id.clone();
+    let cost = field(&mut w, &table, "Cost", FieldKind::Number);
+    field(&mut w, &table, "Notes", FieldKind::Text);
+    let link = field(&mut w, &table, "Epic", FieldKind::Link);
+    let to = Mutation::SetFieldLink {
+        block: table.clone(),
+        field: link.clone(),
+        table: Some(epics),
+    };
+    apply(&mut w, to).unwrap();
+    for (at, text) in ["CSV export", "PDF export", "Login"].iter().enumerate() {
+        let row = row(&mut w, &table);
+        set_cell(&mut w, &table, &row, &name, Cell::Text((*text).into()));
+        set_cell(&mut w, &table, &row, &cost, Cell::Number(at as f64 + 1.0));
+        set_cell(&mut w, &table, &row, &link, Cell::Links(vec![epic.clone()]));
+    }
+    let actor = scribe(&mut w, Template::CanView);
+    let mut rows = |mut args: Value| {
+        args["table"] = json!("Tickets");
+        w.cli(actor.clone(), "table rows", args).map(|(v, _)| v)
+    };
+
+    let all = rows(json!({})).unwrap();
+    let cells = all["rows"][0]["cells"].as_object().unwrap();
+    assert!(!cells.contains_key("Notes"), "{cells:?}");
+    assert_eq!(
+        cells["Epic"],
+        json!([{"id": epic.as_str(), "name": "Exports"}])
+    );
+
+    let chosen = json!({"field": ["Cost"], "search": "EXPORT", "total": ["Cost:sum", "Cost:max"], "limit": 1});
+    let found = rows(chosen).unwrap();
+    assert_eq!(found["rows"][0]["cells"], json!({"Cost": 1.0}));
+    assert_eq!(
+        (&found["count"], &found["cursor"]),
+        (&json!(2), &json!("1"))
+    );
+    assert_eq!(found["totals"], json!({"Cost:sum": 3.0, "Cost:max": 2.0}));
+    for (args, code) in [
+        (json!({"field": ["Nope"]}), "not_found"),
+        (json!({"total": ["Cost"]}), "usage"),
+        (json!({"total": ["Nope:sum"]}), "not_found"),
+    ] {
+        assert_eq!(rows(args.clone()).unwrap_err().code, code, "{args}");
+    }
+}

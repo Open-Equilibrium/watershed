@@ -2,19 +2,19 @@ use std::collections::HashSet;
 use std::fmt::Display;
 
 use liquid_channel::{Failure, MAX_ROWS_PER_CHANGE, ROWS_DEFAULT, ROWS_MAX};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::agent::Gate;
 use crate::cli::{Answer, Call, answer, missing, pick, usage};
 use crate::database::{self, Database, Field};
 use crate::database_query::{Filter, GroupUnit, Match, RowQuery, Sort};
 use crate::role::Scope;
-use crate::row_json::row_fields;
+use crate::row_json::{field_json, value_json};
 use crate::row_page::id_of;
 use crate::store::Store;
 use crate::{
-    BlockId, Cell, Created, Document, FieldId, FieldKind, Mutation, PageId, Place, Row, RowId,
-    TableEntry, Workspace,
+    BlockId, Cell, Created, Document, FieldId, FieldKind, FieldTotal, Mutation, PageId, Place, Row,
+    RowId, TableEntry, Total, Workspace,
 };
 
 type Cells = Vec<(FieldId, Cell)>;
@@ -67,16 +67,41 @@ fn cell_of(field: &Field, text: &str) -> Result<Cell, Failure> {
     })
 }
 
-fn row_json(table: &BlockId, database: &Database, row: &Row, hidden: &[FieldId]) -> Value {
-    let (cells, withheld) = row_fields(database, row, hidden);
+fn shown_json(field: &Field, row: &Row) -> Value {
+    let linked = row.links.iter().find(|(known, _)| *known == field.id);
+    match linked {
+        Some((_, linked)) => linked
+            .iter()
+            .map(|(id, name)| json!({"id": id.to_string(), "name": name}))
+            .collect(),
+        None => field_json(field, row),
+    }
+}
+
+fn row_json(table: &BlockId, fields: &[&Field], row: &Row) -> Value {
+    let cells: Map<String, Value> = fields
+        .iter()
+        .map(|field| (field.name.clone(), shown_json(field, row)))
+        .filter(|(_, value)| !value.is_null() && value.as_array().is_none_or(|all| !all.is_empty()))
+        .collect();
     let mut listed = json!({"id": row.id.to_string(), "cells": cells});
     if row.page {
         listed["page"] = json!(id_of(table, &row.id).to_string());
     }
-    if !withheld.is_empty() {
-        listed["hidden"] = json!(withheld);
-    }
     listed
+}
+
+fn total_named(name: &str) -> Option<Total> {
+    Some(match name {
+        "sum" => Total::Sum,
+        "average" => Total::Average,
+        "count" => Total::Count,
+        "min" => Total::Min,
+        "max" => Total::Max,
+        "empty" => Total::Empty,
+        "filled" => Total::Filled,
+        _ => return None,
+    })
 }
 
 fn field_named<'a>(database: &'a Database, name: &str) -> Result<&'a Field, Failure> {
@@ -96,10 +121,7 @@ fn readable_field<'a>(
     if hidden.contains(&field.id) {
         return Err(Failure::new(
             "denied",
-            format!(
-                "The agent's Role does not allow read on {}, so rows cannot be sorted or filtered by it.",
-                field.name
-            ),
+            format!("The agent's Role does not allow read on {}.", field.name),
         ));
     }
     Ok(field)
@@ -355,6 +377,29 @@ impl<S: Store> Workspace<S> {
                 descending: order == "desc",
             });
         }
+        let chosen = call.strings("field")?;
+        let fields: Vec<&Field> = if chosen.is_empty() {
+            let shown = |field: &&Field| !hidden.contains(&field.id);
+            database.fields.iter().filter(shown).collect()
+        } else {
+            chosen
+                .into_iter()
+                .map(|name| readable_field(&database, &hidden, name))
+                .collect::<Result<_, _>>()?
+        };
+        let mut totals = Vec::new();
+        let mut totalled = Vec::new();
+        for spec in call.strings("total")? {
+            let (name, total) = spec.rsplit_once(':').unwrap_or((spec, ""));
+            let total = total_named(total).ok_or_else(|| {
+                usage("--total takes field:sum, average, count, min, max, empty or filled.")
+            })?;
+            totalled.push(spec);
+            totals.push(FieldTotal {
+                field: readable_field(&database, &hidden, name)?.id.clone(),
+                total,
+            });
+        }
         let query = RowQuery {
             sorts,
             filters,
@@ -362,19 +407,33 @@ impl<S: Store> Workspace<S> {
             within: None,
             start: window.start,
             limit: window.limit,
-            search: None,
-            totals: Vec::new(),
+            search: call.text("search").map(str::to_owned),
+            totals,
         };
         let page = self.rows(&table, &query)?;
-        let rows = page
-            .rows
-            .iter()
-            .map(|row| row_json(&table, &database, row, &hidden));
+        let rows = page.rows.iter().map(|row| row_json(&table, &fields, row));
         let mut listed = json!({
             "rows": rows.collect::<Vec<_>>(),
             "count": page.count,
         });
         window.mark(&mut listed, window.end() < page.count);
+        if !totalled.is_empty() {
+            let shown = page.totals.iter().map(|(_, value)| value_json(value));
+            listed["totals"] = totalled
+                .into_iter()
+                .map(str::to_owned)
+                .zip(shown)
+                .collect::<Map<_, _>>()
+                .into();
+        }
+        let withheld = database
+            .fields
+            .iter()
+            .filter(|field| hidden.contains(&field.id));
+        let withheld: Vec<&str> = withheld.map(|field| field.name.as_str()).collect();
+        if !withheld.is_empty() {
+            listed["hidden"] = json!(withheld);
+        }
         Ok(listed)
     }
 
