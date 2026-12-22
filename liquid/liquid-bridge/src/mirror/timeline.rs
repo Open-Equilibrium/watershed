@@ -1,8 +1,9 @@
 use meta_harness_core::{
     BackgroundKind, BackgroundTask, ChatEvent, ChatEventKind, ChatEventState, FileOperation,
-    LimitPause, MediaSize, RunPhase, ThreadActivity, ToolAction, ToolUse, visible, visible_name,
+    LimitPause, MediaSize, RunPhase, ThreadActivity, ToolAction, ToolUse,
 };
 
+use super::visible::Visible;
 use super::{mirrors, same_kinds};
 use crate::api::timeline::{
     BridgeBackgroundKind, BridgeBackgroundTask, BridgeChatEvent, BridgeChatEventKind,
@@ -26,28 +27,21 @@ same_kinds! {
     BridgeBackgroundKind = BackgroundKind { Subagent, Command, Monitor, Task }
 }
 
-fn name(value: Option<String>) -> Option<String> {
-    value.map(|value| visible_name(&value))
-}
-
-fn prose(value: Option<String>) -> Option<String> {
-    value.map(|value| visible(&value))
-}
-
 mirrors! {
     (used: ToolUse) -> BridgeToolUse {
-        action, files, operation, label: name(used.label), program, tool, act,
-        source: name(used.source), integration,
+        action, files: used.files.name(), operation, label: used.label.name(),
+        program: used.program.name(), tool: used.tool.name(), act: used.act.name(),
+        source: used.source.name(), integration,
     }
     (event: ChatEvent) -> BridgeChatEvent {
-        kind, state, title: name(event.title), note: prose(event.note), thread,
+        kind, state, title: event.title.name(), note: event.note.text(), thread,
         tokens_before: event.tokens.and_then(|(before, _)| i64::try_from(before).ok()),
         tokens_after: event.tokens.and_then(|(_, after)| i64::try_from(after).ok()),
-        from, to, source,
+        from: event.from.name(), to: event.to.name(), source,
     }
     (size: MediaSize) -> BridgeMediaSize { source, width, height }
     (task: BackgroundTask) -> BridgeBackgroundTask {
-        id, kind, label: name(task.label), progress: name(task.progress), thread, awaited,
+        id, kind, label: task.label.name(), progress: task.progress.name(), thread, awaited,
         needs_you, started_ms,
     }
     (limit: LimitPause) -> BridgeLimitPause {

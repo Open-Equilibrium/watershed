@@ -1,12 +1,12 @@
 use meta_harness_core::{
-    AgentEvent, ApprovalOption, BranchChanges, BranchPullRequest, ChangedFile, ChatEvent,
-    ChatEventKind, Context, FileAsset, FileOperation, GitStatus, GuideAttention, GuideExcerpt,
-    GuideFile, GuideNote, GuideRun, GuideStop, HtmlRender, ItemDetail, ItemId, ItemKind,
-    ItemStatus, LineCount, ModelChoice, ModelUsage, OptionValue, PendingRequest, PullRequestCheck,
-    PullRequestDetail, PullRequestFile, PullRequestSummary, Question, Request, RequestId,
-    ReviewGuide, ReviewGuideState, ReviewPosition, ReviewThread, SecretField, SecretRequest,
-    Statistics, StepStatus, TaskStep, ThreadComment, ThreadEvent, TimelineEvent, ToolAction,
-    ToolCalls, ToolUse, TurnId, TurnStatistics, Usage,
+    AgentEvent, ApprovalOption, Attached, Attachment, AttachmentKind, BranchChanges,
+    BranchPullRequest, ChangedFile, ChatEvent, ChatEventKind, Context, FileAsset, FileOperation,
+    GitStatus, GuideAttention, GuideExcerpt, GuideFile, GuideNote, GuideRun, GuideStop, HtmlRender,
+    ItemDetail, ItemId, ItemKind, ItemStatus, LineCount, ModelChoice, ModelUsage, OptionValue,
+    PendingRequest, PullRequestCheck, PullRequestDetail, PullRequestFile, PullRequestSummary,
+    Question, Request, RequestId, ReviewGuide, ReviewGuideState, ReviewPosition, ReviewThread,
+    SecretField, SecretRequest, Statistics, StepStatus, TaskStep, ThreadComment, ThreadEvent,
+    TimelineEvent, ToolAction, ToolCalls, ToolUse, TurnId, TurnStatistics, Usage,
 };
 
 use crate::api::events::{
@@ -832,8 +832,11 @@ fn a_step_an_event_and_a_declined_end_cross_with_what_they_did() {
             target: "a.rs".to_owned(),
             used: Some(Box::new(ToolUse {
                 action: ToolAction::Edit,
-                files: vec!["a.rs".to_owned()],
+                files: vec!["a\u{202E}.rs".to_owned()],
                 operation: Some(FileOperation::Create),
+                program: Some("cargo\u{200B}".to_owned()),
+                tool: Some("open\u{2066}".to_owned()),
+                act: Some("click\u{202E}".to_owned()),
                 ..ToolUse::default()
             })),
         },
@@ -842,11 +845,17 @@ fn a_step_an_event_and_a_declined_end_cross_with_what_they_did() {
     assert_eq!(edit.at_ms, Some(7));
     assert_eq!(used.action, BridgeToolAction::Edit);
     assert_eq!(used.operation, Some(BridgeFileOperation::Create));
+    assert_eq!(used.files, ["a<U+202E>.rs"]);
+    assert_eq!(used.program.as_deref(), Some("cargo<U+200B>"));
+    assert_eq!(used.tool.as_deref(), Some("open<U+2066>"));
+    assert_eq!(used.act.as_deref(), Some("click<U+202E>"));
     let compacted = started(
         ItemKind::Event,
         ItemDetail::Event(Box::new(ChatEvent {
             kind: ChatEventKind::Compaction,
             tokens: Some((900, 90)),
+            from: vec!["Codex\u{202E}".to_owned()],
+            to: Some("Claude\u{200B}".to_owned()),
             ..ChatEvent::default()
         })),
     )
@@ -857,6 +866,8 @@ fn a_step_an_event_and_a_declined_end_cross_with_what_they_did() {
         (compacted.tokens_before, compacted.tokens_after),
         (Some(900), Some(90))
     );
+    assert_eq!(compacted.from, ["Codex<U+202E>"]);
+    assert_eq!(compacted.to.as_deref(), Some("Claude<U+200B>"));
     let declined = sequenced(
         2,
         AgentEvent::ItemCompleted {
@@ -867,11 +878,21 @@ fn a_step_an_event_and_a_declined_end_cross_with_what_they_did() {
             status: ItemStatus::Declined,
             duration_ms: None,
             at_ms: None,
-            attached: Default::default(),
+            attached: Attached {
+                files: vec![Attachment {
+                    kind: AttachmentKind::File,
+                    id: "f".to_owned(),
+                    name: "a\u{202E}.txt".to_owned(),
+                    mime_type: "text/plain".to_owned(),
+                    size_bytes: 1,
+                }],
+                sizes: Vec::new(),
+            },
         },
     )
     .item
     .expect("the declined item");
+    assert_eq!(declined.files[0].name, "a<U+202E>.txt");
     assert!(declined.stopped && declined.declined && !declined.failed);
 }
 
