@@ -77,7 +77,7 @@ Use these names consistently. For behavior see the [topic index](README.md#topic
 - **Snooze** hides a thread until wake time or a request for the person. **Snooze option** — configurable duration or scheduled wake time.
 - **Thread details** — session information and controls beside the Chat or in a popover. **Lineage** — parent, forks and subagents. **Machine load** — host CPU, memory and disk usage.
 - **Context window** — tokens a model accepts per request. **Thread statistics** — reported tokens, working and tool time and tool outcomes per turn.
-- **Provider status** — T3 instance headline, detail, version and state. **Text generation model** — T3's selection for generated text. **Source control writer model** — optional override for commit, PR and branch text.
+- **Provider status** — T3 instance headline, detail, version and state. **Text generation model** — T3's selection for generated text. **Source control writer model** — optional override for commit, PR and branch text. **Fallback model** — model a new thread starts with while the chosen one's provider is out of usage.
 - **Client settings** — device-local preferences. **Worktree cleanup** — T3's removal rules subject to project overrides.
 - **Project (Liquid)** — folder for thread execution. **No project** — thread with a dedicated scratch folder. **Project action** — named T3 project script.
 - **Git thread** — T3 reports its folder as a repository. **Git project** — last-known host project with a remote, even offline. **Git integration** — [T3 operations presented in Liquid](SECURITY.md#mvp-vcs-boundary).
