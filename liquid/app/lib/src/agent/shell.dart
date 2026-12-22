@@ -3,6 +3,7 @@ import 'dart:ui';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 
 import '../after_build.dart';
@@ -246,6 +247,14 @@ class _AgentShellState extends State<AgentShell> with Listening {
 
   RowAgents? _rowAgents;
 
+  void _announce(String news) => unawaited(
+    SemanticsService.sendAnnouncement(
+      View.of(context),
+      news,
+      Directionality.of(context),
+    ),
+  );
+
   Future<void> _askManyRows() async {
     final many = _rowAgents!.asking.value;
     if (many == null) return;
@@ -376,7 +385,8 @@ class _AgentShellState extends State<AgentShell> with Listening {
     if (widget.state case final state?) {
       state.hostLabel = _hostName;
       if (widget.workspace case final workspace?) {
-        workspace.rowAgents = _rowAgents = RowAgents(workspace, state);
+        workspace.rowAgents = _rowAgents = RowAgents(workspace, state)
+          ..announce = _announce;
         listen(_rowAgents!.asking, _askManyRows);
       }
       state

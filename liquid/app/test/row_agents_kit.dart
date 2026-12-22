@@ -42,9 +42,10 @@ BridgeStart startOf(
   bool agent = false,
   String? thread,
   String? refused,
+  BridgeStartState? state,
   String host = desk,
 }) => BridgeStart(
-  id: '$table $row',
+  id: 'm-$row',
   automation: 'a1',
   name: 'Assign a ticket',
   table: table,
@@ -52,7 +53,9 @@ BridgeStart startOf(
   title: 'Ticket $row',
   to: assignOf(agent: agent, host: host),
   thread: thread,
-  assignment: 'm-$row',
+  state:
+      state ??
+      (refused == null ? BridgeStartState.asked : BridgeStartState.refused),
   refused: refused,
 );
 
@@ -66,7 +69,6 @@ BridgeWorker workerOf(
   host: host,
   hostName: hostName,
   thread: thread,
-  title: 'Ticket $row',
   agent: agent ? builder : null,
   assignment: 'm-$row',
 );

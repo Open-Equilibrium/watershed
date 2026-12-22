@@ -247,10 +247,22 @@ class FakeWorkspace implements LiquidWorkspace {
   void _startsChanged() =>
       announce(const BridgeResource(kind: BridgeResourceKind.starts));
 
-  void _setStart(String id, {String? thread, String? refused}) {
-    final at = startList.indexWhere((start) => start.id == id);
-    final start = startList[at];
-    startList[at] = BridgeStart(
+  BridgeStart? _startOf(String id) =>
+      startList.where((start) => start.id == id).firstOrNull;
+
+  Object? startsError;
+
+  bool _setStart(
+    String id,
+    Set<BridgeStartState> from,
+    BridgeStartState state, {
+    String? thread,
+    String? refused,
+  }) {
+    if (startsError case final error?) throw error;
+    final start = _startOf(id);
+    if (start == null || !from.contains(start.state)) return false;
+    startList[startList.indexOf(start)] = BridgeStart(
       id: start.id,
       automation: start.automation,
       name: start.name,
@@ -259,22 +271,31 @@ class FakeWorkspace implements LiquidWorkspace {
       title: start.title,
       to: start.to,
       thread: thread ?? start.thread,
-      assignment: start.assignment,
+      state: state,
       refused: refused,
     );
     _startsChanged();
+    return true;
   }
 
   @override
   Future<List<BridgeStart>> starts() async => [...startList];
 
   @override
-  Future<BridgeOrder> startOrder({required String start}) async {
-    final known = startList.firstWhere((known) => known.id == start);
+  Future<void> confirmStarts({required List<String> starts}) async {
+    for (final start in starts) {
+      _setStart(start, {BridgeStartState.asked}, BridgeStartState.ready);
+    }
+  }
+
+  @override
+  Future<BridgeOrder?> startOrder({required String start}) async {
+    final known = _startOf(start);
+    if (known == null) return null;
     return BridgeOrder(
       title: known.title,
       message:
-          'Row\nTitle: "${known.title}"\nAssignment: ${known.assignment}\n\n'
+          'Row\nTitle: "${known.title}"\nAssignment: ${known.id}\n\n'
           'Task\nFix it',
       previous: previousWorker,
       stale: staleStart,
@@ -282,47 +303,78 @@ class FakeWorkspace implements LiquidWorkspace {
   }
 
   @override
-  Future<void> sendStart({
+  Future<bool> sendStart({
     required String start,
     required String thread,
   }) async {
     startCalls.add('send $start');
-    _setStart(start, thread: thread);
+    return _setStart(
+      start,
+      {BridgeStartState.ready, BridgeStartState.sending},
+      BridgeStartState.sending,
+      thread: thread,
+    );
   }
 
   @override
-  Future<void> refuseStart({
+  Future<bool> refuseStart({
     required String start,
     required String reason,
   }) async {
     startCalls.add('refuse $start $reason');
-    _setStart(start, refused: reason);
+    return _setStart(
+      start,
+      {BridgeStartState.ready, BridgeStartState.sending},
+      BridgeStartState.refused,
+      refused: reason,
+    );
   }
 
   @override
-  Future<void> retryStart({required String start}) async {
+  Future<bool> retryStart({required String start}) async {
     startCalls.add('retry $start');
-    _setStart(start);
+    return _setStart(start, {BridgeStartState.refused}, BridgeStartState.ready);
   }
 
   @override
-  Future<void> dropStart({required String start}) async {
+  Future<bool> cancelStart({required String start}) async {
+    startCalls.add('cancel $start');
+    if (_setStart(start, {
+      BridgeStartState.sending,
+    }, BridgeStartState.canceled)) {
+      return true;
+    }
+    final state = _startOf(start)?.state;
+    if (state != BridgeStartState.asked && state != BridgeStartState.ready) {
+      return false;
+    }
+    return _removeStart(start);
+  }
+
+  @override
+  Future<bool> dropStart({required String start}) async {
     startCalls.add('drop $start');
-    startList.removeWhere((known) => known.id == start);
+    return _removeStart(start);
+  }
+
+  bool _removeStart(String id) {
+    if (startsError case final error?) throw error;
+    final start = _startOf(id);
+    if (start == null) return false;
+    startList.remove(start);
     _startsChanged();
+    return true;
   }
 
   @override
-  Future<BridgeRan> acceptStart({
-    required String start,
-    required String title,
-  }) async {
-    startCalls.add('accept $start $title');
-    final known = startList.firstWhere((known) => known.id == start);
+  Future<BridgeRan?> acceptStart({required String start}) async {
+    startCalls.add('accept $start');
+    final known = _startOf(start);
+    if (known?.state != BridgeStartState.sending) return null;
     startList.remove(known);
     _startsChanged();
     return BridgeRan(
-      automation: known.automation,
+      automation: known!.automation,
       name: known.name,
       notices: const [],
       action: acceptFailure == null ? 'run ${known.id}' : null,

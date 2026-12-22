@@ -269,11 +269,13 @@ void main() {
     );
     expectOne(_inCell('Pending Approval'));
     expect(find.byType(CellButton), findsOneWidget);
+    final announced = heardAnnouncements();
 
     desk.host.threadList = [threadOf('t1', state: BridgeThreadState.completed)];
     await desk.state.loadThreads();
     await tester.pumpAndSettle();
     expectOne(_inCell('Completed'));
+    expect(announced, ['“Ticket r1”: Completed']);
     expect(find.byType(CellButton), findsNWidgets(2));
 
     await tap(tester, desk.kit.inTable(find.text('Ticket r1')));
@@ -294,13 +296,13 @@ void main() {
     expectOne(find.byType(CellButton));
     await tap(tester, _inCell('Didn’t start'), buttons: kSecondaryMouseButton);
     await tap(tester, find.text('Try again'));
-    expect(desk.fake.startCalls, ['retry ${desk.table} r1']);
+    expect(desk.fake.startCalls, ['retry m-r1']);
     expectOne(_inCell('Waiting for This Mac'));
     expectNone(find.byType(CellButton));
 
     await tap(tester, _inCell('Thread'));
     await tap(tester, find.text('Cancel start'));
-    expect(desk.fake.startCalls.last, 'drop ${desk.table} r1');
+    expect(desk.fake.startCalls.last, 'cancel m-r1');
     expectOne(find.byType(CellButton));
   });
 
@@ -354,6 +356,7 @@ void main() {
     await tester.pump(RowAgents.burst);
     await tester.pumpAndSettle();
     await key(tester, LogicalKeyboardKey.escape);
+    expectNone(find.textContaining('rows at once?'));
     expect(desk.host.startThreads, hasLength(5));
     expect(desk.fake.startList, isEmpty);
   });

@@ -12,6 +12,7 @@ import '../rust/api/database.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'lookup.dart';
 import 'row_agents.dart';
 import 'table_cells.dart';
 import 'workspace_state.dart';
@@ -35,7 +36,8 @@ bool assignsRows(BridgeAutomationSetup setup) =>
       'Waiting for ${work.hostName}',
       ws.textMuted,
     ),
-    RowWork(stage: RowStage.refused) => ('Didn’t start', ws.danger),
+    RowWork(stage: RowStage.canceling) => ('Canceling', ws.textMuted),
+    RowWork(stage: RowStage.refused) => (RowNews.refused.word, ws.danger),
     RowWork(stage: RowStage.queued) => ('Queued', ws.textMuted),
     RowWork(stage: RowStage.stopped) => ('Stopped', ws.textMuted),
     RowWork(stage: RowStage.offline) => ('Offline', ws.textMuted),
@@ -43,13 +45,10 @@ bool assignsRows(BridgeAutomationSetup setup) =>
     RowWork(stage: RowStage.archived) => ('Archived', ws.textMuted),
     RowWork(stage: RowStage.deleted) => ('Deleted', ws.textMuted),
     RowWork(stage: RowStage.unknown) => ('', ws.textMuted),
-    RowWork(stage: RowStage.completed, :final listed?)
-        when work.agent != null ||
-            const {
-              ThreadWord.none,
-              ThreadWord.woke,
-            }.contains(threadWord(session, listed)) =>
-      ('Completed', ws.success),
+    _ when agents.newsOf(work) == RowNews.completed => (
+      RowNews.completed.word,
+      ws.success,
+    ),
     RowWork(:final listed?) => threadWordLabel(
       context,
       session,
@@ -67,6 +66,9 @@ String _tip(RowWork work) => switch (work) {
   RowWork(stage: RowStage.waiting) =>
     '${work.hostName} is not connected. The agent starts by itself once it '
         'answers, if the row still meets the conditions.',
+  RowWork(stage: RowStage.canceling) =>
+    '${work.hostName} may have taken it already. Liquid stops it once it '
+        'answers.',
   RowWork(stage: RowStage.queued, :final ahead) =>
     '$ahead ${ahead == 1 ? 'message' : 'messages'} before it',
   RowWork(stage: RowStage.offline) =>
@@ -76,9 +78,9 @@ String _tip(RowWork work) => switch (work) {
         'Agent hosts.',
   RowWork(stage: RowStage.deleted) =>
     'This thread is no longer on ${work.hostName}.',
-  RowWork(:final worker?) =>
-    'Open the thread “${worker.title}” on ${work.hostName}',
-  _ => '',
+  RowWork(:final listed?) =>
+    'Open the thread “${titled(listed.thread.title)}” on ${work.hostName}',
+  _ => 'Open the thread on ${work.hostName}',
 };
 
 class AgentCell extends StatelessWidget {
@@ -87,6 +89,7 @@ class AgentCell extends StatelessWidget {
     required this.state,
     required this.table,
     required this.row,
+    required this.title,
     required this.worker,
     required this.onRemove,
     this.gap = EdgeInsets.zero,
@@ -96,6 +99,7 @@ class AgentCell extends StatelessWidget {
   final WorkspaceState state;
   final String table;
   final String row;
+  final String title;
   final BridgeWorker? worker;
   final VoidCallback onRemove;
   final EdgeInsets gap;
@@ -116,7 +120,7 @@ class AgentCell extends StatelessWidget {
     return ListenableBuilder(
       listenable: agents,
       builder: (context, _) {
-        final work = agents.of(table, row, worker);
+        final work = agents.follow(table, row, worker, title);
         if (work == null) return empty;
         return Padding(padding: gap, child: _button(context, agents, work));
       },
@@ -180,13 +184,21 @@ class AgentCell extends StatelessWidget {
               stage: RowStage.starting || RowStage.waiting,
               :final start?,
             ))
-              entry('Cancel start', () => agents.cancel(start)),
-            if (work.stage == RowStage.queued)
-              entry('Remove from queue', () => unawaited(agents.stop(work))),
-            if (work.stage == RowStage.working &&
-                (work.listed?.thread.running ?? false))
-              entry('Stop', () => unawaited(agents.stop(work))),
-            if (work case RowWork(stage: RowStage.refused, :final start?))
+              entry('Cancel start', () => unawaited(agents.cancel(start))),
+            if (work case RowWork(stage: RowStage.queued, :final worker?))
+              entry('Remove from queue', () => unawaited(agents.stop(worker))),
+            if (work
+                case RowWork(
+                  stage: RowStage.working,
+                  :final worker?,
+                  :final listed?,
+                )
+                when listed.thread.running)
+              entry('Stop', () => unawaited(agents.stop(worker))),
+            if (work case RowWork(
+              stage: RowStage.refused || RowStage.canceling,
+              :final start?,
+            ))
               entry('Dismiss', () => agents.dismiss(start)),
             if (work.worker != null) entry('Remove from row', onRemove),
           ];

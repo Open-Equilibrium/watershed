@@ -299,6 +299,7 @@ class _RowPopoverState extends State<RowPopover> {
         state: _data.views.state,
         table: _data.block,
         row: widget.row.id,
+        title: rowTitle(widget.row, _data.database),
         worker: workerOn(widget.row),
         onRemove: () => _write(field, emptyValue),
         empty: Text('Not assigned', style: compactStyle(context.ws.textFaint)),

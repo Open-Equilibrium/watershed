@@ -623,6 +623,7 @@ extension _TableBlockGrid on _TableBlockState {
                               state: _state,
                               table: _block,
                               row: row.id,
+                              title: rowTitle(row, _database!),
                               worker: workerOn(row),
                               onRemove: () => unawaited(
                                 _table.setCell(row.id, field.id, emptyValue),

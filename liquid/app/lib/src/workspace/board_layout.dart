@@ -200,6 +200,7 @@ class _BoardLayoutState extends CardLayoutState<BoardLayout> {
                   state: data.views.state,
                   table: data.block,
                   row: row.id,
+                  title: rowTitle(row, data.database),
                   worker: workerOn(row),
                   onRemove: () =>
                       unawaited(data.setCell(row.id, field.id, emptyValue)),

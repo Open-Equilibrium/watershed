@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/session_state.dart';
@@ -68,7 +71,7 @@ void main() {
     expect(bench.started.single, contains('supervised'));
     expect(bench.started.single, endsWith('title=Ticket r1'));
     expect(bench.host.startRoots.single, '/work/acme-api');
-    expect(bench.fake.startCalls, ['send t r1', 'accept t r1 Ticket r1']);
+    expect(bench.fake.startCalls, ['send m-r1', 'accept m-r1']);
   });
 
   testWidgets('a start waits for its agent host and goes on when it answers', (
@@ -93,19 +96,23 @@ void main() {
     bench.host
       ..threadList = [threadOf('sent', running: true)]
       ..session.turnList = [_turn(1, BridgeTurnStatus.running, 'm-r1')];
-    bench.fake.ask([startOf('r1', thread: 'sent')]);
+    bench.fake.ask([
+      startOf('r1', thread: 'sent', state: BridgeStartState.sending),
+    ]);
     await _settle(tester);
     expect(bench.started, isEmpty);
-    expect(bench.fake.startCalls, ['accept t r1 Ticket r1']);
+    expect(bench.fake.startCalls, ['accept m-r1']);
   });
 
   testWidgets('a start the host never got is sent again under its first '
       'thread', (tester) async {
     final bench = await _bench(tester);
-    bench.fake.ask([startOf('r1', thread: 'sent')]);
+    bench.fake.ask([
+      startOf('r1', thread: 'sent', state: BridgeStartState.sending),
+    ]);
     await _settle(tester);
     expect(bench.host.startThreads, ['sent']);
-    expect(bench.fake.startCalls.last, 'accept t r1 Ticket r1');
+    expect(bench.fake.startCalls.last, 'accept m-r1');
   });
 
   testWidgets('a refused start says why, changes nothing and can be tried '
@@ -120,14 +127,14 @@ void main() {
       'Nothing was changed.',
     );
     expect(bench.agents.of('t', 'r1', null)!.stage, RowStage.refused);
-    expect(bench.fake.startCalls.last, startsWith('refuse t r1'));
+    expect(bench.fake.startCalls.last, startsWith('refuse m-r1'));
 
     final first = bench.host.startThreads.single;
     bench.host.openError = null;
     bench.notice.open!();
     await _settle(tester);
     expect(bench.host.startThreads, [first, first]);
-    expect(bench.fake.startCalls.last, 'accept t r1 Ticket r1');
+    expect(bench.fake.startCalls.last, 'accept m-r1');
   });
 
   testWidgets('a row goes on in its earlier thread with the step’s '
@@ -137,7 +144,7 @@ void main() {
     bench.host.threadList = [threadOf('earlier', running: true)];
     bench.fake.ask([startOf('r1')]);
     await _settle(tester);
-    expect(bench.fake.startCalls, ['drop t r1']);
+    expect(bench.fake.startCalls, ['drop m-r1']);
     expect(bench.notice.text, 'An agent is already working on “Ticket r1”.');
 
     bench.host.threadList = [
@@ -172,10 +179,10 @@ void main() {
       contains('send Row'),
     ]);
     expect(bench.fake.startCalls, [
-      'send t r1',
-      'accept t r1 builder',
-      'send t r2',
-      'accept t r2 builder',
+      'send m-r1',
+      'accept m-r1',
+      'send m-r2',
+      'accept m-r2',
     ]);
 
     bench.host.agentList = [];
@@ -203,8 +210,35 @@ void main() {
     expect(work('r2').stage, RowStage.working);
     expect((work('r3').stage, work('r3').ahead), (RowStage.queued, 1));
 
-    await bench.agents.stop(work('r3'));
-    expect(bench.host.session.calls, contains('cancel 3'));
+    await bench.agents.stop(work('r3').worker!);
+    expect(bench.host.session.calls.last, 'cancel 3');
+    await bench.agents.stop(work('r2').worker!);
+    expect(bench.host.session.calls.last, 'stop');
+  });
+
+  testWidgets('stopping a row never touches the turn of the next one', (
+    tester,
+  ) async {
+    final bench = await _bench(tester);
+    bench.host
+      ..threadList = [threadOf('home', running: true)]
+      ..session.turnList = [_turn(1, BridgeTurnStatus.running, 'm-r1')];
+    await bench.session.loadThreads();
+    final worker = workerOf('home', agent: true);
+    bench.agents.of('t', 'r1', worker);
+    await tester.pumpAndSettle();
+    expect(bench.agents.of('t', 'r1', worker)!.stage, RowStage.working);
+
+    bench.host.session.turnList = [
+      _turn(1, BridgeTurnStatus.completed, 'm-r1'),
+      _turn(2, BridgeTurnStatus.running, 'm-r2'),
+    ];
+    await bench.agents.stop(worker);
+    expect(bench.host.session.calls, isNot(contains('stop')));
+    expect(
+      bench.notice.text,
+      'Builder no longer works on this row, so nothing was stopped.',
+    );
   });
 
   testWidgets('more than five rows ask before the first start', (tester) async {
@@ -217,12 +251,151 @@ void main() {
     bench.agents.asking.value!.assign(RowAgents.askAbove);
     await _settle(tester);
     expect(bench.started, hasLength(5));
-    expect(bench.fake.startCalls, containsAll(['drop t r6', 'drop t r7']));
+    expect(bench.fake.startCalls, containsAll(['drop m-r6', 'drop m-r7']));
     expect(bench.agents.asking.value, isNull);
 
     bench.fake.ask([startOf('r8')]);
     await _settle(tester);
     expect(bench.started, hasLength(6));
+  });
+
+  testWidgets('rows a person declined are not asked about again', (
+    tester,
+  ) async {
+    final bench = await _bench(tester);
+    final asked = <int>[];
+    bench.agents.asking.addListener(() {
+      if (bench.agents.asking.value case final many?) {
+        asked.add(many.starts.length);
+      }
+    });
+    bench.fake.ask([for (var row = 1; row <= 12; row++) startOf('r$row')]);
+    await _settle(tester);
+    bench.agents.asking.value!.assign(RowAgents.askAbove);
+    await _settle(tester);
+    expect(asked, [12]);
+    expect(bench.started, hasLength(5));
+    expect(bench.fake.startList, isEmpty);
+  });
+
+  testWidgets('rows whose first start failed count towards the question too', (
+    tester,
+  ) async {
+    final bench = await _bench(tester);
+    bench.fake.ask([
+      for (var row = 1; row <= 6; row++) startOf('r$row', thread: 'sent $row'),
+    ]);
+    await _settle(tester);
+    expect(bench.started, isEmpty);
+    expect(bench.agents.asking.value!.starts, hasLength(6));
+  });
+
+  testWidgets('an answer that could not be saved is asked for again', (
+    tester,
+  ) async {
+    final bench = await _bench(tester);
+    bench.fake.startsError = 'the disk is full';
+    bench.fake.ask([startOf('r1')]);
+    await _settle(tester);
+    expect(bench.started, isEmpty);
+    expect(bench.notice.text, contains('the disk is full'));
+    bench.fake.startsError = null;
+    await tester.pump(RowAgents.again);
+    await tester.pumpAndSettle();
+    expect(bench.started, hasLength(1));
+  });
+
+  testWidgets('a start canceled while the host takes it stops its own turn '
+      'and leaves the row alone', (tester) async {
+    final bench = await _bench(tester);
+    final gate = bench.host.gates['start'] = Completer<void>();
+    bench.fake.ask([startOf('r1')]);
+    await _settle(tester);
+    final start = bench.agents.of('t', 'r1', null)!.start!;
+    expect(start.state, BridgeStartState.sending);
+    await bench.agents.cancel(start);
+    await tester.pump();
+    expect(bench.agents.of('t', 'r1', null)!.stage, RowStage.canceling);
+
+    bench.host
+      ..threadList = [threadOf(bench.host.startThreads.single, running: true)]
+      ..session.turnList = [_turn(1, BridgeTurnStatus.running, 'm-r1')];
+    gate.complete();
+    await _settle(tester);
+    expect(bench.host.session.calls, contains('stop'));
+    expect(bench.fake.startCalls.last, 'drop m-r1');
+    expect(bench.fake.startList, isEmpty);
+    expect(
+      bench.notice.text,
+      'An agent had already taken “Ticket r1” and was stopped. '
+      'The row was not changed.',
+    );
+  });
+
+  testWidgets('a start canceled before a restart is settled once its host '
+      'answers', (tester) async {
+    final bench = await _bench(tester, connected: false);
+    bench.fake.ask([
+      startOf('r1', thread: 'sent', state: BridgeStartState.canceled),
+    ]);
+    await _settle(tester);
+    expect(bench.agents.of('t', 'r1', null)!.stage, RowStage.canceling);
+    await bench.session.addHost(null, bench.host);
+    await _settle(tester);
+    expect(bench.fake.startCalls, ['drop m-r1']);
+    expect(bench.started, isEmpty);
+  });
+
+  testWidgets('what a row waits for or ended with is said once', (
+    tester,
+  ) async {
+    final bench = await _bench(tester);
+    final said = <String>[];
+    bench.agents.announce = said.add;
+    Future<void> goes(BridgeThreadState state) async {
+      bench.host.threadList = [
+        threadOf(
+          'sent',
+          state: state,
+          running: state == BridgeThreadState.working,
+        ),
+        threadOf('old', state: BridgeThreadState.completed),
+      ];
+      await bench.session.loadThreads();
+      await tester.pumpAndSettle();
+      bench.agents.follow('t', 'r0', workerOf('old', row: 'r0'), 'Ticket r0');
+    }
+
+    await goes(BridgeThreadState.working);
+    bench.agents.follow(
+      't',
+      'r1',
+      workerOf('sent', row: 'before'),
+      'Ticket r1',
+    );
+    expect(said, isEmpty);
+    await goes(BridgeThreadState.pendingApproval);
+    await goes(BridgeThreadState.pendingApproval);
+    expect(said, ['“Ticket r1”: Pending Approval']);
+    await goes(BridgeThreadState.working);
+    await goes(BridgeThreadState.awaitingInput);
+    await goes(BridgeThreadState.failed);
+    await goes(BridgeThreadState.working);
+    await goes(BridgeThreadState.completed);
+    expect(said.skip(1), [
+      '“Ticket r1”: Awaiting Input',
+      '“Ticket r1”: Failed',
+      '“Ticket r1”: Completed',
+    ]);
+
+    bench.host.openError = 'No model';
+    bench.fake.ask([startOf('r1')]);
+    await _settle(tester);
+    expect(said.last, '“Ticket r1”: Didn’t start');
+    expect(said, hasLength(5));
+    bench.agents.dismiss(bench.agents.of('t', 'r1', null)!.start!);
+    await tester.pumpAndSettle();
+    expect(said, hasLength(5));
   });
 
   testWidgets('a start that no longer applies is dropped and says why', (
@@ -233,7 +406,7 @@ void main() {
       ..staleStart = 'the Automation was turned off'
       ..ask([startOf('r1')]);
     await _settle(tester);
-    expect(bench.fake.startCalls, ['drop t r1']);
+    expect(bench.fake.startCalls, ['drop m-r1']);
     expect(
       bench.notice.text,
       '“Assign a ticket” did not assign “Ticket r1”: the Automation was '
@@ -250,8 +423,9 @@ void main() {
     bench.host.threadList = [
       threadOf(bench.host.startThreads.single, running: true),
     ];
+    bench.host.session.turnList = [_turn(1, BridgeTurnStatus.running, 'm-r1')];
     await bench.session.loadThreads();
-    bench.agents.reverted(['run t r1']);
+    bench.agents.reverted(['run m-r1']);
     expect(bench.notice.openLabel, 'Stop');
     bench.notice.open!();
     await tester.pumpAndSettle();
