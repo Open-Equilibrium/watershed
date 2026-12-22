@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use serde_json::{Value, json};
 use tokio::sync::{Mutex, Notify};
@@ -17,14 +18,29 @@ use crate::{
     StartThread, Thread, ToolChanges, TurnId,
 };
 
-#[derive(Default)]
 pub(crate) struct ThreadSets {
     threads: Mutex<Threads>,
     renewed: AtomicBool,
     wake: Notify,
+    retry: Duration,
+}
+
+impl Default for ThreadSets {
+    fn default() -> Self {
+        Self::trying_again_after(agents::RETRY)
+    }
 }
 
 impl ThreadSets {
+    pub(crate) fn trying_again_after(retry: Duration) -> Self {
+        Self {
+            threads: Mutex::default(),
+            renewed: AtomicBool::default(),
+            wake: Notify::default(),
+            retry,
+        }
+    }
+
     pub(crate) fn wake(&self) {
         self.renewed.store(false, Ordering::SeqCst);
         self.wake.notify_one();
@@ -119,18 +135,20 @@ impl ThreadSets {
                     None => {
                         let wanted = offered.unknown(&row.tools);
                         let limited = wanted.servers.keys().any(|name| name.contains(MARK));
-                        if limited && !std::mem::replace(&mut row.asked, true) {
+                        if limited && row.ask.is_some_and(|at| at <= Instant::now()) {
                             match tools::inherited(client, store, thread).await {
                                 Ok(Some(_)) => {
                                     self.renewed.store(false, Ordering::SeqCst);
                                     continue 'renewed;
                                 }
-                                Ok(None) => {}
+                                Ok(None) => row.ask = None,
                                 Err(error) => {
                                     eprintln!("meta: who made thread {thread} is unknown: {error}");
+                                    row.ask = Some(Instant::now() + self.retry);
                                 }
                             }
                         }
+                        next = next.into_iter().chain(row.ask.filter(|_| limited)).min();
                         wanted
                     }
                 };
@@ -148,7 +166,7 @@ impl ThreadSets {
                             if row.retry.is_none() {
                                 eprintln!("meta: thread {thread} waits for its tools: {error}");
                             }
-                            row.retry = Some(Instant::now() + agents::RETRY);
+                            row.retry = Some(Instant::now() + self.retry);
                         }
                     }
                     if !self.renewed.load(Ordering::SeqCst) {
@@ -258,7 +276,7 @@ struct Row {
     tools: ToolChanges,
     sequence: u64,
     idle: bool,
-    asked: bool,
+    ask: Option<Instant>,
     retry: Option<Instant>,
 }
 
@@ -292,7 +310,10 @@ fn row(thread: &Value, sequence: u64, before: Option<Row>) -> Row {
             .is_none();
     let before = before.filter(|before| before.tools == tools && before.idle == idle);
     Row {
-        asked: before.as_ref().is_some_and(|before| before.asked),
+        ask: match &before {
+            Some(before) => before.ask,
+            None => Some(Instant::now()),
+        },
         retry: before.and_then(|before| before.retry),
         tools,
         sequence,

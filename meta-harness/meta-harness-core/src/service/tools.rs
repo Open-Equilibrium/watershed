@@ -1,7 +1,7 @@
 use serde_json::{Value, json};
 
 use super::Shared;
-use crate::config::{HostValues, ServerTools, ToolChoice};
+use crate::config::{HostValues, ServerTools, ToolChoice, server_tools};
 use crate::relay::{Server, look};
 use crate::store::Store;
 use crate::t3::Client;
@@ -35,7 +35,7 @@ pub(super) async fn choice(
     Ok(bound.and_then(|bound| offered.choice(&bound, server)))
 }
 
-pub(super) async fn inherited(
+pub(crate) async fn inherited(
     client: &Client,
     store: &Store,
     thread: &str,
@@ -47,8 +47,7 @@ pub(super) async fn inherited(
         };
         let db = store.db();
         if let Some(bound) = thread_sets::bound(&db, &parent)? {
-            thread_sets::set(&db, thread, Some(&bound))?;
-            return Ok(Some(bound));
+            return thread_sets::inherit(&db, thread, &bound).map(Some);
         }
         from = parent;
     }
@@ -86,28 +85,30 @@ pub(crate) fn maker(projection: &Value) -> Option<String> {
 }
 
 pub(super) async fn look_up(shared: &Shared, name: &str) -> Result<ServerTools, String> {
+    let _alone = LOOKING.lock().await;
     let catalog = shared.store.catalog()?;
     let server = catalog.blocks.mcp_servers.get(name);
     let server = server.ok_or_else(|| format!("There is no MCP server {name} on this host."))?;
+    let given = server_tools::given(name, server, &catalog.values);
     let server = filled(name, server, &catalog.values)?;
-    let _alone = LOOKING.lock().await;
     let seen = look::tools(server).await.map_err(|reason| {
         let hidden = catalog.values.repeated_in(&reason);
         let reason = if hidden { REPEATS } else { &reason };
         format!("Couldn't look up the tools of {name}: {reason}")
     })?;
-    saw(shared, name, seen).await
+    saw(shared, name, &given, seen).await
 }
 
 pub(super) async fn saw(
     shared: &Shared,
     name: &str,
+    given: &str,
     seen: ServerTools,
 ) -> Result<ServerTools, String> {
-    let seen = shared.store.saw_tools(name, seen)?;
-    let catalog = shared.store.catalog()?;
-    if seen.signs_in && catalog.managed.relayed.contains(name) {
+    let seen = shared.store.saw_tools(name, given, seen)?;
+    if !shared.store.catalog()?.is_placed(name) {
         shared.push_tools().await;
+        shared.settle_threads().await;
     }
     Ok(seen)
 }

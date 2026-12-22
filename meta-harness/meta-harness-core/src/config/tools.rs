@@ -16,7 +16,7 @@ pub(crate) const LIQUID_SKILLS: [&str; 3] = ["liquid-apps", "liquid-tables", "li
 
 const T3_SERVERS: [&str; 2] = ["t3-code", "t3-code-direct"];
 
-const T3_NAME: usize = 48;
+pub(super) const T3_NAME: usize = 48;
 
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub(crate) struct Managed {
@@ -30,6 +30,7 @@ pub(crate) struct Catalog {
     pub values: HostValues,
     pub sets: bool,
     pub limited: BTreeSet<String>,
+    pub direct: BTreeMap<String, String>,
     pub managed: Managed,
 }
 
@@ -51,6 +52,19 @@ impl Catalog {
         placement
     }
 
+    pub fn is_placed(&self, name: &str) -> bool {
+        let Managed {
+            servers, relayed, ..
+        } = &self.managed;
+        let direct = self.direct.get(name);
+        let known = |held: &String| {
+            self.blocks.mcp_servers.contains_key(held) || self.direct.values().any(|d| d == held)
+        };
+        self.limited.contains(name) == relayed.contains(name)
+            && direct.is_none_or(|direct| servers.contains(direct))
+            && servers.iter().all(known)
+    }
+
     fn place_servers(&self, settings: &Value, relay: &Relay, placement: &mut Placement) {
         let held = &settings["mcpServers"];
         let projects = settings["projectSettingsOverrides"].as_object();
@@ -70,17 +84,23 @@ impl Catalog {
                 placement.refused.insert(name.clone(), reason);
                 continue;
             }
-            let transport = if self.limited.contains(name) {
-                placement.managed.relayed.insert(name.clone());
-                relay.transport(name, server, &self.values)
-            } else {
-                transport(name, server, &self.values)
+            let mut place = |name: &String, transport: Value| {
+                let entry = json!({"enabled": !self.sets, "transport": transport});
+                patch.insert(name.clone(), entry);
+                placement.managed.servers.insert(name.clone());
             };
-            patch.insert(
-                name.clone(),
-                json!({"enabled": !self.sets, "transport": transport}),
-            );
-            placement.managed.servers.insert(name.clone());
+            let plain = transport(name, server, &self.values);
+            if !self.limited.contains(name) {
+                place(name, plain);
+                continue;
+            }
+            place(name, relay.transport(name, server, &self.values));
+            let free =
+                |name: &&String| !self.blocks.mcp_servers.contains_key(*name) && !foreign(name);
+            if let Some(direct) = self.direct.get(name).filter(free) {
+                place(direct, plain);
+            }
+            placement.managed.relayed.insert(name.clone());
         }
         for name in self.managed.servers.difference(&placement.managed.servers) {
             if held.get(name).is_some() {

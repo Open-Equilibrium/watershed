@@ -136,8 +136,12 @@ impl Host {
                 server: server.to_owned(),
                 thread: thread.to_owned(),
             });
-        saw_tools(server: &str, tools: ServerTools) -> () =>
-            Call::Config(ConfigCall::SawTools { server: server.to_owned(), tools });
+        saw_tools(server: &str, given: &str, tools: ServerTools) -> () =>
+            Call::Config(ConfigCall::SawTools {
+                server: server.to_owned(),
+                given: given.to_owned(),
+                tools,
+            });
         look_up_tools(server: &str) -> ServerTools =>
             Call::Config(ConfigCall::LookUpTools(server.to_owned()));
         server_tools() -> BTreeMap<String, ServerTools> => Call::Config(ConfigCall::ServerTools);

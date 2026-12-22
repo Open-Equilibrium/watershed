@@ -146,6 +146,13 @@ impl Shared {
         outcome
     }
 
+    pub(super) async fn settle_threads(&self) {
+        let settled = self.thread_sets.settle(&self.host.client, &self.store);
+        if let Err(error) = settled.await {
+            eprintln!("meta: the threads' capability sets wait: {error}");
+        }
+    }
+
     pub(super) async fn retry_tools(&self) {
         self.tools.retry(RETRY, || self.push_tools()).await;
     }
@@ -206,10 +213,8 @@ pub(super) async fn call(shared: &Shared, client: &str, call: ConfigCall) -> Res
         } => {
             let report = store.apply(&workspace, &blocks, sets.as_ref(), &overwrite, write)?;
             let outcome = shared.push_tools().await;
-            if sets.is_some()
-                && let Err(error) = shared.thread_sets.settle(&shared.host.client, store).await
-            {
-                eprintln!("meta: the threads' capability sets wait: {error}");
+            if sets.is_some() {
+                shared.settle_threads().await;
             }
             to(outcome.mark(report, store.takes_sets()?))
         }
@@ -220,9 +225,11 @@ pub(super) async fn call(shared: &Shared, client: &str, call: ConfigCall) -> Res
         ConfigCall::ToolChoice { server, thread } => {
             to(tools::choice(shared, &server, &thread).await?)
         }
-        ConfigCall::SawTools { server, tools } => {
-            to(tools::saw(shared, &server, tools).await.map(drop)?)
-        }
+        ConfigCall::SawTools {
+            server,
+            given,
+            tools,
+        } => to(tools::saw(shared, &server, &given, tools).await.map(drop)?),
         ConfigCall::LookUpTools(server) => to(tools::look_up(shared, &server).await?),
         ConfigCall::ServerTools => to(store.server_tools()?),
         ConfigCall::SetThreads => to(sets::counted(shared).await?),

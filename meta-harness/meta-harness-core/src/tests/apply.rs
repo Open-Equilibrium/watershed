@@ -163,10 +163,14 @@ fn a_host_takes_the_workspaces_sets_with_an_apply_and_keeps_them_until_the_next_
     take(&rules("x"), None).unwrap();
     assert_eq!(store.current().unwrap().sets, None);
 
+    let chosen = [("read".to_owned(), true), ("write".to_owned(), false)];
     let hiring = sets(
         Some("s2"),
         vec![
-            set("s2", "Hiring", &["screen"], &["docs", "gone"]),
+            CapabilitySet {
+                tools: [("docs".to_owned(), ToolChoice::Selected(chosen.into()))].into(),
+                ..set("s2", "Hiring", &["screen"], &["docs", "gone"])
+            },
             CapabilitySet {
                 tools: [("docs".to_owned(), ToolChoice::ReadOnly)].into(),
                 ..set("s1", "Everyday", &[], &["docs"])

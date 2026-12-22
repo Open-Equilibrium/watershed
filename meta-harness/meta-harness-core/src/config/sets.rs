@@ -3,6 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
+use super::server_tools::digest;
+use super::tools::T3_NAME;
 use super::{Blocks, Follows, MAX_ENTRIES, MAX_NAME, MAX_TOTAL, ToolChoice, check_name, json};
 use crate::store::failed;
 
@@ -23,13 +25,23 @@ pub struct Sets {
     pub server_ids: BTreeMap<String, String>,
 }
 
+fn direct_name(server: &str, sets: &BTreeSet<&String>) -> String {
+    let end = format!("-direct-{}", &digest(&json(&(server, sets)))[..6]);
+    crate::util::prefix(server, T3_NAME - end.len()).to_owned() + &end
+}
+
 impl Sets {
-    pub fn limited_servers(&self) -> BTreeSet<String> {
-        let limits = |set: &CapabilitySet| {
-            let servers = set.servers.iter().filter(|name| set.limit(name).is_some());
-            servers.cloned().collect::<Vec<_>>()
-        };
-        self.sets.iter().flat_map(limits).collect()
+    pub(crate) fn limited_servers(&self) -> BTreeMap<String, String> {
+        let mut limited: BTreeMap<&String, BTreeSet<&String>> = BTreeMap::new();
+        for set in &self.sets {
+            for server in set.servers.iter().filter(|name| set.limit(name).is_some()) {
+                limited.entry(server).or_default().insert(&set.id);
+            }
+        }
+        limited
+            .into_iter()
+            .map(|(server, sets)| (server.clone(), direct_name(server, &sets)))
+            .collect()
     }
 }
 

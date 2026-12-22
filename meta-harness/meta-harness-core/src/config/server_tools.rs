@@ -146,12 +146,12 @@ fn shown(description: &str) -> String {
     crate::util::clamp(&plain, MAX_DESCRIPTION)
 }
 
-fn digest(text: &str) -> String {
+pub(super) fn digest(text: &str) -> String {
     use sha2::Digest as _;
     crate::util::hex(&sha2::Sha256::digest(text)[..8])
 }
 
-fn given(name: &str, server: &McpServer, values: &HostValues) -> String {
+pub(crate) fn given(name: &str, server: &McpServer, values: &HostValues) -> String {
     let (kind, keys) = match server {
         McpServer::Command { env, .. } => (ValueKind::Env, env),
         McpServer::Url { headers, .. } => (ValueKind::Header, headers),
@@ -164,19 +164,25 @@ pub(crate) fn save(
     blocks: &Blocks,
     values: &HostValues,
     server: &str,
+    asked: &str,
     seen: ServerTools,
     now: u64,
 ) -> Result<ServerTools, String> {
     let definition = blocks.mcp_servers.get(server);
     let definition =
         definition.ok_or_else(|| format!("There is no MCP server {server} on this host."))?;
+    if given(server, definition, values) != asked {
+        return Err(format!(
+            "The MCP server {server} changed after it was asked for its tools; look them up again."
+        ));
+    }
     let seen = ServerTools {
         seen_ms: now,
         ..seen.tidied(values)
     };
     db.execute(
         "INSERT OR REPLACE INTO server_tools (server, given, seen) VALUES (?1, ?2, ?3)",
-        params![server, given(server, definition, values), json(&seen)],
+        params![server, asked, json(&seen)],
     )
     .map_err(failed)?;
     Ok(seen)

@@ -423,12 +423,38 @@ fn the_tools_chosen_in_a_set_reach_the_host_and_come_back_with_an_import() {
 fn a_host_reports_the_tools_it_saw_and_why_it_could_not_look_them_up() {
     let shared = Shared::new("set-look-up");
     let (service, host) = start(&shared.home.0);
-    shared.apply(&host);
-    assert_eq!(host.capabilities_server_tools().unwrap(), []);
-    let refused = host.capabilities_look_up_tools("mail".into()).unwrap_err();
-    assert!(refused.contains("mail-mcp"), "{refused}");
+    let run = |command: &std::path::Path, args: &[&std::path::Path]| {
+        let text = serde_json::json!({"command": command, "args": args, "env": {}});
+        let server = shared.server.clone();
+        let space = &shared.space;
+        space
+            .capabilities_set_code_text(server, text.to_string())
+            .unwrap();
+        shared.apply(&host);
+        host.capabilities_look_up_tools("mail".into())
+    };
+    let missing = shared.home.0.join("no-such-server");
+    let refused = run(&missing, &[]).unwrap_err();
+    assert!(refused.contains("no-such-server"), "{refused}");
     assert!(host.capabilities_look_up_tools("gone".into()).is_err());
     assert_eq!(host.capabilities_server_tools().unwrap(), []);
+
+    let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../meta-harness/meta-harness-core/tests/fixtures/mcp_server.py");
+    let (python, log) = ("/usr/bin/python3".as_ref(), shared.home.0.join("log"));
+    let seen = run(python, &[&script, "lines".as_ref(), &log]).unwrap();
+    let tools = seen
+        .tools
+        .iter()
+        .map(|tool| (tool.name.as_str(), tool.reads));
+    let marks = [
+        ("read_thing", true),
+        ("twin", false),
+        ("write_thing", false),
+        ("unmarked", false),
+    ];
+    assert_eq!(tools.collect::<Vec<_>>(), marks);
+    assert_eq!(host.capabilities_server_tools().unwrap(), [seen]);
     stop(service);
 }
 

@@ -9,10 +9,12 @@ use super::capabilities::{approve, keys, ok};
 use super::config::{Fixture, command_server, skill, url_server};
 use super::fake_t3::{Fake, fail, ok as answer};
 use super::{put, until};
+use crate::config::server_tools::given;
 use crate::config::tools::LIQUID_SKILLS;
 use crate::config::{BlockState, Blocks, Change, Follows, Homes, McpServer, Sets, ValueKind};
 use crate::relay::Relay;
 use crate::service::config::Tools;
+use crate::store::Store;
 use crate::{CapabilitySet, ServerTool, ServerTools, ToolChoice};
 
 const SECRET: &str = "s3cret \"value\"";
@@ -91,6 +93,11 @@ fn take(fixture: &Fixture, blocks: &Blocks, sets: Option<&Sets>) -> crate::confi
         name: "North".to_owned(),
     };
     fixture.store.apply(&north, blocks, sets, &[], ok).unwrap()
+}
+
+fn asked(store: &Store, server: &str) -> String {
+    let catalog = store.catalog().unwrap();
+    given(server, &catalog.blocks.mcp_servers[server], &catalog.values)
 }
 
 fn state(report: &crate::config::ApplyReport, name: &str) -> BlockState {
@@ -215,15 +222,19 @@ async fn only_a_server_some_set_limits_starts_through_the_relay() {
     );
     let held = t3.held()["mcpServers"].clone();
     assert_eq!(direct(&held, "wiki"), direct(&plain, "wiki"));
-    let value = |name: &str| json!([{"name": name, "value": SECRET, "sensitive": true}]);
+    let value = |name: &str, server: &str| {
+        let given = asked(store, server);
+        json!([{"name": name, "value": SECRET, "sensitive": true},
+               {"name": "META_HARNESS_SERVER", "value": given, "sensitive": true}])
+    };
     assert_eq!(
         direct(&held, "docs"),
-        json!({"type": "stdio", "command": "/opt/meta", "env": value("TOKEN"),
+        json!({"type": "stdio", "command": "/opt/meta", "env": value("TOKEN", "docs"),
                "args": ["mcp-relay", "/data", "docs", "--", "docs-mcp", "--stdio"]})
     );
     assert_eq!(
         direct(&held, "m"),
-        json!({"type": "stdio", "command": "/opt/meta", "env": value("META_HARNESS_HEADER_0"),
+        json!({"type": "stdio", "command": "/opt/meta", "env": value("META_HARNESS_HEADER_0", "m"),
                "args": ["mcp-relay", "/data", "m", "--url", "https://mcp.example.com/",
                         "Authorization"]})
     );
@@ -256,8 +267,9 @@ fn a_host_keeps_the_tools_it_saw_as_plain_text_while_it_has_the_server() {
         tools: listed,
         ..Default::default()
     };
-    store.saw_tools("docs", seen.clone()).unwrap();
-    assert!(store.saw_tools("gone", seen).is_err());
+    let docs = asked(store, "docs");
+    store.saw_tools("docs", &docs, seen.clone()).unwrap();
+    assert!(store.saw_tools("gone", &docs, seen).is_err());
     let kept = fixture.reopen().server_tools().unwrap();
     assert_eq!(kept.keys().collect::<Vec<_>>(), ["docs"]);
     let docs = &kept["docs"];
@@ -299,7 +311,10 @@ fn saved_tools_belong_to_one_definition_and_repeat_no_stored_value() {
         tools: said.iter().map(tool).collect(),
         ..Default::default()
     };
-    let see = || store.saw_tools("docs", seen.clone()).unwrap();
+    let see = || {
+        let docs = asked(store, "docs");
+        store.saw_tools("docs", &docs, seen.clone()).unwrap()
+    };
     let kept = see();
     let hidden = kept.tools.iter().map(|tool| {
         let text = &tool.description;
@@ -308,6 +323,13 @@ fn saved_tools_belong_to_one_definition_and_repeat_no_stored_value() {
     });
     assert_eq!(hidden.collect::<Vec<_>>(), [true, true, true, true, false]);
     assert_eq!(store.server_tools().unwrap()["docs"], kept);
+
+    let shown = |error: &str| store.catalog().unwrap().values.hide_in(error.to_owned());
+    assert_eq!(
+        shown("Unknown bearer or Bear\n"),
+        "Unknown bearer or Bear\n"
+    );
+    assert!(shown("Unknown bearer or Bear…\n").contains("repeats a stored value"));
 
     set("LEVEL", "info");
     assert_eq!(store.server_tools().unwrap().len(), 1);
@@ -319,18 +341,22 @@ fn saved_tools_belong_to_one_definition_and_repeat_no_stored_value() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_server_that_asks_to_sign_in_stays_direct_while_a_set_limits_it() {
+async fn a_server_that_asks_to_sign_in_gets_a_direct_entry_beside_its_relay_until_it_lists() {
     let fixture = Fixture::new();
     let store = &fixture.store;
-    let changes = vec![url_server("https://mcp.example.com/", &["X-Key"])];
+    let long = "m".repeat(48);
+    let changes = vec![
+        url_server("https://mcp.example.com/", &["X-Key"]),
+        command_server(&long, "docs-mcp", &[]),
+    ];
     approve(store, changes.clone());
     let t3 = T3::empty().await;
     let (client, homes, tools) = (t3.fake.client().await, homes(&fixture), Tools::default());
     let set = |id: &str, choice: ToolChoice| CapabilitySet {
         id: id.to_owned(),
         name: id.to_owned(),
-        servers: keys(&["m"]),
-        tools: [("m".to_owned(), choice)].into(),
+        servers: keys(&["m", &long]),
+        tools: [("m".to_owned(), choice.clone()), (long.clone(), choice)].into(),
         ..Default::default()
     };
     let sets = Sets {
@@ -340,33 +366,58 @@ async fn a_server_that_asks_to_sign_in_stays_direct_while_a_set_limits_it() {
         ],
         ..Sets::default()
     };
+    let kinds = || -> BTreeMap<String, String> {
+        let held = t3.held()["mcpServers"].as_object().unwrap().clone();
+        let held = held.into_iter().map(|(name, entry)| {
+            assert_eq!(entry["enabled"], false);
+            let kind = entry["transport"]["type"].as_str().unwrap();
+            (name, kind.to_owned())
+        });
+        held.collect()
+    };
+    let relays = [("m", "stdio"), (&long, "stdio")];
+    let relays = BTreeMap::from(relays.map(|(name, kind)| (name.to_owned(), kind.to_owned())));
+    assert!(store.catalog().unwrap().is_placed("m"));
     take(&fixture, &blocks(changes), Some(&sets));
-    let kind = || t3.held()["mcpServers"]["m"]["transport"]["type"].clone();
+    assert!(!store.catalog().unwrap().is_placed("m"));
     tools.push(store, &homes, &client).await;
-    assert_eq!(kind(), "stdio");
+    assert!(store.catalog().unwrap().is_placed("m"));
+    assert_eq!(kinds(), relays);
+
     let signs_in = ServerTools {
         signs_in: true,
         ..Default::default()
     };
-    store.saw_tools("m", signs_in).unwrap();
+    for server in ["m", &long] {
+        let asked = asked(store, server);
+        store.saw_tools(server, &asked, signs_in.clone()).unwrap();
+        assert!(!store.catalog().unwrap().is_placed(server));
+    }
     tools.push(store, &homes, &client).await;
-    assert_eq!(kind(), "http");
-    let on = |set: &str| {
-        let bound = crate::thread_sets::Binding {
-            set: Some(set.to_owned()),
-            ..Default::default()
-        };
-        let servers = store.offered().unwrap().tools(&bound).servers;
-        servers.contains_key("m")
-    };
-    assert!(on("everyday") && !on("hiring"));
+    let direct = store.catalog().unwrap().direct;
+    let mut both = relays.clone();
+    both.insert(direct["m"].clone(), "http".to_owned());
+    both.insert(direct[&long].clone(), "stdio".to_owned());
+    assert_eq!(kinds(), both);
+    assert!(direct.values().all(|name| name.len() <= 48));
+    let entry = &t3.held()["mcpServers"][&direct[&long]]["transport"];
+    assert_eq!(entry["command"], "docs-mcp");
+
+    let before = asked(store, "m");
+    store
+        .saw_tools("m", &before, ServerTools::default())
+        .unwrap();
+    assert!(!store.catalog().unwrap().is_placed("m"));
+    tools.push(store, &homes, &client).await;
+    both.remove(&direct["m"]);
+    assert_eq!(kinds(), both);
 
     store
         .set_value("m", ValueKind::Header, "X-Key", SECRET)
         .unwrap();
-    tools.push(store, &homes, &client).await;
-    assert_eq!(kind(), "stdio");
-    assert!(on("everyday") && on("hiring"));
+    let late = store.saw_tools("m", &before, signs_in).unwrap_err();
+    assert!(late.contains("m changed after"), "{late}");
+    assert_eq!(store.server_tools().unwrap().get("m"), None);
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -112,7 +112,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.reply(500)
         if self.path == "/key" and self.headers.get("X-Key") != "right":
             return self.reply(401)
-        if self.path == "/sign-in":
+        if self.path == "/sign-in" and not os.path.exists(LOG + ".signed-in"):
             return self.reply(401, WWW_Authenticate="Bearer")
         method = message.get("method")
         if method == "tools/list":

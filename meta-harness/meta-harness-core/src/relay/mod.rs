@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncBufRead, AsyncRead, AsyncWrite, AsyncWriteExt as _, BufReader};
 
 use crate::config::tools::filled;
-use crate::config::{HostValues, ServerTools, ToolChoice};
+use crate::config::{HostValues, ServerTools, ToolChoice, server_tools};
 use crate::{McpServer, ValueKind, remote};
 
 mod command;
@@ -20,6 +20,8 @@ pub const COMMAND: &str = "mcp-relay";
 pub(crate) const THREAD: &str = "T3CODE_THREAD_ID";
 
 const HEADER: &str = "META_HARNESS_HEADER_";
+
+pub(super) const GIVEN: &str = "META_HARNESS_SERVER";
 
 const ANSWER: Duration = Duration::from_secs(5);
 
@@ -36,7 +38,7 @@ impl Relay {
             self.home.to_string_lossy().into_owned(),
             name.to_owned(),
         ];
-        let env = match server {
+        let mut env = match server {
             McpServer::Command {
                 command,
                 args: rest,
@@ -56,6 +58,8 @@ impl Relay {
                 env
             }
         };
+        let given = server_tools::given(name, server, values);
+        env.push(json!({"name": GIVEN, "value": given, "sensitive": true}));
         json!({"type": "stdio", "command": self.program.to_string_lossy(), "args": args, "env": env})
     }
 }
@@ -115,6 +119,7 @@ pub(crate) trait Choices {
 struct Asking {
     host: Option<remote::Host>,
     server: String,
+    given: String,
     thread: Option<String>,
 }
 
@@ -128,6 +133,7 @@ impl Asking {
         Self {
             host,
             server: server.to_owned(),
+            given: std::env::var(GIVEN).unwrap_or_default(),
             thread,
         }
     }
@@ -159,8 +165,8 @@ impl Choices for Asking {
 
     async fn saw(&self, tools: ServerTools) {
         if let Some(host) = &self.host {
-            let told = tokio::time::timeout(ANSWER, host.saw_tools(&self.server, tools)).await;
-            if let Ok(Err(error)) = told {
+            let told = host.saw_tools(&self.server, &self.given, tools);
+            if let Ok(Err(error)) = tokio::time::timeout(ANSWER, told).await {
                 eprintln!("meta: {error}");
             }
         }

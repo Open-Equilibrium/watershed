@@ -26,6 +26,7 @@ pub(super) fn start(
     command
         .args(args)
         .envs(env)
+        .env_remove(super::GIVEN)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(if quiet {

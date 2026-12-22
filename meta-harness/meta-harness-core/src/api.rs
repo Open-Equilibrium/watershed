@@ -588,6 +588,7 @@ pub(crate) enum ConfigCall {
     },
     SawTools {
         server: String,
+        given: String,
         tools: ServerTools,
     },
     LookUpTools(String),

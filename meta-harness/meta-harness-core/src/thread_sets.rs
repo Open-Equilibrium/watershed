@@ -78,7 +78,7 @@ pub(crate) fn from_t3(overrides: &Value) -> ToolChanges {
 
 pub(crate) const MARK: char = '#';
 const UNKNOWN: &str = "#unknown";
-const DIRECT: &str = "#direct";
+const DIRECT: &str = "#direct:";
 
 type Ids = BTreeMap<String, String>;
 
@@ -87,7 +87,7 @@ pub(crate) struct Offered {
     pub sets: Option<Sets>,
     named: BTreeMap<String, String>,
     managed: Managed,
-    limited: BTreeSet<String>,
+    limited: BTreeMap<String, String>,
 }
 
 impl Offered {
@@ -98,7 +98,7 @@ impl Offered {
             named.extend(name.map(|name| (folder.clone(), name.to_owned())));
         }
         let mut limited = sets.as_ref().map(Sets::limited_servers).unwrap_or_default();
-        limited.retain(|name| managed.servers.contains(name));
+        limited.retain(|name, _| managed.servers.contains(name));
         Self {
             sets,
             named,
@@ -139,32 +139,61 @@ impl Offered {
         let named: Vec<_> = named.map(|(_, name)| (name.clone(), true)).collect();
         skills.extend(named);
         skills.retain(|name, _| self.managed.skills.contains(name));
-        let limit = |name: &str| set.and_then(|set| set.limit(name));
-        let mut servers = on(set.map(|set| &set.servers), &bound.changes.servers);
-        servers.retain(|name, _| {
-            let enforced = limit(name).is_none() || self.managed.relayed.contains(name);
-            enforced && self.managed.servers.contains(name)
-        });
-        let marks = servers.keys().filter_map(|name| {
-            let direct = self.limited.contains(name) && !self.managed.relayed.contains(name);
-            match limit(name).and_then(ToolChoice::mark) {
-                Some(mark) => Some((format!("{name}{MARK}{mark}"), true)),
-                None => direct.then(|| (format!("{name}{DIRECT}"), true)),
-            }
-        });
-        let marks: Vec<_> = marks.collect();
-        servers.extend(marks);
+        let mut servers = BTreeMap::new();
+        for (name, _) in on(set.map(|set| &set.servers), &bound.changes.servers) {
+            let limit = set.and_then(|set| set.limit(&name));
+            let mark = limit.and_then(ToolChoice::mark);
+            let direct = self.direct(&name);
+            let entry = match (mark, direct) {
+                _ if !self.managed.servers.contains(&name) => continue,
+                (Some(_), Some(_)) => continue,
+                (Some(_), None) if !self.managed.relayed.contains(&name) => continue,
+                (Some(mark), None) => {
+                    servers.insert(format!("{name}{MARK}{mark}"), true);
+                    name
+                }
+                (None, Some(direct)) => {
+                    servers.insert(format!("{name}{DIRECT}{direct}"), true);
+                    direct.clone()
+                }
+                (None, None) => name,
+            };
+            servers.insert(entry, true);
+        }
         ToolChanges { skills, servers }
     }
 
+    fn direct(&self, server: &str) -> Option<&String> {
+        let direct = self.limited.get(server)?;
+        self.managed.servers.contains(direct).then_some(direct)
+    }
+
+    fn own_names(actual: &ToolChanges) -> BTreeMap<String, bool> {
+        let marks = actual
+            .servers
+            .iter()
+            .filter(|(name, _)| name.contains(MARK));
+        let direct = marks.filter_map(|(mark, on)| Some((mark.split_once(DIRECT)?, *on)));
+        let direct: Vec<_> = direct.collect();
+        let mut servers = actual.servers.clone();
+        servers.retain(|name, _| {
+            !name.contains(MARK) && !direct.iter().any(|((_, direct), _)| name == direct)
+        });
+        let on = direct.into_iter().filter(|(_, on)| *on);
+        servers.extend(on.map(|((server, _), on)| (server.to_owned(), on)));
+        servers
+    }
+
     pub(crate) fn unknown(&self, actual: &ToolChanges) -> ToolChanges {
-        let mut tools = actual.clone();
-        tools.servers.retain(|name, _| !name.contains(MARK));
-        let held = actual.servers.keys();
-        for name in held.filter_map(|name| name.strip_suffix(UNKNOWN)) {
+        let mut tools = ToolChanges {
+            servers: Self::own_names(actual),
+            skills: actual.skills.clone(),
+        };
+        let held = actual.servers.iter().filter(|(_, on)| **on);
+        for name in held.filter_map(|(name, _)| name.strip_suffix(UNKNOWN)) {
             tools.servers.insert(name.to_owned(), true);
         }
-        for name in &self.limited {
+        for name in self.limited.keys() {
             if let Some(on) = tools.servers.get_mut(name).filter(|on| **on) {
                 *on = self.managed.relayed.contains(name);
                 tools.servers.insert(format!("{name}{UNKNOWN}"), true);
@@ -174,7 +203,7 @@ impl Offered {
     }
 
     pub(crate) fn choice(&self, bound: &Binding, server: &str) -> Option<ToolChoice> {
-        let on = !server.contains(MARK) && self.tools(bound).servers.contains_key(server);
+        let on = Self::own_names(&self.tools(bound)).contains_key(server);
         let limit = self.set(bound).and_then(|set| set.limit(server));
         on.then(|| limit.cloned().unwrap_or_default())
     }
@@ -187,7 +216,7 @@ impl Offered {
         self.sets.as_ref()?;
         if bound.is_none() && !actual.is_empty() {
             let mut changes = actual.clone();
-            changes.servers.retain(|name, _| !name.contains(MARK));
+            changes.servers = Self::own_names(actual);
             for (folder, name) in &self.named {
                 if changes.skills.contains_key(folder) {
                     changes.skills.remove(name);
@@ -297,6 +326,15 @@ pub(crate) fn set(db: &Connection, thread: &str, binding: Option<&Binding>) -> R
         Some(binding) => bind(db, thread, binding, None),
         None => forget(db, thread),
     }
+}
+
+pub(crate) fn inherit(db: &Connection, thread: &str, made: &Binding) -> Result<Binding, String> {
+    db.execute(
+        "INSERT OR IGNORE INTO thread_set (thread, set_id, changes) VALUES (?1, ?2, ?3)",
+        params![thread, made.set, text_of(&made.changes)],
+    )
+    .map_err(failed)?;
+    Ok(bound(db, thread)?.unwrap_or_default())
 }
 
 pub(crate) fn follow_names(db: &Connection, before: &Sets, after: &Sets) -> Result<(), String> {

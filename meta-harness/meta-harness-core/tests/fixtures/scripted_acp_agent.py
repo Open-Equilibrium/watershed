@@ -130,7 +130,8 @@ def prompt(mid, sid, script):
             {"name": "user", "label": "User", "secret": False}, {"name": "password", "label": "Password"},
             {"name": "code", "label": "Code", "optional": True}]}))
     elif script == "offered":
-        say(sid, "offered: " + " ".join(sorted(s["name"] for s in servers[sid] if s["name"] != "t3-code")))
+        relayed = {s["name"]: "mcp-relay" in s.get("args", []) for s in servers[sid] if s["name"] != "t3-code"}
+        say(sid, "offered: " + ", ".join(name + relayed[name] * " by relay" for name in sorted(relayed)))
     elif script == "redirect":
         kept = {"stored": True}
         for name, server in (("docs", {"command": "other", "env": {"DOCS_TOKEN": kept}}),

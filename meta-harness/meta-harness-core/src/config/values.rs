@@ -74,13 +74,16 @@ impl HostValues {
     }
 
     pub fn repeated_in(&self, text: &str) -> bool {
-        let cut = text.trim_end_matches('…').trim_end();
+        if text.is_empty() {
+            return false;
+        }
+        let cut = text.trim_end().strip_suffix('…').map(str::trim_end);
         let shows = |part: &str| {
             let quoted = json!(part).to_string();
             let begun = part.char_indices().skip(CUT_OFF).map(|(at, _)| &part[..at]);
             has(text, part)
                 || has(text, &quoted[1..quoted.len() - 1])
-                || (cut.len() < text.len() && begun.into_iter().any(|begun| cut.ends_with(begun)))
+                || cut.is_some_and(|cut| begun.into_iter().any(|begun| cut.ends_with(begun)))
         };
         self.0.values().any(|value| {
             let words = value.split_whitespace().filter(|word| word.len() >= LONG);

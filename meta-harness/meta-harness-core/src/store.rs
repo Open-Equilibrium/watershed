@@ -135,12 +135,14 @@ impl Store {
         let Current { blocks, sets, .. } = current(&db)?;
         let values = values::load(&db)?;
         let seen = server_tools::all(&db, &blocks, &values)?;
-        let mut limited = sets.as_ref().map(Sets::limited_servers).unwrap_or_default();
-        limited.retain(|name| !seen.get(name).is_some_and(|seen| seen.signs_in));
+        let limited = sets.as_ref().map(Sets::limited_servers).unwrap_or_default();
+        let mut direct = limited.clone();
+        direct.retain(|name, _| seen.get(name).is_some_and(|seen| seen.signs_in));
         Ok(Catalog {
             blocks,
             values,
-            limited,
+            limited: limited.into_keys().collect(),
+            direct,
             sets: sets.is_some(),
             managed: tools::load(&db)?,
         })
@@ -157,10 +159,15 @@ impl Store {
         server_tools::all(&db, &current(&db)?.blocks, &values::load(&db)?)
     }
 
-    pub fn saw_tools(&self, server: &str, seen: ServerTools) -> Result<ServerTools, String> {
+    pub fn saw_tools(
+        &self,
+        server: &str,
+        asked: &str,
+        seen: ServerTools,
+    ) -> Result<ServerTools, String> {
         let db = self.db();
         let (blocks, values) = (current(&db)?.blocks, values::load(&db)?);
-        server_tools::save(&db, &blocks, &values, server, seen, now_ms())
+        server_tools::save(&db, &blocks, &values, server, asked, seen, now_ms())
     }
 
     pub fn hold(&self, managed: &Managed) -> Result<(), String> {
