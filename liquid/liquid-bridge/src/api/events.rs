@@ -207,8 +207,42 @@ pub struct BridgeDiffSection {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeFileChange {
     pub path: String,
+    pub previous_path: Option<String>,
     pub shown: String,
     pub status: BridgeChangeStatus,
     pub added: i64,
     pub removed: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeTurnDiff {
+    pub sections: Vec<BridgeDiffSection>,
+    pub incomplete: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeDiffKind {
+    WorkingTree,
+    Branch,
+    Commit,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeDiffSource {
+    pub kind: BridgeDiffKind,
+    pub reference: Option<String>,
+    pub merge_base: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeDiffFiles {
+    pub files: Vec<BridgeFileChange>,
+    pub source: BridgeDiffSource,
+    pub incomplete: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeFilePatch {
+    pub text: String,
+    pub cut: bool,
 }

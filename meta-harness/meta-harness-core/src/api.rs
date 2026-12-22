@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use crate::config::{
     Block, Blocks, Change, Follows, McpServer, ServerTools, SetChoice, Sets, ToolChanges, ValueKind,
 };
+use crate::diff::{DiffFile, DiffSource};
 use crate::files::ContentQuery;
 use crate::hosts::{Access, ClientKind};
 use crate::{
@@ -341,6 +342,12 @@ pub(crate) enum ThreadCall {
         to: u64,
         ignore_whitespace: bool,
     },
+    FilePatch {
+        from: u64,
+        to: u64,
+        ignore_whitespace: bool,
+        path: String,
+    },
     Revert {
         turn: u64,
         restore_files: bool,
@@ -535,10 +542,16 @@ pub(crate) enum GitCall {
     CreateBranch(String),
     Init,
     Pull,
-    BranchDiff(bool, Option<String>),
-    UncommittedDiff(bool),
+    DiffFiles {
+        source: DiffSource,
+        ignore_whitespace: bool,
+    },
+    FilePatch {
+        source: DiffSource,
+        file: DiffFile,
+        ignore_whitespace: bool,
+    },
     BranchCommits(Option<String>),
-    CommitDiff(bool, String),
     ResolvePullRequest(String),
     CheckOutPullRequest {
         reference: String,

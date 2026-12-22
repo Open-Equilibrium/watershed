@@ -39,6 +39,7 @@ class DiffView extends StatefulWidget {
     required this.state,
     required this.settings,
     required this.onOpenUrl,
+    required this.onOpenFile,
     this.parse = parsePatchInBackground,
   });
 
@@ -47,6 +48,8 @@ class DiffView extends StatefulWidget {
   final DiffSettingsController settings;
 
   final ValueChanged<String> onOpenUrl;
+
+  final ValueChanged<String> onOpenFile;
 
   final PatchParser parse;
 
@@ -63,6 +66,9 @@ class _DiffViewState extends State<DiffView> with Listening {
 
   static const _textless =
       'No text changes to show, as for a binary file or a new file mode.';
+  static const _cut = 'This file is too large to show in full.';
+  static const _incomplete =
+      'This diff exceeds the size limit. Some changes may be missing here.';
   bool _loaded = false;
   final _focus = FocusNode(debugLabel: 'diff');
 
@@ -154,12 +160,23 @@ class _DiffViewState extends State<DiffView> with Listening {
 
   Future<FilePatch> _load(BridgeFileChange change) async {
     try {
-      final lines = await widget.parse(await _thread.patch(change.path));
-      return (lines: lines, note: lines.isEmpty ? _textless : null);
+      final patch = await _thread.patch(change);
+      final lines = await widget.parse(patch.text);
+      final path = patch.cut ? _thread.openablePath(change) : null;
+      return (
+        lines: lines,
+        note: patch.cut
+            ? _cut
+            : lines.isEmpty
+            ? _textless
+            : null,
+        open: path == null ? null : () => widget.onOpenFile(path),
+      );
     } on Object catch (error) {
       return (
         lines: const <DiffLine>[],
         note: 'Could not show the changes: $error',
+        open: null,
       );
     }
   }
@@ -273,6 +290,7 @@ class _DiffViewState extends State<DiffView> with Listening {
             _thread.diff.repository,
             _thread.diff.sections,
             _thread.diff.section,
+            _thread.diff.incomplete,
             _thread.diff.commitsAt,
             _thread.repositories,
           ]),
@@ -590,6 +608,10 @@ class _DiffViewState extends State<DiffView> with Listening {
                 '+$added −$removed',
                 style: smallStyle(context.ws.textFaint),
               ),
+              if (_thread.diff.incomplete.value) ...const [
+                SizedBox(height: WsMetrics.space3),
+                WarningNotice(_incomplete),
+              ],
             ],
           ),
         ),

@@ -9,7 +9,7 @@ use meta_harness_core::{
     Attachment, Automation, LineageChanges, LocalServer, ModelFavorite, Outgoing,
     PreviewAnnotation, PreviewElement, PreviewRect, PreviewStyleChange, ProviderStatusKey,
     ReviewComment, StartThread, ThreadChange, ThreadEvent, ThreadReference, ThreadSummary,
-    TurnDiff, TurnStatus, Watch, Workspace, default_home, visible, visible_lines, visible_name,
+    TurnStatus, Watch, Workspace, default_home, visible, visible_lines, visible_name,
 };
 use tokio::runtime::{Runtime, RuntimeFlavor};
 
@@ -19,7 +19,7 @@ use crate::api::details::{
     BridgeAutomation, BridgeDelivery, BridgeHostResources, BridgeLineage, BridgeLocalServer,
     BridgeProjectScript, BridgeRepository, BridgeUsageLimits,
 };
-use crate::api::events::{BridgeDiffSection, BridgeEvent, BridgeEventKind};
+use crate::api::events::{BridgeEvent, BridgeEventKind, BridgeFilePatch, BridgeTurnDiff};
 use crate::api::files::{
     BridgeContentSearch, BridgeFileAsset, BridgeFileContents, BridgeFileListing,
 };
@@ -1345,17 +1345,14 @@ impl AgentSession {
             .collect())
     }
 
-    pub fn turn_changes(
+    pub fn turn_diff(
         &self,
         from: i64,
         to: i64,
         hide_whitespace: bool,
-    ) -> Result<Vec<BridgeDiffSection>, String> {
-        let diff = self.range_diff(from, to, hide_whitespace)?;
-        Ok(convert::diff_sections(diff)
-            .into_iter()
-            .map(|(section, _)| section)
-            .collect())
+    ) -> Result<BridgeTurnDiff, String> {
+        let (from, to) = turn_range(from, to)?;
+        run(self.thread.diff(from, to, hide_whitespace)).map(convert::turn_diff)
     }
 
     pub fn turn_patch(
@@ -1364,23 +1361,9 @@ impl AgentSession {
         to: i64,
         path: String,
         hide_whitespace: bool,
-    ) -> Result<String, String> {
-        let diff = self.range_diff(from, to, hide_whitespace)?;
-        Ok(convert::diff_sections(diff)
-            .into_iter()
-            .flat_map(|(section, patches)| section.files.into_iter().zip(patches))
-            .find(|(file, _)| file.path == path)
-            .map(|(_, patch)| patch)
-            .unwrap_or_default())
-    }
-
-    fn range_diff(&self, from: i64, to: i64, hide_whitespace: bool) -> Result<TurnDiff, String> {
-        let from = u64::try_from(from)
-            .ok()
-            .filter(|turn| *turn > 0)
-            .ok_or_else(|| "Turns start at 1.".to_owned())?;
-        let to = u64::try_from(to).map_err(|_| "Turns start at 1.".to_owned())?;
-        run(self.thread.diff(from, to, hide_whitespace))
+    ) -> Result<BridgeFilePatch, String> {
+        let (from, to) = turn_range(from, to)?;
+        run(self.thread.file_patch(from, to, &path, hide_whitespace)).map(convert::file_patch)
     }
 
     pub fn revert(&self, turn: i64, restore_files: bool) -> Result<String, String> {
@@ -1976,4 +1959,14 @@ pub(crate) fn issue_link(
         display_key: meta_harness_core::from_visible(display_key),
         title,
     }
+}
+
+fn turn_range(from: i64, to: i64) -> Result<(u64, u64), String> {
+    let turn = |value| {
+        u64::try_from(value)
+            .ok()
+            .filter(|turn| *turn > 0)
+            .ok_or_else(|| "Turns start at 1.".to_owned())
+    };
+    Ok((turn(from)?, turn(to)?))
 }

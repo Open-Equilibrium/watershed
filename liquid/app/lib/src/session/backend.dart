@@ -656,13 +656,12 @@ class SessionBackend with HeldOpen {
   Future<void> retrySetup(int turn) => _session.retrySetup(turn: turn);
   Future<void> stop() => _session.stop();
   Future<List<BridgeTurn>> turns() => _session.turns();
-  Future<List<BridgeDiffSection>> turnChanges(
+  Future<BridgeTurnDiff> turnDiff(
     int from,
     int to, {
     required bool hideWhitespace,
-  }) =>
-      _session.turnChanges(from: from, to: to, hideWhitespace: hideWhitespace);
-  Future<String> turnPatch(
+  }) => _session.turnDiff(from: from, to: to, hideWhitespace: hideWhitespace);
+  Future<BridgeFilePatch> turnPatch(
     int from,
     int to,
     String path, {
@@ -945,14 +944,20 @@ class GitBackend {
       featureBranch: featureBranch,
     ),
   );
-  Future<List<BridgeFileChange>> uncommittedChanges({
-    required bool hideWhitespace,
-  }) async => (await _git).uncommittedChanges(hideWhitespace: hideWhitespace);
-  Future<String> uncommittedPatch(
-    String path, {
+  Future<BridgeDiffFiles> diffFiles(
+    BridgeDiffSource source, {
     required bool hideWhitespace,
   }) async =>
-      (await _git).uncommittedPatch(path: path, hideWhitespace: hideWhitespace);
+      (await _git).diffFiles(source: source, hideWhitespace: hideWhitespace);
+  Future<BridgeFilePatch> filePatch(
+    BridgeDiffSource source,
+    BridgeFileChange file, {
+    required bool hideWhitespace,
+  }) async => (await _git).filePatch(
+    source: source,
+    file: file,
+    hideWhitespace: hideWhitespace,
+  );
   Future<BridgeResolvedPullRequest> resolvePullRequest(
     String reference,
   ) async => (await _git).resolvePullRequest(reference: reference);
@@ -972,38 +977,8 @@ class GitBackend {
     repository: repository,
     public: public,
   );
-  Future<List<BridgeFileChange>> branchChanges({
-    required bool hideWhitespace,
-    String? baseRef,
-  }) async => (await _git).branchFiles(
-    hideWhitespace: hideWhitespace,
-    baseRef: baseRef,
-  );
-  Future<String> branchPatch(
-    String path, {
-    required bool hideWhitespace,
-    String? baseRef,
-  }) async => (await _git).branchPatch(
-    path: path,
-    hideWhitespace: hideWhitespace,
-    baseRef: baseRef,
-  );
   Future<BridgeBranchCommits> branchCommits(String? baseRef) async =>
       (await _git).branchCommits(baseRef: baseRef);
-  Future<List<BridgeFileChange>> commitFiles(
-    String commit, {
-    required bool hideWhitespace,
-  }) async =>
-      (await _git).commitFiles(commit: commit, hideWhitespace: hideWhitespace);
-  Future<String> commitPatch(
-    String commit,
-    String path, {
-    required bool hideWhitespace,
-  }) async => (await _git).commitPatch(
-    commit: commit,
-    path: path,
-    hideWhitespace: hideWhitespace,
-  );
   Future<BridgePullRequestDetail> pullRequest(int number) async =>
       (await _git).pullRequest(number: number);
   Future<BridgePullRequestListing> pullRequests(

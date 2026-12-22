@@ -993,6 +993,7 @@ void main() {
     await pumpEventQueue();
     expect(changed(), ['a.dart', 'b.dart']);
     git.patches['a.dart'] = '+uncommitted';
-    expect(await state.thread.patch('a.dart'), '+uncommitted');
+    final patch = await state.thread.patch(fileOf('a.dart'));
+    expect(patch.text, '+uncommitted');
   });
 }

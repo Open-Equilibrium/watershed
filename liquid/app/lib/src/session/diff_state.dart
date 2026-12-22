@@ -20,6 +20,7 @@ class DiffState {
   final changed = ValueNotifier<List<BridgeFileChange>?>(null);
   final sections = ValueNotifier<List<BridgeDiffSection>>(const []);
   final section = ValueNotifier<String?>(null);
+  final incomplete = ValueNotifier(false);
   final changesProblem = ValueNotifier<({String title, String text})?>(null);
   final ValueNotifier<bool> hideWhitespace;
 
@@ -42,7 +43,7 @@ class DiffState {
     ];
   }
 
-  GitBackend? shownGit;
+  ({GitBackend git, BridgeDiffSource source})? shownGit;
   BridgeRepository? shownRepository;
   int requests = 0;
 }

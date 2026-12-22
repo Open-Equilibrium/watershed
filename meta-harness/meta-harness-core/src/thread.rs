@@ -31,6 +31,7 @@ mod subagents;
 mod terminal;
 mod timeline_event;
 mod tool_use;
+mod turn_diff;
 
 pub use activity::{BackgroundKind, BackgroundTask, LimitPause, RunPhase, ThreadActivity};
 pub(crate) use browser_files::Form;
@@ -49,7 +50,7 @@ pub use preview::{
 pub use queue::{QueuedMessage, QueuedSource};
 use record::{active, checkpoints, predecessor, run_id, turns};
 pub(crate) use record::{describe, duration, failed, usage_of};
-pub use repositories::{ProjectScript, Repository, RepositoryDiff, TurnDiff};
+pub use repositories::{ProjectScript, Repository};
 pub use setup::{SetupPhase, SetupScript, SetupStage, SetupStageKind, SetupStatus, WorktreeSetup};
 use stream::{apply, restore, snapshot};
 pub use subagents::{SubagentAsk, SubagentRow, SubagentState};
@@ -172,6 +173,7 @@ pub struct Thread {
     id: String,
     pub(crate) root: String,
     state: Arc<Mutex<State>>,
+    diffs: turn_diff::Held,
     _follower: Arc<Follower>,
 }
 
@@ -227,6 +229,7 @@ impl Thread {
             id,
             root,
             state,
+            diffs: turn_diff::Held::default(),
             _follower: Arc::new(Follower([follower, around])),
         })
     }
@@ -497,36 +500,6 @@ impl Thread {
 
     pub async fn stop(&self) -> Result<(), String> {
         self.dispatch(json!({"type": "thread.stop"})).await
-    }
-
-    pub async fn diff(
-        &self,
-        from: u64,
-        to: u64,
-        ignore_whitespace: bool,
-    ) -> Result<TurnDiff, String> {
-        let from = {
-            let state = self.state();
-            let projection = &state.projection;
-            let mut ended = checkpoints(projection, &["ready"]);
-            if !ended.contains_key(&to) {
-                ended = checkpoints(projection, &["ready", "missing"]);
-            }
-            predecessor(projection, &ended, from)
-        };
-        let result = self
-            .client
-            .call(
-                "orchestration.getTurnDiff",
-                json!({
-                    "threadId": self.id,
-                    "fromTurnCount": from,
-                    "toTurnCount": to,
-                    "ignoreWhitespace": ignore_whitespace,
-                }),
-            )
-            .await?;
-        Ok(repositories::turn_diff(&result))
     }
 
     pub async fn revert(&self, turn: u64, restore_files: bool) -> Result<String, String> {

@@ -1054,6 +1054,7 @@ class ThreadRightPanel extends StatelessWidget {
           state: state,
           settings: diffSettings,
           onOpenUrl: (url) => unawaited(openInBrowser(state, url)),
+          onOpenFile: panels.openFile,
           parse: parseDiff,
         );
       case SinglePanelTab():

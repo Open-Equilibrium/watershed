@@ -62,14 +62,10 @@ pub(super) async fn revert_worktree(host: &remote::Host) {
             (turns[1].number, turns[1].added, turns[1].removed),
             (number, 1, 0)
         );
-        assert!(
-            thread
-                .diff(number, number, false)
-                .await
-                .unwrap()
-                .diff
-                .contains(&format!("+{word}"))
-        );
+        let diff = thread.diff(number, number, false).await.unwrap();
+        let path = &diff.sections[0].files[0].path;
+        let patch = thread.file_patch(number, number, path, false).await;
+        assert!(patch.unwrap().text.contains(&format!("+{word}")));
         let changed = thread.git().status().await.unwrap().changes;
         assert_eq!(changed.len(), 1);
         assert_eq!(changed[0].path, "contract.txt");

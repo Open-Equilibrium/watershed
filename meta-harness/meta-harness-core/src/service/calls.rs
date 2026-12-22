@@ -29,6 +29,14 @@ pub(super) async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Val
             to: until,
             ignore_whitespace,
         } => to(thread.diff(from, until, ignore_whitespace).await?),
+        ThreadCall::FilePatch {
+            from,
+            to: until,
+            ignore_whitespace,
+            path,
+        } => to(thread
+            .file_patch(from, until, &path, ignore_whitespace)
+            .await?),
         ThreadCall::Revert {
             turn,
             restore_files,
@@ -121,10 +129,16 @@ pub(super) async fn git_call(git: &crate::Git, call: GitCall) -> Result<Value, S
         GitCall::CreateBranch(name) => to(git.create_branch(&name).await?),
         GitCall::Init => to(git.init().await?),
         GitCall::Pull => to(git.pull().await?),
-        GitCall::BranchDiff(ignore, base) => to(git.branch_diff(ignore, base.as_deref()).await?),
-        GitCall::UncommittedDiff(ignore) => to(git.uncommitted_diff(ignore).await?),
+        GitCall::DiffFiles {
+            source,
+            ignore_whitespace,
+        } => to(git.diff_files(&source, ignore_whitespace).await?),
+        GitCall::FilePatch {
+            source,
+            file,
+            ignore_whitespace,
+        } => to(git.file_patch(&source, &file, ignore_whitespace).await?),
         GitCall::BranchCommits(base) => to(git.branch_commits(base.as_deref()).await?),
-        GitCall::CommitDiff(ignore, commit) => to(git.commit_diff(ignore, &commit).await?),
         GitCall::ResolvePullRequest(reference) => to(git.resolve_pull_request(&reference).await?),
         GitCall::CheckOutPullRequest {
             reference,

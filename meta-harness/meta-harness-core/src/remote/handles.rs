@@ -10,17 +10,17 @@ use crate::api::{self, Call, Checkout, GitCall, ProjectCall, ThreadCall};
 use crate::{
     ArtifactPage, Automation, BranchCommits, BranchPullRequests, BrowserAdjust, BrowserFile,
     BrowserViewItem, BrowserViewport, CommandOutputFrame, ContentQuery, ContentSearch, Context,
-    FileAsset, FileContents, FileEntry, FileShell, FileViewed, GitActionRequest, GitProgress,
-    GitStatus, Handoff, HandoffOption, HostResources, IssueCandidates, IssueComment, IssueDetail,
-    IssueEdit, IssueListing, IssueQuery, IssueRef, IssueScope, IssueThread, ItemId, LabelCandidate,
-    LineComment, LineCount, Lineage, LineageChanges, Listing, LocalServer, Media, ModelChoice,
-    Outgoing, Permissions, ProjectScript, PullRequestAction, PullRequestActivity,
-    PullRequestArtifacts, PullRequestAt, PullRequestDetail, PullRequestDiff, PullRequestEdit,
-    PullRequestListing, PullRequestQuery, PullRequestStack, Refs, RemoteBranches, Repository,
-    RequestId, ResolvedPullRequest, ReviewGuideState, ReviewThread, ReviewVerdict,
-    ReviewerCandidate, ServerBrowserTab, SetChoice, Snapshot, StartThread, Statistics,
-    TerminalEvent, ThreadChange, ThreadComment, ThreadEvent, ThreadSummary, ToolChanges, Turn,
-    TurnDiff, UsageLimits, Watch,
+    DiffFile, DiffFiles, DiffSource, FileAsset, FileContents, FileEntry, FilePatch, FileShell,
+    FileViewed, GitActionRequest, GitProgress, GitStatus, Handoff, HandoffOption, HostResources,
+    IssueCandidates, IssueComment, IssueDetail, IssueEdit, IssueListing, IssueQuery, IssueRef,
+    IssueScope, IssueThread, ItemId, LabelCandidate, LineComment, LineCount, Lineage,
+    LineageChanges, Listing, LocalServer, Media, ModelChoice, Outgoing, Permissions, ProjectScript,
+    PullRequestAction, PullRequestActivity, PullRequestArtifacts, PullRequestAt, PullRequestDetail,
+    PullRequestDiff, PullRequestEdit, PullRequestListing, PullRequestQuery, PullRequestStack, Refs,
+    RemoteBranches, Repository, RequestId, ResolvedPullRequest, ReviewGuideState, ReviewThread,
+    ReviewVerdict, ReviewerCandidate, ServerBrowserTab, SetChoice, Snapshot, StartThread,
+    Statistics, TerminalEvent, ThreadChange, ThreadComment, ThreadEvent, ThreadSummary,
+    ToolChanges, Turn, TurnDiff, UsageLimits, Watch,
 };
 
 fn text_path(path: &Path) -> Result<String, String> {
@@ -241,6 +241,8 @@ impl Thread {
             ThreadCall::Send { text: text.to_owned(), steer, outgoing };
         diff(from: u64, to: u64, ignore_whitespace: bool) -> TurnDiff =>
             ThreadCall::Diff { from, to, ignore_whitespace };
+        file_patch(from: u64, to: u64, path: &str, ignore_whitespace: bool) -> FilePatch =>
+            ThreadCall::FilePatch { from, to, ignore_whitespace, path: path.to_owned() };
         revert(turn: u64, restore_files: bool) -> String =>
             ThreadCall::Revert { turn, restore_files };
         set_permissions(permissions: Permissions) -> () => ThreadCall::SetPermissions(permissions);
@@ -393,14 +395,12 @@ impl Git {
         create_branch(name: &str) -> () => GitCall::CreateBranch(name.to_owned());
         init() -> () => GitCall::Init;
         pull() -> (String, String) => GitCall::Pull;
-        branch_diff(ignore_whitespace: bool, base_ref: Option<&str>) -> String =>
-            GitCall::BranchDiff(ignore_whitespace, base_ref.map(str::to_owned));
-        uncommitted_diff(ignore_whitespace: bool) -> String =>
-            GitCall::UncommittedDiff(ignore_whitespace);
+        diff_files(source: &DiffSource, ignore_whitespace: bool) -> DiffFiles =>
+            GitCall::DiffFiles { source: source.clone(), ignore_whitespace };
+        file_patch(source: &DiffSource, file: &DiffFile, ignore_whitespace: bool) -> FilePatch =>
+            GitCall::FilePatch { source: source.clone(), file: file.clone(), ignore_whitespace };
         branch_commits(base_ref: Option<&str>) -> BranchCommits =>
             GitCall::BranchCommits(base_ref.map(str::to_owned));
-        commit_diff(ignore_whitespace: bool, commit: &str) -> String =>
-            GitCall::CommitDiff(ignore_whitespace, commit.to_owned());
         resolve_pull_request(reference: &str) -> ResolvedPullRequest =>
             GitCall::ResolvePullRequest(reference.to_owned());
         check_out_pull_request(reference: &str, worktree: bool) -> (String, Option<PathBuf>) =>

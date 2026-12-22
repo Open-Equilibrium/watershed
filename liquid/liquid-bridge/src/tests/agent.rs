@@ -8,7 +8,10 @@ use meta_harness_core::Service;
 use super::t3::{Home, scripted, start, stop, until};
 use crate::api::attachments::BridgeAttachmentKind;
 use crate::api::details::BridgeLineageRelation;
-use crate::api::events::{BridgeChangeStatus, BridgeEvent, BridgeEventKind, BridgeItemKind};
+use crate::api::events::{
+    BridgeChangeStatus, BridgeDiffKind, BridgeDiffSource, BridgeEvent, BridgeEventKind,
+    BridgeItemKind,
+};
 use crate::api::git::{BridgeGitAction, BridgeGitProgressKind, BridgeReviewVerdict};
 use crate::api::host_settings::BridgeHostSettingsPatch;
 use crate::api::project_settings::{BridgeProjectAction, BridgeProjectSettingsPatch};
@@ -329,7 +332,7 @@ fn a_session_streams_diffs_reverts_and_exports_through_the_bridge() {
     send(&session, "append second");
     follow_turns(&session, 2);
 
-    let sections = session.turn_changes(2, 2, false).expect("changes");
+    let sections = session.turn_diff(2, 2, false).expect("changes").sections;
     assert_eq!(sections.len(), 1);
     assert_eq!(sections[0].repository_path, None);
     let changes = &sections[0].files;
@@ -341,7 +344,8 @@ fn a_session_streams_diffs_reverts_and_exports_through_the_bridge() {
     assert_eq!(changes[0].status, BridgeChangeStatus::Modified);
     let patch = session
         .turn_patch(1, 2, "contract.txt".to_owned(), false)
-        .expect("patch");
+        .expect("patch")
+        .text;
     assert!(patch.contains("+first") && patch.contains("+second"));
     let statistics = session.statistics().expect("statistics");
     assert_eq!(statistics.turns.len(), 2);
@@ -1035,16 +1039,20 @@ fn git_switches_commits_pulls_pushes_and_initializes_through_the_bridge() {
         Some("main")
     );
     std::fs::write(repo.join("README.md"), "bridge\nchanged\n").expect("change");
-    assert!(
-        git.uncommitted_patch("README.md".to_owned(), false)
-            .expect("patch")
-            .contains("+changed")
-    );
-    let changes = git.uncommitted_changes(false).expect("changes");
-    assert_eq!(
-        changes.iter().map(|c| c.path.as_str()).collect::<Vec<_>>(),
-        ["README.md"]
-    );
+    let uncommitted = BridgeDiffSource {
+        kind: BridgeDiffKind::WorkingTree,
+        reference: None,
+        merge_base: None,
+    };
+    let listed = git.diff_files(uncommitted, false).expect("changes");
+    let [changed] = &listed.files[..] else {
+        panic!("one changed file: {listed:?}")
+    };
+    assert_eq!(changed.path, "README.md");
+    let patch = git
+        .file_patch(listed.source, changed.clone(), false)
+        .expect("patch");
+    assert!(patch.text.contains("+changed") && !patch.cut);
     assert_eq!(git.pull().expect("pulled").len(), 2);
 
     let (sender, receiver) = mpsc::channel();

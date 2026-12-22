@@ -1326,6 +1326,8 @@ class FakeSession with CallHooks, HeldOpen implements SessionBackend {
   List<BridgeTurn> turnList = [];
   List<BridgeFileChange> changes = [];
   List<BridgeDiffSection> repositoryChanges = [];
+  bool incomplete = false;
+  Set<String> cut = {};
   Map<String, String> patches = {};
   BridgeThreadTools? tools;
   List<BridgeInstructionSource> instructionSources = const [];
@@ -1464,28 +1466,28 @@ class FakeSession with CallHooks, HeldOpen implements SessionBackend {
   }
 
   @override
-  Future<List<BridgeDiffSection>> turnChanges(
+  Future<BridgeTurnDiff> turnDiff(
     int from,
     int to, {
     required bool hideWhitespace,
   }) async {
     calls.add('changes $from..$to');
-    return [
-      if (changes.isNotEmpty)
-        BridgeDiffSection(name: '', folder: '', files: changes),
-      ...repositoryChanges,
-    ];
+    return .new(
+      sections: [
+        if (changes.isNotEmpty) .new(name: '', folder: '', files: changes),
+        ...repositoryChanges,
+      ],
+      incomplete: incomplete,
+    );
   }
 
   @override
-  Future<String> turnPatch(
+  Future<BridgeFilePatch> turnPatch(
     int from,
     int to,
     String path, {
     required bool hideWhitespace,
-  }) async {
-    return patches[path] ?? '';
-  }
+  }) async => .new(text: patches[path] ?? '', cut: cut.contains(path));
 
   @override
   Future<String> revert(int turn, {required bool restoreFiles}) async {
@@ -2143,6 +2145,9 @@ class FakeGit with CallHooks implements GitBackend {
   ];
   Object? refError;
   List<BridgeFileChange> branchFiles = [];
+  String? mergeBase;
+  bool incomplete = false;
+  Set<String> cut = {};
   BridgeBranchCommits commits = const BridgeBranchCommits(
     commits: [],
     truncated: false,
@@ -2266,15 +2271,31 @@ class FakeGit with CallHooks implements GitBackend {
   }
 
   @override
-  Future<List<BridgeFileChange>> uncommittedChanges({
+  Future<BridgeDiffFiles> diffFiles(
+    BridgeDiffSource source, {
     required bool hideWhitespace,
-  }) async => changes;
+  }) async {
+    calls.add('files of ${source.kind.name} ${source.reference}');
+    return .new(
+      files: source.kind == .workingTree ? changes : branchFiles,
+      source: .new(
+        kind: source.kind,
+        reference: source.reference,
+        mergeBase: mergeBase,
+      ),
+      incomplete: incomplete,
+    );
+  }
 
   @override
-  Future<String> uncommittedPatch(
-    String path, {
+  Future<BridgeFilePatch> filePatch(
+    BridgeDiffSource source,
+    BridgeFileChange file, {
     required bool hideWhitespace,
-  }) async => patches[path] ?? '';
+  }) async {
+    calls.add('patch of ${file.path} since ${source.mergeBase}');
+    return .new(text: patches[file.path] ?? '', cut: cut.contains(file.path));
+  }
 
   @override
   Future<BridgeResolvedPullRequest> resolvePullRequest(String reference) async {
@@ -2314,42 +2335,10 @@ class FakeGit with CallHooks implements GitBackend {
   }
 
   @override
-  Future<List<BridgeFileChange>> branchChanges({
-    required bool hideWhitespace,
-    String? baseRef,
-  }) async {
-    calls.add('branch changes base=$baseRef');
-    return branchFiles;
-  }
-
-  @override
-  Future<String> branchPatch(
-    String path, {
-    required bool hideWhitespace,
-    String? baseRef,
-  }) async => patches[path] ?? '';
-
-  @override
   Future<BridgeBranchCommits> branchCommits(String? baseRef) async {
     await hook('commits');
     return commits;
   }
-
-  @override
-  Future<List<BridgeFileChange>> commitFiles(
-    String commit, {
-    required bool hideWhitespace,
-  }) async {
-    calls.add('commit files $commit');
-    return branchFiles;
-  }
-
-  @override
-  Future<String> commitPatch(
-    String commit,
-    String path, {
-    required bool hideWhitespace,
-  }) async => patches[path] ?? '';
 
   @override
   Future<BridgePullRequestDetail> pullRequest(int number) async {

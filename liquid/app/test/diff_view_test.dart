@@ -140,6 +140,82 @@ void main() {
     },
   );
 
+  testWidgets('a cut file says so below its lines and still opens', (
+    tester,
+  ) async {
+    const patch = '@@ -1 +1 @@\n+the first line\n';
+    final session = FakeSession()
+      ..incomplete = true
+      ..cut = {'big.txt', 'gone.txt'};
+    await show(
+      tester,
+      turns: twoTurns,
+      changes: [
+        fileOf('big.txt', added: 28000),
+        fileOf('gone.txt', status: .deleted, removed: 28000),
+        fileOf('small.txt'),
+      ],
+      patches: {'big.txt': patch, 'gone.txt': patch, 'small.txt': patch},
+      session: session,
+    );
+    expectOne(find.textContaining('Some changes may be missing here'));
+    expect(containing('the first line'), findsNWidgets(3));
+    expect(
+      find.text('This file is too large to show in full.'),
+      findsNWidgets(2),
+    );
+    final view = tester.widget<DiffView>(find.byType(DiffView));
+    expect(view.state.thread.diff.changed.value, hasLength(3));
+
+    await tap(tester, find.text('Open file'));
+    expect(view.state.thread.session, isNotNull);
+    expectNone(find.byType(DiffView));
+    expect(find.text('big.txt'), findsWidgets);
+  });
+
+  testWidgets('only the files in view load their text, each from the commit '
+      'their list was made against', (tester) async {
+    final git = FakeGit(status: gitStatusOf(branch: 'feature'))
+      ..mergeBase = 'abc'
+      ..branchFiles = [
+        for (var n = 100; n < 300; n++) fileOf('file$n.txt', added: 30),
+      ];
+    await show(
+      tester,
+      turns: twoTurns,
+      session: FakeSession()..gitBackend = git,
+    );
+    await chooseScope(tester, 'Latest turn', 'Changes');
+    expectOne(find.text('200 files · +6000 −0'));
+    final read = git.calls.where((call) => call.startsWith('patch of'));
+    expect(read, contains('patch of file100.txt since abc'));
+    expect(read.length, lessThan(20));
+  });
+
+  test(
+    'a file of another repository opens only inside the thread’s folder',
+    () {
+      final thread = SessionState(FakeAgentHost()).thread..root = '/p';
+      final file = fileOf('a.txt');
+      expect(thread.openablePath(file), 'a.txt');
+      expect(thread.openablePath(fileOf('../web/a.txt')), isNull);
+      expect(thread.openablePath(fileOf('a.txt', status: .deleted)), isNull);
+      BridgeRepository at(String cwd) => .new(
+        name: 'api',
+        repositoryPath: cwd,
+        cwd: cwd,
+        isRepository: true,
+        changedFiles: 1,
+        insertions: 1,
+        deletions: 0,
+      );
+      thread.diff.shownRepository = at('/p/api');
+      expect(thread.openablePath(file), 'api/a.txt');
+      thread.diff.shownRepository = at('/other');
+      expect(thread.openablePath(file), isNull);
+    },
+  );
+
   testWidgets(
     'Changes compares the branch with the base picked in its header',
     (tester) async {
@@ -164,7 +240,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         project.session.gitBackend.calls,
-        contains('branch changes base=develop'),
+        contains('files of branch develop'),
       );
       expectOne(find.text('develop'));
     },
@@ -197,7 +273,7 @@ void main() {
 
     expect(
       project.session.gitBackend.calls,
-      contains('commit files abcdef1234567890'),
+      contains('files of commit abcdef1234567890'),
     );
     expectOne(find.text('Add the form'));
     expect(find.text('feature.txt'), findsWidgets);
@@ -444,7 +520,7 @@ void main() {
     await tap(tester, find.byType(Switch));
     expect(
       project.session.gitBackend.calls,
-      contains('branch changes base=origin/main'),
+      contains('files of branch origin/main'),
     );
 
     await tap(tester, find.text('origin/main'));

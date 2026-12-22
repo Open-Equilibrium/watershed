@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../controls.dart';
 import '../highlight.dart';
 import '../rust/api/events.dart';
 import '../rust/api/session.dart';
@@ -17,7 +18,7 @@ import 'review_comment_views.dart';
 import 'review_comments.dart';
 import 'diff_settings.dart';
 
-typedef FilePatch = ({List<DiffLine> lines, String? note});
+typedef FilePatch = ({List<DiffLine> lines, String? note, VoidCallback? open});
 
 void scrollToFile(
   State state,
@@ -156,6 +157,8 @@ class _StackedDiffState extends State<StackedDiff> {
   final _requested = <String, int>{};
   final _loaded = <String, _Patch>{};
 
+  static const _mostWaiting = 40;
+
   _Patch? _current(BridgeFileChange change) {
     final patch = _loaded[change.path];
     return patch?.generation == widget.generation ? patch : null;
@@ -208,11 +211,13 @@ class _StackedDiffState extends State<StackedDiff> {
   int _bodyCount(BridgeFileChange change) {
     if (widget.collapsed.contains(change.path)) return 0;
     final patch = _current(change);
-    if (patch == null || patch.result.note != null) return 1;
-    return widget.settings.layout == DiffLayout.split
-        ? patch.split.length
-        : patch.result.lines.length;
+    if (patch == null) return 1;
+    return _lineCount(patch) + (patch.result.note == null ? 0 : 1);
   }
+
+  int _lineCount(_Patch patch) => widget.settings.layout == DiffLayout.split
+      ? patch.split.length
+      : patch.result.lines.length;
 
   Widget _rowAt(BuildContext context, int index) {
     var at = index;
@@ -237,13 +242,26 @@ class _StackedDiffState extends State<StackedDiff> {
     final patch = _current(change);
     if (patch == null) {
       _requestLoad(change);
-      return const SizedBox.shrink();
+      final lines = (change.added + change.removed).clamp(1, _mostWaiting);
+      return SizedBox(height: lines * UnifiedLineRow.heightIn(context));
     }
-    final note = patch.result.note;
-    if (note != null) {
+    if (at == _lineCount(patch)) {
+      final open = patch.result.open;
       return Padding(
         padding: const EdgeInsets.all(WsMetrics.space3),
-        child: Text(note, style: Theme.of(context).textTheme.bodySmall),
+        child: Row(
+          spacing: WsMetrics.space3,
+          children: [
+            Flexible(
+              child: Text(
+                patch.result.note!,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+            if (open != null)
+              SecondaryButton(label: 'Open file', onPressed: open),
+          ],
+        ),
       );
     }
     return _Row(
