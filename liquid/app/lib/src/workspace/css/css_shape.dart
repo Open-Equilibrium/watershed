@@ -270,6 +270,7 @@ final class TextShaper {
       }
       if (found.containsKey(code)) continue;
       final pick = ink.fonts.pick(style.faces, code, emoji: emoji);
+      if (ink.fonts.misses(pick.families, code)) continue;
       final metrics = _metricsOf(
         style,
         code: code,
@@ -286,34 +287,21 @@ final class TextShaper {
     return found;
   }
 
-  (double, double) _drift(String text, CssStyle style, Set<int> strangers) {
-    if (text.isEmpty || !ink.fonts.isSystem(style.faces)) return (0, 0);
+  Drift _drift(String text, CssStyle style, Set<int> strangers) {
+    if (text.isEmpty || !ink.fonts.isSystem(style.faces)) return undrifted;
     if (_drifts.length > maxShapes) _drifts.clear();
-    bool odd(int code) => strangers.contains(code);
     final own = [
       for (final code in text.runes)
-        if (!odd(code)) String.fromCharCode(code),
+        if (!strangers.contains(code)) String.fromCharCode(code),
     ];
-    final others = [
-      for (final letter
-          in strangers.isEmpty ? const <String>[] : text.characters)
-        if (odd(letter.runes.first) && tracksOf(letter.runes.first) == indian)
-          letter,
+    final drifts = [
+      for (final letter in own)
+        if (letter.codeUnitAt(0) > 0x20 && letter.codeUnitAt(0) <= 0x2100)
+          _rounding(letter, style, CssFonts.systemUnits, strange: false),
     ];
-    double mean(List<String> letters, double units, {bool strange = false}) {
-      final drifts = [
-        for (final letter in letters)
-          if (letter.codeUnitAt(0) > 0x20 && letter.codeUnitAt(0) <= 0x2100)
-            _rounding(letter, style, units, strange: strange),
-      ];
-      return drifts.isEmpty
-          ? 0
-          : drifts.reduce((sum, one) => sum + one) / letters.length;
-    }
-
     return (
-      mean(own, CssFonts.systemUnits),
-      mean(others, CssFonts.indianUnits, strange: true),
+      drifts.isEmpty ? 0 : drifts.reduce((sum, one) => sum + one) / own.length,
+      (letter) => _rounding(letter, style, CssFonts.indianUnits, strange: true),
     );
   }
 
@@ -329,12 +317,20 @@ final class TextShaper {
       final font = style
           .text(ink.fonts, code: letter.runes.first, strange: strange)
           .copyWith(fontSize: units, letterSpacing: 0, wordSpacing: 0);
-      final wide = _set([(letter, font)])
-          .getBoxesForRange(0, letter.length)
-          .fold(0.0, (sum, box) => sum + box.right - box.left);
-      return (wide.roundToDouble() - wide) / units;
+      double wide(String part) =>
+          _set([(part, font)])
+              .getBoxesForRange(0, part.length)
+              .fold(0.0, (sum, box) => sum + box.right - box.left);
+      final whole = wide(letter);
+      final base = String.fromCharCode(letter.runes.first);
+      final parts = letter.runes.length > 1 && isSigned(letter)
+          ? wide(base)
+          : 0.0;
+      return (_whole(parts) + _whole(whole - parts) - whole) / units;
     }();
   }
+
+  static double _whole(double units) => (units + 1 / 64).roundToDouble();
 
   TextSpan written(String text, CssStyle style, TextStyle look) {
     final strangers = _strangers(text, style).keys.toSet();

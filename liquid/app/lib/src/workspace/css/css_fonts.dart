@@ -239,11 +239,37 @@ final class CssFonts {
   static const _sampled = 100.0;
   static const _sample = 'mmmmiiiiilW0';
 
+  static (double, double, double) _boxed(String family, String sample) {
+    final made = _made(family, last, sample: sample);
+    final line = made.computeLineMetrics().first;
+    made.dispose();
+    return (line.width, line.ascent, line.descent);
+  }
+
   static double _wide(
     String family,
     String other, {
     String? feature,
     String sample = _sample,
+    double apart = 0,
+  }) {
+    final made = _made(
+      family,
+      other,
+      feature: feature,
+      sample: sample,
+      apart: apart,
+    );
+    final width = made.maxIntrinsicWidth;
+    made.dispose();
+    return width;
+  }
+
+  static ui.Paragraph _made(
+    String family,
+    String other, {
+    required String sample,
+    String? feature,
     double apart = 0,
   }) {
     final builder = ui.ParagraphBuilder(ui.ParagraphStyle())
@@ -257,11 +283,8 @@ final class CssFonts {
         ),
       )
       ..addText(sample);
-    final made = builder.build()
+    return builder.build()
       ..layout(const ui.ParagraphConstraints(width: double.infinity));
-    final width = made.maxIntrinsicWidth;
-    made.dispose();
-    return width;
   }
 
   static final _gaps = <(String, String), int>{};
@@ -300,6 +323,19 @@ final class CssFonts {
         (other) => _wide(family, other, sample: sample) == wide,
       );
     }();
+  }
+
+  bool lacks(String family, int code) =>
+      code >= 0x2000 && _lettered(code) && !_covers(family, code);
+
+  static final _missed = <(String, int), bool>{};
+
+  bool misses(List<String> families, int code) {
+    if (code < 0x370 || isCommon(code)) return false;
+    if (_missed.length > maxShapes) _missed.clear();
+    final first = families.first;
+    return _missed[(first, code)] ??=
+        _boxed(first, String.fromCharCode(code)) == _boxed(first, '\uffff');
   }
 
   String? tracksFor(int code) =>
@@ -347,7 +383,10 @@ final class CssFonts {
   String _named(String family) => _spelled[family.toLowerCase()] ?? family;
 
   bool varies(List<Object?> faces, String text) =>
-      text.runes.any(isSymbol) || ranged(faces) || _defers(faces, text);
+      text.runes.any(isSymbol) ||
+      ranged(faces) ||
+      _defers(faces, text) ||
+      text.runes.any((code) => misses(pick(faces, code).families, code));
 
   bool _defers(List<Object?> faces, String text) {
     final first = pick(faces, 0x20).families.first;
