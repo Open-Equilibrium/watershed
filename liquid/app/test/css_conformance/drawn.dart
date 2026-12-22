@@ -1,4 +1,5 @@
-import 'package:flutter/rendering.dart';
+import 'dart:ui';
+
 import 'package:liquid/src/workspace/css/css_box.dart';
 import 'package:liquid/src/workspace/css/css_geometry.dart';
 import 'package:liquid/src/workspace/css/css_lines.dart';
@@ -7,10 +8,8 @@ import 'package:liquid/src/workspace/css/css_shape.dart';
 
 import 'cases.dart';
 
-Rect boundsOf(Box root, Box box, [Rect? inner]) => MatrixUtils.transformRect(
-  placeOf(root, box),
-  inner ?? Offset.zero & box.size,
-);
+Rect boundsOf(Box root, Box box, [Rect? inner]) =>
+    placed(root, box, inner ?? Offset.zero & box.size);
 
 typedef Shown = ({String tag, Box? box});
 
@@ -75,7 +74,7 @@ final class _Words {
           part.rect.bottom,
         );
         var host = pieces[part.piece].host;
-        while (host.tag.startsWith('#table') && host.parent != null) {
+        while (host.tag.startsWith('#') && host.parent != null) {
           host = host.parent!;
         }
         _add(lines.putIfAbsent(host, () => []), bounds(text, rect));

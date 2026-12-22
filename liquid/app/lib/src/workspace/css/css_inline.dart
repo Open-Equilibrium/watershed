@@ -31,13 +31,24 @@ final class Unit {
 }
 
 typedef Sizes = double Function(int piece);
+typedef Floating = double Function(
+  int piece,
+  int at,
+  double x, {
+  required bool filled,
+});
 
 final class Line {
-  Line(this.units, this.width, {this.forced = false});
+  Line(this.units, this.width, {this.forced = false, this.left = 0, this.room});
 
   final List<Unit> units;
   final double width;
   final bool forced;
+  final double left;
+  final double? room;
+
+  Line at(double left, double room) =>
+      Line(units, width, forced: forced, left: left, room: room);
 }
 
 List<Unit> unitsOf(List<Piece> pieces, TextShaper shaper) {
@@ -220,23 +231,41 @@ final class LineBreaker {
     return made;
   }
 
-  int _lineEnd(int start, double room, {required bool least}) {
+  bool ends(int at) => at >= _units.length;
+
+  (int, Line) next(int start, double room, Floating floated) {
+    final end = _lineEnd(start, room, least: false, floated: floated);
+    return (end, _line(start, end));
+  }
+
+  int _lineEnd(
+    int start,
+    double room, {
+    required bool least,
+    Floating? floated,
+  }) {
+    var wide = room;
     var x = 0.0;
     var filled = false;
     int? fit;
     for (var at = start; at < _units.length; at++) {
       final unit = _units[at];
       final kind = pieces[unit.piece].kind;
+      if (kind == PieceKind.float) {
+        if (fit == at) fit = at + 1;
+        if (floated != null) wide = floated(unit.piece, at, x, filled: filled);
+        continue;
+      }
       if (kind == PieceKind.close && fit == at) {
         fit = at + 1;
         x += _wide(unit, x);
         continue;
       }
-      final wide = _wide(unit, x);
-      if (x + wide > room + _slack && !unit.forced) {
+      final long = _wide(unit, x);
+      if (x + long > wide + _slack && !unit.forced) {
         if (fit != null) return fit;
         if (_tears(unit, least: least)) {
-          final cut = _torn(unit, room - x, some: !filled);
+          final cut = _torn(unit, wide - x, some: !filled);
           if (cut <= unit.from) return at;
           if (cut < unit.to && unit.width > 0) {
             _tear(at, cut);
@@ -244,7 +273,7 @@ final class LineBreaker {
           }
         }
       }
-      x += wide + unit.space;
+      x += long + unit.space;
       filled = filled || pieces[unit.piece].fills;
       if (unit.forced) return _closed(at + 1);
       if (unit.ends) fit = at + 1;

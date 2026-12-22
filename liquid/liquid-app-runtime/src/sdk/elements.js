@@ -11,6 +11,7 @@ const nodeOf = (element) => {
 };
 const boxOf = (node) => track(node).box ?? NONE;
 const rect = ([x, y, width, height]) => ({ x, y, width, height, left: x, top: y, right: x + width, bottom: y + height });
+const onPage = ([x, y, ...size]) => rect([x - page.x, y - page.y, ...size]);
 
 function ask(node, what, ...given) {
   if (node.order >= 0) view.asks.push([track(node).id, what, ...given]);
@@ -37,6 +38,8 @@ function laid(boxes) {
   if (known.size === 0) return;
   for (const node of view.order) if (known.has(node.id)) node.box = known.get(node.id);
   view.look = view.observers.size > 0;
+  const [x, y] = known.get(0) ?? [page.x, page.y];
+  seen({ x, y });
 }
 
 function notify() {
@@ -69,7 +72,7 @@ class AppElement {
   contains(other) {
     return other ? inside(nodeOf(other), this.#node) : false;
   }
-  getBoundingClientRect() { return rect(boxOf(this.#node)); }
+  getBoundingClientRect() { return onPage(boxOf(this.#node)); }
   get scrollLeft() { return boxOf(this.#node)[SCROLL_X]; }
   set scrollLeft(left) { scroll(this.#node, left, null, false); }
   get scrollTop() { return boxOf(this.#node)[SCROLL_Y]; }
@@ -91,6 +94,11 @@ class AppElement {
     }
     ask(this.#node, "reveal", block, inline, smoothly(behavior));
   }
+  get width() { return this.#node.type === "canvas" ? sizeOf(this.#node)[0] : this.offsetWidth; }
+  get height() { return this.#node.type === "canvas" ? sizeOf(this.#node)[1] : this.offsetHeight; }
+  set width(_) { throw new Error("write width and height on the element, for example <canvas width={size}>"); }
+  set height(_) { this.width = 0; }
+  getContext(kind) { return penOf(this.#node, kind); }
   click() { press(this.#node, {}); }
   focus() { ask(this.#node, "focus"); }
   blur() { ask(this.#node, "blur"); }
@@ -105,7 +113,8 @@ const ABSENT = {
   innerText: "keep the text in state", closest: "use event.currentTarget, or data- attributes", matches: "compare id, className or dataset",
   querySelector: "give the element its own ref", querySelectorAll: "give each element its own ref", children: "give each element its own ref",
   addEventListener: "use a prop such as onKeyDown", appendChild: "render the element", animate: "use @keyframes or transition",
-  getContext: "use <canvas draw>", files: "Apps read files only through Liquid; keep them in a file() field", submit: "use requestSubmit()",
+  files: "Apps read files only through Liquid; keep them in a file() field", submit: "use requestSubmit()",
+  toDataURL: "Apps cannot read pixels", toBlob: "Apps cannot read pixels",
 };
 for (const [name, hint] of Object.entries(ABSENT)) {
   const missing = () => { throw new Error(`an App element has no ${name}; ${hint}`); };
@@ -169,7 +178,7 @@ globalThis.IntersectionObserver = class IntersectionObserver extends Observer {
     const area = box[2] * box[3];
     const ratio = !isIntersecting ? 0 : area > 0 ? Math.min(1, seen[2] * seen[3] / area) : 1;
     const passed = this.#steps.filter((step) => ratio >= step).length;
-    const intersectionRect = rect(isIntersecting ? seen : NONE);
-    return { state: `${isIntersecting} ${isIntersecting ? passed : 0}`, entry: { isIntersecting, intersectionRatio: ratio, boundingClientRect: rect(box), intersectionRect } };
+    const intersectionRect = onPage(isIntersecting ? seen : NONE);
+    return { state: `${isIntersecting} ${isIntersecting ? passed : 0}`, entry: { isIntersecting, intersectionRatio: ratio, boundingClientRect: onPage(box), intersectionRect } };
   }
 };

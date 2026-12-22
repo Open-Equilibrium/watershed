@@ -1,0 +1,149 @@
+=== columns-count-and-width
+.page > * { margin-bottom: 8px; background: #eee; }
+.two { column-count: 2; }
+.wide { column-width: 90px; }
+.both { columns: 3 120px; column-gap: 10px; }
+p { margin: 0; }
+---
+<div className="page">
+  <div className="two">One paragraph of words that runs over from the first column to the second one when it has filled it.</div>
+  <div className="wide"><p>As many columns as fit with ninety pixels each.</p><p>And a second paragraph here to fill them.</p></div>
+  <div className="both"><p>Never more than three of them.</p><p>At least this wide.</p></div>
+</div>
+
+=== columns-balance-blocks paint=5
+.cols { columns: 3; column-gap: 12px; }
+.cols div { height: 30px; margin-bottom: 6px; background: #9cf; }
+.cols .tall { height: 70px; background: #fc9; }
+---
+<div className="page"><div className="cols"><div /><div /><div className="tall" /><div /><div /><div /><div /></div></div>
+
+=== columns-avoid-inside paint=5
+.cols { columns: 2; column-gap: 16px; }
+.card { break-inside: avoid; border: 1px solid #333; padding: 6px; margin: 0 0 10px; background: #dfd; }
+h3 { margin: 0 0 4px; font-size: 16px; }
+p { margin: 0; }
+---
+<div className="page"><div className="cols">
+  <div className="card"><h3>First</h3><p>With a few words in it.</p></div>
+  <div className="card"><h3>Second</h3><p>With a few more words in it so that it gets taller.</p></div>
+  <div className="card"><h3>Third</h3><p>Short.</p></div>
+  <div className="card"><h3>Fourth</h3><p>The last one of them all.</p></div>
+</div></div>
+
+=== columns-rule-and-gap paint=5
+.cols { column-count: 3; column-gap: 30px; column-rule: 3px solid #c33; }
+.dash { column-count: 2; column-rule: 2px dashed #36c; margin-top: 10px; }
+.cols div { height: 20px; background: #9cf; }
+---
+<div className="page">
+  <div className="cols"><div /><div /><div /><div /></div>
+  <div className="dash"><div>One word</div><div>and another</div></div>
+  <div className="cols"><div /></div>
+</div>
+
+=== columns-span-all paint=5
+.cols { columns: 2; column-gap: 10px; }
+.cols p { margin: 0 0 6px; background: #eee; }
+h2 { column-span: all; margin: 4px 0; font-size: 18px; background: #fc9; }
+---
+<div className="page"><div className="cols">
+  <p>Before the heading are two paragraphs.</p><p>This is the second one.</p>
+  <h2>Across both columns</h2>
+  <p>After it the columns begin again.</p><p>And they balance on their own.</p>
+</div></div>
+
+=== columns-breaks
+.cols { columns: 3; column-gap: 10px; }
+.cols p { margin: 0 0 8px; background: #dde; }
+.new { break-before: column; }
+h3 { break-after: avoid; margin: 0; font-size: 16px; }
+---
+<div className="page"><div className="cols">
+  <p>First column only.</p><p className="new">Second begins here.</p><h3>Kept</h3><p>with what follows it in the column.</p><p className="new">Third.</p>
+</div></div>
+
+=== columns-orphans-widows
+.cols { columns: 2; column-gap: 10px; }
+.free { orphans: 1; widows: 1; }
+p { margin: 0 0 6px; background: #eee; }
+---
+<div className="page">
+  <div className="cols"><p>Three lines are in this short paragraph of words here.</p><p>And another that has lines enough to be cut in two pieces.</p></div>
+  <div className="cols free"><p>Three lines are in this short paragraph of words here.</p><p>And another that has lines enough to be cut in two pieces.</p></div>
+</div>
+
+=== columns-split-box paint=5
+.cols { columns: 2; column-gap: 20px; }
+.box { background: #cfc; border: 2px solid #363; padding: 5px; margin: 8px 0; }
+---
+<div className="page"><div className="cols"><div className="box">The frame of a box that is cut stays open where the column ends, and the words go on in the next.</div><div className="box">Another one.</div></div></div>
+
+=== columns-fixed-height
+.cols { columns: 100px; height: 60px; column-gap: 10px; background: #eee; }
+.auto { column-fill: auto; }
+.page > div + div { margin-top: 10px; }
+---
+<div className="page">
+  <div className="cols">Few words are balanced.</div>
+  <div className="cols auto">Few words are not balanced but fill the first.</div>
+</div>
+
+=== columns-positioned paint=5
+.cols { columns: 2; column-gap: 10px; }
+.item { position: relative; height: 30px; margin-bottom: 6px; background: #9cf; }
+.dot { position: absolute; right: 4px; top: 4px; width: 8px; height: 8px; background: #c33; }
+---
+<div className="page"><div className="cols"><div className="item"><i className="dot" /></div><div className="item"><i className="dot" /></div><div className="item"><i className="dot" /></div><div className="item"><i className="dot" /></div></div></div>
+
+=== columns-list paint=5
+.cols { columns: 2; column-gap: 24px; margin: 0; padding-left: 28px; }
+li { margin-bottom: 4px; }
+---
+<div className="page"><ol className="cols" start={3}><li>First of the items</li><li>Second</li><li>Third</li><li>Fourth item</li><li>Fifth</li></ol></div>
+
+=== columns-nested-and-clipped paint=5
+.cols { columns: 2; column-gap: 20px; }
+.inner { columns: 2; column-gap: 8px; background: #eef; }
+.inner div { height: 24px; margin-bottom: 4px; background: #9cf; }
+.round { overflow: hidden; border-radius: 12px; height: 60px; background: #fc9; margin-bottom: 8px; }
+.round i { display: block; width: 40px; height: 80px; background: #c33; }
+.turned { transform: rotate(10deg); width: 60px; height: 30px; margin: 10px; background: #393; }
+---
+<div className="page"><div className="cols">
+  <div className="inner"><div /><div /><div /></div>
+  <div className="round"><i /></div><div className="turned" /><div className="round"><i /></div>
+</div></div>
+
+=== columns-images paint=5
+.cols { columns: 3 80px; column-gap: 8px; }
+.cols img { width: 100%; display: block; margin-bottom: 8px; }
+.cols .tall { height: 120px; }
+---
+<div className="page"><div className="cols"><img src="photo.png" /><img className="tall" src="photo.png" /><img src="photo.png" /><img src="photo.png" /><img src="photo.png" /></div></div>
+
+=== columns-one-and-inline
+.one { columns: 1; }
+.block { column-width: 100px; display: inline-block; }
+.flex { display: flex; columns: 2; }
+.none { columns: auto; }
+p { margin: 0; }
+---
+<div className="page"><div className="one"><p>One column.</p></div><div className="flex"><p>Two</p><p>items</p></div><div className="none">None here</div></div>
+
+=== columns-cards-with-shadows paint=5
+.cols { column-count: 3; column-gap: 24px; padding: 20px; }
+.card { break-inside: avoid; background: #fff; box-shadow: 0 4px 0 4px #c33; margin-bottom: 24px; border-radius: 6px; height: 50px; }
+.card.b { height: 80px; position: relative; top: -4px; }
+.long { box-shadow: 0 0 0 6px #393; background: #cfc; height: 130px; }
+---
+<div className="page"><div className="cols"><div className="card" /><div className="card b" /><div className="card" /><div className="card b" /><div className="long" /></div></div>
+
+=== columns-with-floats-and-tables
+.cols { columns: 2; column-gap: 20px; }
+.in { float: left; width: 40px; height: 40px; background: #9cf; }
+td { padding: 2px; border: 1px solid #333; }
+table { border-collapse: collapse; }
+p { margin: 0 0 8px; }
+---
+<div className="page"><div className="cols"><div className="in" /><p>Words next to a float here.</p><p>More words follow.</p><table><tbody><tr><td>a</td><td>b</td></tr><tr><td>c</td><td>d</td></tr></tbody></table></div></div>

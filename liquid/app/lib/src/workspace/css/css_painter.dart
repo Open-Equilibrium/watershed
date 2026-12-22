@@ -6,6 +6,7 @@ import 'css_border.dart';
 import 'css_box.dart';
 import 'css_kinds.dart';
 import 'css_clip.dart';
+import 'css_columns.dart';
 import 'css_content.dart';
 import 'css_control.dart';
 import 'css_decor.dart';
@@ -23,6 +24,10 @@ final class ScenePainter {
   ScenePainter(this.content);
 
   final ContentPainter content;
+
+  Slice? _inColumn;
+
+  bool _shown(Box box) => _inColumn?.starts(box) ?? true;
 
   AppInk get ink => content.ink;
 
@@ -114,6 +119,7 @@ final class ScenePainter {
     if (style.blend == null &&
         box.children.isEmpty &&
         box.drawing == null &&
+        box.bitmap == null &&
         box.tag != 'img' &&
         paintsOf(style) == 1 &&
         controlOf(box) == null &&
@@ -211,8 +217,21 @@ final class ScenePainter {
     _content(context, at, box);
   }
 
+  Record _record(Box box) {
+    final slice = _inColumn;
+    if (!identical(slice?.strip, box)) {
+      return box.record ??= recordOf(box, content);
+    }
+    final records = box.columns!.records;
+    if (box.record == null) {
+      box.record = (self: const [], flow: const []);
+      records.clear();
+    }
+    return records[slice!.column] ??= recordOf(box, content, slice);
+  }
+
   void _content(PaintingContext context, Offset at, Box box) {
-    final record = box.record ??= recordOf(box, content);
+    final record = _record(box);
     final layers = box.style.deepens
         ? box.layers.where((layer) => !identical(layer.parent, box))
         : box.layers;
@@ -277,16 +296,42 @@ final class ScenePainter {
       }
       if (identical(up, owner)) break;
     }
+    if (_inColumn case final slice? when identical(slice.strip, owner)) {
+      switch (slice.of(layer)) {
+        case Part.none:
+          return;
+        case Part.some:
+          clips.insert(0, slice.band);
+        case Part.all:
+      }
+    }
     final place = layer.global - start + stuck(layer);
     _clipped(
       context,
       at,
       clips,
       layer.heavy,
-      (context) => layer.stacks
+      (context) => layer.columns != null
+          ? _columns(context, at + place, layer, layer.columns!)
+          : layer.stacks
           ? _context(context, at + place, layer)
           : _content(context, at + place, layer),
     );
+  }
+
+  void _columns(
+    PaintingContext context,
+    Offset at,
+    Box strip,
+    ColumnStrip columns,
+  ) {
+    paintRules(context.canvas, ink, at, strip);
+    final outside = _inColumn;
+    for (var column = 0; column < columns.used; column++) {
+      _inColumn = Slice(strip, column);
+      _content(context, at + columns.offset(column), strip);
+    }
+    _inColumn = outside;
   }
 
   void _live(PaintingContext context, Offset at, Live entry) {
@@ -296,7 +341,7 @@ final class ScenePainter {
     if (box.kit == null || box.tag == 'select') {
       content.content(context.canvas, at, box);
     }
-    if (box.child case final child? when box.isWidget) {
+    if (box.child case final child? when box.isWidget && _shown(box)) {
       context.paintChild(child, at + box.fieldRect.topLeft);
     }
   }

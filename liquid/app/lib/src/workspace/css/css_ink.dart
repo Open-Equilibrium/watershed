@@ -9,15 +9,18 @@ import 'css_limits.dart';
 typedef ImageSource = ui.Image? Function(String name);
 
 final class AppInk {
-  AppInk({required this.fonts, required this.images});
+  AppInk({required this.fonts, required this.images, this.settled = _always});
 
   CssFonts fonts;
   final ImageSource images;
+  final bool Function(String name) settled;
   double ratio = 1;
   var _dashes = maxDashes;
   var _tilePixels = maxTilePixels;
   var _marks = maxMarks;
   var _filterLayers = maxFilterLayers;
+
+  static bool _always(String name) => true;
 
   void renew() {
     _dashes = maxDashes;

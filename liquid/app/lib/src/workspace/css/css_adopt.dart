@@ -11,6 +11,7 @@ void adopt(Box old, Box next, double now) {
     ..pulled = old.pulled
     ..motion = old.motion
     ..drawing = old.drawing
+    ..bitmap = old.bitmap
     ..child = old.child;
   if (next.shape && same(old.props, next.props)) {
     next.shapeCache = old.shapeCache;
@@ -81,6 +82,7 @@ bool keepLayout(Box old, Box next) {
       ..border = a.border
       ..padding = a.padding
       ..inset = a.inset
+      ..columns = a.columns
       ..lines = a.lines
       ..node = a.node;
     if (a.layout case final layout?) {

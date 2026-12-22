@@ -1,4 +1,5 @@
 import 'css_box.dart';
+import 'css_columns.dart';
 import 'css_kinds.dart';
 import 'css_layers.dart';
 import 'css_marker.dart';
@@ -72,8 +73,51 @@ final class _Builder implements BoxMaker {
       return box;
     }
     if (tag == 'meter' || tag == 'progress') return box;
-    isTable(box.base) ? _tables.make(box, children) : fill(box, children);
+    if (isTable(box.base)) {
+      _tables.make(box, children);
+    } else if (_columned(box)) {
+      _columns(box, children);
+    } else {
+      fill(box, children);
+    }
     return box;
+  }
+
+  bool _columned(Box box) =>
+      isColumned(box.base) &&
+      !box.base.display.endsWith('flex') &&
+      !box.base.display.endsWith('grid');
+
+  void _columns(Box box, List<Object?> children) {
+    var group = <Object?>[];
+    void close() {
+      if (group.any((child) => child is Json || '$child'.trim().isNotEmpty)) {
+        final look = box.base.inherited;
+        final outer = Box(
+          columnsTag,
+          const {},
+          CssStyle({...look, 'display': 'block'}),
+        );
+        final strip = Box(stripTag, {
+          for (final name in const ['start', 'reversed'])
+            name: ?box.props[name],
+        }, CssStyle({...look, 'display': 'block'}));
+        fill(strip, group);
+        _adopt(outer, strip);
+        _adopt(box, outer);
+      }
+      group = [];
+    }
+
+    for (final child in _flat(box, children)) {
+      if (child is Json && spansColumns(_style(child))) {
+        close();
+        _adopt(box, _element(child));
+      } else {
+        group.add(child);
+      }
+    }
+    close();
   }
 
   void _shapes(Box box, List<Object?> children) {
@@ -175,7 +219,9 @@ final class _Builder implements BoxMaker {
     final run = _Run(this, box);
     if (marksInside(box)) run.marker();
     if (children.isEmpty && marksOutside(box)) run.blank();
-    final back = box.tag == 'ol' && box.props['reversed'] == true;
+    final back =
+        const {'ol', stripTag}.contains(box.tag) &&
+        box.props['reversed'] == true;
     var count = _counts(box, children, back: back);
     for (final child
         in items ? _flat(box, children) : _grouped(box, children)) {
@@ -189,7 +235,11 @@ final class _Builder implements BoxMaker {
         continue;
       }
       final style = _style(child);
-      if (!items && !style.loose && style.display.startsWith('inline')) {
+      if (!items && style.floats && run.float(child, box)) continue;
+      if (!items &&
+          !style.loose &&
+          !style.floats &&
+          style.display.startsWith('inline')) {
         run.element(child, style, box);
         continue;
       }
@@ -321,6 +371,7 @@ final class _Run {
         continue;
       }
       final style = builder._style(child);
+      if (style.floats && float(child, made)) continue;
       if (style.loose || !style.display.startsWith('inline')) {
         block(builder._element(child), made);
       } else {
@@ -329,6 +380,15 @@ final class _Run {
     }
     open.removeLast();
     pieces.add(Piece(PieceKind.close, made));
+  }
+
+  bool float(Json node, Box owner) {
+    if (pieces.isEmpty) return false;
+    final made = builder._element(node)
+      ..atomic = true
+      ..parent = owner;
+    pieces.add(Piece.float(made));
+    return true;
   }
 
   void block(Box made, Box owner) {
@@ -357,7 +417,7 @@ final class _Run {
       ..inlines = held
       ..children = [
         for (final piece in list)
-          if (piece.atomic) piece.host,
+          if (piece.holds) piece.host,
       ];
     builder._adopt(box, made);
   }

@@ -17,14 +17,6 @@ const ABSENT: &[(&str, &str)] = &[
         "Apps have no document; use state, className and ref",
     ),
     (
-        "window",
-        "Apps have no window; setTimeout and the other names work without it",
-    ),
-    (
-        "requestAnimationFrame",
-        "use <canvas animate draw> or @keyframes",
-    ),
-    (
         "fetch",
         "Apps have no internet access; read data with useQuery",
     ),
@@ -42,16 +34,13 @@ const ABSENT: &[(&str, &str)] = &[
         "matchMedia",
         "use @media in a stylesheet, or dark and reduced in <canvas draw>",
     ),
-    (
-        "getComputedStyle",
-        "use style.getPropertyValue in <canvas draw>",
-    ),
     ("MutationObserver", "use useEffect"),
     (
         "Image",
         "import the file and use <img> or drawImage in <canvas draw>",
     ),
     ("Audio", "sound is not supported yet"),
+    ("print", "Apps cannot print"),
     ("alert", "show the message as an element"),
     ("confirm", "show the question as an element"),
     ("prompt", "show an <input>"),

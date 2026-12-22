@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/painting.dart';
 
@@ -99,6 +100,9 @@ final class ContentPainter {
           if (isolated) canvas.restore();
           canvas.restore();
         }
+        if (box.bitmap?.image case final image?) {
+          _picture(canvas, _snapped(at, box, box.contentRect), at, box, image);
+        }
       case 'progress' || 'meter' when !isNative(box.style):
         paintPlainBar(canvas, box, space);
       case 'select':
@@ -141,25 +145,33 @@ final class ContentPainter {
       ..restore();
   }
 
-  void _image(Canvas canvas, Rect space, Offset at, Box box) {
-    final fit = box.style.str('object-fit', 'fill');
+  void _picture(Canvas canvas, Rect space, Offset at, Box box, ui.Image image) {
+    final size = Size(image.width.toDouble(), image.height.toDouble());
     canvas
       ..save()
-      ..clipRRect(innerShape(box, at));
+      ..clipRRect(innerShape(box, at))
+      ..drawImageRect(
+        image,
+        Offset.zero & size,
+        fitted(space, size, box.style.str('object-fit', 'fill'), box),
+        Paint()..filterQuality = FilterQuality.medium,
+      )
+      ..restore();
+  }
+
+  void _image(Canvas canvas, Rect space, Offset at, Box box) {
     if (box.children.firstOrNull case final drawing?) {
+      final fit = box.style.str('object-fit', 'fill');
+      canvas
+        ..save()
+        ..clipRRect(innerShape(box, at));
       final size = concrete(measure.natural(drawing)!, space.size);
       final placed = fitted(space, size, fit, box);
       SvgPainter(drawing, ink).paint(canvas, placed);
+      canvas.restore();
     } else if (ink.images('${box.props['src']}') case final image?) {
-      final size = Size(image.width.toDouble(), image.height.toDouble());
-      canvas.drawImageRect(
-        image,
-        Offset.zero & size,
-        fitted(space, size, fit, box),
-        Paint()..filterQuality = FilterQuality.medium,
-      );
+      _picture(canvas, space, at, box, image);
     }
-    canvas.restore();
   }
 
   void _inkedBackground(Canvas canvas, Offset at, Box box) {

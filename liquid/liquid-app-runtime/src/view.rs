@@ -38,6 +38,9 @@ pub struct View {
     asks: VecDeque<Value>,
     asked: u64,
     themes: Value,
+    animate: Value,
+    window: Value,
+    beat: Value,
     noted: Option<String>,
     broken: Option<AppError>,
     news: bool,
@@ -85,6 +88,9 @@ impl View {
             asks: VecDeque::new(),
             asked: 0,
             themes: json!([]),
+            animate: json!(false),
+            window: json!([]),
+            beat: Value::Null,
             noted: None,
             broken: None,
             news: false,
@@ -163,7 +169,20 @@ impl View {
         self.moved |= news["moved"] == true;
         self.news |= news["timers"] != self.timers;
         self.timers = news["timers"].take();
+        for (held, name) in [(&mut self.animate, "animate"), (&mut self.window, "window")] {
+            self.news |= news[name] != *held;
+            *held = news[name].take();
+        }
         for ask in news["asks"].as_array_mut().into_iter().flatten() {
+            if ask[1] == "draw" {
+                self.canvas.theme(self.around.dark);
+                let look = &self.look;
+                let checked = self.canvas.check(&mut ask[4], |name| look.file(name));
+                if let Err(error) = checked {
+                    self.survive(Err(error))?;
+                    continue;
+                }
+            }
             self.ask(ask.take());
             self.news = true;
         }
@@ -190,7 +209,7 @@ impl View {
     fn state(&self) -> Value {
         json!({
             "timers": self.timers, "asks": self.asks, "heard": self.heard, "held": self.held,
-            "render": self.rendered, "wait": self.wait,
+            "render": self.rendered, "wait": self.wait, "animate": self.animate, "window": self.window, "beat": self.beat,
         })
     }
 
@@ -303,6 +322,12 @@ impl View {
         match message["op"].as_str() {
             Some("style") => self.surround(message),
             Some("frame") => self.frame(message),
+            Some("animate") => {
+                self.beat = message["beat"].clone();
+                let ran = self.engine.act("animate", &json!([]));
+                self.survive(ran)?;
+                self.settled(true)
+            }
             Some("event") => self.event(&Value::Null, message),
             Some("measure") => {
                 let measured = json!([message["render"], message["boxes"]]);
@@ -324,6 +349,17 @@ impl View {
         }
         self.around = around;
         self.turn = message["turn"].clone();
+        let Surroundings {
+            width,
+            height,
+            ratio,
+            ..
+        } = self.around;
+        let seen = json!([{"width": width, "height": height, "ratio": ratio}]);
+        let seen = self.engine.act("seen", &seen);
+        if self.survive(seen)? == json!(true) {
+            self.engine.mount()?;
+        }
         match (self.settle()?, &self.broken) {
             (Some(tree), _) => self.accept(tree),
             (None, Some(error)) => Err(error.clone()),

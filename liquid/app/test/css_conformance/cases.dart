@@ -19,6 +19,7 @@ final class Case {
     name = words.first;
     css = parts[0];
     view = parts[1].trim();
+    script = parts.elementAtOrNull(3)?.trim() ?? '';
     options = {
       for (final word in words.skip(1))
         word.split('=').first: word.split('=').skip(1).join('='),
@@ -29,6 +30,7 @@ final class Case {
   late final String name;
   late final String css;
   late final String view;
+  late final String script;
   late final Map<String, String> options;
 
   static final _line = RegExp(r'^---$', multiLine: true);

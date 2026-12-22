@@ -172,10 +172,11 @@ final class CssInput {
 
   void _emit(String on, Box? box, PointerEvent event, [int? button]) {
     _flushMove();
-    events.send([
-      CssStep(on, box, at: event.localPosition, value: _pointed(event, button)),
-    ]);
+    events.send([_step(on, box, event, button)]);
   }
+
+  CssStep _step(String on, Box? box, PointerEvent event, [int? button]) =>
+      CssStep(on, box, at: event.localPosition, value: _pointed(event, button));
 
   static const _cursors = <String, MouseCursor>{
     'pointer': SystemMouseCursors.click,
@@ -256,18 +257,32 @@ final class CssInput {
       touch.down(event, hit);
       hover(event);
     }
-    if (target != null && target.kit == null && !(touched && target.writes)) {
-      focusOf(target).requestFocus();
-    } else if (target == null) {
-      final modal = scene.modal;
-      final focused = _focused;
-      if (modal != null) {
-        focusOf(modal).requestFocus();
-      } else if (focused != null) {
-        focusOf(focused).unfocus();
+    void aim() {
+      if (target != null && target.kit == null && !(touched && target.writes)) {
+        focusOf(target).requestFocus();
+      } else if (target == null) {
+        final modal = scene.modal;
+        final focused = _focused;
+        if (modal != null) {
+          focusOf(modal).requestFocus();
+        } else if (focused != null) {
+          focusOf(focused).unfocus();
+        }
       }
     }
-    _emit('onPointerDown', hit, event, 0);
+
+    if (events.hears(hit, 'onMouseDown')) {
+      _flushMove();
+      events.send(
+        [_step('onPointerDown', hit, event, 0)],
+        then: ({required refused}) {
+          if (!refused) aim();
+        },
+      );
+    } else {
+      aim();
+      _emit('onPointerDown', hit, event, 0);
+    }
     if (hit != null) inner.down(hit, event);
     _changed(const [], _chain(hit), _active);
   }

@@ -106,7 +106,7 @@ fn media_queries_follow_the_apps_width_the_theme_and_reduced_motion() {
 #[test]
 fn anything_unsupported_names_its_line_the_value_and_an_alternative() {
     for case in [
-        "a.css:2:3|float|display: flex|.a {\n  float: left;\n}",
+        "a.css:2:3|offset-path|@keyframes|.a {\n  offset-path: none;\n}",
         "a.css:1:6|colr|did you mean color|.a { colr: red; }",
         "a.css:1:6|ruby|inline-table|.a { display: ruby; }",
         "a.css:1:6|12 needs a unit|12px|.a { width: 12; }",

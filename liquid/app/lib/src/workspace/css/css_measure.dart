@@ -2,7 +2,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/painting.dart';
 
+import 'css_beside.dart';
 import 'css_box.dart';
+import 'css_columns.dart';
 import 'css_control.dart';
 import 'css_flow.dart';
 import 'css_ink.dart';
@@ -40,17 +42,34 @@ final class BoxMeasure implements LayoutHost {
   }
 
   @override
-  (double, double, double) measure(
+  Measured measure(
     Box box,
     double knownWidth,
     double knownHeight,
     double width,
     double height,
     double basis,
+    List<Band>? around,
   ) {
     if (controlOf(box) case final control?) {
       final (size, baseline) = controlSize(box, control, shaper);
-      return (knownWidth >= 0 ? knownWidth : size.width, size.height, baseline);
+      return (
+        width: knownWidth >= 0 ? knownWidth : size.width,
+        height: size.height,
+        baseline: baseline,
+        floats: const [],
+      );
+    }
+    if (box.tag == columnsTag) {
+      final room = knownWidth >= 0 ? knownWidth : width;
+      final tall = knownHeight >= 0 ? knownHeight : basis;
+      final size = layColumns(box, this, room, tall >= 0 ? tall : null);
+      return (
+        width: size.width,
+        height: size.height,
+        baseline: -1,
+        floats: const [],
+      );
     }
     if (!box.isText) return _widget(box, knownWidth, knownHeight, width);
     final flow = _flow(box, basis);
@@ -61,15 +80,31 @@ final class BoxMeasure implements LayoutHost {
         : width >= 0
         ? math.min(flow.widest, width)
         : flow.widest;
+    if (around != null) flow.around = around;
     final lines = flow.at(made);
-    return (made, knownHeight >= 0 ? knownHeight : lines.height, lines.first);
+    return (
+      width: made,
+      height: knownHeight >= 0 ? knownHeight : lines.height,
+      baseline: lines.first,
+      floats: lines.floats,
+    );
   }
 
   @override
   void settle(Box box) {
+    if (box.tag == columnsTag) {
+      layColumns(box, this, box.size.width, box.size.height);
+      return;
+    }
+    box.lines = _flow(box).at(box.size.width);
+    stage(box);
+  }
+
+  @override
+  void stage(Box box) {
     final width = box.size.width;
     final flow = _flow(box);
-    final lines = box.lines = flow.at(width);
+    final lines = box.lines!;
     final around = _Around(this, width, flow.basis);
     final pieces = box.pieces!;
     final bounds = Map<Box, Rect>.identity();
@@ -100,7 +135,7 @@ final class BoxMeasure implements LayoutHost {
     box.content = Size(math.max(width, lines.width), lines.height);
   }
 
-  (double, double, double) _widget(
+  Measured _widget(
     Box box,
     double knownWidth,
     double knownHeight,
@@ -109,9 +144,10 @@ final class BoxMeasure implements LayoutHost {
     final room = widgetRoom(box, knownWidth, width);
     final size = widget?.call(box, room) ?? Size(room, 24);
     return (
-      knownWidth >= 0 ? knownWidth : size.width,
-      knownHeight >= 0 ? knownHeight : size.height,
-      -1,
+      width: knownWidth >= 0 ? knownWidth : size.width,
+      height: knownHeight >= 0 ? knownHeight : size.height,
+      baseline: -1,
+      floats: const [],
     );
   }
 }

@@ -17,13 +17,13 @@ function parse(text) {
   return text.split(/^=== /m).slice(1).map(block => {
     const [head, ...lines] = block.split("\n");
     const [name, ...words] = head.split(" ");
-    const [css, view, chrome = ""] = lines.join("\n").split(/^---$/m);
+    const [css, view, chrome = "", script = ""] = lines.join("\n").split(/^---$/m);
     const options = Object.fromEntries(words.map(word => {
       const at = word.indexOf("=");
       return at < 0 ? [word, true] : [word.slice(0, at), word.slice(at + 1)];
     }));
     const mark = createHash("sha256").update(SHARED + block.trimEnd()).digest("hex").slice(0, 8);
-    return { name, css, view: view.trim(), chrome, options, mark };
+    return { name, css, view: view.trim(), chrome, script, options, mark };
   });
 }
 
@@ -143,6 +143,7 @@ async function snapshots(page, tools, item) {
       await page.goto(ORIGIN);
       await page.evaluate(mount, { css: `${BASE}\n${item.css}\n${item.chrome}`, view: item.view });
       await page.evaluate(() => Promise.all([document.fonts.ready, ...[...document.images].map(image => image.decode())]));
+      if (item.script) await page.evaluate(script => new Function("canvas", script)(document.querySelector("canvas")), item.script);
       await settle(page, item);
       for (const time of options.at?.split(",").map(Number) ?? [null]) {
         if (time !== null) await page.evaluate(at => {

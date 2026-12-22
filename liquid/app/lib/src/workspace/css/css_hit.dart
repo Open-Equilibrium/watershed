@@ -42,8 +42,12 @@ Box? _owned(Box root, Box box, Offset at) {
         if (identical(up, box)) break;
       }
       if (!open) continue;
-      final place = layer.global - start + stuck(layer);
-      if (_owned(root, layer, local - place) case final found?) return found;
+      var inner = local - (layer.global - start + stuck(layer));
+      if (layer.columns case final columns?) {
+        if (!columns.holds(inner)) continue;
+        inner = columns.inside(inner);
+      }
+      if (_owned(root, layer, inner) case final found?) return found;
     }
     return null;
   }
@@ -69,29 +73,35 @@ bool _covers(Box box, Offset at) =>
     box.style.visible &&
     box.style.shape(box.rect).contains(at);
 
-Box? _flow(Box box, Offset at) {
+Box? _flow(Box box, Offset at) => _inline(box, at) ?? _blocks(box, at);
+
+Box? _inline(Box box, Offset at) {
   if (box.tag == 'svg') {
     if (!box.rect.contains(at)) return null;
     return hitSvg(box, at, box.contentRect);
   }
+  return _inside(box, at, (child, local) {
+    if (child.isText) return _text(child, local);
+    if (!child.alone) return _inline(child, local);
+    return _flow(child, local) ?? _behind(child, local);
+  });
+}
+
+Box? _blocks(Box box, Offset at) => _inside(
+  box,
+  at,
+  (child, local) => child.isText || child.alone
+      ? null
+      : _blocks(child, local) ?? _behind(child, local),
+);
+
+Box? _inside(Box box, Offset at, Box? Function(Box child, Offset at) visit) {
+  if (box.tag == 'svg') return null;
   if (box.clips && !clipShape(box, Offset.zero).contains(at)) return null;
   final inside = at + box.scroll;
-  final open = [
-    for (final child in box.children.reversed)
-      if (!child.layered && !child.shape) child,
-  ];
-  for (final child in open) {
-    final local = inside - child.pos;
-    if (child.isText) {
-      if (_text(child, local) case final found?) return found;
-      continue;
-    }
-    if (_flow(child, local) case final found?) return found;
-    if (child.alone && _covers(child, local)) return child;
-  }
-  for (final child in open) {
-    if (child.isText || child.alone) continue;
-    if (_behind(child, inside - child.pos) case final found?) return found;
+  for (final child in box.children.reversed) {
+    if (child.layered || child.shape) continue;
+    if (visit(child, inside - child.pos) case final found?) return found;
   }
   return null;
 }

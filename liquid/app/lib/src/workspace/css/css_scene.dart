@@ -32,6 +32,7 @@ final class Scene extends ChangeNotifier {
   BoxLayout? _layout;
   double now = 0;
   bool still = false;
+  void Function(Box box, Milestone moment)? happened;
   List<Box> movers = [];
   List<Box> canvases = [];
   List<Box> widgetBoxes = [];
@@ -43,7 +44,9 @@ final class Scene extends ChangeNotifier {
 
   bool get heavy => root?.heavy ?? false;
 
-  bool get moving => movers.any((box) => box.motion!.running);
+  bool get moving => movers.any(
+    (box) => box.motion!.running || box.motion!.happened.isNotEmpty,
+  );
 
   void update(Json tree) {
     final css = tree['css']! as Json;
@@ -107,6 +110,13 @@ final class Scene extends ChangeNotifier {
       if (deep && !box.shape && !same(before.words, next.words)) _reword(box);
     }
     if (arranged) arrange(root!);
+    for (final box in movers) {
+      final due = box.motion!.happened.toList();
+      box.motion!.happened.clear();
+      for (final moment in due) {
+        happened?.call(box, moment);
+      }
+    }
     notifyListeners();
   }
 

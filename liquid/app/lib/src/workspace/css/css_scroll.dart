@@ -11,10 +11,11 @@ import 'css_scene.dart';
 const _glide = Duration(milliseconds: 300);
 
 final class CssScroll {
-  CssScroll(this.scene, {required this.moved});
+  CssScroll(this.scene, {required this.moved, required this.scrolled});
 
   final Scene scene;
   final void Function() moved;
+  final void Function(Box box) scrolled;
   final _gliding = <Object, Ticker>{};
   Map<Object, Box> boxes = const {};
   ScrollPosition? page;
@@ -118,6 +119,7 @@ final class CssScroll {
     }
     scene.painted();
     moved();
+    scrolled(box);
   }
 
   void reveal(Box box, String block, String inline, {required bool smooth}) {

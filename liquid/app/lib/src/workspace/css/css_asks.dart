@@ -2,9 +2,12 @@ import 'dart:ui';
 
 import '../app_address.dart';
 import '../app_view.dart';
+import 'css_bitmap.dart';
 import 'css_elements.dart';
 import 'css_input.dart';
+import 'css_limits.dart';
 import 'css_scroll.dart';
+import 'css_value.dart';
 
 final _place = RegExp(r'^[\w./-]+\.tsx?:\d+:\d+: ');
 
@@ -23,18 +26,52 @@ final class CssAsks {
   final CssInput input;
   final CssScroll scrolls;
 
-  bool run(List<Object?> asks) {
-    final before = app.ran;
+  bool get told => _told == app.ran;
+  int _told = 0;
+
+  void tell() => _told = app.ran;
+
+  void draw(List<Object?> asks) {
+    for (final ask in asks.cast<List<Object?>>()) {
+      final [turn as int, id, what, ...rest] = ask;
+      if (turn <= app.ran) continue;
+      if (what != 'draw') return;
+      app.ran = turn;
+      _drawn(id, rest);
+    }
+  }
+
+  void _drawn(Object? id, List<Object?> rest) {
+    final [width, height, commands] = rest;
+    final box = elements[id];
+    if (box == null || box.tag != 'canvas') return;
+    final scene = elements.scene;
+    final bitmap = box.bitmap ??= CanvasBitmap();
+    final size = Size(number(width), number(height));
+    if (bitmap.draw(size, commands! as List<Object?>, scene.ink)) {
+      box.owner.record = null;
+      scene.painted();
+    }
+    final held = scene.root!.all.fold(
+      0.0,
+      (sum, box) => sum + (box.bitmap?.pixels ?? 0),
+    );
+    if (held > maxImagesPixels) {
+      throw const AppRefused('Its canvases have too many pixels together.');
+    }
+  }
+
+  void run(List<Object?> asks) {
     for (final ask in asks.cast<List<Object?>>()) {
       final [turn as int, id, what as String, ...rest] = ask;
       if (turn <= app.ran) continue;
       app.ran = turn;
       _run(id, what, rest);
     }
-    return app.ran != before;
   }
 
   void _run(Object? id, String what, List<Object?> rest) {
+    if (what == 'draw') return _drawn(id, rest);
     if (what == 'failed') return _failed('${rest.firstOrNull}');
     if (AppLinks.asking && _taking.contains(what)) return;
     final box = elements[id];

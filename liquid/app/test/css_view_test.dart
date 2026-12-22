@@ -340,6 +340,71 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('a screen reader hears a table with its columns', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final kit = CssKit(tester);
+    var id = 0;
+    Map<String, Object?> node(
+      String tag,
+      int style,
+      List<Object?> children, [
+      Map<String, Object?> props = const {},
+    ]) => el(tag, id++, style, children, props);
+    Map<String, Object?> cell(String text) => node('td', 4, [text]);
+    Map<String, Object?> row(List<Object?> cells) => node('tr', 3, cells);
+    Map<String, Object?> table([Map<String, Object?> props = const {}]) =>
+        node('table', 1, [
+          node('caption', 5, ['People']),
+          node('tbody', 2, [
+            row([
+              node('th', 4, ['Name']),
+              node('th', 4, ['Age']),
+              node('th', 4, []),
+            ]),
+            row([
+              node('th', 4, ['Ada']),
+              cell('36'),
+              node('td', 4, [
+                node(
+                  'button',
+                  0,
+                  ['Drop'],
+                  {
+                    'onClick': {'handler': 7},
+                  },
+                ),
+              ]),
+            ]),
+          ]),
+        ], props);
+    await kit.show(
+      el('main', id++, 0, [
+        table(),
+        table({'role': 'presentation'}),
+      ]),
+      [
+        for (final display in [
+          'block',
+          'table',
+          'table-row-group',
+          'table-row',
+          'table-cell',
+          'table-caption',
+        ])
+          {'display': display},
+      ],
+    );
+    final heard = tester.semantics.simulatedAccessibilityTraversal().map(
+      (node) => node.label,
+    );
+    expect(heard, [
+      'table, 2 rows, 3 columns',
+      ...['People', 'Name', 'Age', 'Ada', 'Age, 36', 'Drop'],
+      ...['People', 'Name', 'Age', 'Ada', '36', 'Drop'],
+    ]);
+    semantics.dispose();
+  });
+
   testWidgets('a full height is the part of the page the App can fill', (
     tester,
   ) async {

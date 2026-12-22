@@ -3,7 +3,7 @@ use super::names::{SIDES, known};
 use super::{Outcome, Props, declare_known, expression, keywords, length, paint_colour};
 use crate::css::colour;
 use crate::css::tokens::{Token, print, trimmed, words};
-use crate::css::value::Context;
+use crate::css::value::{Context, Quantity, evaluate};
 use serde_json::{Value as Json, json};
 
 const CORNERS: [&str; 4] = [
@@ -34,6 +34,18 @@ pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut
             };
             let size = |part: &Token| length(std::slice::from_ref(part), 0, "", context);
             out.push((name, json!([size(across)?, size(down)?])));
+            Ok(())
+        }
+        "columns" => {
+            let (mut width, mut count) = (json!("auto"), json!("auto"));
+            for word in words(value) {
+                let word = std::slice::from_ref(word);
+                match evaluate(word, context) {
+                    Ok(Quantity::Number(many)) if many >= 1.0 => count = json!(many),
+                    _ => width = length(word, 0, "auto", context)?,
+                }
+            }
+            out.extend([("column-width", width), ("column-count", count)]);
             Ok(())
         }
         corner if CORNERS.contains(&corner) => {

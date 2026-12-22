@@ -1,0 +1,133 @@
+=== float-left-right-stack
+.page { background: #eee; }
+.a, .b, .c { width: 60px; height: 30px; background: #9cf; }
+.a { float: left; }
+.b { float: left; height: 50px; background: #fc9; }
+.c { float: right; margin: 5px; background: #9fc; }
+.wide { float: left; width: 260px; height: 20px; background: #c9f; }
+---
+<div className="page"><div className="a" /><div className="b" /><div className="c" /><div className="wide" /><div className="a" /></div>
+
+=== float-text-wraps paint=5
+p { margin: 0 0 8px; width: 240px; background: #eee; }
+.pic { float: left; width: 70px; height: 45px; margin: 4px 10px 4px 0; background: #9cf; }
+.side { float: right; width: 50px; height: 20px; background: #fc9; }
+---
+<div className="page">
+  <p><span className="pic" />Text runs beside the picture for as long as it reaches and then takes the whole width again, line after line.</p>
+  <p><span className="side" />Short beside the right one, and long enough to go on below it.</p>
+</div>
+
+=== float-in-the-middle
+p { margin: 0 0 8px; width: 220px; background: #eee; }
+.pic { float: left; width: 60px; height: 30px; background: #9cf; }
+.side { float: right; width: 90px; height: 20px; background: #fc9; }
+---
+<div className="page">
+  <p>First words <span className="pic" />then the picture came, and the line it came in moves over to make room for it.</p>
+  <p>These words nearly fill the line <span className="side" />so the box waits for the next one and stands there.</p>
+  <p>Inside <b>bold <i className="side" />words</b> a box can float as well as it does outside of them.</p>
+</div>
+
+=== float-clear
+.left { float: left; width: 80px; height: 40px; background: #9cf; }
+.right { float: right; width: 80px; height: 60px; background: #fc9; }
+.clear-left { clear: left; background: #dfd; }
+.clear-both { clear: both; background: #ddf; margin-top: 10px; }
+.next { float: left; clear: left; width: 40px; height: 20px; background: #f99; }
+---
+<div className="page">
+  <div className="left" /><div className="right" />
+  <div className="clear-left">below left</div>
+  <div className="next" /><div className="next" />
+  <div className="clear-both">below both</div>
+</div>
+
+=== float-and-its-parent
+.box { border: 2px solid #333; margin-bottom: 6px; }
+.in { float: left; width: 50px; height: 40px; background: #9cf; }
+.flow { display: flow-root; }
+.hide { overflow: hidden; }
+.fix::after { content: ""; display: block; clear: both; }
+.after { clear: both; height: 5px; }
+---
+<div className="page">
+  <div className="box"><div className="in" />plain</div><div className="after" />
+  <div className="box flow"><div className="in" />flow-root</div>
+  <div className="box hide"><div className="in" />hidden</div>
+  <div className="box fix"><div className="in" />clearfix</div>
+</div>
+
+=== float-beside-blocks
+.in { float: left; width: 70px; height: 60px; background: #9cf; }
+.plain { background: #fc9; padding: 4px; margin: 4px; }
+.root { display: flow-root; background: #9fc; }
+.flex { display: flex; background: #c9f; }
+ul { margin: 0; padding-left: 24px; }
+---
+<div className="page">
+  <div className="in" />
+  <div className="plain">A block goes under the box, its text does not.</div>
+  <div className="root">A flow root stays beside it.</div>
+  <div className="flex"><b>A flex box</b> too.</div>
+  <ul><li>And a list</li><li>has items</li></ul>
+</div>
+
+=== float-shrinks-to-fit
+.page > * { margin-bottom: 4px; }
+.fit { float: left; background: #9cf; padding: 4px; }
+.most { float: right; max-width: 120px; background: #fc9; }
+.row { clear: both; }
+.half { float: left; width: 50%; background: #9fc; }
+.half + .half { background: #c9f; }
+---
+<div className="page">
+  <div className="fit">As wide as its words</div>
+  <div className="most">No wider than one hundred and twenty</div>
+  <div className="row"><div className="half">Half</div><div className="half">Half of it with more</div></div>
+</div>
+
+=== float-word-too-long
+p { width: 120px; margin: 0; background: #eee; }
+.in { float: left; width: 70px; height: 34px; background: #9cf; }
+---
+<div className="page"><p><span className="in" />Incomprehensibilities go below.</p></div>
+
+=== float-taller-line
+p { width: 200px; margin: 0; line-height: 20px; background: #eee; }
+.in { float: left; width: 60px; height: 30px; background: #9cf; }
+.low { float: left; clear: left; width: 120px; height: 20px; background: #fc9; }
+big { font-size: 34px; line-height: 44px; }
+---
+<div className="page"><p><span className="in" /><span className="low" />One <big>tall</big> line</p></div>
+
+=== float-align-and-inline-block paint=5
+p { margin: 0 0 6px; background: #eee; }
+.in { float: left; width: 60px; height: 50px; background: #9cf; }
+.mid { text-align: center; }
+.end { text-align: right; }
+.chip { display: inline-block; width: 40px; height: 24px; background: #fc9; }
+---
+<div className="page">
+  <div className="in" />
+  <p className="mid">middle <span className="chip" /></p>
+  <p className="end">end</p>
+</div>
+
+=== float-ignored-where-it-has-none
+.flex { display: flex; background: #eee; }
+.flex > * { float: right; width: 40px; height: 20px; background: #9cf; }
+.out { float: left; position: absolute; left: 100px; top: 40px; width: 30px; height: 30px; background: #fc9; }
+.page { position: relative; height: 90px; }
+---
+<div className="page"><div className="flex"><i /><i /></div><div className="out" /></div>
+
+=== float-image-and-list paint=5
+img { float: left; width: 60px; margin-right: 8px; }
+li { background: #eee; }
+.num { float: left; width: 30px; font-weight: bold; }
+---
+<div className="page">
+  <p><img src="./photo.png" alt="" />A picture floats at its own height and words go round it as they come to it.</p>
+  <ul><li><span className="num">12</span>an item with a number that floats</li></ul>
+</div>

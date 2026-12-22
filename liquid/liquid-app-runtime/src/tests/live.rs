@@ -8,7 +8,7 @@ fn opened(ui: &str) -> Vec<Value> {
     ]
 }
 
-fn dispatch(handler: u64, value: Value) -> Value {
+pub fn dispatch(handler: u64, value: Value) -> Value {
     json!({"op": "render", "view": 1, "method": "dispatch", "args": [handler, value]})
 }
 
@@ -16,11 +16,11 @@ pub fn control(message: Value) -> Value {
     dispatch(0, message)
 }
 
-fn step(on: &str, target: u64, path: Value) -> Value {
+pub fn step(on: &str, target: u64, path: Value) -> Value {
     json!({"on": on, "target": target, "path": path, "value": {}})
 }
 
-fn event(first: &Value, then: &[Value]) -> Value {
+pub fn event(first: &Value, then: &[Value]) -> Value {
     let mut value = first["value"].clone();
     value["sent"] = json!({
         "on": first["on"], "target": first["target"], "version": 1, "seq": 1,
@@ -416,7 +416,7 @@ fn what_an_app_cannot_use_names_its_line_and_what_to_use_instead() {
         ("<p>{{ a: 1 }}</p>", "is not something to show"),
         ("<svg><path ref={() => {}} /></svg>", "the <svg>"),
         ("<p ref=\"mine\" />", "useRef(null)"),
-        ("<p onScroll={() => {}} />", "IntersectionObserver"),
+        ("<p onScrollEnd={() => {}} />", "use onScroll"),
         (
             "<p>{new IntersectionObserver(() => {}, { rootMargin: \"9px\" })}</p>",
             "only threshold",

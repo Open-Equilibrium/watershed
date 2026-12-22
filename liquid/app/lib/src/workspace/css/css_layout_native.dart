@@ -4,13 +4,23 @@ import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
 
-typedef Measure = (double, double, double) Function(
+import 'css_beside.dart';
+
+typedef Measured = ({
+  double width,
+  double height,
+  double baseline,
+  List<Floated> floats,
+});
+
+typedef Measure = Measured Function(
   int node,
   double knownWidth,
   double knownHeight,
   double width,
   double height,
   double basis,
+  List<Band>? around,
 );
 
 const layoutFields = 17;
@@ -27,6 +37,9 @@ typedef _MeasureNative = Void Function(
   Float,
   Float,
   Pointer<Float>,
+  Int32,
+  Pointer<Float>,
+  Uint32,
 );
 
 final class _Handle extends Opaque {}
@@ -90,21 +103,40 @@ void _measure(
   double width,
   double height,
   double basis,
+  Pointer<Float> bands,
+  int count,
   Pointer<Float> out,
+  int floats,
 ) {
   final (measure, failed) = _asked!;
   try {
-    final (made, tall, baseline) = measure(
+    final made = measure(
       node,
       knownWidth,
       knownHeight,
       width,
       height,
       basis,
+      count < 0
+          ? null
+          : [
+              for (var at = 0; at < count * 3; at += 3)
+                (
+                  y: bands[at],
+                  left: bands[at + 1],
+                  right: bands[at + 1] + bands[at + 2],
+                ),
+            ],
     );
-    out[0] = made;
-    out[1] = tall;
-    out[2] = baseline;
+    out[0] = made.width;
+    out[1] = made.height;
+    out[2] = made.baseline;
+    for (final (index, float) in made.floats.take(floats).indexed) {
+      out[3 + index * 4] = float.y;
+      out[4 + index * 4] = float.width;
+      out[5 + index * 4] = float.height;
+      out[6 + index * 4] = float.right ? 1 : 0;
+    }
   } on Object catch (error, stack) {
     failed(error, stack);
   }

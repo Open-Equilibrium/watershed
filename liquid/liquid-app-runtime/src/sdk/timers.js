@@ -15,6 +15,20 @@ function fire(id) {
   timer.run();
 }
 
+const frame = (run) => {
+  callable("requestAnimationFrame", run);
+  if (view === null) throw new Error("requestAnimationFrame runs in the view: in an event or in useEffect; app.ts has none");
+  if (view.frames.size >= MOST) throw new Error(`an App asks for at most ${MOST} animation frames at once; ask for the next one inside the last`);
+  view.frames.set(++view.handlers, run);
+  return view.handlers;
+};
+
+function animate() {
+  const now = performance.now();
+  for (const [id, run] of [...view.frames]) if (view.frames.delete(id)) run(now);
+}
+
+const began = Date.now();
 const callable = (name, run) => {
   if (typeof run !== "function") throw new Error(`${name} takes a function`);
 };
@@ -30,6 +44,9 @@ Object.assign(globalThis, {
     if (!(ms >= LEAST)) throw new Error("setInterval takes 50 milliseconds or more; for motion use @keyframes or <canvas animate draw>");
     return start(() => run(...args), Number(ms), true);
   },
+  requestAnimationFrame: frame,
+  cancelAnimationFrame: (id) => void view?.frames.delete(id),
+  performance: { now: () => Date.now() - began },
   clearTimeout: clear,
   clearInterval: clear,
 });

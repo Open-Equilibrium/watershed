@@ -3,6 +3,7 @@ import 'dart:ui';
 
 import 'package:flutter/widgets.dart' show EdgeInsets, StringCharacters;
 
+import 'css_beside.dart';
 import 'css_box.dart';
 import 'css_break.dart';
 import 'css_inline.dart';
@@ -10,6 +11,8 @@ import 'css_shape.dart';
 import 'css_style.dart';
 import 'css_value.dart';
 
+typedef Row = ({int part, double top, double bottom});
+typedef Edges = ({double first, double last, double wide});
 typedef Atomic = ({Size size, double rise, EdgeInsets margin});
 typedef Sides = ({EdgeInsets margin, EdgeInsets border, EdgeInsets padding});
 
@@ -24,6 +27,8 @@ sealed class Part {
 
   final int piece;
   Rect rect = Rect.zero;
+
+  void lower(double by) => rect = rect.translate(0, by);
 }
 
 final class BoxPart extends Part {
@@ -32,6 +37,12 @@ final class BoxPart extends Part {
   final bool first;
   bool last = false;
   double baseline = 0;
+
+  @override
+  void lower(double by) {
+    super.lower(by);
+    baseline += by;
+  }
 }
 
 final class AtomicPart extends Part {
@@ -47,6 +58,13 @@ final class TextPart extends Part {
   double around = 0;
   double spread = 0;
 
+  @override
+  void lower(double by) {
+    super.lower(by);
+    baseline += by;
+    around += by;
+  }
+
   bool get ellipsis => piece < 0;
 
   String text(List<Piece> pieces) =>
@@ -54,13 +72,25 @@ final class TextPart extends Part {
 }
 
 final class InlineLines {
-  InlineLines(this.parts, this.height, this.first, this.last, this.width);
+  InlineLines(
+    this.parts,
+    this.height,
+    this.first,
+    this.last,
+    this.width,
+    this.rows, [
+    this.floats = const [],
+  ]);
 
   final List<Part> parts;
   final double height;
   final double first;
   final double last;
   final double width;
+  final List<Row> rows;
+  final List<Floated> floats;
+
+  int get flowing => parts.length - floats.length;
 }
 
 final class _Group {
@@ -100,6 +130,7 @@ final class LinePlacer {
   final double room;
 
   final _parts = <Part>[];
+  final _rows = <Row>[];
   final _held = <int>[];
   var _groups = <_Group>[];
   var _open = <_Open>[];
@@ -125,8 +156,34 @@ final class LinePlacer {
       last = baseline;
       wide = math.max(wide, right);
     }
-    return InlineLines(_parts, _y, math.max(0, first), last, wide);
+    return InlineLines(_parts, _y, math.max(0, first), last, wide, _rows);
   }
+
+  double get bottom => _y;
+
+  (double, double) add(
+    Line line,
+    double top,
+    String? align, {
+    bool cut = false,
+  }) {
+    _y = top;
+    final start = _parts.length;
+    final (baseline, right) = _line(line, align);
+    if (cut && right > line.left + line.room! + 0.01) _cut(start, right);
+    return (baseline, right);
+  }
+
+  InlineLines beside(List<Part> placed, Edges edges, List<Floated> floats) =>
+      InlineLines(
+        [..._parts, ...placed],
+        _y,
+        math.max(0, edges.first),
+        edges.last,
+        edges.wide,
+        _rows,
+        floats,
+      );
 
   (double, double) _leading(CssStyle style, Shaped strut) {
     final tall = (shaper.lineHeight(style) * 64).floorToDouble() / 64;
@@ -146,6 +203,8 @@ final class LinePlacer {
   });
 
   (double, double) _line(Line line, String? align) {
+    final room = line.room ?? this.room;
+    final (part, top) = (_parts.length, _y);
     final slack = math.max(0.0, room - line.width);
     final spare = room.isFinite ? slack : 0.0;
     final spaces = align == 'justify' && !line.forced
@@ -157,6 +216,7 @@ final class LinePlacer {
       'center' => (spare * 32).floorToDouble() / 64,
       _ => 0,
     };
+    _x += line.left;
     final root = _Group();
     _groups = [root];
     final strut = shaper.strut(base);
@@ -179,7 +239,9 @@ final class LinePlacer {
       _held.insert(0, state.piece);
       _leave(state, last: false);
     }
-    return (_settle(filled), right);
+    final baseline = _settle(filled);
+    _rows.add((part: part, top: top, bottom: _y));
+    return (baseline, right);
   }
 
   int _spaces(Unit unit) => pieces[unit.piece].kind == PieceKind.text
@@ -316,6 +378,8 @@ final class LinePlacer {
         _x += size.width;
       case PieceKind.text:
         _text(unit, piece, spread);
+      case PieceKind.float:
+        break;
     }
   }
 

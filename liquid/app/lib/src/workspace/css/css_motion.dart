@@ -97,9 +97,13 @@ final class _Transition {
       : lerpNamed(name, from, to, eased(curve, (now - start) / length));
 }
 
+typedef Milestone = ({String on, String name, double time});
+
 final class Motion {
   final _transitions = <String, _Transition>{};
   final _started = <String, double>{};
+  final _turns = <String, int>{};
+  final happened = <Milestone>[];
   CssStyle? _shown;
 
   bool _running = false;
@@ -147,13 +151,20 @@ final class Motion {
   CssStyle sample(CssStyle base, double now, {bool still = false}) {
     final over = <String, Object?>{};
     _running = false;
-    _transitions.removeWhere((_, move) => still || move.over(now));
+    _transitions.removeWhere((name, move) {
+      final over = still || move.over(now);
+      if (over) {
+        happened.add((on: 'onTransitionEnd', name: name, time: move.length));
+      }
+      return over;
+    });
     for (final MapEntry(:key, :value) in _transitions.entries) {
       over[key] = value.at(now);
       _running = true;
     }
     final names = base.list('animation-name');
     _started.removeWhere((name, _) => !names.contains(name));
+    _turns.removeWhere((name, _) => !names.contains(name));
     for (var index = 0; index < names.length; index++) {
       final name = '${names[index]}';
       if (name == 'none') continue;
@@ -172,6 +183,21 @@ final class Motion {
     return _shown = over.isEmpty ? base : CssStyle({...base.map, ...over});
   }
 
+  void _passed(String name, double length, double turns, double count) {
+    void tell(String on, num time) =>
+        happened.add((on: on, name: name, time: time.toDouble()));
+    final before = _turns[name];
+    if (before == null) tell('onAnimationStart', 0);
+    if (before == -1) return;
+    if (count >= 0 && turns >= count) {
+      _turns[name] = -1;
+      return tell('onAnimationEnd', length * count);
+    }
+    final turn = turns.floor();
+    if (turn > (before ?? 0)) tell('onAnimationIteration', length * turn);
+    _turns[name] = turn;
+  }
+
   void _animate(CssStyle base, int index, double passed, Json over) {
     final frames = base.list('animation-frames')[index]! as List<Object?>;
     final length = number(base.cycled('animation-duration', index));
@@ -188,6 +214,7 @@ final class Motion {
     }
     final turns = length <= 0 ? count : math.max(0, time) / length;
     final ended = count >= 0 && turns >= count;
+    _passed('${base.list('animation-name')[index]}', length, turns, count);
     if (ended && fill != 'forwards' && fill != 'both') return;
     if (!ended && !paused) _running = true;
     final place = ended ? count : turns;

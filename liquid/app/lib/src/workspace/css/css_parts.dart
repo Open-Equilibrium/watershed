@@ -11,6 +11,8 @@ import 'css_notes.dart';
 import 'css_pickers.dart';
 import 'css_render.dart';
 import 'css_scene.dart';
+import 'css_table.dart';
+import 'css_table_words.dart';
 import 'css_value.dart';
 import 'css_words.dart';
 
@@ -71,6 +73,7 @@ final class SceneParts {
 
   List<Widget> _spoken() {
     final parts = <Widget>[];
+    GridCell? last;
     void say(Box box, Widget words) => parts.add(
       ScenePart(
         key: ValueKey(('said', parts.length)),
@@ -88,6 +91,11 @@ final class SceneParts {
         return;
       }
       if (acts(box)) return;
+      if (tableWords(box) case final words?) {
+        say(box, Semantics(container: true, label: words));
+        box.children.forEach(visit);
+        return;
+      }
       final pictured = const {
         'img',
         'svg',
@@ -114,19 +122,22 @@ final class SceneParts {
         final live = box.parent!.props['aria-live'] != null;
         final plain = [
           for (final piece in box.pieces!)
-            if (piece.atomic)
+            if (piece.holds)
               piece.host.all.any(acts) ? ' ' : wordsOf(piece.host)
             else
               piece.text,
         ].join().trim();
         if (plain.isNotEmpty) {
+          final cell = cellOf(box);
+          final column = cell == last ? null : columnWords(cell);
+          last = cell;
           say(
             box,
             Semantics(
               container: true,
               header: heading,
               liveRegion: live,
-              label: plain,
+              label: [?column, plain].join(', '),
             ),
           );
         }
@@ -165,6 +176,7 @@ final class SceneParts {
               link: box.links,
               enabled: region ? null : !box.disabled,
               label: name,
+              hint: columnWords(cellOf(box)),
               value: CssPicker.fits(box) ? '${box.props['value'] ?? ''}' : null,
               onTap: region
                   ? null

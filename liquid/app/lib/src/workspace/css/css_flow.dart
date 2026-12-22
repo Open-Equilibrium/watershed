@@ -1,3 +1,9 @@
+import 'dart:math' as math;
+import 'dart:ui';
+
+import 'package:flutter/foundation.dart' show listEquals;
+
+import 'css_beside.dart';
 import 'css_box.dart';
 import 'css_inline.dart';
 import 'css_layout_native.dart';
@@ -16,12 +22,25 @@ final class TextFlow {
   final double basis;
   late final _units = unitsOf(box.pieces!, shaper);
   final _placed = <double, InlineLines>{};
+  List<Band>? around;
+  (double, List<Band>, InlineLines)? _around;
+
+  late final _floats = [
+    for (final piece in box.pieces!)
+      if (piece.kind == PieceKind.float) piece.host,
+  ];
 
   CssStyle get _base => box.parent!.style;
 
-  late final double widest = _wide(double.infinity);
+  late final double widest = _floats.fold(
+    _wide(double.infinity),
+    (sum, box) => sum + hostAt(maxContent).atomic(box).size.width,
+  );
 
-  late final double narrowest = _wide(0, least: true);
+  late final double narrowest = _floats.fold(
+    _wide(0, least: true),
+    (most, box) => math.max(most, hostAt(minContent).atomic(box).size.width),
+  );
 
   double _wide(double room, {bool least = false}) {
     final host = hostAt(least ? minContent : maxContent);
@@ -39,6 +58,16 @@ final class TextFlow {
       }, _units);
 
   InlineLines at(double width) {
+    final bands = around ?? const <Band>[];
+    if (_floats.isNotEmpty || bands.isNotEmpty) {
+      if (_around case (final wide, final held, final lines)
+          when wide == width && listEquals(held, bands)) {
+        return lines;
+      }
+      final lines = _beside(width, bands);
+      _around = (width, bands, lines);
+      return lines;
+    }
     if (_placed.length > 4) _placed.clear();
     return _placed[width] ??= _place(width);
   }
@@ -53,5 +82,138 @@ final class TextFlow {
       most: clamp is num ? clamp.round() : null,
       cut: base.clipsX && base.str('text-overflow') == 'ellipsis',
     );
+  }
+
+  InlineLines _beside(double width, List<Band> bands) {
+    final heights = <double>[];
+    for (var turn = 0; ; turn++) {
+      final lines = _Wrapped(this, width, bands, heights).lines(turn > 8);
+      if (lines != null) return lines;
+    }
+  }
+}
+
+final class _Wrapped {
+  _Wrapped(this.flow, this.width, List<Band> bands, this.heights)
+    : beside = Beside(width, bands),
+      host = flow.hostAt(width);
+
+  final TextFlow flow;
+  final double width;
+  final List<double> heights;
+  final InlineHost host;
+  Beside beside;
+  final placed = <AtomicPart>[];
+  final waiting = <int>[];
+  final undo = <(int, Beside)>[];
+
+  bool _done(int piece) => placed.any((part) => part.piece == piece);
+
+  void _place(int piece, double top) {
+    final box = flow.box.pieces![piece].host;
+    final (:size, rise: _, :margin) = host.atomic(box);
+    final clear = box.style.str('clear', 'none');
+    final x = beside.place(
+      size,
+      top,
+      right: box.style.str('float') == 'right',
+      clear: clear == 'none' ? null : clear,
+    );
+    placed.add(
+      AtomicPart(piece)
+        ..rect = margin.deflateRect(Offset(x, beside.last) & size),
+    );
+  }
+
+  double _room(double top, double tall) {
+    final (left, right) = beside.room(top, tall);
+    return right - left;
+  }
+
+  (int, Line) _next(LineBreaker breaker, int start, double top, double tall) {
+    var most = 1 << 30;
+    while (true) {
+      waiting.clear();
+      undo.clear();
+      final (end, line) = breaker.next(start, _room(top, tall), (
+        piece,
+        at,
+        x, {
+        required filled,
+      }) {
+        final room = _room(top, tall);
+        if (_done(piece)) return room;
+        final wide = host.atomic(flow.box.pieces![piece].host).size.width;
+        final fits = !filled || waiting.isEmpty && wide <= room - x + 0.01;
+        if (at >= most || !fits) {
+          waiting.add(piece);
+          return room;
+        }
+        undo.add((at, Beside.of(beside)));
+        _place(piece, top);
+        return _room(top, tall);
+      });
+      final late = undo.indexWhere((held) => held.$1 >= end);
+      if (late < 0) {
+        waiting.removeWhere((piece) => !_within(line, piece));
+        return (end, line);
+      }
+      most = undo[late].$1;
+      beside = undo[late].$2;
+      placed.removeRange(placed.length - undo.length + late, placed.length);
+    }
+  }
+
+  bool _within(Line line, int piece) =>
+      line.units.any((unit) => unit.piece == piece);
+
+  InlineLines? lines(bool settled) {
+    final base = flow._base;
+    final breaker = flow._breaker(host);
+    final placer = LinePlacer(base, flow.box.pieces!, flow.shaper, host, width);
+    final align = base.str('text-align', 'start');
+    final cut = base.clipsX && base.str('text-overflow') == 'ellipsis';
+    var (first, last, wide) = (-1.0, 0.0, 0.0);
+    var start = 0;
+    for (var index = 0; !breaker.ends(start); index++) {
+      if (index == heights.length) {
+        heights.add(flow.shaper.lineHeight(base));
+      }
+      final tall = heights[index];
+      var top = placer.bottom;
+      var (end, line) = _next(breaker, start, top, tall);
+      while (line.width > _room(top, tall) + 0.01) {
+        final next = beside.below(top);
+        if (next == null || !beside.narrow(top, tall)) break;
+        top = next;
+        (end, line) = _next(breaker, start, top, tall);
+      }
+      final (left, right) = beside.room(top, tall);
+      final (baseline, reach) = placer.add(
+        line.at(left, right - left),
+        top,
+        align,
+        cut: cut,
+      );
+      final actual = placer.bottom - top;
+      if (!settled &&
+          actual > tall + 0.01 &&
+          beside.room(top, actual) != (left, right)) {
+        heights[index] = actual;
+        return null;
+      }
+      for (final piece in waiting) {
+        _place(piece, placer.bottom);
+      }
+      if (first < 0) first = baseline;
+      last = baseline;
+      wide = math.max(wide, reach);
+      start = end;
+    }
+    return placer.beside(placed, (
+      first: first,
+      last: last,
+      wide: wide,
+    ), beside.floats);
   }
 }

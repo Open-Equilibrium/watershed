@@ -24,7 +24,7 @@ const HINTS = {
   feDiffuseLighting: "use a gradient or <feDropShadow>", feSpecularLighting: "use a gradient or <feDropShadow>", feConvolveMatrix: "use <feGaussianBlur> or <feMorphology>",
 };
 const COMMON = words("ref className style id title role tabIndex key hidden autoFocus lang translate spellCheck autoCapitalize autoCorrect inputMode enterKeyHint suppressHydrationWarning");
-const EVENTS = words("onClick onDoubleClick onPointerDown onPointerMove onPointerUp onPointerCancel onPointerEnter onPointerLeave onKeyDown onKeyUp onChange onInput onFocus onBlur onWheel onSubmit onReset onInvalid onToggle onClose onCancel");
+const EVENTS = words("onClick onDoubleClick onPointerDown onPointerMove onPointerUp onPointerCancel onPointerEnter onPointerLeave onKeyDown onKeyUp onChange onInput onFocus onBlur onWheel onSubmit onMouseDown onMouseMove onMouseUp onMouseEnter onMouseLeave onScroll onTransitionEnd onAnimationStart onAnimationIteration onAnimationEnd onReset onInvalid onToggle onClose onCancel");
 const SENDS = "type name value disabled form formAction formNoValidate";
 const PROPS = {
   a: words("href target rel hrefLang type name"), img: words("src alt width height"), canvas: words("width height draw animate"), label: words("htmlFor"), time: words("dateTime"),
@@ -49,15 +49,14 @@ const COMPOSERS = { feComposite: "over in out atop xor lighter", feMorphology: "
 const PROP_HINTS = {
   class: "use className", for: "use htmlFor", onclick: "use onClick", href: "put it on an <a>, or use onClick", download: "an App saves no files; show the text for people to copy",
   dangerouslySetInnerHTML: "write the elements as TSX", autofocus: "use autoFocus",
-  onMouseEnter: "use onPointerEnter or :hover", onMouseLeave: "use onPointerLeave or :hover", onMouseDown: "use onPointerDown",
-  onMouseMove: "use onPointerMove", onMouseUp: "use onPointerUp", onTouchStart: "use onPointerDown", onPress: "use onClick",
+  onTouchStart: "use onPointerDown", onPress: "use onClick",
   onMouseOver: "use onPointerEnter or :hover", onMouseOut: "use onPointerLeave or :hover", onTouchMove: "use onPointerMove", onTouchEnd: "use onPointerUp",
   onKeyPress: "use onKeyDown", onBeforeInput: "use onChange and leave out what you refuse", defaultValue: "use value",
   selected: "use value or defaultValue on the <select>", dir: "Apps write from left to right", contentEditable: "use <textarea>",
   target: "a form of an App sends nothing; use onSubmit", encType: "a form of an App sends nothing; use onSubmit", accept: "Apps read files only through Liquid; keep them in a file() field",
   popover: "use <dialog> with show() or showModal(), or draw it from state", popoverTarget: "open a <dialog> with show() in onClick",
   closedby: "in onClick of the <dialog>, call close() when event.target is event.currentTarget",
-  onScroll: "read scrollTop from a ref, or watch an element with IntersectionObserver",
+  onScrollEnd: "use onScroll",
 };
 const INPUTS = words("text number password search email url tel date time datetime-local month week color range checkbox radio submit reset button hidden");
 const INPUT_HINTS = {

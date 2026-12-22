@@ -9,6 +9,7 @@ mod fields;
 mod live;
 mod locales;
 mod names;
+mod window;
 
 const APP: &str = r#"import { add } from "./math";
 import { app, query, action, table, text } from "liquid:app";
@@ -373,9 +374,9 @@ fn free_markup_that_cannot_work_fails_at_its_line() {
             "className",
         ),
         (
-            "export default () => <main>\n  <p style={{ float: \"left\" }}>x</p></main>;",
+            "export default () => <main>\n  <p style={{ offsetPath: \"none\" }}>x</p></main>;",
             ":2:",
-            "display: flex",
+            "@keyframes",
         ),
         (
             "export default () => <main><img src=\"https://example.com/x.png\" /></main>;",

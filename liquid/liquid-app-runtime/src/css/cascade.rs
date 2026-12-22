@@ -33,6 +33,7 @@ const THEME: &[(&str, &str, &str)] = &[
 pub struct Surroundings {
     pub width: f64,
     pub height: f64,
+    pub ratio: f64,
     pub dark: bool,
     pub reduced: bool,
     pub theme: BTreeMap<String, String>,
@@ -47,6 +48,7 @@ impl Default for Surroundings {
         Self {
             width: 800.0,
             height: 600.0,
+            ratio: 1.0,
             dark: false,
             reduced: false,
             theme: BTreeMap::new(),
@@ -121,7 +123,7 @@ impl Pass<'_, '_> {
             self.root_size = computed.size;
         }
         let props = node.json["props"].as_object();
-        if props.is_some_and(|props| props.contains_key("draw")) {
+        if node.json["type"] == "canvas" {
             let variables = computed.variables.iter();
             let variables: Map<String, Json> = variables
                 .map(|(name, value)| (name.clone(), json!(print(value))))

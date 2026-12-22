@@ -166,6 +166,21 @@ void main() {
       [_block],
       null,
     ),
+    'more columns than fit a drawing': (
+      el('div', 0, 1, [el('div', 1, 0, [])]),
+      [
+        {'display': 'block', 'height': maxColumns + 1},
+        {'display': 'block', 'height': 1, 'column-width': 10},
+      ],
+      null,
+    ),
+    'columns in columns in columns': (
+      _nested(maxColumnDepth + 2),
+      [
+        {..._block, 'column-count': 2},
+      ],
+      null,
+    ),
     'a style that is not in the table': (el('p', 0, 9), [_block], null),
     'a transform of the wrong shape': (
       el('html', 0, 0, [el('p', 1, 1)]),

@@ -69,6 +69,11 @@ const SHORTHANDS: &[(&str, &str)] = &[
     ("inset-inline", "left right"),
     ("inset-block", "top bottom"),
     ("gap", "row-gap column-gap"),
+    ("columns", "column-width column-count"),
+    (
+        "column-rule",
+        "column-rule-width column-rule-style column-rule-color",
+    ),
     ("overflow", "overflow-x overflow-y"),
     ("flex", "flex-grow flex-shrink flex-basis"),
     ("flex-flow", "flex-direction flex-wrap"),

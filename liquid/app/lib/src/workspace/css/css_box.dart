@@ -4,6 +4,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/painting.dart';
 import 'package:flutter/rendering.dart' show RenderBox;
 
+import 'css_bitmap.dart';
+import 'css_columns.dart';
 import 'css_flow.dart';
 import 'css_kinds.dart';
 import 'css_layers.dart';
@@ -15,7 +17,7 @@ import 'css_style.dart';
 import 'css_table.dart';
 import 'css_value.dart';
 
-enum PieceKind { text, atomic, open, close }
+enum PieceKind { text, atomic, float, open, close }
 
 final class Piece {
   const Piece(this.kind, this.host, {this.text = '', this.edge = true});
@@ -25,12 +27,16 @@ final class Piece {
       text = '\ufffc',
       edge = true;
 
+  const Piece.float(this.host) : kind = PieceKind.float, text = '', edge = true;
+
   final PieceKind kind;
   final Box host;
   final String text;
   final bool edge;
 
   bool get atomic => kind == PieceKind.atomic;
+
+  bool get holds => atomic || kind == PieceKind.float;
 
   bool get fills => atomic || kind == PieceKind.text;
 
@@ -53,6 +59,7 @@ final class Box {
   Size? pulled;
   TableGrid? grid;
   GridCell? cell;
+  ColumnStrip? columns;
   Json? tabled;
 
   Object token = Object();
@@ -78,6 +85,7 @@ final class Box {
   Motion? motion;
   RenderBox? child;
   (ui.Picture, bool)? drawing;
+  CanvasBitmap? bitmap;
   Object? shapeCache;
 
   bool layered = false;
@@ -144,7 +152,7 @@ final class Box {
     'inline-grid',
   }.contains(parent?.base.display);
 
-  late final bool alone = atomic || parent == null || _item;
+  late final bool alone = atomic || parent == null || _item || base.floats;
 
   int? get z => isRoom
       ? _above
@@ -152,7 +160,7 @@ final class Box {
       ? style.z
       : null;
 
-  bool get stacks => style.stacks || z != null;
+  bool get stacks => style.stacks || z != null || tag == stripTag;
 
   bool get heading => _heading.hasMatch(tag);
 

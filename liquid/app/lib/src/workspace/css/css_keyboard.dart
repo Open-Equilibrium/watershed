@@ -102,7 +102,11 @@ KeyEventResult keyed(CssInput input, Box box, KeyEvent event) {
   }
   events.send([step]);
   if (box.isField) return KeyEventResult.ignored;
-  final typed = name.length == 1 || name.startsWith('Arrow');
+  final keyboard = HardwareKeyboard.instance;
+  final typed =
+      !keyboard.isMetaPressed &&
+      !keyboard.isControlPressed &&
+      (name.length == 1 || name.startsWith('Arrow'));
   return heard && typed ? KeyEventResult.handled : KeyEventResult.ignored;
 }
 

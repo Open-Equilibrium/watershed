@@ -1,4 +1,4 @@
-const SINGLE = words("onPointerEnter onPointerLeave onInvalid onToggle onBeforeToggle onClose onCancel");
+const SINGLE = words("onPointerEnter onPointerLeave onMouseEnter onMouseLeave onScroll onInvalid onToggle onBeforeToggle onClose onCancel");
 
 class AppEvent {
   #fixed; #stopped = false;
@@ -28,13 +28,26 @@ function climb(on, node) {
 
 function emit(on, node, value = {}, path = climb(on, node)) {
   const event = new AppEvent(on, value, handle(node));
+  aired(on, event, true);
+  if (AppEvent.stopped(event)) return event;
   for (const [held, x, y, width, height] of path) {
     if (typeof x === "number") Object.assign(event, { x, y, width, height });
     event.currentTarget = handle(held);
     held.props[on]?.(event);
-    if (AppEvent.stopped(event)) break;
+    if (AppEvent.stopped(event)) return event;
   }
+  aired(on, event);
   return event;
+}
+
+const MOUSE = { onPointerDown: "onMouseDown", onPointerMove: "onMouseMove", onPointerUp: "onMouseUp", onPointerEnter: "onMouseEnter", onPointerLeave: "onMouseLeave" };
+
+function pointed(on, node, value, path) {
+  const stopped = emit(on, node, value, path).defaultPrevented;
+  if (on === "onPointerDown") view.muted = stopped;
+  const muted = view.muted && !SINGLE.has(on);
+  if (on === "onPointerUp" || on === "onPointerCancel") view.muted = false;
+  return !muted && emit(MOUSE[on], node, value, path).defaultPrevented;
 }
 
 const DEFAULTS = {
@@ -66,6 +79,8 @@ function happen({ on, path, value, boxes }, target) {
   const source = target ?? heard[0]?.[0];
   if (!source) return false;
   if (typeof value.from === "number" && source.own) Object.assign(source.own, { from: value.from, to: value.to });
+  if (typeof value.clientX === "number") Object.assign(value, { clientX: value.clientX - page.x, clientY: value.clientY - page.y });
+  if (on in MOUSE) return pointed(on, source, value, heard);
   const act = DEFAULTS[on];
   return act ? act(source, value, heard) === true : emit(on, source, value, heard).defaultPrevented;
 }

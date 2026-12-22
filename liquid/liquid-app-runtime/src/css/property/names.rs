@@ -28,6 +28,8 @@ pub const INHERITED: &[&str] = &[
     "border-collapse",
     "border-spacing",
     "caption-side",
+    "orphans",
+    "widows",
     "caret-color",
     "accent-color",
     "fill",
@@ -52,6 +54,23 @@ pub const KEYWORDS: &[(&str, &str)] = &[
         "none block inline inline-block flex inline-flex grid inline-grid flow-root contents list-item table inline-table table-caption table-row-group table-header-group table-footer-group table-row table-cell table-column table-column-group",
     ),
     ("table-layout", "auto fixed"),
+    ("float", "none left right"),
+    ("column-fill", "balance auto"),
+    ("column-span", "none all"),
+    (
+        "column-rule-style",
+        "none hidden solid dashed dotted double groove ridge inset outset",
+    ),
+    ("break-inside", "auto avoid avoid-column avoid-page"),
+    (
+        "break-before",
+        "auto avoid avoid-column avoid-page column always all page left right",
+    ),
+    (
+        "break-after",
+        "auto avoid avoid-column avoid-page column always all page left right",
+    ),
+    ("clear", "none left right both"),
     ("border-collapse", "separate collapse"),
     ("caption-side", "top bottom"),
     ("position", "static relative absolute fixed sticky"),
@@ -200,6 +219,8 @@ pub const LENGTHS: &[(&str, u8, &str)] = &[
     ("text-decoration-thickness", 0, "auto from-font"),
     ("text-underline-offset", NEGATIVE, "auto"),
     ("perspective", 0, "none"),
+    ("column-width", 0, "auto"),
+    ("column-rule-width", 0, "thin medium thick"),
 ];
 
 pub const COLOURS: &[&str] = &[
@@ -217,6 +238,7 @@ pub const COLOURS: &[&str] = &[
     "stroke",
     "stop-color",
     "flood-color",
+    "column-rule-color",
 ];
 
 pub const NUMBERS: &[(&str, f64, f64)] = &[
@@ -230,6 +252,9 @@ pub const NUMBERS: &[(&str, f64, f64)] = &[
     ("stop-opacity", 0.0, 1.0),
     ("flood-opacity", 0.0, 1.0),
     ("line-clamp", 1.0, 1000.0),
+    ("column-count", 1.0, 1000.0),
+    ("orphans", 1.0, 1000.0),
+    ("widows", 1.0, 1000.0),
 ];
 
 pub const OTHERS: &[&str] = &[
@@ -248,6 +273,8 @@ pub const OTHERS: &[&str] = &[
     "border-left",
     "border-radius",
     "border-spacing",
+    "columns",
+    "column-rule",
     "border-top-left-radius",
     "border-top-right-radius",
     "border-bottom-right-radius",
@@ -335,17 +362,6 @@ pub const OTHERS: &[&str] = &[
 ];
 
 const HINTS: &[(&str, &str)] = &[
-    ("float", "use display: flex or grid"),
-    ("clear", "use display: flex or grid"),
-    ("columns", "use display: grid"),
-    (
-        "column-count",
-        "use display: grid with grid-template-columns",
-    ),
-    (
-        "column-width",
-        "use display: grid with repeat(auto-fill, minmax(…, 1fr))",
-    ),
     (
         "grid",
         "write grid-template-columns, grid-template-rows and grid-auto-flow",
@@ -410,6 +426,16 @@ pub fn canonical(name: &str) -> &str {
         "-webkit-appearance" => "appearance",
         "-webkit-mask-image" => "mask-image",
         "word-wrap" => "overflow-wrap",
+        "page-break-inside" | "-webkit-column-break-inside" => "break-inside",
+        "page-break-before" | "-webkit-column-break-before" => "break-before",
+        "page-break-after" | "-webkit-column-break-after" => "break-after",
+        "-webkit-columns" => "columns",
+        "-webkit-column-count" => "column-count",
+        "-webkit-column-width" => "column-width",
+        "-webkit-column-gap" => "column-gap",
+        "-webkit-column-rule" => "column-rule",
+        "-webkit-column-span" => "column-span",
+        "-webkit-column-fill" => "column-fill",
         "grid-gap" => "gap",
         "grid-row-gap" => "row-gap",
         "grid-column-gap" => "column-gap",

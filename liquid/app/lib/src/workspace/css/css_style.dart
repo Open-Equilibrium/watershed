@@ -36,6 +36,8 @@ const _layoutNames = {
   'column-gap',
   'justify-content',
   'aspect-ratio',
+  'float',
+  'clear',
 };
 
 bool _forLayout(String name) =>
@@ -189,6 +191,8 @@ final class CssStyle {
               ((frame as List)[1] as Json).keys.any(compositing.contains),
         ),
       );
+
+  bool get floats => !loose && str('float', 'none') != 'none';
 
   late final Json layout = () {
     final made = <String, Object?>{
