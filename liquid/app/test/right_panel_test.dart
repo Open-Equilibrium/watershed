@@ -119,6 +119,26 @@ void main() {
     expectNone(find.byType(ChatView));
   });
 
+  testWidgets('⌘ keys reach Liquid from a program that reads every key', (
+    tester,
+  ) async {
+    final chat = await showChat(tester);
+    await chat.openPanel('Terminal');
+    chat.session.emitTerminal(
+      'term-1',
+      const BridgeTerminalEvent(
+        kind: BridgeTerminalKind.output,
+        text: '\x1b[>1u',
+        status: '',
+        hasRunningSubprocess: true,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await chat.press(LogicalKeyboardKey.keyW);
+    expectOne(find.text('Close terminal "Terminal 1"?'));
+    expect(chat.session.calls, isNot(contains(startsWith('terminal write'))));
+  });
+
   testWidgets('a terminal of a thread that is not connected stays, and the '
       'reason is told', (tester) async {
     final chat = await showTwoThreads(tester);
