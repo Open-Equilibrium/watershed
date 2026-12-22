@@ -277,7 +277,7 @@ impl<S: Store> Workspace<S> {
                 };
                 let doc = self.doc(document)?;
                 let past = doc.fork_at(deps)?;
-                let now = doc.fork_at(&[*hash])?;
+                let now = doc.fork_at([*hash])?;
                 for (target, _) in &found {
                     let before = summary(&past, target);
                     let after = summary(&now, target);

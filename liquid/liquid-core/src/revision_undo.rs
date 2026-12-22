@@ -233,7 +233,7 @@ impl<S: Store> Workspace<S> {
             let mut fork = if linear && untouched_since(doc, &replay, anchor) {
                 doc.fork()
             } else {
-                let mut probe = doc.fork_at(&[newest.hash()])?;
+                let mut probe = doc.fork_at([newest.hash()])?;
                 let between: HashSet<ChangeHash> = probe
                     .get_changes(oldest.deps())
                     .iter()
@@ -242,7 +242,7 @@ impl<S: Store> Workspace<S> {
                 if between != hashes.iter().copied().collect() {
                     return Err(Error::Conflict);
                 }
-                doc.fork_at(&[anchor])?
+                doc.fork_at([anchor])?
             };
             let mut ids = patch::Ids::default();
             for patches in replay {

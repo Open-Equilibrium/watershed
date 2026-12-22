@@ -3414,11 +3414,11 @@ fn the_patches_of_a_change_match_a_comparison_of_the_whole_document() {
             let deps = change.deps().to_vec();
             assert_eq!(
                 crate::patch::of_change(doc, &change, false),
-                doc.diff(&deps, &[*hash]),
+                doc.diff(&deps, [*hash]),
             );
             assert_eq!(
                 crate::patch::of_change(doc, &change, true),
-                doc.diff(&[*hash], &deps),
+                doc.diff([*hash], &deps),
             );
             compared += 1;
         }
