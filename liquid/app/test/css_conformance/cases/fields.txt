@@ -386,3 +386,18 @@ input { font: 10px Ahem; display: block; margin-bottom: 4px; } input::file-selec
 .a { line-height: 13.3px; } .b { line-height: 1.75; padding: 6px 4px; width: 70px; } .c { line-height: 14.6px; text-align: right; } .d { line-height: 14.6px; text-align: center; letter-spacing: 1px; }
 ---
 <div className="page"><textarea className="a" defaultValue="XX X&#10;X XX XXX XX XXXX&#10;&#10;XXX" /><textarea className="b" defaultValue="XX X&#10;X XX&#10;XXX&#10;XXXX&#10;XX" /><textarea className="c" defaultValue="XX X&#10;X XX XX X X" /><textarea className="d" defaultValue="XX X&#10;X XX XXX" /><textarea className="a" placeholder="XX X XXXX X" /></div>
+
+=== fields-with-lines-lower-than-their-letters
+@font-face { font-family: Hand; src: url("./excalifont.ttf"); }
+.page { width: 300px; }
+input { display: block; padding: 0; border: 0; width: 100px; font: 20px Hand; }
+.a { line-height: 20px; }
+.b { line-height: 20.9px; }
+.c { line-height: 21px; }
+.d { line-height: 1.1; }
+.e { line-height: 1.1; font-size: 10px; }
+.f { line-height: 1; font-size: 10.5px; }
+---
+<div className="page">
+  <input className="a" /><input className="b" /><input className="c" /><input className="d" /><input className="e" /><input className="f" />
+</div>

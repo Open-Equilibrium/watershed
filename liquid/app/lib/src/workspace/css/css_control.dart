@@ -132,8 +132,12 @@ double lettersWide(
       : (letter * (count - 1) + widest).ceilToDouble();
 }
 
-double textHeight(CssStyle style, TextShaper shaper) =>
-    math.max(shaper.lineHeight(style), shaper.strut(style).tall);
+double textHeight(CssStyle style, TextShaper shaper) {
+  final line = shaper.lineHeight(style);
+  return (line + 1e-3).floor() > style.fontSize
+      ? line
+      : shaper.strut(style).tall;
+}
 
 (Size, double) controlSize(Box box, Control control, TextShaper shaper) {
   final style = box.style;
