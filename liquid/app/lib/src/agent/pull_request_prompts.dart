@@ -278,6 +278,7 @@ Future<void> fillOrCheckOut(
   StartPlace? project,
 }) async {
   if (fixesHere(state, project)) {
+    state.revealThread?.call();
     fillComposer(state, build(true));
     state.notify(NoticeLevel.info, 'Added to the composer');
     return;
@@ -310,6 +311,7 @@ Future<void> draftFromPullRequest(
 
 void askIn(SessionState state, ComposerFill fill) {
   final inThread = !state.thread.draft;
+  state.revealThread?.call();
   fillComposer(state, fill);
   state.notify(
     NoticeLevel.info,

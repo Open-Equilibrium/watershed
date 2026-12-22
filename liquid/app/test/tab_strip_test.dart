@@ -103,6 +103,57 @@ void main() {
     if (pages.isNotEmpty) await tap(tester, row(pages.first));
   }
 
+  Future<FakeGit> showSource(WidgetTester tester) async {
+    final git = FakeGit()..issueDetails['97'] = detailOf(summary: _issue);
+    host = FakeAgentHost(git: git)
+      ..threadList = [threadOf('thread-1', title: 'Fix login')];
+    host.threadRoots['thread-1'] = '/work/watershed';
+    host.sessions['thread-1'] = FakeSession()..sessionTitle = 'Fix login';
+    session = SessionState(host);
+    addTearDown(session.dispose);
+    await tester.pump();
+    await kit.show(
+      tester,
+      const [],
+      session: session,
+      before: () => kit.fake
+        ..areas.add(const BridgeArea(id: repositoryArea, name: 'Library'))
+        ..pages[repositoryArea] = []
+        ..sourceList[repositoryArea] = const [watershedSource],
+    );
+    return git;
+  }
+
+  Future<String> openSource(WidgetTester tester) async {
+    kit.workspace.open.value = const OpenPage.repository(
+      repositoryArea,
+      repositorySource,
+      BridgeSourceList.issues,
+    );
+    await tester.pumpAndSettle();
+    return bar(tester).single.replaceAll(RegExp(r'[\[\]]'), '');
+  }
+
+  Future<void> choose(
+    WidgetTester tester,
+    FakeGit git,
+    RepositoryRow row,
+    String label,
+  ) async {
+    RepositoryActions(
+          state: session,
+          reads: FakeReads(git),
+          repository: watershedRepository,
+          environment: 'env-mac',
+        )
+        .entries(tester.element(find.byType(TabStrip)), row, (run) => run())
+        .whereType<MenuRow>()
+        .firstWhere((entry) => entry.label == label)
+        .onTap!();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+  }
+
   Future<void> commandTap(WidgetTester tester, Finder at) async {
     await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
     await tester.tap(at);
@@ -345,51 +396,35 @@ void main() {
     ('Start thread on this branch', const RemoteBranchRow(_branch)),
     ('Checkout…', PullRequestRow(_pull)),
     ('Fix findings', PullRequestRow(_pull)),
+    ('Ask a question', PullRequestRow(_pull)),
+    ('Explain this PR', PullRequestRow(_pull)),
   ]) {
     testWidgets('$label in a repository Source shows the new thread in a tab '
         'beside the Source', (tester) async {
-      final git = FakeGit()..issueDetails['97'] = detailOf(summary: _issue);
-      host = FakeAgentHost(git: git);
-      session = SessionState(host);
-      addTearDown(session.dispose);
-      await tester.pump();
-      await kit.show(
-        tester,
-        const [],
-        session: session,
-        before: () => kit.fake
-          ..areas.add(const BridgeArea(id: repositoryArea, name: 'Library'))
-          ..pages[repositoryArea] = []
-          ..sourceList[repositoryArea] = const [watershedSource],
-      );
-      kit.workspace.open.value = const OpenPage.repository(
-        repositoryArea,
-        repositorySource,
-        BridgeSourceList.issues,
-      );
-      await tester.pumpAndSettle();
-      final source = bar(tester).single.replaceAll(RegExp(r'[\[\]]'), '');
-
-      RepositoryActions(
-            state: session,
-            reads: FakeReads(git),
-            repository: watershedRepository,
-            environment: 'env-mac',
-          )
-          .entries(
-            tester.element(find.byType(TabStrip)),
-            repositoryRow,
-            (run) => run(),
-          )
-          .whereType<MenuRow>()
-          .firstWhere((entry) => entry.label == label)
-          .onTap!();
-      await tester.pump(const Duration(milliseconds: 500));
-      await tester.pumpAndSettle();
+      final git = await showSource(tester);
+      final source = await openSource(tester);
+      await choose(tester, git, repositoryRow, label);
       if (label == 'Checkout…') await tap(tester, find.text('Local'));
       expect(bar(tester), [source, '[New thread]']);
       expect(library(tester), isFalse);
       expectOne(find.byType(ChatView));
+    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }
+
+  for (final label in ['Ask a question', 'Explain this PR', 'Fix findings']) {
+    testWidgets('$label in a repository Source shows the open thread of its '
+        'project, whose composer it fills', (tester) async {
+      final git = await showSource(tester);
+      await session.loadStart();
+      await session.openListed(session.recent.value.single);
+      await tester.pumpAndSettle();
+      expect(bar(tester), ['[Fix login]']);
+      final source = await openSource(tester);
+      await choose(tester, git, PullRequestRow(_pull), label);
+      expect(bar(tester), [source, '[Fix login]']);
+      expect(library(tester), isFalse);
+      expectOne(find.byType(ChatView));
+      expect(session.thread.diff.comments.value, isNotEmpty);
     }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
   }
 
