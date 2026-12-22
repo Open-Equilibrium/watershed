@@ -207,6 +207,8 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<List<BridgeModelFavorite>> favorites();
 
+  Future<BridgeForceStop> forceStop({required String thread});
+
   Future<GitCheckout> git({required String root});
 
   Future<List<BridgeHostProject>> gitProjects();
@@ -273,6 +275,8 @@ abstract class AgentHost implements RustOpaqueInterface {
   });
 
   Future<void> setGithubDefaultAccount({required String host, String? account});
+
+  Future<void> setGithubHost({required String host, required bool enabled});
 
   Future<void> setScheduledTaskDelivery({
     required String id,
