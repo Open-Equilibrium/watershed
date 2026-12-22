@@ -200,7 +200,11 @@ async fn follow(
         let (snapshot, mut events) = thread.subscribe().await?;
         follow.replies(&snapshot)?;
         loop {
-            if let Some(end) = follow.standing(host, thread).await? {
+            let read = async || {
+                let listed = listed(host, thread.id()).await?;
+                Ok((listed.thread.state, thread.snapshot().await?))
+            };
+            if let Some(end) = follow.standing(read).await? {
                 return Ok(end);
             }
             let settles = follow
@@ -278,24 +282,28 @@ impl<W: Write> Follow<'_, W> {
 
     async fn standing(
         &mut self,
-        host: &remote::Host,
-        thread: &remote::Thread,
+        read: impl AsyncFn() -> Result<(Option<ThreadState>, Snapshot), String>,
     ) -> Result<Option<End>, String> {
-        let state = listed(host, self.id).await?.thread.state;
-        let mut snapshot = thread.snapshot().await?;
         let secret = |snapshot: &Snapshot| {
             let mut pending = snapshot.requests.iter();
             pending.any(|pending| matches!(pending.request, Request::Secret(_)))
         };
-        let asks = matches!(
-            state,
-            Some(ThreadState::PendingApproval | ThreadState::AwaitingInput | ThreadState::NeedsYou)
-        );
-        if asks || secret(&snapshot) {
-            if snapshot.requests.is_empty() {
-                sleep(RETRY).await;
-                snapshot = thread.snapshot().await?;
-            }
+        let asks = |state| {
+            matches!(
+                state,
+                Some(
+                    ThreadState::PendingApproval
+                        | ThreadState::AwaitingInput
+                        | ThreadState::NeedsYou
+                )
+            )
+        };
+        let (mut state, mut snapshot) = read().await?;
+        if asks(state) && snapshot.requests.is_empty() {
+            sleep(RETRY).await;
+            (state, snapshot) = read().await?;
+        }
+        if asks(state) || secret(&snapshot) {
             return self.end(&snapshot, End::Waits).map(Some);
         }
         let running = snapshot.turns.iter().any(live);
@@ -378,6 +386,42 @@ impl<W: Write> Follow<'_, W> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_request_answered_elsewhere_no_longer_waits() {
+        let snapshot = |status: TurnStatus| -> Snapshot {
+            serde_json::from_value(json!({
+                "sequence": 1, "transcript": [], "requests": [], "handoff": null, "tools": null,
+                "turns": [{
+                    "number": 1, "status": status, "prompt": "Hi", "started_ms": null,
+                    "ended_ms": null, "files": [], "added": 0, "removed": 0, "checkpoint": false,
+                }],
+            }))
+            .unwrap()
+        };
+        let asks = Some(ThreadState::AwaitingInput);
+        for (later, end) in [
+            ((None, TurnStatus::Completed), Some(End::Completed)),
+            ((Some(ThreadState::Working), TurnStatus::Running), None),
+            ((asks, TurnStatus::Completed), Some(End::Waits)),
+        ] {
+            let reads = std::cell::RefCell::new(vec![later, (asks, TurnStatus::Completed)]);
+            let mut follow = Follow {
+                id: "t",
+                from: 0,
+                json: true,
+                out: &mut Vec::new(),
+                said: HashSet::new(),
+                held: false,
+                settles: None,
+            };
+            let read = async || {
+                let (state, status) = reads.borrow_mut().pop().unwrap();
+                Ok((state, snapshot(status)))
+            };
+            assert_eq!(follow.standing(read).await, Ok(end));
+        }
+    }
 
     #[test]
     fn a_model_option_is_a_name_with_a_text_or_a_switch() {
