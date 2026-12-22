@@ -619,3 +619,8 @@ svg { display: block; fill: none; stroke: #336699; stroke-width: 2; }
 .a { border: 2px solid #369; } .b { padding: 3px; background: #dff; } .c { overflow: visible; } .d { border-radius: 50% 0 10px 4px; }
 ---
 <div className="page"><svg className="a" viewBox="0 0 40 26"><rect width="40" height="26" fill="#fc0" /></svg><svg className="b" viewBox="0 0 40 26"><rect width="40" height="26" fill="#fc0" /></svg><svg className="c" viewBox="0 0 40 26"><rect width="40" height="26" fill="#fc0" /></svg><svg className="d" viewBox="0 0 40 26"><rect width="40" height="26" fill="#fc0" /></svg></div>
+
+=== small-letters-in-large-units paint=1
+svg { display: block; width: 120px; height: 90px; } text { font: 0.5px Ahem; fill: #369; paint-order: stroke; stroke: #c33; stroke-width: 0.1px; } .b { stroke: none; font-size: 0.5px; }
+---
+<div className="page"><svg viewBox="0 0 4 3" preserveAspectRatio="none"><text x="1" y="1" textAnchor="middle">X</text><text x="2.5" y="1" className="b">XX</text><text x="1" y="2" className="b" textAnchor="middle">X</text></svg></div>

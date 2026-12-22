@@ -86,6 +86,7 @@ class Shaped {
   final double lead;
   final Iterable<ui.Paragraph> more;
   final double exactAscent;
+  double get letterAscent => ascent;
   final double exactDescent;
   final double ascent;
   final double descent;

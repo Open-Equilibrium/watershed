@@ -314,15 +314,18 @@ class _TextState extends State<_Text> implements CssTextControl {
   ({TextStyle style, TextStyle? hint}) _dressed({required bool long}) {
     final (box, shaper) = (widget.box, widget.shaper);
     final height = long
-        ? shaper.lineHeight(box.style) / box.style.fontSize
+        ? shaper.lineHeight(box.style) / math.max(box.style.fontSize, _least)
         : null;
     final fonts = shaper.ink.fonts;
+    final own = box.style.text(fonts, height: height);
     return (
-      style: box.style.text(fonts, height: height),
+      style: own.copyWith(fontSize: math.max(own.fontSize!, _least)),
       hint: box.placeholder?.text(fonts, height: height),
     );
   }
 }
+
+const _least = 1 / 64;
 
 final class _Edge extends CustomClipper<Rect> {
   const _Edge(this.focus, this.lead, this.spare) : super(reclip: focus);

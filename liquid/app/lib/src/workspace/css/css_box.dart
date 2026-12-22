@@ -203,7 +203,11 @@ final class Box {
       ? style.z
       : null;
 
-  bool get stacks => style.stacks || z != null || tag == stripTag;
+  bool get stacks =>
+      style.stacks ||
+      z != null ||
+      tag == stripTag ||
+      (parent?.style.deepens ?? false) && (style.positioned || style.turns);
 
   bool get heading => _heading.hasMatch(tag);
 

@@ -70,6 +70,17 @@ void main() {
     expect(fonts.track(indian, 60), closeTo(-0.01 - 0.038, 1e-6));
   });
 
+  test('a family takes any spelling and its own heaviest weight', () {
+    int weight(String family, int wanted) => CssStyle({
+      'font-faces': [family],
+      'font-weight': wanted,
+    }).text(CssFonts()).fontWeight!.value;
+    expect(weight('Arial', 900), 800);
+    expect(weight('gill sans', 900), 900);
+    expect(weight('helvetica neue', 600), weight('Helvetica Neue', 600));
+    expect(weight('Helvetica Neue', 600), 700);
+  });
+
   test('a letter and its vowel sign keep one space between them', () {
     final style = CssStyle(const {
       'font-faces': ['system-ui'],

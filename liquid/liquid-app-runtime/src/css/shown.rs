@@ -85,6 +85,14 @@ fn has(values: &Values, name: &str, wanted: &str) -> bool {
     list.is_some_and(|list| list.iter().any(|word| word == wanted))
 }
 
+fn spaced(values: &Values) -> bool {
+    let none = |space: &Json| space.as_f64() == Some(0.0) || space.is_string();
+    match values.get("letter-spacing") {
+        Some(Json::Array(parts)) => !parts.iter().all(none),
+        space => space.is_some_and(|space| !none(space)),
+    }
+}
+
 fn features(values: &Values) -> Vec<Json> {
     let mut list = Vec::new();
     match word(values, "font-kerning") {
@@ -98,7 +106,11 @@ fn features(values: &Values) -> Vec<Json> {
         "font-variant-numeric",
         "font-variant-east-asian",
     ] {
-        for given in word(values, name).split(' ') {
+        let given = match (name, spaced(values)) {
+            ("font-variant-ligatures", true) => "none",
+            _ => word(values, name),
+        };
+        for given in given.split(' ') {
             let found = FEATURES.iter().find(|(known, _)| *known == given);
             let tags = found.into_iter().flat_map(|(_, tags)| *tags);
             list.extend(tags.map(|(tag, on)| json!([tag, on])));

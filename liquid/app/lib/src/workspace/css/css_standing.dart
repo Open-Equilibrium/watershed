@@ -100,6 +100,9 @@ final class Standing implements Shaped {
   Iterable<ui.Paragraph> get more => const [];
 
   @override
+  double get letterAscent => whole.ascent;
+
+  @override
   double get exactAscent => whole.exactAscent;
 
   @override

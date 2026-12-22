@@ -345,31 +345,33 @@ final class TextInk {
     Map<Box, BoxPart> open, {
     required bool through,
   }) {
+    final container = text.parent!;
+    final host = part.ellipsis ? container : text.pieces![part.piece].host;
+    double? seat(Box box) => switch (open[box]) {
+      final start? => start.baseline - start.down + part.down,
+      null => null,
+    };
+    final top = (seat(host) ?? part.around) - shaper.strut(host.style).ascent;
     for (final (:box, :inline, :lines) in rules.reversed) {
       final style = box.style;
-      final font = shaper.strut(style);
-      final baseline = inline
-          ? switch (open[box]) {
-              final start? => start.baseline - start.down + part.down,
-              null => part.baseline,
-            }
-          : part.around;
+      final ruler = inline ? style : container.style;
+      final font = shaper.strut(ruler);
+      final baseline = inline ? seat(box) ?? part.baseline : part.around;
       final given = style.map['text-decoration-thickness'];
-      final size = style.fontSize;
+      final size = ruler.fontSize;
       final thick = given is num || given is List
-          ? math.max(1.0, resolve(given, size).roundToDouble())
+          ? math.max(1.0, resolve(given, style.fontSize).roundToDouble())
           : math.max(1.0, size / 10);
       final offset = style.map['text-underline-offset'];
       final gap = offset is num || offset is List
-          ? resolve(offset, size).roundToDouble()
+          ? resolve(offset, style.fontSize).roundToDouble()
           : math.max(1.0, (thick / 2).ceilToDouble());
-      final top = baseline - font.ascent;
       for (final line in lines) {
         final y = switch (line) {
           'underline' when !through => baseline + font.under(size) + gap,
           'overline' when !through => top - thick,
           'line-through' when through =>
-            top + 2 * font.exactAscent / 3 - thick / 2,
+            top + 2 * font.letterAscent / 3 - thick / 2,
           _ => null,
         };
         if (y == null) continue;

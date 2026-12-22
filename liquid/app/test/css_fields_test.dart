@@ -82,6 +82,17 @@ void main() {
     await app.tapAt(const Offset(80, 42));
     expect(app.value('a'), '0');
   });
+  testWidgets('a line as high as its field drops half a dot', variant: mac, (
+    tester,
+  ) async {
+    final app = await apps.open(
+      tester,
+      '<div><input className="a" defaultValue="X" /><input className="b" defaultValue="X" /></div>',
+      css: 'input { position: absolute; top: 0; border: 0; padding: 0; font-size: 20px; line-height: 41px; } .a { height: 41px; } .b { height: 43px; }',
+    );
+    expect(app.box('a').childPlace.dy, -0.5);
+    expect(app.box('b').childPlace.dy, 0.5);
+  });
   testWidgets('times and weeks step round', variant: mac, (tester) async {
     final app = await apps.open(
       tester,

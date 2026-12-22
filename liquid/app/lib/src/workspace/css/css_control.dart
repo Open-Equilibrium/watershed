@@ -188,6 +188,13 @@ double textBaseline(double tall, Shaped strut) =>
 double _writtenBaseline(double tall, Shaped strut) =>
     (tall - strut.tall) / 2 + textBaseline(strut.tall, strut);
 
+double _enteredBaseline(Box box, Shaped strut, TextShaper shaper) {
+  final (room, line) = (box.contentRect.height, textHeight(box.style, shaper));
+  if (room - line >= 1 / 32) return _writtenBaseline(room, strut);
+  final over = line - room < 1 / 32 ? 0.0 : (line - room) / 2;
+  return textBaseline(line, strut) - over;
+}
+
 double? controlBaseline(Box box, Control control, TextShaper shaper) {
   switch (control) {
     case Control.tick when !hasLook(box.style):
@@ -215,14 +222,12 @@ Offset fieldPlace(Box box, RenderBox child, TextShaper shaper) {
       ? child.getDistanceToBaseline(TextBaseline.alphabetic, onlyReal: true)
       : null;
   if (own == null) return place;
-  final (style, editor) = (box.style, box.inside(editorTag));
-  final strut = shaper.strut(style);
-  final base = box.tag == 'textarea'
-      ? box.contentRect.top + textBaseline(shaper.lineHeight(style), strut)
-      : editor == null
-      ? controlBaseline(box, Control.text, shaper)!
-      : (editor.global - box.global).dy +
-            controlBaseline(editor, Control.editor, shaper)!;
+  final strut = shaper.strut(box.style);
+  final base =
+      box.contentRect.top +
+      (box.tag == 'textarea'
+          ? textBaseline(shaper.lineHeight(box.style), strut)
+          : _enteredBaseline(box, strut, shaper));
   return Offset(
     place.dx - strut.lead,
     base + level(seatOf(box).dy + base) - (own * 64).roundToDouble() / 64,

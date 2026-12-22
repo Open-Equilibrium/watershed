@@ -130,9 +130,27 @@ final class CssFonts {
     },
   };
 
+  static const own = 'app-font-';
+
+  static const _black = {
+    system,
+    'Papyrus',
+    'Avenir',
+    'Avenir Next',
+    'Avenir Next Condensed',
+    'Gill Sans',
+    'Optima',
+    'Charter',
+    'Snell Roundhand',
+    'Iowan Old Style',
+    'Superclarendon',
+    'Hiragino Sans',
+  };
+
   static int hundreds(String family, double weight) {
     final wanted = (weight / 100).round().clamp(1, 9) * 100;
-    return _heavier[family]?[wanted] ?? wanted;
+    final most = _black.contains(family) || family.startsWith(own) ? 900 : 800;
+    return _heavier[family]?[wanted] ?? math.min(wanted, most);
   }
 
   static bool leans(String family, double weight, {required bool wanted}) =>
@@ -237,9 +255,21 @@ final class CssFonts {
   static double _bare(String text) =>
       _plain[text] ??= _wide('No such font', last, sample: text);
 
-  String _named(String family) => family == 'BlinkMacSystemFont'
-      ? _generic['system-ui']!
-      : _generic[family.toLowerCase()] ?? family;
+  static final _spelled = {
+    for (final name in [
+      ..._heavier.keys,
+      ..._black,
+      ..._tracks.keys,
+      ...raised,
+      ...serifFonts,
+      'Marker Felt',
+    ])
+      name.toLowerCase(): name,
+    'blinkmacsystemfont': system,
+    ..._generic,
+  };
+
+  String _named(String family) => _spelled[family.toLowerCase()] ?? family;
 
   bool varies(List<Object?> faces, String text) =>
       text.runes.any(isSymbol) || ranged(faces);

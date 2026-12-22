@@ -433,3 +433,23 @@ b { font-weight: inherit; }
   <p>one<b>two</b>one<b>two</b>one<b>two</b>one<b>two</b>one<b>two</b>one<b>two</b>one<b>two</b>one<b>two</b>one<b>two</b>one</p>
   <div className="row"><span>one<b>two</b>one<b>two</b>one<b>two</b>one<b>two</b>one<b>two</b>one<b>two</b>one<b>two</b>one</span><i>x</i></div>
 </div>
+
+=== letters-without-size paint=1
+.page { padding: 4px; } .z { font-size: 0; border: 1px solid #369; } .z b { display: inline-block; width: 12px; height: 12px; background: #c33; font-size: 10px; } .h { font: 0.5px Ahem; border: 1px solid #369; width: 20px; } .e { font-size: 0.5px; width: 40em; height: 20em; background: #fc0; }
+---
+<div className="page"><div className="z">XXX <b>X</b> <b /> XX</div><div className="z">XX</div><div className="h">XXXX XXXX</div><div className="e" /><input className="z" defaultValue="XX" /><div className="z"><svg width="20" height="10" viewBox="0 0 20 10"><text x="2" y="8">X</text></svg></div></div>
+
+=== ellipsis-keeps-a-letter paint=1
+.page { padding: 4px; } p { font: 10px Ahem; color: #369; margin: 0 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: #dff; } .a { width: 8px; } .b { width: 14px; } .c { width: 24px; } .d { width: 5px; padding-left: 3px; } .e { width: 36px; } .f { width: 8px; text-indent: 4px; }
+---
+<div className="page"><p className="a">XpX</p><p className="b">XpX</p><p className="c">XpXp</p><p className="d">pXX</p><p className="e">XpXpX</p><p className="f">XpX</p></div>
+
+=== strikes-over-other-sizes paint=1
+.page { padding: 4px; font: 10px Ahem; } .a { text-decoration: line-through; text-decoration-color: #c33; color: rgba(0, 0, 0, 0.2); } .a div { font-size: 30px; } .a b { font-size: 30px; font-weight: 400; } .f { display: flex; } .u { text-decoration: underline overline; text-decoration-color: #369; text-decoration-skip-ink: none; }
+---
+<div className="page"><div className="a">XX<div>XX</div></div><div className="a">X<b>X</b></div><div className="a f"><b>XX</b><i>X</i></div><div className="a u">X<div>XX</div></div><span className="a">X<b>X</b></span></div>
+
+=== lines-on-other-sizes-inside paint=1
+.page { padding: 4px; font: 20px Ahem; line-height: 50px; color: rgba(0, 0, 0, 0.2); } .t { text-decoration: line-through #c33; } .o { text-decoration: overline #369; } .page b, .page p { font-size: 40px; font-weight: 400; margin: 0; } sub { font-size: 30px; }
+---
+<div className="page"><div className="t">X<b>X</b></div><div className="t">X<p>X<b>X</b></p></div><div className="o">X<b>X</b></div><div className="o">X<sub>X</sub><p>X</p></div><span className="t">X<b>X</b></span></div>
